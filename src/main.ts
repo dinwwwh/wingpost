@@ -286,13 +286,11 @@ async function run(cmd: string, args: string[], flags: Flags) {
           'backups',
           await select(
             'Which backup?',
-            list
-              .slice(0, 15)
-              .map((b) => ({
-                value: b.name,
-                label: b.name,
-                hint: `${b.kind} · ${(b.size / 1048576).toFixed(1)} MB`,
-              })),
+            list.slice(0, 15).map((b) => ({
+              value: b.name,
+              label: b.name,
+              hint: `${b.kind} · ${(b.size / 1048576).toFixed(1)} MB`,
+            })),
           ),
         )
       }
