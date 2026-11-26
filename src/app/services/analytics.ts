@@ -5,6 +5,7 @@ import { platform } from "../platforms";
 import { addDays, zoned } from "../time";
 import * as channels from "./channels";
 import { tz } from "./settings";
+import { rest, resting } from "./background";
 
 /** Refreshes metrics for posts published in the last 30 days. */
 export async function syncMetrics(inst: Instance, onlyPost?: string) {
@@ -16,7 +17,7 @@ export async function syncMetrics(inst: Instance, onlyPost?: string) {
   for (const r of rows) byCh.set(r.channelId, [...(byCh.get(r.channelId) ?? []), r]);
   for (const [ch, list] of byCh) {
     const p = platform(ch);
-    if (!p.metrics) continue;
+    if (!p.metrics || resting(inst, ch)) continue;
     try {
       const m = await p.metrics(channels.ctxFor(inst, ch), list.map((r) => r.remoteId));
       for (const r of list) {
@@ -25,7 +26,7 @@ export async function syncMetrics(inst: Instance, onlyPost?: string) {
         const vals = { impressions: v.impressions, likes: v.likes, reposts: v.reposts, replies: v.replies, clicks: v.clicks, fetchedAt: inst.now() };
         inst.db.insert(metrics).values({ postId: r.postId, channelId: ch, ...vals }).onConflictDoUpdate({ target: [metrics.postId, metrics.channelId], set: vals }).run();
       }
-    } catch (e) { inst.log.warn(`metrics ${ch}`, e instanceof Error ? e.message : e); }
+    } catch (e) { rest(inst, ch, e); inst.log.warn(`metrics ${ch}`, e instanceof Error ? e.message : e); }
   }
 }
 
