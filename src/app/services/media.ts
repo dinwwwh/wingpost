@@ -51,9 +51,9 @@ export async function upload(inst: Instance, file: File, alt = "") {
   const id = newId();
   const ext = EXT[mime];
   const key = `${new Date(inst.now()).toISOString().slice(0, 7)}/${id}.${ext}`;
-  const buf = new Uint8Array(await file.arrayBuffer());
-  await inst.files.put(key, buf);
-  const dims = kind === "image" ? imageSize(buf) : null;
+  // Written straight from the upload, never copied into memory; the size is read from the header.
+  await inst.files.put(key, file);
+  const dims = kind === "image" ? imageSize(new Uint8Array(await file.slice(0, 512 * 1024).arrayBuffer())) : null;
   inst.db.insert(media).values({ id, name: file.name.slice(0, 200), kind, mime, size: file.size, width: dims?.w ?? null, height: dims?.h ?? null, alt, fileKey: key, createdAt: inst.now() }).run();
   return dto({ ...get(inst, id), used: 0 });
 }

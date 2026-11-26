@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { connectAll, signIn, startServer, until, uploadPng, type Server } from "./harness";
+import { connectAll, PNG, signIn, startServer, until, uploadPng, type Server } from "./harness";
 import { startUpstream } from "./upstream";
 
 let s: Server;
@@ -145,6 +145,17 @@ describe("publishing", () => {
     expect(xPosts("Daily cap")).toHaveLength(1);
     await c.ok("posts.remove", { id: q.id });
   }, 30_000);
+
+  test("a big upload on a slow line gets time in proportion to its size", async () => {
+    // A valid PNG with 2 MB of padding after it, on a line where the answer takes 2.5 s.
+    const fd = new FormData();
+    fd.append("file", new File([PNG, new Uint8Array(2 * 1024 * 1024)], "big.png", { type: "image/png" }));
+    const m = (await (await c.fetch("api/media", { method: "POST", body: fd })).json())[0];
+    up.fail["/555/photos"] = { status: 200, body: { id: "ph-slow", post_id: "555_slow" }, hangMs: 2500, times: 1 };
+    const p = await c.ok("posts.save", { channels: ["facebook"], text: "Big picture", media: [{ id: m.id }], action: "now" });
+    const done = await until(async () => { const x = await c.ok("posts.get", { id: p.id }); return ["published", "failed"].includes(x.status) && x; }, 15_000);
+    expect([done.status, done.failReason]).toEqual(["published", null]);
+  }, 20_000);
 
   test("a platform that never answers times out and is retried", async () => {
     up.fail["com.atproto.repo.createRecord"] = { status: 200, body: {}, hangMs: 40_000, times: 1 };
