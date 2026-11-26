@@ -85,10 +85,11 @@ export const x: Platform = {
     return { id: r.data.id, name: r.data.name, handle: "@" + r.data.username };
   },
 
-  async publish(ctx, parts, firstComment) {
-    const ids: string[] = [];
+  async publish(ctx, parts, firstComment, progress) {
+    const ids = [...progress.done];
     const all = [...parts, ...(firstComment ? [{ text: firstComment, media: [] }] : [])];
-    for (const part of all) {
+    for (const [i, part] of all.entries()) {
+      if (ids[i]) continue; // already live from an earlier try
       const body: any = { text: part.text };
       if (part.media.length) {
         const videos = part.media.filter((m) => m.kind === "video");
@@ -96,9 +97,11 @@ export const x: Platform = {
         body.media = { media_ids: [] as string[] };
         for (const m of chosen) body.media.media_ids.push(await uploadMedia(ctx, m));
       }
-      if (ids.length) body.reply = { in_reply_to_tweet_id: ids[ids.length - 1] };
+      if (i > 0) body.reply = { in_reply_to_tweet_id: ids[i - 1] };
+      progress.sending(i);
       const r = await call(ctx, "POST", `${API}/tweets`, body, "X post");
-      ids.push(r.data.id);
+      ids[i] = r.data.id;
+      progress.created(i, r.data.id);
     }
     const user = ctx.token?.username ?? "i";
     return { id: ids[0], url: `https://x.com/${user}/status/${ids[0]}`, parts: ids };

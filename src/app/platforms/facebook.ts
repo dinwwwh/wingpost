@@ -84,31 +84,40 @@ export const facebook: Platform = {
     return { id: r.id, name: r.name, handle: r.username ? "@" + r.username : undefined };
   },
 
-  async publish(ctx, parts, firstComment) {
+  async publish(ctx, parts, firstComment, progress) {
     const t = page(ctx);
     const part = parts[0];
     const text = parts.map((p) => p.text).filter(Boolean).join("\n\n");
     const media = parts.flatMap((p) => p.media);
-    let postId: string;
+    let postId = progress.done[0];
+    // Item 0 is the post, item 1 the first comment.
+    if (!postId) postId = await (async () => {
     const video = media.find((m) => m.kind === "video");
     if (video) {
       const fd = new FormData();
       fd.set("source", video.file, video.name);
       fd.set("description", text);
+      progress.sending(0);
       const r = await graph(ctx, `https://graph-video.facebook.com/${V}/${t.pageId}/videos`, { form: fd });
-      postId = `${t.pageId}_${r.id}`;
-    } else if (media.length === 1) {
-      postId = await uploadPhoto(ctx, t.pageId, media[0], true, text);
-    } else if (media.length > 1) {
+      return `${t.pageId}_${r.id}`;
+    }
+    if (media.length === 1) { progress.sending(0); return uploadPhoto(ctx, t.pageId, media[0], true, text); }
+    if (media.length > 1) {
       const ids: string[] = [];
       for (const m of media.slice(0, 10)) ids.push(await uploadPhoto(ctx, t.pageId, m, false));
       const params: Record<string, string> = { message: text };
       ids.forEach((id, i) => (params[`attached_media[${i}]`] = JSON.stringify({ media_fbid: id })));
-      postId = (await graph(ctx, `${t.pageId}/feed`, { method: "POST", params })).id;
-    } else {
-      postId = (await graph(ctx, `${t.pageId}/feed`, { method: "POST", params: { message: part?.text ? text : "" } })).id;
+      progress.sending(0);
+      return (await graph(ctx, `${t.pageId}/feed`, { method: "POST", params })).id as string;
     }
-    if (firstComment) await graph(ctx, `${postId}/comments`, { method: "POST", params: { message: firstComment } });
+    progress.sending(0);
+    return (await graph(ctx, `${t.pageId}/feed`, { method: "POST", params: { message: part?.text ? text : "" } })).id as string;
+    })();
+    if (!progress.done[0]) progress.created(0, postId);
+    if (firstComment && !progress.done[1]) {
+      progress.sending(1);
+      progress.created(1, (await graph(ctx, `${postId}/comments`, { method: "POST", params: { message: firstComment } })).id);
+    }
     const [pg, pid] = postId.includes("_") ? postId.split("_") : [t.pageId, postId];
     return { id: postId, url: `https://www.facebook.com/${pg}/posts/${pid}` };
   },

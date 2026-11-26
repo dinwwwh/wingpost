@@ -1,7 +1,7 @@
 import { and, asc, eq, ne, sql } from "drizzle-orm";
 import type { Instance } from "../../core/instance";
 import { PermanentError } from "../../core/jobs";
-import { AuthExpiredError, isRetryable, platform, type MediaFile, type PublishPart } from "../platforms";
+import { AuthExpiredError, isRetryable, platform, type MediaFile, type Progress, type PublishPart } from "../platforms";
 import * as channels from "./channels";
 import { queuePaused } from "./settings";
 import { auditPost } from "./audit";
@@ -50,20 +50,50 @@ async function publishOnce(inst: Instance, postId: string, attempt: number) {
   for (const tg of targets) {
     if (tg.status === "published") continue;
     const p = platform(tg.channelId);
+    const ctx = channels.ctxFor(inst, p.id);
+    const where = and(eq(postTargets.postId, postId), eq(postTargets.channelId, p.id));
+    const set = (v: Partial<typeof postTargets.$inferInsert>) => inst.db.update(postTargets).set(v).where(where).run();
+    const done: string[] = JSON.parse(tg.remoteParts ?? "[]");
+    const key = (i: number) => `${post.createdAt}|${postId}.${p.id}|${i}`;
+
+    if (tg.sending != null) {
+      // The last try sent this item and never heard back (a timeout or a crash): it may be live.
+      const found = p.findByKey ? await p.findByKey(ctx, key(tg.sending)).catch(() => undefined) : undefined;
+      if (found) done[tg.sending] = found;
+      if (found === undefined) {
+        const msg = unsure(p.name, tg.sending, done.length);
+        set({ status: "failed", error: msg });
+        errors.push(`${p.name}: ${msg}`);
+        continue; // never resend on a guess; Retry is the person's call
+      }
+      set({ sending: null, remoteParts: JSON.stringify(done), remoteId: done[0] ?? null });
+    }
+
     const main = tg.textOverride ?? post.text;
     const parts: PublishPart[] = p.threads
       ? [{ text: main, media: files }, ...thread.filter((s) => s.trim()).map((text) => ({ text, media: [] }))]
       : [{ text: [main, ...thread].filter((s) => s.trim()).join("\n\n"), media: files }];
+    let inflight: number | null = null;
+    const progress: Progress = {
+      done, key,
+      sending(i) { inflight = i; set({ sending: i }); },
+      created(i, id) { inflight = null; done[i] = id; set({ sending: null, remoteParts: JSON.stringify(done), remoteId: done[0] }); },
+    };
     try {
-      const r = await p.publish(channels.ctxFor(inst, p.id), parts, p.firstComment ? post.firstComment ?? undefined : undefined);
-      inst.db.update(postTargets).set({ status: "published", remoteId: r.id, remoteUrl: r.url ?? null, remoteParts: JSON.stringify(r.parts ?? [r.id]), error: null, publishedAt: inst.now() })
-        .where(and(eq(postTargets.postId, postId), eq(postTargets.channelId, p.id))).run();
+      const r = await p.publish(ctx, parts, p.firstComment ? post.firstComment ?? undefined : undefined, progress);
+      set({ status: "published", sending: null, remoteId: r.id, remoteUrl: r.url ?? null, remoteParts: JSON.stringify(r.parts ?? [r.id]), error: null, publishedAt: inst.now() });
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
+      let msg = e instanceof Error ? e.message : String(e);
+      // No answer to a create request: it may have gone through. A platform that can look it up
+      // settles it on the next try; anywhere else it is never sent again on a guess.
+      const lost = inflight !== null && !answered(e);
+      const settleLater = lost && !!p.findByKey;
+      if (lost && !settleLater) msg = `${msg}. ${unsure(p.name, inflight!, done.length)}`;
+      if (!lost && inflight !== null) set({ sending: null });
       if (e instanceof AuthExpiredError) { authFailed = true; channels.markExpired(inst, p.id, msg); }
-      inst.db.update(postTargets).set({ status: "failed", error: msg }).where(and(eq(postTargets.postId, postId), eq(postTargets.channelId, p.id))).run();
+      set({ status: "failed", error: msg });
       errors.push(`${p.name}: ${msg}`);
-      if (isRetryable(e)) { retryable = true; retryAfterMs = Math.max(retryAfterMs, Number((e as any)?.retryAfterMs) || 0); }
+      if ((!lost || settleLater) && isRetryable(e)) { retryable = true; retryAfterMs = Math.max(retryAfterMs, Number((e as any)?.retryAfterMs) || 0); }
       inst.log.warn(`publish ${postId} to ${p.id} failed`, msg);
     }
   }
@@ -80,6 +110,17 @@ async function publishOnce(inst: Instance, postId: string, attempt: number) {
   const err = authFailed || !retryable ? new PermanentError(msg) : new Error(msg);
   if (retryAfterMs) (err as any).retryAfterMs = retryAfterMs;
   throw err;
+}
+
+/** The platform answered (even with an error), or the request never left: either way nothing went out unseen. */
+function answered(e: unknown): boolean {
+  const code = String((e as any)?.code ?? "");
+  return typeof (e as any)?.status === "number" || ["ConnectionRefused", "ECONNREFUSED", "ENOTFOUND", "FailedToOpenSocket"].includes(code);
+}
+
+function unsure(name: string, item: number, parts: number) {
+  const what = item === 0 ? "the post" : `part ${item + 1}`;
+  return `Not sure ${name} got ${what}: the answer never came. Check your ${name} account, then use Retry to send ${parts > 0 || item > 0 ? "what is missing" : "it"}.`;
 }
 
 /** Called when the job gives up: the post shows as failed with the reason. */

@@ -44,6 +44,8 @@ export const postTargets = sqliteTable("post_targets", {
   remoteParts: text(),
   error: text(),
   publishedAt: integer(),
+  /** Index of the part being sent right now. Still set after a crash or a lost answer: the outcome is unknown. */
+  sending: integer(),
 }, (t) => [primaryKey({ columns: [t.postId, t.channelId] })]);
 
 export const media = sqliteTable("media", {
