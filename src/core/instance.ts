@@ -28,6 +28,8 @@ export type InstanceOptions = {
   quiet?: boolean;
   now?: () => number;
   fetch?: typeof fetch;
+  /** Outbound requests (platform APIs) give up after this long. Default 2 minutes. */
+  upstreamTimeoutMs?: number;
 };
 
 /**
@@ -58,7 +60,7 @@ export class Instance {
     mkdirSync(join(this.dataDir, "backups"), { recursive: true });
     this.baseUrl = normalizeBaseUrl(opts.baseUrl);
     this.now = opts.now ?? Date.now;
-    this.fetch = opts.fetch ?? fetch;
+    this.fetch = withTimeout(opts.fetch ?? fetch, opts.upstreamTimeoutMs ?? 120_000);
     this.log = createLogger(this.dataDir, `${BRAND.bin}.log`, opts.quiet);
     this.sqlite = openDatabase(join(this.dataDir, BRAND.dbFile));
     const all = [...coreMigrations, ...(opts.app?.migrations ?? [])];
@@ -96,4 +98,22 @@ export function normalizeBaseUrl(raw: string): URL {
   if (!u.pathname.endsWith("/")) u.pathname += "/";
   u.search = ""; u.hash = "";
   return u;
+}
+
+/** A stuck platform API must not hold the job queue forever. */
+function withTimeout(f: typeof fetch, ms: number): typeof fetch {
+  return (async (input: RequestInfo | URL, init: RequestInit = {}) => {
+    const timeout = AbortSignal.timeout(ms);
+    // Race as well as abort, in case the underlying fetch ignores the signal.
+    const gaveUp = new Promise<never>((_, reject) => timeout.addEventListener("abort", () => reject(timeout.reason), { once: true }));
+    try {
+      return await Promise.race([f(input, { ...init, signal: init.signal ? AbortSignal.any([init.signal, timeout]) : timeout }), gaveUp]);
+    } catch (e) {
+      if (timeout.aborted) {
+        const host = (() => { try { return new URL(input instanceof Request ? input.url : String(input)).host; } catch { return "the server"; } })();
+        throw new Error(`No answer from ${host} after ${Math.round(ms / 1000)} s`);
+      }
+      throw e;
+    }
+  }) as typeof fetch;
 }

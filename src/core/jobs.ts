@@ -72,7 +72,8 @@ export class Jobs {
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
         const final = e instanceof PermanentError || attempts >= job.maxAttempts;
-        const backoff = Math.min(60 * 60_000, this.retryBaseMs * 2 ** (attempts - 1));
+        // A rate limit that says when to come back wins over the usual backoff.
+        const backoff = Math.max(Math.min(60 * 60_000, this.retryBaseMs * 2 ** (attempts - 1)), Number((e as any)?.retryAfterMs) || 0);
         this.db.update(jobs).set({ status: final ? "failed" : "pending", lastError: msg, runAt: this.now() + backoff, lockedUntil: null, updatedAt: this.now() })
           .where(eq(jobs.id, job.id)).run();
         if (final) this.onFinal?.({ ...job, attempts, status: "failed", lastError: msg }, msg);

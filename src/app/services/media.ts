@@ -6,6 +6,9 @@ import { UserError } from "./context";
 
 export type MediaRow = typeof media.$inferSelect;
 
+// The stored file's extension comes from this list, never from the uploaded name: a file is only
+// ever served back as one of these types.
+const EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/gif": "gif", "image/webp": "webp", "video/mp4": "mp4", "video/quicktime": "mov", "video/webm": "webm" };
 const IMAGE = ["image/jpeg", "image/png", "image/gif", "image/webp"];
 const VIDEO = ["video/mp4", "video/quicktime", "video/webm"];
 export const MAX_UPLOAD = 512 * 1024 * 1024;
@@ -19,6 +22,8 @@ export function dto(m: MediaRow & { used?: number }) {
   return { id: m.id, name: m.name, kind: m.kind, mime: m.mime, size: m.size, width: m.width, height: m.height, alt: m.alt, createdAt: m.createdAt, used: m.used ?? 0, path: `media/${m.fileKey}` };
 }
 
+export const byKey = (inst: Instance, key: string) => inst.db.select().from(media).where(eq(media.fileKey, key)).get();
+
 export function get(inst: Instance, id: string): MediaRow {
   const m = inst.db.select().from(media).where(eq(media.id, id)).get();
   if (!m) throw new UserError("File not found", "NOT_FOUND");
@@ -31,7 +36,7 @@ export async function upload(inst: Instance, file: File, alt = "") {
   if (!kind) throw new UserError(`${file.name}: only JPEG, PNG, GIF, WebP, MP4, MOV and WebM files are supported.`);
   if (file.size > MAX_UPLOAD) throw new UserError(`${file.name} is larger than 512 MB.`);
   const id = newId();
-  const ext = (file.name.match(/\.([a-z0-9]{1,5})$/i)?.[1] ?? mime.split("/")[1]).toLowerCase();
+  const ext = EXT[mime];
   const key = `${new Date(inst.now()).toISOString().slice(0, 7)}/${id}.${ext}`;
   const buf = new Uint8Array(await file.arrayBuffer());
   await inst.files.put(key, buf);

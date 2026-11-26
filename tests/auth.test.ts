@@ -18,6 +18,12 @@ describe("sign-in with a code from the server", () => {
     expect((await client(s.base).call("auth.redeem", { code })).status).toBe(400);
   });
 
+  test("a garbled cookie is treated as signed out, not as a server error", async () => {
+    const r = await client(s.base, { cookie: "wingpost_session=%E0%A4%A" }).call("state");
+    expect(r.status).toBe(401);
+    expect((await fetch(s.base, { headers: { cookie: "wingpost_session=%" } })).status).toBe(200);
+  });
+
   test("each scope only does what it allows", async () => {
     const reader = await signIn(s, "read");
     expect((await reader.call("state")).status).toBe(200);

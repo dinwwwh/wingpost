@@ -1,7 +1,7 @@
 import { and, asc, eq, ne, sql } from "drizzle-orm";
 import type { Instance } from "../../core/instance";
 import { PermanentError } from "../../core/jobs";
-import { AuthExpiredError, platform, type MediaFile, type PublishPart } from "../platforms";
+import { AuthExpiredError, isRetryable, platform, type MediaFile, type PublishPart } from "../platforms";
 import * as channels from "./channels";
 import { queuePaused } from "./settings";
 import { auditPost } from "./audit";
@@ -30,6 +30,8 @@ export async function publishPost(inst: Instance, postId: string, attempt: numbe
   const files = mediaFiles(inst, postId);
   const errors: string[] = [];
   let authFailed = false;
+  let retryable = false;
+  let retryAfterMs = 0;
 
   for (const tg of targets) {
     if (tg.status === "published") continue;
@@ -47,6 +49,7 @@ export async function publishPost(inst: Instance, postId: string, attempt: numbe
       if (e instanceof AuthExpiredError) { authFailed = true; channels.markExpired(inst, p.id, msg); }
       inst.db.update(postTargets).set({ status: "failed", error: msg }).where(and(eq(postTargets.postId, postId), eq(postTargets.channelId, p.id))).run();
       errors.push(`${p.name}: ${msg}`);
+      if (isRetryable(e)) { retryable = true; retryAfterMs = Math.max(retryAfterMs, Number((e as any)?.retryAfterMs) || 0); }
       inst.log.warn(`publish ${postId} to ${p.id} failed`, msg);
     }
   }
@@ -59,7 +62,10 @@ export async function publishPost(inst: Instance, postId: string, attempt: numbe
   }
   inst.db.update(posts).set({ status: "scheduled", failReason: errors.join("\n"), updatedAt: inst.now() }).where(eq(posts.id, postId)).run();
   const msg = errors.join("\n");
-  throw authFailed ? new PermanentError(msg) : new Error(msg);
+  // Retrying only helps when some target failed for a reason that can pass.
+  const err = authFailed || !retryable ? new PermanentError(msg) : new Error(msg);
+  if (retryAfterMs) (err as any).retryAfterMs = retryAfterMs;
+  throw err;
 }
 
 /** Called when the job gives up: the post shows as failed with the reason. */
