@@ -85,6 +85,10 @@ export interface Platform {
   inboxNote?: string;
   reply?(ctx: PlatformCtx, replyRef: string, text: string): Promise<{ id: string }>;
   metrics?(ctx: PlatformCtx, remoteIds: string[]): Promise<Record<string, Metrics>>;
+  /** Accounts this login can post as (a Facebook user's Pages), when there is a choice. */
+  choices?(ctx: PlatformCtx): { id: string; name: string }[];
+  /** Switches to one of `choices`; must call ctx.saveToken. */
+  choose?(ctx: PlatformCtx, id: string): Promise<Account>;
 }
 
 export { graphemes } from "./count";

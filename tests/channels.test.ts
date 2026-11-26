@@ -72,6 +72,27 @@ describe("channels", () => {
     expect(again.headers.get("location")).toContain("error=");
   });
 
+  test("a Facebook login with several Pages lets you pick which one to post as", async () => {
+    const c = await signIn(s);
+    let fb = (await c.ok<any[]>("channels.list")).find((x) => x.id === "facebook");
+    expect(fb.choices).toEqual([{ id: "555", name: "My Page" }, { id: "777", name: "Side Page" }]);
+    expect(fb.accountId).toBe("555");
+    fb = await c.ok("channels.choose", { id: "facebook", accountId: "777" });
+    expect(fb).toMatchObject({ status: "ok", accountId: "777", account: { name: "Side Page" } });
+    expect((await c.ok<any[]>("audit.list")).map((e: any) => e.summary)).toContain("Set Facebook to post as Side Page");
+    expect((await c.call("channels.choose", { id: "facebook", accountId: "999" })).status).toBe(400);
+    // Posts now go to that Page, with that Page's token.
+    up.clear();
+    const p = await c.ok("posts.save", { channels: ["facebook"], text: "From the side", action: "now" });
+    for (let i = 0; i < 50 && (await c.ok("posts.get", { id: p.id })).status !== "published"; i++) await Bun.sleep(100);
+    expect(up.find((x) => x.path.endsWith("/777/feed"))[0].headers.authorization).toBe("Bearer side-token");
+    // Signing in again keeps the chosen Page.
+    const { url } = await c.ok("channels.connect", { id: "facebook" });
+    await c.fetch(`oauth/facebook/callback?code=good-code&state=${new URL(url).searchParams.get("state")}`, { redirect: "manual" });
+    expect((await c.ok<any[]>("channels.list")).find((x) => x.id === "facebook").account.name).toBe("Side Page");
+    await c.ok("channels.choose", { id: "facebook", accountId: "555" });
+  });
+
   test("secrets are write-only for every session and token", async () => {
     const c = await signIn(s, "full");
     const { token } = await c.ok("tokens.create", { name: "Agent", scope: "full" });
@@ -80,7 +101,7 @@ describe("channels", () => {
       await c.ok("state"), await c.ok("channels.list"), await c.ok("audit.list"), await c.ok("backup.state"), await mcp.text(),
       await (await signIn(s, "read")).ok("channels.list"),
     ]);
-    for (const secret of [BSKY_SECRET, X_SECRETS.apiSecret, X_SECRETS.accessToken, X_SECRETS.accessSecret, "fb-app-secret", "page-token", "long-user-token"]) {
+    for (const secret of [BSKY_SECRET, X_SECRETS.apiSecret, X_SECRETS.accessToken, X_SECRETS.accessSecret, "fb-app-secret", "page-token", "side-token", "long-user-token"]) {
       expect(outputs).not.toContain(secret);
     }
     const list = await c.ok<any[]>("channels.list");

@@ -32,14 +32,12 @@ async function graph(ctx: PlatformCtx, path: string, opts: { method?: string; pa
   return jsonOrThrow(res, "Facebook");
 }
 
-async function uploadPhoto(ctx: PlatformCtx, pageId: string, m: MediaFile, published: boolean, caption?: string): Promise<string> {
+async function uploadPhoto(ctx: PlatformCtx, pageId: string, m: MediaFile): Promise<string> {
   const fd = new FormData();
   fd.set("source", m.file, m.name);
-  fd.set("published", String(published));
-  if (caption) fd.set("caption", caption);
+  fd.set("published", "false");
   if (m.alt) fd.set("alt_text_custom", m.alt);
-  const r = await graph(ctx, `${pageId}/photos`, { form: fd });
-  return r.post_id ?? r.id;
+  return (await graph(ctx, `${pageId}/photos`, { form: fd })).id;
 }
 
 export const facebook: Platform = {
@@ -75,10 +73,27 @@ export const facebook: Platform = {
     const pages = await graph(ctx, "me/accounts", { token: long.access_token, params: { fields: "id,name,access_token" } });
     const list = pages.data ?? [];
     if (!list.length) throw new Error("This Facebook account does not manage any Pages, or you did not grant access to one.");
-    const want = ctx.keys.pageId?.trim();
+    // Keep the Page chosen before, when signing in again.
+    const want = (ctx.token as Token | undefined)?.pageId;
     const p = list.find((x: any) => x.id === want) ?? list[0];
     const token: Token = { userToken: long.access_token, pageId: p.id, pageName: p.name, pageToken: p.access_token, pages: list.map((x: any) => ({ id: x.id, name: x.name })) };
     ctx.saveToken(token);
+    return { id: p.id, name: p.name };
+  },
+
+  choices(ctx) {
+    const t = ctx.token as Token | undefined;
+    return t?.pages && t.pages.length > 1 ? t.pages : [];
+  },
+
+  async choose(ctx, id) {
+    const t = page(ctx);
+    // Page tokens are not stored for Pages not in use: ask Facebook for this one's now.
+    const pages = await graph(ctx, "me/accounts", { token: t.userToken, params: { fields: "id,name,access_token" } });
+    const list = pages.data ?? [];
+    const p = list.find((x: any) => x.id === id);
+    if (!p) throw new Error("This Page is no longer available to your Facebook account. Reconnect Facebook to see your Pages.");
+    ctx.saveToken({ ...t, pageId: p.id, pageName: p.name, pageToken: p.access_token, pages: list.map((x: any) => ({ id: x.id, name: x.name })) });
     return { id: p.id, name: p.name };
   },
 
@@ -90,7 +105,6 @@ export const facebook: Platform = {
 
   async publish(ctx, parts, firstComment, progress) {
     const t = page(ctx);
-    const part = parts[0];
     const text = parts.map((p) => p.text).filter(Boolean).join("\n\n");
     const media = parts.flatMap((p) => p.media);
     let postId = progress.done[0];
@@ -105,17 +119,18 @@ export const facebook: Platform = {
       const r = await graph(ctx, `https://graph-video.facebook.com/${V}/${t.pageId}/videos`, { form: fd });
       return `${t.pageId}_${r.id}`;
     }
-    if (media.length === 1) { progress.sending(0); return uploadPhoto(ctx, t.pageId, media[0], true, text); }
-    if (media.length > 1) {
+    if (media.length) {
+      // Photos go up unpublished, then one feed post carries them: one path for one image or ten,
+      // and the post id is always a feed post (a published photo's id is not).
       const ids: string[] = [];
-      for (const m of media.slice(0, 10)) ids.push(await uploadPhoto(ctx, t.pageId, m, false));
+      for (const m of media.slice(0, 10)) ids.push(await uploadPhoto(ctx, t.pageId, m));
       const params: Record<string, string> = { message: text };
       ids.forEach((id, i) => (params[`attached_media[${i}]`] = JSON.stringify({ media_fbid: id })));
       progress.sending(0);
       return (await graph(ctx, `${t.pageId}/feed`, { method: "POST", params })).id as string;
     }
     progress.sending(0);
-    return (await graph(ctx, `${t.pageId}/feed`, { method: "POST", params: { message: part?.text ? text : "" } })).id as string;
+    return (await graph(ctx, `${t.pageId}/feed`, { method: "POST", params: { message: text } })).id as string;
     })();
     if (!progress.done[0]) progress.created(0, postId);
     if (firstComment && !progress.done[1]) {
