@@ -526,7 +526,7 @@ function Mcp() {
       <section className="card">
         <div className="card-h">
           <h3>Recent activity</h3>
-          <p>Every call an assistant makes is logged.</p>
+          <p>Each call an assistant makes. Changes also show in Activity.</p>
         </div>
         <div className="card-b">
           <div className="acts">
