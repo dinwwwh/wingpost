@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Typecheck and e2e (source)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bunx playwright install --with-deps chromium
+      - run: bun test test/e2e
+
+  binary:
+    name: --aot binary and e2e against it
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - run: bunx playwright install --with-deps chromium
+      # --aot is only in canary builds for now; pin the one we tested with.
+      - name: Install Bun canary for --aot
+        run: |
+          mkdir -p "$RUNNER_TEMP/bun-canary" && cd "$RUNNER_TEMP/bun-canary"
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund bun@1.4.5-canary.20261125.1
+          echo "BUN_AOT=$RUNNER_TEMP/bun-canary/node_modules/.bin/bun" >> "$GITHUB_ENV"
+      - run: bun run build:aot
+      - run: ls -la dist/wingpost && ./dist/wingpost version
+      - run: bun test test/e2e
+        env:
+          WINGPOST_BIN: dist/wingpost
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wingpost-linux-x64
+          path: dist/wingpost
+          retention-days: 7

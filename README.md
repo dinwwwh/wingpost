@@ -43,6 +43,8 @@ BUN_AOT=/path/to/bun-canary bun run build:aot   # --aot build
 bun run test:bin     # the same tests against the compiled binary
 ```
 
+CI (`.github/workflows/ci.yml`) runs typecheck and the e2e suite on every PR and push to `main`, then builds the `--aot` binary and runs the suite against it.
+
 Only end-to-end tests: each test starts the real server (or binary) on a temp folder and drives it over HTTP, oRPC, MCP, the CLI or Chromium (Playwright). Only the X, Facebook, Bluesky and push services are mocked (`test/e2e/upstream.ts`).
 
 ## Layout
