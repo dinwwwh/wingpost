@@ -110,6 +110,7 @@ export async function jsonOrThrow(res: Response, what: string): Promise<any> {
 
 /** Worth trying again later: network trouble, timeouts, rate limits and server errors. A 4xx is the request's fault. */
 export function isRetryable(e: unknown): boolean {
+  if ((e as any)?.retryable === true) return true;
   const status = (e as any)?.status;
   return typeof status !== "number" || status >= 500 || status === 408 || status === 429;
 }

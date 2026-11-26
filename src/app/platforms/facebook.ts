@@ -24,6 +24,10 @@ async function graph(ctx: PlatformCtx, path: string, opts: { method?: string; pa
   if (!res.ok) {
     const err = await res.clone().json().catch(() => ({}));
     if (err?.error?.code === 190 || err?.error?.type === "OAuthException" && res.status === 401) throw new AuthExpiredError("The Facebook token expired. Reconnect Facebook.");
+    // 368: "temporarily blocked from posting", 1390008: "posting too fast". Both pass with time.
+    if ([368, 1390008].includes(err?.error?.code) || [368, 1390008].includes(err?.error?.error_subcode)) {
+      try { await jsonOrThrow(res, "Facebook"); } catch (e: any) { e.retryable = true; e.retryAfterMs = Math.max(e.retryAfterMs ?? 0, 10 * 60_000); throw e; }
+    }
   }
   return jsonOrThrow(res, "Facebook");
 }
