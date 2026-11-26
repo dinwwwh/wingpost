@@ -44,7 +44,7 @@ export const wingpostApp: AppModule = {
     inst.jobs.handle("backup.auto", async () => {
       try {
         inst.audit.prune();
-        if (inst.settings.get("autoBackup", true)) { const b = createBackup(inst, "auto"); inst.audit.add(null, "backup.create", `Made the nightly backup: ${b.name}`); }
+        if (inst.settings.get("autoBackup", true)) { const b = await createBackup(inst, "auto"); inst.audit.add(null, "backup.create", `Made the nightly backup: ${b.name}`); }
       }
       finally { inst.jobs.enqueue("backup.auto", {}, { runAt: nextNightly(inst), maxAttempts: 1 }); }
     });

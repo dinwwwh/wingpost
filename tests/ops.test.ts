@@ -3,7 +3,9 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { client, connectAll, freePort, listFiles, runCli, signIn, startServer, tmp, until, uploadPng, waitFor } from "./harness";
 import { startUpstream } from "./upstream";
-import { readTar, writeTar } from "../src/core/tar";
+import { indexTar, tarStream, type TarSource } from "../src/core/tar";
+
+const writeTar = (entries: TarSource[]) => new Response(tarStream(entries));
 
 const tarList = (file: string) => Bun.spawnSync(["tar", "-tf", file]).stdout.toString().trim().split("\n");
 const tarCat = (file: string, name: string) => Bun.spawnSync(["tar", "-xOf", file, name]).stdout.toString();
@@ -30,6 +32,10 @@ describe("one data folder", () => {
     const b = await c.ok("backup.now");
     const st = await c.ok("backup.state");
     expect(st.backups.map((x: any) => x.name)).toContain(b.name);
+    // Only finished backups are left behind: no temporary database copies or partial archives.
+    expect(readdirSync(join(s.dataDir, "backups")).filter((f) => f.startsWith("."))).toEqual([]);
+    // The system tar reads what we stream, media included.
+    expect(Bun.spawnSync(["tar", "-xOf", join(s.dataDir, "backups", b.name), m.path]).stdout.length).toBeGreaterThan(0);
     expect(st.parts.map((p: any) => p.path)).toEqual(["wingpost.sqlite", "secret.key", "media/", "backups/", "logs/"]);
     const dl = await c.fetch(`api/backups/${b.name}`);
     expect(dl.status).toBe(200);
@@ -86,7 +92,14 @@ describe("one data folder", () => {
     expect((await runCli(src, "backup")).code).toBe(0);
     const real = join(src, "backups", readdirSync(join(src, "backups")).find((f) => f.endsWith(".tar"))!);
     const tricky = join(tmp("wp-tricky"), "tricky.tar");
-    await Bun.write(tricky, writeTar([...readTar(new Uint8Array(readFileSync(real))), { name: "logs/planted.log", data: new Uint8Array([1]) }, { name: "media/../../escape.txt", data: new Uint8Array([1]) }]));
+    await Bun.write(tricky, writeTar([...indexTar(real).map((e) => ({ name: e.name, data: new Uint8Array(readFileSync(real).subarray(e.offset, e.offset + e.size)) })), { name: "logs/planted.log", data: new Uint8Array([1]) }, { name: "media/../../escape.txt", data: new Uint8Array([1]) }]));
+    // A backup cut short (a copy that stopped halfway): nothing changes either.
+    const cut = join(tmp("wp-cut"), "cut.tar");
+    await Bun.write(cut, readFileSync(real).subarray(0, 2048));
+    const r0 = await runCli(dir, "restore", cut);
+    expect(r0.code).not.toBe(0);
+    expect(r0.err).toContain("Nothing was changed");
+    expect(readFileSync(join(dir, "wingpost.sqlite")).equals(before)).toBe(true);
     const r2 = await runCli(dir, "restore", tricky);
     expect(r2.code).toBe(0);
     expect(r2.out).toContain("pre-restore-");

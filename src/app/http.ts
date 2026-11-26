@@ -1,11 +1,11 @@
 import { asc } from "drizzle-orm";
 import { inbox, metrics } from "./schema";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { BRAND } from "../brand";
 import { allows } from "../core/scopes";
 import type { HttpRoute } from "../core/server";
-import { writeTar } from "../core/tar";
+import { tarStream, type TarSource } from "../core/tar";
 import * as channels from "./services/channels";
 import * as mcp from "./services/mcp";
 import * as media from "./services/media";
@@ -93,11 +93,11 @@ export const appRoutes: HttpRoute[] = [
       metrics: inst.db.select().from(metrics).all(),
       media: media.list(inst),
     };
-    const entries = [{ name: "export.json", data: new TextEncoder().encode(JSON.stringify(data, null, 2)) }];
-    for (const m of media.list(inst)) {
-      try { entries.push({ name: m.path, data: new Uint8Array(readFileSync(inst.files.path(m.path.slice(6)))) }); } catch {}
+    const entries: TarSource[] = [{ name: "export.json", data: new TextEncoder().encode(JSON.stringify(data, null, 2)) }];
+    for (const m of data.media) {
+      try { const file = inst.files.path(m.path.slice(6)); if (existsSync(file)) entries.push({ name: m.path, file }); } catch {}
     }
-    return new Response(writeTar(entries), { headers: { "content-type": "application/x-tar", "content-disposition": `attachment; filename="${BRAND.bin}-export.tar"` } });
+    return new Response(tarStream(entries), { headers: { "content-type": "application/x-tar", "content-disposition": `attachment; filename="${BRAND.bin}-export.tar"` } });
   },
 
   ({ inst, path }) => {

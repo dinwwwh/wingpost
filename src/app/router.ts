@@ -162,7 +162,7 @@ export const appRouter = {
       auto: inst.settings.get("autoBackup", true),
       backups: listBackups(inst.dataDir),
     })),
-    now: full.handler(({ context }) => { const b = createBackup(context.inst, "manual"); context.inst.audit.add(context.actor, "backup.create", `Made a backup: ${b.name}`); return b; }),
+    now: full.handler(async ({ context }) => { const b = await createBackup(context.inst, "manual"); context.inst.audit.add(context.actor, "backup.create", `Made a backup: ${b.name}`); return b; }),
     setAuto: full.input(z.object({ auto: z.boolean() })).handler(({ input, context }) => { context.inst.settings.set("autoBackup", input.auto); context.inst.audit.add(context.actor, "backup.auto", input.auto ? "Turned on nightly backups" : "Turned off nightly backups"); return { auto: input.auto }; }),
   },
 
