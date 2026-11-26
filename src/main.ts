@@ -1,7 +1,9 @@
 #!/usr/bin/env bun
-import { join } from "node:path";
-import { BRAND } from "./brand";
-import { createBackup, restoreBackup } from "./core/backup";
+import { existsSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { BRAND, env } from "./brand";
+import { createBackup, listBackups, restoreBackup } from "./core/backup";
+import { canPrompt, confirm, select, text } from "./cli/prompt";
 import { SingleUserProvider } from "./core/auth/provider";
 import { pendingMigrations, openDatabase } from "./core/db";
 import { Instance } from "./core/instance";
@@ -18,10 +20,34 @@ import { loadWebAssets } from "./web/assets";
 export const router = { ...coreRouter, ...appRouter };
 export type AppRouter = typeof router;
 
+const COMMANDS = [
+  { value: "serve", label: "Start the server", hint: "serve" },
+  { value: "access-code", label: "Make a sign-in code", hint: "access-code" },
+  { value: "sessions", label: "List signed-in sessions", hint: "sessions" },
+  { value: "backup", label: "Back up the data folder", hint: "backup" },
+  { value: "restore", label: "Restore a backup", hint: "restore" },
+  { value: "export", label: "Export posts and media", hint: "export" },
+  { value: "reset-access", label: "Sign out everyone", hint: "reset-access" },
+  { value: "migrate", label: "Migrate the database", hint: "migrate" },
+] as const;
+
 async function main(argv: string[]) {
-  const { cmd, args, flags } = parseArgs(argv);
+  const parsed = parseArgs(argv);
+  const { args, flags } = parsed;
+  let cmd = parsed.cmd;
   if (cmd === "help" || flags.help || flags.h) return console.log(HELP);
   if (cmd === "version" || flags.version) return console.log(`${BRAND.name} ${BRAND.version}`);
+  const ask = canPrompt(flags);
+  if (!cmd) cmd = ask ? await select(`What do you want to do?`, [...COMMANDS], "serve") : "serve";
+
+  // Data folder: ask only when none was given and the default folder has no Wingpost in it yet.
+  if (ask && flags.data === undefined && !env("DATA") && !existsSync(resolve("./data", BRAND.dbFile))) {
+    flags.data = await text("Data folder", { initial: "./data", validate: (v) => (v.trim() ? null : "Enter a folder path") });
+  }
+  if (ask && cmd === "serve" && flags.url === undefined && !env("URL")) {
+    const port = Number(flags.port ?? env("PORT") ?? 8080);
+    flags.url = await text("Public URL", { initial: `http://localhost:${port}`, validate: (v) => { try { new URL(v); return null; } catch { return "Enter a full URL like https://social.example.com"; } } });
+  }
 
   const cfg = readConfig(flags);
   const open = (quiet = true) => new Instance({ dataDir: cfg.dataDir, baseUrl: cfg.url, app: wingpostApp, secretKey: cfg.secretKey, quiet, fetch: upstreamFetch() });
@@ -48,10 +74,14 @@ async function main(argv: string[]) {
       return;
     }
     case "access-code": {
-      const scope = String(flags.scope ?? "full");
+      const scope = String(flags.scope ?? (ask ? await select("What can this session do?", [
+        { value: "read", label: "Read only", hint: "look, change nothing" },
+        { value: "draft", label: "Read and draft", hint: "also drafts and replies" },
+        { value: "full", label: "Full access", hint: "everything" },
+      ], "full") : "full"));
       if (!isScope(scope)) throw new Error(`--scope must be read, draft or full`);
+      const name = typeof flags.name === "string" ? flags.name : ask ? (await text("Name this device (optional)", { placeholder: "e.g. iPhone" })) || undefined : undefined;
       const inst = open();
-      const name = typeof flags.name === "string" ? flags.name : undefined;
       const { code, expiresAt } = inst.auth.createCode(scope, name);
       inst.audit.add(null, "session.code", `An access code was made on the server (${SCOPE_LABEL[scope]}${name ? `, for “${name}”` : ""})`);
       const mins = Math.round((expiresAt - Date.now()) / 60000);
@@ -66,6 +96,7 @@ async function main(argv: string[]) {
       return;
     }
     case "reset-access": {
+      if (ask && !(await confirm("Sign out every session and revoke every MCP token?", false))) return console.log("Nothing changed.");
       const inst = open();
       inst.auth.revokeAllSessions();
       for (const t of inst.auth.listApiTokens()) inst.auth.revokeApiToken(t.id);
@@ -91,8 +122,14 @@ async function main(argv: string[]) {
       return;
     }
     case "restore": {
-      const file = args[0];
+      let file = args[0];
+      if (!file && ask) {
+        const list = listBackups(cfg.dataDir);
+        if (!list.length) throw new Error(`No backups in ${join(cfg.dataDir, "backups")}. Pass a file: ${BRAND.bin} restore <file.tar>`);
+        file = join(cfg.dataDir, "backups", await select("Which backup?", list.slice(0, 15).map((b) => ({ value: b.name, label: b.name, hint: `${b.kind} · ${(b.size / 1048576).toFixed(1)} MB` }))));
+      }
       if (!file) throw new Error(`Usage: ${BRAND.bin} restore <file.tar>`);
+      if (ask && existsSync(join(cfg.dataDir, BRAND.dbFile)) && !(await confirm(`Replace everything in ${cfg.dataDir} with this backup? Stop the server first.`, false))) return console.log("Nothing changed.");
       restoreBackup(cfg.dataDir, file);
       console.log(`Restored ${file} into ${cfg.dataDir}. Start ${BRAND.bin} again.`);
       return;
@@ -101,7 +138,7 @@ async function main(argv: string[]) {
       const inst = open();
       const fetchHandler = createFetchHandler({ provider: { route: () => ({ inst, path: "api/export" }), actor: () => ({ kind: "session", id: "cli", name: "Command line", scope: "full" }), *instances() { yield inst; } }, router, routes: appRoutes });
       const res = await fetchHandler(new Request(inst.url("api/export")));
-      const out = args[0] ?? `${BRAND.bin}-export.tar`;
+      const out = args[0] ?? (ask ? await text("Save the export as", { initial: `${BRAND.bin}-export.tar` }) : `${BRAND.bin}-export.tar`);
       await Bun.write(out, res);
       console.log(out);
       inst.close();

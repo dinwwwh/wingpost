@@ -1,0 +1,97 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { KEY, client, pty, runCli, startServer, tmp, type Server } from "./harness";
+
+const CODE = /\b([A-Z2-9]{3}) ([A-Z2-9]{3})\b/;
+
+describe("the command line asks for what it needs in a terminal", () => {
+  let s: Server;
+  beforeAll(async () => { s = await startServer(); });
+  afterAll(() => s.stop());
+  const env = () => ({ WINGPOST_DATA: s.dataDir, WINGPOST_URL: s.base });
+
+  test("access-code asks for the scope and a name", async () => {
+    const t = pty(["access-code"], { env: env() });
+    await t.see("What can this session do?");
+    t.send(KEY.up); // Full access -> Read and draft
+    t.send(KEY.enter);
+    await t.see("Name this device");
+    t.send("iPad");
+    t.send(KEY.enter);
+    const out = await t.see(CODE);
+    expect(await t.exit()).toBe(0);
+    const m = out.match(CODE)!;
+    const r = await client(s.base).call("auth.redeem", { code: m[1] + m[2] });
+    expect(r.data).toEqual({ scope: "draft", name: "iPad" });
+  });
+
+  test("the name can be skipped and number keys pick a choice", async () => {
+    const t = pty(["access-code"], { env: env() });
+    await t.see("What can this session do?");
+    t.send("1"); // Read only
+    t.send(KEY.enter);
+    await t.see("Name this device");
+    t.send(KEY.enter);
+    const m = (await t.see(CODE)).match(CODE)!;
+    expect(await t.exit()).toBe(0);
+    expect((await client(s.base).call("auth.redeem", { code: m[1] + m[2] })).data).toMatchObject({ scope: "read" });
+  });
+
+  test("flags and --yes skip the questions", async () => {
+    const t = pty(["access-code", "--yes"], { env: env() });
+    const out = await t.see(CODE);
+    expect(await t.exit()).toBe(0);
+    expect(out).not.toContain("What can this session do?");
+    const m = out.match(CODE)!;
+    expect((await client(s.base).call("auth.redeem", { code: m[1] + m[2] })).data).toMatchObject({ scope: "full" });
+  });
+
+  test("reset-access asks first and does nothing on no", async () => {
+    const admin = client(s.base);
+    await admin.ok("auth.redeem", { code: await s.code("full", "Keeper") });
+    const t = pty(["reset-access"], { env: env() });
+    await t.see("Sign out every session");
+    t.send("n");
+    await t.see("Nothing changed.");
+    expect(await t.exit()).toBe(0);
+    expect((await admin.call("state")).status).toBe(200);
+  });
+});
+
+test("without a command a menu opens, and a new data folder is asked for", async () => {
+  const cwd = tmp("wp-cwd");
+  const t = pty([], { cwd, env: { WINGPOST_DATA: undefined, WINGPOST_URL: undefined } });
+  await t.see("What do you want to do?");
+  t.send("3"); // List signed-in sessions
+  t.send(KEY.enter);
+  await t.see("Data folder");
+  t.send("mine");
+  t.send(KEY.enter);
+  expect(await t.exit()).toBe(0);
+  expect(existsSync(join(cwd, "mine", "wingpost.sqlite"))).toBe(true);
+});
+
+test("restore lets you pick a backup and confirm", async () => {
+  const dataDir = tmp("wp-data");
+  expect((await runCli(dataDir, "access-code")).code).toBe(0);
+  expect((await runCli(dataDir, "backup")).code).toBe(0);
+  const t = pty(["restore"], { env: { WINGPOST_DATA: dataDir } });
+  await t.see("Which backup?");
+  t.send(KEY.enter);
+  await t.see("Replace everything");
+  t.send("y");
+  await t.see("Restored");
+  expect(await t.exit()).toBe(0);
+});
+
+test("without a terminal nothing is asked", async () => {
+  const dataDir = tmp("wp-data");
+  const r = await runCli(dataDir, "access-code");
+  expect(r.code).toBe(0);
+  expect(r.out).toMatch(CODE);
+  expect(r.out).not.toContain("?");
+  const restore = await runCli(dataDir, "restore");
+  expect(restore.code).not.toBe(0);
+  expect(restore.err).toContain("restore <file.tar>");
+});
