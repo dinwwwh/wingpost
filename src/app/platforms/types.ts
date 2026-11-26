@@ -94,7 +94,16 @@ export async function jsonOrThrow(res: Response, what: string): Promise<any> {
     (err as any).status = res.status;
     (err as any).body = body;
     const ra = res.headers.get("retry-after");
-    if (ra) { const secs = Number(ra); const ms = Number.isFinite(secs) ? secs * 1000 : Date.parse(ra) - Date.now(); if (ms > 0) (err as any).retryAfterMs = Math.min(ms, 6 * 3600_000); }
+    let wait = 0;
+    if (ra) { const secs = Number(ra); wait = Number.isFinite(secs) ? secs * 1000 : Date.parse(ra) - Date.now(); }
+    if (res.status === 429) {
+      // X says when a limit resets (epoch seconds): per 15-minute window, and per day.
+      const reset = (h: string) => { const v = Number(res.headers.get(h)); return v > 0 ? v * 1000 - Date.now() : 0; };
+      if (res.headers.get("x-user-limit-24hour-remaining") === "0") wait = Math.max(wait, reset("x-user-limit-24hour-reset"));
+      if (res.headers.get("x-app-limit-24hour-remaining") === "0") wait = Math.max(wait, reset("x-app-limit-24hour-reset"));
+      if (res.headers.get("x-rate-limit-remaining") === "0") wait = Math.max(wait, reset("x-rate-limit-reset"));
+    }
+    if (wait > 0) (err as any).retryAfterMs = Math.min(wait, 25 * 3600_000);
     throw err;
   }
   return body;
