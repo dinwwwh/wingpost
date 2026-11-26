@@ -3,7 +3,6 @@ import { countX } from "./count";
 import { AuthExpiredError, jsonOrThrow, type MediaFile, type Metrics, type Platform, type PlatformCtx, type RemoteReply } from "./types";
 
 const API = "https://api.x.com/2";
-const UPLOAD = "https://upload.twitter.com/1.1/media/upload.json";
 
 const keysOf = (ctx: PlatformCtx): OAuth1Keys => {
   const k = ctx.keys;
@@ -19,41 +18,33 @@ async function call(ctx: PlatformCtx, method: string, url: string, body?: unknow
   return jsonOrThrow(res, what);
 }
 
-async function upload(ctx: PlatformCtx, form: FormData | URLSearchParams, signed: Record<string, string> = {}): Promise<any> {
-  const res = await ctx.fetch(UPLOAD, { method: "POST", headers: { authorization: oauth1Header("POST", UPLOAD, keysOf(ctx), signed) }, body: form });
+// Media goes up through the v2 chunked endpoints (v1.1 upload is deprecated): initialize,
+// append each piece, finalize, then wait while X processes it.
+async function send(ctx: PlatformCtx, url: string, body: FormData, what: string): Promise<any> {
+  const res = await ctx.fetch(url, { method: "POST", headers: { authorization: oauth1Header("POST", url, keysOf(ctx)) }, body });
   if (res.status === 401) throw new AuthExpiredError("X rejected the keys");
-  return jsonOrThrow(res, "X media upload");
+  return jsonOrThrow(res, what);
 }
 
+const categoryOf = (m: MediaFile) => (m.kind === "video" ? "tweet_video" : m.mime === "image/gif" ? "tweet_gif" : "tweet_image");
+
 async function uploadMedia(ctx: PlatformCtx, m: MediaFile): Promise<string> {
-  if (m.kind === "image" && m.size < 5_000_000) {
-    const fd = new FormData();
-    fd.append("media", m.file, m.name);
-    const r = await upload(ctx, fd);
-    if (m.alt) await call(ctx, "POST", "https://upload.twitter.com/1.1/media/metadata/create.json", { media_id: r.media_id_string, alt_text: { text: m.alt.slice(0, 1000) } }, "X alt text").catch(() => {});
-    return r.media_id_string;
-  }
-  // Chunked upload for video and large images.
-  const category = m.kind === "video" ? "tweet_video" : "tweet_image";
-  const init = { command: "INIT", total_bytes: String(m.size), media_type: m.mime, media_category: category };
-  const r = await upload(ctx, new URLSearchParams(init), init);
-  const id = r.media_id_string;
+  const init = await call(ctx, "POST", `${API}/media/upload/initialize`, { media_type: m.mime, total_bytes: m.size, media_category: categoryOf(m) }, "X media upload");
+  const id: string = init.data.id;
   const CHUNK = 4 * 1024 * 1024;
   for (let i = 0, seg = 0; i < m.size; i += CHUNK, seg++) {
     const fd = new FormData();
-    fd.append("command", "APPEND"); fd.append("media_id", id); fd.append("segment_index", String(seg));
-    fd.append("media", m.file.slice(i, i + CHUNK));
-    await upload(ctx, fd);
+    fd.append("segment_index", String(seg));
+    fd.append("media", m.file.slice(i, i + CHUNK), m.name);
+    await send(ctx, `${API}/media/upload/${id}/append`, fd, "X media upload");
   }
-  const fin = { command: "FINALIZE", media_id: id };
-  let st = await upload(ctx, new URLSearchParams(fin), fin);
-  for (let n = 0; st.processing_info && st.processing_info.state !== "succeeded" && n < 60; n++) {
-    if (st.processing_info.state === "failed") throw new Error(`X could not process ${m.name}: ${st.processing_info.error?.message ?? "unknown error"}`);
-    await Bun.sleep((st.processing_info.check_after_secs ?? 2) * 1000);
-    const q = `${UPLOAD}?command=STATUS&media_id=${id}`;
-    const res = await ctx.fetch(q, { headers: { authorization: oauth1Header("GET", q, keysOf(ctx)) } });
-    st = await jsonOrThrow(res, "X media status");
+  let info = (await call(ctx, "POST", `${API}/media/upload/${id}/finalize`, undefined, "X media upload")).data?.processing_info;
+  for (let n = 0; info && info.state !== "succeeded" && n < 60; n++) {
+    if (info.state === "failed") throw new Error(`X could not process ${m.name}: ${info.error?.message ?? "unknown error"}`);
+    await Bun.sleep((info.check_after_secs ?? 2) * 1000);
+    info = (await call(ctx, "GET", `${API}/media/upload?command=STATUS&media_id=${id}`, undefined, "X media status")).data?.processing_info;
   }
+  if (m.alt) await call(ctx, "POST", `${API}/media/metadata`, { id, metadata: { alt_text: { text: m.alt.slice(0, 1000) } } }, "X alt text").catch((e) => ctx.log("X alt text", e instanceof Error ? e.message : e));
   return id;
 }
 
