@@ -24,7 +24,7 @@ async function main(argv: string[]) {
   if (cmd === "version" || flags.version) return console.log(`${BRAND.name} ${BRAND.version}`);
 
   const cfg = readConfig(flags);
-  const open = (quiet = true) => new Instance({ dataDir: cfg.dataDir, baseUrl: cfg.url, app: wingpostApp, secretKey: cfg.secretKey, quiet });
+  const open = (quiet = true) => new Instance({ dataDir: cfg.dataDir, baseUrl: cfg.url, app: wingpostApp, secretKey: cfg.secretKey, quiet, fetch: upstreamFetch() });
 
   switch (cmd) {
     case "serve": {
@@ -33,7 +33,10 @@ async function main(argv: string[]) {
       const web = await loadWebAssets();
       const handle = createFetchHandler({ provider, router, routes: appRoutes, web });
       const server = Bun.serve({ port: cfg.port, hostname: cfg.host, maxRequestBodySize: 600 * 1024 * 1024, fetch: handle, idleTimeout: 120 });
-      inst.jobs.start();
+      // Tuning knobs, mostly for end-to-end tests.
+      const n = (k: string) => (process.env[`${BRAND.envPrefix}_${k}`] ? Number(process.env[`${BRAND.envPrefix}_${k}`]) : undefined);
+      inst.jobs.retryBaseMs = n("RETRY_BASE_MS") ?? inst.jobs.retryBaseMs;
+      inst.jobs.start(n("JOB_INTERVAL_MS") ?? 5000);
       startRecurring(inst);
       inst.log.info(`${BRAND.name} ${BRAND.version} listening on ${server.url} as ${inst.baseUrl}`);
       inst.log.info(`Data folder: ${inst.dataDir}`);
@@ -109,6 +112,25 @@ async function main(argv: string[]) {
       console.log(HELP);
       process.exit(2);
   }
+}
+
+/**
+ * For end-to-end tests only: WINGPOST_UPSTREAM_OVERRIDE=http://127.0.0.1:9999 sends every outbound
+ * request (platform APIs) to that server instead, with the original host in `x-upstream-host`.
+ */
+export function upstreamFetch(): typeof fetch | undefined {
+  const target = process.env[`${BRAND.envPrefix}_UPSTREAM_OVERRIDE`];
+  if (!target) return undefined;
+  const t = new URL(target);
+  return (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const req = new Request(input as any, init);
+    const u = new URL(req.url);
+    const host = u.host;
+    u.protocol = t.protocol; u.host = t.host;
+    const headers = new Headers(req.headers);
+    headers.set("x-upstream-host", host);
+    return fetch(new Request(u, { method: req.method, headers, body: req.body, redirect: "manual", duplex: "half" } as any));
+  }) as typeof fetch;
 }
 
 if (import.meta.main) {

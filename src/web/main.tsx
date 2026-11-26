@@ -1,1 +1,107 @@
-export {}
+import * as React from "react";
+import { createRoot } from "react-dom/client";
+import { QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { api, BASE, orpc, queryClient, refresh, SCOPE_LABEL, type Scope } from "./lib";
+import { Brand, Icon, Toasts } from "./ui";
+import { Unlock } from "./pages/Unlock";
+import { Setup } from "./pages/Setup";
+import { Calendar } from "./pages/Calendar";
+import { Queue } from "./pages/Queue";
+import { Inbox } from "./pages/Inbox";
+import { Media } from "./pages/Media";
+import { Analytics } from "./pages/Analytics";
+import { Settings } from "./pages/Settings";
+import { Composer, type ComposeInit } from "./pages/Composer";
+import { useRoute, useApp } from "./ctx";
+
+import { Ctx, RouteCtx, type AppCtx } from "./ctx";
+
+const pathNow = () => location.pathname.startsWith(BASE) ? location.pathname.slice(BASE.length) : "";
+
+function Root() {
+  const [path, setPath] = React.useState(pathNow);
+  React.useEffect(() => { const f = () => setPath(pathNow()); addEventListener("popstate", f); return () => removeEventListener("popstate", f); }, []);
+  const go = React.useCallback((p: string) => { history.pushState(null, "", BASE + p); setPath(p.split("?")[0]); scrollTo(0, 0); }, []);
+  const me = useQuery(orpc.auth.me.queryOptions());
+  if (me.isLoading) return null;
+  return (
+    <RouteCtx.Provider value={{ path, go }}>
+      {!me.data?.signedIn ? <Unlock /> : <Signed />}
+      <Toasts />
+    </RouteCtx.Provider>
+  );
+}
+
+function Signed() {
+  const st = useQuery({ ...orpc.state.queryOptions(), refetchInterval: 30_000 });
+  const [comp, setComp] = React.useState<ComposeInit | null>(null);
+  if (!st.data) return null;
+  const s = st.data;
+  const scope = s.actor!.scope as Scope;
+  const ctx: AppCtx = { state: s, scope, canDraft: scope !== "read", canFull: scope === "full", tz: s.general.timezone, compose: (init = {}) => setComp(init) };
+  if (!s.setupDone && scope === "full") return <Ctx.Provider value={ctx}><Setup /></Ctx.Provider>;
+  return (
+    <Ctx.Provider value={ctx}>
+      <Shell />
+      {comp && <Composer init={comp} onClose={() => setComp(null)} />}
+    </Ctx.Provider>
+  );
+}
+
+const TABS = [
+  ["", "Calendar", "cal"], ["queue", "Queue", "list"], ["media", "Media", "image"], ["inbox", "Inbox", "inbox"], ["analytics", "Analytics", "chart"], ["settings", "Settings", "gear"],
+] as const;
+
+function Shell() {
+  const { path, go } = useRoute();
+  const { state, scope, canDraft, compose } = useApp();
+  const tab = path.split("/")[0];
+  const cur = TABS.find((t) => t[0] === tab) ?? TABS[0];
+  React.useEffect(() => { document.title = `${cur[1]} · ${state.general.workspaceName}`; }, [cur, state.general.workspaceName]);
+  // Unread replies show on the app icon too (Safari and installed PWAs).
+  React.useEffect(() => { (navigator as any).setAppBadge?.(state.unread || undefined)?.catch?.(() => {}); if (!state.unread) (navigator as any).clearAppBadge?.()?.catch?.(() => {}); }, [state.unread]);
+  // Opened from a notification or a deep link: ?post=<id>
+  React.useEffect(() => { const id = new URLSearchParams(location.search).get("post"); if (id) compose({ id }); }, []);
+  const failed = state.counts.failed;
+  return (
+    <div className="e-page">
+      <header className="e-top"><div className="e-top-in">
+        <Brand />
+        <nav className="e-nav" aria-label="Main">
+          {TABS.map(([id, label, icon]) => (
+            <button key={id} type="button" className={cur[0] === id ? "nav nav-on" : "nav"} aria-current={cur[0] === id ? "page" : undefined} onClick={() => go(id)}>
+              <Icon n={icon} /><span>{label}</span>
+              {id === "queue" && <span className="nav-n">{state.counts.scheduled}</span>}
+              {id === "queue" && failed > 0 && <span className="nav-f" aria-label={`${failed} failed`}>{failed}</span>}
+              {id === "inbox" && state.unread > 0 && <span className="nav-b">{state.unread}</span>}
+            </button>
+          ))}
+        </nav>
+        <span className="grow"></span>
+        {scope !== "full" && <span className="scope-chip" title="This session was signed in with limited access">{SCOPE_LABEL[scope]}</span>}
+        <span className="e-host mono">{new URL(state.baseUrl).host}</span>
+        {canDraft && <button type="button" className="btn primary sm" onClick={() => compose()}><Icon n="plus" /> New post</button>}
+      </div></header>
+      <main className="e-wrap">
+        <h1 className="serif e-pt">{cur[1]}</h1>
+        {cur[0] === "" && <Calendar />}
+        {cur[0] === "queue" && <Queue />}
+        {cur[0] === "media" && <Media />}
+        {cur[0] === "inbox" && <Inbox />}
+        {cur[0] === "analytics" && <Analytics />}
+        {cur[0] === "settings" && <Settings />}
+      </main>
+    </div>
+  );
+}
+
+// ---- PWA: service worker scoped to the base path ----
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
+  navigator.serviceWorker?.register(BASE + "sw.js", { scope: BASE }).catch(() => {});
+}
+// Refresh when the app comes back to the foreground (iOS keeps PWAs suspended).
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refresh(); });
+void api;
+
+document.body.classList.add("root");
+createRoot(document.getElementById("root")!).render(<QueryClientProvider client={queryClient}><Root /></QueryClientProvider>);

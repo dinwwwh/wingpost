@@ -1,0 +1,126 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { connectAll, signIn, startServer, until, uploadPng, type Server } from "./harness";
+import { startUpstream } from "./upstream";
+
+let s: Server;
+let up: ReturnType<typeof startUpstream>;
+let c: Awaited<ReturnType<typeof signIn>>;
+
+beforeAll(async () => {
+  up = startUpstream();
+  s = await startServer({ upstream: up.url });
+  c = await signIn(s, "full", "Laptop");
+  await connectAll(c);
+});
+afterAll(async () => { await s.stop(); up.stop(); });
+
+const upload = (name = "shot.png") => uploadPng(c, name);
+
+describe("publishing", () => {
+  test("publish now goes to X, Facebook and Bluesky with a thread, image and first comment", async () => {
+    const m = await upload();
+    expect(m).toMatchObject({ kind: "image", width: 1, height: 1, alt: "A tiny test image" });
+    up.clear();
+    const p = await c.ok("posts.save", {
+      channels: ["x", "facebook", "bluesky"], text: "Wingpost 0.1 is out https://example.com #selfhosted",
+      overrides: { facebook: "Wingpost 0.1 is out. Read more: https://example.com" },
+      thread: ["It runs from one folder."], firstComment: "Source: https://example.com/notes",
+      media: [{ id: m.id }], action: "now",
+    });
+    expect(p.status).toBe("scheduled");
+    const done = await until(async () => { const x = await c.ok("posts.get", { id: p.id }); return x.status === "published" && x; });
+    expect(done.targets.map((t: any) => t.status)).toEqual(["published", "published", "published"]);
+    expect(done.targets.find((t: any) => t.channelId === "bluesky").remoteUrl).toStartWith("https://bsky.app/profile/me.bsky.social/post/");
+
+    const tweets = up.find((x) => x.path === "/2/tweets" && x.method === "POST");
+    expect(tweets.map((t) => t.body.text)).toEqual(["Wingpost 0.1 is out https://example.com #selfhosted", "It runs from one folder.", "Source: https://example.com/notes"]);
+    expect(tweets[0].body.media.media_ids).toHaveLength(1);
+    expect(tweets[1].body.reply.in_reply_to_tweet_id).toBeTruthy();
+
+    const records = up.find((x) => x.path.endsWith("createRecord")).map((x) => x.body.record);
+    expect(records).toHaveLength(3);
+    expect(records[0].embed.images[0].alt).toBe("A tiny test image");
+    expect(records[0].facets.map((f: any) => f.features[0].$type)).toEqual(["app.bsky.richtext.facet#link", "app.bsky.richtext.facet#tag"]);
+    expect(records[1].reply.root.uri).toBe(records[2].reply.root.uri);
+
+    const photo = up.find((x) => x.path.endsWith("/555/photos"))[0];
+    expect(String(photo.body.caption).replace(/\r\n/g, "\n")).toBe("Wingpost 0.1 is out. Read more: https://example.com\n\nIt runs from one folder.");
+    expect(up.find((x) => x.host.includes("facebook") && x.path.endsWith("/comments"))[0].body.message).toBe("Source: https://example.com/notes");
+  });
+
+  test("a scheduled post goes out at its time", async () => {
+    const at = Date.now() + 1500;
+    const p = await c.ok("posts.save", { channels: ["bluesky"], text: "Later", action: "schedule", scheduledAt: at });
+    expect((await c.ok("posts.get", { id: p.id })).status).toBe("scheduled");
+    const done = await until(async () => { const x = await c.ok("posts.get", { id: p.id }); return x.status === "published" && x; }, 10_000);
+    expect(done.publishedAt).toBeGreaterThanOrEqual(at);
+  });
+
+  test("validation: too long, past time, no channels", async () => {
+    const long = await c.call("posts.save", { channels: ["x"], text: "a".repeat(281), action: "now" });
+    expect(long.status).toBe(400);
+    expect(long.error.message).toContain("1 characters too long");
+    expect((await c.call("posts.save", { channels: ["x"], text: "hi", action: "schedule", scheduledAt: Date.now() - 3600_000 })).error.message).toContain("in the past");
+    expect((await c.call("posts.save", { channels: [], text: "hi", action: "now" })).error.message).toContain("at least one channel");
+    // X counts every link as 23 characters.
+    const url = "https://example.com/" + "a".repeat(300);
+    expect((await c.call("posts.check", { channels: ["x"], text: url, action: "now" })).data.problems).toEqual([]);
+  });
+
+  test("failures retry, then show as failed with the reason; Retry now works", async () => {
+    up.fail["api.x.com/2/tweets"] = { status: 503, body: { title: "Service Unavailable" }, times: 10 };
+    const p = await c.ok("posts.save", { channels: ["x", "bluesky"], text: "Flaky", action: "now" });
+    const failed = await until(async () => { const x = await c.ok("posts.get", { id: p.id }); return x.status === "failed" && x; }, 15_000);
+    expect(failed.attempts).toBe(4);
+    expect(failed.failReason).toContain("X: X post failed (503)");
+    expect(failed.targets.find((t: any) => t.channelId === "bluesky").status).toBe("published");
+    const state = await c.ok("state");
+    expect(state.counts.failed).toBeGreaterThan(0);
+
+    delete up.fail["api.x.com/2/tweets"];
+    const before = up.find((x) => x.path.endsWith("createRecord")).length;
+    await c.ok("posts.retry", { id: p.id });
+    const ok = await until(async () => { const x = await c.ok("posts.get", { id: p.id }); return x.status === "published" && x; });
+    expect(ok.targets.every((t: any) => t.status === "published")).toBe(true);
+    // Bluesky was not posted twice.
+    expect(up.find((x) => x.path.endsWith("createRecord")).length).toBe(before);
+  });
+
+  test("an expired token fails at once and marks the channel for reconnect", async () => {
+    up.fail["graph.facebook.com/v21.0/555/feed"] = { status: 400, body: { error: { message: "Session has expired", type: "OAuthException", code: 190 } }, times: 1 };
+    const p = await c.ok("posts.save", { channels: ["facebook"], text: "Hello Page", action: "now" });
+    const failed = await until(async () => { const x = await c.ok("posts.get", { id: p.id }); return x.status === "failed" && x; });
+    expect(failed.attempts).toBe(1);
+    const fb = (await c.ok<any[]>("channels.list")).find((x) => x.id === "facebook");
+    expect(fb.status).toBe("expired");
+  });
+
+  test("Add to queue picks the next free posting time", async () => {
+    await c.ok("settings.saveGeneral", { timezone: "Asia/Ho_Chi_Minh" });
+    await c.ok("channels.setPostingTimes", { id: "bluesky", times: ["09:00", "18:00"] });
+    const a = await c.ok("posts.save", { channels: ["bluesky"], text: "Q1", action: "queue" });
+    const b = await c.ok("posts.save", { channels: ["bluesky"], text: "Q2", action: "queue" });
+    const hm = (ms: number) => new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit" }).format(ms);
+    expect(["09:00", "18:00"]).toContain(hm(a.scheduledAt));
+    expect(["09:00", "18:00"]).toContain(hm(b.scheduledAt));
+    expect(b.scheduledAt).toBeGreaterThan(a.scheduledAt);
+    expect(b.scheduledAt - a.scheduledAt).toBeLessThanOrEqual(24 * 3600_000);
+  });
+
+  test("pausing the queue holds posts until resumed", async () => {
+    await c.ok("settings.setQueuePaused", { paused: true });
+    const p = await c.ok("posts.save", { channels: ["bluesky"], text: "Held", action: "now" });
+    await Bun.sleep(1200);
+    expect((await c.ok("posts.get", { id: p.id })).status).not.toBe("published");
+    await c.ok("settings.setQueuePaused", { paused: false });
+    await until(async () => (await c.ok("posts.get", { id: p.id })).status === "published", 70_000);
+  }, 80_000);
+
+  test("drafts can be moved; published posts stay put", async () => {
+    const d = await c.ok("posts.save", { channels: ["bluesky"], text: "Draft", action: "draft", scheduledAt: Date.now() + 86400_000 });
+    const moved = await c.ok("posts.move", { id: d.id, at: Date.now() + 2 * 86400_000 });
+    expect(moved.status).toBe("draft");
+    const pub = (await c.ok<any[]>("posts.list", { status: ["published"] }))[0];
+    expect((await c.call("posts.move", { id: pub.id, at: Date.now() + 86400_000 })).status).toBe(409);
+  });
+});

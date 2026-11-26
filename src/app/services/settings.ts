@@ -23,5 +23,9 @@ export function saveGeneral(inst: Instance, g: Partial<General>) {
 
 export const tz = (inst: Instance) => general(inst).timezone;
 export const queuePaused = (inst: Instance) => inst.settings.get("queuePaused", false);
-export const setQueuePaused = (inst: Instance, v: boolean) => inst.settings.set("queuePaused", v);
+export const setQueuePaused = (inst: Instance, v: boolean) => {
+  inst.settings.set("queuePaused", v);
+  // Resuming releases posts that were held while paused right away.
+  if (!v) inst.db.query("UPDATE jobs SET run_at = ?1, updated_at = ?1 WHERE status = 'pending' AND dedupe_key LIKE 'post:%:paused'").run(inst.now());
+};
 export const setupDone = (inst: Instance) => inst.settings.get("setupDone", false);

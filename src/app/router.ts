@@ -136,6 +136,7 @@ export const appRouter = {
 
   analytics: {
     report: read.input(z.object({ days: z.union([z.literal(7), z.literal(30), z.literal(90)]), channel: z.string().optional() })).handler(({ input, context }) => analytics.report(context.inst, input)),
+    sync: draft.handler(async ({ context }) => { await analytics.syncMetrics(context.inst); return { ok: true }; }),
   },
 
   mcp: {

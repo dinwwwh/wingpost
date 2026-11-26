@@ -1,0 +1,146 @@
+import { mkdtempSync, readdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+
+const ROOT = resolve(import.meta.dir, "../..");
+/** Run against a compiled binary with WINGPOST_BIN=dist/wingpost, else the source. */
+const BIN = process.env.WINGPOST_BIN ? [resolve(ROOT, process.env.WINGPOST_BIN)] : ["bun", join(ROOT, "src/main.ts")];
+
+export const tmp = (name = "wp") => mkdtempSync(join(tmpdir(), `${name}-`));
+
+export function freePort(): number {
+  const s = Bun.serve({ port: 0, fetch: () => new Response() });
+  const p = s.port!;
+  s.stop(true);
+  return p;
+}
+
+export type Server = Awaited<ReturnType<typeof startServer>>;
+
+export async function waitFor(url: string, ms = 20_000) {
+  const until = Date.now() + ms;
+  while (Date.now() < until) {
+    try { const r = await fetch(url); if (r.status < 500) return; } catch {}
+    await Bun.sleep(100);
+  }
+  throw new Error(`Server did not start: ${url}`);
+}
+
+/** Runs a CLI command against a data folder. */
+export async function runCli(dataDir: string, ...args: string[]) {
+  const p = Bun.spawn([...BIN, ...args], { env: { ...process.env, WINGPOST_DATA: dataDir }, stdout: "pipe", stderr: "pipe" });
+  const [out, err, code] = [await new Response(p.stdout).text(), await new Response(p.stderr).text(), await p.exited];
+  return { out, err, code };
+}
+
+/** Starts the real server as a child process on a temp data folder. */
+export async function startServer(opts: { path?: string; upstream?: string; dataDir?: string; env?: Record<string, string>; cmd?: string[] } = {}) {
+  const port = freePort();
+  const dataDir = opts.dataDir ?? tmp("wp-data");
+  const url = `http://127.0.0.1:${port}${opts.path ?? ""}`;
+  const env = {
+    ...process.env,
+    WINGPOST_DATA: dataDir, WINGPOST_URL: url, WINGPOST_PORT: String(port), WINGPOST_HOST: "127.0.0.1",
+    WINGPOST_JOB_INTERVAL_MS: "200", WINGPOST_RETRY_BASE_MS: "300",
+    ...(opts.upstream ? { WINGPOST_UPSTREAM_OVERRIDE: opts.upstream } : {}),
+    ...opts.env,
+  };
+  const proc = Bun.spawn(opts.cmd ?? [...BIN, "serve"], { env, stdout: "pipe", stderr: "pipe" });
+  const base = url.endsWith("/") ? url : url + "/";
+  await waitFor(base + "manifest.webmanifest");
+  const cli = async (...args: string[]) => {
+    const p = Bun.spawn([...BIN, ...args], { env, stdout: "pipe", stderr: "pipe" });
+    const [out, err, code] = [await new Response(p.stdout).text(), await new Response(p.stderr).text(), await p.exited];
+    return { out, err, code };
+  };
+  return {
+    base, port, dataDir, proc, cli,
+    async code(scope: "read" | "draft" | "full" = "full", name?: string) {
+      const r = await cli("access-code", "--scope", scope, ...(name ? ["--name", name] : []));
+      const m = r.out.match(/\b([A-Z2-9]{3}) ([A-Z2-9]{3})\b/);
+      if (!m) throw new Error(`no code in: ${r.out}${r.err}`);
+      return m[1] + m[2];
+    },
+    async stop() { proc.kill(); await proc.exited; },
+  };
+}
+
+/** Like a browser tab: keeps the session cookie and calls oRPC procedures. */
+export function client(base: string, init: { cookie?: string; bearer?: string } = {}) {
+  let cookie = init.cookie ?? "";
+  const headers = () => ({ ...(cookie ? { cookie } : {}), ...(init.bearer ? { authorization: `Bearer ${init.bearer}` } : {}) });
+  return {
+    get cookie() { return cookie; },
+    async call<T = any>(proc: string, input: unknown = {}): Promise<{ status: number; data: T; error: any }> {
+      const res = await fetch(new URL(`api/rpc/${proc.replace(/\./g, "/")}`, base), { method: "POST", headers: { "content-type": "application/json", ...headers() }, body: JSON.stringify({ json: input }) });
+      const set = res.headers.get("set-cookie");
+      if (set) cookie = set.split(";")[0];
+      const body: any = await res.json().catch(() => ({}));
+      return { status: res.status, data: body.json, error: res.ok ? null : body.json };
+    },
+    async ok<T = any>(proc: string, input: unknown = {}): Promise<T> {
+      const r = await this.call<T>(proc, input);
+      if (r.status !== 200) throw new Error(`${proc} -> ${r.status} ${JSON.stringify(r.error)}`);
+      return r.data;
+    },
+    fetch: (path: string, init2: RequestInit = {}) => fetch(new URL(path, base), { ...init2, headers: { ...headers(), ...(init2.headers as any) } }),
+  };
+}
+
+export async function signIn(s: Server, scope: "read" | "draft" | "full" = "full", name?: string) {
+  const c = client(s.base);
+  await c.ok("auth.redeem", { code: await s.code(scope, name) });
+  return c;
+}
+
+export async function until<T>(fn: () => Promise<T | undefined | false | null>, ms = 10_000, step = 100): Promise<T> {
+  const end = Date.now() + ms;
+  let last: any;
+  while (Date.now() < end) {
+    last = await fn();
+    if (last) return last;
+    await Bun.sleep(step);
+  }
+  throw new Error(`Timed out; last value: ${JSON.stringify(last)}`);
+}
+
+/** Every file under a folder, relative to it. */
+export function listFiles(dir: string, base = dir): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? listFiles(join(dir, e.name), base) : [join(dir, e.name).slice(base.length + 1)]));
+}
+
+type Client = ReturnType<typeof client>;
+
+/** Connects the three mock channels the way a person would in Settings › Channels. */
+export async function connectAll(c: Client) {
+  await c.ok("channels.setEnabled", { id: "bluesky", enabled: true });
+  await c.ok("channels.saveKeys", { id: "bluesky", keys: { handle: "me.bsky.social", appPassword: "app-pass-1234" } });
+  await c.ok("channels.test", { id: "bluesky" });
+  await c.ok("channels.setEnabled", { id: "x", enabled: true });
+  await c.ok("channels.saveKeys", { id: "x", keys: { apiKey: "ck", apiSecret: "cs", accessToken: "at", accessSecret: "ats" } });
+  await c.ok("channels.test", { id: "x" });
+  await c.ok("channels.setEnabled", { id: "facebook", enabled: true });
+  await c.ok("channels.saveKeys", { id: "facebook", keys: { appId: "123", appSecret: "sec" } });
+  const { url } = await c.ok("channels.connect", { id: "facebook" });
+  await c.fetch(`oauth/facebook/callback?code=good-code&state=${new URL(url).searchParams.get("state")}`, { redirect: "manual" });
+}
+
+export const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
+
+export async function uploadPng(c: Client, name = "shot.png", alt = "A tiny test image") {
+  const fd = new FormData();
+  fd.append("file", new File([PNG], name, { type: "image/png" }));
+  fd.append("alt", alt);
+  const r = await c.fetch("api/media", { method: "POST", body: fd });
+  if (r.status !== 200) throw new Error(`upload ${r.status} ${await r.text()}`);
+  return (await r.json())[0];
+}
+
+/** Calls the MCP endpoint with a bearer token. */
+export function mcpClient(base: string, token: string) {
+  let id = 0;
+  return async (method: string, params: unknown = {}) => {
+    const r = await fetch(new URL("mcp", base), { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${token}` }, body: JSON.stringify({ jsonrpc: "2.0", id: ++id, method, params }) });
+    return { status: r.status, body: await r.json().catch(() => null) as any };
+  };
+}

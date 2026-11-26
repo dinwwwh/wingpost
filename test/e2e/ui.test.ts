@@ -1,0 +1,168 @@
+// Browser end-to-end tests: the real server and the built web app, driven in Chromium.
+// Set SHOTS=<dir> to save screenshots of each screen (desktop and phone).
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { chromium, devices, type Browser, type Locator, type Page } from "playwright";
+import { connectAll, signIn, startServer, uploadPng, type Server } from "./harness";
+import { startUpstream } from "./upstream";
+
+let s: Server, up: ReturnType<typeof startUpstream>, browser: Browser;
+const errors: string[] = [];
+const shot = async (page: Page, name: string) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png`, fullPage: true }); };
+const track = (page: Page) => { page.on("pageerror", (e) => errors.push(String(e))); page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push(m.text()); }); return page; };
+
+// bun:test has no web-first assertions, so wait explicitly.
+const T = 10_000;
+const see = (l: Locator, text?: string | RegExp) => (text ? l.filter({ hasText: text }) : l).first().waitFor({ timeout: T });
+const gone = (l: Locator) => l.first().waitFor({ state: "hidden", timeout: T });
+
+async function login(page: Page, scope: "read" | "draft" | "full", name: string) {
+  await page.goto(s.base);
+  await page.getByRole("button", { name: { read: "Read only", draft: "Read and draft", full: "Full access" }[scope], exact: true }).click();
+  await page.locator("#code-in").fill(await s.code(scope, name));
+  await page.getByRole("button", { name: "Unlock workspace" }).click();
+}
+
+beforeAll(async () => {
+  up = startUpstream();
+  s = await startServer({ upstream: up.url });
+  browser = await chromium.launch();
+});
+afterAll(async () => { await browser?.close(); await s.stop(); up.stop(); });
+
+describe("web app", () => {
+  test("sign in, set up Bluesky, write and schedule a post, see it on the calendar", async () => {
+    const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }));
+    await page.goto(s.base);
+    await shot(page, "01-unlock");
+    await page.locator("#code-in").fill("ZZZZZZ");
+    await page.getByRole("button", { name: "Unlock workspace" }).click();
+    await see(page.getByRole("alert"), "wrong or has expired");
+    await login(page, "full", "Laptop");
+
+    // Setup: turn on Bluesky, paste keys, test.
+    await see(page.getByRole("heading", { name: "Where do you post?" }));
+    await page.locator(".prow", { hasText: "Bluesky" }).locator(".prow-main").click();
+    await page.getByRole("button", { name: "Turn on Bluesky" }).click();
+    await page.getByLabel("Handle").fill("me.bsky.social");
+    await page.getByLabel("App password").fill("app-pass-1234");
+    await page.getByRole("button", { name: "Save and test" }).click();
+    await see(page.locator(".tnote-ok"), "Connected as");
+    // The saved password is never shown again.
+    expect(await page.getByLabel("App password").inputValue()).toBe("");
+    expect(await page.getByLabel("App password").getAttribute("placeholder")).toMatch(/Saved/);
+    await shot(page, "02-setup");
+    await page.getByRole("button", { name: "Open the calendar" }).click();
+
+    // Calendar, then compose.
+    await see(page.getByRole("heading", { name: "Calendar" }));
+    await page.getByRole("button", { name: "New post", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await see(dialog);
+    await dialog.getByLabel("Post text").fill("Hello from the browser test #wingpost");
+    await dialog.getByRole("button", { name: "Tomorrow 9 AM" }).click();
+    await see(dialog.locator(".pv-text"), "Hello from the browser test");
+    await shot(page, "03-composer");
+    await dialog.getByRole("button", { name: "Schedule" }).click();
+    await gone(dialog);
+    await see(page.locator(".toast"), "Scheduled for");
+    await page.getByRole("button", { name: "Next week" }).click().catch(() => {});
+    await page.getByRole("button", { name: "Today" }).click();
+
+    // Queue lists it; open and save as draft.
+    await page.getByRole("button", { name: /^Queue/ }).click();
+    await see(page.locator(".qrow"), "Hello from the browser test");
+    await shot(page, "04-queue");
+    await page.locator(".qrow").first().click();
+    await see(page.getByRole("dialog").getByRole("button", { name: "Save draft" }));
+    expect(await page.getByRole("dialog").getByLabel("Post text").inputValue()).toBe("Hello from the browser test #wingpost");
+    await page.getByRole("dialog").getByRole("button", { name: "Save draft" }).click();
+    await page.getByRole("button", { name: /^Drafts/ }).click();
+    await see(page.locator(".qrow"), "Hello from the browser test");
+
+    // Publish now from the composer, and it shows as published.
+    await page.locator(".qrow").first().click();
+    await page.getByRole("dialog").getByRole("button", { name: "Publish now" }).click();
+    await page.getByRole("button", { name: /^Published/ }).click();
+    await see(page.locator(".qrow .ps-published"));
+    expect(up.find((x) => x.path.endsWith("createRecord")).length).toBeGreaterThan(0);
+
+    // Settings tabs render.
+    await page.getByRole("button", { name: "Settings" }).click();
+    await shot(page, "05-settings-general");
+    for (const tab of ["Channels", "MCP", "Access", "Activity", "Backup"]) {
+      await page.locator(".set-nav").getByRole("button", { name: tab }).click();
+      await shot(page, `06-settings-${tab.toLowerCase()}`);
+    }
+    await page.locator(".set-nav").getByRole("button", { name: "Activity" }).click();
+    await see(page.locator(".drow"), "Laptop (Full access): ".slice(0, -2));
+    await page.locator(".set-nav").getByRole("button", { name: "MCP" }).click();
+    await page.getByLabel("Token name").fill("Claude Desktop");
+    await page.getByRole("button", { name: "Create token" }).click();
+    await see(page.locator(".newtok code"), "wpt_");
+    await page.close();
+  }, 90_000);
+
+  test("inbox, media and analytics show real data", async () => {
+    const c = await signIn(s, "full", "API");
+    await connectAll(c);
+    const m = await uploadPng(c, "cover.png", "");
+    const p = await c.ok("posts.save", { channels: ["x", "bluesky"], text: "Analytics day", media: [{ id: m.id, alt: "A cover" }], action: "now" });
+    const now = new Date().toISOString();
+    await Bun.sleep(1500);
+    const got = await c.ok("posts.get", { id: p.id });
+    up.state.xMentions = [{ id: "901", text: "Nice one", author_id: "7", conversation_id: got.targets.find((t: any) => t.channelId === "x").remoteId, created_at: now }];
+    await c.ok("inbox.sync");
+    await c.ok("analytics.sync");
+
+    const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }));
+    await login(page, "full", "Desk");
+    await page.getByRole("button", { name: /^Inbox/ }).click();
+    await see(page.locator(".th"), "Xavier");
+    await page.locator("#reply-in").fill("Thanks!");
+    await page.getByRole("button", { name: "Send" }).click();
+    await see(page.locator(".msg-me"), "Thanks!");
+    await shot(page, "07-inbox");
+    await page.getByRole("button", { name: "Media" }).click();
+    await see(page.locator(".mtile"), "cover.png");
+    await page.locator(".mtile").first().click();
+    await shot(page, "08-media");
+    await page.getByRole("button", { name: "Analytics" }).click();
+    await see(page.locator(".kpi").nth(1), "500");
+    await shot(page, "09-analytics");
+    await page.close();
+  }, 60_000);
+
+  test("a read-only session sees everything but cannot change it", async () => {
+    const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }));
+    await login(page, "read", "Viewer");
+    await see(page.locator(".scope-chip"), "Read only");
+    await see(page.getByRole("heading", { name: "Calendar" }));
+    expect(await page.getByRole("button", { name: "New post", exact: true }).count()).toBe(0);
+    await page.getByRole("button", { name: /^Queue/ }).click();
+    await page.getByRole("button", { name: /^Published/ }).click();
+    await page.locator(".qrow").first().click();
+    await see(page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }));
+    expect(await page.getByRole("dialog").getByRole("button", { name: "Publish now" }).count()).toBe(0);
+    await page.keyboard.press("Escape");
+    await page.close();
+  }, 30_000);
+
+  test("phone layout uses the bottom tab bar", async () => {
+    const ctx = await browser.newContext({ ...devices["iPhone 13"] });
+    const page = track(await ctx.newPage());
+    await login(page, "draft", "iPhone");
+    const nav = page.locator(".e-nav");
+    await see(nav);
+    const box = (await nav.boundingBox())!;
+    expect(box.y + box.height).toBeGreaterThan(page.viewportSize()!.height - 2);
+    await shot(page, "10-phone-calendar");
+    await page.getByRole("button", { name: "New post", exact: true }).click();
+    await see(page.getByRole("dialog").getByRole("button", { name: "Save draft" }));
+    expect(await page.getByRole("dialog").getByRole("button", { name: "Schedule" }).count()).toBe(0);
+    await see(page.getByRole("dialog"), "This session can save drafts only.");
+    await shot(page, "11-phone-composer");
+    await ctx.close();
+  }, 30_000);
+
+  test("no errors in the browser console", () => { expect(errors).toEqual([]); });
+});

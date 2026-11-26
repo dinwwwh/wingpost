@@ -1,0 +1,199 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { createDecipheriv, createECDH, hkdfSync, randomBytes } from "node:crypto";
+import { client, connectAll, mcpClient, signIn, startServer, until, type Server } from "./harness";
+import { startUpstream } from "./upstream";
+
+let s: Server;
+let up: ReturnType<typeof startUpstream>;
+let c: Awaited<ReturnType<typeof signIn>>;
+let post: any;
+
+beforeAll(async () => {
+  up = startUpstream();
+  s = await startServer({ upstream: up.url });
+  c = await signIn(s, "full", "Laptop");
+  await connectAll(c);
+  const p = await c.ok("posts.save", { channels: ["x", "facebook", "bluesky"], text: "Launch day", action: "now" });
+  post = await until(async () => { const x = await c.ok("posts.get", { id: p.id }); return x.status === "published" && x; });
+});
+afterAll(async () => { await s.stop(); up.stop(); });
+
+const remote = (ch: string) => post.targets.find((t: any) => t.channelId === ch).remoteId;
+
+describe("inbox", () => {
+  test("pulls replies from all three platforms, links them to the post, and replies", async () => {
+    const now = new Date().toISOString();
+    up.state.bskyNotifications = [{
+      uri: "at://did:plc:ann/app.bsky.feed.post/r1", cid: "rc1", reason: "reply", indexedAt: now,
+      author: { did: "did:plc:ann", handle: "ann.bsky.social", displayName: "Ann" },
+      record: { text: "Congrats!", createdAt: now, reply: { root: { uri: remote("bluesky"), cid: "cid1" }, parent: { uri: remote("bluesky"), cid: "cid1" } } },
+    }];
+    up.state.xMentions = [{ id: "900", text: "@me nice", author_id: "7", conversation_id: remote("x"), created_at: now }];
+    up.state.fbComments = [{ id: "555_1_c1", from: { id: "77", name: "Fiona" }, message: "Love it", created_time: now }];
+
+    expect(await c.ok("inbox.sync")).toEqual({ added: 3 });
+    expect(await c.ok("inbox.sync")).toEqual({ added: 0 }); // no duplicates
+    const { threads, counts } = await c.ok("inbox.threads", {});
+    expect(counts).toMatchObject({ all: 3, unread: 3, byChannel: { x: 1, facebook: 1, bluesky: 1 } });
+    const ann = threads.find((t: any) => t.channelId === "bluesky");
+    expect(ann).toMatchObject({ author: "Ann", handle: "@ann.bsky.social", snippet: "Congrats!", postText: "Launch day", unread: true });
+    expect((await c.ok("state")).unread).toBe(3);
+
+    // A read-only session can read but not reply or mark done.
+    const r = await signIn(s, "read", "Phone");
+    expect((await r.ok("inbox.thread", { key: ann.key })).messages).toHaveLength(1);
+    expect((await r.call("inbox.reply", { key: ann.key, text: "hi" })).status).toBe(403);
+    expect((await r.call("inbox.setDone", { key: ann.key, done: true })).status).toBe(403);
+
+    up.clear();
+    for (const t of threads) await c.ok("inbox.reply", { key: t.key, text: "Thank you!" });
+    const bsky = up.find((x) => x.path.endsWith("createRecord"))[0].body.record;
+    expect(bsky.reply.parent.uri).toBe("at://did:plc:ann/app.bsky.feed.post/r1");
+    expect(bsky.reply.root.uri).toBe(remote("bluesky"));
+    expect(up.find((x) => x.path === "/2/tweets" && x.method === "POST")[0].body).toEqual({ text: "Thank you!", reply: { in_reply_to_tweet_id: "900" } });
+    expect(up.find((x) => x.path.endsWith("555_1_c1/comments"))).toHaveLength(1);
+
+    const t = await c.ok("inbox.thread", { key: ann.key });
+    expect(t.messages.map((m: any) => [m.mine, m.text])).toEqual([[false, "Congrats!"], [true, "Thank you!"]]);
+    expect((await c.ok("inbox.threads", {})).counts.unread).toBe(0);
+
+    await c.ok("inbox.setDone", { key: ann.key, done: true });
+    const after = await c.ok("inbox.threads", { filter: "done" });
+    expect(after.threads.map((x: any) => x.key)).toEqual([ann.key]);
+    expect((await c.ok("audit.list", { action: "inbox.*" })).map((e: any) => e.summary)).toContain("Replied to Ann on Bluesky: “Thank you!”");
+  });
+});
+
+describe("analytics", () => {
+  test("syncs metrics and reports totals per channel", async () => {
+    await c.ok("analytics.sync");
+    const r = await c.ok("analytics.report", { days: 7 });
+    expect(r.kpis.current.posts).toBe(1);
+    expect(r.kpis.current.impressions).toBe(800); // X 500 + Facebook 300; Bluesky has none
+    expect(r.hasImpressions).toBe(true);
+    const by = Object.fromEntries(r.byChannel.map((x: any) => [x.id, x]));
+    expect(by.x.impressions).toBe(500);
+    expect(by.bluesky.engagements).toBeGreaterThan(0);
+    expect(r.top[0].text).toBe("Launch day");
+    expect(r.heat.cells.flat().reduce((a: number, b: number) => a + b, 0)).toBeGreaterThanOrEqual(0);
+    const only = await c.ok("analytics.report", { days: 30, channel: "x" });
+    expect(only.kpis.current.impressions).toBe(500);
+  });
+});
+
+describe("MCP", () => {
+  test("tools follow the token's scope, switches, and the on/off setting", async () => {
+    const tok = async (scope: string, name: string) => (await c.ok("tokens.create", { name, scope })).token as string;
+    const readT = mcpClient(s.base, await tok("read", "Reader"));
+    const draftT = mcpClient(s.base, await tok("draft", "Claude Desktop"));
+    const fullT = mcpClient(s.base, await tok("full", "Agent"));
+
+    const init = await draftT("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } });
+    expect(init.body.result.serverInfo.name).toBe("wingpost");
+
+    const names = async (m: typeof readT) => (await m("tools/list")).body.result.tools.map((t: any) => t.name);
+    expect(await names(readT)).toEqual(["list_channels", "list_posts", "read_inbox", "list_media", "get_analytics"]);
+    expect(await names(draftT)).toContain("create_draft");
+    expect(await names(draftT)).not.toContain("publish_now");
+    expect(await names(fullT)).toHaveLength(12);
+
+    const call = (m: typeof readT, name: string, args: unknown) => m("tools/call", { name, arguments: args });
+    const d = await call(draftT, "create_draft", { channels: ["bluesky"], text: "From an agent" });
+    expect(d.body.result.isError).toBeFalsy();
+    const drafts = await c.ok("posts.list", { status: ["draft"] });
+    expect(drafts.map((p: any) => p.text)).toContain("From an agent");
+
+    const denied = await call(readT, "publish_now", { channels: ["x"], text: "nope" });
+    expect(denied.body.result.isError).toBe(true);
+    expect(denied.body.result.content[0].text).toContain("needs full access");
+
+    await c.ok("mcp.setTool", { id: "create_draft", on: false });
+    expect(await names(draftT)).not.toContain("create_draft");
+    expect((await call(draftT, "create_draft", { channels: ["x"], text: "x" })).body.result.isError).toBe(true);
+    await c.ok("mcp.setTool", { id: "create_draft", on: true });
+
+    const st = await c.ok("mcp.state");
+    expect(st.url).toBe(s.base + "mcp");
+    expect(st.activity.some((a: any) => a.tool === "create_draft" && a.ok)).toBe(true);
+    expect(st.activity.some((a: any) => a.tool === "publish_now" && !a.ok)).toBe(true);
+
+    const log = await c.ok("audit.list", { q: "From an agent" });
+    expect(log[0].actor).toBe("Token “Claude Desktop” (Read and draft)");
+
+    // Session cookies are not MCP credentials.
+    const viaCookie = await c.fetch("mcp", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" }) });
+    expect(viaCookie.status).toBe(401);
+
+    await c.ok("mcp.setEnabled", { enabled: false });
+    expect((await readT("ping")).status).toBe(503);
+    await c.ok("mcp.setEnabled", { enabled: true });
+    expect((await readT("ping")).status).toBe(200);
+  });
+});
+
+describe("web push", () => {
+  test("sends an encrypted notification a browser can decrypt, and drops dead subscriptions", async () => {
+    const ua = createECDH("prime256v1");
+    const uaPub = ua.generateKeys();
+    const auth = randomBytes(16);
+    const { key } = await c.ok("push.publicKey");
+    expect(Buffer.from(key, "base64url")).toHaveLength(65);
+
+    await c.ok("push.subscribe", { endpoint: "https://push.example/live", keys: { p256dh: uaPub.toString("base64url"), auth: auth.toString("base64url") } });
+    await c.ok("push.subscribe", { endpoint: "https://push.example/dead", keys: { p256dh: uaPub.toString("base64url"), auth: auth.toString("base64url") } });
+    expect((await c.call("push.subscribe", { endpoint: "http://push.example/insecure", keys: { p256dh: "a", auth: "b" } })).status).not.toBe(200);
+
+    up.fail["push.example/dead"] = { status: 410, body: {}, times: 5 };
+    up.clear();
+    await c.ok("push.test");
+    const sent = up.find((x) => x.host.includes("push.example") && x.path === "/live")[0];
+    expect(sent.headers["content-encoding"]).toBe("aes128gcm");
+    expect(sent.headers.authorization).toStartWith("vapid t=");
+    const jwt = JSON.parse(Buffer.from(sent.headers.authorization.split("t=")[1].split(".")[1], "base64url").toString());
+    expect(jwt.aud).toBe("https://push.example");
+
+    // RFC 8291 decryption, as the browser does it.
+    const body = Buffer.from(sent.body as Uint8Array);
+    const salt = body.subarray(0, 16);
+    const idlen = body[20];
+    const asPub = body.subarray(21, 21 + idlen);
+    const ct = body.subarray(21 + idlen);
+    const shared = ua.computeSecret(asPub);
+    const ikm = Buffer.from(hkdfSync("sha256", shared, auth, Buffer.concat([Buffer.from("WebPush: info\0"), uaPub, asPub]), 32));
+    const cek = Buffer.from(hkdfSync("sha256", ikm, salt, Buffer.from("Content-Encoding: aes128gcm\0"), 16));
+    const nonce = Buffer.from(hkdfSync("sha256", ikm, salt, Buffer.from("Content-Encoding: nonce\0"), 12));
+    const dec = createDecipheriv("aes-128-gcm", cek, nonce);
+    dec.setAuthTag(ct.subarray(ct.length - 16));
+    const plain = Buffer.concat([dec.update(ct.subarray(0, ct.length - 16)), dec.final()]);
+    const msg = JSON.parse(plain.subarray(0, plain.lastIndexOf(2)).toString());
+    expect(msg).toMatchObject({ title: "Wingpost", body: "Notifications are on." });
+
+    up.clear();
+    await c.ok("push.test");
+    expect(up.find((x) => x.path === "/dead")).toHaveLength(0);
+    expect(up.find((x) => x.path === "/live")).toHaveLength(1);
+  });
+});
+
+describe("activity log", () => {
+  test("says who did what in plain words, newest first, and is filterable", async () => {
+    const all = await c.ok("audit.list", { limit: 200 });
+    expect(all.length).toBeGreaterThan(5);
+    expect(all[0].id).toBeGreaterThan(all[all.length - 1].id);
+    const summaries = all.map((e: any) => `${e.actor}: ${e.summary}`);
+    expect(summaries).toContain("Laptop (Full access): Signed in with an access code (Full access)");
+    expect(summaries.some((x: string) => x.startsWith("Laptop (Full access): Published now") || x.includes("Launch day"))).toBe(true);
+    expect(all.some((e: any) => e.action === "post.published" && e.actor === "System")).toBe(true);
+    expect(all.some((e: any) => e.action === "channel.keys")).toBe(true);
+
+    const mine = await c.ok("audit.list", { actorId: all.find((e: any) => e.actor.startsWith("Laptop")).actorId, limit: 200 });
+    expect(mine.every((e: any) => e.actor.startsWith("Laptop"))).toBe(true);
+    const page2 = await c.ok("audit.list", { before: all[2].id, limit: 2 });
+    expect(page2.map((e: any) => e.id)).toEqual([all[3].id, all[4].id]);
+
+    // Readable by every scope, so anyone on the team can look things up.
+    const r = await signIn(s, "read", "Viewer");
+    expect((await r.call("audit.list", {})).status).toBe(200);
+    expect((await client(s.base).call("audit.list", {})).status).toBe(401);
+  });
+});
