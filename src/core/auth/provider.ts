@@ -23,7 +23,7 @@ export function readCookie(req: Request, name: string): string | undefined {
   if (!raw) return;
   for (const part of raw.split(/;\s*/)) {
     const i = part.indexOf("=");
-    if (i > 0 && part.slice(0, i) === name) return decodeURIComponent(part.slice(i + 1));
+    if (i > 0 && part.slice(0, i) === name) { try { return decodeURIComponent(part.slice(i + 1)); } catch { return; } }
   }
 }
 
