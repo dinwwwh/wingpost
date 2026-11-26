@@ -98,7 +98,7 @@ export async function reply(inst: Instance, key: string, text: string) {
   const p = platform(target.channelId);
   if (!p.reply) throw new UserError(`${p.name} replies are not supported yet.`);
   if (p.count(text) > p.limit) throw new UserError(`The reply is too long for ${p.name}.`);
-  const r = await p.reply(channels.ctxFor(inst, p.id), target.replyRef, text);
+  const r = await p.reply(channels.ctxFor(inst, p.id), target.replyRef, text).catch((e) => { rest(inst, p.id, e); throw e; });
   inst.db.insert(inbox).values({
     id: newId(), channelId: p.id, remoteId: r.id, threadKey: key, postId: target.postId, postText: target.postText,
     authorName: general(inst).workspaceName, text, mine: true, createdAt: inst.now(), read: true, done: false,

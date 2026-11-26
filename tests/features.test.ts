@@ -291,3 +291,20 @@ describe("API budget", () => {
     expect(up.find((x) => x.path.endsWith("listNotifications")).length).toBeGreaterThanOrEqual(2);
   });
 });
+
+describe("expired logins", () => {
+  test("a login that stops working in the background marks the channel to reconnect, and syncs leave it alone", async () => {
+    up.clear();
+    const expired = { status: 400, body: { error: { message: "Error validating access token", type: "OAuthException", code: 190 } }, times: 1 };
+    up.fail["graph.facebook.com/v21.0/555/feed"] = { ...expired, method: "GET" };
+    await c.ok("inbox.sync");
+    const fb = (await c.ok<any[]>("channels.list")).find((x) => x.id === "facebook");
+    expect(fb).toMatchObject({ status: "expired", lastError: "The Facebook token expired. Reconnect Facebook." });
+    up.clear();
+    await c.ok("inbox.sync");
+    await c.ok("analytics.sync");
+    expect(up.find((x) => x.host.includes("facebook"))).toHaveLength(0);
+    // Other channels carry on.
+    expect(up.find((x) => x.path.endsWith("listNotifications")).length).toBeGreaterThanOrEqual(1);
+  });
+});
