@@ -267,14 +267,22 @@ a.ghost {
   }
 }
 
-/* Logo: the mark at 20px and the name in the display serif */
+/* Logo: the mark at 22px and the name in the display serif */
 .brand {
   gap: 8px;
 }
 .brand-mark {
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   flex: none;
+}
+.brand-tile {
+  fill: var(--text);
+}
+.brand-w {
+  fill: var(--bg);
+}
+.brand-dot {
   fill: var(--ac);
 }
 .brand-name {
