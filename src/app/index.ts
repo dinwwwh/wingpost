@@ -63,7 +63,7 @@ export const wingpostApp: AppModule = {
     })
     inst.jobs.onFinal = (job, error) => {
       if (job.kind !== 'post.publish' || !error) return
-      const { postId } = JSON.parse(job.payload)
+      const { postId } = job.payload as { postId: string }
       markFailed(inst, postId, error)
       push
         .notify(inst, {

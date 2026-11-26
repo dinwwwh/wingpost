@@ -11,14 +11,13 @@ export class Settings {
       .from(settings)
       .where(eq(settings.key, key))
       .get()
-    return r ? (JSON.parse(r.value) as T) : fallback
+    return r ? (r.value as T) : fallback
   }
   set(key: string, value: unknown) {
-    const v = JSON.stringify(value)
     this.db
       .insert(settings)
-      .values({ key, value: v })
-      .onConflictDoUpdate({ target: settings.key, set: { value: v } })
+      .values({ key, value })
+      .onConflictDoUpdate({ target: settings.key, set: { value } })
       .run()
   }
   /** Reads and deletes in one step, so a one-time value (like an OAuth state) works once. */
@@ -28,6 +27,6 @@ export class Settings {
       .where(eq(settings.key, key))
       .returning({ value: settings.value })
       .get()
-    return r ? (JSON.parse(r.value) as T) : undefined
+    return r ? (r.value as T) : undefined
   }
 }

@@ -8,6 +8,7 @@ import { createBackup, listBackups } from '../core/backup'
 import { dirSize } from '../core/files'
 import { authed, ORPCError } from '../core/rpc'
 import { allows, SCOPES } from '../core/scopes'
+import { POST_STATUSES } from './schema'
 import * as analytics from './services/analytics'
 import { auditPost, channelName } from './services/audit'
 import * as channels from './services/channels'
@@ -232,9 +233,7 @@ export const appRouter = {
         z.object({
           from: z.number().optional(),
           to: z.number().optional(),
-          status: z
-            .array(z.enum(['draft', 'scheduled', 'publishing', 'published', 'failed']))
-            .optional(),
+          status: z.array(z.enum(POST_STATUSES)).optional(),
         }),
       )
       .handler(({ input, context }) => posts.list(context.inst, input)),
