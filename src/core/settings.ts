@@ -12,7 +12,6 @@ export class Settings {
     const v = JSON.stringify(value);
     this.db.insert(settings).values({ key, value: v }).onConflictDoUpdate({ target: settings.key, set: { value: v } }).run();
   }
-  delete(key: string) { this.db.delete(settings).where(eq(settings.key, key)).run(); }
   /** Reads and deletes in one step, so a one-time value (like an OAuth state) works once. */
   take<T>(key: string): T | undefined {
     const r = this.db.delete(settings).where(eq(settings.key, key)).returning({ value: settings.value }).get();

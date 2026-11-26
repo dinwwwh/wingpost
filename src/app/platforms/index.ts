@@ -17,9 +17,4 @@ export function platform(id: string): Platform {
   return p;
 }
 
-export function registerPlatform(p: Platform) {
-  if (!byId.has(p.id)) PLATFORMS.push(p);
-  byId.set(p.id, p);
-}
-
 export * from "./types";

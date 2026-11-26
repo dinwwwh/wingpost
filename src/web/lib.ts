@@ -31,7 +31,6 @@ export const SCOPE_HELP: Record<Scope, string> = {
   full: "Can do everything: publish, schedule, connect channels and manage sessions and MCP tokens.",
 };
 export const SCOPE_CLS: Record<Scope, string> = { read: "ps ps-draft", draft: "ps ps-scheduled", full: "ps ps-full" };
-export const ST_LABEL: Record<string, string> = { off: "Off", need: "Needs keys", ready: "Not tested", ok: "Connected", expired: "Reconnect" };
 export const PST: Record<string, string> = { scheduled: "Scheduled", draft: "Draft", published: "Published", failed: "Failed", publishing: "Publishing" };
 
 export const errMsg = (e: unknown) => (e as any)?.message ?? String(e);
@@ -78,10 +77,6 @@ export const fmtN = (n: number) => (n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >=
 
 /** Post time: scheduled or published, else last edit (drafts). */
 export const postAt = (p: Post) => p.publishedAt ?? p.scheduledAt ?? p.updatedAt;
-
-export async function copyText(s: string) {
-  try { await navigator.clipboard.writeText(s); return true; } catch { return false; }
-}
 
 /** Graphemes like the server counts them (X counts each link as 23). */
 export function countFor(id: string, text: string) {

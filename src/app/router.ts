@@ -13,6 +13,7 @@ import * as inbox from "./services/inbox";
 import * as mcp from "./services/mcp";
 import * as media from "./services/media";
 import * as posts from "./services/posts";
+import { isDate } from "./time";
 import * as push from "./services/push";
 import * as settings from "./services/settings";
 import { auditPost, channelName } from "./services/audit";
@@ -108,7 +109,7 @@ export const appRouter = {
     nextSlot: read.input(z.object({ channels: z.array(z.string()), exceptPost: z.string().optional() })).handler(({ input, context }) => {
       try { return { at: posts.nextSlot(context.inst, input.channels, context.inst.now(), input.exceptPost) }; } catch { return { at: null }; }
     }),
-    openTimes: read.input(z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) })).handler(({ input, context }) =>
+    openTimes: read.input(z.object({ date: z.string().refine(isDate, "Use a date like 2026-11-26") })).handler(({ input, context }) =>
       posts.openTimes(context.inst, input.date, channels.list(context.inst).filter((c) => c.enabled).map((c) => c.id))),
     check: read.input(saveInput).handler(({ input, context }) => ({ problems: posts.problems(context.inst, input) })),
   },

@@ -68,7 +68,16 @@ async function main(argv: string[]) {
       inst.log.info(`Data folder: ${inst.dataDir}`);
       if (cfg.urlFromDefault) inst.log.warn(`No --url set. Using ${inst.baseUrl}. Platform callbacks need a public https URL: start with --url https://your.domain`);
       if (!inst.auth.listSessions().length) inst.log.info(`Sign in: run \`${BRAND.bin} access-code --data ${cfg.dataDir}\` and enter the code at ${inst.baseUrl}`);
-      const stop = () => { inst.log.info("Shutting down"); server.stop(); inst.close(); process.exit(0); };
+      let stopping = false;
+      const stop = async () => {
+        if (stopping) return;
+        stopping = true;
+        inst.log.info("Shutting down");
+        server.stop();
+        await inst.jobs.drain();
+        inst.close();
+        process.exit(0);
+      };
       process.on("SIGINT", stop);
       process.on("SIGTERM", stop);
       return;

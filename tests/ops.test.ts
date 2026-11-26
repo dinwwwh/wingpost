@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { client, connectAll, freePort, listFiles, runCli, signIn, startServer, tmp, uploadPng, waitFor } from "./harness";
+import { client, connectAll, freePort, listFiles, runCli, signIn, startServer, tmp, until, uploadPng, waitFor } from "./harness";
 import { startUpstream } from "./upstream";
 import { readTar, writeTar } from "../src/core/tar";
 
@@ -95,6 +95,24 @@ describe("one data folder", () => {
     // The replaced database is kept and still opens.
     const kept = r2.out.match(/kept at (\S+\.sqlite)/)![1];
     expect(readFileSync(kept).subarray(0, 15).toString()).toBe("SQLite format 3");
+  });
+
+  test("stopping the server lets a publish in flight finish, so it is not posted twice", async () => {
+    const up = startUpstream();
+    const s = await startServer({ upstream: up.url });
+    const c = await signIn(s);
+    await connectAll(c);
+    up.fail["com.atproto.repo.createRecord"] = { status: 200, body: { uri: "at://did:plc:me/app.bsky.feed.post/slow", cid: "c1" }, hangMs: 1500, times: 1 };
+    const p = await c.ok("posts.save", { channels: ["bluesky"], text: "Mid-deploy", action: "now" });
+    await until(async () => up.seen.some((x) => x.path.endsWith("createRecord")));
+    await s.stop(); // SIGTERM while Bluesky is still answering
+    const s2 = await startServer({ upstream: up.url, dataDir: s.dataDir });
+    const c2 = await signIn(s2);
+    expect((await c2.ok("posts.get", { id: p.id })).status).toBe("published");
+    await Bun.sleep(1000);
+    expect(up.seen.filter((x) => x.path.endsWith("createRecord")).length).toBe(1);
+    await s2.stop();
+    up.stop();
   });
 
   test("migrate and reset-access work from the command line", async () => {
