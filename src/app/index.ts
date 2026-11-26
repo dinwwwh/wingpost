@@ -6,7 +6,7 @@ import * as inbox from './services/inbox'
 import { markFailed, publishPost } from './services/publisher'
 import * as push from './services/push'
 import { general } from './services/settings'
-import { fromZoned, addDays, zoned } from './time'
+import { addDays, fromZoned, zoned } from './time'
 
 const INBOX_EVERY = 5 * 60_000
 const METRICS_EVERY = 60 * 60_000

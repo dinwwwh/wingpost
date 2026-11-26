@@ -5,8 +5,8 @@ import { PermanentError } from '../../core/jobs'
 import {
   AuthExpiredError,
   isRetryable,
-  platform,
   type MediaFile,
+  platform,
   type Progress,
   type PublishPart,
 } from '../platforms'

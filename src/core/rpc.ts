@@ -1,6 +1,6 @@
 import type { Database } from 'bun:sqlite'
 
-import { os, ORPCError } from '@orpc/server'
+import { ORPCError, os } from '@orpc/server'
 
 import type { Actor } from './auth/provider'
 import type { Instance } from './instance'

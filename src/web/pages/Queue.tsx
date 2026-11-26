@@ -7,13 +7,13 @@ import {
   dayLabel,
   orpc,
   parts,
+  type Post,
   postAt,
   PST,
   refresh,
   t12,
   today,
   zoned,
-  type Post,
 } from '../lib'
 import { Icon, Switch, Tile, toast, toastError } from '../ui'
 import { Chips } from './Calendar'
@@ -212,7 +212,7 @@ export function Queue() {
   )
 }
 
-export function mediaLabel(m: { kind: string }[]) {
+function mediaLabel(m: { kind: string }[]) {
   const v = m.filter((x) => x.kind === 'video').length,
     i = m.length - v
   return [i && `${i} image${i > 1 ? 's' : ''}`, v && `${v} video${v > 1 ? 's' : ''}`]

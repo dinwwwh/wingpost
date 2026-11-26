@@ -9,14 +9,14 @@ import {
   ne,
   notInArray,
   or,
-  sql,
   type SQL,
+  sql,
 } from 'drizzle-orm'
 
 import { newId } from '../../core/auth/tokens'
 import type { Instance } from '../../core/instance'
 import { platform } from '../platforms'
-import { media, metrics, postMedia, posts, postTargets, type PostStatus } from '../schema'
+import { media, metrics, postMedia, posts, type PostStatus, postTargets } from '../schema'
 import { addDays, fromZoned, zoned } from '../time'
 import * as channels from './channels'
 import { UserError } from './context'

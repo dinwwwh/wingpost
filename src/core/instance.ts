@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path'
 import { BRAND } from '../brand'
 import { Audit } from './audit'
 import { AuthStore } from './auth/store'
-import { migrate, openDatabase, orm, pendingMigrations, type DB, type Migration } from './db'
+import { type DB, migrate, type Migration, openDatabase, orm, pendingMigrations } from './db'
 import { Files } from './files'
 import { Jobs } from './jobs'
 import { createLogger, type Logger } from './log'
@@ -103,7 +103,7 @@ export class Instance {
   }
 }
 
-export function normalizeBaseUrl(raw: string): URL {
+function normalizeBaseUrl(raw: string): URL {
   const u = new URL(raw)
   if (!u.pathname.endsWith('/')) u.pathname += '/'
   u.search = ''

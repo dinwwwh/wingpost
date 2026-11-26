@@ -2,9 +2,9 @@
 // Set SHOTS=<dir> to save screenshots of each screen (desktop and phone).
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
-import { chromium, devices, type Browser, type Locator, type Page } from 'playwright'
+import { type Browser, chromium, devices, type Locator, type Page } from 'playwright'
 
-import { connectAll, signIn, startServer, uploadPng, type Server } from './harness'
+import { connectAll, type Server, signIn, startServer, uploadPng } from './harness'
 import { startUpstream } from './upstream'
 
 let s: Server, up: ReturnType<typeof startUpstream>, browser: Browser

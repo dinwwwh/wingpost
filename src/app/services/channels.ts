@@ -6,11 +6,11 @@ import type { Instance } from '../../core/instance'
 import { fetchPublic } from '../../core/public-fetch'
 import {
   AuthExpiredError,
-  PLATFORMS,
-  platform,
   type Feature,
   type Platform,
+  platform,
   type PlatformCtx,
+  PLATFORMS,
 } from '../platforms'
 import { channels, type ChannelStatus } from '../schema'
 import { isTime } from '../time'
@@ -30,7 +30,7 @@ function row(inst: Instance, id: string): Row {
 
 export const keysOf = (inst: Instance, id: string) =>
   inst.secrets.get<Record<string, string>>(keysName(id)) ?? {}
-export const tokenOf = (inst: Instance, id: string) => inst.secrets.get<any>(tokenName(id))
+const tokenOf = (inst: Instance, id: string) => inst.secrets.get<any>(tokenName(id))
 
 function hasKeys(p: Platform, keys: Record<string, string>) {
   return p.fields.every((f) => f.optional || (keys[f.key] ?? '').trim().length > 0)
@@ -172,7 +172,7 @@ export function describe(inst: Instance, id: string) {
 export const inboxEvery = (inst: Instance, id: string): number =>
   inst.settings.get(`inbox:every:${id}`, platform(id).inboxEvery ?? 5)
 
-export const INBOX_CHOICES = [0, 5, 15, 30, 60, 180, 720, 1440]
+const INBOX_CHOICES = [0, 5, 15, 30, 60, 180, 720, 1440]
 
 export function setInboxEvery(inst: Instance, id: string, minutes: number) {
   if (!platform(id).fetchReplies)

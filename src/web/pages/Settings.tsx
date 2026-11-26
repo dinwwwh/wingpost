@@ -7,16 +7,14 @@ import {
   allows,
   api,
   bytes,
-  errMsg,
   orpc,
   refresh,
+  type Scope,
   SCOPE_CLS,
   SCOPE_HELP,
   SCOPE_LABEL,
-  shortDate,
   url,
   when,
-  type Scope,
 } from '../lib'
 import { CopyButton, Icon, Seg, Switch, toast, toastError } from '../ui'
 import { ChannelsPanel } from './Channels'
@@ -890,5 +888,3 @@ function Backup() {
     </>
   )
 }
-void errMsg
-void shortDate

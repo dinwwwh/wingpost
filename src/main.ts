@@ -5,18 +5,18 @@ import { join, resolve } from 'node:path'
 import { Command, Option } from 'commander'
 
 import { startRecurring, wingpostApp } from './app'
-import { appRoutes } from './app/http'
+import { appRoutes, exportAll } from './app/http'
 import { appRouter } from './app/router'
 import { BRAND, env } from './brand'
 import { canPrompt, confirm, select, text } from './cli/prompt'
 import { readConfig } from './config'
 import { SingleUserProvider } from './core/auth/provider'
 import { createBackup, listBackups, restoreBackup } from './core/backup'
-import { pendingMigrations, openDatabase } from './core/db'
+import { openDatabase, pendingMigrations } from './core/db'
 import { Instance } from './core/instance'
 import { coreMigrations } from './core/migrations'
 import { coreRouter } from './core/router'
-import { SCOPE_LABEL, isScope } from './core/scopes'
+import { isScope, SCOPE_LABEL } from './core/scopes'
 import { createFetchHandler } from './core/server'
 import { loadWebAssets } from './web/assets'
 
@@ -311,15 +311,12 @@ async function run(cmd: string, args: string[], flags: Flags) {
     }
     case 'export': {
       const inst = open()
-      const fetchHandler = createFetchHandler({
-        provider: {
-          route: () => ({ inst, path: 'api/export' }),
-          actor: () => ({ kind: 'session', id: 'cli', name: 'Command line', scope: 'full' }),
-        },
-        router,
-        routes: appRoutes,
+      const res = exportAll(inst, {
+        kind: 'session',
+        id: 'cli',
+        name: 'Command line',
+        scope: 'full',
       })
-      const res = await fetchHandler(new Request(inst.url('api/export')))
       const out =
         args[0] ??
         (ask
@@ -338,13 +335,13 @@ async function run(cmd: string, args: string[], flags: Flags) {
  * request (platform APIs) to that server instead, with the original host in `x-upstream-host`.
  */
 /** With the upstream override every host name is the fake upstream, so names resolve to a public test address. */
-export function upstreamLookup(): ((host: string) => Promise<string[]>) | undefined {
+function upstreamLookup(): ((host: string) => Promise<string[]>) | undefined {
   return process.env[`${BRAND.envPrefix}_UPSTREAM_OVERRIDE`]
     ? async () => ['203.0.113.10']
     : undefined
 }
 
-export function upstreamFetch(): typeof fetch | undefined {
+function upstreamFetch(): typeof fetch | undefined {
   const target = process.env[`${BRAND.envPrefix}_UPSTREAM_OVERRIDE`]
   if (!target) return undefined
   const t = new URL(target)

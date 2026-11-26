@@ -76,7 +76,8 @@ export function startUpstream() {
       const f = Object.entries(fail).find(
         ([k, v]) => key.includes(k) && (!v.method || v.method === req.method),
       )
-      if (f && f[1].after) f[1].after-- // let this many through first
+      if (f && f[1].after)
+        f[1].after-- // let this many through first
       else if (f && (f[1].times ?? 1) > 0) {
         f[1].times = (f[1].times ?? 1) - 1
         if (f[1].lost) {

@@ -16,7 +16,7 @@ export interface AuthProvider {
   actor(inst: Instance, req: Request): Actor | null
 }
 
-export function readCookie(req: Request, name: string): string | undefined {
+function readCookie(req: Request, name: string): string | undefined {
   const raw = req.headers.get('cookie')
   if (!raw) return
   for (const part of raw.split(/;\s*/)) {

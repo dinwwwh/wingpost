@@ -5,11 +5,11 @@ import {
   client,
   connectAll,
   mcpClient,
+  type Server,
   signIn,
   startServer,
   until,
   uploadPng,
-  type Server,
 } from './harness'
 import { startUpstream } from './upstream'
 

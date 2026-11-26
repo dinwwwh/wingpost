@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
-import { existsSync, readFileSync, writeFileSync, chmodSync } from 'node:fs'
+import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { eq } from 'drizzle-orm'
@@ -26,7 +26,7 @@ export function loadKey(dataDir: string, override?: string): Buffer {
   return k
 }
 
-export function encrypt(key: Buffer, plain: string): Buffer {
+function encrypt(key: Buffer, plain: string): Buffer {
   const iv = randomBytes(12)
   const c = createCipheriv('aes-256-gcm', key, iv)
   const body = Buffer.concat([c.update(plain, 'utf8'), c.final()])

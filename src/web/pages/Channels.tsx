@@ -3,7 +3,7 @@ import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from '@ui-sdk/reac
 import * as React from 'react'
 
 import { useApp } from '../ctx'
-import { api, errMsg, orpc, refresh, type Channel } from '../lib'
+import { api, type Channel, errMsg, orpc, refresh } from '../lib'
 import { CopyButton, Icon, StatusChip, Switch, Tile, toast, toastError } from '../ui'
 
 /** The channel list + detail used by Setup and Settings › Channels. */

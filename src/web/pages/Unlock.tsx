@@ -1,6 +1,6 @@
 import * as React from 'react'
 
-import { api, errMsg, refresh, SCOPE_HELP, SCOPE_LABEL, type Scope } from '../lib'
+import { api, errMsg, refresh, type Scope, SCOPE_HELP, SCOPE_LABEL } from '../lib'
 import { Brand, CopyButton, Icon, Seg } from '../ui'
 
 const CMDS = {

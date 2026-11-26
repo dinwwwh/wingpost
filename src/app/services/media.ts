@@ -32,7 +32,7 @@ export function list(inst: Instance) {
     .map((r) => dto({ ...r.m, used: r.used }))
 }
 
-export function dto(m: MediaRow & { used?: number }) {
+function dto(m: MediaRow & { used?: number }) {
   return {
     id: m.id,
     name: m.name,
@@ -58,7 +58,7 @@ export function get(inst: Instance, id: string): MediaRow {
 }
 
 /** The file's real type, read from its first bytes. The name and the declared type are only claims. */
-export function sniff(b: Uint8Array): string | null {
+function sniff(b: Uint8Array): string | null {
   const at = (o: number, ...xs: number[]) => xs.every((x, i) => b[o + i] === x)
   const ascii = (o: number, s: string) => at(o, ...s.split('').map((c) => c.charCodeAt(0)))
   if (at(0, 0xff, 0xd8, 0xff)) return 'image/jpeg'
@@ -124,7 +124,7 @@ export function remove(inst: Instance, id: string) {
 }
 
 /** Width and height from PNG, GIF, JPEG or WebP headers. */
-export function imageSize(b: Uint8Array): { w: number; h: number } | null {
+function imageSize(b: Uint8Array): { w: number; h: number } | null {
   const dv = new DataView(b.buffer, b.byteOffset, b.byteLength)
   if (b[0] === 0x89 && b[1] === 0x50) return { w: dv.getUint32(16), h: dv.getUint32(20) }
   if (b[0] === 0x47 && b[1] === 0x49) return { w: dv.getUint16(6, true), h: dv.getUint16(8, true) }

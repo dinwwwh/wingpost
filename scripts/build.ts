@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, writeFileSync, readdirSync, statSync } from 'node:fs'
+import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 
 // Builds the web app, embeds it, and compiles one executable.
@@ -9,7 +9,7 @@ import { $ } from 'bun'
 
 import { BRAND } from '../src/brand'
 import { buildWeb, withPwaHead } from '../src/web/assets'
-import { encodePng, drawIcon, ICON_SVG } from '../src/web/icons'
+import { drawIcon, encodePng, ICON_SVG } from '../src/web/icons'
 
 const root = join(import.meta.dir, '..')
 const webOut = join(root, 'dist', 'web')

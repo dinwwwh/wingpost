@@ -2,12 +2,11 @@ import { QueryClientProvider, useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 import { createRoot } from 'react-dom/client'
 
-import { useRoute, useApp } from './ctx'
-import { Ctx, RouteCtx, type AppCtx } from './ctx'
-import { api, BASE, orpc, queryClient, refresh, SCOPE_LABEL, type Scope } from './lib'
+import { type AppCtx, Ctx, RouteCtx, useApp, useRoute } from './ctx'
+import { BASE, orpc, queryClient, refresh, type Scope, SCOPE_LABEL } from './lib'
 import { Analytics } from './pages/Analytics'
 import { Calendar } from './pages/Calendar'
-import { Composer, type ComposeInit } from './pages/Composer'
+import { type ComposeInit, Composer } from './pages/Composer'
 import { Inbox } from './pages/Inbox'
 import { Media } from './pages/Media'
 import { Queue } from './pages/Queue'
@@ -165,7 +164,6 @@ if (
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') void refresh()
 })
-void api
 
 document.body.classList.add('root')
 createRoot(document.getElementById('root')!).render(

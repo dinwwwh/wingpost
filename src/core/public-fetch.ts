@@ -3,7 +3,7 @@ import { isIP } from 'node:net'
 import type { Instance } from './instance'
 
 /** True for loopback, private, link-local (cloud metadata), CGNAT, multicast and other non-public addresses. */
-export function isPrivateAddress(ip: string): boolean {
+function isPrivateAddress(ip: string): boolean {
   const v4 = ip.startsWith('::ffff:') && isIP(ip.slice(7)) === 4 ? ip.slice(7) : ip
   if (isIP(v4) === 4) {
     const [a, b] = v4.split('.').map(Number)

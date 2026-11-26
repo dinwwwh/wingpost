@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
-import { connectAll, PNG, signIn, startServer, until, uploadPng, type Server } from './harness'
+import { connectAll, PNG, type Server, signIn, startServer, until, uploadPng } from './harness'
 import { startUpstream } from './upstream'
 
 let s: Server

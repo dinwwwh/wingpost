@@ -140,7 +140,7 @@ type Facet = { index: { byteStart: number; byteEnd: number }; features: any[] }
  * Post text and its rich-text facets (byte offsets in UTF-8): long links shown short, as bsky.app
  * does, with the full address kept in the link facet; then #tags and @mentions.
  */
-export async function richText(
+async function richText(
   ctx: PlatformCtx | null,
   raw: string,
 ): Promise<{ text: string; facets?: Facet[] }> {
@@ -193,7 +193,7 @@ const S32 = '234567abcdefghijklmnopqrstuvwxyz'
  * A record key (TID) that is the same on every try. Keys look like `<ms>|<seed>|<i>`: the time
  * part gives a normal-looking TID, the seed and item pick the clock bits.
  */
-export function rkeyFor(key: string): string {
+function rkeyFor(key: string): string {
   const [ms, seed, i] = key.split('|')
   const h = Number(
     BigInt('0x' + new Bun.CryptoHasher('sha256').update(`${seed}-${i}`).digest('hex').slice(0, 8)) %

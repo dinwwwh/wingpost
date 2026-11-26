@@ -4,9 +4,11 @@ import { join } from 'node:path'
 import { asc } from 'drizzle-orm'
 
 import { BRAND } from '../brand'
+import type { Actor } from '../core/auth/provider'
+import type { Instance } from '../core/instance'
 import { allows } from '../core/scopes'
 import type { HttpRoute } from '../core/server'
-import { tarStream, type TarSource } from '../core/tar'
+import { type TarSource, tarStream } from '../core/tar'
 import { PLATFORMS } from './platforms'
 import { inbox, metrics } from './schema'
 import * as channels from './services/channels'
@@ -17,9 +19,6 @@ import * as posts from './services/posts'
 import { general } from './services/settings'
 
 const deny = (status: number, msg: string) => Response.json({ error: msg }, { status })
-
-const escapeHtml = (s: string) =>
-  s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 
 /** App routes outside oRPC: OAuth callbacks, MCP, media files, downloads and the PWA manifest. */
 export const appRoutes: HttpRoute[] = [
@@ -119,44 +118,7 @@ export const appRoutes: HttpRoute[] = [
     if (path !== 'api/export') return
     if (!actor || !allows(actor.scope, 'full'))
       return deny(actor ? 403 : 401, 'Export needs full access')
-    inst.audit.add(actor, 'data.export', 'Exported all posts, replies and media')
-    const data = {
-      exportedAt: new Date(inst.now()).toISOString(),
-      product: BRAND.name,
-      version: BRAND.version,
-      settings: general(inst),
-      posts: posts.list(inst, { limit: 5000 }),
-      inbox: inst.db
-        .select({
-          channelId: inbox.channelId,
-          threadKey: inbox.threadKey,
-          authorName: inbox.authorName,
-          authorHandle: inbox.authorHandle,
-          text: inbox.text,
-          mine: inbox.mine,
-          createdAt: inbox.createdAt,
-        })
-        .from(inbox)
-        .orderBy(asc(inbox.createdAt))
-        .all(),
-      metrics: inst.db.select().from(metrics).all(),
-      media: media.list(inst),
-    }
-    const entries: TarSource[] = [
-      { name: 'export.json', data: new TextEncoder().encode(JSON.stringify(data, null, 2)) },
-    ]
-    for (const m of data.media) {
-      try {
-        const file = inst.files.path(m.path.slice(6))
-        if (existsSync(file)) entries.push({ name: m.path, file })
-      } catch {}
-    }
-    return new Response(tarStream(entries), {
-      headers: {
-        'content-type': 'application/x-tar',
-        'content-disposition': `attachment; filename="${BRAND.bin}-export.tar"`,
-      },
-    })
+    return exportAll(inst, actor)
   },
 
   ({ inst, path }) => {
@@ -191,4 +153,44 @@ export const appRoutes: HttpRoute[] = [
   },
 ]
 
-export { escapeHtml }
+/** Every post, reply, metric and media file as one tar. Used by the web app and `wingpost export`. */
+export function exportAll(inst: Instance, actor: Actor) {
+  inst.audit.add(actor, 'data.export', 'Exported all posts, replies and media')
+  const data = {
+    exportedAt: new Date(inst.now()).toISOString(),
+    product: BRAND.name,
+    version: BRAND.version,
+    settings: general(inst),
+    posts: posts.list(inst, { limit: 5000 }),
+    inbox: inst.db
+      .select({
+        channelId: inbox.channelId,
+        threadKey: inbox.threadKey,
+        authorName: inbox.authorName,
+        authorHandle: inbox.authorHandle,
+        text: inbox.text,
+        mine: inbox.mine,
+        createdAt: inbox.createdAt,
+      })
+      .from(inbox)
+      .orderBy(asc(inbox.createdAt))
+      .all(),
+    metrics: inst.db.select().from(metrics).all(),
+    media: media.list(inst),
+  }
+  const entries: TarSource[] = [
+    { name: 'export.json', data: new TextEncoder().encode(JSON.stringify(data, null, 2)) },
+  ]
+  for (const m of data.media) {
+    try {
+      const file = inst.files.path(m.path.slice(6))
+      if (existsSync(file)) entries.push({ name: m.path, file })
+    } catch {}
+  }
+  return new Response(tarStream(entries), {
+    headers: {
+      'content-type': 'application/x-tar',
+      'content-disposition': `attachment; filename="${BRAND.bin}-export.tar"`,
+    },
+  })
+}

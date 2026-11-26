@@ -1,11 +1,11 @@
 import {
+  createCipheriv,
   createECDH,
   createPrivateKey,
   generateKeyPairSync,
   hkdfSync,
   randomBytes,
   sign,
-  createCipheriv,
 } from 'node:crypto'
 
 import { eq } from 'drizzle-orm'
@@ -66,7 +66,7 @@ function vapidJwt(inst: Instance, audience: string): string {
 }
 
 /** RFC 8291 aes128gcm payload encryption. */
-export function encryptPayload(
+function encryptPayload(
   p256dh: string,
   authSecret: string,
   plaintext: Uint8Array,
