@@ -100,6 +100,24 @@ describe("analytics", () => {
 });
 
 describe("MCP", () => {
+  test("adding media by link only downloads from public addresses", async () => {
+    const agent = mcpClient(s.base, (await c.ok("tokens.create", { name: "Linker", scope: "draft" })).token);
+    const add = async (url: string) => (await agent("tools/call", { name: "upload_media", arguments: { name: "dot.png", mime: "image/png", url } })).body.result;
+    up.clear();
+    expect((await add("https://files.example/moved")).isError).toBeFalsy(); // a public redirect is fine
+    for (const url of [`http://127.0.0.1:${new URL(s.base).port}/manifest.webmanifest`, "http://169.254.169.254/latest/meta-data/", "http://[::1]/", "http://10.0.0.7/", "http://[::ffff:127.0.0.1]/", "https://files.example/to-metadata", "file:///etc/passwd"]) {
+      const r = await add(url);
+      expect([url, r.isError]).toEqual([url, true]);
+    }
+    // The type comes from the bytes, not from what the caller says.
+    const html = await agent("tools/call", { name: "upload_media", arguments: { name: "x.png", mime: "image/png", data_base64: Buffer.from("<script>alert(1)</script>").toString("base64") } });
+    expect(html.body.result.isError).toBe(true);
+    const gif = await agent("tools/call", { name: "upload_media", arguments: { name: "dot.mp4", mime: "video/mp4", data_base64: Buffer.from("GIF89a\x01\x00\x01\x00\x00\x00\x00;").toString("base64") } });
+    expect((await c.ok("media.list")).items.find((m: any) => m.id === gif.body.result.structuredContent.id).mime).toBe("image/gif");
+    // Nothing private was ever asked for.
+    expect(up.find((x) => x.host !== "files.example").map((x) => x.host)).toEqual([]);
+  });
+
   test("tools follow the token's scope, switches, and the on/off setting", async () => {
     const tok = async (scope: string, name: string) => (await c.ok("tokens.create", { name, scope })).token as string;
     const readT = mcpClient(s.base, await tok("read", "Reader"));

@@ -30,6 +30,8 @@ export type InstanceOptions = {
   fetch?: typeof fetch;
   /** Outbound requests (platform APIs) give up after this long. Default 2 minutes. */
   upstreamTimeoutMs?: number;
+  /** Resolves a host name to its addresses (used to refuse private addresses). Default: system DNS. */
+  lookup?: (host: string) => Promise<string[]>;
 };
 
 /**
@@ -51,6 +53,7 @@ export class Instance {
   readonly log: Logger;
   readonly now: () => number;
   readonly fetch: typeof fetch;
+  readonly lookup: (host: string) => Promise<string[]>;
   /** Free slot for app services, set in AppModule.setup. */
   readonly services: Record<string, unknown> = {};
 
@@ -61,6 +64,7 @@ export class Instance {
     this.baseUrl = normalizeBaseUrl(opts.baseUrl);
     this.now = opts.now ?? Date.now;
     this.fetch = withTimeout(opts.fetch ?? fetch, opts.upstreamTimeoutMs ?? 120_000);
+    this.lookup = opts.lookup ?? (async (host) => (await Bun.dns.lookup(host)).map((a) => a.address));
     this.log = createLogger(this.dataDir, `${BRAND.bin}.log`, opts.quiet);
     this.sqlite = openDatabase(join(this.dataDir, BRAND.dbFile));
     const all = [...coreMigrations, ...(opts.app?.migrations ?? [])];
