@@ -50,7 +50,9 @@ async function main(argv: string[]) {
   }
 
   const cfg = readConfig(flags);
-  const open = (quiet = true) => new Instance({ dataDir: cfg.dataDir, baseUrl: cfg.url, app: wingpostApp, secretKey: cfg.secretKey, quiet, fetch: upstreamFetch() });
+  // Tuning knobs, mostly for end-to-end tests.
+  const n = (k: string) => (process.env[`${BRAND.envPrefix}_${k}`] ? Number(process.env[`${BRAND.envPrefix}_${k}`]) : undefined);
+  const open = (quiet = true) => new Instance({ dataDir: cfg.dataDir, baseUrl: cfg.url, app: wingpostApp, secretKey: cfg.secretKey, quiet, fetch: upstreamFetch(), upstreamTimeoutMs: n("UPSTREAM_TIMEOUT_MS") });
 
   switch (cmd) {
     case "serve": {
@@ -59,8 +61,6 @@ async function main(argv: string[]) {
       const web = await loadWebAssets();
       const handle = createFetchHandler({ provider, router, routes: appRoutes, web });
       const server = Bun.serve({ port: cfg.port, hostname: cfg.host, maxRequestBodySize: 600 * 1024 * 1024, fetch: handle, idleTimeout: 120 });
-      // Tuning knobs, mostly for end-to-end tests.
-      const n = (k: string) => (process.env[`${BRAND.envPrefix}_${k}`] ? Number(process.env[`${BRAND.envPrefix}_${k}`]) : undefined);
       inst.jobs.retryBaseMs = n("RETRY_BASE_MS") ?? inst.jobs.retryBaseMs;
       inst.jobs.start(n("JOB_INTERVAL_MS") ?? 5000);
       startRecurring(inst);
@@ -167,7 +167,7 @@ export function upstreamFetch(): typeof fetch | undefined {
     u.protocol = t.protocol; u.host = t.host;
     const headers = new Headers(req.headers);
     headers.set("x-upstream-host", host);
-    return fetch(new Request(u, { method: req.method, headers, body: req.body, redirect: "manual", duplex: "half" } as any));
+    return fetch(new Request(u, { method: req.method, headers, body: req.body, redirect: "manual", duplex: "half", signal: req.signal } as any));
   }) as typeof fetch;
 }
 

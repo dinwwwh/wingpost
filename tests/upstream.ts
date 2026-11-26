@@ -1,11 +1,11 @@
 // Fake X, Facebook and Bluesky APIs for end-to-end tests. The server under test sends every
 // outbound request here (WINGPOST_UPSTREAM_OVERRIDE), with the real host in x-upstream-host.
 
-export type Seen = { host: string; method: string; path: string; query: Record<string, string>; headers: Record<string, string>; body: any };
+export type Seen = { at: number; host: string; method: string; path: string; query: Record<string, string>; headers: Record<string, string>; body: any };
 
 export function startUpstream() {
   const seen: Seen[] = [];
-  const fail: Record<string, { status: number; body: any; times?: number }> = {};
+  const fail: Record<string, { status: number; body: any; times?: number; headers?: Record<string, string>; hangMs?: number }> = {};
   let seq = 0;
   const state = {
     bskyNotifications: [] as any[],
@@ -24,12 +24,16 @@ export function startUpstream() {
       else if (ct.includes("form-urlencoded")) body = Object.fromEntries(new URLSearchParams(await req.text()));
       else if (ct.includes("multipart")) { const f = await req.formData(); body = Object.fromEntries([...f.entries()].map(([k, v]) => [k, typeof v === "string" ? v : `<file ${(v as File).name ?? "blob"} ${(v as File).size}>`])); }
       else if (req.method === "POST") { const b = new Uint8Array(await req.arrayBuffer()); body = host.includes("push.example") ? b : `<${b.byteLength} bytes>`; }
-      const entry: Seen = { host, method: req.method, path: u.pathname, query: Object.fromEntries(u.searchParams), headers: Object.fromEntries(req.headers), body };
+      const entry: Seen = { at: Date.now(), host, method: req.method, path: u.pathname, query: Object.fromEntries(u.searchParams), headers: Object.fromEntries(req.headers), body };
       seen.push(entry);
 
       const key = `${host}${u.pathname}`;
       const f = Object.entries(fail).find(([k]) => key.includes(k));
-      if (f && (f[1].times ?? 1) > 0) { f[1].times = (f[1].times ?? 1) - 1; return Response.json(f[1].body, { status: f[1].status }); }
+      if (f && (f[1].times ?? 1) > 0) {
+        f[1].times = (f[1].times ?? 1) - 1;
+        if (f[1].hangMs) await Bun.sleep(f[1].hangMs);
+        return Response.json(f[1].body, { status: f[1].status, headers: f[1].headers });
+      }
 
       const json = (v: any, status = 200) => Response.json(v, { status });
       const p = u.pathname;

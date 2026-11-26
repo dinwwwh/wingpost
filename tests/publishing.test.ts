@@ -8,7 +8,7 @@ let c: Awaited<ReturnType<typeof signIn>>;
 
 beforeAll(async () => {
   up = startUpstream();
-  s = await startServer({ upstream: up.url });
+  s = await startServer({ upstream: up.url, env: { WINGPOST_UPSTREAM_TIMEOUT_MS: "1000" } });
   c = await signIn(s, "full", "Laptop");
   await connectAll(c);
 });
@@ -100,6 +100,35 @@ describe("publishing", () => {
     expect(last.headers.authorization).toMatch(/^Bearer acc\d+$/);
     expect(last.headers.authorization).not.toBe("Bearer acc");
   });
+
+  test("a rejected post fails at once instead of retrying", async () => {
+    up.fail["api.x.com/2/tweets"] = { status: 403, body: { detail: "You are not allowed to create a Tweet with duplicate content." }, times: 5 };
+    const p = await c.ok("posts.save", { channels: ["x"], text: "Same again", action: "now" });
+    const failed = await until(async () => { const x = await c.ok("posts.get", { id: p.id }); return x.status === "failed" && x; });
+    expect(failed.attempts).toBe(1);
+    expect(failed.failReason).toContain("duplicate content");
+    delete up.fail["api.x.com/2/tweets"];
+  });
+
+  test("a rate limit waits as long as the platform asks", async () => {
+    up.fail["com.atproto.repo.createRecord"] = { status: 429, body: { error: "RateLimitExceeded", message: "Rate Limit Exceeded" }, headers: { "retry-after": "2" }, times: 1 };
+    up.clear();
+    const p = await c.ok("posts.save", { channels: ["bluesky"], text: "Busy day", action: "now" });
+    await until(async () => (await c.ok("posts.get", { id: p.id })).status === "published");
+    const tries = up.seen.filter((x) => x.path.endsWith("createRecord"));
+    expect(tries.length).toBe(2);
+    expect(tries[1].at - tries[0].at).toBeGreaterThanOrEqual(1900);
+  });
+
+  test("a platform that never answers times out and is retried", async () => {
+    up.fail["com.atproto.repo.createRecord"] = { status: 200, body: {}, hangMs: 40_000, times: 1 };
+    const p = await c.ok("posts.save", { channels: ["bluesky"], text: "Slow network", action: "now" });
+    const done = await until(async () => { const x = await c.ok("posts.get", { id: p.id }); return x.status === "published" && x; }, 15_000);
+    expect(done.attempts).toBe(2);
+    // Other jobs were not stuck behind it.
+    const q = await c.ok("posts.save", { channels: ["bluesky"], text: "Right after", action: "now" });
+    await until(async () => (await c.ok("posts.get", { id: q.id })).status === "published");
+  }, 30_000);
 
   test("an expired token fails at once and marks the channel for reconnect", async () => {
     up.fail["graph.facebook.com/v21.0/555/feed"] = { status: 400, body: { error: { message: "Session has expired", type: "OAuthException", code: 190 } }, times: 1 };

@@ -77,7 +77,15 @@ export async function jsonOrThrow(res: Response, what: string): Promise<any> {
     const err = new Error(`${what} failed (${res.status}): ${msg}`);
     (err as any).status = res.status;
     (err as any).body = body;
+    const ra = res.headers.get("retry-after");
+    if (ra) { const secs = Number(ra); const ms = Number.isFinite(secs) ? secs * 1000 : Date.parse(ra) - Date.now(); if (ms > 0) (err as any).retryAfterMs = Math.min(ms, 6 * 3600_000); }
     throw err;
   }
   return body;
+}
+
+/** Worth trying again later: network trouble, timeouts, rate limits and server errors. A 4xx is the request's fault. */
+export function isRetryable(e: unknown): boolean {
+  const status = (e as any)?.status;
+  return typeof status !== "number" || status >= 500 || status === 408 || status === 429;
 }
