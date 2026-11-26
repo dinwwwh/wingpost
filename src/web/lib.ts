@@ -78,4 +78,4 @@ export const fmtN = (n: number) => (n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >=
 /** Post time: scheduled or published, else last edit (drafts). */
 export const postAt = (p: Post) => p.publishedAt ?? p.scheduledAt ?? p.updatedAt;
 
-export { countFor } from "../app/platforms/count";
+export { countFor, shownFor } from "../app/platforms/count";

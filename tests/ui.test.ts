@@ -79,9 +79,10 @@ describe("web app", () => {
     await page.getByRole("button", { name: "New post", exact: true }).click();
     const dialog = page.getByRole("dialog");
     await see(dialog);
-    await dialog.getByLabel("Post text").fill("Hello from the browser test #wingpost");
+    await dialog.getByLabel("Post text").fill("Hello from the browser test #wingpost https://example.com/notes/2026/release-notes");
     await dialog.getByRole("button", { name: "Tomorrow 9 AM" }).click();
-    await see(dialog.locator(".pv-text"), "Hello from the browser test");
+    // The preview shows the link the way Bluesky will: short.
+    await see(dialog.locator(".pv-text"), "Hello from the browser test #wingpost example.com/notes/2026/r...");
     await shot(page, "03-composer");
     await dialog.getByRole("button", { name: "Schedule" }).click();
     await gone(dialog);
@@ -95,7 +96,7 @@ describe("web app", () => {
     await shot(page, "04-queue");
     await page.locator(".qrow").first().click();
     await see(page.getByRole("dialog").getByRole("button", { name: "Save draft" }));
-    expect(await page.getByRole("dialog").getByLabel("Post text").inputValue()).toBe("Hello from the browser test #wingpost");
+    expect(await page.getByRole("dialog").getByLabel("Post text").inputValue()).toBe("Hello from the browser test #wingpost https://example.com/notes/2026/release-notes");
     await page.getByRole("dialog").getByRole("button", { name: "Save draft" }).click();
     await page.getByRole("button", { name: /^Drafts/ }).click();
     await see(page.locator(".qrow"), "Hello from the browser test");

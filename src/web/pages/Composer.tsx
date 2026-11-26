@@ -1,7 +1,7 @@
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
-import { addDays, api, BASE, countFor, errMsg, fromZoned, orpc, PST, refresh, t12, today, when, zoned } from "../lib";
+import { addDays, api, BASE, countFor, shownFor, errMsg, fromZoned, orpc, PST, refresh, t12, today, when, zoned } from "../lib";
 import { useApp, useRoute } from "../ctx";
 import { Icon, Switch, Tile, toast, toastError } from "../ui";
 import { Thumb, uploadFiles, type MediaItem } from "./Media";
@@ -220,10 +220,10 @@ function Editor({ init, post, onClose }: { init: ComposeInit; post: any; onClose
               <>
                 <div className="pv">
                   <div className="pv-h"><span className="pv-av">{state.general.workspaceName[0]}</span><div className="grow"><div className="pv-name">{pvC.account?.name ?? state.general.workspaceName} <span className="muted">{pvC.account?.handle ?? ""}</span></div><div className="muted small">{post?.publishedAt ? when(post.publishedAt, tz) : `${date === today(tz) ? "Today" : date}, ${t12(time)}`}</div></div><Tile id={pvC.id} short={pvC.short} size="xs" /></div>
-                  <div className="pv-text">{pvText || <span className="muted">Your post appears here.</span>}</div>
+                  <div className="pv-text">{shownFor(pvC.id, pvText) || <span className="muted">Your post appears here.</span>}</div>
                   {media.length > 0 && <div className="pv-media" style={{ position: "relative", overflow: "hidden" }}><Thumb m={media[0]} size={16} />{media.length > 1 && <span className="pv-more">+{media.length - 1}</span>}</div>}
                   <div className="pv-actions"><Icon n="comment" /><Icon n="repost" /><Icon n="heart" /><Icon n="share" /></div>
-                  {pvC.threads && thread.filter((t) => t.trim()).length > 0 && <div className="pv-thread">{thread.filter((t) => t.trim()).map((t, i) => <div key={i} className="pv-sub"><span className="muted">{i + 2}/{thread.length + 1}</span>{t}</div>)}</div>}
+                  {pvC.threads && thread.filter((t) => t.trim()).length > 0 && <div className="pv-thread">{thread.filter((t) => t.trim()).map((t, i) => <div key={i} className="pv-sub"><span className="muted">{i + 2}/{thread.length + 1}</span>{shownFor(pvC.id, t)}</div>)}</div>}
                   {pvC.firstComment && fcOn && fc.trim() && <div className="pv-thread"><div className="pv-sub"><span className="muted"><Icon n="comment" size={12} /> First comment by {pvC.account?.name ?? state.general.workspaceName}</span>{fc}</div></div>}
                 </div>
                 {countFor(pvC.id, pvText) > pvC.limit && <div className="err">This version is too long for {pvC.name}.</div>}
