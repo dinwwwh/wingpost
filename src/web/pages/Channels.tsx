@@ -149,9 +149,7 @@ function Detail({ c, onToggle }: { c: Channel; onToggle: (v: boolean) => void })
       </div>
       {!c.enabled && (
         <div className="cd-off">
-          <p className="muted">
-            {c.name} is off. Turn it on to add your keys, or leave it off if you do not post there.
-          </p>
+          <p className="muted">{c.name} is off.</p>
           {canFull && (
             <button type="button" className="btn primary" onClick={() => onToggle(true)}>
               Turn on {c.name}
@@ -166,8 +164,8 @@ function Detail({ c, onToggle }: { c: Channel; onToggle: (v: boolean) => void })
             {c.name} needs to be reconnected
           </h3>
           <p>
-            The access token expired, so scheduled posts to {c.name} will fail. Keys are fine; sign
-            in to {c.name} again to get a new token.
+            The sign-in expired, so posts to {c.name} will fail. Reconnect to fix it. Your keys are
+            fine.
           </p>
           {canFull && (
             <div className="fail-acts">
@@ -233,8 +231,8 @@ function Detail({ c, onToggle }: { c: Channel; onToggle: (v: boolean) => void })
               </div>
               {c.keysUpdatedAt && (
                 <p className="muted small">
-                  Secrets are write-only: Wingpost never shows them again, even to full access. Last
-                  replaced {new Date(c.keysUpdatedAt).toLocaleString()}.
+                  Saved secrets can't be viewed again, only replaced. Last replaced{' '}
+                  {new Date(c.keysUpdatedAt).toLocaleString()}.
                 </p>
               )}
             </div>
@@ -469,7 +467,7 @@ function Perms({ c, onReconnect }: { c: Channel; onReconnect: () => void }) {
           </div>
           <ul className="perm-list">{c.permissions.filter((p) => p.feature === f).map(row)}</ul>
           {!c.features[f] && (
-            <p className="muted small perm-offn">Off. Wingpost will not ask {c.name} for these.</p>
+            <p className="muted small perm-offn">Off. Wingpost won't ask for these.</p>
           )}
         </div>
       ))}

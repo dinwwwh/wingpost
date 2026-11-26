@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { BRAND } from '../brand'
 import { SESSION_COOKIE } from './auth/provider'
 import { authed, ORPCError, pub } from './rpc'
-import { SCOPE_LABEL, SCOPES } from './scopes'
+import { allows, SCOPE_LABEL, SCOPES } from './scopes'
 
 const scopeSchema = z.enum(SCOPES)
 
@@ -97,10 +97,15 @@ export const coreRouter = {
       .handler(({ input, context }) => context.inst.audit.list(input)),
   },
   tokens: {
-    list: authed('full').handler(({ context }) => context.inst.auth.listApiTokens()),
-    create: authed('full')
+    list: authed('read').handler(({ context }) => context.inst.auth.listApiTokens()),
+    // A session can only make or revoke tokens with no more access than its own.
+    create: authed('draft')
       .input(z.object({ name: z.string().min(1).max(80), scope: scopeSchema }))
       .handler(({ input, context }) => {
+        if (!allows(context.actor.scope, input.scope))
+          throw new ORPCError('FORBIDDEN', {
+            message: `Making a ${SCOPE_LABEL[input.scope]} token needs a ${SCOPE_LABEL[input.scope]} session.`,
+          })
         const { token, row } = context.inst.auth.createApiToken(input.name, input.scope)
         context.inst.audit.add(
           context.actor,
@@ -110,10 +115,14 @@ export const coreRouter = {
         )
         return { token, row }
       }),
-    revoke: authed('full')
+    revoke: authed('draft')
       .input(z.object({ id: z.string() }))
       .handler(({ input, context }) => {
         const t = context.inst.auth.listApiTokens().find((x) => x.id === input.id)
+        if (t && !allows(context.actor.scope, t.scope))
+          throw new ORPCError('FORBIDDEN', {
+            message: `Revoking a ${SCOPE_LABEL[t.scope]} token needs a ${SCOPE_LABEL[t.scope]} session.`,
+          })
         context.inst.auth.revokeApiToken(input.id)
         context.inst.audit.add(
           context.actor,

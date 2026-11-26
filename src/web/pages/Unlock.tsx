@@ -47,10 +47,7 @@ export function Unlock() {
       </header>
       <main className="e-lmain">
         <h1 className="serif e-h1">Sign in to Wingpost</h1>
-        <p className="muted e-lead">
-          Wingpost has no passwords. Ask your server for a one-time code, and choose what this
-          session is allowed to do.
-        </p>
+        <p className="muted e-lead">No passwords. Get a one-time code from your server.</p>
         <div className="e-step">
           <div className="e-step-h">
             <span className="e-n">01</span>Choose what this session can do

@@ -33,6 +33,10 @@ export type Post = Awaited<ReturnType<typeof api.posts.get>>
 export type Channel = Awaited<ReturnType<typeof api.channels.list>>[number]
 export type Scope = 'read' | 'draft' | 'full'
 
+const RANK: Record<Scope, number> = { read: 0, draft: 1, full: 2 }
+/** True when `have` covers `need`. */
+export const allows = (have: Scope, need: Scope) => RANK[have] >= RANK[need]
+
 export const SCOPE_LABEL: Record<Scope, string> = {
   read: 'Read only',
   draft: 'Read and draft',
@@ -40,7 +44,8 @@ export const SCOPE_LABEL: Record<Scope, string> = {
 }
 export const SCOPE_HELP: Record<Scope, string> = {
   read: 'Can look at the calendar, queue, inbox and analytics. Cannot change anything.',
-  draft: 'Can also write drafts and replies. Cannot publish, schedule or change settings.',
+  draft:
+    'Can also write drafts and replies, and make Read and draft MCP tokens. Cannot publish, schedule or change settings.',
   full: 'Can do everything: publish, schedule, connect channels and manage sessions and MCP tokens.',
 }
 export const SCOPE_CLS: Record<Scope, string> = {

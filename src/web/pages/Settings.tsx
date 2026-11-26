@@ -4,6 +4,7 @@ import * as React from 'react'
 import { useApp, useRoute } from '../ctx'
 import {
   ago,
+  allows,
   api,
   bytes,
   errMsg,
@@ -259,19 +260,14 @@ function Channels() {
 }
 
 function Mcp() {
-  const { canFull } = useApp()
-  const st = useQuery({ ...orpc.mcp.state.queryOptions(), enabled: canFull })
-  const toks = useQuery({ ...orpc.tokens.list.queryOptions(), enabled: canFull })
+  const { canFull, scope: my } = useApp()
+  const canDraft = allows(my, 'draft')
+  const st = useQuery(orpc.mcp.state.queryOptions())
+  const toks = useQuery(orpc.tokens.list.queryOptions())
   const [name, setName] = React.useState('')
   const [scope, setScope] = React.useState<Scope>('draft')
   const [fresh, setFresh] = React.useState<{ name: string; token: string } | null>(null)
   const [client, setClient] = React.useState('claude-code')
-  if (!canFull)
-    return (
-      <div className="scope-note">
-        Only a full-access session can manage the MCP server and its tokens.
-      </div>
-    )
   const s = st.data
   if (!s) return null
   const tok = fresh?.token ?? '<your-token>'
@@ -340,6 +336,14 @@ function Mcp() {
   }
   return (
     <div className="mcp">
+      {!canFull && (
+        <div className="scope-note">
+          <Icon n="lock" />
+          {canDraft
+            ? 'Read and draft session: you can manage tokens up to Read and draft. Locked items need full access.'
+            : 'Read-only session: you can look but not change anything.'}
+        </div>
+      )}
       <section className="card">
         <div className="card-h mcp-h">
           <div className="grow">
@@ -349,10 +353,7 @@ function Mcp() {
                 {s.enabled ? 'Running' : 'Off'}
               </span>
             </div>
-            <p>
-              Let AI assistants read your calendar, write drafts and schedule posts through
-              Wingpost. Each one only gets the access its token allows.
-            </p>
+            <p>Let AI assistants use Wingpost. Each one gets only what its token allows.</p>
           </div>
           <Switch
             on={s.enabled}
@@ -363,6 +364,7 @@ function Mcp() {
               )
             }
             label="Turn on the MCP server"
+            disabled={!canFull}
           />
         </div>
         <div className="card-b">
@@ -389,33 +391,39 @@ function Mcp() {
           <p>Make one token per app, so you can revoke them one at a time.</p>
         </div>
         <div className="card-b">
-          <form className="tokform" onSubmit={create}>
-            <label className="field grow">
-              <span className="flabel">Token name</span>
-              <input
-                className="input"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="For example: Claude Desktop"
-              />
-            </label>
-            <label className="field tok-scope">
-              <span className="flabel">Access</span>
-              <select
-                className="input"
-                value={scope}
-                onChange={(e) => setScope(e.target.value as Scope)}
-              >
-                <option value="read">Read only</option>
-                <option value="draft">Read and draft</option>
-                <option value="full">Full access</option>
-              </select>
-            </label>
-            <button className="btn primary" type="submit">
-              <Icon n="plus" /> Create token
-            </button>
-          </form>
-          <p className="muted small">{SCOPE_HELP[scope]}</p>
+          {canDraft && (
+            <>
+              <form className="tokform" onSubmit={create}>
+                <label className="field grow">
+                  <span className="flabel">Token name</span>
+                  <input
+                    className="input"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="For example: Claude Desktop"
+                  />
+                </label>
+                <label className="field tok-scope">
+                  <span className="flabel">Access</span>
+                  <select
+                    className="input"
+                    value={scope}
+                    onChange={(e) => setScope(e.target.value as Scope)}
+                  >
+                    <option value="read">Read only</option>
+                    <option value="draft">Read and draft</option>
+                    <option value="full" disabled={!canFull}>
+                      {canFull ? 'Full access' : 'Full access (needs full access)'}
+                    </option>
+                  </select>
+                </label>
+                <button className="btn primary" type="submit">
+                  <Icon n="plus" /> Create token
+                </button>
+              </form>
+              <p className="muted small">{SCOPE_HELP[scope]}</p>
+            </>
+          )}
           {fresh && (
             <div className="newtok">
               <div className="small">
@@ -452,13 +460,19 @@ function Mcp() {
                 </span>
                 <span className="muted">{new Date(k.createdAt).toLocaleDateString()}</span>
                 <span className="muted">{ago(k.lastUsedAt)}</span>
-                <button
-                  type="button"
-                  className="ghost danger"
-                  onClick={() => act(() => api.tokens.revoke({ id: k.id }), `Revoked ${k.name}`)}
-                >
-                  Revoke
-                </button>
+                {canDraft && allows(my, k.scope as Scope) ? (
+                  <button
+                    type="button"
+                    className="ghost danger"
+                    onClick={() => act(() => api.tokens.revoke({ id: k.id }), `Revoked ${k.name}`)}
+                  >
+                    Revoke
+                  </button>
+                ) : (
+                  <span className="muted small">
+                    {canDraft ? 'Needs full access' : 'View only'}
+                  </span>
+                )}
               </div>
             ))}
             {!toks.data?.length && <div className="empty">No tokens yet.</div>}
@@ -468,7 +482,7 @@ function Mcp() {
       <section className="card">
         <div className="card-h">
           <h3>Connect a client</h3>
-          <p>Pick your app and paste the setup. A new token fills in here after you create it.</p>
+          <p>Pick your app and paste this. A new token fills in here.</p>
         </div>
         <div className="card-b">
           <div>
@@ -486,7 +500,7 @@ function Mcp() {
       <section className="card">
         <div className="card-h">
           <h3>Tools</h3>
-          <p>Turn off any tool you do not want assistants to use, even with a full access token.</p>
+          <p>Turn off any tool you don't want assistants to use.</p>
         </div>
         <div className="card-b">
           <div className="tools">
@@ -501,16 +515,18 @@ function Mcp() {
                   on={t.on}
                   onChange={(v) => act(() => api.mcp.setTool({ id: t.id, on: v }))}
                   label={`Allow ${t.id}`}
+                  disabled={!canDraft || !allows(my, t.scope as Scope)}
                 />
               </div>
             ))}
           </div>
+          {!canFull && <p className="muted small">Locked tools need full access.</p>}
         </div>
       </section>
       <section className="card">
         <div className="card-h">
           <h3>Recent activity</h3>
-          <p>Every call an assistant makes is logged.</p>
+          <p>Each call an assistant makes. Changes also show in Activity.</p>
         </div>
         <div className="card-b">
           <div className="acts">
@@ -562,10 +578,7 @@ function Access() {
         )}
         <div className="card-h">
           <h3>Sign in on another device</h3>
-          <p>
-            Pick what the new session can do, run the command on your server, then enter the code on
-            that device.
-          </p>
+          <p>Choose the access, run the command on your server, enter the code on the device.</p>
         </div>
         <div className="card-b dev-form">
           <Seg
@@ -681,8 +694,7 @@ function Activity() {
       <div className="set-intro">
         <h3>Activity</h3>
         <p className="muted small">
-          Who did what in Wingpost: posts, replies, channel changes, sign-ins and MCP calls that
-          change things. Kept for 90 days, then removed automatically.
+          Who did what, and when. Kept for 90 days. Secret values are never logged.
         </p>
       </div>
       <div className="row" style={{ gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
@@ -833,8 +845,7 @@ function Backup() {
             <CopyButton text={restore} className="tcopy" />
           </div>
           <span className="fhelp">
-            To restore, stop Wingpost and run this on the server. It replaces the data folder with
-            the backup.
+            Stop Wingpost, then run this on the server. It replaces the data folder.
           </span>
         </div>
         {canFull && (
@@ -854,8 +865,8 @@ function Backup() {
           <div className="card-h">
             <h3>Export</h3>
             <p>
-              Download your posts, replies and analytics as JSON, with media, in one tar file. Keys
-              and tokens are never included. Good for moving to another tool.
+              Posts, replies, analytics and media in one tar file. Keys and tokens are never
+              included.
             </p>
           </div>
           <div className="card-f">
