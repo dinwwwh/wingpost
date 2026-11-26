@@ -31,6 +31,33 @@ function isPrivateAddress(ip: string): boolean {
 }
 
 /**
+ * One request to a URL someone gave us, refusing anything that is not a public http(s)
+ * address. It connects to the address it checked, so a name that resolves to a public
+ * address once and a private one the next time (DNS rebinding) cannot slip past. Redirects
+ * are returned, not followed.
+ */
+export async function fetchPublicOnce(inst: Instance, u: URL, init: RequestInit = {}) {
+  if (u.protocol !== 'https:' && u.protocol !== 'http:')
+    throw new Error('Only http and https links can be downloaded.')
+  const host = u.hostname.replace(/^\[|\]$/g, '')
+  const addrs = isIP(host) ? [host] : await inst.lookup(host).catch(() => [])
+  if (!addrs.length) throw new Error(`Could not find ${host}.`)
+  if (addrs.some(isPrivateAddress))
+    throw new Error(`${host} is a private address, so it cannot be downloaded.`)
+  const to = new URL(u)
+  to.hostname = isIP(addrs[0]) === 6 ? `[${addrs[0]}]` : addrs[0]
+  const headers = new Headers(init.headers)
+  headers.set('host', u.host)
+  return inst.fetch(to, {
+    ...init,
+    headers,
+    redirect: 'manual',
+    // The certificate is still checked against the name, not the address.
+    ...(isIP(host) ? {} : { tls: { serverName: host } }),
+  } as RequestInit)
+}
+
+/**
  * Downloads a URL someone gave us (say an agent asking to add an image by link), refusing
  * anything that is not a public http(s) address, at every redirect, and stopping at `maxBytes`.
  */
@@ -41,14 +68,7 @@ export async function fetchPublic(
 ): Promise<{ bytes: Uint8Array<ArrayBuffer>; type: string | null }> {
   let u = new URL(url)
   for (let hop = 0; ; hop++) {
-    if (u.protocol !== 'https:' && u.protocol !== 'http:')
-      throw new Error('Only http and https links can be downloaded.')
-    const host = u.hostname.replace(/^\[|\]$/g, '')
-    const addrs = isIP(host) ? [host] : await inst.lookup(host).catch(() => [])
-    if (!addrs.length) throw new Error(`Could not find ${host}.`)
-    if (addrs.some(isPrivateAddress))
-      throw new Error(`${host} is a private address, so it cannot be downloaded.`)
-    const r = await inst.fetch(u, { redirect: 'manual' })
+    const r = await fetchPublicOnce(inst, u)
     const to = r.headers.get('location')
     if (r.status >= 300 && r.status < 400 && to) {
       if (hop >= 4) throw new Error('Too many redirects.')
