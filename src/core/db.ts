@@ -16,42 +16,55 @@ export function openDatabase(file: string): Database {
   return db
 }
 
-/**
- * Applies migrations in order, once each. Ids are namespaced ("core:001", "app:001")
- * so core and app migrations can live in separate folders.
- */
-export function migrate(db: Database, migrations: Migration[]): string[] {
+const applied = (db: Database) => {
   db.exec(
     'CREATE TABLE IF NOT EXISTS _migrations (id TEXT PRIMARY KEY, applied_at INTEGER NOT NULL)',
   )
-  const done = new Set(
+  return new Set(
     db
       .query<{ id: string }, []>('SELECT id FROM _migrations')
       .all()
       .map((r) => r.id),
   )
-  const applied: string[] = []
-  for (const m of migrations) {
-    if (done.has(m.id)) continue
-    db.transaction(() => {
-      if (typeof m.up === 'string') db.exec(m.up)
-      else m.up(db)
-      db.query('INSERT INTO _migrations (id, applied_at) VALUES (?, ?)').run(m.id, Date.now())
-    })()
-    applied.push(m.id)
+}
+
+/**
+ * Applies migrations in order, once each, forward only. Ids are namespaced ("core:0000", "app:0000")
+ * so core and app migrations can live in separate folders.
+ *
+ * Each migration runs in its own transaction with foreign keys off (SQLite ignores that PRAGMA inside
+ * a transaction, and a table rebuild would otherwise cascade-delete child rows). Broken references
+ * roll the migration back.
+ */
+export function migrate(db: Database, migrations: Migration[]): string[] {
+  const done = applied(db)
+  const known = new Set(migrations.map((m) => m.id))
+  const unknown = [...done].filter((id) => !known.has(id))
+  if (unknown.length)
+    throw new Error(
+      `This data folder was upgraded by a newer Wingpost (${unknown.join(', ')}). Run that version or newer, or restore a backup.`,
+    )
+  const ran: string[] = []
+  db.exec('PRAGMA foreign_keys = OFF')
+  try {
+    for (const m of migrations) {
+      if (done.has(m.id)) continue
+      db.transaction(() => {
+        if (typeof m.up === 'string') db.exec(m.up)
+        else m.up(db)
+        const broken = db.query('PRAGMA foreign_key_check').all()
+        if (broken.length) throw new Error(`${m.id} left ${broken.length} broken references`)
+        db.query('INSERT INTO _migrations (id, applied_at) VALUES (?, ?)').run(m.id, Date.now())
+      })()
+      ran.push(m.id)
+    }
+  } finally {
+    db.exec('PRAGMA foreign_keys = ON')
   }
-  return applied
+  return ran
 }
 
 export function pendingMigrations(db: Database, migrations: Migration[]): string[] {
-  db.exec(
-    'CREATE TABLE IF NOT EXISTS _migrations (id TEXT PRIMARY KEY, applied_at INTEGER NOT NULL)',
-  )
-  const done = new Set(
-    db
-      .query<{ id: string }, []>('SELECT id FROM _migrations')
-      .all()
-      .map((r) => r.id),
-  )
+  const done = applied(db)
   return migrations.filter((m) => !done.has(m.id)).map((m) => m.id)
 }

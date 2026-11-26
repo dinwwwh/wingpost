@@ -110,7 +110,9 @@ export const inbox = sqliteTable(
 export const metrics = sqliteTable(
   'metrics',
   {
-    postId: text().notNull(),
+    postId: text()
+      .notNull()
+      .references(() => posts.id, { onDelete: 'cascade' }),
     channelId: text().notNull(),
     impressions: integer().notNull().default(0),
     likes: integer().notNull().default(0),
