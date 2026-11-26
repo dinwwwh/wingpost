@@ -66,7 +66,13 @@ export class Secrets {
       .from(secrets)
       .where(eq(secrets.name, name))
       .get()
-    return row ? (JSON.parse(decrypt(this.key, row.value)) as T) : undefined
+    if (!row) return
+    try {
+      return JSON.parse(decrypt(this.key, row.value)) as T
+    } catch {
+      // Saved with another secret.key, e.g. a downloaded backup restored elsewhere: not set.
+      return
+    }
   }
   updatedAt(name: string): Date | null {
     return (

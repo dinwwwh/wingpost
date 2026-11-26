@@ -68,7 +68,10 @@ function Detail({ c, onToggle }: { c: Channel; onToggle: (v: boolean) => void })
         }
       : null,
   )
-  const missing = c.fields.some((f) => !f.optional && !f.set && !vals[f.key]?.trim())
+  // Changing a plain field clears saved secrets on the server, so they must be pasted again.
+  const reenter = c.fields.some((f) => !f.secret && vals[f.key] !== (f.value ?? ''))
+  const saved = (f: Channel['fields'][number]) => f.set && !(f.secret && reenter)
+  const missing = c.fields.some((f) => !f.optional && !saved(f) && !vals[f.key]?.trim())
   const dirty = c.fields.some((f) => (f.secret ? !!vals[f.key] : vals[f.key] !== (f.value ?? '')))
   const needsOAuth = c.oauth && !c.connected
 
@@ -215,7 +218,11 @@ function Detail({ c, onToggle }: { c: Channel; onToggle: (v: boolean) => void })
                       disabled={!canFull}
                       value={vals[f.key] ?? ''}
                       placeholder={
-                        f.secret && f.set ? 'Saved. Paste a new value to replace it' : f.placeholder
+                        f.secret && saved(f)
+                          ? 'Saved. Paste a new value to replace it'
+                          : f.secret && f.set
+                            ? 'Paste it again'
+                            : f.placeholder
                       }
                       onChange={(e) => setVals((v) => ({ ...v, [f.key]: e.target.value }))}
                     />

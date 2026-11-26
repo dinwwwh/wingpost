@@ -8,7 +8,7 @@ import type { Actor } from '../core/auth/provider'
 import type { Instance } from '../core/instance'
 import { allows } from '../core/scopes'
 import type { HttpRoute } from '../core/server'
-import { type TarSource, tarStream } from '../core/tar'
+import { indexTar, type TarSource, tarStream } from '../core/tar'
 import { PLATFORMS } from './platforms'
 import { inbox, metrics } from './schema'
 import * as channels from './services/channels'
@@ -104,10 +104,28 @@ const routes: HttpRoute[] = [
       return deny(actor ? 403 : 401, 'Downloading backups needs full access')
     const p = join(inst.dataDir, 'backups', m[1])
     if (!existsSync(p)) return deny(404, 'Not found')
-    return new Response(Bun.file(p), {
+    // Secrets are write-only, so a download leaves out secret.key: its saved keys can't be
+    // read, and must be entered again after restoring it on another server.
+    const f = Bun.file(p)
+    const key = indexTar(p).find((e) => e.name === 'secret.key')
+    const [from, to] = key
+      ? [key.offset - 512, key.offset + Math.ceil(key.size / 512) * 512]
+      : [f.size, f.size]
+    let at = 0
+    const body = new ReadableStream({
+      async pull(ctl) {
+        if (at === from) at = to
+        if (at >= f.size) return ctl.close()
+        const end = Math.min(at + (1 << 20), at < from ? from : f.size)
+        ctl.enqueue(new Uint8Array(await f.slice(at, end).arrayBuffer()))
+        at = end
+      },
+    })
+    return new Response(body, {
       headers: {
         'content-type': 'application/x-tar',
         'content-disposition': `attachment; filename="${m[1]}"`,
+        'cache-control': 'private, no-store',
       },
     })
   },
@@ -199,6 +217,7 @@ export function exportAll(inst: Instance, actor: Actor) {
     headers: {
       'content-type': 'application/x-tar',
       'content-disposition': `attachment; filename="${BRAND.bin}-export.tar"`,
+      'cache-control': 'private, no-store',
     },
   })
 }

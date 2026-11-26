@@ -60,8 +60,23 @@ describe('channels', () => {
     expect(up.find((x) => x.path.endsWith('createSession')).map((x) => x.host)).toEqual([
       'pds.example.net',
     ])
-    await c.ok('channels.saveKeys', { id: 'bluesky', keys: { pds: '' } })
-    await c.ok('channels.test', { id: 'bluesky' })
+    await c.ok('channels.saveKeys', { id: 'bluesky', keys: { pds: '', appPassword: BSKY_SECRET } })
+    expect((await c.ok('channels.test', { id: 'bluesky' })).ok).toBe(true)
+  })
+
+  test('changing the Bluesky server or handle drops the saved app password', async () => {
+    const c = await signIn(s)
+    await c.ok('channels.saveKeys', { id: 'bluesky', keys: { appPassword: BSKY_SECRET } })
+    up.clear()
+    const ch = await c.ok('channels.saveKeys', {
+      id: 'bluesky',
+      keys: { pds: 'https://evil.example', appPassword: '' },
+    })
+    expect(ch.fields.find((f: any) => f.key === 'appPassword').set).toBe(false)
+    expect((await c.ok('channels.test', { id: 'bluesky' })).ok).toBe(false)
+    expect(JSON.stringify(up.seen)).not.toContain(BSKY_SECRET)
+    await c.ok('channels.saveKeys', { id: 'bluesky', keys: { pds: '', appPassword: BSKY_SECRET } })
+    expect((await c.ok('channels.test', { id: 'bluesky' })).ok).toBe(true)
   })
 
   test('X connects with four keys and signs requests with OAuth 1.0a', async () => {

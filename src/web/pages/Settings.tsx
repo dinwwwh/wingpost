@@ -842,7 +842,9 @@ function Backup() {
             <CopyButton text={restore} className="tcopy" />
           </div>
           <span className="fhelp">
-            Stop Wingpost, then run this on the server. It replaces the data folder.
+            Stop Wingpost, then run this on the server. It replaces the data folder. Downloaded
+            backups leave out secret.key, so after restoring one on another server, paste your
+            channel keys again.
           </span>
         </div>
         {canFull && (
