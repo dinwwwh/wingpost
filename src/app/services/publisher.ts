@@ -44,13 +44,14 @@ async function publishOnce(inst: Instance, postId: string, attempt: number) {
   const thread = JSON.parse(post.thread) as string[];
   const files = mediaFiles(inst, postId);
   const errors: string[] = [];
-  let authFailed = false;
   let retryable = false;
   let retryAfterMs = 0;
 
   for (const tg of targets) {
     if (tg.status === "published") continue;
     const p = platform(tg.channelId);
+    // Failed for good on an earlier try (bad login, rejected post): left alone until Retry or an edit.
+    if (tg.status === "failed") { errors.push(`${p.name}: ${tg.error ?? "failed"}`); continue; }
     const ctx = channels.ctxFor(inst, p.id);
     const where = and(eq(postTargets.postId, postId), eq(postTargets.channelId, p.id));
     const set = (v: Partial<typeof postTargets.$inferInsert>) => inst.db.update(postTargets).set(v).where(where).run();
@@ -91,10 +92,12 @@ async function publishOnce(inst: Instance, postId: string, attempt: number) {
       const settleLater = lost && !!p.findByKey;
       if (lost && !settleLater) msg = `${msg}. ${unsure(p.name, inflight!, done.length)}`;
       if (!lost && inflight !== null) set({ sending: null });
-      if (e instanceof AuthExpiredError) { authFailed = true; channels.markExpired(inst, p.id, msg); }
-      set({ status: "failed", error: msg });
+      if (e instanceof AuthExpiredError) channels.markExpired(inst, p.id, msg);
+      // Each channel decides for itself: one that can pass with time stays pending, the rest fail.
+      const again = !(e instanceof AuthExpiredError) && (!lost || settleLater) && isRetryable(e);
+      set({ status: again ? "pending" : "failed", error: msg });
       errors.push(`${p.name}: ${msg}`);
-      if ((!lost || settleLater) && isRetryable(e)) { retryable = true; retryAfterMs = Math.max(retryAfterMs, Number((e as any)?.retryAfterMs) || 0); }
+      if (again) { retryable = true; retryAfterMs = Math.max(retryAfterMs, Number((e as any)?.retryAfterMs) || 0); }
       inst.log.warn(`publish ${postId} to ${p.id} failed`, msg);
     }
   }
@@ -106,9 +109,9 @@ async function publishOnce(inst: Instance, postId: string, attempt: number) {
     return;
   }
   const msg = errors.join("\n");
-  const permanent = authFailed || !retryable;
+  const permanent = !retryable;
   // A long wait (a daily limit) says when the next try is, in the person's time zone.
-  const later = !permanent && retryAfterMs > 10 * 60_000 && attempt < 4 ? `\nTrying again at ${when(inst, inst.now() + retryAfterMs)}.` : "";
+  const later = !permanent && retryAfterMs >= 10 * 60_000 && attempt < 4 ? `\nTrying again at ${when(inst, inst.now() + retryAfterMs)}.` : "";
   inst.db.update(posts).set({ status: "scheduled", failReason: msg + later, updatedAt: inst.now() }).where(eq(posts.id, postId)).run();
   // Retrying only helps when some target failed for a reason that can pass.
   const err = permanent ? new PermanentError(msg) : new Error(msg);
@@ -134,6 +137,7 @@ function unsure(name: string, item: number, parts: number) {
 
 /** Called when the job gives up: the post shows as failed with the reason. */
 export function markFailed(inst: Instance, postId: string, reason: string) {
+  inst.db.update(postTargets).set({ status: "failed" }).where(and(eq(postTargets.postId, postId), eq(postTargets.status, "pending"))).run();
   const r = inst.db.update(posts).set({ status: "failed", failReason: reason, updatedAt: inst.now() })
     .where(and(eq(posts.id, postId), ne(posts.status, "published"))).returning({ id: posts.id }).get();
   if (r) auditPost(inst, null, "post.failed", getPost(inst, postId), reason.split("\n")[0].slice(0, 200));

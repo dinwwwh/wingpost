@@ -304,3 +304,31 @@ describe("never twice", () => {
   }, 30_000);
 });
 
+
+describe("each channel decides its own retry", () => {
+  test("a bad login on one channel does not stop another from trying again", async () => {
+    const up2 = startUpstream();
+    const s2 = await startServer({ upstream: up2.url });
+    try {
+      const c2 = await signIn(s2, "full", "Laptop");
+      await connectAll(c2);
+      up2.fail["graph.facebook.com/v21.0/555/feed"] = { status: 400, body: { error: { message: "Session has expired", type: "OAuthException", code: 190 } }, method: "POST", times: 1 };
+      up2.fail["com.atproto.repo.createRecord"] = { status: 503, body: { error: "Unavailable", message: "Try later" }, times: 1 };
+      const p = await c2.ok("posts.save", { channels: ["facebook", "bluesky"], text: "Mixed luck", action: "now" });
+      const end = await until(async () => { const x = await c2.ok("posts.get", { id: p.id }); return x.status === "failed" && x; }, 15_000);
+      expect(Object.fromEntries(end.targets.map((t: any) => [t.channelId, t.status]))).toEqual({ facebook: "failed", bluesky: "published" });
+      expect(up2.find((x) => x.path.endsWith("createRecord"))).toHaveLength(2);
+      expect(up2.find((x) => x.path.endsWith("/555/feed") && x.method === "POST")).toHaveLength(1);
+
+      // Facebook's "temporarily blocked from posting" passes with time: it waits instead of failing.
+      await c2.ok("channels.setEnabled", { id: "facebook", enabled: true });
+      const { url } = await c2.ok("channels.connect", { id: "facebook" });
+      await c2.fetch(`oauth/facebook/callback?code=good-code&state=${new URL(url).searchParams.get("state")}`, { redirect: "manual" });
+      up2.fail["graph.facebook.com/v21.0/555/feed"] = { status: 400, body: { error: { message: "You're temporarily blocked from posting", type: "OAuthException", code: 368 } }, method: "POST", times: 1 };
+      const q = await c2.ok("posts.save", { channels: ["facebook"], text: "Blocked for now", action: "now" });
+      const held = await until(async () => { const x = await c2.ok("posts.get", { id: q.id }); return x.failReason && x; });
+      expect(held.status).toBe("scheduled");
+      expect(held.failReason).toContain("Trying again at");
+    } finally { await s2.stop(); up2.stop(); }
+  }, 40_000);
+});
