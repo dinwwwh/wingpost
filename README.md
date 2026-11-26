@@ -39,7 +39,7 @@ bun run dev          # http://localhost:8080, data in ./.data
 bun run test         # end-to-end tests: real server, temp data folders, mocked platform APIs
 bun run typecheck
 bun run build        # dist/wingpost (bun build --compile)
-BUN_AOT=/path/to/bun-canary bun run build:aot   # --aot build
+BUN_CANARY=/path/to/bun-canary bun run build:aot   # --aot build
 bun run test:bin     # the same tests against the compiled binary
 ```
 

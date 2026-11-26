@@ -190,8 +190,8 @@ async function run(cmd: string, args: string[], flags: Flags) {
         inst.close()
         process.exit(0)
       }
-      process.on('SIGINT', stop)
-      process.on('SIGTERM', stop)
+      process.on('SIGINT', () => void stop())
+      process.on('SIGTERM', () => void stop())
       return
     }
     case 'access-code': {

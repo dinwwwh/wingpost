@@ -133,7 +133,7 @@ function withTimeout(f: typeof fetch, base: number): typeof fetch {
     const timeout = AbortSignal.timeout(ms)
     // Race as well as abort, in case the underlying fetch ignores the signal.
     const gaveUp = new Promise<never>((_, reject) =>
-      timeout.addEventListener('abort', () => reject(timeout.reason), { once: true }),
+      timeout.addEventListener('abort', () => reject(timeout.reason as Error), { once: true }),
     )
     try {
       return await Promise.race([

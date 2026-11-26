@@ -17,7 +17,7 @@ bun install
 bun run dev                  # server on ./.data with reload
 bun test tests               # every e2e test
 bun test tests/<file>        # one test file
-bun run check                # lint and type check (oxlint, type-aware; bun lint is not in a stable Bun yet)
+bun run check                # bun lint: type-aware lint and type check (config in bunfig.toml)
 bun run fix                  # check, applying fixes
 bun run format               # bun fmt (config in bunfig.toml)
 bun run format:check         # what CI runs
@@ -25,6 +25,8 @@ bun run typecheck            # tsc only
 bun run build                # dist/wingpost; build:aot for the --aot binary
 bun run db:generate          # after changing a table
 ```
+
+`bun lint` and `--aot` are only in Bun canary for now. Install the canary CI pins (`bun@1.4.5-canary.20261125.1`, see `ci.yml`) and set `BUN_CANARY` to its binary; `check`, `fix` and `build:aot` use it. Move to stable Bun once it has both.
 
 Before finishing, run `bun run format`, `bun run check` and the tests you touched. CI runs check, format:check, the tests from source and the tests against the `--aot` binary.
 

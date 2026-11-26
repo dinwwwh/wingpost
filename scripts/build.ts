@@ -15,7 +15,7 @@ const webOut = join(root, 'dist', 'web')
 const gen = join(root, 'src', 'web', '.generated')
 const aot = Bun.argv.includes('--aot')
 const target = Bun.argv.find((a) => a.startsWith('--target='))?.split('=')[1]
-const bunBin = process.env.BUN_AOT ?? 'bun'
+const bunBin = process.env.BUN_CANARY ?? 'bun'
 
 rmSync(webOut, { recursive: true, force: true })
 rmSync(gen, { recursive: true, force: true })

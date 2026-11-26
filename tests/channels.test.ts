@@ -28,7 +28,7 @@ describe('channels', () => {
   test('Bluesky connects with an app password', async () => {
     const c = await signIn(s)
     await c.ok('channels.setEnabled', { id: 'bluesky', enabled: true })
-    let ch = await c.ok('channels.saveKeys', {
+    const ch = await c.ok('channels.saveKeys', {
       id: 'bluesky',
       keys: { handle: 'me.bsky.social', appPassword: 'wrong' },
     })
@@ -36,7 +36,7 @@ describe('channels', () => {
     const bad = await c.ok('channels.test', { id: 'bluesky' })
     expect(bad.ok).toBe(false)
     expect(bad.error).toContain('rejected')
-    ch = await c.ok('channels.saveKeys', { id: 'bluesky', keys: { appPassword: BSKY_SECRET } })
+    await c.ok('channels.saveKeys', { id: 'bluesky', keys: { appPassword: BSKY_SECRET } })
     const good = await c.ok('channels.test', { id: 'bluesky' })
     expect(good).toMatchObject({
       ok: true,
