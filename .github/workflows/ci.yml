@@ -22,7 +22,7 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
       - run: bunx playwright install --with-deps chromium
-      - run: bun test test/e2e
+      - run: bun test tests
 
   binary:
     name: --aot binary and e2e against it
@@ -44,7 +44,7 @@ jobs:
           echo "BUN_AOT=$RUNNER_TEMP/bun-canary/node_modules/.bin/bun" >> "$GITHUB_ENV"
       - run: bun run build:aot
       - run: ls -la dist/wingpost && ./dist/wingpost version
-      - run: bun test test/e2e
+      - run: bun test tests
         env:
           WINGPOST_BIN: dist/wingpost
       - uses: actions/upload-artifact@v4

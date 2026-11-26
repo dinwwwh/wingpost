@@ -13,6 +13,6 @@
     "verbatimModuleSyntax": true,
     "types": ["bun"]
   },
-  "include": ["src", "test", "scripts"],
+  "include": ["src", "tests", "scripts"],
   "exclude": ["src/web/.generated"]
 }
