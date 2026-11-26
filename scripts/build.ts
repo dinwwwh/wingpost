@@ -6,7 +6,7 @@ import { $ } from "bun";
 import { mkdirSync, rmSync, writeFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { BRAND } from "../src/brand";
-import { buildWeb } from "../src/web/assets";
+import { buildWeb, withPwaHead } from "../src/web/assets";
 import { encodePng, drawIcon, ICON_SVG } from "../src/web/icons";
 
 const root = join(import.meta.dir, "..");
@@ -22,6 +22,8 @@ mkdirSync(webOut, { recursive: true });
 mkdirSync(gen, { recursive: true });
 
 await buildWeb(webOut);
+const htmlPath = join(webOut, "index.html");
+writeFileSync(htmlPath, withPwaHead(await Bun.file(htmlPath).text()));
 const version = `${BRAND.version}-${Date.now().toString(36)}`;
 const sw = (await Bun.file(join(root, "src/web/sw.js")).text()).replace("__VERSION__", version);
 writeFileSync(join(webOut, "sw.js"), sw);

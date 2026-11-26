@@ -16,6 +16,8 @@ export class Jobs {
   private running = 0;
   onFinal?: (job: JobRow, error: string | null) => void;
 
+  /** First retry delay; doubles each attempt. */
+  retryBaseMs = 30_000;
   constructor(private db: Database, private now: () => number = Date.now) {}
 
   handle(kind: string, fn: JobHandler) { this.handlers.set(kind, fn); }
@@ -57,7 +59,7 @@ export class Jobs {
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
         const final = e instanceof PermanentError || attempts >= job.max_attempts;
-        const backoff = Math.min(60 * 60_000, 30_000 * 2 ** (attempts - 1));
+        const backoff = Math.min(60 * 60_000, this.retryBaseMs * 2 ** (attempts - 1));
         this.db.query("UPDATE jobs SET status = ?, last_error = ?, run_at = ?, locked_until = NULL, updated_at = ? WHERE id = ?")
           .run(final ? "failed" : "pending", msg, this.now() + backoff, this.now(), job.id);
         if (final) this.onFinal?.({ ...job, attempts, status: "failed", last_error: msg }, msg);

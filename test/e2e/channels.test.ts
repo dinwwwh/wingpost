@@ -1,0 +1,99 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { client, signIn, startServer, type Server } from "./harness";
+import { startUpstream } from "./upstream";
+
+let s: Server;
+let up: ReturnType<typeof startUpstream>;
+beforeAll(async () => { up = startUpstream(); s = await startServer({ upstream: up.url }); });
+afterAll(async () => { await s.stop(); up.stop(); });
+
+const BSKY_SECRET = "app-pass-1234";
+const X_SECRETS = { apiKey: "ck", apiSecret: "cs-very-secret", accessToken: "at-very-secret", accessSecret: "ats-very-secret" };
+
+describe("channels", () => {
+  test("Bluesky connects with an app password", async () => {
+    const c = await signIn(s);
+    await c.ok("channels.setEnabled", { id: "bluesky", enabled: true });
+    let ch = await c.ok("channels.saveKeys", { id: "bluesky", keys: { handle: "me.bsky.social", appPassword: "wrong" } });
+    expect(ch.status).toBe("ready");
+    const bad = await c.ok("channels.test", { id: "bluesky" });
+    expect(bad.ok).toBe(false);
+    expect(bad.error).toContain("rejected");
+    ch = await c.ok("channels.saveKeys", { id: "bluesky", keys: { appPassword: BSKY_SECRET } });
+    const good = await c.ok("channels.test", { id: "bluesky" });
+    expect(good).toMatchObject({ ok: true, account: { name: "Me on Bluesky", handle: "@me.bsky.social" } });
+    expect(good.channel.status).toBe("ok");
+  });
+
+  test("X connects with four keys and signs requests with OAuth 1.0a", async () => {
+    const c = await signIn(s);
+    await c.ok("channels.setEnabled", { id: "x", enabled: true });
+    await c.ok("channels.saveKeys", { id: "x", keys: X_SECRETS });
+    const r = await c.ok("channels.test", { id: "x" });
+    expect(r).toMatchObject({ ok: true, account: { name: "Me on X", handle: "@me_x" } });
+    const call = up.find((x) => x.path === "/2/users/me").at(-1)!;
+    expect(call.headers.authorization).toMatch(/oauth_signature_method="HMAC-SHA1"/);
+    expect(call.headers.authorization).toMatch(/oauth_token="at-very-secret"/);
+  });
+
+  test("Facebook connects through OAuth and picks the Page", async () => {
+    const c = await signIn(s);
+    await c.ok("channels.setEnabled", { id: "facebook", enabled: true });
+    const ch = await c.ok("channels.saveKeys", { id: "facebook", keys: { appId: "123", appSecret: "fb-app-secret" } });
+    expect(ch.callbackUrl).toBe(`${s.base}oauth/facebook/callback`);
+    expect(ch.status).toBe("need");
+    const { url } = await c.ok("channels.connect", { id: "facebook" });
+    const auth = new URL(url);
+    expect(auth.host).toBe("www.facebook.com");
+    expect(auth.searchParams.get("redirect_uri")).toBe(`${s.base}oauth/facebook/callback`);
+    const state = auth.searchParams.get("state")!;
+    // The browser comes back from Facebook with a code.
+    const res = await c.fetch(`oauth/facebook/callback?code=good-code&state=${state}`, { redirect: "manual" });
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toContain("connected=1");
+    const list = await c.ok<any[]>("channels.list");
+    expect(list.find((x) => x.id === "facebook")).toMatchObject({ status: "ok", account: { name: "My Page" } });
+    // A reused state is refused.
+    const again = await c.fetch(`oauth/facebook/callback?code=good-code&state=${state}`, { redirect: "manual" });
+    expect(again.headers.get("location")).toContain("error=");
+  });
+
+  test("secrets are write-only for every session and token", async () => {
+    const c = await signIn(s, "full");
+    const { token } = await c.ok("tokens.create", { name: "Agent", scope: "full" });
+    const mcp = await fetch(new URL("mcp", s.base), { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "list_channels", arguments: {} } }) });
+    const outputs = JSON.stringify([
+      await c.ok("state"), await c.ok("channels.list"), await c.ok("audit.list"), await c.ok("backup.state"), await mcp.text(),
+      await (await signIn(s, "read")).ok("channels.list"),
+    ]);
+    for (const secret of [BSKY_SECRET, X_SECRETS.apiSecret, X_SECRETS.accessToken, X_SECRETS.accessSecret, "fb-app-secret", "page-token", "long-user-token"]) {
+      expect(outputs).not.toContain(secret);
+    }
+    const list = await c.ok<any[]>("channels.list");
+    const bsky = list.find((x) => x.id === "bluesky");
+    expect(bsky.fields.find((f: any) => f.key === "appPassword")).toMatchObject({ secret: true, set: true, value: null });
+    expect(bsky.fields.find((f: any) => f.key === "handle").value).toBe("me.bsky.social");
+    // An empty secret keeps the stored one; the connection still works.
+    await c.ok("channels.saveKeys", { id: "bluesky", keys: { appPassword: "" } });
+    expect((await c.ok("channels.test", { id: "bluesky" })).ok).toBe(true);
+  });
+
+  test("secrets are encrypted in the data folder", async () => {
+    await s.cli("backup");
+    const db = readFileSync(join(s.dataDir, "wingpost.sqlite"));
+    const wal = (() => { try { return readFileSync(join(s.dataDir, "wingpost.sqlite-wal")); } catch { return Buffer.alloc(0); } })();
+    for (const secret of [BSKY_SECRET, X_SECRETS.accessSecret, "page-token"]) {
+      expect(db.includes(Buffer.from(secret))).toBe(false);
+      expect(wal.includes(Buffer.from(secret))).toBe(false);
+    }
+  });
+
+  test("posting times are saved per channel", async () => {
+    const c = await signIn(s);
+    expect(await c.ok("channels.setPostingTimes", { id: "x", times: ["18:30", "09:00", "bad", "09:00"] })).toEqual(["09:00", "18:30"]);
+  });
+});
+
+void client;

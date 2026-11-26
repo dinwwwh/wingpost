@@ -23,7 +23,7 @@ function toDTO(p: PostRow, targets: TargetRow[], media: { id: string; name: stri
     scheduledAt: p.scheduled_at, publishedAt: p.published_at, failReason: p.fail_reason, attempts: p.attempts, lastTryAt: p.last_try_at,
     createdAt: p.created_at, updatedAt: p.updated_at,
     channels: targets.map((t) => t.channel_id),
-    targets: targets.map((t) => ({ channelId: t.channel_id, textOverride: t.text_override, status: t.status, remoteUrl: t.remote_url, error: t.error, publishedAt: t.published_at })),
+    targets: targets.map((t) => ({ channelId: t.channel_id, textOverride: t.text_override, status: t.status, remoteId: t.remote_id, remoteUrl: t.remote_url, error: t.error, publishedAt: t.published_at })),
     media,
   };
 }

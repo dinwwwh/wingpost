@@ -5,6 +5,10 @@ import { iconFiles } from "./icons";
 const NAMING = { entry: "[name].[ext]", chunk: "assets/[name]-[hash].[ext]", asset: "assets/[name]-[hash].[ext]" };
 
 /** Bundles the web app with Bun.build. Used by `bun run dev` and by the build script. */
+/** PWA links that point at files the server makes (not bundled), added after the bundler runs. */
+export const PWA_HEAD = '<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="favicon.png" type="image/png"><link rel="apple-touch-icon" href="apple-touch-icon.png">';
+export const withPwaHead = (html: string) => html.replace("</head>", PWA_HEAD + "</head>");
+
 export async function buildWeb(outdir?: string) {
   const r = await Bun.build({
     entrypoints: [join(import.meta.dir, "index.html")],
@@ -40,7 +44,7 @@ export async function loadWebAssets(): Promise<WebAssets> {
   let indexHtml = "";
   for (const o of r.outputs) {
     const rel = o.path.replace(/^\.?\//, "").replace(/^.*?(assets\/)/, "$1");
-    if (o.path.endsWith(".html")) indexHtml = await o.text();
+    if (o.path.endsWith(".html")) indexHtml = withPwaHead(await o.text());
     else files.set(rel, new Blob([await o.arrayBuffer()], { type: o.type.split(";")[0] }));
   }
   files.set("sw.js", await serviceWorker(`dev-${Date.now()}`));

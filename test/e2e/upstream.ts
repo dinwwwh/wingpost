@@ -1,0 +1,92 @@
+// Fake X, Facebook and Bluesky APIs for end-to-end tests. The server under test sends every
+// outbound request here (WINGPOST_UPSTREAM_OVERRIDE), with the real host in x-upstream-host.
+
+export type Seen = { host: string; method: string; path: string; query: Record<string, string>; headers: Record<string, string>; body: any };
+
+export function startUpstream() {
+  const seen: Seen[] = [];
+  const fail: Record<string, { status: number; body: any; times?: number }> = {};
+  let seq = 0;
+  const state = {
+    bskyNotifications: [] as any[],
+    xMentions: [] as any[],
+    fbComments: [] as any[],
+  };
+
+  const server = Bun.serve({
+    port: 0,
+    async fetch(req) {
+      const u = new URL(req.url);
+      const host = req.headers.get("x-upstream-host") ?? u.host;
+      const ct = req.headers.get("content-type") ?? "";
+      let body: any = null;
+      if (ct.includes("json")) body = await req.json().catch(() => null);
+      else if (ct.includes("form-urlencoded")) body = Object.fromEntries(new URLSearchParams(await req.text()));
+      else if (ct.includes("multipart")) { const f = await req.formData(); body = Object.fromEntries([...f.entries()].map(([k, v]) => [k, typeof v === "string" ? v : `<file ${(v as File).name ?? "blob"} ${(v as File).size}>`])); }
+      else if (req.method === "POST") { const b = new Uint8Array(await req.arrayBuffer()); body = host.includes("push.example") ? b : `<${b.byteLength} bytes>`; }
+      const entry: Seen = { host, method: req.method, path: u.pathname, query: Object.fromEntries(u.searchParams), headers: Object.fromEntries(req.headers), body };
+      seen.push(entry);
+
+      const key = `${host}${u.pathname}`;
+      const f = Object.entries(fail).find(([k]) => key.includes(k));
+      if (f && (f[1].times ?? 1) > 0) { f[1].times = (f[1].times ?? 1) - 1; return Response.json(f[1].body, { status: f[1].status }); }
+
+      const json = (v: any, status = 200) => Response.json(v, { status });
+      const p = u.pathname;
+
+      // Bluesky
+      if (p.endsWith("com.atproto.server.createSession")) {
+        if (body?.password !== "app-pass-1234") return json({ error: "AuthenticationRequired", message: "Invalid identifier or password" }, 401);
+        return json({ did: "did:plc:me", handle: body.identifier, accessJwt: "acc", refreshJwt: "ref", didDoc: { service: [{ type: "AtprotoPersonalDataServer", serviceEndpoint: "https://pds.example" }] } });
+      }
+      if (p.endsWith("app.bsky.actor.getProfile")) return json({ did: "did:plc:me", handle: "me.bsky.social", displayName: "Me on Bluesky" });
+      if (p.endsWith("com.atproto.identity.resolveHandle")) return json({ did: `did:plc:${u.searchParams.get("handle")}` });
+      if (p.endsWith("com.atproto.repo.uploadBlob")) return json({ blob: { $type: "blob", ref: { $link: `bafy${++seq}` }, mimeType: ct, size: 10 } });
+      if (p.endsWith("com.atproto.repo.createRecord")) { const n = ++seq; return json({ uri: `at://did:plc:me/app.bsky.feed.post/p${n}`, cid: `cid${n}` }); }
+      if (p.endsWith("app.bsky.notification.listNotifications")) return json({ notifications: state.bskyNotifications });
+      if (p.endsWith("app.bsky.feed.getPosts")) return json({ posts: u.searchParams.getAll("uris").map((uri) => ({ uri, likeCount: 7, repostCount: 2, quoteCount: 1, replyCount: 3 })) });
+
+      // X
+      if (host.includes("x.com") || host.includes("twitter.com")) {
+        if (!req.headers.get("authorization")?.startsWith("OAuth ") || !req.headers.get("authorization")!.includes('oauth_consumer_key="ck"')) return json({ title: "Unauthorized" }, 401);
+        if (p === "/2/users/me") return json({ data: { id: "42", name: "Me on X", username: "me_x" } });
+        if (p === "/2/tweets" && req.method === "POST") return json({ data: { id: `t${++seq}`, text: body.text } });
+        if (p === "/1.1/media/upload.json") return json({ media_id_string: `media${++seq}` });
+        if (p === "/1.1/media/metadata/create.json") return json({});
+        if (p.startsWith("/2/users/42/mentions")) return json({ data: state.xMentions, includes: { users: [{ id: "7", name: "Xavier", username: "xav" }] } });
+        if (p === "/2/tweets" && req.method === "GET") return json({ data: (u.searchParams.get("ids") ?? "").split(",").map((id) => ({ id, public_metrics: { impression_count: 500, like_count: 10, retweet_count: 2, quote_count: 0, reply_count: 1 } })) });
+      }
+
+      // Facebook
+      if (host.includes("facebook.com")) {
+        const token = u.searchParams.get("access_token") ?? body?.access_token;
+        if (p.endsWith("/oauth/access_token")) {
+          if (u.searchParams.get("grant_type") === "fb_exchange_token") return json({ access_token: "long-user-token" });
+          if (u.searchParams.get("code") !== "good-code") return json({ error: { message: "Invalid code", code: 100 } }, 400);
+          return json({ access_token: "short-user-token" });
+        }
+        if (p.endsWith("/me/accounts")) return json({ data: [{ id: "555", name: "My Page", access_token: "page-token" }] });
+        if (token !== "page-token") return json({ error: { message: "Invalid OAuth access token", type: "OAuthException", code: 190 } }, 400);
+        if (p.endsWith("/555") && req.method === "GET") return json({ id: "555", name: "My Page", username: "mypage" });
+        if (p.endsWith("/555/feed") && req.method === "POST") return json({ id: `555_${++seq}` });
+        if (p.endsWith("/555/photos")) return json({ id: `ph${++seq}`, post_id: body?.published === "false" ? undefined : `555_${seq}` });
+        if (p.endsWith("/555/feed") && req.method === "GET") return json({ data: [{ id: "555_1", message: "hi", comments: { data: state.fbComments } }] });
+        if (/\/comments$/.test(p)) return json({ id: `c${++seq}` });
+        if (/\/555_\d+$/.test(p)) return json({ reactions: { summary: { total_count: 4 } }, comments: { summary: { total_count: 1 } }, shares: { count: 1 }, insights: { data: [{ name: "post_impressions", values: [{ value: 300 }] }] } });
+      }
+
+      // Web push endpoints
+      if (host.includes("push.example")) return new Response(null, { status: 201 });
+
+      return json({ error: `mock: no route for ${req.method} ${host}${p}` }, 404);
+    },
+  });
+
+  return {
+    url: `http://127.0.0.1:${server.port}`,
+    seen, fail, state,
+    find: (pred: (s: Seen) => boolean) => seen.filter(pred),
+    clear: () => { seen.length = 0; },
+    stop: () => server.stop(true),
+  };
+}
