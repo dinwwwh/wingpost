@@ -105,8 +105,20 @@ export function normalizeBaseUrl(raw: string): URL {
 }
 
 /** A stuck platform API must not hold the job queue forever. */
-function withTimeout(f: typeof fetch, ms: number): typeof fetch {
+/** Bytes in a request body we can measure (files and forms of files). */
+function bodySize(b: unknown): number {
+  if (b instanceof Blob) return b.size;
+  if (b instanceof FormData) { let n = 0; for (const [, v] of b) n += typeof v === "string" ? v.length : v.size; return n; }
+  if (b instanceof ArrayBuffer || ArrayBuffer.isView(b)) return b.byteLength;
+  return 0;
+}
+
+/** Slow uplinks: an upload gets one more second for every 256 KB it carries. */
+const UPLOAD_BYTES_PER_SEC = 256 * 1024;
+
+function withTimeout(f: typeof fetch, base: number): typeof fetch {
   return (async (input: RequestInfo | URL, init: RequestInit = {}) => {
+    const ms = base + Math.ceil(bodySize(init.body) / UPLOAD_BYTES_PER_SEC) * 1000;
     const timeout = AbortSignal.timeout(ms);
     // Race as well as abort, in case the underlying fetch ignores the signal.
     const gaveUp = new Promise<never>((_, reject) => timeout.addEventListener("abort", () => reject(timeout.reason), { once: true }));
