@@ -4,8 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "oxlint",
-    "fix": "oxlint --fix",
+    "check": "${BUN_CANARY:-bun} lint",
+    "fix": "${BUN_CANARY:-bun} lint --fix",
     "format": "bun fmt",
     "format:check": "bun fmt --check",
     "dev": "WINGPOST_DEV=1 bun --watch src/main.ts serve --data ./.data",
@@ -35,8 +35,6 @@
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "drizzle-kit": "0.31.11",
-    "oxlint": "1.94.0",
-    "oxlint-tsgolint": "7.0.2007",
     "playwright": "1.63.0",
     "typescript": "5.9.3"
   }

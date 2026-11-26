@@ -238,7 +238,7 @@ function Detail({ c, onToggle }: { c: Channel; onToggle: (v: boolean) => void })
             </div>
           </div>
           <div className="stp">
-            <span className="stp-n">{n++}</span>
+            <span className="stp-n">{n}</span>
             <div className="stp-b">
               <div className="stp-t">
                 {needsOAuth ? `Connect ${c.name}` : 'Test the connection'}

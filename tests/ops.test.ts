@@ -241,7 +241,6 @@ describe('served under a sub-path', () => {
     // A deep link is the app shell, so a reload on /wp/inbox works.
     expect(await (await fetch(s.base + 'inbox')).text()).toContain('<base href="/wp/"')
 
-    const c = client(s.base)
     const code = await s.code('full')
     const res = await fetch(s.base + 'api/rpc/auth/redeem', {
       method: 'POST',
@@ -272,7 +271,6 @@ describe('served under a sub-path', () => {
       body: JSON.stringify({ json: { paused: true } }),
     })
     expect(csrf.status).toBe(403)
-    void c
     await s.stop()
   })
 })

@@ -361,6 +361,7 @@ export function Calendar() {
                       key={d}
                       className={cls}
                       role="gridcell"
+                      tabIndex={-1}
                       onDragOver={(e) => {
                         if (dragId) {
                           e.preventDefault()
