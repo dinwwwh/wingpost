@@ -249,11 +249,19 @@ describe('web app', () => {
     await page.getByRole('button', { name: 'Analytics' }).click()
     await see(page.locator('.kpi').nth(1), '500')
     await shot(page, '09-analytics')
-    // Nothing sticks out sideways on a phone.
     await page.setViewportSize({ width: 390, height: 844 })
     await see(page.locator('.kpi').nth(1), '500')
     await shot(page, '09b-phone-analytics')
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+    // Nothing sticks out sideways on a phone, on any tab.
+    const wide = []
+    for (const tab of await page.locator('.e-nav .nav').all()) {
+      if (!(await tab.isVisible())) continue
+      await tab.click()
+      await page.waitForLoadState('networkidle')
+      const w = await page.evaluate(() => document.documentElement.scrollWidth)
+      if (w > 390) wide.push(`${await tab.innerText()}: ${w}px`)
+    }
+    expect(wide).toEqual([])
     await page.close()
   }, 60_000)
 
