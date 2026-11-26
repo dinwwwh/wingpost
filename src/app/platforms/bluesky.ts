@@ -106,6 +106,38 @@ export function rkeyFor(key: string): string {
   return out;
 }
 
+const decode = (s: string) => s.replace(/&(amp|lt|gt|quot|#39|apos);/g, (_, e) => ({ amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", apos: "'" })[e as string]!);
+
+/** A link preview (title, description, picture) for the first link in the text, as bsky.app makes one. Never stops a post. */
+async function linkCard(ctx: PlatformCtx, text: string): Promise<any | null> {
+  const url = text.match(/https?:\/\/[^\s]+/)?.[0]?.replace(/[).,!?:;]+$/, "");
+  if (!url) return null;
+  try {
+    const page = new TextDecoder().decode((await ctx.fetchPublic(url, 1_000_000)).bytes);
+    const meta = (name: string) => {
+      for (const tag of page.match(/<meta\b[^>]*>/gi) ?? []) {
+        const key = tag.match(/(?:property|name)\s*=\s*["']([^"']+)["']/i)?.[1]?.toLowerCase();
+        if (key === name) return decode(tag.match(/content\s*=\s*["']([^"']*)["']/i)?.[1] ?? "").trim();
+      }
+      return "";
+    };
+    const title = meta("og:title") || decode(page.match(/<title[^>]*>([^<]*)<\/title>/i)?.[1] ?? "").trim();
+    const description = meta("og:description") || meta("description");
+    const card: any = { $type: "app.bsky.embed.external", external: { uri: url, title: title.slice(0, 300), description: description.slice(0, 1000) } };
+    const img = meta("og:image");
+    if (img) {
+      try {
+        const pic = await ctx.fetchPublic(new URL(img, url).toString(), 1_000_000);
+        if (pic.type?.startsWith("image/")) card.external.thumb = (await xrpc(ctx, "com.atproto.repo.uploadBlob", { raw: new Blob([pic.bytes]), mime: pic.type })).blob;
+      } catch (e) { ctx.log("link card picture", e instanceof Error ? e.message : e); }
+    }
+    return title || description ? card : null;
+  } catch (e) {
+    ctx.log("link card", e instanceof Error ? e.message : e);
+    return null;
+  }
+}
+
 async function getRecord(ctx: PlatformCtx, uri: string): Promise<{ uri: string; cid: string }> {
   const [, , repo, collection, rkey] = uri.split("/");
   return xrpc(ctx, "com.atproto.repo.getRecord", { query: { repo, collection, rkey } });
@@ -153,6 +185,9 @@ export const bluesky: Platform = {
           out.push({ alt: img.alt || "", image: up.blob, ...(img.width && img.height ? { aspectRatio: { width: img.width, height: img.height } } : {}) });
         }
         record.embed = { $type: "app.bsky.embed.images", images: out };
+      } else {
+        const card = await linkCard(ctx, part.text);
+        if (card) record.embed = card;
       }
       if (i > 0) record.reply = { root: refs[0], parent: refs[i - 1] };
       progress.sending(i);

@@ -53,6 +53,15 @@ describe("publishing", () => {
     expect(up.find((x) => x.host.includes("facebook") && x.path.endsWith("/comments"))[0].body.message).toBe("Source: https://example.com/notes");
   });
 
+  test("a Bluesky post with a link and no image gets a link card", async () => {
+    up.clear();
+    const p = await c.ok("posts.save", { channels: ["bluesky"], text: "Read this: https://files.example/article.", action: "now" });
+    await until(async () => (await c.ok("posts.get", { id: p.id })).status === "published");
+    const rec = up.find((x) => x.path.endsWith("createRecord"))[0].body.record;
+    expect(rec.embed).toMatchObject({ $type: "app.bsky.embed.external", external: { uri: "https://files.example/article", title: "Wingpost & you", description: "Self-hosted posting" } });
+    expect(rec.embed.external.thumb.mimeType).toBe("image/png");
+  });
+
   test("a scheduled post goes out at its time", async () => {
     const at = Date.now() + 1500;
     const p = await c.ok("posts.save", { channels: ["bluesky"], text: "Later", action: "schedule", scheduledAt: at });
