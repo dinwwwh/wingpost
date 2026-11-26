@@ -1,30 +1,33 @@
 // Wingpost's tables. snake_case in SQLite, camelCase in code (drizzle `casing`).
+// JSON columns use mode 'json' and fixed values use `enum`, so code never encodes them by hand.
 // Change a table here, then run `bun run db:generate` to write the migration.
 import { index, integer, primaryKey, sqliteTable, text, unique } from 'drizzle-orm/sqlite-core'
 
-export type ChannelStatus = 'off' | 'need' | 'ready' | 'ok' | 'expired'
+export const CHANNEL_STATUSES = ['off', 'need', 'ready', 'ok', 'expired'] as const
+export type ChannelStatus = (typeof CHANNEL_STATUSES)[number]
 export const channels = sqliteTable('channels', {
   id: text().primaryKey(),
   enabled: integer({ mode: 'boolean' }).notNull().default(false),
-  status: text().$type<ChannelStatus>().notNull().default('off'),
+  status: text({ enum: CHANNEL_STATUSES }).notNull().default('off'),
   accountName: text(),
   accountHandle: text(),
   accountId: text(),
   lastTestAt: integer(),
   lastError: text(),
-  postingTimes: text().notNull().default('[]'),
+  postingTimes: text({ mode: 'json' }).$type<string[]>().notNull().default([]),
   inboxCursor: text(),
   updatedAt: integer().notNull(),
 })
 
-export type PostStatus = 'draft' | 'scheduled' | 'publishing' | 'published' | 'failed'
+export const POST_STATUSES = ['draft', 'scheduled', 'publishing', 'published', 'failed'] as const
+export type PostStatus = (typeof POST_STATUSES)[number]
 export const posts = sqliteTable(
   'posts',
   {
     id: text().primaryKey(),
-    status: text().$type<PostStatus>().notNull(),
+    status: text({ enum: POST_STATUSES }).notNull(),
     text: text().notNull().default(''),
-    thread: text().notNull().default('[]'),
+    thread: text({ mode: 'json' }).$type<string[]>().notNull().default([]),
     firstComment: text(),
     scheduledAt: integer(),
     publishedAt: integer(),
@@ -46,10 +49,12 @@ export const postTargets = sqliteTable(
       .references(() => posts.id, { onDelete: 'cascade' }),
     channelId: text().notNull(),
     textOverride: text(),
-    status: text().$type<'pending' | 'published' | 'failed'>().notNull().default('pending'),
+    status: text({ enum: ['pending', 'published', 'failed'] })
+      .notNull()
+      .default('pending'),
     remoteId: text(),
     remoteUrl: text(),
-    remoteParts: text(),
+    remoteParts: text({ mode: 'json' }).$type<string[]>(),
     error: text(),
     publishedAt: integer(),
     /** Index of the part being sent right now. Still set after a crash or a lost answer: the outcome is unknown. */
@@ -61,7 +66,7 @@ export const postTargets = sqliteTable(
 export const media = sqliteTable('media', {
   id: text().primaryKey(),
   name: text().notNull(),
-  kind: text().$type<'image' | 'video'>().notNull(),
+  kind: text({ enum: ['image', 'video'] }).notNull(),
   mime: text().notNull(),
   size: integer().notNull(),
   width: integer(),

@@ -85,7 +85,7 @@ async function publishOnce(inst: Instance, postId: string, attempt: number) {
     .run()
 
   const targets = inst.db.select().from(postTargets).where(eq(postTargets.postId, postId)).all()
-  const thread = JSON.parse(post.thread) as string[]
+  const thread = post.thread
   const files = mediaFiles(inst, postId)
   const errors: string[] = []
   let retryable = false
@@ -114,7 +114,7 @@ async function publishOnce(inst: Instance, postId: string, attempt: number) {
     const where = and(eq(postTargets.postId, postId), eq(postTargets.channelId, p.id))
     const set = (v: Partial<typeof postTargets.$inferInsert>) =>
       inst.db.update(postTargets).set(v).where(where).run()
-    const done: string[] = JSON.parse(tg.remoteParts ?? '[]')
+    const done = [...(tg.remoteParts ?? [])]
     const key = (i: number) => `${post.createdAt}|${postId}.${p.id}|${i}`
 
     if (tg.sending != null) {
@@ -129,7 +129,7 @@ async function publishOnce(inst: Instance, postId: string, attempt: number) {
         errors.push(`${p.name}: ${msg}`)
         continue // never resend on a guess; Retry is the person's call
       }
-      set({ sending: null, remoteParts: JSON.stringify(done), remoteId: done[0] ?? null })
+      set({ sending: null, remoteParts: done, remoteId: done[0] ?? null })
     }
 
     const main = tg.textOverride ?? post.text
@@ -150,7 +150,7 @@ async function publishOnce(inst: Instance, postId: string, attempt: number) {
       created(i, id) {
         inflight = null
         done[i] = id
-        set({ sending: null, remoteParts: JSON.stringify(done), remoteId: done[0] })
+        set({ sending: null, remoteParts: done, remoteId: done[0] })
       },
     }
     try {
@@ -165,7 +165,7 @@ async function publishOnce(inst: Instance, postId: string, attempt: number) {
         sending: null,
         remoteId: r.id,
         remoteUrl: r.url ?? null,
-        remoteParts: JSON.stringify(r.parts ?? [r.id]),
+        remoteParts: r.parts ?? [r.id],
         error: null,
         publishedAt: inst.now(),
       })

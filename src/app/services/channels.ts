@@ -145,7 +145,7 @@ export function describe(inst: Instance, id: string) {
       value: f.secret ? null : (keys[f.key] ?? ''),
     })),
     keysUpdatedAt: inst.secrets.updatedAt(keysName(id)),
-    postingTimes: JSON.parse(r.postingTimes) as string[],
+    postingTimes: r.postingTimes,
     inbox: p.fetchReplies ? { every: inboxEvery(inst, id), note: p.inboxNote ?? null } : null,
     // What to allow, and what was granted (null when the platform does not say).
     permissions: (() => {
@@ -282,7 +282,7 @@ export function setPostingTimes(inst: Instance, id: string, times: string[]) {
   const clean = [...new Set(times.filter(isTime))].toSorted()
   inst.db
     .update(channels)
-    .set({ postingTimes: JSON.stringify(clean), updatedAt: inst.now() })
+    .set({ postingTimes: clean, updatedAt: inst.now() })
     .where(eq(channels.id, id))
     .run()
   return clean

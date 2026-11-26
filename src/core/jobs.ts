@@ -50,7 +50,7 @@ export class Jobs {
       .insert(jobs)
       .values({
         kind,
-        payload: JSON.stringify(payload),
+        payload,
         runAt: opts.runAt ?? t,
         maxAttempts: opts.maxAttempts ?? 5,
         dedupeKey: opts.dedupeKey ?? null,
@@ -142,7 +142,7 @@ export class Jobs {
   private async run(job: JobRow) {
     const attempts = job.attempts + 1
     try {
-      await this.handlers.get(job.kind)!(JSON.parse(job.payload), { ...job, attempts })
+      await this.handlers.get(job.kind)!(job.payload, { ...job, attempts })
       this.db
         .update(jobs)
         .set({ status: 'done', lastError: null, lockedUntil: null, updatedAt: this.now() })

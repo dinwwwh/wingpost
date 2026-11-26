@@ -36,10 +36,9 @@ function toDTO(
   targets: TargetRow[],
   media: { id: string; name: string; kind: string; alt: string }[],
 ) {
-  const { thread, createdBy: _, ...rest } = p
+  const { createdBy: _, ...rest } = p
   return {
     ...rest,
-    thread: JSON.parse(thread) as string[],
     channels: targets.map((t) => t.channelId),
     targets: targets.map(({ postId: _p, remoteParts: _r, ...t }) => t),
     media,
@@ -205,7 +204,7 @@ export function save(inst: Instance, input: SaveInput, actorName?: string): Post
   const fields = {
     status,
     text: input.text,
-    thread: JSON.stringify(input.thread ?? []),
+    thread: input.thread ?? [],
     firstComment: input.firstComment ?? null,
     scheduledAt: at,
     updatedAt: t,
