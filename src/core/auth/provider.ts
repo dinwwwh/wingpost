@@ -6,16 +6,14 @@ export type Actor = { kind: "session" | "token"; id: string; name: string; scope
 export const SESSION_COOKIE = "wingpost_session";
 
 /**
- * The only seam between "who and where" and the rest of the app. Swap this to go multi-tenant:
- * a provider maps a request to an Instance (one data folder + base URL) and an Actor.
+ * Maps a request to an Instance (one data folder + base URL) and an Actor. v1 has one
+ * instance; handlers only use what this gives them, so a different provider could serve more.
  */
 export interface AuthProvider {
   /** Finds the instance a request belongs to and the path inside it, or null for 404. */
   route(req: Request): { inst: Instance; path: string } | null;
   /** Identifies the caller within that instance. */
   actor(inst: Instance, req: Request): Actor | null;
-  /** All instances this process serves (for job workers, migrations, backups). */
-  instances(): Iterable<Instance>;
 }
 
 export function readCookie(req: Request, name: string): string | undefined {
@@ -53,5 +51,4 @@ export class SingleUserProvider implements AuthProvider {
     return { inst: this.inst, path: p.slice(base.length) };
   }
   actor(inst: Instance, req: Request) { return actorFromRequest(inst, req); }
-  *instances() { yield this.inst; }
 }
