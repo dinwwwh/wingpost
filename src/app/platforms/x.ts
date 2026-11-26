@@ -76,6 +76,14 @@ export const x: Platform = {
     { id: "read-write", label: "App permissions: Read and write", why: "Publish posts and threads. Regenerate the access token after changing this, or it stays read-only.", need: "required" },
     { id: "dm", label: "Direct messages", why: "Wingpost never reads or sends DMs. Leave it off.", need: "no" },
   ],
+  guide: ({ baseUrl }) => [
+    { title: "Open the X developer console", text: "Sign in with the X account you want to post as and accept the developer agreement.", link: { href: "https://console.x.com", label: "Open console.x.com" } },
+    { title: "Add a few credits", text: "The X API is pay-per-use: each post spends credits. Buy a small amount under Credits. Reply checks and analytics spend credits too; you can turn reply checks off in Wingpost." },
+    { title: "Create an app", text: "Open Apps and create one, or use the app X already made for you. Any name works." },
+    { title: "Set it to Read and write", text: "Under User authentication settings choose Set up. Set App permissions to Read and write. X also asks for a callback and website URL: Wingpost does not use them, so paste your Wingpost address in both (if it is not on a public https address yet, https://example.com works), then save.", copy: { label: "Wingpost address", value: baseUrl }, perms: true },
+    { title: "Copy the four keys", text: "Open Keys and tokens. Generate the API Key and Secret, then the Access Token and Secret. Generate the access token after the step above, or it will be read-only. X shows each value once." },
+    { title: "Paste and test", text: "Paste the four values on this page and press Save and test." },
+  ],
   oauth: false, threads: true, firstComment: true,
   media: { maxImages: 4, video: true, maxImageBytes: 5_000_000 },
 

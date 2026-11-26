@@ -179,6 +179,11 @@ export const bluesky: Platform = {
     { key: "appPassword", label: "App password", placeholder: "xxxx-xxxx-xxxx-xxxx", secret: true },
     { key: "pds", label: "Server (only if not on bsky.social)", placeholder: "https://bsky.social", secret: false, optional: true },
   ],
+  guide: () => [
+    { title: "Open App passwords", text: "In Bluesky go to Settings › Privacy and security › App passwords.", link: { href: "https://bsky.app/settings/app-passwords", label: "Open Bluesky settings" } },
+    { title: "Add an app password", text: "Choose Add App Password and name it Wingpost. Leave “Allow access to your direct messages” unticked.", perms: true },
+    { title: "Paste it here", text: "Bluesky shows the password once. Paste it here with your handle and press Save and test." },
+  ],
   permissions: [
     { id: "app-password", label: "An app password", why: "Signs in without your main password. You can revoke it any time.", need: "required" },
     { id: "dm", label: "Allow access to your direct messages", why: "Wingpost never reads or sends DMs. Leave it unticked.", need: "no" },

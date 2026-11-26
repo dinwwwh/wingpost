@@ -107,6 +107,13 @@ describe("channels", () => {
     expect(fb.features.analytics).toBe(false);
     expect(await scopes()).not.toContain("read_insights");
     expect(await scopes()).toContain("pages_manage_posts");
+    // The guide fills in this server's callback URL and only the permissions still asked for.
+    const guide = fb.guide.map((g: any) => g.text + (g.copy?.value ?? "")).join("\n");
+    expect(guide).toContain(`${s.base}oauth/facebook/callback`);
+    expect(guide).toContain("pages_manage_posts");
+    expect(guide).not.toContain("read_insights");
+    const xGuide = (await c.ok<any[]>("channels.list")).find((x) => x.id === "x").guide;
+    expect(xGuide.find((g: any) => g.copy)?.copy.value).toBe(s.base);
     expect((await c.ok<any[]>("audit.list")).map((e: any) => e.summary)).toContain("Turned off analytics for Facebook");
     up.clear();
     await c.ok("analytics.sync");

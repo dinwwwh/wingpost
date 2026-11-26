@@ -62,6 +62,22 @@ describe("web app", () => {
     // Setup says what to allow and what to leave off.
     await see(page.locator(".perm"), "An app password");
     await see(page.locator(".perm", { hasText: "Allow access to your direct messages" }), "Leave off");
+    // A step-by-step guide opens in a popup.
+    await page.getByRole("button", { name: "Step-by-step guide" }).click();
+    await see(page.getByRole("dialog"), "Set up Bluesky");
+    const guide = page.getByRole("dialog");
+    await see(guide, "Step 1 of 3");
+    await see(guide.locator(".gd-t"), "Open App passwords");
+    await guide.getByRole("button", { name: "Next" }).click();
+    await see(guide.locator(".gd-t"), "Add an app password");
+    await see(guide.locator(".perm", { hasText: "Allow access to your direct messages" }), "Leave off");
+    await shot(page, "02a-guide");
+    await guide.getByRole("button", { name: "Back" }).click();
+    await see(guide, "Step 1 of 3");
+    await guide.getByRole("button", { name: "Next" }).click();
+    await guide.getByRole("button", { name: "Next" }).click();
+    await guide.getByRole("button", { name: "Done" }).click();
+    await gone(page.getByRole("dialog"));
     await page.getByLabel("Handle").fill("me.bsky.social");
     await page.getByLabel("App password").fill("app-pass-1234");
     await page.getByRole("button", { name: "Save and test" }).click();

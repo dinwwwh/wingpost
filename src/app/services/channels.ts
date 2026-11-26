@@ -110,6 +110,7 @@ export function describe(inst: Instance, id: string) {
       return p.permissions.map((x) => ({ ...x, feature: x.feature ?? null, granted: granted ? granted.includes(x.id) : null }));
     })(),
     features: features(inst, id),
+    guide: p.guide({ baseUrl: inst.url(""), callbackUrl: callbackUrl(inst, id), scopes: scopesFor(inst, id) }),
     /** Accounts this login can post as, when there is more than one (Facebook Pages). */
     choices: p.choices?.(ctxFor(inst, id)) ?? [],
     accountId: r.accountId,

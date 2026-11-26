@@ -1,5 +1,10 @@
 export type KeyField = { key: string; label: string; placeholder?: string; secret: boolean; optional?: boolean };
 
+/** One step of a setup guide. `copy` is a value to paste into the platform's form. */
+export type GuideStep = { title: string; text: string; link?: { href: string; label: string }; copy?: { label: string; value: string }; /** Show the permission list on this step. */ perms?: boolean };
+/** What a guide can fill in from this server: its address, the callback URL, the permissions to ask for. */
+export type GuideEnv = { baseUrl: string; callbackUrl: string; scopes: string[] };
+
 /** Features a user can leave off when they need extra permissions. */
 export type Feature = "inbox" | "analytics";
 
@@ -76,6 +81,8 @@ export interface Platform {
   fields: KeyField[];
   /** What to allow when creating the app or password, and what to leave off. */
   permissions: Permission[];
+  /** Step-by-step: creating the app or password and getting the keys. */
+  guide(env: GuideEnv): GuideStep[];
   /** Permission ids the platform says were granted, when it says (OAuth). */
   granted?(ctx: PlatformCtx): string[] | undefined;
   /** OAuth platforms show a callback URL and a "Connect" step. */
