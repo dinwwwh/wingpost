@@ -160,12 +160,9 @@ function Detail({ c, onToggle }: { c: Channel; onToggle: (v: boolean) => void })
         <div className="fail-box">
           <h3>
             <Icon n="warn" />
-            {c.name} needs to be reconnected
+            <span>{c.name} needs to be reconnected</span>
           </h3>
-          <p>
-            The sign-in expired, so posts to {c.name} will fail. Reconnect to fix it. Your keys are
-            fine.
-          </p>
+          <p>The sign-in expired, so posts will fail. Your keys are fine.</p>
           {canFull && (
             <div className="fail-acts">
               <button type="button" className="btn primary sm" onClick={reconnect}>

@@ -4,7 +4,6 @@ import * as React from 'react'
 
 import { useApp, useRoute } from '../ctx'
 import {
-  addDays,
   api,
   BASE,
   countFor,
@@ -211,19 +210,6 @@ function Editor({ init, post, onClose }: { init: ComposeInit; post: any; onClose
     }
     return ''
   })()
-  const quick: [string, string, string][] = [
-    ...(slot.data?.at
-      ? [
-          [
-            `Next free slot · ${t12(zoned(slot.data.at, tz).time)}`,
-            zoned(slot.data.at, tz).date,
-            zoned(slot.data.at, tz).time,
-          ] as [string, string, string],
-        ]
-      : []),
-    ['Today 6 PM', today(tz), '18:00'],
-    ['Tomorrow 9 AM', addDays(today(tz), 1), '09:00'],
-  ]
   const title = !post
     ? 'New post'
     : readOnly
@@ -549,7 +535,7 @@ function Editor({ init, post, onClose }: { init: ComposeInit; post: any; onClose
               <p className="muted small">
                 {tab === 'all'
                   ? selC.length > 1
-                    ? 'One text for every channel. Open a channel tab to write a different version for it.'
+                    ? 'Goes to every channel.'
                     : ''
                   : `This version only goes to ${chans.find((c) => c.id === tab)?.name}.`}
               </p>
@@ -652,8 +638,7 @@ function Editor({ init, post, onClose }: { init: ComposeInit; post: any; onClose
                   </div>
                 )}
                 <p className="muted small">
-                  Posted as a reply right after the post goes out. Good for links, which some
-                  platforms show less often in the post itself.
+                  Posted as a reply right after the post goes live. Good for links.
                 </p>
               </div>
             )}
@@ -666,21 +651,6 @@ function Editor({ init, post, onClose }: { init: ComposeInit; post: any; onClose
                   </span>
                 </div>
                 <div className="when">
-                  <div className="quick">
-                    {quick.map(([l, d, t]) => (
-                      <button
-                        key={l}
-                        type="button"
-                        className={date === d && time === t ? 'qchip qchip-on' : 'qchip'}
-                        onClick={() => {
-                          setDate(d)
-                          setTime(t)
-                        }}
-                      >
-                        {l}
-                      </button>
-                    ))}
-                  </div>
                   <div className="fields">
                     <label className="field">
                       <span className="flabel">Date</span>
@@ -791,9 +761,6 @@ function Editor({ init, post, onClose }: { init: ComposeInit; post: any; onClose
                 {countFor(pvC.id, pvText) > pvC.limit && (
                   <div className="err">This version is too long for {pvC.name}.</div>
                 )}
-                <p className="muted small">
-                  Preview is a close guide. Each platform renders posts in its own way.
-                </p>
               </>
             ) : (
               <div className="pv-empty">Pick a channel to see a preview.</div>
