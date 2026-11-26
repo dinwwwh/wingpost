@@ -90,7 +90,15 @@ export function Unlock() {
             </div>
             <div className="term-body">
               <span className="prompt">$</span>
-              <code>{cmd}</code>
+              {/* Wraps between words only, never after a hyphen in --scope. */}
+              <code>
+                {cmd.split(' ').map((w, i) => (
+                  <React.Fragment key={i}>
+                    {i > 0 && ' '}
+                    <span className="nowrap">{w}</span>
+                  </React.Fragment>
+                ))}
+              </code>
             </div>
             <div className="term-out">
               Prints a 6-character code. It works once, for 10 minutes, and signs in one session
@@ -119,7 +127,9 @@ export function Unlock() {
                 >
                   {code[i] ?? ''}
                 </span>
-              ))}
+              )).flatMap((box, i) =>
+                i === 3 ? [<span key="gap" aria-hidden="true" />, box] : [box],
+              )}
               <input
                 id="code-in"
                 ref={ref}

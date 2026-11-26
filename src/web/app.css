@@ -291,3 +291,21 @@ a.ghost {
   font-size: 22px;
   letter-spacing: 0;
 }
+
+/* Sign-in: the command wraps between words; the 6 code boxes share one width, with an empty column as the gap */
+.term-body {
+  white-space: pre-wrap;
+}
+.nowrap {
+  white-space: nowrap;
+}
+.cboxes {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) 12px repeat(3, minmax(0, 1fr));
+}
+.cbox:nth-child(3) {
+  margin: 0;
+}
+/* Backup › Export: room between the text and the button */
+.export-f {
+  margin-top: 12px;
+}
