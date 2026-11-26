@@ -15,6 +15,11 @@ async function call(ctx: PlatformCtx, method: string, url: string, body?: unknow
   if (body !== undefined) headers["content-type"] = "application/json";
   const res = await ctx.fetch(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   if (res.status === 401) throw new AuthExpiredError("X rejected the keys. Check them or regenerate the access token.");
+  if (res.status === 402) {
+    const e: any = new Error(`${what} failed: your X API credits are used up. Add credits in the X developer portal.`);
+    e.status = 402;
+    throw e;
+  }
   return jsonOrThrow(res, what);
 }
 

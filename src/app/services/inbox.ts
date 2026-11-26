@@ -6,6 +6,7 @@ import { inbox, posts, postTargets } from "../schema";
 import * as channels from "./channels";
 import { UserError } from "./context";
 import { general } from "./settings";
+import { rest, resting } from "./background";
 
 type Row = typeof inbox.$inferSelect;
 const byThread = (key: string) => eq(inbox.threadKey, key);
@@ -20,6 +21,7 @@ export async function sync(inst: Instance, opts: { due?: boolean } = {}): Promis
   for (const ch of channels.usable(inst)) {
     const p = platform(ch.id);
     if (!p.fetchReplies || ch.status === "expired") continue;
+    if (resting(inst, ch.id)) continue;
     const every = channels.inboxEvery(inst, ch.id);
     if (!every) continue;
     // A minute of slack so a 5-minute setting is not skipped by a tick that comes a little early.
@@ -45,6 +47,7 @@ export async function sync(inst: Instance, opts: { due?: boolean } = {}): Promis
       }
       inst.settings.set(`inbox:since:${ch.id}`, inst.now() - 10 * 60_000);
     } catch (e) {
+      rest(inst, ch.id, e);
       inst.log.warn(`inbox sync ${ch.id}`, e instanceof Error ? e.message : e);
     }
   }
