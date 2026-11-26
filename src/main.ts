@@ -187,7 +187,7 @@ async function run(cmd: string, args: string[], flags: Flags) {
     }
     case "export": {
       const inst = open();
-      const fetchHandler = createFetchHandler({ provider: { route: () => ({ inst, path: "api/export" }), actor: () => ({ kind: "session", id: "cli", name: "Command line", scope: "full" }), *instances() { yield inst; } }, router, routes: appRoutes });
+      const fetchHandler = createFetchHandler({ provider: { route: () => ({ inst, path: "api/export" }), actor: () => ({ kind: "session", id: "cli", name: "Command line", scope: "full" }) }, router, routes: appRoutes });
       const res = await fetchHandler(new Request(inst.url("api/export")));
       const out = args[0] ?? (ask ? await text("Save the export as", { initial: `${BRAND.bin}-export.tar` }) : `${BRAND.bin}-export.tar`);
       await Bun.write(out, res);

@@ -32,7 +32,6 @@ const provider: AuthProvider = {
     return { inst: tenant(m[1]), path: (m[2] ?? "/").slice(1) };
   },
   actor: (inst, req) => actorFromRequest(inst, req),
-  *instances() { yield* tenants.values(); },
 };
 
 const app = createFetchHandler({ provider, router, routes: appRoutes, web: await loadWebAssets() });
