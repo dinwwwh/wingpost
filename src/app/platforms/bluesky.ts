@@ -8,11 +8,17 @@ async function login(ctx: PlatformCtx): Promise<Session> {
   const identifier = (ctx.keys.handle ?? "").replace(/^@/, "").trim();
   const password = (ctx.keys.appPassword ?? "").trim();
   if (!identifier || !password) throw new AuthExpiredError("Add your Bluesky handle and app password");
-  const pdsHint = ctx.keys.pds?.trim() || DEFAULT_PDS;
+  const pdsHint = (ctx.keys.pds?.trim() || DEFAULT_PDS).replace(/\/+$/, "");
+  if (!/^https?:\/\/[^/\s]+$/.test(pdsHint)) throw new AuthExpiredError("The Bluesky server should look like https://bsky.social");
   const res = await ctx.fetch(`${pdsHint}/xrpc/com.atproto.server.createSession`, {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ identifier, password }),
   });
-  if (res.status === 401) throw new AuthExpiredError("Bluesky rejected the handle or app password");
+  if (res.status === 401) {
+    const b = await res.clone().json().catch(() => ({}));
+    // Signing in with the main password on an account with email codes asks for a code.
+    if (b?.error === "AuthFactorTokenRequired") throw new AuthExpiredError("Use an app password, not your main Bluesky password.");
+    throw new AuthExpiredError("Bluesky rejected the handle or app password");
+  }
   const b = await jsonOrThrow(res, "Bluesky sign-in");
   const pds = b.didDoc?.service?.find((s: any) => s.type === "AtprotoPersonalDataServer")?.serviceEndpoint ?? pdsHint;
   const s: Session = { did: b.did, handle: b.handle, accessJwt: b.accessJwt, refreshJwt: b.refreshJwt, pds };
@@ -115,6 +121,7 @@ export const bluesky: Platform = {
   fields: [
     { key: "handle", label: "Handle", placeholder: "you.bsky.social", secret: false },
     { key: "appPassword", label: "App password", placeholder: "xxxx-xxxx-xxxx-xxxx", secret: true },
+    { key: "pds", label: "Server (only if not on bsky.social)", placeholder: "https://bsky.social", secret: false, optional: true },
   ],
   oauth: false, threads: true, firstComment: true,
   media: { maxImages: 4, video: false, maxImageBytes: 1_000_000 },
@@ -142,7 +149,8 @@ export const bluesky: Platform = {
         const out = [];
         for (const img of images) {
           const up = await xrpc(ctx, "com.atproto.repo.uploadBlob", { raw: img.file, mime: img.mime });
-          out.push({ alt: img.alt || "", image: up.blob });
+          // Without its shape bsky.app shows the image in a square frame, cropped.
+          out.push({ alt: img.alt || "", image: up.blob, ...(img.width && img.height ? { aspectRatio: { width: img.width, height: img.height } } : {}) });
         }
         record.embed = { $type: "app.bsky.embed.images", images: out };
       }

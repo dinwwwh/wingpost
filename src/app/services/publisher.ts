@@ -10,7 +10,7 @@ import { media, postMedia, posts, postTargets } from "../schema";
 import { get as getPost } from "./posts";
 
 function mediaFiles(inst: Instance, postId: string): MediaFile[] {
-  return inst.db.select({ id: media.id, name: media.name, kind: media.kind, mime: media.mime, size: media.size, alt: sql<string>`COALESCE(${postMedia.alt}, ${media.alt})`, fileKey: media.fileKey })
+  return inst.db.select({ id: media.id, name: media.name, kind: media.kind, mime: media.mime, size: media.size, width: media.width, height: media.height, alt: sql<string>`COALESCE(${postMedia.alt}, ${media.alt})`, fileKey: media.fileKey })
     .from(postMedia).innerJoin(media, eq(media.id, postMedia.mediaId)).where(eq(postMedia.postId, postId)).orderBy(asc(postMedia.position)).all()
     .map(({ fileKey, ...m }) => ({ ...m, file: inst.files.file(fileKey) }));
 }

@@ -39,7 +39,7 @@ function Detail({ c, onToggle }: { c: Channel; onToggle: (v: boolean) => void })
   const [vals, setVals] = React.useState<Record<string, string>>(() => Object.fromEntries(c.fields.map((f) => [f.key, f.secret ? "" : f.value ?? ""])));
   const [busy, setBusy] = React.useState(false);
   const [note, setNote] = React.useState<{ ok: boolean; text: string } | null>(c.status === "ok" && c.account ? { ok: true, text: `Connected as ${c.account.name}${c.account.handle ? ` (${c.account.handle})` : ""}` } : null);
-  const missing = c.fields.some((f) => !f.set && !vals[f.key]?.trim());
+  const missing = c.fields.some((f) => !f.optional && !f.set && !vals[f.key]?.trim());
   const dirty = c.fields.some((f) => (f.secret ? !!vals[f.key] : vals[f.key] !== (f.value ?? "")));
   const needsOAuth = c.oauth && !c.connected;
 

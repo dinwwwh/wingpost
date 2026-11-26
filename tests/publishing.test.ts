@@ -44,6 +44,7 @@ describe("publishing", () => {
     const records = up.find((x) => x.path.endsWith("createRecord")).map((x) => x.body.record);
     expect(records).toHaveLength(3);
     expect(records[0].embed.images[0].alt).toBe("A tiny test image");
+    expect(records[0].embed.images[0].aspectRatio).toEqual({ width: 1, height: 1 });
     expect(records[0].facets.map((f: any) => f.features[0].$type)).toEqual(["app.bsky.richtext.facet#link", "app.bsky.richtext.facet#tag"]);
     expect(records[1].reply.root.uri).toBe(records[2].reply.root.uri);
 
