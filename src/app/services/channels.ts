@@ -22,7 +22,7 @@ export const keysOf = (inst: Instance, id: string) => inst.secrets.get<Record<st
 export const tokenOf = (inst: Instance, id: string) => inst.secrets.get<any>(tokenName(id));
 
 function hasKeys(p: Platform, keys: Record<string, string>) {
-  return p.fields.every((f) => (keys[f.key] ?? "").trim().length > 0);
+  return p.fields.every((f) => f.optional || (keys[f.key] ?? "").trim().length > 0);
 }
 
 function computeStatus(inst: Instance, p: Platform, r: Row): ChannelStatus {
@@ -65,7 +65,7 @@ export function describe(inst: Instance, id: string) {
     lastError: r.lastError, lastTestAt: r.lastTestAt,
     connected: !!tokenOf(inst, id),
     // Secret values are write-only: never returned, whatever the caller's scope.
-    fields: p.fields.map((f) => ({ key: f.key, label: f.label, placeholder: f.placeholder ?? "", secret: f.secret, set: !!keys[f.key], value: f.secret ? null : keys[f.key] ?? "" })),
+    fields: p.fields.map((f) => ({ key: f.key, label: f.label, placeholder: f.placeholder ?? "", secret: f.secret, optional: !!f.optional, set: !!keys[f.key], value: f.secret ? null : keys[f.key] ?? "" })),
     keysUpdatedAt: inst.secrets.updatedAt(keysName(id)),
     postingTimes: JSON.parse(r.postingTimes) as string[],
   };

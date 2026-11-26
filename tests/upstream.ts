@@ -49,6 +49,7 @@ export function startUpstream() {
 
       // Bluesky
       if (p.endsWith("com.atproto.server.createSession")) {
+        if (body?.password === "main-password") return json({ error: "AuthFactorTokenRequired", message: "A sign in code has been sent to your email address" }, 401);
         if (body?.password !== "app-pass-1234") return json({ error: "AuthenticationRequired", message: "Invalid identifier or password" }, 401);
         return json({ did: "did:plc:me", handle: body.identifier, accessJwt: "acc", refreshJwt: "ref", didDoc: { service: [{ type: "AtprotoPersonalDataServer", serviceEndpoint: "https://pds.example" }] } });
       }

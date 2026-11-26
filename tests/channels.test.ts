@@ -27,6 +27,18 @@ describe("channels", () => {
     expect(good.channel.status).toBe("ok");
   });
 
+  test("Bluesky on another server, and a main password, are handled", async () => {
+    const c = await signIn(s);
+    await c.ok("channels.saveKeys", { id: "bluesky", keys: { appPassword: "main-password" } });
+    expect((await c.ok("channels.test", { id: "bluesky" })).error).toBe("Use an app password, not your main Bluesky password.");
+    up.clear();
+    await c.ok("channels.saveKeys", { id: "bluesky", keys: { appPassword: BSKY_SECRET, pds: "https://pds.example.net/" } });
+    expect((await c.ok("channels.test", { id: "bluesky" })).ok).toBe(true);
+    expect(up.find((x) => x.path.endsWith("createSession")).map((x) => x.host)).toEqual(["pds.example.net"]);
+    await c.ok("channels.saveKeys", { id: "bluesky", keys: { pds: "" } });
+    await c.ok("channels.test", { id: "bluesky" });
+  });
+
   test("X connects with four keys and signs requests with OAuth 1.0a", async () => {
     const c = await signIn(s);
     await c.ok("channels.setEnabled", { id: "x", enabled: true });

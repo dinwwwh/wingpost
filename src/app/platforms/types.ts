@@ -1,6 +1,6 @@
-export type KeyField = { key: string; label: string; placeholder?: string; secret: boolean };
+export type KeyField = { key: string; label: string; placeholder?: string; secret: boolean; optional?: boolean };
 
-export type MediaFile = { id: string; name: string; kind: "image" | "video"; mime: string; size: number; alt: string; file: Blob };
+export type MediaFile = { id: string; name: string; kind: "image" | "video"; mime: string; size: number; alt: string; file: Blob; width?: number | null; height?: number | null };
 
 export type PublishPart = { text: string; media: MediaFile[] };
 
