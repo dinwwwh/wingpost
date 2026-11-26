@@ -866,7 +866,7 @@ function Backup() {
               included.
             </p>
           </div>
-          <div className="card-f">
+          <div className="card-f export-f">
             <a className="btn sm" href={url('api/export')} download>
               <Icon n="download" /> Export everything
             </a>
