@@ -138,14 +138,14 @@ export const appRoutes: HttpRoute[] = [
         background_color: '#FAF8F4',
         theme_color: '#FAF8F4',
         icons: [
-          { src: `${base}icon.svg`, sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
+          { src: `${base}icon-192.png`, sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: `${base}icon-512.png`, sizes: '512x512', type: 'image/png', purpose: 'any' },
           {
-            src: `${base}icon-512.png`,
+            src: `${base}icon-maskable-512.png`,
             sizes: '512x512',
             type: 'image/png',
-            purpose: 'any maskable',
+            purpose: 'maskable',
           },
-          { src: `${base}apple-touch-icon.png`, sizes: '180x180', type: 'image/png' },
         ],
       },
       { headers: { 'content-type': 'application/manifest+json' } },

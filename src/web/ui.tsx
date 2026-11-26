@@ -135,12 +135,13 @@ export function Icon({ n, size = 16 }: { n: keyof typeof P; size?: number }) {
   )
 }
 
+/** The Feather stack mark and the name, as the design system's Logos group asks. */
 export const Brand = () => (
   <div className="brand">
-    <span className="mark">
-      <Icon n="plane" />
-    </span>
-    <span>Wingpost</span>
+    <svg className="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+      <path d="M2 4h28l-6 6H2zM2 14h20l-6 6H2zM2 24h12l-6 6H2z" />
+    </svg>
+    <span className="brand-name">Wingpost</span>
   </div>
 )
 

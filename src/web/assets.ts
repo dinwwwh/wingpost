@@ -1,7 +1,7 @@
+import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
 import type { WebAssets } from '../core/server'
-import { iconFiles } from './icons'
 
 const NAMING = {
   entry: '[name].[ext]',
@@ -12,7 +12,7 @@ const NAMING = {
 /** Bundles the web app with Bun.build. Used by `bun run dev` and by the build script. */
 /** PWA links that point at files the server makes (not bundled), added after the bundler runs. */
 const PWA_HEAD =
-  '<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="favicon.png" type="image/png"><link rel="apple-touch-icon" href="apple-touch-icon.png">'
+  '<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="favicon.ico" sizes="48x48"><link rel="icon" href="favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="apple-touch-icon.png">'
 export const withPwaHead = (html: string) => html.replace('</head>', PWA_HEAD + '</head>')
 
 export async function buildWeb(outdir?: string) {
@@ -28,6 +28,14 @@ export async function buildWeb(outdir?: string) {
   })
   if (!r.success) throw new AggregateError(r.logs, 'Web build failed')
   return r
+}
+
+/** Files in src/web/public (logo and app icons), served as they are at the base path. */
+export const PUBLIC_DIR = join(import.meta.dir, 'public')
+function publicFiles(): Map<string, Blob> {
+  const m = new Map<string, Blob>()
+  for (const f of readdirSync(PUBLIC_DIR)) m.set(f, Bun.file(join(PUBLIC_DIR, f)))
+  return m
 }
 
 /** Service worker, kept at a fixed path so its scope is the base path. */
@@ -47,7 +55,7 @@ export async function loadWebAssets(): Promise<WebAssets> {
     } catch {}
   }
   const r = await buildWeb()
-  const files = iconFiles()
+  const files = publicFiles()
   let indexHtml = ''
   for (const o of r.outputs) {
     const rel = o.path.replace(/^\.?\//, '').replace(/^.*?(assets\/)/, '$1')
