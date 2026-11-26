@@ -103,6 +103,13 @@ export function startUpstream() {
         if (/\/555_\d+$/.test(p)) return json({ reactions: { summary: { total_count: 4 } }, comments: { summary: { total_count: 1 } }, shares: { count: 1 }, insights: { data: [{ name: "post_impressions", values: [{ value: 300 }] }] } });
       }
 
+      // A public file host, with redirects that point inside the network
+      if (host === "files.example") {
+        if (p === "/dot.png") return new Response(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64"), { headers: { "content-type": "image/png" } });
+        if (p === "/moved") return new Response(null, { status: 302, headers: { location: "/dot.png" } });
+        if (p === "/to-metadata") return new Response(null, { status: 302, headers: { location: "http://169.254.169.254/latest/meta-data/" } });
+      }
+
       // Web push endpoints
       if (host.includes("push.example")) return new Response(null, { status: 201 });
 

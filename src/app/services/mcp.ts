@@ -4,6 +4,7 @@ import { z } from "zod";
 import { BRAND } from "../../brand";
 import type { Actor } from "../../core/auth/provider";
 import type { Instance } from "../../core/instance";
+import { fetchPublic } from "../../core/public-fetch";
 import { allows, type Scope } from "../../core/scopes";
 import * as analytics from "./analytics";
 import * as channels from "./channels";
@@ -70,7 +71,7 @@ export const TOOLS: Tool[] = [
     run: async (inst, a, actor) => {
       let bytes: Uint8Array<ArrayBuffer>;
       if (a.data_base64) bytes = new Uint8Array(Buffer.from(a.data_base64, "base64"));
-      else if (a.url) { const r = await inst.fetch(a.url); if (!r.ok) throw new UserError(`Could not download ${a.url}`); bytes = new Uint8Array(await r.arrayBuffer()); }
+      else if (a.url) bytes = (await fetchPublic(inst, a.url, media.MAX_UPLOAD).catch((e) => { throw new UserError(e.message); })).bytes;
       else throw new UserError("Send data_base64 or url");
       const m = await media.upload(inst, new File([bytes], a.name, { type: a.mime }), a.alt ?? "");
       inst.audit.add(actor, "media.upload", `Uploaded ${m.name}`, m.id);

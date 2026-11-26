@@ -100,6 +100,19 @@ describe("analytics", () => {
 });
 
 describe("MCP", () => {
+  test("adding media by link only downloads from public addresses", async () => {
+    const agent = mcpClient(s.base, (await c.ok("tokens.create", { name: "Linker", scope: "draft" })).token);
+    const add = async (url: string) => (await agent("tools/call", { name: "upload_media", arguments: { name: "dot.png", mime: "image/png", url } })).body.result;
+    up.clear();
+    expect((await add("https://files.example/moved")).isError).toBeFalsy(); // a public redirect is fine
+    for (const url of [`http://127.0.0.1:${new URL(s.base).port}/manifest.webmanifest`, "http://169.254.169.254/latest/meta-data/", "http://[::1]/", "http://10.0.0.7/", "http://[::ffff:127.0.0.1]/", "https://files.example/to-metadata", "file:///etc/passwd"]) {
+      const r = await add(url);
+      expect([url, r.isError]).toEqual([url, true]);
+    }
+    // Nothing private was ever asked for.
+    expect(up.find((x) => x.host !== "files.example").map((x) => x.host)).toEqual([]);
+  });
+
   test("tools follow the token's scope, switches, and the on/off setting", async () => {
     const tok = async (scope: string, name: string) => (await c.ok("tokens.create", { name, scope })).token as string;
     const readT = mcpClient(s.base, await tok("read", "Reader"));

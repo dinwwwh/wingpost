@@ -52,7 +52,7 @@ async function main(argv: string[]) {
   const cfg = readConfig(flags);
   // Tuning knobs, mostly for end-to-end tests.
   const n = (k: string) => (process.env[`${BRAND.envPrefix}_${k}`] ? Number(process.env[`${BRAND.envPrefix}_${k}`]) : undefined);
-  const open = (quiet = true) => new Instance({ dataDir: cfg.dataDir, baseUrl: cfg.url, app: wingpostApp, secretKey: cfg.secretKey, quiet, fetch: upstreamFetch(), upstreamTimeoutMs: n("UPSTREAM_TIMEOUT_MS") });
+  const open = (quiet = true) => new Instance({ dataDir: cfg.dataDir, baseUrl: cfg.url, app: wingpostApp, secretKey: cfg.secretKey, quiet, fetch: upstreamFetch(), lookup: upstreamLookup(), upstreamTimeoutMs: n("UPSTREAM_TIMEOUT_MS") });
 
   switch (cmd) {
     case "serve": {
@@ -165,6 +165,11 @@ async function main(argv: string[]) {
  * For end-to-end tests only: WINGPOST_UPSTREAM_OVERRIDE=http://127.0.0.1:9999 sends every outbound
  * request (platform APIs) to that server instead, with the original host in `x-upstream-host`.
  */
+/** With the upstream override every host name is the fake upstream, so names resolve to a public test address. */
+export function upstreamLookup(): ((host: string) => Promise<string[]>) | undefined {
+  return process.env[`${BRAND.envPrefix}_UPSTREAM_OVERRIDE`] ? async () => ["203.0.113.10"] : undefined;
+}
+
 export function upstreamFetch(): typeof fetch | undefined {
   const target = process.env[`${BRAND.envPrefix}_UPSTREAM_OVERRIDE`];
   if (!target) return undefined;
