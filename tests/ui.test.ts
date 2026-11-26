@@ -66,6 +66,11 @@ describe("web app", () => {
     // The saved password is shown as "Saved" once the channel reloads, never as its value.
     await page.getByLabel("App password").and(page.locator('[placeholder^="Saved"]')).waitFor({ timeout: T });
     expect(await page.getByLabel("App password").inputValue()).toBe("");
+    // How often to check for replies, saved from the channel page.
+    await page.getByLabel("Check for replies").selectOption("60");
+    await see(page.locator(".toast, [role=status]"), "Saved");
+    const api = await signIn(s, "read", "Checker");
+    expect((await api.ok<any[]>("channels.list")).find((x) => x.id === "bluesky").inbox.every).toBe(60);
     await shot(page, "02-setup");
     await page.getByRole("button", { name: "Open the calendar" }).click();
 

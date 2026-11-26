@@ -32,7 +32,7 @@ export const wingpostApp: AppModule = {
     });
     inst.jobs.handle("inbox.sync", async () => {
       try {
-        const added = await inbox.sync(inst);
+        const added = await inbox.sync(inst, { due: true });
         if (added) {
           const unread = inbox.unreadCount(inst);
           await push.notify(inst, { title: "New replies", body: `${added} new ${added === 1 ? "reply" : "replies"} in your inbox`, url: inst.url("inbox"), badge: unread, tag: "inbox" });

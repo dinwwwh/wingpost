@@ -10,12 +10,21 @@ import { general } from "./settings";
 type Row = typeof inbox.$inferSelect;
 const byThread = (key: string) => eq(inbox.threadKey, key);
 
-/** Pulls new replies from every connected channel that supports it. */
-export async function sync(inst: Instance): Promise<number> {
+/**
+ * Pulls new replies from every connected channel that supports it. The background check passes
+ * `due` so each channel is only asked as often as its setting says; "Check now" asks them all.
+ * A channel whose checks are off is never asked.
+ */
+export async function sync(inst: Instance, opts: { due?: boolean } = {}): Promise<number> {
   let added = 0;
   for (const ch of channels.usable(inst)) {
     const p = platform(ch.id);
     if (!p.fetchReplies || ch.status === "expired") continue;
+    const every = channels.inboxEvery(inst, ch.id);
+    if (!every) continue;
+    // A minute of slack so a 5-minute setting is not skipped by a tick that comes a little early.
+    if (opts.due && inst.now() - inst.settings.get(`inbox:last:${ch.id}`, 0) < every * 60_000 - 60_000) continue;
+    inst.settings.set(`inbox:last:${ch.id}`, inst.now());
     const since = inst.settings.get(`inbox:since:${ch.id}`, inst.now() - 7 * 86400_000);
     try {
       const items = await p.fetchReplies(channels.ctxFor(inst, ch.id), since);

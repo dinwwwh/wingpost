@@ -51,6 +51,7 @@ async function uploadMedia(ctx: PlatformCtx, m: MediaFile): Promise<string> {
 /** X counts every URL as 23 characters. */
 export const x: Platform = {
   id: "x", name: "X", short: "X", limit: 280, count: countX,
+  inboxEvery: 30, inboxNote: "Each check spends X API credits.",
   docs: "https://developer.x.com/en/portal/dashboard",
   about: "Post text, images and threads to your X account.",
   hint: "Create a project in the X developer portal, set the app to read and write, then generate an access token and secret for your account.",
