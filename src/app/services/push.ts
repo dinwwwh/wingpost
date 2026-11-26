@@ -8,9 +8,11 @@ import {
   sign,
 } from 'node:crypto'
 
-import { eq } from 'drizzle-orm'
+import { eq, isNull, notInArray, or } from 'drizzle-orm'
 
 import type { Instance } from '../../core/instance'
+import { fetchPublicOnce } from '../../core/public-fetch'
+import { sessions } from '../../core/schema'
 import { pushSubs } from '../schema'
 
 type Vapid = { publicKey: string; privateJwk: JsonWebKey }
@@ -109,8 +111,13 @@ export type PushMessage = {
   tag?: string
 }
 
-/** Sends to every subscribed device. Dead subscriptions are removed. */
+/** Sends to every subscribed device. Dead subscriptions, and those of signed-out sessions, are removed. */
 export async function notify(inst: Instance, msg: PushMessage) {
+  const live = inst.db.select({ id: sessions.id }).from(sessions).where(isNull(sessions.revokedAt))
+  inst.db
+    .delete(pushSubs)
+    .where(or(isNull(pushSubs.sessionId), notInArray(pushSubs.sessionId, live)))
+    .run()
   const subs = inst.db.select().from(pushSubs).all()
   const v = vapid(inst)
   const data = new TextEncoder().encode(JSON.stringify({ ...msg, url: msg.url ?? inst.url('') }))
@@ -118,7 +125,8 @@ export async function notify(inst: Instance, msg: PushMessage) {
     subs.map(async (s) => {
       try {
         const aud = new URL(s.endpoint).origin
-        const res = await inst.fetch(s.endpoint, {
+        // Endpoints come from the browser, so only public addresses, and no redirects.
+        const res = await fetchPublicOnce(inst, new URL(s.endpoint), {
           method: 'POST',
           headers: {
             'content-encoding': 'aes128gcm',

@@ -267,6 +267,10 @@ describe('MCP', () => {
     ).toBe('image/gif')
     // Nothing private was ever asked for.
     expect(up.find((x) => x.host !== 'files.example').map((x) => x.host)).toEqual([])
+    // Each request went to the address that was checked, not a fresh lookup of the name.
+    expect(new Set(up.find((x) => x.host === 'files.example').map((x) => x.addr))).toEqual(
+      new Set(['203.0.113.10']),
+    )
   })
 
   test("tools follow the token's scope, switches, and the on/off setting", async () => {
@@ -404,6 +408,27 @@ describe('web push', () => {
     up.clear()
     await c.ok('push.test')
     expect(up.find((x) => x.path === '/dead')).toHaveLength(0)
+    expect(up.find((x) => x.path === '/live')).toHaveLength(1)
+  })
+
+  test('sends only to public addresses, and stops when a session signs out', async () => {
+    const keys = {
+      p256dh: createECDH('prime256v1').generateKeys().toString('base64url'),
+      auth: 'YQ',
+    }
+    const phone = await signIn(s, 'read', 'Phone')
+    await phone.ok('push.subscribe', { endpoint: 'https://push.example/phone', keys })
+    await phone.ok('push.subscribe', { endpoint: 'https://10.0.0.5/inside', keys })
+    up.clear()
+    await c.ok('push.test')
+    expect(up.find((x) => x.path === '/phone')).toHaveLength(1)
+    expect(up.find((x) => x.path === '/inside' || x.addr === '10.0.0.5')).toHaveLength(0)
+
+    const id = (await c.ok<any[]>('access.sessions')).find((x) => x.name === 'Phone').id
+    await c.ok('access.revoke', { id })
+    up.clear()
+    await c.ok('push.test')
+    expect(up.find((x) => x.path === '/phone')).toHaveLength(0)
     expect(up.find((x) => x.path === '/live')).toHaveLength(1)
   })
 })

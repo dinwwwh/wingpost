@@ -349,10 +349,14 @@ function upstreamFetch(): typeof fetch | undefined {
     const req = new Request(input as any, init)
     const u = new URL(req.url)
     const host = u.host
+    const addr = u.hostname
     u.protocol = t.protocol
     u.host = t.host
     const headers = new Headers(req.headers)
-    headers.set('x-upstream-host', host)
+    // A request pinned to a checked address (fetchPublicOnce) names the host in Host.
+    headers.set('x-upstream-host', req.headers.get('host') ?? host)
+    headers.set('x-upstream-addr', addr)
+    headers.delete('host')
     return fetch(
       new Request(u, {
         method: req.method,

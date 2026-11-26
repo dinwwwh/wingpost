@@ -4,6 +4,8 @@
 export type Seen = {
   at: number
   host: string
+  /** The address the server connected to, when it differs from the host. */
+  addr: string
   method: string
   path: string
   query: Record<string, string>
@@ -64,6 +66,7 @@ export function startUpstream() {
       const entry: Seen = {
         at: Date.now(),
         host,
+        addr: req.headers.get('x-upstream-addr') ?? host,
         method: req.method,
         path: u.pathname,
         query: Object.fromEntries(u.searchParams),
