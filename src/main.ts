@@ -124,7 +124,7 @@ async function main(argv: string[]) {
     }
     case "backup": {
       const inst = open();
-      const b = createBackup(inst, "manual");
+      const b = await createBackup(inst, "manual");
       inst.audit.add(null, "backup.create", `Made a backup from the command line: ${b.name}`);
       console.log(join(inst.dataDir, "backups", b.name));
       inst.close();

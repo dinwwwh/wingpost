@@ -1,9 +1,9 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { BRAND } from "../brand";
 import { openDatabase } from "./db";
 import type { Instance } from "./instance";
-import { readTar, writeTar, type TarEntry } from "./tar";
+import { extractTo, indexTar, tarStream, type TarSource } from "./tar";
 
 export type BackupInfo = { name: string; size: number; createdAt: number; kind: "auto" | "manual" };
 
@@ -19,20 +19,27 @@ function walk(dir: string, base: string, out: string[] = []): string[] {
 }
 
 /** Writes `<dataDir>/backups/<bin>-<stamp>[-auto].tar` with the database, key and media. */
-export function createBackup(inst: Instance, kind: "auto" | "manual" = "manual"): BackupInfo {
+export async function createBackup(inst: Instance, kind: "auto" | "manual" = "manual"): Promise<BackupInfo> {
   const t = inst.now();
   const name = `${BRAND.bin}-${stamp(t)}${kind === "auto" ? "-auto" : ""}.tar`;
-  const tmp = join(inst.dataDir, "backups", `.tmp-${t}.sqlite`);
-  inst.sqlite.query("VACUUM INTO ?").run(tmp);
-  const entries: TarEntry[] = [{ name: BRAND.dbFile, data: readFileSync(tmp) }];
-  rmSync(tmp, { force: true });
-  const key = join(inst.dataDir, "secret.key");
-  if (existsSync(key)) entries.push({ name: "secret.key", data: readFileSync(key) });
-  for (const f of walk(inst.files.root, inst.dataDir)) entries.push({ name: f, data: readFileSync(join(inst.dataDir, f)) });
-  const file = join(inst.dataDir, "backups", name);
-  writeFileSync(file, writeTar(entries));
+  const dir = join(inst.dataDir, "backups");
+  const snap = join(dir, `.tmp-${t}.sqlite`);
+  const part = join(dir, `.tmp-${t}.tar`);
+  inst.sqlite.query("VACUUM INTO ?").run(snap);
+  try {
+    const entries: TarSource[] = [{ name: BRAND.dbFile, file: snap }];
+    const key = join(inst.dataDir, "secret.key");
+    if (existsSync(key)) entries.push({ name: "secret.key", file: key });
+    for (const f of walk(inst.files.root, inst.dataDir)) entries.push({ name: f, file: join(inst.dataDir, f) });
+    // Written beside the others and renamed when complete, so a half-written file never shows up as a backup.
+    await Bun.write(part, new Response(tarStream(entries)));
+    renameSync(part, join(dir, name));
+  } finally {
+    rmSync(snap, { force: true });
+    rmSync(part, { force: true });
+  }
   pruneBackups(inst.dataDir, 14);
-  return { name, size: statSync(file).size, createdAt: t, kind };
+  return { name, size: statSync(join(dir, name)).size, createdAt: t, kind };
 }
 
 export function listBackups(dataDir: string): BackupInfo[] {
@@ -61,14 +68,16 @@ function restorable(name: string): boolean {
  * kept as backups/pre-restore-<time>.sqlite.
  */
 export function restoreBackup(dataDir: string, file: string): { kept: string | null } {
-  const entries = readTar(new Uint8Array(readFileSync(file))).filter((e) => restorable(e.name));
+  let entries;
+  try { entries = indexTar(file).filter((e) => restorable(e.name)); }
+  catch { throw new Error(`${file} is not a ${BRAND.name} backup or is damaged. Nothing was changed.`); }
   const dbEntry = entries.find((e) => e.name === BRAND.dbFile);
   if (!dbEntry) throw new Error(`${file} does not contain ${BRAND.dbFile}`);
   mkdirSync(join(dataDir, "backups"), { recursive: true });
   const t = Date.now();
   const check = join(dataDir, "backups", `.restore-${t}.sqlite`);
-  writeFileSync(check, dbEntry.data);
   try {
+    extractTo(file, dbEntry, check);
     const db = openDatabase(check);
     try {
       const ok = db.query<{ quick_check: string }, []>("PRAGMA quick_check").get()?.quick_check === "ok";
@@ -93,7 +102,7 @@ export function restoreBackup(dataDir: string, file: string): { kept: string | n
   for (const e of entries) {
     const p = join(dataDir, e.name);
     mkdirSync(dirname(p), { recursive: true });
-    writeFileSync(p, e.data, e.name === "secret.key" ? { mode: 0o600 } : undefined);
+    extractTo(file, e, p, e.name === "secret.key" ? 0o600 : undefined);
   }
   openDatabase(current).close();
   return { kept };
