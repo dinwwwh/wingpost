@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 
 // Builds the web app, embeds it, and compiles one executable.
@@ -8,8 +8,7 @@ import { join, relative } from 'node:path'
 import { $ } from 'bun'
 
 import { BRAND } from '../src/brand'
-import { buildWeb, withPwaHead } from '../src/web/assets'
-import { drawIcon, encodePng, ICON_SVG } from '../src/web/icons'
+import { buildWeb, PUBLIC_DIR, withPwaHead } from '../src/web/assets'
 
 const root = join(import.meta.dir, '..')
 const webOut = join(root, 'dist', 'web')
@@ -29,15 +28,7 @@ writeFileSync(htmlPath, withPwaHead(await Bun.file(htmlPath).text()))
 const version = `${BRAND.version}-${Date.now().toString(36)}`
 const sw = (await Bun.file(join(root, 'src/web/sw.js')).text()).replace('__VERSION__', version)
 writeFileSync(join(webOut, 'sw.js'), sw)
-writeFileSync(join(webOut, 'icon.svg'), ICON_SVG)
-for (const [name, size, pad, radius] of [
-  ['icon-512.png', 512, 0.24, 0],
-  ['icon-192.png', 192, 0.24, 0],
-  ['apple-touch-icon.png', 180, 0.22, 0],
-  ['favicon.png', 64, 0.18, 0.22],
-] as const) {
-  writeFileSync(join(webOut, name), encodePng(size, drawIcon(size, { pad, radius })))
-}
+cpSync(PUBLIC_DIR, webOut, { recursive: true })
 
 const walk = (d: string): string[] =>
   readdirSync(d).flatMap((f) =>
@@ -49,6 +40,7 @@ const types: Record<string, string> = {
   css: 'text/css',
   svg: 'image/svg+xml',
   png: 'image/png',
+  ico: 'image/x-icon',
   woff2: 'font/woff2',
   json: 'application/json',
   webmanifest: 'application/manifest+json',

@@ -14,7 +14,7 @@ self.addEventListener('install', (e) => {
         (m) => BASE + m[1],
       )
       await c.put(BASE, page)
-      await c.addAll([...new Set(assets), `${BASE}manifest.webmanifest`, `${BASE}icon.svg`])
+      await c.addAll([...new Set(assets), `${BASE}manifest.webmanifest`, `${BASE}favicon.svg`])
       await self.skipWaiting()
     })(),
   )

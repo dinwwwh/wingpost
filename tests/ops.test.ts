@@ -232,6 +232,11 @@ describe('served under a sub-path', () => {
     expect((await fetch(s.base + 'apple-touch-icon.png')).headers.get('content-type')).toBe(
       'image/png',
     )
+    // The logo: an SVG favicon that follows dark mode, and an .ico fallback.
+    expect(html).toContain('href="favicon.svg"')
+    expect(await (await fetch(s.base + 'favicon.svg')).text()).toContain('prefers-color-scheme')
+    expect((await fetch(s.base + 'favicon.ico')).status).toBe(200)
+    expect(man.icons.some((i: any) => i.purpose === 'maskable')).toBe(true)
 
     // A deep link is the app shell, so a reload on /wp/inbox works.
     expect(await (await fetch(s.base + 'inbox')).text()).toContain('<base href="/wp/"')

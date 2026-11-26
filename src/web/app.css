@@ -266,3 +266,20 @@ a.ghost {
     font-size: 24px;
   }
 }
+
+/* Logo: the mark at 20px and the name in the display serif */
+.brand {
+  gap: 8px;
+}
+.brand-mark {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  fill: var(--ac);
+}
+.brand-name {
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 22px;
+  letter-spacing: 0;
+}
