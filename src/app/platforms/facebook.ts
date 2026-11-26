@@ -57,7 +57,7 @@ export const facebook: Platform = {
     { id: "read_insights", label: "read_insights", why: "Reach and clicks for analytics.", need: "optional", feature: "analytics" },
   ],
   guide: ({ callbackUrl, scopes }) => [
-    { title: "Create a Meta app", text: "Choose Create app, give it a name, and pick the use case “Manage everything on your Page”.", link: { href: "https://developers.facebook.com/apps/creation/", label: "Open Meta for Developers" } },
+    { title: "Create a Meta app", text: "Open My Apps and choose Create app. Give it a name and pick the use case “Manage everything on your Page”.", link: { href: "https://developers.facebook.com/apps/", label: "Open My Apps on Meta for Developers" } },
     { title: "Skip the business portfolio", text: "Pick one if you have it, or choose “I don't want to connect a business portfolio yet”. No App Review is needed: the app works for Pages you manage while you are its admin." },
     { title: "Add the permissions", text: `In the use case choose Customize and add these: ${scopes.join(", ")}. Only these are needed for the features you turned on.` },
     { title: "Add the callback URL", text: "Open Facebook Login for Business › Settings, paste this into Valid OAuth Redirect URIs, and save.", copy: { label: "Callback URL", value: callbackUrl } },
