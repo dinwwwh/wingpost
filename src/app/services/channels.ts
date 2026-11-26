@@ -201,6 +201,7 @@ export function saveKeys(inst: Instance, id: string, input: Record<string, strin
   const cur = keysOf(inst, id)
   const next: Record<string, string> = { ...cur }
   let changed = false
+  let plainChanged = false
   for (const f of p.fields) {
     const v = input[f.key]
     if (v === undefined) continue
@@ -208,8 +209,13 @@ export function saveKeys(inst: Instance, id: string, input: Record<string, strin
     if (next[f.key] !== v.trim()) {
       next[f.key] = v.trim()
       changed = true
+      if (!f.secret) plainChanged = true
     }
   }
+  // Saved secrets belong to the account or server they were saved for (a changed Bluesky
+  // server would otherwise get the app password), so changing a plain field drops any
+  // secret not sent again.
+  if (plainChanged) for (const f of p.fields) if (f.secret && !input[f.key]) delete next[f.key]
   inst.secrets.set(keysName(id), next)
   if (changed) {
     if (!p.oauth) inst.secrets.delete(tokenName(id))

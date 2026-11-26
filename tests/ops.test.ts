@@ -77,6 +77,12 @@ describe('one data folder', () => {
     ])
     const dl = await c.fetch(`api/backups/${b.name}`)
     expect(dl.status).toBe(200)
+    expect(dl.headers.get('cache-control')).toBe('private, no-store')
+    // A download leaves out secret.key, so it can't decrypt the saved keys.
+    const dlFile = join(tmp('wp-dl'), 'dl.tar')
+    await Bun.write(dlFile, dl)
+    expect(tarList(dlFile).toSorted()).toEqual(['wingpost.sqlite', m.path as string].toSorted())
+    expect(Bun.spawnSync(['tar', '-tf', dlFile]).exitCode).toBe(0)
     const r = await signIn(s, 'read', 'Viewer')
     expect((await r.fetch(`api/backups/${b.name}`)).status).toBe(403)
     expect((await c.fetch('api/backups/..%2Fsecret.key')).status).toBe(404)
@@ -84,6 +90,7 @@ describe('one data folder', () => {
     // Export: readable JSON plus media, never secrets.
     const ex = await c.fetch('api/export')
     expect(ex.status).toBe(200)
+    expect(ex.headers.get('cache-control')).toBe('private, no-store')
     const exFile = join(tmp('wp-ex'), 'export.tar')
     await Bun.write(exFile, ex)
     expect(tarList(exFile)).toContain('export.json')
@@ -110,6 +117,17 @@ describe('one data folder', () => {
     // Old sessions came along too, the restored db is the source of truth.
     expect((await c2.ok('access.sessions')).some((x: any) => x.name === 'Laptop')).toBe(true)
     await s2.stop()
+
+    // A downloaded backup restores everything but the keys, which show as not set.
+    const other = tmp('wp-restored-dl')
+    expect((await runCli(other, 'restore', dlFile)).code).toBe(0)
+    const s3 = await startServer({ upstream: up.url, dataDir: other })
+    const c3 = await signIn(s3, 'full')
+    expect((await c3.ok('posts.get', { id: draft.id })).text).toBe('Kept across restore')
+    const bsky = (await c3.ok<any[]>('channels.list')).find((x) => x.id === 'bluesky')
+    expect(bsky.fields.find((f: any) => f.key === 'appPassword').set).toBe(false)
+    expect((await c3.ok('channels.test', { id: 'bluesky' })).ok).toBe(false)
+    await s3.stop()
     void up.stop()
   })
 
