@@ -157,12 +157,11 @@ export function Queue() {
           <div className="qg-head">
             <div className="row">
               <span className="qg-label">{dayLabel(g.date, tz)}</span>
-              <span className="muted small">
-                {(() => {
-                  const p = parts(g.date)
-                  return `${p.mon} ${p.num}`
-                })()}
-              </span>
+              {/^(Today|Tomorrow|Yesterday)$/.test(dayLabel(g.date, tz)) && (
+                <span className="muted small">
+                  {parts(g.date).mon} {parts(g.date).num}
+                </span>
+              )}
             </div>
             <span className="muted small">
               {g.posts.length === 1 ? '1 post' : `${g.posts.length} posts`}
@@ -201,11 +200,6 @@ export function Queue() {
             ))}
           </div>
           {filter === 'scheduled' && g.date >= today(tz) && <OpenTimes date={g.date} />}
-          {canDraft && filter !== 'failed' && (
-            <button type="button" className="qg-add" onClick={() => compose({ date: g.date })}>
-              <Icon n="plus" /> Add a post for {dayLabel(g.date, tz)}
-            </button>
-          )}
         </section>
       ))}
     </div>
