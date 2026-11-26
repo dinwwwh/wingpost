@@ -6,6 +6,7 @@ import { inbox, posts, postTargets } from "../schema";
 import * as channels from "./channels";
 import { UserError } from "./context";
 import { general } from "./settings";
+import { rest, resting } from "./background";
 
 type Row = typeof inbox.$inferSelect;
 const byThread = (key: string) => eq(inbox.threadKey, key);
@@ -16,6 +17,7 @@ export async function sync(inst: Instance): Promise<number> {
   for (const ch of channels.usable(inst)) {
     const p = platform(ch.id);
     if (!p.fetchReplies || ch.status === "expired") continue;
+    if (resting(inst, ch.id)) continue;
     const since = inst.settings.get(`inbox:since:${ch.id}`, inst.now() - 7 * 86400_000);
     try {
       const items = await p.fetchReplies(channels.ctxFor(inst, ch.id), since);
@@ -36,6 +38,7 @@ export async function sync(inst: Instance): Promise<number> {
       }
       inst.settings.set(`inbox:since:${ch.id}`, inst.now() - 10 * 60_000);
     } catch (e) {
+      rest(inst, ch.id, e);
       inst.log.warn(`inbox sync ${ch.id}`, e instanceof Error ? e.message : e);
     }
   }

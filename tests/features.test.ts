@@ -253,3 +253,17 @@ describe("media library", () => {
     expect((await client(s.base).fetch(m.path)).status).toBe(401);
   });
 });
+
+describe("API budget", () => {
+  test("when X says the credits are used up, background syncs leave X alone for a while", async () => {
+    up.clear();
+    up.fail["api.x.com/2/users/42/mentions"] = { status: 402, body: { title: "CreditsDepleted", detail: "Your account has no credits" }, times: 1 };
+    await c.ok("inbox.sync");
+    await c.ok("inbox.sync");
+    await c.ok("analytics.sync");
+    expect(up.find((x) => x.path.startsWith("/2/users/42/mentions"))).toHaveLength(1);
+    expect(up.find((x) => x.path === "/2/tweets" && x.method === "GET")).toHaveLength(0);
+    // Other channels carry on.
+    expect(up.find((x) => x.path.endsWith("listNotifications")).length).toBeGreaterThanOrEqual(2);
+  });
+});
