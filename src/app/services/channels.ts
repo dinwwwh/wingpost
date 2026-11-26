@@ -132,8 +132,11 @@ export async function test(inst: Instance, id: string) {
   }
 }
 
-export function markExpired(inst: Instance, id: string, reason: string) {
+/** Marks the login as needing a reconnect. True if it was fine until now. */
+export function markExpired(inst: Instance, id: string, reason: string): boolean {
+  const was = row(inst, id).status;
   setStatus(inst, id, "expired", { lastError: reason });
+  return was !== "expired";
 }
 
 export function startOAuth(inst: Instance, id: string): string {

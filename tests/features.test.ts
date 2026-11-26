@@ -300,10 +300,13 @@ describe("expired logins", () => {
     await c.ok("inbox.sync");
     const fb = (await c.ok<any[]>("channels.list")).find((x) => x.id === "facebook");
     expect(fb).toMatchObject({ status: "expired", lastError: "The Facebook token expired. Reconnect Facebook." });
+    // One notification (the browser subscribed in the web push test), sent once.
+    await until(async () => up.find((x) => x.host.includes("push.example") && x.path === "/live").length === 1);
     up.clear();
     await c.ok("inbox.sync");
     await c.ok("analytics.sync");
     expect(up.find((x) => x.host.includes("facebook"))).toHaveLength(0);
+    expect(up.find((x) => x.host.includes("push.example"))).toHaveLength(0);
     // Other channels carry on.
     expect(up.find((x) => x.path.endsWith("listNotifications")).length).toBeGreaterThanOrEqual(1);
   });
