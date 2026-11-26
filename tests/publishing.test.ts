@@ -120,6 +120,27 @@ describe("publishing", () => {
     expect(tries[1].at - tries[0].at).toBeGreaterThanOrEqual(1900);
   });
 
+  test("an X limit waits for X's reset time, and a daily cap says when it tries again", async () => {
+    const xPosts = (t: string) => up.find((x) => x.path === "/2/tweets" && x.method === "POST" && x.body?.text === t);
+    const secs = (ms: number) => String(Math.ceil((Date.now() + ms) / 1000));
+    up.fail["api.x.com/2/tweets"] = { status: 429, body: { title: "Too Many Requests" }, method: "POST", times: 1, headers: { "x-rate-limit-remaining": "0", "x-rate-limit-reset": secs(3000) } };
+    const p = await c.ok("posts.save", { channels: ["x"], text: "Window limit", action: "now" });
+    await until(async () => (await c.ok("posts.get", { id: p.id })).status === "published", 15_000);
+    const tries = xPosts("Window limit");
+    expect(tries).toHaveLength(2);
+    expect(tries[1].at - tries[0].at).toBeGreaterThanOrEqual(1900);
+
+    up.fail["api.x.com/2/tweets"] = { status: 429, body: { title: "Too Many Requests" }, method: "POST", times: 1, headers: { "x-user-limit-24hour-remaining": "0", "x-user-limit-24hour-reset": secs(3 * 3600_000) } };
+    const q = await c.ok("posts.save", { channels: ["x"], text: "Daily cap", action: "now" });
+    const held = await until(async () => { const x = await c.ok("posts.get", { id: q.id }); return x.failReason && x; });
+    await Bun.sleep(2000); // the usual backoff would have used up every try by now
+    const now = await c.ok("posts.get", { id: q.id });
+    expect(now.status).toBe("scheduled");
+    expect(held.failReason).toMatch(/Trying again at \d\d:\d\d/);
+    expect(xPosts("Daily cap")).toHaveLength(1);
+    await c.ok("posts.remove", { id: q.id });
+  }, 30_000);
+
   test("a platform that never answers times out and is retried", async () => {
     up.fail["com.atproto.repo.createRecord"] = { status: 200, body: {}, hangMs: 40_000, times: 1 };
     const p = await c.ok("posts.save", { channels: ["bluesky"], text: "Slow network", action: "now" });
