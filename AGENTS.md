@@ -30,6 +30,7 @@ Before finishing, run `bun run format`, `bun run check` and the tests you touche
 
 ## Rules
 
+- Keep it clear, concise and simple (owner's preference): plain words in UI copy, errors and docs; the simplest logic that works; no abstraction until it pays for itself.
 - Bun only (runtime, tests, bundler, compile). Pin dependency versions exactly. Use a well-known library before building something yourself.
 - Tests: **end-to-end only** (owner's rule). Start the real server with `startServer()` from `tests/harness.ts`, and mock only external services in `tests/upstream.ts`. No unit tests.
 - Secrets are write-only (owner's rule): never return a stored secret from any API, MCP tool, export, log or audit entry, whatever the scope. Return set/not set and updatedAt only. Add an e2e check when you touch secrets.
