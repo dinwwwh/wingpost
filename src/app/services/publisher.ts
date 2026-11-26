@@ -3,7 +3,8 @@ import type { Instance } from "../../core/instance";
 import { PermanentError } from "../../core/jobs";
 import { AuthExpiredError, isRetryable, platform, type MediaFile, type Progress, type PublishPart } from "../platforms";
 import * as channels from "./channels";
-import { queuePaused } from "./settings";
+import { queuePaused, tz } from "./settings";
+import { zoned } from "../time";
 import { auditPost } from "./audit";
 import { media, postMedia, posts, postTargets } from "../schema";
 import { get as getPost } from "./posts";
@@ -104,12 +105,20 @@ async function publishOnce(inst: Instance, postId: string, attempt: number) {
     inst.jobs.enqueue("metrics.sync", { postId }, { runAt: inst.now() + 30 * 60_000, dedupeKey: `metrics:${postId}` });
     return;
   }
-  inst.db.update(posts).set({ status: "scheduled", failReason: errors.join("\n"), updatedAt: inst.now() }).where(eq(posts.id, postId)).run();
   const msg = errors.join("\n");
+  const permanent = authFailed || !retryable;
+  // A long wait (a daily limit) says when the next try is, in the person's time zone.
+  const later = !permanent && retryAfterMs > 10 * 60_000 && attempt < 4 ? `\nTrying again at ${when(inst, inst.now() + retryAfterMs)}.` : "";
+  inst.db.update(posts).set({ status: "scheduled", failReason: msg + later, updatedAt: inst.now() }).where(eq(posts.id, postId)).run();
   // Retrying only helps when some target failed for a reason that can pass.
-  const err = authFailed || !retryable ? new PermanentError(msg) : new Error(msg);
+  const err = permanent ? new PermanentError(msg) : new Error(msg);
   if (retryAfterMs) (err as any).retryAfterMs = retryAfterMs;
   throw err;
+}
+
+function when(inst: Instance, ms: number) {
+  const z = zoned(ms, tz(inst)), today = zoned(inst.now(), tz(inst));
+  return z.date === today.date ? z.time : `${z.time} on ${z.date}`;
 }
 
 /** The platform answered (even with an error), or the request never left: either way nothing went out unseen. */
