@@ -62,6 +62,24 @@ describe("inbox", () => {
     expect(after.threads.map((x: any) => x.key)).toEqual([ann.key]);
     expect((await c.ok("audit.list", { action: "inbox.*" })).map((e: any) => e.summary)).toContain("Replied to Ann on Bluesky: “Thank you!”");
   });
+
+  test("a busy day: every reply is pulled, past the first page and on older posts", async () => {
+    const at = (i: number) => new Date(Date.now() - i * 1000).toISOString();
+    up.state.xMentions = Array.from({ length: 120 }, (_, i) => ({ id: `m${i}`, text: `x ${i}`, author_id: "7", conversation_id: remote("x"), created_at: at(i) }));
+    up.state.bskyNotifications = Array.from({ length: 120 }, (_, i) => ({
+      uri: `at://did:plc:bob/app.bsky.feed.post/b${i}`, cid: `bc${i}`, reason: "reply", indexedAt: at(i),
+      author: { did: "did:plc:bob", handle: "bob.bsky.social", displayName: "Bob" },
+      record: { text: `b ${i}`, createdAt: at(i), reply: { root: { uri: remote("bluesky"), cid: "cid1" }, parent: { uri: remote("bluesky"), cid: "cid1" } } },
+    }));
+    // A post from three weeks ago that still gets comments, more than one page of them.
+    up.state.fbPostTime = new Date(Date.now() - 21 * 86400_000).toISOString();
+    up.state.fbComments = Array.from({ length: 80 }, (_, i) => ({ id: `555_1_k${i}`, from: { id: "78", name: "Gus" }, message: `f ${i}`, created_time: at(80 - i) }));
+
+    expect(await c.ok("inbox.sync")).toEqual({ added: 320 });
+    expect(await c.ok("inbox.sync")).toEqual({ added: 0 });
+    const gus = (await c.ok("inbox.threads", {})).threads.find((t: any) => t.author === "Gus");
+    expect(gus.snippet).toBe("f 79"); // the newest comment made it in
+  });
 });
 
 describe("analytics", () => {

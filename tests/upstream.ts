@@ -10,7 +10,8 @@ export function startUpstream() {
   const state = {
     bskyNotifications: [] as any[],
     xMentions: [] as any[],
-    fbComments: [] as any[],
+    fbComments: [] as any[], // oldest first
+    fbPostTime: new Date().toISOString(),
   };
 
   const server = Bun.serve({
@@ -53,7 +54,12 @@ export function startUpstream() {
       if (p.endsWith("com.atproto.identity.resolveHandle")) return json({ did: `did:plc:${u.searchParams.get("handle")}` });
       if (p.endsWith("com.atproto.repo.uploadBlob")) return json({ blob: { $type: "blob", ref: { $link: `bafy${++seq}` }, mimeType: ct, size: 10 } });
       if (p.endsWith("com.atproto.repo.createRecord")) { const n = ++seq; return json({ uri: `at://did:plc:me/app.bsky.feed.post/p${n}`, cid: `cid${n}` }); }
-      if (p.endsWith("app.bsky.notification.listNotifications")) return json({ notifications: state.bskyNotifications });
+      if (p.endsWith("app.bsky.notification.listNotifications")) {
+        // Newest first, in pages, like the real API.
+        const from = Number(u.searchParams.get("cursor") ?? 0), n = Number(u.searchParams.get("limit") ?? 50);
+        const page = state.bskyNotifications.slice(from, from + n);
+        return json({ notifications: page, cursor: from + n < state.bskyNotifications.length ? String(from + n) : undefined });
+      }
       if (p.endsWith("app.bsky.feed.getPosts")) return json({ posts: u.searchParams.getAll("uris").map((uri) => ({ uri, likeCount: 7, repostCount: 2, quoteCount: 1, replyCount: 3 })) });
 
       // X
@@ -63,7 +69,12 @@ export function startUpstream() {
         if (p === "/2/tweets" && req.method === "POST") return json({ data: { id: `t${++seq}`, text: body.text } });
         if (p === "/1.1/media/upload.json") return json({ media_id_string: `media${++seq}` });
         if (p === "/1.1/media/metadata/create.json") return json({});
-        if (p.startsWith("/2/users/42/mentions")) return json({ data: state.xMentions, includes: { users: [{ id: "7", name: "Xavier", username: "xav" }] } });
+        if (p.startsWith("/2/users/42/mentions")) {
+          // Newest first, in pages, like the real API.
+          const from = Number(u.searchParams.get("pagination_token") ?? 0), n = Number(u.searchParams.get("max_results") ?? 10);
+          const page = state.xMentions.slice(from, from + n);
+          return json({ data: page.length ? page : undefined, includes: { users: [{ id: "7", name: "Xavier", username: "xav" }] }, meta: from + n < state.xMentions.length ? { next_token: String(from + n) } : {} });
+        }
         if (p === "/2/tweets" && req.method === "GET") return json({ data: (u.searchParams.get("ids") ?? "").split(",").map((id) => ({ id, public_metrics: { impression_count: 500, like_count: 10, retweet_count: 2, quote_count: 0, reply_count: 1 } })) });
       }
 
@@ -80,7 +91,14 @@ export function startUpstream() {
         if (p.endsWith("/555") && req.method === "GET") return json({ id: "555", name: "My Page", username: "mypage" });
         if (p.endsWith("/555/feed") && req.method === "POST") return json({ id: `555_${++seq}` });
         if (p.endsWith("/555/photos")) return json({ id: `ph${++seq}`, post_id: body?.published === "false" ? undefined : `555_${seq}` });
-        if (p.endsWith("/555/feed") && req.method === "GET") return json({ data: [{ id: "555_1", message: "hi", comments: { data: state.fbComments } }] });
+        if (p.endsWith("/555/feed") && req.method === "GET") {
+          // `since` filters posts by when they were made; comments come oldest first unless ordered.
+          const posts = [{ id: "555_1", message: "hi", created_time: state.fbPostTime, comments: state.fbComments }];
+          const since = Number(u.searchParams.get("since") ?? 0) * 1000;
+          const m = (u.searchParams.get("fields") ?? "").match(/comments(\.order\((\w+)\))?\.limit\((\d+)\)/);
+          const shown = (all: any[]) => (m?.[2] === "reverse_chronological" ? [...all].reverse() : all).slice(0, Number(m?.[3] ?? 25));
+          return json({ data: posts.filter((x) => Date.parse(x.created_time) >= since).map((x) => ({ ...x, comments: { data: shown(x.comments) } })) });
+        }
         if (/\/comments$/.test(p)) return json({ id: `c${++seq}` });
         if (/\/555_\d+$/.test(p)) return json({ reactions: { summary: { total_count: 4 } }, comments: { summary: { total_count: 1 } }, shares: { count: 1 }, insights: { data: [{ name: "post_impressions", values: [{ value: 300 }] }] } });
       }

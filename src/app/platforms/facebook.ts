@@ -115,7 +115,9 @@ export const facebook: Platform = {
 
   async fetchReplies(ctx, since) {
     const t = page(ctx);
-    const r = await graph(ctx, `${t.pageId}/feed`, { params: { fields: "id,message,comments.limit(50){id,from,message,created_time}", limit: "25", since: String(Math.floor(Math.max(since, Date.now() - 30 * 86400_000) / 1000) - 86400 * 7) } });
+    // The 25 newest posts, whatever their age (`since` would filter posts, not comments),
+    // with their newest comments first so a busy post is not cut off at the oldest ones.
+    const r = await graph(ctx, `${t.pageId}/feed`, { params: { fields: "id,message,comments.order(reverse_chronological).limit(100){id,from,message,created_time}", limit: "25" } });
     const out: RemoteReply[] = [];
     for (const post of r.data ?? []) {
       for (const c of post.comments?.data ?? []) {
