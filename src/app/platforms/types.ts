@@ -44,6 +44,8 @@ export type PlatformCtx = {
   token?: any;
   saveToken(token: any): void;
   fetch: typeof fetch;
+  /** Downloads a link from post text (link cards): public addresses only, at most `maxBytes`. */
+  fetchPublic(url: string, maxBytes: number): Promise<{ bytes: Uint8Array<ArrayBuffer>; type: string | null }>;
   log: (msg: string, extra?: unknown) => void;
 };
 

@@ -1,3 +1,4 @@
+import { fetchPublic } from "../../core/public-fetch";
 import { randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { Instance } from "../../core/instance";
@@ -44,6 +45,7 @@ export function ctxFor(inst: Instance, id: string): PlatformCtx {
     token: tokenOf(inst, id),
     saveToken: (t) => { ctx.token = t; inst.secrets.set(tokenName(id), t); },
     fetch: inst.fetch,
+    fetchPublic: (url, max) => fetchPublic(inst, url, max),
     log: (m, e) => inst.log.warn(`[${id}] ${m}`, e),
   };
   return ctx;

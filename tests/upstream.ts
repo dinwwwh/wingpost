@@ -133,6 +133,7 @@ export function startUpstream() {
       // A public file host, with redirects that point inside the network
       if (host === "files.example") {
         if (p === "/dot.png") return new Response(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64"), { headers: { "content-type": "image/png" } });
+        if (p === "/article") return new Response(`<html><head><title>Fallback</title><meta property="og:title" content="Wingpost &amp; you"><meta name="description" content="Self-hosted posting"><meta property="og:image" content="/dot.png"></head></html>`, { headers: { "content-type": "text/html" } });
         if (p === "/moved") return new Response(null, { status: 302, headers: { location: "/dot.png" } });
         if (p === "/to-metadata") return new Response(null, { status: 302, headers: { location: "http://169.254.169.254/latest/meta-data/" } });
       }
