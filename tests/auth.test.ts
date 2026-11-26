@@ -1,71 +1,88 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { client, signIn, startServer, type Server } from "./harness";
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
-let s: Server;
-beforeAll(async () => { s = await startServer(); });
-afterAll(() => s.stop());
+import { client, signIn, startServer, type Server } from './harness'
 
-describe("sign-in with a code from the server", () => {
-  test("access-code prints a one-time code with the chosen scope", async () => {
-    const code = await s.code("draft", "iPhone");
-    const a = client(s.base);
-    const r = await a.call("auth.redeem", { code: code.slice(0, 3).toLowerCase() + "-" + code.slice(3) });
-    expect(r.status).toBe(200);
-    expect(r.data).toEqual({ scope: "draft", name: "iPhone" });
-    expect(a.cookie).toStartWith("wingpost_session=");
-    expect((await a.ok("auth.me")).actor).toMatchObject({ kind: "session", scope: "draft", name: "iPhone" });
+let s: Server
+beforeAll(async () => {
+  s = await startServer()
+})
+afterAll(() => s.stop())
+
+describe('sign-in with a code from the server', () => {
+  test('access-code prints a one-time code with the chosen scope', async () => {
+    const code = await s.code('draft', 'iPhone')
+    const a = client(s.base)
+    const r = await a.call('auth.redeem', {
+      code: code.slice(0, 3).toLowerCase() + '-' + code.slice(3),
+    })
+    expect(r.status).toBe(200)
+    expect(r.data).toEqual({ scope: 'draft', name: 'iPhone' })
+    expect(a.cookie).toStartWith('wingpost_session=')
+    expect((await a.ok('auth.me')).actor).toMatchObject({
+      kind: 'session',
+      scope: 'draft',
+      name: 'iPhone',
+    })
     // Used codes do not work again.
-    expect((await client(s.base).call("auth.redeem", { code })).status).toBe(400);
-  });
+    expect((await client(s.base).call('auth.redeem', { code })).status).toBe(400)
+  })
 
-  test("a garbled cookie is treated as signed out, not as a server error", async () => {
-    const r = await client(s.base, { cookie: "wingpost_session=%E0%A4%A" }).call("state");
-    expect(r.status).toBe(401);
-    expect((await fetch(s.base, { headers: { cookie: "wingpost_session=%" } })).status).toBe(200);
-  });
+  test('a garbled cookie is treated as signed out, not as a server error', async () => {
+    const r = await client(s.base, { cookie: 'wingpost_session=%E0%A4%A' }).call('state')
+    expect(r.status).toBe(401)
+    expect((await fetch(s.base, { headers: { cookie: 'wingpost_session=%' } })).status).toBe(200)
+  })
 
-  test("each scope only does what it allows", async () => {
-    const reader = await signIn(s, "read");
-    expect((await reader.call("state")).status).toBe(200);
-    expect((await reader.call("posts.save", { channels: [], text: "hi", action: "draft" })).status).toBe(403);
+  test('each scope only does what it allows', async () => {
+    const reader = await signIn(s, 'read')
+    expect((await reader.call('state')).status).toBe(200)
+    expect(
+      (await reader.call('posts.save', { channels: [], text: 'hi', action: 'draft' })).status,
+    ).toBe(403)
 
-    const drafter = await signIn(s, "draft");
-    expect((await drafter.call("posts.save", { channels: [], text: "hi", action: "draft" })).status).toBe(200);
-    const now = await drafter.call("posts.save", { channels: [], text: "hi", action: "now" });
-    expect(now.status).toBe(403);
-    expect(now.error.message).toContain("drafts only");
-    expect((await drafter.call("tokens.create", { name: "x", scope: "full" })).status).toBe(403);
-    expect((await drafter.call("channels.saveKeys", { id: "x", keys: {} })).status).toBe(403);
+    const drafter = await signIn(s, 'draft')
+    expect(
+      (await drafter.call('posts.save', { channels: [], text: 'hi', action: 'draft' })).status,
+    ).toBe(200)
+    const now = await drafter.call('posts.save', { channels: [], text: 'hi', action: 'now' })
+    expect(now.status).toBe(403)
+    expect(now.error.message).toContain('drafts only')
+    expect((await drafter.call('tokens.create', { name: 'x', scope: 'full' })).status).toBe(403)
+    expect((await drafter.call('channels.saveKeys', { id: 'x', keys: {} })).status).toBe(403)
 
-    expect((await client(s.base).call("state")).status).toBe(401);
-  });
+    expect((await client(s.base).call('state')).status).toBe(401)
+  })
 
-  test("a full session can revoke another one", async () => {
-    const admin = await signIn(s, "full", "Laptop");
-    const phone = await signIn(s, "read", "Old phone");
-    const list = await admin.ok<any[]>("access.sessions");
-    const target = list.find((x) => x.name === "Old phone");
-    await admin.ok("access.revoke", { id: target.id });
-    expect((await phone.call("state")).status).toBe(401);
-  });
+  test('a full session can revoke another one', async () => {
+    const admin = await signIn(s, 'full', 'Laptop')
+    const phone = await signIn(s, 'read', 'Old phone')
+    const list = await admin.ok<any[]>('access.sessions')
+    const target = list.find((x) => x.name === 'Old phone')
+    await admin.ok('access.revoke', { id: target.id })
+    expect((await phone.call('state')).status).toBe(401)
+  })
 
-  test("cross-site POSTs are refused", async () => {
-    const r = await fetch(new URL("api/rpc/auth/redeem", s.base), { method: "POST", headers: { origin: "https://evil.example", "content-type": "application/json" }, body: JSON.stringify({ json: { code: "AAAAAA" } }) });
-    expect(r.status).toBe(403);
-  });
+  test('cross-site POSTs are refused', async () => {
+    const r = await fetch(new URL('api/rpc/auth/redeem', s.base), {
+      method: 'POST',
+      headers: { 'origin': 'https://evil.example', 'content-type': 'application/json' },
+      body: JSON.stringify({ json: { code: 'AAAAAA' } }),
+    })
+    expect(r.status).toBe(403)
+  })
 
-  test("reset-access signs out everyone", async () => {
-    const a = await signIn(s, "full");
-    const r = await s.cli("reset-access");
-    expect(r.code).toBe(0);
-    expect((await a.call("state")).status).toBe(401);
-  });
+  test('reset-access signs out everyone', async () => {
+    const a = await signIn(s, 'full')
+    const r = await s.cli('reset-access')
+    expect(r.code).toBe(0)
+    expect((await a.call('state')).status).toBe(401)
+  })
 
   // Last: it locks sign-in for a minute.
-  test("wrong codes are rate limited", async () => {
-    const c = client(s.base);
-    let last = 0;
-    for (let i = 0; i < 12; i++) last = (await c.call("auth.redeem", { code: "ZZZZZZ" })).status;
-    expect(last).toBe(429);
-  });
-});
+  test('wrong codes are rate limited', async () => {
+    const c = client(s.base)
+    let last = 0
+    for (let i = 0; i < 12; i++) last = (await c.call('auth.redeem', { code: 'ZZZZZZ' })).status
+    expect(last).toBe(429)
+  })
+})

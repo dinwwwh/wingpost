@@ -1,287 +1,471 @@
-import { countBluesky, LINK_RE, shortLink } from "./count";
-import { AuthExpiredError, jsonOrThrow, type Metrics, type Platform, type PlatformCtx, type RemoteReply } from "./types";
+import { countBluesky, LINK_RE, shortLink } from './count'
+import {
+  AuthExpiredError,
+  jsonOrThrow,
+  type Metrics,
+  type Platform,
+  type PlatformCtx,
+  type RemoteReply,
+} from './types'
 
-type Session = { did: string; handle: string; accessJwt: string; refreshJwt: string; pds: string };
-const DEFAULT_PDS = "https://bsky.social";
-const enc = new TextEncoder();
+type Session = { did: string; handle: string; accessJwt: string; refreshJwt: string; pds: string }
+const DEFAULT_PDS = 'https://bsky.social'
+const enc = new TextEncoder()
 
 async function login(ctx: PlatformCtx): Promise<Session> {
-  const identifier = (ctx.keys.handle ?? "").replace(/^@/, "").trim();
-  const password = (ctx.keys.appPassword ?? "").trim();
-  if (!identifier || !password) throw new AuthExpiredError("Add your Bluesky handle and app password");
-  const pdsHint = (ctx.keys.pds?.trim() || DEFAULT_PDS).replace(/\/+$/, "");
-  if (!/^https?:\/\/[^/\s]+$/.test(pdsHint)) throw new AuthExpiredError("The Bluesky server should look like https://bsky.social");
+  const identifier = (ctx.keys.handle ?? '').replace(/^@/, '').trim()
+  const password = (ctx.keys.appPassword ?? '').trim()
+  if (!identifier || !password)
+    throw new AuthExpiredError('Add your Bluesky handle and app password')
+  const pdsHint = (ctx.keys.pds?.trim() || DEFAULT_PDS).replace(/\/+$/, '')
+  if (!/^https?:\/\/[^/\s]+$/.test(pdsHint))
+    throw new AuthExpiredError('The Bluesky server should look like https://bsky.social')
   const res = await ctx.fetch(`${pdsHint}/xrpc/com.atproto.server.createSession`, {
-    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ identifier, password }),
-  });
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ identifier, password }),
+  })
   if (res.status === 401) {
-    const b = await res.clone().json().catch(() => ({}));
+    const b = await res
+      .clone()
+      .json()
+      .catch(() => ({}))
     // Signing in with the main password on an account with email codes asks for a code.
-    if (b?.error === "AuthFactorTokenRequired") throw new AuthExpiredError("Use an app password, not your main Bluesky password.");
-    throw new AuthExpiredError("Bluesky rejected the handle or app password");
+    if (b?.error === 'AuthFactorTokenRequired')
+      throw new AuthExpiredError('Use an app password, not your main Bluesky password.')
+    throw new AuthExpiredError('Bluesky rejected the handle or app password')
   }
-  const b = await jsonOrThrow(res, "Bluesky sign-in");
-  const pds = b.didDoc?.service?.find((s: any) => s.type === "AtprotoPersonalDataServer")?.serviceEndpoint ?? pdsHint;
-  const s: Session = { did: b.did, handle: b.handle, accessJwt: b.accessJwt, refreshJwt: b.refreshJwt, pds };
-  ctx.saveToken(s);
-  return s;
+  const b = await jsonOrThrow(res, 'Bluesky sign-in')
+  const pds =
+    b.didDoc?.service?.find((s: any) => s.type === 'AtprotoPersonalDataServer')?.serviceEndpoint ??
+    pdsHint
+  const s: Session = {
+    did: b.did,
+    handle: b.handle,
+    accessJwt: b.accessJwt,
+    refreshJwt: b.refreshJwt,
+    pds,
+  }
+  ctx.saveToken(s)
+  return s
 }
 
 // One refresh at a time per session: a second caller (a reply from the inbox while a post goes
 // out) waits for the first instead of spending the same refresh token and falling back to a sign-in.
-const refreshing = new Map<string, Promise<Session>>();
+const refreshing = new Map<string, Promise<Session>>()
 
 function refresh(ctx: PlatformCtx, old: Session): Promise<Session> {
-  const k = old.refreshJwt || old.did;
-  let p = refreshing.get(k);
-  if (!p) { p = doRefresh(ctx, old).finally(() => refreshing.delete(k)); refreshing.set(k, p); }
-  return p.then((s) => { ctx.token = s; return s; });
+  const k = old.refreshJwt || old.did
+  let p = refreshing.get(k)
+  if (!p) {
+    p = doRefresh(ctx, old).finally(() => refreshing.delete(k))
+    refreshing.set(k, p)
+  }
+  return p.then((s) => {
+    ctx.token = s
+    return s
+  })
 }
 
 /** Swaps the refresh token for a new session; falls back to signing in again. Sign-ins are rate limited, refreshes are not. */
 async function doRefresh(ctx: PlatformCtx, old: Session): Promise<Session> {
   if (old.refreshJwt) {
-    const res = await ctx.fetch(`${old.pds}/xrpc/com.atproto.server.refreshSession`, { method: "POST", headers: { authorization: `Bearer ${old.refreshJwt}` } });
+    const res = await ctx.fetch(`${old.pds}/xrpc/com.atproto.server.refreshSession`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${old.refreshJwt}` },
+    })
     if (res.ok) {
-      const b = await res.json();
-      const s: Session = { ...old, accessJwt: b.accessJwt, refreshJwt: b.refreshJwt ?? old.refreshJwt, handle: b.handle ?? old.handle };
-      ctx.saveToken(s);
-      return s;
+      const b = await res.json()
+      const s: Session = {
+        ...old,
+        accessJwt: b.accessJwt,
+        refreshJwt: b.refreshJwt ?? old.refreshJwt,
+        handle: b.handle ?? old.handle,
+      }
+      ctx.saveToken(s)
+      return s
     }
   }
-  ctx.token = undefined;
-  return login(ctx);
+  ctx.token = undefined
+  return login(ctx)
 }
 
 async function session(ctx: PlatformCtx): Promise<Session> {
-  return (ctx.token as Session | undefined)?.accessJwt ? ctx.token : login(ctx);
+  return (ctx.token as Session | undefined)?.accessJwt ? ctx.token : login(ctx)
 }
 
 /** Calls an XRPC method, refreshing the session once on an expired token. */
-async function xrpc(ctx: PlatformCtx, method: string, opts: { query?: Record<string, string | string[]>; body?: unknown; raw?: Blob; mime?: string } = {}): Promise<any> {
-  let s = await session(ctx);
+async function xrpc(
+  ctx: PlatformCtx,
+  method: string,
+  opts: {
+    query?: Record<string, string | string[]>
+    body?: unknown
+    raw?: Blob
+    mime?: string
+  } = {},
+): Promise<any> {
+  let s = await session(ctx)
   for (let attempt = 0; attempt < 2; attempt++) {
-    const url = new URL(`${s.pds}/xrpc/${method}`);
-    for (const [k, v] of Object.entries(opts.query ?? {})) for (const x of [v].flat()) url.searchParams.append(k, x);
-    const headers: Record<string, string> = { authorization: `Bearer ${s.accessJwt}` };
-    let body: BodyInit | undefined;
-    if (opts.raw) { body = opts.raw; headers["content-type"] = opts.mime ?? "application/octet-stream"; }
-    else if (opts.body !== undefined) { body = JSON.stringify(opts.body); headers["content-type"] = "application/json"; }
-    const res = await ctx.fetch(url, { method: body ? "POST" : "GET", headers, body });
+    const url = new URL(`${s.pds}/xrpc/${method}`)
+    for (const [k, v] of Object.entries(opts.query ?? {}))
+      for (const x of [v].flat()) url.searchParams.append(k, x)
+    const headers: Record<string, string> = { authorization: `Bearer ${s.accessJwt}` }
+    let body: BodyInit | undefined
+    if (opts.raw) {
+      body = opts.raw
+      headers['content-type'] = opts.mime ?? 'application/octet-stream'
+    } else if (opts.body !== undefined) {
+      body = JSON.stringify(opts.body)
+      headers['content-type'] = 'application/json'
+    }
+    const res = await ctx.fetch(url, { method: body ? 'POST' : 'GET', headers, body })
     if ((res.status === 400 || res.status === 401) && attempt === 0) {
-      const peek = await res.clone().json().catch(() => ({}));
-      if (peek?.error === "ExpiredToken" || peek?.error === "InvalidToken" || res.status === 401) {
-        s = await refresh(ctx, s);
-        continue;
+      const peek = await res
+        .clone()
+        .json()
+        .catch(() => ({}))
+      if (peek?.error === 'ExpiredToken' || peek?.error === 'InvalidToken' || res.status === 401) {
+        s = await refresh(ctx, s)
+        continue
       }
     }
-    return jsonOrThrow(res, `Bluesky ${method}`);
+    return jsonOrThrow(res, `Bluesky ${method}`)
   }
 }
 
-type Facet = { index: { byteStart: number; byteEnd: number }; features: any[] };
+type Facet = { index: { byteStart: number; byteEnd: number }; features: any[] }
 
 /**
  * Post text and its rich-text facets (byte offsets in UTF-8): long links shown short, as bsky.app
  * does, with the full address kept in the link facet; then #tags and @mentions.
  */
-export async function richText(ctx: PlatformCtx | null, raw: string): Promise<{ text: string; facets?: Facet[] }> {
-  const facets: Facet[] = [];
-  let text = "", last = 0;
-  const bytes = (s: string) => enc.encode(s).length;
+export async function richText(
+  ctx: PlatformCtx | null,
+  raw: string,
+): Promise<{ text: string; facets?: Facet[] }> {
+  const facets: Facet[] = []
+  let text = '',
+    last = 0
+  const bytes = (s: string) => enc.encode(s).length
   for (const m of raw.matchAll(LINK_RE)) {
-    text += raw.slice(last, m.index);
-    const shown = shortLink(m[0]), start = bytes(text);
-    text += shown;
-    facets.push({ index: { byteStart: start, byteEnd: start + bytes(shown) }, features: [{ $type: "app.bsky.richtext.facet#link", uri: m[0] }] });
-    last = m.index! + m[0].length;
+    text += raw.slice(last, m.index)
+    const shown = shortLink(m[0]),
+      start = bytes(text)
+    text += shown
+    facets.push({
+      index: { byteStart: start, byteEnd: start + bytes(shown) },
+      features: [{ $type: 'app.bsky.richtext.facet#link', uri: m[0] }],
+    })
+    last = m.index! + m[0].length
   }
-  text += raw.slice(last);
-  const byteAt = (i: number) => bytes(text.slice(0, i));
-  const add = (start: number, end: number, feature: any) => facets.push({ index: { byteStart: byteAt(start), byteEnd: byteAt(end) }, features: [feature] });
+  text += raw.slice(last)
+  const byteAt = (i: number) => bytes(text.slice(0, i))
+  const add = (start: number, end: number, feature: any) =>
+    facets.push({ index: { byteStart: byteAt(start), byteEnd: byteAt(end) }, features: [feature] })
   for (const m of text.matchAll(/(^|\s)#([^\s#.,;:!?]+)/g)) {
-    const start = m.index! + m[1].length;
-    add(start, start + 1 + m[2].length, { $type: "app.bsky.richtext.facet#tag", tag: m[2] });
+    const start = m.index! + m[1].length
+    add(start, start + 1 + m[2].length, { $type: 'app.bsky.richtext.facet#tag', tag: m[2] })
   }
   if (ctx) {
     for (const m of text.matchAll(/(^|\s)@([a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/g)) {
       try {
-        const r = await xrpc(ctx, "com.atproto.identity.resolveHandle", { query: { handle: m[2] } });
-        const start = m.index! + m[1].length;
-        add(start, start + 1 + m[2].length, { $type: "app.bsky.richtext.facet#mention", did: r.did });
+        const r = await xrpc(ctx, 'com.atproto.identity.resolveHandle', { query: { handle: m[2] } })
+        const start = m.index! + m[1].length
+        add(start, start + 1 + m[2].length, {
+          $type: 'app.bsky.richtext.facet#mention',
+          did: r.did,
+        })
       } catch {}
     }
   }
-  return { text, ...(facets.length ? { facets: facets.sort((a, b) => a.index.byteStart - b.index.byteStart) } : {}) };
+  return {
+    text,
+    ...(facets.length
+      ? { facets: facets.toSorted((a, b) => a.index.byteStart - b.index.byteStart) }
+      : {}),
+  }
 }
 
-const S32 = "234567abcdefghijklmnopqrstuvwxyz";
+const S32 = '234567abcdefghijklmnopqrstuvwxyz'
 
 /**
  * A record key (TID) that is the same on every try. Keys look like `<ms>|<seed>|<i>`: the time
  * part gives a normal-looking TID, the seed and item pick the clock bits.
  */
 export function rkeyFor(key: string): string {
-  const [ms, seed, i] = key.split("|");
-  const h = Number(BigInt("0x" + new Bun.CryptoHasher("sha256").update(`${seed}-${i}`).digest("hex").slice(0, 8)) % 1024n);
-  let v = ((BigInt(ms) * 1000n + BigInt(i)) << 10n) | BigInt(h);
-  let out = "";
-  for (let k = 0; k < 13; k++) { out = S32[Number(v & 31n)] + out; v >>= 5n; }
-  return out;
+  const [ms, seed, i] = key.split('|')
+  const h = Number(
+    BigInt('0x' + new Bun.CryptoHasher('sha256').update(`${seed}-${i}`).digest('hex').slice(0, 8)) %
+      1024n,
+  )
+  let v = ((BigInt(ms) * 1000n + BigInt(i)) << 10n) | BigInt(h)
+  let out = ''
+  for (let k = 0; k < 13; k++) {
+    out = S32[Number(v & 31n)] + out
+    v >>= 5n
+  }
+  return out
 }
 
-const decode = (s: string) => s.replace(/&(amp|lt|gt|quot|#39|apos);/g, (_, e) => ({ amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", apos: "'" })[e as string]!);
+const decode = (s: string) =>
+  s.replace(
+    /&(amp|lt|gt|quot|#39|apos);/g,
+    (_, e) =>
+      ({ 'amp': '&', 'lt': '<', 'gt': '>', 'quot': '"', '#39': "'", 'apos': "'" })[e as string]!,
+  )
 
 /** A link preview (title, description, picture) for the first link in the text, as bsky.app makes one. Never stops a post. */
-async function linkCard(ctx: PlatformCtx, text: string): Promise<any | null> {
-  const url = text.match(/https?:\/\/[^\s]+/)?.[0]?.replace(/[).,!?:;]+$/, "");
-  if (!url) return null;
+async function linkCard(ctx: PlatformCtx, text: string): Promise<any> {
+  const url = text.match(/https?:\/\/[^\s]+/)?.[0]?.replace(/[).,!?:;]+$/, '')
+  if (!url) return null
   try {
-    const page = new TextDecoder().decode((await ctx.fetchPublic(url, 1_000_000)).bytes);
+    const page = new TextDecoder().decode((await ctx.fetchPublic(url, 1_000_000)).bytes)
     const meta = (name: string) => {
       for (const tag of page.match(/<meta\b[^>]*>/gi) ?? []) {
-        const key = tag.match(/(?:property|name)\s*=\s*["']([^"']+)["']/i)?.[1]?.toLowerCase();
-        if (key === name) return decode(tag.match(/content\s*=\s*["']([^"']*)["']/i)?.[1] ?? "").trim();
+        const key = tag.match(/(?:property|name)\s*=\s*["']([^"']+)["']/i)?.[1]?.toLowerCase()
+        if (key === name)
+          return decode(tag.match(/content\s*=\s*["']([^"']*)["']/i)?.[1] ?? '').trim()
       }
-      return "";
-    };
-    const title = meta("og:title") || decode(page.match(/<title[^>]*>([^<]*)<\/title>/i)?.[1] ?? "").trim();
-    const description = meta("og:description") || meta("description");
-    const card: any = { $type: "app.bsky.embed.external", external: { uri: url, title: title.slice(0, 300), description: description.slice(0, 1000) } };
-    const img = meta("og:image");
+      return ''
+    }
+    const title =
+      meta('og:title') || decode(page.match(/<title[^>]*>([^<]*)<\/title>/i)?.[1] ?? '').trim()
+    const description = meta('og:description') || meta('description')
+    const card: any = {
+      $type: 'app.bsky.embed.external',
+      external: { uri: url, title: title.slice(0, 300), description: description.slice(0, 1000) },
+    }
+    const img = meta('og:image')
     if (img) {
       try {
-        const pic = await ctx.fetchPublic(new URL(img, url).toString(), 1_000_000);
-        if (pic.type?.startsWith("image/")) card.external.thumb = (await xrpc(ctx, "com.atproto.repo.uploadBlob", { raw: new Blob([pic.bytes]), mime: pic.type })).blob;
-      } catch (e) { ctx.log("link card picture", e instanceof Error ? e.message : e); }
+        const pic = await ctx.fetchPublic(new URL(img, url).toString(), 1_000_000)
+        if (pic.type?.startsWith('image/'))
+          card.external.thumb = (
+            await xrpc(ctx, 'com.atproto.repo.uploadBlob', {
+              raw: new Blob([pic.bytes]),
+              mime: pic.type,
+            })
+          ).blob
+      } catch (e) {
+        ctx.log('link card picture', e instanceof Error ? e.message : e)
+      }
     }
-    return title || description ? card : null;
+    return title || description ? card : null
   } catch (e) {
-    ctx.log("link card", e instanceof Error ? e.message : e);
-    return null;
+    ctx.log('link card', e instanceof Error ? e.message : e)
+    return null
   }
 }
 
 async function getRecord(ctx: PlatformCtx, uri: string): Promise<{ uri: string; cid: string }> {
-  const [, , repo, collection, rkey] = uri.split("/");
-  return xrpc(ctx, "com.atproto.repo.getRecord", { query: { repo, collection, rkey } });
+  const [, , repo, collection, rkey] = uri.split('/')
+  return xrpc(ctx, 'com.atproto.repo.getRecord', { query: { repo, collection, rkey } })
 }
 
-const postUrl = (handle: string, uri: string) => `https://bsky.app/profile/${handle}/post/${uri.split("/").pop()}`;
+const postUrl = (handle: string, uri: string) =>
+  `https://bsky.app/profile/${handle}/post/${uri.split('/').pop()}`
 
 export const bluesky: Platform = {
-  id: "bluesky", name: "Bluesky", short: "bs", limit: 300, count: countBluesky,
-  docs: "https://bsky.app/settings/app-passwords",
-  about: "Post to Bluesky with an app password.",
-  hint: "No developer app needed. Create an app password in your Bluesky settings.",
+  id: 'bluesky',
+  name: 'Bluesky',
+  short: 'bs',
+  limit: 300,
+  count: countBluesky,
+  docs: 'https://bsky.app/settings/app-passwords',
+  about: 'Post to Bluesky with an app password.',
+  hint: 'No developer app needed. Create an app password in your Bluesky settings.',
   fields: [
-    { key: "handle", label: "Handle", placeholder: "you.bsky.social", secret: false },
-    { key: "appPassword", label: "App password", placeholder: "xxxx-xxxx-xxxx-xxxx", secret: true },
-    { key: "pds", label: "Server (only if not on bsky.social)", placeholder: "https://bsky.social", secret: false, optional: true },
+    { key: 'handle', label: 'Handle', placeholder: 'you.bsky.social', secret: false },
+    { key: 'appPassword', label: 'App password', placeholder: 'xxxx-xxxx-xxxx-xxxx', secret: true },
+    {
+      key: 'pds',
+      label: 'Server (only if not on bsky.social)',
+      placeholder: 'https://bsky.social',
+      secret: false,
+      optional: true,
+    },
   ],
   guide: () => [
-    { title: "Open App passwords", text: "In Bluesky go to Settings › Privacy and security › App passwords.", link: { href: "https://bsky.app/settings/app-passwords", label: "Open Bluesky settings" } },
-    { title: "Add an app password", text: "Choose Add App Password and name it Wingpost. Leave “Allow access to your direct messages” unticked.", perms: true },
-    { title: "Paste it here", text: "Bluesky shows the password once. Paste it here with your handle and press Save and test." },
+    {
+      title: 'Open App passwords',
+      text: 'In Bluesky go to Settings › Privacy and security › App passwords.',
+      link: { href: 'https://bsky.app/settings/app-passwords', label: 'Open Bluesky settings' },
+    },
+    {
+      title: 'Add an app password',
+      text: 'Choose Add App Password and name it Wingpost. Leave “Allow access to your direct messages” unticked.',
+      perms: true,
+    },
+    {
+      title: 'Paste it here',
+      text: 'Bluesky shows the password once. Paste it here with your handle and press Save and test.',
+    },
   ],
   permissions: [
-    { id: "app-password", label: "An app password", why: "Signs in without your main password. You can revoke it any time.", need: "required" },
-    { id: "dm", label: "Allow access to your direct messages", why: "Wingpost never reads or sends DMs. Leave it unticked.", need: "no" },
+    {
+      id: 'app-password',
+      label: 'An app password',
+      why: 'Signs in without your main password. You can revoke it any time.',
+      need: 'required',
+    },
+    {
+      id: 'dm',
+      label: 'Allow access to your direct messages',
+      why: 'Wingpost never reads or sends DMs. Leave it unticked.',
+      need: 'no',
+    },
   ],
-  oauth: false, threads: true, firstComment: true,
+  oauth: false,
+  threads: true,
+  firstComment: true,
   media: { maxImages: 4, video: false, maxImageBytes: 1_000_000 },
 
   async test(ctx) {
-    ctx.token = undefined;
-    const s = await login(ctx);
-    const p = await xrpc(ctx, "app.bsky.actor.getProfile", { query: { actor: s.did } }).catch(() => ({}));
-    return { id: s.did, name: p.displayName || s.handle, handle: "@" + s.handle };
+    ctx.token = undefined
+    const s = await login(ctx)
+    const p = await xrpc(ctx, 'app.bsky.actor.getProfile', { query: { actor: s.did } }).catch(
+      () => ({}),
+    )
+    return { id: s.did, name: p.displayName || s.handle, handle: '@' + s.handle }
   },
 
   async publish(ctx, parts, firstComment, progress) {
-    const s = await session(ctx);
-    const refs: { uri: string; cid: string }[] = [];
+    const s = await session(ctx)
+    const refs: { uri: string; cid: string }[] = []
     // Parts that went out on an earlier try: look up their cid to reply under them.
-    for (const uri of progress.done) refs.push({ uri, cid: (await getRecord(ctx, uri)).cid });
-    const all = [...parts, ...(firstComment ? [{ text: firstComment, media: [] }] : [])];
+    for (const uri of progress.done) refs.push({ uri, cid: (await getRecord(ctx, uri)).cid })
+    const all = [...parts, ...(firstComment ? [{ text: firstComment, media: [] }] : [])]
     for (const [i, part] of all.entries()) {
-      if (refs[i]) continue;
-      const record: any = { $type: "app.bsky.feed.post", ...(await richText(ctx, part.text)), createdAt: new Date().toISOString() };
-      const images = part.media.filter((m) => m.kind === "image").slice(0, 4);
-      if (images.length) {
-        const out = [];
-        for (const img of images) {
-          const up = await xrpc(ctx, "com.atproto.repo.uploadBlob", { raw: img.file, mime: img.mime });
-          // Without its shape bsky.app shows the image in a square frame, cropped.
-          out.push({ alt: img.alt || "", image: up.blob, ...(img.width && img.height ? { aspectRatio: { width: img.width, height: img.height } } : {}) });
-        }
-        record.embed = { $type: "app.bsky.embed.images", images: out };
-      } else {
-        const card = await linkCard(ctx, part.text);
-        if (card) record.embed = card;
+      if (refs[i]) continue
+      const record: any = {
+        $type: 'app.bsky.feed.post',
+        ...(await richText(ctx, part.text)),
+        createdAt: new Date().toISOString(),
       }
-      if (i > 0) record.reply = { root: refs[0], parent: refs[i - 1] };
-      progress.sending(i);
+      const images = part.media.filter((m) => m.kind === 'image').slice(0, 4)
+      if (images.length) {
+        const out = []
+        for (const img of images) {
+          const up = await xrpc(ctx, 'com.atproto.repo.uploadBlob', {
+            raw: img.file,
+            mime: img.mime,
+          })
+          // Without its shape bsky.app shows the image in a square frame, cropped.
+          out.push({
+            alt: img.alt || '',
+            image: up.blob,
+            ...(img.width && img.height
+              ? { aspectRatio: { width: img.width, height: img.height } }
+              : {}),
+          })
+        }
+        record.embed = { $type: 'app.bsky.embed.images', images: out }
+      } else {
+        const card = await linkCard(ctx, part.text)
+        if (card) record.embed = card
+      }
+      if (i > 0) record.reply = { root: refs[0], parent: refs[i - 1] }
+      progress.sending(i)
       // A fixed record key makes the create safe to repeat: a second try finds it already there.
-      const r = await xrpc(ctx, "com.atproto.repo.createRecord", { body: { repo: s.did, collection: "app.bsky.feed.post", rkey: rkeyFor(progress.key(i)), record } });
-      refs[i] = { uri: r.uri, cid: r.cid };
-      progress.created(i, r.uri);
+      const r = await xrpc(ctx, 'com.atproto.repo.createRecord', {
+        body: {
+          repo: s.did,
+          collection: 'app.bsky.feed.post',
+          rkey: rkeyFor(progress.key(i)),
+          record,
+        },
+      })
+      refs[i] = { uri: r.uri, cid: r.cid }
+      progress.created(i, r.uri)
     }
-    const uris = refs.map((r) => r.uri);
-    return { id: uris[0], url: postUrl(s.handle, uris[0]), parts: uris };
+    const uris = refs.map((r) => r.uri)
+    return { id: uris[0], url: postUrl(s.handle, uris[0]), parts: uris }
   },
 
   async findByKey(ctx, key) {
-    const s = await session(ctx);
-    const uri = `at://${s.did}/app.bsky.feed.post/${rkeyFor(key)}`;
-    try { return (await getRecord(ctx, uri)).uri; } catch (e: any) { if (e?.status === 400 || e?.status === 404) return null; throw e; }
+    const s = await session(ctx)
+    const uri = `at://${s.did}/app.bsky.feed.post/${rkeyFor(key)}`
+    try {
+      return (await getRecord(ctx, uri)).uri
+    } catch (e: any) {
+      if (e?.status === 400 || e?.status === 404) return null
+      throw e
+    }
   },
 
   async fetchReplies(ctx, since) {
-    const s = await session(ctx);
-    const out: RemoteReply[] = [];
+    const s = await session(ctx)
+    const out: RemoteReply[] = []
     // Newest first, in pages: keep going until a page reaches back past `since`.
-    let cursor: string | undefined;
+    let cursor: string | undefined
     for (let page = 0; page < 10; page++) {
-      const r = await xrpc(ctx, "app.bsky.notification.listNotifications", { query: { limit: "100", reasons: ["reply", "mention", "quote"], ...(cursor ? { cursor } : {}) } });
-      let older = false;
+      const r = await xrpc(ctx, 'app.bsky.notification.listNotifications', {
+        query: {
+          limit: '100',
+          reasons: ['reply', 'mention', 'quote'],
+          ...(cursor ? { cursor } : {}),
+        },
+      })
+      let older = false
       for (const n of r.notifications ?? []) {
-        const at = Date.parse(n.indexedAt ?? n.record?.createdAt);
-        if (at < since) { older = true; continue; }
-        if (!["reply", "mention", "quote"].includes(n.reason)) continue;
-        const rootUri = n.record?.reply?.root?.uri ?? n.uri;
-        const parentUri = n.record?.reply?.parent?.uri;
+        const at = Date.parse(n.indexedAt ?? n.record?.createdAt)
+        if (at < since) {
+          older = true
+          continue
+        }
+        if (!['reply', 'mention', 'quote'].includes(n.reason)) continue
+        const rootUri = n.record?.reply?.root?.uri ?? n.uri
+        const parentUri = n.record?.reply?.parent?.uri
         out.push({
           remoteId: n.uri,
           threadKey: `bluesky:${n.author?.did}:${rootUri}`,
           postRemoteId: rootUri?.includes(s.did) ? rootUri : parentUri,
           authorName: n.author?.displayName || n.author?.handle,
-          authorHandle: "@" + n.author?.handle,
-          text: n.record?.text ?? "",
+          authorHandle: '@' + n.author?.handle,
+          text: n.record?.text ?? '',
           createdAt: at,
-          replyRef: JSON.stringify({ uri: n.uri, cid: n.cid, root: n.record?.reply?.root ?? { uri: n.uri, cid: n.cid } }),
-        });
+          replyRef: JSON.stringify({
+            uri: n.uri,
+            cid: n.cid,
+            root: n.record?.reply?.root ?? { uri: n.uri, cid: n.cid },
+          }),
+        })
       }
-      cursor = r.cursor;
-      if (older || !cursor || !r.notifications?.length) break;
+      cursor = r.cursor
+      if (older || !cursor || !r.notifications?.length) break
     }
-    return out;
+    return out
   },
 
   async reply(ctx, replyRef, text) {
-    const s = await session(ctx);
-    const ref = JSON.parse(replyRef);
-    const record: any = { $type: "app.bsky.feed.post", ...(await richText(ctx, text)), createdAt: new Date().toISOString(), reply: { root: ref.root, parent: { uri: ref.uri, cid: ref.cid } } };
-    const r = await xrpc(ctx, "com.atproto.repo.createRecord", { body: { repo: s.did, collection: "app.bsky.feed.post", record } });
-    return { id: r.uri };
+    const s = await session(ctx)
+    const ref = JSON.parse(replyRef)
+    const record: any = {
+      $type: 'app.bsky.feed.post',
+      ...(await richText(ctx, text)),
+      createdAt: new Date().toISOString(),
+      reply: { root: ref.root, parent: { uri: ref.uri, cid: ref.cid } },
+    }
+    const r = await xrpc(ctx, 'com.atproto.repo.createRecord', {
+      body: { repo: s.did, collection: 'app.bsky.feed.post', record },
+    })
+    return { id: r.uri }
   },
 
   async metrics(ctx, ids) {
-    const out: Record<string, Metrics> = {};
+    const out: Record<string, Metrics> = {}
     for (let i = 0; i < ids.length; i += 25) {
-      const r = await xrpc(ctx, "app.bsky.feed.getPosts", { query: { uris: ids.slice(i, i + 25) } });
-      for (const p of r.posts ?? []) out[p.uri] = { impressions: 0, likes: p.likeCount ?? 0, reposts: (p.repostCount ?? 0) + (p.quoteCount ?? 0), replies: p.replyCount ?? 0, clicks: 0 };
+      const r = await xrpc(ctx, 'app.bsky.feed.getPosts', { query: { uris: ids.slice(i, i + 25) } })
+      for (const p of r.posts ?? [])
+        out[p.uri] = {
+          impressions: 0,
+          likes: p.likeCount ?? 0,
+          reposts: (p.repostCount ?? 0) + (p.quoteCount ?? 0),
+          replies: p.replyCount ?? 0,
+          clicks: 0,
+        }
     }
-    return out;
+    return out
   },
-};
+}

@@ -1,86 +1,195 @@
-import { and, eq, gte, isNotNull, sql } from "drizzle-orm";
-import { metrics, posts, postTargets } from "../schema";
-import type { Instance } from "../../core/instance";
-import { platform } from "../platforms";
-import { addDays, zoned } from "../time";
-import * as channels from "./channels";
-import { tz } from "./settings";
-import { rest, resting } from "./background";
+import { and, eq, gte, isNotNull, sql } from 'drizzle-orm'
+
+import type { Instance } from '../../core/instance'
+import { platform } from '../platforms'
+import { metrics, posts, postTargets } from '../schema'
+import { addDays, zoned } from '../time'
+import { rest, resting } from './background'
+import * as channels from './channels'
+import { tz } from './settings'
 
 /** Refreshes metrics for posts published in the last 30 days. */
 export async function syncMetrics(inst: Instance, onlyPost?: string) {
-  const since = inst.now() - 30 * 86400_000;
-  const rows = inst.db.select({ postId: postTargets.postId, channelId: postTargets.channelId, remoteId: postTargets.remoteId }).from(postTargets)
-    .where(and(eq(postTargets.status, "published"), gte(postTargets.publishedAt, since), isNotNull(postTargets.remoteId), onlyPost ? eq(postTargets.postId, onlyPost) : undefined))
-    .all() as { postId: string; channelId: string; remoteId: string }[];
-  const byCh = new Map<string, typeof rows>();
-  for (const r of rows) byCh.set(r.channelId, [...(byCh.get(r.channelId) ?? []), r]);
+  const since = inst.now() - 30 * 86400_000
+  const rows = inst.db
+    .select({
+      postId: postTargets.postId,
+      channelId: postTargets.channelId,
+      remoteId: postTargets.remoteId,
+    })
+    .from(postTargets)
+    .where(
+      and(
+        eq(postTargets.status, 'published'),
+        gte(postTargets.publishedAt, since),
+        isNotNull(postTargets.remoteId),
+        onlyPost ? eq(postTargets.postId, onlyPost) : undefined,
+      ),
+    )
+    .all() as { postId: string; channelId: string; remoteId: string }[]
+  const byCh = new Map<string, typeof rows>()
+  for (const r of rows) byCh.set(r.channelId, [...(byCh.get(r.channelId) ?? []), r])
   // Only channels that are on and signed in.
-  const live = new Set(channels.usable(inst).filter((c) => c.status !== "expired").map((c) => c.id));
+  const live = new Set(
+    channels
+      .usable(inst)
+      .filter((c) => c.status !== 'expired')
+      .map((c) => c.id),
+  )
   for (const [ch, list] of byCh) {
-    const p = platform(ch);
-    if (!p.metrics || !live.has(ch) || !channels.featureOn(inst, ch, "analytics") || resting(inst, ch)) continue;
+    const p = platform(ch)
+    if (
+      !p.metrics ||
+      !live.has(ch) ||
+      !channels.featureOn(inst, ch, 'analytics') ||
+      resting(inst, ch)
+    )
+      continue
     try {
-      const m = await p.metrics(channels.ctxFor(inst, ch), list.map((r) => r.remoteId));
+      const m = await p.metrics(
+        channels.ctxFor(inst, ch),
+        list.map((r) => r.remoteId),
+      )
       for (const r of list) {
-        const v = m[r.remoteId];
-        if (!v) continue;
-        const vals = { impressions: v.impressions, likes: v.likes, reposts: v.reposts, replies: v.replies, clicks: v.clicks, fetchedAt: inst.now() };
-        inst.db.insert(metrics).values({ postId: r.postId, channelId: ch, ...vals }).onConflictDoUpdate({ target: [metrics.postId, metrics.channelId], set: vals }).run();
+        const v = m[r.remoteId]
+        if (!v) continue
+        const vals = {
+          impressions: v.impressions,
+          likes: v.likes,
+          reposts: v.reposts,
+          replies: v.replies,
+          clicks: v.clicks,
+          fetchedAt: inst.now(),
+        }
+        inst.db
+          .insert(metrics)
+          .values({ postId: r.postId, channelId: ch, ...vals })
+          .onConflictDoUpdate({ target: [metrics.postId, metrics.channelId], set: vals })
+          .run()
       }
-    } catch (e) { rest(inst, ch, e); inst.log.warn(`metrics ${ch}`, e instanceof Error ? e.message : e); }
+    } catch (e) {
+      rest(inst, ch, e)
+      inst.log.warn(`metrics ${ch}`, e instanceof Error ? e.message : e)
+    }
   }
 }
 
-type Row = { postId: string; channelId: string; publishedAt: number; text: string; impressions: number | null; likes: number | null; reposts: number | null; replies: number | null; clicks: number | null };
+type Row = {
+  postId: string
+  channelId: string
+  publishedAt: number
+  text: string
+  impressions: number | null
+  likes: number | null
+  reposts: number | null
+  replies: number | null
+  clicks: number | null
+}
 
-const BLOCKS = [[6, 9], [9, 12], [12, 15], [15, 18], [18, 21], [21, 24]] as const;
-const DOWS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const BLOCKS = [
+  [6, 9],
+  [9, 12],
+  [12, 15],
+  [15, 18],
+  [18, 21],
+  [21, 24],
+] as const
+const DOWS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
 export function report(inst: Instance, opts: { days: 7 | 30 | 90; channel?: string }) {
-  const zone = tz(inst);
-  const now = inst.now();
-  const from = now - opts.days * 86400_000;
-  const prevFrom = from - opts.days * 86400_000;
-  const all: Row[] = inst.db.select({
-    postId: postTargets.postId, channelId: postTargets.channelId, publishedAt: sql<number>`${postTargets.publishedAt}`,
-    text: sql<string>`COALESCE(${postTargets.textOverride}, ${posts.text})`,
-    impressions: metrics.impressions, likes: metrics.likes, reposts: metrics.reposts, replies: metrics.replies, clicks: metrics.clicks,
-  }).from(postTargets).innerJoin(posts, eq(posts.id, postTargets.postId))
-    .leftJoin(metrics, and(eq(metrics.postId, postTargets.postId), eq(metrics.channelId, postTargets.channelId)))
-    .where(and(eq(postTargets.status, "published"), gte(postTargets.publishedAt, prevFrom), opts.channel ? eq(postTargets.channelId, opts.channel) : undefined)).all();
-  const cur = all.filter((r) => r.publishedAt >= from);
-  const prev = all.filter((r) => r.publishedAt < from);
-  const eng = (r: Row) => (r.likes ?? 0) + (r.reposts ?? 0) + (r.replies ?? 0) + (r.clicks ?? 0);
-  const sum = (rs: Row[], f: (r: Row) => number) => rs.reduce((a, r) => a + f(r), 0);
+  const zone = tz(inst)
+  const now = inst.now()
+  const from = now - opts.days * 86400_000
+  const prevFrom = from - opts.days * 86400_000
+  const all: Row[] = inst.db
+    .select({
+      postId: postTargets.postId,
+      channelId: postTargets.channelId,
+      publishedAt: sql<number>`${postTargets.publishedAt}`,
+      text: sql<string>`COALESCE(${postTargets.textOverride}, ${posts.text})`,
+      impressions: metrics.impressions,
+      likes: metrics.likes,
+      reposts: metrics.reposts,
+      replies: metrics.replies,
+      clicks: metrics.clicks,
+    })
+    .from(postTargets)
+    .innerJoin(posts, eq(posts.id, postTargets.postId))
+    .leftJoin(
+      metrics,
+      and(eq(metrics.postId, postTargets.postId), eq(metrics.channelId, postTargets.channelId)),
+    )
+    .where(
+      and(
+        eq(postTargets.status, 'published'),
+        gte(postTargets.publishedAt, prevFrom),
+        opts.channel ? eq(postTargets.channelId, opts.channel) : undefined,
+      ),
+    )
+    .all()
+  const cur = all.filter((r) => r.publishedAt >= from)
+  const prev = all.filter((r) => r.publishedAt < from)
+  const eng = (r: Row) => (r.likes ?? 0) + (r.reposts ?? 0) + (r.replies ?? 0) + (r.clicks ?? 0)
+  const sum = (rs: Row[], f: (r: Row) => number) => rs.reduce((a, r) => a + f(r), 0)
   const kpi = (rs: Row[]) => {
-    const impr = sum(rs, (r) => r.impressions ?? 0), e = sum(rs, eng);
-    return { posts: new Set(rs.map((r) => r.postId)).size, impressions: impr, engagements: e, rate: impr ? e / impr : 0, replies: sum(rs, (r) => r.replies ?? 0) };
-  };
-  const k = kpi(cur), kp = kpi(prev);
+    const impr = sum(rs, (r) => r.impressions ?? 0),
+      e = sum(rs, eng)
+    return {
+      posts: new Set(rs.map((r) => r.postId)).size,
+      impressions: impr,
+      engagements: e,
+      rate: impr ? e / impr : 0,
+      replies: sum(rs, (r) => r.replies ?? 0),
+    }
+  }
+  const k = kpi(cur),
+    kp = kpi(prev)
 
-  const startDate = zoned(from, zone).date;
-  const days: { date: string; impressions: number; engagements: number }[] = [];
-  for (let i = 1; i <= opts.days; i++) days.push({ date: addDays(startDate, i), impressions: 0, engagements: 0 });
-  const dayIdx = new Map(days.map((d, i) => [d.date, i]));
-  const heat = DOWS.map(() => BLOCKS.map(() => 0));
+  const startDate = zoned(from, zone).date
+  const days: { date: string; impressions: number; engagements: number }[] = []
+  for (let i = 1; i <= opts.days; i++)
+    days.push({ date: addDays(startDate, i), impressions: 0, engagements: 0 })
+  const dayIdx = new Map(days.map((d, i) => [d.date, i]))
+  const heat = DOWS.map(() => BLOCKS.map(() => 0))
   for (const r of cur) {
-    const z = zoned(r.publishedAt, zone);
-    const i = dayIdx.get(z.date);
-    if (i !== undefined) { days[i].impressions += r.impressions ?? 0; days[i].engagements += eng(r); }
-    const dow = (new Date(z.date + "T00:00:00Z").getUTCDay() + 6) % 7;
-    const b = BLOCKS.findIndex(([a, c]) => z.hour >= a && z.hour < c);
-    if (b >= 0) heat[dow][b] += eng(r);
+    const z = zoned(r.publishedAt, zone)
+    const i = dayIdx.get(z.date)
+    if (i !== undefined) {
+      days[i].impressions += r.impressions ?? 0
+      days[i].engagements += eng(r)
+    }
+    const dow = (new Date(z.date + 'T00:00:00Z').getUTCDay() + 6) % 7
+    const b = BLOCKS.findIndex(([a, c]) => z.hour >= a && z.hour < c)
+    if (b >= 0) heat[dow][b] += eng(r)
   }
 
-  const byChannel = channels.list(inst).filter((c) => c.enabled || cur.some((r) => r.channelId === c.id)).map((c) => {
-    const rs = cur.filter((r) => r.channelId === c.id);
-    const x = kpi(rs);
-    return { id: c.id, name: c.name, short: c.short, ...x };
-  });
+  const byChannel = channels
+    .list(inst)
+    .filter((c) => c.enabled || cur.some((r) => r.channelId === c.id))
+    .map((c) => {
+      const rs = cur.filter((r) => r.channelId === c.id)
+      const x = kpi(rs)
+      return { id: c.id, name: c.name, short: c.short, ...x }
+    })
 
-  const top = [...cur].sort((a, b) => eng(b) - eng(a) || (b.impressions ?? 0) - (a.impressions ?? 0)).slice(0, 5)
-    .map((r) => ({ postId: r.postId, channelId: r.channelId, text: r.text, at: r.publishedAt, impressions: r.impressions ?? 0, engagements: eng(r) }));
+  const top = [...cur]
+    .toSorted((a, b) => eng(b) - eng(a) || (b.impressions ?? 0) - (a.impressions ?? 0))
+    .slice(0, 5)
+    .map((r) => ({
+      postId: r.postId,
+      channelId: r.channelId,
+      text: r.text,
+      at: r.publishedAt,
+      impressions: r.impressions ?? 0,
+      engagements: eng(r),
+    }))
 
-  return { kpis: { current: k, previous: kp }, days, heat: { dows: DOWS, blocks: BLOCKS.map(([a, b]) => `${a}–${b}`), cells: heat }, byChannel, top, hasImpressions: cur.some((r) => (r.impressions ?? 0) > 0) };
+  return {
+    kpis: { current: k, previous: kp },
+    days,
+    heat: { dows: DOWS, blocks: BLOCKS.map(([a, b]) => `${a}–${b}`), cells: heat },
+    byChannel,
+    top,
+    hasImpressions: cur.some((r) => (r.impressions ?? 0) > 0),
+  }
 }

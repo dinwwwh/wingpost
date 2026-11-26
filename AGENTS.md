@@ -1,0 +1,40 @@
+# AGENTS.md
+
+## Repository
+
+Wingpost: a self-hosted social media scheduler. One Bun binary, one data folder.
+
+- `src/core`: server, auth, jobs, database, backups. Never imports from `src/app`.
+- `src/app`: the scheduler (platforms, posts, inbox, analytics, MCP).
+- `src/web`: the React UI and PWA.
+- `src/main.ts`: the command line (commander + @clack/prompts).
+- `tests/`: end-to-end tests. `scripts/`: build.
+
+## Commands
+
+```bash
+bun install
+bun run dev                  # server on ./.data with reload
+bun test tests               # every e2e test
+bun test tests/<file>        # one test file
+bun run check                # lint and type check (oxlint, type-aware)
+bun run fix                  # check, applying fixes
+bun run format               # format with oxfmt
+bun run format:check         # what CI runs
+bun run typecheck            # tsc only
+bun run build                # dist/wingpost; build:aot for the --aot binary
+bun run db:generate          # after changing a table
+```
+
+Before finishing, run `bun run format`, `bun run check` and the tests you touched. CI runs check, format:check, the tests from source and the tests against the `--aot` binary.
+
+## Rules
+
+- Bun only (runtime, tests, bundler, compile). Pin dependency versions exactly. Use a well-known library before building something yourself.
+- Tests: **end-to-end only** (owner's rule). Start the real server with `startServer()` from `tests/harness.ts`, and mock only external services in `tests/upstream.ts`. No unit tests.
+- Secrets are write-only (owner's rule): never return a stored secret from any API, MCP tool, export, log or audit entry, whatever the scope. Return set/not set and updatedAt only. Add an e2e check when you touch secrets.
+- Every user-visible change that someone makes goes in the audit log (`inst.audit.add` / `auditPost`) as a short plain sentence. Kept 90 days.
+- Handlers use only `context` (inst, db, dataDir, baseUrl, actor). Never read globals, the Host header, or paths outside the data folder. Multi-tenant is only a maybe: keep this seam, but add no other tenant abstractions.
+- UI: follow the design canvas markup and class names. `styles.css` is a verbatim copy, so put additions in `app.css`. Use UI SDK parts for behaviour (dialog, switch, toast).
+- Platforms in v1: X, Facebook, Bluesky. New ones implement `Platform` in `src/app/platforms/types.ts`, including `permissions` (required, optional per feature, leave off) and a `guide` built from the real callback URL and scopes.
+- Database: Drizzle ORM on `bun:sqlite`. Tables live in `src/core/schema.ts` and `src/app/schema.ts` (camelCase in code, snake_case in SQLite). After changing a table run `bun run db:generate` and add the new `.sql` file to `migrations.ts` (CI fails if the schema and migrations drift). Query with `inst.db`; `inst.sqlite` is only for migrations, backups and PRAGMAs.

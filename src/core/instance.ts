@@ -1,135 +1,160 @@
-import type { Database } from "bun:sqlite";
-import { mkdirSync } from "node:fs";
-import { join, resolve } from "node:path";
-import { BRAND } from "../brand";
-import { Audit } from "./audit";
-import { AuthStore } from "./auth/store";
-import { migrate, openDatabase, orm, pendingMigrations, type DB, type Migration } from "./db";
-import { Files } from "./files";
-import { Jobs } from "./jobs";
-import { createLogger, type Logger } from "./log";
-import { coreMigrations } from "./migrations";
-import { loadKey, Secrets } from "./secrets";
-import { Settings } from "./settings";
+import type { Database } from 'bun:sqlite'
+import { mkdirSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+
+import { BRAND } from '../brand'
+import { Audit } from './audit'
+import { AuthStore } from './auth/store'
+import { migrate, openDatabase, orm, pendingMigrations, type DB, type Migration } from './db'
+import { Files } from './files'
+import { Jobs } from './jobs'
+import { createLogger, type Logger } from './log'
+import { coreMigrations } from './migrations'
+import { loadKey, Secrets } from './secrets'
+import { Settings } from './settings'
 
 /**
  * An app plugs into the core with migrations and a setup hook. The core never imports app code.
  */
 export type AppModule = {
-  migrations: Migration[];
-  setup?: (inst: Instance) => void;
-};
+  migrations: Migration[]
+  setup?: (inst: Instance) => void
+}
 
 export type InstanceOptions = {
-  dataDir: string;
-  baseUrl: string;
-  app?: AppModule;
-  secretKey?: string;
-  quiet?: boolean;
-  now?: () => number;
-  fetch?: typeof fetch;
+  dataDir: string
+  baseUrl: string
+  app?: AppModule
+  secretKey?: string
+  quiet?: boolean
+  now?: () => number
+  fetch?: typeof fetch
   /** Outbound requests (platform APIs) give up after this long. Default 2 minutes. */
-  upstreamTimeoutMs?: number;
+  upstreamTimeoutMs?: number
   /** Resolves a host name to its addresses (used to refuse private addresses). Default: system DNS. */
-  lookup?: (host: string) => Promise<string[]>;
-};
+  lookup?: (host: string) => Promise<string[]>
+}
 
 /**
  * Everything that belongs to one data folder. A single-user server has one; a multi-tenant
  * server would open one per tenant folder. Nothing in here touches global state.
  */
 export class Instance {
-  readonly dataDir: string;
-  readonly baseUrl: URL;
+  readonly dataDir: string
+  readonly baseUrl: URL
   /** Raw SQLite handle: migrations, backups, PRAGMAs. Queries go through `db`. */
-  readonly sqlite: Database;
-  readonly db: DB;
-  readonly settings: Settings;
-  readonly secrets: Secrets;
-  readonly files: Files;
-  readonly jobs: Jobs;
-  readonly auth: AuthStore;
-  readonly audit: Audit;
-  readonly log: Logger;
-  readonly now: () => number;
-  readonly fetch: typeof fetch;
-  readonly lookup: (host: string) => Promise<string[]>;
+  readonly sqlite: Database
+  readonly db: DB
+  readonly settings: Settings
+  readonly secrets: Secrets
+  readonly files: Files
+  readonly jobs: Jobs
+  readonly auth: AuthStore
+  readonly audit: Audit
+  readonly log: Logger
+  readonly now: () => number
+  readonly fetch: typeof fetch
+  readonly lookup: (host: string) => Promise<string[]>
   /** Free slot for app services, set in AppModule.setup. */
-  readonly services: Record<string, unknown> = {};
+  readonly services: Record<string, unknown> = {}
 
   constructor(opts: InstanceOptions) {
-    this.dataDir = resolve(opts.dataDir);
-    mkdirSync(this.dataDir, { recursive: true });
-    mkdirSync(join(this.dataDir, "backups"), { recursive: true });
-    this.baseUrl = normalizeBaseUrl(opts.baseUrl);
-    this.now = opts.now ?? Date.now;
-    this.fetch = withTimeout(opts.fetch ?? fetch, opts.upstreamTimeoutMs ?? 120_000);
-    this.lookup = opts.lookup ?? (async (host) => (await Bun.dns.lookup(host)).map((a) => a.address));
-    this.log = createLogger(this.dataDir, `${BRAND.bin}.log`, opts.quiet);
-    this.sqlite = openDatabase(join(this.dataDir, BRAND.dbFile));
-    const all = [...coreMigrations, ...(opts.app?.migrations ?? [])];
-    const pending = pendingMigrations(this.sqlite, all);
+    this.dataDir = resolve(opts.dataDir)
+    mkdirSync(this.dataDir, { recursive: true })
+    mkdirSync(join(this.dataDir, 'backups'), { recursive: true })
+    this.baseUrl = normalizeBaseUrl(opts.baseUrl)
+    this.now = opts.now ?? Date.now
+    this.fetch = withTimeout(opts.fetch ?? fetch, opts.upstreamTimeoutMs ?? 120_000)
+    this.lookup =
+      opts.lookup ?? (async (host) => (await Bun.dns.lookup(host)).map((a) => a.address))
+    this.log = createLogger(this.dataDir, `${BRAND.bin}.log`, opts.quiet)
+    this.sqlite = openDatabase(join(this.dataDir, BRAND.dbFile))
+    const all = [...coreMigrations, ...(opts.app?.migrations ?? [])]
+    const pending = pendingMigrations(this.sqlite, all)
     // Keep a copy of the database before changing its schema (not on first run).
     if (pending.length && pending.length < all.length) {
-      this.sqlite.query("VACUUM INTO ?").run(join(this.dataDir, "backups", `pre-migrate-${this.now()}.sqlite`));
+      this.sqlite
+        .query('VACUUM INTO ?')
+        .run(join(this.dataDir, 'backups', `pre-migrate-${this.now()}.sqlite`))
     }
-    migrate(this.sqlite, all);
-    this.db = orm(this.sqlite);
-    this.settings = new Settings(this.db);
-    this.secrets = new Secrets(this.db, loadKey(this.dataDir, opts.secretKey));
-    this.files = new Files(this.dataDir);
-    this.jobs = new Jobs(this.db, this.now);
-    this.auth = new AuthStore(this.db, this.now);
-    this.audit = new Audit(this.db, this.now);
-    opts.app?.setup?.(this);
+    migrate(this.sqlite, all)
+    this.db = orm(this.sqlite)
+    this.settings = new Settings(this.db)
+    this.secrets = new Secrets(this.db, loadKey(this.dataDir, opts.secretKey))
+    this.files = new Files(this.dataDir)
+    this.jobs = new Jobs(this.db, this.now)
+    this.auth = new AuthStore(this.db, this.now)
+    this.audit = new Audit(this.db, this.now)
+    opts.app?.setup?.(this)
   }
 
   /** Absolute URL for a path inside the app, honouring a sub-path base like https://x.com/wingpost/. */
-  url(path = ""): string {
-    return new URL(path.replace(/^\//, ""), this.baseUrl).toString();
+  url(path = ''): string {
+    return new URL(path.replace(/^\//, ''), this.baseUrl).toString()
   }
 
-  get basePath(): string { return this.baseUrl.pathname; }
+  get basePath(): string {
+    return this.baseUrl.pathname
+  }
 
   close() {
-    this.jobs.stop();
-    this.sqlite.close();
+    this.jobs.stop()
+    this.sqlite.close()
   }
 }
 
 export function normalizeBaseUrl(raw: string): URL {
-  const u = new URL(raw);
-  if (!u.pathname.endsWith("/")) u.pathname += "/";
-  u.search = ""; u.hash = "";
-  return u;
+  const u = new URL(raw)
+  if (!u.pathname.endsWith('/')) u.pathname += '/'
+  u.search = ''
+  u.hash = ''
+  return u
 }
 
 /** A stuck platform API must not hold the job queue forever. */
 /** Bytes in a request body we can measure (files and forms of files). */
 function bodySize(b: unknown): number {
-  if (b instanceof Blob) return b.size;
-  if (b instanceof FormData) { let n = 0; for (const [, v] of b) n += typeof v === "string" ? v.length : v.size; return n; }
-  if (b instanceof ArrayBuffer || ArrayBuffer.isView(b)) return b.byteLength;
-  return 0;
+  if (b instanceof Blob) return b.size
+  if (b instanceof FormData) {
+    let n = 0
+    for (const [, v] of b) n += typeof v === 'string' ? v.length : v.size
+    return n
+  }
+  if (b instanceof ArrayBuffer || ArrayBuffer.isView(b)) return b.byteLength
+  return 0
 }
 
 /** Slow uplinks: an upload gets one more second for every 256 KB it carries. */
-const UPLOAD_BYTES_PER_SEC = 256 * 1024;
+const UPLOAD_BYTES_PER_SEC = 256 * 1024
 
 function withTimeout(f: typeof fetch, base: number): typeof fetch {
   return (async (input: RequestInfo | URL, init: RequestInit = {}) => {
-    const ms = base + Math.ceil(bodySize(init.body) / UPLOAD_BYTES_PER_SEC) * 1000;
-    const timeout = AbortSignal.timeout(ms);
+    const ms = base + Math.ceil(bodySize(init.body) / UPLOAD_BYTES_PER_SEC) * 1000
+    const timeout = AbortSignal.timeout(ms)
     // Race as well as abort, in case the underlying fetch ignores the signal.
-    const gaveUp = new Promise<never>((_, reject) => timeout.addEventListener("abort", () => reject(timeout.reason), { once: true }));
+    const gaveUp = new Promise<never>((_, reject) =>
+      timeout.addEventListener('abort', () => reject(timeout.reason), { once: true }),
+    )
     try {
-      return await Promise.race([f(input, { ...init, signal: init.signal ? AbortSignal.any([init.signal, timeout]) : timeout }), gaveUp]);
+      return await Promise.race([
+        f(input, {
+          ...init,
+          signal: init.signal ? AbortSignal.any([init.signal, timeout]) : timeout,
+        }),
+        gaveUp,
+      ])
     } catch (e) {
       if (timeout.aborted) {
-        const host = (() => { try { return new URL(input instanceof Request ? input.url : String(input)).host; } catch { return "the server"; } })();
-        throw new Error(`No answer from ${host} after ${Math.round(ms / 1000)} s`);
+        const host = (() => {
+          try {
+            return new URL(input instanceof Request ? input.url : String(input)).host
+          } catch {
+            return 'the server'
+          }
+        })()
+        throw new Error(`No answer from ${host} after ${Math.round(ms / 1000)} s`, { cause: e })
       }
-      throw e;
+      throw e
     }
-  }) as typeof fetch;
+  }) as typeof fetch
 }

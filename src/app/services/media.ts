@@ -1,97 +1,161 @@
-import { desc, eq, sql } from "drizzle-orm";
-import { newId } from "../../core/auth/tokens";
-import type { Instance } from "../../core/instance";
-import { media, postMedia } from "../schema";
-import { UserError } from "./context";
+import { desc, eq, sql } from 'drizzle-orm'
 
-export type MediaRow = typeof media.$inferSelect;
+import { newId } from '../../core/auth/tokens'
+import type { Instance } from '../../core/instance'
+import { media, postMedia } from '../schema'
+import { UserError } from './context'
+
+export type MediaRow = typeof media.$inferSelect
 
 // The stored file's extension comes from this list, never from the uploaded name: a file is only
 // ever served back as one of these types.
-const EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/gif": "gif", "image/webp": "webp", "video/mp4": "mp4", "video/quicktime": "mov", "video/webm": "webm" };
-const IMAGE = ["image/jpeg", "image/png", "image/gif", "image/webp"];
-const VIDEO = ["video/mp4", "video/quicktime", "video/webm"];
-export const MAX_UPLOAD = 512 * 1024 * 1024;
+const EXT: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/gif': 'gif',
+  'image/webp': 'webp',
+  'video/mp4': 'mp4',
+  'video/quicktime': 'mov',
+  'video/webm': 'webm',
+}
+const IMAGE = ['image/jpeg', 'image/png', 'image/gif', 'image/webp']
+const VIDEO = ['video/mp4', 'video/quicktime', 'video/webm']
+export const MAX_UPLOAD = 512 * 1024 * 1024
 
 export function list(inst: Instance) {
-  const used = sql<number>`(SELECT COUNT(*) FROM ${postMedia} WHERE ${postMedia.mediaId} = ${media.id})`;
-  return inst.db.select({ m: media, used }).from(media).orderBy(desc(media.createdAt)).all().map((r) => dto({ ...r.m, used: r.used }));
+  const used = sql<number>`(SELECT COUNT(*) FROM ${postMedia} WHERE ${postMedia.mediaId} = ${media.id})`
+  return inst.db
+    .select({ m: media, used })
+    .from(media)
+    .orderBy(desc(media.createdAt))
+    .all()
+    .map((r) => dto({ ...r.m, used: r.used }))
 }
 
 export function dto(m: MediaRow & { used?: number }) {
-  return { id: m.id, name: m.name, kind: m.kind, mime: m.mime, size: m.size, width: m.width, height: m.height, alt: m.alt, createdAt: m.createdAt, used: m.used ?? 0, path: `media/${m.fileKey}` };
+  return {
+    id: m.id,
+    name: m.name,
+    kind: m.kind,
+    mime: m.mime,
+    size: m.size,
+    width: m.width,
+    height: m.height,
+    alt: m.alt,
+    createdAt: m.createdAt,
+    used: m.used ?? 0,
+    path: `media/${m.fileKey}`,
+  }
 }
 
-export const byKey = (inst: Instance, key: string) => inst.db.select().from(media).where(eq(media.fileKey, key)).get();
+export const byKey = (inst: Instance, key: string) =>
+  inst.db.select().from(media).where(eq(media.fileKey, key)).get()
 
 export function get(inst: Instance, id: string): MediaRow {
-  const m = inst.db.select().from(media).where(eq(media.id, id)).get();
-  if (!m) throw new UserError("File not found", "NOT_FOUND");
-  return m;
+  const m = inst.db.select().from(media).where(eq(media.id, id)).get()
+  if (!m) throw new UserError('File not found', 'NOT_FOUND')
+  return m
 }
 
 /** The file's real type, read from its first bytes. The name and the declared type are only claims. */
 export function sniff(b: Uint8Array): string | null {
-  const at = (o: number, ...xs: number[]) => xs.every((x, i) => b[o + i] === x);
-  const ascii = (o: number, s: string) => at(o, ...[...s].map((c) => c.charCodeAt(0)));
-  if (at(0, 0xff, 0xd8, 0xff)) return "image/jpeg";
-  if (at(0, 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return "image/png";
-  if (ascii(0, "GIF87a") || ascii(0, "GIF89a")) return "image/gif";
-  if (ascii(0, "RIFF") && ascii(8, "WEBP")) return "image/webp";
-  if (at(0, 0x1a, 0x45, 0xdf, 0xa3)) return "video/webm";
-  if (ascii(4, "ftyp")) return ascii(8, "qt  ") ? "video/quicktime" : "video/mp4";
-  return null;
+  const at = (o: number, ...xs: number[]) => xs.every((x, i) => b[o + i] === x)
+  const ascii = (o: number, s: string) => at(o, ...s.split('').map((c) => c.charCodeAt(0)))
+  if (at(0, 0xff, 0xd8, 0xff)) return 'image/jpeg'
+  if (at(0, 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return 'image/png'
+  if (ascii(0, 'GIF87a') || ascii(0, 'GIF89a')) return 'image/gif'
+  if (ascii(0, 'RIFF') && ascii(8, 'WEBP')) return 'image/webp'
+  if (at(0, 0x1a, 0x45, 0xdf, 0xa3)) return 'video/webm'
+  if (ascii(4, 'ftyp')) return ascii(8, 'qt  ') ? 'video/quicktime' : 'video/mp4'
+  return null
 }
 
-export async function upload(inst: Instance, file: File, alt = "") {
-  if (file.size > MAX_UPLOAD) throw new UserError(`${file.name} is larger than 512 MB.`);
-  const mime = sniff(new Uint8Array(await file.slice(0, 16).arrayBuffer()));
-  const kind = mime && IMAGE.includes(mime) ? "image" : mime && VIDEO.includes(mime) ? "video" : null;
-  if (!mime || !kind) throw new UserError(`${file.name}: only JPEG, PNG, GIF, WebP, MP4, MOV and WebM files are supported.`);
-  const id = newId();
-  const ext = EXT[mime];
-  const key = `${new Date(inst.now()).toISOString().slice(0, 7)}/${id}.${ext}`;
+export async function upload(inst: Instance, file: File, alt = '') {
+  if (file.size > MAX_UPLOAD) throw new UserError(`${file.name} is larger than 512 MB.`)
+  const mime = sniff(new Uint8Array(await file.slice(0, 16).arrayBuffer()))
+  const kind =
+    mime && IMAGE.includes(mime) ? 'image' : mime && VIDEO.includes(mime) ? 'video' : null
+  if (!mime || !kind)
+    throw new UserError(
+      `${file.name}: only JPEG, PNG, GIF, WebP, MP4, MOV and WebM files are supported.`,
+    )
+  const id = newId()
+  const ext = EXT[mime]
+  const key = `${new Date(inst.now()).toISOString().slice(0, 7)}/${id}.${ext}`
   // Written straight from the upload, never copied into memory; the size is read from the header.
-  await inst.files.put(key, file);
-  const dims = kind === "image" ? imageSize(new Uint8Array(await file.slice(0, 512 * 1024).arrayBuffer())) : null;
-  inst.db.insert(media).values({ id, name: file.name.slice(0, 200), kind, mime, size: file.size, width: dims?.w ?? null, height: dims?.h ?? null, alt, fileKey: key, createdAt: inst.now() }).run();
-  return dto({ ...get(inst, id), used: 0 });
+  await inst.files.put(key, file)
+  const dims =
+    kind === 'image'
+      ? imageSize(new Uint8Array(await file.slice(0, 512 * 1024).arrayBuffer()))
+      : null
+  inst.db
+    .insert(media)
+    .values({
+      id,
+      name: file.name.slice(0, 200),
+      kind,
+      mime,
+      size: file.size,
+      width: dims?.w ?? null,
+      height: dims?.h ?? null,
+      alt,
+      fileKey: key,
+      createdAt: inst.now(),
+    })
+    .run()
+  return dto({ ...get(inst, id), used: 0 })
 }
 
 export function setAlt(inst: Instance, id: string, alt: string) {
-  get(inst, id);
-  inst.db.update(media).set({ alt: alt.slice(0, 1500) }).where(eq(media.id, id)).run();
-  return dto(get(inst, id));
+  get(inst, id)
+  inst.db
+    .update(media)
+    .set({ alt: alt.slice(0, 1500) })
+    .where(eq(media.id, id))
+    .run()
+  return dto(get(inst, id))
 }
 
 export function remove(inst: Instance, id: string) {
-  const m = get(inst, id);
-  inst.db.delete(media).where(eq(media.id, id)).run();
-  inst.files.remove(m.fileKey);
-  return { ok: true };
+  const m = get(inst, id)
+  inst.db.delete(media).where(eq(media.id, id)).run()
+  inst.files.remove(m.fileKey)
+  return { ok: true }
 }
 
 /** Width and height from PNG, GIF, JPEG or WebP headers. */
 export function imageSize(b: Uint8Array): { w: number; h: number } | null {
-  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
-  if (b[0] === 0x89 && b[1] === 0x50) return { w: dv.getUint32(16), h: dv.getUint32(20) };
-  if (b[0] === 0x47 && b[1] === 0x49) return { w: dv.getUint16(6, true), h: dv.getUint16(8, true) };
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength)
+  if (b[0] === 0x89 && b[1] === 0x50) return { w: dv.getUint32(16), h: dv.getUint32(20) }
+  if (b[0] === 0x47 && b[1] === 0x49) return { w: dv.getUint16(6, true), h: dv.getUint16(8, true) }
   if (b[0] === 0xff && b[1] === 0xd8) {
-    let o = 2;
+    let o = 2
     while (o + 9 < b.length) {
-      if (b[o] !== 0xff) { o++; continue; }
-      const marker = b[o + 1];
-      const len = dv.getUint16(o + 2);
-      if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) return { h: dv.getUint16(o + 5), w: dv.getUint16(o + 7) };
-      o += 2 + len;
+      if (b[o] !== 0xff) {
+        o++
+        continue
+      }
+      const marker = b[o + 1]
+      const len = dv.getUint16(o + 2)
+      if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc)
+        return { h: dv.getUint16(o + 5), w: dv.getUint16(o + 7) }
+      o += 2 + len
     }
-    return null;
+    return null
   }
   if (b[0] === 0x52 && b[1] === 0x49 && b[8] === 0x57) {
-    const fmt = String.fromCharCode(b[12], b[13], b[14], b[15]);
-    if (fmt === "VP8X") return { w: 1 + (b[24] | (b[25] << 8) | (b[26] << 16)), h: 1 + (b[27] | (b[28] << 8) | (b[29] << 16)) };
-    if (fmt === "VP8 ") return { w: dv.getUint16(26, true) & 0x3fff, h: dv.getUint16(28, true) & 0x3fff };
-    if (fmt === "VP8L") { const v = dv.getUint32(21, true); return { w: (v & 0x3fff) + 1, h: ((v >> 14) & 0x3fff) + 1 }; }
+    const fmt = String.fromCharCode(b[12], b[13], b[14], b[15])
+    if (fmt === 'VP8X')
+      return {
+        w: 1 + (b[24] | (b[25] << 8) | (b[26] << 16)),
+        h: 1 + (b[27] | (b[28] << 8) | (b[29] << 16)),
+      }
+    if (fmt === 'VP8 ')
+      return { w: dv.getUint16(26, true) & 0x3fff, h: dv.getUint16(28, true) & 0x3fff }
+    if (fmt === 'VP8L') {
+      const v = dv.getUint32(21, true)
+      return { w: (v & 0x3fff) + 1, h: ((v >> 14) & 0x3fff) + 1 }
+    }
   }
-  return null;
+  return null
 }

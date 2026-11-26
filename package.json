@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "check": "oxlint",
+    "fix": "oxlint --fix",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
     "dev": "WINGPOST_DEV=1 bun --watch src/main.ts serve --data ./.data",
     "test": "bun test tests",
     "test:bin": "bun scripts/build.ts && WINGPOST_BIN=dist/wingpost bun test tests",
@@ -31,6 +35,9 @@
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "drizzle-kit": "0.31.11",
+    "oxfmt": "0.79.0",
+    "oxlint": "1.94.0",
+    "oxlint-tsgolint": "7.0.2007",
     "playwright": "1.63.0",
     "typescript": "5.9.3"
   }
