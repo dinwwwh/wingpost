@@ -83,7 +83,6 @@ function General() {
       <section className="card">
         <div className="card-h">
           <h3>Workspace</h3>
-          <p>Basic settings for this server.</p>
         </div>
         <div className="card-b">
           <div className="fields">

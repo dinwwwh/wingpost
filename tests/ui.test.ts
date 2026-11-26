@@ -133,7 +133,11 @@ describe('web app', () => {
     await dialog
       .getByLabel('Post text')
       .fill('Hello from the browser test #wingpost https://example.com/notes/2026/release-notes')
-    await dialog.getByRole('button', { name: 'Tomorrow 9 AM' }).click()
+    // Tomorrow, 9 AM.
+    await dialog
+      .getByLabel('Date')
+      .fill(new Date(Date.now() + 86_400_000).toISOString().slice(0, 10))
+    await dialog.getByLabel('Time').fill('09:00')
     // The preview shows the link the way Bluesky will: short.
     await see(
       dialog.locator('.pv-text'),
