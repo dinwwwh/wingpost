@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "WINGPOST_DEV=1 bun --watch src/main.ts serve --data ./.data",
-    "test": "bun test test/e2e",
-    "test:bin": "bun scripts/build.ts && WINGPOST_BIN=dist/wingpost bun test test/e2e",
+    "test": "bun test tests",
+    "test:bin": "bun scripts/build.ts && WINGPOST_BIN=dist/wingpost bun test tests",
     "typecheck": "tsc --noEmit",
     "build": "bun scripts/build.ts",
     "build:aot": "bun scripts/build.ts --aot"

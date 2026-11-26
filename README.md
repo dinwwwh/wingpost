@@ -45,7 +45,7 @@ bun run test:bin     # the same tests against the compiled binary
 
 CI (`.github/workflows/ci.yml`) runs typecheck and the e2e suite on every PR and push to `main`, then builds the `--aot` binary and runs the suite against it.
 
-Only end-to-end tests: each test starts the real server (or binary) on a temp folder and drives it over HTTP, oRPC, MCP, the CLI or Chromium (Playwright). Only the X, Facebook, Bluesky and push services are mocked (`test/e2e/upstream.ts`).
+Only end-to-end tests: each test starts the real server (or binary) on a temp folder and drives it over HTTP, oRPC, MCP, the CLI or Chromium (Playwright). Only the X, Facebook, Bluesky and push services are mocked (`tests/upstream.ts`).
 
 ## Layout
 
@@ -53,4 +53,4 @@ Only end-to-end tests: each test starts the real server (or binary) on a temp fo
 - `src/app`: Wingpost itself: platforms (`src/app/platforms`), services, router, HTTP routes, migrations.
 - `src/web`: React + TanStack Query + UI SDK. Styles come from the design canvas (`styles.css`, copied verbatim) plus `app.css`.
 
-Multi-tenant editions swap only the `AuthProvider` (see `test/e2e/multi-tenant-server.ts`, which runs two isolated tenants in one process).
+Multi-tenant editions swap only the `AuthProvider` (see `tests/multi-tenant-server.ts`, which runs two isolated tenants in one process).

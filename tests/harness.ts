@@ -2,7 +2,7 @@ import { mkdtempSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-const ROOT = resolve(import.meta.dir, "../..");
+const ROOT = resolve(import.meta.dir, "..");
 /** Run against a compiled binary with WINGPOST_BIN=dist/wingpost, else the source. */
 const BIN = process.env.WINGPOST_BIN ? [resolve(ROOT, process.env.WINGPOST_BIN)] : ["bun", join(ROOT, "src/main.ts")];
 
