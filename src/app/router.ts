@@ -48,7 +48,7 @@ const saveInput = z.object({
     .max(10)
     .optional(),
   action: z.enum(['draft', 'schedule', 'now', 'queue']),
-  scheduledAt: z.number().nullable().optional(),
+  scheduledAt: z.date().nullable().optional(),
 })
 
 function fileSize(p: string) {
@@ -231,8 +231,8 @@ export const appRouter = {
     list: read
       .input(
         z.object({
-          from: z.number().optional(),
-          to: z.number().optional(),
+          from: z.date().optional(),
+          to: z.date().optional(),
           status: z.array(z.enum(POST_STATUSES)).optional(),
         }),
       )
@@ -262,18 +262,16 @@ export const appRouter = {
       auditPost(context.inst, context.actor, 'post.delete', posts.get(context.inst, input.id))
       return posts.remove(context.inst, input.id)
     }),
-    move: draft
-      .input(z.object({ id: z.string(), at: z.number() }))
-      .handler(({ input, context }) => {
-        if (
-          !allows(context.actor.scope, 'full') &&
-          posts.get(context.inst, input.id).status !== 'draft'
-        )
-          throw new ORPCError('FORBIDDEN', { message: 'This session can only move drafts.' })
-        const p = posts.move(context.inst, input.id, input.at)
-        auditPost(context.inst, context.actor, 'post.move', p)
-        return p
-      }),
+    move: draft.input(z.object({ id: z.string(), at: z.date() })).handler(({ input, context }) => {
+      if (
+        !allows(context.actor.scope, 'full') &&
+        posts.get(context.inst, input.id).status !== 'draft'
+      )
+        throw new ORPCError('FORBIDDEN', { message: 'This session can only move drafts.' })
+      const p = posts.move(context.inst, input.id, input.at)
+      auditPost(context.inst, context.actor, 'post.move', p)
+      return p
+    }),
     retry: full.input(z.object({ id: z.string() })).handler(({ input, context }) => {
       const p = posts.retry(context.inst, input.id)
       auditPost(context.inst, context.actor, 'post.retry', p)

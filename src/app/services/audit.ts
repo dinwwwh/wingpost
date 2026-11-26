@@ -17,8 +17,8 @@ const snip = (t: string) => {
   const s = t.replace(/\s+/g, ' ').trim()
   return s.length > 60 ? s.slice(0, 57) + '…' : s || '(no text)'
 }
-const when = (inst: Instance, ms: number | null) =>
-  ms ? new Date(ms).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : 'no time'
+const when = (inst: Instance, d: Date | null) =>
+  d ? d.toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : 'no time'
 
 /** One readable line per post action: who, what and where. */
 export function auditPost(

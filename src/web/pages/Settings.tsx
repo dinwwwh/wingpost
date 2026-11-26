@@ -455,7 +455,7 @@ function Mcp() {
                     {SCOPE_LABEL[k.scope as Scope]}
                   </span>
                 </span>
-                <span className="muted">{new Date(k.createdAt).toLocaleDateString()}</span>
+                <span className="muted">{k.createdAt.toLocaleDateString()}</span>
                 <span className="muted">{ago(k.lastUsedAt)}</span>
                 {canDraft && allows(my, k.scope as Scope) ? (
                   <button
@@ -605,7 +605,7 @@ function Access() {
                 <div className="grow">
                   <div className="th-author">{x.name}</div>
                   <div className="muted small">
-                    Signed in {new Date(x.createdAt).toLocaleDateString()} · last used{' '}
+                    Signed in {x.createdAt.toLocaleDateString()} · last used{' '}
                     {ago(x.lastSeenAt).toLowerCase()}
                   </div>
                 </div>

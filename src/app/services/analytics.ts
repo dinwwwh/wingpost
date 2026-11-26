@@ -1,6 +1,7 @@
 import { and, eq, gte, isNotNull, sql } from 'drizzle-orm'
 
 import type { Instance } from '../../core/instance'
+import { shift } from '../../core/time'
 import { platform } from '../platforms'
 import { metrics, posts, postTargets } from '../schema'
 import { addDays, zoned } from '../time'
@@ -10,7 +11,7 @@ import { tz } from './settings'
 
 /** Refreshes metrics for posts published in the last 30 days. */
 export async function syncMetrics(inst: Instance, onlyPost?: string) {
-  const since = inst.now() - 30 * 86400_000
+  const since = shift(inst.now(), -30 * 86400_000)
   const rows = inst.db
     .select({
       postId: postTargets.postId,
@@ -77,7 +78,7 @@ export async function syncMetrics(inst: Instance, onlyPost?: string) {
 type Row = {
   postId: string
   channelId: string
-  publishedAt: number
+  publishedAt: Date
   text: string
   impressions: number | null
   likes: number | null
@@ -99,13 +100,13 @@ const DOWS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 export function report(inst: Instance, opts: { days: 7 | 30 | 90; channel?: string }) {
   const zone = tz(inst)
   const now = inst.now()
-  const from = now - opts.days * 86400_000
-  const prevFrom = from - opts.days * 86400_000
+  const from = shift(now, -opts.days * 86400_000)
+  const prevFrom = shift(from, -opts.days * 86400_000)
   const all: Row[] = inst.db
     .select({
       postId: postTargets.postId,
       channelId: postTargets.channelId,
-      publishedAt: sql<number>`${postTargets.publishedAt}`,
+      publishedAt: sql`${postTargets.publishedAt}`.mapWith(postTargets.publishedAt),
       text: sql<string>`COALESCE(${postTargets.textOverride}, ${posts.text})`,
       impressions: metrics.impressions,
       likes: metrics.likes,

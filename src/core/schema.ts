@@ -14,9 +14,9 @@ export const accessCodes = sqliteTable('access_codes', {
   codeHash: text().primaryKey(),
   scope: text({ enum: SCOPES }).notNull(),
   name: text(),
-  createdAt: integer().notNull(),
-  expiresAt: integer().notNull(),
-  usedAt: integer(),
+  createdAt: integer({ mode: 'timestamp_ms' }).notNull(),
+  expiresAt: integer({ mode: 'timestamp_ms' }).notNull(),
+  usedAt: integer({ mode: 'timestamp_ms' }),
 })
 
 export const sessions = sqliteTable('sessions', {
@@ -25,9 +25,9 @@ export const sessions = sqliteTable('sessions', {
   scope: text({ enum: SCOPES }).notNull(),
   name: text().notNull(),
   userAgent: text(),
-  createdAt: integer().notNull(),
-  lastSeenAt: integer().notNull(),
-  revokedAt: integer(),
+  createdAt: integer({ mode: 'timestamp_ms' }).notNull(),
+  lastSeenAt: integer({ mode: 'timestamp_ms' }).notNull(),
+  revokedAt: integer({ mode: 'timestamp_ms' }),
 })
 
 export const apiTokens = sqliteTable('api_tokens', {
@@ -35,9 +35,9 @@ export const apiTokens = sqliteTable('api_tokens', {
   tokenHash: text().notNull().unique(),
   name: text().notNull(),
   scope: text({ enum: SCOPES }).notNull(),
-  createdAt: integer().notNull(),
-  lastUsedAt: integer(),
-  revokedAt: integer(),
+  createdAt: integer({ mode: 'timestamp_ms' }).notNull(),
+  lastUsedAt: integer({ mode: 'timestamp_ms' }),
+  revokedAt: integer({ mode: 'timestamp_ms' }),
 })
 
 export const JOB_STATUSES = ['pending', 'running', 'done', 'failed', 'cancelled'] as const
@@ -48,15 +48,15 @@ export const jobs = sqliteTable(
     id: integer().primaryKey({ autoIncrement: true }),
     kind: text().notNull(),
     payload: text({ mode: 'json' }).notNull(),
-    runAt: integer().notNull(),
+    runAt: integer({ mode: 'timestamp_ms' }).notNull(),
     attempts: integer().notNull().default(0),
     maxAttempts: integer().notNull().default(5),
     status: text({ enum: JOB_STATUSES }).notNull().default('pending'),
     lastError: text(),
-    lockedUntil: integer(),
+    lockedUntil: integer({ mode: 'timestamp_ms' }),
     dedupeKey: text().unique(),
-    createdAt: integer().notNull(),
-    updatedAt: integer().notNull(),
+    createdAt: integer({ mode: 'timestamp_ms' }).notNull(),
+    updatedAt: integer({ mode: 'timestamp_ms' }).notNull(),
   },
   (t) => [index('jobs_due').on(t.status, t.runAt)],
 )
@@ -65,14 +65,14 @@ export const jobs = sqliteTable(
 export const secrets = sqliteTable('secrets', {
   name: text().primaryKey(),
   value: blob({ mode: 'buffer' }).notNull(),
-  updatedAt: integer().notNull(),
+  updatedAt: integer({ mode: 'timestamp_ms' }).notNull(),
 })
 
 export const audit = sqliteTable(
   'audit',
   {
     id: integer().primaryKey({ autoIncrement: true }),
-    at: integer().notNull(),
+    at: integer({ mode: 'timestamp_ms' }).notNull(),
     actorKind: text().notNull(),
     actorId: text(),
     actorLabel: text().notNull(),

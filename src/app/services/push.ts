@@ -55,7 +55,11 @@ function vapidJwt(inst: Instance, audience: string): string {
   const sub = inst.baseUrl.protocol === 'https:' ? inst.baseUrl.origin : 'mailto:admin@localhost'
   const payload = b64u(
     Buffer.from(
-      JSON.stringify({ aud: audience, exp: Math.floor(inst.now() / 1000) + 12 * 3600, sub }),
+      JSON.stringify({
+        aud: audience,
+        exp: Math.floor(inst.now().getTime() / 1000) + 12 * 3600,
+        sub,
+      }),
     ),
   )
   const sig = sign('sha256', Buffer.from(`${header}.${payload}`), {

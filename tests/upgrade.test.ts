@@ -37,6 +37,8 @@ describe('upgrades', () => {
     const c = await signIn(s)
     const p = await c.ok('posts.get', { id: 'p1' })
     expect(p.text).toBe('Old post')
+    // Times stored as epoch ms come back as the same instant.
+    expect(p.createdAt).toEqual(new Date(1))
     await s.stop()
 
     expect(readdirSync(join(dir, 'backups')).some((f) => f.startsWith('pre-migrate-'))).toBe(true)

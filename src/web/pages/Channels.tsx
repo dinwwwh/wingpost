@@ -225,7 +225,7 @@ function Detail({ c, onToggle }: { c: Channel; onToggle: (v: boolean) => void })
               {c.keysUpdatedAt && (
                 <p className="muted small">
                   Saved secrets can't be viewed again, only replaced. Last replaced{' '}
-                  {new Date(c.keysUpdatedAt).toLocaleString()}.
+                  {c.keysUpdatedAt.toLocaleString()}.
                 </p>
               )}
             </div>

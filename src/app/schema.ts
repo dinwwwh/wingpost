@@ -12,11 +12,11 @@ export const channels = sqliteTable('channels', {
   accountName: text(),
   accountHandle: text(),
   accountId: text(),
-  lastTestAt: integer(),
+  lastTestAt: integer({ mode: 'timestamp_ms' }),
   lastError: text(),
   postingTimes: text({ mode: 'json' }).$type<string[]>().notNull().default([]),
   inboxCursor: text(),
-  updatedAt: integer().notNull(),
+  updatedAt: integer({ mode: 'timestamp_ms' }).notNull(),
 })
 
 export const POST_STATUSES = ['draft', 'scheduled', 'publishing', 'published', 'failed'] as const
@@ -29,14 +29,14 @@ export const posts = sqliteTable(
     text: text().notNull().default(''),
     thread: text({ mode: 'json' }).$type<string[]>().notNull().default([]),
     firstComment: text(),
-    scheduledAt: integer(),
-    publishedAt: integer(),
+    scheduledAt: integer({ mode: 'timestamp_ms' }),
+    publishedAt: integer({ mode: 'timestamp_ms' }),
     failReason: text(),
     attempts: integer().notNull().default(0),
-    lastTryAt: integer(),
+    lastTryAt: integer({ mode: 'timestamp_ms' }),
     createdBy: text(),
-    createdAt: integer().notNull(),
-    updatedAt: integer().notNull(),
+    createdAt: integer({ mode: 'timestamp_ms' }).notNull(),
+    updatedAt: integer({ mode: 'timestamp_ms' }).notNull(),
   },
   (t) => [index('posts_sched').on(t.status, t.scheduledAt)],
 )
@@ -56,7 +56,7 @@ export const postTargets = sqliteTable(
     remoteUrl: text(),
     remoteParts: text({ mode: 'json' }).$type<string[]>(),
     error: text(),
-    publishedAt: integer(),
+    publishedAt: integer({ mode: 'timestamp_ms' }),
     /** Index of the part being sent right now. Still set after a crash or a lost answer: the outcome is unknown. */
     sending: integer(),
   },
@@ -73,7 +73,7 @@ export const media = sqliteTable('media', {
   height: integer(),
   alt: text().notNull().default(''),
   fileKey: text().notNull(),
-  createdAt: integer().notNull(),
+  createdAt: integer({ mode: 'timestamp_ms' }).notNull(),
 })
 
 export const postMedia = sqliteTable(
@@ -105,7 +105,7 @@ export const inbox = sqliteTable(
     text: text().notNull(),
     mine: integer({ mode: 'boolean' }).notNull().default(false),
     replyRef: text(),
-    createdAt: integer().notNull(),
+    createdAt: integer({ mode: 'timestamp_ms' }).notNull(),
     read: integer({ mode: 'boolean' }).notNull().default(false),
     done: integer({ mode: 'boolean' }).notNull().default(false),
   },
@@ -124,7 +124,7 @@ export const metrics = sqliteTable(
     reposts: integer().notNull().default(0),
     replies: integer().notNull().default(0),
     clicks: integer().notNull().default(0),
-    fetchedAt: integer().notNull(),
+    fetchedAt: integer({ mode: 'timestamp_ms' }).notNull(),
   },
   (t) => [primaryKey({ columns: [t.postId, t.channelId] })],
 )
@@ -136,7 +136,7 @@ export const mcpLog = sqliteTable('mcp_log', {
   tool: text().notNull(),
   ok: integer({ mode: 'boolean' }).notNull(),
   note: text(),
-  at: integer().notNull(),
+  at: integer({ mode: 'timestamp_ms' }).notNull(),
 })
 
 export const pushSubs = sqliteTable('push_subs', {
@@ -144,5 +144,5 @@ export const pushSubs = sqliteTable('push_subs', {
   p256dh: text().notNull(),
   auth: text().notNull(),
   sessionId: text(),
-  createdAt: integer().notNull(),
+  createdAt: integer({ mode: 'timestamp_ms' }).notNull(),
 })

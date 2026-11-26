@@ -1,5 +1,6 @@
 import { createBackup } from '../core/backup'
 import type { AppModule, Instance } from '../core/instance'
+import { shift } from '../core/time'
 import { appMigrations } from './migrations'
 import * as analytics from './services/analytics'
 import * as inbox from './services/inbox'
@@ -11,11 +12,11 @@ import { addDays, fromZoned, zoned } from './time'
 const INBOX_EVERY = 5 * 60_000
 const METRICS_EVERY = 60 * 60_000
 
-function ensureRecurring(inst: Instance, kind: string, runAt: number) {
+function ensureRecurring(inst: Instance, kind: string, runAt: Date) {
   if (!inst.jobs.open(kind)) inst.jobs.enqueue(kind, {}, { runAt, maxAttempts: 1 })
 }
 
-function nextNightly(inst: Instance): number {
+function nextNightly(inst: Instance): Date {
   const zone = general(inst).timezone
   const today = zoned(inst.now(), zone).date
   const at = fromZoned(today, '03:00', zone)
@@ -31,7 +32,11 @@ export const wingpostApp: AppModule = {
     inst.jobs.handle('metrics.sync', async (p: { postId?: string }) => {
       await analytics.syncMetrics(inst, p.postId)
       if (!p.postId)
-        inst.jobs.enqueue('metrics.sync', {}, { runAt: inst.now() + METRICS_EVERY, maxAttempts: 1 })
+        inst.jobs.enqueue(
+          'metrics.sync',
+          {},
+          { runAt: shift(inst.now(), METRICS_EVERY), maxAttempts: 1 },
+        )
     })
     inst.jobs.handle('inbox.sync', async () => {
       try {
@@ -47,7 +52,11 @@ export const wingpostApp: AppModule = {
           })
         }
       } finally {
-        inst.jobs.enqueue('inbox.sync', {}, { runAt: inst.now() + INBOX_EVERY, maxAttempts: 1 })
+        inst.jobs.enqueue(
+          'inbox.sync',
+          {},
+          { runAt: shift(inst.now(), INBOX_EVERY), maxAttempts: 1 },
+        )
       }
     })
     inst.jobs.handle('backup.auto', async () => {
@@ -79,7 +88,7 @@ export const wingpostApp: AppModule = {
 
 /** Starts recurring work. Called by `serve`, not by one-off CLI commands. */
 export function startRecurring(inst: Instance) {
-  ensureRecurring(inst, 'inbox.sync', inst.now() + 10_000)
-  ensureRecurring(inst, 'metrics.sync', inst.now() + 60_000)
+  ensureRecurring(inst, 'inbox.sync', shift(inst.now(), 10_000))
+  ensureRecurring(inst, 'metrics.sync', shift(inst.now(), 60_000))
   ensureRecurring(inst, 'backup.auto', nextNightly(inst))
 }

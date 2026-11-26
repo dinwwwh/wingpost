@@ -256,7 +256,7 @@ export function startOAuth(inst: Instance, id: string): string {
   const ctx = ctxFor(inst, id)
   if (!hasKeys(p, ctx.keys)) throw new UserError(`Add the ${p.name} keys first`)
   const state = randomBytes(18).toString('base64url')
-  inst.settings.set(`oauth:${state}`, { id, exp: inst.now() + 15 * 60_000 })
+  inst.settings.set(`oauth:${state}`, { id, exp: inst.now().getTime() + 15 * 60_000 })
   return p.authorizeUrl(ctx, callbackUrl(inst, id), state)
 }
 
@@ -264,7 +264,7 @@ export async function finishOAuth(inst: Instance, id: string, params: URLSearchP
   const p = platform(id)
   const state = params.get('state') ?? ''
   const saved = inst.settings.take<{ id: string; exp: number }>(`oauth:${state}`)
-  if (!saved || saved.id !== id || saved.exp < inst.now())
+  if (!saved || saved.id !== id || saved.exp < inst.now().getTime())
     throw new UserError('This sign-in link expired. Start the connection again from Settings.')
   const acc = await p.callback!(ctxFor(inst, id), params, callbackUrl(inst, id))
   setStatus(inst, id, 'ok', {

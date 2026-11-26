@@ -84,7 +84,7 @@ export function parts(iso: string) {
   }
 }
 export function today(tz: string) {
-  return zoned(Date.now(), tz).date
+  return zoned(new Date(), tz).date
 }
 export function dayLabel(iso: string, tz: string) {
   const t = today(tz)
@@ -94,17 +94,17 @@ export function dayLabel(iso: string, tz: string) {
   const p = parts(iso)
   return `${p.dow}, ${p.mon} ${p.num}`
 }
-export function when(ms: number, tz: string) {
-  const z = zoned(ms, tz)
+export function when(d: Date, tz: string) {
+  const z = zoned(d, tz)
   return `${dayLabel(z.date, tz)}, ${t12(z.time)}`
 }
-export function shortDate(ms: number, tz: string) {
-  const p = parts(zoned(ms, tz).date)
+export function shortDate(d: Date, tz: string) {
+  const p = parts(zoned(d, tz).date)
   return `${p.mon} ${p.num}`
 }
-export function ago(ms: number | null | undefined) {
-  if (!ms) return 'Never'
-  const s = Math.round((Date.now() - ms) / 1000)
+export function ago(d: Date | null | undefined) {
+  if (!d) return 'Never'
+  const s = Math.round((Date.now() - d.getTime()) / 1000)
   if (s < 60) return 'Just now'
   if (s < 3600) return `${Math.round(s / 60)} min ago`
   if (s < 86400) return `${Math.round(s / 3600)} hours ago`

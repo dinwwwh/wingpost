@@ -15,6 +15,7 @@ import {
 
 import { newId } from '../../core/auth/tokens'
 import type { Instance } from '../../core/instance'
+import { shift } from '../../core/time'
 import { platform } from '../platforms'
 import { media, metrics, postMedia, posts, type PostStatus, postTargets } from '../schema'
 import { addDays, fromZoned, zoned } from '../time'
@@ -26,7 +27,7 @@ export type { PostStatus }
 type PostRow = typeof posts.$inferSelect
 type TargetRow = typeof postTargets.$inferSelect
 
-/** When a post sits on the calendar: published, else scheduled, else last edited. */
+/** When a post sits on the calendar: published, else scheduled, else last edited (epoch ms). */
 const when = sql<number>`COALESCE(${posts.publishedAt}, ${posts.scheduledAt}, ${posts.updatedAt})`
 
 export type PostDTO = ReturnType<typeof toDTO>
@@ -82,11 +83,11 @@ export function get(inst: Instance, id: string): PostDTO {
 
 export function list(
   inst: Instance,
-  opts: { from?: number; to?: number; status?: PostStatus[]; limit?: number } = {},
+  opts: { from?: Date; to?: Date; status?: PostStatus[]; limit?: number } = {},
 ): PostDTO[] {
   const where: (SQL | undefined)[] = []
-  if (opts.from !== undefined) where.push(gte(when, opts.from))
-  if (opts.to !== undefined) where.push(lt(when, opts.to))
+  if (opts.from !== undefined) where.push(gte(when, opts.from.getTime()))
+  if (opts.to !== undefined) where.push(lt(when, opts.to.getTime()))
   if (opts.status?.length) where.push(inArray(posts.status, opts.status))
   return load(
     inst,
@@ -126,7 +127,7 @@ export type SaveInput = {
   firstComment?: string | null
   media?: { id: string; alt?: string | null }[]
   action: 'draft' | 'schedule' | 'now' | 'queue'
-  scheduledAt?: number | null
+  scheduledAt?: Date | null
 }
 
 function textFor(text: string, override: string | null | undefined) {
@@ -186,7 +187,7 @@ export function save(inst: Instance, input: SaveInput, actorName?: string): Post
   for (const id of input.channels) platform(id)
 
   let status: PostStatus = 'draft'
-  let at: number | null = input.scheduledAt ?? existing?.scheduledAt ?? null
+  let at: Date | null = input.scheduledAt ?? existing?.scheduledAt ?? null
   if (input.action !== 'draft') {
     const errs = problems(inst, input)
     if (errs.length) throw new UserError(errs.join(' '))
@@ -195,7 +196,7 @@ export function save(inst: Instance, input: SaveInput, actorName?: string): Post
     else if (input.action === 'queue') at = nextSlot(inst, input.channels, t, input.id)
     else {
       if (!at) throw new UserError('Pick a date and time.')
-      if (at < t - 60_000)
+      if (at < shift(t, -60_000))
         throw new UserError('That time is in the past. Pick a later time or use Publish now.')
     }
   }
@@ -283,11 +284,11 @@ export function remove(inst: Instance, id: string) {
 }
 
 /** Drag and drop on the calendar. */
-export function move(inst: Instance, id: string, at: number) {
+export function move(inst: Instance, id: string, at: Date) {
   const p = get(inst, id)
   if (p.status === 'published' || p.status === 'publishing')
     throw new UserError('Published posts stay where they are.', 'CONFLICT')
-  if (p.status === 'scheduled' && at < inst.now() - 60_000)
+  if (p.status === 'scheduled' && at < shift(inst.now(), -60_000))
     throw new UserError('That time is in the past.')
   inst.db
     .update(posts)
@@ -312,15 +313,16 @@ export function retry(inst: Instance, id: string) {
     .set({ status: 'pending', error: null, sending: null })
     .where(and(eq(postTargets.postId, id), ne(postTargets.status, 'published')))
     .run()
+  const now = inst.now()
   inst.db
     .update(posts)
-    .set({ status: 'scheduled', failReason: null, scheduledAt: inst.now(), updatedAt: inst.now() })
+    .set({ status: 'scheduled', failReason: null, scheduledAt: now, updatedAt: now })
     .where(eq(posts.id, id))
     .run()
   inst.jobs.enqueue(
     'post.publish',
     { postId: id },
-    { runAt: inst.now(), dedupeKey: `post:${id}`, maxAttempts: 4 },
+    { runAt: now, dedupeKey: `post:${id}`, maxAttempts: 4 },
   )
   return get(inst, id)
 }
@@ -347,16 +349,13 @@ function taken(inst: Instance, ids: string[], exceptPost?: string): Set<number> 
       ),
     )
     .all()
-  return new Set(rows.map((r) => Math.floor((r.at ?? 0) / 60_000)))
+  return new Set(rows.map((r) => minute(r.at ?? new Date(0))))
 }
 
+const minute = (d: Date) => Math.floor(d.getTime() / 60_000)
+
 /** The next posting time for these channels that no scheduled post uses yet. */
-export function nextSlot(
-  inst: Instance,
-  ids: string[],
-  after: number,
-  exceptPost?: string,
-): number {
+export function nextSlot(inst: Instance, ids: string[], after: Date, exceptPost?: string): Date {
   const zone = tz(inst)
   const times = timesFor(inst, ids)
   const used = taken(inst, ids, exceptPost)
@@ -364,8 +363,8 @@ export function nextSlot(
   for (let d = 0; d < 120; d++) {
     const date = addDays(start, d)
     for (const time of times) {
-      const ms = fromZoned(date, time, zone)
-      if (ms > after + 60_000 && !used.has(Math.floor(ms / 60_000))) return ms
+      const at = fromZoned(date, time, zone)
+      if (at > shift(after, 60_000) && !used.has(minute(at))) return at
     }
   }
   throw new UserError('No free posting time in the next 120 days. Add more posting times.')
@@ -376,9 +375,9 @@ export function openTimes(
   inst: Instance,
   date: string,
   ids: string[],
-): { time: string; at: number; channels: string[] }[] {
+): { time: string; at: Date; channels: string[] }[] {
   const zone = tz(inst)
-  const out: { time: string; at: number; channels: string[] }[] = []
+  const out: { time: string; at: Date; channels: string[] }[] = []
   const now = inst.now()
   const byTime = new Map<string, string[]>()
   for (const id of ids)
@@ -388,7 +387,7 @@ export function openTimes(
     const at = fromZoned(date, time, zone)
     if (at <= now) continue
     const used = taken(inst, chs)
-    if (!used.has(Math.floor(at / 60_000))) out.push({ time, at, channels: chs })
+    if (!used.has(minute(at))) out.push({ time, at, channels: chs })
   }
   return out
 }

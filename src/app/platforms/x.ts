@@ -217,7 +217,7 @@ export const x: Platform = {
   async fetchReplies(ctx, since) {
     let uid = ctx.token?.userId
     if (!uid) uid = (await this.test(ctx)).id
-    const base = `${API}/users/${uid}/mentions?max_results=100&tweet.fields=created_at,conversation_id,in_reply_to_user_id,referenced_tweets&expansions=author_id&user.fields=name,username&start_time=${new Date(Math.max(since, Date.now() - 6 * 86400_000)).toISOString()}`
+    const base = `${API}/users/${uid}/mentions?max_results=100&tweet.fields=created_at,conversation_id,in_reply_to_user_id,referenced_tweets&expansions=author_id&user.fields=name,username&start_time=${new Date(Math.max(since.getTime(), Date.now() - 6 * 86400_000)).toISOString()}`
     const out: RemoteReply[] = []
     // Newest first, in pages: follow them so a busy day is not cut off at the first page.
     let token: string | undefined
@@ -239,7 +239,7 @@ export const x: Platform = {
           authorName: u.name ?? 'Someone',
           authorHandle: u.username ? '@' + u.username : undefined,
           text: t.text,
-          createdAt: Date.parse(t.created_at),
+          createdAt: new Date(t.created_at),
           replyRef: t.id,
         })
       }

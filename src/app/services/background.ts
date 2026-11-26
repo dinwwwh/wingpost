@@ -11,7 +11,8 @@ import { notify } from './push'
 
 const key = (ch: string) => `rest:${ch}`
 
-export const resting = (inst: Instance, ch: string) => inst.settings.get(key(ch), 0) > inst.now()
+export const resting = (inst: Instance, ch: string) =>
+  inst.settings.get(key(ch), 0) > inst.now().getTime()
 
 export function rest(inst: Instance, ch: string, e: unknown) {
   if (e instanceof AuthExpiredError) {
@@ -33,6 +34,6 @@ export function rest(inst: Instance, ch: string, e: unknown) {
     Number((e as any)?.retryAfterMs) || 0,
     status === 402 ? 6 * 3600_000 : 15 * 60_000,
   )
-  inst.settings.set(key(ch), inst.now() + ms)
+  inst.settings.set(key(ch), inst.now().getTime() + ms)
   inst.log.info(`${ch}: background syncs rest for ${Math.round(ms / 60_000)} min (${status})`)
 }

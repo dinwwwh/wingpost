@@ -38,7 +38,7 @@ const postInput = z.object({
 const toSave = (
   a: z.infer<typeof postInput>,
   action: posts.SaveInput['action'],
-  at?: number,
+  at?: Date,
   id?: string,
 ): posts.SaveInput => ({
   id,
@@ -57,8 +57,8 @@ const slim = (p: posts.PostDTO) => ({
   status: p.status,
   text: p.text,
   channels: p.channels,
-  scheduled_at: p.scheduledAt ? new Date(p.scheduledAt).toISOString() : null,
-  published_at: p.publishedAt ? new Date(p.publishedAt).toISOString() : null,
+  scheduled_at: p.scheduledAt?.toISOString() ?? null,
+  published_at: p.publishedAt?.toISOString() ?? null,
   fail_reason: p.failReason,
   thread: p.thread,
   media: p.media.map((m) => m.id),
@@ -95,8 +95,8 @@ const TOOLS: Tool[] = [
       posts
         .list(inst, {
           status: a.status,
-          from: a.from ? Date.parse(a.from) : undefined,
-          to: a.to ? Date.parse(a.to) : undefined,
+          from: a.from ? new Date(a.from) : undefined,
+          to: a.to ? new Date(a.to) : undefined,
           limit: a.limit ?? 50,
         })
         .map(slim),
@@ -131,7 +131,7 @@ const TOOLS: Tool[] = [
     }),
     run: (inst, a, actor) => {
       const act = a.at ? 'schedule' : 'queue'
-      const p = posts.save(inst, toSave(a, act, a.at ? Date.parse(a.at) : undefined), actor.name)
+      const p = posts.save(inst, toSave(a, act, a.at ? new Date(a.at) : undefined), actor.name)
       auditPost(inst, actor, `post.${act}`, p)
       return slim(p)
     },

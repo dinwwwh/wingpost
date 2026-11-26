@@ -27,13 +27,11 @@ export async function sync(inst: Instance, opts: { due?: boolean } = {}): Promis
     const every = channels.inboxEvery(inst, ch.id)
     if (!every) continue
     // A minute of slack so a 5-minute setting is not skipped by a tick that comes a little early.
-    if (
-      opts.due &&
-      inst.now() - inst.settings.get(`inbox:last:${ch.id}`, 0) < every * 60_000 - 60_000
-    )
+    const now = inst.now().getTime()
+    if (opts.due && now - inst.settings.get(`inbox:last:${ch.id}`, 0) < every * 60_000 - 60_000)
       continue
-    inst.settings.set(`inbox:last:${ch.id}`, inst.now())
-    const since = inst.settings.get(`inbox:since:${ch.id}`, inst.now() - 7 * 86400_000)
+    inst.settings.set(`inbox:last:${ch.id}`, now)
+    const since = new Date(inst.settings.get(`inbox:since:${ch.id}`, now - 7 * 86400_000))
     try {
       const items = await p.fetchReplies(channels.ctxFor(inst, ch.id), since)
       for (const it of items) {
@@ -80,7 +78,7 @@ export async function sync(inst: Instance, opts: { due?: boolean } = {}): Promis
           inst.db.update(inbox).set({ done: false }).where(byThread(it.threadKey)).run()
         }
       }
-      inst.settings.set(`inbox:since:${ch.id}`, inst.now() - 10 * 60_000)
+      inst.settings.set(`inbox:since:${ch.id}`, now - 10 * 60_000)
     } catch (e) {
       rest(inst, ch.id, e)
       inst.log.warn(`inbox sync ${ch.id}`, e instanceof Error ? e.message : e)
@@ -113,7 +111,7 @@ export function threads(
         postText: first.postText,
       }
     })
-    .toSorted((a, b) => b.at - a.at)
+    .toSorted((a, b) => b.at.getTime() - a.at.getTime())
   const counts = {
     all: out.filter((t) => !t.done).length,
     unread: out.filter((t) => t.unread && !t.done).length,

@@ -50,7 +50,7 @@ export class Secrets {
     private key: Buffer,
   ) {}
   set(name: string, value: unknown) {
-    const row = { name, value: encrypt(this.key, JSON.stringify(value)), updatedAt: Date.now() }
+    const row = { name, value: encrypt(this.key, JSON.stringify(value)), updatedAt: new Date() }
     this.db
       .insert(secrets)
       .values(row)
@@ -68,7 +68,7 @@ export class Secrets {
       .get()
     return row ? (JSON.parse(decrypt(this.key, row.value)) as T) : undefined
   }
-  updatedAt(name: string): number | null {
+  updatedAt(name: string): Date | null {
     return (
       this.db
         .select({ updatedAt: secrets.updatedAt })
