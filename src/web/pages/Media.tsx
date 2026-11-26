@@ -14,13 +14,16 @@ export type MediaItem = {
   width: number | null
   height: number | null
   alt: string
-  createdAt: number
+  createdAt: Date
   used: number
   path: string
 }
 
 /** Uploads files through the multipart endpoint (oRPC is JSON only). */
-export async function uploadFiles(files: FileList | File[]): Promise<MediaItem[]> {
+// Plain JSON, so only the fields used here (dates would arrive as strings).
+export async function uploadFiles(
+  files: FileList | File[],
+): Promise<Pick<MediaItem, 'id' | 'name' | 'kind' | 'alt' | 'path'>[]> {
   const fd = new FormData()
   for (const f of files) fd.append('file', f)
   const r = await fetch(url('api/media'), { method: 'POST', body: fd })

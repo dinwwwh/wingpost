@@ -3,6 +3,7 @@ import { and, desc, eq, isNull, lt, ne } from 'drizzle-orm'
 import type { DB } from '../db'
 import { accessCodes, apiTokens, sessions } from '../schema'
 import { isScope, type Scope } from '../scopes'
+import { shift } from '../time'
 import { newCode, newId, newToken, normalizeCode, sha256 } from './tokens'
 
 const CODE_TTL_MS = 10 * 60 * 1000
@@ -33,26 +34,26 @@ export class AuthStore {
   private failures: number[] = []
   constructor(
     private db: DB,
-    private now: () => number = Date.now,
+    private now: () => Date = () => new Date(),
   ) {}
 
   /** At most 10 wrong codes per minute per instance. */
   tooManyAttempts(): boolean {
-    const t = this.now()
+    const t = Date.now()
     this.failures = this.failures.filter((x) => t - x < 60_000)
     return this.failures.length >= 10
   }
   private fail() {
-    this.failures.push(this.now())
+    this.failures.push(Date.now())
   }
 
-  createCode(scope: Scope, name?: string): { code: string; expiresAt: number } {
+  createCode(scope: Scope, name?: string): { code: string; expiresAt: Date } {
     if (!isScope(scope)) throw new Error(`Unknown scope: ${String(scope)}`)
     const code = newCode()
     const t = this.now()
     this.db
       .delete(accessCodes)
-      .where(lt(accessCodes.expiresAt, t - 86_400_000))
+      .where(lt(accessCodes.expiresAt, shift(t, -86_400_000)))
       .run()
     this.db
       .insert(accessCodes)
@@ -61,10 +62,10 @@ export class AuthStore {
         scope,
         name: name ?? null,
         createdAt: t,
-        expiresAt: t + CODE_TTL_MS,
+        expiresAt: shift(t, CODE_TTL_MS),
       })
       .run()
-    return { code, expiresAt: t + CODE_TTL_MS }
+    return { code, expiresAt: shift(t, CODE_TTL_MS) }
   }
 
   /** Consumes a code and returns a new session token, or null when the code is wrong, used or expired. */
@@ -108,7 +109,7 @@ export class AuthStore {
       .get()
     if (!s) return null
     const t = this.now()
-    if (t - s.lastSeenAt > 60_000)
+    if (t.getTime() - s.lastSeenAt.getTime() > 60_000)
       this.db.update(sessions).set({ lastSeenAt: t }).where(eq(sessions.id, s.id)).run()
     return s
   }

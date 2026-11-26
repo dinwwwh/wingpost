@@ -2,6 +2,7 @@ import { and, asc, eq, ne, sql } from 'drizzle-orm'
 
 import type { Instance } from '../../core/instance'
 import { PermanentError } from '../../core/jobs'
+import { shift } from '../../core/time'
 import {
   AuthExpiredError,
   isRetryable,
@@ -61,7 +62,7 @@ async function publishOnce(inst: Instance, postId: string, attempt: number) {
   if (
     post.status === 'scheduled' &&
     post.scheduledAt != null &&
-    post.scheduledAt > inst.now() + 5_000
+    post.scheduledAt > shift(inst.now(), 5_000)
   )
     return
   if (queuePaused(inst)) {
@@ -70,7 +71,7 @@ async function publishOnce(inst: Instance, postId: string, attempt: number) {
       'post.publish',
       { postId },
       {
-        runAt: inst.now() + inst.jobs.retryBaseMs * 2,
+        runAt: shift(inst.now(), inst.jobs.retryBaseMs * 2),
         dedupeKey: `post:${postId}:paused`,
         maxAttempts: 4,
       },
@@ -115,7 +116,7 @@ async function publishOnce(inst: Instance, postId: string, attempt: number) {
     const set = (v: Partial<typeof postTargets.$inferInsert>) =>
       inst.db.update(postTargets).set(v).where(where).run()
     const done = [...(tg.remoteParts ?? [])]
-    const key = (i: number) => `${post.createdAt}|${postId}.${p.id}|${i}`
+    const key = (i: number) => `${post.createdAt.getTime()}|${postId}.${p.id}|${i}`
 
     if (tg.sending != null) {
       // The last try sent this item and never heard back (a timeout or a crash): it may be live.
@@ -205,7 +206,7 @@ async function publishOnce(inst: Instance, postId: string, attempt: number) {
     inst.jobs.enqueue(
       'metrics.sync',
       { postId },
-      { runAt: inst.now() + 30 * 60_000, dedupeKey: `metrics:${postId}` },
+      { runAt: shift(inst.now(), 30 * 60_000), dedupeKey: `metrics:${postId}` },
     )
     return
   }
@@ -214,7 +215,7 @@ async function publishOnce(inst: Instance, postId: string, attempt: number) {
   // A long wait (a daily limit) says when the next try is, in the person's time zone.
   const later =
     !permanent && retryAfterMs >= 10 * 60_000 && attempt < 4
-      ? `\nTrying again at ${when(inst, inst.now() + retryAfterMs)}.`
+      ? `\nTrying again at ${when(inst, shift(inst.now(), retryAfterMs))}.`
       : ''
   inst.db
     .update(posts)
@@ -227,8 +228,8 @@ async function publishOnce(inst: Instance, postId: string, attempt: number) {
   throw err
 }
 
-function when(inst: Instance, ms: number) {
-  const z = zoned(ms, tz(inst)),
+function when(inst: Instance, at: Date) {
+  const z = zoned(at, tz(inst)),
     today = zoned(inst.now(), tz(inst))
   return z.date === today.date ? z.time : `${z.time} on ${z.date}`
 }

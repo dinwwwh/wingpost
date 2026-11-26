@@ -81,7 +81,7 @@ export async function upload(inst: Instance, file: File, alt = '') {
     )
   const id = newId()
   const ext = EXT[mime]
-  const key = `${new Date(inst.now()).toISOString().slice(0, 7)}/${id}.${ext}`
+  const key = `${inst.now().toISOString().slice(0, 7)}/${id}.${ext}`
   // Written straight from the upload, never copied into memory; the size is read from the header.
   await inst.files.put(key, file)
   const dims =

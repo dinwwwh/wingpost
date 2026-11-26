@@ -2,6 +2,8 @@ import { mkdtempSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
+import { RPCJsonSerializer } from '@orpc/client'
+
 const ROOT = resolve(import.meta.dir, '..')
 /** Run against a compiled binary with WINGPOST_BIN=dist/wingpost, else the source. */
 export const BIN = process.env.WINGPOST_BIN
@@ -149,6 +151,9 @@ export async function startServer(
   }
 }
 
+// The web app's wire format, so dates go both ways as Date.
+const rpcJson = new RPCJsonSerializer()
+
 /** Like a browser tab: keeps the session cookie and calls oRPC procedures. */
 export function client(base: string, init: { cookie?: string; bearer?: string } = {}) {
   let cookie = init.cookie ?? ''
@@ -167,12 +172,13 @@ export function client(base: string, init: { cookie?: string; bearer?: string } 
       const res = await fetch(new URL(`api/rpc/${proc.replace(/\./g, '/')}`, base), {
         method: 'POST',
         headers: { 'content-type': 'application/json', ...headers() },
-        body: JSON.stringify({ json: input }),
+        body: JSON.stringify(rpcJson.serializeJson(input)),
       })
       const set = res.headers.get('set-cookie')
       if (set) cookie = set.split(';')[0]
       const body: any = await res.json().catch(() => ({}))
-      return { status: res.status, data: body.json, error: res.ok ? null : body.json }
+      const data = res.ok ? (rpcJson.deserializeJson(body) as T) : body.json
+      return { status: res.status, data, error: res.ok ? null : body.json }
     },
     async ok<T = any>(proc: string, input: unknown = {}): Promise<T> {
       const r = await this.call<T>(proc, input)

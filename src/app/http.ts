@@ -157,7 +157,7 @@ export const appRoutes: HttpRoute[] = [
 export function exportAll(inst: Instance, actor: Actor) {
   inst.audit.add(actor, 'data.export', 'Exported all posts, replies and media')
   const data = {
-    exportedAt: new Date(inst.now()).toISOString(),
+    exportedAt: inst.now().toISOString(),
     product: BRAND.name,
     version: BRAND.version,
     settings: general(inst),

@@ -224,7 +224,7 @@ async function run(cmd: string, args: string[], flags: Flags) {
         'session.code',
         `An access code was made on the server (${SCOPE_LABEL[scope]}${name ? `, for “${name}”` : ''})`,
       )
-      const mins = Math.round((expiresAt - Date.now()) / 60000)
+      const mins = Math.round((expiresAt.getTime() - Date.now()) / 60000)
       console.log(
         `\n  ${code.slice(0, 3)} ${code.slice(3)}\n\n  One-time code for ${SCOPE_LABEL[scope]}. Enter it at ${inst.baseUrl} within ${mins} minutes.\n`,
       )
@@ -235,7 +235,7 @@ async function run(cmd: string, args: string[], flags: Flags) {
       const inst = open()
       for (const s of inst.auth.listSessions())
         console.log(
-          `${s.id}  ${SCOPE_LABEL[s.scope].padEnd(15)} ${s.name}  (last seen ${new Date(s.lastSeenAt).toISOString()})`,
+          `${s.id}  ${SCOPE_LABEL[s.scope].padEnd(15)} ${s.name}  (last seen ${s.lastSeenAt.toISOString()})`,
         )
       inst.close()
       return

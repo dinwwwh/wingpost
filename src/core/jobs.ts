@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, isNull, like, lt, lte, or, sql } from 'drizzle-o
 
 import type { DB } from './db'
 import { jobs } from './schema'
+import { shift } from './time'
 
 export type JobRow = typeof jobs.$inferSelect
 export type JobHandler = (payload: any, job: JobRow) => Promise<void>
@@ -20,7 +21,7 @@ export class Jobs {
   retryBaseMs = 30_000
   constructor(
     private db: DB,
-    private now: () => number = Date.now,
+    private now: () => Date = () => new Date(),
   ) {}
 
   handle(kind: string, fn: JobHandler) {
@@ -30,7 +31,7 @@ export class Jobs {
   enqueue(
     kind: string,
     payload: unknown,
-    opts: { runAt?: number; maxAttempts?: number; dedupeKey?: string } = {},
+    opts: { runAt?: Date; maxAttempts?: number; dedupeKey?: string } = {},
   ): number {
     const t = this.now()
     if (opts.dedupeKey) {
@@ -122,7 +123,7 @@ export class Jobs {
         .update(jobs)
         .set({
           status: 'running',
-          lockedUntil: t + 5 * 60_000,
+          lockedUntil: shift(t, 5 * 60_000),
           attempts: sql`${jobs.attempts} + 1`,
           updatedAt: t,
         })
@@ -162,7 +163,7 @@ export class Jobs {
         .set({
           status: final ? 'failed' : 'pending',
           lastError: msg,
-          runAt: this.now() + backoff,
+          runAt: shift(this.now(), backoff),
           lockedUntil: null,
           updatedAt: this.now(),
         })

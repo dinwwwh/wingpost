@@ -130,7 +130,7 @@ describe('publishing', () => {
   })
 
   test('a scheduled post goes out at its time', async () => {
-    const at = Date.now() + 1500
+    const at = new Date(Date.now() + 1500)
     const p = await c.ok('posts.save', {
       channels: ['bluesky'],
       text: 'Later',
@@ -142,7 +142,7 @@ describe('publishing', () => {
       const x = await c.ok('posts.get', { id: p.id })
       return x.status === 'published' && x
     }, 10_000)
-    expect(done.publishedAt).toBeGreaterThanOrEqual(at)
+    expect(done.publishedAt.getTime()).toBeGreaterThanOrEqual(at.getTime())
   })
 
   test('validation: too long, past time, no channels', async () => {
@@ -159,7 +159,7 @@ describe('publishing', () => {
           channels: ['x'],
           text: 'hi',
           action: 'schedule',
-          scheduledAt: Date.now() - 3600_000,
+          scheduledAt: new Date(Date.now() - 3600_000),
         })
       ).error.message,
     ).toContain('in the past')
@@ -372,16 +372,16 @@ describe('publishing', () => {
     await c.ok('channels.setPostingTimes', { id: 'bluesky', times: ['09:00', '18:00'] })
     const a = await c.ok('posts.save', { channels: ['bluesky'], text: 'Q1', action: 'queue' })
     const b = await c.ok('posts.save', { channels: ['bluesky'], text: 'Q2', action: 'queue' })
-    const hm = (ms: number) =>
+    const hm = (d: Date) =>
       new Intl.DateTimeFormat('en-GB', {
         timeZone: 'Asia/Ho_Chi_Minh',
         hour: '2-digit',
         minute: '2-digit',
-      }).format(ms)
+      }).format(d)
     expect(['09:00', '18:00']).toContain(hm(a.scheduledAt))
     expect(['09:00', '18:00']).toContain(hm(b.scheduledAt))
-    expect(b.scheduledAt).toBeGreaterThan(a.scheduledAt)
-    expect(b.scheduledAt - a.scheduledAt).toBeLessThanOrEqual(24 * 3600_000)
+    expect(b.scheduledAt.getTime()).toBeGreaterThan(a.scheduledAt.getTime())
+    expect(b.scheduledAt.getTime() - a.scheduledAt.getTime()).toBeLessThanOrEqual(24 * 3600_000)
   })
 
   test('posting times survive clock changes', async () => {
@@ -420,7 +420,7 @@ describe('publishing', () => {
     await c.ok('settings.setQueuePaused', { paused: true })
     const p = await c.ok('posts.save', { channels: ['bluesky'], text: 'Not yet', action: 'now' })
     await Bun.sleep(600)
-    await c.ok('posts.move', { id: p.id, at: Date.now() + 86400_000 })
+    await c.ok('posts.move', { id: p.id, at: new Date(Date.now() + 86400_000) })
     await c.ok('settings.setQueuePaused', { paused: false })
     await Bun.sleep(2000)
     expect((await c.ok('posts.get', { id: p.id })).status).toBe('scheduled')
@@ -428,7 +428,7 @@ describe('publishing', () => {
   })
 
   test('X counts like X: Vietnamese letters with marks and emoji weigh 2, links 23', async () => {
-    const at = Date.now() + 3 * 86400_000
+    const at = new Date(Date.now() + 3 * 86400_000)
     const save = (text: string) =>
       c.call('posts.save', { channels: ['x'], text, action: 'schedule', scheduledAt: at })
     const tooLong = async (text: string) => {
@@ -451,14 +451,14 @@ describe('publishing', () => {
       channels: ['bluesky'],
       text: 'Draft',
       action: 'draft',
-      scheduledAt: Date.now() + 86400_000,
+      scheduledAt: new Date(Date.now() + 86400_000),
     })
-    const moved = await c.ok('posts.move', { id: d.id, at: Date.now() + 2 * 86400_000 })
+    const moved = await c.ok('posts.move', { id: d.id, at: new Date(Date.now() + 2 * 86400_000) })
     expect(moved.status).toBe('draft')
     const pub = (await c.ok<any[]>('posts.list', { status: ['published'] }))[0]
-    expect((await c.call('posts.move', { id: pub.id, at: Date.now() + 86400_000 })).status).toBe(
-      409,
-    )
+    expect(
+      (await c.call('posts.move', { id: pub.id, at: new Date(Date.now() + 86400_000) })).status,
+    ).toBe(409)
   })
 })
 
@@ -751,7 +751,7 @@ describe('small things that add up', () => {
       channels: ['bluesky'],
       text: 'Off by then',
       action: 'schedule',
-      scheduledAt: Date.now() + 1500,
+      scheduledAt: new Date(Date.now() + 1500),
     })
     await c.ok('channels.setEnabled', { id: 'bluesky', enabled: false })
     try {

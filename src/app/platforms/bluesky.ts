@@ -409,7 +409,7 @@ export const bluesky: Platform = {
       })
       let older = false
       for (const n of r.notifications ?? []) {
-        const at = Date.parse(n.indexedAt ?? n.record?.createdAt)
+        const at = new Date(n.indexedAt ?? n.record?.createdAt)
         if (at < since) {
           older = true
           continue

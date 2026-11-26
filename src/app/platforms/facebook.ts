@@ -328,7 +328,7 @@ export const facebook: Platform = {
     const out: RemoteReply[] = []
     for (const post of r.data ?? []) {
       for (const c of post.comments?.data ?? []) {
-        const at = Date.parse(c.created_time)
+        const at = new Date(c.created_time)
         if (at < since || c.from?.id === t.pageId) continue
         out.push({
           remoteId: c.id,

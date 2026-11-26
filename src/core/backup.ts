@@ -6,10 +6,9 @@ import { openDatabase } from './db'
 import type { Instance } from './instance'
 import { extractTo, indexTar, type TarSource, tarStream } from './tar'
 
-export type BackupInfo = { name: string; size: number; createdAt: number; kind: 'auto' | 'manual' }
+export type BackupInfo = { name: string; size: number; createdAt: Date; kind: 'auto' | 'manual' }
 
-const stamp = (t: number) =>
-  new Date(t).toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-')
+const stamp = (t: Date) => t.toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-')
 
 function walk(dir: string, base: string, out: string[] = []): string[] {
   if (!existsSync(dir)) return out
@@ -29,8 +28,8 @@ export async function createBackup(
   const t = inst.now()
   const name = `${BRAND.bin}-${stamp(t)}${kind === 'auto' ? '-auto' : ''}.tar`
   const dir = join(inst.dataDir, 'backups')
-  const snap = join(dir, `.tmp-${t}.sqlite`)
-  const part = join(dir, `.tmp-${t}.tar`)
+  const snap = join(dir, `.tmp-${t.getTime()}.sqlite`)
+  const part = join(dir, `.tmp-${t.getTime()}.tar`)
   inst.sqlite.query('VACUUM INTO ?').run(snap)
   try {
     const entries: TarSource[] = [{ name: BRAND.dbFile, file: snap }]
@@ -59,11 +58,11 @@ export function listBackups(dataDir: string): BackupInfo[] {
       return {
         name,
         size: s.size,
-        createdAt: s.mtimeMs,
+        createdAt: s.mtime,
         kind: name.includes('-auto') ? ('auto' as const) : ('manual' as const),
       }
     })
-    .toSorted((a, b) => b.createdAt - a.createdAt)
+    .toSorted((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
 }
 
 function pruneBackups(dataDir: string, keepAuto: number) {

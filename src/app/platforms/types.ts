@@ -71,7 +71,7 @@ export type RemoteReply = {
   authorName: string
   authorHandle?: string
   text: string
-  createdAt: number
+  createdAt: Date
   /** Whatever the platform needs to reply to this message (uri/cid, comment id...). */
   replyRef: string
 }
@@ -142,7 +142,7 @@ export interface Platform {
   ): Promise<PublishResult>
   /** Looks up an item created with `progress.key(i)`, to settle a send whose answer was lost. */
   findByKey?(ctx: PlatformCtx, key: string): Promise<string | null>
-  fetchReplies?(ctx: PlatformCtx, since: number): Promise<RemoteReply[]>
+  fetchReplies?(ctx: PlatformCtx, since: Date): Promise<RemoteReply[]>
   /** How often to look for replies by default, in minutes (5 if not set). */
   inboxEvery?: number
   /** Shown beside that setting, e.g. what each check costs. */

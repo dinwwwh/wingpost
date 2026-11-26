@@ -1,5 +1,5 @@
 /** Wall-clock parts of an instant in a time zone. */
-export function zoned(ms: number, tz: string) {
+export function zoned(d: Date, tz: string) {
   const f = new Intl.DateTimeFormat('en-CA', {
     timeZone: tz,
     year: 'numeric',
@@ -10,7 +10,7 @@ export function zoned(ms: number, tz: string) {
     hourCycle: 'h23',
     weekday: 'short',
   })
-  const p = Object.fromEntries(f.formatToParts(new Date(ms)).map((x) => [x.type, x.value]))
+  const p = Object.fromEntries(f.formatToParts(d).map((x) => [x.type, x.value]))
   return {
     date: `${p.year}-${p.month}-${p.day}`,
     time: `${p.hour}:${p.minute}`,
@@ -22,7 +22,7 @@ export function zoned(ms: number, tz: string) {
 
 /** Offset (ms) of a zone at an instant: local wall time minus UTC. */
 function offsetAt(ms: number, tz: string): number {
-  const z = zoned(ms, tz)
+  const z = zoned(new Date(ms), tz)
   const asUtc = Date.parse(`${z.date}T${z.time}:00Z`)
   return asUtc - Math.floor(ms / 60_000) * 60_000
 }
@@ -32,15 +32,15 @@ function offsetAt(ms: number, tz: string): number {
  * A time skipped by a clock change (02:30 when clocks jump 02:00 -> 03:00) moves forward by the gap;
  * a time that happens twice (clocks going back) is the first one.
  */
-export function fromZoned(date: string, time: string, tz: string): number {
+export function fromZoned(date: string, time: string, tz: string): Date {
   const guess = Date.parse(`${date}T${time}:00Z`)
   const before = guess - offsetAt(guess - 86400_000, tz)
   const after = guess - offsetAt(guess + 86400_000, tz)
   const ok = [before, after].filter((ms) => {
-    const z = zoned(ms, tz)
+    const z = zoned(new Date(ms), tz)
     return z.date === date && z.time === time
   })
-  return ok.length ? Math.min(...ok) : before
+  return new Date(ok.length ? Math.min(...ok) : before)
 }
 
 export function addDays(date: string, n: number): string {

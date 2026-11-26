@@ -114,7 +114,7 @@ export function Calendar() {
     if (!p) return
     const old = zoned(postAt(p), tz)
     const at = fromZoned(date, time ?? old.time, tz)
-    if (at <= Date.now() && p.status !== 'draft') {
+    if (at.getTime() <= Date.now() && p.status !== 'draft') {
       toastError('Pick a time in the future.')
       return
     }
@@ -141,7 +141,7 @@ export function Calendar() {
       setOver(null)
     },
   })
-  const nowZ = zoned(Date.now(), tz)
+  const nowZ = zoned(new Date(), tz)
   const hours = Array.from({ length: HEND - HSTART }, (_, i) => HSTART + i)
 
   return (

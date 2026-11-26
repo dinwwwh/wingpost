@@ -4,12 +4,13 @@ import type { Actor } from './auth/provider'
 import type { DB } from './db'
 import { audit } from './schema'
 import { SCOPE_LABEL } from './scopes'
+import { shift } from './time'
 
 const AUDIT_RETENTION_MS = 90 * 86400_000
 
 export type AuditEntry = {
   id: number
-  at: number
+  at: Date
   actorKind: string
   actorId: string | null
   actor: string
@@ -39,7 +40,7 @@ export class Audit {
   private writes = 0
   constructor(
     private db: DB,
-    private now: () => number = Date.now,
+    private now: () => Date = () => new Date(),
   ) {}
 
   add(actor: Actor | null | undefined, action: string, summary: string, target?: string) {
@@ -62,7 +63,7 @@ export class Audit {
   list(
     opts: { before?: number; limit?: number; action?: string; actorId?: string; q?: string } = {},
   ): AuditEntry[] {
-    const where: (SQL | undefined)[] = [gte(audit.at, this.now() - AUDIT_RETENTION_MS)]
+    const where: (SQL | undefined)[] = [gte(audit.at, shift(this.now(), -AUDIT_RETENTION_MS))]
     if (opts.before) where.push(lt(audit.id, opts.before))
     if (opts.action) where.push(like(audit.action, opts.action.replace(/\*$/, '%')))
     if (opts.actorId) where.push(eq(audit.actorId, opts.actorId))
@@ -81,7 +82,7 @@ export class Audit {
   prune() {
     return this.db
       .delete(audit)
-      .where(lt(audit.at, this.now() - AUDIT_RETENTION_MS))
+      .where(lt(audit.at, shift(this.now(), -AUDIT_RETENTION_MS)))
       .returning({ id: audit.id })
       .all().length
   }

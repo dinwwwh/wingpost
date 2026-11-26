@@ -27,7 +27,7 @@ export type InstanceOptions = {
   app?: AppModule
   secretKey?: string
   quiet?: boolean
-  now?: () => number
+  now?: () => Date
   fetch?: typeof fetch
   /** Outbound requests (platform APIs) give up after this long. Default 2 minutes. */
   upstreamTimeoutMs?: number
@@ -52,7 +52,7 @@ export class Instance {
   readonly auth: AuthStore
   readonly audit: Audit
   readonly log: Logger
-  readonly now: () => number
+  readonly now: () => Date
   readonly fetch: typeof fetch
   readonly lookup: (host: string) => Promise<string[]>
   /** Free slot for app services, set in AppModule.setup. */
@@ -63,7 +63,7 @@ export class Instance {
     mkdirSync(this.dataDir, { recursive: true })
     mkdirSync(join(this.dataDir, 'backups'), { recursive: true })
     this.baseUrl = normalizeBaseUrl(opts.baseUrl)
-    this.now = opts.now ?? Date.now
+    this.now = opts.now ?? (() => new Date())
     this.fetch = withTimeout(opts.fetch ?? fetch, opts.upstreamTimeoutMs ?? 120_000)
     this.lookup =
       opts.lookup ?? (async (host) => (await Bun.dns.lookup(host)).map((a) => a.address))
@@ -74,7 +74,9 @@ export class Instance {
     // Keep a copy of the database before changing its schema (not on first run).
     if (pending.length && pending.length < all.length) {
       const dir = join(this.dataDir, 'backups')
-      this.sqlite.query('VACUUM INTO ?').run(join(dir, `pre-migrate-${this.now()}.sqlite`))
+      this.sqlite
+        .query('VACUUM INTO ?')
+        .run(join(dir, `pre-migrate-${this.now().getTime()}.sqlite`))
       // Keep the 5 newest.
       const old = readdirSync(dir).filter((f) => /^pre-migrate-\d+\.sqlite$/.test(f))
       old.sort((a, b) => Number(b.slice(12, -7)) - Number(a.slice(12, -7)))
