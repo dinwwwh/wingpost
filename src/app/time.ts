@@ -12,13 +12,17 @@ function offsetAt(ms: number, tz: string): number {
   return asUtc - Math.floor(ms / 60_000) * 60_000;
 }
 
-/** Instant for a wall-clock date ("2026-11-26") and time ("09:30") in a zone. */
+/**
+ * Instant for a wall-clock date ("2026-11-26") and time ("09:30") in a zone.
+ * A time skipped by a clock change (02:30 when clocks jump 02:00 -> 03:00) moves forward by the gap;
+ * a time that happens twice (clocks going back) is the first one.
+ */
 export function fromZoned(date: string, time: string, tz: string): number {
   const guess = Date.parse(`${date}T${time}:00Z`);
-  let ms = guess - offsetAt(guess, tz);
-  const o2 = offsetAt(ms, tz);
-  ms = guess - o2;
-  return ms;
+  const before = guess - offsetAt(guess - 86400_000, tz);
+  const after = guess - offsetAt(guess + 86400_000, tz);
+  const ok = [before, after].filter((ms) => { const z = zoned(ms, tz); return z.date === date && z.time === time; });
+  return ok.length ? Math.min(...ok) : before;
 }
 
 export function addDays(date: string, n: number): string {

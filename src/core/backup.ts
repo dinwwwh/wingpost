@@ -49,17 +49,52 @@ function pruneBackups(dataDir: string, keepAuto: number) {
   for (const b of autos.slice(keepAuto)) rmSync(join(dataDir, "backups", b.name), { force: true });
 }
 
-/** Replaces the data folder contents with a backup. Run only while the server is stopped. */
-export function restoreBackup(dataDir: string, file: string) {
-  const entries = readTar(new Uint8Array(readFileSync(file)));
-  if (!entries.some((e) => e.name === BRAND.dbFile)) throw new Error(`${file} does not contain ${BRAND.dbFile}`);
+/** What a backup may put back: the database, the key, and media files. Nothing else, nothing outside the folder. */
+function restorable(name: string): boolean {
+  if (name.startsWith("/") || name.includes("\\") || name.split("/").some((p) => p === ".." || p === "")) return false;
+  return name === BRAND.dbFile || name === "secret.key" || name.startsWith("media/");
+}
+
+/**
+ * Replaces the data folder contents with a backup. Run only while the server is stopped.
+ * The backup's database is checked before anything is touched, and the current database is
+ * kept as backups/pre-restore-<time>.sqlite.
+ */
+export function restoreBackup(dataDir: string, file: string): { kept: string | null } {
+  const entries = readTar(new Uint8Array(readFileSync(file))).filter((e) => restorable(e.name));
+  const dbEntry = entries.find((e) => e.name === BRAND.dbFile);
+  if (!dbEntry) throw new Error(`${file} does not contain ${BRAND.dbFile}`);
+  mkdirSync(join(dataDir, "backups"), { recursive: true });
+  const t = Date.now();
+  const check = join(dataDir, "backups", `.restore-${t}.sqlite`);
+  writeFileSync(check, dbEntry.data);
+  try {
+    const db = openDatabase(check);
+    try {
+      const ok = db.query<{ quick_check: string }, []>("PRAGMA quick_check").get()?.quick_check === "ok";
+      const ours = !!db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '_migrations'").get();
+      if (!ok || !ours) throw new Error("bad");
+    } finally { db.close(); }
+  } catch {
+    throw new Error(`${file} is not a ${BRAND.name} backup or is damaged. Nothing was changed.`);
+  } finally {
+    for (const f of [check, `${check}-wal`, `${check}-shm`]) rmSync(f, { force: true });
+  }
+
+  let kept: string | null = null;
+  const current = join(dataDir, BRAND.dbFile);
+  if (existsSync(current)) {
+    kept = join(dataDir, "backups", `pre-restore-${t}.sqlite`);
+    const db = openDatabase(current);
+    try { db.query("VACUUM INTO ?").run(kept); } finally { db.close(); }
+  }
   for (const f of [BRAND.dbFile, `${BRAND.dbFile}-wal`, `${BRAND.dbFile}-shm`]) rmSync(join(dataDir, f), { force: true });
   rmSync(join(dataDir, "media"), { recursive: true, force: true });
   for (const e of entries) {
-    if (e.name.includes("..")) continue;
     const p = join(dataDir, e.name);
     mkdirSync(dirname(p), { recursive: true });
-    writeFileSync(p, e.data);
+    writeFileSync(p, e.data, e.name === "secret.key" ? { mode: 0o600 } : undefined);
   }
-  openDatabase(join(dataDir, BRAND.dbFile)).close();
+  openDatabase(current).close();
+  return { kept };
 }

@@ -30,6 +30,22 @@ beforeAll(async () => {
 afterAll(async () => { await browser?.close(); await s.stop(); up.stop(); });
 
 describe("web app", () => {
+  test("opens offline after the first visit", async () => {
+    const ctx = await browser.newContext();
+    const page = track(await ctx.newPage());
+    await page.goto(s.base);
+    await see(page.getByRole("button", { name: "Unlock workspace" }));
+    await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+    // Only the service worker may help: empty the browser's HTTP cache first.
+    await (await ctx.newCDPSession(page)).send("Network.clearBrowserCache");
+    await ctx.setOffline(true);
+    await page.reload();
+    await see(page.getByRole("button", { name: "Unlock workspace" }));
+    await page.goto(s.base + "calendar");
+    await see(page.locator("#code-in"));
+    await ctx.close();
+  }, 30_000);
+
   test("sign in, set up Bluesky, write and schedule a post, see it on the calendar", async () => {
     const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }));
     await page.goto(s.base);
@@ -47,9 +63,9 @@ describe("web app", () => {
     await page.getByLabel("App password").fill("app-pass-1234");
     await page.getByRole("button", { name: "Save and test" }).click();
     await see(page.locator(".tnote-ok"), "Connected as");
-    // The saved password is never shown again.
+    // The saved password is shown as "Saved" once the channel reloads, never as its value.
+    await page.getByLabel("App password").and(page.locator('[placeholder^="Saved"]')).waitFor({ timeout: T });
     expect(await page.getByLabel("App password").inputValue()).toBe("");
-    expect(await page.getByLabel("App password").getAttribute("placeholder")).toMatch(/Saved/);
     await shot(page, "02-setup");
     await page.getByRole("button", { name: "Open the calendar" }).click();
 

@@ -108,7 +108,7 @@ export const appRouter = {
     nextSlot: read.input(z.object({ channels: z.array(z.string()), exceptPost: z.string().optional() })).handler(({ input, context }) => {
       try { return { at: posts.nextSlot(context.inst, input.channels, context.inst.now(), input.exceptPost) }; } catch { return { at: null }; }
     }),
-    openTimes: read.input(z.object({ date: z.string() })).handler(({ input, context }) =>
+    openTimes: read.input(z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) })).handler(({ input, context }) =>
       posts.openTimes(context.inst, input.date, channels.list(context.inst).filter((c) => c.enabled).map((c) => c.id))),
     check: read.input(saveInput).handler(({ input, context }) => ({ problems: posts.problems(context.inst, input) })),
   },

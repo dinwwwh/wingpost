@@ -3,6 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { client, connectAll, freePort, listFiles, runCli, signIn, startServer, tmp, uploadPng, waitFor } from "./harness";
 import { startUpstream } from "./upstream";
+import { readTar, writeTar } from "../src/core/tar";
 
 const tarList = (file: string) => Bun.spawnSync(["tar", "-tf", file]).stdout.toString().trim().split("\n");
 const tarCat = (file: string, name: string) => Bun.spawnSync(["tar", "-xOf", file, name]).stdout.toString();
@@ -65,6 +66,35 @@ describe("one data folder", () => {
     expect((await c2.ok("access.sessions")).some((x: any) => x.name === "Laptop")).toBe(true);
     await s2.stop();
     up.stop();
+  });
+
+  test("restore checks the backup first and only puts back data", async () => {
+    const dir = tmp("wp-restore");
+    expect((await runCli(dir, "access-code", "--name", "Before")).code).toBe(0);
+    const before = readFileSync(join(dir, "wingpost.sqlite"));
+    // A damaged database: nothing changes.
+    const bad = join(tmp("wp-bad"), "bad.tar");
+    await Bun.write(bad, writeTar([{ name: "wingpost.sqlite", data: new TextEncoder().encode("not a database at all") }]));
+    const r1 = await runCli(dir, "restore", bad);
+    expect(r1.code).not.toBe(0);
+    expect(r1.err).toContain("Nothing was changed");
+    expect(readFileSync(join(dir, "wingpost.sqlite")).equals(before)).toBe(true);
+
+    // A real backup with extra entries: only the database, key and media come back.
+    const src = tmp("wp-src");
+    expect((await runCli(src, "access-code")).code).toBe(0);
+    expect((await runCli(src, "backup")).code).toBe(0);
+    const real = join(src, "backups", readdirSync(join(src, "backups")).find((f) => f.endsWith(".tar"))!);
+    const tricky = join(tmp("wp-tricky"), "tricky.tar");
+    await Bun.write(tricky, writeTar([...readTar(new Uint8Array(readFileSync(real))), { name: "logs/planted.log", data: new Uint8Array([1]) }, { name: "media/../../escape.txt", data: new Uint8Array([1]) }]));
+    const r2 = await runCli(dir, "restore", tricky);
+    expect(r2.code).toBe(0);
+    expect(r2.out).toContain("pre-restore-");
+    expect(listFiles(dir).some((f) => f.includes("planted") || f.includes("escape"))).toBe(false);
+    expect(readdirSync(join(dir, "..")).includes("escape.txt")).toBe(false);
+    // The replaced database is kept and still opens.
+    const kept = r2.out.match(/kept at (\S+\.sqlite)/)![1];
+    expect(readFileSync(kept).subarray(0, 15).toString()).toBe("SQLite format 3");
   });
 
   test("migrate and reset-access work from the command line", async () => {
