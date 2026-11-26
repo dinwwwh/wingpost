@@ -309,3 +309,39 @@ a.ghost {
 .export-f {
   margin-top: 12px;
 }
+
+/* Analytics: the last date label ends at the edge; on a phone nothing sticks out sideways */
+.xax-last {
+  direction: rtl;
+}
+@media (max-width: 640px) {
+  .an-tool .seg {
+    display: flex;
+    width: 100%;
+  }
+  .an-tool .seg-btn {
+    flex: 1;
+    justify-content: center;
+  }
+  .an-chs {
+    max-width: 100%;
+  }
+  .xax-last {
+    visibility: hidden;
+  }
+  .chrow {
+    grid-template-columns: minmax(0, 1fr) 92px 72px;
+  }
+  .trow {
+    grid-template-columns: 16px minmax(0, 1fr) 92px;
+    gap: 10px;
+  }
+  .trow > :nth-child(4) {
+    display: none;
+  }
+  .chrow-h,
+  .trow-h {
+    white-space: nowrap;
+    letter-spacing: 0.02em;
+  }
+}

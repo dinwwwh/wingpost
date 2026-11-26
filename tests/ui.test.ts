@@ -249,6 +249,11 @@ describe('web app', () => {
     await page.getByRole('button', { name: 'Analytics' }).click()
     await see(page.locator('.kpi').nth(1), '500')
     await shot(page, '09-analytics')
+    // Nothing sticks out sideways on a phone.
+    await page.setViewportSize({ width: 390, height: 844 })
+    await see(page.locator('.kpi').nth(1), '500')
+    await shot(page, '09b-phone-analytics')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
     await page.close()
   }, 60_000)
 
