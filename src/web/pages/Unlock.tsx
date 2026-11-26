@@ -101,8 +101,7 @@ export function Unlock() {
               </code>
             </div>
             <div className="term-out">
-              Prints a 6-character code. It works once, for 10 minutes, and signs in one session
-              with this access: {SCOPE_LABEL[scope]}.
+              Prints a 6-character code. It works once, for 10 minutes.
             </div>
           </div>
         </div>

@@ -246,9 +246,9 @@ function Channels() {
       <div className="set-intro">
         <h3>Channels</h3>
         <p className="muted small">
-          {on.filter((c) => c.status === 'ok').length} of {on.length} on and connected. Keys and
-          tokens are encrypted and stored in your data folder only. Once saved, they can be replaced
-          but never shown again.
+          {on.filter((c) => c.status === 'ok').length} of {on.length} on and connected. Keys are
+          encrypted and stay in your data folder. Once saved, they can be replaced but never shown
+          again.
         </p>
       </div>
       <ChannelsPanel />
