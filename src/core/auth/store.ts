@@ -1,21 +1,21 @@
-import type { Database } from "bun:sqlite";
+import { and, desc, eq, isNull, lt, ne } from "drizzle-orm";
+import type { DB } from "../db";
+import { accessCodes, apiTokens, sessions } from "../schema";
 import { isScope, type Scope } from "../scopes";
 import { newCode, newId, newToken, normalizeCode, sha256 } from "./tokens";
 
 export const CODE_TTL_MS = 10 * 60 * 1000;
 
-export type SessionRow = {
-  id: string; scope: Scope; name: string; user_agent: string | null;
-  created_at: number; last_seen_at: number; revoked_at: number | null;
-};
-export type ApiTokenRow = {
-  id: string; name: string; scope: Scope; created_at: number; last_used_at: number | null; revoked_at: number | null;
-};
+// Rows as the app sees them: never the token hash.
+const sessionCols = { id: sessions.id, scope: sessions.scope, name: sessions.name, userAgent: sessions.userAgent, createdAt: sessions.createdAt, lastSeenAt: sessions.lastSeenAt, revokedAt: sessions.revokedAt };
+const tokenCols = { id: apiTokens.id, name: apiTokens.name, scope: apiTokens.scope, createdAt: apiTokens.createdAt, lastUsedAt: apiTokens.lastUsedAt, revokedAt: apiTokens.revokedAt };
+export type SessionRow = Omit<typeof sessions.$inferSelect, "tokenHash">;
+export type ApiTokenRow = Omit<typeof apiTokens.$inferSelect, "tokenHash">;
 
 /** Access codes, browser sessions and API (MCP) tokens for one instance. */
 export class AuthStore {
   private failures: number[] = [];
-  constructor(private db: Database, private now: () => number = Date.now) {}
+  constructor(private db: DB, private now: () => number = Date.now) {}
 
   /** At most 10 wrong codes per minute per instance. */
   tooManyAttempts(): boolean {
@@ -29,9 +29,8 @@ export class AuthStore {
     if (!isScope(scope)) throw new Error(`Unknown scope: ${scope}`);
     const code = newCode();
     const t = this.now();
-    this.db.query("DELETE FROM access_codes WHERE expires_at < ?").run(t - 86_400_000);
-    this.db.query("INSERT INTO access_codes (code_hash, scope, name, created_at, expires_at) VALUES (?, ?, ?, ?, ?)")
-      .run(sha256(code), scope, name ?? null, t, t + CODE_TTL_MS);
+    this.db.delete(accessCodes).where(lt(accessCodes.expiresAt, t - 86_400_000)).run();
+    this.db.insert(accessCodes).values({ codeHash: sha256(code), scope, name: name ?? null, createdAt: t, expiresAt: t + CODE_TTL_MS }).run();
     return { code, expiresAt: t + CODE_TTL_MS };
   }
 
@@ -39,64 +38,58 @@ export class AuthStore {
   redeemCode(input: string, userAgent?: string): { token: string; session: SessionRow } | null {
     const hash = sha256(normalizeCode(input));
     const t = this.now();
-    return this.db.transaction(() => {
-      const row = this.db.query<{ scope: Scope; name: string | null; expires_at: number; used_at: number | null }, [string]>(
-        "SELECT scope, name, expires_at, used_at FROM access_codes WHERE code_hash = ?").get(hash);
-      if (!row || row.used_at || row.expires_at < t) { this.fail(); return null; }
-      this.db.query("UPDATE access_codes SET used_at = ? WHERE code_hash = ?").run(t, hash);
+    return this.db.transaction((tx) => {
+      const row = tx.select().from(accessCodes).where(eq(accessCodes.codeHash, hash)).get();
+      if (!row || row.usedAt || row.expiresAt < t) { this.fail(); return null; }
+      tx.update(accessCodes).set({ usedAt: t }).where(eq(accessCodes.codeHash, hash)).run();
       const token = newToken("wps_");
       const id = newId();
       const name = row.name || guessDevice(userAgent);
-      this.db.query("INSERT INTO sessions (id, token_hash, scope, name, user_agent, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
-        .run(id, sha256(token), row.scope, name, userAgent ?? null, t, t);
+      tx.insert(sessions).values({ id, tokenHash: sha256(token), scope: row.scope, name, userAgent: userAgent ?? null, createdAt: t, lastSeenAt: t }).run();
       return { token, session: this.session(id)! };
-    })();
+    });
   }
 
-  session(id: string) {
-    return this.db.query<SessionRow, [string]>("SELECT id, scope, name, user_agent, created_at, last_seen_at, revoked_at FROM sessions WHERE id = ?").get(id);
-  }
+  session(id: string) { return this.db.select(sessionCols).from(sessions).where(eq(sessions.id, id)).get(); }
 
   sessionByToken(token: string): SessionRow | null {
-    const s = this.db.query<SessionRow, [string]>(
-      "SELECT id, scope, name, user_agent, created_at, last_seen_at, revoked_at FROM sessions WHERE token_hash = ? AND revoked_at IS NULL").get(sha256(token));
+    const s = this.db.select(sessionCols).from(sessions).where(and(eq(sessions.tokenHash, sha256(token)), isNull(sessions.revokedAt))).get();
     if (!s) return null;
     const t = this.now();
-    if (t - s.last_seen_at > 60_000) this.db.query("UPDATE sessions SET last_seen_at = ? WHERE id = ?").run(t, s.id);
+    if (t - s.lastSeenAt > 60_000) this.db.update(sessions).set({ lastSeenAt: t }).where(eq(sessions.id, s.id)).run();
     return s;
   }
 
   listSessions(): SessionRow[] {
-    return this.db.query<SessionRow, []>("SELECT id, scope, name, user_agent, created_at, last_seen_at, revoked_at FROM sessions WHERE revoked_at IS NULL ORDER BY last_seen_at DESC").all();
+    return this.db.select(sessionCols).from(sessions).where(isNull(sessions.revokedAt)).orderBy(desc(sessions.lastSeenAt)).all();
   }
 
-  revokeSession(id: string) { this.db.query("UPDATE sessions SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL").run(this.now(), id); }
-  revokeOtherSessions(keepId: string) { this.db.query("UPDATE sessions SET revoked_at = ? WHERE id != ? AND revoked_at IS NULL").run(this.now(), keepId); }
-  revokeAllSessions() { this.db.query("UPDATE sessions SET revoked_at = ? WHERE revoked_at IS NULL").run(this.now()); }
+  revokeSession(id: string) { this.db.update(sessions).set({ revokedAt: this.now() }).where(and(eq(sessions.id, id), isNull(sessions.revokedAt))).run(); }
+  revokeOtherSessions(keepId: string) { this.db.update(sessions).set({ revokedAt: this.now() }).where(and(ne(sessions.id, keepId), isNull(sessions.revokedAt))).run(); }
+  revokeAllSessions() { this.db.update(sessions).set({ revokedAt: this.now() }).where(isNull(sessions.revokedAt)).run(); }
 
   createApiToken(name: string, scope: Scope): { token: string; row: ApiTokenRow } {
     const token = newToken("wpt_");
-    const id = newId();
-    this.db.query("INSERT INTO api_tokens (id, token_hash, name, scope, created_at) VALUES (?, ?, ?, ?, ?)").run(id, sha256(token), name, scope, this.now());
-    return { token, row: this.db.query<ApiTokenRow, [string]>("SELECT id, name, scope, created_at, last_used_at, revoked_at FROM api_tokens WHERE id = ?").get(id)! };
+    const row = this.db.insert(apiTokens).values({ id: newId(), tokenHash: sha256(token), name, scope, createdAt: this.now() }).returning(tokenCols).get()!;
+    return { token, row };
   }
 
   apiTokenByToken(token: string): ApiTokenRow | null {
-    const r = this.db.query<ApiTokenRow, [string]>("SELECT id, name, scope, created_at, last_used_at, revoked_at FROM api_tokens WHERE token_hash = ? AND revoked_at IS NULL").get(sha256(token));
-    if (r) this.db.query("UPDATE api_tokens SET last_used_at = ? WHERE id = ?").run(this.now(), r.id);
-    return r;
+    const r = this.db.select(tokenCols).from(apiTokens).where(and(eq(apiTokens.tokenHash, sha256(token)), isNull(apiTokens.revokedAt))).get();
+    if (r) this.db.update(apiTokens).set({ lastUsedAt: this.now() }).where(eq(apiTokens.id, r.id)).run();
+    return r ?? null;
   }
 
   listApiTokens(): ApiTokenRow[] {
-    return this.db.query<ApiTokenRow, []>("SELECT id, name, scope, created_at, last_used_at, revoked_at FROM api_tokens WHERE revoked_at IS NULL ORDER BY created_at DESC").all();
+    return this.db.select(tokenCols).from(apiTokens).where(isNull(apiTokens.revokedAt)).orderBy(desc(apiTokens.createdAt)).all();
   }
 
-  revokeApiToken(id: string) { this.db.query("UPDATE api_tokens SET revoked_at = ? WHERE id = ?").run(this.now(), id); }
+  revokeApiToken(id: string) { this.db.update(apiTokens).set({ revokedAt: this.now() }).where(eq(apiTokens.id, id)).run(); }
 }
-
 function guessDevice(ua?: string): string {
   if (!ua) return "Unknown device";
   const os = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : /Android/.test(ua) ? "Android" : /Mac OS X/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "";
   const br = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "";
   return [br, os].filter(Boolean).join(" on ") || "Unknown device";
 }
+

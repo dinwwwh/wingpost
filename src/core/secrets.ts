@@ -1,7 +1,9 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync, chmodSync } from "node:fs";
 import { join } from "node:path";
-import type { Database } from "bun:sqlite";
+import { eq } from "drizzle-orm";
+import type { DB } from "./db";
+import { secrets } from "./schema";
 
 /** Loads the 32-byte key from `<dataDir>/secret.key`, creating it on first run. */
 export function loadKey(dataDir: string, override?: string): Buffer {
@@ -39,17 +41,17 @@ export function decrypt(key: Buffer, blob: Uint8Array): string {
  * no API may return them to a client (see channels.describe).
  */
 export class Secrets {
-  constructor(private db: Database, private key: Buffer) {}
+  constructor(private db: DB, private key: Buffer) {}
   set(name: string, value: unknown) {
-    this.db.query("INSERT INTO secrets (name, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at")
-      .run(name, encrypt(this.key, JSON.stringify(value)), Date.now());
+    const row = { name, value: encrypt(this.key, JSON.stringify(value)), updatedAt: Date.now() };
+    this.db.insert(secrets).values(row).onConflictDoUpdate({ target: secrets.name, set: { value: row.value, updatedAt: row.updatedAt } }).run();
   }
   get<T = unknown>(name: string): T | undefined {
-    const row = this.db.query<{ value: Uint8Array }, [string]>("SELECT value FROM secrets WHERE name = ?").get(name);
+    const row = this.db.select({ value: secrets.value }).from(secrets).where(eq(secrets.name, name)).get();
     return row ? (JSON.parse(decrypt(this.key, row.value)) as T) : undefined;
   }
   updatedAt(name: string): number | null {
-    return this.db.query<{ updated_at: number }, [string]>("SELECT updated_at FROM secrets WHERE name = ?").get(name)?.updated_at ?? null;
+    return this.db.select({ updatedAt: secrets.updatedAt }).from(secrets).where(eq(secrets.name, name)).get()?.updatedAt ?? null;
   }
-  delete(name: string) { this.db.query("DELETE FROM secrets WHERE name = ?").run(name); }
+  delete(name: string) { this.db.delete(secrets).where(eq(secrets.name, name)).run(); }
 }

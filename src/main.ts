@@ -91,7 +91,7 @@ async function main(argv: string[]) {
     }
     case "sessions": {
       const inst = open();
-      for (const s of inst.auth.listSessions()) console.log(`${s.id}  ${SCOPE_LABEL[s.scope].padEnd(15)} ${s.name}  (last seen ${new Date(s.last_seen_at).toISOString()})`);
+      for (const s of inst.auth.listSessions()) console.log(`${s.id}  ${SCOPE_LABEL[s.scope].padEnd(15)} ${s.name}  (last seen ${new Date(s.lastSeenAt).toISOString()})`);
       inst.close();
       return;
     }

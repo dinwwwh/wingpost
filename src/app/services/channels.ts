@@ -1,27 +1,21 @@
 import { randomBytes } from "node:crypto";
+import { eq } from "drizzle-orm";
 import type { Instance } from "../../core/instance";
 import { AuthExpiredError, PLATFORMS, platform, type Platform, type PlatformCtx } from "../platforms";
+import { channels, type ChannelStatus } from "../schema";
 import { isTime } from "../time";
 import { UserError } from "./context";
 
-export type ChannelStatus = "off" | "need" | "ready" | "ok" | "expired";
-
-type Row = {
-  id: string; enabled: number; status: ChannelStatus; account_name: string | null; account_handle: string | null; account_id: string | null;
-  last_test_at: number | null; last_error: string | null; posting_times: string; inbox_cursor: string | null;
-};
+export type { ChannelStatus };
+type Row = typeof channels.$inferSelect;
 
 const keysName = (id: string) => `channel:${id}:keys`;
 const tokenName = (id: string) => `channel:${id}:token`;
 
 function row(inst: Instance, id: string): Row {
   platform(id);
-  let r = inst.db.query<Row, [string]>("SELECT * FROM channels WHERE id = ?").get(id);
-  if (!r) {
-    inst.db.query("INSERT INTO channels (id, updated_at) VALUES (?, ?)").run(id, inst.now());
-    r = inst.db.query<Row, [string]>("SELECT * FROM channels WHERE id = ?").get(id)!;
-  }
-  return r;
+  inst.db.insert(channels).values({ id, updatedAt: inst.now() }).onConflictDoNothing().run();
+  return inst.db.select().from(channels).where(eq(channels.id, id)).get()!;
 }
 
 export const keysOf = (inst: Instance, id: string) => inst.secrets.get<Record<string, string>>(keysName(id)) ?? {};
@@ -39,10 +33,9 @@ function computeStatus(inst: Instance, p: Platform, r: Row): ChannelStatus {
   return r.status === "ok" ? "ok" : "ready";
 }
 
-function setStatus(inst: Instance, id: string, status: ChannelStatus, extra: Partial<Pick<Row, "account_name" | "account_handle" | "account_id" | "last_error" | "last_test_at">> = {}) {
-  const cols = Object.keys(extra);
-  inst.db.query(`UPDATE channels SET status = ?, updated_at = ?${cols.map((c) => `, ${c} = ?`).join("")} WHERE id = ?`)
-    .run(status, inst.now(), ...cols.map((c) => (extra as any)[c] ?? null), id);
+type StatusExtra = Partial<Pick<Row, "accountName" | "accountHandle" | "accountId" | "lastError" | "lastTestAt">>;
+function setStatus(inst: Instance, id: string, status: ChannelStatus, extra: StatusExtra = {}) {
+  inst.db.update(channels).set({ ...extra, status, updatedAt: inst.now() }).where(eq(channels.id, id)).run();
 }
 
 export function ctxFor(inst: Instance, id: string): PlatformCtx {
@@ -67,14 +60,14 @@ export function describe(inst: Instance, id: string) {
     id: p.id, name: p.name, short: p.short, about: p.about, hint: p.hint, docs: p.docs, limit: p.limit,
     oauth: p.oauth, threads: p.threads, firstComment: p.firstComment, media: p.media,
     callbackUrl: p.oauth ? callbackUrl(inst, id) : null,
-    enabled: !!r.enabled, status,
-    account: r.account_name ? { name: r.account_name, handle: r.account_handle } : null,
-    lastError: r.last_error, lastTestAt: r.last_test_at,
+    enabled: r.enabled, status,
+    account: r.accountName ? { name: r.accountName, handle: r.accountHandle } : null,
+    lastError: r.lastError, lastTestAt: r.lastTestAt,
     connected: !!tokenOf(inst, id),
     // Secret values are write-only: never returned, whatever the caller's scope.
     fields: p.fields.map((f) => ({ key: f.key, label: f.label, placeholder: f.placeholder ?? "", secret: f.secret, set: !!keys[f.key], value: f.secret ? null : keys[f.key] ?? "" })),
     keysUpdatedAt: inst.secrets.updatedAt(keysName(id)),
-    postingTimes: JSON.parse(r.posting_times) as string[],
+    postingTimes: JSON.parse(r.postingTimes) as string[],
   };
 }
 
@@ -83,7 +76,7 @@ export const usable = (inst: Instance) => list(inst).filter((c) => c.enabled && 
 
 export function setEnabled(inst: Instance, id: string, enabled: boolean) {
   row(inst, id);
-  inst.db.query("UPDATE channels SET enabled = ?, updated_at = ? WHERE id = ?").run(enabled ? 1 : 0, inst.now(), id);
+  inst.db.update(channels).set({ enabled, updatedAt: inst.now() }).where(eq(channels.id, id)).run();
   return describe(inst, id);
 }
 
@@ -102,7 +95,7 @@ export function saveKeys(inst: Instance, id: string, input: Record<string, strin
   inst.secrets.set(keysName(id), next);
   if (changed) {
     if (!p.oauth) inst.secrets.delete(tokenName(id));
-    setStatus(inst, id, "ready", { last_error: null });
+    setStatus(inst, id, "ready", { lastError: null });
   }
   return describe(inst, id);
 }
@@ -112,17 +105,17 @@ export async function test(inst: Instance, id: string) {
   row(inst, id);
   try {
     const acc = await p.test(ctxFor(inst, id));
-    setStatus(inst, id, "ok", { account_name: acc.name, account_handle: acc.handle ?? null, account_id: acc.id, last_error: null, last_test_at: inst.now() });
+    setStatus(inst, id, "ok", { accountName: acc.name, accountHandle: acc.handle ?? null, accountId: acc.id, lastError: null, lastTestAt: inst.now() });
     return { ok: true as const, account: acc, channel: describe(inst, id) };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
-    setStatus(inst, id, e instanceof AuthExpiredError && tokenOf(inst, id) && p.oauth ? "expired" : "ready", { last_error: msg, last_test_at: inst.now() });
+    setStatus(inst, id, e instanceof AuthExpiredError && tokenOf(inst, id) && p.oauth ? "expired" : "ready", { lastError: msg, lastTestAt: inst.now() });
     return { ok: false as const, error: msg, channel: describe(inst, id) };
   }
 }
 
 export function markExpired(inst: Instance, id: string, reason: string) {
-  setStatus(inst, id, "expired", { last_error: reason });
+  setStatus(inst, id, "expired", { lastError: reason });
 }
 
 export function startOAuth(inst: Instance, id: string): string {
@@ -138,23 +131,22 @@ export function startOAuth(inst: Instance, id: string): string {
 export async function finishOAuth(inst: Instance, id: string, params: URLSearchParams) {
   const p = platform(id);
   const state = params.get("state") ?? "";
-  const saved = inst.settings.get<{ id: string; exp: number } | null>(`oauth:${state}`, null);
-  inst.db.query("DELETE FROM settings WHERE key = ?").run(`oauth:${state}`);
+  const saved = inst.settings.take<{ id: string; exp: number }>(`oauth:${state}`);
   if (!saved || saved.id !== id || saved.exp < inst.now()) throw new UserError("This sign-in link expired. Start the connection again from Settings.");
   const acc = await p.callback!(ctxFor(inst, id), params, callbackUrl(inst, id));
-  setStatus(inst, id, "ok", { account_name: acc.name, account_handle: acc.handle ?? null, account_id: acc.id, last_error: null, last_test_at: inst.now() });
+  setStatus(inst, id, "ok", { accountName: acc.name, accountHandle: acc.handle ?? null, accountId: acc.id, lastError: null, lastTestAt: inst.now() });
   return acc;
 }
 
 export function setPostingTimes(inst: Instance, id: string, times: string[]) {
   row(inst, id);
   const clean = [...new Set(times.filter(isTime))].sort();
-  inst.db.query("UPDATE channels SET posting_times = ?, updated_at = ? WHERE id = ?").run(JSON.stringify(clean), inst.now(), id);
+  inst.db.update(channels).set({ postingTimes: JSON.stringify(clean), updatedAt: inst.now() }).where(eq(channels.id, id)).run();
   return clean;
 }
 
 export function disconnect(inst: Instance, id: string) {
   inst.secrets.delete(tokenName(id));
-  setStatus(inst, id, "ready", { account_name: null, account_handle: null, account_id: null });
+  setStatus(inst, id, "ready", { accountName: null, accountHandle: null, accountId: null });
   return describe(inst, id);
 }

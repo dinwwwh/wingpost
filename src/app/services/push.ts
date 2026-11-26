@@ -1,3 +1,5 @@
+import { eq } from "drizzle-orm";
+import { pushSubs } from "../schema";
 import { createECDH, createPrivateKey, generateKeyPairSync, hkdfSync, randomBytes, sign, createCipheriv } from "node:crypto";
 import { BRAND } from "../../brand";
 import type { Instance } from "../../core/instance";
@@ -22,11 +24,11 @@ export const publicKey = (inst: Instance) => vapid(inst).publicKey;
 export function subscribe(inst: Instance, sub: { endpoint: string; keys: { p256dh: string; auth: string } }, sessionId?: string) {
   const u = new URL(sub.endpoint);
   if (u.protocol !== "https:") throw new Error("Push endpoint must be https");
-  inst.db.query("INSERT INTO push_subs (endpoint, p256dh, auth, session_id, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth, session_id = excluded.session_id")
-    .run(sub.endpoint, sub.keys.p256dh, sub.keys.auth, sessionId ?? null, inst.now());
+  const keys = { p256dh: sub.keys.p256dh, auth: sub.keys.auth, sessionId: sessionId ?? null };
+  inst.db.insert(pushSubs).values({ endpoint: sub.endpoint, ...keys, createdAt: inst.now() }).onConflictDoUpdate({ target: pushSubs.endpoint, set: keys }).run();
 }
 
-export function unsubscribe(inst: Instance, endpoint: string) { inst.db.query("DELETE FROM push_subs WHERE endpoint = ?").run(endpoint); }
+export function unsubscribe(inst: Instance, endpoint: string) { inst.db.delete(pushSubs).where(eq(pushSubs.endpoint, endpoint)).run(); }
 
 function vapidJwt(inst: Instance, audience: string): string {
   const v = vapid(inst);
@@ -59,7 +61,7 @@ export type PushMessage = { title: string; body: string; url?: string; badge?: n
 
 /** Sends to every subscribed device. Dead subscriptions are removed. */
 export async function notify(inst: Instance, msg: PushMessage) {
-  const subs = inst.db.query<{ endpoint: string; p256dh: string; auth: string }, []>("SELECT endpoint, p256dh, auth FROM push_subs").all();
+  const subs = inst.db.select().from(pushSubs).all();
   const v = vapid(inst);
   const data = new TextEncoder().encode(JSON.stringify({ ...msg, url: msg.url ?? inst.url("") }));
   await Promise.all(subs.map(async (s) => {

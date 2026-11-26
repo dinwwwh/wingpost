@@ -1,11 +1,14 @@
+import { and, asc, desc, eq, or, sql } from "drizzle-orm";
 import { newId } from "../../core/auth/tokens";
 import type { Instance } from "../../core/instance";
 import { platform } from "../platforms";
+import { inbox, posts, postTargets } from "../schema";
 import * as channels from "./channels";
 import { UserError } from "./context";
 import { general } from "./settings";
 
-type Row = { id: string; channel_id: string; remote_id: string; thread_key: string; post_id: string | null; post_text: string | null; author_name: string; author_handle: string | null; text: string; mine: number; reply_ref: string | null; created_at: number; read: number; done: number };
+type Row = typeof inbox.$inferSelect;
+const byThread = (key: string) => eq(inbox.threadKey, key);
 
 /** Pulls new replies from every connected channel that supports it. */
 export async function sync(inst: Instance): Promise<number> {
@@ -17,14 +20,18 @@ export async function sync(inst: Instance): Promise<number> {
     try {
       const items = await p.fetchReplies(channels.ctxFor(inst, ch.id), since);
       for (const it of items) {
-        const post = it.postRemoteId ? inst.db.query<{ post_id: string; text: string }, [string, string]>(
-          "SELECT t.post_id, COALESCE(t.text_override, p.text) AS text FROM post_targets t JOIN posts p ON p.id = t.post_id WHERE t.channel_id = ?2 AND (t.remote_id = ?1 OR t.remote_parts LIKE '%' || ?1 || '%')")
-          .get(it.postRemoteId, ch.id) : null;
-        const r = inst.db.query("INSERT OR IGNORE INTO inbox (id, channel_id, remote_id, thread_key, post_id, post_text, author_name, author_handle, text, reply_ref, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-          .run(newId(), ch.id, it.remoteId, it.threadKey, post?.post_id ?? null, post?.text ?? null, it.authorName, it.authorHandle ?? null, it.text, it.replyRef, it.createdAt);
-        if (r.changes) {
+        // The post this reply is on: its first part, or any part of a thread.
+        const post = it.postRemoteId ? inst.db.select({ postId: postTargets.postId, text: sql<string>`COALESCE(${postTargets.textOverride}, ${posts.text})` })
+          .from(postTargets).innerJoin(posts, eq(posts.id, postTargets.postId))
+          .where(and(eq(postTargets.channelId, ch.id), or(eq(postTargets.remoteId, it.postRemoteId),
+            sql`EXISTS (SELECT 1 FROM json_each(${postTargets.remoteParts}) WHERE value = ${it.postRemoteId})`))).get() : undefined;
+        const r = inst.db.insert(inbox).values({
+          id: newId(), channelId: ch.id, remoteId: it.remoteId, threadKey: it.threadKey, postId: post?.postId ?? null, postText: post?.text ?? null,
+          authorName: it.authorName, authorHandle: it.authorHandle ?? null, text: it.text, replyRef: it.replyRef, createdAt: it.createdAt,
+        }).onConflictDoNothing().returning({ id: inbox.id }).get();
+        if (r) {
           added++;
-          inst.db.query("UPDATE inbox SET done = 0 WHERE thread_key = ?").run(it.threadKey);
+          inst.db.update(inbox).set({ done: false }).where(byThread(it.threadKey)).run();
         }
       }
       inst.settings.set(`inbox:since:${ch.id}`, inst.now() - 10 * 60_000);
@@ -36,18 +43,18 @@ export async function sync(inst: Instance): Promise<number> {
 }
 
 export function threads(inst: Instance, opts: { filter?: "all" | "unread" | "done"; channel?: string } = {}) {
-  const rows = inst.db.query<Row, []>("SELECT * FROM inbox ORDER BY created_at").all();
+  const rows = inst.db.select().from(inbox).orderBy(asc(inbox.createdAt)).all();
   const map = new Map<string, Row[]>();
-  for (const r of rows) map.set(r.thread_key, [...(map.get(r.thread_key) ?? []), r]);
+  for (const r of rows) map.set(r.threadKey, [...(map.get(r.threadKey) ?? []), r]);
   const out = [...map.entries()].map(([key, msgs]) => {
     const theirs = msgs.filter((m) => !m.mine);
     const last = msgs[msgs.length - 1];
     const first = theirs[0] ?? msgs[0];
     return {
-      key, channelId: first.channel_id, author: first.author_name, handle: first.author_handle,
-      snippet: last.text.slice(0, 140), at: last.created_at,
+      key, channelId: first.channelId, author: first.authorName, handle: first.authorHandle,
+      snippet: last.text.slice(0, 140), at: last.createdAt,
       unread: theirs.some((m) => !m.read), done: msgs.every((m) => m.done),
-      postText: first.post_text,
+      postText: first.postText,
     };
   }).sort((a, b) => b.at - a.at);
   const counts = { all: out.filter((t) => !t.done).length, unread: out.filter((t) => t.unread && !t.done).length, done: out.filter((t) => t.done).length, byChannel: {} as Record<string, number> };
@@ -58,31 +65,33 @@ export function threads(inst: Instance, opts: { filter?: "all" | "unread" | "don
 }
 
 export function thread(inst: Instance, key: string) {
-  const msgs = inst.db.query<Row, [string]>("SELECT * FROM inbox WHERE thread_key = ? ORDER BY created_at").all(key);
+  const msgs = inst.db.select().from(inbox).where(byThread(key)).orderBy(asc(inbox.createdAt)).all();
   if (!msgs.length) throw new UserError("Conversation not found", "NOT_FOUND");
   const first = msgs.find((m) => !m.mine) ?? msgs[0];
   return {
-    key, channelId: first.channel_id, author: first.author_name, handle: first.author_handle, postText: first.post_text,
+    key, channelId: first.channelId, author: first.authorName, handle: first.authorHandle, postText: first.postText,
     done: msgs.every((m) => m.done),
-    messages: msgs.map((m) => ({ id: m.id, mine: !!m.mine, author: m.author_name, text: m.text, at: m.created_at })),
+    messages: msgs.map((m) => ({ id: m.id, mine: m.mine, author: m.authorName, text: m.text, at: m.createdAt })),
   };
 }
 
-export function markRead(inst: Instance, key: string) { inst.db.query("UPDATE inbox SET read = 1 WHERE thread_key = ?").run(key); }
-export function setDone(inst: Instance, key: string, done: boolean) { inst.db.query("UPDATE inbox SET done = ?, read = 1 WHERE thread_key = ?").run(done ? 1 : 0, key); }
+export function markRead(inst: Instance, key: string) { inst.db.update(inbox).set({ read: true }).where(byThread(key)).run(); }
+export function setDone(inst: Instance, key: string, done: boolean) { inst.db.update(inbox).set({ done, read: true }).where(byThread(key)).run(); }
 
 export async function reply(inst: Instance, key: string, text: string) {
   if (!text.trim()) throw new UserError("Write a reply first.");
-  const msgs = inst.db.query<Row, [string]>("SELECT * FROM inbox WHERE thread_key = ? AND mine = 0 ORDER BY created_at DESC").all(key);
+  const msgs = inst.db.select().from(inbox).where(and(byThread(key), eq(inbox.mine, false))).orderBy(desc(inbox.createdAt)).all();
   const target = msgs[0];
-  if (!target?.reply_ref) throw new UserError("Conversation not found", "NOT_FOUND");
-  const p = platform(target.channel_id);
+  if (!target?.replyRef) throw new UserError("Conversation not found", "NOT_FOUND");
+  const p = platform(target.channelId);
   if (!p.reply) throw new UserError(`${p.name} replies are not supported yet.`);
   if (p.count(text) > p.limit) throw new UserError(`The reply is too long for ${p.name}.`);
-  const r = await p.reply(channels.ctxFor(inst, p.id), target.reply_ref, text);
-  inst.db.query("INSERT INTO inbox (id, channel_id, remote_id, thread_key, post_id, post_text, author_name, text, mine, created_at, read, done) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 1, 0)")
-    .run(newId(), p.id, r.id, key, target.post_id, target.post_text, general(inst).workspaceName, text, inst.now());
-  inst.db.query("UPDATE inbox SET read = 1 WHERE thread_key = ?").run(key);
+  const r = await p.reply(channels.ctxFor(inst, p.id), target.replyRef, text);
+  inst.db.insert(inbox).values({
+    id: newId(), channelId: p.id, remoteId: r.id, threadKey: key, postId: target.postId, postText: target.postText,
+    authorName: general(inst).workspaceName, text, mine: true, createdAt: inst.now(), read: true, done: false,
+  }).run();
+  markRead(inst, key);
   return thread(inst, key);
 }
 

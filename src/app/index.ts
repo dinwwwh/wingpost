@@ -12,8 +12,7 @@ const INBOX_EVERY = 5 * 60_000;
 const METRICS_EVERY = 60 * 60_000;
 
 function ensureRecurring(inst: Instance, kind: string, runAt: number) {
-  const pending = inst.db.query<{ n: number }, [string]>("SELECT COUNT(*) AS n FROM jobs WHERE kind = ? AND status IN ('pending','running')").get(kind)!.n;
-  if (!pending) inst.jobs.enqueue(kind, {}, { runAt, maxAttempts: 1 });
+  if (!inst.jobs.open(kind)) inst.jobs.enqueue(kind, {}, { runAt, maxAttempts: 1 });
 }
 
 function nextNightly(inst: Instance): number {

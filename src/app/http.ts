@@ -1,3 +1,5 @@
+import { asc } from "drizzle-orm";
+import { inbox, metrics } from "./schema";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { BRAND } from "../brand";
@@ -82,8 +84,9 @@ export const appRoutes: HttpRoute[] = [
     const data = {
       exportedAt: new Date(inst.now()).toISOString(), product: BRAND.name, version: BRAND.version, settings: general(inst),
       posts: posts.list(inst, { limit: 5000 }),
-      inbox: inst.db.query("SELECT channel_id, thread_key, author_name, author_handle, text, mine, created_at FROM inbox ORDER BY created_at").all(),
-      metrics: inst.db.query("SELECT * FROM metrics").all(),
+      inbox: inst.db.select({ channelId: inbox.channelId, threadKey: inbox.threadKey, authorName: inbox.authorName, authorHandle: inbox.authorHandle, text: inbox.text, mine: inbox.mine, createdAt: inbox.createdAt })
+        .from(inbox).orderBy(asc(inbox.createdAt)).all(),
+      metrics: inst.db.select().from(metrics).all(),
       media: media.list(inst),
     };
     const entries = [{ name: "export.json", data: new TextEncoder().encode(JSON.stringify(data, null, 2)) }];

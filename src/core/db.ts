@@ -1,4 +1,9 @@
 import { Database } from "bun:sqlite";
+import { drizzle, type BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
+
+/** The typed query builder every store and handler uses. */
+export type DB = BunSQLiteDatabase;
+export const orm = (sqlite: Database): DB => drizzle({ client: sqlite, casing: "snake_case" });
 
 export type Migration = { id: string; up: string | ((db: Database) => void) };
 

@@ -1,4 +1,6 @@
-import type { Database } from "bun:sqlite";
+import { and, desc, eq, gte, like, lt, or, type SQL } from "drizzle-orm";
+import type { DB } from "./db";
+import { audit } from "./schema";
 import type { Actor } from "./auth/provider";
 import { SCOPE_LABEL } from "./scopes";
 
@@ -19,25 +21,23 @@ export function actorLabel(a: Actor | null | undefined): { kind: string; id: str
  */
 export class Audit {
   private writes = 0;
-  constructor(private db: Database, private now: () => number = Date.now) {}
+  constructor(private db: DB, private now: () => number = Date.now) {}
 
   add(actor: Actor | null | undefined, action: string, summary: string, target?: string) {
     const a = actorLabel(actor);
-    this.db.query("INSERT INTO audit (at, actor_kind, actor_id, actor_label, action, target, summary) VALUES (?, ?, ?, ?, ?, ?, ?)")
-      .run(this.now(), a.kind, a.id, a.label, action, target ?? null, summary.slice(0, 500));
+    this.db.insert(audit).values({ at: this.now(), actorKind: a.kind, actorId: a.id, actorLabel: a.label, action, target: target ?? null, summary: summary.slice(0, 500) }).run();
     if (++this.writes % 200 === 0) this.prune();
   }
 
   list(opts: { before?: number; limit?: number; action?: string; actorId?: string; q?: string } = {}): AuditEntry[] {
-    const where = ["at >= ?"];
-    const args: (string | number)[] = [this.now() - AUDIT_RETENTION_MS];
-    if (opts.before) { where.push("id < ?"); args.push(opts.before); }
-    if (opts.action) { where.push("action LIKE ?"); args.push(opts.action.replace(/\*$/, "%")); }
-    if (opts.actorId) { where.push("actor_id = ?"); args.push(opts.actorId); }
-    if (opts.q) { where.push("(summary LIKE ? OR actor_label LIKE ?)"); args.push(`%${opts.q}%`, `%${opts.q}%`); }
-    return this.db.query<any, (string | number)[]>(`SELECT * FROM audit WHERE ${where.join(" AND ")} ORDER BY id DESC LIMIT ${Math.min(opts.limit ?? 50, 200)}`).all(...args)
-      .map((r) => ({ id: r.id, at: r.at, actorKind: r.actor_kind, actorId: r.actor_id, actor: r.actor_label, action: r.action, target: r.target, summary: r.summary }));
+    const where: (SQL | undefined)[] = [gte(audit.at, this.now() - AUDIT_RETENTION_MS)];
+    if (opts.before) where.push(lt(audit.id, opts.before));
+    if (opts.action) where.push(like(audit.action, opts.action.replace(/\*$/, "%")));
+    if (opts.actorId) where.push(eq(audit.actorId, opts.actorId));
+    if (opts.q) where.push(or(like(audit.summary, `%${opts.q}%`), like(audit.actorLabel, `%${opts.q}%`)));
+    return this.db.select().from(audit).where(and(...where)).orderBy(desc(audit.id)).limit(Math.min(opts.limit ?? 50, 200)).all()
+      .map(({ actorLabel, ...r }) => ({ ...r, actor: actorLabel }));
   }
 
-  prune() { return this.db.query("DELETE FROM audit WHERE at < ?").run(this.now() - AUDIT_RETENTION_MS).changes; }
+  prune() { return this.db.delete(audit).where(lt(audit.at, this.now() - AUDIT_RETENTION_MS)).returning({ id: audit.id }).all().length; }
 }

@@ -1,3 +1,5 @@
+import { desc, lte } from "drizzle-orm";
+import { mcpLog } from "../schema";
 import { z } from "zod";
 import { BRAND } from "../../brand";
 import type { Actor } from "../../core/auth/provider";
@@ -93,12 +95,13 @@ export function setTool(inst: Instance, id: string, on: boolean) {
 }
 
 function log(inst: Instance, actor: Actor | null, tool: string, ok: boolean, note: string) {
-  inst.db.query("INSERT INTO mcp_log (token_id, token_name, tool, ok, note, at) VALUES (?, ?, ?, ?, ?, ?)").run(actor?.id ?? null, actor?.name ?? null, tool, ok ? 1 : 0, note.slice(0, 300), inst.now());
-  inst.db.query("DELETE FROM mcp_log WHERE id NOT IN (SELECT id FROM mcp_log ORDER BY id DESC LIMIT 500)").run();
+  const r = inst.db.insert(mcpLog).values({ tokenId: actor?.id ?? null, tokenName: actor?.name ?? null, tool, ok, note: note.slice(0, 300), at: inst.now() }).returning({ id: mcpLog.id }).get()!;
+  // Keep the last 500 calls.
+  inst.db.delete(mcpLog).where(lte(mcpLog.id, r.id - 500)).run();
 }
 
 export const activity = (inst: Instance, limit = 20) =>
-  inst.db.query<{ tool: string; ok: number; note: string; token_name: string | null; at: number }, [number]>("SELECT tool, ok, note, token_name, at FROM mcp_log ORDER BY id DESC LIMIT ?").all(limit);
+  inst.db.select({ tool: mcpLog.tool, ok: mcpLog.ok, note: mcpLog.note, tokenName: mcpLog.tokenName, at: mcpLog.at }).from(mcpLog).orderBy(desc(mcpLog.id)).limit(limit).all();
 
 const PROTOCOL = "2025-06-18";
 
