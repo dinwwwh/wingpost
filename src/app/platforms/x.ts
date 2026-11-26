@@ -107,17 +107,25 @@ export const x: Platform = {
   async fetchReplies(ctx, since) {
     let uid = ctx.token?.userId;
     if (!uid) uid = (await this.test(ctx)).id;
-    const url = `${API}/users/${uid}/mentions?max_results=50&tweet.fields=created_at,conversation_id,in_reply_to_user_id,referenced_tweets&expansions=author_id&user.fields=name,username&start_time=${new Date(Math.max(since, Date.now() - 6 * 86400_000)).toISOString()}`;
-    const r = await call(ctx, "GET", url, undefined, "X mentions");
-    const users = new Map<string, any>((r.includes?.users ?? []).map((u: any) => [u.id, u]));
-    return (r.data ?? []).map((t: any): RemoteReply => {
-      const u = users.get(t.author_id) ?? {};
-      return {
-        remoteId: t.id, threadKey: `x:${t.author_id}:${t.conversation_id}`, postRemoteId: t.conversation_id,
-        authorName: u.name ?? "Someone", authorHandle: u.username ? "@" + u.username : undefined,
-        text: t.text, createdAt: Date.parse(t.created_at), replyRef: t.id,
-      };
-    });
+    const base = `${API}/users/${uid}/mentions?max_results=100&tweet.fields=created_at,conversation_id,in_reply_to_user_id,referenced_tweets&expansions=author_id&user.fields=name,username&start_time=${new Date(Math.max(since, Date.now() - 6 * 86400_000)).toISOString()}`;
+    const out: RemoteReply[] = [];
+    // Newest first, in pages: follow them so a busy day is not cut off at the first page.
+    let token: string | undefined;
+    for (let page = 0; page < 10; page++) {
+      const r = await call(ctx, "GET", token ? `${base}&pagination_token=${encodeURIComponent(token)}` : base, undefined, "X mentions");
+      const users = new Map<string, any>((r.includes?.users ?? []).map((u: any) => [u.id, u]));
+      for (const t of r.data ?? []) {
+        const u = users.get(t.author_id) ?? {};
+        out.push({
+          remoteId: t.id, threadKey: `x:${t.author_id}:${t.conversation_id}`, postRemoteId: t.conversation_id,
+          authorName: u.name ?? "Someone", authorHandle: u.username ? "@" + u.username : undefined,
+          text: t.text, createdAt: Date.parse(t.created_at), replyRef: t.id,
+        });
+      }
+      token = r.meta?.next_token;
+      if (!token) break;
+    }
+    return out;
   },
 
   async reply(ctx, replyRef, text) {

@@ -137,24 +137,31 @@ export const bluesky: Platform = {
 
   async fetchReplies(ctx, since) {
     const s = await session(ctx);
-    const r = await xrpc(ctx, "app.bsky.notification.listNotifications", { query: { limit: "50", reasons: ["reply", "mention", "quote"] } });
     const out: RemoteReply[] = [];
-    for (const n of r.notifications ?? []) {
-      if (!["reply", "mention", "quote"].includes(n.reason)) continue;
-      const at = Date.parse(n.indexedAt ?? n.record?.createdAt);
-      if (at < since) continue;
-      const rootUri = n.record?.reply?.root?.uri ?? n.uri;
-      const parentUri = n.record?.reply?.parent?.uri;
-      out.push({
-        remoteId: n.uri,
-        threadKey: `bluesky:${n.author?.did}:${rootUri}`,
-        postRemoteId: rootUri?.includes(s.did) ? rootUri : parentUri,
-        authorName: n.author?.displayName || n.author?.handle,
-        authorHandle: "@" + n.author?.handle,
-        text: n.record?.text ?? "",
-        createdAt: at,
-        replyRef: JSON.stringify({ uri: n.uri, cid: n.cid, root: n.record?.reply?.root ?? { uri: n.uri, cid: n.cid } }),
-      });
+    // Newest first, in pages: keep going until a page reaches back past `since`.
+    let cursor: string | undefined;
+    for (let page = 0; page < 10; page++) {
+      const r = await xrpc(ctx, "app.bsky.notification.listNotifications", { query: { limit: "100", reasons: ["reply", "mention", "quote"], ...(cursor ? { cursor } : {}) } });
+      let older = false;
+      for (const n of r.notifications ?? []) {
+        const at = Date.parse(n.indexedAt ?? n.record?.createdAt);
+        if (at < since) { older = true; continue; }
+        if (!["reply", "mention", "quote"].includes(n.reason)) continue;
+        const rootUri = n.record?.reply?.root?.uri ?? n.uri;
+        const parentUri = n.record?.reply?.parent?.uri;
+        out.push({
+          remoteId: n.uri,
+          threadKey: `bluesky:${n.author?.did}:${rootUri}`,
+          postRemoteId: rootUri?.includes(s.did) ? rootUri : parentUri,
+          authorName: n.author?.displayName || n.author?.handle,
+          authorHandle: "@" + n.author?.handle,
+          text: n.record?.text ?? "",
+          createdAt: at,
+          replyRef: JSON.stringify({ uri: n.uri, cid: n.cid, root: n.record?.reply?.root ?? { uri: n.uri, cid: n.cid } }),
+        });
+      }
+      cursor = r.cursor;
+      if (older || !cursor || !r.notifications?.length) break;
     }
     return out;
   },

@@ -167,11 +167,23 @@ describe("publishing", () => {
   test("pausing the queue holds posts until resumed", async () => {
     await c.ok("settings.setQueuePaused", { paused: true });
     const p = await c.ok("posts.save", { channels: ["bluesky"], text: "Held", action: "now" });
-    await Bun.sleep(1200);
-    expect((await c.ok("posts.get", { id: p.id })).status).not.toBe("published");
+    // Long enough for several "still paused?" checks: the post waits, it never fails.
+    await Bun.sleep(5000);
+    expect((await c.ok("posts.get", { id: p.id })).status).toBe("scheduled");
     await c.ok("settings.setQueuePaused", { paused: false });
     await until(async () => (await c.ok("posts.get", { id: p.id })).status === "published", 70_000);
   }, 80_000);
+
+  test("a post moved later while the queue is paused keeps its new time", async () => {
+    await c.ok("settings.setQueuePaused", { paused: true });
+    const p = await c.ok("posts.save", { channels: ["bluesky"], text: "Not yet", action: "now" });
+    await Bun.sleep(600);
+    await c.ok("posts.move", { id: p.id, at: Date.now() + 86400_000 });
+    await c.ok("settings.setQueuePaused", { paused: false });
+    await Bun.sleep(2000);
+    expect((await c.ok("posts.get", { id: p.id })).status).toBe("scheduled");
+    await c.ok("posts.remove", { id: p.id });
+  });
 
   test("drafts can be moved; published posts stay put", async () => {
     const d = await c.ok("posts.save", { channels: ["bluesky"], text: "Draft", action: "draft", scheduledAt: Date.now() + 86400_000 });
@@ -181,3 +193,20 @@ describe("publishing", () => {
     expect((await c.call("posts.move", { id: pub.id, at: Date.now() + 86400_000 })).status).toBe(409);
   });
 });
+
+describe("a slow job", () => {
+  test("never holds up a post that is due", async () => {
+    const up2 = startUpstream();
+    const s2 = await startServer({ upstream: up2.url });
+    try {
+      const c2 = await signIn(s2, "full", "Laptop");
+      await connectAll(c2);
+      // The background inbox check (it runs ~10 s after start) hangs on Bluesky.
+      up2.fail["listNotifications"] = { status: 200, body: { notifications: [] }, hangMs: 30_000 };
+      await until(async () => up2.find((x) => x.path.endsWith("listNotifications")).length > 0, 20_000);
+      const p = await c2.ok("posts.save", { channels: ["bluesky"], text: "On time", action: "now" });
+      await until(async () => (await c2.ok("posts.get", { id: p.id })).status === "published", 5_000);
+    } finally { await s2.stop(); up2.stop(); }
+  }, 60_000);
+});
+

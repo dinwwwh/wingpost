@@ -14,12 +14,26 @@ function mediaFiles(inst: Instance, postId: string): MediaFile[] {
     .map(({ fileKey, ...m }) => ({ ...m, file: inst.files.file(fileKey) }));
 }
 
+// Posts being published right now, so two jobs for one post (say a resumed "paused" check
+// and a retry) can never send it twice. Jobs run side by side since the queue went concurrent.
+const busy = new WeakMap<Instance, Set<string>>();
+
 /** Job handler for "post.publish". Publishes to every target that is not done yet. */
 export async function publishPost(inst: Instance, postId: string, attempt: number) {
+  const mine = busy.get(inst) ?? busy.set(inst, new Set()).get(inst)!;
+  if (mine.has(postId)) return;
+  mine.add(postId);
+  try { await publishOnce(inst, postId, attempt); } finally { mine.delete(postId); }
+}
+
+async function publishOnce(inst: Instance, postId: string, attempt: number) {
   const post = inst.db.select().from(posts).where(eq(posts.id, postId)).get();
   if (!post || (post.status !== "scheduled" && post.status !== "publishing")) return;
+  // Moved to a later time since this job was queued: the job for the new time will run it.
+  if (post.status === "scheduled" && post.scheduledAt != null && post.scheduledAt > inst.now() + 5_000) return;
   if (queuePaused(inst)) {
-    inst.jobs.enqueue("post.publish", { postId }, { runAt: inst.now() + 60_000, dedupeKey: `post:${postId}:paused`, maxAttempts: 4 });
+    // Look again later (a minute by default); resuming the queue runs it at once.
+    inst.jobs.enqueue("post.publish", { postId }, { runAt: inst.now() + inst.jobs.retryBaseMs * 2, dedupeKey: `post:${postId}:paused`, maxAttempts: 4 });
     return;
   }
   const t = inst.now();
