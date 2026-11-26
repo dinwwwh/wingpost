@@ -15,6 +15,13 @@
       "when": 1795671729240,
       "tag": "0001_post_target_sending",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1795693440757,
+      "tag": "0002_metrics_post_fk",
+      "breakpoints": true
     }
   ]
 }

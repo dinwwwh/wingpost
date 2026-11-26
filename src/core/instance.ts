@@ -1,5 +1,5 @@
 import type { Database } from 'bun:sqlite'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 import { BRAND } from '../brand'
@@ -73,9 +73,12 @@ export class Instance {
     const pending = pendingMigrations(this.sqlite, all)
     // Keep a copy of the database before changing its schema (not on first run).
     if (pending.length && pending.length < all.length) {
-      this.sqlite
-        .query('VACUUM INTO ?')
-        .run(join(this.dataDir, 'backups', `pre-migrate-${this.now()}.sqlite`))
+      const dir = join(this.dataDir, 'backups')
+      this.sqlite.query('VACUUM INTO ?').run(join(dir, `pre-migrate-${this.now()}.sqlite`))
+      // Keep the 5 newest.
+      const old = readdirSync(dir).filter((f) => /^pre-migrate-\d+\.sqlite$/.test(f))
+      old.sort((a, b) => Number(b.slice(12, -7)) - Number(a.slice(12, -7)))
+      for (const f of old.slice(5)) rmSync(join(dir, f), { force: true })
     }
     migrate(this.sqlite, all)
     this.db = orm(this.sqlite)
