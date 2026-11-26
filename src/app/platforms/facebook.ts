@@ -1,0 +1,149 @@
+import { AuthExpiredError, graphemes, jsonOrThrow, type MediaFile, type Metrics, type Platform, type PlatformCtx, type RemoteReply } from "./types";
+
+const V = "v21.0";
+const GRAPH = `https://graph.facebook.com/${V}`;
+const SCOPES = ["pages_show_list", "pages_manage_posts", "pages_read_engagement", "pages_manage_engagement", "read_insights"];
+
+type Token = { userToken: string; pageId: string; pageName: string; pageToken: string; pages?: { id: string; name: string }[] };
+
+function page(ctx: PlatformCtx): Token {
+  const t = ctx.token as Token | undefined;
+  if (!t?.pageToken) throw new AuthExpiredError("Connect your Facebook Page first");
+  return t;
+}
+
+async function graph(ctx: PlatformCtx, path: string, opts: { method?: string; params?: Record<string, string>; form?: FormData; token?: string } = {}): Promise<any> {
+  const url = new URL(path.startsWith("http") ? path : `${GRAPH}/${path.replace(/^\//, "")}`);
+  const token = opts.token ?? page(ctx).pageToken;
+  const method = opts.method ?? (opts.form ? "POST" : "GET");
+  let body: BodyInit | undefined = opts.form;
+  if (method === "GET") { for (const [k, v] of Object.entries(opts.params ?? {})) url.searchParams.set(k, v); url.searchParams.set("access_token", token); }
+  else if (!opts.form) { const p = new URLSearchParams(opts.params ?? {}); p.set("access_token", token); body = p; }
+  else opts.form.set("access_token", token);
+  const res = await ctx.fetch(url, { method, body });
+  if (!res.ok) {
+    const err = await res.clone().json().catch(() => ({}));
+    if (err?.error?.code === 190 || err?.error?.type === "OAuthException" && res.status === 401) throw new AuthExpiredError("The Facebook token expired. Reconnect Facebook.");
+  }
+  return jsonOrThrow(res, "Facebook");
+}
+
+async function uploadPhoto(ctx: PlatformCtx, pageId: string, m: MediaFile, published: boolean, caption?: string): Promise<string> {
+  const fd = new FormData();
+  fd.set("source", m.file, m.name);
+  fd.set("published", String(published));
+  if (caption) fd.set("caption", caption);
+  if (m.alt) fd.set("alt_text_custom", m.alt);
+  const r = await graph(ctx, `${pageId}/photos`, { form: fd });
+  return r.post_id ?? r.id;
+}
+
+export const facebook: Platform = {
+  id: "facebook", name: "Facebook", short: "f", limit: 63206, count: graphemes,
+  docs: "https://developers.facebook.com/apps",
+  about: "Publish to a Facebook Page you manage.",
+  hint: "Create a Business app in Meta for Developers, add Facebook Login for Business, and add the callback URL below as a valid OAuth redirect URI.",
+  fields: [
+    { key: "appId", label: "App ID", placeholder: "1234567890", secret: false },
+    { key: "appSecret", label: "App secret", secret: true },
+  ],
+  oauth: true, threads: false, firstComment: true,
+  media: { maxImages: 10, video: true },
+
+  authorizeUrl(ctx, redirectUri, state) {
+    if (!ctx.keys.appId) throw new Error("Add the App ID first");
+    const u = new URL(`https://www.facebook.com/${V}/dialog/oauth`);
+    u.searchParams.set("client_id", ctx.keys.appId.trim());
+    u.searchParams.set("redirect_uri", redirectUri);
+    u.searchParams.set("state", state);
+    u.searchParams.set("scope", SCOPES.join(","));
+    u.searchParams.set("response_type", "code");
+    return u.toString();
+  },
+
+  async callback(ctx, params, redirectUri) {
+    if (params.get("error")) throw new Error(params.get("error_description") ?? params.get("error")!);
+    const code = params.get("code");
+    if (!code) throw new Error("Facebook did not return a code");
+    const id = ctx.keys.appId.trim(), secret = ctx.keys.appSecret.trim();
+    const short = await jsonOrThrow(await ctx.fetch(`${GRAPH}/oauth/access_token?${new URLSearchParams({ client_id: id, client_secret: secret, redirect_uri: redirectUri, code })}`), "Facebook token exchange");
+    const long = await jsonOrThrow(await ctx.fetch(`${GRAPH}/oauth/access_token?${new URLSearchParams({ grant_type: "fb_exchange_token", client_id: id, client_secret: secret, fb_exchange_token: short.access_token })}`), "Facebook long-lived token");
+    const pages = await graph(ctx, "me/accounts", { token: long.access_token, params: { fields: "id,name,access_token" } });
+    const list = pages.data ?? [];
+    if (!list.length) throw new Error("This Facebook account does not manage any Pages, or you did not grant access to one.");
+    const want = ctx.keys.pageId?.trim();
+    const p = list.find((x: any) => x.id === want) ?? list[0];
+    const token: Token = { userToken: long.access_token, pageId: p.id, pageName: p.name, pageToken: p.access_token, pages: list.map((x: any) => ({ id: x.id, name: x.name })) };
+    ctx.saveToken(token);
+    return { id: p.id, name: p.name };
+  },
+
+  async test(ctx) {
+    const t = page(ctx);
+    const r = await graph(ctx, t.pageId, { params: { fields: "id,name,username" } });
+    return { id: r.id, name: r.name, handle: r.username ? "@" + r.username : undefined };
+  },
+
+  async publish(ctx, parts, firstComment) {
+    const t = page(ctx);
+    const part = parts[0];
+    const text = parts.map((p) => p.text).filter(Boolean).join("\n\n");
+    const media = parts.flatMap((p) => p.media);
+    let postId: string;
+    const video = media.find((m) => m.kind === "video");
+    if (video) {
+      const fd = new FormData();
+      fd.set("source", video.file, video.name);
+      fd.set("description", text);
+      const r = await graph(ctx, `https://graph-video.facebook.com/${V}/${t.pageId}/videos`, { form: fd });
+      postId = `${t.pageId}_${r.id}`;
+    } else if (media.length === 1) {
+      postId = await uploadPhoto(ctx, t.pageId, media[0], true, text);
+    } else if (media.length > 1) {
+      const ids: string[] = [];
+      for (const m of media.slice(0, 10)) ids.push(await uploadPhoto(ctx, t.pageId, m, false));
+      const params: Record<string, string> = { message: text };
+      ids.forEach((id, i) => (params[`attached_media[${i}]`] = JSON.stringify({ media_fbid: id })));
+      postId = (await graph(ctx, `${t.pageId}/feed`, { method: "POST", params })).id;
+    } else {
+      postId = (await graph(ctx, `${t.pageId}/feed`, { method: "POST", params: { message: part?.text ? text : "" } })).id;
+    }
+    if (firstComment) await graph(ctx, `${postId}/comments`, { method: "POST", params: { message: firstComment } });
+    const [pg, pid] = postId.includes("_") ? postId.split("_") : [t.pageId, postId];
+    return { id: postId, url: `https://www.facebook.com/${pg}/posts/${pid}` };
+  },
+
+  async fetchReplies(ctx, since) {
+    const t = page(ctx);
+    const r = await graph(ctx, `${t.pageId}/feed`, { params: { fields: "id,message,comments.limit(50){id,from,message,created_time}", limit: "25", since: String(Math.floor(Math.max(since, Date.now() - 30 * 86400_000) / 1000) - 86400 * 7) } });
+    const out: RemoteReply[] = [];
+    for (const post of r.data ?? []) {
+      for (const c of post.comments?.data ?? []) {
+        const at = Date.parse(c.created_time);
+        if (at < since || c.from?.id === t.pageId) continue;
+        out.push({
+          remoteId: c.id, threadKey: `facebook:${c.from?.id ?? c.id}:${post.id}`, postRemoteId: post.id,
+          authorName: c.from?.name ?? "Facebook user", text: c.message ?? "", createdAt: at, replyRef: c.id,
+        });
+      }
+    }
+    return out;
+  },
+
+  async reply(ctx, replyRef, text) {
+    const r = await graph(ctx, `${replyRef}/comments`, { method: "POST", params: { message: text } });
+    return { id: r.id };
+  },
+
+  async metrics(ctx, ids) {
+    const out: Record<string, Metrics> = {};
+    for (const id of ids) {
+      try {
+        const r = await graph(ctx, id, { params: { fields: "reactions.summary(total_count),comments.summary(total_count),shares,insights.metric(post_impressions,post_clicks)" } });
+        const ins = Object.fromEntries((r.insights?.data ?? []).map((m: any) => [m.name, m.values?.[0]?.value ?? 0]));
+        out[id] = { impressions: ins.post_impressions ?? 0, likes: r.reactions?.summary?.total_count ?? 0, reposts: r.shares?.count ?? 0, replies: r.comments?.summary?.total_count ?? 0, clicks: ins.post_clicks ?? 0 };
+      } catch (e) { ctx.log("facebook metrics", e); }
+    }
+    return out;
+  },
+};

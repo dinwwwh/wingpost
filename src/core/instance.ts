@@ -1,0 +1,96 @@
+import type { Database } from "bun:sqlite";
+import { mkdirSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { BRAND } from "../brand";
+import { Audit } from "./audit";
+import { AuthStore } from "./auth/store";
+import { migrate, openDatabase, pendingMigrations, type Migration } from "./db";
+import { Files } from "./files";
+import { Jobs } from "./jobs";
+import { createLogger, type Logger } from "./log";
+import { coreMigrations } from "./migrations";
+import { loadKey, Secrets } from "./secrets";
+import { Settings } from "./settings";
+
+/**
+ * An app plugs into the core with migrations and a setup hook. The core never imports app code.
+ */
+export type AppModule = {
+  migrations: Migration[];
+  setup?: (inst: Instance) => void;
+};
+
+export type InstanceOptions = {
+  dataDir: string;
+  baseUrl: string;
+  app?: AppModule;
+  secretKey?: string;
+  quiet?: boolean;
+  now?: () => number;
+  fetch?: typeof fetch;
+};
+
+/**
+ * Everything that belongs to one data folder. A single-user server has one; a multi-tenant
+ * server would open one per tenant folder. Nothing in here touches global state.
+ */
+export class Instance {
+  readonly dataDir: string;
+  readonly baseUrl: URL;
+  readonly db: Database;
+  readonly settings: Settings;
+  readonly secrets: Secrets;
+  readonly files: Files;
+  readonly jobs: Jobs;
+  readonly auth: AuthStore;
+  readonly audit: Audit;
+  readonly log: Logger;
+  readonly now: () => number;
+  readonly fetch: typeof fetch;
+  /** Free slot for app services, set in AppModule.setup. */
+  readonly services: Record<string, unknown> = {};
+
+  constructor(opts: InstanceOptions) {
+    this.dataDir = resolve(opts.dataDir);
+    mkdirSync(this.dataDir, { recursive: true });
+    mkdirSync(join(this.dataDir, "backups"), { recursive: true });
+    this.baseUrl = normalizeBaseUrl(opts.baseUrl);
+    this.now = opts.now ?? Date.now;
+    this.fetch = opts.fetch ?? fetch;
+    this.log = createLogger(this.dataDir, `${BRAND.bin}.log`, opts.quiet);
+    this.db = openDatabase(join(this.dataDir, BRAND.dbFile));
+    const all = [...coreMigrations, ...(opts.app?.migrations ?? [])];
+    const pending = pendingMigrations(this.db, all);
+    // Keep a copy of the database before changing its schema (not on first run).
+    if (pending.length && pending.length < all.length) {
+      this.db.query("VACUUM INTO ?").run(join(this.dataDir, "backups", `pre-migrate-${this.now()}.sqlite`));
+    }
+    migrate(this.db, all);
+    this.settings = new Settings(this.db);
+    this.secrets = new Secrets(this.db, loadKey(this.dataDir, opts.secretKey));
+    this.files = new Files(this.dataDir);
+    this.jobs = new Jobs(this.db, this.now);
+    this.auth = new AuthStore(this.db, this.now);
+    this.audit = new Audit(this.db, this.now);
+    opts.app?.setup?.(this);
+  }
+
+  /** Absolute URL for a path inside the app, honouring a sub-path base like https://x.com/wingpost/. */
+  url(path = ""): string {
+    return new URL(path.replace(/^\//, ""), this.baseUrl).toString();
+  }
+
+  get basePath(): string { return this.baseUrl.pathname; }
+
+  close() {
+    this.jobs.stop();
+    this.db.close();
+  }
+}
+
+export function normalizeBaseUrl(raw: string): URL {
+  const u = new URL(raw);
+  if (!u.pathname.endsWith("/")) u.pathname += "/";
+  u.search = ""; u.hash = "";
+  return u;
+}

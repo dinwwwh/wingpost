@@ -1,0 +1,79 @@
+import { createECDH, createPrivateKey, generateKeyPairSync, hkdfSync, randomBytes, sign, createCipheriv } from "node:crypto";
+import { BRAND } from "../../brand";
+import type { Instance } from "../../core/instance";
+
+type Vapid = { publicKey: string; privateJwk: JsonWebKey };
+const b64u = (b: Uint8Array) => Buffer.from(b).toString("base64url");
+
+/** VAPID key pair for this instance, created on first use and kept in the encrypted store. */
+export function vapid(inst: Instance): Vapid {
+  let v = inst.secrets.get<Vapid>("push:vapid");
+  if (!v) {
+    const { publicKey, privateKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+    const raw = publicKey.export({ format: "der", type: "spki" }).subarray(-65);
+    v = { publicKey: b64u(raw), privateJwk: privateKey.export({ format: "jwk" }) as JsonWebKey };
+    inst.secrets.set("push:vapid", v);
+  }
+  return v;
+}
+
+export const publicKey = (inst: Instance) => vapid(inst).publicKey;
+
+export function subscribe(inst: Instance, sub: { endpoint: string; keys: { p256dh: string; auth: string } }, sessionId?: string) {
+  const u = new URL(sub.endpoint);
+  if (u.protocol !== "https:") throw new Error("Push endpoint must be https");
+  inst.db.query("INSERT INTO push_subs (endpoint, p256dh, auth, session_id, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth, session_id = excluded.session_id")
+    .run(sub.endpoint, sub.keys.p256dh, sub.keys.auth, sessionId ?? null, inst.now());
+}
+
+export function unsubscribe(inst: Instance, endpoint: string) { inst.db.query("DELETE FROM push_subs WHERE endpoint = ?").run(endpoint); }
+
+function vapidJwt(inst: Instance, audience: string): string {
+  const v = vapid(inst);
+  const header = b64u(Buffer.from(JSON.stringify({ typ: "JWT", alg: "ES256" })));
+  const sub = inst.baseUrl.protocol === "https:" ? inst.baseUrl.origin : "mailto:admin@localhost";
+  const payload = b64u(Buffer.from(JSON.stringify({ aud: audience, exp: Math.floor(inst.now() / 1000) + 12 * 3600, sub })));
+  const sig = sign("sha256", Buffer.from(`${header}.${payload}`), { key: createPrivateKey({ key: v.privateJwk as any, format: "jwk" }), dsaEncoding: "ieee-p1363" });
+  return `${header}.${payload}.${b64u(sig)}`;
+}
+
+/** RFC 8291 aes128gcm payload encryption. */
+export function encryptPayload(p256dh: string, authSecret: string, plaintext: Uint8Array, salt: Buffer = randomBytes(16)) {
+  const ecdh = createECDH("prime256v1");
+  ecdh.generateKeys();
+  const uaPub = Buffer.from(p256dh, "base64url");
+  const asPub = ecdh.getPublicKey();
+  const shared = ecdh.computeSecret(uaPub);
+  const auth = Buffer.from(authSecret, "base64url");
+  const keyInfo = Buffer.concat([Buffer.from("WebPush: info\0"), uaPub, asPub]);
+  const ikm = Buffer.from(hkdfSync("sha256", shared, auth, keyInfo, 32));
+  const cek = Buffer.from(hkdfSync("sha256", ikm, salt, Buffer.from("Content-Encoding: aes128gcm\0"), 16));
+  const nonce = Buffer.from(hkdfSync("sha256", ikm, salt, Buffer.from("Content-Encoding: nonce\0"), 12));
+  const c = createCipheriv("aes-128-gcm", cek, nonce);
+  const body = Buffer.concat([c.update(Buffer.concat([Buffer.from(plaintext), Buffer.from([2])])), c.final(), c.getAuthTag()]);
+  const rs = Buffer.alloc(4); rs.writeUInt32BE(4096);
+  return Buffer.concat([salt, rs, Buffer.from([asPub.length]), asPub, body]);
+}
+
+export type PushMessage = { title: string; body: string; url?: string; badge?: number; tag?: string };
+
+/** Sends to every subscribed device. Dead subscriptions are removed. */
+export async function notify(inst: Instance, msg: PushMessage) {
+  const subs = inst.db.query<{ endpoint: string; p256dh: string; auth: string }, []>("SELECT endpoint, p256dh, auth FROM push_subs").all();
+  const v = vapid(inst);
+  const data = new TextEncoder().encode(JSON.stringify({ ...msg, url: msg.url ?? inst.url("") }));
+  await Promise.all(subs.map(async (s) => {
+    try {
+      const aud = new URL(s.endpoint).origin;
+      const res = await inst.fetch(s.endpoint, {
+        method: "POST",
+        headers: { "content-encoding": "aes128gcm", "content-type": "application/octet-stream", ttl: "86400", urgency: "normal", authorization: `vapid t=${vapidJwt(inst, aud)}, k=${v.publicKey}`, ...(msg.tag ? { topic: msg.tag.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32) } : {}) },
+        body: encryptPayload(s.p256dh, s.auth, data),
+      });
+      if (res.status === 404 || res.status === 410) unsubscribe(inst, s.endpoint);
+      else if (!res.ok) inst.log.warn(`push ${res.status}`, await res.text().catch(() => ""));
+    } catch (e) { inst.log.warn("push failed", e instanceof Error ? e.message : e); }
+  }));
+}
+
+export const pushTitle = BRAND.name;

@@ -1,0 +1,83 @@
+export type KeyField = { key: string; label: string; placeholder?: string; secret: boolean };
+
+export type MediaFile = { id: string; name: string; kind: "image" | "video"; mime: string; size: number; alt: string; file: Blob };
+
+export type PublishPart = { text: string; media: MediaFile[] };
+
+export type PublishResult = { id: string; url?: string; parts?: string[] };
+
+export type RemoteReply = {
+  remoteId: string;
+  /** Groups messages into one inbox conversation. */
+  threadKey: string;
+  /** Remote id of our post this reply belongs to, when known. */
+  postRemoteId?: string;
+  authorName: string;
+  authorHandle?: string;
+  text: string;
+  createdAt: number;
+  /** Whatever the platform needs to reply to this message (uri/cid, comment id...). */
+  replyRef: string;
+};
+
+export type Metrics = { impressions: number; likes: number; reposts: number; replies: number; clicks: number };
+
+export type Account = { id: string; name: string; handle?: string };
+
+/** Stored state for a connection. `keys` are what the user pasted, `token` is what OAuth or login returned. */
+export type PlatformCtx = {
+  keys: Record<string, string>;
+  token?: any;
+  saveToken(token: any): void;
+  fetch: typeof fetch;
+  log: (msg: string, extra?: unknown) => void;
+};
+
+/** Thrown when the stored login no longer works and the user must reconnect. */
+export class AuthExpiredError extends Error {}
+
+export interface Platform {
+  id: string;
+  name: string;
+  short: string;
+  /** Characters per post, counted with `count`. */
+  limit: number;
+  count(text: string): number;
+  docs: string;
+  about: string;
+  hint: string;
+  fields: KeyField[];
+  /** OAuth platforms show a callback URL and a "Connect" step. */
+  oauth: boolean;
+  threads: boolean;
+  firstComment: boolean;
+  media: { maxImages: number; video: boolean; maxImageBytes?: number };
+
+  /** Checks the keys (and token) and returns the account. */
+  test(ctx: PlatformCtx): Promise<Account>;
+  authorizeUrl?(ctx: PlatformCtx, redirectUri: string, state: string): string;
+  /** Finishes OAuth; must call ctx.saveToken. */
+  callback?(ctx: PlatformCtx, params: URLSearchParams, redirectUri: string): Promise<Account>;
+
+  publish(ctx: PlatformCtx, parts: PublishPart[], firstComment?: string): Promise<PublishResult>;
+  fetchReplies?(ctx: PlatformCtx, since: number): Promise<RemoteReply[]>;
+  reply?(ctx: PlatformCtx, replyRef: string, text: string): Promise<{ id: string }>;
+  metrics?(ctx: PlatformCtx, remoteIds: string[]): Promise<Record<string, Metrics>>;
+}
+
+const seg = new Intl.Segmenter();
+export const graphemes = (s: string) => { let n = 0; for (const _ of seg.segment(s)) n++; return n; };
+
+export async function jsonOrThrow(res: Response, what: string): Promise<any> {
+  const text = await res.text();
+  let body: any = text;
+  try { body = text ? JSON.parse(text) : {}; } catch {}
+  if (!res.ok) {
+    const msg = typeof body === "object" ? body?.error?.message ?? body?.message ?? body?.detail ?? body?.title ?? JSON.stringify(body) : String(body).slice(0, 300);
+    const err = new Error(`${what} failed (${res.status}): ${msg}`);
+    (err as any).status = res.status;
+    (err as any).body = body;
+    throw err;
+  }
+  return body;
+}
