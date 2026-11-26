@@ -130,8 +130,9 @@ async function main(argv: string[]) {
       }
       if (!file) throw new Error(`Usage: ${BRAND.bin} restore <file.tar>`);
       if (ask && existsSync(join(cfg.dataDir, BRAND.dbFile)) && !(await confirm(`Replace everything in ${cfg.dataDir} with this backup? Stop the server first.`, false))) return console.log("Nothing changed.");
-      restoreBackup(cfg.dataDir, file);
+      const { kept } = restoreBackup(cfg.dataDir, file);
       console.log(`Restored ${file} into ${cfg.dataDir}. Start ${BRAND.bin} again.`);
+      if (kept) console.log(`The database it replaced is kept at ${kept}.`);
       return;
     }
     case "export": {

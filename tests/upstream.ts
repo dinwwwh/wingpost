@@ -39,6 +39,12 @@ export function startUpstream() {
         if (body?.password !== "app-pass-1234") return json({ error: "AuthenticationRequired", message: "Invalid identifier or password" }, 401);
         return json({ did: "did:plc:me", handle: body.identifier, accessJwt: "acc", refreshJwt: "ref", didDoc: { service: [{ type: "AtprotoPersonalDataServer", serviceEndpoint: "https://pds.example" }] } });
       }
+      if (p.endsWith("com.atproto.server.refreshSession")) {
+        const n = (req.headers.get("authorization") ?? "").match(/^Bearer ref(\d*)$/);
+        if (!n) return json({ error: "ExpiredToken", message: "Token has expired" }, 400);
+        const next = Number(n[1] || 1) + 1;
+        return json({ did: "did:plc:me", handle: "me.bsky.social", accessJwt: `acc${next}`, refreshJwt: `ref${next}` });
+      }
       if (p.endsWith("app.bsky.actor.getProfile")) return json({ did: "did:plc:me", handle: "me.bsky.social", displayName: "Me on Bluesky" });
       if (p.endsWith("com.atproto.identity.resolveHandle")) return json({ did: `did:plc:${u.searchParams.get("handle")}` });
       if (p.endsWith("com.atproto.repo.uploadBlob")) return json({ blob: { $type: "blob", ref: { $link: `bafy${++seq}` }, mimeType: ct, size: 10 } });

@@ -3,8 +3,17 @@ const VERSION = "__VERSION__";
 const SHELL = `shell-${VERSION}`;
 const BASE = new URL("./", self.location).pathname;
 
+// Cache the page and the scripts and styles it loads, so the app opens offline from the first visit.
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(SHELL).then((c) => c.addAll([BASE, `${BASE}manifest.webmanifest`, `${BASE}icon.svg`])).then(() => self.skipWaiting()));
+  e.waitUntil((async () => {
+    const c = await caches.open(SHELL);
+    const page = await fetch(BASE, { cache: "no-store" });
+    const html = await page.clone().text();
+    const assets = [...html.matchAll(/(?:src|href)="\.?\/?(assets\/[^"]+)"/g)].map((m) => BASE + m[1]);
+    await c.put(BASE, page);
+    await c.addAll([...new Set(assets), `${BASE}manifest.webmanifest`, `${BASE}icon.svg`]);
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener("activate", (e) => {
@@ -26,7 +35,11 @@ self.addEventListener("fetch", (e) => {
   }
   // Pages: network first, fall back to the cached shell when offline.
   if (req.mode === "navigate") {
-    e.respondWith(fetch(req).then((r) => { if (r.ok) caches.open(SHELL).then((c) => c.put(BASE, r.clone())); return r; }).catch(() => caches.match(BASE)));
+    e.respondWith(fetch(req).then((r) => {
+      // Clone now: the browser starts reading the body as soon as this returns.
+      if (r.ok && r.headers.get("content-type")?.includes("text/html")) { const copy = r.clone(); caches.open(SHELL).then((c) => c.put(BASE, copy)); }
+      return r;
+    }).catch(async () => (await caches.match(BASE)) ?? Response.error()));
   }
 });
 

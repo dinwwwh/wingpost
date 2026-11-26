@@ -30,6 +30,22 @@ beforeAll(async () => {
 afterAll(async () => { await browser?.close(); await s.stop(); up.stop(); });
 
 describe("web app", () => {
+  test("opens offline after the first visit", async () => {
+    const ctx = await browser.newContext();
+    const page = track(await ctx.newPage());
+    await page.goto(s.base);
+    await see(page.getByRole("button", { name: "Unlock workspace" }));
+    await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+    // Only the service worker may help: empty the browser's HTTP cache first.
+    await (await ctx.newCDPSession(page)).send("Network.clearBrowserCache");
+    await ctx.setOffline(true);
+    await page.reload();
+    await see(page.getByRole("button", { name: "Unlock workspace" }));
+    await page.goto(s.base + "calendar");
+    await see(page.locator("#code-in"));
+    await ctx.close();
+  }, 30_000);
+
   test("sign in, set up Bluesky, write and schedule a post, see it on the calendar", async () => {
     const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }));
     await page.goto(s.base);

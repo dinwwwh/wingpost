@@ -86,6 +86,21 @@ describe("publishing", () => {
     expect(up.find((x) => x.path.endsWith("createRecord")).length).toBe(before);
   });
 
+  test("an expired Bluesky session is refreshed, not signed in again", async () => {
+    up.fail["com.atproto.repo.createRecord"] = { status: 400, body: { error: "ExpiredToken", message: "Token has expired" }, times: 1 };
+    up.clear();
+    const p = await c.ok("posts.save", { channels: ["bluesky"], text: "after a long weekend", action: "now" });
+    const done = await until(async () => { const x = await c.ok("posts.get", { id: p.id }); return x.status === "published" && x; });
+    expect(done.targets[0].status).toBe("published");
+    const paths = up.seen.map((x) => x.path.split("/").pop());
+    expect(paths).toContain("com.atproto.server.refreshSession");
+    expect(paths).not.toContain("com.atproto.server.createSession");
+    // The next call uses the new access token.
+    const last = up.seen.filter((x) => x.path.endsWith("createRecord")).at(-1)!;
+    expect(last.headers.authorization).toMatch(/^Bearer acc\d+$/);
+    expect(last.headers.authorization).not.toBe("Bearer acc");
+  });
+
   test("an expired token fails at once and marks the channel for reconnect", async () => {
     up.fail["graph.facebook.com/v21.0/555/feed"] = { status: 400, body: { error: { message: "Session has expired", type: "OAuthException", code: 190 } }, times: 1 };
     const p = await c.ok("posts.save", { channels: ["facebook"], text: "Hello Page", action: "now" });
@@ -105,6 +120,19 @@ describe("publishing", () => {
     expect(["09:00", "18:00"]).toContain(hm(b.scheduledAt));
     expect(b.scheduledAt).toBeGreaterThan(a.scheduledAt);
     expect(b.scheduledAt - a.scheduledAt).toBeLessThanOrEqual(24 * 3600_000);
+  });
+
+  test("posting times survive clock changes", async () => {
+    await c.ok("settings.saveGeneral", { timezone: "America/New_York" });
+    await c.ok("channels.setPostingTimes", { id: "bluesky", times: ["01:30", "02:30", "09:00"] });
+    const iso = async (date: string) => Object.fromEntries((await c.ok<any[]>("posts.openTimes", { date })).filter((t) => t.channels.includes("bluesky")).map((t) => [t.time, new Date(t.at).toISOString()]));
+    // 2027-03-14: clocks jump from 02:00 to 03:00, so 02:30 becomes 03:30 EDT, never 01:30.
+    expect(await iso("2027-03-14")).toEqual({ "01:30": "2027-03-14T06:30:00.000Z", "02:30": "2027-03-14T07:30:00.000Z", "09:00": "2027-03-14T13:00:00.000Z" });
+    // 2027-11-07: 01:30 happens twice; the first one (EDT) is used.
+    expect((await iso("2027-11-07"))["01:30"]).toBe("2027-11-07T05:30:00.000Z");
+    expect((await iso("2027-11-07"))["09:00"]).toBe("2027-11-07T14:00:00.000Z");
+    expect((await c.call("posts.openTimes", { date: "soon" })).status).toBe(400);
+    await c.ok("settings.saveGeneral", { timezone: "Asia/Ho_Chi_Minh" });
   });
 
   test("pausing the queue holds posts until resumed", async () => {

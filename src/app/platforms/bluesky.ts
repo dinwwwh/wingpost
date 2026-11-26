@@ -20,6 +20,21 @@ async function login(ctx: PlatformCtx): Promise<Session> {
   return s;
 }
 
+/** Swaps the refresh token for a new session; falls back to signing in again. Sign-ins are rate limited, refreshes are not. */
+async function refresh(ctx: PlatformCtx, old: Session): Promise<Session> {
+  if (old.refreshJwt) {
+    const res = await ctx.fetch(`${old.pds}/xrpc/com.atproto.server.refreshSession`, { method: "POST", headers: { authorization: `Bearer ${old.refreshJwt}` } });
+    if (res.ok) {
+      const b = await res.json();
+      const s: Session = { ...old, accessJwt: b.accessJwt, refreshJwt: b.refreshJwt ?? old.refreshJwt, handle: b.handle ?? old.handle };
+      ctx.saveToken(s);
+      return s;
+    }
+  }
+  ctx.token = undefined;
+  return login(ctx);
+}
+
 async function session(ctx: PlatformCtx): Promise<Session> {
   return (ctx.token as Session | undefined)?.accessJwt ? ctx.token : login(ctx);
 }
@@ -38,8 +53,7 @@ async function xrpc(ctx: PlatformCtx, method: string, opts: { query?: Record<str
     if ((res.status === 400 || res.status === 401) && attempt === 0) {
       const peek = await res.clone().json().catch(() => ({}));
       if (peek?.error === "ExpiredToken" || peek?.error === "InvalidToken" || res.status === 401) {
-        ctx.token = undefined;
-        s = await login(ctx);
+        s = await refresh(ctx, s);
         continue;
       }
     }
