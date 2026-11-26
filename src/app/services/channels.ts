@@ -2,7 +2,7 @@ import { fetchPublic } from "../../core/public-fetch";
 import { randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { Instance } from "../../core/instance";
-import { AuthExpiredError, PLATFORMS, platform, type Platform, type PlatformCtx } from "../platforms";
+import { AuthExpiredError, PLATFORMS, platform, type Feature, type Platform, type PlatformCtx } from "../platforms";
 import { channels, type ChannelStatus } from "../schema";
 import { isTime } from "../time";
 import { UserError } from "./context";
@@ -39,10 +39,43 @@ function setStatus(inst: Instance, id: string, status: ChannelStatus, extra: Sta
   inst.db.update(channels).set({ ...extra, status, updatedAt: inst.now() }).where(eq(channels.id, id)).run();
 }
 
+/** Features of a channel that need optional permissions, and whether the user wants them (default yes). */
+export function features(inst: Instance, id: string): Partial<Record<Feature, boolean>> {
+  const saved = inst.settings.get<Partial<Record<Feature, boolean>>>(`features:${id}`, {});
+  const out: Partial<Record<Feature, boolean>> = {};
+  for (const x of platform(id).permissions) if (x.need === "optional" && x.feature) out[x.feature] = saved[x.feature] ?? true;
+  return out;
+}
+
+const scopesFor = (inst: Instance, id: string) => {
+  const want = features(inst, id);
+  return platform(id).permissions.filter((x) => x.need === "required" || (x.need === "optional" && x.feature && want[x.feature])).map((x) => x.id);
+};
+
+/**
+ * Whether a feature can run on a channel: the user wants it and the platform granted what it needs.
+ * Features that need no extra permission on a platform are always on.
+ */
+export function featureOn(inst: Instance, id: string, f: Feature): boolean {
+  const p = platform(id);
+  const needs = p.permissions.filter((x) => x.need === "optional" && x.feature === f);
+  if (!needs.length) return true;
+  if (features(inst, id)[f] === false) return false;
+  const granted = p.granted?.(ctxFor(inst, id));
+  return !granted || needs.every((x) => granted.includes(x.id));
+}
+
+export function setFeature(inst: Instance, id: string, f: Feature, on: boolean) {
+  if (!(f in features(inst, id))) throw new UserError(`${platform(id).name} has no ${f} setting`);
+  inst.settings.set(`features:${id}`, { ...inst.settings.get(`features:${id}`, {}), [f]: on });
+  return describe(inst, id);
+}
+
 export function ctxFor(inst: Instance, id: string): PlatformCtx {
   const ctx: PlatformCtx = {
     keys: keysOf(inst, id),
     token: tokenOf(inst, id),
+    scopes: scopesFor(inst, id),
     saveToken: (t) => { ctx.token = t; inst.secrets.set(tokenName(id), t); },
     fetch: inst.fetch,
     fetchPublic: (url, max) => fetchPublic(inst, url, max),
@@ -71,6 +104,13 @@ export function describe(inst: Instance, id: string) {
     keysUpdatedAt: inst.secrets.updatedAt(keysName(id)),
     postingTimes: JSON.parse(r.postingTimes) as string[],
     inbox: p.fetchReplies ? { every: inboxEvery(inst, id), note: p.inboxNote ?? null } : null,
+    // What to allow, and what was granted (null when the platform does not say).
+    permissions: (() => {
+      const granted = tokenOf(inst, id) ? p.granted?.(ctxFor(inst, id)) : undefined;
+      return p.permissions.map((x) => ({ ...x, feature: x.feature ?? null, granted: granted ? granted.includes(x.id) : null }));
+    })(),
+    features: features(inst, id),
+    guide: p.guide({ baseUrl: inst.url(""), callbackUrl: callbackUrl(inst, id), scopes: scopesFor(inst, id) }),
     /** Accounts this login can post as, when there is more than one (Facebook Pages). */
     choices: p.choices?.(ctxFor(inst, id)) ?? [],
     accountId: r.accountId,

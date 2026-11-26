@@ -20,7 +20,7 @@ export async function sync(inst: Instance, opts: { due?: boolean } = {}): Promis
   let added = 0;
   for (const ch of channels.usable(inst)) {
     const p = platform(ch.id);
-    if (!p.fetchReplies || ch.status === "expired") continue;
+    if (!p.fetchReplies || ch.status === "expired" || !channels.featureOn(inst, ch.id, "inbox")) continue;
     if (resting(inst, ch.id)) continue;
     const every = channels.inboxEvery(inst, ch.id);
     if (!every) continue;
@@ -97,6 +97,7 @@ export async function reply(inst: Instance, key: string, text: string) {
   if (!target?.replyRef) throw new UserError("Conversation not found", "NOT_FOUND");
   const p = platform(target.channelId);
   if (!p.reply) throw new UserError(`${p.name} replies are not supported yet.`);
+  if (!channels.featureOn(inst, p.id, "inbox")) throw new UserError(`The inbox is off for ${p.name}, or ${p.name} did not grant it. Turn it on in Settings › Channels and reconnect.`);
   if (p.count(text) > p.limit) throw new UserError(`The reply is too long for ${p.name}.`);
   const r = await p.reply(channels.ctxFor(inst, p.id), target.replyRef, text).catch((e) => { rest(inst, p.id, e); throw e; });
   inst.db.insert(inbox).values({

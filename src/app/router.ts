@@ -79,6 +79,11 @@ export const appRouter = {
       return r;
     }),
     connect: full.input(z.object({ id: z.string() })).handler(({ input, context }) => ({ url: channels.startOAuth(context.inst, input.id) })),
+    setFeature: full.input(z.object({ id: z.string(), feature: z.enum(["inbox", "analytics"]), on: z.boolean() })).handler(({ input, context }) => {
+      const ch = channels.setFeature(context.inst, input.id, input.feature, input.on);
+      context.inst.audit.add(context.actor, "channel.feature", `${input.on ? "Turned on" : "Turned off"} ${input.feature === "inbox" ? "the inbox" : "analytics"} for ${channelName(input.id)}`, input.id);
+      return ch;
+    }),
     choose: full.input(z.object({ id: z.string(), accountId: z.string() })).handler(async ({ input, context }) => {
       const ch = await channels.choose(context.inst, input.id, input.accountId);
       context.inst.audit.add(context.actor, "channel.choose", `Set ${channelName(input.id)} to post as ${ch.account?.name}`, input.id);

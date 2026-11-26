@@ -2,6 +2,7 @@ import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, errMsg, orpc, refresh, type Channel } from "../lib";
 import { useApp } from "../ctx";
+import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
 import { CopyButton, Icon, StatusChip, Switch, Tile, toast, toastError } from "../ui";
 
 /** The channel list + detail used by Setup and Settings › Channels. */
@@ -80,7 +81,8 @@ function Detail({ c, onToggle }: { c: Channel; onToggle: (v: boolean) => void })
       {c.enabled && (
         <div className="steps">
           <div className="stp"><span className="stp-n">{n++}</span><div className="stp-b"><div className="stp-t">{c.oauth || c.id === "x" ? "Create an app" : "Get an app password"}</div><p className="muted small">{c.hint}</p>
-            <a className="btn sm" href={c.docs} target="_blank" rel="noreferrer">Open developer docs <Icon n="ext" /></a></div></div>
+            <Perms c={c} onReconnect={reconnect} />
+            <div className="cd-acts"><Guide c={c} /><a className="btn sm ghost" href={c.docs} target="_blank" rel="noreferrer">Open developer docs <Icon n="ext" /></a></div></div></div>
           {c.callbackUrl && (
             <div className="stp"><span className="stp-n">{n++}</span><div className="stp-b"><div className="stp-t">Add this callback URL to the app</div>
               <div className="cb-row"><code>{c.callbackUrl}</code><CopyButton text={c.callbackUrl} /></div></div></div>
@@ -125,6 +127,78 @@ function PostAs({ c }: { c: Channel }) {
           {c.choices.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
         </select>
       </label>
+    </div>
+  );
+}
+
+/** Step-by-step popup, one step at a time, with this server's callback URL and scopes filled in. */
+function Guide({ c }: { c: Channel }) {
+  const [i, setI] = React.useState<number | null>(null);
+  const steps = c.guide;
+  const g = i === null ? null : steps[i];
+  const last = i === steps.length - 1;
+  return (
+    <>
+      <button type="button" className="btn sm" onClick={() => setI(0)}>Step-by-step guide</button>
+      {g && (
+        <Dialog open onOpenChange={(o: boolean) => { if (!o) setI(null); }}>
+          <DialogBackdrop className="cm-backdrop" />
+          <DialogContent className="cm-dialog gd" aria-describedby={undefined}>
+            <div className="gd-head"><Tile id={c.id} short={c.short} /><div className="grow"><DialogTitle>Set up {c.name} for Wingpost</DialogTitle><p className="muted small">Step {i! + 1} of {steps.length}</p></div><button type="button" className="ghost icon" aria-label="Close guide" onClick={() => setI(null)}><Icon n="x" /></button></div>
+            <div className="gd-bar" aria-hidden="true">{steps.map((_, k) => <span key={k} className={k <= i! ? "gd-dot gd-dot-on" : "gd-dot"} />)}</div>
+            <div className="gd-body">
+              <h3 className="gd-t">{g.title}</h3>
+              <p className="gd-b">{g.text}</p>
+              {g.link && <a className="btn sm gd-link" href={g.link.href} target="_blank" rel="noreferrer">{g.link.label} <Icon n="ext" /></a>}
+              {g.copy && <div className="field"><span className="flabel">{g.copy.label}</span><div className="cb-row"><code>{g.copy.value}</code><CopyButton text={g.copy.value} /></div></div>}
+              {g.perms && <ul className="perms">{c.permissions.filter((p) => p.need !== "optional" || !p.feature || c.features[p.feature]).map((p) => (
+                <li key={p.id} className="perm"><span className={`ptag ptag-${TAG[p.need]}`}>{NEED[p.need]}</span><div className="perm-b"><code>{p.label}</code><span className="muted small">{p.feature ? `${FEATURE[p.feature]}. ` : ""}{p.why}</span></div></li>
+              ))}</ul>}
+            </div>
+            <div className="gd-foot">
+              {i! > 0 && <button type="button" className="btn" onClick={() => setI(i! - 1)}>Back</button>}
+              <span className="grow" />
+              <button type="button" className="btn primary" onClick={() => setI(last ? null : i! + 1)}>{last ? "Done" : "Next"}</button>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
+    </>
+  );
+}
+
+const NEED = { required: "Required", optional: "Optional", no: "Leave off" } as const;
+const TAG = { required: "required", optional: "optional", no: "off" } as const;
+const FEATURE = { inbox: "Inbox: read and reply to comments", analytics: "Analytics: reach and clicks" } as const;
+
+/** What to allow on the platform's side: required for posting, optional per feature, and what to leave off. */
+function Perms({ c, onReconnect }: { c: Channel; onReconnect: () => void }) {
+  const { canFull } = useApp();
+  if (!c.permissions.length) return null;
+  const setFeature = async (feature: "inbox" | "analytics", on: boolean) => {
+    try { await api.channels.setFeature({ id: c.id, feature, on }); await refresh(); toast(`${on ? "Turned on" : "Turned off"} ${feature === "inbox" ? "the inbox" : "analytics"} for ${c.name}`); } catch (e) { toastError(e); }
+  };
+  const row = (p: Channel["permissions"][number]) => (
+    <li key={p.id} className="perm">
+      <span className={`ptag ptag-${TAG[p.need]}`}>{NEED[p.need]}</span>
+      <div className="perm-b"><code>{p.label}</code><span className="muted small">{p.why}</span>
+        {p.granted === false && <span className="perm-miss">{c.name} did not grant this.</span>}</div>
+    </li>
+  );
+  const features = Object.keys(c.features) as ("inbox" | "analytics")[];
+  const missing = c.connected && c.oauth && c.permissions.some((p) => p.granted === false && (p.need === "required" || (p.feature && c.features[p.feature])));
+  return (
+    <div className="perms">
+      <ul className="perm-list">{c.permissions.filter((p) => p.need === "required").map(row)}</ul>
+      {features.map((f) => (
+        <div key={f} className={c.features[f] ? "perm-group" : "perm-group perm-group-off"}>
+          <div className="perm-feat"><span className="grow">{FEATURE[f]}</span><Switch on={!!c.features[f]} onChange={(v) => setFeature(f, v)} label={`Use ${FEATURE[f]}`} disabled={!canFull} /></div>
+          <ul className="perm-list">{c.permissions.filter((p) => p.feature === f).map(row)}</ul>
+          {!c.features[f] && <p className="muted small perm-offn">Off. Wingpost will not ask {c.name} for these.</p>}
+        </div>
+      ))}
+      {c.permissions.some((p) => p.need === "no") && <ul className="perm-list">{c.permissions.filter((p) => p.need === "no").map(row)}</ul>}
+      {missing && canFull && <div className="perm-acts"><span className="muted small">Reconnect and allow the missing permissions.</span><button type="button" className="btn sm" onClick={onReconnect}>Reconnect {c.name}</button></div>}
     </div>
   );
 }

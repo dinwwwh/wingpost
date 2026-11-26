@@ -15,6 +15,12 @@ async function call(ctx: PlatformCtx, method: string, url: string, body?: unknow
   if (body !== undefined) headers["content-type"] = "application/json";
   const res = await ctx.fetch(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   if (res.status === 401) throw new AuthExpiredError("X rejected the keys. Check them or regenerate the access token.");
+  if (res.status === 403 && method !== "GET") {
+    const body = await res.clone().json().catch(() => ({}));
+    if (String(body?.type ?? "").includes("oauth1-permissions")) {
+      throw new Error("X refused: the access token is read-only. Set App permissions to Read and write, then regenerate the access token and secret and paste them here.");
+    }
+  }
   if (res.status === 402) {
     const e: any = new Error(`${what} failed: your X API credits are used up. Add credits in the X developer portal.`);
     e.status = 402;
@@ -59,12 +65,24 @@ export const x: Platform = {
   inboxEvery: 30, inboxNote: "Each check spends X API credits.",
   docs: "https://developer.x.com/en/portal/dashboard",
   about: "Post text, images and threads to your X account.",
-  hint: "Create a project in the X developer portal, set the app to read and write, then generate an access token and secret for your account.",
+  hint: "Create an app in the X developer portal. In User authentication settings, set App permissions to Read and write, then generate the access token and secret (in that order).",
   fields: [
     { key: "apiKey", label: "API key", secret: true },
     { key: "apiSecret", label: "API key secret", secret: true },
     { key: "accessToken", label: "Access token", secret: true },
     { key: "accessSecret", label: "Access token secret", secret: true },
+  ],
+  permissions: [
+    { id: "read-write", label: "App permissions: Read and write", why: "Publish posts and threads. Regenerate the access token after changing this, or it stays read-only.", need: "required" },
+    { id: "dm", label: "Direct messages", why: "Wingpost never reads or sends DMs. Leave it off.", need: "no" },
+  ],
+  guide: ({ baseUrl }) => [
+    { title: "Open the X developer console", text: "Sign in with the X account you want to post as and accept the developer agreement.", link: { href: "https://console.x.com", label: "Open console.x.com" } },
+    { title: "Add a few credits", text: "The X API is pay-per-use: each post spends credits. Buy a small amount under Credits. Reply checks and analytics spend credits too; you can turn reply checks off in Wingpost." },
+    { title: "Create an app", text: "Open Apps and create one, or use the app X already made for you. Any name works." },
+    { title: "Set it to Read and write", text: "Under User authentication settings choose Set up. Set App permissions to Read and write. X also asks for a callback and website URL: Wingpost does not use them, so paste your Wingpost address in both (if it is not on a public https address yet, https://example.com works), then save.", copy: { label: "Wingpost address", value: baseUrl }, perms: true },
+    { title: "Copy the four keys", text: "Open Keys and tokens. Generate the API Key and Secret, then the Access Token and Secret. Generate the access token after the step above, or it will be read-only. X shows each value once." },
+    { title: "Paste and test", text: "Paste the four values on this page and press Save and test." },
   ],
   oauth: false, threads: true, firstComment: true,
   media: { maxImages: 4, video: true, maxImageBytes: 5_000_000 },

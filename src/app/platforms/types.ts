@@ -1,5 +1,19 @@
 export type KeyField = { key: string; label: string; placeholder?: string; secret: boolean; optional?: boolean };
 
+/** One step of a setup guide. `copy` is a value to paste into the platform's form. */
+export type GuideStep = { title: string; text: string; link?: { href: string; label: string }; copy?: { label: string; value: string }; /** Show the permission list on this step. */ perms?: boolean };
+/** What a guide can fill in from this server: its address, the callback URL, the permissions to ask for. */
+export type GuideEnv = { baseUrl: string; callbackUrl: string; scopes: string[] };
+
+/** Features a user can leave off when they need extra permissions. */
+export type Feature = "inbox" | "analytics";
+
+/**
+ * A permission or app setting the connection involves. "required" for posting, "optional" when only
+ * `feature` needs it (asked for only if that feature is on), "no" when it should be left off.
+ */
+export type Permission = { id: string; label: string; why: string; need: "required" | "optional" | "no"; feature?: Feature };
+
 export type MediaFile = { id: string; name: string; kind: "image" | "video"; mime: string; size: number; alt: string; file: Blob; width?: number | null; height?: number | null };
 
 export type PublishPart = { text: string; media: MediaFile[] };
@@ -42,6 +56,8 @@ export type Account = { id: string; name: string; handle?: string };
 export type PlatformCtx = {
   keys: Record<string, string>;
   token?: any;
+  /** Permission ids to ask for: the required ones plus the optional ones whose feature is on. */
+  scopes: string[];
   saveToken(token: any): void;
   fetch: typeof fetch;
   /** Downloads a link from post text (link cards): public addresses only, at most `maxBytes`. */
@@ -63,6 +79,12 @@ export interface Platform {
   about: string;
   hint: string;
   fields: KeyField[];
+  /** What to allow when creating the app or password, and what to leave off. */
+  permissions: Permission[];
+  /** Step-by-step: creating the app or password and getting the keys. */
+  guide(env: GuideEnv): GuideStep[];
+  /** Permission ids the platform says were granted, when it says (OAuth). */
+  granted?(ctx: PlatformCtx): string[] | undefined;
   /** OAuth platforms show a callback URL and a "Connect" step. */
   oauth: boolean;
   threads: boolean;
