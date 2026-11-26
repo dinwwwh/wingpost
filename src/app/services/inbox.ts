@@ -170,6 +170,8 @@ export async function reply(inst: Instance, key: string, text: string) {
   if (!target?.replyRef) throw new UserError('Conversation not found', 'NOT_FOUND')
   const p = platform(target.channelId)
   if (!p.reply) throw new UserError(`${p.name} replies are not supported yet.`)
+  if (!channels.describe(inst, p.id).enabled)
+    throw new UserError(`${p.name} is turned off. Turn it on in Settings › Channels to reply.`)
   if (!channels.featureOn(inst, p.id, 'inbox'))
     throw new UserError(
       `The inbox is off for ${p.name}, or ${p.name} did not grant it. Turn it on in Settings › Channels and reconnect.`,

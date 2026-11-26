@@ -97,6 +97,14 @@ describe('inbox', () => {
     expect((await r.call('inbox.reply', { key: ann.key, text: 'hi' })).status).toBe(403)
     expect((await r.call('inbox.setDone', { key: ann.key, done: true })).status).toBe(403)
 
+    // A channel that is turned off sends nothing.
+    await c.ok('channels.setEnabled', { id: 'bluesky', enabled: false })
+    up.clear()
+    const off = await c.call('inbox.reply', { key: ann.key, text: 'hi' })
+    expect(off.error.message).toContain('Bluesky is turned off')
+    expect(up.seen).toHaveLength(0)
+    await c.ok('channels.setEnabled', { id: 'bluesky', enabled: true })
+
     up.clear()
     for (const t of threads) await c.ok('inbox.reply', { key: t.key, text: 'Thank you!' })
     const bsky = up.find((x) => x.path.endsWith('createRecord'))[0].body.record
