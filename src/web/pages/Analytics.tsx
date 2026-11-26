@@ -111,8 +111,8 @@ export function Analytics() {
           <div key={x.label} className="kpi">
             <div className="kpi-l">{x.label}</div>
             <div className="kpi-v">{x.value}</div>
-            <div className={x.cls}>
-              {x.delta} <span className="muted">vs previous {days} days</span>
+            <div className={x.cls} title={`Compared with the previous ${days} days`}>
+              {x.delta}
             </div>
           </div>
         ))}
@@ -166,7 +166,12 @@ export function Analytics() {
           <div className="xax">
             {r.days.map((d, i) => {
               const pd = parts(d.date)
-              return <span key={d.date}>{i % every === 0 ? `${pd.mon} ${pd.num}` : ''}</span>
+              const last = i === r.days.length - 1 - ((r.days.length - 1) % every)
+              return (
+                <span key={d.date} className={last ? 'xax-last' : undefined}>
+                  {i % every === 0 ? `${pd.mon} ${pd.num}` : ''}
+                </span>
+              )
             })}
           </div>
         </div>
