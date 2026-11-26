@@ -7,13 +7,11 @@ import {
   allows,
   api,
   bytes,
-  errMsg,
   orpc,
   refresh,
   SCOPE_CLS,
   SCOPE_HELP,
   SCOPE_LABEL,
-  shortDate,
   url,
   when,
   type Scope,
@@ -890,5 +888,3 @@ function Backup() {
     </>
   )
 }
-void errMsg
-void shortDate

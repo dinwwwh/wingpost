@@ -5,7 +5,7 @@ import { accessCodes, apiTokens, sessions } from '../schema'
 import { isScope, type Scope } from '../scopes'
 import { newCode, newId, newToken, normalizeCode, sha256 } from './tokens'
 
-export const CODE_TTL_MS = 10 * 60 * 1000
+const CODE_TTL_MS = 10 * 60 * 1000
 
 // Rows as the app sees them: never the token hash.
 const sessionCols = {

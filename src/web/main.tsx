@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client'
 
 import { useRoute, useApp } from './ctx'
 import { Ctx, RouteCtx, type AppCtx } from './ctx'
-import { api, BASE, orpc, queryClient, refresh, SCOPE_LABEL, type Scope } from './lib'
+import { BASE, orpc, queryClient, refresh, SCOPE_LABEL, type Scope } from './lib'
 import { Analytics } from './pages/Analytics'
 import { Calendar } from './pages/Calendar'
 import { Composer, type ComposeInit } from './pages/Composer'
@@ -165,7 +165,6 @@ if (
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') void refresh()
 })
-void api
 
 document.body.classList.add('root')
 createRoot(document.getElementById('root')!).render(

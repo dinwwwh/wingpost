@@ -5,7 +5,7 @@ import type { DB } from './db'
 import { audit } from './schema'
 import { SCOPE_LABEL } from './scopes'
 
-export const AUDIT_RETENTION_MS = 90 * 86400_000
+const AUDIT_RETENTION_MS = 90 * 86400_000
 
 export type AuditEntry = {
   id: number

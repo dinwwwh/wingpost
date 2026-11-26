@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { client, signIn, startServer, type Server } from './harness'
+import { signIn, startServer, type Server } from './harness'
 import { startUpstream } from './upstream'
 
 let s: Server
@@ -300,5 +300,3 @@ describe('channels', () => {
     ).toEqual(['09:00', '18:30'])
   })
 })
-
-void client

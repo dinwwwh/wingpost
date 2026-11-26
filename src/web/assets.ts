@@ -11,7 +11,7 @@ const NAMING = {
 
 /** Bundles the web app with Bun.build. Used by `bun run dev` and by the build script. */
 /** PWA links that point at files the server makes (not bundled), added after the bundler runs. */
-export const PWA_HEAD =
+const PWA_HEAD =
   '<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="favicon.png" type="image/png"><link rel="apple-touch-icon" href="apple-touch-icon.png">'
 export const withPwaHead = (html: string) => html.replace('</head>', PWA_HEAD + '</head>')
 

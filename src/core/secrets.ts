@@ -26,7 +26,7 @@ export function loadKey(dataDir: string, override?: string): Buffer {
   return k
 }
 
-export function encrypt(key: Buffer, plain: string): Buffer {
+function encrypt(key: Buffer, plain: string): Buffer {
   const iv = randomBytes(12)
   const c = createCipheriv('aes-256-gcm', key, iv)
   const body = Buffer.concat([c.update(plain, 'utf8'), c.final()])

@@ -64,7 +64,7 @@ const slim = (p: posts.PostDTO) => ({
   media: p.media.map((m) => m.id),
 })
 
-export const TOOLS: Tool[] = [
+const TOOLS: Tool[] = [
   {
     id: 'list_channels',
     desc: 'See which channels are connected',
@@ -262,7 +262,7 @@ export const TOOLS: Tool[] = [
 ]
 
 export const mcpEnabled = (inst: Instance) => inst.settings.get('mcpEnabled', true)
-export const disabledTools = (inst: Instance) =>
+const disabledTools = (inst: Instance) =>
   new Set(inst.settings.get<string[]>('mcpDisabledTools', []))
 
 export function toolStates(inst: Instance) {

@@ -217,7 +217,7 @@ export function Seg<T extends string>({
   )
 }
 
-export const toaster = createToaster()
+const toaster = createToaster()
 export const toast = (msg: string) => toaster(msg)
 export const toastError = (e: unknown) => toaster.error((e as any)?.message ?? String(e))
 

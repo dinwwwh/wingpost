@@ -103,7 +103,7 @@ export class Instance {
   }
 }
 
-export function normalizeBaseUrl(raw: string): URL {
+function normalizeBaseUrl(raw: string): URL {
   const u = new URL(raw)
   if (!u.pathname.endsWith('/')) u.pathname += '/'
   u.search = ''

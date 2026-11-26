@@ -212,7 +212,7 @@ export function Queue() {
   )
 }
 
-export function mediaLabel(m: { kind: string }[]) {
+function mediaLabel(m: { kind: string }[]) {
   const v = m.filter((x) => x.kind === 'video').length,
     i = m.length - v
   return [i && `${i} image${i > 1 ? 's' : ''}`, v && `${v} video${v > 1 ? 's' : ''}`]
