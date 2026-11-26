@@ -85,6 +85,26 @@ export async function detectFacets(ctx: PlatformCtx | null, text: string): Promi
   return facets.sort((a, b) => a.index.byteStart - b.index.byteStart);
 }
 
+const S32 = "234567abcdefghijklmnopqrstuvwxyz";
+
+/**
+ * A record key (TID) that is the same on every try. Keys look like `<ms>|<seed>|<i>`: the time
+ * part gives a normal-looking TID, the seed and item pick the clock bits.
+ */
+export function rkeyFor(key: string): string {
+  const [ms, seed, i] = key.split("|");
+  const h = Number(BigInt("0x" + new Bun.CryptoHasher("sha256").update(`${seed}-${i}`).digest("hex").slice(0, 8)) % 1024n);
+  let v = ((BigInt(ms) * 1000n + BigInt(i)) << 10n) | BigInt(h);
+  let out = "";
+  for (let k = 0; k < 13; k++) { out = S32[Number(v & 31n)] + out; v >>= 5n; }
+  return out;
+}
+
+async function getRecord(ctx: PlatformCtx, uri: string): Promise<{ uri: string; cid: string }> {
+  const [, , repo, collection, rkey] = uri.split("/");
+  return xrpc(ctx, "com.atproto.repo.getRecord", { query: { repo, collection, rkey } });
+}
+
 const postUrl = (handle: string, uri: string) => `https://bsky.app/profile/${handle}/post/${uri.split("/").pop()}`;
 
 export const bluesky: Platform = {
@@ -106,13 +126,14 @@ export const bluesky: Platform = {
     return { id: s.did, name: p.displayName || s.handle, handle: "@" + s.handle };
   },
 
-  async publish(ctx, parts, firstComment) {
+  async publish(ctx, parts, firstComment, progress) {
     const s = await session(ctx);
-    let root: { uri: string; cid: string } | null = null;
-    let parent: { uri: string; cid: string } | null = null;
-    const uris: string[] = [];
+    const refs: { uri: string; cid: string }[] = [];
+    // Parts that went out on an earlier try: look up their cid to reply under them.
+    for (const uri of progress.done) refs.push({ uri, cid: (await getRecord(ctx, uri)).cid });
     const all = [...parts, ...(firstComment ? [{ text: firstComment, media: [] }] : [])];
-    for (const part of all) {
+    for (const [i, part] of all.entries()) {
+      if (refs[i]) continue;
       const record: any = { $type: "app.bsky.feed.post", text: part.text, createdAt: new Date().toISOString(), langs: undefined };
       const facets = await detectFacets(ctx, part.text);
       if (facets.length) record.facets = facets;
@@ -125,14 +146,21 @@ export const bluesky: Platform = {
         }
         record.embed = { $type: "app.bsky.embed.images", images: out };
       }
-      if (root && parent) record.reply = { root, parent };
-      const r = await xrpc(ctx, "com.atproto.repo.createRecord", { body: { repo: s.did, collection: "app.bsky.feed.post", record } });
-      const ref = { uri: r.uri, cid: r.cid };
-      if (!root) root = ref;
-      parent = ref;
-      uris.push(r.uri);
+      if (i > 0) record.reply = { root: refs[0], parent: refs[i - 1] };
+      progress.sending(i);
+      // A fixed record key makes the create safe to repeat: a second try finds it already there.
+      const r = await xrpc(ctx, "com.atproto.repo.createRecord", { body: { repo: s.did, collection: "app.bsky.feed.post", rkey: rkeyFor(progress.key(i)), record } });
+      refs[i] = { uri: r.uri, cid: r.cid };
+      progress.created(i, r.uri);
     }
+    const uris = refs.map((r) => r.uri);
     return { id: uris[0], url: postUrl(s.handle, uris[0]), parts: uris };
+  },
+
+  async findByKey(ctx, key) {
+    const s = await session(ctx);
+    const uri = `at://${s.did}/app.bsky.feed.post/${rkeyFor(key)}`;
+    try { return (await getRecord(ctx, uri)).uri; } catch (e: any) { if (e?.status === 400 || e?.status === 404) return null; throw e; }
   },
 
   async fetchReplies(ctx, since) {

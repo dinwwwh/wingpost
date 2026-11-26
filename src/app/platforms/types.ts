@@ -6,6 +6,20 @@ export type PublishPart = { text: string; media: MediaFile[] };
 
 export type PublishResult = { id: string; url?: string; parts?: string[] };
 
+/**
+ * Where a publish stands, so a retry never sends a part twice. Items are the post's parts in
+ * order, then the first comment. `done` holds the remote ids of items already live.
+ */
+export type Progress = {
+  done: string[];
+  /** A stable key for item `i` of this post on this channel (for platforms that can create by key). */
+  key(i: number): string;
+  /** Call right before the request that creates item `i`. */
+  sending(i: number): void;
+  /** Call as soon as item `i` is live. */
+  created(i: number, id: string): void;
+};
+
 export type RemoteReply = {
   remoteId: string;
   /** Groups messages into one inbox conversation. */
@@ -59,7 +73,9 @@ export interface Platform {
   /** Finishes OAuth; must call ctx.saveToken. */
   callback?(ctx: PlatformCtx, params: URLSearchParams, redirectUri: string): Promise<Account>;
 
-  publish(ctx: PlatformCtx, parts: PublishPart[], firstComment?: string): Promise<PublishResult>;
+  publish(ctx: PlatformCtx, parts: PublishPart[], firstComment: string | undefined, progress: Progress): Promise<PublishResult>;
+  /** Looks up an item created with `progress.key(i)`, to settle a send whose answer was lost. */
+  findByKey?(ctx: PlatformCtx, key: string): Promise<string | null>;
   fetchReplies?(ctx: PlatformCtx, since: number): Promise<RemoteReply[]>;
   reply?(ctx: PlatformCtx, replyRef: string, text: string): Promise<{ id: string }>;
   metrics?(ctx: PlatformCtx, remoteIds: string[]): Promise<Record<string, Metrics>>;

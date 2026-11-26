@@ -210,3 +210,76 @@ describe("a slow job", () => {
   }, 60_000);
 });
 
+describe("never twice", () => {
+  const tweets = (has: string) => up.find((x) => x.path === "/2/tweets" && x.method === "POST" && String(x.body?.text).includes(has));
+  const final = (id: string, status: string) => until(async () => { const x = await c.ok("posts.get", { id }); return x.status === status && x; }, 15_000);
+
+  test("an X post whose answer was lost is not sent again on a guess", async () => {
+    up.fail["api.x.com/2/tweets"] = { status: 0, body: null, method: "POST", lost: true, hangMs: 5000, times: 1 };
+    const p = await c.ok("posts.save", { channels: ["x"], text: "Lost answer", action: "now" });
+    const failed = await final(p.id, "failed");
+    expect(failed.failReason).toContain("Not sure X got the post");
+    await Bun.sleep(1500); // time for any automatic retry
+    expect(tweets("Lost answer")).toHaveLength(1);
+    // Retry is the person saying "it is not there, send it".
+    await c.ok("posts.retry", { id: p.id });
+    await final(p.id, "published");
+    expect(tweets("Lost answer")).toHaveLength(2);
+  }, 30_000);
+
+  test("a Bluesky post whose answer was lost is found, not posted twice", async () => {
+    up.clear();
+    up.fail["com.atproto.repo.createRecord"] = { status: 0, body: null, lost: true, hangMs: 5000, times: 1 };
+    const p = await c.ok("posts.save", { channels: ["bluesky"], text: "Lost on Bluesky", action: "now" });
+    const done = await final(p.id, "published");
+    expect(up.find((x) => x.path.endsWith("createRecord")).length).toBe(1);
+    expect(up.find((x) => x.path.endsWith("getRecord")).length).toBeGreaterThan(0);
+    expect(done.targets[0].remoteId).toStartWith("at://did:plc:me/app.bsky.feed.post/");
+  }, 30_000);
+
+  test("a crash in the middle of sending does not send the post again", async () => {
+    const up2 = startUpstream();
+    const env = { WINGPOST_UPSTREAM_TIMEOUT_MS: "60000" };
+    const a = await startServer({ upstream: up2.url, env });
+    const c2 = await signIn(a, "full", "Laptop");
+    await connectAll(c2);
+    up2.fail["api.x.com/2/tweets"] = { status: 0, body: null, method: "POST", lost: true, hangMs: 60_000, times: 1 };
+    const p = await c2.ok("posts.save", { channels: ["x"], text: "Crash test", action: "now" });
+    await until(async () => up2.find((x) => x.path === "/2/tweets" && x.method === "POST").length > 0);
+    a.proc.kill(9); // the power goes out while X is answering
+    await a.proc.exited;
+    const b = await startServer({ upstream: up2.url, dataDir: a.dataDir, env });
+    try {
+      const c3 = await signIn(b, "full", "Laptop");
+      const failed = await until(async () => { const x = await c3.ok("posts.get", { id: p.id }); return x.status === "failed" && x; }, 15_000);
+      expect(failed.failReason).toContain("Not sure X got the post");
+      expect(up2.find((x) => x.path === "/2/tweets" && x.method === "POST")).toHaveLength(1);
+    } finally { await b.stop(); up2.stop(); }
+  }, 60_000);
+
+  test("a thread that stopped halfway carries on from where it stopped", async () => {
+    up.clear();
+    up.fail["api.x.com/2/tweets"] = { status: 503, body: { title: "Service Unavailable" }, method: "POST", after: 1, times: 1 };
+    const p = await c.ok("posts.save", { channels: ["x"], text: "Half one", thread: ["Half two", "Half three"], action: "now" });
+    await final(p.id, "published");
+    const sent = tweets("Half ");
+    expect(sent.map((x) => x.body.text)).toEqual(["Half one", "Half two", "Half two", "Half three"]);
+    // Part two replies to part one, from the first try.
+    const first = up.find((x) => x.path === "/2/tweets" && x.method === "POST" && x.body?.text === "Half one");
+    expect(first).toHaveLength(1);
+    expect(sent[2].body.reply.in_reply_to_tweet_id).toBe(sent[1].body.reply.in_reply_to_tweet_id);
+  }, 30_000);
+
+  test("editing a post that is live on some channels does not send it there again", async () => {
+    up.clear();
+    up.fail["com.atproto.repo.createRecord"] = { status: 400, body: { error: "InvalidRequest", message: "Bad record" }, times: 1 };
+    const p = await c.ok("posts.save", { channels: ["x", "bluesky"], text: "Edit me", action: "now" });
+    const failed = await final(p.id, "failed");
+    expect(failed.targets.find((t: any) => t.channelId === "x").status).toBe("published");
+    await c.ok("posts.save", { id: p.id, channels: ["x", "bluesky"], text: "Edit me, fixed", action: "now" });
+    await final(p.id, "published");
+    expect(tweets("Edit me")).toHaveLength(1);
+    expect(up.find((x) => x.path.endsWith("createRecord") && x.body?.record?.text === "Edit me, fixed")).toHaveLength(1);
+  }, 30_000);
+});
+

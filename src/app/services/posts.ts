@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, inArray, lt, ne, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNotNull, lt, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { newId } from "../../core/auth/tokens";
 import type { Instance } from "../../core/instance";
 import { platform } from "../platforms";
@@ -125,8 +125,12 @@ export function save(inst: Instance, input: SaveInput, actorName?: string): Post
   inst.db.transaction((tx) => {
     if (existing) tx.update(posts).set({ ...fields, failReason: null }).where(eq(posts.id, id)).run();
     else tx.insert(posts).values({ ...fields, id, createdBy: actorName ?? null, createdAt: t }).run();
-    tx.delete(postTargets).where(eq(postTargets.postId, id)).run();
-    if (input.channels.length) tx.insert(postTargets).values(input.channels.map((ch) => ({ postId: id, channelId: ch, textOverride: input.overrides?.[ch] ?? null }))).run();
+    // Channels that already have this post (or part of it) keep their row: an edit never resends it there.
+    const live = tx.select({ channelId: postTargets.channelId }).from(postTargets)
+      .where(and(eq(postTargets.postId, id), or(eq(postTargets.status, "published"), isNotNull(postTargets.sending), sql`json_array_length(COALESCE(${postTargets.remoteParts}, '[]')) > 0`))).all().map((r) => r.channelId);
+    tx.delete(postTargets).where(live.length ? and(eq(postTargets.postId, id), notInArray(postTargets.channelId, live)) : eq(postTargets.postId, id)).run();
+    const fresh = input.channels.filter((ch) => !live.includes(ch));
+    if (fresh.length) tx.insert(postTargets).values(fresh.map((ch) => ({ postId: id, channelId: ch, textOverride: input.overrides?.[ch] ?? null }))).run();
     tx.delete(postMedia).where(eq(postMedia.postId, id)).run();
     const m = input.media ?? [];
     if (m.length) tx.insert(postMedia).values(m.map((x, i) => ({ postId: id, mediaId: x.id, position: i, alt: x.alt ?? null }))).onConflictDoNothing().run();
@@ -159,7 +163,8 @@ export function move(inst: Instance, id: string, at: number) {
 export function retry(inst: Instance, id: string) {
   const p = get(inst, id);
   if (p.status !== "failed") throw new UserError("Only failed posts can be retried.", "CONFLICT");
-  inst.db.update(postTargets).set({ status: "pending", error: null }).where(and(eq(postTargets.postId, id), ne(postTargets.status, "published"))).run();
+  // Retry is the person's go-ahead, also for a part whose answer was lost.
+  inst.db.update(postTargets).set({ status: "pending", error: null, sending: null }).where(and(eq(postTargets.postId, id), ne(postTargets.status, "published"))).run();
   inst.db.update(posts).set({ status: "scheduled", failReason: null, scheduledAt: inst.now(), updatedAt: inst.now() }).where(eq(posts.id, id)).run();
   inst.jobs.enqueue("post.publish", { postId: id }, { runAt: inst.now(), dedupeKey: `post:${id}`, maxAttempts: 4 });
   return get(inst, id);

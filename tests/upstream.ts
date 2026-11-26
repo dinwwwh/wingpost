@@ -5,7 +5,9 @@ export type Seen = { at: number; host: string; method: string; path: string; que
 
 export function startUpstream() {
   const seen: Seen[] = [];
-  const fail: Record<string, { status: number; body: any; times?: number; headers?: Record<string, string>; hangMs?: number }> = {};
+  // `lost: true` does the real work first, then hangs: the request went through but the answer is lost.
+  const fail: Record<string, { status: number; body: any; times?: number; headers?: Record<string, string>; hangMs?: number; lost?: boolean; method?: string; after?: number }> = {};
+  const records = new Map<string, { uri: string; cid: string }>();
   let seq = 0;
   const state = {
     bskyNotifications: [] as any[],
@@ -29,12 +31,17 @@ export function startUpstream() {
       seen.push(entry);
 
       const key = `${host}${u.pathname}`;
-      const f = Object.entries(fail).find(([k]) => key.includes(k));
-      if (f && (f[1].times ?? 1) > 0) {
+      const f = Object.entries(fail).find(([k, v]) => key.includes(k) && (!v.method || v.method === req.method));
+      if (f && f[1].after) f[1].after--; // let this many through first
+      else if (f && (f[1].times ?? 1) > 0) {
         f[1].times = (f[1].times ?? 1) - 1;
+        if (f[1].lost) { const real = await route(); await Bun.sleep(f[1].hangMs ?? 30_000); return real; }
         if (f[1].hangMs) await Bun.sleep(f[1].hangMs);
         return Response.json(f[1].body, { status: f[1].status, headers: f[1].headers });
       }
+      return route();
+
+      async function route(): Promise<Response> {
 
       const json = (v: any, status = 200) => Response.json(v, { status });
       const p = u.pathname;
@@ -53,7 +60,17 @@ export function startUpstream() {
       if (p.endsWith("app.bsky.actor.getProfile")) return json({ did: "did:plc:me", handle: "me.bsky.social", displayName: "Me on Bluesky" });
       if (p.endsWith("com.atproto.identity.resolveHandle")) return json({ did: `did:plc:${u.searchParams.get("handle")}` });
       if (p.endsWith("com.atproto.repo.uploadBlob")) return json({ blob: { $type: "blob", ref: { $link: `bafy${++seq}` }, mimeType: ct, size: 10 } });
-      if (p.endsWith("com.atproto.repo.createRecord")) { const n = ++seq; return json({ uri: `at://did:plc:me/app.bsky.feed.post/p${n}`, cid: `cid${n}` }); }
+      if (p.endsWith("com.atproto.repo.createRecord")) {
+        const n = ++seq, rkey = body?.rkey ?? `p${n}`;
+        if (records.has(rkey)) return json({ error: "InvalidRequest", message: "Record already exists" }, 400);
+        const ref = { uri: `at://did:plc:me/app.bsky.feed.post/${rkey}`, cid: `cid${n}` };
+        records.set(rkey, ref);
+        return json(ref);
+      }
+      if (p.endsWith("com.atproto.repo.getRecord")) {
+        const ref = records.get(u.searchParams.get("rkey") ?? "");
+        return ref ? json({ ...ref, value: {} }) : json({ error: "RecordNotFound", message: "Could not locate record" }, 400);
+      }
       if (p.endsWith("app.bsky.notification.listNotifications")) {
         // Newest first, in pages, like the real API.
         const from = Number(u.searchParams.get("cursor") ?? 0), n = Number(u.searchParams.get("limit") ?? 50);
@@ -114,6 +131,7 @@ export function startUpstream() {
       if (host.includes("push.example")) return new Response(null, { status: 201 });
 
       return json({ error: `mock: no route for ${req.method} ${host}${p}` }, 404);
+      }
     },
   });
 
