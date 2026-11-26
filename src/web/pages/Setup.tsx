@@ -42,8 +42,8 @@ export function Setup() {
           <span className="flabel">Public URL of this server</span>
           <div className="ro">{state.baseUrl}</div>
           <span className="fhelp">
-            From <code>--url</code> (or <code>WINGPOST_URL</code>) on the server. Callback URLs
-            below are built from it. To change it, restart Wingpost with a new <code>--url</code>.
+            Set with <code>--url</code> or <code>WINGPOST_URL</code> on the server. Callback URLs
+            use it.
           </span>
         </div>
         <ChannelsPanel />

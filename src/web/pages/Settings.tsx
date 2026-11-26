@@ -100,8 +100,8 @@ function General() {
               <span className="flabel">Public URL</span>
               <div className="ro">{state.baseUrl}</div>
               <span className="fhelp">
-                Set with <code>--url</code> or <code>WINGPOST_URL</code> when you start Wingpost.
-                Every callback URL is built from it.
+                Set with <code>--url</code> or <code>WINGPOST_URL</code> on the server. Callback
+                URLs use it.
               </span>
             </div>
             <label className="field">
