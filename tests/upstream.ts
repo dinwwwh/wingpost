@@ -14,6 +14,7 @@ export function startUpstream() {
     xMentions: [] as any[],
     fbComments: [] as any[], // oldest first
     fbPostTime: new Date().toISOString(),
+    xMedia: {} as Record<string, any>,
   };
 
   const server = Bun.serve({
@@ -84,8 +85,16 @@ export function startUpstream() {
         if (!req.headers.get("authorization")?.startsWith("OAuth ") || !req.headers.get("authorization")!.includes('oauth_consumer_key="ck"')) return json({ title: "Unauthorized" }, 401);
         if (p === "/2/users/me") return json({ data: { id: "42", name: "Me on X", username: "me_x" } });
         if (p === "/2/tweets" && req.method === "POST") return json({ data: { id: `t${++seq}`, text: body.text } });
-        if (p === "/1.1/media/upload.json") return json({ media_id_string: `media${++seq}` });
-        if (p === "/1.1/media/metadata/create.json") return json({});
+        // v2 media upload: initialize, append, finalize (video is "processed" once), status, alt text.
+        if (p === "/2/media/upload/initialize") { const id = `media${++seq}`; state.xMedia[id] = { ...body, parts: 0, alt: null }; return json({ data: { id, media_key: `3_${id}`, expires_after_secs: 86400 } }); }
+        const mu = p.match(/^\/2\/media\/upload\/([^/]+)\/(append|finalize)$/);
+        if (mu && state.xMedia[mu[1]]) {
+          if (mu[2] === "append") { state.xMedia[mu[1]].parts++; return new Response(null, { status: 204 }); }
+          const video = state.xMedia[mu[1]].media_category === "tweet_video";
+          return json({ data: { id: mu[1], size: state.xMedia[mu[1]].total_bytes, ...(video ? { processing_info: { state: "pending", check_after_secs: 1 } } : {}) } });
+        }
+        if (p === "/2/media/upload" && req.method === "GET") return json({ data: { id: u.searchParams.get("media_id"), processing_info: { state: "succeeded", progress_percent: 100 } } });
+        if (p === "/2/media/metadata") { if (state.xMedia[body?.id]) state.xMedia[body.id].alt = body.metadata?.alt_text?.text; return json({ data: { id: body?.id } }); }
         if (p.startsWith("/2/users/42/mentions")) {
           // Newest first, in pages, like the real API.
           const from = Number(u.searchParams.get("pagination_token") ?? 0), n = Number(u.searchParams.get("max_results") ?? 10);

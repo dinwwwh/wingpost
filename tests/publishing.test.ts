@@ -35,6 +35,10 @@ describe("publishing", () => {
     const tweets = up.find((x) => x.path === "/2/tweets" && x.method === "POST");
     expect(tweets.map((t) => t.body.text)).toEqual(["Wingpost 0.1 is out https://example.com #selfhosted", "It runs from one folder.", "Source: https://example.com/notes"]);
     expect(tweets[0].body.media.media_ids).toHaveLength(1);
+    // Media went up through X's v2 upload, with its alt text.
+    const xm = up.state.xMedia[tweets[0].body.media.media_ids[0]];
+    expect(xm).toMatchObject({ media_type: "image/png", media_category: "tweet_image", parts: 1, alt: "A tiny test image" });
+    expect(up.find((x) => x.host.includes("upload.twitter.com"))).toHaveLength(0);
     expect(tweets[1].body.reply.in_reply_to_tweet_id).toBeTruthy();
 
     const records = up.find((x) => x.path.endsWith("createRecord")).map((x) => x.body.record);
