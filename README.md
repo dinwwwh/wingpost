@@ -2,6 +2,19 @@
 
 Self-hosted social media scheduler. One binary, one data folder. Schedule and publish to **X, Facebook and Bluesky**, answer replies in one inbox, see what works in analytics, and let AI assistants help through a built-in MCP server.
 
+## Light by design
+
+One file, one data folder, no database server, no Redis, no Docker. The `--aot` build is the one to run. Measured on Linux x64 (4 vCPU) with an empty data folder; load is 2,000 requests, 20 at a time, for the app, its assets and the post and channel lists:
+
+|                   | `--aot` | `--compile` |
+| ----------------- | ------- | ----------- |
+| Binary            | 80 MB   | 155 MB      |
+| Cold start        | ~35 ms  | ~55 ms      |
+| Memory, idle      | 45 MB   | 53 MB       |
+| Memory, peak load | 52 MB   | 91 MB       |
+
+Run it yourself: `bun scripts/footprint.ts dist/wingpost` (memory is RSS from `/proc`).
+
 ## Run it
 
 ```sh
