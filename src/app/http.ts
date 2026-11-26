@@ -20,8 +20,8 @@ import { general } from './services/settings'
 
 const deny = (status: number, msg: string) => Response.json({ error: msg }, { status })
 
-/** App routes outside oRPC: OAuth callbacks, MCP, media files, downloads and the PWA manifest. */
-export const appRoutes: HttpRoute[] = [
+/** App routes outside oRPC: OAuth callbacks, media files, downloads and the PWA manifest. */
+const routes: HttpRoute[] = [
   async ({ inst, path, req, actor }) => {
     const m = path.match(/^oauth\/([a-z0-9-]+)\/callback$/)
     if (!m) return
@@ -47,8 +47,6 @@ export const appRoutes: HttpRoute[] = [
       return back(`error=${encodeURIComponent(msg.slice(0, 300))}`)
     }
   },
-
-  ({ inst, path, req, actor }) => (path === 'mcp' ? mcp.handleMcp(inst, req, actor) : undefined),
 
   async ({ inst, path, req, actor }) => {
     if (path !== 'api/media' || req.method !== 'POST') return
@@ -151,6 +149,16 @@ export const appRoutes: HttpRoute[] = [
       { headers: { 'content-type': 'application/manifest+json' } },
     )
   },
+]
+
+/** API tokens are for MCP only: every other route sees a token caller as signed out. */
+export const appRoutes: HttpRoute[] = [
+  ({ inst, path, req, actor }) => (path === 'mcp' ? mcp.handleMcp(inst, req, actor) : undefined),
+  ...routes.map(
+    (r): HttpRoute =>
+      (ctx) =>
+        r({ ...ctx, actor: ctx.actor?.kind === 'session' ? ctx.actor : null }),
+  ),
 ]
 
 /** Every post, reply, metric and media file as one tar. Used by the web app and `wingpost export`. */

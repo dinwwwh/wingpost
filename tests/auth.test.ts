@@ -106,6 +106,45 @@ describe('sign-in with a code from the server', () => {
     expect(r.status).toBe(403)
   })
 
+  test('a cookie plus any Authorization header is still checked for cross-site', async () => {
+    const a = await signIn(s, 'full')
+    const r = await fetch(new URL('api/rpc/tokens/create', s.base), {
+      method: 'POST',
+      headers: {
+        'origin': 'https://evil.example',
+        'cookie': a.cookie!,
+        'authorization': 'Basic eDp4',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ json: { name: 'Stolen', scope: 'full' } }),
+    })
+    expect(r.status).toBe(403)
+    expect((await a.ok<any[]>('tokens.list')).map((t) => t.name)).not.toContain('Stolen')
+  })
+
+  test('API tokens work only on MCP', async () => {
+    const a = await signIn(s, 'full')
+    const { token } = await a.ok('tokens.create', { name: 'Only MCP', scope: 'full' })
+    const t = client(s.base, { bearer: token })
+    expect((await t.call('state')).status).toBe(401)
+    expect((await t.call('tokens.create', { name: 'Child', scope: 'full' })).status).toBe(401)
+    const auth = { authorization: `Bearer ${token}` }
+    expect((await fetch(new URL('api/export', s.base), { headers: auth })).status).toBe(401)
+    const form = new FormData()
+    form.append('file', new File(['x'], 'a.txt'))
+    expect(
+      (await fetch(new URL('api/media', s.base), { method: 'POST', headers: auth, body: form }))
+        .status,
+    ).toBe(401)
+    // MCP still works, from any origin.
+    const mcp = await fetch(new URL('mcp', s.base), {
+      method: 'POST',
+      headers: { ...auth, 'origin': 'https://agent.example', 'content-type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }),
+    })
+    expect(mcp.status).toBe(200)
+  })
+
   test('reset-access signs out everyone', async () => {
     const a = await signIn(s, 'full')
     const r = await s.cli('reset-access')
