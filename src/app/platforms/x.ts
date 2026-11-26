@@ -67,7 +67,7 @@ export const x: Platform = {
     { key: "accessSecret", label: "Access token secret", secret: true },
   ],
   oauth: false, threads: true, firstComment: true,
-  media: { maxImages: 4, video: true },
+  media: { maxImages: 4, video: true, maxImageBytes: 5_000_000 },
 
   async test(ctx) {
     const r = await call(ctx, "GET", `${API}/users/me`, undefined, "X account check");

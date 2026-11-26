@@ -26,8 +26,19 @@ async function login(ctx: PlatformCtx): Promise<Session> {
   return s;
 }
 
+// One refresh at a time per session: a second caller (a reply from the inbox while a post goes
+// out) waits for the first instead of spending the same refresh token and falling back to a sign-in.
+const refreshing = new Map<string, Promise<Session>>();
+
+function refresh(ctx: PlatformCtx, old: Session): Promise<Session> {
+  const k = old.refreshJwt || old.did;
+  let p = refreshing.get(k);
+  if (!p) { p = doRefresh(ctx, old).finally(() => refreshing.delete(k)); refreshing.set(k, p); }
+  return p.then((s) => { ctx.token = s; return s; });
+}
+
 /** Swaps the refresh token for a new session; falls back to signing in again. Sign-ins are rate limited, refreshes are not. */
-async function refresh(ctx: PlatformCtx, old: Session): Promise<Session> {
+async function doRefresh(ctx: PlatformCtx, old: Session): Promise<Session> {
   if (old.refreshJwt) {
     const res = await ctx.fetch(`${old.pds}/xrpc/com.atproto.server.refreshSession`, { method: "POST", headers: { authorization: `Bearer ${old.refreshJwt}` } });
     if (res.ok) {

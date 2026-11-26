@@ -17,10 +17,10 @@ async function graph(ctx: PlatformCtx, path: string, opts: { method?: string; pa
   const token = opts.token ?? page(ctx).pageToken;
   const method = opts.method ?? (opts.form ? "POST" : "GET");
   let body: BodyInit | undefined = opts.form;
-  if (method === "GET") { for (const [k, v] of Object.entries(opts.params ?? {})) url.searchParams.set(k, v); url.searchParams.set("access_token", token); }
-  else if (!opts.form) { const p = new URLSearchParams(opts.params ?? {}); p.set("access_token", token); body = p; }
-  else opts.form.set("access_token", token);
-  const res = await ctx.fetch(url, { method, body });
+  if (method === "GET") for (const [k, v] of Object.entries(opts.params ?? {})) url.searchParams.set(k, v);
+  else if (!opts.form) body = new URLSearchParams(opts.params ?? {});
+  // The token goes in a header, never in the URL, where proxies and logs would keep it.
+  const res = await ctx.fetch(url, { method, body, headers: { authorization: `Bearer ${token}` } });
   if (!res.ok) {
     const err = await res.clone().json().catch(() => ({}));
     if (err?.error?.code === 190 || err?.error?.type === "OAuthException" && res.status === 401) throw new AuthExpiredError("The Facebook token expired. Reconnect Facebook.");
