@@ -345,3 +345,10 @@ a.ghost {
     letter-spacing: 0.02em;
   }
 }
+
+/* Design v35: dragging needs a mouse, so phones show no calendar hint. */
+@media (max-width: 640px) {
+  .cal-hint {
+    display: none;
+  }
+}
