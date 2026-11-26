@@ -78,14 +78,4 @@ export const fmtN = (n: number) => (n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >=
 /** Post time: scheduled or published, else last edit (drafts). */
 export const postAt = (p: Post) => p.publishedAt ?? p.scheduledAt ?? p.updatedAt;
 
-/** Graphemes like the server counts them (X counts each link as 23). */
-export function countFor(id: string, text: string) {
-  const seg = new Intl.Segmenter();
-  if (id === "x") {
-    let n = 0;
-    const re = /https?:\/\/\S+/g;
-    const rest = text.replace(re, () => { n += 23; return ""; });
-    return n + [...seg.segment(rest)].length;
-  }
-  return [...seg.segment(text)].length;
-}
+export { countFor } from "../app/platforms/count";
