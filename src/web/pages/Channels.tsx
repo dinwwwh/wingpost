@@ -1,0 +1,112 @@
+import * as React from "react";
+import { useQuery } from "@tanstack/react-query";
+import { api, errMsg, orpc, refresh, type Channel } from "../lib";
+import { useApp } from "../ctx";
+import { CopyButton, Icon, StatusChip, Switch, Tile, toast, toastError } from "../ui";
+
+/** The channel list + detail used by Setup and Settings › Channels. */
+export function ChannelsPanel() {
+  const { canFull } = useApp();
+  const q = useQuery(orpc.channels.list.queryOptions());
+  const params = new URLSearchParams(location.search);
+  const [sel, setSel] = React.useState(params.get("ch") ?? "x");
+  React.useEffect(() => {
+    if (params.get("connected")) toast(`${q.data?.find((c) => c.id === params.get("ch"))?.name ?? "Channel"} connected`);
+    if (params.get("error")) toastError(params.get("error"));
+    if (params.get("ch")) history.replaceState(null, "", location.pathname);
+  }, []);
+  const list = q.data ?? [];
+  const cur = list.find((c) => c.id === sel) ?? list[0];
+  const toggle = async (c: Channel, on: boolean) => { try { await api.channels.setEnabled({ id: c.id, enabled: on }); setSel(c.id); await refresh(); } catch (e) { toastError(e); } };
+  if (!cur) return null;
+  return (
+    <div className="chan">
+      <div className="chan-list">
+        {list.map((c) => (
+          <div key={c.id} className={c.id === cur.id ? "prow prow-on" : "prow"}>
+            <button type="button" className="prow-main" onClick={() => setSel(c.id)}><Tile id={c.id} short={c.short} size="sm" /><span className="prow-name">{c.name}</span><StatusChip st={c.status} /></button>
+            <Switch on={c.enabled} onChange={(v) => toggle(c, v)} label={`Use ${c.name}`} disabled={!canFull} />
+          </div>
+        ))}
+      </div>
+      <Detail key={cur.id} c={cur} onToggle={(v) => toggle(cur, v)} />
+    </div>
+  );
+}
+
+function Detail({ c, onToggle }: { c: Channel; onToggle: (v: boolean) => void }) {
+  const { canFull } = useApp();
+  const [vals, setVals] = React.useState<Record<string, string>>(() => Object.fromEntries(c.fields.map((f) => [f.key, f.secret ? "" : f.value ?? ""])));
+  const [busy, setBusy] = React.useState(false);
+  const [note, setNote] = React.useState<{ ok: boolean; text: string } | null>(c.status === "ok" && c.account ? { ok: true, text: `Connected as ${c.account.name}${c.account.handle ? ` (${c.account.handle})` : ""}` } : null);
+  const missing = c.fields.some((f) => !f.set && !vals[f.key]?.trim());
+  const dirty = c.fields.some((f) => (f.secret ? !!vals[f.key] : vals[f.key] !== (f.value ?? "")));
+  const needsOAuth = c.oauth && !c.connected;
+
+  async function save() {
+    if (dirty) { await api.channels.saveKeys({ id: c.id, keys: vals }); setVals((v) => Object.fromEntries(Object.entries(v).map(([k, x]) => [k, c.fields.find((f) => f.key === k)?.secret ? "" : x]))); }
+  }
+  async function run() {
+    setBusy(true); setNote(null);
+    try {
+      await save();
+      if (needsOAuth) { const { url } = await api.channels.connect({ id: c.id }); location.href = url; return; }
+      const r = await api.channels.test({ id: c.id });
+      setNote(r.ok ? { ok: true, text: `Connected as ${r.account.name}${r.account.handle ? ` (${r.account.handle})` : ""}` } : { ok: false, text: (r as any).error ?? "The test failed." });
+    } catch (e) { setNote({ ok: false, text: errMsg(e) }); }
+    setBusy(false); refresh();
+  }
+  async function reconnect() { try { const { url } = await api.channels.connect({ id: c.id }); location.href = url; } catch (e) { toastError(e); } }
+  async function disconnect() { try { await api.channels.disconnect({ id: c.id }); setNote(null); refresh(); toast(`${c.name} disconnected`); } catch (e) { toastError(e); } }
+
+  let n = 1;
+  const label = busy ? "Testing…" : needsOAuth ? `Save and connect ${c.name}` : dirty ? "Save and test" : "Test connection";
+  return (
+    <div className="chan-detail">
+      <div className="cd-head">
+        <Tile id={c.id} short={c.short} />
+        <div className="grow"><h2 className="cd-title">{c.name}</h2><p className="muted small">{c.about}</p></div>
+        <StatusChip st={c.status} />
+      </div>
+      {!c.enabled && (
+        <div className="cd-off"><p className="muted">{c.name} is off. Turn it on to add your keys, or leave it off if you do not post there.</p>
+          {canFull && <button type="button" className="btn primary" onClick={() => onToggle(true)}>Turn on {c.name}</button>}</div>
+      )}
+      {c.status === "expired" && (
+        <div className="fail-box"><h3><Icon n="warn" />{c.name} needs to be reconnected</h3>
+          <p>The access token expired, so scheduled posts to {c.name} will fail. Keys are fine; sign in to {c.name} again to get a new token.</p>
+          {canFull && <div className="fail-acts"><button type="button" className="btn primary sm" onClick={reconnect}>Reconnect {c.name}</button></div>}</div>
+      )}
+      {c.enabled && (
+        <div className="steps">
+          <div className="stp"><span className="stp-n">{n++}</span><div className="stp-b"><div className="stp-t">{c.oauth || c.id === "x" ? "Create an app" : "Get an app password"}</div><p className="muted small">{c.hint}</p>
+            <a className="btn sm" href={c.docs} target="_blank" rel="noreferrer">Open developer docs <Icon n="ext" /></a></div></div>
+          {c.callbackUrl && (
+            <div className="stp"><span className="stp-n">{n++}</span><div className="stp-b"><div className="stp-t">Add this callback URL to the app</div>
+              <div className="cb-row"><code>{c.callbackUrl}</code><CopyButton text={c.callbackUrl} /></div></div></div>
+          )}
+          <div className="stp"><span className="stp-n">{n++}</span><div className="stp-b"><div className="stp-t">Paste your keys</div>
+            <div className="fields">
+              {c.fields.map((f) => (
+                <label key={f.key} className="field"><span className="flabel">{f.label}</span>
+                  <input className="input mono" type={f.secret ? "password" : "text"} autoComplete="off" spellCheck={false} disabled={!canFull}
+                    value={vals[f.key] ?? ""} placeholder={f.secret && f.set ? "Saved. Paste a new value to replace it" : f.placeholder}
+                    onChange={(e) => setVals((v) => ({ ...v, [f.key]: e.target.value }))} />
+                </label>
+              ))}
+            </div>
+            {c.keysUpdatedAt && <p className="muted small">Secrets are write-only: Wingpost never shows them again, even to full access. Last replaced {new Date(c.keysUpdatedAt).toLocaleString()}.</p>}
+          </div></div>
+          <div className="stp"><span className="stp-n">{n++}</span><div className="stp-b"><div className="stp-t">{needsOAuth ? `Connect ${c.name}` : "Test the connection"}</div>
+            <div className="test-row">
+              <button type="button" className={!missing && c.status !== "ok" ? "btn primary" : "btn"} disabled={!canFull || missing || busy} aria-busy={busy} onClick={run}>{label}</button>
+              {note && <span className={note.ok ? "tnote tnote-ok" : "tnote tnote-err"}>{note.ok && <Icon n="check" />}{note.text}</span>}
+              {!note && c.lastError && <span className="tnote tnote-err">{c.lastError}</span>}
+              {c.connected && c.oauth && canFull && <button type="button" className="ghost danger" onClick={disconnect}>Disconnect</button>}
+            </div>
+          </div></div>
+        </div>
+      )}
+    </div>
+  );
+}

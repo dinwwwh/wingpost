@@ -1,0 +1,54 @@
+# Wingpost
+
+Self-hosted social media scheduler. One binary, one data folder. Schedule and publish to **X, Facebook and Bluesky**, answer replies in one inbox, see what works in analytics, and let AI assistants help through a built-in MCP server.
+
+## Run it
+
+```sh
+wingpost serve --data /var/lib/wingpost --url https://post.example.com
+wingpost access-code --scope full --name "Laptop"   # prints a one-time code, enter it in the browser
+```
+
+- `--data` / `WINGPOST_DATA`: the only place Wingpost writes. Copy the folder and you have copied Wingpost.
+- `--url` / `WINGPOST_URL`: the public URL, sub-paths work (`https://example.com/wingpost`). Every callback URL and link is built from it, never from the Host header.
+- `--port` (8080) and `--host` (0.0.0.0).
+
+There are no passwords. `access-code` makes a 6-character code that works once for 10 minutes and signs in one session with the access you pick: `read`, `draft` or `full`. Manage sessions in Settings › Access, or `wingpost sessions` / `wingpost reset-access` on the server.
+
+Other commands: `backup`, `restore <file.tar>`, `export [file.tar]`, `migrate`, `version`, `help`.
+
+## The data folder
+
+| Path | What |
+| --- | --- |
+| `wingpost.sqlite` | Posts, channels, sessions, settings, job queue, activity log |
+| `secret.key` | Encrypts platform keys and tokens (AES-256-GCM) |
+| `media/` | Uploaded images and videos |
+| `backups/` | Nightly (kept 14) and manual backups, plus a copy before each migration |
+| `logs/` | Server log |
+
+Secrets are write-only: once saved, keys, tokens and passwords can be replaced but never read back, by any session or token, in the UI, the API or MCP.
+
+The activity log (Settings › Activity) records who did what in plain words and keeps 90 days.
+
+## Develop
+
+```sh
+bun install
+bun run dev          # http://localhost:8080, data in ./.data
+bun run test         # end-to-end tests: real server, temp data folders, mocked platform APIs
+bun run typecheck
+bun run build        # dist/wingpost (bun build --compile)
+BUN_AOT=/path/to/bun-canary bun run build:aot   # --aot build
+bun run test:bin     # the same tests against the compiled binary
+```
+
+Only end-to-end tests: each test starts the real server (or binary) on a temp folder and drives it over HTTP, oRPC, MCP, the CLI or Chromium (Playwright). Only the X, Facebook, Bluesky and push services are mocked (`test/e2e/upstream.ts`).
+
+## Layout
+
+- `src/core`: the app-agnostic shell: instance (one data folder), auth provider, access codes, sessions, tokens, secrets, jobs, backups, audit log, oRPC server.
+- `src/app`: Wingpost itself: platforms (`src/app/platforms`), services, router, HTTP routes, migrations.
+- `src/web`: React + TanStack Query + UI SDK. Styles come from the design canvas (`styles.css`, copied verbatim) plus `app.css`.
+
+Multi-tenant editions swap only the `AuthProvider` (see `test/e2e/multi-tenant-server.ts`, which runs two isolated tenants in one process).

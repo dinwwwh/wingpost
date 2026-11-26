@@ -31,7 +31,8 @@ async function serviceWorker(version: string): Promise<Blob> {
 }
 
 export async function loadWebAssets(): Promise<WebAssets> {
-  if (!process.env.WINGPOST_DEV) {
+  // Compiled binary: use the assets embedded by scripts/build.ts. From source: build fresh.
+  if (Bun.embeddedFiles.length > 0 && !process.env.WINGPOST_DEV) {
     try {
       // Written by scripts/build.ts; embedded into the compiled binary.
       // @ts-ignore: only exists after a build

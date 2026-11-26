@@ -4,8 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "bun --watch src/main.ts serve --data ./.data",
-    "test": "bun test",
+    "dev": "WINGPOST_DEV=1 bun --watch src/main.ts serve --data ./.data",
+    "test": "bun test test/e2e",
+    "test:bin": "bun scripts/build.ts && WINGPOST_BIN=dist/wingpost bun test test/e2e",
     "typecheck": "tsc --noEmit",
     "build": "bun scripts/build.ts",
     "build:aot": "bun scripts/build.ts --aot"
@@ -15,16 +16,17 @@
     "@orpc/server": "2.0.0-beta.53",
     "@orpc/tanstack-query": "2.0.0-beta.53",
     "@tanstack/react-query": "5.108.4",
-    "@ui-sdk/core": "^0.1.0-beta.17",
-    "@ui-sdk/react": "^0.1.0-beta.17",
+    "@ui-sdk/core": "0.1.0-beta.17",
+    "@ui-sdk/react": "0.1.0-beta.17",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@types/bun": "latest",
-    "@types/react": "^19",
-    "@types/react-dom": "^19",
-    "typescript": "^5.9"
+    "@types/bun": "1.4.5",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "playwright": "1.63.0",
+    "typescript": "5.9.3"
   }
 }
