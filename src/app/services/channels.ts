@@ -68,7 +68,20 @@ export function describe(inst: Instance, id: string) {
     fields: p.fields.map((f) => ({ key: f.key, label: f.label, placeholder: f.placeholder ?? "", secret: f.secret, optional: !!f.optional, set: !!keys[f.key], value: f.secret ? null : keys[f.key] ?? "" })),
     keysUpdatedAt: inst.secrets.updatedAt(keysName(id)),
     postingTimes: JSON.parse(r.postingTimes) as string[],
+    inbox: p.fetchReplies ? { every: inboxEvery(inst, id), note: p.inboxNote ?? null } : null,
   };
+}
+
+/** Minutes between reply checks for a channel; 0 means off. */
+export const inboxEvery = (inst: Instance, id: string): number => inst.settings.get(`inbox:every:${id}`, platform(id).inboxEvery ?? 5);
+
+export const INBOX_CHOICES = [0, 5, 15, 30, 60, 180, 720, 1440];
+
+export function setInboxEvery(inst: Instance, id: string, minutes: number) {
+  if (!platform(id).fetchReplies) throw new UserError(`${platform(id).name} replies are not supported yet.`);
+  if (!INBOX_CHOICES.includes(minutes)) throw new UserError("Pick off, or every 5 minutes to 24 hours.");
+  inst.settings.set(`inbox:every:${id}`, minutes);
+  return describe(inst, id);
 }
 
 export const list = (inst: Instance) => PLATFORMS.map((p) => describe(inst, p.id));

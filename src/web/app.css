@@ -14,3 +14,6 @@ a.btn,a.ghost{text-decoration:none}
   .e-page{padding-bottom:calc(64px + env(safe-area-inset-bottom))}
   .e-nav{padding-bottom:env(safe-area-inset-bottom);height:calc(64px + env(safe-area-inset-bottom))}
 }
+
+/* Channel detail: how often to check for replies */
+.cd-inbox{margin-top:24px;padding-top:16px;border-top:1px solid var(--line);max-width:360px}

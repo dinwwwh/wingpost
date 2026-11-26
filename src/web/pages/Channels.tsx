@@ -107,6 +107,25 @@ function Detail({ c, onToggle }: { c: Channel; onToggle: (v: boolean) => void })
           </div></div>
         </div>
       )}
+      {c.enabled && c.inbox && <InboxEvery c={c} />}
+    </div>
+  );
+}
+
+const EVERY = [[0, "Off"], [5, "Every 5 minutes"], [15, "Every 15 minutes"], [30, "Every 30 minutes"], [60, "Every hour"], [180, "Every 3 hours"], [720, "Every 12 hours"], [1440, "Once a day"]] as const;
+
+/** How often Wingpost looks for new replies on this channel. */
+function InboxEvery({ c }: { c: Channel }) {
+  const { canFull } = useApp();
+  const set = async (minutes: number) => { try { await api.channels.setInboxEvery({ id: c.id, minutes }); await refresh(); toast(minutes ? "Saved" : `Reply checks for ${c.name} are off`); } catch (e) { toastError(e); } };
+  return (
+    <div className="cd-inbox">
+      <label className="field"><span className="flabel">Check for replies</span>
+        <select className="input" value={c.inbox!.every} disabled={!canFull} onChange={(e) => set(Number(e.target.value))}>
+          {EVERY.map(([m, t]) => <option key={m} value={m}>{t}</option>)}
+        </select>
+      </label>
+      {c.inbox!.note && <p className="muted small">{c.inbox!.note} You can always check now from the inbox.</p>}
     </div>
   );
 }

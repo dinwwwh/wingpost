@@ -82,6 +82,30 @@ describe("inbox", () => {
   });
 });
 
+describe("reply checks", () => {
+  test("each channel has its own reply check interval; X defaults to 30 minutes and can be off", async () => {
+    const every = async () => Object.fromEntries((await c.ok<any[]>("channels.list")).filter((x) => x.inbox).map((x) => [x.id, x.inbox.every]));
+    expect(await every()).toEqual({ x: 30, facebook: 5, bluesky: 5 });
+    expect((await c.ok<any[]>("channels.list")).find((x) => x.id === "x").inbox.note).toContain("X API credits");
+    expect((await c.call("channels.setInboxEvery", { id: "x", minutes: 2 })).status).toBe(400); // 5 minutes at least
+    const r = await signIn(s, "draft", "Helper");
+    expect((await r.call("channels.setInboxEvery", { id: "x", minutes: 0 })).status).toBe(403);
+
+    await c.ok("channels.setInboxEvery", { id: "x", minutes: 0 });
+    up.clear();
+    await c.ok("inbox.sync");
+    expect(up.find((x) => x.path.startsWith("/2/users/42/mentions"))).toHaveLength(0);
+    expect(up.find((x) => x.path.endsWith("listNotifications")).length).toBeGreaterThan(0);
+    expect((await c.ok("audit.list", { action: "channel.inbox" }))[0].summary).toBe("Turned off reply checks for X");
+
+    await c.ok("channels.setInboxEvery", { id: "x", minutes: 60 });
+    expect((await every()).x).toBe(60);
+    expect((await c.ok("audit.list", { action: "channel.inbox" }))[0].summary).toBe("Set X to check for replies every 1 h");
+    await c.ok("inbox.sync"); // "Check now" still asks X when it is on
+    expect(up.find((x) => x.path.startsWith("/2/users/42/mentions")).length).toBeGreaterThan(0);
+  });
+});
+
 describe("analytics", () => {
   test("syncs metrics and reports totals per channel", async () => {
     await c.ok("analytics.sync");

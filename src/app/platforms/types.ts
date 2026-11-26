@@ -77,6 +77,10 @@ export interface Platform {
   /** Looks up an item created with `progress.key(i)`, to settle a send whose answer was lost. */
   findByKey?(ctx: PlatformCtx, key: string): Promise<string | null>;
   fetchReplies?(ctx: PlatformCtx, since: number): Promise<RemoteReply[]>;
+  /** How often to look for replies by default, in minutes (5 if not set). */
+  inboxEvery?: number;
+  /** Shown beside that setting, e.g. what each check costs. */
+  inboxNote?: string;
   reply?(ctx: PlatformCtx, replyRef: string, text: string): Promise<{ id: string }>;
   metrics?(ctx: PlatformCtx, remoteIds: string[]): Promise<Record<string, Metrics>>;
 }

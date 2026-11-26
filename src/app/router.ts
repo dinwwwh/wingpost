@@ -80,6 +80,11 @@ export const appRouter = {
     }),
     connect: full.input(z.object({ id: z.string() })).handler(({ input, context }) => ({ url: channels.startOAuth(context.inst, input.id) })),
     disconnect: full.input(z.object({ id: z.string() })).handler(({ input, context }) => { context.inst.audit.add(context.actor, "channel.disconnect", `Disconnected ${channelName(input.id)}`, input.id); return channels.disconnect(context.inst, input.id); }),
+    setInboxEvery: full.input(z.object({ id: z.string(), minutes: z.number().int() })).handler(({ input, context }) => {
+      const ch = channels.setInboxEvery(context.inst, input.id, input.minutes);
+      context.inst.audit.add(context.actor, "channel.inbox", input.minutes ? `Set ${channelName(input.id)} to check for replies every ${input.minutes >= 60 ? `${input.minutes / 60} h` : `${input.minutes} min`}` : `Turned off reply checks for ${channelName(input.id)}`, input.id);
+      return ch;
+    }),
     setPostingTimes: full.input(z.object({ id: z.string(), times: z.array(z.string()).max(48) })).handler(({ input, context }) => { const t = channels.setPostingTimes(context.inst, input.id, input.times); context.inst.audit.add(context.actor, "channel.times", `Set ${channelName(input.id)} posting times to ${t.join(", ") || "none"}`, input.id); return t; }),
   },
 
