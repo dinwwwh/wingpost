@@ -26,7 +26,7 @@ export function parseArgs(argv: string[]): { cmd: string; args: string[]; flags:
       else flags[k] = true;
     } else args.push(a);
   }
-  return { cmd: args.shift() ?? "serve", args, flags };
+  return { cmd: args.shift() ?? "", args, flags };
 }
 
 export const HELP = `${BRAND.name} ${BRAND.version}: a self-hosted social media scheduler
@@ -36,7 +36,7 @@ Usage: ${BRAND.bin} <command> [options]
 Commands
   serve                       Start the server (default)
   access-code                 Print a one-time sign-in code
-      --scope read|draft|full   What the new session may do (default: full)
+      --scope read|draft|full   What the new session may do (asked, or full)
       --name "iPhone"           Name for the session
   sessions                    List signed-in sessions
   reset-access                Sign out every session and revoke every MCP token
@@ -45,6 +45,10 @@ Commands
   restore <file.tar>          Replace the data folder with a backup (stop the server first)
   export [file.tar]           Export posts, replies and media
   version                     Print the version
+
+In a terminal, commands ask for what they need (scope, name, data folder, backup file,
+confirmations) and options become optional. Pass --yes or --no-input to never ask.
+Run with no command in a terminal to pick one from a menu.
 
 Options (or environment variables)
   --data <dir>    ${BRAND.envPrefix}_DATA   Data folder. Everything ${BRAND.name} keeps lives here. Default ./data

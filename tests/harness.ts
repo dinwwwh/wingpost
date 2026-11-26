@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dir, "..");
 /** Run against a compiled binary with WINGPOST_BIN=dist/wingpost, else the source. */
-const BIN = process.env.WINGPOST_BIN ? [resolve(ROOT, process.env.WINGPOST_BIN)] : ["bun", join(ROOT, "src/main.ts")];
+export const BIN = process.env.WINGPOST_BIN ? [resolve(ROOT, process.env.WINGPOST_BIN)] : ["bun", join(ROOT, "src/main.ts")];
 
 export const tmp = (name = "wp") => mkdtempSync(join(tmpdir(), `${name}-`));
 
@@ -32,6 +32,32 @@ export async function runCli(dataDir: string, ...args: string[]) {
   const [out, err, code] = [await new Response(p.stdout).text(), await new Response(p.stderr).text(), await p.exited];
   return { out, err, code };
 }
+
+/** Runs a CLI command in a pseudo-terminal, the way a person types it. */
+export function pty(args: string[], opts: { cwd?: string; env?: Record<string, string | undefined> } = {}) {
+  let screen = "";
+  const env: Record<string, string> = {};
+  for (const [k, v] of Object.entries({ ...process.env, ...opts.env })) if (v !== undefined && k !== "CI") env[k] = v;
+  const proc = Bun.spawn([...BIN, ...args], { cwd: opts.cwd, env, terminal: { cols: 100, rows: 30, data(_t, d) { screen += new TextDecoder().decode(d); } } });
+  const plain = () => screen.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "");
+  return {
+    proc,
+    get text() { return plain(); },
+    /** Waits until the output shows `s` (after the last mark), then returns everything so far. */
+    async see(s: string | RegExp, ms = 15_000) {
+      const end = Date.now() + ms;
+      while (Date.now() < end) {
+        const t = plain();
+        if (typeof s === "string" ? t.includes(s) : s.test(t)) return t;
+        await Bun.sleep(30);
+      }
+      throw new Error(`Never saw ${s} in:\n${plain()}`);
+    },
+    send(keys: string) { proc.terminal!.write(keys); },
+    async exit() { const c = await proc.exited; await Bun.sleep(20); return c; },
+  };
+}
+export const KEY = { up: "\x1b[A", down: "\x1b[B", enter: "\r" };
 
 /** Starts the real server as a child process on a temp data folder. */
 export async function startServer(opts: { path?: string; upstream?: string; dataDir?: string; env?: Record<string, string>; cmd?: string[] } = {}) {
