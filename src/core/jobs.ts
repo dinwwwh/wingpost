@@ -13,6 +13,7 @@ export class Jobs {
   private handlers = new Map<string, JobHandler>();
   private timer: ReturnType<typeof setInterval> | null = null;
   private running = 0;
+  private current: Promise<unknown> = Promise.resolve();
   onFinal?: (job: JobRow, error: string | null) => void;
 
   /** First retry delay; doubles each attempt. */
@@ -89,9 +90,15 @@ export class Jobs {
     this.timer = setInterval(() => {
       if (this.running) return;
       this.running++;
-      this.tick().catch((e) => console.error("[jobs]", e)).finally(() => this.running--);
+      this.current = this.tick().catch((e) => console.error("[jobs]", e)).finally(() => this.running--);
     }, intervalMs);
   }
 
   stop() { if (this.timer) clearInterval(this.timer); this.timer = null; }
+
+  /** Stops taking new jobs and waits (up to `ms`) for the ones running now, so a shutdown never cuts a publish in half. */
+  async drain(ms = 30_000) {
+    this.stop();
+    await Promise.race([this.current, Bun.sleep(ms)]);
+  }
 }

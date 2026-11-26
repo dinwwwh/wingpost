@@ -1,7 +1,6 @@
 import { eq } from "drizzle-orm";
 import { pushSubs } from "../schema";
 import { createECDH, createPrivateKey, generateKeyPairSync, hkdfSync, randomBytes, sign, createCipheriv } from "node:crypto";
-import { BRAND } from "../../brand";
 import type { Instance } from "../../core/instance";
 
 type Vapid = { publicKey: string; privateJwk: JsonWebKey };
@@ -78,4 +77,3 @@ export async function notify(inst: Instance, msg: PushMessage) {
   }));
 }
 
-export const pushTitle = BRAND.name;
