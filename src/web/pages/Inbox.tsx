@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import { useApp } from '../ctx'
-import { api, ago, orpc, refresh, when } from '../lib'
+import { ago, api, orpc, refresh, when } from '../lib'
 import { Icon, Tile, toast, toastError } from '../ui'
 
 export function Inbox() {

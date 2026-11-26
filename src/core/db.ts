@@ -1,6 +1,6 @@
 import { Database } from 'bun:sqlite'
 
-import { drizzle, type BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite'
+import { type BunSQLiteDatabase, drizzle } from 'drizzle-orm/bun-sqlite'
 
 /** The typed query builder every store and handler uses. */
 export type DB = BunSQLiteDatabase

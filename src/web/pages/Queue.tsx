@@ -7,13 +7,13 @@ import {
   dayLabel,
   orpc,
   parts,
+  type Post,
   postAt,
   PST,
   refresh,
   t12,
   today,
   zoned,
-  type Post,
 } from '../lib'
 import { Icon, Switch, Tile, toast, toastError } from '../ui'
 import { Chips } from './Calendar'

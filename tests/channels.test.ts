@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { signIn, startServer, type Server } from './harness'
+import { type Server, signIn, startServer } from './harness'
 import { startUpstream } from './upstream'
 
 let s: Server

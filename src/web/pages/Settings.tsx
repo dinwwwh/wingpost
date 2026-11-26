@@ -9,12 +9,12 @@ import {
   bytes,
   orpc,
   refresh,
+  type Scope,
   SCOPE_CLS,
   SCOPE_HELP,
   SCOPE_LABEL,
   url,
   when,
-  type Scope,
 } from '../lib'
 import { CopyButton, Icon, Seg, Switch, toast, toastError } from '../ui'
 import { ChannelsPanel } from './Channels'

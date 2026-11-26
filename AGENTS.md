@@ -17,9 +17,9 @@ bun install
 bun run dev                  # server on ./.data with reload
 bun test tests               # every e2e test
 bun test tests/<file>        # one test file
-bun run check                # lint and type check (oxlint, type-aware)
+bun run check                # lint and type check (oxlint, type-aware; bun lint is not in a stable Bun yet)
 bun run fix                  # check, applying fixes
-bun run format               # format with oxfmt
+bun run format               # bun fmt (config in bunfig.toml)
 bun run format:check         # what CI runs
 bun run typecheck            # tsc only
 bun run build                # dist/wingpost; build:aot for the --aot binary

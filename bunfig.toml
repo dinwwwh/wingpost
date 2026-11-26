@@ -1,2 +1,11 @@
 [test]
 timeout = 60000
+
+# bun fmt: same style as middleapi/orpc.
+[fmt]
+printWidth = 100
+semi = false
+singleQuote = true
+quoteProps = "consistent"
+sortImports = true
+ignorePatterns = ["src/web/styles.css", "src/web/.generated/**", "**/drizzle/**", "bun.lock"]

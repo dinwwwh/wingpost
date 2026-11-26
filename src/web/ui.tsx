@@ -1,5 +1,5 @@
 import { Switch as SdkSwitch, SwitchThumb } from '@ui-sdk/react/switch'
-import { Toast, ToastRegion, ToastTitle, createToaster } from '@ui-sdk/react/toast'
+import { createToaster, Toast, ToastRegion, ToastTitle } from '@ui-sdk/react/toast'
 import * as React from 'react'
 
 const P: Record<string, React.ReactNode> = {

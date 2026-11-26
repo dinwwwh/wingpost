@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, statSync, readdirSync } from 'node:fs'
+import { mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 
 /** Local file storage inside `<dataDir>/media`. Paths never escape that folder. */

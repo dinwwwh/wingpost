@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
-import { client, signIn, startServer, type Server } from './harness'
+import { client, type Server, signIn, startServer } from './harness'
 
 let s: Server
 beforeAll(async () => {

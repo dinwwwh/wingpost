@@ -4,7 +4,7 @@ import { dirname, join, relative } from 'node:path'
 import { BRAND } from '../brand'
 import { openDatabase } from './db'
 import type { Instance } from './instance'
-import { extractTo, indexTar, tarStream, type TarSource } from './tar'
+import { extractTo, indexTar, type TarSource, tarStream } from './tar'
 
 export type BackupInfo = { name: string; size: number; createdAt: number; kind: 'auto' | 'manual' }
 

@@ -6,11 +6,11 @@ import type { Instance } from '../../core/instance'
 import { fetchPublic } from '../../core/public-fetch'
 import {
   AuthExpiredError,
-  PLATFORMS,
-  platform,
   type Feature,
   type Platform,
+  platform,
   type PlatformCtx,
+  PLATFORMS,
 } from '../platforms'
 import { channels, type ChannelStatus } from '../schema'
 import { isTime } from '../time'

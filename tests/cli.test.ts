@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { KEY, client, pty, runCli, startServer, tmp, type Server } from './harness'
+import { client, KEY, pty, runCli, type Server, startServer, tmp } from './harness'
 
 const CODE = /\b([A-Z2-9]{3}) ([A-Z2-9]{3})\b/
 

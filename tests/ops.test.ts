@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test'
-import { readFileSync, readdirSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
-import { indexTar, tarStream, type TarSource } from '../src/core/tar'
+import { indexTar, type TarSource, tarStream } from '../src/core/tar'
 import {
   client,
   connectAll,
