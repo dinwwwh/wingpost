@@ -30,11 +30,24 @@ export function get(inst: Instance, id: string): MediaRow {
   return m;
 }
 
+/** The file's real type, read from its first bytes. The name and the declared type are only claims. */
+export function sniff(b: Uint8Array): string | null {
+  const at = (o: number, ...xs: number[]) => xs.every((x, i) => b[o + i] === x);
+  const ascii = (o: number, s: string) => at(o, ...[...s].map((c) => c.charCodeAt(0)));
+  if (at(0, 0xff, 0xd8, 0xff)) return "image/jpeg";
+  if (at(0, 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return "image/png";
+  if (ascii(0, "GIF87a") || ascii(0, "GIF89a")) return "image/gif";
+  if (ascii(0, "RIFF") && ascii(8, "WEBP")) return "image/webp";
+  if (at(0, 0x1a, 0x45, 0xdf, 0xa3)) return "video/webm";
+  if (ascii(4, "ftyp")) return ascii(8, "qt  ") ? "video/quicktime" : "video/mp4";
+  return null;
+}
+
 export async function upload(inst: Instance, file: File, alt = "") {
-  const mime = file.type || "application/octet-stream";
-  const kind = IMAGE.includes(mime) ? "image" : VIDEO.includes(mime) ? "video" : null;
-  if (!kind) throw new UserError(`${file.name}: only JPEG, PNG, GIF, WebP, MP4, MOV and WebM files are supported.`);
   if (file.size > MAX_UPLOAD) throw new UserError(`${file.name} is larger than 512 MB.`);
+  const mime = sniff(new Uint8Array(await file.slice(0, 16).arrayBuffer()));
+  const kind = mime && IMAGE.includes(mime) ? "image" : mime && VIDEO.includes(mime) ? "video" : null;
+  if (!mime || !kind) throw new UserError(`${file.name}: only JPEG, PNG, GIF, WebP, MP4, MOV and WebM files are supported.`);
   const id = newId();
   const ext = EXT[mime];
   const key = `${new Date(inst.now()).toISOString().slice(0, 7)}/${id}.${ext}`;

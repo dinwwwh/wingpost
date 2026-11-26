@@ -109,6 +109,11 @@ describe("MCP", () => {
       const r = await add(url);
       expect([url, r.isError]).toEqual([url, true]);
     }
+    // The type comes from the bytes, not from what the caller says.
+    const html = await agent("tools/call", { name: "upload_media", arguments: { name: "x.png", mime: "image/png", data_base64: Buffer.from("<script>alert(1)</script>").toString("base64") } });
+    expect(html.body.result.isError).toBe(true);
+    const gif = await agent("tools/call", { name: "upload_media", arguments: { name: "dot.mp4", mime: "video/mp4", data_base64: Buffer.from("GIF89a\x01\x00\x01\x00\x00\x00\x00;").toString("base64") } });
+    expect((await c.ok("media.list")).items.find((m: any) => m.id === gif.body.result.structuredContent.id).mime).toBe("image/gif");
     // Nothing private was ever asked for.
     expect(up.find((x) => x.host !== "files.example").map((x) => x.host)).toEqual([]);
   });
