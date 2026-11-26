@@ -1,5 +1,6 @@
 import type { AnyRouter } from '@orpc/server'
 import { RPCHandler } from '@orpc/server/fetch'
+import { RequestLimitHandlerPlugin } from '@orpc/server/plugins'
 
 import type { Actor, AuthProvider } from './auth/provider'
 import type { Instance } from './instance'
@@ -27,7 +28,11 @@ export function createFetchHandler(opts: {
   routes?: HttpRoute[]
   web?: WebAssets
 }) {
-  const rpc = new RPCHandler(opts.router)
+  // Procedure inputs are small (files go to api/media), so a large body is refused before it
+  // is read, signed in or not.
+  const rpc = new RPCHandler(opts.router, {
+    plugins: [new RequestLimitHandlerPlugin({ maxBodySize: 1024 * 1024 })],
+  })
   const routes = opts.routes ?? []
 
   return async function handle(req: Request): Promise<Response> {

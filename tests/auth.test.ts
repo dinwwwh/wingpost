@@ -145,6 +145,15 @@ describe('sign-in with a code from the server', () => {
     expect(mcp.status).toBe(200)
   })
 
+  test('large procedure bodies are refused', async () => {
+    const r = await fetch(new URL('api/rpc/auth/redeem', s.base), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ json: { code: 'x'.repeat(2 * 1024 * 1024) } }),
+    })
+    expect(r.status).toBe(413)
+  })
+
   test('reset-access signs out everyone', async () => {
     const a = await signIn(s, 'full')
     const r = await s.cli('reset-access')
