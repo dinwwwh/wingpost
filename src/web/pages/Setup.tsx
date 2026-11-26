@@ -36,9 +36,7 @@ export function Setup() {
       <main className="e-wrap">
         <div className="e-head">
           <h1 className="serif e-h1">Where do you post?</h1>
-          <p className="muted">
-            Turn on any platform you use. Every one is optional, and you can add more later.
-          </p>
+          <p className="muted">Turn on the ones you use.</p>
         </div>
         <div className="field e-url">
           <span className="flabel">Public URL of this server</span>

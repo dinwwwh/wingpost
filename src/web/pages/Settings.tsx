@@ -578,10 +578,7 @@ function Access() {
         )}
         <div className="card-h">
           <h3>Sign in on another device</h3>
-          <p>
-            Pick what the new session can do, run the command on your server, then enter the code on
-            that device.
-          </p>
+          <p>Choose the access, run the command on your server, enter the code on the device.</p>
         </div>
         <div className="card-b dev-form">
           <Seg
@@ -697,8 +694,7 @@ function Activity() {
       <div className="set-intro">
         <h3>Activity</h3>
         <p className="muted small">
-          Who did what in Wingpost: posts, replies, channel changes, sign-ins and MCP calls that
-          change things. Kept for 90 days, then removed automatically.
+          Who did what, and when. Kept for 90 days. Secret values are never logged.
         </p>
       </div>
       <div className="row" style={{ gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
@@ -849,8 +845,7 @@ function Backup() {
             <CopyButton text={restore} className="tcopy" />
           </div>
           <span className="fhelp">
-            To restore, stop Wingpost and run this on the server. It replaces the data folder with
-            the backup.
+            Stop Wingpost, then run this on the server. It replaces the data folder.
           </span>
         </div>
         {canFull && (
@@ -870,8 +865,8 @@ function Backup() {
           <div className="card-h">
             <h3>Export</h3>
             <p>
-              Download your posts, replies and analytics as JSON, with media, in one tar file. Keys
-              and tokens are never included. Good for moving to another tool.
+              Posts, replies, analytics and media in one tar file. Keys and tokens are never
+              included.
             </p>
           </div>
           <div className="card-f">
