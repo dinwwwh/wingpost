@@ -180,5 +180,25 @@ describe("web app", () => {
     await ctx.close();
   }, 30_000);
 
+  test("a new post's words survive closing the composer by accident", async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+    const page = track(await ctx.newPage());
+    await login(page, "full", "Desk");
+    const open = async () => { await page.getByRole("button", { name: "New post", exact: true }).click(); await see(page.locator("#cm-text")); };
+    await open();
+    await page.locator("#cm-text").fill("Half a thought about release notes");
+    await page.keyboard.press("Escape");
+    await gone(page.getByRole("dialog"));
+    await page.reload();
+    await open();
+    expect(await page.locator("#cm-text").inputValue()).toBe("Half a thought about release notes");
+    await see(page.getByText("Restored your unsent post"));
+    await page.getByRole("dialog").getByRole("button", { name: "Save draft" }).click();
+    await gone(page.getByRole("dialog"));
+    await open();
+    expect(await page.locator("#cm-text").inputValue()).toBe("");
+    await ctx.close();
+  }, 30_000);
+
   test("no errors in the browser console", () => { expect(errors).toEqual([]); });
 });

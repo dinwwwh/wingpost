@@ -1,7 +1,7 @@
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
-import { addDays, api, countFor, errMsg, fromZoned, orpc, PST, refresh, t12, today, when, zoned } from "../lib";
+import { addDays, api, BASE, countFor, errMsg, fromZoned, orpc, PST, refresh, t12, today, when, zoned } from "../lib";
 import { useApp, useRoute } from "../ctx";
 import { Icon, Switch, Tile, toast, toastError } from "../ui";
 import { Thumb, uploadFiles, type MediaItem } from "./Media";
@@ -15,6 +15,14 @@ export function Composer({ init, onClose }: { init: ComposeInit; onClose: () => 
   return <Editor key={init.id ?? "new"} init={init} post={existing.data ?? null} onClose={onClose} />;
 }
 
+// A new post's unsent words survive closing the composer by accident (Escape, a tap outside, a reload).
+const UNSENT = `${BASE}unsent`;
+type Unsent = { text: string; thread: string[]; fc: string; ov: Record<string, string> };
+function readUnsent(): Unsent | null { try { return JSON.parse(localStorage.getItem(UNSENT) ?? "null"); } catch { return null; } }
+function writeUnsent(u: Unsent | null) {
+  try { if (u && (u.text.trim() || u.thread.some((t) => t.trim()) || u.fc.trim())) localStorage.setItem(UNSENT, JSON.stringify(u)); else localStorage.removeItem(UNSENT); } catch {}
+}
+
 function Editor({ init, post, onClose }: { init: ComposeInit; post: any; onClose: () => void }) {
   const { state, tz, canFull } = useApp();
   const { go } = useRoute();
@@ -22,11 +30,14 @@ function Editor({ init, post, onClose }: { init: ComposeInit; post: any; onClose
   const usable = chans.filter((c) => c.status === "ok" || c.status === "ready" || c.status === "expired");
   const z0 = post?.scheduledAt ? zoned(post.scheduledAt, tz) : null;
   const [sel, setSel] = React.useState<string[]>(post?.channels ?? init.channels ?? usable.map((c) => c.id));
-  const [text, setText] = React.useState<string>(post?.text ?? "");
-  const [ov, setOv] = React.useState<Record<string, string>>(() => Object.fromEntries((post?.targets ?? []).filter((t: any) => t.textOverride != null).map((t: any) => [t.channelId, t.textOverride])));
-  const [thread, setThread] = React.useState<string[]>(post?.thread ?? []);
-  const [fcOn, setFcOn] = React.useState<boolean>(!!post?.firstComment);
-  const [fc, setFc] = React.useState<string>(post?.firstComment ?? "");
+  const [restored] = React.useState(() => (post ? null : readUnsent()));
+  const [text, setText] = React.useState<string>(post?.text ?? restored?.text ?? "");
+  const [ov, setOv] = React.useState<Record<string, string>>(() => post ? Object.fromEntries((post.targets ?? []).filter((t: any) => t.textOverride != null).map((t: any) => [t.channelId, t.textOverride])) : restored?.ov ?? {});
+  const [thread, setThread] = React.useState<string[]>(post?.thread ?? restored?.thread ?? []);
+  const [fcOn, setFcOn] = React.useState<boolean>(!!(post?.firstComment ?? restored?.fc));
+  const [fc, setFc] = React.useState<string>(post?.firstComment ?? restored?.fc ?? "");
+  React.useEffect(() => { if (restored) toast("Restored your unsent post"); }, []);
+  React.useEffect(() => { if (!post) writeUnsent({ text, thread, fc, ov }); }, [post, text, thread, fc, ov]);
   const [media, setMedia] = React.useState<M[]>(post?.media ?? init.media ?? []);
   const [date, setDate] = React.useState<string>(z0?.date ?? init.date ?? today(tz));
   const [time, setTime] = React.useState<string>(z0?.time ?? init.time ?? state.general.defaultTime);
@@ -71,6 +82,7 @@ function Editor({ init, post, onClose }: { init: ComposeInit; post: any; onClose
     try {
       const p = await api.posts.save(input(action));
       const msg = action === "draft" ? "Draft saved" : action === "now" ? "Publishing now" : `Scheduled for ${when(p.scheduledAt!, tz)}`;
+      if (!post) writeUnsent(null);
       toast(msg); refresh(); onClose();
     } catch (e) { setErr(errMsg(e)); setBusy(false); }
   }
