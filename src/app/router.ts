@@ -373,7 +373,7 @@ export const appRouter = {
   },
 
   mcp: {
-    state: full.handler(({ context }) => ({
+    state: read.handler(({ context }) => ({
       enabled: mcp.mcpEnabled(context.inst),
       url: context.inst.url('mcp'),
       tools: mcp.toolStates(context.inst),
@@ -388,9 +388,17 @@ export const appRouter = {
       )
       return { enabled: input.enabled }
     }),
-    setTool: full
+    // A session can switch only tools its own scope may use.
+    setTool: draft
       .input(z.object({ id: z.string(), on: z.boolean() }))
       .handler(({ input, context }) => {
+        const tool = mcp.toolStates(context.inst).find((t) => t.id === input.id)
+        if (!tool) throw new UserError(`No MCP tool called ${input.id}.`, 'NOT_FOUND')
+        if (!allows(context.actor.scope, tool.scope))
+          throw new UserError(
+            `${input.id} needs a full-access session to turn on or off.`,
+            'FORBIDDEN',
+          )
         mcp.setTool(context.inst, input.id, input.on)
         context.inst.audit.add(
           context.actor,

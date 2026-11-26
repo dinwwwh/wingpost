@@ -185,6 +185,26 @@ describe('web app', () => {
     await page.close()
   }, 90_000)
 
+  test('a draft session manages MCP up to its own access', async () => {
+    const page = track(await browser.newPage())
+    await login(page, 'draft', 'Tablet')
+    await page.getByRole('button', { name: 'Settings' }).click()
+    await page.locator('.set-nav').getByRole('button', { name: 'MCP' }).click()
+    await see(page.locator('.scope-note'), 'manage tokens up to Read and draft')
+    expect(
+      await page
+        .locator('option', { hasText: 'needs full access' })
+        .evaluate((o: HTMLOptionElement) => o.disabled),
+    ).toBe(true)
+    expect(await page.getByRole('switch', { name: 'Allow publish_now' }).isDisabled()).toBe(true)
+    expect(await page.getByRole('switch', { name: 'Allow create_draft' }).isDisabled()).toBe(false)
+    await page.getByLabel('Token name').fill('Notes app')
+    await page.getByRole('button', { name: 'Create token' }).click()
+    await see(page.locator('.newtok code'), 'wpt_')
+    await shot(page, '06b-settings-mcp-draft')
+    await page.close()
+  })
+
   test('inbox, media and analytics show real data', async () => {
     const c = await signIn(s, 'full', 'API')
     await connectAll(c)

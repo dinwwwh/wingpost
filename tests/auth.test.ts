@@ -53,6 +53,41 @@ describe('sign-in with a code from the server', () => {
     expect((await client(s.base).call('state')).status).toBe(401)
   })
 
+  test('a session manages MCP only up to its own scope', async () => {
+    const admin = await signIn(s, 'full', 'Admin')
+    const drafter = await signIn(s, 'draft', 'Drafter')
+    const reader = await signIn(s, 'read', 'Reader')
+
+    // Draft makes read and draft tokens, never full.
+    const mine = (await drafter.ok('tokens.create', { name: 'Notes bot', scope: 'draft' })).row
+    expect((await drafter.call('tokens.create', { name: 'Sneaky', scope: 'full' })).status).toBe(
+      403,
+    )
+    expect((await reader.call('tokens.create', { name: 'Sneaky', scope: 'read' })).status).toBe(403)
+
+    // Draft revokes its level, not a full token; read only looks.
+    const big = (await admin.ok('tokens.create', { name: 'Big bot', scope: 'full' })).row
+    expect((await drafter.call('tokens.revoke', { id: big.id })).status).toBe(403)
+    expect((await reader.call('tokens.revoke', { id: mine.id })).status).toBe(403)
+    expect((await reader.ok<any[]>('tokens.list')).map((t) => t.name)).toContain('Big bot')
+    await drafter.ok('tokens.revoke', { id: mine.id })
+
+    // Tool switches: draft switches draft tools only; the server switch stays full.
+    await drafter.ok('mcp.setTool', { id: 'create_draft', on: false })
+    expect((await drafter.call('mcp.setTool', { id: 'publish_now', on: true })).status).toBe(403)
+    expect((await drafter.call('mcp.setEnabled', { enabled: false })).status).toBe(403)
+    expect((await reader.call('mcp.setTool', { id: 'list_posts', on: false })).status).toBe(403)
+    expect((await reader.ok('mcp.state')).tools.find((t: any) => t.id === 'create_draft').on).toBe(
+      false,
+    )
+    await admin.ok('mcp.setTool', { id: 'create_draft', on: true })
+
+    // Every change is in Activity, with who did it.
+    const log = (await admin.ok<any[]>('audit.list', { q: 'Notes bot' })).map((e) => e.summary)
+    expect(log).toContain('Created the MCP token “Notes bot” (Read and draft)')
+    expect(log).toContain('Revoked the MCP token “Notes bot”')
+  })
+
   test('a full session can revoke another one', async () => {
     const admin = await signIn(s, 'full', 'Laptop')
     const phone = await signIn(s, 'read', 'Old phone')
