@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createDecipheriv, createECDH, hkdfSync, randomBytes } from "node:crypto";
-import { client, connectAll, mcpClient, signIn, startServer, until, type Server } from "./harness";
+import { client, connectAll, mcpClient, signIn, startServer, until, uploadPng, type Server } from "./harness";
 import { startUpstream } from "./upstream";
 
 let s: Server;
@@ -195,5 +195,25 @@ describe("activity log", () => {
     const r = await signIn(s, "read", "Viewer");
     expect((await r.call("audit.list", {})).status).toBe(200);
     expect((await client(s.base).call("audit.list", {})).status).toBe(401);
+  });
+});
+
+describe("media library", () => {
+  test("files are served as their checked type in a sandbox; missing ones are 404", async () => {
+    const m = await uploadPng(c, "photo.png");
+    expect(m.path).toEndWith(".png");
+    const got = await c.fetch(m.path);
+    expect(got.status).toBe(200);
+    expect(got.headers.get("content-type")).toBe("image/png");
+    expect(got.headers.get("content-security-policy")).toContain("sandbox");
+    expect(got.headers.get("x-content-type-options")).toBe("nosniff");
+    // Bun reads a part's type from its file name, so an HTML name never passes as an image.
+    const b = "----wpboundary";
+    const body = `--${b}\r\nContent-Disposition: form-data; name="file"; filename="evil.html"\r\nContent-Type: image/png\r\n\r\n<script></script>\r\n--${b}--\r\n`;
+    expect((await c.fetch("api/media", { method: "POST", body, headers: { "content-type": `multipart/form-data; boundary=${b}` } })).status).toBe(400);
+    // Missing files and paths outside the media folder are 404, never a server error.
+    expect((await c.fetch("media/2020-01/nothing.png")).status).toBe(404);
+    expect((await c.fetch("media/..%2Fsecret.key")).status).toBe(404);
+    expect((await client(s.base).fetch(m.path)).status).toBe(401);
   });
 });

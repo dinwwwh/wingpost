@@ -63,8 +63,12 @@ export const appRoutes: HttpRoute[] = [
     if (!path.startsWith("media/")) return;
     if (!actor) return deny(401, "Sign in first");
     try {
-      const f = inst.files.file(path.slice("media/".length));
-      return new Response(f, { headers: { "cache-control": "private, max-age=86400", "x-content-type-options": "nosniff" } });
+      const key = path.slice("media/".length);
+      const row = media.byKey(inst, key);
+      const f = inst.files.file(key);
+      if (!row || !f.size) return deny(404, "Not found");
+      // Served as its checked type, in a sandbox, so an uploaded file can never run as a page here.
+      return new Response(f, { headers: { "content-type": row.mime, "cache-control": "private, max-age=86400", "x-content-type-options": "nosniff", "content-security-policy": "sandbox; default-src 'none'" } });
     } catch { return deny(404, "Not found"); }
   },
 
