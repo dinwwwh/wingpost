@@ -25,7 +25,8 @@ export const pub = os.$context<Ctx>()
 export const authed = (need: Scope = 'read') =>
   pub.use(({ context, next }) => {
     const a = context.actor
-    if (!a) throw new ORPCError('UNAUTHORIZED', { message: 'Sign in first' })
+    // API tokens are for MCP only, so the MCP switch and tool switches always apply to them.
+    if (a?.kind !== 'session') throw new ORPCError('UNAUTHORIZED', { message: 'Sign in first' })
     if (!allows(a.scope, need))
       throw new ORPCError('FORBIDDEN', { message: `This needs ${need} access` })
     return next({ context: { actor: a } })
