@@ -1,5 +1,6 @@
 import { oauth1Header, type OAuth1Keys } from "./oauth1";
-import { AuthExpiredError, graphemes, jsonOrThrow, type MediaFile, type Metrics, type Platform, type PlatformCtx, type RemoteReply } from "./types";
+import { countX } from "./count";
+import { AuthExpiredError, jsonOrThrow, type MediaFile, type Metrics, type Platform, type PlatformCtx, type RemoteReply } from "./types";
 
 const API = "https://api.x.com/2";
 const UPLOAD = "https://upload.twitter.com/1.1/media/upload.json";
@@ -57,14 +58,6 @@ async function uploadMedia(ctx: PlatformCtx, m: MediaFile): Promise<string> {
 }
 
 /** X counts every URL as 23 characters. */
-export function countX(text: string): number {
-  let n = 0;
-  const urlRe = /https?:\/\/\S+/g;
-  let last = 0;
-  for (const m of text.matchAll(urlRe)) { n += graphemes(text.slice(last, m.index)) + 23; last = m.index! + m[0].length; }
-  return n + graphemes(text.slice(last));
-}
-
 export const x: Platform = {
   id: "x", name: "X", short: "X", limit: 280, count: countX,
   docs: "https://developer.x.com/en/portal/dashboard",

@@ -65,8 +65,7 @@ export interface Platform {
   metrics?(ctx: PlatformCtx, remoteIds: string[]): Promise<Record<string, Metrics>>;
 }
 
-const seg = new Intl.Segmenter();
-export const graphemes = (s: string) => { let n = 0; for (const _ of seg.segment(s)) n++; return n; };
+export { graphemes } from "./count";
 
 export async function jsonOrThrow(res: Response, what: string): Promise<any> {
   const text = await res.text();

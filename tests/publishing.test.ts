@@ -185,6 +185,18 @@ describe("publishing", () => {
     await c.ok("posts.remove", { id: p.id });
   });
 
+  test("X counts like X: Vietnamese letters with marks and emoji weigh 2, links 23", async () => {
+    const at = Date.now() + 3 * 86400_000;
+    const save = (text: string) => c.call("posts.save", { channels: ["x"], text, action: "schedule", scheduledAt: at });
+    const tooLong = async (text: string) => { const r = await save(text); if (r.status === 200) await c.ok("posts.remove", { id: r.data.id }); return r.status === 400 && String(r.error?.message); };
+    expect(await tooLong("ế".repeat(140))).toBe(false);
+    expect(await tooLong("ế".repeat(141))).toContain("X version is 2 characters too long");
+    expect(await tooLong("👍".repeat(141))).toContain("too long");
+    expect(await tooLong("Xin chào thế giới ".repeat(13) + "x".repeat(20))).toBe(false); // 13 × 20 + 20 = 280
+    expect(await tooLong("e\u0301".repeat(280))).toBe(false); // the same é, typed with a combining mark
+    expect(await tooLong("https://example.com/" + "a".repeat(300) + " " + "x".repeat(256))).toBe(false);
+  });
+
   test("drafts can be moved; published posts stay put", async () => {
     const d = await c.ok("posts.save", { channels: ["bluesky"], text: "Draft", action: "draft", scheduledAt: Date.now() + 86400_000 });
     const moved = await c.ok("posts.move", { id: d.id, at: Date.now() + 2 * 86400_000 });
