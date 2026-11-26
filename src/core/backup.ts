@@ -23,7 +23,7 @@ export function createBackup(inst: Instance, kind: "auto" | "manual" = "manual")
   const t = inst.now();
   const name = `${BRAND.bin}-${stamp(t)}${kind === "auto" ? "-auto" : ""}.tar`;
   const tmp = join(inst.dataDir, "backups", `.tmp-${t}.sqlite`);
-  inst.db.query("VACUUM INTO ?").run(tmp);
+  inst.sqlite.query("VACUUM INTO ?").run(tmp);
   const entries: TarEntry[] = [{ name: BRAND.dbFile, data: readFileSync(tmp) }];
   rmSync(tmp, { force: true });
   const key = join(inst.dataDir, "secret.key");

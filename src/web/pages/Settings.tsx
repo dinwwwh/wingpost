@@ -163,7 +163,7 @@ function Mcp() {
             <div className="tok tok-head"><span>Name</span><span>Access</span><span>Created</span><span>Last used</span><span></span></div>
             {(toks.data ?? []).map((k) => (
               <div key={k.id} className="tok"><span className="tok-name"><Icon n="key" /> {k.name}</span><span><span className={SCOPE_CLS[k.scope as Scope]}>{SCOPE_LABEL[k.scope as Scope]}</span></span>
-                <span className="muted">{new Date(k.created_at).toLocaleDateString()}</span><span className="muted">{ago(k.last_used_at)}</span>
+                <span className="muted">{new Date(k.createdAt).toLocaleDateString()}</span><span className="muted">{ago(k.lastUsedAt)}</span>
                 <button type="button" className="ghost danger" onClick={() => act(() => api.tokens.revoke({ id: k.id }), `Revoked ${k.name}`)}>Revoke</button></div>
             ))}
             {!toks.data?.length && <div className="empty">No tokens yet.</div>}
@@ -187,7 +187,7 @@ function Mcp() {
       <section className="card">
         <div className="card-h"><h3>Recent activity</h3><p>Every call an assistant makes is logged.</p></div>
         <div className="card-b"><div className="acts">
-          {s.activity.map((a, i) => <div key={i} className="act"><span className={a.ok ? "adot adot-ok" : "adot adot-bad"}></span><code className="tool-name">{a.tool}</code><span className="grow small">{a.note}</span><span className="muted small">{a.token_name}</span><span className="muted small">{ago(a.at)}</span></div>)}
+          {s.activity.map((a, i) => <div key={i} className="act"><span className={a.ok ? "adot adot-ok" : "adot adot-bad"}></span><code className="tool-name">{a.tool}</code><span className="grow small">{a.note}</span><span className="muted small">{a.tokenName}</span><span className="muted small">{ago(a.at)}</span></div>)}
           {!s.activity.length && <div className="empty">No calls yet.</div>}
         </div></div>
       </section>

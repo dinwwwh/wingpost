@@ -1,25 +1,26 @@
+import { desc, eq, sql } from "drizzle-orm";
 import { newId } from "../../core/auth/tokens";
 import type { Instance } from "../../core/instance";
+import { media, postMedia } from "../schema";
 import { UserError } from "./context";
 
-export type MediaRow = { id: string; name: string; kind: "image" | "video"; mime: string; size: number; width: number | null; height: number | null; alt: string; file_key: string; created_at: number };
+export type MediaRow = typeof media.$inferSelect;
 
 const IMAGE = ["image/jpeg", "image/png", "image/gif", "image/webp"];
 const VIDEO = ["video/mp4", "video/quicktime", "video/webm"];
 export const MAX_UPLOAD = 512 * 1024 * 1024;
 
 export function list(inst: Instance) {
-  const rows = inst.db.query<MediaRow & { used: number }, []>(
-    "SELECT m.*, (SELECT COUNT(*) FROM post_media pm WHERE pm.media_id = m.id) AS used FROM media m ORDER BY created_at DESC").all();
-  return rows.map(dto);
+  const used = sql<number>`(SELECT COUNT(*) FROM ${postMedia} WHERE ${postMedia.mediaId} = ${media.id})`;
+  return inst.db.select({ m: media, used }).from(media).orderBy(desc(media.createdAt)).all().map((r) => dto({ ...r.m, used: r.used }));
 }
 
 export function dto(m: MediaRow & { used?: number }) {
-  return { id: m.id, name: m.name, kind: m.kind, mime: m.mime, size: m.size, width: m.width, height: m.height, alt: m.alt, createdAt: m.created_at, used: m.used ?? 0, path: `media/${m.file_key}` };
+  return { id: m.id, name: m.name, kind: m.kind, mime: m.mime, size: m.size, width: m.width, height: m.height, alt: m.alt, createdAt: m.createdAt, used: m.used ?? 0, path: `media/${m.fileKey}` };
 }
 
 export function get(inst: Instance, id: string): MediaRow {
-  const m = inst.db.query<MediaRow, [string]>("SELECT * FROM media WHERE id = ?").get(id);
+  const m = inst.db.select().from(media).where(eq(media.id, id)).get();
   if (!m) throw new UserError("File not found", "NOT_FOUND");
   return m;
 }
@@ -35,21 +36,20 @@ export async function upload(inst: Instance, file: File, alt = "") {
   const buf = new Uint8Array(await file.arrayBuffer());
   await inst.files.put(key, buf);
   const dims = kind === "image" ? imageSize(buf) : null;
-  inst.db.query("INSERT INTO media (id, name, kind, mime, size, width, height, alt, file_key, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-    .run(id, file.name.slice(0, 200), kind, mime, file.size, dims?.w ?? null, dims?.h ?? null, alt, key, inst.now());
+  inst.db.insert(media).values({ id, name: file.name.slice(0, 200), kind, mime, size: file.size, width: dims?.w ?? null, height: dims?.h ?? null, alt, fileKey: key, createdAt: inst.now() }).run();
   return dto({ ...get(inst, id), used: 0 });
 }
 
 export function setAlt(inst: Instance, id: string, alt: string) {
   get(inst, id);
-  inst.db.query("UPDATE media SET alt = ? WHERE id = ?").run(alt.slice(0, 1500), id);
+  inst.db.update(media).set({ alt: alt.slice(0, 1500) }).where(eq(media.id, id)).run();
   return dto(get(inst, id));
 }
 
 export function remove(inst: Instance, id: string) {
   const m = get(inst, id);
-  inst.db.query("DELETE FROM media WHERE id = ?").run(id);
-  inst.files.remove(m.file_key);
+  inst.db.delete(media).where(eq(media.id, id)).run();
+  inst.files.remove(m.fileKey);
   return { ok: true };
 }
 

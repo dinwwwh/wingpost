@@ -8,3 +8,4 @@
 - `src/core` never imports from `src/app`.
 - UI: follow the design canvas markup and class names; `styles.css` is a verbatim copy, put additions in `app.css`. Use UI SDK parts for behaviour (dialog, switch, toast).
 - Platforms in v1: X, Facebook, Bluesky. New ones implement `Platform` in `src/app/platforms/types.ts`.
+- Database: Drizzle ORM on `bun:sqlite`. Tables live in `src/core/schema.ts` and `src/app/schema.ts` (camelCase in code, snake_case in SQLite). After changing a table run `bun run db:generate` and add the new `.sql` file to `migrations.ts` (CI fails if the schema and migrations drift). Query with `inst.db`; `inst.sqlite` is only for migrations, backups and PRAGMAs.

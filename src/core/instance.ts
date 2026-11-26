@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import { BRAND } from "../brand";
 import { Audit } from "./audit";
 import { AuthStore } from "./auth/store";
-import { migrate, openDatabase, pendingMigrations, type Migration } from "./db";
+import { migrate, openDatabase, orm, pendingMigrations, type DB, type Migration } from "./db";
 import { Files } from "./files";
 import { Jobs } from "./jobs";
 import { createLogger, type Logger } from "./log";
@@ -37,7 +37,9 @@ export type InstanceOptions = {
 export class Instance {
   readonly dataDir: string;
   readonly baseUrl: URL;
-  readonly db: Database;
+  /** Raw SQLite handle: migrations, backups, PRAGMAs. Queries go through `db`. */
+  readonly sqlite: Database;
+  readonly db: DB;
   readonly settings: Settings;
   readonly secrets: Secrets;
   readonly files: Files;
@@ -58,14 +60,15 @@ export class Instance {
     this.now = opts.now ?? Date.now;
     this.fetch = opts.fetch ?? fetch;
     this.log = createLogger(this.dataDir, `${BRAND.bin}.log`, opts.quiet);
-    this.db = openDatabase(join(this.dataDir, BRAND.dbFile));
+    this.sqlite = openDatabase(join(this.dataDir, BRAND.dbFile));
     const all = [...coreMigrations, ...(opts.app?.migrations ?? [])];
-    const pending = pendingMigrations(this.db, all);
+    const pending = pendingMigrations(this.sqlite, all);
     // Keep a copy of the database before changing its schema (not on first run).
     if (pending.length && pending.length < all.length) {
-      this.db.query("VACUUM INTO ?").run(join(this.dataDir, "backups", `pre-migrate-${this.now()}.sqlite`));
+      this.sqlite.query("VACUUM INTO ?").run(join(this.dataDir, "backups", `pre-migrate-${this.now()}.sqlite`));
     }
-    migrate(this.db, all);
+    migrate(this.sqlite, all);
+    this.db = orm(this.sqlite);
     this.settings = new Settings(this.db);
     this.secrets = new Secrets(this.db, loadKey(this.dataDir, opts.secretKey));
     this.files = new Files(this.dataDir);
@@ -84,7 +87,7 @@ export class Instance {
 
   close() {
     this.jobs.stop();
-    this.db.close();
+    this.sqlite.close();
   }
 }
 

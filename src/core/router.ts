@@ -37,7 +37,7 @@ export const coreRouter = {
     sessions: authed("read").handler(({ context }) =>
       context.inst.auth.listSessions().map((s) => ({
         id: s.id, name: s.name, scope: s.scope, scopeLabel: SCOPE_LABEL[s.scope],
-        createdAt: s.created_at, lastSeenAt: s.last_seen_at, current: context.actor.kind === "session" && context.actor.id === s.id,
+        createdAt: s.createdAt, lastSeenAt: s.lastSeenAt, current: context.actor.kind === "session" && context.actor.id === s.id,
       }))),
     revoke: authed("full").input(z.object({ id: z.string() })).handler(({ input, context }) => {
       const s = context.inst.auth.session(input.id);

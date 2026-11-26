@@ -69,7 +69,7 @@ describe("one data folder", () => {
 
   test("migrate and reset-access work from the command line", async () => {
     const dir = tmp("wp-cli");
-    expect((await runCli(dir, "migrate")).out).toContain("Applied: core:001");
+    expect((await runCli(dir, "migrate")).out).toContain("Applied: core:0000_init");
     expect((await runCli(dir, "migrate")).out).toContain("up to date");
     const s = await startServer({ dataDir: dir });
     const c = await signIn(s);
