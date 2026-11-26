@@ -26,10 +26,10 @@ describe("the command line asks for what it needs in a terminal", () => {
     expect(r.data).toEqual({ scope: "draft", name: "iPad" });
   });
 
-  test("the name can be skipped and number keys pick a choice", async () => {
+  test("the name can be skipped", async () => {
     const t = pty(["access-code"], { env: env() });
     await t.see("What can this session do?");
-    t.send("1"); // Read only
+    t.send(KEY.up); t.send(KEY.up); // Full access -> Read only
     t.send(KEY.enter);
     await t.see("Name this device");
     t.send(KEY.enter);
@@ -63,7 +63,7 @@ test("without a command a menu opens, and a new data folder is asked for", async
   const cwd = tmp("wp-cwd");
   const t = pty([], { cwd, env: { WINGPOST_DATA: undefined, WINGPOST_URL: undefined } });
   await t.see("What do you want to do?");
-  t.send("3"); // List signed-in sessions
+  t.send(KEY.down); t.send(KEY.down); // List signed-in sessions
   t.send(KEY.enter);
   await t.see("Data folder");
   t.send("mine");
@@ -94,4 +94,27 @@ test("without a terminal nothing is asked", async () => {
   const restore = await runCli(dataDir, "restore");
   expect(restore.code).not.toBe(0);
   expect(restore.err).toContain("restore <file.tar>");
+});
+
+test("Ctrl-C in a question changes nothing", async () => {
+  const dataDir = tmp("wp-data");
+  const t = pty(["access-code"], { env: { WINGPOST_DATA: dataDir } });
+  await t.see("What can this session do?");
+  t.send("\x03");
+  await t.see("Nothing changed.");
+  expect(await t.exit()).toBe(130);
+});
+
+test("help lists every command, and an unknown command fails", async () => {
+  const dataDir = tmp("wp-data");
+  const help = await runCli(dataDir, "--help");
+  expect(help.code).toBe(0);
+  for (const c of ["serve", "access-code", "sessions", "reset-access", "migrate", "backup", "restore", "export"]) expect(help.out).toContain(c);
+  expect(help.out).toContain("--no-input");
+  const scope = await runCli(dataDir, "access-code", "--scope", "admin");
+  expect(scope.code).not.toBe(0);
+  expect(scope.err).toContain("read, draft, full");
+  const bad = await runCli(dataDir, "bogus");
+  expect(bad.code).toBe(2);
+  expect(bad.err).toContain("unknown command 'bogus'");
 });

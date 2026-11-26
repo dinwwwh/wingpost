@@ -14,7 +14,8 @@ import { createFetchHandler } from "./core/server";
 import { startRecurring, wingpostApp } from "./app";
 import { appRoutes } from "./app/http";
 import { appRouter } from "./app/router";
-import { HELP, parseArgs, readConfig } from "./config";
+import { Command, Option } from "commander";
+import { readConfig } from "./config";
 import { loadWebAssets } from "./web/assets";
 
 export const router = { ...coreRouter, ...appRouter };
@@ -31,12 +32,52 @@ const COMMANDS = [
   { value: "migrate", label: "Migrate the database", hint: "migrate" },
 ] as const;
 
-async function main(argv: string[]) {
-  const parsed = parseArgs(argv);
-  const { args, flags } = parsed;
-  let cmd = parsed.cmd;
-  if (cmd === "help" || flags.help || flags.h) return console.log(HELP);
-  if (cmd === "version" || flags.version) return console.log(`${BRAND.name} ${BRAND.version}`);
+type Flags = Record<string, string | boolean | undefined>;
+
+/** The command line: commander parses it and prints help; each command then runs `run`. */
+export function cli() {
+  const E = BRAND.envPrefix;
+  const program = new Command(BRAND.bin)
+    .description(`${BRAND.name} ${BRAND.version}: a self-hosted social media scheduler`)
+    .usage("[options] [command]")
+    .version(`${BRAND.name} ${BRAND.version}`, "-v, --version", "Print the version")
+    .helpOption("-h, --help", "Show help")
+    .helpCommand("help [command]", "Show help for a command")
+    .option("--data <dir>", `Data folder. Everything ${BRAND.name} keeps lives here (${E}_DATA, default ./data)`)
+    .option("--url <url>", `Public URL, e.g. https://social.example.com (${E}_URL)`)
+    .option("--port <n>", `Port to listen on (${E}_PORT, default 8080)`)
+    .option("--host <addr>", `Address to listen on (${E}_HOST, default 0.0.0.0)`)
+    .option("-y, --yes", "Never ask; use flags and defaults")
+    .option("--no-input", "Same as --yes")
+    .showHelpAfterError(`(run ${BRAND.bin} --help for every command)`)
+    .addHelpText("after", `
+In a terminal, commands ask for what they need (scope, name, data folder, backup file,
+confirmations) and options become optional. Pass --yes or --no-input to never ask.
+Run with no command in a terminal to pick one from a menu.
+${E}_SECRET_KEY can hold a base64 32-byte key instead of <data>/secret.key.`);
+  const go = (cmd: string) => async (...a: any[]) => {
+    const c = a[a.length - 1] as Command;
+    await run(cmd, c.args, c.optsWithGlobals());
+  };
+  program.argument("[command]").action(async (name: string | undefined, _o: unknown, c: Command) => {
+    if (name) c.error(`error: unknown command '${name}'`, { exitCode: 2 });
+    await run("", [], c.opts());
+  });
+  program.command("version", { hidden: true }).action(() => console.log(`${BRAND.name} ${BRAND.version}`));
+  program.command("serve").description("Start the server (default)").action(go("serve"));
+  program.command("access-code").description("Print a one-time sign-in code")
+    .addOption(new Option("--scope <scope>", "What the new session may do (asked, or full)").choices(["read", "draft", "full"]))
+    .option("--name <name>", "Name for the session, e.g. \"iPhone\"").action(go("access-code"));
+  program.command("sessions").description("List signed-in sessions").action(go("sessions"));
+  program.command("reset-access").description("Sign out every session and revoke every MCP token").action(go("reset-access"));
+  program.command("migrate").description("Apply database migrations and exit").action(go("migrate"));
+  program.command("backup").description("Write a backup to <data>/backups").action(go("backup"));
+  program.command("restore").argument("[file.tar]", "Backup to restore (asked in a terminal)").description("Replace the data folder with a backup (stop the server first)").action(go("restore"));
+  program.command("export").argument("[file.tar]", "Where to save it").description("Export posts, replies and media").action(go("export"));
+  return program;
+}
+
+async function run(cmd: string, args: string[], flags: Flags) {
   const ask = canPrompt(flags);
   if (!cmd) cmd = ask ? await select(`What do you want to do?`, [...COMMANDS], "serve") : "serve";
 
@@ -49,7 +90,7 @@ async function main(argv: string[]) {
     flags.url = await text("Public URL", { initial: `http://localhost:${port}`, validate: (v) => { try { new URL(v); return null; } catch { return "Enter a full URL like https://social.example.com"; } } });
   }
 
-  const cfg = readConfig(flags);
+  const cfg = readConfig(flags as Record<string, string | boolean>);
   // Tuning knobs, mostly for end-to-end tests.
   const n = (k: string) => (process.env[`${BRAND.envPrefix}_${k}`] ? Number(process.env[`${BRAND.envPrefix}_${k}`]) : undefined);
   const open = (quiet = true) => new Instance({ dataDir: cfg.dataDir, baseUrl: cfg.url, app: wingpostApp, secretKey: cfg.secretKey, quiet, fetch: upstreamFetch(), lookup: upstreamLookup(), upstreamTimeoutMs: n("UPSTREAM_TIMEOUT_MS") });
@@ -154,10 +195,6 @@ async function main(argv: string[]) {
       inst.close();
       return;
     }
-    default:
-      console.error(`Unknown command: ${cmd}\n`);
-      console.log(HELP);
-      process.exit(2);
   }
 }
 
@@ -186,5 +223,5 @@ export function upstreamFetch(): typeof fetch | undefined {
 }
 
 if (import.meta.main) {
-  main(Bun.argv.slice(2)).catch((e) => { console.error(e instanceof Error ? e.message : e); process.exit(1); });
+  cli().parseAsync(Bun.argv.slice(2), { from: "user" }).catch((e) => { console.error(e instanceof Error ? e.message : e); process.exit(1); });
 }
