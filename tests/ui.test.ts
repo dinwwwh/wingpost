@@ -63,9 +63,9 @@ describe("web app", () => {
     await page.getByLabel("App password").fill("app-pass-1234");
     await page.getByRole("button", { name: "Save and test" }).click();
     await see(page.locator(".tnote-ok"), "Connected as");
-    // The saved password is never shown again.
+    // The saved password is shown as "Saved" once the channel reloads, never as its value.
+    await page.getByLabel("App password").and(page.locator('[placeholder^="Saved"]')).waitFor({ timeout: T });
     expect(await page.getByLabel("App password").inputValue()).toBe("");
-    expect(await page.getByLabel("App password").getAttribute("placeholder")).toMatch(/Saved/);
     await shot(page, "02-setup");
     await page.getByRole("button", { name: "Open the calendar" }).click();
 
