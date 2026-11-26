@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { connectAll, signIn, startServer, until, uploadPng, type Server } from "./harness";
+import { connectAll, PNG, signIn, startServer, until, uploadPng, type Server } from "./harness";
 import { startUpstream } from "./upstream";
 
 let s: Server;
@@ -358,3 +358,53 @@ describe("each channel decides its own retry", () => {
     } finally { await s2.stop(); up2.stop(); }
   }, 40_000);
 });
+
+describe("secrets stay secret when things go wrong", () => {
+  test("a failed publish leaves no stored secret in the log file, the post or the audit log", async () => {
+    // Each platform fails in a way that echoes the request back.
+    up.fail["api.x.com/2/tweets"] = { status: 400, body: { title: "Bad", detail: "rejected" }, method: "POST", times: 1 };
+    up.fail["/555/feed"] = { status: 400, body: { error: { message: "Invalid parameter", code: 100 } }, method: "POST", times: 1 };
+    up.fail["com.atproto.repo.createRecord"] = { status: 400, body: { error: "InvalidRequest", message: "rejected" }, times: 1 };
+    const p = await c.ok("posts.save", { channels: ["x", "facebook", "bluesky"], text: "Will fail", action: "now" });
+    const failed = await until(async () => { const x = await c.ok("posts.get", { id: p.id }); return x.status === "failed" && x; });
+    // Facebook's token travels in a header, never in a URL a proxy or log could keep.
+    expect(up.find((x) => x.host.includes("facebook") && (x.query.access_token || x.body?.access_token))).toHaveLength(0);
+    const log = await Bun.file(`${s.dataDir}/logs/wingpost.log`).text();
+    const audit = JSON.stringify(await c.ok("audit.list", {}));
+    for (const secret of ["app-pass-1234", "page-token", "long-user-token", "short-user-token"]) {
+      for (const [where, text] of [["log", log], ["post", JSON.stringify(failed)], ["audit", audit]] as const) expect([where, secret, text.includes(secret)]).toEqual([where, secret, false]);
+    }
+  });
+});
+
+describe("small things that add up", () => {
+  test("a channel turned off after scheduling gets nothing", async () => {
+    up.clear();
+    const p = await c.ok("posts.save", { channels: ["bluesky"], text: "Off by then", action: "schedule", scheduledAt: Date.now() + 1500 });
+    await c.ok("channels.setEnabled", { id: "bluesky", enabled: false });
+    try {
+      const failed = await until(async () => { const x = await c.ok("posts.get", { id: p.id }); return x.status === "failed" && x; });
+      expect(failed.failReason).toContain("Bluesky is turned off");
+      expect(up.find((x) => x.path.endsWith("createRecord"))).toHaveLength(0);
+    } finally { await c.ok("channels.setEnabled", { id: "bluesky", enabled: true }); }
+  });
+
+  test("X images over 5 MB are caught in the composer, not at publish time", async () => {
+    const fd = new FormData();
+    fd.append("file", new File([PNG, new Uint8Array(5_100_000)], "huge.png", { type: "image/png" }));
+    const m = (await (await c.fetch("api/media", { method: "POST", body: fd })).json())[0];
+    const r = await c.call("posts.save", { channels: ["x"], text: "Huge", media: [{ id: m.id }], action: "now" });
+    expect([r.status, String(r.error?.message)]).toEqual([400, expect.stringContaining("X limit")]);
+  });
+
+  test("two posts that find the Bluesky session expired refresh it once", async () => {
+    up.clear();
+    up.fail["com.atproto.repo.createRecord"] = { status: 400, body: { error: "ExpiredToken", message: "Token has expired" }, times: 2 };
+    const a = await c.ok("posts.save", { channels: ["bluesky"], text: "Twin one", action: "now" });
+    const b = await c.ok("posts.save", { channels: ["bluesky"], text: "Twin two", action: "now" });
+    for (const p of [a, b]) await until(async () => (await c.ok("posts.get", { id: p.id })).status === "published");
+    expect(up.find((x) => x.path.endsWith("refreshSession"))).toHaveLength(1);
+    expect(up.find((x) => x.path.endsWith("createSession"))).toHaveLength(0); // no fallback sign-in
+  });
+});
+

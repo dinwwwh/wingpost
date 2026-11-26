@@ -8,6 +8,7 @@ export function startUpstream() {
   // `lost: true` does the real work first, then hangs: the request went through but the answer is lost.
   const fail: Record<string, { status: number; body: any; times?: number; headers?: Record<string, string>; hangMs?: number; lost?: boolean; method?: string; after?: number }> = {};
   const records = new Map<string, { uri: string; cid: string }>();
+  const usedRefresh = new Set<string>();
   let seq = 0;
   const state = {
     bskyNotifications: [] as any[],
@@ -55,7 +56,9 @@ export function startUpstream() {
       }
       if (p.endsWith("com.atproto.server.refreshSession")) {
         const n = (req.headers.get("authorization") ?? "").match(/^Bearer ref(\d*)$/);
-        if (!n) return json({ error: "ExpiredToken", message: "Token has expired" }, 400);
+        // Refresh tokens rotate: each one works once, like the real PDS.
+        if (!n || usedRefresh.has(n[0])) return json({ error: "ExpiredToken", message: "Token has expired" }, 400);
+        usedRefresh.add(n[0]);
         const next = Number(n[1] || 1) + 1;
         return json({ did: "did:plc:me", handle: "me.bsky.social", accessJwt: `acc${next}`, refreshJwt: `ref${next}` });
       }
@@ -107,7 +110,9 @@ export function startUpstream() {
 
       // Facebook
       if (host.includes("facebook.com")) {
-        const token = u.searchParams.get("access_token") ?? body?.access_token;
+        // Like Graph, take the token from the Authorization header; one in the URL or body is refused here.
+        const token = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
+        if (u.searchParams.has("access_token") || body?.access_token) return json({ error: { message: "mock: token must not be in the URL or body", code: 1 } }, 400);
         if (p.endsWith("/oauth/access_token")) {
           if (u.searchParams.get("grant_type") === "fb_exchange_token") return json({ access_token: "long-user-token" });
           if (u.searchParams.get("code") !== "good-code") return json({ error: { message: "Invalid code", code: 100 } }, 400);

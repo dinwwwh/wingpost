@@ -52,6 +52,13 @@ async function publishOnce(inst: Instance, postId: string, attempt: number) {
     const p = platform(tg.channelId);
     // Failed for good on an earlier try (bad login, rejected post): left alone until Retry or an edit.
     if (tg.status === "failed") { errors.push(`${p.name}: ${tg.error ?? "failed"}`); continue; }
+    // Turned off since the post was scheduled: nothing goes out there.
+    if (!channels.describe(inst, p.id).enabled) {
+      const msg = `${p.name} is turned off. Turn it on in Settings, then use Retry.`;
+      inst.db.update(postTargets).set({ status: "failed", error: msg }).where(and(eq(postTargets.postId, postId), eq(postTargets.channelId, p.id))).run();
+      errors.push(`${p.name}: ${msg}`);
+      continue;
+    }
     const ctx = channels.ctxFor(inst, p.id);
     const where = and(eq(postTargets.postId, postId), eq(postTargets.channelId, p.id));
     const set = (v: Partial<typeof postTargets.$inferInsert>) => inst.db.update(postTargets).set(v).where(where).run();
