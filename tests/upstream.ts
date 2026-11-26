@@ -118,7 +118,9 @@ export function startUpstream() {
           if (u.searchParams.get("code") !== "good-code") return json({ error: { message: "Invalid code", code: 100 } }, 400);
           return json({ access_token: "short-user-token" });
         }
-        if (p.endsWith("/me/accounts")) return json({ data: [{ id: "555", name: "My Page", access_token: "page-token" }] });
+        if (p.endsWith("/me/accounts")) return json({ data: [{ id: "555", name: "My Page", access_token: "page-token" }, { id: "777", name: "Side Page", access_token: "side-token" }] });
+        if (token === "side-token" && p.endsWith("/777") && req.method === "GET") return json({ id: "777", name: "Side Page", username: "sidepage" });
+        if (token === "side-token" && p.endsWith("/777/feed") && req.method === "POST") return json({ id: `777_${++seq}` });
         if (token !== "page-token") return json({ error: { message: "Invalid OAuth access token", type: "OAuthException", code: 190 } }, 400);
         if (p.endsWith("/555") && req.method === "GET") return json({ id: "555", name: "My Page", username: "mypage" });
         if (p.endsWith("/555/feed") && req.method === "POST") return json({ id: `555_${++seq}` });

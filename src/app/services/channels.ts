@@ -71,6 +71,9 @@ export function describe(inst: Instance, id: string) {
     keysUpdatedAt: inst.secrets.updatedAt(keysName(id)),
     postingTimes: JSON.parse(r.postingTimes) as string[],
     inbox: p.fetchReplies ? { every: inboxEvery(inst, id), note: p.inboxNote ?? null } : null,
+    /** Accounts this login can post as, when there is more than one (Facebook Pages). */
+    choices: p.choices?.(ctxFor(inst, id)) ?? [],
+    accountId: r.accountId,
   };
 }
 
@@ -158,6 +161,15 @@ export function setPostingTimes(inst: Instance, id: string, times: string[]) {
   const clean = [...new Set(times.filter(isTime))].sort();
   inst.db.update(channels).set({ postingTimes: JSON.stringify(clean), updatedAt: inst.now() }).where(eq(channels.id, id)).run();
   return clean;
+}
+
+/** Posts as another account of the same login, such as another Facebook Page. */
+export async function choose(inst: Instance, id: string, accountId: string) {
+  const p = platform(id);
+  if (!p.choose || !p.choices?.(ctxFor(inst, id)).some((c) => c.id === accountId)) throw new UserError(`${p.name} has no such account to post as`);
+  const acc = await p.choose(ctxFor(inst, id), accountId);
+  setStatus(inst, id, "ok", { accountName: acc.name, accountHandle: acc.handle ?? null, accountId: acc.id, lastError: null, lastTestAt: inst.now() });
+  return describe(inst, id);
 }
 
 export function disconnect(inst: Instance, id: string) {

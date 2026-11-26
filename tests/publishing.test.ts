@@ -48,8 +48,13 @@ describe("publishing", () => {
     expect(records[0].facets.map((f: any) => f.features[0].$type)).toEqual(["app.bsky.richtext.facet#link", "app.bsky.richtext.facet#tag"]);
     expect(records[1].reply.root.uri).toBe(records[2].reply.root.uri);
 
+    // One image: uploaded unpublished, then carried by a feed post (whose id is a real post id).
     const photo = up.find((x) => x.path.endsWith("/555/photos"))[0];
-    expect(String(photo.body.caption).replace(/\r\n/g, "\n")).toBe("Wingpost 0.1 is out. Read more: https://example.com\n\nIt runs from one folder.");
+    expect(photo.body.published).toBe("false");
+    const feed = up.find((x) => x.path.endsWith("/555/feed") && x.method === "POST")[0];
+    expect(feed.body.message.replace(/\r\n/g, "\n")).toBe("Wingpost 0.1 is out. Read more: https://example.com\n\nIt runs from one folder.");
+    expect(JSON.parse(feed.body["attached_media[0]"]).media_fbid).toMatch(/^ph\d+$/);
+    expect(done.targets.find((t: any) => t.channelId === "facebook").remoteUrl).toMatch(/^https:\/\/www\.facebook\.com\/555\/posts\/\d+$/);
     expect(up.find((x) => x.host.includes("facebook") && x.path.endsWith("/comments"))[0].body.message).toBe("Source: https://example.com/notes");
   });
 

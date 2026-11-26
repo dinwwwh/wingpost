@@ -79,6 +79,11 @@ export const appRouter = {
       return r;
     }),
     connect: full.input(z.object({ id: z.string() })).handler(({ input, context }) => ({ url: channels.startOAuth(context.inst, input.id) })),
+    choose: full.input(z.object({ id: z.string(), accountId: z.string() })).handler(async ({ input, context }) => {
+      const ch = await channels.choose(context.inst, input.id, input.accountId);
+      context.inst.audit.add(context.actor, "channel.choose", `Set ${channelName(input.id)} to post as ${ch.account?.name}`, input.id);
+      return ch;
+    }),
     disconnect: full.input(z.object({ id: z.string() })).handler(({ input, context }) => { context.inst.audit.add(context.actor, "channel.disconnect", `Disconnected ${channelName(input.id)}`, input.id); return channels.disconnect(context.inst, input.id); }),
     setInboxEvery: full.input(z.object({ id: z.string(), minutes: z.number().int() })).handler(({ input, context }) => {
       const ch = channels.setInboxEvery(context.inst, input.id, input.minutes);

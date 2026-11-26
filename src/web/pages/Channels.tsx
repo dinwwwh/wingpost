@@ -107,7 +107,24 @@ function Detail({ c, onToggle }: { c: Channel; onToggle: (v: boolean) => void })
           </div></div>
         </div>
       )}
+      {c.enabled && c.choices.length > 1 && <PostAs c={c} />}
       {c.enabled && c.inbox && <InboxEvery c={c} />}
+    </div>
+  );
+}
+
+/** Which of the login's accounts (Facebook Pages) posts go to. */
+function PostAs({ c }: { c: Channel }) {
+  const { canFull } = useApp();
+  const [busy, setBusy] = React.useState(false);
+  const set = async (accountId: string) => { setBusy(true); try { const ch = await api.channels.choose({ id: c.id, accountId }); await refresh(); toast(`${c.name} posts as ${ch.account?.name}`); } catch (e) { toastError(e); } setBusy(false); };
+  return (
+    <div className="cd-inbox">
+      <label className="field"><span className="flabel">Post as</span>
+        <select className="input" value={c.accountId ?? ""} disabled={!canFull || busy} onChange={(e) => set(e.target.value)}>
+          {c.choices.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+        </select>
+      </label>
     </div>
   );
 }
