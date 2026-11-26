@@ -17,3 +17,15 @@ a.btn,a.ghost{text-decoration:none}
 
 /* Channel detail: how often to check for replies */
 .cd-inbox{margin-top:24px;padding-top:16px;border-top:1px solid var(--line);max-width:360px}
+
+/* Channel permissions: required, optional per feature, leave off */
+.perms { margin: 10px 0 12px; display: grid; gap: 8px; }
+.perm-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.perm { display: flex; gap: 10px; align-items: baseline; }
+.perm code { font-size: 12px; }
+.ptag { flex: none; min-width: 72px; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.ptag-required { color: var(--ac); }
+.perm-group { border-top: 1px solid var(--line); padding-top: 8px; display: grid; gap: 6px; }
+.perm-feat { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.perm-miss { display: block; color: var(--danger); }
+.perm-acts { display: flex; align-items: center; gap: 10px; }

@@ -19,7 +19,7 @@ export async function syncMetrics(inst: Instance, onlyPost?: string) {
   const live = new Set(channels.usable(inst).filter((c) => c.status !== "expired").map((c) => c.id));
   for (const [ch, list] of byCh) {
     const p = platform(ch);
-    if (!p.metrics || !live.has(ch) || resting(inst, ch)) continue;
+    if (!p.metrics || !live.has(ch) || !channels.featureOn(inst, ch, "analytics") || resting(inst, ch)) continue;
     try {
       const m = await p.metrics(channels.ctxFor(inst, ch), list.map((r) => r.remoteId));
       for (const r of list) {

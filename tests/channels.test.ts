@@ -93,6 +93,51 @@ describe("channels", () => {
     await c.ok("channels.choose", { id: "facebook", accountId: "555" });
   });
 
+  test("setup says which permissions are required or optional, and asks only for what is turned on", async () => {
+    const c = await signIn(s);
+    let fb = (await c.ok<any[]>("channels.list")).find((x) => x.id === "facebook");
+    const need = (id: string) => fb.permissions.find((p: any) => p.id === id);
+    expect(need("pages_manage_posts")).toMatchObject({ need: "required", granted: true });
+    expect(need("read_insights")).toMatchObject({ need: "optional", feature: "analytics", granted: true });
+    expect(fb.features).toEqual({ inbox: true, analytics: true });
+    const scopes = async () => new URL((await c.ok("channels.connect", { id: "facebook" })).url).searchParams.get("scope")!.split(",");
+    expect(await scopes()).toContain("read_insights");
+    // Analytics off: the sign-in no longer asks for its permission, and analytics leaves Facebook alone.
+    fb = await c.ok("channels.setFeature", { id: "facebook", feature: "analytics", on: false });
+    expect(fb.features.analytics).toBe(false);
+    expect(await scopes()).not.toContain("read_insights");
+    expect(await scopes()).toContain("pages_manage_posts");
+    expect((await c.ok<any[]>("audit.list")).map((e: any) => e.summary)).toContain("Turned off analytics for Facebook");
+    up.clear();
+    await c.ok("analytics.sync");
+    expect(up.find((x) => x.host.includes("facebook"))).toHaveLength(0);
+    await c.ok("channels.setFeature", { id: "facebook", feature: "analytics", on: true });
+    // The user unticks a permission in Facebook's dialog: it shows as not granted, and that feature stays off.
+    up.state.fbDeclined = ["read_insights"];
+    const { url } = await c.ok("channels.connect", { id: "facebook" });
+    await c.fetch(`oauth/facebook/callback?code=good-code&state=${new URL(url).searchParams.get("state")}`, { redirect: "manual" });
+    fb = (await c.ok<any[]>("channels.list")).find((x) => x.id === "facebook");
+    expect(fb.permissions.find((p: any) => p.id === "read_insights").granted).toBe(false);
+    up.clear();
+    await c.ok("analytics.sync");
+    expect(up.find((x) => x.host.includes("facebook"))).toHaveLength(0);
+    // Bluesky and X say what to leave off.
+    const bsky = (await c.ok<any[]>("channels.list")).find((x) => x.id === "bluesky");
+    expect(bsky.permissions.find((p: any) => p.need === "no").label).toBe("Allow access to your direct messages");
+    up.state.fbDeclined = [];
+    const again = await c.ok("channels.connect", { id: "facebook" });
+    await c.fetch(`oauth/facebook/callback?code=good-code&state=${new URL(again.url).searchParams.get("state")}`, { redirect: "manual" });
+  });
+
+  test("a read-only X access token gets a message that says how to fix it", async () => {
+    const c = await signIn(s);
+    up.fail["api.x.com/2/tweets"] = { status: 403, method: "POST", times: 1, body: { title: "Forbidden", type: "https://api.twitter.com/2/problems/oauth1-permissions", detail: "Your client app is not configured with the appropriate oauth1 app permissions for this endpoint." } };
+    const p = await c.ok("posts.save", { channels: ["x"], text: "Hello", action: "now" });
+    let got: any;
+    for (let i = 0; i < 50; i++) { got = await c.ok("posts.get", { id: p.id }); if (got.status === "failed") break; await Bun.sleep(100); }
+    expect(got.targets[0].error).toContain("the access token is read-only");
+  });
+
   test("secrets are write-only for every session and token", async () => {
     const c = await signIn(s, "full");
     const { token } = await c.ok("tokens.create", { name: "Agent", scope: "full" });

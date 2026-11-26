@@ -2,9 +2,8 @@ import { AuthExpiredError, graphemes, jsonOrThrow, type MediaFile, type Metrics,
 
 const V = "v21.0";
 const GRAPH = `https://graph.facebook.com/${V}`;
-const SCOPES = ["pages_show_list", "pages_manage_posts", "pages_read_engagement", "pages_manage_engagement", "read_insights"];
 
-type Token = { userToken: string; pageId: string; pageName: string; pageToken: string; pages?: { id: string; name: string }[] };
+type Token = { userToken: string; pageId: string; pageName: string; pageToken: string; pages?: { id: string; name: string }[]; granted?: string[] };
 
 function page(ctx: PlatformCtx): Token {
   const t = ctx.token as Token | undefined;
@@ -44,11 +43,20 @@ export const facebook: Platform = {
   id: "facebook", name: "Facebook", short: "f", limit: 63206, count: graphemes,
   docs: "https://developers.facebook.com/apps",
   about: "Publish to a Facebook Page you manage.",
-  hint: "Create a Business app in Meta for Developers, add Facebook Login for Business, and add the callback URL below as a valid OAuth redirect URI.",
+  hint: "Create a Business app in Meta for Developers and add Facebook Login for Business. Wingpost asks for the permissions below when you connect; you only need the required ones to post.",
   fields: [
     { key: "appId", label: "App ID", placeholder: "1234567890", secret: false },
     { key: "appSecret", label: "App secret", secret: true },
   ],
+  permissions: [
+    { id: "pages_show_list", label: "pages_show_list", why: "Find the Pages you manage.", need: "required" },
+    { id: "pages_manage_posts", label: "pages_manage_posts", why: "Publish posts to your Page.", need: "required" },
+    { id: "pages_read_engagement", label: "pages_read_engagement", why: "Read your Page's own posts. Facebook needs it for publishing too.", need: "required" },
+    { id: "pages_read_user_content", label: "pages_read_user_content", why: "Read people's comments for the inbox.", need: "optional", feature: "inbox" },
+    { id: "pages_manage_engagement", label: "pages_manage_engagement", why: "Reply to comments from the inbox.", need: "optional", feature: "inbox" },
+    { id: "read_insights", label: "read_insights", why: "Reach and clicks for analytics.", need: "optional", feature: "analytics" },
+  ],
+  granted: (ctx) => (ctx.token as Token | undefined)?.granted,
   oauth: true, threads: false, firstComment: true,
   media: { maxImages: 10, video: true },
 
@@ -58,7 +66,7 @@ export const facebook: Platform = {
     u.searchParams.set("client_id", ctx.keys.appId.trim());
     u.searchParams.set("redirect_uri", redirectUri);
     u.searchParams.set("state", state);
-    u.searchParams.set("scope", SCOPES.join(","));
+    u.searchParams.set("scope", ctx.scopes.join(","));
     u.searchParams.set("response_type", "code");
     return u.toString();
   },
@@ -76,7 +84,10 @@ export const facebook: Platform = {
     // Keep the Page chosen before, when signing in again.
     const want = (ctx.token as Token | undefined)?.pageId;
     const p = list.find((x: any) => x.id === want) ?? list[0];
-    const token: Token = { userToken: long.access_token, pageId: p.id, pageName: p.name, pageToken: p.access_token, pages: list.map((x: any) => ({ id: x.id, name: x.name })) };
+    // What the user actually allowed: the dialog lets them untick permissions.
+    const perms = await graph(ctx, "me/permissions", { token: long.access_token }).catch(() => null);
+    const granted = perms?.data ? perms.data.filter((x: any) => x.status === "granted").map((x: any) => x.permission as string) : undefined;
+    const token: Token = { userToken: long.access_token, pageId: p.id, pageName: p.name, pageToken: p.access_token, pages: list.map((x: any) => ({ id: x.id, name: x.name })), granted };
     ctx.saveToken(token);
     return { id: p.id, name: p.name };
   },

@@ -59,6 +59,9 @@ describe("web app", () => {
     await see(page.getByRole("heading", { name: "Where do you post?" }));
     await page.locator(".prow", { hasText: "Bluesky" }).locator(".prow-main").click();
     await page.getByRole("button", { name: "Turn on Bluesky" }).click();
+    // Setup says what to allow and what to leave off.
+    await see(page.locator(".perm"), "An app password");
+    await see(page.locator(".perm", { hasText: "Allow access to your direct messages" }), "Leave off");
     await page.getByLabel("Handle").fill("me.bsky.social");
     await page.getByLabel("App password").fill("app-pass-1234");
     await page.getByRole("button", { name: "Save and test" }).click();

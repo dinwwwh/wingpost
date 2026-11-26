@@ -179,6 +179,10 @@ export const bluesky: Platform = {
     { key: "appPassword", label: "App password", placeholder: "xxxx-xxxx-xxxx-xxxx", secret: true },
     { key: "pds", label: "Server (only if not on bsky.social)", placeholder: "https://bsky.social", secret: false, optional: true },
   ],
+  permissions: [
+    { id: "app-password", label: "An app password", why: "Signs in without your main password. You can revoke it any time.", need: "required" },
+    { id: "dm", label: "Allow access to your direct messages", why: "Wingpost never reads or sends DMs. Leave it unticked.", need: "no" },
+  ],
   oauth: false, threads: true, firstComment: true,
   media: { maxImages: 4, video: false, maxImageBytes: 1_000_000 },
 

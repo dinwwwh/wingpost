@@ -14,6 +14,7 @@ export function startUpstream() {
     bskyNotifications: [] as any[],
     xMentions: [] as any[],
     fbComments: [] as any[], // oldest first
+    fbDeclined: [] as string[], // permissions the user unticked in the Facebook dialog
     fbPostTime: new Date().toISOString(),
     xMedia: {} as Record<string, any>,
   };
@@ -117,6 +118,10 @@ export function startUpstream() {
           if (u.searchParams.get("grant_type") === "fb_exchange_token") return json({ access_token: "long-user-token" });
           if (u.searchParams.get("code") !== "good-code") return json({ error: { message: "Invalid code", code: 100 } }, 400);
           return json({ access_token: "short-user-token" });
+        }
+        if (p.endsWith("/me/permissions")) {
+          const all = ["pages_show_list", "pages_manage_posts", "pages_read_engagement", "pages_read_user_content", "pages_manage_engagement", "read_insights"];
+          return json({ data: all.map((permission) => ({ permission, status: state.fbDeclined.includes(permission) ? "declined" : "granted" })) });
         }
         if (p.endsWith("/me/accounts")) return json({ data: [{ id: "555", name: "My Page", access_token: "page-token" }, { id: "777", name: "Side Page", access_token: "side-token" }] });
         if (token === "side-token" && p.endsWith("/777") && req.method === "GET") return json({ id: "777", name: "Side Page", username: "sidepage" });

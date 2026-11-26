@@ -80,6 +80,7 @@ function Detail({ c, onToggle }: { c: Channel; onToggle: (v: boolean) => void })
       {c.enabled && (
         <div className="steps">
           <div className="stp"><span className="stp-n">{n++}</span><div className="stp-b"><div className="stp-t">{c.oauth || c.id === "x" ? "Create an app" : "Get an app password"}</div><p className="muted small">{c.hint}</p>
+            <Perms c={c} onReconnect={reconnect} />
             <a className="btn sm" href={c.docs} target="_blank" rel="noreferrer">Open developer docs <Icon n="ext" /></a></div></div>
           {c.callbackUrl && (
             <div className="stp"><span className="stp-n">{n++}</span><div className="stp-b"><div className="stp-t">Add this callback URL to the app</div>
@@ -125,6 +126,40 @@ function PostAs({ c }: { c: Channel }) {
           {c.choices.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
         </select>
       </label>
+    </div>
+  );
+}
+
+const NEED = { required: "Required", optional: "Optional", no: "Leave off" } as const;
+const FEATURE = { inbox: "Inbox: read and reply to comments", analytics: "Analytics: reach and clicks" } as const;
+
+/** What to allow on the platform's side: required for posting, optional per feature, and what to leave off. */
+function Perms({ c, onReconnect }: { c: Channel; onReconnect: () => void }) {
+  const { canFull } = useApp();
+  if (!c.permissions.length) return null;
+  const setFeature = async (feature: "inbox" | "analytics", on: boolean) => {
+    try { await api.channels.setFeature({ id: c.id, feature, on }); await refresh(); toast(`${on ? "Turned on" : "Turned off"} ${feature === "inbox" ? "the inbox" : "analytics"} for ${c.name}`); } catch (e) { toastError(e); }
+  };
+  const row = (p: Channel["permissions"][number]) => (
+    <li key={p.id} className="perm">
+      <span className={`ptag ptag-${p.need}`}>{NEED[p.need]}</span>
+      <div className="grow"><code>{p.label}</code> <span className="muted small">{p.why}</span>
+        {p.granted === false && <span className="perm-miss small">{c.name} did not grant this.</span>}</div>
+    </li>
+  );
+  const features = Object.keys(c.features) as ("inbox" | "analytics")[];
+  const missing = c.connected && c.oauth && c.permissions.some((p) => p.granted === false && (p.need === "required" || (p.feature && c.features[p.feature])));
+  return (
+    <div className="perms">
+      <ul className="perm-list">{c.permissions.filter((p) => p.need === "required").map(row)}</ul>
+      {features.map((f) => (
+        <div key={f} className="perm-group">
+          <div className="perm-feat"><span className="grow">{FEATURE[f]}</span><Switch on={!!c.features[f]} onChange={(v) => setFeature(f, v)} label={`Use ${FEATURE[f]}`} disabled={!canFull} /></div>
+          {c.features[f] && <ul className="perm-list">{c.permissions.filter((p) => p.feature === f).map(row)}</ul>}
+        </div>
+      ))}
+      {c.permissions.some((p) => p.need === "no") && <ul className="perm-list">{c.permissions.filter((p) => p.need === "no").map(row)}</ul>}
+      {missing && canFull && <div className="perm-acts"><span className="muted small">Reconnect and allow the missing permissions.</span><button type="button" className="btn sm" onClick={onReconnect}>Reconnect {c.name}</button></div>}
     </div>
   );
 }
