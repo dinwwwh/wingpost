@@ -129,7 +129,6 @@ function Detail({ c, onToggle }: { c: Channel; onToggle: (v: boolean) => void })
     }
   }
 
-  let n = 1
   const label = busy
     ? 'Testing…'
     : needsOAuth
@@ -179,13 +178,22 @@ function Detail({ c, onToggle }: { c: Channel; onToggle: (v: boolean) => void })
       {c.enabled && (
         <div className="steps">
           <div className="stp">
-            <span className="stp-n">{n++}</span>
+            <span className="stp-n">1</span>
             <div className="stp-b">
               <div className="stp-t">
                 {c.oauth || c.id === 'x' ? 'Create an app' : 'Get an app password'}
               </div>
               <p className="muted small">{c.hint}</p>
               <Perms c={c} onReconnect={reconnect} />
+              {c.callbackUrl && (
+                <div className="field">
+                  <span className="flabel">Callback URL</span>
+                  <div className="cb-row">
+                    <code>{c.callbackUrl}</code>
+                    <CopyButton text={c.callbackUrl} />
+                  </div>
+                </div>
+              )}
               <div className="cd-acts">
                 <Guide c={c} />
                 <a className="btn sm ghost" href={c.docs} target="_blank" rel="noreferrer">
@@ -194,20 +202,8 @@ function Detail({ c, onToggle }: { c: Channel; onToggle: (v: boolean) => void })
               </div>
             </div>
           </div>
-          {c.callbackUrl && (
-            <div className="stp">
-              <span className="stp-n">{n++}</span>
-              <div className="stp-b">
-                <div className="stp-t">Add this callback URL to the app</div>
-                <div className="cb-row">
-                  <code>{c.callbackUrl}</code>
-                  <CopyButton text={c.callbackUrl} />
-                </div>
-              </div>
-            </div>
-          )}
           <div className="stp">
-            <span className="stp-n">{n++}</span>
+            <span className="stp-n">2</span>
             <div className="stp-b">
               <div className="stp-t">Paste your keys</div>
               <div className="fields">
@@ -238,7 +234,7 @@ function Detail({ c, onToggle }: { c: Channel; onToggle: (v: boolean) => void })
             </div>
           </div>
           <div className="stp">
-            <span className="stp-n">{n}</span>
+            <span className="stp-n">3</span>
             <div className="stp-b">
               <div className="stp-t">
                 {needsOAuth ? `Connect ${c.name}` : 'Test the connection'}
