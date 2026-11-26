@@ -29,6 +29,21 @@ export function countX(text: string): number {
   return n + weigh(t.slice(last));
 }
 
+/** Links in post text, without trailing punctuation. */
+export const LINK_RE = /https?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)\]]/g;
+
+/** How bsky.app shows a link: no scheme, and a path over 15 characters cut to 13 and "...". */
+export function shortLink(url: string): string {
+  try {
+    const u = new URL(url);
+    const path = (u.pathname === "/" ? "" : u.pathname) + u.search + u.hash;
+    return u.host + (path.length > 15 ? path.slice(0, 13) + "..." : path);
+  } catch { return url; }
+}
+
+/** Bluesky counts the text as posted, with links shortened. */
+export const countBluesky = (text: string) => graphemes(text.replace(LINK_RE, shortLink));
+
 export function countFor(id: string, text: string) {
-  return id === "x" ? countX(text) : graphemes(text);
+  return id === "x" ? countX(text) : id === "bluesky" ? countBluesky(text) : graphemes(text);
 }

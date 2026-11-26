@@ -67,6 +67,20 @@ describe("publishing", () => {
     expect(rec.embed.external.thumb.mimeType).toBe("image/png");
   });
 
+  test("Bluesky shows long links short, as bsky.app does, and counts them that way", async () => {
+    up.clear();
+    const long = `https://example.com/guides/${"very-long-slug-".repeat(20)}end?ref=wingpost`;
+    const raw = `New guide 🎉 ${long} and https://example.com/ #docs`;
+    expect(raw.length).toBeGreaterThan(300);
+    const p = await c.ok("posts.save", { channels: ["bluesky"], text: raw, action: "now" });
+    await until(async () => (await c.ok("posts.get", { id: p.id })).status === "published");
+    const rec = up.find((x) => x.path.endsWith("createRecord"))[0].body.record;
+    expect(rec.text).toBe("New guide 🎉 example.com/guides/very-... and example.com #docs");
+    const bytes = new TextEncoder().encode(rec.text);
+    const shown = rec.facets.map((f: any) => [new TextDecoder().decode(bytes.slice(f.index.byteStart, f.index.byteEnd)), f.features[0].uri ?? f.features[0].tag]);
+    expect(shown).toEqual([["example.com/guides/very-...", long], ["example.com", "https://example.com/"], ["#docs", "docs"]]);
+  });
+
   test("a scheduled post goes out at its time", async () => {
     const at = Date.now() + 1500;
     const p = await c.ok("posts.save", { channels: ["bluesky"], text: "Later", action: "schedule", scheduledAt: at });

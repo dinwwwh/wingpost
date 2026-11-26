@@ -1,4 +1,5 @@
-import { AuthExpiredError, graphemes, jsonOrThrow, type Metrics, type Platform, type PlatformCtx, type RemoteReply } from "./types";
+import { countBluesky, LINK_RE, shortLink } from "./count";
+import { AuthExpiredError, jsonOrThrow, type Metrics, type Platform, type PlatformCtx, type RemoteReply } from "./types";
 
 type Session = { did: string; handle: string; accessJwt: string; refreshJwt: string; pds: string };
 const DEFAULT_PDS = "https://bsky.social";
@@ -80,12 +81,24 @@ async function xrpc(ctx: PlatformCtx, method: string, opts: { query?: Record<str
 
 type Facet = { index: { byteStart: number; byteEnd: number }; features: any[] };
 
-/** Links, #tags and @mentions as rich-text facets (byte offsets in UTF-8). */
-export async function detectFacets(ctx: PlatformCtx | null, text: string): Promise<Facet[]> {
+/**
+ * Post text and its rich-text facets (byte offsets in UTF-8): long links shown short, as bsky.app
+ * does, with the full address kept in the link facet; then #tags and @mentions.
+ */
+export async function richText(ctx: PlatformCtx | null, raw: string): Promise<{ text: string; facets?: Facet[] }> {
   const facets: Facet[] = [];
-  const byteAt = (i: number) => enc.encode(text.slice(0, i)).length;
+  let text = "", last = 0;
+  const bytes = (s: string) => enc.encode(s).length;
+  for (const m of raw.matchAll(LINK_RE)) {
+    text += raw.slice(last, m.index);
+    const shown = shortLink(m[0]), start = bytes(text);
+    text += shown;
+    facets.push({ index: { byteStart: start, byteEnd: start + bytes(shown) }, features: [{ $type: "app.bsky.richtext.facet#link", uri: m[0] }] });
+    last = m.index! + m[0].length;
+  }
+  text += raw.slice(last);
+  const byteAt = (i: number) => bytes(text.slice(0, i));
   const add = (start: number, end: number, feature: any) => facets.push({ index: { byteStart: byteAt(start), byteEnd: byteAt(end) }, features: [feature] });
-  for (const m of text.matchAll(/https?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)\]]/g)) add(m.index!, m.index! + m[0].length, { $type: "app.bsky.richtext.facet#link", uri: m[0] });
   for (const m of text.matchAll(/(^|\s)#([^\s#.,;:!?]+)/g)) {
     const start = m.index! + m[1].length;
     add(start, start + 1 + m[2].length, { $type: "app.bsky.richtext.facet#tag", tag: m[2] });
@@ -99,7 +112,7 @@ export async function detectFacets(ctx: PlatformCtx | null, text: string): Promi
       } catch {}
     }
   }
-  return facets.sort((a, b) => a.index.byteStart - b.index.byteStart);
+  return { text, ...(facets.length ? { facets: facets.sort((a, b) => a.index.byteStart - b.index.byteStart) } : {}) };
 }
 
 const S32 = "234567abcdefghijklmnopqrstuvwxyz";
@@ -157,7 +170,7 @@ async function getRecord(ctx: PlatformCtx, uri: string): Promise<{ uri: string; 
 const postUrl = (handle: string, uri: string) => `https://bsky.app/profile/${handle}/post/${uri.split("/").pop()}`;
 
 export const bluesky: Platform = {
-  id: "bluesky", name: "Bluesky", short: "bs", limit: 300, count: graphemes,
+  id: "bluesky", name: "Bluesky", short: "bs", limit: 300, count: countBluesky,
   docs: "https://bsky.app/settings/app-passwords",
   about: "Post to Bluesky with an app password.",
   hint: "No developer app needed. Create an app password in your Bluesky settings.",
@@ -184,9 +197,7 @@ export const bluesky: Platform = {
     const all = [...parts, ...(firstComment ? [{ text: firstComment, media: [] }] : [])];
     for (const [i, part] of all.entries()) {
       if (refs[i]) continue;
-      const record: any = { $type: "app.bsky.feed.post", text: part.text, createdAt: new Date().toISOString(), langs: undefined };
-      const facets = await detectFacets(ctx, part.text);
-      if (facets.length) record.facets = facets;
+      const record: any = { $type: "app.bsky.feed.post", ...(await richText(ctx, part.text)), createdAt: new Date().toISOString() };
       const images = part.media.filter((m) => m.kind === "image").slice(0, 4);
       if (images.length) {
         const out = [];
@@ -251,9 +262,7 @@ export const bluesky: Platform = {
   async reply(ctx, replyRef, text) {
     const s = await session(ctx);
     const ref = JSON.parse(replyRef);
-    const record: any = { $type: "app.bsky.feed.post", text, createdAt: new Date().toISOString(), reply: { root: ref.root, parent: { uri: ref.uri, cid: ref.cid } } };
-    const facets = await detectFacets(ctx, text);
-    if (facets.length) record.facets = facets;
+    const record: any = { $type: "app.bsky.feed.post", ...(await richText(ctx, text)), createdAt: new Date().toISOString(), reply: { root: ref.root, parent: { uri: ref.uri, cid: ref.cid } } };
     const r = await xrpc(ctx, "com.atproto.repo.createRecord", { body: { repo: s.did, collection: "app.bsky.feed.post", record } });
     return { id: r.uri };
   },
