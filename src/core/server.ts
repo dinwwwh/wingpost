@@ -1,72 +1,102 @@
-import { RPCHandler } from "@orpc/server/fetch";
-import type { AnyRouter } from "@orpc/server";
-import type { Actor, AuthProvider } from "./auth/provider";
-import type { Instance } from "./instance";
+import type { AnyRouter } from '@orpc/server'
+import { RPCHandler } from '@orpc/server/fetch'
 
-export type HttpCtx = { inst: Instance; path: string; req: Request; actor: Actor | null };
+import type { Actor, AuthProvider } from './auth/provider'
+import type { Instance } from './instance'
+
+export type HttpCtx = { inst: Instance; path: string; req: Request; actor: Actor | null }
 /** App HTTP routes outside oRPC (OAuth callbacks, MCP, media). Return undefined to pass. */
-export type HttpRoute = (ctx: HttpCtx) => Response | undefined | Promise<Response | undefined>;
+export type HttpRoute = (ctx: HttpCtx) => Response | undefined | Promise<Response | undefined>
 
 export type WebAssets = {
   /** index.html with relative asset URLs; `<base href>` is injected per request. */
-  indexHtml: string;
+  indexHtml: string
   /** Asset path (e.g. "assets/main-x1.js") to file. */
-  files: Map<string, Blob>;
-};
+  files: Map<string, Blob>
+}
 
 const SECURITY_HEADERS = {
-  "x-content-type-options": "nosniff",
-  "referrer-policy": "same-origin",
-  "x-frame-options": "DENY",
-};
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'same-origin',
+  'x-frame-options': 'DENY',
+}
 
-export function createFetchHandler(opts: { provider: AuthProvider; router: AnyRouter; routes?: HttpRoute[]; web?: WebAssets }) {
-  const rpc = new RPCHandler(opts.router);
-  const routes = opts.routes ?? [];
+export function createFetchHandler(opts: {
+  provider: AuthProvider
+  router: AnyRouter
+  routes?: HttpRoute[]
+  web?: WebAssets
+}) {
+  const rpc = new RPCHandler(opts.router)
+  const routes = opts.routes ?? []
 
   return async function handle(req: Request): Promise<Response> {
-    const hit = opts.provider.route(req);
-    if (!hit) return new Response("Not found", { status: 404 });
-    const { inst, path } = hit;
+    const hit = opts.provider.route(req)
+    if (!hit) return new Response('Not found', { status: 404 })
+    const { inst, path } = hit
 
     // Reject cross-site writes. Browsers always send Origin on POST.
-    if (req.method !== "GET" && req.method !== "HEAD") {
-      const origin = req.headers.get("origin");
-      if (origin && origin !== inst.baseUrl.origin && !req.headers.get("authorization")) {
-        return new Response("Cross-site request blocked", { status: 403 });
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      const origin = req.headers.get('origin')
+      if (origin && origin !== inst.baseUrl.origin && !req.headers.get('authorization')) {
+        return new Response('Cross-site request blocked', { status: 403 })
       }
     }
 
-    const actor = opts.provider.actor(inst, req);
+    const actor = opts.provider.actor(inst, req)
 
-    if (path.startsWith("api/rpc")) {
-      const resHeaders = new Headers();
+    if (path.startsWith('api/rpc')) {
+      const resHeaders = new Headers()
       const { matched, response } = await rpc.handle(req, {
         prefix: `${inst.basePath}api/rpc` as `/${string}`,
-        context: { inst, db: inst.db, dataDir: inst.dataDir, baseUrl: inst.baseUrl, actor, req, resHeaders },
-      });
+        context: {
+          inst,
+          db: inst.db,
+          dataDir: inst.dataDir,
+          baseUrl: inst.baseUrl,
+          actor,
+          req,
+          resHeaders,
+        },
+      })
       if (matched) {
-        resHeaders.forEach((v, k) => response.headers.append(k, v));
-        return response;
+        resHeaders.forEach((v, k) => response.headers.append(k, v))
+        return response
       }
-      return Response.json({ error: "Unknown procedure" }, { status: 404 });
+      return Response.json({ error: 'Unknown procedure' }, { status: 404 })
     }
 
     for (const r of routes) {
-      const res = await r({ inst, path, req, actor });
-      if (res) return res;
+      const res = await r({ inst, path, req, actor })
+      if (res) return res
     }
 
     if (opts.web) {
-      const file = opts.web.files.get(path);
-      if (file) return new Response(file, { headers: { "content-type": file.type, "cache-control": "public, max-age=31536000, immutable" } });
-      if (req.method === "GET" && !path.startsWith("api/") && !/\.[a-z0-9]{2,5}$/i.test(path)) {
-        const html = opts.web.indexHtml.replace("<head>", `<head><base href="${escapeAttr(inst.basePath)}">`);
-        return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache", ...SECURITY_HEADERS } });
+      const file = opts.web.files.get(path)
+      if (file)
+        return new Response(file, {
+          headers: {
+            'content-type': file.type,
+            'cache-control': 'public, max-age=31536000, immutable',
+          },
+        })
+      if (req.method === 'GET' && !path.startsWith('api/') && !/\.[a-z0-9]{2,5}$/i.test(path)) {
+        const html = opts.web.indexHtml.replace(
+          '<head>',
+          `<head><base href="${escapeAttr(inst.basePath)}">`,
+        )
+        return new Response(html, {
+          headers: {
+            'content-type': 'text/html; charset=utf-8',
+            'cache-control': 'no-cache',
+            ...SECURITY_HEADERS,
+          },
+        })
       }
     }
-    return new Response("Not found", { status: 404 });
-  };
+    return new Response('Not found', { status: 404 })
+  }
 }
 
-const escapeAttr = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+const escapeAttr = (s: string) =>
+  s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')

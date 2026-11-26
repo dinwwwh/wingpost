@@ -1,11 +1,16 @@
-export const SCOPES = ["read", "draft", "full"] as const;
-export type Scope = (typeof SCOPES)[number];
+export const SCOPES = ['read', 'draft', 'full'] as const
+export type Scope = (typeof SCOPES)[number]
 
-const RANK: Record<Scope, number> = { read: 0, draft: 1, full: 2 };
+const RANK: Record<Scope, number> = { read: 0, draft: 1, full: 2 }
 
-export const isScope = (v: unknown): v is Scope => typeof v === "string" && (SCOPES as readonly string[]).includes(v);
+export const isScope = (v: unknown): v is Scope =>
+  typeof v === 'string' && (SCOPES as readonly string[]).includes(v)
 
 /** True when a session with `have` may do something that needs `need`. */
-export const allows = (have: Scope, need: Scope) => RANK[have] >= RANK[need];
+export const allows = (have: Scope, need: Scope) => RANK[have] >= RANK[need]
 
-export const SCOPE_LABEL: Record<Scope, string> = { read: "Read only", draft: "Read and draft", full: "Full access" };
+export const SCOPE_LABEL: Record<Scope, string> = {
+  read: 'Read only',
+  draft: 'Read and draft',
+  full: 'Full access',
+}

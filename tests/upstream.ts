@@ -1,15 +1,35 @@
 // Fake X, Facebook and Bluesky APIs for end-to-end tests. The server under test sends every
 // outbound request here (WINGPOST_UPSTREAM_OVERRIDE), with the real host in x-upstream-host.
 
-export type Seen = { at: number; host: string; method: string; path: string; query: Record<string, string>; headers: Record<string, string>; body: any };
+export type Seen = {
+  at: number
+  host: string
+  method: string
+  path: string
+  query: Record<string, string>
+  headers: Record<string, string>
+  body: any
+}
 
 export function startUpstream() {
-  const seen: Seen[] = [];
+  const seen: Seen[] = []
   // `lost: true` does the real work first, then hangs: the request went through but the answer is lost.
-  const fail: Record<string, { status: number; body: any; times?: number; headers?: Record<string, string>; hangMs?: number; lost?: boolean; method?: string; after?: number }> = {};
-  const records = new Map<string, { uri: string; cid: string }>();
-  const usedRefresh = new Set<string>();
-  let seq = 0;
+  const fail: Record<
+    string,
+    {
+      status: number
+      body: any
+      times?: number
+      headers?: Record<string, string>
+      hangMs?: number
+      lost?: boolean
+      method?: string
+      after?: number
+    }
+  > = {}
+  const records = new Map<string, { uri: string; cid: string }>()
+  const usedRefresh = new Set<string>()
+  let seq = 0
   const state = {
     bskyNotifications: [] as any[],
     xMentions: [] as any[],
@@ -17,152 +37,346 @@ export function startUpstream() {
     fbDeclined: [] as string[], // permissions the user unticked in the Facebook dialog
     fbPostTime: new Date().toISOString(),
     xMedia: {} as Record<string, any>,
-  };
+  }
 
   const server = Bun.serve({
     port: 0,
     async fetch(req) {
-      const u = new URL(req.url);
-      const host = req.headers.get("x-upstream-host") ?? u.host;
-      const ct = req.headers.get("content-type") ?? "";
-      let body: any = null;
-      if (ct.includes("json")) body = await req.json().catch(() => null);
-      else if (ct.includes("form-urlencoded")) body = Object.fromEntries(new URLSearchParams(await req.text()));
-      else if (ct.includes("multipart")) { const f = await req.formData(); body = Object.fromEntries([...f.entries()].map(([k, v]) => [k, typeof v === "string" ? v : `<file ${(v as File).name ?? "blob"} ${(v as File).size}>`])); }
-      else if (req.method === "POST") { const b = new Uint8Array(await req.arrayBuffer()); body = host.includes("push.example") ? b : `<${b.byteLength} bytes>`; }
-      const entry: Seen = { at: Date.now(), host, method: req.method, path: u.pathname, query: Object.fromEntries(u.searchParams), headers: Object.fromEntries(req.headers), body };
-      seen.push(entry);
-
-      const key = `${host}${u.pathname}`;
-      const f = Object.entries(fail).find(([k, v]) => key.includes(k) && (!v.method || v.method === req.method));
-      if (f && f[1].after) f[1].after--; // let this many through first
-      else if (f && (f[1].times ?? 1) > 0) {
-        f[1].times = (f[1].times ?? 1) - 1;
-        if (f[1].lost) { const real = await route(); await Bun.sleep(f[1].hangMs ?? 30_000); return real; }
-        if (f[1].hangMs) await Bun.sleep(f[1].hangMs);
-        return Response.json(f[1].body, { status: f[1].status, headers: f[1].headers });
+      const u = new URL(req.url)
+      const host = req.headers.get('x-upstream-host') ?? u.host
+      const ct = req.headers.get('content-type') ?? ''
+      let body: any = null
+      if (ct.includes('json')) body = await req.json().catch(() => null)
+      else if (ct.includes('form-urlencoded'))
+        body = Object.fromEntries(new URLSearchParams(await req.text()))
+      else if (ct.includes('multipart')) {
+        const f = await req.formData()
+        body = Object.fromEntries(
+          [...f.entries()].map(([k, v]) => [
+            k,
+            typeof v === 'string' ? v : `<file ${(v as File).name ?? 'blob'} ${(v as File).size}>`,
+          ]),
+        )
+      } else if (req.method === 'POST') {
+        const b = new Uint8Array(await req.arrayBuffer())
+        body = host.includes('push.example') ? b : `<${b.byteLength} bytes>`
       }
-      return route();
+      const entry: Seen = {
+        at: Date.now(),
+        host,
+        method: req.method,
+        path: u.pathname,
+        query: Object.fromEntries(u.searchParams),
+        headers: Object.fromEntries(req.headers),
+        body,
+      }
+      seen.push(entry)
+
+      const key = `${host}${u.pathname}`
+      const f = Object.entries(fail).find(
+        ([k, v]) => key.includes(k) && (!v.method || v.method === req.method),
+      )
+      if (f && f[1].after) f[1].after-- // let this many through first
+      else if (f && (f[1].times ?? 1) > 0) {
+        f[1].times = (f[1].times ?? 1) - 1
+        if (f[1].lost) {
+          const real = await route()
+          await Bun.sleep(f[1].hangMs ?? 30_000)
+          return real
+        }
+        if (f[1].hangMs) await Bun.sleep(f[1].hangMs)
+        return Response.json(f[1].body, { status: f[1].status, headers: f[1].headers })
+      }
+      return route()
 
       async function route(): Promise<Response> {
+        const json = (v: any, status = 200) => Response.json(v, { status })
+        const p = u.pathname
 
-      const json = (v: any, status = 200) => Response.json(v, { status });
-      const p = u.pathname;
-
-      // Bluesky
-      if (p.endsWith("com.atproto.server.createSession")) {
-        if (body?.password === "main-password") return json({ error: "AuthFactorTokenRequired", message: "A sign in code has been sent to your email address" }, 401);
-        if (body?.password !== "app-pass-1234") return json({ error: "AuthenticationRequired", message: "Invalid identifier or password" }, 401);
-        return json({ did: "did:plc:me", handle: body.identifier, accessJwt: "acc", refreshJwt: "ref", didDoc: { service: [{ type: "AtprotoPersonalDataServer", serviceEndpoint: "https://pds.example" }] } });
-      }
-      if (p.endsWith("com.atproto.server.refreshSession")) {
-        const n = (req.headers.get("authorization") ?? "").match(/^Bearer ref(\d*)$/);
-        // Refresh tokens rotate: each one works once, like the real PDS.
-        if (!n || usedRefresh.has(n[0])) return json({ error: "ExpiredToken", message: "Token has expired" }, 400);
-        usedRefresh.add(n[0]);
-        const next = Number(n[1] || 1) + 1;
-        return json({ did: "did:plc:me", handle: "me.bsky.social", accessJwt: `acc${next}`, refreshJwt: `ref${next}` });
-      }
-      if (p.endsWith("app.bsky.actor.getProfile")) return json({ did: "did:plc:me", handle: "me.bsky.social", displayName: "Me on Bluesky" });
-      if (p.endsWith("com.atproto.identity.resolveHandle")) return json({ did: `did:plc:${u.searchParams.get("handle")}` });
-      if (p.endsWith("com.atproto.repo.uploadBlob")) return json({ blob: { $type: "blob", ref: { $link: `bafy${++seq}` }, mimeType: ct, size: 10 } });
-      if (p.endsWith("com.atproto.repo.createRecord")) {
-        const n = ++seq, rkey = body?.rkey ?? `p${n}`;
-        if (records.has(rkey)) return json({ error: "InvalidRequest", message: "Record already exists" }, 400);
-        const ref = { uri: `at://did:plc:me/app.bsky.feed.post/${rkey}`, cid: `cid${n}` };
-        records.set(rkey, ref);
-        return json(ref);
-      }
-      if (p.endsWith("com.atproto.repo.getRecord")) {
-        const ref = records.get(u.searchParams.get("rkey") ?? "");
-        return ref ? json({ ...ref, value: {} }) : json({ error: "RecordNotFound", message: "Could not locate record" }, 400);
-      }
-      if (p.endsWith("app.bsky.notification.listNotifications")) {
-        // Newest first, in pages, like the real API.
-        const from = Number(u.searchParams.get("cursor") ?? 0), n = Number(u.searchParams.get("limit") ?? 50);
-        const page = state.bskyNotifications.slice(from, from + n);
-        return json({ notifications: page, cursor: from + n < state.bskyNotifications.length ? String(from + n) : undefined });
-      }
-      if (p.endsWith("app.bsky.feed.getPosts")) return json({ posts: u.searchParams.getAll("uris").map((uri) => ({ uri, likeCount: 7, repostCount: 2, quoteCount: 1, replyCount: 3 })) });
-
-      // X
-      if (host.includes("x.com") || host.includes("twitter.com")) {
-        if (!req.headers.get("authorization")?.startsWith("OAuth ") || !req.headers.get("authorization")!.includes('oauth_consumer_key="ck"')) return json({ title: "Unauthorized" }, 401);
-        if (p === "/2/users/me") return json({ data: { id: "42", name: "Me on X", username: "me_x" } });
-        if (p === "/2/tweets" && req.method === "POST") return json({ data: { id: `t${++seq}`, text: body.text } });
-        // v2 media upload: initialize, append, finalize (video is "processed" once), status, alt text.
-        if (p === "/2/media/upload/initialize") { const id = `media${++seq}`; state.xMedia[id] = { ...body, parts: 0, alt: null }; return json({ data: { id, media_key: `3_${id}`, expires_after_secs: 86400 } }); }
-        const mu = p.match(/^\/2\/media\/upload\/([^/]+)\/(append|finalize)$/);
-        if (mu && state.xMedia[mu[1]]) {
-          if (mu[2] === "append") { state.xMedia[mu[1]].parts++; return new Response(null, { status: 204 }); }
-          const video = state.xMedia[mu[1]].media_category === "tweet_video";
-          return json({ data: { id: mu[1], size: state.xMedia[mu[1]].total_bytes, ...(video ? { processing_info: { state: "pending", check_after_secs: 1 } } : {}) } });
+        // Bluesky
+        if (p.endsWith('com.atproto.server.createSession')) {
+          if (body?.password === 'main-password')
+            return json(
+              {
+                error: 'AuthFactorTokenRequired',
+                message: 'A sign in code has been sent to your email address',
+              },
+              401,
+            )
+          if (body?.password !== 'app-pass-1234')
+            return json(
+              { error: 'AuthenticationRequired', message: 'Invalid identifier or password' },
+              401,
+            )
+          return json({
+            did: 'did:plc:me',
+            handle: body.identifier,
+            accessJwt: 'acc',
+            refreshJwt: 'ref',
+            didDoc: {
+              service: [
+                { type: 'AtprotoPersonalDataServer', serviceEndpoint: 'https://pds.example' },
+              ],
+            },
+          })
         }
-        if (p === "/2/media/upload" && req.method === "GET") return json({ data: { id: u.searchParams.get("media_id"), processing_info: { state: "succeeded", progress_percent: 100 } } });
-        if (p === "/2/media/metadata") { if (state.xMedia[body?.id]) state.xMedia[body.id].alt = body.metadata?.alt_text?.text; return json({ data: { id: body?.id } }); }
-        if (p.startsWith("/2/users/42/mentions")) {
+        if (p.endsWith('com.atproto.server.refreshSession')) {
+          const n = (req.headers.get('authorization') ?? '').match(/^Bearer ref(\d*)$/)
+          // Refresh tokens rotate: each one works once, like the real PDS.
+          if (!n || usedRefresh.has(n[0]))
+            return json({ error: 'ExpiredToken', message: 'Token has expired' }, 400)
+          usedRefresh.add(n[0])
+          const next = Number(n[1] || 1) + 1
+          return json({
+            did: 'did:plc:me',
+            handle: 'me.bsky.social',
+            accessJwt: `acc${next}`,
+            refreshJwt: `ref${next}`,
+          })
+        }
+        if (p.endsWith('app.bsky.actor.getProfile'))
+          return json({ did: 'did:plc:me', handle: 'me.bsky.social', displayName: 'Me on Bluesky' })
+        if (p.endsWith('com.atproto.identity.resolveHandle'))
+          return json({ did: `did:plc:${u.searchParams.get('handle')}` })
+        if (p.endsWith('com.atproto.repo.uploadBlob'))
+          return json({
+            blob: { $type: 'blob', ref: { $link: `bafy${++seq}` }, mimeType: ct, size: 10 },
+          })
+        if (p.endsWith('com.atproto.repo.createRecord')) {
+          const n = ++seq,
+            rkey = body?.rkey ?? `p${n}`
+          if (records.has(rkey))
+            return json({ error: 'InvalidRequest', message: 'Record already exists' }, 400)
+          const ref = { uri: `at://did:plc:me/app.bsky.feed.post/${rkey}`, cid: `cid${n}` }
+          records.set(rkey, ref)
+          return json(ref)
+        }
+        if (p.endsWith('com.atproto.repo.getRecord')) {
+          const ref = records.get(u.searchParams.get('rkey') ?? '')
+          return ref
+            ? json({ ...ref, value: {} })
+            : json({ error: 'RecordNotFound', message: 'Could not locate record' }, 400)
+        }
+        if (p.endsWith('app.bsky.notification.listNotifications')) {
           // Newest first, in pages, like the real API.
-          const from = Number(u.searchParams.get("pagination_token") ?? 0), n = Number(u.searchParams.get("max_results") ?? 10);
-          const page = state.xMentions.slice(from, from + n);
-          return json({ data: page.length ? page : undefined, includes: { users: [{ id: "7", name: "Xavier", username: "xav" }] }, meta: from + n < state.xMentions.length ? { next_token: String(from + n) } : {} });
+          const from = Number(u.searchParams.get('cursor') ?? 0),
+            n = Number(u.searchParams.get('limit') ?? 50)
+          const page = state.bskyNotifications.slice(from, from + n)
+          return json({
+            notifications: page,
+            cursor: from + n < state.bskyNotifications.length ? String(from + n) : undefined,
+          })
         }
-        if (p === "/2/tweets" && req.method === "GET") return json({ data: (u.searchParams.get("ids") ?? "").split(",").map((id) => ({ id, public_metrics: { impression_count: 500, like_count: 10, retweet_count: 2, quote_count: 0, reply_count: 1 } })) });
-      }
+        if (p.endsWith('app.bsky.feed.getPosts'))
+          return json({
+            posts: u.searchParams
+              .getAll('uris')
+              .map((uri) => ({ uri, likeCount: 7, repostCount: 2, quoteCount: 1, replyCount: 3 })),
+          })
 
-      // Facebook
-      if (host.includes("facebook.com")) {
-        // Like Graph, take the token from the Authorization header; one in the URL or body is refused here.
-        const token = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
-        if (u.searchParams.has("access_token") || body?.access_token) return json({ error: { message: "mock: token must not be in the URL or body", code: 1 } }, 400);
-        if (p.endsWith("/oauth/access_token")) {
-          if (u.searchParams.get("grant_type") === "fb_exchange_token") return json({ access_token: "long-user-token" });
-          if (u.searchParams.get("code") !== "good-code") return json({ error: { message: "Invalid code", code: 100 } }, 400);
-          return json({ access_token: "short-user-token" });
+        // X
+        if (host.includes('x.com') || host.includes('twitter.com')) {
+          if (
+            !req.headers.get('authorization')?.startsWith('OAuth ') ||
+            !req.headers.get('authorization')!.includes('oauth_consumer_key="ck"')
+          )
+            return json({ title: 'Unauthorized' }, 401)
+          if (p === '/2/users/me')
+            return json({ data: { id: '42', name: 'Me on X', username: 'me_x' } })
+          if (p === '/2/tweets' && req.method === 'POST')
+            return json({ data: { id: `t${++seq}`, text: body.text } })
+          // v2 media upload: initialize, append, finalize (video is "processed" once), status, alt text.
+          if (p === '/2/media/upload/initialize') {
+            const id = `media${++seq}`
+            state.xMedia[id] = { ...body, parts: 0, alt: null }
+            return json({ data: { id, media_key: `3_${id}`, expires_after_secs: 86400 } })
+          }
+          const mu = p.match(/^\/2\/media\/upload\/([^/]+)\/(append|finalize)$/)
+          if (mu && state.xMedia[mu[1]]) {
+            if (mu[2] === 'append') {
+              state.xMedia[mu[1]].parts++
+              return new Response(null, { status: 204 })
+            }
+            const video = state.xMedia[mu[1]].media_category === 'tweet_video'
+            return json({
+              data: {
+                id: mu[1],
+                size: state.xMedia[mu[1]].total_bytes,
+                ...(video ? { processing_info: { state: 'pending', check_after_secs: 1 } } : {}),
+              },
+            })
+          }
+          if (p === '/2/media/upload' && req.method === 'GET')
+            return json({
+              data: {
+                id: u.searchParams.get('media_id'),
+                processing_info: { state: 'succeeded', progress_percent: 100 },
+              },
+            })
+          if (p === '/2/media/metadata') {
+            if (state.xMedia[body?.id]) state.xMedia[body.id].alt = body.metadata?.alt_text?.text
+            return json({ data: { id: body?.id } })
+          }
+          if (p.startsWith('/2/users/42/mentions')) {
+            // Newest first, in pages, like the real API.
+            const from = Number(u.searchParams.get('pagination_token') ?? 0),
+              n = Number(u.searchParams.get('max_results') ?? 10)
+            const page = state.xMentions.slice(from, from + n)
+            return json({
+              data: page.length ? page : undefined,
+              includes: { users: [{ id: '7', name: 'Xavier', username: 'xav' }] },
+              meta: from + n < state.xMentions.length ? { next_token: String(from + n) } : {},
+            })
+          }
+          if (p === '/2/tweets' && req.method === 'GET')
+            return json({
+              data: (u.searchParams.get('ids') ?? '').split(',').map((id) => ({
+                id,
+                public_metrics: {
+                  impression_count: 500,
+                  like_count: 10,
+                  retweet_count: 2,
+                  quote_count: 0,
+                  reply_count: 1,
+                },
+              })),
+            })
         }
-        if (p.endsWith("/me/permissions")) {
-          const all = ["pages_show_list", "pages_manage_posts", "pages_read_engagement", "pages_read_user_content", "pages_manage_engagement", "read_insights"];
-          return json({ data: all.map((permission) => ({ permission, status: state.fbDeclined.includes(permission) ? "declined" : "granted" })) });
+
+        // Facebook
+        if (host.includes('facebook.com')) {
+          // Like Graph, take the token from the Authorization header; one in the URL or body is refused here.
+          const token = (req.headers.get('authorization') ?? '').replace(/^Bearer /, '')
+          if (u.searchParams.has('access_token') || body?.access_token)
+            return json(
+              { error: { message: 'mock: token must not be in the URL or body', code: 1 } },
+              400,
+            )
+          if (p.endsWith('/oauth/access_token')) {
+            if (u.searchParams.get('grant_type') === 'fb_exchange_token')
+              return json({ access_token: 'long-user-token' })
+            if (u.searchParams.get('code') !== 'good-code')
+              return json({ error: { message: 'Invalid code', code: 100 } }, 400)
+            return json({ access_token: 'short-user-token' })
+          }
+          if (p.endsWith('/me/permissions')) {
+            const all = [
+              'pages_show_list',
+              'pages_manage_posts',
+              'pages_read_engagement',
+              'pages_read_user_content',
+              'pages_manage_engagement',
+              'read_insights',
+            ]
+            return json({
+              data: all.map((permission) => ({
+                permission,
+                status: state.fbDeclined.includes(permission) ? 'declined' : 'granted',
+              })),
+            })
+          }
+          if (p.endsWith('/me/accounts'))
+            return json({
+              data: [
+                { id: '555', name: 'My Page', access_token: 'page-token' },
+                { id: '777', name: 'Side Page', access_token: 'side-token' },
+              ],
+            })
+          if (token === 'side-token' && p.endsWith('/777') && req.method === 'GET')
+            return json({ id: '777', name: 'Side Page', username: 'sidepage' })
+          if (token === 'side-token' && p.endsWith('/777/feed') && req.method === 'POST')
+            return json({ id: `777_${++seq}` })
+          if (token !== 'page-token')
+            return json(
+              {
+                error: { message: 'Invalid OAuth access token', type: 'OAuthException', code: 190 },
+              },
+              400,
+            )
+          if (p.endsWith('/555') && req.method === 'GET')
+            return json({ id: '555', name: 'My Page', username: 'mypage' })
+          if (p.endsWith('/555/feed') && req.method === 'POST') return json({ id: `555_${++seq}` })
+          if (p.endsWith('/555/photos'))
+            return json({
+              id: `ph${++seq}`,
+              post_id: body?.published === 'false' ? undefined : `555_${seq}`,
+            })
+          if (p.endsWith('/555/feed') && req.method === 'GET') {
+            // `since` filters posts by when they were made; comments come oldest first unless ordered.
+            const posts = [
+              {
+                id: '555_1',
+                message: 'hi',
+                created_time: state.fbPostTime,
+                comments: state.fbComments,
+              },
+            ]
+            const since = Number(u.searchParams.get('since') ?? 0) * 1000
+            const m = (u.searchParams.get('fields') ?? '').match(
+              /comments(\.order\((\w+)\))?\.limit\((\d+)\)/,
+            )
+            const shown = (all: any[]) =>
+              (m?.[2] === 'reverse_chronological' ? [...all].toReversed() : all).slice(
+                0,
+                Number(m?.[3] ?? 25),
+              )
+            return json({
+              data: posts
+                .filter((x) => Date.parse(x.created_time) >= since)
+                .map((x) => ({ ...x, comments: { data: shown(x.comments) } })),
+            })
+          }
+          if (p.endsWith('/comments')) return json({ id: `c${++seq}` })
+          if (/\/555_\d+$/.test(p))
+            return json({
+              reactions: { summary: { total_count: 4 } },
+              comments: { summary: { total_count: 1 } },
+              shares: { count: 1 },
+              insights: { data: [{ name: 'post_impressions', values: [{ value: 300 }] }] },
+            })
         }
-        if (p.endsWith("/me/accounts")) return json({ data: [{ id: "555", name: "My Page", access_token: "page-token" }, { id: "777", name: "Side Page", access_token: "side-token" }] });
-        if (token === "side-token" && p.endsWith("/777") && req.method === "GET") return json({ id: "777", name: "Side Page", username: "sidepage" });
-        if (token === "side-token" && p.endsWith("/777/feed") && req.method === "POST") return json({ id: `777_${++seq}` });
-        if (token !== "page-token") return json({ error: { message: "Invalid OAuth access token", type: "OAuthException", code: 190 } }, 400);
-        if (p.endsWith("/555") && req.method === "GET") return json({ id: "555", name: "My Page", username: "mypage" });
-        if (p.endsWith("/555/feed") && req.method === "POST") return json({ id: `555_${++seq}` });
-        if (p.endsWith("/555/photos")) return json({ id: `ph${++seq}`, post_id: body?.published === "false" ? undefined : `555_${seq}` });
-        if (p.endsWith("/555/feed") && req.method === "GET") {
-          // `since` filters posts by when they were made; comments come oldest first unless ordered.
-          const posts = [{ id: "555_1", message: "hi", created_time: state.fbPostTime, comments: state.fbComments }];
-          const since = Number(u.searchParams.get("since") ?? 0) * 1000;
-          const m = (u.searchParams.get("fields") ?? "").match(/comments(\.order\((\w+)\))?\.limit\((\d+)\)/);
-          const shown = (all: any[]) => (m?.[2] === "reverse_chronological" ? [...all].reverse() : all).slice(0, Number(m?.[3] ?? 25));
-          return json({ data: posts.filter((x) => Date.parse(x.created_time) >= since).map((x) => ({ ...x, comments: { data: shown(x.comments) } })) });
+
+        // A public file host, with redirects that point inside the network
+        if (host === 'files.example') {
+          if (p === '/dot.png')
+            return new Response(
+              Buffer.from(
+                'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+                'base64',
+              ),
+              { headers: { 'content-type': 'image/png' } },
+            )
+          if (p === '/article')
+            return new Response(
+              `<html><head><title>Fallback</title><meta property="og:title" content="Wingpost &amp; you"><meta name="description" content="Self-hosted posting"><meta property="og:image" content="/dot.png"></head></html>`,
+              { headers: { 'content-type': 'text/html' } },
+            )
+          if (p === '/moved')
+            return new Response(null, { status: 302, headers: { location: '/dot.png' } })
+          if (p === '/to-metadata')
+            return new Response(null, {
+              status: 302,
+              headers: { location: 'http://169.254.169.254/latest/meta-data/' },
+            })
         }
-        if (/\/comments$/.test(p)) return json({ id: `c${++seq}` });
-        if (/\/555_\d+$/.test(p)) return json({ reactions: { summary: { total_count: 4 } }, comments: { summary: { total_count: 1 } }, shares: { count: 1 }, insights: { data: [{ name: "post_impressions", values: [{ value: 300 }] }] } });
-      }
 
-      // A public file host, with redirects that point inside the network
-      if (host === "files.example") {
-        if (p === "/dot.png") return new Response(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64"), { headers: { "content-type": "image/png" } });
-        if (p === "/article") return new Response(`<html><head><title>Fallback</title><meta property="og:title" content="Wingpost &amp; you"><meta name="description" content="Self-hosted posting"><meta property="og:image" content="/dot.png"></head></html>`, { headers: { "content-type": "text/html" } });
-        if (p === "/moved") return new Response(null, { status: 302, headers: { location: "/dot.png" } });
-        if (p === "/to-metadata") return new Response(null, { status: 302, headers: { location: "http://169.254.169.254/latest/meta-data/" } });
-      }
+        // Web push endpoints
+        if (host.includes('push.example')) return new Response(null, { status: 201 })
 
-      // Web push endpoints
-      if (host.includes("push.example")) return new Response(null, { status: 201 });
-
-      return json({ error: `mock: no route for ${req.method} ${host}${p}` }, 404);
+        return json({ error: `mock: no route for ${req.method} ${host}${p}` }, 404)
       }
     },
-  });
+  })
 
   return {
     url: `http://127.0.0.1:${server.port}`,
-    seen, fail, state,
+    seen,
+    fail,
+    state,
     find: (pred: (s: Seen) => boolean) => seen.filter(pred),
-    clear: () => { seen.length = 0; },
+    clear: () => {
+      seen.length = 0
+    },
     stop: () => server.stop(true),
-  };
+  }
 }

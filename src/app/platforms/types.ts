@@ -1,148 +1,208 @@
-export type KeyField = { key: string; label: string; placeholder?: string; secret: boolean; optional?: boolean };
+export type KeyField = {
+  key: string
+  label: string
+  placeholder?: string
+  secret: boolean
+  optional?: boolean
+}
 
 /** One step of a setup guide. `copy` is a value to paste into the platform's form. */
-export type GuideStep = { title: string; text: string; link?: { href: string; label: string }; copy?: { label: string; value: string }; /** Show the permission list on this step. */ perms?: boolean };
+export type GuideStep = {
+  title: string
+  text: string
+  link?: { href: string; label: string }
+  copy?: { label: string; value: string }
+  /** Show the permission list on this step. */ perms?: boolean
+}
 /** What a guide can fill in from this server: its address, the callback URL, the permissions to ask for. */
-export type GuideEnv = { baseUrl: string; callbackUrl: string; scopes: string[] };
+export type GuideEnv = { baseUrl: string; callbackUrl: string; scopes: string[] }
 
 /** Features a user can leave off when they need extra permissions. */
-export type Feature = "inbox" | "analytics";
+export type Feature = 'inbox' | 'analytics'
 
 /**
  * A permission or app setting the connection involves. "required" for posting, "optional" when only
  * `feature` needs it (asked for only if that feature is on), "no" when it should be left off.
  */
-export type Permission = { id: string; label: string; why: string; need: "required" | "optional" | "no"; feature?: Feature };
+export type Permission = {
+  id: string
+  label: string
+  why: string
+  need: 'required' | 'optional' | 'no'
+  feature?: Feature
+}
 
-export type MediaFile = { id: string; name: string; kind: "image" | "video"; mime: string; size: number; alt: string; file: Blob; width?: number | null; height?: number | null };
+export type MediaFile = {
+  id: string
+  name: string
+  kind: 'image' | 'video'
+  mime: string
+  size: number
+  alt: string
+  file: Blob
+  width?: number | null
+  height?: number | null
+}
 
-export type PublishPart = { text: string; media: MediaFile[] };
+export type PublishPart = { text: string; media: MediaFile[] }
 
-export type PublishResult = { id: string; url?: string; parts?: string[] };
+export type PublishResult = { id: string; url?: string; parts?: string[] }
 
 /**
  * Where a publish stands, so a retry never sends a part twice. Items are the post's parts in
  * order, then the first comment. `done` holds the remote ids of items already live.
  */
 export type Progress = {
-  done: string[];
+  done: string[]
   /** A stable key for item `i` of this post on this channel (for platforms that can create by key). */
-  key(i: number): string;
+  key(i: number): string
   /** Call right before the request that creates item `i`. */
-  sending(i: number): void;
+  sending(i: number): void
   /** Call as soon as item `i` is live. */
-  created(i: number, id: string): void;
-};
+  created(i: number, id: string): void
+}
 
 export type RemoteReply = {
-  remoteId: string;
+  remoteId: string
   /** Groups messages into one inbox conversation. */
-  threadKey: string;
+  threadKey: string
   /** Remote id of our post this reply belongs to, when known. */
-  postRemoteId?: string;
-  authorName: string;
-  authorHandle?: string;
-  text: string;
-  createdAt: number;
+  postRemoteId?: string
+  authorName: string
+  authorHandle?: string
+  text: string
+  createdAt: number
   /** Whatever the platform needs to reply to this message (uri/cid, comment id...). */
-  replyRef: string;
-};
+  replyRef: string
+}
 
-export type Metrics = { impressions: number; likes: number; reposts: number; replies: number; clicks: number };
+export type Metrics = {
+  impressions: number
+  likes: number
+  reposts: number
+  replies: number
+  clicks: number
+}
 
-export type Account = { id: string; name: string; handle?: string };
+export type Account = { id: string; name: string; handle?: string }
 
 /** Stored state for a connection. `keys` are what the user pasted, `token` is what OAuth or login returned. */
 export type PlatformCtx = {
-  keys: Record<string, string>;
-  token?: any;
+  keys: Record<string, string>
+  token?: any
   /** Permission ids to ask for: the required ones plus the optional ones whose feature is on. */
-  scopes: string[];
-  saveToken(token: any): void;
-  fetch: typeof fetch;
+  scopes: string[]
+  saveToken(token: any): void
+  fetch: typeof fetch
   /** Downloads a link from post text (link cards): public addresses only, at most `maxBytes`. */
-  fetchPublic(url: string, maxBytes: number): Promise<{ bytes: Uint8Array<ArrayBuffer>; type: string | null }>;
-  log: (msg: string, extra?: unknown) => void;
-};
+  fetchPublic(
+    url: string,
+    maxBytes: number,
+  ): Promise<{ bytes: Uint8Array<ArrayBuffer>; type: string | null }>
+  log: (msg: string, extra?: unknown) => void
+}
 
 /** Thrown when the stored login no longer works and the user must reconnect. */
 export class AuthExpiredError extends Error {}
 
 export interface Platform {
-  id: string;
-  name: string;
-  short: string;
+  id: string
+  name: string
+  short: string
   /** Characters per post, counted with `count`. */
-  limit: number;
-  count(text: string): number;
-  docs: string;
-  about: string;
-  hint: string;
-  fields: KeyField[];
+  limit: number
+  count(text: string): number
+  docs: string
+  about: string
+  hint: string
+  fields: KeyField[]
   /** What to allow when creating the app or password, and what to leave off. */
-  permissions: Permission[];
+  permissions: Permission[]
   /** Step-by-step: creating the app or password and getting the keys. */
-  guide(env: GuideEnv): GuideStep[];
+  guide(env: GuideEnv): GuideStep[]
   /** Permission ids the platform says were granted, when it says (OAuth). */
-  granted?(ctx: PlatformCtx): string[] | undefined;
+  granted?(ctx: PlatformCtx): string[] | undefined
   /** OAuth platforms show a callback URL and a "Connect" step. */
-  oauth: boolean;
-  threads: boolean;
-  firstComment: boolean;
-  media: { maxImages: number; video: boolean; maxImageBytes?: number };
+  oauth: boolean
+  threads: boolean
+  firstComment: boolean
+  media: { maxImages: number; video: boolean; maxImageBytes?: number }
 
   /** Checks the keys (and token) and returns the account. */
-  test(ctx: PlatformCtx): Promise<Account>;
-  authorizeUrl?(ctx: PlatformCtx, redirectUri: string, state: string): string;
+  test(ctx: PlatformCtx): Promise<Account>
+  authorizeUrl?(ctx: PlatformCtx, redirectUri: string, state: string): string
   /** Finishes OAuth; must call ctx.saveToken. */
-  callback?(ctx: PlatformCtx, params: URLSearchParams, redirectUri: string): Promise<Account>;
+  callback?(ctx: PlatformCtx, params: URLSearchParams, redirectUri: string): Promise<Account>
 
-  publish(ctx: PlatformCtx, parts: PublishPart[], firstComment: string | undefined, progress: Progress): Promise<PublishResult>;
+  publish(
+    ctx: PlatformCtx,
+    parts: PublishPart[],
+    firstComment: string | undefined,
+    progress: Progress,
+  ): Promise<PublishResult>
   /** Looks up an item created with `progress.key(i)`, to settle a send whose answer was lost. */
-  findByKey?(ctx: PlatformCtx, key: string): Promise<string | null>;
-  fetchReplies?(ctx: PlatformCtx, since: number): Promise<RemoteReply[]>;
+  findByKey?(ctx: PlatformCtx, key: string): Promise<string | null>
+  fetchReplies?(ctx: PlatformCtx, since: number): Promise<RemoteReply[]>
   /** How often to look for replies by default, in minutes (5 if not set). */
-  inboxEvery?: number;
+  inboxEvery?: number
   /** Shown beside that setting, e.g. what each check costs. */
-  inboxNote?: string;
-  reply?(ctx: PlatformCtx, replyRef: string, text: string): Promise<{ id: string }>;
-  metrics?(ctx: PlatformCtx, remoteIds: string[]): Promise<Record<string, Metrics>>;
+  inboxNote?: string
+  reply?(ctx: PlatformCtx, replyRef: string, text: string): Promise<{ id: string }>
+  metrics?(ctx: PlatformCtx, remoteIds: string[]): Promise<Record<string, Metrics>>
   /** Accounts this login can post as (a Facebook user's Pages), when there is a choice. */
-  choices?(ctx: PlatformCtx): { id: string; name: string }[];
+  choices?(ctx: PlatformCtx): { id: string; name: string }[]
   /** Switches to one of `choices`; must call ctx.saveToken. */
-  choose?(ctx: PlatformCtx, id: string): Promise<Account>;
+  choose?(ctx: PlatformCtx, id: string): Promise<Account>
 }
 
-export { graphemes } from "./count";
+export { graphemes } from './count'
 
 export async function jsonOrThrow(res: Response, what: string): Promise<any> {
-  const text = await res.text();
-  let body: any = text;
-  try { body = text ? JSON.parse(text) : {}; } catch {}
+  const text = await res.text()
+  let body: any = text
+  try {
+    body = text ? JSON.parse(text) : {}
+  } catch {}
   if (!res.ok) {
-    const msg = typeof body === "object" ? body?.error?.message ?? body?.message ?? body?.detail ?? body?.title ?? JSON.stringify(body) : String(body).slice(0, 300);
-    const err = new Error(`${what} failed (${res.status}): ${msg}`);
-    (err as any).status = res.status;
-    (err as any).body = body;
-    const ra = res.headers.get("retry-after");
-    let wait = 0;
-    if (ra) { const secs = Number(ra); wait = Number.isFinite(secs) ? secs * 1000 : Date.parse(ra) - Date.now(); }
+    const msg =
+      typeof body === 'object'
+        ? (body?.error?.message ??
+          body?.message ??
+          body?.detail ??
+          body?.title ??
+          JSON.stringify(body))
+        : String(body).slice(0, 300)
+    const err = new Error(`${what} failed (${res.status}): ${msg}`)
+    ;(err as any).status = res.status
+    ;(err as any).body = body
+    const ra = res.headers.get('retry-after')
+    let wait = 0
+    if (ra) {
+      const secs = Number(ra)
+      wait = Number.isFinite(secs) ? secs * 1000 : Date.parse(ra) - Date.now()
+    }
     if (res.status === 429) {
       // X says when a limit resets (epoch seconds): per 15-minute window, and per day.
-      const reset = (h: string) => { const v = Number(res.headers.get(h)); return v > 0 ? v * 1000 - Date.now() : 0; };
-      if (res.headers.get("x-user-limit-24hour-remaining") === "0") wait = Math.max(wait, reset("x-user-limit-24hour-reset"));
-      if (res.headers.get("x-app-limit-24hour-remaining") === "0") wait = Math.max(wait, reset("x-app-limit-24hour-reset"));
-      if (res.headers.get("x-rate-limit-remaining") === "0") wait = Math.max(wait, reset("x-rate-limit-reset"));
+      const reset = (h: string) => {
+        const v = Number(res.headers.get(h))
+        return v > 0 ? v * 1000 - Date.now() : 0
+      }
+      if (res.headers.get('x-user-limit-24hour-remaining') === '0')
+        wait = Math.max(wait, reset('x-user-limit-24hour-reset'))
+      if (res.headers.get('x-app-limit-24hour-remaining') === '0')
+        wait = Math.max(wait, reset('x-app-limit-24hour-reset'))
+      if (res.headers.get('x-rate-limit-remaining') === '0')
+        wait = Math.max(wait, reset('x-rate-limit-reset'))
     }
-    if (wait > 0) (err as any).retryAfterMs = Math.min(wait, 25 * 3600_000);
-    throw err;
+    if (wait > 0) (err as any).retryAfterMs = Math.min(wait, 25 * 3600_000)
+    throw err
   }
-  return body;
+  return body
 }
 
 /** Worth trying again later: network trouble, timeouts, rate limits and server errors. A 4xx is the request's fault. */
 export function isRetryable(e: unknown): boolean {
-  if ((e as any)?.retryable === true) return true;
-  const status = (e as any)?.status;
-  return typeof status !== "number" || status >= 500 || status === 408 || status === 429;
+  if ((e as any)?.retryable === true) return true
+  const status = (e as any)?.status
+  return typeof status !== 'number' || status >= 500 || status === 408 || status === 429
 }

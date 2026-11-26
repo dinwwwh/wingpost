@@ -1,15 +1,30 @@
 /** Wall-clock parts of an instant in a time zone. */
 export function zoned(ms: number, tz: string) {
-  const f = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23", weekday: "short" });
-  const p = Object.fromEntries(f.formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
-  return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}`, weekday: p.weekday as string, hour: Number(p.hour), minute: Number(p.minute) };
+  const f = new Intl.DateTimeFormat('en-CA', {
+    timeZone: tz,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    weekday: 'short',
+  })
+  const p = Object.fromEntries(f.formatToParts(new Date(ms)).map((x) => [x.type, x.value]))
+  return {
+    date: `${p.year}-${p.month}-${p.day}`,
+    time: `${p.hour}:${p.minute}`,
+    weekday: p.weekday as string,
+    hour: Number(p.hour),
+    minute: Number(p.minute),
+  }
 }
 
 /** Offset (ms) of a zone at an instant: local wall time minus UTC. */
 function offsetAt(ms: number, tz: string): number {
-  const z = zoned(ms, tz);
-  const asUtc = Date.parse(`${z.date}T${z.time}:00Z`);
-  return asUtc - Math.floor(ms / 60_000) * 60_000;
+  const z = zoned(ms, tz)
+  const asUtc = Date.parse(`${z.date}T${z.time}:00Z`)
+  return asUtc - Math.floor(ms / 60_000) * 60_000
 }
 
 /**
@@ -18,20 +33,27 @@ function offsetAt(ms: number, tz: string): number {
  * a time that happens twice (clocks going back) is the first one.
  */
 export function fromZoned(date: string, time: string, tz: string): number {
-  const guess = Date.parse(`${date}T${time}:00Z`);
-  const before = guess - offsetAt(guess - 86400_000, tz);
-  const after = guess - offsetAt(guess + 86400_000, tz);
-  const ok = [before, after].filter((ms) => { const z = zoned(ms, tz); return z.date === date && z.time === time; });
-  return ok.length ? Math.min(...ok) : before;
+  const guess = Date.parse(`${date}T${time}:00Z`)
+  const before = guess - offsetAt(guess - 86400_000, tz)
+  const after = guess - offsetAt(guess + 86400_000, tz)
+  const ok = [before, after].filter((ms) => {
+    const z = zoned(ms, tz)
+    return z.date === date && z.time === time
+  })
+  return ok.length ? Math.min(...ok) : before
 }
 
 export function addDays(date: string, n: number): string {
-  return new Date(Date.parse(date + "T00:00:00Z") + n * 86400_000).toISOString().slice(0, 10);
+  return new Date(Date.parse(date + 'T00:00:00Z') + n * 86400_000).toISOString().slice(0, 10)
 }
 
-export const isTime = (s: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
-export const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);
+export const isTime = (s: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(s)
+export const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s)
 
 export function validTimeZone(tz: string): boolean {
-  try { new Intl.DateTimeFormat("en", { timeZone: tz }); return true; } catch { return false; }
+  try {
+    return !!new Intl.DateTimeFormat('en', { timeZone: tz })
+  } catch {
+    return false
+  }
 }

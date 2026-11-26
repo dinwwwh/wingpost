@@ -1,112 +1,202 @@
-import { and, asc, eq, inArray, isNull, like, lt, lte, or, sql } from "drizzle-orm";
-import type { DB } from "./db";
-import { jobs } from "./schema";
+import { and, asc, eq, inArray, isNull, like, lt, lte, or, sql } from 'drizzle-orm'
 
-export type JobRow = typeof jobs.$inferSelect;
-export type JobHandler = (payload: any, job: JobRow) => Promise<void>;
+import type { DB } from './db'
+import { jobs } from './schema'
+
+export type JobRow = typeof jobs.$inferSelect
+export type JobHandler = (payload: any, job: JobRow) => Promise<void>
 
 /** Thrown by a handler to stop retries (e.g. bad credentials). */
 export class PermanentError extends Error {}
 
 /** SQLite-backed job queue: scheduled runs, retries with backoff, dedupe keys. */
 export class Jobs {
-  private handlers = new Map<string, JobHandler>();
-  private timer: ReturnType<typeof setInterval> | null = null;
-  private inflight = new Set<Promise<void>>();
-  onFinal?: (job: JobRow, error: string | null) => void;
+  private handlers = new Map<string, JobHandler>()
+  private timer: ReturnType<typeof setInterval> | null = null
+  private inflight = new Set<Promise<void>>()
+  onFinal?: (job: JobRow, error: string | null) => void
 
   /** First retry delay; doubles each attempt. */
-  retryBaseMs = 30_000;
-  constructor(private db: DB, private now: () => number = Date.now) {}
+  retryBaseMs = 30_000
+  constructor(
+    private db: DB,
+    private now: () => number = Date.now,
+  ) {}
 
-  handle(kind: string, fn: JobHandler) { this.handlers.set(kind, fn); }
+  handle(kind: string, fn: JobHandler) {
+    this.handlers.set(kind, fn)
+  }
 
-  enqueue(kind: string, payload: unknown, opts: { runAt?: number; maxAttempts?: number; dedupeKey?: string } = {}): number {
-    const t = this.now();
+  enqueue(
+    kind: string,
+    payload: unknown,
+    opts: { runAt?: number; maxAttempts?: number; dedupeKey?: string } = {},
+  ): number {
+    const t = this.now()
     if (opts.dedupeKey) {
-      this.db.delete(jobs).where(and(eq(jobs.dedupeKey, opts.dedupeKey), inArray(jobs.status, ["pending", "failed", "done", "cancelled"]))).run();
+      this.db
+        .delete(jobs)
+        .where(
+          and(
+            eq(jobs.dedupeKey, opts.dedupeKey),
+            inArray(jobs.status, ['pending', 'failed', 'done', 'cancelled']),
+          ),
+        )
+        .run()
       // A running job (often the caller itself, queueing its next run) hands its key to the new one.
-      this.db.update(jobs).set({ dedupeKey: null }).where(eq(jobs.dedupeKey, opts.dedupeKey)).run();
+      this.db.update(jobs).set({ dedupeKey: null }).where(eq(jobs.dedupeKey, opts.dedupeKey)).run()
     }
-    return this.db.insert(jobs).values({
-      kind, payload: JSON.stringify(payload), runAt: opts.runAt ?? t, maxAttempts: opts.maxAttempts ?? 5,
-      dedupeKey: opts.dedupeKey ?? null, createdAt: t, updatedAt: t,
-    }).returning({ id: jobs.id }).get()!.id;
+    return this.db
+      .insert(jobs)
+      .values({
+        kind,
+        payload: JSON.stringify(payload),
+        runAt: opts.runAt ?? t,
+        maxAttempts: opts.maxAttempts ?? 5,
+        dedupeKey: opts.dedupeKey ?? null,
+        createdAt: t,
+        updatedAt: t,
+      })
+      .returning({ id: jobs.id })
+      .get()!.id
   }
 
   cancel(dedupeKey: string) {
-    this.db.update(jobs).set({ status: "cancelled", updatedAt: this.now() }).where(and(eq(jobs.dedupeKey, dedupeKey), eq(jobs.status, "pending"))).run();
+    this.db
+      .update(jobs)
+      .set({ status: 'cancelled', updatedAt: this.now() })
+      .where(and(eq(jobs.dedupeKey, dedupeKey), eq(jobs.status, 'pending')))
+      .run()
   }
 
   /** Makes pending jobs whose dedupe key matches a LIKE pattern due now. */
   runNow(dedupeKeyLike: string) {
-    const t = this.now();
-    this.db.update(jobs).set({ runAt: t, updatedAt: t }).where(and(eq(jobs.status, "pending"), like(jobs.dedupeKey, dedupeKeyLike))).run();
+    const t = this.now()
+    this.db
+      .update(jobs)
+      .set({ runAt: t, updatedAt: t })
+      .where(and(eq(jobs.status, 'pending'), like(jobs.dedupeKey, dedupeKeyLike)))
+      .run()
   }
 
-  get(id: number) { return this.db.select().from(jobs).where(eq(jobs.id, id)).get(); }
+  get(id: number) {
+    return this.db.select().from(jobs).where(eq(jobs.id, id)).get()
+  }
 
   /** Number of jobs of a kind that are waiting or running. */
   open(kind: string) {
-    return this.db.select({ n: sql<number>`count(*)` }).from(jobs).where(and(eq(jobs.kind, kind), inArray(jobs.status, ["pending", "running"]))).get()!.n;
+    return this.db
+      .select({ n: sql<number>`count(*)` })
+      .from(jobs)
+      .where(and(eq(jobs.kind, kind), inArray(jobs.status, ['pending', 'running'])))
+      .get()!.n
   }
 
   /** Jobs that may run at once, so one slow job (a hung platform, a big backup) never holds up a scheduled post. */
-  concurrency = 4;
+  concurrency = 4
 
   /** Claims due jobs into free slots and starts them. Returns how many started. */
   tick(): number {
-    const free = this.concurrency - this.inflight.size;
-    if (free <= 0) return 0;
-    const t = this.now();
-    const kinds = [...this.handlers.keys()];
-    const due = this.db.select().from(jobs)
-      .where(and(eq(jobs.status, "pending"), lte(jobs.runAt, t), inArray(jobs.kind, kinds), or(isNull(jobs.lockedUntil), lt(jobs.lockedUntil, t))))
-      .orderBy(asc(jobs.runAt)).limit(free).all();
-    let n = 0;
+    const free = this.concurrency - this.inflight.size
+    if (free <= 0) return 0
+    const t = this.now()
+    const kinds = [...this.handlers.keys()]
+    const due = this.db
+      .select()
+      .from(jobs)
+      .where(
+        and(
+          eq(jobs.status, 'pending'),
+          lte(jobs.runAt, t),
+          inArray(jobs.kind, kinds),
+          or(isNull(jobs.lockedUntil), lt(jobs.lockedUntil, t)),
+        ),
+      )
+      .orderBy(asc(jobs.runAt))
+      .limit(free)
+      .all()
+    let n = 0
     for (const job of due) {
       // Claim it: only one runner wins the pending -> running change.
-      const claimed = this.db.update(jobs).set({ status: "running", lockedUntil: t + 5 * 60_000, attempts: sql`${jobs.attempts} + 1`, updatedAt: t })
-        .where(and(eq(jobs.id, job.id), eq(jobs.status, "pending"))).returning({ id: jobs.id }).get();
-      if (!claimed) continue;
-      n++;
-      const run = this.run(job).catch((e) => console.error("[jobs]", e)).finally(() => this.inflight.delete(run));
-      this.inflight.add(run);
+      const claimed = this.db
+        .update(jobs)
+        .set({
+          status: 'running',
+          lockedUntil: t + 5 * 60_000,
+          attempts: sql`${jobs.attempts} + 1`,
+          updatedAt: t,
+        })
+        .where(and(eq(jobs.id, job.id), eq(jobs.status, 'pending')))
+        .returning({ id: jobs.id })
+        .get()
+      if (!claimed) continue
+      n++
+      const run = this.run(job)
+        .catch((e) => console.error('[jobs]', e))
+        .finally(() => this.inflight.delete(run))
+      this.inflight.add(run)
     }
-    return n;
+    return n
   }
 
   private async run(job: JobRow) {
-    const attempts = job.attempts + 1;
+    const attempts = job.attempts + 1
     try {
-      await this.handlers.get(job.kind)!(JSON.parse(job.payload), { ...job, attempts });
-      this.db.update(jobs).set({ status: "done", lastError: null, lockedUntil: null, updatedAt: this.now() }).where(eq(jobs.id, job.id)).run();
-      this.onFinal?.({ ...job, attempts, status: "done" }, null);
+      await this.handlers.get(job.kind)!(JSON.parse(job.payload), { ...job, attempts })
+      this.db
+        .update(jobs)
+        .set({ status: 'done', lastError: null, lockedUntil: null, updatedAt: this.now() })
+        .where(eq(jobs.id, job.id))
+        .run()
+      this.onFinal?.({ ...job, attempts, status: 'done' }, null)
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      const final = e instanceof PermanentError || attempts >= job.maxAttempts;
+      const msg = e instanceof Error ? e.message : String(e)
+      const final = e instanceof PermanentError || attempts >= job.maxAttempts
       // A rate limit that says when to come back wins over the usual backoff.
-      const backoff = Math.max(Math.min(60 * 60_000, this.retryBaseMs * 2 ** (attempts - 1)), Number((e as any)?.retryAfterMs) || 0);
-      this.db.update(jobs).set({ status: final ? "failed" : "pending", lastError: msg, runAt: this.now() + backoff, lockedUntil: null, updatedAt: this.now() })
-        .where(eq(jobs.id, job.id)).run();
-      if (final) this.onFinal?.({ ...job, attempts, status: "failed", lastError: msg }, msg);
+      const backoff = Math.max(
+        Math.min(60 * 60_000, this.retryBaseMs * 2 ** (attempts - 1)),
+        Number((e as any)?.retryAfterMs) || 0,
+      )
+      this.db
+        .update(jobs)
+        .set({
+          status: final ? 'failed' : 'pending',
+          lastError: msg,
+          runAt: this.now() + backoff,
+          lockedUntil: null,
+          updatedAt: this.now(),
+        })
+        .where(eq(jobs.id, job.id))
+        .run()
+      if (final) this.onFinal?.({ ...job, attempts, status: 'failed', lastError: msg }, msg)
     }
   }
 
   start(intervalMs = 5000) {
-    if (this.timer) return;
+    if (this.timer) return
     // Jobs left "running" by a crash become pending again.
-    this.db.update(jobs).set({ status: "pending", lockedUntil: null }).where(eq(jobs.status, "running")).run();
+    this.db
+      .update(jobs)
+      .set({ status: 'pending', lockedUntil: null })
+      .where(eq(jobs.status, 'running'))
+      .run()
     this.timer = setInterval(() => {
-      try { this.tick(); } catch (e) { console.error("[jobs]", e); }
-    }, intervalMs);
+      try {
+        this.tick()
+      } catch (e) {
+        console.error('[jobs]', e)
+      }
+    }, intervalMs)
   }
 
-  stop() { if (this.timer) clearInterval(this.timer); this.timer = null; }
+  stop() {
+    if (this.timer) clearInterval(this.timer)
+    this.timer = null
+  }
 
   /** Stops taking new jobs and waits (up to `ms`) for the ones running now, so a shutdown never cuts a publish in half. */
   async drain(ms = 30_000) {
-    this.stop();
-    await Promise.race([Promise.allSettled([...this.inflight]), Bun.sleep(ms)]);
+    this.stop()
+    await Promise.race([Promise.allSettled(this.inflight), Bun.sleep(ms)])
   }
 }

@@ -1,151 +1,265 @@
-import { and, asc, eq, ne, sql } from "drizzle-orm";
-import type { Instance } from "../../core/instance";
-import { PermanentError } from "../../core/jobs";
-import { AuthExpiredError, isRetryable, platform, type MediaFile, type Progress, type PublishPart } from "../platforms";
-import * as channels from "./channels";
-import { queuePaused, tz } from "./settings";
-import { zoned } from "../time";
-import { auditPost } from "./audit";
-import { media, postMedia, posts, postTargets } from "../schema";
-import { get as getPost } from "./posts";
+import { and, asc, eq, ne, sql } from 'drizzle-orm'
+
+import type { Instance } from '../../core/instance'
+import { PermanentError } from '../../core/jobs'
+import {
+  AuthExpiredError,
+  isRetryable,
+  platform,
+  type MediaFile,
+  type Progress,
+  type PublishPart,
+} from '../platforms'
+import { media, postMedia, posts, postTargets } from '../schema'
+import { zoned } from '../time'
+import { auditPost } from './audit'
+import * as channels from './channels'
+import { get as getPost } from './posts'
+import { queuePaused, tz } from './settings'
 
 function mediaFiles(inst: Instance, postId: string): MediaFile[] {
-  return inst.db.select({ id: media.id, name: media.name, kind: media.kind, mime: media.mime, size: media.size, width: media.width, height: media.height, alt: sql<string>`COALESCE(${postMedia.alt}, ${media.alt})`, fileKey: media.fileKey })
-    .from(postMedia).innerJoin(media, eq(media.id, postMedia.mediaId)).where(eq(postMedia.postId, postId)).orderBy(asc(postMedia.position)).all()
-    .map(({ fileKey, ...m }) => ({ ...m, file: inst.files.file(fileKey) }));
+  return inst.db
+    .select({
+      id: media.id,
+      name: media.name,
+      kind: media.kind,
+      mime: media.mime,
+      size: media.size,
+      width: media.width,
+      height: media.height,
+      alt: sql<string>`COALESCE(${postMedia.alt}, ${media.alt})`,
+      fileKey: media.fileKey,
+    })
+    .from(postMedia)
+    .innerJoin(media, eq(media.id, postMedia.mediaId))
+    .where(eq(postMedia.postId, postId))
+    .orderBy(asc(postMedia.position))
+    .all()
+    .map(({ fileKey, ...m }) => ({ ...m, file: inst.files.file(fileKey) }))
 }
 
 // Posts being published right now, so two jobs for one post (say a resumed "paused" check
 // and a retry) can never send it twice. Jobs run side by side since the queue went concurrent.
-const busy = new WeakMap<Instance, Set<string>>();
+const busy = new WeakMap<Instance, Set<string>>()
 
 /** Job handler for "post.publish". Publishes to every target that is not done yet. */
 export async function publishPost(inst: Instance, postId: string, attempt: number) {
-  const mine = busy.get(inst) ?? busy.set(inst, new Set()).get(inst)!;
-  if (mine.has(postId)) return;
-  mine.add(postId);
-  try { await publishOnce(inst, postId, attempt); } finally { mine.delete(postId); }
+  const mine = busy.get(inst) ?? busy.set(inst, new Set()).get(inst)!
+  if (mine.has(postId)) return
+  mine.add(postId)
+  try {
+    await publishOnce(inst, postId, attempt)
+  } finally {
+    mine.delete(postId)
+  }
 }
 
 async function publishOnce(inst: Instance, postId: string, attempt: number) {
-  const post = inst.db.select().from(posts).where(eq(posts.id, postId)).get();
-  if (!post || (post.status !== "scheduled" && post.status !== "publishing")) return;
+  const post = inst.db.select().from(posts).where(eq(posts.id, postId)).get()
+  if (!post || (post.status !== 'scheduled' && post.status !== 'publishing')) return
   // Moved to a later time since this job was queued: the job for the new time will run it.
-  if (post.status === "scheduled" && post.scheduledAt != null && post.scheduledAt > inst.now() + 5_000) return;
+  if (
+    post.status === 'scheduled' &&
+    post.scheduledAt != null &&
+    post.scheduledAt > inst.now() + 5_000
+  )
+    return
   if (queuePaused(inst)) {
     // Look again later (a minute by default); resuming the queue runs it at once.
-    inst.jobs.enqueue("post.publish", { postId }, { runAt: inst.now() + inst.jobs.retryBaseMs * 2, dedupeKey: `post:${postId}:paused`, maxAttempts: 4 });
-    return;
+    inst.jobs.enqueue(
+      'post.publish',
+      { postId },
+      {
+        runAt: inst.now() + inst.jobs.retryBaseMs * 2,
+        dedupeKey: `post:${postId}:paused`,
+        maxAttempts: 4,
+      },
+    )
+    return
   }
-  const t = inst.now();
-  inst.db.update(posts).set({ status: "publishing", attempts: attempt, lastTryAt: t, updatedAt: t }).where(eq(posts.id, postId)).run();
+  const t = inst.now()
+  inst.db
+    .update(posts)
+    .set({ status: 'publishing', attempts: attempt, lastTryAt: t, updatedAt: t })
+    .where(eq(posts.id, postId))
+    .run()
 
-  const targets = inst.db.select().from(postTargets).where(eq(postTargets.postId, postId)).all();
-  const thread = JSON.parse(post.thread) as string[];
-  const files = mediaFiles(inst, postId);
-  const errors: string[] = [];
-  let retryable = false;
-  let retryAfterMs = 0;
+  const targets = inst.db.select().from(postTargets).where(eq(postTargets.postId, postId)).all()
+  const thread = JSON.parse(post.thread) as string[]
+  const files = mediaFiles(inst, postId)
+  const errors: string[] = []
+  let retryable = false
+  let retryAfterMs = 0
 
   for (const tg of targets) {
-    if (tg.status === "published") continue;
-    const p = platform(tg.channelId);
+    if (tg.status === 'published') continue
+    const p = platform(tg.channelId)
     // Failed for good on an earlier try (bad login, rejected post): left alone until Retry or an edit.
-    if (tg.status === "failed") { errors.push(`${p.name}: ${tg.error ?? "failed"}`); continue; }
+    if (tg.status === 'failed') {
+      errors.push(`${p.name}: ${tg.error ?? 'failed'}`)
+      continue
+    }
     // Turned off since the post was scheduled: nothing goes out there.
     if (!channels.describe(inst, p.id).enabled) {
-      const msg = `${p.name} is turned off. Turn it on in Settings, then use Retry.`;
-      inst.db.update(postTargets).set({ status: "failed", error: msg }).where(and(eq(postTargets.postId, postId), eq(postTargets.channelId, p.id))).run();
-      errors.push(`${p.name}: ${msg}`);
-      continue;
+      const msg = `${p.name} is turned off. Turn it on in Settings, then use Retry.`
+      inst.db
+        .update(postTargets)
+        .set({ status: 'failed', error: msg })
+        .where(and(eq(postTargets.postId, postId), eq(postTargets.channelId, p.id)))
+        .run()
+      errors.push(`${p.name}: ${msg}`)
+      continue
     }
-    const ctx = channels.ctxFor(inst, p.id);
-    const where = and(eq(postTargets.postId, postId), eq(postTargets.channelId, p.id));
-    const set = (v: Partial<typeof postTargets.$inferInsert>) => inst.db.update(postTargets).set(v).where(where).run();
-    const done: string[] = JSON.parse(tg.remoteParts ?? "[]");
-    const key = (i: number) => `${post.createdAt}|${postId}.${p.id}|${i}`;
+    const ctx = channels.ctxFor(inst, p.id)
+    const where = and(eq(postTargets.postId, postId), eq(postTargets.channelId, p.id))
+    const set = (v: Partial<typeof postTargets.$inferInsert>) =>
+      inst.db.update(postTargets).set(v).where(where).run()
+    const done: string[] = JSON.parse(tg.remoteParts ?? '[]')
+    const key = (i: number) => `${post.createdAt}|${postId}.${p.id}|${i}`
 
     if (tg.sending != null) {
       // The last try sent this item and never heard back (a timeout or a crash): it may be live.
-      const found = p.findByKey ? await p.findByKey(ctx, key(tg.sending)).catch(() => undefined) : undefined;
-      if (found) done[tg.sending] = found;
+      const found = p.findByKey
+        ? await p.findByKey(ctx, key(tg.sending)).catch(() => undefined)
+        : undefined
+      if (found) done[tg.sending] = found
       if (found === undefined) {
-        const msg = unsure(p.name, tg.sending, done.length);
-        set({ status: "failed", error: msg });
-        errors.push(`${p.name}: ${msg}`);
-        continue; // never resend on a guess; Retry is the person's call
+        const msg = unsure(p.name, tg.sending, done.length)
+        set({ status: 'failed', error: msg })
+        errors.push(`${p.name}: ${msg}`)
+        continue // never resend on a guess; Retry is the person's call
       }
-      set({ sending: null, remoteParts: JSON.stringify(done), remoteId: done[0] ?? null });
+      set({ sending: null, remoteParts: JSON.stringify(done), remoteId: done[0] ?? null })
     }
 
-    const main = tg.textOverride ?? post.text;
+    const main = tg.textOverride ?? post.text
     const parts: PublishPart[] = p.threads
-      ? [{ text: main, media: files }, ...thread.filter((s) => s.trim()).map((text) => ({ text, media: [] }))]
-      : [{ text: [main, ...thread].filter((s) => s.trim()).join("\n\n"), media: files }];
-    let inflight: number | null = null;
+      ? [
+          { text: main, media: files },
+          ...thread.filter((s) => s.trim()).map((text) => ({ text, media: [] })),
+        ]
+      : [{ text: [main, ...thread].filter((s) => s.trim()).join('\n\n'), media: files }]
+    let inflight: number | null = null
     const progress: Progress = {
-      done, key,
-      sending(i) { inflight = i; set({ sending: i }); },
-      created(i, id) { inflight = null; done[i] = id; set({ sending: null, remoteParts: JSON.stringify(done), remoteId: done[0] }); },
-    };
+      done,
+      key,
+      sending(i) {
+        inflight = i
+        set({ sending: i })
+      },
+      created(i, id) {
+        inflight = null
+        done[i] = id
+        set({ sending: null, remoteParts: JSON.stringify(done), remoteId: done[0] })
+      },
+    }
     try {
-      const r = await p.publish(ctx, parts, p.firstComment ? post.firstComment ?? undefined : undefined, progress);
-      set({ status: "published", sending: null, remoteId: r.id, remoteUrl: r.url ?? null, remoteParts: JSON.stringify(r.parts ?? [r.id]), error: null, publishedAt: inst.now() });
+      const r = await p.publish(
+        ctx,
+        parts,
+        p.firstComment ? (post.firstComment ?? undefined) : undefined,
+        progress,
+      )
+      set({
+        status: 'published',
+        sending: null,
+        remoteId: r.id,
+        remoteUrl: r.url ?? null,
+        remoteParts: JSON.stringify(r.parts ?? [r.id]),
+        error: null,
+        publishedAt: inst.now(),
+      })
     } catch (e) {
-      let msg = e instanceof Error ? e.message : String(e);
+      let msg = e instanceof Error ? e.message : String(e)
       // No answer to a create request: it may have gone through. A platform that can look it up
       // settles it on the next try; anywhere else it is never sent again on a guess.
-      const lost = inflight !== null && !answered(e);
-      const settleLater = lost && !!p.findByKey;
-      if (lost && !settleLater) msg = `${msg}. ${unsure(p.name, inflight!, done.length)}`;
-      if (!lost && inflight !== null) set({ sending: null });
-      if (e instanceof AuthExpiredError) channels.markExpired(inst, p.id, msg);
+      const lost = inflight !== null && !answered(e)
+      const settleLater = lost && !!p.findByKey
+      if (lost && !settleLater) msg = `${msg}. ${unsure(p.name, inflight!, done.length)}`
+      if (!lost && inflight !== null) set({ sending: null })
+      if (e instanceof AuthExpiredError) channels.markExpired(inst, p.id, msg)
       // Each channel decides for itself: one that can pass with time stays pending, the rest fail.
-      const again = !(e instanceof AuthExpiredError) && (!lost || settleLater) && isRetryable(e);
-      set({ status: again ? "pending" : "failed", error: msg });
-      errors.push(`${p.name}: ${msg}`);
-      if (again) { retryable = true; retryAfterMs = Math.max(retryAfterMs, Number((e as any)?.retryAfterMs) || 0); }
-      inst.log.warn(`publish ${postId} to ${p.id} failed`, msg);
+      const again = !(e instanceof AuthExpiredError) && (!lost || settleLater) && isRetryable(e)
+      set({ status: again ? 'pending' : 'failed', error: msg })
+      errors.push(`${p.name}: ${msg}`)
+      if (again) {
+        retryable = true
+        retryAfterMs = Math.max(retryAfterMs, Number((e as any)?.retryAfterMs) || 0)
+      }
+      inst.log.warn(`publish ${postId} to ${p.id} failed`, msg)
     }
   }
 
   if (!errors.length) {
-    inst.db.update(posts).set({ status: "published", publishedAt: inst.now(), failReason: null, updatedAt: inst.now() }).where(eq(posts.id, postId)).run();
-    auditPost(inst, null, "post.published", getPost(inst, postId));
-    inst.jobs.enqueue("metrics.sync", { postId }, { runAt: inst.now() + 30 * 60_000, dedupeKey: `metrics:${postId}` });
-    return;
+    inst.db
+      .update(posts)
+      .set({
+        status: 'published',
+        publishedAt: inst.now(),
+        failReason: null,
+        updatedAt: inst.now(),
+      })
+      .where(eq(posts.id, postId))
+      .run()
+    auditPost(inst, null, 'post.published', getPost(inst, postId))
+    inst.jobs.enqueue(
+      'metrics.sync',
+      { postId },
+      { runAt: inst.now() + 30 * 60_000, dedupeKey: `metrics:${postId}` },
+    )
+    return
   }
-  const msg = errors.join("\n");
-  const permanent = !retryable;
+  const msg = errors.join('\n')
+  const permanent = !retryable
   // A long wait (a daily limit) says when the next try is, in the person's time zone.
-  const later = !permanent && retryAfterMs >= 10 * 60_000 && attempt < 4 ? `\nTrying again at ${when(inst, inst.now() + retryAfterMs)}.` : "";
-  inst.db.update(posts).set({ status: "scheduled", failReason: msg + later, updatedAt: inst.now() }).where(eq(posts.id, postId)).run();
+  const later =
+    !permanent && retryAfterMs >= 10 * 60_000 && attempt < 4
+      ? `\nTrying again at ${when(inst, inst.now() + retryAfterMs)}.`
+      : ''
+  inst.db
+    .update(posts)
+    .set({ status: 'scheduled', failReason: msg + later, updatedAt: inst.now() })
+    .where(eq(posts.id, postId))
+    .run()
   // Retrying only helps when some target failed for a reason that can pass.
-  const err = permanent ? new PermanentError(msg) : new Error(msg);
-  if (retryAfterMs) (err as any).retryAfterMs = retryAfterMs;
-  throw err;
+  const err = permanent ? new PermanentError(msg) : new Error(msg)
+  if (retryAfterMs) (err as any).retryAfterMs = retryAfterMs
+  throw err
 }
 
 function when(inst: Instance, ms: number) {
-  const z = zoned(ms, tz(inst)), today = zoned(inst.now(), tz(inst));
-  return z.date === today.date ? z.time : `${z.time} on ${z.date}`;
+  const z = zoned(ms, tz(inst)),
+    today = zoned(inst.now(), tz(inst))
+  return z.date === today.date ? z.time : `${z.time} on ${z.date}`
 }
 
 /** The platform answered (even with an error), or the request never left: either way nothing went out unseen. */
 function answered(e: unknown): boolean {
-  const code = String((e as any)?.code ?? "");
-  return typeof (e as any)?.status === "number" || ["ConnectionRefused", "ECONNREFUSED", "ENOTFOUND", "FailedToOpenSocket"].includes(code);
+  const code = String((e as any)?.code ?? '')
+  return (
+    typeof (e as any)?.status === 'number' ||
+    ['ConnectionRefused', 'ECONNREFUSED', 'ENOTFOUND', 'FailedToOpenSocket'].includes(code)
+  )
 }
 
 function unsure(name: string, item: number, parts: number) {
-  const what = item === 0 ? "the post" : `part ${item + 1}`;
-  return `Not sure ${name} got ${what}: the answer never came. Check your ${name} account, then use Retry to send ${parts > 0 || item > 0 ? "what is missing" : "it"}.`;
+  const what = item === 0 ? 'the post' : `part ${item + 1}`
+  return `Not sure ${name} got ${what}: the answer never came. Check your ${name} account, then use Retry to send ${parts > 0 || item > 0 ? 'what is missing' : 'it'}.`
 }
 
 /** Called when the job gives up: the post shows as failed with the reason. */
 export function markFailed(inst: Instance, postId: string, reason: string) {
-  inst.db.update(postTargets).set({ status: "failed" }).where(and(eq(postTargets.postId, postId), eq(postTargets.status, "pending"))).run();
-  const r = inst.db.update(posts).set({ status: "failed", failReason: reason, updatedAt: inst.now() })
-    .where(and(eq(posts.id, postId), ne(posts.status, "published"))).returning({ id: posts.id }).get();
-  if (r) auditPost(inst, null, "post.failed", getPost(inst, postId), reason.split("\n")[0].slice(0, 200));
+  inst.db
+    .update(postTargets)
+    .set({ status: 'failed' })
+    .where(and(eq(postTargets.postId, postId), eq(postTargets.status, 'pending')))
+    .run()
+  const r = inst.db
+    .update(posts)
+    .set({ status: 'failed', failReason: reason, updatedAt: inst.now() })
+    .where(and(eq(posts.id, postId), ne(posts.status, 'published')))
+    .returning({ id: posts.id })
+    .get()
+  if (r)
+    auditPost(inst, null, 'post.failed', getPost(inst, postId), reason.split('\n')[0].slice(0, 200))
 }

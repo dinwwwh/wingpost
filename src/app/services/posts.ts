@@ -1,218 +1,395 @@
-import { and, asc, eq, gte, inArray, isNotNull, lt, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
-import { newId } from "../../core/auth/tokens";
-import type { Instance } from "../../core/instance";
-import { platform } from "../platforms";
-import { media, metrics, postMedia, posts, postTargets, type PostStatus } from "../schema";
-import { addDays, fromZoned, zoned } from "../time";
-import * as channels from "./channels";
-import { UserError } from "./context";
-import { general, tz } from "./settings";
+import {
+  and,
+  asc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  lt,
+  ne,
+  notInArray,
+  or,
+  sql,
+  type SQL,
+} from 'drizzle-orm'
 
-export type { PostStatus };
-type PostRow = typeof posts.$inferSelect;
-type TargetRow = typeof postTargets.$inferSelect;
+import { newId } from '../../core/auth/tokens'
+import type { Instance } from '../../core/instance'
+import { platform } from '../platforms'
+import { media, metrics, postMedia, posts, postTargets, type PostStatus } from '../schema'
+import { addDays, fromZoned, zoned } from '../time'
+import * as channels from './channels'
+import { UserError } from './context'
+import { general, tz } from './settings'
+
+export type { PostStatus }
+type PostRow = typeof posts.$inferSelect
+type TargetRow = typeof postTargets.$inferSelect
 
 /** When a post sits on the calendar: published, else scheduled, else last edited. */
-const when = sql<number>`COALESCE(${posts.publishedAt}, ${posts.scheduledAt}, ${posts.updatedAt})`;
+const when = sql<number>`COALESCE(${posts.publishedAt}, ${posts.scheduledAt}, ${posts.updatedAt})`
 
-export type PostDTO = ReturnType<typeof toDTO>;
+export type PostDTO = ReturnType<typeof toDTO>
 
-function toDTO(p: PostRow, targets: TargetRow[], media: { id: string; name: string; kind: string; alt: string }[]) {
-  const { thread, createdBy: _, ...rest } = p;
+function toDTO(
+  p: PostRow,
+  targets: TargetRow[],
+  media: { id: string; name: string; kind: string; alt: string }[],
+) {
+  const { thread, createdBy: _, ...rest } = p
   return {
-    ...rest, thread: JSON.parse(thread) as string[],
+    ...rest,
+    thread: JSON.parse(thread) as string[],
     channels: targets.map((t) => t.channelId),
     targets: targets.map(({ postId: _p, remoteParts: _r, ...t }) => t),
     media,
-  };
+  }
 }
 
 function load(inst: Instance, rows: PostRow[]): PostDTO[] {
-  if (!rows.length) return [];
-  const ids = rows.map((r) => r.id);
-  const targets = inst.db.select().from(postTargets).where(inArray(postTargets.postId, ids)).all();
-  const pm = inst.db.select({ postId: postMedia.postId, id: media.id, name: media.name, kind: media.kind, alt: sql<string>`COALESCE(${postMedia.alt}, ${media.alt})` })
-    .from(postMedia).innerJoin(media, eq(media.id, postMedia.mediaId)).where(inArray(postMedia.postId, ids)).orderBy(asc(postMedia.position)).all();
-  return rows.map((r) => toDTO(r, targets.filter((t) => t.postId === r.id), pm.filter((m) => m.postId === r.id).map(({ postId: _, ...m }) => m)));
+  if (!rows.length) return []
+  const ids = rows.map((r) => r.id)
+  const targets = inst.db.select().from(postTargets).where(inArray(postTargets.postId, ids)).all()
+  const pm = inst.db
+    .select({
+      postId: postMedia.postId,
+      id: media.id,
+      name: media.name,
+      kind: media.kind,
+      alt: sql<string>`COALESCE(${postMedia.alt}, ${media.alt})`,
+    })
+    .from(postMedia)
+    .innerJoin(media, eq(media.id, postMedia.mediaId))
+    .where(inArray(postMedia.postId, ids))
+    .orderBy(asc(postMedia.position))
+    .all()
+  return rows.map((r) =>
+    toDTO(
+      r,
+      targets.filter((t) => t.postId === r.id),
+      pm.filter((m) => m.postId === r.id).map(({ postId: _, ...m }) => m),
+    ),
+  )
 }
 
-const row = (inst: Instance, id: string) => inst.db.select().from(posts).where(eq(posts.id, id)).get();
+const row = (inst: Instance, id: string) =>
+  inst.db.select().from(posts).where(eq(posts.id, id)).get()
 
 export function get(inst: Instance, id: string): PostDTO {
-  const r = row(inst, id);
-  if (!r) throw new UserError("Post not found", "NOT_FOUND");
-  return load(inst, [r])[0];
+  const r = row(inst, id)
+  if (!r) throw new UserError('Post not found', 'NOT_FOUND')
+  return load(inst, [r])[0]
 }
 
-export function list(inst: Instance, opts: { from?: number; to?: number; status?: PostStatus[]; limit?: number } = {}): PostDTO[] {
-  const where: (SQL | undefined)[] = [];
-  if (opts.from !== undefined) where.push(gte(when, opts.from));
-  if (opts.to !== undefined) where.push(lt(when, opts.to));
-  if (opts.status?.length) where.push(inArray(posts.status, opts.status));
-  return load(inst, inst.db.select().from(posts).where(and(...where)).orderBy(when).limit(Math.min(opts.limit ?? 1000, 5000)).all());
+export function list(
+  inst: Instance,
+  opts: { from?: number; to?: number; status?: PostStatus[]; limit?: number } = {},
+): PostDTO[] {
+  const where: (SQL | undefined)[] = []
+  if (opts.from !== undefined) where.push(gte(when, opts.from))
+  if (opts.to !== undefined) where.push(lt(when, opts.to))
+  if (opts.status?.length) where.push(inArray(posts.status, opts.status))
+  return load(
+    inst,
+    inst.db
+      .select()
+      .from(posts)
+      .where(and(...where))
+      .orderBy(when)
+      .limit(Math.min(opts.limit ?? 1000, 5000))
+      .all(),
+  )
 }
 
 export function counts(inst: Instance) {
-  const rows = inst.db.select({ status: posts.status, n: sql<number>`count(*)` }).from(posts).groupBy(posts.status).all();
-  const c: Record<PostStatus, number> = { draft: 0, scheduled: 0, publishing: 0, published: 0, failed: 0 };
-  for (const r of rows) c[r.status] = r.n;
-  return c;
+  const rows = inst.db
+    .select({ status: posts.status, n: sql<number>`count(*)` })
+    .from(posts)
+    .groupBy(posts.status)
+    .all()
+  const c: Record<PostStatus, number> = {
+    draft: 0,
+    scheduled: 0,
+    publishing: 0,
+    published: 0,
+    failed: 0,
+  }
+  for (const r of rows) c[r.status] = r.n
+  return c
 }
 
 export type SaveInput = {
-  id?: string;
-  channels: string[];
-  text: string;
-  overrides?: Record<string, string | null>;
-  thread?: string[];
-  firstComment?: string | null;
-  media?: { id: string; alt?: string | null }[];
-  action: "draft" | "schedule" | "now" | "queue";
-  scheduledAt?: number | null;
-};
+  id?: string
+  channels: string[]
+  text: string
+  overrides?: Record<string, string | null>
+  thread?: string[]
+  firstComment?: string | null
+  media?: { id: string; alt?: string | null }[]
+  action: 'draft' | 'schedule' | 'now' | 'queue'
+  scheduledAt?: number | null
+}
 
-function textFor(text: string, override: string | null | undefined) { return override ?? text; }
+function textFor(text: string, override: string | null | undefined) {
+  return override ?? text
+}
 
 /** Checks a post can go out on its channels; returns human-readable problems. */
 export function problems(inst: Instance, input: SaveInput): string[] {
-  const out: string[] = [];
-  if (!input.channels.length) out.push("Pick at least one channel.");
+  const out: string[] = []
+  if (!input.channels.length) out.push('Pick at least one channel.')
   for (const id of input.channels) {
-    const p = platform(id);
-    const ch = channels.describe(inst, id);
-    if (!ch.enabled) out.push(`${p.name} is turned off.`);
-    const t = textFor(input.text, input.overrides?.[id]);
-    if (!t.trim() && !(input.media?.length)) out.push(`The ${p.name} version is empty.`);
-    if (p.count(t) > p.limit) out.push(`The ${p.name} version is ${p.count(t) - p.limit} characters too long.`);
-    if (p.threads) for (const [i, part] of (input.thread ?? []).entries()) if (p.count(part) > p.limit) out.push(`Thread post ${i + 2} is too long for ${p.name}.`);
-    const media = mediaRows(inst, input.media ?? []);
-    const vids = media.filter((m) => m.kind === "video").length;
-    if (vids && !p.media.video) out.push(`${p.name} does not take video from ${"Wingpost"} yet.`);
-    if (media.length - vids > p.media.maxImages) out.push(`${p.name} takes at most ${p.media.maxImages} images.`);
-    if (p.media.maxImageBytes) for (const m of media) if (m.kind === "image" && m.size > p.media.maxImageBytes) out.push(`${m.name} is larger than ${Math.round(p.media.maxImageBytes / 1000)} KB, the ${p.name} limit.`);
+    const p = platform(id)
+    const ch = channels.describe(inst, id)
+    if (!ch.enabled) out.push(`${p.name} is turned off.`)
+    const t = textFor(input.text, input.overrides?.[id])
+    if (!t.trim() && !input.media?.length) out.push(`The ${p.name} version is empty.`)
+    if (p.count(t) > p.limit)
+      out.push(`The ${p.name} version is ${p.count(t) - p.limit} characters too long.`)
+    if (p.threads)
+      for (const [i, part] of (input.thread ?? []).entries())
+        if (p.count(part) > p.limit) out.push(`Thread post ${i + 2} is too long for ${p.name}.`)
+    const media = mediaRows(inst, input.media ?? [])
+    const vids = media.filter((m) => m.kind === 'video').length
+    if (vids && !p.media.video) out.push(`${p.name} does not take video from Wingpost yet.`)
+    if (media.length - vids > p.media.maxImages)
+      out.push(`${p.name} takes at most ${p.media.maxImages} images.`)
+    if (p.media.maxImageBytes)
+      for (const m of media)
+        if (m.kind === 'image' && m.size > p.media.maxImageBytes)
+          out.push(
+            `${m.name} is larger than ${Math.round(p.media.maxImageBytes / 1000)} KB, the ${p.name} limit.`,
+          )
   }
-  return out;
+  return out
 }
 
 function mediaRows(inst: Instance, refs: { id: string }[]) {
-  if (!refs.length) return [];
-  return inst.db.select({ id: media.id, kind: media.kind, size: media.size, name: media.name }).from(media).where(inArray(media.id, refs.map((r) => r.id))).all();
+  if (!refs.length) return []
+  return inst.db
+    .select({ id: media.id, kind: media.kind, size: media.size, name: media.name })
+    .from(media)
+    .where(
+      inArray(
+        media.id,
+        refs.map((r) => r.id),
+      ),
+    )
+    .all()
 }
 
 export function save(inst: Instance, input: SaveInput, actorName?: string): PostDTO {
-  const t = inst.now();
-  const existing = input.id ? row(inst, input.id) : undefined;
-  if (input.id && !existing) throw new UserError("Post not found", "NOT_FOUND");
-  if (existing && (existing.status === "published" || existing.status === "publishing")) throw new UserError("This post is already published and cannot be changed.", "CONFLICT");
-  for (const id of input.channels) platform(id);
+  const t = inst.now()
+  const existing = input.id ? row(inst, input.id) : undefined
+  if (input.id && !existing) throw new UserError('Post not found', 'NOT_FOUND')
+  if (existing && (existing.status === 'published' || existing.status === 'publishing'))
+    throw new UserError('This post is already published and cannot be changed.', 'CONFLICT')
+  for (const id of input.channels) platform(id)
 
-  let status: PostStatus = "draft";
-  let at: number | null = input.scheduledAt ?? existing?.scheduledAt ?? null;
-  if (input.action !== "draft") {
-    const errs = problems(inst, input);
-    if (errs.length) throw new UserError(errs.join(" "));
-    status = "scheduled";
-    if (input.action === "now") at = t;
-    else if (input.action === "queue") at = nextSlot(inst, input.channels, t, input.id);
+  let status: PostStatus = 'draft'
+  let at: number | null = input.scheduledAt ?? existing?.scheduledAt ?? null
+  if (input.action !== 'draft') {
+    const errs = problems(inst, input)
+    if (errs.length) throw new UserError(errs.join(' '))
+    status = 'scheduled'
+    if (input.action === 'now') at = t
+    else if (input.action === 'queue') at = nextSlot(inst, input.channels, t, input.id)
     else {
-      if (!at) throw new UserError("Pick a date and time.");
-      if (at < t - 60_000) throw new UserError("That time is in the past. Pick a later time or use Publish now.");
+      if (!at) throw new UserError('Pick a date and time.')
+      if (at < t - 60_000)
+        throw new UserError('That time is in the past. Pick a later time or use Publish now.')
     }
   }
 
-  const id = existing?.id ?? newId();
-  const fields = { status, text: input.text, thread: JSON.stringify(input.thread ?? []), firstComment: input.firstComment ?? null, scheduledAt: at, updatedAt: t };
+  const id = existing?.id ?? newId()
+  const fields = {
+    status,
+    text: input.text,
+    thread: JSON.stringify(input.thread ?? []),
+    firstComment: input.firstComment ?? null,
+    scheduledAt: at,
+    updatedAt: t,
+  }
   inst.db.transaction((tx) => {
-    if (existing) tx.update(posts).set({ ...fields, failReason: null }).where(eq(posts.id, id)).run();
-    else tx.insert(posts).values({ ...fields, id, createdBy: actorName ?? null, createdAt: t }).run();
+    if (existing)
+      tx.update(posts)
+        .set({ ...fields, failReason: null })
+        .where(eq(posts.id, id))
+        .run()
+    else
+      tx.insert(posts)
+        .values({ ...fields, id, createdBy: actorName ?? null, createdAt: t })
+        .run()
     // Channels that already have this post (or part of it) keep their row: an edit never resends it there.
-    const live = tx.select({ channelId: postTargets.channelId }).from(postTargets)
-      .where(and(eq(postTargets.postId, id), or(eq(postTargets.status, "published"), isNotNull(postTargets.sending), sql`json_array_length(COALESCE(${postTargets.remoteParts}, '[]')) > 0`))).all().map((r) => r.channelId);
-    tx.delete(postTargets).where(live.length ? and(eq(postTargets.postId, id), notInArray(postTargets.channelId, live)) : eq(postTargets.postId, id)).run();
-    const fresh = input.channels.filter((ch) => !live.includes(ch));
-    if (fresh.length) tx.insert(postTargets).values(fresh.map((ch) => ({ postId: id, channelId: ch, textOverride: input.overrides?.[ch] ?? null }))).run();
-    tx.delete(postMedia).where(eq(postMedia.postId, id)).run();
-    const m = input.media ?? [];
-    if (m.length) tx.insert(postMedia).values(m.map((x, i) => ({ postId: id, mediaId: x.id, position: i, alt: x.alt ?? null }))).onConflictDoNothing().run();
-  });
+    const live = tx
+      .select({ channelId: postTargets.channelId })
+      .from(postTargets)
+      .where(
+        and(
+          eq(postTargets.postId, id),
+          or(
+            eq(postTargets.status, 'published'),
+            isNotNull(postTargets.sending),
+            sql`json_array_length(COALESCE(${postTargets.remoteParts}, '[]')) > 0`,
+          ),
+        ),
+      )
+      .all()
+      .map((r) => r.channelId)
+    tx.delete(postTargets)
+      .where(
+        live.length
+          ? and(eq(postTargets.postId, id), notInArray(postTargets.channelId, live))
+          : eq(postTargets.postId, id),
+      )
+      .run()
+    const fresh = input.channels.filter((ch) => !live.includes(ch))
+    if (fresh.length)
+      tx.insert(postTargets)
+        .values(
+          fresh.map((ch) => ({
+            postId: id,
+            channelId: ch,
+            textOverride: input.overrides?.[ch] ?? null,
+          })),
+        )
+        .run()
+    tx.delete(postMedia).where(eq(postMedia.postId, id)).run()
+    const m = input.media ?? []
+    if (m.length)
+      tx.insert(postMedia)
+        .values(m.map((x, i) => ({ postId: id, mediaId: x.id, position: i, alt: x.alt ?? null })))
+        .onConflictDoNothing()
+        .run()
+  })
 
-  if (status === "scheduled") inst.jobs.enqueue("post.publish", { postId: id }, { runAt: at!, dedupeKey: `post:${id}`, maxAttempts: 4 });
-  else inst.jobs.cancel(`post:${id}`);
-  return get(inst, id);
+  if (status === 'scheduled')
+    inst.jobs.enqueue(
+      'post.publish',
+      { postId: id },
+      { runAt: at!, dedupeKey: `post:${id}`, maxAttempts: 4 },
+    )
+  else inst.jobs.cancel(`post:${id}`)
+  return get(inst, id)
 }
 
 export function remove(inst: Instance, id: string) {
-  const p = get(inst, id);
-  if (p.status === "publishing") throw new UserError("This post is being published right now.", "CONFLICT");
-  inst.jobs.cancel(`post:${id}`);
-  inst.db.delete(posts).where(eq(posts.id, id)).run();
-  inst.db.delete(metrics).where(eq(metrics.postId, id)).run();
-  return { ok: true };
+  const p = get(inst, id)
+  if (p.status === 'publishing')
+    throw new UserError('This post is being published right now.', 'CONFLICT')
+  inst.jobs.cancel(`post:${id}`)
+  inst.db.delete(posts).where(eq(posts.id, id)).run()
+  inst.db.delete(metrics).where(eq(metrics.postId, id)).run()
+  return { ok: true }
 }
 
 /** Drag and drop on the calendar. */
 export function move(inst: Instance, id: string, at: number) {
-  const p = get(inst, id);
-  if (p.status === "published" || p.status === "publishing") throw new UserError("Published posts stay where they are.", "CONFLICT");
-  if (p.status === "scheduled" && at < inst.now() - 60_000) throw new UserError("That time is in the past.");
-  inst.db.update(posts).set({ scheduledAt: at, updatedAt: inst.now() }).where(eq(posts.id, id)).run();
-  if (p.status === "scheduled") inst.jobs.enqueue("post.publish", { postId: id }, { runAt: at, dedupeKey: `post:${id}`, maxAttempts: 4 });
-  return get(inst, id);
+  const p = get(inst, id)
+  if (p.status === 'published' || p.status === 'publishing')
+    throw new UserError('Published posts stay where they are.', 'CONFLICT')
+  if (p.status === 'scheduled' && at < inst.now() - 60_000)
+    throw new UserError('That time is in the past.')
+  inst.db
+    .update(posts)
+    .set({ scheduledAt: at, updatedAt: inst.now() })
+    .where(eq(posts.id, id))
+    .run()
+  if (p.status === 'scheduled')
+    inst.jobs.enqueue(
+      'post.publish',
+      { postId: id },
+      { runAt: at, dedupeKey: `post:${id}`, maxAttempts: 4 },
+    )
+  return get(inst, id)
 }
 
 export function retry(inst: Instance, id: string) {
-  const p = get(inst, id);
-  if (p.status !== "failed") throw new UserError("Only failed posts can be retried.", "CONFLICT");
+  const p = get(inst, id)
+  if (p.status !== 'failed') throw new UserError('Only failed posts can be retried.', 'CONFLICT')
   // Retry is the person's go-ahead, also for a part whose answer was lost.
-  inst.db.update(postTargets).set({ status: "pending", error: null, sending: null }).where(and(eq(postTargets.postId, id), ne(postTargets.status, "published"))).run();
-  inst.db.update(posts).set({ status: "scheduled", failReason: null, scheduledAt: inst.now(), updatedAt: inst.now() }).where(eq(posts.id, id)).run();
-  inst.jobs.enqueue("post.publish", { postId: id }, { runAt: inst.now(), dedupeKey: `post:${id}`, maxAttempts: 4 });
-  return get(inst, id);
+  inst.db
+    .update(postTargets)
+    .set({ status: 'pending', error: null, sending: null })
+    .where(and(eq(postTargets.postId, id), ne(postTargets.status, 'published')))
+    .run()
+  inst.db
+    .update(posts)
+    .set({ status: 'scheduled', failReason: null, scheduledAt: inst.now(), updatedAt: inst.now() })
+    .where(eq(posts.id, id))
+    .run()
+  inst.jobs.enqueue(
+    'post.publish',
+    { postId: id },
+    { runAt: inst.now(), dedupeKey: `post:${id}`, maxAttempts: 4 },
+  )
+  return get(inst, id)
 }
 
 /** Posting times for each channel, falling back to the default time. */
 function timesFor(inst: Instance, ids: string[]): string[] {
-  const set = new Set<string>();
-  for (const id of ids) for (const t of channels.describe(inst, id).postingTimes) set.add(t);
-  if (!set.size) set.add(general(inst).defaultTime);
-  return [...set].sort();
+  const set = new Set<string>()
+  for (const id of ids) for (const t of channels.describe(inst, id).postingTimes) set.add(t)
+  if (!set.size) set.add(general(inst).defaultTime)
+  return [...set].toSorted()
 }
 
 function taken(inst: Instance, ids: string[], exceptPost?: string): Set<number> {
-  if (!ids.length) return new Set();
-  const rows = inst.db.selectDistinct({ at: posts.scheduledAt }).from(posts).innerJoin(postTargets, eq(postTargets.postId, posts.id))
-    .where(and(inArray(posts.status, ["scheduled", "publishing"]), inArray(postTargets.channelId, ids), ne(posts.id, exceptPost ?? ""))).all();
-  return new Set(rows.map((r) => Math.floor((r.at ?? 0) / 60_000)));
+  if (!ids.length) return new Set()
+  const rows = inst.db
+    .selectDistinct({ at: posts.scheduledAt })
+    .from(posts)
+    .innerJoin(postTargets, eq(postTargets.postId, posts.id))
+    .where(
+      and(
+        inArray(posts.status, ['scheduled', 'publishing']),
+        inArray(postTargets.channelId, ids),
+        ne(posts.id, exceptPost ?? ''),
+      ),
+    )
+    .all()
+  return new Set(rows.map((r) => Math.floor((r.at ?? 0) / 60_000)))
 }
 
 /** The next posting time for these channels that no scheduled post uses yet. */
-export function nextSlot(inst: Instance, ids: string[], after: number, exceptPost?: string): number {
-  const zone = tz(inst);
-  const times = timesFor(inst, ids);
-  const used = taken(inst, ids, exceptPost);
-  const start = zoned(after, zone).date;
+export function nextSlot(
+  inst: Instance,
+  ids: string[],
+  after: number,
+  exceptPost?: string,
+): number {
+  const zone = tz(inst)
+  const times = timesFor(inst, ids)
+  const used = taken(inst, ids, exceptPost)
+  const start = zoned(after, zone).date
   for (let d = 0; d < 120; d++) {
-    const date = addDays(start, d);
+    const date = addDays(start, d)
     for (const time of times) {
-      const ms = fromZoned(date, time, zone);
-      if (ms > after + 60_000 && !used.has(Math.floor(ms / 60_000))) return ms;
+      const ms = fromZoned(date, time, zone)
+      if (ms > after + 60_000 && !used.has(Math.floor(ms / 60_000))) return ms
     }
   }
-  throw new UserError("No free posting time in the next 120 days. Add more posting times.");
+  throw new UserError('No free posting time in the next 120 days. Add more posting times.')
 }
 
 /** Free posting times on a day, for "Open times" in the queue. */
-export function openTimes(inst: Instance, date: string, ids: string[]): { time: string; at: number; channels: string[] }[] {
-  const zone = tz(inst);
-  const out: { time: string; at: number; channels: string[] }[] = [];
-  const now = inst.now();
-  const byTime = new Map<string, string[]>();
-  for (const id of ids) for (const t of channels.describe(inst, id).postingTimes) byTime.set(t, [...(byTime.get(t) ?? []), id]);
-  for (const [time, chs] of [...byTime].sort()) {
-    const at = fromZoned(date, time, zone);
-    if (at <= now) continue;
-    const used = taken(inst, chs);
-    if (!used.has(Math.floor(at / 60_000))) out.push({ time, at, channels: chs });
+export function openTimes(
+  inst: Instance,
+  date: string,
+  ids: string[],
+): { time: string; at: number; channels: string[] }[] {
+  const zone = tz(inst)
+  const out: { time: string; at: number; channels: string[] }[] = []
+  const now = inst.now()
+  const byTime = new Map<string, string[]>()
+  for (const id of ids)
+    for (const t of channels.describe(inst, id).postingTimes)
+      byTime.set(t, [...(byTime.get(t) ?? []), id])
+  for (const [time, chs] of [...byTime].toSorted((a, b) => a[0].localeCompare(b[0]))) {
+    const at = fromZoned(date, time, zone)
+    if (at <= now) continue
+    const used = taken(inst, chs)
+    if (!used.has(Math.floor(at / 60_000))) out.push({ time, at, channels: chs })
   }
-  return out;
+  return out
 }

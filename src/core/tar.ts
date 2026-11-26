@@ -1,82 +1,103 @@
 // Minimal ustar archives for backups and exports: streamed out, indexed and copied back in pieces.
-import { closeSync, fstatSync, openSync, readSync, writeSync } from "node:fs";
+import { closeSync, fstatSync, openSync, readSync, writeSync } from 'node:fs'
 
-const enc = new TextEncoder();
-const dec = new TextDecoder();
+const enc = new TextEncoder()
+const dec = new TextDecoder()
 
 function header(name: string, size: number, mtime: number): Uint8Array {
-  const h = new Uint8Array(512);
-  let n = name, prefix = "";
+  const h = new Uint8Array(512)
+  let n = name,
+    prefix = ''
   if (enc.encode(n).length > 99) {
-    const i = n.lastIndexOf("/", 154);
-    prefix = n.slice(0, i); n = n.slice(i + 1);
+    const i = n.lastIndexOf('/', 154)
+    prefix = n.slice(0, i)
+    n = n.slice(i + 1)
   }
-  const put = (s: string, off: number, len: number) => h.set(enc.encode(s).subarray(0, len), off);
-  const oct = (v: number, len: number) => v.toString(8).padStart(len - 1, "0") + "\0";
-  put(n, 0, 100); put(oct(0o644, 8), 100, 8); put(oct(0, 8), 108, 8); put(oct(0, 8), 116, 8);
-  put(oct(size, 12), 124, 12); put(oct(Math.floor(mtime / 1000), 12), 136, 12);
-  put("        ", 148, 8); h[156] = 48; // '0' regular file
-  put("ustar\0", 257, 6); put("00", 263, 2); put(prefix, 345, 155);
-  let sum = 0; for (const b of h) sum += b;
-  put(sum.toString(8).padStart(6, "0") + "\0 ", 148, 8);
-  return h;
+  const put = (s: string, off: number, len: number) => h.set(enc.encode(s).subarray(0, len), off)
+  const oct = (v: number, len: number) => v.toString(8).padStart(len - 1, '0') + '\0'
+  put(n, 0, 100)
+  put(oct(0o644, 8), 100, 8)
+  put(oct(0, 8), 108, 8)
+  put(oct(0, 8), 116, 8)
+  put(oct(size, 12), 124, 12)
+  put(oct(Math.floor(mtime / 1000), 12), 136, 12)
+  put('        ', 148, 8)
+  h[156] = 48 // '0' regular file
+  put('ustar\0', 257, 6)
+  put('00', 263, 2)
+  put(prefix, 345, 155)
+  let sum = 0
+  for (const b of h) sum += b
+  put(sum.toString(8).padStart(6, '0') + '\0 ', 148, 8)
+  return h
 }
 
 /** An entry for streaming: bytes in memory, or a file read only when its turn comes. */
-export type TarSource = { name: string; data?: Uint8Array; file?: string; mtime?: number };
+export type TarSource = { name: string; data?: Uint8Array; file?: string; mtime?: number }
 
 /** A tar archive as a stream, holding one file in memory at a time (media libraries can be large). */
 export function tarStream(entries: TarSource[]): ReadableStream<Uint8Array> {
-  let i = 0;
+  let i = 0
   return new ReadableStream({
     async pull(ctl) {
-      if (i === entries.length) { ctl.enqueue(new Uint8Array(1024)); ctl.close(); i++; return; }
-      if (i > entries.length) return;
-      const e = entries[i++];
-      const data = e.data ?? new Uint8Array(await Bun.file(e.file!).arrayBuffer());
-      ctl.enqueue(header(e.name, data.length, e.mtime ?? Date.now()));
-      ctl.enqueue(data);
-      const pad = (512 - (data.length % 512)) % 512;
-      if (pad) ctl.enqueue(new Uint8Array(pad));
+      if (i === entries.length) {
+        ctl.enqueue(new Uint8Array(1024))
+        ctl.close()
+        i++
+        return
+      }
+      if (i > entries.length) return
+      const e = entries[i++]
+      const data = e.data ?? new Uint8Array(await Bun.file(e.file!).arrayBuffer())
+      ctl.enqueue(header(e.name, data.length, e.mtime ?? Date.now()))
+      ctl.enqueue(data)
+      const pad = (512 - (data.length % 512)) % 512
+      if (pad) ctl.enqueue(new Uint8Array(pad))
     },
-  });
+  })
 }
 
-export type TarIndexEntry = { name: string; offset: number; size: number };
+export type TarIndexEntry = { name: string; offset: number; size: number }
 
 /** Lists a tar file's regular files and where their bytes are, reading only the headers. */
 export function indexTar(file: string): TarIndexEntry[] {
-  const fd = openSync(file, "r");
+  const fd = openSync(file, 'r')
   try {
-    const total = fstatSync(fd).size;
-    const out: TarIndexEntry[] = [];
-    const h = new Uint8Array(512);
-    let o = 0;
+    const total = fstatSync(fd).size
+    const out: TarIndexEntry[] = []
+    const h = new Uint8Array(512)
+    let o = 0
     while (o + 512 <= total) {
-      readSync(fd, h, 0, 512, o);
-      if (h.every((b) => b === 0)) break;
-      const str = (a: number, l: number) => dec.decode(h.subarray(a, a + l)).replace(/\0.*$/s, "");
-      const name = [str(345, 155), str(0, 100)].filter(Boolean).join("/");
-      const size = parseInt(str(124, 12).trim() || "0", 8);
-      if (!Number.isFinite(size) || size < 0 || o + 512 + size > total) throw new Error("The archive is cut short or damaged");
-      if (h[156] === 48 || h[156] === 0) out.push({ name, offset: o + 512, size });
-      o += 512 + Math.ceil(size / 512) * 512;
+      readSync(fd, h, 0, 512, o)
+      if (h.every((b) => b === 0)) break
+      const str = (a: number, l: number) => dec.decode(h.subarray(a, a + l)).replace(/\0.*$/s, '')
+      const name = [str(345, 155), str(0, 100)].filter(Boolean).join('/')
+      const size = parseInt(str(124, 12).trim() || '0', 8)
+      if (!Number.isFinite(size) || size < 0 || o + 512 + size > total)
+        throw new Error('The archive is cut short or damaged')
+      if (h[156] === 48 || h[156] === 0) out.push({ name, offset: o + 512, size })
+      o += 512 + Math.ceil(size / 512) * 512
     }
-    return out;
-  } finally { closeSync(fd); }
+    return out
+  } finally {
+    closeSync(fd)
+  }
 }
 
 /** Copies one entry out of a tar file in 1 MB pieces. */
 export function extractTo(file: string, e: TarIndexEntry, dest: string, mode?: number) {
-  const src = openSync(file, "r");
-  const out = openSync(dest, "w", mode);
+  const src = openSync(file, 'r')
+  const out = openSync(dest, 'w', mode)
   try {
-    const buf = new Uint8Array(1 << 20);
+    const buf = new Uint8Array(1 << 20)
     for (let done = 0; done < e.size;) {
-      const n = readSync(src, buf, 0, Math.min(buf.length, e.size - done), e.offset + done);
-      if (n <= 0) throw new Error("The archive is cut short");
-      writeSync(out, buf, 0, n);
-      done += n;
+      const n = readSync(src, buf, 0, Math.min(buf.length, e.size - done), e.offset + done)
+      if (n <= 0) throw new Error('The archive is cut short')
+      writeSync(out, buf, 0, n)
+      done += n
     }
-  } finally { closeSync(src); closeSync(out); }
+  } finally {
+    closeSync(src)
+    closeSync(out)
+  }
 }

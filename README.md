@@ -19,13 +19,13 @@ Other commands: `backup`, `restore <file.tar>`, `export [file.tar]`, `migrate`, 
 
 ## The data folder
 
-| Path | What |
-| --- | --- |
-| `wingpost.sqlite` | Posts, channels, sessions, settings, job queue, activity log |
-| `secret.key` | Encrypts platform keys and tokens (AES-256-GCM) |
-| `media/` | Uploaded images and videos |
-| `backups/` | Nightly (kept 14) and manual backups, plus a copy before each migration |
-| `logs/` | Server log |
+| Path              | What                                                                    |
+| ----------------- | ----------------------------------------------------------------------- |
+| `wingpost.sqlite` | Posts, channels, sessions, settings, job queue, activity log            |
+| `secret.key`      | Encrypts platform keys and tokens (AES-256-GCM)                         |
+| `media/`          | Uploaded images and videos                                              |
+| `backups/`        | Nightly (kept 14) and manual backups, plus a copy before each migration |
+| `logs/`           | Server log                                                              |
 
 Secrets are write-only: once saved, keys, tokens and passwords can be replaced but never read back, by any session or token, in the UI, the API or MCP.
 
