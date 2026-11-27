@@ -619,4 +619,27 @@ describe('Mastodon', () => {
     const q = up.find((x) => x.path === '/api/v1/statuses' && x.method === 'GET')
     expect(q).toHaveLength(1)
   })
+
+  test('an older Mastodon server is asked one post at a time, and only once in bulk', async () => {
+    up.state.mastoOld = true
+    const post = async (text: string) => {
+      const p = await c.ok('posts.save', { channels: ['mastodon'], text, action: 'now' })
+      await waitForPost(c, p.id, 'published')
+    }
+    const reads = () => {
+      const gets = up.find((x) => x.path.startsWith('/api/v1/statuses') && x.method === 'GET')
+      const bulk = gets.filter((x) => x.path === '/api/v1/statuses').length
+      return { bulk, single: gets.length - bulk }
+    }
+    await post('Old server one')
+    await post('Old server two')
+    up.clear()
+    await c.ok('analytics.report', { days: 7, channel: 'mastodon' })
+    expect(reads()).toEqual({ bulk: 1, single: 2 }) // the bulk try, then each new post
+    await post('Old server three')
+    up.clear()
+    await c.ok('analytics.report', { days: 7, channel: 'mastodon' })
+    expect(reads()).toEqual({ bulk: 0, single: 1 })
+    up.state.mastoOld = false
+  })
 })

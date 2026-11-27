@@ -76,12 +76,13 @@ export const countMastodon = (text: string) =>
 export const shownFor = (id: string, text: string) =>
   id === 'bluesky' ? text.replace(LINK_RE, shortLink) : text
 
-export function countFor(id: string, text: string) {
-  if (id === 'x') return countX(text)
-  if (id === 'bluesky') return countBluesky(text)
-  if (id === 'mastodon') return countMastodon(text)
-  return graphemes(text)
+/** How each platform counts, by id (the composer runs in the browser, so it looks them up here). */
+export const COUNT: Record<string, (text: string) => number> = {
+  x: countX,
+  bluesky: countBluesky,
+  mastodon: countMastodon,
 }
+export const countFor = (id: string, text: string) => (COUNT[id] ?? graphemes)(text)
 
 /** A channel without threads gets the post and every thread post joined into one. */
 export const joinThread = (main: string, thread: string[]) =>

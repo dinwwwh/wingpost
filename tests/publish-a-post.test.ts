@@ -8,6 +8,7 @@ import {
   signIn,
   startServer,
   until,
+  uploadMp4,
   uploadPng,
   waitForPost,
 } from './harness'
@@ -995,10 +996,7 @@ describe('channels and limits', () => {
   })
 
   test('a video goes on its own, so adding images is refused', async () => {
-    const fd = new FormData()
-    const mp4 = new Uint8Array([0, 0, 0, 0x18, ...new TextEncoder().encode('ftypmp42')])
-    fd.append('file', new File([mp4], 'clip.mp4', { type: 'video/mp4' }))
-    const v = (await (await c.fetch('api/media', { method: 'POST', body: fd })).json())[0]
+    const v = await uploadMp4(c)
     const img = await uploadPng(c)
     const r = await c.call('posts.save', {
       channels: ['x', 'facebook'],
@@ -1019,10 +1017,7 @@ describe('channels and limits', () => {
   })
 
   test('a Mastodon video waits until the server has processed it', async () => {
-    const fd = new FormData()
-    const mp4 = new Uint8Array([0, 0, 0, 0x18, ...new TextEncoder().encode('ftypmp42')])
-    fd.append('file', new File([mp4], 'clip.mp4', { type: 'video/mp4' }))
-    const v = (await (await c.fetch('api/media', { method: 'POST', body: fd })).json())[0]
+    const v = await uploadMp4(c)
     up.clear()
     const p = await c.ok('posts.save', {
       channels: ['mastodon'],
