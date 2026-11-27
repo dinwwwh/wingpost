@@ -1,32 +1,15 @@
 import * as React from 'react'
 
-import {
-  api,
-  CODE_CMD,
-  errMsg,
-  refresh,
-  type Runs,
-  runs,
-  type Scope,
-  SCOPE_HELP,
-  SCOPE_LABEL,
-  SCOPES,
-  setRuns,
-} from '../lib'
+import { api, CODE_CMD, errMsg, refresh, type Scope, SCOPE_HELP, SCOPE_LABEL, SCOPES } from '../lib'
 import { Brand, CopyButton, Icon, Seg } from '../ui'
 
 export function Unlock() {
   const [scope, setScope] = React.useState<Scope>('full')
-  const [tab, pick] = React.useState<Runs>(runs)
-  const setTab = (r: Runs) => {
-    pick(r)
-    setRuns(r)
-  }
   const [code, setCode] = React.useState('')
   const [focus, setFocus] = React.useState(false)
   const [err, setErr] = React.useState('')
   const [busy, setBusy] = React.useState(false)
-  const cmd = `${CODE_CMD[tab]} --scope ${scope}`
+  const cmd = `${CODE_CMD} --scope ${scope}`
   const ref = React.useRef<HTMLInputElement>(null)
   React.useEffect(() => {
     document.title = 'Sign in · Wingpost'
@@ -80,22 +63,7 @@ export function Unlock() {
           <div className="term">
             <div className="term-top">
               <div className="ttabs">
-                <button
-                  type="button"
-                  className={tab === 'docker' ? 'ttab ttab-on' : 'ttab'}
-                  aria-pressed={tab === 'docker'}
-                  onClick={() => setTab('docker')}
-                >
-                  Docker
-                </button>
-                <button
-                  type="button"
-                  className={tab === 'cli' ? 'ttab ttab-on' : 'ttab'}
-                  aria-pressed={tab === 'cli'}
-                  onClick={() => setTab('cli')}
-                >
-                  Binary
-                </button>
+                <span className="ttab ttab-on">Docker</span>
               </div>
               <CopyButton text={cmd} className="tcopy" />
             </div>
