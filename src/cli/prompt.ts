@@ -19,7 +19,7 @@ function answer<T>(v: T | symbol): T {
   return v as T
 }
 
-export type Choice<T extends string> = { value: T; label: string; hint?: string }
+type Choice<T extends string> = { value: T; label: string; hint?: string }
 
 export async function select<T extends string>(
   message: string,

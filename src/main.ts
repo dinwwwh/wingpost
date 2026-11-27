@@ -7,10 +7,11 @@ import { Command, Option } from 'commander'
 import { wingpostApp } from './app'
 import { appRoutes, exportAll } from './app/http'
 import { appRouter } from './app/router'
+import { MAX_UPLOAD } from './app/services/media'
 import { BRAND } from './brand'
 import { canPrompt, confirm, password, select, text } from './cli/prompt'
-import { readConfig } from './config'
-import { SingleUserProvider } from './core/auth/provider'
+import { DEFAULT_DATA, readConfig } from './config'
+import { sessionActor, SingleUserProvider } from './core/auth/provider'
 import {
   backUp,
   backupTar,
@@ -20,8 +21,7 @@ import {
   rollback,
   storage,
 } from './core/backup'
-import { Instance } from './core/instance'
-import { coreMigrations } from './core/migrations'
+import { allMigrations, Instance } from './core/instance'
 import { coreRouter } from './core/router'
 import { type Scope, SCOPE_LABEL, SCOPES } from './core/scopes'
 import { createFetchHandler } from './core/server'
@@ -31,15 +31,15 @@ export const router = { ...coreRouter, ...appRouter }
 export type AppRouter = typeof router
 
 const COMMANDS = [
-  { value: 'serve', label: 'Start the server', hint: 'serve' },
-  { value: 'access-code', label: 'Make a sign-in code', hint: 'access-code' },
-  { value: 'sessions', label: 'List signed-in sessions', hint: 'sessions' },
-  { value: 'backup', label: 'Back up now', hint: 'backup' },
-  { value: 'restore', label: 'Restore a backup', hint: 'restore' },
-  { value: 'export', label: 'Export posts and media', hint: 'export' },
-  { value: 'reset-access', label: 'Sign out everyone', hint: 'reset-access' },
-  { value: 'migrate', label: 'Migrate the database', hint: 'migrate' },
-  { value: 'rollback', label: 'Undo the last upgrade', hint: 'rollback' },
+  { value: 'serve', label: 'Start the server' },
+  { value: 'access-code', label: 'Make a sign-in code' },
+  { value: 'sessions', label: 'List signed-in sessions' },
+  { value: 'backup', label: 'Back up now' },
+  { value: 'restore', label: 'Restore a backup' },
+  { value: 'export', label: 'Export posts and media' },
+  { value: 'reset-access', label: 'Sign out everyone' },
+  { value: 'migrate', label: 'Migrate the database' },
+  { value: 'rollback', label: 'Undo the last upgrade' },
 ] as const
 
 type Flags = Record<string, string | boolean | undefined>
@@ -133,21 +133,28 @@ Run with no command in a terminal to pick one from a menu.`,
 
 async function run(cmd: string, args: string[], flags: Flags) {
   const ask = canPrompt(flags)
-  if (!cmd) cmd = ask ? await select(`What do you want to do?`, [...COMMANDS], 'serve') : 'serve'
+  if (!cmd)
+    cmd = ask
+      ? await select(
+          `What do you want to do?`,
+          COMMANDS.map((c) => ({ ...c, hint: c.value })),
+          'serve',
+        )
+      : 'serve'
 
   // Data folder: ask only when none was given and the default folder has no Wingpost in it yet.
-  if (ask && flags.data === undefined && !existsSync(resolve('./data', BRAND.dbFile))) {
+  if (ask && flags.data === undefined && !existsSync(resolve(DEFAULT_DATA, BRAND.dbFile))) {
     flags.data = await text('Data folder', {
-      initial: './data',
+      initial: DEFAULT_DATA,
       validate: (v) => (v.trim() ? null : 'Enter a folder path'),
     })
   }
   const cfg = readConfig(flags as Record<string, string | boolean>)
   // Tuning knobs, mostly for end-to-end tests.
-  const n = (k: string) =>
-    process.env[`${BRAND.envPrefix}_${k}`]
-      ? Number(process.env[`${BRAND.envPrefix}_${k}`])
-      : undefined
+  const n = (k: string) => {
+    const v = env(k)
+    return v ? Number(v) : undefined
+  }
   const open = (quiet = true, restart?: () => void) =>
     new Instance({
       restart,
@@ -170,7 +177,8 @@ async function run(cmd: string, args: string[], flags: Flags) {
       const server = Bun.serve({
         port: cfg.port,
         hostname: cfg.host,
-        maxRequestBodySize: 600 * 1024 * 1024,
+        // Room for the largest upload plus the form around it.
+        maxRequestBodySize: MAX_UPLOAD + 88 * 1024 * 1024,
         // /healthz answers outside any sub-path, for `wingpost health` (the image's HEALTHCHECK).
         fetch: (req) =>
           new URL(req.url).pathname === '/healthz' ? new Response('ok') : handle(req),
@@ -256,7 +264,7 @@ async function run(cmd: string, args: string[], flags: Flags) {
       if (ask && !(await confirm('Sign out every session and revoke every MCP token?', false)))
         return console.log('Nothing changed.')
       const inst = open()
-      inst.auth.revokeAllSessions()
+      inst.auth.revokeSessions()
       for (const t of inst.auth.listApiTokens()) inst.auth.revokeApiToken(t.id)
       inst.audit.add(
         null,
@@ -407,12 +415,7 @@ async function run(cmd: string, args: string[], flags: Flags) {
     }
     case 'export': {
       const inst = open()
-      const res = exportAll(inst, {
-        kind: 'session',
-        id: 'cli',
-        name: 'Command line',
-        scope: 'full',
-      })
+      const res = exportAll(inst, sessionActor({ id: 'cli', name: 'Command line', scope: 'full' }))
       const out =
         args[0] ??
         (ask
@@ -426,14 +429,13 @@ async function run(cmd: string, args: string[], flags: Flags) {
   }
 }
 
-/** With the upstream override every host name is the fake upstream, so names resolve to a public test address. */
-/** Every migration this version knows: a backup or copy with others was made by a newer one. */
-const knownMigrations = () => [...coreMigrations, ...wingpostApp.migrations].map((m) => m.id)
+/** Tuning knobs for end-to-end tests, such as WINGPOST_UPSTREAM_OVERRIDE. */
+const env = (k: string) => process.env[`${BRAND.envPrefix}_${k}`]
+const knownMigrations = () => allMigrations(wingpostApp).map((m) => m.id)
 
+/** With the upstream override every host name is the fake upstream, so names resolve to a public test address. */
 function upstreamLookup(): ((host: string) => Promise<string[]>) | undefined {
-  return process.env[`${BRAND.envPrefix}_UPSTREAM_OVERRIDE`]
-    ? async () => ['203.0.113.10']
-    : undefined
+  return env('UPSTREAM_OVERRIDE') ? async () => ['203.0.113.10'] : undefined
 }
 
 /**
@@ -441,7 +443,7 @@ function upstreamLookup(): ((host: string) => Promise<string[]>) | undefined {
  * request (platform APIs) to that server instead, with the original host in `x-upstream-host`.
  */
 function upstreamFetch(): typeof fetch | undefined {
-  const target = process.env[`${BRAND.envPrefix}_UPSTREAM_OVERRIDE`]
+  const target = env('UPSTREAM_OVERRIDE')
   if (!target) return undefined
   const t = new URL(target)
   return (async (input: RequestInfo | URL, init?: RequestInit) => {

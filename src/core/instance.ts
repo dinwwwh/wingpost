@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path'
 import { BRAND } from '../brand'
 import { Audit } from './audit'
 import { AuthStore } from './auth/store'
-import { applyPendingRestore, restoreNote, safetyCopy } from './backup'
+import { applyPendingRestore, backupsDir, restoreNote, safetyCopy } from './backup'
 import { type DB, migrate, type Migration, openDatabase, orm } from './db'
 import { httpUrl, UserError } from './errors'
 import { Files } from './files'
@@ -45,6 +45,9 @@ export type InstanceOptions = {
  * Everything that belongs to one data folder. A single-user server has one; a multi-tenant
  * server would open one per tenant folder. Nothing in here touches global state.
  */
+/** Every migration this version knows: a backup or copy with others was made by a newer one. */
+export const allMigrations = (app?: AppModule) => [...coreMigrations, ...(app?.migrations ?? [])]
+
 export class Instance {
   readonly dataDir: string
   readonly #fixedUrl: URL | null
@@ -81,7 +84,7 @@ export class Instance {
       opts.lookup ?? (async (host) => (await Bun.dns.lookup(host)).map((a) => a.address))
     this.log = createLogger(this.dataDir, `${BRAND.bin}.log`, opts.quiet)
     this.restart = opts.restart
-    const all = [...coreMigrations, ...(opts.app?.migrations ?? [])]
+    const all = allMigrations(opts.app)
     this.migrationIds = all.map((m) => m.id)
     // A restore asked for in Settings goes in before the database opens.
     try {
@@ -101,15 +104,15 @@ export class Instance {
     // older version can read the copy made before the upgrade.
     const oldKey = join(this.dataDir, 'secret.key')
     if (existsSync(oldKey)) {
-      mkdirSync(join(this.dataDir, 'backups'), { recursive: true })
-      renameSync(oldKey, join(this.dataDir, 'backups', 'secret.key'))
+      renameSync(oldKey, join(backupsDir(this.dataDir), 'secret.key'))
     }
     this.secrets = new Secrets(this.db)
     this.files = new Files(this.dataDir)
     this.jobs = new Jobs(this.db, this.now)
     this.auth = new AuthStore(this.db, this.now)
     this.audit = new Audit(this.db, this.now)
-    this.jobs.every('audit.prune', 60 * 60_000, 60_000, async () => void this.audit.prune())
+    this.jobs.every('audit.prune', 60 * 60_000, 60_000, async () => this.audit.prune())
+    this.jobs.every('jobs.prune', 86400_000, 60_000, async () => this.jobs.prune())
     const restored = restoreNote(this.dataDir)
     if (restored) this.audit.add(null, 'backup.restore', restored)
     opts.app?.setup?.(this)

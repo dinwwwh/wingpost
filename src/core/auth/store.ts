@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, lt, ne } from 'drizzle-orm'
+import { and, desc, eq, getTableColumns, isNull, lt, ne } from 'drizzle-orm'
 
 import type { DB } from '../db'
 import { accessCodes, apiTokens, sessions } from '../schema'
@@ -9,23 +9,8 @@ import { newCode, newId, newToken, normalizeCode, sha256 } from './tokens'
 const CODE_TTL_MS = 10 * 60 * 1000
 
 // Rows as the app sees them: never the token hash.
-const sessionCols = {
-  id: sessions.id,
-  scope: sessions.scope,
-  name: sessions.name,
-  userAgent: sessions.userAgent,
-  createdAt: sessions.createdAt,
-  lastSeenAt: sessions.lastSeenAt,
-  revokedAt: sessions.revokedAt,
-}
-const tokenCols = {
-  id: apiTokens.id,
-  name: apiTokens.name,
-  scope: apiTokens.scope,
-  createdAt: apiTokens.createdAt,
-  lastUsedAt: apiTokens.lastUsedAt,
-  revokedAt: apiTokens.revokedAt,
-}
+const { tokenHash: _s, ...sessionCols } = getTableColumns(sessions)
+const { tokenHash: _t, ...tokenCols } = getTableColumns(apiTokens)
 export type SessionRow = Omit<typeof sessions.$inferSelect, 'tokenHash'>
 export type ApiTokenRow = Omit<typeof apiTokens.$inferSelect, 'tokenHash'>
 
@@ -39,18 +24,19 @@ export class AuthStore {
 
   /** At most 10 wrong codes per minute per instance. */
   tooManyAttempts(): boolean {
-    const t = Date.now()
+    const t = this.now().getTime()
     this.failures = this.failures.filter((x) => t - x < 60_000)
     return this.failures.length >= 10
   }
   private fail() {
-    this.failures.push(Date.now())
+    this.failures.push(this.now().getTime())
   }
 
   createCode(scope: Scope, name?: string): { code: string; expiresAt: Date } {
     if (!isScope(scope)) throw new Error(`Unknown scope: ${String(scope)}`)
     const code = newCode()
     const t = this.now()
+    const expiresAt = shift(t, CODE_TTL_MS)
     this.db
       .delete(accessCodes)
       .where(lt(accessCodes.expiresAt, shift(t, -86_400_000)))
@@ -62,10 +48,10 @@ export class AuthStore {
         scope,
         name: name ?? null,
         createdAt: t,
-        expiresAt: shift(t, CODE_TTL_MS),
+        expiresAt,
       })
       .run()
-    return { code, expiresAt: shift(t, CODE_TTL_MS) }
+    return { code, expiresAt }
   }
 
   /** Consumes a code and returns a new session token, or null when the code is wrong, used or expired. */
@@ -80,20 +66,20 @@ export class AuthStore {
       }
       tx.update(accessCodes).set({ usedAt: t }).where(eq(accessCodes.codeHash, hash)).run()
       const token = newToken('wps_')
-      const id = newId()
-      const name = row.name || guessDevice(userAgent)
-      tx.insert(sessions)
+      const session = tx
+        .insert(sessions)
         .values({
-          id,
+          id: newId(),
           tokenHash: sha256(token),
           scope: row.scope,
-          name,
+          name: row.name || guessDevice(userAgent),
           userAgent: userAgent ?? null,
           createdAt: t,
           lastSeenAt: t,
         })
-        .run()
-      return { token, session: this.session(id)! }
+        .returning(sessionCols)
+        .get()
+      return { token, session }
     })
   }
 
@@ -130,15 +116,13 @@ export class AuthStore {
       .where(and(eq(sessions.id, id), isNull(sessions.revokedAt)))
       .run()
   }
-  revokeOtherSessions(keepId: string) {
+  /** Signs out every session, or every one but `keepId`. */
+  revokeSessions(keepId?: string) {
     this.db
       .update(sessions)
       .set({ revokedAt: this.now() })
-      .where(and(ne(sessions.id, keepId), isNull(sessions.revokedAt)))
+      .where(and(isNull(sessions.revokedAt), keepId ? ne(sessions.id, keepId) : undefined))
       .run()
-  }
-  revokeAllSessions() {
-    this.db.update(sessions).set({ revokedAt: this.now() }).where(isNull(sessions.revokedAt)).run()
   }
 
   createApiToken(name: string, scope: Scope): { token: string; row: ApiTokenRow } {

@@ -364,7 +364,7 @@ export async function openBackup(
 // ---- Restoring and safety copies ----
 
 /** backups/ in the data folder, made when missing. */
-function backupsDir(dataDir: string) {
+export function backupsDir(dataDir: string) {
   const dir = join(dataDir, 'backups')
   mkdirSync(dir, { recursive: true })
   return dir
