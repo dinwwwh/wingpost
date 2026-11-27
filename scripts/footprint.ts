@@ -14,7 +14,7 @@ const rss = (pid: number, field = 'VmRSS') =>
 
 // Cold start: from spawn to the first answer on /, on an empty data folder.
 const t0 = performance.now()
-const proc = Bun.spawn([bin, 'serve', '--data', data, '--port', String(port), '--url', base], {
+const proc = Bun.spawn([bin, 'serve', '--data', data, '--port', String(port)], {
   stdout: 'ignore',
   stderr: 'ignore',
 })

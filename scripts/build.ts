@@ -68,7 +68,11 @@ const out = join(root, 'dist', BRAND.bin)
 const flags = [
   'build',
   '--compile',
-  ...(aot ? ['--aot'] : ['--minify', '--bytecode']),
+  // --trim-locales drops the Bun and Node APIs we never call and every locale but English (about
+  // 10 MB); --no-compile-function-source drops source text kept only for fn.toString() (about 2 MB).
+  ...(aot
+    ? ['--aot', '--trim-locales=en', '--no-compile-function-source']
+    : ['--minify', '--bytecode']),
   ...(target ? [`--target=${target}`] : []),
   '--no-compile-autoload-dotenv',
   '--no-compile-autoload-bunfig',
