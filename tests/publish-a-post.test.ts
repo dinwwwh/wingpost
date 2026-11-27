@@ -1034,7 +1034,8 @@ describe('channels and limits', () => {
     const checks = up.find((x) => x.path.startsWith('/api/v1/media/'))
     const post = up.find((x) => x.path === '/api/v1/statuses' && x.method === 'POST')[0]
     expect(checks.length).toBe(2)
-    expect(post.at).toBeGreaterThan(checks[1].at)
+    // Sent after the second check answered (both can land in the same millisecond).
+    expect(post.at).toBeGreaterThanOrEqual(checks[1].at)
   })
 
   test('two posts going out together renew an expired Bluesky sign-in only once', async () => {
