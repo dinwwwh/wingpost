@@ -16,7 +16,7 @@ describe('the command line asks for what it needs in a terminal', () => {
   test('access-code asks for the scope and a name', async () => {
     const t = pty(['access-code', '--data', s.dataDir])
     await t.see('What can this session do?')
-    t.send(KEY.up) // Full access -> Write
+    t.send(KEY.up) // Full -> Write
     t.send(KEY.enter)
     await t.see('Name this device')
     t.send('iPad')
@@ -31,7 +31,7 @@ describe('the command line asks for what it needs in a terminal', () => {
     const t2 = pty(['access-code', '--data', s.dataDir])
     await t2.see('What can this session do?')
     t2.send(KEY.up)
-    t2.send(KEY.up) // Full access -> Read and draft
+    t2.send(KEY.up) // Full -> Draft
     t2.send(KEY.enter)
     await t2.see('Name this device')
     t2.send('iPad')
@@ -48,7 +48,7 @@ describe('the command line asks for what it needs in a terminal', () => {
     await t.see('What can this session do?')
     t.send(KEY.up)
     t.send(KEY.up)
-    t.send(KEY.up) // Full access -> Read only
+    t.send(KEY.up) // Full -> Read
     t.send(KEY.enter)
     await t.see('Name this device')
     t.send(KEY.enter)

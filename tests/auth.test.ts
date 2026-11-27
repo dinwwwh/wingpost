@@ -99,7 +99,7 @@ describe('sign-in with a code from the server', () => {
 
     // Every change is in Activity, with who did it.
     const log = (await admin.ok<any[]>('audit.list', { q: 'Notes bot' })).map((e) => e.summary)
-    expect(log).toContain('Created the MCP token “Notes bot” (Read and draft)')
+    expect(log).toContain('Created the MCP token “Notes bot” (Draft)')
     expect(log).toContain('Revoked the MCP token “Notes bot”')
   })
 

@@ -10,8 +10,8 @@ export const isScope = (v: unknown): v is Scope =>
 export const allows = (have: Scope, need: Scope) => RANK[have] >= RANK[need]
 
 export const SCOPE_LABEL: Record<Scope, string> = {
-  read: 'Read only',
-  draft: 'Read and draft',
+  read: 'Read',
+  draft: 'Draft',
   write: 'Write',
-  full: 'Full access',
+  full: 'Full',
 }

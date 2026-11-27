@@ -19,7 +19,7 @@ export type AuditEntry = {
   summary: string
 }
 
-/** "iPhone (Read and draft)", "MCP token Claude (Full access)", or "System". */
+/** "iPhone (Draft)", "MCP token Claude (Full)", or "System". */
 export function actorLabel(a: Actor | null | undefined): {
   kind: string
   id: string | null
