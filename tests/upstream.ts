@@ -1,4 +1,4 @@
-// Fake X, Facebook and Bluesky APIs for end-to-end tests. The server under test sends every
+// Fake X, Facebook, Bluesky and Mastodon APIs for end-to-end tests. The server under test sends every
 // outbound request here (WINGPOST_UPSTREAM_OVERRIDE), with the real host in x-upstream-host.
 
 export type Seen = {
@@ -39,6 +39,11 @@ export function startUpstream() {
     fbDeclined: [] as string[], // permissions the user unticked in the Facebook dialog
     fbPostTime: new Date().toISOString(),
     xMedia: {} as Record<string, any>,
+    // Mastodon (server social.example, token masto-token)
+    mastoScopes: undefined as string[] | undefined, // what the token has; the server says nothing if unset
+    mastoNotifications: [] as any[], // newest first
+    mastoMedia: {} as Record<string, any>,
+    mastoStatuses: new Map<string, any>(), // by idempotency key
   }
 
   const server = Bun.serve({
@@ -338,6 +343,64 @@ export function startUpstream() {
               shares: { count: 1 },
               insights: { data: [{ name: 'post_impressions', values: [{ value: 300 }] }] },
             })
+        }
+
+        // Mastodon
+        if (host === 'social.example') {
+          if (req.headers.get('authorization') !== 'Bearer masto-token')
+            return json({ error: 'The access token is invalid' }, 401)
+          const has = (scope: string) =>
+            !state.mastoScopes ||
+            state.mastoScopes.includes(scope) ||
+            state.mastoScopes.includes(scope.split(':')[0])
+          const outside = json({ error: 'This action is outside the authorized scopes' }, 403)
+          if (p === '/api/v1/accounts/verify_credentials')
+            return json({ id: '101', username: 'me', acct: 'me', display_name: 'Me on Mastodon' })
+          if (p === '/api/v1/apps/verify_credentials')
+            return json({
+              name: 'Wingpost',
+              ...(state.mastoScopes && { scopes: state.mastoScopes }),
+            })
+          if (p === '/api/v2/media') {
+            const id = `m${++seq}`
+            const video = String(body?.file ?? '').includes('.mp4')
+            state.mastoMedia[id] = { ...body, checks: 0 }
+            return json(
+              { id, url: video ? null : `https://social.example/m/${id}` },
+              video ? 202 : 200,
+            )
+          }
+          const mm = p.match(/^\/api\/v1\/media\/(\w+)$/)
+          if (mm && state.mastoMedia[mm[1]])
+            return json({ id: mm[1] }, state.mastoMedia[mm[1]].checks++ ? 200 : 206)
+          if (p === '/api/v1/statuses' && req.method === 'POST') {
+            // Like Mastodon, a create sent again with the same Idempotency-Key gets the first answer.
+            const k = req.headers.get('idempotency-key') ?? `none${++seq}`
+            if (!state.mastoStatuses.has(k)) {
+              const id = String(1000 + ++seq)
+              state.mastoStatuses.set(k, { ...body, id, url: `https://social.example/@me/${id}` })
+            }
+            const st = state.mastoStatuses.get(k)
+            return json({ id: st.id, url: st.url })
+          }
+          if (p === '/api/v1/notifications') {
+            if (!has('read:notifications')) return outside
+            const max = u.searchParams.get('max_id'),
+              n = Number(u.searchParams.get('limit') ?? 40)
+            const from = max ? state.mastoNotifications.findIndex((x) => x.id === max) + 1 : 0
+            return json(state.mastoNotifications.slice(from, from + n))
+          }
+          if (p === '/api/v1/statuses' && req.method === 'GET') {
+            if (!has('read:statuses')) return outside
+            return json(
+              u.searchParams.getAll('id[]').map((id) => ({
+                id,
+                favourites_count: 5,
+                reblogs_count: 2,
+                replies_count: 1,
+              })),
+            )
+          }
         }
 
         // A public file host, with redirects that point inside the network

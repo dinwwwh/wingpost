@@ -66,12 +66,21 @@ export function shortLink(url: string): string {
 /** Bluesky counts the text as posted, with links shortened. */
 export const countBluesky = (text: string) => graphemes(text.replace(LINK_RE, shortLink))
 
+/** Mastodon counts each link as 23 characters, and @name@server as @name. */
+export const countMastodon = (text: string) =>
+  graphemes(
+    text.replace(LINK_RE, 'x'.repeat(23)).replace(/(^|[^\w@])(@\w+)@[\w.-]+\.[a-z]{2,}/gi, '$1$2'),
+  )
+
 /** The text as the platform will show it (Bluesky shortens links). */
 export const shownFor = (id: string, text: string) =>
   id === 'bluesky' ? text.replace(LINK_RE, shortLink) : text
 
 export function countFor(id: string, text: string) {
-  return id === 'x' ? countX(text) : id === 'bluesky' ? countBluesky(text) : graphemes(text)
+  if (id === 'x') return countX(text)
+  if (id === 'bluesky') return countBluesky(text)
+  if (id === 'mastodon') return countMastodon(text)
+  return graphemes(text)
 }
 
 /** A channel without threads gets the post and every thread post joined into one. */

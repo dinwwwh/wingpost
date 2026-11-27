@@ -170,7 +170,8 @@ export function describe(inst: Instance, id: string) {
       return p.permissions.map((x) => ({
         ...x,
         feature: x.feature ?? null,
-        granted: granted ? granted.includes(x.id) : null,
+        // Nothing to grant on what should be left off.
+        granted: granted && x.need !== 'no' ? granted.includes(x.id) : null,
       }))
     })(),
     features: features(inst, id),

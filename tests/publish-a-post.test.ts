@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
 import {
   connectAll,
+  connectMastodon,
   PNG,
   type Server,
   signIn,
@@ -169,6 +170,40 @@ describe('publishing a post', () => {
     ])
   })
 
+  test('Mastodon gets the thread as replies, with the image, its alt text and a first comment', async () => {
+    await connectMastodon(c)
+    const m = await upload()
+    up.clear()
+    const p = await c.ok('posts.save', {
+      channels: ['mastodon'],
+      text: 'Wingpost 0.1 is out https://example.com',
+      thread: ['It runs from one folder.'],
+      firstComment: 'Notes: https://example.com/notes',
+      media: [{ id: m.id }],
+      action: 'now',
+    })
+    const done = await waitForPost(c, p.id, 'published')
+    const posts = up.find((x) => x.path === '/api/v1/statuses' && x.method === 'POST')
+    expect(posts.map((x) => x.body.status)).toEqual([
+      'Wingpost 0.1 is out https://example.com',
+      'It runs from one folder.',
+      'Notes: https://example.com/notes',
+    ])
+    const t = done.targets[0]
+    expect(t.remoteUrl).toBe(`https://social.example/@me/${t.remoteId}`)
+    const ids = posts.map((x) => up.state.mastoStatuses.get(x.headers['idempotency-key']).id)
+    expect(ids[0]).toBe(t.remoteId)
+    expect(posts[1].body.in_reply_to_id).toBe(ids[0])
+    expect(posts[2].body.in_reply_to_id).toBe(ids[1])
+    expect(new Set(posts.map((x) => x.headers['idempotency-key'])).size).toBe(3)
+    expect(up.state.mastoMedia[posts[0].body.media_ids[0]].description).toBe('A tiny test image')
+    // Mastodon counts a link as 23 characters and @name@server as @name.
+    const long = `${'a'.repeat(450)} https://example.com/${'b'.repeat(100)} @ann@social.example`
+    expect(
+      (await c.ok('posts.check', { channels: ['mastodon'], text: long, action: 'now' })).problems,
+    ).toEqual([])
+  })
+
   test('a scheduled post goes out at its time', async () => {
     const at = new Date(Date.now() + 1500)
     const p = await c.ok('posts.save', {
@@ -274,6 +309,22 @@ describe('publishing a post', () => {
     const p = await c.ok('posts.save', { channels: ['bluesky'], text: 'Busy day', action: 'now' })
     await waitForPost(c, p.id, 'published')
     const tries = up.seen.filter((x) => x.path.endsWith('createRecord'))
+    expect(tries.length).toBe(2)
+    expect(tries[1].at - tries[0].at).toBeGreaterThanOrEqual(1900)
+  })
+
+  test("a Mastodon limit waits for the server's reset time", async () => {
+    up.fail['social.example/api/v1/statuses'] = {
+      status: 429,
+      method: 'POST',
+      body: { error: 'Too many requests' },
+      headers: { 'x-ratelimit-reset': new Date(Date.now() + 2500).toISOString() },
+      times: 1,
+    }
+    up.clear()
+    const p = await c.ok('posts.save', { channels: ['mastodon'], text: 'Busy', action: 'now' })
+    await waitForPost(c, p.id, 'published')
+    const tries = up.find((x) => x.path === '/api/v1/statuses' && x.method === 'POST')
     expect(tries.length).toBe(2)
     expect(tries[1].at - tries[0].at).toBeGreaterThanOrEqual(1900)
   })
@@ -650,6 +701,32 @@ describe('a post is never sent twice', () => {
     expect(done.targets[0].remoteId).toStartWith('at://did:plc:me/app.bsky.feed.post/')
   }, 30_000)
 
+  test('a Mastodon post whose answer was lost goes out once, even after Retry', async () => {
+    up.clear()
+    up.fail['social.example/api/v1/statuses'] = {
+      status: 0,
+      body: null,
+      method: 'POST',
+      lost: true,
+      hangMs: 5000,
+      times: 1,
+    }
+    const p = await c.ok('posts.save', {
+      channels: ['mastodon'],
+      text: 'Lost on Mastodon',
+      action: 'now',
+    })
+    expect((await final(p.id, 'failed')).failReason).toContain('Not sure Mastodon got the post')
+    // Mastodon answers a create sent again with the same key with the post it already made.
+    await c.ok('posts.retry', { id: p.id })
+    await final(p.id, 'published')
+    const sent = up.find((x) => x.path === '/api/v1/statuses' && x.method === 'POST')
+    expect(sent).toHaveLength(2)
+    expect(sent[0].headers['idempotency-key']).toBe(sent[1].headers['idempotency-key'])
+    const made = [...up.state.mastoStatuses.values()].filter((x) => x.status === 'Lost on Mastodon')
+    expect(made).toHaveLength(1)
+  }, 30_000)
+
   test('a crash in the middle of sending does not send the post again', async () => {
     const up2 = startUpstream()
     const env = { WINGPOST_UPSTREAM_TIMEOUT_MS: '60000' }
@@ -939,6 +1016,25 @@ describe('channels and limits', () => {
       action: 'now',
     })
     expect(alone.problems).toEqual([])
+  })
+
+  test('a Mastodon video waits until the server has processed it', async () => {
+    const fd = new FormData()
+    const mp4 = new Uint8Array([0, 0, 0, 0x18, ...new TextEncoder().encode('ftypmp42')])
+    fd.append('file', new File([mp4], 'clip.mp4', { type: 'video/mp4' }))
+    const v = (await (await c.fetch('api/media', { method: 'POST', body: fd })).json())[0]
+    up.clear()
+    const p = await c.ok('posts.save', {
+      channels: ['mastodon'],
+      text: 'Clip',
+      media: [{ id: v.id }],
+      action: 'now',
+    })
+    await waitForPost(c, p.id, 'published')
+    const checks = up.find((x) => x.path.startsWith('/api/v1/media/'))
+    const post = up.find((x) => x.path === '/api/v1/statuses' && x.method === 'POST')[0]
+    expect(checks.length).toBe(2)
+    expect(post.at).toBeGreaterThan(checks[1].at)
   })
 
   test('two posts going out together renew an expired Bluesky sign-in only once', async () => {
