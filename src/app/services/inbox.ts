@@ -1,11 +1,14 @@
-import { and, asc, count, desc, eq, or, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, inArray, or, sql } from 'drizzle-orm'
 
+import type { Actor } from '../../core/auth/provider'
 import { newId } from '../../core/auth/tokens'
 import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { inbox, posts, postTargets } from '../schema'
+import { auditReply } from './audit'
 import { rest, resting } from './background'
 import * as channels from './channels'
+import { channelText } from './posts'
 import { general } from './settings'
 
 const byThread = (key: string) => eq(inbox.threadKey, key)
@@ -16,7 +19,7 @@ const postOf = (inst: Instance, channelId: string, remoteId: string) =>
   inst.db
     .select({
       postId: postTargets.postId,
-      text: sql<string>`COALESCE(${postTargets.textOverride}, ${posts.text})`,
+      text: channelText,
     })
     .from(postTargets)
     .innerJoin(posts, eq(posts.id, postTargets.postId))
@@ -48,39 +51,38 @@ const earlier = (inst: Instance, channelId: string, remoteId: string) =>
  */
 export async function sync(inst: Instance, opts: { due?: boolean } = {}): Promise<number> {
   let added = 0
-  for (const ch of channels.usable(inst)) {
-    const p = channels.platformOf(inst, ch.id)
-    if (!p.fetchReplies || !channels.featureOn(inst, ch.id, 'inbox') || resting(inst, ch.id))
-      continue
-    const wait = channels.inboxWait(inst, ch.id)
+  for (const { id } of channels.summaries(inst)) {
+    const p = channels.platformOf(inst, id)
+    if (!p.fetchReplies || channels.cannot(inst, id, 'inbox') || resting(inst, id)) continue
+    const wait = channels.inboxWait(inst, id)
     if (!wait) continue
     // A minute of slack so a 5-minute setting is not skipped by a tick that comes a little early.
     const now = inst.now().getTime()
-    if (opts.due && now - inst.settings.get(`inbox:last:${ch.id}`, 0) < wait * 60_000 - 60_000)
+    if (opts.due && now - inst.settings.get(`inbox:last:${id}`, 0) < wait * 60_000 - 60_000)
       continue
-    inst.settings.set(`inbox:last:${ch.id}`, now)
-    const since = new Date(inst.settings.get(`inbox:since:${ch.id}`, now - 7 * 86400_000))
+    inst.settings.set(`inbox:last:${id}`, now)
+    const since = new Date(inst.settings.get(`inbox:since:${id}`, now - 7 * 86400_000))
     try {
-      const items = await p.fetchReplies(channels.ctxFor(inst, ch.id), since)
-      const before = added
+      const items = await p.fetchReplies(channels.ctxFor(inst, id), since)
       // Many replies answer the same thing: look each one up once. An answer to a message
       // already here joins its conversation; else it belongs to our post, if it is one.
-      const found = new Map<string, Parent>()
-      const parent = (rid: string): Parent | undefined => {
-        const hit = found.get(rid) ?? earlier(inst, ch.id, rid) ?? postOf(inst, ch.id, rid)
-        if (hit) found.set(rid, hit) // a miss is asked again: what it answers may come in this batch
-        return hit
+      const found = new Map<string, Parent | null>()
+      const parent = (rid: string) => {
+        if (!found.has(rid)) found.set(rid, earlier(inst, id, rid) ?? postOf(inst, id, rid) ?? null)
+        return found.get(rid)
       }
+      const touched = new Set<string>()
+      let n = 0
       // One write to disk for the whole batch.
       inst.db.transaction(() => {
         for (const it of items) {
-          const post = it.postRemoteId ? parent(it.postRemoteId) : undefined
+          const post = it.postRemoteId ? parent(it.postRemoteId) : null
           const threadKey = post?.threadKey ?? it.threadKey
           const r = inst.db
             .insert(inbox)
             .values({
               id: newId(),
-              channelId: ch.id,
+              channelId: id,
               remoteId: it.remoteId,
               threadKey,
               postId: post?.postId ?? null,
@@ -94,19 +96,32 @@ export async function sync(inst: Instance, opts: { due?: boolean } = {}): Promis
             .onConflictDoNothing()
             .returning({ id: inbox.id })
             .get()
-          if (r) {
-            added++
-            inst.db.update(inbox).set({ done: false }).where(byThread(threadKey)).run()
-          }
+          if (!r) continue
+          n++
+          touched.add(threadKey)
+          // A reply to this one, later in the batch, joins its conversation.
+          found.set(it.remoteId, {
+            threadKey,
+            postId: post?.postId ?? null,
+            text: post?.text ?? null,
+          })
         }
+        // A new reply opens a finished conversation again.
+        if (touched.size)
+          inst.db
+            .update(inbox)
+            .set({ done: false })
+            .where(inArray(inbox.threadKey, [...touched]))
+            .run()
       })
-      inst.settings.set(`inbox:since:${ch.id}`, now - 10 * 60_000)
+      added += n
+      inst.settings.set(`inbox:since:${id}`, now - 10 * 60_000)
       // Checks in a row that found nothing new: see channels.inboxWait.
-      const quiet = inst.settings.get(`inbox:quiet:${ch.id}`, 0)
-      inst.settings.set(`inbox:quiet:${ch.id}`, added > before ? 0 : Math.min(quiet + 1, 10))
+      const quiet = inst.settings.get(`inbox:quiet:${id}`, 0)
+      inst.settings.set(`inbox:quiet:${id}`, n ? 0 : Math.min(quiet + 1, 10))
     } catch (e) {
-      rest(inst, ch.id, e)
-      inst.log.warn(`inbox sync ${ch.id}`, errMsg(e))
+      rest(inst, id, e)
+      inst.log.warn(`inbox sync ${id}`, errMsg(e))
     }
   }
   return added
@@ -132,33 +147,37 @@ function summary(key: string, msgs: Row[]) {
 const messages = (msgs: Row[]) =>
   msgs.map((m) => ({ id: m.id, mine: m.mine, author: m.authorName, text: m.text, at: m.createdAt }))
 
-/** Conversations, newest first, with counts for the filters. `withMessages` adds each one's messages. */
+/**
+ * Conversations, newest first, with counts for the filters. `withMessages` adds each listed one's
+ * messages; `limit` keeps the newest few.
+ */
 export function threads(
   inst: Instance,
-  opts: { filter?: 'all' | 'unread' | 'done'; channel?: string; withMessages?: boolean } = {},
+  opts: {
+    filter?: 'all' | 'unread' | 'done'
+    channel?: string
+    withMessages?: boolean
+    limit?: number
+  } = {},
 ) {
   const rows = inst.db.select().from(inbox).orderBy(asc(inbox.createdAt)).all()
-  const out = [...Map.groupBy(rows, (r) => r.threadKey)]
-    .map(([key, msgs]) => ({
-      ...summary(key, msgs),
-      messages: opts.withMessages ? messages(msgs) : undefined,
-    }))
+  const byKey = Map.groupBy(rows, (r) => r.threadKey)
+  const all = [...byKey]
+    .map(([key, msgs]) => summary(key, msgs))
     .toSorted((a, b) => b.at.getTime() - a.at.getTime())
+  const open = all.filter((t) => !t.done)
   const counts = {
-    all: out.filter((t) => !t.done).length,
-    unread: out.filter((t) => t.unread && !t.done).length,
-    done: out.filter((t) => t.done).length,
+    all: open.length,
+    unread: open.filter((t) => t.unread).length,
+    done: all.length - open.length,
     byChannel: {} as Record<string, number>,
   }
-  for (const t of out)
-    if (!t.done) counts.byChannel[t.channelId] = (counts.byChannel[t.channelId] ?? 0) + 1
+  for (const t of open) counts.byChannel[t.channelId] = (counts.byChannel[t.channelId] ?? 0) + 1
   const f = opts.filter ?? 'all'
-  const list = out.filter(
-    (t) =>
-      (f === 'done' ? t.done : !t.done) &&
-      (f !== 'unread' || t.unread) &&
-      (!opts.channel || t.channelId === opts.channel),
-  )
+  const list = (f === 'done' ? all.filter((t) => t.done) : open)
+    .filter((t) => (f !== 'unread' || t.unread) && (!opts.channel || t.channelId === opts.channel))
+    .slice(0, opts.limit)
+    .map((t) => ({ ...t, messages: opts.withMessages ? messages(byKey.get(t.key)!) : undefined }))
   return { threads: list, counts }
 }
 
@@ -175,7 +194,8 @@ export function setDone(inst: Instance, key: string, done: boolean) {
   inst.db.update(inbox).set({ done, read: true }).where(byThread(key)).run()
 }
 
-export async function reply(inst: Instance, key: string, text: string) {
+/** Sends a reply for `actor` and logs it. */
+export async function reply(inst: Instance, actor: Actor, key: string, text: string) {
   if (!text.trim()) throw new UserError('Write a reply first.')
   const target = inst.db
     .select()
@@ -189,12 +209,8 @@ export async function reply(inst: Instance, key: string, text: string) {
   const p = channels.platformOf(inst, id)
   const name = channels.nameOf(inst, id)
   if (!p.reply) throw new UserError(`${p.name} replies are not supported yet.`)
-  if (!channels.row(inst, id).enabled)
-    throw new UserError(`${name} is turned off. Turn it on in Settings › Channels to reply.`)
-  if (!channels.featureOn(inst, id, 'inbox'))
-    throw new UserError(
-      `The inbox is off for ${name}, or ${name} did not grant it. Turn it on in Settings › Channels and reconnect.`,
-    )
+  const why = channels.cannot(inst, id, 'inbox')
+  if (why) throw new UserError(why)
   if (p.count(text) > p.limit) throw new UserError(`The reply is too long for ${name}.`)
   const r = await p.reply(channels.ctxFor(inst, id), target.replyRef, text).catch((e) => {
     rest(inst, id, e)
@@ -214,17 +230,18 @@ export async function reply(inst: Instance, key: string, text: string) {
       mine: true,
       createdAt: inst.now(),
       read: true,
-      done: false,
     })
     .run()
   markRead(inst, key)
-  return thread(inst, key)
+  const t = thread(inst, key)
+  auditReply(inst, actor, key, t, text)
+  return t
 }
 
 /** Open conversations with an unread reply, for the badge. Counted in SQL: `state` asks on every refresh. */
 export function unreadCount(inst: Instance): number {
-  const unread = sql`SUM(CASE WHEN ${inbox.mine} = 0 AND ${inbox.read} = 0 THEN 1 ELSE 0 END) > 0`
-  const open = sql`SUM(CASE WHEN ${inbox.done} = 0 THEN 1 ELSE 0 END) > 0`
+  const unread = sql`MAX(${inbox.mine} = 0 AND ${inbox.read} = 0) = 1`
+  const open = sql`MIN(${inbox.done}) = 0`
   const threads = inst.db
     .select({ key: inbox.threadKey })
     .from(inbox)

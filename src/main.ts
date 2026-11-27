@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
-import { existsSync, mkdirSync, rmSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { existsSync } from 'node:fs'
+import { basename, join, resolve } from 'node:path'
 
 import { Command, Option } from 'commander'
 
@@ -14,13 +14,10 @@ import { SingleUserProvider } from './core/auth/provider'
 import {
   backUp,
   backupTar,
-  decryptTo,
-  fetchRemote,
-  isEncrypted,
   listRemote,
+  openBackup,
   restoreBackup,
   rollback,
-  savedPassword,
   storage,
 } from './core/backup'
 import { Instance } from './core/instance'
@@ -342,10 +339,7 @@ async function run(cmd: string, args: string[], flags: Flags) {
         ))
       )
         return console.log('Nothing changed.')
-      const r = rollback(
-        cfg.dataDir,
-        [...coreMigrations, ...wingpostApp.migrations].map((m) => m.id),
-      )
+      const r = rollback(cfg.dataDir, knownMigrations())
       console.log(
         `Put back the database from ${r.copiedAt.toISOString()}. Start ${BRAND.name} ${BRAND.version} again.`,
       )
@@ -354,16 +348,14 @@ async function run(cmd: string, args: string[], flags: Flags) {
     }
     case 'restore': {
       let from = args[0]
-      const fetched = join(cfg.dataDir, 'backups', `.restore-in-${Date.now()}`)
-      const plain = `${fetched}.tar`
-      mkdirSync(join(cfg.dataDir, 'backups'), { recursive: true })
       const hasData = existsSync(join(cfg.dataDir, BRAND.dbFile))
       // Opened only when needed: for the storage and password saved in this data folder.
       let inst = null as Instance | null
       const saved = () => (hasData ? (inst ??= open()) : null)
+      let opened: { file: string; done: () => void } | null = null
       try {
-        let file = from && existsSync(from) ? from : null
-        if (!file) {
+        const local = !!from && existsSync(from)
+        if (!local) {
           const here = saved()
           if (!here || !storage(here))
             throw new Error(
@@ -384,29 +376,13 @@ async function run(cmd: string, args: string[], flags: Flags) {
               })),
             )
           }
-          await fetchRemote(here, from, fetched)
-          file = fetched
         }
-        if (await isEncrypted(file)) {
-          // The password saved here works for backups made here; else it is asked.
-          const src = file
-          const tryWith = (p: string) => decryptTo(Bun.file(src).stream(), p, plain)
-          const pw = hasData ? savedPassword(saved()!) : undefined
-          const ok =
-            !!pw &&
-            (await tryWith(pw).then(
-              () => true,
-              () => false,
-            ))
-          if (!ok) {
-            if (!ask)
-              throw new Error(
-                `${from} is encrypted. Run it in a terminal (docker run -it ...) to enter the backup password.`,
-              )
-            await tryWith(await password('Backup password'))
-          }
-          file = plain
-        }
+        // The password saved here works for backups made here; else it is asked.
+        opened = await openBackup(cfg.dataDir, local ? { file: from } : { name: from }, {
+          here: saved,
+          ask: ask ? () => password('Backup password') : undefined,
+          locked: `${from} is encrypted. Run it in a terminal (docker run -it ...) to enter the backup password.`,
+        })
         inst?.close()
         inst = null
         if (
@@ -418,13 +394,14 @@ async function run(cmd: string, args: string[], flags: Flags) {
           ))
         )
           return console.log('Nothing changed.')
-        const { kept } = restoreBackup(cfg.dataDir, file)
+        const { kept } = restoreBackup(cfg.dataDir, opened.file, knownMigrations(), {
+          name: basename(from),
+        })
         console.log(`Restored ${from} into ${cfg.dataDir}. Start ${BRAND.bin} again.`)
         if (kept) console.log(`The database it replaced is kept at ${kept}.`)
       } finally {
         inst?.close()
-        rmSync(fetched, { force: true })
-        rmSync(plain, { force: true })
+        opened?.done()
       }
       return
     }
@@ -450,6 +427,9 @@ async function run(cmd: string, args: string[], flags: Flags) {
 }
 
 /** With the upstream override every host name is the fake upstream, so names resolve to a public test address. */
+/** Every migration this version knows: a backup or copy with others was made by a newer one. */
+const knownMigrations = () => [...coreMigrations, ...wingpostApp.migrations].map((m) => m.id)
+
 function upstreamLookup(): ((host: string) => Promise<string[]>) | undefined {
   return process.env[`${BRAND.envPrefix}_UPSTREAM_OVERRIDE`]
     ? async () => ['203.0.113.10']

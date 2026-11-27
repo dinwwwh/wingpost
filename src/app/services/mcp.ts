@@ -9,7 +9,6 @@ import { fetchPublic } from '../../core/public-fetch'
 import { allows, type Scope, SCOPE_LABEL } from '../../core/scopes'
 import { mcpLog } from '../schema'
 import * as analytics from './analytics'
-import { auditReply } from './audit'
 import * as channels from './channels'
 import * as inbox from './inbox'
 import * as media from './media'
@@ -122,9 +121,11 @@ const TOOLS: Tool[] = [
       limit: z.number().int().max(200).optional(),
     }),
     run: (inst, a) =>
-      inbox
-        .threads(inst, { filter: a.unread_only ? 'unread' : 'all', withMessages: true })
-        .threads.slice(0, a.limit ?? 50),
+      inbox.threads(inst, {
+        filter: a.unread_only ? 'unread' : 'all',
+        withMessages: true,
+        limit: a.limit ?? 50,
+      }).threads,
   },
   {
     id: 'create_draft',
@@ -155,11 +156,7 @@ const TOOLS: Tool[] = [
     desc: 'Reply to a comment as you',
     scope: 'write',
     input: z.object({ thread_key: z.string(), text: z.string().max(10000) }),
-    run: async (inst, a, actor) => {
-      const r = await inbox.reply(inst, a.thread_key, a.text)
-      auditReply(inst, actor, a.thread_key, r, a.text)
-      return r
-    },
+    run: (inst, a, actor) => inbox.reply(inst, actor, a.thread_key, a.text),
   },
   {
     id: 'update_post',

@@ -164,6 +164,9 @@ export function counts(inst: Instance) {
   return c
 }
 
+/** In SQL over post_targets joined with posts: the text a channel got (its own version, else the post's). */
+export const channelText = sql<string>`COALESCE(${postTargets.textOverride}, ${posts.text})`
+
 /** What a saved post may hold, the same for the app and for AI agents. */
 export const saveInput = z.object({
   id: z.string().optional(),

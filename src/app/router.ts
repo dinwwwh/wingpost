@@ -1,4 +1,3 @@
-import { statSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { z } from 'zod'
@@ -12,7 +11,7 @@ import { allows } from '../core/scopes'
 import { type Feature, FEATURES } from './platforms/types'
 import { POST_STATUSES } from './schema'
 import * as analytics from './services/analytics'
-import { auditPost, auditReply, channelName } from './services/audit'
+import { auditPost, channelName } from './services/audit'
 import * as channels from './services/channels'
 import * as inbox from './services/inbox'
 import * as mcp from './services/mcp'
@@ -26,14 +25,6 @@ const read = authed('read')
 const draft = authed('draft')
 const write = authed('write')
 const full = authed('full')
-
-function fileSize(p: string) {
-  try {
-    return statSync(p).size
-  } catch {
-    return 0
-  }
-}
 
 export const appRouter = {
   state: read.handler(({ context: { inst, actor } }) => {
@@ -348,11 +339,9 @@ export const appRouter = {
       }),
     reply: write
       .input(z.object({ key: z.string(), text: z.string().max(10000) }))
-      .handler(async ({ input, context }) => {
-        const r = await inbox.reply(context.inst, input.key, input.text)
-        auditReply(context.inst, context.actor, input.key, r, input.text)
-        return r
-      }),
+      .handler(({ input, context }) =>
+        inbox.reply(context.inst, context.actor, input.key, input.text),
+      ),
     sync: draft.handler(async ({ context }) => ({ added: await inbox.sync(context.inst) })),
   },
 
@@ -401,8 +390,8 @@ export const appRouter = {
             path: BRAND.dbFile,
             what: 'Posts, channels, sessions, settings and the job queue',
             size:
-              fileSize(join(inst.dataDir, BRAND.dbFile)) +
-              fileSize(join(inst.dataDir, BRAND.dbFile + '-wal')),
+              Bun.file(join(inst.dataDir, BRAND.dbFile)).size +
+              Bun.file(join(inst.dataDir, BRAND.dbFile + '-wal')).size,
           },
           { path: 'media/', what: 'Uploaded images and videos', size: dirSize(inst.files.root) },
           {
@@ -433,25 +422,7 @@ export const appRouter = {
         }),
       )
       .handler(async ({ input, context }) => {
-        const had = !!backup.describeStorage(context.inst).passwordUpdatedAt
-        const st = await backup.saveStorage(context.inst, input)
-        context.inst.audit.add(
-          context.actor,
-          'backup.storage',
-          `Saved the backup storage: ${st.bucket} at ${st.endpoint}`,
-        )
-        if (input.password)
-          context.inst.audit.add(
-            context.actor,
-            'backup.storage',
-            had ? 'Changed the backup password' : 'Set a backup password',
-          )
-        else if (had && input.clearPassword)
-          context.inst.audit.add(
-            context.actor,
-            'backup.storage',
-            'Removed the backup password. New backups are not encrypted.',
-          )
+        await backup.saveStorage(context.inst, context.actor, input)
         return backup.describeStorage(context.inst)
       }),
     test: full.handler(async ({ context }) => {
@@ -459,41 +430,18 @@ export const appRouter = {
       return { ok: true }
     }),
     removeStorage: full.handler(({ context }) => {
-      backup.removeStorage(context.inst)
-      context.inst.audit.add(
-        context.actor,
-        'backup.storage',
-        'Removed the backup storage. Backups already in it are left there.',
-      )
+      backup.removeStorage(context.inst, context.actor)
       return { ok: true }
     }),
     saveSchedule: full
       .input(
         z.object({
-          every: z.union([
-            z.literal(0),
-            z.literal(6),
-            z.literal(12),
-            z.literal(24),
-            z.literal(168),
-          ]),
+          every: z.literal(Object.keys(backup.EVERY).map(Number) as backup.Schedule['every'][]),
           keep: z.number().int().min(1).max(365),
         }),
       )
       .handler(({ input, context }) => {
-        backup.saveSchedule(context.inst, input)
-        const every = {
-          0: 'only when someone clicks Back up now',
-          6: 'every 6 hours',
-          12: 'every 12 hours',
-          24: 'every day',
-          168: 'every week',
-        }[input.every]
-        context.inst.audit.add(
-          context.actor,
-          'backup.schedule',
-          `Set backups to run ${every}, keeping the last ${input.keep}`,
-        )
+        backup.saveSchedule(context.inst, context.actor, input)
         return input
       }),
     now: full.handler(async ({ context }) => {
@@ -505,11 +453,7 @@ export const appRouter = {
     restore: full.input(z.object({ name: z.string() })).handler(async ({ input, context }) => {
       const { inst, actor } = context
       if (!inst.restart) throw new UserError('This server can’t restart itself. Use the command.')
-      await backup
-        .stageRestore(inst, input.name, inst.migrationIds, actor?.name ?? 'Someone')
-        .catch((e: Error) => {
-          throw new UserError(e.message)
-        })
+      await backup.stageRestore(inst, input.name, inst.migrationIds, actor?.name ?? 'Someone')
       inst.audit.add(actor, 'backup.restore', `Started restoring ${input.name}. Wingpost restarts.`)
       setTimeout(() => inst.restart?.(), 500)
       return { ok: true }

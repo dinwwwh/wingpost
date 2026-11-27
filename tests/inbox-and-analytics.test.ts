@@ -482,6 +482,15 @@ describe('an expired login', () => {
     up.clear()
     await c.ok('inbox.sync')
     await c.ok('analytics.report', { days: 7 })
+    // A reply waits for the reconnect too, and says so.
+    const all = [
+      ...(await c.ok('inbox.threads', {})).threads,
+      ...(await c.ok('inbox.threads', { filter: 'done' })).threads,
+    ]
+    const fbKey = all.find((t: any) => t.channelId === 'facebook').key
+    expect(await c.err('inbox.reply', { key: fbKey, text: 'hi' })).toBe(
+      '400 Reconnect Facebook in Settings › Channels.',
+    )
     expect(up.find((x) => x.host.includes('facebook'))).toHaveLength(0)
     expect(up.find((x) => x.host.includes('push.example'))).toHaveLength(0)
     // Other channels carry on.
@@ -514,8 +523,18 @@ describe('Facebook asking to slow down', () => {
     up2.clear()
     await c2.ok('analytics.report', { days: 7 })
     expect(metricCalls()).toHaveLength(2)
+    // Looking again soon asks nothing, not even about the deleted post.
+    up2.clear()
+    await c2.ok('analytics.report', { days: 7 })
+    expect(metricCalls()).toHaveLength(0)
     // A rate limit stops the sync at once, and the next syncs skip Facebook.
-    up2.fail[`graph.facebook.com/v21.0/${ids[0]}`] = {
+    const three = await c2.ok('posts.save', {
+      channels: ['facebook'],
+      text: 'Three',
+      action: 'now',
+    })
+    ids.push((await waitForPost(c2, three.id, 'published')).targets[0].remoteId)
+    up2.fail[`graph.facebook.com/v21.0/${ids[2]}`] = {
       status: 400,
       body: {
         error: { message: 'Application request limit reached', type: 'OAuthException', code: 4 },

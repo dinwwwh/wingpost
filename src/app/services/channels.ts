@@ -8,6 +8,7 @@ import {
   type Account,
   AuthExpiredError,
   type Feature,
+  FEATURES,
   type KeyField,
   type Platform,
   platform,
@@ -336,9 +337,25 @@ export const summaries = (inst: Instance) => {
     }
   })
 }
-/** Channels that are on and signed in, for background syncs. */
-export const usable = (inst: Instance) =>
-  summaries(inst).filter((c) => c.status === 'ok' || c.status === 'ready')
+
+/**
+ * Why a channel cannot use a feature right now, in plain words, or null when it can: it must be
+ * there, on, signed in, and have the feature on and granted. Inbox syncs, replies and analytics ask this.
+ */
+export function cannot(inst: Instance, id: string, f: Feature): string | null {
+  const r = inst.db.select().from(channels).where(eq(channels.id, id)).get()
+  if (!r) return 'This account was removed from Settings › Channels.'
+  const p = platform(r.platform)
+  const name = nameOf(inst, id)
+  const status = computeStatus(inst, p, r)
+  if (status === 'off') return `${name} is turned off. Turn it on in Settings › Channels.`
+  if (status !== 'ok' && status !== 'ready') return `Reconnect ${name} in Settings › Channels.`
+  if (!featureOn(inst, id, f)) {
+    const what = FEATURES[f].name
+    return `${what[0].toUpperCase()}${what.slice(1)} is off for ${name}, or ${p.name} did not grant it. Turn it on in Settings › Channels and reconnect.`
+  }
+  return null
+}
 
 /** The platforms to add an account on, and the apps there that a new account can share. */
 export const platforms = (inst: Instance) => {
