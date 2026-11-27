@@ -23,6 +23,7 @@ export function freePort(): number {
 }
 
 export type Server = Awaited<ReturnType<typeof startServer>>
+export type Client = ReturnType<typeof client>
 
 export async function waitFor(url: string, ms = 20_000) {
   const until = Date.now() + ms
@@ -158,8 +159,9 @@ export async function startServer(
       if (!m) throw new Error(`no code in: ${r.out}${r.err}`)
       return m[1] + m[2]
     },
-    async stop() {
-      proc.kill()
+    /** Stops it like Docker does; `now` kills it without waiting for work in progress. */
+    async stop(now = false) {
+      proc.kill(now ? 9 : undefined)
       await proc.exited
     },
   }
@@ -213,6 +215,13 @@ export async function signIn(s: Server, scope: Scope = 'full', name?: string) {
   return c
 }
 
+/** Waits until a post has this status (published, failed...) and returns it. */
+export const waitForPost = (c: Client, id: string, status: string, ms?: number) =>
+  until(async () => {
+    const p = await c.ok('posts.get', { id })
+    return p.status === status && p
+  }, ms)
+
 export async function until<T>(
   fn: () => Promise<T | undefined | false | null>,
   ms = 10_000,
@@ -227,8 +236,6 @@ export async function until<T>(
   }
   throw new Error(`Timed out; last value: ${JSON.stringify(last)}`)
 }
-
-type Client = ReturnType<typeof client>
 
 /** Connects the three mock channels the way a person would in Settings › Channels. */
 export async function connectAll(c: Client) {

@@ -20,6 +20,8 @@ export class Jobs {
 
   /** First retry delay; doubles each attempt. */
   retryBaseMs = 30_000
+  /** When set, every recurring job first runs this soon after start (tests only). */
+  firstRunMs?: number
   constructor(
     private db: DB,
     private now: () => Date = () => new Date(),
@@ -201,7 +203,11 @@ export class Jobs {
         this.enqueue(
           r.kind,
           {},
-          { runAt: shift(this.now(), r.firstMs), dedupeKey: r.kind, maxAttempts: 1 },
+          {
+            runAt: shift(this.now(), this.firstRunMs ?? r.firstMs),
+            dedupeKey: r.kind,
+            maxAttempts: 1,
+          },
         )
     this.timer = setInterval(() => {
       try {

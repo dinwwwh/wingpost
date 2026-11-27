@@ -61,7 +61,7 @@ describe('serving under a sub-path', () => {
     expect(cookie).toContain('HttpOnly')
     const authed = client(s.base, { cookie: cookie.split(';')[0] })
 
-    // Callback URLs come from --url, not from the Host header a caller sends.
+    // Callback URLs come from the saved public URL, not from the Host header a caller sends.
     const r = await authed.fetch('api/rpc/channels/list', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'host': 'evil.example' },
@@ -144,9 +144,7 @@ describe('several people on one server', () => {
         timezone: 'UTC',
         defaultTime: '09:00',
       })
-      await a
-        .ok('posts.save', { channels: [], text: "A's secret plan", action: 'draft' })
-        .catch(() => {})
+      await a.ok('posts.save', { channels: [], text: "A's secret plan", action: 'draft' })
       await a.ok('channels.setEnabled', { id: 'bluesky', enabled: true })
       await a.ok('channels.saveKeys', {
         id: 'bluesky',
@@ -154,9 +152,8 @@ describe('several people on one server', () => {
       })
       const tokA = (await a.ok('tokens.create', { name: 'A agent', scope: 'full' })).token
 
-      expect(
-        (await b.ok('state')).general?.workspaceName ?? (await b.ok('state')).workspaceName,
-      ).not.toBe('Tenant A')
+      expect((await b.ok('state')).general.workspaceName).not.toBe('Tenant A')
+      expect(await b.ok('posts.list', { status: ['draft'] })).toHaveLength(0)
       expect((await b.ok('channels.list')).find((x: any) => x.id === 'bluesky').enabled).toBe(false)
       expect(await b.ok('audit.list', { q: 'A agent' })).toHaveLength(0)
 

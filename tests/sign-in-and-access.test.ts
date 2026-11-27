@@ -53,9 +53,10 @@ describe('signing in with a code from the server', () => {
 
     // Write also schedules, publishes and replies, but changes no settings or sessions.
     const writer = await signIn(s, 'write', 'Writer')
+    // Allowed, so these fail only on what was sent: no channel, no such conversation.
     const sched = await writer.call('posts.save', { channels: [], text: 'hi', action: 'now' })
-    expect(sched.status).not.toBe(403)
-    expect((await writer.call('inbox.reply', { key: 'x', text: 'hi' })).status).not.toBe(403)
+    expect(sched.status).toBe(400)
+    expect((await writer.call('inbox.reply', { key: 'x', text: 'hi' })).status).toBe(404)
     expect((await writer.call('channels.saveKeys', { id: 'x', keys: {} })).status).toBe(403)
     expect((await writer.call('settings.saveGeneral', {})).status).toBe(403)
     expect((await writer.call('access.revokeOthers')).status).toBe(403)
@@ -175,7 +176,7 @@ describe('signing in with a code from the server', () => {
     expect(mcp.status).toBe(200)
   })
 
-  test('oversized requests are refused before they are read', async () => {
+  test('a huge request is turned away, signed in or not', async () => {
     const r = await fetch(new URL('api/rpc/auth/redeem', s.base), {
       method: 'POST',
       headers: { 'content-type': 'application/json' },

@@ -1,6 +1,14 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
-import { connectAll, mcpClient, type Server, signIn, startServer, until } from './harness'
+import {
+  connectAll,
+  mcpClient,
+  type Server,
+  signIn,
+  startServer,
+  until,
+  waitForPost,
+} from './harness'
 import { startUpstream } from './upstream'
 
 let s: Server
@@ -18,10 +26,7 @@ beforeAll(async () => {
     text: 'Launch day',
     action: 'now',
   })
-  post = await until(async () => {
-    const x = await c.ok('posts.get', { id: p.id })
-    return x.status === 'published' && x
-  })
+  post = await waitForPost(c, p.id, 'published')
 })
 afterAll(async () => {
   await s.stop()

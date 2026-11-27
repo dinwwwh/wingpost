@@ -190,7 +190,7 @@ describe('web app', () => {
       /^docker exec -it wingpost wingpost access-code --scope draft/,
     )
     await page.locator('.set-nav').getByRole('button', { name: 'Activity' }).click()
-    await see(page.locator('.drow'), 'Laptop (Full): '.slice(0, -2))
+    await see(page.locator('.drow'), 'Laptop (Full)')
     await page.locator('.set-nav').getByRole('button', { name: 'MCP' }).click()
     await page.getByLabel('Token name').fill('Claude Desktop')
     await page.getByRole('button', { name: 'Create token' }).click()
