@@ -100,6 +100,7 @@ function must(inst: Instance, id: string) {
 
 export const get = (inst: Instance, id: string): PostDTO => load(inst, [must(inst, id)])[0]
 
+const busy = () => new UserError('This post is being published right now.', 'CONFLICT')
 /** Out already, or going out right now: it cannot be changed any more. */
 const isOut = (s: PostStatus) => s === 'published' || s === 'publishing'
 /** Earlier than a minute ago (a minute of slack for a slow click). */
@@ -222,7 +223,8 @@ function mediaRows(inst: Instance, refs: { id: string }[]) {
 export function save(inst: Instance, input: SaveInput, actorName?: string): PostDTO {
   const t = inst.now()
   const existing = input.id ? must(inst, input.id) : undefined
-  if (existing && isOut(existing.status))
+  if (existing?.status === 'publishing') throw busy()
+  if (existing?.status === 'published')
     throw new UserError('This post is already published and cannot be changed.', 'CONFLICT')
   for (const id of input.channels) platform(id)
 
@@ -321,8 +323,7 @@ const queuePublish = (inst: Instance, id: string, at: Date) =>
   )
 
 export function remove(inst: Instance, id: string) {
-  if (must(inst, id).status === 'publishing')
-    throw new UserError('This post is being published right now.', 'CONFLICT')
+  if (must(inst, id).status === 'publishing') throw busy()
   inst.jobs.cancel(`post:${id}`)
   inst.db.delete(posts).where(eq(posts.id, id)).run() // its targets, media links and stats go with it
   return { ok: true }

@@ -296,6 +296,9 @@ describe('publishing a post', () => {
     const failed = await waitForPost(c, p.id, 'failed')
     expect(failed.attempts).toBe(1)
     expect(failed.failReason).toContain('duplicate content')
+    const [log] = await c.ok<any[]>('audit.list', { action: 'post.failed' })
+    expect(log.actor).toBe('System')
+    expect(log.summary).toStartWith('Could not publish “Same again” on X')
     delete up.fail['api.x.com/2/tweets']
   })
 
@@ -533,6 +536,8 @@ describe('publishing a post', () => {
     expect((await c.ok('posts.get', { id: p.id })).status).toBe('scheduled')
     await c.ok('settings.setQueuePaused', { paused: false })
     await waitForPost(c, p.id, 'published', 3000)
+    const log = (await c.ok<any[]>('audit.list', { q: 'the queue' })).map((e) => e.summary)
+    expect(log.slice(0, 2)).toEqual(['Resumed the queue', 'Paused the queue'])
   })
 
   test('a post moved later while the queue is paused keeps its new time', async () => {
@@ -661,6 +666,40 @@ describe('a post is never sent twice', () => {
       const x = await c.ok('posts.get', { id })
       return x.status === status && x
     }, 15_000)
+
+  test('a post going out right now cannot be edited or deleted until it is out', async () => {
+    up.clear()
+    // Bluesky takes its time answering, but the post does go out.
+    up.fail['com.atproto.repo.createRecord'] = { status: 0, body: null, lost: true, hangMs: 2000 }
+    const p = await c.ok('posts.save', { channels: ['bluesky'], text: 'In flight', action: 'now' })
+    await until(async () => up.find((x) => x.path.endsWith('createRecord')).length > 0, 10_000)
+    const busy = '409 This post is being published right now.'
+    expect(await c.err('posts.remove', { id: p.id })).toBe(busy)
+    const edit = { id: p.id, channels: ['bluesky'], text: 'Changed', action: 'now' }
+    expect(await c.err('posts.save', edit)).toBe(busy)
+    const out = await final(p.id, 'published')
+    expect(out.text).toBe('In flight')
+    expect(up.find((x) => x.path.endsWith('createRecord'))).toHaveLength(1)
+  }, 30_000)
+
+  test('a scheduled post turned back into a draft, or deleted, never goes out', async () => {
+    up.clear()
+    const soon = () => new Date(Date.now() + 1500)
+    const save = (text: string) =>
+      c.ok('posts.save', { channels: ['bluesky'], text, action: 'schedule', scheduledAt: soon() })
+    const back = await save('Second thoughts')
+    await c.ok('posts.save', {
+      id: back.id,
+      channels: ['bluesky'],
+      text: 'Second thoughts',
+      action: 'draft',
+    })
+    const gone = await save('Never mind')
+    await c.ok('posts.remove', { id: gone.id })
+    await Bun.sleep(2500) // past their time
+    expect((await c.ok('posts.get', { id: back.id })).status).toBe('draft')
+    expect(up.find((x) => x.path.endsWith('createRecord'))).toHaveLength(0)
+  }, 30_000)
 
   test('an X post whose answer was lost is not sent again on a guess', async () => {
     up.fail['api.x.com/2/tweets'] = {

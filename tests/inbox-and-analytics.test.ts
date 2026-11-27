@@ -144,6 +144,26 @@ describe('the inbox', () => {
     expect((await c.ok('audit.list', { action: 'inbox.*' })).map((e: any) => e.summary)).toContain(
       'Replied to Ann on Bluesky: “Thank you!”',
     )
+
+    // Ann writes again: the conversation marked done comes back, unread.
+    const again = new Date().toISOString()
+    const first = up.state.bskyNotifications[0]
+    up.state.bskyNotifications = [
+      {
+        ...first,
+        uri: 'at://did:plc:ann/app.bsky.feed.post/r2',
+        cid: 'rc2',
+        indexedAt: again,
+        record: {
+          text: 'One more thing',
+          createdAt: again,
+          reply: { root: first.record.reply.root, parent: { uri: first.uri, cid: first.cid } },
+        },
+      },
+    ]
+    expect(await c.ok('inbox.sync')).toEqual({ added: 1 })
+    const back = (await c.ok('inbox.threads', {})).threads.find((x: any) => x.key === ann.key)
+    expect(back).toMatchObject({ done: false, unread: true, snippet: 'One more thing' })
   })
 
   test('on a busy day every reply arrives, past the first page and on older posts', async () => {
@@ -333,6 +353,24 @@ describe('phone notifications', () => {
     await c.ok('push.test')
     expect(up.find((x) => x.path === '/dead')).toHaveLength(0)
     expect(up.find((x) => x.path === '/live')).toHaveLength(1)
+  })
+
+  test('a failed post tells your phone', async () => {
+    up.fail['api.x.com/2/tweets'] = {
+      status: 403,
+      body: { detail: 'You are not allowed to create a Tweet with duplicate content.' },
+      method: 'POST',
+      times: 1,
+    }
+    up.clear()
+    const p = await c.ok('posts.save', { channels: ['x'], text: 'Will fail', action: 'now' })
+    await waitForPost(c, p.id, 'failed')
+    const sent = await until(async () => {
+      const x = up.find((x) => x.path === '/live')
+      return x.length > 0 && x
+    })
+    expect(sent).toHaveLength(1)
+    expect(sent[0].headers.topic).toStartWith('fail-')
   })
 
   test('notifications go only to public addresses, and stop when a device is signed out or turns them off', async () => {
