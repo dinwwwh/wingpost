@@ -49,6 +49,11 @@ try {
 
   New-Item -ItemType Directory -Force -Path $dir | Out-Null
   $exe = Join-Path $dir 'wingpost.exe'
+  # A running wingpost.exe can't be replaced, but it can be renamed aside.
+  if (Test-Path $exe) {
+    Remove-Item -Force "$exe.old" -ErrorAction SilentlyContinue
+    Move-Item -Force $exe "$exe.old"
+  }
   Move-Item -Force (Join-Path $tmp $asset) $exe
 
   Write-Host "Installed $(& $exe version) to $exe"

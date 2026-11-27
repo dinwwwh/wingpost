@@ -54,7 +54,9 @@ if [ -z "$dir" ]; then
 fi
 mkdir -p "$dir"
 chmod +x "$tmp/$asset"
-mv "$tmp/$asset" "$dir/wingpost"
+# Copy next to the old binary, then rename over it: atomic, and fine while the old one runs.
+cp "$tmp/$asset" "$dir/.wingpost.new"
+mv -f "$dir/.wingpost.new" "$dir/wingpost"
 
 echo "Installed $("$dir/wingpost" version) to $dir/wingpost"
 case ":$PATH:" in *":$dir:"*) ;; *) echo "Add $dir to your PATH to run it as wingpost." ;; esac
