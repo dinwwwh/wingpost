@@ -6,7 +6,7 @@ import { QueryClient } from '@tanstack/react-query'
 
 import { addDays, fromZoned, zoned } from '../app/time'
 import { BRAND } from '../brand'
-import type { Scope } from '../core/scopes'
+import { allows, type Scope } from '../core/scopes'
 import type { AppRouter } from '../main'
 
 export { addDays, fromZoned, zoned }
@@ -33,6 +33,7 @@ export const refresh = () => queryClient.invalidateQueries()
 export type State = Awaited<ReturnType<typeof api.state>>
 export type Post = Awaited<ReturnType<typeof api.posts.get>>
 export type Channel = Awaited<ReturnType<typeof api.channels.list>>[number]
+export type MediaItem = Awaited<ReturnType<typeof api.media.list>>['items'][number]
 export { allows, type Scope, SCOPE_LABEL, SCOPES } from '../core/scopes'
 
 /** The image, without a tag: commands add the running version. */
@@ -59,7 +60,7 @@ export const PST: Record<string, string> = {
   publishing: 'Publishing',
 }
 
-export const errMsg = (e: unknown) => (e as any)?.message ?? String(e)
+export { errMsg } from '../core/errors'
 
 export function t12(t: string) {
   const [h, m = '00'] = t.split(':')
@@ -122,6 +123,12 @@ export const fmtN = (n: number) =>
       : n >= 1e3
         ? (n / 1e3).toFixed(1) + 'K'
         : String(n)
+
+/** The server's rule: a post that went out is fixed; Write changes any other post, Draft only drafts. */
+export const canChangePost = (scope: Scope, status: Post['status']) =>
+  status !== 'published' &&
+  status !== 'publishing' &&
+  (allows(scope, 'write') || (allows(scope, 'draft') && status === 'draft'))
 
 /** Post time: scheduled or published, else last edit (drafts). */
 export const postAt = (p: Post) => p.publishedAt ?? p.scheduledAt ?? p.updatedAt

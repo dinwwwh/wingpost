@@ -5,18 +5,18 @@ import { BackupBar, FailBar, useApp, useRoute } from '../ctx'
 import {
   addDays,
   api,
+  canChangePost,
   fromZoned,
   hourLabel,
   orpc,
   parts,
   type Post,
   postAt,
-  refresh,
   t12,
   today,
   zoned,
 } from '../lib'
-import { Icon, Tile, toast, toastError } from '../ui'
+import { act, Icon, Tile, toastError } from '../ui'
 
 const HSTART = 8,
   HEND = 22,
@@ -41,7 +41,7 @@ export function Chips({ ids }: { ids: string[] }) {
 const snippet = (p: Post) => (p.text || p.thread[0] || '(no text)').slice(0, 120)
 
 export function Calendar() {
-  const { tz, compose, canDraft, canWrite } = useApp()
+  const { tz, compose, scope, canDraft } = useApp()
   const { go } = useRoute()
   const t = today(tz)
   const [view, setView] = React.useState<'week' | 'month'>(
@@ -118,21 +118,13 @@ export function Calendar() {
       toastError('Pick a time in the future.')
       return
     }
-    try {
-      await api.posts.move({ id: p.id, at })
-      toast(
-        `Moved to ${date === t ? 'today' : `${parts(date).dow} ${parts(date).num}`}, ${t12(zoned(at, tz).time)}`,
-      )
-      void refresh()
-    } catch (e) {
-      toastError(e)
-    }
+    await act(
+      api.posts.move({ id: p.id, at }),
+      `Moved to ${date === t ? 'today' : `${parts(date).dow} ${parts(date).num}`}, ${t12(zoned(at, tz).time)}`,
+    )
   }
-  const canDrag = (p: Post) =>
-    (canWrite && p.status !== 'published' && p.status !== 'publishing') ||
-    (canDraft && p.status === 'draft')
   const dragProps = (p: Post) => ({
-    draggable: canDrag(p),
+    draggable: canChangePost(scope, p.status),
     onDragStart: (e: React.DragEvent) => {
       e.dataTransfer.effectAllowed = 'move'
       e.dataTransfer.setData('text/plain', p.id)
@@ -243,7 +235,7 @@ export function Calendar() {
                               type="button"
                               className={over === key ? 'slot slot-over' : 'slot'}
                               aria-label={`New post on ${p.dow} ${p.num} at ${hourLabel(h)}`}
-                              onClick={() => canDraft && compose({ date: d, time })}
+                              onClick={() => compose({ date: d, time })}
                               onDragOver={(e) => {
                                 if (dragId) {
                                   e.preventDefault()

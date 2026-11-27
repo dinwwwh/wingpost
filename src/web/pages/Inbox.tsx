@@ -2,8 +2,8 @@ import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import { useApp } from '../ctx'
-import { ago, api, orpc, refresh, when } from '../lib'
-import { Icon, Tile, toast, toastError } from '../ui'
+import { ago, api, orpc, queryClient, when } from '../lib'
+import { act, Icon, Tile } from '../ui'
 
 export function Inbox() {
   const { state, tz, canDraft, canWrite } = useApp()
@@ -26,44 +26,26 @@ export function Inbox() {
   const th = t.data
   const chName = (id: string) => state.channels.find((c) => c.id === id)?.name ?? id
   const chShort = (id: string) => state.channels.find((c) => c.id === id)?.short ?? id
+  // Reading marks it read: update the badge and the list, not the thread just loaded.
   React.useEffect(() => {
-    if (t.data) void refresh()
-  }, [t.data?.key]) // reading marks it read; update the badge
+    if (!t.data) return
+    void queryClient.invalidateQueries({ queryKey: orpc.state.key() })
+    void queryClient.invalidateQueries({ queryKey: orpc.inbox.threads.key() })
+  }, [t.data?.key])
 
   async function send(e: React.FormEvent) {
     e.preventDefault()
     if (!cur || !reply.trim()) return
     setBusy(true)
-    try {
-      await api.inbox.reply({ key: cur, text: reply })
-      setReply('')
-      toast('Reply sent')
-      void refresh()
-    } catch (x) {
-      toastError(x)
-    }
+    if (await act(api.inbox.reply({ key: cur, text: reply }), 'Reply sent')) setReply('')
     setBusy(false)
   }
   async function done() {
     if (!th) return
-    try {
-      await api.inbox.setDone({ key: th.key, done: !th.done })
-      toast(th.done ? 'Moved back to the inbox' : 'Marked as done')
-      setSel(null)
-      void refresh()
-    } catch (x) {
-      toastError(x)
-    }
+    const msg = th.done ? 'Moved back to the inbox' : 'Marked as done'
+    if (await act(api.inbox.setDone({ key: th.key, done: !th.done }), msg)) setSel(null)
   }
-  async function sync() {
-    try {
-      const r = await api.inbox.sync()
-      toast(r.added ? `${r.added} new` : 'No new replies')
-      void refresh()
-    } catch (x) {
-      toastError(x)
-    }
-  }
+  const sync = () => act(api.inbox.sync(), (r) => (r.added ? `${r.added} new` : 'No new replies'))
 
   const filters: [typeof filter, string, number][] = [
     ['all', 'Open', counts?.all ?? 0],

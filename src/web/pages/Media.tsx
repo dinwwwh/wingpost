@@ -2,25 +2,10 @@ import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import { useApp } from '../ctx'
-import { api, bytes, orpc, refresh, shortDate, url } from '../lib'
-import { Icon, toast, toastError } from '../ui'
+import { api, bytes, type MediaItem, orpc, shortDate, url } from '../lib'
+import { act, Icon, Seg } from '../ui'
 
-export type MediaItem = {
-  id: string
-  name: string
-  kind: string
-  mime: string
-  size: number
-  width: number | null
-  height: number | null
-  alt: string
-  createdAt: Date
-  used: number
-  path: string
-}
-
-/** Uploads files through the multipart endpoint (oRPC is JSON only). */
-// Plain JSON, so only the fields used here (dates would arrive as strings).
+/** Uploads files through the multipart endpoint (oRPC is JSON only). Plain JSON, so only the fields used here (dates would arrive as strings). */
 export async function uploadFiles(
   files: FileList | File[],
 ): Promise<Pick<MediaItem, 'id' | 'name' | 'kind' | 'alt' | 'path'>[]> {
@@ -60,7 +45,7 @@ export function Thumb({
 export function Media() {
   const { canDraft, canWrite, compose, tz } = useApp()
   const q = useQuery(orpc.media.list.queryOptions())
-  const items = (q.data?.items ?? []) as MediaItem[]
+  const items = q.data?.items ?? []
   const [f, setF] = React.useState<'all' | 'image' | 'video' | 'unused'>('all')
   const [sel, setSel] = React.useState<string | null>(null)
   const input = React.useRef<HTMLInputElement>(null)
@@ -71,14 +56,10 @@ export function Media() {
 
   async function onFiles(list: FileList | null) {
     if (!list?.length) return
-    try {
-      const r = await uploadFiles(list)
-      toast(r.length === 1 ? `Uploaded ${r[0].name}` : `Uploaded ${r.length} files`)
+    await act(uploadFiles(list), (r) => {
       setSel(r[0]?.id ?? null)
-      void refresh()
-    } catch (e) {
-      toastError(e)
-    }
+      return r.length === 1 ? `Uploaded ${r[0].name}` : `Uploaded ${r.length} files`
+    })
     if (input.current) input.current.value = ''
   }
   return (
@@ -95,26 +76,24 @@ export function Media() {
     >
       <div className="med-main">
         <div className="med-tool">
-          <div className="seg" role="group" aria-label="Filter media">
-            {(
+          <Seg
+            value={f}
+            options={(
               [
                 ['all', 'All'],
                 ['image', 'Images'],
                 ['video', 'Videos'],
                 ['unused', 'Unused'],
               ] as const
-            ).map(([k, l]) => (
-              <button
-                key={k}
-                type="button"
-                className={f === k ? 'seg-btn seg-on' : 'seg-btn'}
-                aria-pressed={f === k}
-                onClick={() => setF(k)}
-              >
+            ).map(([k, l]) => [
+              k,
+              <>
                 {l} <span className="count">{count(k)}</span>
-              </button>
-            ))}
-          </div>
+              </>,
+            ])}
+            onChange={setF}
+            label="Filter media"
+          />
           <span className="grow"></span>
           <span className="muted small">{bytes(q.data?.bytes ?? 0)} in media/</span>
           {canDraft && (
@@ -205,24 +184,10 @@ function Side({
 }) {
   const [alt, setAlt] = React.useState(m.alt)
   const saveAlt = async () => {
-    if (alt === m.alt) return
-    try {
-      await api.media.setAlt({ id: m.id, alt })
-      toast('Alt text saved')
-      void refresh()
-    } catch (e) {
-      toastError(e)
-    }
+    if (alt !== m.alt) await act(api.media.setAlt({ id: m.id, alt }), 'Alt text saved')
   }
   const del = async () => {
-    try {
-      await api.media.remove({ id: m.id })
-      toast(`Deleted ${m.name}`)
-      onDeleted()
-      void refresh()
-    } catch (e) {
-      toastError(e)
-    }
+    if (await act(api.media.remove({ id: m.id }), `Deleted ${m.name}`)) onDeleted()
   }
   return (
     <aside className="med-side" aria-label="File details">

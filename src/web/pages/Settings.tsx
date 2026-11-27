@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import { useApp, useRoute } from '../ctx'
@@ -8,9 +8,9 @@ import {
   api,
   bytes,
   codeCmd,
+  errMsg,
   IMAGE,
   orpc,
-  refresh,
   type Scope,
   SCOPE_CLS,
   SCOPE_HELP,
@@ -20,7 +20,7 @@ import {
   url,
   when,
 } from '../lib'
-import { CopyButton, Icon, Seg, Switch, toast, toastError } from '../ui'
+import { act, CopyButton, Icon, Seg, Switch, toast, toastError } from '../ui'
 import { ChannelsPanel } from './Channels'
 import { PublicUrl } from './Setup'
 
@@ -80,15 +80,7 @@ const ZONES: string[] = (() => {
 function General() {
   const { state, canFull } = useApp()
   const [g, setG] = React.useState(state.general)
-  const save = async () => {
-    try {
-      await api.settings.saveGeneral(g)
-      toast('Settings saved')
-      void refresh()
-    } catch (e) {
-      toastError(e)
-    }
-  }
+  const save = () => act(api.settings.saveGeneral(g), 'Settings saved')
   return (
     <>
       <section className="card">
@@ -260,8 +252,7 @@ function Channels() {
 }
 
 function Mcp() {
-  const { canFull, scope: my } = useApp()
-  const canDraft = allows(my, 'draft')
+  const { canFull, canDraft, scope: my } = useApp()
   const st = useQuery(orpc.mcp.state.queryOptions())
   const toks = useQuery(orpc.tokens.list.queryOptions())
   const [name, setName] = React.useState('')
@@ -313,26 +304,13 @@ function Mcp() {
     ],
   ]
   const cl = CLIENTS.find((c) => c[0] === client)!
-  const act = async (fn: () => Promise<unknown>, msg?: string) => {
-    try {
-      await fn()
-      if (msg) toast(msg)
-      void refresh()
-    } catch (e) {
-      toastError(e)
-    }
-  }
   async function create(e: React.FormEvent) {
     e.preventDefault()
     if (!name.trim()) return toastError('Give the token a name, like the app it is for.')
-    try {
-      const r = await api.tokens.create({ name: name.trim(), scope })
+    await act(api.tokens.create({ name: name.trim(), scope }), (r) => {
       setFresh({ name: r.row.name, token: r.token })
       setName('')
-      void refresh()
-    } catch (x) {
-      toastError(x)
-    }
+    })
   }
   return (
     <div className="mcp">
@@ -359,7 +337,7 @@ function Mcp() {
             on={s.enabled}
             onChange={(v) =>
               act(
-                () => api.mcp.setEnabled({ enabled: v }),
+                api.mcp.setEnabled({ enabled: v }),
                 v ? 'MCP server turned on' : 'MCP server turned off',
               )
             }
@@ -465,7 +443,7 @@ function Mcp() {
                   <button
                     type="button"
                     className="ghost danger"
-                    onClick={() => act(() => api.tokens.revoke({ id: k.id }), `Revoked ${k.name}`)}
+                    onClick={() => act(api.tokens.revoke({ id: k.id }), `Revoked ${k.name}`)}
                   >
                     Revoke
                   </button>
@@ -519,7 +497,7 @@ function Mcp() {
                 </span>
                 <Switch
                   on={t.on}
-                  onChange={(v) => act(() => api.mcp.setTool({ id: t.id, on: v }))}
+                  onChange={(v) => act(api.mcp.setTool({ id: t.id, on: v }))}
                   label={`Allow ${t.id}`}
                   disabled={!canDraft || !allows(my, t.scope as Scope)}
                 />
@@ -558,15 +536,6 @@ function Access() {
   const q = useQuery(orpc.access.sessions.queryOptions())
   const [scope, setScope] = React.useState<Scope>('draft')
   const cmd = `${codeCmd} --scope ${scope} --name "Phone"`
-  const act = async (fn: () => Promise<unknown>, msg: string) => {
-    try {
-      await fn()
-      toast(msg)
-      void refresh()
-    } catch (e) {
-      toastError(e)
-    }
-  }
   const signOut = async () => {
     await api.auth.signOut().catch(() => {})
     location.href = url('./')
@@ -628,9 +597,7 @@ function Access() {
                     <button
                       type="button"
                       className="btn sm"
-                      onClick={() =>
-                        act(() => api.access.revoke({ id: x.id }), `Signed out ${x.name}`)
-                      }
+                      onClick={() => act(api.access.revoke({ id: x.id }), `Signed out ${x.name}`)}
                     >
                       Revoke
                     </button>
@@ -645,7 +612,7 @@ function Access() {
             <button
               type="button"
               className="btn sm"
-              onClick={() => act(() => api.access.revokeOthers(), 'Signed out every other device')}
+              onClick={() => act(api.access.revokeOthers(), 'Signed out every other device')}
             >
               Sign out other devices
             </button>
@@ -677,24 +644,19 @@ function Activity() {
   const { tz } = useApp()
   const [action, setAction] = React.useState('')
   const [qs, setQs] = React.useState('')
-  const [pages, setPages] = React.useState<number[]>([])
-  const q = useQuery(
-    orpc.audit.list.queryOptions({
-      input: { action: action || undefined, q: qs || undefined, limit: 50 },
-    }),
-  )
-  const more = useQuery({
-    ...orpc.audit.list.queryOptions({
-      input: {
+  const q = useInfiniteQuery(
+    orpc.audit.list.infiniteOptions({
+      input: (before: number | undefined) => ({
         action: action || undefined,
         q: qs || undefined,
-        limit: 100,
-        before: pages[pages.length - 1],
-      },
+        limit: 50,
+        before,
+      }),
+      initialPageParam: undefined,
+      getNextPageParam: (page) => (page.length === 50 ? page[49].id : undefined),
     }),
-    enabled: pages.length > 0,
-  })
-  const rows = [...(q.data ?? []), ...(pages.length ? (more.data ?? []) : [])]
+  )
+  const rows = q.data?.pages.flat() ?? []
   return (
     <>
       <div className="set-intro">
@@ -708,10 +670,7 @@ function Activity() {
           className="input"
           style={{ width: 'auto' }}
           value={action}
-          onChange={(e) => {
-            setAction(e.target.value)
-            setPages([])
-          }}
+          onChange={(e) => setAction(e.target.value)}
           aria-label="Kind of activity"
         >
           {ACTIONS.map(([v, l]) => (
@@ -724,10 +683,7 @@ function Activity() {
           className="input grow"
           style={{ minWidth: 200 }}
           value={qs}
-          onChange={(e) => {
-            setQs(e.target.value)
-            setPages([])
-          }}
+          onChange={(e) => setQs(e.target.value)}
           placeholder="Search by name or words, like “Laptop” or “Bluesky”"
           aria-label="Search activity"
         />
@@ -748,12 +704,13 @@ function Activity() {
             {!rows.length && <div className="empty">Nothing yet.</div>}
           </div>
         </div>
-        {rows.length >= 50 && q.data?.length === 50 && (
+        {q.hasNextPage && (
           <div className="card-f">
             <button
               type="button"
               className="btn sm"
-              onClick={() => setPages([...pages, rows[rows.length - 1].id])}
+              disabled={q.isFetchingNextPage}
+              onClick={() => void q.fetchNextPage()}
             >
               Show older
             </button>
@@ -800,18 +757,8 @@ function Backup() {
   }, [restoring])
   const b = q.data
   if (!b) return null
-  const act = async (fn: () => Promise<unknown>, msg: string) => {
-    try {
-      await fn()
-      toast(msg)
-      void refresh()
-    } catch (e) {
-      toastError(e)
-      void refresh()
-    }
-  }
   const sched = (patch: Partial<BackupState['schedule']>) =>
-    act(() => api.backup.saveSchedule({ ...b.schedule, ...patch }), 'Saved')
+    act(api.backup.saveSchedule({ ...b.schedule, ...patch }), 'Saved')
   const lastAt = b.last?.at
   const next =
     lastAt && b.schedule.every ? new Date(lastAt.getTime() + b.schedule.every * 3600_000) : null
@@ -966,7 +913,7 @@ function Backup() {
               type="button"
               className="btn primary sm"
               disabled={!b.storage}
-              onClick={() => act(() => api.backup.now(), 'Backed up to S3')}
+              onClick={() => act(api.backup.now(), 'Backed up to S3')}
             >
               Back up now
             </button>
@@ -1064,25 +1011,19 @@ function Storage({ b, canFull }: { b: BackupState; canFull: boolean }) {
     ],
   ] as const
   const save = async (clearPassword = false) => {
-    try {
-      await api.backup.saveStorage({
-        ...v,
-        secretAccessKey: sec.secretAccessKey || undefined,
-        password: sec.password || undefined,
-        clearPassword,
-      })
-      toast(
-        clearPassword
-          ? 'Backup password removed. New backups are unencrypted.'
-          : 'Backup storage saved',
-      )
-      setSec({ secretAccessKey: '', password: '' })
-      setEdit({ secretAccessKey: false, password: false })
-      setTest(null)
-      void refresh()
-    } catch (e) {
-      toastError(e)
-    }
+    const saved = api.backup.saveStorage({
+      ...v,
+      secretAccessKey: sec.secretAccessKey || undefined,
+      password: sec.password || undefined,
+      clearPassword,
+    })
+    const msg = clearPassword
+      ? 'Backup password removed. New backups are unencrypted.'
+      : 'Backup storage saved'
+    if (!(await act(saved, msg))) return
+    setSec({ secretAccessKey: '', password: '' })
+    setEdit({ secretAccessKey: false, password: false })
+    setTest(null)
   }
   const runTest = async () => {
     setTest('busy')
@@ -1090,19 +1031,19 @@ function Storage({ b, canFull }: { b: BackupState; canFull: boolean }) {
       await api.backup.test()
       setTest({ ok: true, note: 'Connected. Wingpost can write to this bucket.' })
     } catch (e) {
-      setTest({ ok: false, note: (e as Error).message })
+      setTest({ ok: false, note: errMsg(e) })
     }
   }
   const remove = async () => {
-    try {
-      await api.backup.removeStorage()
-      toast('Storage removed. Backups already in the bucket stay there.')
-      setV(blank)
-      setTest(null)
-      void refresh()
-    } catch (e) {
-      toastError(e)
-    }
+    if (
+      !(await act(
+        api.backup.removeStorage(),
+        'Storage removed. Backups already in the bucket stay there.',
+      ))
+    )
+      return
+    setV(blank)
+    setTest(null)
   }
   const [cls, label] = !b.storage
     ? ['st st-off', 'Not set up']

@@ -2,20 +2,8 @@ import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import { BackupBar, FailBar, useApp, useRoute } from '../ctx'
-import {
-  api,
-  dayLabel,
-  orpc,
-  parts,
-  type Post,
-  postAt,
-  PST,
-  refresh,
-  t12,
-  today,
-  zoned,
-} from '../lib'
-import { Icon, Switch, Tile, toast, toastError } from '../ui'
+import { api, dayLabel, orpc, parts, type Post, postAt, PST, t12, today, zoned } from '../lib'
+import { act, Icon, Seg, Switch, Tile } from '../ui'
 import { Chips } from './Calendar'
 
 type F = 'scheduled' | 'draft' | 'published' | 'failed'
@@ -58,32 +46,26 @@ export function Queue() {
     setFilter(f)
     history.replaceState(null, '', location.pathname + (f === 'scheduled' ? '' : `?filter=${f}`))
   }
-  async function togglePause() {
-    try {
-      await api.settings.setQueuePaused({ paused: !state.queuePaused })
-      toast(state.queuePaused ? 'Queue resumed' : 'Queue paused')
-      void refresh()
-    } catch (e) {
-      toastError(e)
-    }
-  }
+  const togglePause = () =>
+    act(
+      api.settings.setQueuePaused({ paused: !state.queuePaused }),
+      state.queuePaused ? 'Queue resumed' : 'Queue paused',
+    )
   const tzShort = tz.replace(/_/g, ' ')
   return (
     <div className="queue">
       <div className="qtool">
-        <div className="seg">
-          {FILTERS.map(([f, l]) => (
-            <button
-              key={f}
-              type="button"
-              className={filter === f ? 'seg-btn seg-on' : 'seg-btn'}
-              aria-pressed={filter === f}
-              onClick={() => pick(f)}
-            >
+        <Seg
+          value={filter}
+          options={FILTERS.map(([f, l]) => [
+            f,
+            <>
               {l} <span className="count">{counts[f]}</span>
-            </button>
-          ))}
-        </div>
+            </>,
+          ])}
+          onChange={pick}
+          label="Filter posts"
+        />
         <span className="grow"></span>
         <button
           type="button"
@@ -251,14 +233,7 @@ function SlotRow({
   const { canFull } = useApp()
   const [adding, setAdding] = React.useState(false)
   const [v, setV] = React.useState('09:00')
-  const save = async (next: string[]) => {
-    try {
-      await api.channels.setPostingTimes({ id, times: next })
-      void refresh()
-    } catch (e) {
-      toastError(e)
-    }
-  }
+  const save = (next: string[]) => act(api.channels.setPostingTimes({ id, times: next }))
   return (
     <div className="qs-row">
       <span className="qs-ch">

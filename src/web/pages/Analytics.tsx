@@ -2,8 +2,8 @@ import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import { useApp } from '../ctx'
-import { api, fmtN, orpc, parts, refresh, shortDate } from '../lib'
-import { Tile, toast, toastError } from '../ui'
+import { api, fmtN, orpc, parts, shortDate } from '../lib'
+import { act, Seg, Tile } from '../ui'
 import { Chips } from './Calendar'
 
 export function Analytics() {
@@ -54,31 +54,16 @@ export function Analytics() {
       if (v > best.v) best = { v, d: r.heat.dows[i], b: r.heat.blocks[j] }
     }),
   )
-  async function sync() {
-    try {
-      await api.analytics.sync()
-      toast('Numbers updated')
-      void refresh()
-    } catch (e) {
-      toastError(e)
-    }
-  }
+  const sync = () => act(api.analytics.sync(), 'Numbers updated')
   return (
     <div className="an">
       <div className="an-tool">
-        <div className="seg">
-          {([7, 30, 90] as const).map((d) => (
-            <button
-              key={d}
-              type="button"
-              className={days === d ? 'seg-btn seg-on' : 'seg-btn'}
-              aria-pressed={days === d}
-              onClick={() => setDays(d)}
-            >
-              {d} days
-            </button>
-          ))}
-        </div>
+        <Seg
+          value={days}
+          options={([7, 30, 90] as const).map((d) => [d, `${d} days`])}
+          onChange={setDays}
+          label="Time range"
+        />
         <div className="an-chs">
           <button
             type="button"

@@ -2,6 +2,8 @@ import { Switch as SdkSwitch, SwitchThumb } from '@ui-sdk/react/switch'
 import { createToaster, Toast, ToastRegion, ToastTitle } from '@ui-sdk/react/toast'
 import * as React from 'react'
 
+import { errMsg, refresh } from './lib'
+
 const P: Record<string, React.ReactNode> = {
   plane: <path d="m22 2-7 20-4-9-9-4 20-7z" />,
   copy: (
@@ -163,7 +165,7 @@ export function Tile({
   title?: string
 }) {
   return (
-    <span className={`tile ${size ?? ''} t-${id}`.replace('  ', ' ')} title={title}>
+    <span className={['tile', size, `t-${id}`].filter(Boolean).join(' ')} title={title}>
       {short}
     </span>
   )
@@ -185,7 +187,7 @@ export function Switch({
     <SdkSwitch
       className="switch"
       checked={on}
-      onCheckedChange={(v: boolean) => onChange(v)}
+      onCheckedChange={onChange}
       aria-label={label}
       disabled={disabled}
     >
@@ -194,7 +196,7 @@ export function Switch({
   )
 }
 
-export function Seg<T extends string>({
+export function Seg<T extends string | number>({
   value,
   options,
   onChange,
@@ -226,7 +228,28 @@ export function Seg<T extends string>({
 
 const toaster = createToaster()
 export const toast = (msg: string) => toaster(msg)
-export const toastError = (e: unknown) => toaster.error((e as any)?.message ?? String(e))
+export const toastError = (e: unknown) => toaster.error(errMsg(e))
+
+/**
+ * Wait for a change, then refetch what is on screen. On success it toasts `done` (a message, or a
+ * function of the result that returns one); on failure it toasts the error. True when it worked.
+ */
+export async function act<T>(
+  p: Promise<T>,
+  done?: string | ((r: T) => string | void),
+): Promise<boolean> {
+  try {
+    const r = await p
+    const msg = typeof done === 'function' ? done(r) : done
+    if (msg) toast(msg)
+    return true
+  } catch (e) {
+    toastError(e)
+    return false
+  } finally {
+    void refresh()
+  }
+}
 
 export function Toasts() {
   return (
