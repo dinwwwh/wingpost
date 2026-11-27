@@ -307,6 +307,9 @@ describe('MCP', () => {
     expect(await names(draftT)).toContain('create_draft')
     expect(await names(draftT)).not.toContain('publish_now')
     expect(await names(fullT)).toHaveLength(12)
+    // Settings › MCP shows when each token was last used.
+    const used = (await c.ok<any[]>('tokens.list')).find((t) => t.name === 'Reader')
+    expect(used.lastUsedAt).toBeInstanceOf(Date)
 
     const call = (m: typeof readT, name: string, args: unknown) =>
       m('tools/call', { name, arguments: args })
