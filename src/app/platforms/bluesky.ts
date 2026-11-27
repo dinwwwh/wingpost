@@ -171,20 +171,20 @@ async function richText(
       index: { byteStart: start, byteEnd: start + bytes(shown) },
       features: [{ $type: 'app.bsky.richtext.facet#link', uri: m[0] }],
     })
-    last = m.index! + m[0].length
+    last = m.index + m[0].length
   }
   text += raw.slice(last)
   const byteAt = (i: number) => bytes(text.slice(0, i))
   const add = (start: number, end: number, feature: any) =>
     facets.push({ index: { byteStart: byteAt(start), byteEnd: byteAt(end) }, features: [feature] })
   for (const m of text.matchAll(/(^|\s)#([^\s#.,;:!?]+)/g)) {
-    const start = m.index! + m[1].length
+    const start = m.index + m[1].length
     add(start, start + 1 + m[2].length, { $type: 'app.bsky.richtext.facet#tag', tag: m[2] })
   }
   for (const m of text.matchAll(/(^|\s)@([a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/g)) {
     try {
       const r = await xrpc(ctx, 'com.atproto.identity.resolveHandle', { query: { handle: m[2] } })
-      const start = m.index! + m[1].length
+      const start = m.index + m[1].length
       add(start, start + 1 + m[2].length, {
         $type: 'app.bsky.richtext.facet#mention',
         did: r.did,

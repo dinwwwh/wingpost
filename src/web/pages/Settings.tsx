@@ -433,13 +433,11 @@ function Mcp() {
                   <Icon n="key" /> {k.name}
                 </span>
                 <span>
-                  <span className={SCOPE_CLS[k.scope as Scope]}>
-                    {SCOPE_LABEL[k.scope as Scope]}
-                  </span>
+                  <span className={SCOPE_CLS[k.scope]}>{SCOPE_LABEL[k.scope]}</span>
                 </span>
                 <span className="muted">{k.createdAt.toLocaleDateString()}</span>
                 <span className="muted">{ago(k.lastUsedAt)}</span>
-                {canDraft && allows(my, k.scope as Scope) ? (
+                {canDraft && allows(my, k.scope) ? (
                   <button
                     type="button"
                     className="ghost danger"
@@ -450,9 +448,7 @@ function Mcp() {
                 ) : (
                   <span
                     className="muted small"
-                    title={
-                      canDraft ? `Needs a ${SCOPE_LABEL[k.scope as Scope]} session` : undefined
-                    }
+                    title={canDraft ? `Needs a ${SCOPE_LABEL[k.scope]} session` : undefined}
                   >
                     {canDraft ? 'Locked' : 'View only'}
                   </span>
@@ -492,14 +488,14 @@ function Mcp() {
               <div key={t.id} className="tool">
                 <code className="tool-name">{t.id}</code>
                 <span className="grow muted small">{t.desc}</span>
-                <span className={SCOPE_CLS[t.scope as Scope]}>
-                  Needs {SCOPE_LABEL[t.scope as Scope].toLowerCase()}
+                <span className={SCOPE_CLS[t.scope]}>
+                  Needs {SCOPE_LABEL[t.scope].toLowerCase()}
                 </span>
                 <Switch
                   on={t.on}
                   onChange={(v) => act(api.mcp.setTool({ id: t.id, on: v }))}
                   label={`Allow ${t.id}`}
-                  disabled={!canDraft || !allows(my, t.scope as Scope)}
+                  disabled={!canDraft || !allows(my, t.scope)}
                 />
               </div>
             ))}

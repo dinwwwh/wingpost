@@ -21,7 +21,7 @@ export function zoned(d: Date, tz: string) {
   return {
     date: `${p.year}-${p.month}-${p.day}`,
     time: `${p.hour}:${p.minute}`,
-    weekday: p.weekday as string,
+    weekday: p.weekday,
     hour: Number(p.hour),
     minute: Number(p.minute),
   }

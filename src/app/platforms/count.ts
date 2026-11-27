@@ -44,7 +44,7 @@ export function countX(text: string): number {
     last = 0
   for (const m of t.matchAll(LINK)) {
     n += weigh(t.slice(last, m.index)) + 23
-    last = m.index! + m[0].length
+    last = m.index + m[0].length
   }
   return n + weigh(t.slice(last))
 }

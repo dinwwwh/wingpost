@@ -465,7 +465,7 @@ function upstreamFetch(): typeof fetch | undefined {
   if (!target) return undefined
   const t = new URL(target)
   return (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const req = new Request(input as any, init)
+    const req = new Request(input, init)
     const u = new URL(req.url)
     const host = u.host
     const addr = u.hostname

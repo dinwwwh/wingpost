@@ -54,7 +54,7 @@ export async function fetchPublicOnce(inst: Instance, u: URL, init: RequestInit 
     redirect: 'manual',
     // The certificate is still checked against the name, not the address.
     ...(isIP(host) ? {} : { tls: { serverName: host } }),
-  } as RequestInit)
+  })
 }
 
 /**

@@ -291,6 +291,6 @@ export function mcpClient(base: string, token: string) {
       },
       body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }),
     })
-    return { status: r.status, body: (await r.json().catch(() => null)) as any }
+    return { status: r.status, body: await r.json().catch((): any => null) }
   }
 }

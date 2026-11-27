@@ -47,7 +47,7 @@ try {
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ json: { code: m[1] + m[2] } }),
   })
-  const cookie = res.headers.get('set-cookie')!.split(';')[0]!
+  const cookie = res.headers.get('set-cookie')!.split(';')[0]
   const rpc = (p: string) =>
     fetch(base + 'api/rpc/' + p, {
       method: 'POST',
@@ -55,7 +55,7 @@ try {
       body: JSON.stringify({ json: {} }),
     })
   const html = await (await fetch(base)).text()
-  const assets = [...html.matchAll(/(?:src|href)="([^"]+\.(?:js|css))"/g)].map((x) => x[1]!)
+  const assets = [...html.matchAll(/(?:src|href)="([^"]+\.(?:js|css))"/g)].map((x) => x[1])
   const calls = [
     () => fetch(base),
     ...assets.map((a) => () => fetch(new URL(a, base))),
@@ -67,7 +67,7 @@ try {
   await Promise.all(
     Array.from({ length: 20 }, async () => {
       while (i < 2000) {
-        const r = await calls[i++ % calls.length]!()
+        const r = await calls[i++ % calls.length]()
         if (!r.ok) failed++
         await r.arrayBuffer()
       }

@@ -76,7 +76,7 @@ export class Jobs {
         updatedAt: t,
       })
       .returning({ id: jobs.id })
-      .get()!.id
+      .get().id
   }
 
   cancel(dedupeKey: string) {

@@ -143,7 +143,7 @@ describe('signing in with a code from the server', () => {
       method: 'POST',
       headers: {
         'origin': 'https://evil.example',
-        'cookie': a.cookie!,
+        'cookie': a.cookie,
         'authorization': 'Basic eDp4',
         'content-type': 'application/json',
       },
