@@ -204,11 +204,6 @@ async function publishOnce(inst: Instance, postId: string, attempt: number) {
       .where(eq(posts.id, postId))
       .run()
     auditPost(inst, null, 'post.published', getPost(inst, postId))
-    inst.jobs.enqueue(
-      'metrics.post',
-      { postId },
-      { runAt: shift(inst.now(), 30 * 60_000), dedupeKey: `metrics:${postId}` },
-    )
     return
   }
   const msg = errors.join('\n')

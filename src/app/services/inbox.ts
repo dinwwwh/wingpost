@@ -43,16 +43,17 @@ export async function sync(inst: Instance, opts: { due?: boolean } = {}): Promis
     const p = platform(ch.id)
     if (!p.fetchReplies || !channels.featureOn(inst, ch.id, 'inbox') || resting(inst, ch.id))
       continue
-    const every = channels.inboxEvery(inst, ch.id)
-    if (!every) continue
+    const wait = channels.inboxWait(inst, ch.id)
+    if (!wait) continue
     // A minute of slack so a 5-minute setting is not skipped by a tick that comes a little early.
     const now = inst.now().getTime()
-    if (opts.due && now - inst.settings.get(`inbox:last:${ch.id}`, 0) < every * 60_000 - 60_000)
+    if (opts.due && now - inst.settings.get(`inbox:last:${ch.id}`, 0) < wait * 60_000 - 60_000)
       continue
     inst.settings.set(`inbox:last:${ch.id}`, now)
     const since = new Date(inst.settings.get(`inbox:since:${ch.id}`, now - 7 * 86400_000))
     try {
       const items = await p.fetchReplies(channels.ctxFor(inst, ch.id), since)
+      const before = added
       // Many replies are on the same post: look each post up once.
       const found = new Map<string, ReturnType<typeof postOf>>()
       // One write to disk for the whole batch.
@@ -86,6 +87,9 @@ export async function sync(inst: Instance, opts: { due?: boolean } = {}): Promis
         }
       })
       inst.settings.set(`inbox:since:${ch.id}`, now - 10 * 60_000)
+      // Checks in a row that found nothing new: see channels.inboxWait.
+      const quiet = inst.settings.get(`inbox:quiet:${ch.id}`, 0)
+      inst.settings.set(`inbox:quiet:${ch.id}`, added > before ? 0 : Math.min(quiet + 1, 10))
     } catch (e) {
       rest(inst, ch.id, e)
       inst.log.warn(`inbox sync ${ch.id}`, errMsg(e))

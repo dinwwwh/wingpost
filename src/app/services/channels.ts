@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm'
+import { and, count, eq, gte } from 'drizzle-orm'
 
 import { newToken } from '../../core/auth/tokens'
 import { errMsg, UserError } from '../../core/errors'
@@ -13,7 +13,7 @@ import {
   type PlatformCtx,
   PLATFORMS,
 } from '../platforms'
-import { channels, type ChannelStatus } from '../schema'
+import { channels, type ChannelStatus, postTargets } from '../schema'
 import { isTime } from '../time'
 
 export type { ChannelStatus }
@@ -157,7 +157,12 @@ export function describe(inst: Instance, id: string) {
     keysUpdatedAt: inst.secrets.updatedAt(keysName(id)),
     postingTimes: r.postingTimes,
     inbox: p.fetchReplies
-      ? { every: inboxEvery(inst, id), note: p.inboxNote ?? null, choices: INBOX_CHOICES }
+      ? {
+          every: inboxEvery(inst, id),
+          note: p.inboxNote ?? null,
+          choices: INBOX_CHOICES,
+          nextAt: inboxNextAt(inst, id),
+        }
       : null,
     // What to allow, and what was granted (null when the platform does not say).
     permissions: (() => {
@@ -183,6 +188,38 @@ export function describe(inst: Instance, id: string) {
 /** Minutes between reply checks for a channel; 0 means off. */
 export const inboxEvery = (inst: Instance, id: string): number =>
   inst.settings.get(`inbox:every:${id}`, platform(id).inboxEvery ?? 5)
+
+/** Where checks cost money, quiet checks stretch the wait up to this many minutes. */
+const QUIET_MAX = 4 * 60
+
+/**
+ * Minutes until a channel's next reply check; 0 means off. Where each check costs money (X),
+ * every check that finds nothing doubles the wait, up to 4 hours (or the setting, if longer). A
+ * new reply, or a post there in the last day, brings it back to the setting.
+ */
+export function inboxWait(inst: Instance, id: string): number {
+  const every = inboxEvery(inst, id)
+  const quiet = inst.settings.get(`inbox:quiet:${id}`, 0)
+  if (!every || !platform(id).inboxBackoff || !quiet) return every
+  const posted = inst.db
+    .select({ n: count() })
+    .from(postTargets)
+    .where(
+      and(
+        eq(postTargets.channelId, id),
+        gte(postTargets.publishedAt, new Date(inst.now().getTime() - 86400_000)),
+      ),
+    )
+    .get()!.n
+  return posted ? every : Math.min(every * 2 ** quiet, Math.max(every, QUIET_MAX))
+}
+
+/** When the background check next asks this channel for replies, or null (off, or never asked). */
+function inboxNextAt(inst: Instance, id: string): Date | null {
+  const last = inst.settings.get<number>(`inbox:last:${id}`, 0)
+  const wait = inboxWait(inst, id)
+  return last && wait ? new Date(last + wait * 60_000) : null
+}
 
 /** How often a channel can check for replies, in minutes; 0 is off. */
 export const INBOX_CHOICES = [

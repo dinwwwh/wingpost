@@ -4,10 +4,12 @@ import init from './drizzle/0000_init.sql' with { type: 'text' }
 import sending from './drizzle/0001_post_target_sending.sql' with { type: 'text' }
 import metricsFk from './drizzle/0002_metrics_post_fk.sql' with { type: 'text' }
 import mediaIndexes from './drizzle/0003_media_indexes.sql' with { type: 'text' }
+import dropStatsJobs from './drizzle/0004_drop_stats_jobs.sql' with { type: 'text' }
 
 export const appMigrations: Migration[] = [
   { id: 'app:0000_init', up: init },
   { id: 'app:0001_post_target_sending', up: sending },
   { id: 'app:0002_metrics_post_fk', up: metricsFk },
   { id: 'app:0003_media_indexes', up: mediaIndexes },
+  { id: 'app:0004_drop_stats_jobs', up: dropStatsJobs },
 ]

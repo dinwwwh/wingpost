@@ -2,11 +2,11 @@ import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import { Chips, useApp } from '../ctx'
-import { api, fmtN, orpc, parts, shortDate } from '../lib'
-import { act, Seg, Tile } from '../ui'
+import { fmtN, orpc, parts, shortDate, when } from '../lib'
+import { Seg, Tile } from '../ui'
 
 export function Analytics() {
-  const { state, tz, canDraft } = useApp()
+  const { state, tz } = useApp()
   const [days, setDays] = React.useState<7 | 30 | 90>(30)
   const [ch, setCh] = React.useState<string | undefined>()
   const q = useQuery(orpc.analytics.report.queryOptions({ input: { days, channel: ch } }))
@@ -43,7 +43,6 @@ export function Analytics() {
   const heatMax = Math.max(1, ...r.heat.cells.flat())
   const best = r.heat.best
   const totalImpr = r.byChannel.reduce((a, x) => a + x.impressions, 0) || 1
-  const sync = () => act(api.analytics.sync(), 'Numbers updated')
   return (
     <div className="an">
       <div className="an-tool">
@@ -74,11 +73,12 @@ export function Analytics() {
           ))}
         </div>
         <span className="grow"></span>
-        {canDraft && (
-          <button type="button" className="btn sm" onClick={sync}>
-            Refresh numbers
-          </button>
-        )}
+        <span
+          className="muted small"
+          title="Numbers are fetched when you open this page, at most every 15 minutes."
+        >
+          {r.fetchedAt ? `Numbers from ${when(r.fetchedAt, tz)}` : 'No numbers yet'}
+        </span>
       </div>
       <div className="kpis">
         {kpis.map((x) => (

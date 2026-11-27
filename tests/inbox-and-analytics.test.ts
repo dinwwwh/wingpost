@@ -228,8 +228,10 @@ describe('checking for replies', () => {
 
 describe('analytics', () => {
   test('shows views and engagement per channel', async () => {
-    await c.ok('analytics.sync')
+    up.clear()
     const r = await c.ok('analytics.report', { days: 7 })
+    // Opening Analytics fetched the numbers just now.
+    expect(Date.now() - r.fetchedAt.getTime()).toBeLessThan(10_000)
     expect(r.kpis.current.posts).toBe(1)
     expect(r.kpis.current.impressions).toBe(800) // X 500 + Facebook 300; Bluesky has none
     expect(r.hasImpressions).toBe(true)
@@ -244,7 +246,11 @@ describe('analytics', () => {
     expect(cells[dows.indexOf(best.dow)][blocks.indexOf(best.block)]).toBe(
       Math.max(...cells.flat()),
     )
+    const reads = up.find((x) => x.path === '/2/tweets' && x.method === 'GET').length
+    expect(reads).toBe(1)
+    // Looking again within 15 minutes shows the same numbers without asking X again.
     const only = await c.ok('analytics.report', { days: 30, channel: 'x' })
+    expect(up.find((x) => x.path === '/2/tweets' && x.method === 'GET')).toHaveLength(1)
     expect(only.kpis.current.impressions).toBe(500)
     expect(only.noImpressions).toEqual([])
   })
@@ -388,7 +394,7 @@ describe('X API credits', () => {
     }
     await c.ok('inbox.sync')
     await c.ok('inbox.sync')
-    await c.ok('analytics.sync')
+    await c.ok('analytics.report', { days: 7 })
     expect(up.find((x) => x.path.startsWith('/2/users/42/mentions'))).toHaveLength(1)
     expect(up.find((x) => x.path === '/2/tweets' && x.method === 'GET')).toHaveLength(0)
     // Other channels carry on.
@@ -420,7 +426,7 @@ describe('an expired login', () => {
     )
     up.clear()
     await c.ok('inbox.sync')
-    await c.ok('analytics.sync')
+    await c.ok('analytics.report', { days: 7 })
     expect(up.find((x) => x.host.includes('facebook'))).toHaveLength(0)
     expect(up.find((x) => x.host.includes('push.example'))).toHaveLength(0)
     // Other channels carry on.
@@ -429,7 +435,7 @@ describe('an expired login', () => {
 })
 
 describe('Facebook asking to slow down', () => {
-  test('background checks leave Facebook alone for a while; a deleted post only skips itself', async () => {
+  test('Facebook is left alone for a while; a deleted post only skips itself', async () => {
     const up2 = startUpstream()
     const s2 = await startServer({ upstream: up2.url })
     const c2 = await signIn(s2)
@@ -451,7 +457,7 @@ describe('Facebook asking to slow down', () => {
       method: 'GET',
     }
     up2.clear()
-    await c2.ok('analytics.sync')
+    await c2.ok('analytics.report', { days: 7 })
     expect(metricCalls()).toHaveLength(2)
     // A rate limit stops the sync at once, and the next syncs skip Facebook.
     up2.fail[`graph.facebook.com/v21.0/${ids[0]}`] = {
@@ -462,10 +468,10 @@ describe('Facebook asking to slow down', () => {
       method: 'GET',
     }
     up2.clear()
-    await c2.ok('analytics.sync')
+    await c2.ok('analytics.report', { days: 7 })
     expect(metricCalls()).toHaveLength(1)
     up2.clear()
-    await c2.ok('analytics.sync')
+    await c2.ok('analytics.report', { days: 7 })
     await c2.ok('inbox.sync')
     expect(up2.find((x) => x.host.includes('facebook'))).toHaveLength(0)
     expect((await c2.ok<any[]>('channels.list')).find((x) => x.id === 'facebook').status).not.toBe(
@@ -477,7 +483,47 @@ describe('Facebook asking to slow down', () => {
 })
 
 describe('saving X credits', () => {
-  test('numbers for a new post are not asked for again within the hour', async () => {
+  test('X is checked for replies less often while none come in, and as set again after a reply or a post', async () => {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url })
+    try {
+      const c2 = await signIn(s2)
+      await connectAll(c2)
+      // Minutes until the next background check.
+      const gap = async (id: string) => {
+        const ch = (await c2.ok<any[]>('channels.list')).find((x) => x.id === id)
+        return Math.round((ch.inbox.nextAt.getTime() - Date.now()) / 60_000)
+      }
+      const gaps = []
+      for (let i = 0; i < 4; i++) {
+        await c2.ok('inbox.sync')
+        gaps.push(await gap('x'))
+      }
+      expect(gaps).toEqual([60, 120, 240, 240])
+      expect(await gap('bluesky')).toBe(5) // free checks keep their setting
+      up2.state.xMentions = [
+        {
+          id: '901',
+          text: '@me hi',
+          author_id: '7',
+          conversation_id: '123',
+          created_at: new Date().toISOString(),
+        },
+      ]
+      await c2.ok('inbox.sync')
+      expect(await gap('x')).toBe(30)
+      await c2.ok('inbox.sync') // the same reply again is nothing new
+      expect(await gap('x')).toBe(60)
+      const p = await c2.ok('posts.save', { channels: ['x'], text: 'Hello', action: 'now' })
+      await waitForPost(c2, p.id, 'published')
+      expect(await gap('x')).toBe(30)
+    } finally {
+      await s2.stop(true)
+      void up2.stop()
+    }
+  }, 30_000)
+
+  test('numbers are fetched only when someone looks, never in the background', async () => {
     const up2 = startUpstream()
     // Background checks start 4 s after the server instead of a minute.
     const s2 = await startServer({ upstream: up2.url, env: { WINGPOST_FIRST_RUN_MS: '4000' } })
@@ -486,12 +532,12 @@ describe('saving X credits', () => {
       await connectAll(c2)
       const p = await c2.ok('posts.save', { channels: ['x'], text: 'Fresh', action: 'now' })
       await waitForPost(c2, p.id, 'published')
-      await c2.ok('analytics.sync')
       const reads = () => up2.find((x) => x.method === 'GET' && x.path === '/2/tweets').length
-      expect(reads()).toBe(1)
       // The background checks have run once the inbox one asks X for mentions.
       await until(async () => up2.find((x) => x.path.endsWith('/mentions')).length > 0)
       await Bun.sleep(500)
+      expect(reads()).toBe(0)
+      await c2.ok('analytics.report', { days: 7 })
       expect(reads()).toBe(1)
     } finally {
       await s2.stop(true)

@@ -102,7 +102,7 @@ try {
     },
   }))
   await c.ok('inbox.sync')
-  await c.ok('analytics.sync')
+  await c.ok('analytics.report', { days: 7 }) // looking fetches the numbers
   // Spread the posts over the last week with different reach, so Analytics has a shape.
   // (The mocked platforms give every post the same numbers.)
   const db = new Database(join(s.dataDir, 'wingpost.sqlite'))

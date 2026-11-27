@@ -2,7 +2,6 @@ import * as backup from '../core/backup'
 import { errMsg } from '../core/errors'
 import type { AppModule } from '../core/instance'
 import { appMigrations } from './migrations'
-import * as analytics from './services/analytics'
 import * as inbox from './services/inbox'
 import { markFailed, publishPost } from './services/publisher'
 import * as push from './services/push'
@@ -16,11 +15,6 @@ export const wingpostApp: AppModule = {
     inst.jobs.handle('post.publish', (p: { postId: string }, job) =>
       publishPost(inst, p.postId, job.attempts),
     )
-    // Numbers for one post, half an hour after it goes out.
-    inst.jobs.handle('metrics.post', (p: { postId: string }) =>
-      analytics.syncMetrics(inst, { post: p.postId }),
-    )
-    inst.jobs.every('metrics.sync', HOUR, MINUTE, () => analytics.syncMetrics(inst, { due: true }))
     inst.jobs.every('inbox.sync', 5 * MINUTE, 10_000, async () => {
       const added = await inbox.sync(inst, { due: true })
       if (added)

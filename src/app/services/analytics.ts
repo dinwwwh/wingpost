@@ -1,4 +1,4 @@
-import { and, eq, gte, isNotNull, sql } from 'drizzle-orm'
+import { and, eq, gte, isNotNull, isNull, lt, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 
 import { errMsg } from '../../core/errors'
@@ -11,26 +11,15 @@ import { rest, resting } from './background'
 import * as channels from './channels'
 import { tz } from './settings'
 
-const HOUR = 60 * 60_000
-const DAY = 24 * HOUR
+/** Numbers fetched this recently are shown as they are: looking again soon costs nothing. */
+export const FRESH_MS = 15 * 60_000
 
 /**
- * Numbers settle as a post ages, and X charges for every read: the background check asks for a
- * post's numbers hourly in its first 2 days, every 6 hours until a week, then daily until 30 days.
+ * Numbers are fetched only when someone looks at them (Analytics, an agent), never in the
+ * background: X charges for every read. Fetches the posts published since `since` whose numbers
+ * are missing or older than FRESH_MS.
  */
-function due(now: number, publishedAt: Date, fetchedAt: Date | null) {
-  if (!fetchedAt) return true
-  const age = now - publishedAt.getTime()
-  const every = age < 2 * DAY ? HOUR : age < 7 * DAY ? 6 * HOUR : DAY
-  // Five minutes of slack, so an hourly tick that comes a little early still counts.
-  return now - fetchedAt.getTime() >= every - 5 * 60_000
-}
-
-/**
- * Refreshes numbers for posts published in the last 30 days: one post, the ones that are due
- * (the background check), or all of them ("Refresh numbers").
- */
-export async function syncMetrics(inst: Instance, opts: { post?: string; due?: boolean } = {}) {
+async function refresh(inst: Instance, since: Date, channel?: string) {
   const now = inst.now()
   const rows = inst.db
     .select({
@@ -38,7 +27,6 @@ export async function syncMetrics(inst: Instance, opts: { post?: string; due?: b
       channelId: postTargets.channelId,
       remoteId: postTargets.remoteId,
       publishedAt: postTargets.publishedAt,
-      fetchedAt: metrics.fetchedAt,
     })
     .from(postTargets)
     .leftJoin(
@@ -48,13 +36,13 @@ export async function syncMetrics(inst: Instance, opts: { post?: string; due?: b
     .where(
       and(
         eq(postTargets.status, 'published'),
-        gte(postTargets.publishedAt, shift(now, -30 * DAY)),
+        gte(postTargets.publishedAt, since),
         isNotNull(postTargets.remoteId),
-        opts.post ? eq(postTargets.postId, opts.post) : undefined,
+        channel ? eq(postTargets.channelId, channel) : undefined,
+        or(isNull(metrics.fetchedAt), lt(metrics.fetchedAt, shift(now, -FRESH_MS))),
       ),
     )
     .all()
-    .filter((r) => !opts.due || due(now.getTime(), r.publishedAt!, r.fetchedAt))
   const byCh = Map.groupBy(rows, (r) => r.channelId)
   // Only channels that are on and signed in.
   const live = new Set(channels.usable(inst).map((c) => c.id))
@@ -109,6 +97,7 @@ type Row = {
   reposts: number | null
   replies: number | null
   clicks: number | null
+  fetchedAt: Date | null
 }
 
 const BLOCKS = [
@@ -124,10 +113,14 @@ const DOWS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 /** The periods a report covers, in days. */
 export const DAYS = z.union([z.literal(7), z.literal(30), z.literal(90)])
 
-export function report(inst: Instance, opts: { days: z.infer<typeof DAYS>; channel?: string }) {
+export async function report(
+  inst: Instance,
+  opts: { days: z.infer<typeof DAYS>; channel?: string },
+) {
   const zone = tz(inst)
   const now = inst.now()
   const from = shift(now, -opts.days * 86400_000)
+  await refresh(inst, from, opts.channel)
   const prevFrom = shift(from, -opts.days * 86400_000)
   const all: Row[] = inst.db
     .select({
@@ -140,6 +133,7 @@ export function report(inst: Instance, opts: { days: z.infer<typeof DAYS>; chann
       reposts: metrics.reposts,
       replies: metrics.replies,
       clicks: metrics.clicks,
+      fetchedAt: metrics.fetchedAt,
     })
     .from(postTargets)
     .innerJoin(posts, eq(posts.id, postTargets.postId))
@@ -229,6 +223,11 @@ export function report(inst: Instance, opts: { days: z.infer<typeof DAYS>; chann
     byChannel,
     top,
     hasImpressions: cur.some((r) => (r.impressions ?? 0) > 0),
+    /** When the oldest numbers shown were fetched, or null before any were. */
+    fetchedAt: cur.reduce<Date | null>(
+      (a, r) => (r.fetchedAt && (!a || r.fetchedAt < a) ? r.fetchedAt : a),
+      null,
+    ),
     /** Channels with posts in this period whose platform does not count impressions. */
     noImpressions: byChannel
       .filter((c) => c.posts && platform(c.id).impressions === false)

@@ -152,6 +152,8 @@ export interface Platform {
   inboxEvery?: number
   /** Shown beside that setting, e.g. what each check costs. */
   inboxNote?: string
+  /** Each check costs money (X): wait longer between checks while no replies come in. */
+  inboxBackoff?: boolean
   reply?(ctx: PlatformCtx, replyRef: string, text: string): Promise<{ id: string }>
   metrics?(ctx: PlatformCtx, remoteIds: string[]): Promise<Record<string, Metrics>>
   /** False when the platform does not count impressions, so Analytics says so. */
