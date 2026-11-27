@@ -382,6 +382,12 @@ describe('publishing', () => {
     expect(['09:00', '18:00']).toContain(hm(b.scheduledAt))
     expect(b.scheduledAt.getTime()).toBeGreaterThan(a.scheduledAt.getTime())
     expect(b.scheduledAt.getTime() - a.scheduledAt.getTime()).toBeLessThanOrEqual(24 * 3600_000)
+    // The composer shows the next free time; the post being edited keeps its own time.
+    const next = await c.ok('posts.nextSlot', { channels: ['bluesky'] })
+    expect(next.at.getTime()).toBeGreaterThan(b.scheduledAt.getTime())
+    expect(await c.ok('posts.nextSlot', { channels: ['bluesky'], exceptPost: b.id })).toEqual({
+      at: b.scheduledAt,
+    })
   })
 
   test('posting times survive clock changes', async () => {

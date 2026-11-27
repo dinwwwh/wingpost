@@ -1,9 +1,10 @@
-import { mkdtempSync, readdirSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, relative, resolve, sep } from 'node:path'
+import { join, resolve } from 'node:path'
 
 import { RPCJsonSerializer } from '@orpc/client'
 
+export { listFiles } from '../src/core/files'
 import type { Scope } from '../src/core/scopes'
 
 const ROOT = resolve(import.meta.dir, '..')
@@ -225,15 +226,6 @@ export async function until<T>(
     await Bun.sleep(step)
   }
   throw new Error(`Timed out; last value: ${JSON.stringify(last)}`)
-}
-
-/** Every file under a folder, relative to it. */
-export function listFiles(dir: string, base = dir): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
-    e.isDirectory()
-      ? listFiles(join(dir, e.name), base)
-      : [relative(base, join(dir, e.name)).split(sep).join('/')],
-  )
 }
 
 type Client = ReturnType<typeof client>

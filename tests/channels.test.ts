@@ -120,6 +120,21 @@ describe('channels', () => {
       redirect: 'manual',
     })
     expect(again.headers.get('location')).toContain('error=')
+
+    // Disconnect drops the login but keeps the app keys, so Connect works again.
+    const off = await c.ok('channels.disconnect', { id: 'facebook' })
+    expect(off).toMatchObject({ status: 'need', account: null, connected: false })
+    const back = new URL((await c.ok('channels.connect', { id: 'facebook' })).url)
+    await c.fetch(
+      `oauth/facebook/callback?code=good-code&state=${back.searchParams.get('state')}`,
+      {
+        redirect: 'manual',
+      },
+    )
+    expect((await c.ok<any[]>('channels.list')).find((x) => x.id === 'facebook').status).toBe('ok')
+    expect((await c.ok<any[]>('audit.list', { q: 'Disconnected' }))[0].summary).toBe(
+      'Disconnected Facebook',
+    )
   })
 
   test('a Facebook login with several Pages lets you pick which one to post as', async () => {

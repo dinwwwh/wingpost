@@ -5,6 +5,8 @@ import { createTanstackQueryUtils } from '@orpc/tanstack-query'
 import { QueryClient } from '@tanstack/react-query'
 
 import { addDays, fromZoned, zoned } from '../app/time'
+import { BRAND } from '../brand'
+import type { Scope } from '../core/scopes'
 import type { AppRouter } from '../main'
 
 export { addDays, fromZoned, zoned }
@@ -31,23 +33,12 @@ export const refresh = () => queryClient.invalidateQueries()
 export type State = Awaited<ReturnType<typeof api.state>>
 export type Post = Awaited<ReturnType<typeof api.posts.get>>
 export type Channel = Awaited<ReturnType<typeof api.channels.list>>[number]
-export type Scope = 'read' | 'draft' | 'write' | 'full'
-export const SCOPES: Scope[] = ['read', 'draft', 'write', 'full']
+export { allows, type Scope, SCOPE_LABEL, SCOPES } from '../core/scopes'
 
 /** The image, without a tag: commands add the running version. */
-export const IMAGE = 'ghcr.io/dinwwwh/wingpost'
-export const codeCmd = 'docker exec -it wingpost wingpost access-code'
+export const IMAGE = BRAND.image
+export const codeCmd = `docker exec -it ${BRAND.bin} ${BRAND.bin} access-code`
 
-const RANK: Record<Scope, number> = { read: 0, draft: 1, write: 2, full: 3 }
-/** True when `have` covers `need`. */
-export const allows = (have: Scope, need: Scope) => RANK[have] >= RANK[need]
-
-export const SCOPE_LABEL: Record<Scope, string> = {
-  read: 'Read',
-  draft: 'Draft',
-  write: 'Write',
-  full: 'Full',
-}
 export const SCOPE_HELP: Record<Scope, string> = {
   read: 'Can look at the calendar, queue, inbox and analytics. Cannot change anything.',
   draft: 'Can also write drafts. Cannot publish, schedule, reply or change settings.',

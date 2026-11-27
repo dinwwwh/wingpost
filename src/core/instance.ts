@@ -7,6 +7,7 @@ import { Audit } from './audit'
 import { AuthStore } from './auth/store'
 import { safetyCopy } from './backup'
 import { type DB, migrate, type Migration, openDatabase, orm } from './db'
+import { httpUrl, UserError } from './errors'
 import { Files } from './files'
 import { Jobs } from './jobs'
 import { createLogger, type Logger } from './log'
@@ -59,8 +60,8 @@ export class Instance {
   readonly now: () => Date
   readonly fetch: typeof fetch
   readonly lookup: (host: string) => Promise<string[]>
-  /** Free slot for app services, set in AppModule.setup. */
-  readonly services: Record<string, unknown> = {}
+  /** Migration ids this start applied. */
+  readonly migrated: string[]
 
   constructor(opts: InstanceOptions) {
     this.dataDir = resolve(opts.dataDir)
@@ -78,7 +79,7 @@ export class Instance {
     ownerOnly(join(this.dataDir, BRAND.dbFile), 0o600)
     const all = [...coreMigrations, ...(opts.app?.migrations ?? [])]
     // Keep a copy of the database before changing its schema, for `rollback`.
-    migrate(this.sqlite, all, () =>
+    this.migrated = migrate(this.sqlite, all, () =>
       safetyCopy(this.dataDir, this.sqlite, 'pre-migrate', this.now().getTime()),
     )
     this.db = orm(this.sqlite)
@@ -112,10 +113,9 @@ export class Instance {
 
   /** Saves the public URL. Callback URLs and links use it from then on. */
   setPublicUrl(raw: string): URL {
-    if (this.#fixedUrl) throw new Error('The public URL is set by the server.')
-    const u = URL.canParse(raw.trim()) ? new URL(raw.trim()) : null
-    if (!u || (u.protocol !== 'https:' && u.protocol !== 'http:') || u.username || u.password)
-      throw new Error('Enter a full URL like https://post.example.com')
+    if (this.#fixedUrl) throw new UserError('The public URL is set by the server.')
+    const u = httpUrl(raw)
+    if (!u) throw new UserError('Enter a full URL like https://post.example.com')
     const url = normalizeBaseUrl(u.toString())
     this.settings.set('publicUrl', url.toString())
     return url
@@ -144,7 +144,6 @@ function normalizeBaseUrl(raw: string): URL {
   return u
 }
 
-/** A stuck platform API must not hold the job queue forever. */
 /** Bytes in a request body we can measure (files and forms of files). */
 function bodySize(b: unknown): number {
   if (b instanceof Blob) return b.size
@@ -160,6 +159,7 @@ function bodySize(b: unknown): number {
 /** Slow uplinks: an upload gets one more second for every 256 KB it carries. */
 const UPLOAD_BYTES_PER_SEC = 256 * 1024
 
+/** A stuck platform API must not hold the job queue forever. */
 function withTimeout(f: typeof fetch, base: number): typeof fetch {
   return (async (input: RequestInfo | URL, init: RequestInit = {}) => {
     const ms = base + Math.ceil(bodySize(init.body) / UPLOAD_BYTES_PER_SEC) * 1000
@@ -178,13 +178,8 @@ function withTimeout(f: typeof fetch, base: number): typeof fetch {
       ])
     } catch (e) {
       if (timeout.aborted) {
-        const host = (() => {
-          try {
-            return new URL(input instanceof Request ? input.url : String(input)).host
-          } catch {
-            return 'the server'
-          }
-        })()
+        const host =
+          URL.parse(input instanceof Request ? input.url : String(input))?.host ?? 'the server'
         throw new Error(`No answer from ${host} after ${Math.round(ms / 1000)} s`, { cause: e })
       }
       throw e

@@ -112,6 +112,21 @@ describe('sign-in with a code from the server', () => {
     expect((await phone.call('state')).status).toBe(401)
   })
 
+  test('signing out ends only this session and clears the cookie', async () => {
+    const tab = await signIn(s, 'read', 'Tablet')
+    const other = await signIn(s, 'read', 'Other tab')
+    const r = await tab.fetch('api/rpc/auth/signOut', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+    })
+    expect(r.status).toBe(200)
+    expect(r.headers.get('set-cookie')).toContain('Max-Age=0')
+    expect((await tab.call('state')).status).toBe(401)
+    expect((await other.call('state')).status).toBe(200)
+    expect((await other.ok<any[]>('access.sessions')).map((x) => x.name)).not.toContain('Tablet')
+  })
+
   test('cross-site POSTs are refused', async () => {
     const r = await fetch(new URL('api/rpc/auth/redeem', s.base), {
       method: 'POST',

@@ -1,6 +1,7 @@
-import { and, asc, eq, inArray, isNull, like, lt, lte, or, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, like, lt, lte, ne, or, sql } from 'drizzle-orm'
 
 import type { DB } from './db'
+import { errMsg } from './errors'
 import { jobs } from './schema'
 import { shift } from './time'
 
@@ -37,12 +38,7 @@ export class Jobs {
     if (opts.dedupeKey) {
       this.db
         .delete(jobs)
-        .where(
-          and(
-            eq(jobs.dedupeKey, opts.dedupeKey),
-            inArray(jobs.status, ['pending', 'failed', 'done', 'cancelled']),
-          ),
-        )
+        .where(and(eq(jobs.dedupeKey, opts.dedupeKey), ne(jobs.status, 'running')))
         .run()
       // A running job (often the caller itself, queueing its next run) hands its key to the new one.
       this.db.update(jobs).set({ dedupeKey: null }).where(eq(jobs.dedupeKey, opts.dedupeKey)).run()
@@ -151,7 +147,7 @@ export class Jobs {
         .run()
       this.onFinal?.({ ...job, attempts, status: 'done' }, null)
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e)
+      const msg = errMsg(e)
       const final = e instanceof PermanentError || attempts >= job.maxAttempts
       // A rate limit that says when to come back wins over the usual backoff.
       const backoff = Math.max(

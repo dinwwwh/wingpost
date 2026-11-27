@@ -178,29 +178,22 @@ export class AuthStore {
     this.db.update(apiTokens).set({ revokedAt: this.now() }).where(eq(apiTokens.id, id)).run()
   }
 }
+const OS: [RegExp, string][] = [
+  [/iPhone/, 'iPhone'],
+  [/iPad/, 'iPad'],
+  [/Android/, 'Android'],
+  [/Mac OS X/, 'Mac'],
+  [/Windows/, 'Windows'],
+  [/Linux/, 'Linux'],
+]
+const BROWSER: [RegExp, string][] = [
+  [/Edg\//, 'Edge'],
+  [/Firefox\//, 'Firefox'],
+  [/Chrome\//, 'Chrome'],
+  [/Safari\//, 'Safari'],
+]
+
 function guessDevice(ua?: string): string {
-  if (!ua) return 'Unknown device'
-  const os = /iPhone/.test(ua)
-    ? 'iPhone'
-    : /iPad/.test(ua)
-      ? 'iPad'
-      : /Android/.test(ua)
-        ? 'Android'
-        : /Mac OS X/.test(ua)
-          ? 'Mac'
-          : /Windows/.test(ua)
-            ? 'Windows'
-            : /Linux/.test(ua)
-              ? 'Linux'
-              : ''
-  const br = /Edg\//.test(ua)
-    ? 'Edge'
-    : /Firefox\//.test(ua)
-      ? 'Firefox'
-      : /Chrome\//.test(ua)
-        ? 'Chrome'
-        : /Safari\//.test(ua)
-          ? 'Safari'
-          : ''
-  return [br, os].filter(Boolean).join(' on ') || 'Unknown device'
+  const pick = (l: [RegExp, string][]) => (ua && l.find(([re]) => re.test(ua))?.[1]) || ''
+  return [pick(BROWSER), pick(OS)].filter(Boolean).join(' on ') || 'Unknown device'
 }

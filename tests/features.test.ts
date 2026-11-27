@@ -351,6 +351,65 @@ describe('MCP', () => {
     await c.ok('mcp.setEnabled', { enabled: true })
     expect((await readT('ping')).status).toBe(200)
   })
+
+  test('agents can schedule, edit and delete posts and answer comments', async () => {
+    const tok = async (scope: string, name: string) =>
+      mcpClient(s.base, (await c.ok('tokens.create', { name, scope })).token)
+    const drafter = await tok('draft', 'Drafter')
+    const writer = await tok('write', 'Writer')
+    const call = async (m: typeof writer, name: string, args: unknown) =>
+      (await m('tools/call', { name, arguments: args })).body.result
+    const at = new Date(Date.now() + 3 * 86_400_000)
+    at.setUTCSeconds(0, 0)
+
+    const sch = await call(writer, 'schedule_post', {
+      channels: ['bluesky'],
+      text: 'Agent scheduled',
+      at: at.toISOString(),
+    })
+    expect(sch.structuredContent).toMatchObject({
+      status: 'scheduled',
+      scheduled_at: at.toISOString(),
+    })
+    const id = sch.structuredContent.id
+    const queued = await call(writer, 'schedule_post', { channels: ['bluesky'], text: 'Queued' })
+    expect(queued.structuredContent.status).toBe('scheduled')
+
+    // Draft tokens edit drafts only; Write tokens also edit scheduled posts and keep their time.
+    const denied = await call(drafter, 'update_post', { id, text: 'nope' })
+    expect(denied.content[0].text).toBe('Editing a scheduled post needs Write access.')
+    const edited = await call(writer, 'update_post', { id, text: 'Agent edited' })
+    expect(edited.structuredContent).toMatchObject({
+      text: 'Agent edited',
+      status: 'scheduled',
+      scheduled_at: at.toISOString(),
+    })
+    const d = await call(drafter, 'create_draft', { channels: ['x'], text: 'Draft one' })
+    const d2 = await call(drafter, 'update_post', { id: d.structuredContent.id, text: 'Draft two' })
+    expect(d2.structuredContent).toMatchObject({ text: 'Draft two', status: 'draft' })
+
+    // Published posts stay; others are deleted.
+    const kept = await call(writer, 'delete_post', { id: post.id })
+    expect(kept.content[0].text).toBe('Published posts cannot be deleted from here.')
+    expect((await call(writer, 'delete_post', { id })).isError).toBeFalsy()
+    expect((await c.call('posts.get', { id })).status).toBe(404)
+
+    up.state.fbComments = [
+      {
+        id: '555_1_c9',
+        from: { id: '78', name: 'Gus' },
+        message: 'Any docs?',
+        created_time: new Date().toISOString(),
+      },
+    ]
+    await c.ok('inbox.sync')
+    const gus = (await c.ok('inbox.threads', {})).threads.find((t: any) => t.author === 'Gus')
+    up.clear()
+    const r = await call(writer, 'reply_to_comment', { thread_key: gus.key, text: 'Soon!' })
+    expect(r.isError).toBeFalsy()
+    expect(up.find((x) => x.path.endsWith('555_1_c9/comments'))).toHaveLength(1)
+    expect((await c.ok('audit.list', { q: 'Soon!' }))[0].actor).toBe('Token “Writer” (Write)')
+  })
 })
 
 describe('web push', () => {
@@ -500,6 +559,25 @@ describe('media library', () => {
     expect((await c.fetch('media/2020-01/nothing.png')).status).toBe(404)
     expect((await c.fetch('media/..%2Fsecret.key')).status).toBe(404)
     expect((await client(s.base).fetch(m.path)).status).toBe(401)
+  })
+
+  test('alt text can be edited; deleting a file removes it from disk and the list', async () => {
+    const m = await uploadPng(c, 'alt.png')
+    expect(await c.ok('media.setAlt', { id: m.id, alt: 'A red dot' })).toMatchObject({
+      alt: 'A red dot',
+    })
+    const reader = await signIn(s, 'read')
+    expect((await reader.call('media.setAlt', { id: m.id, alt: 'x' })).status).toBe(403)
+    const drafter = await signIn(s, 'draft')
+    expect((await drafter.call('media.remove', { id: m.id })).status).toBe(403)
+
+    await c.ok('media.remove', { id: m.id })
+    expect((await c.fetch(m.path)).status).toBe(404)
+    expect((await c.ok('media.list')).items.map((x: any) => x.id)).not.toContain(m.id)
+    expect((await c.call('media.setAlt', { id: m.id, alt: 'x' })).status).toBe(404)
+    expect((await c.ok<any[]>('audit.list', { q: 'alt.png' }))[0].summary).toBe(
+      'Deleted the file alt.png',
+    )
   })
 })
 

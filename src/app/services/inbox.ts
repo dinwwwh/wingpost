@@ -1,12 +1,12 @@
 import { and, asc, desc, eq, or, sql } from 'drizzle-orm'
 
 import { newId } from '../../core/auth/tokens'
+import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { platform } from '../platforms'
 import { inbox, posts, postTargets } from '../schema'
 import { rest, resting } from './background'
 import * as channels from './channels'
-import { UserError } from './context'
 import { general } from './settings'
 
 type Row = typeof inbox.$inferSelect

@@ -20,13 +20,13 @@ import {
   listRemote,
   restoreBackup,
   rollback,
+  savedPassword,
   storage,
 } from './core/backup'
-import { openDatabase, pendingMigrations } from './core/db'
 import { Instance } from './core/instance'
 import { coreMigrations } from './core/migrations'
 import { coreRouter } from './core/router'
-import { isScope, SCOPE_LABEL } from './core/scopes'
+import { type Scope, SCOPE_LABEL, SCOPES } from './core/scopes'
 import { createFetchHandler } from './core/server'
 import { loadWebAssets } from './web/assets'
 
@@ -91,12 +91,7 @@ Run with no command in a terminal to pick one from a menu.`,
     .command('access-code')
     .description('Print a one-time sign-in code')
     .addOption(
-      new Option('--scope <scope>', 'What the new session may do (asked, or full)').choices([
-        'read',
-        'draft',
-        'write',
-        'full',
-      ]),
+      new Option('--scope <scope>', 'What the new session may do (asked, or full)').choices(SCOPES),
     )
     .option('--name <name>', 'Name for the session, e.g. "iPhone"')
     .action(go('access-code'))
@@ -213,26 +208,21 @@ async function run(cmd: string, args: string[], flags: Flags) {
       return
     }
     case 'access-code': {
-      const scope = String(
-        flags.scope ??
-          (ask
-            ? await select(
-                'What can this session do?',
-                [
-                  { value: 'read', label: 'Read', hint: 'look, change nothing' },
-                  { value: 'draft', label: 'Draft', hint: 'also drafts' },
-                  {
-                    value: 'write',
-                    label: 'Write',
-                    hint: 'also schedules, publishes and replies; no settings',
-                  },
-                  { value: 'full', label: 'Full', hint: 'everything' },
-                ],
-                'full',
-              )
-            : 'full'),
-      )
-      if (!isScope(scope)) throw new Error(`--scope must be read, draft or full`)
+      const hint: Record<Scope, string> = {
+        read: 'look, change nothing',
+        draft: 'also drafts',
+        write: 'also schedules, publishes and replies; no settings',
+        full: 'everything',
+      }
+      // commander already checks --scope against SCOPES.
+      const scope = (flags.scope ??
+        (ask
+          ? await select(
+              'What can this session do?',
+              SCOPES.map((s) => ({ value: s, label: SCOPE_LABEL[s], hint: hint[s] })),
+              'full',
+            )
+          : 'full')) as Scope
       const name =
         typeof flags.name === 'string'
           ? flags.name
@@ -281,11 +271,11 @@ async function run(cmd: string, args: string[], flags: Flags) {
       return
     }
     case 'migrate': {
-      const db = openDatabase(join(cfg.dataDir, BRAND.dbFile))
-      const pending = pendingMigrations(db, [...coreMigrations, ...wingpostApp.migrations])
-      db.close()
-      open().close()
-      console.log(pending.length ? `Applied: ${pending.join(', ')}` : 'Database is up to date.')
+      const inst = open()
+      inst.close()
+      console.log(
+        inst.migrated.length ? `Applied: ${inst.migrated.join(', ')}` : 'Database is up to date.',
+      )
       return
     }
     case 'health': {
@@ -364,55 +354,48 @@ async function run(cmd: string, args: string[], flags: Flags) {
       let from = args[0]
       const fetched = join(cfg.dataDir, 'backups', `.restore-in-${Date.now()}`)
       const plain = `${fetched}.tar`
-      const hasData = existsSync(join(cfg.dataDir, BRAND.dbFile))
       mkdirSync(join(cfg.dataDir, 'backups'), { recursive: true })
+      const hasData = existsSync(join(cfg.dataDir, BRAND.dbFile))
+      // Opened only when needed: for the storage and password saved in this data folder.
+      let inst = null as Instance | null
+      const saved = () => (hasData ? (inst ??= open()) : null)
       try {
         let file = from && existsSync(from) ? from : null
         if (!file) {
-          // A backup in storage, looked up with the storage saved in this data folder.
-          const inst = hasData ? open() : null
-          try {
-            if (!inst || !storage(inst))
-              throw new Error(
-                from
-                  ? `${from} is not a file, and no backup storage is set in ${cfg.dataDir}.`
-                  : `No backup storage set. Pass a file: ${BRAND.bin} restore <file>`,
-              )
-            if (!from) {
-              if (!ask) throw new Error(`Usage: ${BRAND.bin} restore <backup name | file>`)
-              const list = await listRemote(inst)
-              if (!list.length) throw new Error('No backups in the storage yet.')
-              from = await select(
-                'Which backup?',
-                list.slice(0, 15).map((b) => ({
-                  value: b.name,
-                  label: b.name,
-                  hint: `${(b.size / 1048576).toFixed(1)} MB`,
-                })),
-              )
-            }
-            await fetchRemote(inst, from, fetched)
-            file = fetched
-          } finally {
-            inst?.close()
+          const here = saved()
+          if (!here || !storage(here))
+            throw new Error(
+              from
+                ? `${from} is not a file, and no backup storage is set in ${cfg.dataDir}.`
+                : `No backup storage set. Pass a file: ${BRAND.bin} restore <file>`,
+            )
+          if (!from) {
+            if (!ask) throw new Error(`Usage: ${BRAND.bin} restore <backup name | file>`)
+            const list = await listRemote(here)
+            if (!list.length) throw new Error('No backups in the storage yet.')
+            from = await select(
+              'Which backup?',
+              list.slice(0, 15).map((b) => ({
+                value: b.name,
+                label: b.name,
+                hint: `${(b.size / 1048576).toFixed(1)} MB`,
+              })),
+            )
           }
+          await fetchRemote(here, from, fetched)
+          file = fetched
         }
         if (await isEncrypted(file)) {
-          // The password saved in this data folder works for backups made here; else it is asked.
-          let saved: string | undefined
-          if (hasData) {
-            const inst = open()
-            saved = inst.secrets.get<string>('backup.password')
-            inst.close()
-          }
+          // The password saved here works for backups made here; else it is asked.
           const src = file
           const tryWith = (p: string) => decryptTo(Bun.file(src).stream(), p, plain)
-          const ok = saved
-            ? await tryWith(saved).then(
-                () => true,
-                () => false,
-              )
-            : false
+          const pw = hasData ? savedPassword(saved()!) : undefined
+          const ok =
+            !!pw &&
+            (await tryWith(pw).then(
+              () => true,
+              () => false,
+            ))
           if (!ok) {
             if (!ask)
               throw new Error(
@@ -422,6 +405,8 @@ async function run(cmd: string, args: string[], flags: Flags) {
           }
           file = plain
         }
+        inst?.close()
+        inst = null
         if (
           ask &&
           hasData &&
@@ -435,6 +420,7 @@ async function run(cmd: string, args: string[], flags: Flags) {
         console.log(`Restored ${from} into ${cfg.dataDir}. Start ${BRAND.bin} again.`)
         if (kept) console.log(`The database it replaced is kept at ${kept}.`)
       } finally {
+        inst?.close()
         rmSync(fetched, { force: true })
         rmSync(plain, { force: true })
       }
@@ -461,10 +447,6 @@ async function run(cmd: string, args: string[], flags: Flags) {
   }
 }
 
-/**
- * For end-to-end tests only: WINGPOST_UPSTREAM_OVERRIDE=http://127.0.0.1:9999 sends every outbound
- * request (platform APIs) to that server instead, with the original host in `x-upstream-host`.
- */
 /** With the upstream override every host name is the fake upstream, so names resolve to a public test address. */
 function upstreamLookup(): ((host: string) => Promise<string[]>) | undefined {
   return process.env[`${BRAND.envPrefix}_UPSTREAM_OVERRIDE`]
@@ -472,6 +454,10 @@ function upstreamLookup(): ((host: string) => Promise<string[]>) | undefined {
     : undefined
 }
 
+/**
+ * For end-to-end tests only: WINGPOST_UPSTREAM_OVERRIDE=http://127.0.0.1:9999 sends every outbound
+ * request (platform APIs) to that server instead, with the original host in `x-upstream-host`.
+ */
 function upstreamFetch(): typeof fetch | undefined {
   const target = process.env[`${BRAND.envPrefix}_UPSTREAM_OVERRIDE`]
   if (!target) return undefined

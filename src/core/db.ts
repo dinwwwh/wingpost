@@ -101,8 +101,3 @@ export function migrate(
   }
   return todo.map((m) => m.id)
 }
-
-export function pendingMigrations(db: Database, migrations: Migration[]): string[] {
-  const done = applied(db)
-  return migrations.filter((m) => !done.has(m.id)).map((m) => m.id)
-}

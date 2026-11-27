@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 
 // Builds the web app, embeds it, and compiles one executable.
@@ -8,6 +8,7 @@ import { join, relative } from 'node:path'
 import { $ } from 'bun'
 
 import { BRAND } from '../src/brand'
+import { listFiles } from '../src/core/files'
 import { buildWeb, PUBLIC_DIR, withPwaHead } from '../src/web/assets'
 
 const root = join(import.meta.dir, '..')
@@ -30,11 +31,9 @@ const sw = (await Bun.file(join(root, 'src/web/sw.js')).text()).replace('__VERSI
 writeFileSync(join(webOut, 'sw.js'), sw)
 cpSync(PUBLIC_DIR, webOut, { recursive: true })
 
-const walk = (d: string): string[] =>
-  readdirSync(d).flatMap((f) =>
-    statSync(join(d, f)).isDirectory() ? walk(join(d, f)) : [join(d, f)],
-  )
-const files = walk(webOut).filter((f) => !f.endsWith('index.html'))
+const files = listFiles(webOut)
+  .map((f) => join(webOut, f))
+  .filter((f) => !f.endsWith('index.html'))
 const types: Record<string, string> = {
   js: 'text/javascript',
   css: 'text/css',

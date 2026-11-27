@@ -16,20 +16,22 @@ export interface AuthProvider {
   actor(inst: Instance, req: Request): Actor | null
 }
 
-function readCookie(req: Request, name: string): string | undefined {
-  const raw = req.headers.get('cookie')
-  if (!raw) return
-  for (const part of raw.split(/;\s*/)) {
-    const i = part.indexOf('=')
-    if (i > 0 && part.slice(0, i) === name) {
-      try {
-        return decodeURIComponent(part.slice(i + 1))
-      } catch {
-        return
-      }
-    }
-  }
-}
+/** The session cookie: an empty value signs out. Kept 400 days, the most browsers allow. */
+export const sessionCookie = (baseUrl: URL, token: string) =>
+  new Bun.Cookie(SESSION_COOKIE, token, {
+    path: baseUrl.pathname,
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: baseUrl.protocol === 'https:',
+    maxAge: token ? 60 * 60 * 24 * 400 : 0,
+  }).serialize()
+
+export const sessionActor = (s: { id: string; name: string; scope: Scope }): Actor => ({
+  kind: 'session',
+  id: s.id,
+  name: s.name,
+  scope: s.scope,
+})
 
 /** Resolves a browser session cookie or an `Authorization: Bearer` API token. */
 export function actorFromRequest(inst: Instance, req: Request): Actor | null {
@@ -38,12 +40,9 @@ export function actorFromRequest(inst: Instance, req: Request): Actor | null {
     const t = inst.auth.apiTokenByToken(bearer.trim())
     return t ? { kind: 'token', id: t.id, name: t.name, scope: t.scope } : null
   }
-  const cookie = readCookie(req, SESSION_COOKIE)
-  if (cookie) {
-    const s = inst.auth.sessionByToken(cookie)
-    return s ? { kind: 'session', id: s.id, name: s.name, scope: s.scope } : null
-  }
-  return null
+  const cookie = new Bun.CookieMap(req.headers.get('cookie') ?? '').get(SESSION_COOKIE)
+  const s = cookie ? inst.auth.sessionByToken(cookie) : null
+  return s ? sessionActor(s) : null
 }
 
 /** One data folder, served at the base URL's path. The v1 default. */

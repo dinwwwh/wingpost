@@ -1,5 +1,5 @@
-import { mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
-import { join, resolve, sep } from 'node:path'
+import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { join, relative, resolve, sep } from 'node:path'
 
 /** Local file storage inside `<dataDir>/media`. Paths never escape that folder. */
 export class Files {
@@ -24,18 +24,15 @@ export class Files {
   remove(key: string) {
     rmSync(this.path(key), { force: true })
   }
-  size(): number {
-    return dirSize(this.root)
-  }
 }
 
-export function dirSize(dir: string): number {
-  let total = 0
-  try {
-    for (const e of readdirSync(dir, { withFileTypes: true })) {
-      const p = join(dir, e.name)
-      total += e.isDirectory() ? dirSize(p) : statSync(p).size
-    }
-  } catch {}
-  return total
+/** Every file under `dir`, as paths relative to it with / (tar names always use /). */
+export function listFiles(dir: string): string[] {
+  if (!existsSync(dir)) return []
+  return readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((e) => e.isFile())
+    .map((e) => relative(dir, join(e.parentPath, e.name)).split(sep).join('/'))
 }
+
+export const dirSize = (dir: string): number =>
+  listFiles(dir).reduce((n, f) => n + statSync(join(dir, f)).size, 0)

@@ -5,6 +5,7 @@ import { asc } from 'drizzle-orm'
 import { BRAND } from '../brand'
 import type { Actor } from '../core/auth/provider'
 import { backupTar } from '../core/backup'
+import { errMsg, UserError } from '../core/errors'
 import type { Instance } from '../core/instance'
 import { allows } from '../core/scopes'
 import type { HttpRoute } from '../core/server'
@@ -12,7 +13,6 @@ import { type TarSource, tarStream } from '../core/tar'
 import { PLATFORMS } from './platforms'
 import { inbox, metrics } from './schema'
 import * as channels from './services/channels'
-import { UserError } from './services/context'
 import * as mcp from './services/mcp'
 import * as media from './services/media'
 import * as posts from './services/posts'
@@ -42,7 +42,7 @@ const routes: HttpRoute[] = [
       )
       return back('connected=1')
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e)
+      const msg = errMsg(e)
       inst.log.warn(`oauth ${id}`, msg)
       return back(`error=${encodeURIComponent(msg.slice(0, 300))}`)
     }
