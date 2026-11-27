@@ -45,7 +45,7 @@ Other commands run the same way: `docker exec -it wingpost wingpost backup`, `ex
 
 Set S3-compatible storage (AWS S3, Cloudflare R2, Backblaze B2, MinIO) in Settings › Backups. Wingpost then backs up on the schedule you pick (every day by default, keeping the last 14) and when you click Back up now. Each backup is a tar of the database and media. Add an optional backup password to encrypt backups before they leave the server ([age](https://age-encryption.org) format, so `age -d` opens them too); without one, they rely on the storage provider's encryption. A failed backup shows in the app, is tried again every hour, and sends a notification.
 
-Backups never hold `secret.key`, so saved keys can't be read from them. Restoring on the same server keeps working keys; on a new server, enter channel keys again.
+Backups hold everything, including saved channel keys and tokens, so a restore works at once on any server with no reconnecting. If that matters, set a backup password.
 
 Without storage, use Download backup (a plain `.tar`) or `docker exec wingpost wingpost backup /data/file.tar`.
 
@@ -83,12 +83,11 @@ Then start the old version as usual. An older version that finds a newer databas
 | Path              | What                                                                   |
 | ----------------- | ---------------------------------------------------------------------- |
 | `wingpost.sqlite` | Posts, channels, sessions, settings, job queue, activity log           |
-| `secret.key`      | Encrypts platform keys and tokens (AES-256-GCM)                        |
 | `media/`          | Uploaded images and videos                                             |
 | `backups/`        | The copy of the database made before the last upgrade (for `rollback`) |
 | `logs/`           | Server log                                                             |
 
-Secrets are write-only: once saved, keys, tokens and passwords can be replaced but never read back, by any session or token, in the UI, the API or MCP.
+Secrets are write-only: once saved, keys, tokens and passwords can be replaced but never read back, by any session or token, in the UI, the API or MCP. They are stored as plain values in the database, which only the folder's owner can read (the folder is `0700`, the database `0600`); protect copies of the folder and backups the same way, or with a backup password.
 
 The activity log (Settings › Activity) records who did what in plain words and keeps 90 days.
 

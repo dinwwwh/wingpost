@@ -11,9 +11,9 @@ import type { Instance } from './instance'
 import { extractTo, indexTar, type TarSource, tarStream } from './tar'
 
 // Backups go to S3-compatible storage as tar files: plain, or encrypted when a backup password is
-// set (age format, so the `age` tool can open them too). They hold the database and media, never
-// secret.key: saved keys stay readable only on the server that saved them. Locally there is only
-// `backups/`, which keeps the last copy of the database made before an upgrade or a restore.
+// set (age format, so the `age` tool can open them too). They hold the database (with saved keys
+// and tokens, so a restore needs no reconnecting) and media. Locally there is only `backups/`,
+// which keeps the last copy of the database made before an upgrade or a restore.
 
 export type Storage = {
   endpoint: string
@@ -49,7 +49,7 @@ function walk(dir: string, base: string, out: string[] = []): string[] {
   return out
 }
 
-/** The database (a consistent copy taken now) and media, as a tar stream. No secret.key. */
+/** The database (a consistent copy taken now) and media, as a tar stream. */
 export function backupTar(inst: Instance): ReadableStream<Uint8Array> {
   const entries: TarSource[] = [{ name: BRAND.dbFile, data: inst.sqlite.serialize() }]
   for (const f of walk(inst.files.root, inst.dataDir))
@@ -302,7 +302,7 @@ export function safetyCopy(
   return file
 }
 
-/** What a backup may put back: the database, the key, and media files. Nothing else, nothing outside the folder. */
+/** What a backup may put back: the database, media files, and the key of a backup made before plain secrets. Nothing else, nothing outside the folder. */
 function restorable(name: string): boolean {
   if (
     name.startsWith('/') ||
@@ -316,7 +316,8 @@ function restorable(name: string): boolean {
 /**
  * Replaces the data folder contents with a backup tar. Run only while the server is stopped.
  * The backup's database is checked before anything is touched, and the current database is
- * kept as backups/pre-restore-<time>.sqlite. secret.key stays unless the backup has one.
+ * kept as backups/pre-restore-<time>.sqlite. A backup from before plain secrets may hold
+ * secret.key; the next start opens its secrets with it.
  */
 export function restoreBackup(dataDir: string, file: string): { kept: string | null } {
   const damaged = () =>
@@ -418,6 +419,10 @@ export function rollback(dataDir: string, known: string[]): { copiedAt: Date; ke
   for (const f of [BRAND.dbFile, `${BRAND.dbFile}-wal`, `${BRAND.dbFile}-shm`])
     rmSync(join(dataDir, f), { force: true })
   copyFileSync(file, current)
+  // Versions before plain secrets need the key that sealed them (kept by the upgrade).
+  const key = join(dir, 'secret.key')
+  if (existsSync(key) && !existsSync(join(dataDir, 'secret.key')))
+    copyFileSync(key, join(dataDir, 'secret.key'))
   rmSync(file)
   return { copiedAt: new Date(Number(copy.slice(12, -7))), kept }
 }

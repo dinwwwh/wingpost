@@ -1,6 +1,7 @@
 import { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
-import { readdirSync, readFileSync } from 'node:fs'
+import { createCipheriv, randomBytes } from 'node:crypto'
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 import { runCli, signIn, startServer, tmp } from './harness'
@@ -30,7 +31,56 @@ function firstReleaseFolder() {
   return dir
 }
 
+/** How releases before plain secrets stored a value: AES-256-GCM with secret.key (iv, tag, body). */
+function seal(key: Buffer, value: unknown) {
+  const iv = randomBytes(12)
+  const c = createCipheriv('aes-256-gcm', key, iv)
+  const body = Buffer.concat([c.update(JSON.stringify(value), 'utf8'), c.final()])
+  return Buffer.concat([iv, c.getAuthTag(), body])
+}
+
 describe('upgrades', () => {
+  test('sealed secrets become plain, still work and are never shown; the old key is kept for rollback', async () => {
+    const dir = firstReleaseFolder()
+    const key = randomBytes(32)
+    writeFileSync(join(dir, 'secret.key'), key.toString('base64') + '\n', { mode: 0o600 })
+    const db = new Database(join(dir, 'wingpost.sqlite'))
+    const put = db.query('INSERT INTO secrets (name, value, updated_at) VALUES (?, ?, 1)')
+    put.run(
+      'channel:bluesky:keys',
+      seal(key, { handle: 'old.bsky.social', appPassword: 'old-app-pass' }),
+    )
+    // Sealed with another server's key: it could not be read before either, so it is dropped.
+    put.run('channel:x:keys', seal(randomBytes(32), { apiKey: 'lost' }))
+    db.close()
+
+    const s = await startServer({ dataDir: dir })
+    const c = await signIn(s)
+    const bsky = (await c.ok<any[]>('channels.list')).find((x) => x.id === 'bluesky')
+    expect(bsky.fields.find((f: any) => f.key === 'appPassword').set).toBe(true)
+    expect(JSON.stringify(await c.ok('channels.list'))).not.toContain('old-app-pass')
+    await s.stop()
+
+    const after = new Database(join(dir, 'wingpost.sqlite'))
+    expect(after.query('SELECT name, value FROM secrets').all()).toEqual([
+      {
+        name: 'channel:bluesky:keys',
+        value: '{"handle":"old.bsky.social","appPassword":"old-app-pass"}',
+      },
+    ])
+    after.close()
+    expect(existsSync(join(dir, 'secret.key'))).toBe(false)
+    expect(readFileSync(join(dir, 'backups', 'secret.key'), 'utf8').trim()).toBe(
+      key.toString('base64'),
+    )
+    expect(statSync(dir).mode & 0o777).toBe(0o700)
+    expect(statSync(join(dir, 'wingpost.sqlite')).mode & 0o777).toBe(0o600)
+
+    // Rolling back to a version that seals secrets puts the key back next to the old database.
+    expect((await runCli(dir, 'rollback')).code).toBe(0)
+    expect(readFileSync(join(dir, 'secret.key'), 'utf8').trim()).toBe(key.toString('base64'))
+  })
+
   test('an old data folder upgrades in place, keeps its data and a copy from before', async () => {
     const dir = firstReleaseFolder()
     const s = await startServer({ dataDir: dir })
