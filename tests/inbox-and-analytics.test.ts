@@ -1,7 +1,16 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { createDecipheriv, createECDH, hkdfSync, randomBytes } from 'node:crypto'
 
-import { client, connectAll, type Server, signIn, startServer, until, waitForPost } from './harness'
+import {
+  client,
+  connectAll,
+  connectMastodon,
+  type Server,
+  signIn,
+  startServer,
+  until,
+  waitForPost,
+} from './harness'
 import { startUpstream } from './upstream'
 
 let s: Server
@@ -185,7 +194,7 @@ describe('checking for replies', () => {
           .filter((x) => x.inbox)
           .map((x) => [x.id, x.inbox.every]),
       )
-    expect(await every()).toEqual({ x: 30, facebook: 5, bluesky: 5 })
+    expect(await every()).toEqual({ x: 30, facebook: 5, bluesky: 5, mastodon: 5 })
     expect((await c.ok<any[]>('channels.list')).find((x) => x.id === 'x').inbox.note).toContain(
       'X API credits',
     )
@@ -544,4 +553,71 @@ describe('saving X credits', () => {
       void up2.stop()
     }
   }, 30_000)
+})
+
+describe('Mastodon', () => {
+  test('replies arrive with their post, a reply names the person, and a back-and-forth stays one conversation', async () => {
+    await connectMastodon(c)
+    const p = await c.ok('posts.save', {
+      channels: ['mastodon'],
+      text: 'Hello fediverse',
+      action: 'now',
+    })
+    const id = (await waitForPost(c, p.id, 'published')).targets[0].remoteId
+    const mention = (n: number, inReplyTo: string, html: string, visibility = 'public') => ({
+      id: `n${n}`,
+      type: 'mention',
+      created_at: new Date().toISOString(),
+      account: { id: '9', username: 'ann', acct: 'ann@other.example', display_name: 'Ann' },
+      status: { id: `s${n}`, in_reply_to_id: inReplyTo, content: html, visibility },
+    })
+    up.state.mastoNotifications = [
+      mention(
+        1,
+        id,
+        '<p><span class="h-card"><a href="#">@<span>me</span></a></span> Nice &amp; tidy</p><p>Two lines</p>',
+        'unlisted',
+      ),
+    ]
+    expect(await c.ok('inbox.sync')).toEqual({ added: 1 })
+    const t = (await c.ok('inbox.threads', { channel: 'mastodon' })).threads[0]
+    expect(t).toMatchObject({
+      author: 'Ann',
+      handle: '@ann@other.example',
+      snippet: '@me Nice & tidy\n\nTwo lines',
+      postText: 'Hello fediverse',
+    })
+
+    up.clear()
+    await c.ok('inbox.reply', { key: t.key, text: 'Thanks!' })
+    const sent = up.find((x) => x.path === '/api/v1/statuses' && x.method === 'POST')[0].body
+    expect(sent).toEqual({
+      status: '@ann@other.example Thanks!',
+      in_reply_to_id: 's1',
+      visibility: 'unlisted',
+    })
+    // Ann answers our reply: it joins the same conversation, on the same post.
+    const ours = [...up.state.mastoStatuses.values()].find((x) => x.status.endsWith('Thanks!')).id
+    up.state.mastoNotifications = [
+      mention(2, ours, '<p>You too</p>'),
+      ...up.state.mastoNotifications,
+    ]
+    expect(await c.ok('inbox.sync')).toEqual({ added: 1 })
+    const again = await c.ok('inbox.threads', { channel: 'mastodon' })
+    expect(again.threads).toHaveLength(1)
+    expect((await c.ok('inbox.thread', { key: t.key })).messages.map((m: any) => m.text)).toEqual([
+      '@me Nice & tidy\n\nTwo lines',
+      'Thanks!',
+      'You too',
+    ])
+  })
+
+  test('analytics counts likes, boosts and replies, and says Mastodon has no impressions', async () => {
+    await c.ok('analytics.sync')
+    const r = await c.ok('analytics.report', { days: 7, channel: 'mastodon' })
+    expect(r.byChannel.find((x: any) => x.id === 'mastodon').engagements).toBe(8)
+    expect(r.noImpressions).toEqual(['Mastodon'])
+    const q = up.find((x) => x.path === '/api/v1/statuses' && x.method === 'GET')
+    expect(q).toHaveLength(1)
+  })
 })

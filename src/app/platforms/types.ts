@@ -201,7 +201,7 @@ export async function jsonOrThrow(res: Response, what: string, waitMs = 0): Prom
         body?.message ??
         body?.detail ??
         body?.title ??
-        JSON.stringify(body))
+        (typeof body?.error === 'string' ? body.error : JSON.stringify(body)))
       : String(body).slice(0, 300)
   const err = new ApiError(`${what} failed (${res.status}): ${msg}`, res.status)
   const ra = res.headers.get('retry-after')

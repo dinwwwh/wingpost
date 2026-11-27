@@ -1,13 +1,14 @@
 import { bluesky } from './bluesky'
 import { facebook } from './facebook'
+import { mastodon } from './mastodon'
 import type { Platform } from './types'
 import { x } from './x'
 
 /**
- * Supported platforms, in display order. To add one (Instagram, LinkedIn, Threads, Mastodon...),
+ * Supported platforms, in display order. To add one (Instagram, LinkedIn, Threads...),
  * write a module that implements `Platform` and add it here. Nothing else needs to change.
  */
-export const PLATFORMS: Platform[] = [x, facebook, bluesky]
+export const PLATFORMS: Platform[] = [x, facebook, bluesky, mastodon]
 
 const byId = new Map(PLATFORMS.map((p) => [p.id, p]))
 
