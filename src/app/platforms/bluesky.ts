@@ -53,15 +53,26 @@ async function login(ctx: PlatformCtx): Promise<Session> {
   return s
 }
 
-// One refresh at a time per session: a second caller (a reply from the inbox while a post goes
-// out) waits for the first instead of spending the same refresh token and falling back to a sign-in.
+// One refresh per session: a second caller (a reply from the inbox while a post goes out) gets
+// the first one's result instead of spending the same refresh token and falling back to a sign-in.
+// A good result is kept for a minute, since a caller that loaded the old session just before the
+// refresh finished still holds the spent token.
 const refreshing = new Map<string, Promise<Session>>()
 
 function refresh(ctx: PlatformCtx, old: Session): Promise<Session> {
   const k = old.refreshJwt || old.did
   let p = refreshing.get(k)
   if (!p) {
-    p = doRefresh(ctx, old).finally(() => refreshing.delete(k))
+    p = doRefresh(ctx, old).then(
+      (s) => {
+        setTimeout(() => refreshing.delete(k), 60_000).unref()
+        return s
+      },
+      (e) => {
+        refreshing.delete(k)
+        throw e
+      },
+    )
     refreshing.set(k, p)
   }
   return p.then((s) => {
