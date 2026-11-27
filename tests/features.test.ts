@@ -552,3 +552,54 @@ describe('expired logins', () => {
     expect(up.find((x) => x.path.endsWith('listNotifications')).length).toBeGreaterThanOrEqual(1)
   })
 })
+
+describe('Facebook rate limits', () => {
+  test('a Graph API rate limit makes background syncs leave Facebook alone; a deleted post only skips itself', async () => {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url })
+    const c2 = await signIn(s2)
+    await connectAll(c2)
+    const ids: string[] = []
+    for (const text of ['One', 'Two']) {
+      const p = await c2.ok('posts.save', { channels: ['facebook'], text, action: 'now' })
+      const done = await until(async () => {
+        const x = await c2.ok('posts.get', { id: p.id })
+        return x.status === 'published' && x
+      })
+      ids.push(done.targets[0].remoteId)
+    }
+    const metricCalls = () =>
+      up2.find((x) => x.host.includes('facebook') && ids.some((id) => x.path.endsWith(`/${id}`)))
+    // One post was deleted on Facebook: the other still gets its numbers.
+    up2.fail[`graph.facebook.com/v21.0/${ids[0]}`] = {
+      status: 400,
+      body: {
+        error: { message: 'Unsupported get request', type: 'GraphMethodException', code: 100 },
+      },
+      method: 'GET',
+    }
+    up2.clear()
+    await c2.ok('analytics.sync')
+    expect(metricCalls()).toHaveLength(2)
+    // A rate limit stops the sync at once, and the next syncs skip Facebook.
+    up2.fail[`graph.facebook.com/v21.0/${ids[0]}`] = {
+      status: 400,
+      body: {
+        error: { message: 'Application request limit reached', type: 'OAuthException', code: 4 },
+      },
+      method: 'GET',
+    }
+    up2.clear()
+    await c2.ok('analytics.sync')
+    expect(metricCalls()).toHaveLength(1)
+    up2.clear()
+    await c2.ok('analytics.sync')
+    await c2.ok('inbox.sync')
+    expect(up2.find((x) => x.host.includes('facebook'))).toHaveLength(0)
+    expect((await c2.ok<any[]>('channels.list')).find((x) => x.id === 'facebook').status).not.toBe(
+      'expired',
+    )
+    await s2.stop()
+    void up2.stop()
+  }, 30_000)
+})

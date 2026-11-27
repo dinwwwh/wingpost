@@ -48,6 +48,18 @@ async function graph(
       .catch(() => ({}))
     if (err?.error?.code === 190 || (err?.error?.type === 'OAuthException' && res.status === 401))
       throw new AuthExpiredError('The Facebook token expired. Reconnect Facebook.')
+    // 4, 17, 32, 613: Graph API rate limits (sent as 400 or 403). Treated as a 429, so background
+    // syncs rest instead of trying again every few minutes.
+    if ([4, 17, 32, 613].includes(err?.error?.code)) {
+      try {
+        await jsonOrThrow(res, 'Facebook')
+      } catch (e: any) {
+        e.status = 429
+        e.retryable = true
+        e.retryAfterMs = Math.max(e.retryAfterMs ?? 0, 15 * 60_000)
+        throw e
+      }
+    }
     // 368: "temporarily blocked from posting", 1390008: "posting too fast". Both pass with time.
     if (
       [368, 1390008].includes(err?.error?.code) ||
@@ -364,7 +376,9 @@ export const facebook: Platform = {
           replies: r.comments?.summary?.total_count ?? 0,
           clicks: ins.post_clicks ?? 0,
         }
-      } catch (e) {
+      } catch (e: any) {
+        // A deleted post only skips that post; a lost login or a rate limit stops the sync.
+        if (e instanceof AuthExpiredError || e?.status === 429) throw e
         ctx.log('facebook metrics', e)
       }
     }
