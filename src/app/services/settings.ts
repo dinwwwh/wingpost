@@ -2,15 +2,15 @@ import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { isTime, validTimeZone } from '../time'
 
+// The server's own zone, the default until one is picked. Worked out once.
+const HOST_TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+
 export type General = { workspaceName: string; timezone: string; defaultTime: string }
 
 export function general(inst: Instance): General {
   return {
     workspaceName: inst.settings.get('workspaceName', 'My workspace'),
-    timezone: inst.settings.get(
-      'timezone',
-      Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
-    ),
+    timezone: inst.settings.get('timezone', HOST_TZ),
     defaultTime: inst.settings.get('defaultTime', '09:00'),
   }
 }

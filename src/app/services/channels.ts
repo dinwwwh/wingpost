@@ -194,6 +194,25 @@ export function setInboxEvery(inst: Instance, id: string, minutes: number) {
 }
 
 export const list = (inst: Instance) => PLATFORMS.map((p) => describe(inst, p.id))
+
+/** What every screen needs about each channel. Far cheaper than list(): `state` asks on every poll. */
+export const summaries = (inst: Instance) =>
+  PLATFORMS.map((p) => {
+    const r = row(inst, p.id)
+    return {
+      id: p.id,
+      name: p.name,
+      short: p.short,
+      enabled: r.enabled,
+      status: computeStatus(inst, p, r),
+      limit: p.limit,
+      threads: p.threads,
+      firstComment: p.firstComment,
+      media: p.media,
+      account: r.accountName ? { name: r.accountName, handle: r.accountHandle } : null,
+      postingTimes: r.postingTimes,
+    }
+  })
 /** Channels that are on and signed in, for background syncs. */
 export const usable = (inst: Instance) =>
   list(inst).filter((c) => c.status === 'ok' || c.status === 'ready')

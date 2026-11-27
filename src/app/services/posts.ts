@@ -395,11 +395,13 @@ export function openTimes(
   for (const id of ids)
     for (const t of channels.row(inst, id).postingTimes)
       byTime.set(t, [...(byTime.get(t) ?? []), id])
+  const usedBy = new Map<string, Set<number>>()
   for (const [time, chs] of [...byTime].toSorted((a, b) => a[0].localeCompare(b[0]))) {
     const at = fromZoned(date, time, zone)
     if (at <= now) continue
-    const used = taken(inst, chs)
-    if (!used.has(minute(at))) out.push({ time, at, channels: chs })
+    const k = chs.join()
+    if (!usedBy.has(k)) usedBy.set(k, taken(inst, chs)) // one lookup per set of channels
+    if (!usedBy.get(k)!.has(minute(at))) out.push({ time, at, channels: chs })
   }
   return out
 }

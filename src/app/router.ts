@@ -79,19 +79,7 @@ export const appRouter = {
       // Backups set up and the last try failed: when the last good one was (null if none yet).
       backupFailing:
         backup.storage(inst) && failing.error ? { lastAt: failing.last?.at ?? null } : null,
-      channels: channels.list(inst).map((ch) => ({
-        id: ch.id,
-        name: ch.name,
-        short: ch.short,
-        enabled: ch.enabled,
-        status: ch.status,
-        limit: ch.limit,
-        threads: ch.threads,
-        firstComment: ch.firstComment,
-        media: ch.media,
-        account: ch.account,
-        postingTimes: ch.postingTimes,
-      })),
+      channels: channels.summaries(inst),
     }
   }),
 
@@ -297,7 +285,7 @@ export const appRouter = {
           context.inst,
           input.date,
           channels
-            .list(context.inst)
+            .summaries(context.inst)
             .filter((c) => c.enabled)
             .map((c) => c.id),
         ),
