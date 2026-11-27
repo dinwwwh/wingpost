@@ -157,9 +157,12 @@ export class AuthStore {
       .from(apiTokens)
       .where(and(eq(apiTokens.tokenHash, sha256(token)), isNull(apiTokens.revokedAt)))
       .get()
-    if (r)
-      this.db.update(apiTokens).set({ lastUsedAt: this.now() }).where(eq(apiTokens.id, r.id)).run()
-    return r ?? null
+    if (!r) return null
+    // Like sessions: write "last used" at most once a minute, not on every MCP call.
+    const t = this.now()
+    if (!r.lastUsedAt || t.getTime() - r.lastUsedAt.getTime() > 60_000)
+      this.db.update(apiTokens).set({ lastUsedAt: t }).where(eq(apiTokens.id, r.id)).run()
+    return r
   }
 
   listApiTokens(): ApiTokenRow[] {
