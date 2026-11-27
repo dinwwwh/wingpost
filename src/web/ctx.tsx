@@ -1,6 +1,6 @@
 import * as React from 'react'
 
-import type { Scope, State } from './lib'
+import { type Scope, type State, when } from './lib'
 import type { ComposeInit } from './pages/Composer'
 import { Icon } from './ui'
 
@@ -41,16 +41,21 @@ export function FailBar() {
   )
 }
 
+/** Shown to Full sessions on Calendar and Queue, right after FailBar, while backups fail. */
 export function BackupBar() {
-  const { state } = useApp()
-  const { go, path } = useRoute()
-  if (!state.backupError || path.startsWith('settings/backup')) return null
+  const { state, tz, canFull } = useApp()
+  const { go } = useRoute()
+  const f = state.backupFailing
+  if (!f || !canFull) return null
+  const last = f.lastAt
+    ? `The last good one is from ${when(new Date(f.lastAt), tz).replace(/^(Today|Yesterday)/, (d) => d.toLowerCase())}.`
+    : 'None has worked yet.'
   return (
     <div className="fail-bar" role="status">
       <Icon n="warn" />
-      <span className="grow">The last backup failed: {state.backupError}</span>
+      <span className="grow">Backups are failing. {last}</span>
       <button type="button" className="btn sm" onClick={() => go('settings/backup')}>
-        Open
+        Open Backups
       </button>
     </div>
   )

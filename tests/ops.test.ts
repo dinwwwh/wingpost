@@ -130,7 +130,7 @@ describe('one data folder', () => {
     st = await c.ok('backup.state')
     expect(st.error.message).toContain('InternalError')
     expect(st.last.name).toBe(enc.name)
-    expect((await c.ok('state')).backupError).toContain('InternalError')
+    expect((await c.ok('state')).backupFailing.lastAt).toEqual(st.last.at)
     s3.state.fail = 0
 
     // Keeping the last 1 deletes older backups after the next one.
@@ -142,11 +142,11 @@ describe('one data folder', () => {
     expect([...s3.objects.keys()]).toEqual([`wingpost/${latest}`])
     st = await c.ok('backup.state')
     expect(st.error).toBe(null)
-    expect((await c.ok('state')).backupError).toBe(null)
+    expect((await c.ok('state')).backupFailing).toBe(null)
     const texts = (await c.ok<any[]>('audit.list', {})).map((e) => e.summary)
     expect(texts).toContain(`Saved the backup storage: ${s3.bucket} at ${s3.endpoint}`)
     expect(texts).toContain('Set a backup password')
-    expect(texts).toContain(`Backed up to storage: ${enc.name}`)
+    expect(texts).toContain(`Backed up to S3: ${enc.name}`)
     expect(texts).toContain('Set backups to run every day, keeping the last 1')
 
     // Download works without storage: a plain tar without secret.key.

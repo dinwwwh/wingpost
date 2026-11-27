@@ -127,7 +127,7 @@ export async function saveStorage(inst: Instance, input: StorageInput): Promise<
 }
 
 export function removeStorage(inst: Instance) {
-  inst.settings.set('backupStorage', null)
+  inst.settings.delete('backupStorage')
   inst.secrets.delete(SECRET)
   inst.secrets.delete(PASSWORD)
   setStatus(inst, { last: null, error: null })

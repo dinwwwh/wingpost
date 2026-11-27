@@ -6,7 +6,7 @@ import { type Browser, chromium, devices, type Locator, type Page } from 'playwr
 
 import { type Scope, SCOPE_LABEL } from '../src/core/scopes'
 import { connectAll, type Server, signIn, startServer, until, uploadPng } from './harness'
-import { startUpstream } from './upstream'
+import { startS3, startUpstream } from './upstream'
 
 let s: Server, up: ReturnType<typeof startUpstream>, browser: Browser
 const errors: string[] = []
@@ -359,6 +359,43 @@ describe('web app', () => {
     await open()
     expect(await page.locator('#cm-text').inputValue()).toBe('')
     await ctx.close()
+  }, 30_000)
+
+  test('failing backups show a strip to Full sessions only', async () => {
+    const s3 = startS3()
+    const c = await signIn(s, 'full', 'Backups')
+    await c.ok('backup.saveStorage', {
+      endpoint: s3.endpoint,
+      bucket: s3.bucket,
+      region: '',
+      prefix: '',
+      accessKeyId: s3.accessKeyId,
+      secretAccessKey: 's3-secret-value',
+    })
+    await c.ok('backup.now')
+    s3.state.fail = 100
+    expect((await c.call('backup.now')).status).toBe(400)
+
+    const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    await login(page, 'full', 'Owner')
+    const strip = page.locator('.fail-bar', { hasText: 'Backups are failing.' })
+    await see(strip, /The last good one is from today, \d+:\d\d [AP]M\./)
+    await page.getByRole('button', { name: /^Queue/ }).click()
+    await see(strip)
+    await strip.getByRole('button', { name: 'Open Backups' }).click()
+    await see(page.getByRole('heading', { name: 'Settings' }))
+    expect(new URL(page.url()).pathname).toEndWith('/settings/backup')
+    await page.close()
+
+    const viewer = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    await login(viewer, 'read', 'Viewer')
+    await see(viewer.getByRole('heading', { name: 'Calendar' }))
+    expect(await viewer.locator('.fail-bar', { hasText: 'Backups are failing.' }).count()).toBe(0)
+    await viewer.close()
+
+    s3.state.fail = 0
+    await c.ok('backup.removeStorage')
+    void s3.stop()
   }, 30_000)
 
   test('no errors in the browser console', () => {

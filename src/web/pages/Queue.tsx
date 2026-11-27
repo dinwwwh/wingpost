@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
-import { FailBar, useApp, useRoute } from '../ctx'
+import { BackupBar, FailBar, useApp, useRoute } from '../ctx'
 import {
   api,
   dayLabel,
@@ -103,6 +103,7 @@ export function Queue() {
         </div>
       </div>
       {filter !== 'failed' && <FailBar />}
+      <BackupBar />
       {state.queuePaused && (
         <div className="qpaused" role="status">
           <Icon n="pause" />
