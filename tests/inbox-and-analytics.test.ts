@@ -436,3 +436,27 @@ describe('Facebook asking to slow down', () => {
     void up2.stop()
   }, 30_000)
 })
+
+describe('saving X credits', () => {
+  test('numbers for a new post are not asked for again within the hour', async () => {
+    const up2 = startUpstream()
+    // Background checks start 4 s after the server instead of a minute.
+    const s2 = await startServer({ upstream: up2.url, env: { WINGPOST_FIRST_RUN_MS: '4000' } })
+    try {
+      const c2 = await signIn(s2, 'full', 'Laptop')
+      await connectAll(c2)
+      const p = await c2.ok('posts.save', { channels: ['x'], text: 'Fresh', action: 'now' })
+      await waitForPost(c2, p.id, 'published')
+      await c2.ok('analytics.sync')
+      const reads = () => up2.find((x) => x.method === 'GET' && x.path === '/2/tweets').length
+      expect(reads()).toBe(1)
+      // The background checks have run once the inbox one asks X for mentions.
+      await until(async () => up2.find((x) => x.path.endsWith('/mentions')).length > 0)
+      await Bun.sleep(500)
+      expect(reads()).toBe(1)
+    } finally {
+      await s2.stop(true)
+      void up2.stop()
+    }
+  }, 30_000)
+})
