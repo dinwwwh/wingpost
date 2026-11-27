@@ -466,6 +466,38 @@ describe('publishing a post', () => {
       (await c.call('posts.move', { id: pub.id, at: new Date(Date.now() + 86400_000) })).status,
     ).toBe(409)
   })
+
+  test('a Draft session changes, moves and deletes drafts only', async () => {
+    const helper = await signIn(s, 'draft', 'Helper')
+    const later = new Date(Date.now() + 5 * 86400_000)
+    const sched = await c.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Scheduled by the owner',
+      action: 'schedule',
+      scheduledAt: later,
+    })
+    const edit = { id: sched.id, channels: ['bluesky'], text: 'Changed', action: 'draft' }
+    expect((await helper.call('posts.save', edit)).error.message).toBe(
+      'This session can only change drafts.',
+    )
+    expect((await helper.call('posts.move', { id: sched.id, at: later })).error.message).toBe(
+      'This session can only move drafts.',
+    )
+    expect((await helper.call('posts.remove', { id: sched.id })).error.message).toBe(
+      'This session can only delete drafts.',
+    )
+    expect((await c.ok('posts.get', { id: sched.id })).text).toBe('Scheduled by the owner')
+
+    const d = await helper.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Mine',
+      action: 'draft',
+    })
+    await helper.ok('posts.move', { id: d.id, at: later })
+    await helper.ok('posts.remove', { id: d.id })
+    expect((await c.call('posts.get', { id: d.id })).status).toBe(404)
+    await c.ok('posts.remove', { id: sched.id })
+  })
 })
 
 describe('a slow background task', () => {

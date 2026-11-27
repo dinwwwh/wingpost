@@ -17,7 +17,7 @@ const snip = (t: string) => {
   const s = t.replace(/\s+/g, ' ').trim()
   return s.length > 60 ? s.slice(0, 57) + '…' : s || '(no text)'
 }
-const when = (inst: Instance, d: Date | null) =>
+const when = (d: Date | null) =>
   d ? d.toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : 'no time'
 
 /** One readable line per post action: who, what and where. */
@@ -31,11 +31,11 @@ export function auditPost(
   const what = `“${snip(p.text)}” on ${names(p.channels)}`
   const verbs: Record<string, string> = {
     'post.draft': `Saved a draft: ${what}`,
-    'post.schedule': `Scheduled ${what} for ${when(inst, p.scheduledAt)}`,
-    'post.queue': `Added ${what} to the queue at ${when(inst, p.scheduledAt)}`,
+    'post.schedule': `Scheduled ${what} for ${when(p.scheduledAt)}`,
+    'post.queue': `Added ${what} to the queue at ${when(p.scheduledAt)}`,
     'post.now': `Sent ${what} to publish now`,
     'post.delete': `Deleted the post ${what}`,
-    'post.move': `Moved ${what} to ${when(inst, p.scheduledAt)}`,
+    'post.move': `Moved ${what} to ${when(p.scheduledAt)}`,
     'post.retry': `Retried ${what}`,
     'post.published': `Published ${what}`,
     'post.failed': `Could not publish ${what}`,
@@ -49,3 +49,17 @@ export function auditPost(
 }
 
 export const channelName = (id: string) => names([id])
+
+export const auditReply = (
+  inst: Instance,
+  actor: Actor | null,
+  key: string,
+  r: { author: string; channelId: string },
+  text: string,
+) =>
+  inst.audit.add(
+    actor,
+    'inbox.reply',
+    `Replied to ${r.author} on ${channelName(r.channelId)}: “${text.slice(0, 60)}”`,
+    key,
+  )

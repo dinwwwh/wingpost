@@ -110,6 +110,7 @@ export class Instance {
     this.jobs = new Jobs(this.db, this.now)
     this.auth = new AuthStore(this.db, this.now)
     this.audit = new Audit(this.db, this.now)
+    this.jobs.every('audit.prune', 60 * 60_000, 60_000, async () => void this.audit.prune())
     if (restored)
       this.audit.add(null, 'backup.restore', `Restored ${restored.name}, asked by ${restored.by}.`)
     opts.app?.setup?.(this)

@@ -1,4 +1,5 @@
 import {
+  ApiError,
   AuthExpiredError,
   graphemes,
   jsonOrThrow,
@@ -42,36 +43,26 @@ async function graph(
   // The token goes in a header, never in the URL, where proxies and logs would keep it.
   const res = await ctx.fetch(url, { method, body, headers: { authorization: `Bearer ${token}` } })
   if (!res.ok) {
-    const err = await res
-      .clone()
-      .json()
-      .catch(() => ({}))
-    if (err?.error?.code === 190 || (err?.error?.type === 'OAuthException' && res.status === 401))
+    const err =
+      (
+        await res
+          .clone()
+          .json()
+          .catch(() => ({}))
+      )?.error ?? {}
+    if (err.code === 190 || (err.type === 'OAuthException' && res.status === 401))
       throw new AuthExpiredError('The Facebook token expired. Reconnect Facebook.')
     // 4, 17, 32, 613: Graph API rate limits (sent as 400 or 403). Treated as a 429, so background
     // syncs rest instead of trying again every few minutes.
-    if ([4, 17, 32, 613].includes(err?.error?.code)) {
-      try {
-        await jsonOrThrow(res, 'Facebook')
-      } catch (e: any) {
-        e.status = 429
-        e.retryable = true
-        e.retryAfterMs = Math.max(e.retryAfterMs ?? 0, 15 * 60_000)
-        throw e
-      }
-    }
+    const limited = [4, 17, 32, 613].includes(err.code)
     // 368: "temporarily blocked from posting", 1390008: "posting too fast". Both pass with time.
-    if (
-      [368, 1390008].includes(err?.error?.code) ||
-      [368, 1390008].includes(err?.error?.error_subcode)
-    ) {
-      try {
-        await jsonOrThrow(res, 'Facebook')
-      } catch (e: any) {
-        e.retryable = true
-        e.retryAfterMs = Math.max(e.retryAfterMs ?? 0, 10 * 60_000)
-        throw e
-      }
+    const blocked = [368, 1390008].includes(err.code) || [368, 1390008].includes(err.error_subcode)
+    if (limited || blocked) {
+      const e: ApiError = await jsonOrThrow(res, 'Facebook').catch((x) => x)
+      if (limited) e.status = 429
+      e.retryable = true
+      e.retryAfterMs = Math.max(e.retryAfterMs ?? 0, (limited ? 15 : 10) * 60_000)
+      throw e
     }
   }
   return jsonOrThrow(res, 'Facebook')
@@ -378,7 +369,7 @@ export const facebook: Platform = {
         }
       } catch (e: any) {
         // A deleted post only skips that post; a lost login or a rate limit stops the sync.
-        if (e instanceof AuthExpiredError || e?.status === 429) throw e
+        if (e instanceof AuthExpiredError || (e instanceof ApiError && e.status === 429)) throw e
         ctx.log('facebook metrics', e)
       }
     }

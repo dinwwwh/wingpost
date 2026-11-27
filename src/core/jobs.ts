@@ -29,6 +29,25 @@ export class Jobs {
     this.handlers.set(kind, fn)
   }
 
+  private recurring: { kind: string; firstMs: number }[] = []
+
+  /**
+   * Runs `fn` every `everyMs`, the first time `firstMs` after `start()` (so only a running server
+   * does it, never a one-off command). The next run is queued even when this one fails.
+   */
+  every(kind: string, everyMs: number, firstMs: number, fn: () => Promise<void>) {
+    const next = (ms: number) =>
+      this.enqueue(kind, {}, { runAt: shift(this.now(), ms), dedupeKey: kind, maxAttempts: 1 })
+    this.handle(kind, async () => {
+      try {
+        await fn()
+      } finally {
+        next(everyMs)
+      }
+    })
+    this.recurring.push({ kind, firstMs })
+  }
+
   enqueue(
     kind: string,
     payload: unknown,
@@ -177,6 +196,13 @@ export class Jobs {
       .set({ status: 'pending', lockedUntil: null })
       .where(eq(jobs.status, 'running'))
       .run()
+    for (const r of this.recurring)
+      if (!this.open(r.kind))
+        this.enqueue(
+          r.kind,
+          {},
+          { runAt: shift(this.now(), r.firstMs), dedupeKey: r.kind, maxAttempts: 1 },
+        )
     this.timer = setInterval(() => {
       try {
         this.tick()

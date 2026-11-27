@@ -4,14 +4,16 @@ import { join } from 'node:path'
 import { z } from 'zod'
 
 import { BRAND } from '../brand'
+import type { Actor } from '../core/auth/provider'
 import * as backup from '../core/backup'
 import { UserError } from '../core/errors'
 import { dirSize } from '../core/files'
-import { authed, ORPCError } from '../core/rpc'
+import type { Instance } from '../core/instance'
+import { authed } from '../core/rpc'
 import { allows, SCOPE_LABEL } from '../core/scopes'
 import { POST_STATUSES } from './schema'
 import * as analytics from './services/analytics'
-import { auditPost, channelName } from './services/audit'
+import { auditPost, auditReply, channelName } from './services/audit'
 import * as channels from './services/channels'
 import * as inbox from './services/inbox'
 import * as mcp from './services/mcp'
@@ -25,6 +27,14 @@ const read = authed('read')
 const draft = authed('draft')
 const write = authed('write')
 const full = authed('full')
+
+/** A Draft session may change only drafts. Returns the post. */
+function draftOnly(c: { inst: Instance; actor: Actor }, id: string, verb: string) {
+  const p = posts.get(c.inst, id)
+  if (!allows(c.actor.scope, 'write') && p.status !== 'draft')
+    throw new UserError(`This session can only ${verb} drafts.`, 'FORBIDDEN')
+  return p
+}
 
 const saveInput = z.object({
   id: z.string().optional(),
@@ -52,6 +62,7 @@ function fileSize(p: string) {
 export const appRouter = {
   state: read.handler(({ context: { inst, actor } }) => {
     const c = posts.counts(inst)
+    const failing = backup.status(inst)
     return {
       product: BRAND.name,
       version: BRAND.version,
@@ -66,9 +77,7 @@ export const appRouter = {
       unread: inbox.unreadCount(inst),
       // Backups set up and the last try failed: when the last good one was (null if none yet).
       backupFailing:
-        backup.storage(inst) && backup.status(inst).error
-          ? { lastAt: backup.status(inst).last?.at ?? null }
-          : null,
+        backup.storage(inst) && failing.error ? { lastAt: failing.last?.at ?? null } : null,
       channels: channels.list(inst).map((ch) => ({
         id: ch.id,
         name: ch.name,
@@ -245,32 +254,18 @@ export const appRouter = {
       .handler(({ input, context }) => posts.get(context.inst, input.id)),
     save: draft.input(saveInput).handler(({ input, context }) => {
       if (input.action !== 'draft' && !allows(context.actor.scope, 'write'))
-        throw new ORPCError('FORBIDDEN', { message: 'This session can save drafts only.' })
-      if (
-        input.id &&
-        !allows(context.actor.scope, 'write') &&
-        posts.get(context.inst, input.id).status !== 'draft'
-      )
-        throw new ORPCError('FORBIDDEN', { message: 'This session can only change drafts.' })
+        throw new UserError('This session can save drafts only.', 'FORBIDDEN')
+      if (input.id) draftOnly(context, input.id, 'change')
       const p = posts.save(context.inst, input, context.actor.name)
       auditPost(context.inst, context.actor, `post.${input.action}`, p)
       return p
     }),
     remove: draft.input(z.object({ id: z.string() })).handler(({ input, context }) => {
-      if (
-        !allows(context.actor.scope, 'write') &&
-        posts.get(context.inst, input.id).status !== 'draft'
-      )
-        throw new ORPCError('FORBIDDEN', { message: 'This session can only delete drafts.' })
-      auditPost(context.inst, context.actor, 'post.delete', posts.get(context.inst, input.id))
+      auditPost(context.inst, context.actor, 'post.delete', draftOnly(context, input.id, 'delete'))
       return posts.remove(context.inst, input.id)
     }),
     move: draft.input(z.object({ id: z.string(), at: z.date() })).handler(({ input, context }) => {
-      if (
-        !allows(context.actor.scope, 'write') &&
-        posts.get(context.inst, input.id).status !== 'draft'
-      )
-        throw new ORPCError('FORBIDDEN', { message: 'This session can only move drafts.' })
+      draftOnly(context, input.id, 'move')
       const p = posts.move(context.inst, input.id, input.at)
       auditPost(context.inst, context.actor, 'post.move', p)
       return p
@@ -346,12 +341,7 @@ export const appRouter = {
       .input(z.object({ key: z.string(), text: z.string().max(10000) }))
       .handler(async ({ input, context }) => {
         const r = await inbox.reply(context.inst, input.key, input.text)
-        context.inst.audit.add(
-          context.actor,
-          'inbox.reply',
-          `Replied to ${r.author} on ${channelName(r.channelId)}: “${input.text.slice(0, 60)}”`,
-          input.key,
-        )
+        auditReply(context.inst, context.actor, input.key, r, input.text)
         return r
       }),
     sync: draft.handler(async ({ context }) => ({ added: await inbox.sync(context.inst) })),

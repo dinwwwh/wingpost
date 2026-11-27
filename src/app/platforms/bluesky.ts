@@ -1,5 +1,8 @@
+import { sha256 } from '../../core/auth/tokens'
+import { errMsg } from '../../core/errors'
 import { countBluesky, LINK_RE, shortLink } from './count'
 import {
+  ApiError,
   AuthExpiredError,
   jsonOrThrow,
   type Metrics,
@@ -141,7 +144,7 @@ type Facet = { index: { byteStart: number; byteEnd: number }; features: any[] }
  * does, with the full address kept in the link facet; then #tags and @mentions.
  */
 async function richText(
-  ctx: PlatformCtx | null,
+  ctx: PlatformCtx,
   raw: string,
 ): Promise<{ text: string; facets?: Facet[] }> {
   const facets: Facet[] = []
@@ -167,17 +170,15 @@ async function richText(
     const start = m.index! + m[1].length
     add(start, start + 1 + m[2].length, { $type: 'app.bsky.richtext.facet#tag', tag: m[2] })
   }
-  if (ctx) {
-    for (const m of text.matchAll(/(^|\s)@([a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/g)) {
-      try {
-        const r = await xrpc(ctx, 'com.atproto.identity.resolveHandle', { query: { handle: m[2] } })
-        const start = m.index! + m[1].length
-        add(start, start + 1 + m[2].length, {
-          $type: 'app.bsky.richtext.facet#mention',
-          did: r.did,
-        })
-      } catch {}
-    }
+  for (const m of text.matchAll(/(^|\s)@([a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/g)) {
+    try {
+      const r = await xrpc(ctx, 'com.atproto.identity.resolveHandle', { query: { handle: m[2] } })
+      const start = m.index! + m[1].length
+      add(start, start + 1 + m[2].length, {
+        $type: 'app.bsky.richtext.facet#mention',
+        did: r.did,
+      })
+    } catch {}
   }
   return {
     text,
@@ -195,10 +196,7 @@ const S32 = '234567abcdefghijklmnopqrstuvwxyz'
  */
 function rkeyFor(key: string): string {
   const [ms, seed, i] = key.split('|')
-  const h = Number(
-    BigInt('0x' + new Bun.CryptoHasher('sha256').update(`${seed}-${i}`).digest('hex').slice(0, 8)) %
-      1024n,
-  )
+  const h = Number(BigInt('0x' + sha256(`${seed}-${i}`).slice(0, 8)) % 1024n)
   let v = ((BigInt(ms) * 1000n + BigInt(i)) << 10n) | BigInt(h)
   let out = ''
   for (let k = 0; k < 13; k++) {
@@ -248,12 +246,12 @@ async function linkCard(ctx: PlatformCtx, text: string): Promise<any> {
             })
           ).blob
       } catch (e) {
-        ctx.log('link card picture', e instanceof Error ? e.message : e)
+        ctx.log('link card picture', errMsg(e))
       }
     }
     return title || description ? card : null
   } catch (e) {
-    ctx.log('link card', e instanceof Error ? e.message : e)
+    ctx.log('link card', errMsg(e))
     return null
   }
 }
@@ -388,8 +386,8 @@ export const bluesky: Platform = {
     const uri = `at://${s.did}/app.bsky.feed.post/${rkeyFor(key)}`
     try {
       return (await getRecord(ctx, uri)).uri
-    } catch (e: any) {
-      if (e?.status === 400 || e?.status === 404) return null
+    } catch (e) {
+      if (e instanceof ApiError && (e.status === 400 || e.status === 404)) return null
       throw e
     }
   },
