@@ -431,6 +431,7 @@ export const appRouter = {
         ...st,
         schedule: backup.schedule(inst),
         ...backup.status(inst),
+        nextAt: backup.nextAt(inst),
         ...list,
       }
     }),

@@ -35,10 +35,9 @@ export const wingpostApp: AppModule = {
     // Checks every hour; backs up once the last good backup is older than the schedule says.
     // A failed backup is tried again the next hour, and the owner is told once.
     inst.jobs.every('backup.auto', HOUR, 5 * MINUTE, async () => {
-      const plan = backup.schedule(inst)
-      const { last, error } = backup.status(inst)
-      const due = !last || inst.now().getTime() - last.at.getTime() >= plan.every * HOUR - HOUR / 2
-      if (!backup.storage(inst) || !plan.every || !due) return
+      const next = backup.nextAt(inst)
+      if (!next || next.getTime() - inst.now().getTime() > HOUR / 2) return
+      const { error } = backup.status(inst)
       try {
         const b = await backup.backUp(inst)
         inst.audit.add(null, 'backup.create', `Made the automatic backup: ${b.name}`)
