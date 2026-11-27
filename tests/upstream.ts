@@ -389,7 +389,11 @@ export function startUpstream() {
  * Fake GitHub releases for install.sh and `wingpost update`: one release `tag` holding `assets`,
  * as public downloads (WINGPOST_RELEASES) and through the API (WINGPOST_API, needs `token`).
  */
-export function startReleases(tag: string, assets: Record<string, string>, token = 'gh-test') {
+export function startReleases(
+  tag: string,
+  assets: Record<string, string | Uint8Array>,
+  token = 'gh-test',
+) {
   const names = Object.keys(assets)
   const server = Bun.serve({
     port: 0,
@@ -398,7 +402,7 @@ export function startReleases(tag: string, assets: Record<string, string>, token
       const authed = req.headers.get('authorization') === `Bearer ${token}`
       const file = (name: string | undefined) =>
         name && name in assets
-          ? new Response(assets[name])
+          ? new Response(assets[name] as BodyInit)
           : new Response('Not Found', { status: 404 })
       // Public downloads: /releases/latest/download/<name> and /releases/download/<tag>/<name>.
       const pub = path.match(/^\/releases\/(?:latest\/download|download\/([^/]+))\/([^/]+)$/)

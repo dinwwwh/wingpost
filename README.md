@@ -26,9 +26,9 @@ docker run -d --name wingpost --restart unless-stopped \
 docker exec -it wingpost wingpost access-code --scope full   # prints a one-time code, enter it in the browser
 ```
 
-The image (`Dockerfile`) is the `--aot` binary on distroless: no shell, runs as a non-root user, about 47 MB to download. Data lives in the `/data` volume. Each GitHub release publishes `ghcr.io/dinwwwh/wingpost:<version>` and `:latest` (`.github/workflows/release.yml`). While the repository is private, run `docker login ghcr.io` first.
+The image (`Dockerfile`) is the `--aot` binary on distroless: no shell, runs as a non-root user, about 47 MB to download. Data lives in the `/data` volume. Each GitHub release publishes `ghcr.io/dinwwwh/wingpost:<version>` and `:latest` for `linux/amd64` and `linux/arm64` (`.github/workflows/release.yml`). While the repository is private, run `docker login ghcr.io` first.
 
-Or install the binary (Linux x64 and arm64, macOS):
+Or install the binary on Linux (x64, arm64) or macOS (Apple silicon, Intel):
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/dinwwwh/wingpost/main/install.sh | sh
@@ -40,6 +40,14 @@ It downloads the latest release for your computer, checks it against the release
 curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" \
   https://raw.githubusercontent.com/dinwwwh/wingpost/main/install.sh | GITHUB_TOKEN=$GITHUB_TOKEN sh
 ```
+
+On Windows (x64), in PowerShell. It installs to `%LOCALAPPDATA%\Programs\wingpost` and adds that to your PATH:
+
+```powershell
+irm https://raw.githubusercontent.com/dinwwwh/wingpost/main/install.ps1 | iex
+```
+
+Linux binaries are the `--aot` build; macOS and Windows use plain `--compile` (`--aot` is Linux-only for now). Every release binary is built and tested on its own OS first (`.github/workflows/platforms.yml`). On macOS, install with the script: a binary downloaded in a browser is blocked by Gatekeeper because it isn't notarized.
 
 Then:
 
