@@ -28,6 +28,15 @@ const tarCat = (file: string, name: string) => {
   const p = Bun.spawnSync(['tar', '-xOf', basename(file), name], { cwd: dirname(file) })
   return p.stdout.toString()
 }
+/** What Settings › Backups saves for the test storage; `extra` sets the secret and password. */
+const storageOf = (s3: ReturnType<typeof startS3>, extra: object) => ({
+  endpoint: s3.endpoint,
+  bucket: s3.bucket,
+  region: '',
+  prefix: '',
+  accessKeyId: s3.accessKeyId,
+  ...extra,
+})
 const DATA_TOP = new Set([
   'wingpost.sqlite',
   'wingpost.sqlite-wal',
@@ -188,6 +197,10 @@ describe('backups', () => {
     const s2 = await startServer({ upstream: up.url, dataDir: s.dataDir })
     const c2 = await signIn(s2, 'full', 'Again')
     expect((await c2.ok('posts.get', { id: draft.id })).text).toBe('Kept across restore')
+    // Activity says what was put back, though the restored database never saw it.
+    expect((await c2.ok<any[]>('audit.list', { action: 'backup.restore' }))[0].summary).toBe(
+      `Restored ${latest} from the command line.`,
+    )
     expect((await c2.fetch(m.path)).status).toBe(200)
     expect((await c2.ok('channels.test', { id: 'bluesky' })).ok).toBe(true)
     await s2.stop()
@@ -229,15 +242,10 @@ describe('backups', () => {
     // The hourly check first runs 5 s after start, so the storage is saved by then.
     const s = await startServer({ env: { WINGPOST_FIRST_RUN_MS: '5000' } })
     const c = await signIn(s, 'full', 'Owner')
-    await c.ok('backup.saveStorage', {
-      endpoint: s3.endpoint,
-      bucket: s3.bucket,
-      region: '',
-      prefix: '',
-      accessKeyId: s3.accessKeyId,
-      secretAccessKey: 's3-secret-value',
-      password: '',
-    })
+    await c.ok(
+      'backup.saveStorage',
+      storageOf(s3, { secretAccessKey: 's3-secret-value', password: '' }),
+    )
     const name = await until(
       async () => [...s3.objects.keys()].find((k) => k.endsWith('.tar')),
       20_000,
@@ -253,15 +261,10 @@ describe('backups', () => {
     const s3 = startS3()
     const s = await startServer({})
     const c = await signIn(s, 'full', 'Owner')
-    await c.ok('backup.saveStorage', {
-      endpoint: s3.endpoint,
-      bucket: s3.bucket,
-      region: '',
-      prefix: '',
-      accessKeyId: s3.accessKeyId,
-      secretAccessKey: 's3-secret-value',
-      password: 'first password!',
-    })
+    await c.ok(
+      'backup.saveStorage',
+      storageOf(s3, { secretAccessKey: 's3-secret-value', password: 'first password!' }),
+    )
     const kept = await c.ok('posts.save', { channels: [], text: 'In the backup', action: 'draft' })
     const b = await c.ok('backup.now')
     const later = await c.ok('posts.save', { channels: [], text: 'After it', action: 'draft' })
@@ -284,29 +287,19 @@ describe('backups', () => {
     const refused = await c.call('backup.restore', { name: 'wingpost-20990101-000000.tar' })
     expect(JSON.stringify(refused.error)).toContain('made by a newer Wingpost')
     // A backup the saved password can't open is refused too.
-    await c.ok('backup.saveStorage', {
-      endpoint: s3.endpoint,
-      bucket: s3.bucket,
-      region: '',
-      prefix: '',
-      accessKeyId: s3.accessKeyId,
-      secretAccessKey: '',
-      password: 'second password!',
-    })
+    await c.ok(
+      'backup.saveStorage',
+      storageOf(s3, { secretAccessKey: '', password: 'second password!' }),
+    )
     const wrong = await c.call('backup.restore', { name: b.name })
     expect(JSON.stringify(wrong.error)).toContain('needs a password other than')
     expect(readdirSync(join(s.dataDir, 'backups')).filter((f) => !f.startsWith('pre-'))).toEqual([])
 
     // With the right password it is staged, the server stops, and the next start puts it in place.
-    await c.ok('backup.saveStorage', {
-      endpoint: s3.endpoint,
-      bucket: s3.bucket,
-      region: '',
-      prefix: '',
-      accessKeyId: s3.accessKeyId,
-      secretAccessKey: '',
-      password: 'first password!',
-    })
+    await c.ok(
+      'backup.saveStorage',
+      storageOf(s3, { secretAccessKey: '', password: 'first password!' }),
+    )
     expect((await c.ok('backup.restore', { name: b.name })).ok).toBe(true)
     expect(await s.proc.exited).toBe(0)
     const s2 = await startServer({ dataDir: s.dataDir })
@@ -362,6 +355,19 @@ describe('backups', () => {
     const r0 = await runCli(dir, 'restore', cut)
     expect(r0.code).not.toBe(0)
     expect(r0.err).toContain('Nothing was changed')
+    expect(readFileSync(join(dir, 'wingpost.sqlite')).equals(before)).toBe(true)
+    // A backup from a newer Wingpost: refused here too, not only in Settings.
+    const future = join(tmp('wp-future'), 'wingpost.sqlite')
+    await Bun.write(future, Bun.file(join(src, 'wingpost.sqlite')))
+    const { Database } = await import('bun:sqlite')
+    const fdb = new Database(future)
+    fdb.exec("INSERT INTO _migrations VALUES ('app:9999_future', 1)")
+    fdb.close()
+    const newer = join(dirname(future), 'newer.tar')
+    await Bun.write(newer, writeTar([{ name: 'wingpost.sqlite', data: readFileSync(future) }]))
+    const rn = await runCli(dir, 'restore', newer)
+    expect(rn.code).not.toBe(0)
+    expect(rn.err).toContain('made by a newer Wingpost')
     expect(readFileSync(join(dir, 'wingpost.sqlite')).equals(before)).toBe(true)
     const r2 = await runCli(dir, 'restore', tricky)
     expect(r2.code).toBe(0)
