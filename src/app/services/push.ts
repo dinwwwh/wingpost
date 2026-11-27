@@ -20,7 +20,7 @@ type Vapid = { publicKey: string; privateJwk: JsonWebKey }
 const b64u = (b: Uint8Array) => Buffer.from(b).toString('base64url')
 
 /** VAPID key pair for this instance, created on first use and kept in the write-only secrets store. */
-export function vapid(inst: Instance): Vapid {
+function vapid(inst: Instance): Vapid {
   let v = inst.secrets.get<Vapid>('push:vapid')
   if (!v) {
     const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
@@ -36,11 +36,11 @@ export const publicKey = (inst: Instance) => vapid(inst).publicKey
 export function subscribe(
   inst: Instance,
   sub: { endpoint: string; keys: { p256dh: string; auth: string } },
-  sessionId?: string,
+  sessionId: string,
 ) {
   const u = new URL(sub.endpoint)
   if (u.protocol !== 'https:') throw new Error('Push endpoint must be https')
-  const keys = { p256dh: sub.keys.p256dh, auth: sub.keys.auth, sessionId: sessionId ?? null }
+  const keys = { p256dh: sub.keys.p256dh, auth: sub.keys.auth, sessionId }
   inst.db
     .insert(pushSubs)
     .values({ endpoint: sub.endpoint, ...keys, createdAt: inst.now() })
@@ -52,33 +52,31 @@ export function unsubscribe(inst: Instance, endpoint: string) {
   inst.db.delete(pushSubs).where(eq(pushSubs.endpoint, endpoint)).run()
 }
 
-function vapidJwt(inst: Instance, audience: string): string {
-  const v = vapid(inst)
+/** Signs one VAPID JWT per push service for this send: most devices share one. */
+function vapidSigner(inst: Instance, v: Vapid) {
+  const key = createPrivateKey({ key: v.privateJwk as any, format: 'jwk' })
   const header = b64u(Buffer.from(JSON.stringify({ typ: 'JWT', alg: 'ES256' })))
-  const sub = inst.baseUrl.protocol === 'https:' ? inst.baseUrl.origin : 'mailto:admin@localhost'
-  const payload = b64u(
-    Buffer.from(
-      JSON.stringify({
-        aud: audience,
-        exp: Math.floor(inst.now().getTime() / 1000) + 12 * 3600,
-        sub,
-      }),
-    ),
-  )
-  const sig = sign('sha256', Buffer.from(`${header}.${payload}`), {
-    key: createPrivateKey({ key: v.privateJwk as any, format: 'jwk' }),
-    dsaEncoding: 'ieee-p1363',
-  })
-  return `${header}.${payload}.${b64u(sig)}`
+  const base = inst.baseUrl
+  const sub = base.protocol === 'https:' ? base.origin : 'mailto:admin@localhost'
+  const exp = Math.floor(inst.now().getTime() / 1000) + 12 * 3600
+  const jwts = new Map<string, string>()
+  return (aud: string) => {
+    let jwt = jwts.get(aud)
+    if (!jwt) {
+      const payload = b64u(Buffer.from(JSON.stringify({ aud, exp, sub })))
+      const sig = sign('sha256', Buffer.from(`${header}.${payload}`), {
+        key,
+        dsaEncoding: 'ieee-p1363',
+      })
+      jwts.set(aud, (jwt = `${header}.${payload}.${b64u(sig)}`))
+    }
+    return jwt
+  }
 }
 
 /** RFC 8291 aes128gcm payload encryption. */
-function encryptPayload(
-  p256dh: string,
-  authSecret: string,
-  plaintext: Uint8Array,
-  salt: Buffer = randomBytes(16),
-) {
+function encryptPayload(p256dh: string, authSecret: string, plaintext: Uint8Array) {
+  const salt = randomBytes(16)
   const ecdh = createECDH('prime256v1')
   ecdh.generateKeys()
   const uaPub = Buffer.from(p256dh, 'base64url')
@@ -121,20 +119,21 @@ export async function notify(inst: Instance, msg: PushMessage) {
     .run()
   const subs = inst.db.select().from(pushSubs).all()
   const v = vapid(inst)
+  const jwt = vapidSigner(inst, v)
   const data = new TextEncoder().encode(JSON.stringify({ ...msg, url: msg.url ?? inst.url('') }))
   await Promise.all(
     subs.map(async (s) => {
       try {
-        const aud = new URL(s.endpoint).origin
+        const u = new URL(s.endpoint)
         // Endpoints come from the browser, so only public addresses, and no redirects.
-        const res = await fetchPublicOnce(inst, new URL(s.endpoint), {
+        const res = await fetchPublicOnce(inst, u, {
           method: 'POST',
           headers: {
             'content-encoding': 'aes128gcm',
             'content-type': 'application/octet-stream',
             'ttl': '86400',
             'urgency': 'normal',
-            'authorization': `vapid t=${vapidJwt(inst, aud)}, k=${v.publicKey}`,
+            'authorization': `vapid t=${jwt(u.origin)}, k=${v.publicKey}`,
             ...(msg.tag ? { topic: msg.tag.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32) } : {}),
           },
           body: encryptPayload(s.p256dh, s.auth, data),

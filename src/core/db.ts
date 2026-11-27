@@ -3,6 +3,7 @@ import { Database } from 'bun:sqlite'
 import { type BunSQLiteDatabase, drizzle } from 'drizzle-orm/bun-sqlite'
 
 import { BRAND } from '../brand'
+import { errMsg } from './errors'
 
 /** The typed query builder every store and handler uses. */
 export type DB = BunSQLiteDatabase
@@ -41,12 +42,12 @@ const meta = (db: Database) => {
 }
 
 /** The Wingpost version that last opened this database, if it recorded one. */
-export function lastVersion(db: Database): string | null {
+function lastVersion(db: Database): string | null {
   return meta(db).get('version')?.value ?? null
 }
 
 /** How to go back to this version once a newer one has upgraded the data folder. */
-export const rollbackHint = () =>
+const rollbackHint = () =>
   `To go back to ${BRAND.name} ${BRAND.version}, run: docker run --rm -v ${BRAND.bin}:/data ${BRAND.image}:${BRAND.version} rollback. It puts back the copy made before the upgrade.`
 
 /**
@@ -85,7 +86,7 @@ export function migrate(
         } catch (e) {
           const back = prev ? ` Start the version you had before again: ${BRAND.image}:${prev}` : ''
           throw new Error(
-            `Could not upgrade the database to ${BRAND.name} ${BRAND.version} (${m.id}: ${(e as Error).message}). Nothing was changed.${back}`,
+            `Could not upgrade the database to ${BRAND.name} ${BRAND.version} (${m.id}: ${errMsg(e)}). Nothing was changed.${back}`,
             { cause: e },
           )
         }

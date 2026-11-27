@@ -80,18 +80,11 @@ export async function fetchPublic(
       throw new Error('The file is too large.')
     const parts: Uint8Array[] = []
     let size = 0
-    if (r.body) {
-      const reader = r.body.getReader()
-      for (;;) {
-        const { done, value } = await reader.read()
-        if (done) break
-        size += value.byteLength
-        if (size > maxBytes) {
-          await reader.cancel().catch(() => {})
-          throw new Error('The file is too large.')
-        }
-        parts.push(value)
-      }
+    // Leaving the loop early cancels the download.
+    for await (const chunk of r.body ?? []) {
+      size += chunk.byteLength
+      if (size > maxBytes) throw new Error('The file is too large.')
+      parts.push(chunk)
     }
     return {
       bytes: Buffer.concat(parts) as unknown as Uint8Array<ArrayBuffer>,

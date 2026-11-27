@@ -1,5 +1,8 @@
 import { resolve } from 'node:path'
 
+/** Where everything lives when no `--data` is given (/data in Docker). */
+export const DEFAULT_DATA = './data'
+
 export type Config = {
   dataDir: string
   port: number
@@ -10,6 +13,6 @@ export type Config = {
 export function readConfig(flags: Record<string, string | boolean>): Config {
   const port = Number(flags.port ?? 8080)
   const host = String(flags.host ?? '0.0.0.0')
-  const dataDir = resolve(String(flags.data ?? './data'))
+  const dataDir = resolve(String(flags.data ?? DEFAULT_DATA))
   return { dataDir, port, host }
 }

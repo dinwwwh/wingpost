@@ -35,6 +35,18 @@ function gzipped(file: Blob) {
   return z
 }
 
+/** Sends a web file, gzipped when the browser takes it. */
+async function send(
+  req: Request,
+  body: Blob | string,
+  headers: Record<string, string> & { 'content-type': string },
+  gzip: () => Uint8Array<ArrayBuffer> | Promise<Uint8Array<ArrayBuffer>>,
+) {
+  const h = { ...headers, vary: 'accept-encoding' }
+  if (!wantsGzip(req, h['content-type'])) return new Response(body, { headers: h })
+  return new Response(await gzip(), { headers: { ...h, 'content-encoding': 'gzip' } })
+}
+
 /** Post lists and the app state can run to hundreds of KB on a phone: gzip JSON answers. */
 function compressJson(req: Request, res: Response) {
   const type = res.headers.get('content-type') ?? ''
@@ -71,20 +83,15 @@ export function createFetchHandler(opts: {
     // assets/ never change; the service worker, manifest and icons keep their names.
     const file = opts.web?.files.get(path)
     if (file) {
-      const headers = {
-        'content-type': file.type,
-        'cache-control': path.startsWith('assets/')
-          ? 'public, max-age=31536000, immutable'
-          : 'no-cache',
-        'vary': 'accept-encoding',
-      }
-      if (!wantsGzip(req, file.type)) return new Response(file, { headers })
-      return new Response(await gzipped(file), {
-        headers: { ...headers, 'content-encoding': 'gzip' },
-      })
+      const cache = path.startsWith('assets/') ? 'public, max-age=31536000, immutable' : 'no-cache'
+      return send(req, file, { 'content-type': file.type, 'cache-control': cache }, () =>
+        gzipped(file),
+      )
     }
 
     const actor = opts.provider.actor(inst, req)
+    // Read once: the public URL is a settings lookup.
+    const baseUrl = inst.baseUrl
 
     // Reject cross-site writes. Browsers always send Origin on POST. It must be the public URL or
     // the address the browser used (so the app works before its URL is saved, and after a typo).
@@ -92,7 +99,7 @@ export function createFetchHandler(opts: {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       const origin = req.headers.get('origin')
       const same = (o: string) => URL.parse(o)?.host === new URL(req.url).host
-      if (origin && origin !== inst.baseUrl.origin && !same(origin) && actor?.kind !== 'token') {
+      if (origin && origin !== baseUrl.origin && !same(origin) && actor?.kind !== 'token') {
         return new Response('Cross-site request blocked', { status: 403 })
       }
     }
@@ -100,12 +107,12 @@ export function createFetchHandler(opts: {
     if (path.startsWith('api/rpc')) {
       const resHeaders = new Headers()
       const { matched, response } = await rpc.handle(req, {
-        prefix: `${inst.basePath}api/rpc` as `/${string}`,
+        prefix: `${baseUrl.pathname}api/rpc` as `/${string}`,
         context: {
           inst,
           db: inst.db,
           dataDir: inst.dataDir,
-          baseUrl: inst.baseUrl,
+          baseUrl,
           actor,
           req,
           resHeaders,
@@ -123,23 +130,23 @@ export function createFetchHandler(opts: {
       if (res) return res
     }
 
-    if (opts.web) {
-      if (req.method === 'GET' && !path.startsWith('api/') && !/\.[a-z0-9]{2,5}$/i.test(path)) {
-        const html = opts.web.indexHtml.replace(
-          '<head>',
-          `<head><base href="${Bun.escapeHTML(inst.basePath)}">`,
-        )
-        const headers = {
-          'content-type': 'text/html; charset=utf-8',
-          'cache-control': 'no-cache',
-          'vary': 'accept-encoding',
-          ...SECURITY_HEADERS,
-        }
-        if (!wantsGzip(req, headers['content-type'])) return new Response(html, { headers })
-        return new Response(Bun.gzipSync(html), {
-          headers: { ...headers, 'content-encoding': 'gzip' },
-        })
+    // Any other page is the app itself, which routes in the browser.
+    if (
+      opts.web &&
+      req.method === 'GET' &&
+      !path.startsWith('api/') &&
+      !/\.[a-z0-9]{2,5}$/i.test(path)
+    ) {
+      const html = opts.web.indexHtml.replace(
+        '<head>',
+        `<head><base href="${Bun.escapeHTML(baseUrl.pathname)}">`,
+      )
+      const headers = {
+        'content-type': 'text/html; charset=utf-8',
+        'cache-control': 'no-cache',
+        ...SECURITY_HEADERS,
       }
+      return send(req, html, headers, () => Bun.gzipSync(html))
     }
     return new Response('Not found', { status: 404 })
   }

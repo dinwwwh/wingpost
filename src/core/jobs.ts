@@ -25,7 +25,8 @@ export class Jobs {
   private handlers = new Map<string, JobHandler>()
   private timer: ReturnType<typeof setInterval> | null = null
   private inflight = new Set<Promise<void>>()
-  onFinal?: (job: JobRow, error: string | null) => void
+  /** Called once a job has failed for good. */
+  onFailed?: (job: JobRow, error: string) => void
 
   /** First retry delay; doubles each attempt. */
   retryBaseMs = 30_000
@@ -109,7 +110,7 @@ export class Jobs {
   }
 
   /** Number of jobs of a kind that are waiting or running. */
-  open(kind: string) {
+  private open(kind: string) {
     return this.db
       .select({ n: sql<number>`count(*)` })
       .from(jobs)
@@ -171,7 +172,6 @@ export class Jobs {
         .set({ status: 'done', lastError: null, lockedUntil: null, updatedAt: this.now() })
         .where(eq(jobs.id, job.id))
         .run()
-      this.onFinal?.({ ...job, attempts, status: 'done' }, null)
     } catch (e) {
       const msg = errMsg(e)
       const final = e instanceof PermanentError || attempts >= job.maxAttempts
@@ -191,8 +191,21 @@ export class Jobs {
         })
         .where(eq(jobs.id, job.id))
         .run()
-      if (final) this.onFinal?.({ ...job, attempts, status: 'failed', lastError: msg }, msg)
+      if (final) this.onFailed?.({ ...job, attempts, status: 'failed', lastError: msg }, msg)
     }
+  }
+
+  /** Removes finished jobs older than a week: nothing reads them, and every backup copies them. */
+  prune() {
+    this.db
+      .delete(jobs)
+      .where(
+        and(
+          inArray(jobs.status, ['done', 'failed', 'cancelled']),
+          lt(jobs.updatedAt, shift(this.now(), -7 * 86400_000)),
+        ),
+      )
+      .run()
   }
 
   start(intervalMs = 5000) {

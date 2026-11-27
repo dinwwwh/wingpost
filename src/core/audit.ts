@@ -8,16 +8,7 @@ import { shift } from './time'
 
 const AUDIT_RETENTION_MS = 90 * 86400_000
 
-export type AuditEntry = {
-  id: number
-  at: Date
-  actorKind: string
-  actorId: string | null
-  actor: string
-  action: string
-  target: string | null
-  summary: string
-}
+export type AuditEntry = Omit<typeof audit.$inferSelect, 'actorLabel'> & { actor: string }
 
 /** "iPhone (Draft)", "MCP token Claude (Full)", or "System". */
 export function actorLabel(a: Actor | null | undefined): {
@@ -37,7 +28,6 @@ export function actorLabel(a: Actor | null | undefined): {
  * contain secret values.
  */
 export class Audit {
-  private writes = 0
   constructor(
     private db: DB,
     private now: () => Date = () => new Date(),
@@ -57,7 +47,6 @@ export class Audit {
         summary: summary.slice(0, 500),
       })
       .run()
-    if (++this.writes % 200 === 0) this.prune()
   }
 
   list(
@@ -74,16 +63,16 @@ export class Audit {
       .from(audit)
       .where(and(...where))
       .orderBy(desc(audit.id))
-      .limit(Math.min(opts.limit ?? 50, 200))
+      .limit(opts.limit ?? 50)
       .all()
       .map(({ actorLabel, ...r }) => ({ ...r, actor: actorLabel }))
   }
 
+  /** Run hourly: entries are kept 90 days. */
   prune() {
-    return this.db
+    this.db
       .delete(audit)
       .where(lt(audit.at, shift(this.now(), -AUDIT_RETENTION_MS)))
-      .returning({ id: audit.id })
-      .all().length
+      .run()
   }
 }

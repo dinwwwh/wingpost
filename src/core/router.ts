@@ -71,7 +71,7 @@ export const coreRouter = {
         return { ok: true }
       }),
     revokeOthers: authed('full').handler(({ context }) => {
-      context.inst.auth.revokeOtherSessions(context.actor.id)
+      context.inst.auth.revokeSessions(context.actor.id)
       context.inst.audit.add(context.actor, 'session.revoke', 'Signed out every other device')
       return { ok: true }
     }),

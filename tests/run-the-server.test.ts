@@ -1,8 +1,9 @@
+import { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
-import { client, freePort, listFiles, startServer, tmp, waitFor } from './harness'
+import { client, freePort, listFiles, startServer, tmp, until, waitFor } from './harness'
 
 // Everything the server writes stays in these few names at the top of a data folder.
 const DATA_TOP = new Set([
@@ -188,5 +189,35 @@ describe('several people on one server', () => {
       proc.kill()
       await proc.exited
     }
+  })
+})
+
+describe('keeping the data folder small', () => {
+  test('finished background work is forgotten after a week', async () => {
+    const s = await startServer()
+    await s.stop()
+    const db = new Database(join(s.dataDir, 'wingpost.sqlite'))
+    const old = Date.now() - 8 * 86400_000
+    const add = db.prepare(
+      `INSERT INTO jobs (kind, payload, run_at, status, created_at, updated_at) VALUES ('post.publish', '{}', ?, ?, ?, ?)`,
+    )
+    for (const [status, at] of [
+      ['done', old],
+      ['failed', old],
+      ['done', Date.now()],
+    ] as const)
+      add.run(at, status, at, at)
+    // The daily clean-up is due.
+    db.run(`UPDATE jobs SET run_at = 0 WHERE kind = 'jobs.prune' AND status = 'pending'`)
+    db.close()
+
+    const s2 = await startServer({ dataDir: s.dataDir })
+    const left = () =>
+      new Database(join(s.dataDir, 'wingpost.sqlite'), { readonly: true })
+        .query(`SELECT status FROM jobs WHERE kind = 'post.publish'`)
+        .all()
+    await until(async () => left().length === 1)
+    expect(left()).toEqual([{ status: 'done' }])
+    await s2.stop()
   })
 })
