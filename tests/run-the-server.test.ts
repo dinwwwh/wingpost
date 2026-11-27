@@ -61,7 +61,7 @@ describe('serving under a sub-path', () => {
     expect(cookie).toContain('HttpOnly')
     const authed = client(s.base, { cookie: cookie.split(';')[0] })
 
-    // Callback URLs come from --url, not from the Host header a caller sends.
+    // Callback URLs come from the saved public URL, not from the Host header a caller sends.
     const r = await authed.fetch('api/rpc/channels/list', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'host': 'evil.example' },
@@ -85,7 +85,7 @@ describe('serving under a sub-path', () => {
 })
 
 describe('loading the app', () => {
-  test('the app arrives compressed, and its code is cached for good', async () => {
+  test('the app and its answers arrive compressed, and its code is cached for good', async () => {
     const s = await startServer()
     const get = (path: string) =>
       fetch(s.base + path, { headers: { 'accept-encoding': 'gzip' }, decompress: false })
@@ -104,6 +104,17 @@ describe('loading the app', () => {
     expect((await get('sw.js')).headers.get('cache-control')).toBe('no-cache')
     // Images are already compressed.
     expect((await get('apple-touch-icon.png')).headers.get('content-encoding')).toBeNull()
+    // Answers from the API are compressed too.
+    const me = await fetch(s.base + 'api/rpc/auth/me', {
+      method: 'POST',
+      headers: { 'accept-encoding': 'gzip', 'content-type': 'application/json' },
+      body: '{}',
+      decompress: false,
+    })
+    expect(me.headers.get('content-encoding')).toBe('gzip')
+    expect(
+      JSON.parse(new TextDecoder().decode(Bun.gunzipSync(await me.bytes()))).json.signedIn,
+    ).toBe(false)
     await s.stop()
   })
 })
@@ -133,9 +144,7 @@ describe('several people on one server', () => {
         timezone: 'UTC',
         defaultTime: '09:00',
       })
-      await a
-        .ok('posts.save', { channels: [], text: "A's secret plan", action: 'draft' })
-        .catch(() => {})
+      await a.ok('posts.save', { channels: [], text: "A's secret plan", action: 'draft' })
       await a.ok('channels.setEnabled', { id: 'bluesky', enabled: true })
       await a.ok('channels.saveKeys', {
         id: 'bluesky',
@@ -143,9 +152,8 @@ describe('several people on one server', () => {
       })
       const tokA = (await a.ok('tokens.create', { name: 'A agent', scope: 'full' })).token
 
-      expect(
-        (await b.ok('state')).general?.workspaceName ?? (await b.ok('state')).workspaceName,
-      ).not.toBe('Tenant A')
+      expect((await b.ok('state')).general.workspaceName).not.toBe('Tenant A')
+      expect(await b.ok('posts.list', { status: ['draft'] })).toHaveLength(0)
       expect((await b.ok('channels.list')).find((x: any) => x.id === 'bluesky').enabled).toBe(false)
       expect(await b.ok('audit.list', { q: 'A agent' })).toHaveLength(0)
 

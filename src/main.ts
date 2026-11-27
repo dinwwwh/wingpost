@@ -180,6 +180,7 @@ async function run(cmd: string, args: string[], flags: Flags) {
         idleTimeout: 120,
       })
       inst.jobs.retryBaseMs = n('RETRY_BASE_MS') ?? inst.jobs.retryBaseMs
+      inst.jobs.firstRunMs = n('FIRST_RUN_MS')
       inst.jobs.start(n('JOB_INTERVAL_MS') ?? 5000)
       inst.log.info(`${BRAND.name} ${BRAND.version} listening on ${server.url} as ${inst.baseUrl}`)
       inst.log.info(`Data folder: ${inst.dataDir}`)

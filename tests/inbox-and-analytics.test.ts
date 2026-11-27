@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { createDecipheriv, createECDH, hkdfSync, randomBytes } from 'node:crypto'
 
-import { client, connectAll, type Server, signIn, startServer, until } from './harness'
+import { client, connectAll, type Server, signIn, startServer, until, waitForPost } from './harness'
 import { startUpstream } from './upstream'
 
 let s: Server
@@ -19,10 +19,7 @@ beforeAll(async () => {
     text: 'Launch day',
     action: 'now',
   })
-  post = await until(async () => {
-    const x = await c.ok('posts.get', { id: p.id })
-    return x.status === 'published' && x
-  })
+  post = await waitForPost(c, p.id, 'published')
 })
 afterAll(async () => {
   await s.stop()
@@ -208,7 +205,7 @@ describe('analytics', () => {
     expect(by.x.impressions).toBe(500)
     expect(by.bluesky.engagements).toBeGreaterThan(0)
     expect(r.top[0].text).toBe('Launch day')
-    expect(r.heat.cells.flat().reduce((a: number, b: number) => a + b, 0)).toBeGreaterThanOrEqual(0)
+    expect(r.heat.cells.flat().reduce((a: number, b: number) => a + b, 0)).toBeGreaterThan(0)
     const only = await c.ok('analytics.report', { days: 30, channel: 'x' })
     expect(only.kpis.current.impressions).toBe(500)
   })
@@ -321,11 +318,9 @@ describe('activity log', () => {
     expect(all[0].id).toBeGreaterThan(all[all.length - 1].id)
     const summaries = all.map((e: any) => `${e.actor}: ${e.summary}`)
     expect(summaries).toContain('Laptop (Full): Signed in with Full access')
-    expect(
-      summaries.some(
-        (x: string) => x.startsWith('Laptop (Full): Published now') || x.includes('Launch day'),
-      ),
-    ).toBe(true)
+    expect(summaries).toContainEqual(
+      expect.stringMatching(/^Laptop \(Full\): Sent “Launch day” on .+ to publish now$/),
+    )
     expect(all.some((e: any) => e.action === 'post.published' && e.actor === 'System')).toBe(true)
     expect(all.some((e: any) => e.action === 'channel.keys')).toBe(true)
 
@@ -403,10 +398,7 @@ describe('Facebook asking to slow down', () => {
     const ids: string[] = []
     for (const text of ['One', 'Two']) {
       const p = await c2.ok('posts.save', { channels: ['facebook'], text, action: 'now' })
-      const done = await until(async () => {
-        const x = await c2.ok('posts.get', { id: p.id })
-        return x.status === 'published' && x
-      })
+      const done = await waitForPost(c2, p.id, 'published')
       ids.push(done.targets[0].remoteId)
     }
     const metricCalls = () =>
