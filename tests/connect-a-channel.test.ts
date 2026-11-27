@@ -93,6 +93,9 @@ describe('connecting a channel', () => {
   test('Facebook connects by signing in there, picks the Page, and can be disconnected', async () => {
     const c = await signIn(s)
     await c.ok('channels.setEnabled', { id: 'facebook', enabled: true })
+    expect(await c.err('channels.connect', { id: 'facebook' })).toBe(
+      '400 Add the Facebook keys first',
+    )
     const ch = await c.ok('channels.saveKeys', {
       id: 'facebook',
       keys: { appId: '123', appSecret: 'fb-app-secret' },

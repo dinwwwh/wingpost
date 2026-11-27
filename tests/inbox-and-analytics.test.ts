@@ -91,6 +91,9 @@ describe('the inbox', () => {
     expect(off.error.message).toContain('Bluesky is turned off')
     expect(up.seen).toHaveLength(0)
     await c.ok('channels.setEnabled', { id: 'bluesky', enabled: true })
+    expect(await c.err('inbox.reply', { key: ann.key, text: '  ' })).toBe(
+      '400 Write a reply first.',
+    )
 
     up.clear()
     for (const t of threads) await c.ok('inbox.reply', { key: t.key, text: 'Thank you!' })
@@ -171,7 +174,9 @@ describe('checking for replies', () => {
     expect((await c.ok<any[]>('channels.list')).find((x) => x.id === 'x').inbox.note).toContain(
       'X API credits',
     )
-    expect((await c.call('channels.setInboxEvery', { id: 'x', minutes: 2 })).status).toBe(400) // 5 minutes at least
+    expect(await c.err('channels.setInboxEvery', { id: 'x', minutes: 2 })).toBe(
+      '400 Pick off, or every 5 minutes to 24 hours.',
+    )
     const r = await signIn(s, 'draft', 'Helper')
     expect((await r.call('channels.setInboxEvery', { id: 'x', minutes: 0 })).status).toBe(403)
 

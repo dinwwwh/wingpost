@@ -200,6 +200,11 @@ export function client(base: string, init: { cookie?: string; bearer?: string } 
       const data = res.ok ? (rpcJson.deserializeJson(body) as T) : body.json
       return { status: res.status, data, error: res.ok ? null : body.json }
     },
+    /** Calls something that should be refused, and returns what the person is told: "400 Why". */
+    async err(proc: string, input: unknown = {}): Promise<string> {
+      const r = await this.call(proc, input)
+      return `${r.status} ${r.error?.message}`
+    },
     async ok<T = any>(proc: string, input: unknown = {}): Promise<T> {
       const r = await this.call<T>(proc, input)
       if (r.status !== 200) throw new Error(`${proc} -> ${r.status} ${JSON.stringify(r.error)}`)

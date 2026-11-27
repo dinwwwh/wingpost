@@ -62,7 +62,7 @@ describe('backups', () => {
       'backups/',
       'logs/',
     ])
-    expect((await c.call('backup.now')).status).toBe(400)
+    expect(await c.err('backup.now')).toBe('400 Set up backup storage first')
     // Saving checks the storage first; a wrong key or bucket is refused with a plain reason.
     const storage = {
       endpoint: s3.endpoint,
@@ -77,6 +77,15 @@ describe('backups', () => {
     expect(JSON.stringify(bad.error)).toContain('access key ID is not valid')
     const nob = await c.call('backup.saveStorage', { ...storage, bucket: 'nope' })
     expect(JSON.stringify(nob.error)).toContain('bucket does not exist')
+    expect(await c.err('backup.saveStorage', { ...storage, bucket: ' ' })).toBe(
+      '400 Enter the bucket and access key ID',
+    )
+    expect(await c.err('backup.saveStorage', { ...storage, secretAccessKey: '' })).toBe(
+      '400 Enter the secret access key',
+    )
+    expect(await c.err('backup.saveStorage', { ...storage, password: 'short' })).toBe(
+      '400 Use a backup password of at least 10 characters, or leave it empty',
+    )
     expect((await c.ok('backup.state')).storage).toBe(null)
     const saved = await c.ok('backup.saveStorage', storage)
     expect(saved.storage.prefix).toBe('wingpost/')

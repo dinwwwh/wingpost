@@ -208,6 +208,7 @@ describe('publishing a post', () => {
     expect(ok.targets.every((t: any) => t.status === 'published')).toBe(true)
     // Bluesky was not posted twice.
     expect(up.find((x) => x.path.endsWith('createRecord')).length).toBe(before)
+    expect(await c.err('posts.retry', { id: p.id })).toBe('409 Only failed posts can be retried.')
   }, 30_000)
 
   test('an expired Bluesky sign-in is renewed quietly', async () => {
@@ -381,6 +382,12 @@ describe('publishing a post', () => {
   })
 
   test('Add to queue picks the next free posting time', async () => {
+    expect(await c.err('settings.saveGeneral', { timezone: 'Mars/Olympus' })).toBe(
+      '400 Unknown time zone: Mars/Olympus',
+    )
+    expect(await c.err('settings.saveGeneral', { defaultTime: '9am' })).toBe(
+      '400 Default time must look like 09:00',
+    )
     await c.ok('settings.saveGeneral', { timezone: 'Asia/Ho_Chi_Minh' })
     await c.ok('channels.setPostingTimes', { id: 'bluesky', times: ['09:00', '18:00'] })
     const a = await c.ok('posts.save', { channels: ['bluesky'], text: 'Q1', action: 'queue' })
@@ -475,9 +482,9 @@ describe('publishing a post', () => {
     const moved = await c.ok('posts.move', { id: d.id, at: new Date(Date.now() + 2 * 86400_000) })
     expect(moved.status).toBe('draft')
     const pub = (await c.ok<any[]>('posts.list', { status: ['published'] }))[0]
-    expect(
-      (await c.call('posts.move', { id: pub.id, at: new Date(Date.now() + 86400_000) })).status,
-    ).toBe(409)
+    expect(await c.err('posts.move', { id: pub.id, at: new Date(Date.now() + 86400_000) })).toBe(
+      '409 Published posts stay where they are.',
+    )
   })
 
   test('a Draft session changes, moves and deletes drafts only', async () => {
