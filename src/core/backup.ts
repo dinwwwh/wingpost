@@ -23,8 +23,9 @@ import { shift } from './time'
 
 // Backups go to S3-compatible storage as tar files: plain, or encrypted when a backup password is
 // set (age format, so the `age` tool can open them too). They hold the database (with saved keys
-// and tokens, so a restore needs no reconnecting) and media. Locally there is only `backups/`,
-// which keeps the last copy of the database made before an upgrade or a restore.
+// and tokens, so a restore needs no reconnecting) and media. Locally there is only `backups/`:
+// the last copy of the database made before an upgrade, a restore or a rollback, and a restore
+// staged from Settings until the next start.
 
 export type Storage = {
   endpoint: string
@@ -245,22 +246,16 @@ export async function backUp(inst: Instance): Promise<RemoteBackup> {
     // A multipart upload, so a large media library never has to fit in memory.
     const w = c.s3.file(c.prefix + name).writer({ partSize: 8 * 1024 * 1024, retry: 3 })
     let size = 0
-    try {
-      const r = body.getReader()
-      for (let p = await r.read(); !p.done; p = await r.read()) {
-        size += p.value.length
-        await w.write(p.value)
-      }
-      await w.end()
-    } catch (err) {
-      throw explain(err)
+    for await (const chunk of body) {
+      size += chunk.length
+      await w.write(chunk)
     }
+    await w.end()
     const keep = schedule(inst).keep
     for (const old of (await listRemote(inst)).slice(keep))
       await c.s3.delete(c.prefix + old.name).catch(() => {})
-    const b = { name, size, createdAt: t }
     setStatus(inst, { last: { name, size, at: t }, error: null })
-    return b
+    return { name, size, createdAt: t }
   } catch (err) {
     const e = explain(err)
     setStatus(inst, { ...status(inst), error: { message: e.message, at: t } })
@@ -322,6 +317,13 @@ export function safetyCopy(
 const dbFiles = (file: string) => [file, `${file}-wal`, `${file}-shm`]
 const intact = (db: Database) =>
   db.query<{ quick_check: string }, []>('PRAGMA quick_check').get()?.quick_check === 'ok'
+/** Migrations a database has that this version does not know: it was made by a newer one. */
+const newerThan = (db: Database, known: string[]) =>
+  db
+    .query<{ id: string }, []>('SELECT id FROM _migrations')
+    .all()
+    .map((r) => r.id)
+    .filter((id) => !known.includes(id))
 
 /** Keeps the current database as backups/<kind>-<t>.sqlite and removes it from the data folder. */
 function setAside(dataDir: string, kind: string, t: number): string | null {
@@ -376,12 +378,7 @@ function checkBackup(dataDir: string, file: string, known?: string[]) {
         .query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '_migrations'")
         .get()
       if (!intact(db) || !ours) throw new Error('bad')
-      if (known)
-        newer = db
-          .query<{ id: string }, []>('SELECT id FROM _migrations')
-          .all()
-          .map((r) => r.id)
-          .filter((id) => !known.includes(id))
+      if (known) newer = newerThan(db, known)
     } finally {
       db.close()
     }
@@ -416,6 +413,9 @@ export function restoreBackup(dataDir: string, file: string): { kept: string | n
   return { kept }
 }
 
+/** The copy made before an upgrade, named by when it was made (epoch ms). */
+const COPY = /^pre-migrate-(\d+)\.sqlite$/
+
 /**
  * Puts back the copy of the database made before the last upgrade, so an older version can run
  * again. Run it with the older version, while the server is stopped. The database it replaces is
@@ -427,7 +427,7 @@ export function rollback(
 ): { copiedAt: Date; kept: string | null } {
   const dir = join(dataDir, 'backups')
   const copy = (existsSync(dir) ? readdirSync(dir) : [])
-    .filter((f) => /^pre-migrate-\d+\.sqlite$/.test(f))
+    .filter((f) => COPY.test(f))
     .toSorted()
     .at(-1)
   if (!copy)
@@ -436,18 +436,14 @@ export function rollback(
     )
   const file = join(dir, copy)
   const check = new Database(file, { readonly: true })
-  let ids: string[]
+  let newer: string[]
   try {
     if (!intact(check))
       throw new Error(`${file} is damaged. Restore a backup instead: ${BRAND.bin} restore`)
-    ids = check
-      .query<{ id: string }, []>('SELECT id FROM _migrations')
-      .all()
-      .map((r) => r.id)
+    newer = newerThan(check, known)
   } finally {
     check.close()
   }
-  const newer = ids.filter((id) => !known.includes(id))
   if (newer.length)
     throw new Error(
       `The copy from before the last upgrade needs a newer ${BRAND.name} too (${newer.join(', ')}). Run rollback with that version first.`,
@@ -460,7 +456,7 @@ export function rollback(
   if (existsSync(key) && !existsSync(join(dataDir, 'secret.key')))
     copyFileSync(key, join(dataDir, 'secret.key'))
   rmSync(file)
-  return { copiedAt: new Date(Number(copy.slice(12, -7))), kept }
+  return { copiedAt: new Date(Number(copy.match(COPY)![1])), kept }
 }
 
 const PENDING = 'restore-pending.tar'

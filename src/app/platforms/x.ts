@@ -59,8 +59,9 @@ async function call(
   if (res.status === 403 && method !== 'GET') {
     const body = await peekJson(res)
     if (String(body?.type ?? '').includes('oauth1-permissions')) {
-      throw new Error(
+      throw new ApiError(
         'X refused: the access token is read-only. Set App permissions to Read and write, then regenerate the access token and secret and paste them here.',
+        403,
       )
     }
   }
