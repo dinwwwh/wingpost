@@ -802,6 +802,30 @@ describe('channels and limits', () => {
     expect([r.status, String(r.error?.message)]).toEqual([400, expect.stringContaining('X limit')])
   })
 
+  test('a video goes on its own, so adding images is refused', async () => {
+    const fd = new FormData()
+    const mp4 = new Uint8Array([0, 0, 0, 0x18, ...new TextEncoder().encode('ftypmp42')])
+    fd.append('file', new File([mp4], 'clip.mp4', { type: 'video/mp4' }))
+    const v = (await (await c.fetch('api/media', { method: 'POST', body: fd })).json())[0]
+    const img = await uploadPng(c)
+    const r = await c.call('posts.save', {
+      channels: ['x', 'facebook'],
+      text: 'Clip',
+      media: [{ id: v.id }, { id: img.id }],
+      action: 'now',
+    })
+    expect(r.status).toBe(400)
+    expect(r.error.message).toContain('X takes one video on its own, with no images.')
+    expect(r.error.message).toContain('Facebook takes one video on its own')
+    const alone = await c.ok('posts.check', {
+      channels: ['x'],
+      text: 'Clip',
+      media: [{ id: v.id }],
+      action: 'now',
+    })
+    expect(alone.problems).toEqual([])
+  })
+
   test('two posts going out together renew an expired Bluesky sign-in only once', async () => {
     up.clear()
     up.fail['com.atproto.repo.createRecord'] = {

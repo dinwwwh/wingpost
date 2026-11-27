@@ -162,6 +162,8 @@ export function problems(inst: Instance, input: SaveInput): string[] {
       for (const [i, part] of (input.thread ?? []).entries())
         if (p.count(part) > p.limit) out.push(`Thread post ${i + 2} is too long for ${p.name}.`)
     if (vids && !p.media.video) out.push(`${p.name} does not take video from Wingpost yet.`)
+    else if (vids && media.length > 1)
+      out.push(`${p.name} takes one video on its own, with no images.`)
     if (media.length - vids > p.media.maxImages)
       out.push(`${p.name} takes at most ${p.media.maxImages} images.`)
     if (p.media.maxImageBytes)
