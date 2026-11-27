@@ -117,6 +117,8 @@ export function ago(d: Date | null | undefined) {
   if (s < 86400) return `${Math.round(s / 3600)} hours ago`
   return `${Math.round(s / 86400)} days ago`
 }
+/** "1 post", "3 posts". */
+export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 export function bytes(n: number) {
   if (n < 1024) return `${n} B`
   if (n < 1024 ** 2) return `${Math.round(n / 1024)} KB`

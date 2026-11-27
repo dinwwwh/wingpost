@@ -239,6 +239,11 @@ describe('analytics', () => {
     expect(by.bluesky.engagements).toBeGreaterThan(0)
     expect(r.top[0].text).toBe('Launch day')
     expect(r.heat.cells.flat().reduce((a: number, b: number) => a + b, 0)).toBeGreaterThan(0)
+    // The best time is the busiest cell, so the page and agents give the same answer.
+    const { dows, blocks, cells, best } = r.heat
+    expect(cells[dows.indexOf(best.dow)][blocks.indexOf(best.block)]).toBe(
+      Math.max(...cells.flat()),
+    )
     const only = await c.ok('analytics.report', { days: 30, channel: 'x' })
     expect(only.kpis.current.impressions).toBe(500)
     expect(only.noImpressions).toEqual([])

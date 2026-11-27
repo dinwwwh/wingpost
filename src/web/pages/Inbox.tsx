@@ -5,9 +5,15 @@ import { useApp } from '../ctx'
 import { ago, api, orpc, queryClient, when } from '../lib'
 import { act, Icon, Tile } from '../ui'
 
+const FILTERS = [
+  ['all', 'Open'],
+  ['unread', 'Unread'],
+  ['done', 'Done'],
+] as const
+
 export function Inbox() {
   const { state, tz, canDraft, canWrite } = useApp()
-  const [filter, setFilter] = React.useState<'all' | 'unread' | 'done'>('all')
+  const [filter, setFilter] = React.useState<(typeof FILTERS)[number][0]>('all')
   const [channel, setChannel] = React.useState<string | undefined>()
   const [sel, setSel] = React.useState<string | null>(null)
   const [reply, setReply] = React.useState('')
@@ -26,9 +32,9 @@ export function Inbox() {
   const th = t.data
   const chName = (id: string) => state.channels.find((c) => c.id === id)?.name ?? id
   const chShort = (id: string) => state.channels.find((c) => c.id === id)?.short ?? id
-  // Reading marks it read: update the badge and the list, not the thread just loaded.
+  // Reading an unread one marks it read (Draft and up): update the badge and the list, not the thread just loaded.
   React.useEffect(() => {
-    if (!t.data) return
+    if (!t.data || !canDraft || !threads.find((x) => x.key === t.data.key)?.unread) return
     void queryClient.invalidateQueries({ queryKey: orpc.state.key() })
     void queryClient.invalidateQueries({ queryKey: orpc.inbox.threads.key() })
   }, [t.data?.key])
@@ -47,27 +53,23 @@ export function Inbox() {
   }
   const sync = () => act(api.inbox.sync(), (r) => (r.added ? `${r.added} new` : 'No new replies'))
 
-  const filters: [typeof filter, string, number][] = [
-    ['all', 'Open', counts?.all ?? 0],
-    ['unread', 'Unread', counts?.unread ?? 0],
-    ['done', 'Done', counts?.done ?? 0],
-  ]
+  const show = (f: typeof filter, c?: string) => {
+    setFilter(f)
+    setChannel(c)
+    setSel(null)
+  }
   return (
     <div className="ib">
       <div className="ib-filters">
-        {filters.map(([f, l, n]) => (
+        {FILTERS.map(([f, l]) => (
           <button
             key={f}
             type="button"
             className={filter === f && !channel ? 'fi fi-on' : 'fi'}
-            onClick={() => {
-              setFilter(f)
-              setChannel(undefined)
-              setSel(null)
-            }}
+            onClick={() => show(f)}
           >
             <span>{l}</span>
-            <span className="fcount">{n}</span>
+            <span className="fcount">{counts?.[f] ?? 0}</span>
           </button>
         ))}
         <div className="fsec">Channels</div>
@@ -78,11 +80,7 @@ export function Inbox() {
               key={c.id}
               type="button"
               className={channel === c.id ? 'fi fi-on' : 'fi'}
-              onClick={() => {
-                setChannel(c.id)
-                setFilter('all')
-                setSel(null)
-              }}
+              onClick={() => show('all', c.id)}
             >
               <Tile id={c.id} short={c.short} size="sm" />
               <span>{c.name}</span>

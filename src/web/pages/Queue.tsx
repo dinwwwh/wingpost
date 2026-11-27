@@ -8,6 +8,7 @@ import {
   dayLabel,
   orpc,
   parts,
+  plural,
   pollPosts,
   postAt,
   postText,
@@ -207,9 +208,7 @@ export function Queue() {
 function mediaLabel(m: { kind: string }[]) {
   const v = m.filter((x) => x.kind === 'video').length,
     i = m.length - v
-  return [i && `${i} image${i > 1 ? 's' : ''}`, v && `${v} video${v > 1 ? 's' : ''}`]
-    .filter(Boolean)
-    .join(', ')
+  return [i && plural(i, 'image'), v && plural(v, 'video')].filter(Boolean).join(', ')
 }
 
 function OpenTimes({ date }: { date: string }) {
