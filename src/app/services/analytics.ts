@@ -13,13 +13,18 @@ import * as channels from './channels'
 import { channelText } from './posts'
 import { tz } from './settings'
 
-/** Numbers fetched this recently are shown as they are: looking again soon costs nothing. */
+/**
+ * How long fetched numbers are shown as they are, so looking again soon costs nothing. Posts
+ * older than two days barely change, so their numbers are kept for a day.
+ */
 const FRESH_MS = 15 * 60_000
+const OLD_POST_MS = 2 * 86400_000
+const OLD_FRESH_MS = 86400_000
 
 /**
  * Numbers are fetched only when someone looks at them (Analytics, an agent), never in the
  * background: X charges for every read. Fetches the posts published since `since` whose numbers
- * are missing or older than FRESH_MS.
+ * are missing or no longer fresh.
  */
 async function refresh(inst: Instance, since: Date, channel?: string) {
   const now = inst.now()
@@ -41,7 +46,14 @@ async function refresh(inst: Instance, since: Date, channel?: string) {
         gte(postTargets.publishedAt, since),
         isNotNull(postTargets.remoteId),
         channel ? eq(postTargets.channelId, channel) : undefined,
-        or(isNull(metrics.fetchedAt), lt(metrics.fetchedAt, shift(now, -FRESH_MS))),
+        or(
+          isNull(metrics.fetchedAt),
+          lt(metrics.fetchedAt, shift(now, -OLD_FRESH_MS)),
+          and(
+            gte(postTargets.publishedAt, shift(now, -OLD_POST_MS)),
+            lt(metrics.fetchedAt, shift(now, -FRESH_MS)),
+          ),
+        ),
       ),
     )
     .all()

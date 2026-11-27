@@ -1,5 +1,7 @@
+import { Database } from 'bun:sqlite'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { createDecipheriv, createECDH, hkdfSync, randomBytes } from 'node:crypto'
+import { join } from 'node:path'
 
 import {
   client,
@@ -617,6 +619,41 @@ describe('saving X credits', () => {
       await s2.stop(true)
       void up2.stop()
     }
+  }, 30_000)
+})
+
+describe('saving X credits on older posts', () => {
+  test('numbers on posts older than two days are asked for at most once a day', async () => {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url })
+    const c2 = await signIn(s2, 'full', 'Laptop')
+    await connectAll(c2)
+    const ids: string[] = []
+    for (const text of ['Old one', 'New one']) {
+      const p = await c2.ok('posts.save', { channels: ['x'], text, action: 'now' })
+      ids.push((await waitForPost(c2, p.id, 'published')).targets[0].remoteId)
+    }
+    await c2.ok('analytics.report', { days: 7 })
+    await s2.stop()
+    // Three days on for the old post, and both were last looked at an hour ago.
+    const db = new Database(join(s2.dataDir, 'wingpost.sqlite'))
+    const hour = 3600_000
+    db.run('UPDATE metrics SET fetched_at = ?', [Date.now() - hour])
+    db.run('UPDATE post_targets SET published_at = ? WHERE remote_id = ?', [
+      Date.now() - 3 * 24 * hour,
+      ids[0],
+    ])
+    db.close()
+    const s3 = await startServer({ upstream: up2.url, dataDir: s2.dataDir })
+    const c3 = await signIn(s3, 'full', 'Again')
+    up2.clear()
+    await c3.ok('analytics.report', { days: 7 })
+    const asked = up2
+      .find((x) => x.method === 'GET' && x.path === '/2/tweets')
+      .flatMap((x) => x.query.ids.split(','))
+    expect(asked).toEqual([ids[1]])
+    await s3.stop()
+    void up2.stop()
   }, 30_000)
 })
 
