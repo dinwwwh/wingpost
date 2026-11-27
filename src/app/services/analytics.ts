@@ -1,4 +1,5 @@
 import { and, eq, gte, isNotNull, isNull, lt, or, sql } from 'drizzle-orm'
+import type { SQLiteColumn } from 'drizzle-orm/sqlite-core'
 import { z } from 'zod'
 
 import { errMsg } from '../../core/errors'
@@ -9,10 +10,11 @@ import { metrics, posts, postTargets } from '../schema'
 import { addDays, zoned } from '../time'
 import { rest, resting } from './background'
 import * as channels from './channels'
+import { channelText } from './posts'
 import { tz } from './settings'
 
 /** Numbers fetched this recently are shown as they are: looking again soon costs nothing. */
-export const FRESH_MS = 15 * 60_000
+const FRESH_MS = 15 * 60_000
 
 /**
  * Numbers are fetched only when someone looks at them (Analytics, an agent), never in the
@@ -43,18 +45,9 @@ async function refresh(inst: Instance, since: Date, channel?: string) {
       ),
     )
     .all()
-  const byCh = Map.groupBy(rows, (r) => r.channelId)
-  // Only channels that are on and signed in.
-  const live = new Set(channels.usable(inst).map((c) => c.id))
-  for (const [ch, list] of byCh) {
+  for (const [ch, list] of Map.groupBy(rows, (r) => r.channelId)) {
     const p = platform(ch)
-    if (
-      !p.metrics ||
-      !live.has(ch) ||
-      !channels.featureOn(inst, ch, 'analytics') ||
-      resting(inst, ch)
-    )
-      continue
+    if (!p.metrics || channels.cannot(inst, ch, 'analytics') || resting(inst, ch)) continue
     try {
       const m = await p.metrics(
         channels.ctxFor(inst, ch),
@@ -64,19 +57,13 @@ async function refresh(inst: Instance, since: Date, channel?: string) {
       inst.db.transaction(() => {
         for (const r of list) {
           const v = m[r.remoteId!]
-          if (!v) continue
-          const vals = {
-            impressions: v.impressions,
-            likes: v.likes,
-            reposts: v.reposts,
-            replies: v.replies,
-            clicks: v.clicks,
-            fetchedAt: inst.now(),
-          }
+          // A post the platform no longer shows keeps its last numbers, but is not asked again
+          // until they are old: on X every ask costs money.
+          const set = v ? { ...v, fetchedAt: now } : { fetchedAt: now }
           inst.db
             .insert(metrics)
-            .values({ postId: r.postId, channelId: ch, ...vals })
-            .onConflictDoUpdate({ target: [metrics.postId, metrics.channelId], set: vals })
+            .values({ postId: r.postId, channelId: ch, ...set })
+            .onConflictDoUpdate({ target: [metrics.postId, metrics.channelId], set })
             .run()
         }
       })
@@ -87,28 +74,10 @@ async function refresh(inst: Instance, since: Date, channel?: string) {
   }
 }
 
-type Row = {
-  postId: string
-  channelId: string
-  publishedAt: Date
-  text: string
-  impressions: number | null
-  likes: number | null
-  reposts: number | null
-  replies: number | null
-  clicks: number | null
-  fetchedAt: Date | null
-}
-
-const BLOCKS = [
-  [6, 9],
-  [9, 12],
-  [12, 15],
-  [15, 18],
-  [18, 21],
-  [21, 24],
-] as const
 const DOWS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+/** The heat map's 3-hour blocks, from 6:00 to midnight. */
+const BLOCKS = [6, 9, 12, 15, 18, 21].map((h) => `${h}–${h + 3}`)
+const n = (c: SQLiteColumn) => sql<number>`COALESCE(${c}, 0)`
 
 /** The periods a report covers, in days. */
 export const DAYS = z.union([z.literal(7), z.literal(30), z.literal(90)])
@@ -122,17 +91,17 @@ export async function report(
   const from = shift(now, -opts.days * 86400_000)
   await refresh(inst, from, opts.channel)
   const prevFrom = shift(from, -opts.days * 86400_000)
-  const all: Row[] = inst.db
+  const all = inst.db
     .select({
       postId: postTargets.postId,
       channelId: postTargets.channelId,
       publishedAt: sql`${postTargets.publishedAt}`.mapWith(postTargets.publishedAt),
-      text: sql<string>`COALESCE(${postTargets.textOverride}, ${posts.text})`,
-      impressions: metrics.impressions,
-      likes: metrics.likes,
-      reposts: metrics.reposts,
-      replies: metrics.replies,
-      clicks: metrics.clicks,
+      text: channelText,
+      impressions: n(metrics.impressions),
+      likes: n(metrics.likes),
+      reposts: n(metrics.reposts),
+      replies: n(metrics.replies),
+      clicks: n(metrics.clicks),
       fetchedAt: metrics.fetchedAt,
     })
     .from(postTargets)
@@ -149,23 +118,23 @@ export async function report(
       ),
     )
     .all()
+  type Row = (typeof all)[number]
   const cur = all.filter((r) => r.publishedAt >= from)
   const prev = all.filter((r) => r.publishedAt < from)
-  const eng = (r: Row) => (r.likes ?? 0) + (r.reposts ?? 0) + (r.replies ?? 0) + (r.clicks ?? 0)
+  const eng = (r: Row) => r.likes + r.reposts + r.replies + r.clicks
   const sum = (rs: Row[], f: (r: Row) => number) => rs.reduce((a, r) => a + f(r), 0)
   const kpi = (rs: Row[]) => {
-    const impr = sum(rs, (r) => r.impressions ?? 0),
-      e = sum(rs, eng)
+    const impressions = sum(rs, (r) => r.impressions)
+    const engagements = sum(rs, eng)
     return {
       posts: new Set(rs.map((r) => r.postId)).size,
-      impressions: impr,
-      engagements: e,
-      rate: impr ? e / impr : 0,
-      replies: sum(rs, (r) => r.replies ?? 0),
+      impressions,
+      engagements,
+      rate: impressions ? engagements / impressions : 0,
+      replies: sum(rs, (r) => r.replies),
     }
   }
-  const k = kpi(cur),
-    kp = kpi(prev)
+  const current = kpi(cur)
 
   const startDate = zoned(from, zone).date
   const days: { date: string; impressions: number; engagements: number }[] = []
@@ -177,57 +146,51 @@ export async function report(
     const z = zoned(r.publishedAt, zone)
     const i = dayIdx.get(z.date)
     if (i !== undefined) {
-      days[i].impressions += r.impressions ?? 0
+      days[i].impressions += r.impressions
       days[i].engagements += eng(r)
     }
-    const dow = (new Date(z.date + 'T00:00:00Z').getUTCDay() + 6) % 7
-    const b = BLOCKS.findIndex(([a, c]) => z.hour >= a && z.hour < c)
-    if (b >= 0) heat[dow][b] += eng(r)
+    const b = Math.floor((z.hour - 6) / 3)
+    if (b >= 0) heat[DOWS.indexOf(z.weekday)][b] += eng(r)
   }
 
   // The day and time block with the most engagement, or null before there is any.
-  const blocks = BLOCKS.map(([a, b]) => `${a}–${b}`)
-  let best: { dow: string; block: string } | null = null
-  for (let i = 0, top = 0; i < DOWS.length; i++)
-    for (let j = 0; j < blocks.length; j++)
-      if (heat[i][j] > top) {
-        top = heat[i][j]
-        best = { dow: DOWS[i], block: blocks[j] }
+  const cells = heat.flat()
+  const topCell = cells.indexOf(Math.max(...cells))
+  const best = cells[topCell]
+    ? {
+        dow: DOWS[Math.floor(topCell / BLOCKS.length)],
+        block: BLOCKS[topCell % BLOCKS.length],
       }
+    : null
 
+  const curBy = Map.groupBy(cur, (r) => r.channelId)
   const byChannel = channels
     .summaries(inst)
-    .filter((c) => c.enabled || cur.some((r) => r.channelId === c.id))
-    .map((c) => {
-      const rs = cur.filter((r) => r.channelId === c.id)
-      const x = kpi(rs)
-      return { id: c.id, name: c.name, short: c.short, ...x }
-    })
+    .filter((c) => c.enabled || curBy.has(c.id))
+    .map((c) => ({ id: c.id, name: c.name, short: c.short, ...kpi(curBy.get(c.id) ?? []) }))
 
-  const top = [...cur]
-    .toSorted((a, b) => eng(b) - eng(a) || (b.impressions ?? 0) - (a.impressions ?? 0))
+  const top = cur
+    .toSorted((a, b) => eng(b) - eng(a) || b.impressions - a.impressions)
     .slice(0, 5)
     .map((r) => ({
       postId: r.postId,
       channelId: r.channelId,
       text: r.text,
       at: r.publishedAt,
-      impressions: r.impressions ?? 0,
+      impressions: r.impressions,
       engagements: eng(r),
     }))
+  const fetched = cur.flatMap((r) => (r.fetchedAt ? [r.fetchedAt.getTime()] : []))
 
   return {
-    kpis: { current: k, previous: kp },
+    kpis: { current, previous: kpi(prev) },
     days,
-    heat: { dows: DOWS, blocks, cells: heat, best },
+    heat: { dows: DOWS, blocks: BLOCKS, cells: heat, best },
     byChannel,
     top,
-    hasImpressions: cur.some((r) => (r.impressions ?? 0) > 0),
+    hasImpressions: current.impressions > 0,
     /** When the oldest numbers shown were fetched, or null before any were. */
-    fetchedAt: cur.reduce<Date | null>(
-      (a, r) => (r.fetchedAt && (!a || r.fetchedAt < a) ? r.fetchedAt : a),
-      null,
-    ),
+    fetchedAt: fetched.length ? new Date(Math.min(...fetched)) : null,
     /** Channels with posts in this period whose platform does not count impressions. */
     noImpressions: byChannel
       .filter((c) => c.posts && platform(c.id).impressions === false)
