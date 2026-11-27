@@ -24,6 +24,7 @@ bun run format:check         # what CI runs
 bun run typecheck            # tsc only
 bun run build                # dist/wingpost; build:aot for the --aot binary
 bun run db:generate          # after changing a table
+bun run screenshots          # README images in docs/images, after a UI change
 ```
 
 `bun lint` and `--aot` are only in Bun canary for now. Install the canary CI pins (`bun@1.4.5-canary.20261125.1`, see `ci.yml`) and set `BUN_CANARY` to its binary; `check`, `fix` and `build:aot` use it. Move to stable Bun once it has both.
