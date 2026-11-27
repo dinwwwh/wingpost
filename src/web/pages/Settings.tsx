@@ -629,6 +629,8 @@ const ACTIONS: [string, string][] = [
   ['settings.*', 'Settings'],
   ['backup.*', 'Backups'],
   ['media.*', 'Media'],
+  ['queue.*', 'Queue'],
+  ['data.*', 'Exports'],
 ]
 
 /** The audit log: who did what, kept for 90 days. */

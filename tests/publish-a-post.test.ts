@@ -400,7 +400,32 @@ describe('publishing a post', () => {
     expect(next.at.getTime()).toBeGreaterThan(b.scheduledAt.getTime())
     expect(await c.ok('posts.nextSlot', { channels: ['bluesky'], exceptPost: b.id })).toEqual({
       at: b.scheduledAt,
+      reason: null,
     })
+  })
+
+  test('when every posting time is taken, Add to queue says why', async () => {
+    await c.ok('channels.setPostingTimes', { id: 'facebook', times: ['04:00'] })
+    const ids: string[] = []
+    for (let i = 0; i < 120; i++) {
+      const r = await c.call('posts.save', {
+        channels: ['facebook'],
+        text: `Full ${i}`,
+        action: 'queue',
+      })
+      if (r.status !== 200) break
+      ids.push(r.data.id)
+    }
+    const why = 'No free posting time in the next 120 days. Add more posting times.'
+    expect(await c.ok('posts.nextSlot', { channels: ['facebook'] })).toEqual({
+      at: null,
+      reason: why,
+    })
+    expect(
+      await c.err('posts.save', { channels: ['facebook'], text: 'One more', action: 'queue' }),
+    ).toBe(`400 ${why}`)
+    for (const id of ids) await c.ok('posts.remove', { id })
+    await c.ok('channels.setPostingTimes', { id: 'facebook', times: [] })
   })
 
   test('posting times survive clock changes', async () => {
