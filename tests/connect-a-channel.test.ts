@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import {
   connectLinkedIn,
   connectMastodon,
+  connectTelegram,
   connectThreads,
   type Server,
   signIn,
@@ -255,6 +256,49 @@ describe('connecting a channel', () => {
       'expired',
     )
     await connectLinkedIn(c)
+  })
+
+  test('Telegram connects with a bot token and a channel, and one bot posts to several channels', async () => {
+    const c = await signIn(s)
+    await c.ok('channels.add', { platform: 'telegram' })
+    const tryKeys = async (keys: object) => {
+      await c.ok('channels.saveKeys', { id: 'telegram', keys })
+      return (await c.ok('channels.test', { id: 'telegram' })).error
+    }
+    expect(await tryKeys({ botToken: 'not a token', chat: '@mychannel' })).toBe(
+      'Paste the bot token from @BotFather, like 123456:ABC-DEF...',
+    )
+    expect(await tryKeys({ botToken: '42:wrong' })).toBe(
+      'Telegram rejected the bot token. Paste it again from @BotFather.',
+    )
+    expect(await tryKeys({ botToken: '42:tg-secret', chat: '@nochannel' })).toBe(
+      'Telegram channel failed (400): chat not found',
+    )
+    up.state.tgAdmin = false
+    expect(await tryKeys({ chat: 't.me/mychannel' })).toBe(
+      '@wingpost_bot is not an admin that can post in My channel. Add it under Administrators with Post messages on.',
+    )
+    up.state.tgAdmin = true
+    const r = await connectTelegram(c)
+    expect(r).toMatchObject({ ok: true, account: { name: 'My channel', handle: '@mychannel' } })
+    expect(r.channel.fields.find((f: any) => f.key === 'botToken')).toMatchObject({
+      set: true,
+      value: null,
+      app: true,
+    })
+    // A second channel uses the same bot: only the channel is pasted.
+    const two = await c.ok('channels.add', { platform: 'telegram', app: 'telegram' })
+    await c.ok('channels.saveKeys', { id: two.id, keys: { chat: '@second' } })
+    expect((await c.ok('channels.test', { id: two.id })).account.name).toBe('Second channel')
+    const list = await c.ok<any[]>('channels.list')
+    expect(list.filter((x) => x.platform === 'telegram').map((x) => x.name)).toEqual([
+      'Telegram (@mychannel)',
+      'Telegram (@second)',
+    ])
+    expect(JSON.stringify(list)).not.toContain('tg-secret')
+    const log = readFileSync(join(s.dataDir, 'logs', 'wingpost.log'), 'utf8')
+    expect(log).not.toContain('tg-secret')
+    await c.ok('channels.remove', { id: two.id })
   })
 
   test('Facebook connects by signing in there, picks the Page, and can be disconnected', async () => {

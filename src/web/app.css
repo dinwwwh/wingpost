@@ -531,3 +531,11 @@ select.input:disabled {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Tile colours for platforms the canvas has none for. */
+.t-telegram {
+  --c: #1c8ad6;
+}
+.t-discord {
+  --c: #5865f2;
+}

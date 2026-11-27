@@ -306,6 +306,16 @@ export async function connectLinkedIn(c: Client) {
   )
 }
 
+/** Connects the mock Telegram channel @mychannel with the bot token. */
+export async function connectTelegram(c: Client) {
+  await have(c, 'telegram')
+  await c.ok('channels.saveKeys', {
+    id: 'telegram',
+    keys: { botToken: '42:tg-secret', chat: '@mychannel' },
+  })
+  return c.ok('channels.test', { id: 'telegram' })
+}
+
 export const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
   'base64',
