@@ -156,8 +156,9 @@ async function run(cmd: string, args: string[], flags: Flags) {
     process.env[`${BRAND.envPrefix}_${k}`]
       ? Number(process.env[`${BRAND.envPrefix}_${k}`])
       : undefined
-  const open = (quiet = true) =>
+  const open = (quiet = true, restart?: () => void) =>
     new Instance({
+      restart,
       dataDir: cfg.dataDir,
       defaultUrl: `http://localhost:${cfg.port}`,
       app: wingpostApp,
@@ -169,7 +170,8 @@ async function run(cmd: string, args: string[], flags: Flags) {
 
   switch (cmd) {
     case 'serve': {
-      const inst = open(false)
+      // Restore from Settings stops the server; Docker's restart policy starts it again.
+      const inst = open(false, () => process.kill(process.pid, 'SIGTERM'))
       const provider = new SingleUserProvider(inst)
       const web = await loadWebAssets()
       const handle = createFetchHandler({ provider, router, routes: appRoutes, web })

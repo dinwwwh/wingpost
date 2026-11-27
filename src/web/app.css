@@ -451,3 +451,10 @@ select.input:disabled {
     border-bottom: 0;
   }
 }
+.btn.bk-danger {
+  color: var(--danger);
+}
+.tnote.bk-status {
+  color: var(--text);
+  font-weight: 500;
+}

@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path'
 import { BRAND } from '../brand'
 import { Audit } from './audit'
 import { AuthStore } from './auth/store'
-import { safetyCopy } from './backup'
+import { applyPendingRestore, safetyCopy } from './backup'
 import { type DB, migrate, type Migration, openDatabase, orm } from './db'
 import { Files } from './files'
 import { Jobs } from './jobs'
@@ -36,6 +36,8 @@ export type InstanceOptions = {
   upstreamTimeoutMs?: number
   /** Resolves a host name to its addresses (used to refuse private addresses). Default: system DNS. */
   lookup?: (host: string) => Promise<string[]>
+  /** Stops the server so its supervisor (Docker's restart policy) starts it again. Only `serve` sets it. */
+  restart?: () => void
 }
 
 /**
@@ -59,6 +61,9 @@ export class Instance {
   readonly now: () => Date
   readonly fetch: typeof fetch
   readonly lookup: (host: string) => Promise<string[]>
+  readonly restart?: () => void
+  /** Every migration this version knows, to refuse a backup from a newer one. */
+  readonly migrationIds: string[]
   /** Free slot for app services, set in AppModule.setup. */
   readonly services: Record<string, unknown> = {}
 
@@ -74,9 +79,18 @@ export class Instance {
     this.lookup =
       opts.lookup ?? (async (host) => (await Bun.dns.lookup(host)).map((a) => a.address))
     this.log = createLogger(this.dataDir, `${BRAND.bin}.log`, opts.quiet)
+    this.restart = opts.restart
+    // A restore asked for in Settings goes in before the database opens.
+    let restored: ReturnType<typeof applyPendingRestore> = null
+    try {
+      restored = applyPendingRestore(this.dataDir)
+    } catch (e) {
+      this.log.error('Could not restore the backup asked for in Settings', String(e))
+    }
     this.sqlite = openDatabase(join(this.dataDir, BRAND.dbFile))
     ownerOnly(join(this.dataDir, BRAND.dbFile), 0o600)
     const all = [...coreMigrations, ...(opts.app?.migrations ?? [])]
+    this.migrationIds = all.map((m) => m.id)
     // Keep a copy of the database before changing its schema, for `rollback`.
     migrate(this.sqlite, all, () =>
       safetyCopy(this.dataDir, this.sqlite, 'pre-migrate', this.now().getTime()),
@@ -95,6 +109,8 @@ export class Instance {
     this.jobs = new Jobs(this.db, this.now)
     this.auth = new AuthStore(this.db, this.now)
     this.audit = new Audit(this.db, this.now)
+    if (restored)
+      this.audit.add(null, 'backup.restore', `Restored ${restored.name}, asked by ${restored.by}.`)
     opts.app?.setup?.(this)
   }
 
