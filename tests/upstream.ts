@@ -1,4 +1,4 @@
-// Fake X, Facebook, Threads, LinkedIn, Bluesky and Mastodon APIs for end-to-end tests. The server under test sends every
+// Fake X, Facebook, Threads, LinkedIn, Bluesky, Mastodon and Telegram APIs for end-to-end tests. The server under test sends every
 // outbound request here (WINGPOST_UPSTREAM_OVERRIDE), with the real host in x-upstream-host.
 
 export type Seen = {
@@ -53,6 +53,9 @@ export function startUpstream() {
     // LinkedIn (sign-in code good-code, app secret li-secret)
     liPosts: [] as any[],
     liVideoChecks: 0,
+    // Telegram (bot token 42:tg-secret, channels @mychannel and @second)
+    tgAdmin: true, // the bot can post in the channels
+    tgSent: [] as { method: string; body: any }[],
   }
 
   const server = Bun.serve({
@@ -552,6 +555,43 @@ export function startUpstream() {
           }
           if (/^\/rest\/socialActions\/[^/]+\/comments$/.test(p))
             return json({ id: `${++seq}`, object: body.object }, 201)
+        }
+
+        // Telegram
+        if (host === 'api.telegram.org') {
+          const m = p.match(/^\/bot([^/]+)\/(\w+)$/)
+          const ok = (result: any) => json({ ok: true, result })
+          if (!m || m[1] !== '42:tg-secret')
+            return json({ ok: false, error_code: 401, description: 'Unauthorized' }, 401)
+          const chats: Record<string, any> = {
+            '@mychannel': { id: -1001234, title: 'My channel', username: 'mychannel' },
+            '@second': { id: -1005678, title: 'Second channel', username: 'second' },
+          }
+          const chat =
+            chats[String(body?.chat_id)] ??
+            Object.values(chats).find((x) => String(x.id) === String(body?.chat_id))
+          if (m[2] === 'getMe') return ok({ id: 42, is_bot: true, username: 'wingpost_bot' })
+          if (!chat)
+            return json(
+              { ok: false, error_code: 400, description: 'Bad Request: chat not found' },
+              400,
+            )
+          if (m[2] === 'getChat') return ok({ ...chat, type: 'channel' })
+          if (m[2] === 'getChatMember')
+            return ok(
+              state.tgAdmin
+                ? { status: 'administrator', can_post_messages: true }
+                : { status: 'left' },
+            )
+          if (m[2].startsWith('send')) {
+            state.tgSent.push({ method: m[2], body })
+            const msg = () => ({
+              message_id: ++seq,
+              chat: { id: chat.id, username: chat.username },
+            })
+            if (m[2] !== 'sendMediaGroup') return ok(msg())
+            return ok(JSON.parse(body.media).map(msg))
+          }
         }
 
         // A public file host, with redirects that point inside the network

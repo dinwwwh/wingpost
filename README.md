@@ -1,6 +1,6 @@
 # Wingpost
 
-Self-hosted social media scheduler. One Docker image, one data folder. Schedule and publish to **X, Facebook, Threads, LinkedIn, Bluesky and Mastodon**, with as many accounts on each as you like, answer replies in one inbox, see what works in analytics, and let AI assistants help through a built-in MCP server.
+Self-hosted social media scheduler. One Docker image, one data folder. Schedule and publish to **X, Facebook, Threads, LinkedIn, Bluesky, Mastodon and Telegram channels**, with as many accounts on each as you like, answer replies in one inbox, see what works in analytics, and let AI assistants help through a built-in MCP server.
 
 <table>
 <tr>
@@ -146,7 +146,7 @@ bun run test:bin     # the same tests against the compiled binary
 
 CI (`.github/workflows/ci.yml`) runs typecheck and the e2e suite on every PR and push to `main`, then builds the `--aot` binary, runs the suite against it and checks that the Docker image starts. To release, bump `version` in `package.json` and `src/brand.ts`, then publish a GitHub release tagged `v<version>`.
 
-Only end-to-end tests: each test starts the real server (or binary) on a temp folder and drives it over HTTP, oRPC, MCP, the CLI or Chromium (Playwright). Only the X, Facebook, Threads, LinkedIn, Bluesky, Mastodon and push services are mocked (`tests/upstream.ts`).
+Only end-to-end tests: each test starts the real server (or binary) on a temp folder and drives it over HTTP, oRPC, MCP, the CLI or Chromium (Playwright). Only the X, Facebook, Threads, LinkedIn, Bluesky, Mastodon, Telegram and push services are mocked (`tests/upstream.ts`).
 
 ## Layout
 

@@ -4,6 +4,7 @@ import {
   connectAll,
   connectLinkedIn,
   connectMastodon,
+  connectTelegram,
   connectThreads,
   PNG,
   type Server,
@@ -334,6 +335,62 @@ describe('publishing a post', () => {
     expect(fin.finalizeUploadRequest.uploadedPartIds).toEqual(['etag-v1a', 'etag-v1b'])
     expect(up.find((x) => x.path.startsWith('/rest/videos/'))).toHaveLength(2)
     expect(up.state.liPosts.at(-1).content).toEqual({ media: { id: 'urn:li:video:V1' } })
+  })
+
+  test('Telegram gets the text under the images, or after them when it is too long for a caption', async () => {
+    await connectTelegram(c)
+    const a = await upload('one.png')
+    const b = await upload('two.png')
+    const send = async (text: string, media: { id: string }[]) => {
+      up.state.tgSent = []
+      const p = await c.ok('posts.save', { channels: ['telegram'], text, media, action: 'now' })
+      return (await waitForPost(c, p.id, 'published')).targets[0]
+    }
+    const t = await send('Short news', [{ id: a.id }, { id: b.id }])
+    const [album] = up.state.tgSent
+    expect(album.method).toBe('sendMediaGroup')
+    expect(album.body.chat_id).toBe('@mychannel')
+    expect(JSON.parse(album.body.media)).toEqual([
+      { type: 'photo', media: 'attach://f0', caption: 'Short news' },
+      { type: 'photo', media: 'attach://f1' },
+    ])
+    expect(t.remoteUrl).toBe(`https://t.me/mychannel/${t.remoteId}`)
+    // Over 1024 characters: the photo goes first, then the text as its own message.
+    const long = 'a'.repeat(1500)
+    await send(long, [{ id: a.id }])
+    expect(up.state.tgSent.map((x) => [x.method, x.body.caption ?? x.body.text ?? null])).toEqual([
+      ['sendPhoto', null],
+      ['sendMessage', long],
+    ])
+    await send('Just text', [])
+    expect(up.state.tgSent).toEqual([
+      { method: 'sendMessage', body: { chat_id: '@mychannel', text: 'Just text' } },
+    ])
+    // Telegram's limit is 4096; the thread is joined into one message.
+    const check = (text: string) =>
+      c.ok('posts.check', { channels: ['telegram'], text, action: 'now' })
+    expect((await check('a'.repeat(4097))).problems).toEqual([
+      'The Telegram version is 1 character too long.',
+    ])
+  })
+
+  test('a Telegram limit waits as long as Telegram asks', async () => {
+    up.fail['api.telegram.org/bot42:tg-secret/sendMessage'] = {
+      status: 429,
+      body: {
+        ok: false,
+        error_code: 429,
+        description: 'Too Many Requests: retry after 2',
+        parameters: { retry_after: 2 },
+      },
+      times: 1,
+    }
+    up.clear()
+    const p = await c.ok('posts.save', { channels: ['telegram'], text: 'Slow down', action: 'now' })
+    await waitForPost(c, p.id, 'published')
+    const tries = up.seen.filter((x) => x.path.endsWith('/sendMessage'))
+    expect(tries.length).toBe(2)
+    expect(tries[1].at - tries[0].at).toBeGreaterThanOrEqual(1900)
   })
 
   test('a scheduled post goes out at its time', async () => {
