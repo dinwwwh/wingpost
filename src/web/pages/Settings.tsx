@@ -840,7 +840,7 @@ function Backup() {
         </div>
         <div className="card-b">
           {restoring && (
-            <p className="tnote" role="status">
+            <p className="tnote bk-status" role="status">
               {restoring === 'wait'
                 ? 'Restoring… Wingpost is restarting. This page reloads when it is back.'
                 : 'Still restarting. If Wingpost runs without a restart policy, start it again: docker start wingpost'}
@@ -921,11 +921,14 @@ function Backup() {
                       <div className="row">
                         <button
                           type="button"
-                          className="btn sm"
+                          className="btn sm bk-danger"
                           disabled={!!restoring}
                           onClick={() =>
                             void api.backup.restore({ name: x.name }).then(
-                              () => setRestoring('wait'),
+                              () => {
+                                setOpen('')
+                                setRestoring('wait')
+                              },
                               (e) => toastError(e),
                             )
                           }
