@@ -210,14 +210,14 @@ async function run(cmd: string, args: string[], flags: Flags) {
             ? await select(
                 'What can this session do?',
                 [
-                  { value: 'read', label: 'Read only', hint: 'look, change nothing' },
-                  { value: 'draft', label: 'Read and draft', hint: 'also drafts' },
+                  { value: 'read', label: 'Read', hint: 'look, change nothing' },
+                  { value: 'draft', label: 'Draft', hint: 'also drafts' },
                   {
                     value: 'write',
                     label: 'Write',
                     hint: 'also schedules, publishes and replies; no settings',
                   },
-                  { value: 'full', label: 'Full access', hint: 'everything' },
+                  { value: 'full', label: 'Full', hint: 'everything' },
                 ],
                 'full',
               )
@@ -236,11 +236,11 @@ async function run(cmd: string, args: string[], flags: Flags) {
       inst.audit.add(
         null,
         'session.code',
-        `An access code was made on the server (${SCOPE_LABEL[scope]}${name ? `, for “${name}”` : ''})`,
+        `Made a sign-in code with ${SCOPE_LABEL[scope]} access${name ? ` for “${name}”` : ''}`,
       )
       const mins = Math.round((expiresAt.getTime() - Date.now()) / 60000)
       console.log(
-        `\n  ${code.slice(0, 3)} ${code.slice(3)}\n\n  One-time code for ${SCOPE_LABEL[scope]}. Enter it at ${inst.baseUrl} within ${mins} minutes.\n`,
+        `\n  ${code.slice(0, 3)} ${code.slice(3)}\n\n  One-time code for ${SCOPE_LABEL[scope]} access. Enter it at ${inst.baseUrl} within ${mins} minutes.\n`,
       )
       inst.close()
       return
@@ -249,7 +249,7 @@ async function run(cmd: string, args: string[], flags: Flags) {
       const inst = open()
       for (const s of inst.auth.listSessions())
         console.log(
-          `${s.id}  ${SCOPE_LABEL[s.scope].padEnd(15)} ${s.name}  (last seen ${s.lastSeenAt.toISOString()})`,
+          `${s.id}  ${SCOPE_LABEL[s.scope].padEnd(5)} ${s.name}  (last seen ${s.lastSeenAt.toISOString()})`,
         )
       inst.close()
       return

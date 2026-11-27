@@ -341,7 +341,7 @@ function Mcp() {
           <Icon n="lock" />
           {canDraft
             ? `${SCOPE_LABEL[my]} session: you can manage tokens up to ${SCOPE_LABEL[my]}. Locked items need more access.`
-            : 'Read-only session: you can look but not change anything.'}
+            : 'Read session: you can look but not change anything.'}
         </div>
       )}
       <section className="card">
@@ -473,9 +473,7 @@ function Mcp() {
                   <span
                     className="muted small"
                     title={
-                      canDraft
-                        ? `Needs a session with ${SCOPE_LABEL[k.scope as Scope]} access or more`
-                        : undefined
+                      canDraft ? `Needs a ${SCOPE_LABEL[k.scope as Scope]} session` : undefined
                     }
                   >
                     {canDraft ? 'Locked' : 'View only'}
@@ -579,8 +577,8 @@ function Access() {
         {!canFull && (
           <div className="card-b">
             <div className="scope-note">
-              This session has {SCOPE_LABEL[myScope].toLowerCase()} access. Only a full-access
-              session can revoke other sessions.
+              This session has {SCOPE_LABEL[myScope]} access. Only a Full session can revoke other
+              sessions.
             </div>
           </div>
         )}

@@ -190,7 +190,7 @@ describe('web app', () => {
     await page.locator('.set-nav').getByRole('button', { name: 'Access' }).click()
     await see(page.locator('.cmdline code'), /^wingpost access-code --scope draft/)
     await page.locator('.set-nav').getByRole('button', { name: 'Activity' }).click()
-    await see(page.locator('.drow'), 'Laptop (Full access): '.slice(0, -2))
+    await see(page.locator('.drow'), 'Laptop (Full): '.slice(0, -2))
     await page.locator('.set-nav').getByRole('button', { name: 'MCP' }).click()
     await page.getByLabel('Token name').fill('Claude Desktop')
     await page.getByRole('button', { name: 'Create token' }).click()
@@ -224,7 +224,7 @@ describe('web app', () => {
     await login(page, 'draft', 'Tablet')
     await page.getByRole('button', { name: 'Settings' }).click()
     await page.locator('.set-nav').getByRole('button', { name: 'MCP' }).click()
-    await see(page.locator('.scope-note'), 'manage tokens up to Read and draft')
+    await see(page.locator('.scope-note'), 'manage tokens up to Draft')
     expect(
       await page.locator('option[value="full"]').evaluate((o: HTMLOptionElement) => o.disabled),
     ).toBe(true)
@@ -296,7 +296,7 @@ describe('web app', () => {
   test('a read-only session sees everything but cannot change it', async () => {
     const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
     await login(page, 'read', 'Viewer')
-    await see(page.locator('.scope-chip'), 'Read only')
+    await see(page.locator('.scope-chip'), 'Read')
     await see(page.getByRole('heading', { name: 'Calendar' }))
     expect(await page.getByRole('button', { name: 'New post', exact: true }).count()).toBe(0)
     await page.getByRole('button', { name: /^Queue/ }).click()

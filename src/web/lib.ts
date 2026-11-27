@@ -59,10 +59,10 @@ const RANK: Record<Scope, number> = { read: 0, draft: 1, write: 2, full: 3 }
 export const allows = (have: Scope, need: Scope) => RANK[have] >= RANK[need]
 
 export const SCOPE_LABEL: Record<Scope, string> = {
-  read: 'Read only',
-  draft: 'Read and draft',
+  read: 'Read',
+  draft: 'Draft',
   write: 'Write',
-  full: 'Full access',
+  full: 'Full',
 }
 export const SCOPE_HELP: Record<Scope, string> = {
   read: 'Can look at the calendar, queue, inbox and analytics. Cannot change anything.',
