@@ -196,16 +196,6 @@ function Editor({
   }
   const setCur = (v: string) => (tab === 'all' ? setText(v) : setOv({ ...ov, [tab]: v }))
 
-  const mediaWarn = (() => {
-    const imgs = media.filter((m) => m.kind === 'image').length,
-      vids = media.length - imgs
-    for (const c of selC) {
-      if (vids && !c.media.video) return `${c.name} does not take video from Wingpost yet.`
-      if (imgs > c.media.maxImages) return `${c.name} takes up to ${c.media.maxImages} images.`
-      if (vids && imgs) return `Pick images or a video, not both.`
-    }
-    return ''
-  })()
   const title = !post
     ? 'New post'
     : out
@@ -529,7 +519,6 @@ function Editor({
                     : ''
                   : `This version only goes to ${tabC?.name}.`}
               </p>
-              {mediaWarn && <p className="ed-warn">{mediaWarn}</p>}
               {canThread && thread.length > 0 && (
                 <div className="thread">
                   {thread.map((t, i) => {
@@ -656,7 +645,7 @@ function Editor({
             )}
             {(err || (problems.length > 0 && !readOnly)) && (
               <div className="err" role="alert">
-                {err || problems[0]}
+                {err || problems.map((p) => <div key={p}>{p}</div>)}
               </div>
             )}
           </div>
@@ -738,9 +727,6 @@ function Editor({
                     </div>
                   )}
                 </div>
-                {countFor(pvC.id, pvText) > pvC.limit && (
-                  <div className="err">This version is too long for {pvC.name}.</div>
-                )}
               </>
             ) : (
               <div className="pv-empty">Pick a channel to see a preview.</div>

@@ -395,6 +395,29 @@ describe('web app', () => {
     await ctx.close()
   }, 30_000)
 
+  test('the composer lists every problem with a post, not just the first', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('channels.setEnabled', { id: 'bluesky', enabled: true })
+    await c.ok('channels.saveKeys', {
+      id: 'bluesky',
+      keys: { handle: 'me.bsky.social', appPassword: 'app-pass-1234' },
+    })
+    await c.ok('channels.test', { id: 'bluesky' })
+    await c.ok('settings.finishSetup')
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } })
+    const page = track(await ctx.newPage())
+    await login(page, 'full', 'Desk')
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Post text').fill('a'.repeat(310))
+    await dialog.getByRole('button', { name: 'Add to thread' }).click()
+    await dialog.getByLabel('Thread post 2').fill('b'.repeat(320))
+    const alert = dialog.getByRole('alert')
+    await see(alert, 'The Bluesky version is 10 characters too long.')
+    await see(alert, 'Thread post 2 is too long for Bluesky.')
+    await ctx.close()
+  }, 30_000)
+
   test('failing backups show a strip to Full sessions only', async () => {
     const s3 = startS3()
     const c = await signIn(s, 'full', 'Backups')
