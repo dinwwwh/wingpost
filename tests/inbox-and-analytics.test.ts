@@ -284,7 +284,7 @@ describe('phone notifications', () => {
     expect(up.find((x) => x.path === '/live')).toHaveLength(1)
   })
 
-  test('notifications go only to public addresses, and stop when a device is signed out', async () => {
+  test('notifications go only to public addresses, and stop when a device is signed out or turns them off', async () => {
     const keys = {
       p256dh: createECDH('prime256v1').generateKeys().toString('base64url'),
       auth: 'YQ',
@@ -302,6 +302,14 @@ describe('phone notifications', () => {
     up.clear()
     await c.ok('push.test')
     expect(up.find((x) => x.path === '/phone')).toHaveLength(0)
+    expect(up.find((x) => x.path === '/live')).toHaveLength(1)
+
+    // Turning notifications off on a phone stops them there only.
+    await c.ok('push.subscribe', { endpoint: 'https://push.example/off', keys })
+    await c.ok('push.unsubscribe', { endpoint: 'https://push.example/off' })
+    up.clear()
+    await c.ok('push.test')
+    expect(up.find((x) => x.path === '/off')).toHaveLength(0)
     expect(up.find((x) => x.path === '/live')).toHaveLength(1)
   })
 })

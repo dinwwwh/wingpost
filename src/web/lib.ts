@@ -2,7 +2,7 @@ import { createORPCClient } from '@orpc/client'
 import { RPCLink } from '@orpc/client/fetch'
 import type { RouterClient } from '@orpc/server'
 import { createTanstackQueryUtils } from '@orpc/tanstack-query'
-import { QueryClient } from '@tanstack/react-query'
+import { QueryCache, QueryClient } from '@tanstack/react-query'
 
 import { addDays, fromZoned, zoned } from '../app/time'
 import { BRAND } from '../brand'
@@ -19,11 +19,19 @@ const link = new RPCLink({ origin: location.origin, url: BASE + 'api/rpc' } as a
 export const api: RouterClient<AppRouter> = createORPCClient(link)
 export const orpc = createTanstackQueryUtils(api)
 export const queryClient = new QueryClient({
+  // "Sign in first" means this device was signed out (say, from another device): ask again who we are,
+  // so the sign-in screen shows instead of empty pages.
+  queryCache: new QueryCache({
+    onError: (e: any) => {
+      if (e?.code === 'UNAUTHORIZED')
+        void queryClient.invalidateQueries({ queryKey: orpc.auth.me.key() })
+    },
+  }),
   defaultOptions: {
     queries: {
       staleTime: 10_000,
       refetchOnWindowFocus: true,
-      retry: (n, e: any) => n < 2 && e?.status !== 401 && e?.status !== 403,
+      retry: (n, e: any) => n < 2 && e?.code !== 'UNAUTHORIZED' && e?.code !== 'FORBIDDEN',
     },
   },
 })
