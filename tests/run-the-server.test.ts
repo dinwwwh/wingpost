@@ -85,7 +85,7 @@ describe('serving under a sub-path', () => {
 })
 
 describe('loading the app', () => {
-  test('the app arrives compressed, and its code is cached for good', async () => {
+  test('the app and its answers arrive compressed, and its code is cached for good', async () => {
     const s = await startServer()
     const get = (path: string) =>
       fetch(s.base + path, { headers: { 'accept-encoding': 'gzip' }, decompress: false })
@@ -104,6 +104,17 @@ describe('loading the app', () => {
     expect((await get('sw.js')).headers.get('cache-control')).toBe('no-cache')
     // Images are already compressed.
     expect((await get('apple-touch-icon.png')).headers.get('content-encoding')).toBeNull()
+    // Answers from the API are compressed too.
+    const me = await fetch(s.base + 'api/rpc/auth/me', {
+      method: 'POST',
+      headers: { 'accept-encoding': 'gzip', 'content-type': 'application/json' },
+      body: '{}',
+      decompress: false,
+    })
+    expect(me.headers.get('content-encoding')).toBe('gzip')
+    expect(
+      JSON.parse(new TextDecoder().decode(Bun.gunzipSync(await me.bytes()))).json.signedIn,
+    ).toBe(false)
     await s.stop()
   })
 })

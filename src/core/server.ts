@@ -35,6 +35,20 @@ function gzipped(file: Blob) {
   return z
 }
 
+/** Post lists and the app state can run to hundreds of KB on a phone: gzip JSON answers. */
+function compressJson(req: Request, res: Response) {
+  const type = res.headers.get('content-type') ?? ''
+  if (!res.body || !type.startsWith('application/json') || !wantsGzip(req, type)) return res
+  const headers = new Headers(res.headers)
+  headers.set('content-encoding', 'gzip')
+  headers.append('vary', 'accept-encoding')
+  headers.delete('content-length')
+  return new Response(res.body.pipeThrough(new CompressionStream('gzip')), {
+    status: res.status,
+    headers,
+  })
+}
+
 export function createFetchHandler(opts: {
   provider: AuthProvider
   router: AnyRouter
@@ -99,7 +113,7 @@ export function createFetchHandler(opts: {
       })
       if (matched) {
         resHeaders.forEach((v, k) => response.headers.append(k, v))
-        return response
+        return compressJson(req, response)
       }
       return Response.json({ error: 'Unknown procedure' }, { status: 404 })
     }
