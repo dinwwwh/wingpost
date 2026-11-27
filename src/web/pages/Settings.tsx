@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
+import { BRAND } from '../../brand'
 import { useApp, useRoute } from '../ctx'
 import {
   ago,
@@ -25,17 +26,18 @@ import { ChannelsPanel } from './Channels'
 import { PublicUrl } from './Setup'
 
 const TABS = [
-  ['general', 'General'],
-  ['channels', 'Channels'],
-  ['mcp', 'MCP'],
-  ['access', 'Access'],
-  ['activity', 'Activity'],
-  ['backup', 'Backup'],
+  ['general', 'General', General],
+  ['channels', 'Channels', Channels],
+  ['mcp', 'MCP', Mcp],
+  ['access', 'Access', Access],
+  ['activity', 'Activity', Activity],
+  ['backup', 'Backup', Backup],
 ] as const
 
 export function Settings() {
   const { path, go } = useRoute()
   const tab = path.split('/')[1] || 'general'
+  const Body = TABS.find(([id]) => id === tab)?.[2]
   return (
     <div className="set">
       <nav className="set-nav" aria-label="Settings">
@@ -57,14 +59,7 @@ export function Settings() {
           </button>
         ))}
       </nav>
-      <div className="set-body">
-        {tab === 'general' && <General />}
-        {tab === 'channels' && <Channels />}
-        {tab === 'mcp' && <Mcp />}
-        {tab === 'access' && <Access />}
-        {tab === 'activity' && <Activity />}
-        {tab === 'backup' && <Backup />}
-      </div>
+      <div className="set-body">{Body && <Body />}</div>
     </div>
   )
 }
@@ -219,12 +214,7 @@ function Notifications() {
           <button
             type="button"
             className="btn sm"
-            onClick={() =>
-              api.push
-                .test()
-                .then(() => toast('Test sent'))
-                .catch(toastError)
-            }
+            onClick={() => act(api.push.test(), 'Test sent')}
           >
             Send a test
           </button>
@@ -262,21 +252,21 @@ function Mcp() {
   const s = st.data
   if (!s) return null
   const tok = fresh?.token ?? '<your-token>'
-  const CLIENTS: [string, string, string, string][] = [
-    [
-      'claude-code',
-      'Claude Code',
-      'Run in your terminal',
-      `claude mcp add --transport http wingpost ${s.url} \\\n  --header "Authorization: Bearer ${tok}"`,
-    ],
-    [
-      'claude-desktop',
-      'Claude Desktop',
-      'claude_desktop_config.json',
-      JSON.stringify(
+  const CLIENTS = [
+    {
+      id: 'claude-code',
+      label: 'Claude Code',
+      where: 'Run in your terminal',
+      code: `claude mcp add --transport http ${BRAND.bin} ${s.url} \\\n  --header "Authorization: Bearer ${tok}"`,
+    },
+    {
+      id: 'claude-desktop',
+      label: 'Claude Desktop',
+      where: 'claude_desktop_config.json',
+      code: JSON.stringify(
         {
           mcpServers: {
-            wingpost: {
+            [BRAND.bin]: {
               command: 'npx',
               args: ['-y', 'mcp-remote', s.url, '--header', `Authorization: Bearer ${tok}`],
             },
@@ -285,25 +275,27 @@ function Mcp() {
         null,
         2,
       ),
-    ],
-    [
-      'cursor',
-      'Cursor',
-      '~/.cursor/mcp.json',
-      JSON.stringify(
-        { mcpServers: { wingpost: { url: s.url, headers: { Authorization: `Bearer ${tok}` } } } },
+    },
+    {
+      id: 'cursor',
+      label: 'Cursor',
+      where: '~/.cursor/mcp.json',
+      code: JSON.stringify(
+        {
+          mcpServers: { [BRAND.bin]: { url: s.url, headers: { Authorization: `Bearer ${tok}` } } },
+        },
         null,
         2,
       ),
-    ],
-    [
-      'other',
-      'Other',
-      'Any client that supports remote MCP servers',
-      `URL        ${s.url}\nTransport  Streamable HTTP\nHeader     Authorization: Bearer ${tok}`,
-    ],
+    },
+    {
+      id: 'other',
+      label: 'Other',
+      where: 'Any client that supports remote MCP servers',
+      code: `URL        ${s.url}\nTransport  Streamable HTTP\nHeader     Authorization: Bearer ${tok}`,
+    },
   ]
-  const cl = CLIENTS.find((c) => c[0] === client)!
+  const cl = CLIENTS.find((c) => c.id === client)!
   async function create(e: React.FormEvent) {
     e.preventDefault()
     if (!name.trim()) return toastError('Give the token a name, like the app it is for.')
@@ -388,10 +380,10 @@ function Mcp() {
                     value={scope}
                     onChange={(e) => setScope(e.target.value as Scope)}
                   >
-                    {SCOPES.map((s) => (
-                      <option key={s} value={s} disabled={!allows(my, s)}>
-                        {SCOPE_LABEL[s]}
-                        {allows(my, s) ? '' : ' (locked)'}
+                    {SCOPES.map((x) => (
+                      <option key={x} value={x} disabled={!allows(my, x)}>
+                        {SCOPE_LABEL[x]}
+                        {allows(my, x) ? '' : ' (locked)'}
                       </option>
                     ))}
                   </select>
@@ -466,14 +458,18 @@ function Mcp() {
         </div>
         <div className="card-b">
           <div>
-            <Seg value={client} onChange={setClient} options={CLIENTS.map((c) => [c[0], c[1]])} />
+            <Seg
+              value={client}
+              onChange={setClient}
+              options={CLIENTS.map((c) => [c.id, c.label])}
+            />
           </div>
           <div className="snip">
             <div className="snip-top">
-              <span className="mono small">{cl[2]}</span>
-              <CopyButton text={cl[3]} className="tcopy" />
+              <span className="mono small">{cl.where}</span>
+              <CopyButton text={cl.code} className="tcopy" />
             </div>
-            <pre className="snip-code">{cl[3]}</pre>
+            <pre className="snip-code">{cl.code}</pre>
           </div>
         </div>
       </section>
@@ -584,7 +580,7 @@ function Access() {
                   </div>
                 </div>
                 <span className={x.scope === 'full' ? 'sess-scope sess-scope-full' : 'sess-scope'}>
-                  {x.scopeLabel}
+                  {SCOPE_LABEL[x.scope]}
                 </span>
                 {x.current ? (
                   <span className="ps ps-published">This browser</span>
@@ -640,11 +636,17 @@ function Activity() {
   const { tz } = useApp()
   const [action, setAction] = React.useState('')
   const [qs, setQs] = React.useState('')
+  // Search once typing pauses, not on every key.
+  const [search, setSearch] = React.useState('')
+  React.useEffect(() => {
+    const t = setTimeout(() => setSearch(qs), 300)
+    return () => clearTimeout(t)
+  }, [qs])
   const q = useInfiniteQuery(
     orpc.audit.list.infiniteOptions({
       input: (before: number | undefined) => ({
         action: action || undefined,
-        q: qs || undefined,
+        q: search || undefined,
         limit: 50,
         before,
       }),
@@ -776,7 +778,7 @@ function Backup() {
   // Restore needs the server stopped, so it runs in a one-off container on the same volume.
   const image = `${IMAGE}:${state.version}`
   const restoreCmd = (name: string) =>
-    `docker stop wingpost && docker run --rm -it -v wingpost:/data ${image} restore ${name} && docker start wingpost`
+    `docker stop ${BRAND.bin} && docker run --rm -it -v ${BRAND.bin}:/data ${image} restore ${name} && docker start ${BRAND.bin}`
   return (
     <>
       <Storage b={b} canFull={canFull} />
@@ -789,8 +791,8 @@ function Backup() {
           {restoring && (
             <p className="tnote bk-status" role="status">
               {restoring === 'wait'
-                ? 'Restoring… Wingpost is restarting. This page reloads when it is back.'
-                : 'Still restarting. If Wingpost runs without a restart policy, start it again: docker start wingpost'}
+                ? `Restoring… ${BRAND.name} is restarting. This page reloads when it is back.`
+                : `Still restarting. If ${BRAND.name} runs without a restart policy, start it again: docker start ${BRAND.bin}`}
             </p>
           )}
           {b.storage && b.error && (
