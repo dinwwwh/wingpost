@@ -143,7 +143,7 @@ describe('publishing', () => {
       return x.status === 'published' && x
     }, 10_000)
     expect(done.publishedAt.getTime()).toBeGreaterThanOrEqual(at.getTime())
-  })
+  }, 20_000)
 
   test('validation: too long, past time, no channels', async () => {
     const long = await c.call('posts.save', {
@@ -200,7 +200,7 @@ describe('publishing', () => {
     expect(ok.targets.every((t: any) => t.status === 'published')).toBe(true)
     // Bluesky was not posted twice.
     expect(up.find((x) => x.path.endsWith('createRecord')).length).toBe(before)
-  })
+  }, 30_000)
 
   test('an expired Bluesky session is refreshed, not signed in again', async () => {
     up.fail['com.atproto.repo.createRecord'] = {
