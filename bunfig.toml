@@ -1,6 +1,3 @@
-[test]
-timeout = 60000
-
 # bun fmt: same style as middleapi/orpc.
 [fmt]
 printWidth = 100
