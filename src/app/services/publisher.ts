@@ -2,7 +2,7 @@ import { and, asc, eq, ne, sql } from 'drizzle-orm'
 
 import { errMsg } from '../../core/errors'
 import type { Instance } from '../../core/instance'
-import { PermanentError } from '../../core/jobs'
+import { PermanentError, RetryLater } from '../../core/jobs'
 import { shift } from '../../core/time'
 import {
   ApiError,
@@ -224,9 +224,11 @@ async function publishOnce(inst: Instance, postId: string, attempt: number) {
     .where(eq(posts.id, postId))
     .run()
   // Retrying only helps when some target failed for a reason that can pass.
-  const err = permanent ? new PermanentError(msg) : new Error(msg)
-  if (retryAfterMs) (err as any).retryAfterMs = retryAfterMs
-  throw err
+  throw permanent
+    ? new PermanentError(msg)
+    : retryAfterMs
+      ? new RetryLater(msg, retryAfterMs)
+      : new Error(msg)
 }
 
 function when(inst: Instance, at: Date) {

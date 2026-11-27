@@ -7,9 +7,11 @@ import {
   jsonOrThrow,
   type MediaFile,
   type Metrics,
+  peekJson,
   type Platform,
   type PlatformCtx,
   type RemoteReply,
+  withComment,
 } from './types'
 
 const API = 'https://api.x.com/2'
@@ -26,12 +28,24 @@ const keysOf = (ctx: PlatformCtx): OAuth1Keys => {
   }
 }
 
+/** When X says a limit resets (epoch seconds): per 15-minute window, and per day. */
+function resetWait(res: Response) {
+  let wait = 0
+  if (res.status === 429)
+    for (const h of ['x-user-limit-24hour', 'x-app-limit-24hour', 'x-rate-limit']) {
+      const reset = Number(res.headers.get(`${h}-reset`))
+      if (res.headers.get(`${h}-remaining`) === '0' && reset > 0)
+        wait = Math.max(wait, reset * 1000 - Date.now())
+    }
+  return wait
+}
+
 async function call(
   ctx: PlatformCtx,
+  what: string,
   method: string,
   url: string,
   body?: unknown,
-  what = 'X request',
 ): Promise<any> {
   const headers: Record<string, string> = { authorization: oauth1Header(method, url, keysOf(ctx)) }
   if (body !== undefined) headers['content-type'] = 'application/json'
@@ -43,10 +57,7 @@ async function call(
   if (res.status === 401)
     throw new AuthExpiredError('X rejected the keys. Check them or regenerate the access token.')
   if (res.status === 403 && method !== 'GET') {
-    const body = await res
-      .clone()
-      .json()
-      .catch(() => ({}))
+    const body = await peekJson(res)
     if (String(body?.type ?? '').includes('oauth1-permissions')) {
       throw new Error(
         'X refused: the access token is read-only. Set App permissions to Read and write, then regenerate the access token and secret and paste them here.',
@@ -58,7 +69,7 @@ async function call(
       `${what} failed: your X API credits are used up. Add credits in the X developer portal.`,
       402,
     )
-  return jsonOrThrow(res, what)
+  return jsonOrThrow(res, what, resetWait(res))
 }
 
 // Media goes up through the v2 chunked endpoints (v1.1 upload is deprecated): initialize,
@@ -70,20 +81,18 @@ async function send(ctx: PlatformCtx, url: string, body: FormData, what: string)
     body,
   })
   if (res.status === 401) throw new AuthExpiredError('X rejected the keys')
-  return jsonOrThrow(res, what)
+  return jsonOrThrow(res, what, resetWait(res))
 }
 
 const categoryOf = (m: MediaFile) =>
   m.kind === 'video' ? 'tweet_video' : m.mime === 'image/gif' ? 'tweet_gif' : 'tweet_image'
 
 async function uploadMedia(ctx: PlatformCtx, m: MediaFile): Promise<string> {
-  const init = await call(
-    ctx,
-    'POST',
-    `${API}/media/upload/initialize`,
-    { media_type: m.mime, total_bytes: m.size, media_category: categoryOf(m) },
-    'X media upload',
-  )
+  const init = await call(ctx, 'X media upload', 'POST', `${API}/media/upload/initialize`, {
+    media_type: m.mime,
+    total_bytes: m.size,
+    media_category: categoryOf(m),
+  })
   const id: string = init.data.id
   const CHUNK = 4 * 1024 * 1024
   for (let i = 0, seg = 0; i < m.size; i += CHUNK, seg++) {
@@ -92,31 +101,21 @@ async function uploadMedia(ctx: PlatformCtx, m: MediaFile): Promise<string> {
     fd.append('media', m.file.slice(i, i + CHUNK), m.name)
     await send(ctx, `${API}/media/upload/${id}/append`, fd, 'X media upload')
   }
-  let info = (
-    await call(ctx, 'POST', `${API}/media/upload/${id}/finalize`, undefined, 'X media upload')
-  ).data?.processing_info
+  let info = (await call(ctx, 'X media upload', 'POST', `${API}/media/upload/${id}/finalize`)).data
+    ?.processing_info
   for (let n = 0; info && info.state !== 'succeeded' && n < 60; n++) {
     if (info.state === 'failed')
       throw new Error(`X could not process ${m.name}: ${info.error?.message ?? 'unknown error'}`)
     await Bun.sleep((info.check_after_secs ?? 2) * 1000)
     info = (
-      await call(
-        ctx,
-        'GET',
-        `${API}/media/upload?command=STATUS&media_id=${id}`,
-        undefined,
-        'X media status',
-      )
+      await call(ctx, 'X media status', 'GET', `${API}/media/upload?command=STATUS&media_id=${id}`)
     ).data?.processing_info
   }
   if (m.alt)
-    await call(
-      ctx,
-      'POST',
-      `${API}/media/metadata`,
-      { id, metadata: { alt_text: { text: m.alt.slice(0, 1000) } } },
-      'X alt text',
-    ).catch((e) => ctx.log('X alt text', errMsg(e)))
+    await call(ctx, 'X alt text', 'POST', `${API}/media/metadata`, {
+      id,
+      metadata: { alt_text: { text: m.alt.slice(0, 1000) } },
+    }).catch((e) => ctx.log('X alt text', errMsg(e)))
   return id
 }
 
@@ -176,26 +175,24 @@ export const x: Platform = {
   media: { maxImages: 4, video: true, maxImageBytes: 5_000_000 },
 
   async test(ctx) {
-    const r = await call(ctx, 'GET', `${API}/users/me`, undefined, 'X account check')
+    const r = await call(ctx, 'X account check', 'GET', `${API}/users/me`)
     ctx.saveToken({ userId: r.data.id, username: r.data.username })
     return { id: r.data.id, name: r.data.name, handle: '@' + r.data.username }
   },
 
   async publish(ctx, parts, firstComment, progress) {
     const ids = [...progress.done]
-    const all = [...parts, ...(firstComment ? [{ text: firstComment, media: [] }] : [])]
-    for (const [i, part] of all.entries()) {
+    for (const [i, part] of withComment(parts, firstComment).entries()) {
       if (ids[i]) continue // already live from an earlier try
       const body: any = { text: part.text }
       if (part.media.length) {
         const videos = part.media.filter((m) => m.kind === 'video')
         const chosen = videos.length ? videos.slice(0, 1) : part.media.slice(0, 4)
-        body.media = { media_ids: [] as string[] }
-        for (const m of chosen) body.media.media_ids.push(await uploadMedia(ctx, m))
+        body.media = { media_ids: await Promise.all(chosen.map((m) => uploadMedia(ctx, m))) }
       }
       if (i > 0) body.reply = { in_reply_to_tweet_id: ids[i - 1] }
       progress.sending(i)
-      const r = await call(ctx, 'POST', `${API}/tweets`, body, 'X post')
+      const r = await call(ctx, 'X post', 'POST', `${API}/tweets`, body)
       ids[i] = r.data.id
       progress.created(i, r.data.id)
     }
@@ -204,20 +201,14 @@ export const x: Platform = {
   },
 
   async fetchReplies(ctx, since) {
-    let uid = ctx.token?.userId
-    if (!uid) uid = (await this.test(ctx)).id
+    const uid = ctx.token?.userId ?? (await this.test(ctx)).id
     const base = `${API}/users/${uid}/mentions?max_results=100&tweet.fields=created_at,conversation_id,in_reply_to_user_id,referenced_tweets&expansions=author_id&user.fields=name,username&start_time=${new Date(Math.max(since.getTime(), Date.now() - 6 * 86400_000)).toISOString()}`
     const out: RemoteReply[] = []
     // Newest first, in pages: follow them so a busy day is not cut off at the first page.
     let token: string | undefined
     for (let page = 0; page < 10; page++) {
-      const r = await call(
-        ctx,
-        'GET',
-        token ? `${base}&pagination_token=${encodeURIComponent(token)}` : base,
-        undefined,
-        'X mentions',
-      )
+      const url = token ? `${base}&pagination_token=${encodeURIComponent(token)}` : base
+      const r = await call(ctx, 'X mentions', 'GET', url)
       const users = new Map<string, any>((r.includes?.users ?? []).map((u: any) => [u.id, u]))
       for (const t of r.data ?? []) {
         const u = users.get(t.author_id) ?? {}
@@ -239,26 +230,18 @@ export const x: Platform = {
   },
 
   async reply(ctx, replyRef, text) {
-    const r = await call(
-      ctx,
-      'POST',
-      `${API}/tweets`,
-      { text, reply: { in_reply_to_tweet_id: replyRef } },
-      'X reply',
-    )
+    const r = await call(ctx, 'X reply', 'POST', `${API}/tweets`, {
+      text,
+      reply: { in_reply_to_tweet_id: replyRef },
+    })
     return { id: r.data.id }
   },
 
   async metrics(ctx, ids) {
     const out: Record<string, Metrics> = {}
     for (let i = 0; i < ids.length; i += 100) {
-      const r = await call(
-        ctx,
-        'GET',
-        `${API}/tweets?ids=${ids.slice(i, i + 100).join(',')}&tweet.fields=public_metrics`,
-        undefined,
-        'X metrics',
-      )
+      const url = `${API}/tweets?ids=${ids.slice(i, i + 100).join(',')}&tweet.fields=public_metrics`
+      const r = await call(ctx, 'X metrics', 'GET', url)
       for (const t of r.data ?? []) {
         const m = t.public_metrics ?? {}
         out[t.id] = {

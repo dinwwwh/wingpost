@@ -162,8 +162,6 @@ export interface Platform {
   choose?(ctx: PlatformCtx, id: string): Promise<Account>
 }
 
-export { graphemes } from './count'
-
 /** A platform API answered with an error. `retryable` and `retryAfterMs` say if and when to try again. */
 export class ApiError extends Error {
   retryable?: boolean
@@ -171,13 +169,24 @@ export class ApiError extends Error {
   constructor(
     message: string,
     public status: number,
-    readonly body: unknown = null,
   ) {
     super(message)
   }
 }
 
-export async function jsonOrThrow(res: Response, what: string): Promise<any> {
+/** An error answer's JSON, read without using up the body, or {}. */
+export const peekJson = (res: Response): Promise<any> =>
+  res
+    .clone()
+    .json()
+    .catch(() => ({}))
+
+/** The parts to send, then the first comment as one more. */
+export const withComment = (parts: PublishPart[], firstComment?: string): PublishPart[] =>
+  firstComment ? [...parts, { text: firstComment, media: [] }] : parts
+
+/** The JSON answer, or an ApiError. `waitMs` is a platform's own idea of when to try again. */
+export async function jsonOrThrow(res: Response, what: string, waitMs = 0): Promise<any> {
   const text = await res.text()
   let body: any = text
   try {
@@ -192,20 +201,13 @@ export async function jsonOrThrow(res: Response, what: string): Promise<any> {
         body?.title ??
         JSON.stringify(body))
       : String(body).slice(0, 300)
-  const err = new ApiError(`${what} failed (${res.status}): ${msg}`, res.status, body)
+  const err = new ApiError(`${what} failed (${res.status}): ${msg}`, res.status)
   const ra = res.headers.get('retry-after')
-  let wait = 0
+  let wait = waitMs
   if (ra) {
     const secs = Number(ra)
-    wait = Number.isFinite(secs) ? secs * 1000 : Date.parse(ra) - Date.now()
+    wait = Math.max(wait, Number.isFinite(secs) ? secs * 1000 : Date.parse(ra) - Date.now())
   }
-  // X says when a limit resets (epoch seconds): per 15-minute window, and per day.
-  if (res.status === 429)
-    for (const h of ['x-user-limit-24hour', 'x-app-limit-24hour', 'x-rate-limit']) {
-      const reset = Number(res.headers.get(`${h}-reset`))
-      if (res.headers.get(`${h}-remaining`) === '0' && reset > 0)
-        wait = Math.max(wait, reset * 1000 - Date.now())
-    }
   if (wait > 0) err.retryAfterMs = Math.min(wait, 25 * 3600_000)
   throw err
 }

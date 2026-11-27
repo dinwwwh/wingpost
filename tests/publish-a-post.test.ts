@@ -105,6 +105,29 @@ describe('publishing a post', () => {
     ).toBe('Source: https://example.com/notes')
   })
 
+  test('several images go out in the order you put them', async () => {
+    const imgs = []
+    for (const alt of ['First', 'Second', 'Third']) imgs.push(await uploadPng(c, `${alt}.png`, alt))
+    up.clear()
+    const p = await c.ok('posts.save', {
+      channels: ['x', 'facebook', 'bluesky'],
+      text: 'Three pictures',
+      media: imgs.map((m) => ({ id: m.id })),
+      action: 'now',
+    })
+    await waitForPost(c, p.id, 'published')
+    const tweet = up.find((x) => x.path === '/2/tweets' && x.method === 'POST')[0].body
+    expect(tweet.media.media_ids.map((id: string) => up.state.xMedia[id].alt)).toEqual([
+      'First',
+      'Second',
+      'Third',
+    ])
+    const rec = up.find((x) => x.path.endsWith('createRecord'))[0].body.record
+    expect(rec.embed.images.map((i: any) => i.alt)).toEqual(['First', 'Second', 'Third'])
+    const feed = up.find((x) => x.path.endsWith('/555/feed') && x.method === 'POST')[0].body
+    expect(Object.keys(feed).filter((k) => k.startsWith('attached_media'))).toHaveLength(3)
+  })
+
   test('a Bluesky post with a link and no image gets a link card', async () => {
     up.clear()
     const p = await c.ok('posts.save', {

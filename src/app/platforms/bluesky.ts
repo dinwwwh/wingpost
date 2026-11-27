@@ -6,9 +6,11 @@ import {
   AuthExpiredError,
   jsonOrThrow,
   type Metrics,
+  peekJson,
   type Platform,
   type PlatformCtx,
   type RemoteReply,
+  withComment,
 } from './types'
 
 type Session = { did: string; handle: string; accessJwt: string; refreshJwt: string; pds: string }
@@ -29,10 +31,7 @@ async function login(ctx: PlatformCtx): Promise<Session> {
     body: JSON.stringify({ identifier, password }),
   })
   if (res.status === 401) {
-    const b = await res
-      .clone()
-      .json()
-      .catch(() => ({}))
+    const b = await peekJson(res)
     // Signing in with the main password on an account with email codes asks for a code.
     if (b?.error === 'AuthFactorTokenRequired')
       throw new AuthExpiredError('Use an app password, not your main Bluesky password.')
@@ -135,10 +134,7 @@ async function xrpc(
     }
     const res = await ctx.fetch(url, { method: body ? 'POST' : 'GET', headers, body })
     if ((res.status === 400 || res.status === 401) && attempt === 0) {
-      const peek = await res
-        .clone()
-        .json()
-        .catch(() => ({}))
+      const peek = await peekJson(res)
       if (peek?.error === 'ExpiredToken' || peek?.error === 'InvalidToken' || res.status === 401) {
         s = await refresh(ctx, s)
         continue
@@ -199,6 +195,16 @@ async function richText(
   }
 }
 
+const POST = 'app.bsky.feed.post'
+/** Notifications that start or continue a conversation with you. */
+const REASONS = ['reply', 'mention', 'quote']
+
+const newPost = async (ctx: PlatformCtx, text: string): Promise<any> => ({
+  $type: POST,
+  ...(await richText(ctx, text)),
+  createdAt: new Date().toISOString(),
+})
+
 const S32 = '234567abcdefghijklmnopqrstuvwxyz'
 
 /**
@@ -226,7 +232,7 @@ const decode = (s: string) =>
 
 /** A link preview (title, description, picture) for the first link in the text, as bsky.app makes one. Never stops a post. */
 async function linkCard(ctx: PlatformCtx, text: string): Promise<any> {
-  const url = text.match(/https?:\/\/[^\s]+/)?.[0]?.replace(/[).,!?:;]+$/, '')
+  const url = text.match(LINK_RE)?.[0]
   if (!url) return null
   try {
     const page = new TextDecoder().decode((await ctx.fetchPublic(url, 1_000_000)).bytes)
@@ -345,31 +351,27 @@ export const bluesky: Platform = {
     const refs: { uri: string; cid: string }[] = []
     // Parts that went out on an earlier try: look up their cid to reply under them.
     for (const uri of progress.done) refs.push({ uri, cid: (await getRecord(ctx, uri)).cid })
-    const all = [...parts, ...(firstComment ? [{ text: firstComment, media: [] }] : [])]
-    for (const [i, part] of all.entries()) {
+    for (const [i, part] of withComment(parts, firstComment).entries()) {
       if (refs[i]) continue
-      const record: any = {
-        $type: 'app.bsky.feed.post',
-        ...(await richText(ctx, part.text)),
-        createdAt: new Date().toISOString(),
-      }
+      const record = await newPost(ctx, part.text)
       const images = part.media.filter((m) => m.kind === 'image').slice(0, 4)
       if (images.length) {
-        const out = []
-        for (const img of images) {
-          const up = await xrpc(ctx, 'com.atproto.repo.uploadBlob', {
-            raw: img.file,
-            mime: img.mime,
-          })
-          // Without its shape bsky.app shows the image in a square frame, cropped.
-          out.push({
-            alt: img.alt || '',
-            image: up.blob,
-            ...(img.width && img.height
-              ? { aspectRatio: { width: img.width, height: img.height } }
-              : {}),
-          })
-        }
+        const out = await Promise.all(
+          images.map(async (img) => {
+            const up = await xrpc(ctx, 'com.atproto.repo.uploadBlob', {
+              raw: img.file,
+              mime: img.mime,
+            })
+            // Without its shape bsky.app shows the image in a square frame, cropped.
+            return {
+              alt: img.alt || '',
+              image: up.blob,
+              ...(img.width && img.height
+                ? { aspectRatio: { width: img.width, height: img.height } }
+                : {}),
+            }
+          }),
+        )
         record.embed = { $type: 'app.bsky.embed.images', images: out }
       } else {
         const card = await linkCard(ctx, part.text)
@@ -381,7 +383,7 @@ export const bluesky: Platform = {
       const r = await xrpc(ctx, 'com.atproto.repo.createRecord', {
         body: {
           repo: s.did,
-          collection: 'app.bsky.feed.post',
+          collection: POST,
           rkey: rkeyFor(progress.key(i)),
           record,
         },
@@ -395,7 +397,7 @@ export const bluesky: Platform = {
 
   async findByKey(ctx, key) {
     const s = await session(ctx)
-    const uri = `at://${s.did}/app.bsky.feed.post/${rkeyFor(key)}`
+    const uri = `at://${s.did}/${POST}/${rkeyFor(key)}`
     try {
       return (await getRecord(ctx, uri)).uri
     } catch (e) {
@@ -413,7 +415,7 @@ export const bluesky: Platform = {
       const r = await xrpc(ctx, 'app.bsky.notification.listNotifications', {
         query: {
           limit: '100',
-          reasons: ['reply', 'mention', 'quote'],
+          reasons: REASONS,
           ...(cursor ? { cursor } : {}),
         },
       })
@@ -424,7 +426,7 @@ export const bluesky: Platform = {
           older = true
           continue
         }
-        if (!['reply', 'mention', 'quote'].includes(n.reason)) continue
+        if (!REASONS.includes(n.reason)) continue
         const rootUri = n.record?.reply?.root?.uri ?? n.uri
         const parentUri = n.record?.reply?.parent?.uri
         out.push({
@@ -451,14 +453,10 @@ export const bluesky: Platform = {
   async reply(ctx, replyRef, text) {
     const s = await session(ctx)
     const ref = JSON.parse(replyRef)
-    const record: any = {
-      $type: 'app.bsky.feed.post',
-      ...(await richText(ctx, text)),
-      createdAt: new Date().toISOString(),
-      reply: { root: ref.root, parent: { uri: ref.uri, cid: ref.cid } },
-    }
+    const record = await newPost(ctx, text)
+    record.reply = { root: ref.root, parent: { uri: ref.uri, cid: ref.cid } }
     const r = await xrpc(ctx, 'com.atproto.repo.createRecord', {
-      body: { repo: s.did, collection: 'app.bsky.feed.post', record },
+      body: { repo: s.did, collection: POST, record },
     })
     return { id: r.uri }
   },
