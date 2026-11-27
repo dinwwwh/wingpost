@@ -12,10 +12,9 @@ describe('the command line asks for what it needs in a terminal', () => {
     s = await startServer()
   })
   afterAll(() => s.stop())
-  const env = () => ({ WINGPOST_DATA: s.dataDir, WINGPOST_URL: s.base })
 
   test('access-code asks for the scope and a name', async () => {
-    const t = pty(['access-code'], { env: env() })
+    const t = pty(['access-code', '--data', s.dataDir])
     await t.see('What can this session do?')
     t.send(KEY.up) // Full -> Write
     t.send(KEY.enter)
@@ -29,7 +28,7 @@ describe('the command line asks for what it needs in a terminal', () => {
       name: 'iPad',
     })
 
-    const t2 = pty(['access-code'], { env: env() })
+    const t2 = pty(['access-code', '--data', s.dataDir])
     await t2.see('What can this session do?')
     t2.send(KEY.up)
     t2.send(KEY.up) // Full -> Draft
@@ -45,7 +44,7 @@ describe('the command line asks for what it needs in a terminal', () => {
   })
 
   test('the name can be skipped', async () => {
-    const t = pty(['access-code'], { env: env() })
+    const t = pty(['access-code', '--data', s.dataDir])
     await t.see('What can this session do?')
     t.send(KEY.up)
     t.send(KEY.up)
@@ -61,7 +60,7 @@ describe('the command line asks for what it needs in a terminal', () => {
   })
 
   test('flags and --yes skip the questions', async () => {
-    const t = pty(['access-code', '--yes'], { env: env() })
+    const t = pty(['access-code', '--yes', '--data', s.dataDir])
     const out = await t.see(CODE)
     expect(await t.exit()).toBe(0)
     expect(out).not.toContain('What can this session do?')
@@ -74,7 +73,7 @@ describe('the command line asks for what it needs in a terminal', () => {
   test('reset-access asks first and does nothing on no', async () => {
     const admin = client(s.base)
     await admin.ok('auth.redeem', { code: await s.code('full', 'Keeper') })
-    const t = pty(['reset-access'], { env: env() })
+    const t = pty(['reset-access', '--data', s.dataDir])
     await t.see('Sign out every session')
     t.send('n')
     await t.see('Nothing changed.')
@@ -85,7 +84,7 @@ describe('the command line asks for what it needs in a terminal', () => {
 
 test('without a command a menu opens, and a new data folder is asked for', async () => {
   const cwd = tmp('wp-cwd')
-  const t = pty([], { cwd, env: { WINGPOST_DATA: undefined, WINGPOST_URL: undefined } })
+  const t = pty([], { cwd })
   await t.see('What do you want to do?')
   t.send(KEY.down)
   t.send(KEY.down) // List signed-in sessions
@@ -101,7 +100,7 @@ test('restore lets you pick a backup and confirm', async () => {
   const dataDir = tmp('wp-data')
   expect((await runCli(dataDir, 'access-code')).code).toBe(0)
   expect((await runCli(dataDir, 'backup')).code).toBe(0)
-  const t = pty(['restore'], { env: { WINGPOST_DATA: dataDir } })
+  const t = pty(['restore', '--data', dataDir])
   await t.see('Which backup?')
   t.send(KEY.enter)
   await t.see('Replace everything')
@@ -123,7 +122,7 @@ test('without a terminal nothing is asked', async () => {
 
 test('Ctrl-C in a question changes nothing', async () => {
   const dataDir = tmp('wp-data')
-  const t = pty(['access-code'], { env: { WINGPOST_DATA: dataDir } })
+  const t = pty(['access-code', '--data', dataDir])
   await t.see('What can this session do?')
   t.send('\x03')
   await t.see('Nothing changed.')

@@ -8,12 +8,7 @@ import type { DB } from './db'
 import { secrets } from './schema'
 
 /** Loads the 32-byte key from `<dataDir>/secret.key`, creating it on first run. */
-export function loadKey(dataDir: string, override?: string): Buffer {
-  if (override) {
-    const k = Buffer.from(override, 'base64')
-    if (k.length !== 32) throw new Error('Secret key must be 32 bytes, base64 encoded')
-    return k
-  }
+export function loadKey(dataDir: string): Buffer {
   const file = join(dataDir, 'secret.key')
   if (!existsSync(file)) {
     writeFileSync(file, randomBytes(32).toString('base64') + '\n', { mode: 0o600 })

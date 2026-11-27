@@ -1,13 +1,13 @@
-# docker compose up -d, then: docker compose exec wingpost wingpost access-code --scope full
+# docker compose up -d, open http://localhost:8080, then sign in with:
+#   docker compose exec wingpost wingpost access-code --scope full
 services:
   wingpost:
     image: ghcr.io/dinwwwh/wingpost:latest
     container_name: wingpost
-    restart: unless-stopped
+    restart: unless-stopped # comes back after a crash or reboot
+    stop_grace_period: 1m # lets a post that is being sent finish
     ports:
       - '8080:8080'
-    environment:
-      WINGPOST_URL: https://post.example.com # your public URL
     volumes:
       - wingpost:/data
 

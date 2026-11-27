@@ -17,26 +17,27 @@ Run it yourself: `bun scripts/footprint.ts dist/wingpost` (memory is RSS from `/
 
 ## Run it
 
-Wingpost runs as one Docker image. Podman runs the same image with the same commands (`podman` for `docker`).
+Wingpost runs as one Docker image:
 
 ```sh
-docker run -d --name wingpost --restart unless-stopped \
-  -p 8080:8080 -v wingpost:/data -e WINGPOST_URL=https://post.example.com \
+docker run -d --name wingpost --restart unless-stopped -p 8080:8080 -v wingpost:/data \
   ghcr.io/dinwwwh/wingpost:latest
 docker exec -it wingpost wingpost access-code --scope full   # prints a one-time code, enter it in the browser
 ```
 
-Or with Compose: edit `WINGPOST_URL` in [`compose.yaml`](compose.yaml), then `docker compose up -d`.
+Or with Compose: `docker compose up -d` with [`compose.yaml`](compose.yaml).
 
-The image (`Dockerfile`) is the `--aot` binary on distroless: no shell, runs as a non-root user, about 47 MB to download. Data lives in the `/data` volume. Each GitHub release publishes `ghcr.io/dinwwwh/wingpost:<version>` and `:latest` for `linux/amd64` and `linux/arm64` (`.github/workflows/release.yml`). While the repository is private, run `docker login ghcr.io` first.
+`--restart unless-stopped` brings it back after a crash or a reboot, as long as Docker itself starts on boot (`sudo systemctl enable docker`). The image has a health check (`wingpost health`), stops cleanly on `docker stop` (posts being sent finish first), and the database is written with full sync, so a power cut can't lose a post that was marked as sent.
+
+It is a standard OCI image, so the same commands work with Podman (`podman` for `docker`), nerdctl, and Docker-compatible runtimes such as OrbStack, Colima and Rancher Desktop. With Podman, start it on boot with a Quadlet `.container` file or `podman generate systemd`.
+
+After the first sign-in, Wingpost asks you to confirm its public URL (prefilled from the address in your browser). Callback URLs and links are built from it, never from the Host header. Change it later in Settings, or on the server with `docker exec wingpost wingpost url https://post.example.com/wingpost` (sub-paths work; use this when a proxy serves Wingpost under one).
+
+The image (`Dockerfile`) is the `--aot` binary on distroless: no shell, runs as a non-root user, about 47 MB to download. Everything lives in the `/data` volume: copy it and you have copied Wingpost. Each GitHub release publishes `ghcr.io/dinwwwh/wingpost:<version>` and `:latest` for `linux/amd64` and `linux/arm64` (`.github/workflows/release.yml`). While the repository is private, run `docker login ghcr.io` first.
 
 To update, pull the new image and start the container again (`docker compose pull && docker compose up -d`, or `docker pull` then `docker rm -f wingpost` and your `docker run` again). The data volume stays, and the server backs up the database before it upgrades it.
 
-Settings (flags after the image name, or environment variables):
-
-- `--data` / `WINGPOST_DATA`: the only place Wingpost writes (`/data` in the image). Copy the folder and you have copied Wingpost.
-- `--url` / `WINGPOST_URL`: the public URL, sub-paths work (`https://example.com/wingpost`). Every callback URL and link is built from it, never from the Host header.
-- `--port` / `WINGPOST_PORT` (8080) and `--host` / `WINGPOST_HOST` (0.0.0.0).
+There are no settings to pass: no environment variables, and no flags beyond `--data`, `--port` and `--host` for running from source.
 
 There are no passwords. `access-code` makes a 6-character code that works once for 10 minutes and signs in one session with the access you pick: `read` (look only), `draft` (also write drafts), `write` (also schedule, publish and reply) or `full` (also settings, channels, sessions and backups). MCP tokens use the same levels, and no session can make a token above its own. Manage sessions in Settings › Access, or `docker exec -it wingpost wingpost sessions` / `reset-access`.
 

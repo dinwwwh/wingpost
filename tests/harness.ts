@@ -37,8 +37,8 @@ export async function waitFor(url: string, ms = 20_000) {
 
 /** Runs a CLI command against a data folder. */
 export async function runCli(dataDir: string, ...args: string[]) {
-  const p = Bun.spawn([...BIN, ...args], {
-    env: { ...process.env, WINGPOST_DATA: dataDir },
+  const p = Bun.spawn([...BIN, ...args, '--data', dataDir], {
+    env: process.env,
     stdout: 'pipe',
     stderr: 'pipe',
   })
@@ -106,6 +106,8 @@ export async function startServer(
     dataDir?: string
     env?: Record<string, string>
     cmd?: string[]
+    /** Leave the public URL unsaved, as on a new server. */
+    noUrl?: boolean
   } = {},
 ) {
   const port = freePort()
@@ -113,20 +115,29 @@ export async function startServer(
   const url = `http://127.0.0.1:${port}${opts.path ?? ''}`
   const env = {
     ...process.env,
-    WINGPOST_DATA: dataDir,
-    WINGPOST_URL: url,
-    WINGPOST_PORT: String(port),
-    WINGPOST_HOST: '127.0.0.1',
     WINGPOST_JOB_INTERVAL_MS: '200',
     WINGPOST_RETRY_BASE_MS: '300',
     ...(opts.upstream ? { WINGPOST_UPSTREAM_OVERRIDE: opts.upstream } : {}),
     ...opts.env,
   }
-  const proc = Bun.spawn(opts.cmd ?? [...BIN, 'serve'], { env, stdout: 'pipe', stderr: 'pipe' })
+  const flags = ['--data', dataDir, '--port', String(port), '--host', '127.0.0.1']
+  if (!opts.noUrl) {
+    const set = Bun.spawnSync([...BIN, 'url', url, '--data', dataDir], { env })
+    if (set.exitCode !== 0) throw new Error(`url failed: ${set.stderr.toString()}`)
+  }
+  const proc = Bun.spawn(opts.cmd ?? [...BIN, 'serve', ...flags], {
+    env,
+    stdout: 'pipe',
+    stderr: 'pipe',
+  })
   const base = url.endsWith('/') ? url : url + '/'
-  await waitFor(base + 'manifest.webmanifest')
+  await waitFor((opts.noUrl ? `http://127.0.0.1:${port}/` : base) + 'manifest.webmanifest')
   const cli = async (...args: string[]) => {
-    const p = Bun.spawn([...BIN, ...args], { env, stdout: 'pipe', stderr: 'pipe' })
+    const p = Bun.spawn([...BIN, ...args, '--data', dataDir], {
+      env,
+      stdout: 'pipe',
+      stderr: 'pipe',
+    })
     const [out, err, code] = [
       await new Response(p.stdout).text(),
       await new Response(p.stderr).text(),

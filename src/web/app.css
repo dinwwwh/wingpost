@@ -358,3 +358,11 @@ a.ghost {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.url-row {
+  display: flex;
+  gap: 8px;
+}
+.url-row .input {
+  flex: 1;
+  min-width: 0;
+}

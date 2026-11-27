@@ -68,6 +68,7 @@ export const appRouter = {
       version: BRAND.version,
       actor,
       baseUrl: inst.baseUrl.toString(),
+      urlSource: inst.urlSource,
       dataDir: inst.dataDir,
       general: settings.general(inst),
       setupDone: settings.setupDone(inst),
@@ -107,6 +108,18 @@ export const appRouter = {
           `Changed general settings (${Object.keys(input).join(', ')})`,
         )
         return r
+      }),
+    savePublicUrl: full
+      .input(z.object({ url: z.string().max(500) }))
+      .handler(({ input, context }) => {
+        let u: URL
+        try {
+          u = context.inst.setPublicUrl(input.url)
+        } catch (e) {
+          throw new UserError((e as Error).message)
+        }
+        context.inst.audit.add(context.actor, 'settings.url', `Changed the public URL to ${u}`)
+        return { baseUrl: u.toString() }
       }),
     finishSetup: full.handler(({ context }) => {
       context.inst.settings.set('setupDone', true)

@@ -12,7 +12,7 @@ export function openDatabase(file: string): Database {
   const db = new Database(file, { create: true, strict: true })
   try {
     db.exec(
-      'PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA synchronous = NORMAL;',
+      'PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA synchronous = FULL;',
     )
   } catch (e) {
     db.close() // Not a database: let go of the file, or Windows can't delete it.
