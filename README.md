@@ -1,6 +1,6 @@
 # Wingpost
 
-Self-hosted social media scheduler. One binary, one data folder. Schedule and publish to **X, Facebook and Bluesky**, answer replies in one inbox, see what works in analytics, and let AI assistants help through a built-in MCP server.
+Self-hosted social media scheduler. One Docker image, one data folder. Schedule and publish to **X, Facebook and Bluesky**, answer replies in one inbox, see what works in analytics, and let AI assistants help through a built-in MCP server.
 
 ## Light by design
 
@@ -17,7 +17,7 @@ Run it yourself: `bun scripts/footprint.ts dist/wingpost` (memory is RSS from `/
 
 ## Run it
 
-With Docker:
+Wingpost runs as one Docker image. Podman runs the same image with the same commands (`podman` for `docker`).
 
 ```sh
 docker run -d --name wingpost --restart unless-stopped \
@@ -26,45 +26,27 @@ docker run -d --name wingpost --restart unless-stopped \
 docker exec -it wingpost wingpost access-code --scope full   # prints a one-time code, enter it in the browser
 ```
 
+Or with Compose: edit `WINGPOST_URL` in [`compose.yaml`](compose.yaml), then `docker compose up -d`.
+
 The image (`Dockerfile`) is the `--aot` binary on distroless: no shell, runs as a non-root user, about 47 MB to download. Data lives in the `/data` volume. Each GitHub release publishes `ghcr.io/dinwwwh/wingpost:<version>` and `:latest` for `linux/amd64` and `linux/arm64` (`.github/workflows/release.yml`). While the repository is private, run `docker login ghcr.io` first.
 
-Or install the binary on Linux (x64, arm64) or macOS (Apple silicon, Intel):
+To update, pull the new image and start the container again (`docker compose pull && docker compose up -d`, or `docker pull` then `docker rm -f wingpost` and your `docker run` again). The data volume stays, and the server backs up the database before it upgrades it.
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/dinwwwh/wingpost/main/install.sh | sh
-```
-
-It downloads the latest release for your computer, checks it against the release's `SHA256SUMS`, and puts `wingpost` in `/usr/local/bin` (or `~/.local/bin`). Set `WINGPOST_VERSION=v1.2.3` for a given release or `WINGPOST_DIR` for another folder. While the repository is private, pass a GitHub token that can read it:
-
-```sh
-curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" \
-  https://raw.githubusercontent.com/dinwwwh/wingpost/main/install.sh | GITHUB_TOKEN=$GITHUB_TOKEN sh
-```
-
-On Windows (x64), in PowerShell. It installs to `%LOCALAPPDATA%\Programs\wingpost` and adds that to your PATH:
-
-```powershell
-irm https://raw.githubusercontent.com/dinwwwh/wingpost/main/install.ps1 | iex
-```
-
-Linux binaries are the `--aot` build; macOS and Windows use plain `--compile` (`--aot` is Linux-only for now). Every release binary is built and tested on its own OS first (`.github/workflows/platforms.yml`). On macOS, install with the script: a binary downloaded in a browser is blocked by Gatekeeper because it isn't notarized.
-
-Then:
-
-```sh
-wingpost serve --data /var/lib/wingpost --url https://post.example.com
-wingpost access-code --scope full --name "Laptop"
-```
+Settings (flags after the image name, or environment variables):
 
 - `--data` / `WINGPOST_DATA`: the only place Wingpost writes (`/data` in the image). Copy the folder and you have copied Wingpost.
 - `--url` / `WINGPOST_URL`: the public URL, sub-paths work (`https://example.com/wingpost`). Every callback URL and link is built from it, never from the Host header.
 - `--port` / `WINGPOST_PORT` (8080) and `--host` / `WINGPOST_HOST` (0.0.0.0).
 
-There are no passwords. `access-code` makes a 6-character code that works once for 10 minutes and signs in one session with the access you pick: `read` (look only), `draft` (also write drafts), `write` (also schedule, publish and reply) or `full` (also settings, channels, sessions and backups). MCP tokens use the same levels, and no session can make a token above its own. Manage sessions in Settings › Access, or `wingpost sessions` / `wingpost reset-access` on the server.
+There are no passwords. `access-code` makes a 6-character code that works once for 10 minutes and signs in one session with the access you pick: `read` (look only), `draft` (also write drafts), `write` (also schedule, publish and reply) or `full` (also settings, channels, sessions and backups). MCP tokens use the same levels, and no session can make a token above its own. Manage sessions in Settings › Access, or `docker exec -it wingpost wingpost sessions` / `reset-access`.
 
-Other commands: `backup`, `restore <file.tar>`, `export [file.tar]`, `migrate`, `version`, `help`. In Docker, run them the same way: `docker exec -it wingpost wingpost backup`.
+Other commands run the same way: `docker exec -it wingpost wingpost backup`, `export [file.tar]`, `version`, `help`. Restore needs the server stopped, so it runs in a one-off container on the same volume:
 
-`wingpost update` replaces the binary with the latest release after the same checksum check (with `GITHUB_TOKEN` while the repository is private). Restart the server after it; the server backs up the database before it upgrades it. In Docker, `docker pull` the image and run the container again instead.
+```sh
+docker stop wingpost
+docker run --rm -v wingpost:/data ghcr.io/dinwwwh/wingpost:latest restore /data/backups/<file>.tar
+docker start wingpost
+```
 
 ## The data folder
 

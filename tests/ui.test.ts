@@ -72,13 +72,10 @@ describe('web app', () => {
     const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
     await page.goto(s.base)
     await shot(page, '01-unlock')
-    // The command matches the Docker image by default; picking Binary is remembered for Settings.
-    const term = page.locator('.term-body code')
-    expect(await term.innerText()).toBe(
+    // The command matches the Docker image.
+    expect(await page.locator('.term-body code').innerText()).toBe(
       'docker exec -it wingpost wingpost access-code --scope full',
     )
-    await page.getByRole('button', { name: 'Binary', exact: true }).click()
-    expect(await term.innerText()).toBe('wingpost access-code --scope full')
     await page.locator('#code-in').fill('ZZZZZZ')
     await page.getByRole('button', { name: 'Unlock workspace' }).click()
     await see(page.getByRole('alert'), 'wrong or has expired')
@@ -188,7 +185,10 @@ describe('web app', () => {
       await shot(page, `06-settings-${tab.toLowerCase()}`)
     }
     await page.locator('.set-nav').getByRole('button', { name: 'Access' }).click()
-    await see(page.locator('.cmdline code'), /^wingpost access-code --scope draft/)
+    await see(
+      page.locator('.cmdline code'),
+      /^docker exec -it wingpost wingpost access-code --scope draft/,
+    )
     await page.locator('.set-nav').getByRole('button', { name: 'Activity' }).click()
     await see(page.locator('.drow'), 'Laptop (Full access): '.slice(0, -2))
     await page.locator('.set-nav').getByRole('button', { name: 'MCP' }).click()
