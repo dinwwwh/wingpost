@@ -201,6 +201,7 @@ describe('analytics', () => {
     expect(r.kpis.current.posts).toBe(1)
     expect(r.kpis.current.impressions).toBe(800) // X 500 + Facebook 300; Bluesky has none
     expect(r.hasImpressions).toBe(true)
+    expect(r.noImpressions).toEqual(['Bluesky'])
     const by = Object.fromEntries(r.byChannel.map((x: any) => [x.id, x]))
     expect(by.x.impressions).toBe(500)
     expect(by.bluesky.engagements).toBeGreaterThan(0)
@@ -208,6 +209,7 @@ describe('analytics', () => {
     expect(r.heat.cells.flat().reduce((a: number, b: number) => a + b, 0)).toBeGreaterThan(0)
     const only = await c.ok('analytics.report', { days: 30, channel: 'x' })
     expect(only.kpis.current.impressions).toBe(500)
+    expect(only.noImpressions).toEqual([])
   })
 })
 

@@ -107,7 +107,8 @@ export function Analytics() {
           <h3>{r.hasImpressions ? 'Impressions' : 'Engagements'}</h3>
           <span className="muted small">
             Per day, by the day each post went out
-            {!r.hasImpressions ? '. Bluesky does not report impressions' : ''}
+            {r.noImpressions.length > 0 &&
+              `. ${r.noImpressions.join(' and ')} ${r.noImpressions.length > 1 ? 'do' : 'does'} not report impressions`}
           </span>
         </div>
         <div className="chart">

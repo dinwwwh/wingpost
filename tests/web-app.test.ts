@@ -85,6 +85,7 @@ describe('web app', () => {
     await see(page.getByRole('heading', { name: 'Where do you post?' }))
     await page.locator('.prow', { hasText: 'Bluesky' }).locator('.prow-main').click()
     await page.getByRole('button', { name: 'Turn on Bluesky' }).click()
+    await see(page.locator('.stp-t').first(), 'Create an app password')
     // Setup says what to allow and what to leave off.
     await see(page.locator('.perm'), 'An app password')
     await see(
