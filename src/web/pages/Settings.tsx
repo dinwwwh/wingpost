@@ -15,6 +15,7 @@ import {
   SCOPE_CLS,
   SCOPE_HELP,
   SCOPE_LABEL,
+  SCOPES,
   url,
   when,
 } from '../lib'
@@ -339,7 +340,7 @@ function Mcp() {
         <div className="scope-note">
           <Icon n="lock" />
           {canDraft
-            ? 'Read and draft session: you can manage tokens up to Read and draft. Locked items need full access.'
+            ? `${SCOPE_LABEL[my]} session: you can manage tokens up to ${SCOPE_LABEL[my]}. Locked items need more access.`
             : 'Read-only session: you can look but not change anything.'}
         </div>
       )}
@@ -409,11 +410,12 @@ function Mcp() {
                     value={scope}
                     onChange={(e) => setScope(e.target.value as Scope)}
                   >
-                    <option value="read">Read only</option>
-                    <option value="draft">Read and draft</option>
-                    <option value="full" disabled={!canFull}>
-                      {canFull ? 'Full access' : 'Full access (needs full access)'}
-                    </option>
+                    {SCOPES.map((s) => (
+                      <option key={s} value={s} disabled={!allows(my, s)}>
+                        {SCOPE_LABEL[s]}
+                        {allows(my, s) ? '' : ' (locked)'}
+                      </option>
+                    ))}
                   </select>
                 </label>
                 <button className="btn primary" type="submit">
@@ -468,8 +470,15 @@ function Mcp() {
                     Revoke
                   </button>
                 ) : (
-                  <span className="muted small">
-                    {canDraft ? 'Needs full access' : 'View only'}
+                  <span
+                    className="muted small"
+                    title={
+                      canDraft
+                        ? `Needs a session with ${SCOPE_LABEL[k.scope as Scope]} access or more`
+                        : undefined
+                    }
+                  >
+                    {canDraft ? 'Locked' : 'View only'}
                   </span>
                 )}
               </div>
@@ -519,7 +528,7 @@ function Mcp() {
               </div>
             ))}
           </div>
-          {!canFull && <p className="muted small">Locked tools need full access.</p>}
+          {!canFull && <p className="muted small">Locked tools need more access.</p>}
         </div>
       </section>
       <section className="card">
@@ -584,7 +593,7 @@ function Access() {
             label="Access for the new session"
             value={scope}
             onChange={setScope}
-            options={(['read', 'draft', 'full'] as Scope[]).map((s) => [s, SCOPE_LABEL[s]])}
+            options={SCOPES.map((s) => [s, SCOPE_LABEL[s]])}
           />
           <p className="muted small">{SCOPE_HELP[scope]}</p>
           <div className="cmdline">

@@ -4,6 +4,8 @@ import { join, relative, resolve, sep } from 'node:path'
 
 import { RPCJsonSerializer } from '@orpc/client'
 
+import type { Scope } from '../src/core/scopes'
+
 const ROOT = resolve(import.meta.dir, '..')
 /** Run against a compiled binary with WINGPOST_BIN=dist/wingpost, else the source. */
 export const BIN = process.env.WINGPOST_BIN
@@ -138,7 +140,7 @@ export async function startServer(
     dataDir,
     proc,
     cli,
-    async code(scope: 'read' | 'draft' | 'full' = 'full', name?: string) {
+    async code(scope: Scope = 'full', name?: string) {
       const r = await cli('access-code', '--scope', scope, ...(name ? ['--name', name] : []))
       const m = r.out.match(/\b([A-Z2-9]{3}) ([A-Z2-9]{3})\b/)
       if (!m) throw new Error(`no code in: ${r.out}${r.err}`)
@@ -193,7 +195,7 @@ export function client(base: string, init: { cookie?: string; bearer?: string } 
   }
 }
 
-export async function signIn(s: Server, scope: 'read' | 'draft' | 'full' = 'full', name?: string) {
+export async function signIn(s: Server, scope: Scope = 'full', name?: string) {
   const c = client(s.base)
   await c.ok('auth.redeem', { code: await s.code(scope, name) })
   return c

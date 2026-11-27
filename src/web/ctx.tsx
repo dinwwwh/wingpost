@@ -14,6 +14,7 @@ export type AppCtx = {
   state: State
   scope: Scope
   canDraft: boolean
+  canWrite: boolean
   canFull: boolean
   tz: string
   compose: (init?: ComposeInit) => void

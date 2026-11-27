@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
 import { type Browser, chromium, devices, type Locator, type Page } from 'playwright'
 
+import { type Scope, SCOPE_LABEL } from '../src/core/scopes'
 import { connectAll, type Server, signIn, startServer, uploadPng } from './harness'
 import { startUpstream } from './upstream'
 
@@ -27,11 +28,11 @@ const see = (l: Locator, text?: string | RegExp) =>
   (text ? l.filter({ hasText: text }) : l).first().waitFor({ timeout: T })
 const gone = (l: Locator) => l.first().waitFor({ state: 'hidden', timeout: T })
 
-async function login(page: Page, scope: 'read' | 'draft' | 'full', name: string) {
+async function login(page: Page, scope: Scope, name: string) {
   await page.goto(s.base)
   await page
     .getByRole('button', {
-      name: { read: 'Read only', draft: 'Read and draft', full: 'Full access' }[scope],
+      name: SCOPE_LABEL[scope],
       exact: true,
     })
     .click()
@@ -197,6 +198,27 @@ describe('web app', () => {
     await page.close()
   }, 90_000)
 
+  test('a write session publishes but changes no settings', async () => {
+    const page = track(await browser.newPage())
+    await login(page, 'write', 'Desk')
+    await see(page.locator('.scope-chip'), 'Write')
+    await page.getByRole('button', { name: 'New post' }).first().click()
+    await see(page.getByRole('button', { name: 'Publish now' }))
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: 'Settings' }).click()
+    await page.locator('.set-nav').getByRole('button', { name: 'MCP' }).click()
+    await see(page.locator('.scope-note'), 'manage tokens up to Write')
+    const opt = (scope: string) =>
+      page.locator(`option[value="${scope}"]`).evaluate((o: HTMLOptionElement) => o.disabled)
+    expect(await opt('write')).toBe(false)
+    expect(await opt('full')).toBe(true)
+    expect(await page.getByRole('switch', { name: 'Allow publish_now' }).isDisabled()).toBe(false)
+    expect(await page.getByRole('switch', { name: 'Turn on the MCP server' }).isDisabled()).toBe(
+      true,
+    )
+    await page.close()
+  }, 90_000)
+
   test('a draft session manages MCP up to its own access', async () => {
     const page = track(await browser.newPage())
     await login(page, 'draft', 'Tablet')
@@ -204,9 +226,7 @@ describe('web app', () => {
     await page.locator('.set-nav').getByRole('button', { name: 'MCP' }).click()
     await see(page.locator('.scope-note'), 'manage tokens up to Read and draft')
     expect(
-      await page
-        .locator('option', { hasText: 'needs full access' })
-        .evaluate((o: HTMLOptionElement) => o.disabled),
+      await page.locator('option[value="full"]').evaluate((o: HTMLOptionElement) => o.disabled),
     ).toBe(true)
     expect(await page.getByRole('switch', { name: 'Allow publish_now' }).isDisabled()).toBe(true)
     expect(await page.getByRole('switch', { name: 'Allow create_draft' }).isDisabled()).toBe(false)

@@ -10,6 +10,7 @@ import {
   type Scope,
   SCOPE_HELP,
   SCOPE_LABEL,
+  SCOPES,
   setRuns,
 } from '../lib'
 import { Brand, CopyButton, Icon, Seg } from '../ui'
@@ -67,7 +68,7 @@ export function Unlock() {
               label="Session access"
               value={scope}
               onChange={setScope}
-              options={(['read', 'draft', 'full'] as Scope[]).map((s) => [s, SCOPE_LABEL[s]])}
+              options={SCOPES.map((s) => [s, SCOPE_LABEL[s]])}
             />
             <p className="muted small">{SCOPE_HELP[scope]}</p>
           </div>

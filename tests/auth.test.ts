@@ -49,6 +49,21 @@ describe('sign-in with a code from the server', () => {
     expect(now.error.message).toContain('drafts only')
     expect((await drafter.call('tokens.create', { name: 'x', scope: 'full' })).status).toBe(403)
     expect((await drafter.call('channels.saveKeys', { id: 'x', keys: {} })).status).toBe(403)
+    expect((await drafter.call('inbox.reply', { key: 'x', text: 'hi' })).status).toBe(403)
+
+    // Write also schedules, publishes and replies, but changes no settings or sessions.
+    const writer = await signIn(s, 'write', 'Writer')
+    const sched = await writer.call('posts.save', { channels: [], text: 'hi', action: 'now' })
+    expect(sched.status).not.toBe(403)
+    expect((await writer.call('inbox.reply', { key: 'x', text: 'hi' })).status).not.toBe(403)
+    expect((await writer.call('channels.saveKeys', { id: 'x', keys: {} })).status).toBe(403)
+    expect((await writer.call('settings.saveGeneral', {})).status).toBe(403)
+    expect((await writer.call('access.revokeOthers')).status).toBe(403)
+    expect((await writer.call('mcp.setEnabled', { enabled: false })).status).toBe(403)
+    expect((await writer.call('tokens.create', { name: 'x', scope: 'full' })).status).toBe(403)
+    expect(
+      (await writer.ok('tokens.create', { name: 'Writer bot', scope: 'write' })).row.scope,
+    ).toBe('write')
 
     expect((await client(s.base).call('state')).status).toBe(401)
   })

@@ -60,7 +60,7 @@ wingpost access-code --scope full --name "Laptop"
 - `--url` / `WINGPOST_URL`: the public URL, sub-paths work (`https://example.com/wingpost`). Every callback URL and link is built from it, never from the Host header.
 - `--port` / `WINGPOST_PORT` (8080) and `--host` / `WINGPOST_HOST` (0.0.0.0).
 
-There are no passwords. `access-code` makes a 6-character code that works once for 10 minutes and signs in one session with the access you pick: `read`, `draft` or `full`. Manage sessions in Settings › Access, or `wingpost sessions` / `wingpost reset-access` on the server.
+There are no passwords. `access-code` makes a 6-character code that works once for 10 minutes and signs in one session with the access you pick: `read` (look only), `draft` (also write drafts), `write` (also schedule, publish and reply) or `full` (also settings, channels, sessions and backups). MCP tokens use the same levels, and no session can make a token above its own. Manage sessions in Settings › Access, or `wingpost sessions` / `wingpost reset-access` on the server.
 
 Other commands: `backup`, `restore <file.tar>`, `export [file.tar]`, `migrate`, `version`, `help`. In Docker, run them the same way: `docker exec -it wingpost wingpost backup`.
 

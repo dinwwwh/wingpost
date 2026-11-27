@@ -352,3 +352,9 @@ a.ghost {
     display: none;
   }
 }
+
+/* The access command wraps instead of being cut off on phones (canvas v41). */
+.cmdline code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
