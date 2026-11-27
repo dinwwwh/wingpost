@@ -49,6 +49,8 @@ export type MediaFile = {
   file: Blob
   width?: number | null
   height?: number | null
+  /** A link the platform can download the file from for a day, for platforms that take media by URL. */
+  publicUrl(): string
 }
 
 export type PublishPart = { text: string; media: MediaFile[] }

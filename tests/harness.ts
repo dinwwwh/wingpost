@@ -281,6 +281,17 @@ export async function connectMastodon(c: Client) {
   return c.ok('channels.test', { id: 'mastodon' })
 }
 
+/** Connects the mock Threads account: its app's keys, then signing in on Threads. */
+export async function connectThreads(c: Client) {
+  await have(c, 'threads')
+  await c.ok('channels.saveKeys', { id: 'threads', keys: { appId: '55', appSecret: 'th-secret' } })
+  const { url } = await c.ok('channels.connect', { id: 'threads' })
+  await c.fetch(
+    `oauth/threads/callback?code=good-code&state=${new URL(url).searchParams.get('state')}`,
+    { redirect: 'manual' },
+  )
+}
+
 export const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
   'base64',
