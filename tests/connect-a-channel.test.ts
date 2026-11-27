@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { connectMastodon, type Server, signIn, startServer, tmp } from './harness'
+import { connectMastodon, connectThreads, type Server, signIn, startServer, tmp } from './harness'
 import { startUpstream } from './upstream'
 
 let s: Server
@@ -164,6 +164,47 @@ describe('connecting a channel', () => {
     expect(all.channel.permissions.every((p: any) => p.granted !== false)).toBe(true)
     up.state.mastoScopes = undefined
     await c.ok('channels.test', { id: 'mastodon' })
+  })
+
+  test('Threads connects by signing in there with a Threads app, and asks only for what is on', async () => {
+    const c = await signIn(s)
+    await c.ok('channels.add', { platform: 'threads' })
+    const ch = await c.ok('channels.saveKeys', {
+      id: 'threads',
+      keys: { appId: '55', appSecret: 'th-secret' },
+    })
+    expect(ch).toMatchObject({ status: 'need', callbackUrl: `${s.base}oauth/threads/callback` })
+    const scopes = async () =>
+      new URL((await c.ok('channels.connect', { id: 'threads' })).url).searchParams.get('scope')
+    expect(await scopes()).toBe(
+      'threads_basic,threads_content_publish,threads_manage_replies,threads_read_replies,threads_manage_insights',
+    )
+    await c.ok('channels.setFeature', { id: 'threads', feature: 'analytics', on: false })
+    expect(await scopes()).not.toContain('threads_manage_insights')
+    await c.ok('channels.setFeature', { id: 'threads', feature: 'analytics', on: true })
+    const { url } = await c.ok('channels.connect', { id: 'threads' })
+    const auth = new URL(url)
+    expect(auth.host).toBe('threads.net')
+    expect(auth.searchParams.get('client_id')).toBe('55')
+    const bad = await c.fetch(
+      `oauth/threads/callback?code=bad-code&state=${auth.searchParams.get('state')}`,
+      { redirect: 'manual' },
+    )
+    expect(decodeURIComponent(bad.headers.get('location')!)).toContain('Invalid code')
+    await connectThreads(c)
+    const list = await c.ok<any[]>('channels.list')
+    const th = list.find((x) => x.id === 'threads')
+    expect(th).toMatchObject({
+      status: 'ok',
+      connected: true,
+      account: { name: 'Me on Threads', handle: '@me.threads' },
+    })
+    // The guide fills in this server's callback URL; the secret and tokens are never shown.
+    expect(th.guide.find((g: any) => g.copy)?.copy.value).toBe(`${s.base}oauth/threads/callback`)
+    for (const v of ['th-secret', 'th-long', 'th-short'])
+      expect(JSON.stringify(list)).not.toContain(v)
+    const log = readFileSync(join(s.dataDir, 'logs', 'wingpost.log'), 'utf8')
+    expect(log).not.toContain('th-secret')
   })
 
   test('Facebook connects by signing in there, picks the Page, and can be disconnected', async () => {

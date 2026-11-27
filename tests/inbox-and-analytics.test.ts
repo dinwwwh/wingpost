@@ -7,6 +7,7 @@ import {
   client,
   connectAll,
   connectMastodon,
+  connectThreads,
   type Server,
   signIn,
   startServer,
@@ -655,6 +656,73 @@ describe('saving X credits on older posts', () => {
     await s3.stop()
     void up2.stop()
   }, 30_000)
+})
+
+describe('Threads', () => {
+  test('replies arrive with their post and can be answered; analytics shows views', async () => {
+    await connectThreads(c)
+    const p = await c.ok('posts.save', { channels: ['threads'], text: 'Hi Threads', action: 'now' })
+    const id = (await waitForPost(c, p.id, 'published')).targets[0].remoteId
+    const at = new Date().toISOString()
+    up.state.thReplies[id] = [
+      { id: 'r1', text: 'Love it', username: 'ann', timestamp: at },
+      { id: 'r2', text: 'Our own answer', username: 'me.threads', timestamp: at },
+    ]
+    expect(await c.ok('inbox.sync')).toEqual({ added: 1 })
+    const t = (await c.ok('inbox.threads', { channel: 'threads' })).threads[0]
+    expect(t).toMatchObject({
+      author: 'ann',
+      handle: '@ann',
+      snippet: 'Love it',
+      postText: 'Hi Threads',
+    })
+    up.clear()
+    await c.ok('inbox.reply', { key: t.key, text: 'Thanks!' })
+    expect(up.find((x) => x.path === '/v1.0/77/threads')[0].body).toMatchObject({
+      media_type: 'TEXT',
+      text: 'Thanks!',
+      reply_to_id: 'r1',
+    })
+    expect(up.find((x) => x.path === '/v1.0/77/threads_publish')).toHaveLength(1)
+
+    const r = await c.ok('analytics.report', { days: 7, channel: 'threads' })
+    expect(r.byChannel.find((x: any) => x.id === 'threads')).toMatchObject({
+      impressions: 120,
+      engagements: 10,
+    })
+  })
+
+  test('a Threads sign-in is renewed when it is a week old, and an expired one asks to reconnect', async () => {
+    const db = new Database(join(s.dataDir, 'wingpost.sqlite'))
+    const age = (days: number) => {
+      const row: any = db
+        .query("SELECT value FROM secrets WHERE name = 'channel:threads:token'")
+        .get()
+      const t = JSON.parse(row.value)
+      t.at = Date.now() - days * 86400_000
+      db.query("UPDATE secrets SET value = ? WHERE name = 'channel:threads:token'").run(
+        JSON.stringify(t),
+      )
+    }
+    age(8)
+    up.clear()
+    await c.ok('channels.test', { id: 'threads' })
+    expect(up.find((x) => x.path === '/refresh_access_token')).toHaveLength(1)
+    up.clear()
+    await c.ok('channels.test', { id: 'threads' })
+    expect(up.find((x) => x.path === '/refresh_access_token')).toHaveLength(0) // fresh now
+    // Past 60 days Threads refuses to renew it.
+    up.state.thTokens.clear()
+    age(61)
+    const r = await c.ok('channels.test', { id: 'threads' })
+    expect(r.error).toBe('The Threads sign-in expired. Reconnect Threads.')
+    expect((await c.ok<any[]>('channels.list')).find((x) => x.id === 'threads').status).toBe(
+      'expired',
+    )
+    db.close()
+    up.state.thTokens.add('th-long')
+    await connectThreads(c)
+  })
 })
 
 describe('Mastodon', () => {

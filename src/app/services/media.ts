@@ -1,7 +1,9 @@
+import { timingSafeEqual } from 'node:crypto'
+
 import { desc, eq, sql } from 'drizzle-orm'
 
 import type { Actor } from '../../core/auth/provider'
-import { newId } from '../../core/auth/tokens'
+import { newId, newToken } from '../../core/auth/tokens'
 import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { media, postMedia } from '../schema'
@@ -49,6 +51,33 @@ function dto(m: MediaRow & { used?: number }) {
 
 export const byKey = (inst: Instance, key: string) =>
   inst.db.select().from(media).where(eq(media.fileKey, key)).get()
+
+/** The key that signs file links, made once. */
+function linkKey(inst: Instance): string {
+  let k = inst.secrets.get<string>('media:link-key')
+  if (!k) inst.secrets.set('media:link-key', (k = newToken()))
+  return k
+}
+const sign = (inst: Instance, key: string, exp: number) =>
+  new Bun.CryptoHasher('sha256', linkKey(inst)).update(`${key}|${exp}`).digest('hex')
+
+/**
+ * A link that downloads a file without signing in, for a day. For platforms that fetch media from
+ * a URL instead of taking an upload (Threads).
+ */
+export function publicLink(inst: Instance, key: string): string {
+  const exp = inst.now().getTime() + 24 * 3600_000
+  return inst.url(`media/${key}?exp=${exp}&sig=${sign(inst, key, exp)}`)
+}
+
+/** Whether a link from publicLink() is genuine and not out of date. */
+export function linkValid(inst: Instance, key: string, q: URLSearchParams): boolean {
+  const exp = Number(q.get('exp'))
+  const sig = Buffer.from(q.get('sig') ?? '')
+  if (!exp || exp < inst.now().getTime()) return false
+  const want = Buffer.from(sign(inst, key, exp))
+  return sig.length === want.length && timingSafeEqual(sig, want)
+}
 
 export function get(inst: Instance, id: string): MediaRow {
   const m = inst.db.select().from(media).where(eq(media.id, id)).get()

@@ -17,6 +17,7 @@ import { posts, postTargets } from '../schema'
 import { zoned } from '../time'
 import { auditPost } from './audit'
 import * as channels from './channels'
+import * as media from './media'
 import { get as getPost, mediaOf, row as postRow } from './posts'
 import { tz } from './settings'
 
@@ -24,6 +25,7 @@ const mediaFiles = (inst: Instance, postId: string): MediaFile[] =>
   mediaOf(inst, [postId]).map(({ postId: _, fileKey, ...m }) => ({
     ...m,
     file: inst.files.file(fileKey),
+    publicUrl: () => media.publicLink(inst, fileKey),
   }))
 
 // Posts being published right now: a safety net so two jobs for one post can never send it twice.

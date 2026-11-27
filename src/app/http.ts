@@ -66,11 +66,13 @@ const routes: HttpRoute[] = [
     }
   },
 
-  ({ inst, path, actor }) => {
+  ({ inst, path, req, actor }) => {
     if (!path.startsWith('media/')) return
-    if (!actor) return deny(401, 'Sign in first')
+    const key = path.slice('media/'.length)
+    // A signed link lets a platform download a file it is about to post (Threads).
+    if (!actor && !media.linkValid(inst, key, new URL(req.url).searchParams))
+      return deny(401, 'Sign in first')
     try {
-      const key = path.slice('media/'.length)
       const row = media.byKey(inst, key)
       const f = inst.files.file(key)
       if (!row || !f.size) return deny(404, 'Not found')

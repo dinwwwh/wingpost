@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import {
   connectAll,
   connectMastodon,
+  connectThreads,
   PNG,
   type Server,
   signIn,
@@ -203,6 +204,86 @@ describe('publishing a post', () => {
     expect(
       (await c.ok('posts.check', { channels: ['mastodon'], text: long, action: 'now' })).problems,
     ).toEqual([])
+  })
+
+  test('Threads gets the thread as replies, and downloads the images from a link that needs no sign-in', async () => {
+    await connectThreads(c)
+    const a = await upload('one.png')
+    const b = await upload('two.png')
+    const post = () =>
+      c.ok('posts.save', {
+        channels: ['threads'],
+        text: 'Wingpost on Threads',
+        thread: ['Second part'],
+        firstComment: 'First comment',
+        media: [{ id: a.id }, { id: b.id }],
+        action: 'now',
+      })
+    // On a private address Threads could not download the images: the post says how to fix it.
+    const local = await waitForPost(c, (await post()).id, 'failed')
+    expect(local.targets[0].error).toContain('needs a public address')
+    await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+    try {
+      up.clear()
+      const done = await waitForPost(c, (await post()).id, 'published')
+      const made = up.find((x) => x.path === '/v1.0/77/threads').map((x) => x.body)
+      const images = made.filter((x) => x.media_type === 'IMAGE')
+      expect(images.map((x) => x.is_carousel_item)).toEqual(['true', 'true'])
+      expect(images[0].alt_text).toBe('A tiny test image')
+      expect(made.filter((x) => x.media_type !== 'IMAGE')).toMatchObject([
+        { media_type: 'CAROUSEL', text: 'Wingpost on Threads' },
+        { media_type: 'TEXT', text: 'Second part' },
+        { media_type: 'TEXT', text: 'First comment' },
+      ])
+      const t = done.targets[0]
+      expect(t.remoteUrl).toBe(`https://www.threads.net/@me.threads/post/${t.remoteId}`)
+      expect(made.at(-2).reply_to_id).toBe(t.remoteId)
+      expect(made.at(-1).reply_to_id).toBe(up.state.thPosts[1].id) // newest first
+      // Threads fetches each image from this server without a session, and only with the signed link.
+      const link = new URL(images[0].image_url)
+      expect(link.origin).toBe('https://post.example.com')
+      const anyone = (q: string) => fetch(new URL(link.pathname.slice(1) + q, s.base))
+      const got = await anyone(link.search)
+      expect(got.status).toBe(200)
+      expect(new Uint8Array(await got.arrayBuffer())).toEqual(new Uint8Array(PNG))
+      expect((await anyone('')).status).toBe(401)
+      expect((await anyone(link.search.replace(/sig=../, 'sig=00'))).status).toBe(401)
+      const other = new URL(images[1].image_url)
+      expect((await anyone(other.search)).status).toBe(401) // a link works for its own file only
+    } finally {
+      await c.ok('settings.savePublicUrl', { url: s.base })
+    }
+    // Threads counts each emoji as its UTF-8 bytes: 497 letters and one emoji are 501.
+    const check = (text: string) =>
+      c.ok('posts.check', { channels: ['threads'], text, action: 'now' })
+    expect((await check('a'.repeat(497) + '🙂')).problems).toEqual([
+      'The Threads version is 1 character too long.',
+    ])
+    expect((await check('ế'.repeat(500))).problems).toEqual([])
+  })
+
+  test('a Threads video waits until Threads has processed it', async () => {
+    await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+    try {
+      const v = await uploadMp4(c)
+      up.clear()
+      const p = await c.ok('posts.save', {
+        channels: ['threads'],
+        text: 'Clip',
+        media: [{ id: v.id }],
+        action: 'now',
+      })
+      await waitForPost(c, p.id, 'published')
+      const made = up.find((x) => x.path === '/v1.0/77/threads')[0].body
+      expect(made).toMatchObject({ media_type: 'VIDEO', text: 'Clip' })
+      expect(made.video_url).toStartWith('https://post.example.com/media/')
+      const checks = up.find((x) => /^\/v1\.0\/tc\d+$/.test(x.path))
+      expect(checks).toHaveLength(2)
+      const pub = up.find((x) => x.path === '/v1.0/77/threads_publish')[0]
+      expect(pub.at).toBeGreaterThanOrEqual(checks[1].at)
+    } finally {
+      await c.ok('settings.savePublicUrl', { url: s.base })
+    }
   })
 
   test('a scheduled post goes out at its time', async () => {

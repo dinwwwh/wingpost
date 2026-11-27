@@ -1,4 +1,4 @@
-// Fake X, Facebook, Bluesky and Mastodon APIs for end-to-end tests. The server under test sends every
+// Fake X, Facebook, Threads, Bluesky and Mastodon APIs for end-to-end tests. The server under test sends every
 // outbound request here (WINGPOST_UPSTREAM_OVERRIDE), with the real host in x-upstream-host.
 
 export type Seen = {
@@ -45,6 +45,11 @@ export function startUpstream() {
     mastoMedia: {} as Record<string, any>,
     mastoStatuses: new Map<string, any>(), // by idempotency key
     mastoOld: false, // a server before 4.3: no batch lookup of posts
+    // Threads (sign-in code good-code; containers and posts by id; replies by post id)
+    thContainers: {} as Record<string, any>,
+    thPosts: [] as { id: string; container: string }[], // newest first
+    thReplies: {} as Record<string, any[]>,
+    thTokens: new Set(['th-long']),
   }
 
   const server = Bun.serve({
@@ -430,6 +435,59 @@ export function startUpstream() {
               })),
             )
           }
+        }
+
+        // Threads
+        if (host === 'graph.threads.net') {
+          if (p === '/oauth/access_token')
+            return body?.code === 'good-code' && body?.client_secret === 'th-secret'
+              ? json({ access_token: 'th-short', user_id: '77' })
+              : json({ error: { message: 'Invalid code', code: 100 } }, 400)
+          if (p === '/access_token')
+            return u.searchParams.get('access_token') === 'th-short'
+              ? json({ access_token: 'th-long', token_type: 'bearer', expires_in: 5184000 })
+              : json({ error: { message: 'Invalid token', code: 190 } }, 400)
+          const auth = (req.headers.get('authorization') ?? '').replace(/^Bearer /, '')
+          if (p === '/refresh_access_token') {
+            if (!state.thTokens.has(u.searchParams.get('access_token') ?? ''))
+              return json({ error: { message: 'Session expired', code: 190 } }, 400)
+            state.thTokens.add(`th-long${++seq}`)
+            return json({ access_token: `th-long${seq}`, expires_in: 5184000 })
+          }
+          if (!state.thTokens.has(auth))
+            return json({ error: { message: 'Invalid OAuth access token', code: 190 } }, 400)
+          if (p === '/v1.0/me')
+            return json({ id: '77', username: 'me.threads', name: 'Me on Threads' })
+          if (p === '/v1.0/77/threads' && req.method === 'POST') {
+            const id = `tc${++seq}`
+            state.thContainers[id] = { ...body, checks: 0 }
+            return json({ id })
+          }
+          if (p === '/v1.0/77/threads_publish') {
+            const id = `th${++seq}`
+            state.thPosts.unshift({ id, container: body.creation_id })
+            return json({ id })
+          }
+          if (p === '/v1.0/me/threads')
+            return json({ data: state.thPosts.map((x) => ({ id: x.id, timestamp: 'x' })) })
+          const conv = p.match(/^\/v1\.0\/(\w+)\/conversation$/)
+          if (conv) return json({ data: state.thReplies[conv[1]] ?? [] })
+          const ins = p.match(/^\/v1\.0\/(\w+)\/insights$/)
+          if (ins)
+            return json({
+              data: Object.entries({ views: 120, likes: 6, replies: 2, reposts: 1, quotes: 1 })
+                .filter(([k]) => (u.searchParams.get('metric') ?? '').includes(k))
+                .map(([name, value]) => ({ name, values: [{ value }] })),
+            })
+          const one = p.match(/^\/v1\.0\/(\w+)$/)
+          if (one && state.thContainers[one[1]]) {
+            // Like Threads: a video is still processing the first time it is asked about.
+            const c = state.thContainers[one[1]]
+            const busy = c.media_type === 'VIDEO' && c.checks++ === 0
+            return json({ id: one[1], status: busy ? 'IN_PROGRESS' : 'FINISHED' })
+          }
+          if (one && state.thPosts.some((x) => x.id === one[1]))
+            return json({ permalink: `https://www.threads.net/@me.threads/post/${one[1]}` })
         }
 
         // A public file host, with redirects that point inside the network
