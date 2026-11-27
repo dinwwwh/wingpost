@@ -84,6 +84,30 @@ describe('serving under a sub-path', () => {
   })
 })
 
+describe('loading the app', () => {
+  test('the app arrives compressed, and its code is cached for good', async () => {
+    const s = await startServer()
+    const get = (path: string) =>
+      fetch(s.base + path, { headers: { 'accept-encoding': 'gzip' }, decompress: false })
+    const html = await get('')
+    expect(html.headers.get('content-encoding')).toBe('gzip')
+    const page = new TextDecoder().decode(Bun.gunzipSync(await html.bytes()))
+    const js = page.match(/assets\/[^"]+\.js/)![0]
+    const zipped = await get(js)
+    expect(zipped.headers.get('content-encoding')).toBe('gzip')
+    expect(zipped.headers.get('cache-control')).toContain('immutable')
+    const plain = await (await fetch(s.base + js, { headers: { 'accept-encoding': '' } })).bytes()
+    const z = await zipped.bytes()
+    expect(z.length).toBeLessThan(plain.length / 2)
+    expect(Bun.gunzipSync(z)).toEqual(plain)
+    // The service worker and icons keep their names, so a new version must reach the browser.
+    expect((await get('sw.js')).headers.get('cache-control')).toBe('no-cache')
+    // Images are already compressed.
+    expect((await get('apple-touch-icon.png')).headers.get('content-encoding')).toBeNull()
+    await s.stop()
+  })
+})
+
 describe('several people on one server', () => {
   test('two people on one server never see each other’s data', async () => {
     const root = tmp('wp-mt')

@@ -39,6 +39,17 @@ describe('publishing a post', () => {
       const x = await c.ok('posts.get', { id: p.id })
       return x.status === 'published' && x
     })
+    // Open screens look for changes often only while a post is about to go out.
+    expect((await c.ok('state')).publishingSoon).toBe(false)
+    const soon = await c.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'In half a minute',
+      action: 'schedule',
+      scheduledAt: new Date(Date.now() + 30_000),
+    })
+    expect((await c.ok('state')).publishingSoon).toBe(true)
+    await c.ok('posts.remove', { id: soon.id })
+    expect((await c.ok('state')).publishingSoon).toBe(false)
     expect(done.targets.map((t: any) => t.status)).toEqual(['published', 'published', 'published'])
     expect(done.targets.find((t: any) => t.channelId === 'bluesky').remoteUrl).toStartWith(
       'https://bsky.app/profile/me.bsky.social/post/',

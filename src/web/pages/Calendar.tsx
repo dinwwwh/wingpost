@@ -10,6 +10,7 @@ import {
   hourLabel,
   orpc,
   parts,
+  pollPosts,
   type Post,
   postAt,
   t12,
@@ -41,7 +42,7 @@ export function Chips({ ids }: { ids: string[] }) {
 const snippet = (p: Post) => (p.text || p.thread[0] || '(no text)').slice(0, 120)
 
 export function Calendar() {
-  const { tz, compose, scope, canDraft } = useApp()
+  const { state, tz, compose, scope, canDraft } = useApp()
   const { go } = useRoute()
   const t = today(tz)
   const [view, setView] = React.useState<'week' | 'month'>(
@@ -62,7 +63,7 @@ export function Calendar() {
     to = fromZoned(addDays(start, nDays), '00:00', tz)
   const q = useQuery({
     ...orpc.posts.list.queryOptions({ input: { from, to } }),
-    refetchInterval: 15_000,
+    refetchInterval: pollPosts(state),
   })
   const posts = q.data ?? []
   const byDay = new Map<string, Post[]>()
