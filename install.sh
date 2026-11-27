@@ -16,6 +16,7 @@ case "$(uname -s)-$(uname -m)" in
   Linux-aarch64 | Linux-arm64) asset=wingpost-linux-arm64 ;;
   Darwin-arm64) asset=wingpost-darwin-arm64 ;;
   Darwin-x86_64) asset=wingpost-darwin-x64 ;;
+  MINGW* | MSYS* | CYGWIN*) echo "On Windows, run this in PowerShell: irm https://raw.githubusercontent.com/$repo/main/install.ps1 | iex" >&2 && exit 1 ;;
   *) echo "There is no Wingpost build for $(uname -s) $(uname -m) yet." >&2 && exit 1 ;;
 esac
 

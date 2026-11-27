@@ -78,4 +78,6 @@ const flags = [
 ]
 console.log(`$ ${bunBin} ${flags.join(' ')}`)
 await $`${bunBin} ${flags}`.cwd(root)
+// Bun's ad hoc signature comes out invalid on Intel Macs; sign again so codesign and Gatekeeper accept it.
+if (process.platform === 'darwin' && !target) await $`codesign --force --sign - ${out}`
 console.log(`Built ${out}`)

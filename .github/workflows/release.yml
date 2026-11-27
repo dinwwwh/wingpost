@@ -1,8 +1,9 @@
 name: Release
 
-# Publishing a GitHub release (tag v1.2.3) builds the --aot binary and pushes the image
-# ghcr.io/<owner>/wingpost:1.2.3, plus :latest unless it is a pre-release. It also attaches a
-# binary per platform and SHA256SUMS, which install.sh and `wingpost update` download.
+# Publishing a GitHub release (tag v1.2.3) builds and tests the binaries on every OS
+# (platforms.yml), then attaches them with SHA256SUMS (what install.sh, install.ps1 and
+# `wingpost update` download) and pushes the image ghcr.io/<owner>/wingpost:1.2.3 for
+# linux/amd64 and linux/arm64, plus :latest unless it is a pre-release.
 on:
   release:
     types: [published]
@@ -12,66 +13,67 @@ permissions:
   packages: write
 
 jobs:
-  image:
-    name: Docker image and binaries
+  binaries:
+    uses: ./.github/workflows/platforms.yml
+
+  publish:
+    name: Attach binaries and push the image
+    needs: binaries
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/download-artifact@v4
         with:
-          bun-version: 1.4.4
-      - run: bun install --frozen-lockfile
-      # --aot is only in canary builds for now; pin the one we tested with (same as ci.yml).
-      - name: Install Bun canary
+          path: out
+          merge-multiple: true
+      - name: The binaries report the release version
         run: |
-          mkdir -p "$RUNNER_TEMP/bun-canary" && cd "$RUNNER_TEMP/bun-canary"
-          npm init -y >/dev/null
-          npm install --no-audit --no-fund bun@1.4.5-canary.20261125.1
-          echo "BUN_CANARY=$RUNNER_TEMP/bun-canary/node_modules/.bin/bun" >> "$GITHUB_ENV"
-      - run: bun run build:aot
-      - name: The binary reports the release version
-        run: |
-          got="$(./dist/wingpost version)"
+          chmod +x out/*
+          got="$(./out/wingpost-linux-x64 version)"
           echo "$got"
           [ "$got" = "Wingpost ${GITHUB_REF_NAME#v}" ] || { echo "Tag $GITHUB_REF_NAME does not match: bump src/brand.ts and package.json"; exit 1; }
-      - name: Build the image
+          ls -la out
+      - name: Attach the binaries
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          image="ghcr.io/${GITHUB_REPOSITORY,,}"
-          version="${GITHUB_REF_NAME#v}"
-          tags=(-t "$image:$version")
-          [ "${{ github.event.release.prerelease }}" = "true" ] || tags+=(-t "$image:latest")
-          docker build "${tags[@]}" \
-            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-            --label "org.opencontainers.image.version=$version" .
-          echo "IMAGE=$image" >> "$GITHUB_ENV"
-          echo "VERSION=$version" >> "$GITHUB_ENV"
-      - name: Smoke test the image
-        run: |
-          docker run -d --name wingpost -p 8080:8080 -v wingpost:/data "$IMAGE:$VERSION"
-          for i in $(seq 1 30); do curl -fs http://localhost:8080/ >/dev/null && break; sleep 1; done
-          curl -fs http://localhost:8080/ >/dev/null
-          docker exec wingpost wingpost access-code --scope read | grep -E '[A-Z2-9]{3} [A-Z2-9]{3}'
-          docker rm -f wingpost
+          cd out
+          sha256sum wingpost-* > SHA256SUMS
+          cat SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
+          gh release upload "$GITHUB_REF_NAME" wingpost-* SHA256SUMS --clobber
+      - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - run: docker push --all-tags "$IMAGE"
-      - run: docker images "$IMAGE" >> "$GITHUB_STEP_SUMMARY"
-      # --aot can't cross-compile, so the other platforms get a plain --compile build.
-      - name: Attach the binaries
-        env:
-          GH_TOKEN: ${{ github.token }}
+      # One image per arch from the binaries tested above, joined into one multi-arch tag.
+      - name: Push the image
         run: |
-          mkdir -p out
-          cp dist/wingpost out/wingpost-linux-x64
-          for t in linux-arm64 darwin-arm64 darwin-x64; do
-            bun scripts/build.ts --target=bun-$t
-            mv dist/wingpost out/wingpost-$t
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          version="${GITHUB_REF_NAME#v}"
+          refs=()
+          mkdir -p dist
+          for pair in amd64:x64 arm64:arm64; do
+            arch=${pair%:*}
+            cp "out/wingpost-linux-${pair#*:}" dist/wingpost
+            docker buildx build --platform "linux/$arch" --provenance=false \
+              --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.version=$version" \
+              --output "type=image,name=$image,push-by-digest=true,name-canonical=true,push=true" \
+              --metadata-file "meta-$arch.json" .
+            refs+=("$image@$(jq -r '."containerimage.digest"' "meta-$arch.json")")
           done
-          cd out
-          sha256sum wingpost-* > SHA256SUMS
-          cat SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
-          gh release upload "$GITHUB_REF_NAME" wingpost-* SHA256SUMS --clobber
+          tags=(-t "$image:$version")
+          [ "${{ github.event.release.prerelease }}" = "true" ] || tags+=(-t "$image:latest")
+          docker buildx imagetools create "${tags[@]}" "${refs[@]}"
+          docker buildx imagetools inspect "$image:$version" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "IMAGE=$image:$version" >> "$GITHUB_ENV"
+      - name: Smoke test the pushed image
+        run: |
+          docker run -d --name wingpost -p 8080:8080 -v wingpost:/data "$IMAGE"
+          for i in $(seq 1 30); do curl -fs http://localhost:8080/ >/dev/null && break; sleep 1; done
+          curl -fs http://localhost:8080/ >/dev/null
+          docker exec wingpost wingpost access-code --scope read | grep -E '[A-Z2-9]{3} [A-Z2-9]{3}'
+          docker rm -f wingpost

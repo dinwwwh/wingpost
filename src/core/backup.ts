@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs'
-import { dirname, join, relative } from 'node:path'
+import { dirname, join, relative, sep } from 'node:path'
 
 import { BRAND } from '../brand'
 import { openDatabase } from './db'
@@ -15,7 +15,7 @@ function walk(dir: string, base: string, out: string[] = []): string[] {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     const p = join(dir, e.name)
     if (e.isDirectory()) walk(p, base, out)
-    else out.push(relative(base, p))
+    else out.push(relative(base, p).split(sep).join('/')) // tar names always use /
   }
   return out
 }

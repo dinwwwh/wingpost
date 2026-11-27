@@ -1,4 +1,5 @@
 import { chmodSync, existsSync, renameSync, rmSync } from 'node:fs'
+import { basename } from 'node:path'
 
 import { BRAND, env } from './brand'
 
@@ -22,11 +23,12 @@ export async function update() {
 Then run your docker run command again. The data volume stays as it is.`)
     return
   }
-  // A compiled binary runs its code from Bun's embedded file system.
-  if (!Bun.main.startsWith('/$bunfs/') && !Bun.main.startsWith('B:/~BUN/')) {
+  // From source, the running program is bun itself.
+  if (/^bun(\.exe)?$/i.test(basename(process.execPath))) {
     throw new Error(`update replaces the installed binary. From source, run git pull instead.`)
   }
-  const asset = `${BRAND.bin}-${process.platform}-${process.arch}`
+  const win = process.platform === 'win32'
+  const asset = `${BRAND.bin}-${win ? 'windows' : process.platform}-${process.arch}${win ? '.exe' : ''}`
   const token = process.env.GITHUB_TOKEN
   const auth: Record<string, string> = token ? { authorization: `Bearer ${token}` } : {}
   const api = env('API') ?? `https://api.github.com/repos/${REPO}/releases`
@@ -77,16 +79,32 @@ Then run your docker run command again. The data volume stays as it is.`)
   }
 
   // Write next to the binary, then rename over it: the swap is atomic and a running server keeps going.
+  // Windows can't replace a running .exe but can rename it, so it moves aside to .old first.
   const path = process.execPath
   const tmp = `${path}.new`
+  const old = `${path}.old`
   try {
     await Bun.write(tmp, bin)
     chmodSync(tmp, 0o755)
+    if (win) {
+      // The .old from the last update may still be running; then the rename below says so.
+      try {
+        rmSync(old, { force: true })
+      } catch {}
+      renameSync(path, old)
+    }
     renameSync(tmp, path)
   } catch (e) {
     rmSync(tmp, { force: true })
-    if ((e as NodeJS.ErrnoException).code === 'EACCES') {
-      throw new Error(`Can't write ${path}. Run it again with sudo.`, { cause: e })
+    if (win && existsSync(old) && !existsSync(path)) renameSync(old, path)
+    const code = (e as NodeJS.ErrnoException).code
+    if (code === 'EACCES' || code === 'EPERM') {
+      throw new Error(
+        `Can't write ${path}. Run it again ${win ? 'as administrator' : 'with sudo'}.`,
+        {
+          cause: e,
+        },
+      )
     }
     throw e
   }
