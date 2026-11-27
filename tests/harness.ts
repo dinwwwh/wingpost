@@ -1,4 +1,3 @@
-import { setDefaultTimeout } from 'bun:test'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -7,9 +6,6 @@ import { RPCJsonSerializer } from '@orpc/client'
 
 export { listFiles } from '../src/core/files'
 import type { Scope } from '../src/core/scopes'
-
-// Each test starts a real server, which can take more than Bun's 5 s on a slow CI runner.
-setDefaultTimeout(60_000)
 
 const ROOT = resolve(import.meta.dir, '..')
 /** Run against a compiled binary with WINGPOST_BIN=dist/wingpost, else the source. */

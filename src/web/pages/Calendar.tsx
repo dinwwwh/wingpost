@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
-import { BackupBar, FailBar, useApp, useRoute } from '../ctx'
+import { BackupBar, Chips, FailBar, useApp, useRoute } from '../ctx'
 import {
   addDays,
+  addMonths,
   api,
   canChangePost,
   fromZoned,
@@ -13,11 +14,12 @@ import {
   pollPosts,
   type Post,
   postAt,
+  postText,
   t12,
   today,
   zoned,
 } from '../lib'
-import { act, Icon, Tile, toastError } from '../ui'
+import { act, Icon, toastError } from '../ui'
 
 const HSTART = 8,
   HEND = 22,
@@ -28,18 +30,22 @@ const topOf = (t: string) => {
 }
 const mondayOf = (iso: string) => addDays(iso, -((parts(iso).dowIdx + 6) % 7))
 
-export function Chips({ ids }: { ids: string[] }) {
-  const { state } = useApp()
-  return (
-    <>
-      {ids.map((id) => {
-        const c = state.channels.find((x) => x.id === id)
-        return c ? <Tile key={id} id={id} short={c.short} size="xs" title={c.name} /> : null
-      })}
-    </>
-  )
-}
-const snippet = (p: Post) => (p.text || p.thread[0] || '(no text)').slice(0, 120)
+const snippet = (p: Post) => postText(p).slice(0, 120)
+const WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+const MONTHS = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+]
 
 export function Calendar() {
   const { state, tz, compose, scope, canDraft } = useApp()
@@ -57,7 +63,7 @@ export function Calendar() {
     } catch {}
   }, [view])
 
-  const start = view === 'week' ? mondayOf(anchor) : mondayOf(anchor.slice(0, 8) + '01')
+  const start = view === 'week' ? mondayOf(anchor) : mondayOf(addMonths(anchor, 0))
   const nDays = view === 'week' ? 7 : 42
   const from = fromZoned(start, '00:00', tz),
     to = fromZoned(addDays(start, nDays), '00:00', tz)
@@ -66,34 +72,26 @@ export function Calendar() {
     refetchInterval: pollPosts(state),
   })
   const posts = q.data ?? []
-  const byDay = new Map<string, Post[]>()
-  for (const p of posts) {
-    const d = zoned(postAt(p), tz).date
-    byDay.set(d, [...(byDay.get(d) ?? []), p])
-  }
+  // Work out each post's day and time once, not on every render (dragging re-renders a lot).
+  const byDay = React.useMemo(
+    () =>
+      Map.groupBy(
+        (q.data ?? []).map((p) => ({ ...p, at: zoned(postAt(p), tz) })),
+        (p) => p.at.date,
+      ),
+    [q.data, tz],
+  )
 
   const step = (n: number) =>
-    setAnchor(
-      view === 'week'
-        ? addDays(anchor, 7 * n)
-        : (() => {
-            const p = parts(anchor)
-            const d = new Date(Date.UTC(p.year, p.month + n, 1))
-            return d.toISOString().slice(0, 10)
-          })(),
-    )
+    setAnchor(view === 'week' ? addDays(anchor, 7 * n) : addMonths(anchor, n))
   const days = Array.from({ length: 7 }, (_, i) => addDays(start, i))
   const pa = parts(anchor)
+  const a = parts(days[0]),
+    b = parts(days[6])
   const label =
-    view === 'week'
-      ? (() => {
-          const a = parts(days[0]),
-            b = parts(days[6])
-          return a.mon === b.mon
-            ? `${a.mon} ${a.num} – ${b.num}, ${b.year}`
-            : `${a.mon} ${a.num} – ${b.mon} ${b.num}, ${b.year}`
-        })()
-      : `${['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][pa.month]} ${pa.year}`
+    view === 'month'
+      ? `${MONTHS[pa.month]} ${pa.year}`
+      : `${a.mon} ${a.num} – ${a.mon === b.mon ? '' : `${b.mon} `}${b.num}, ${b.year}`
   const counts = posts.reduce(
     (a, p) => ((a[p.status] = (a[p.status] ?? 0) + 1), a),
     {} as Record<string, number>,
@@ -107,10 +105,13 @@ export function Calendar() {
       .filter(Boolean)
       .join(' · ') || 'Nothing planned'
 
-  async function drop(date: string, time?: string) {
-    const id = dragId
+  const endDrag = () => {
     setDragId(null)
     setOver(null)
+  }
+  async function drop(date: string, time?: string) {
+    const id = dragId
+    endDrag()
     const p = posts.find((x) => x.id === id)
     if (!p) return
     const old = zoned(postAt(p), tz)
@@ -131,9 +132,19 @@ export function Calendar() {
       e.dataTransfer.setData('text/plain', p.id)
       setDragId(p.id)
     },
-    onDragEnd: () => {
-      setDragId(null)
-      setOver(null)
+    onDragEnd: endDrag,
+  })
+  // A day or hour a post can be dropped on.
+  const dropZone = (key: string, date: string, time?: string) => ({
+    onDragOver: (e: React.DragEvent) => {
+      if (dragId) {
+        e.preventDefault()
+        setOver(key)
+      }
+    },
+    onDrop: (e: React.DragEvent) => {
+      e.preventDefault()
+      void drop(date, time)
     },
   })
   const nowZ = zoned(new Date(), tz)
@@ -237,16 +248,7 @@ export function Calendar() {
                               className={over === key ? 'slot slot-over' : 'slot'}
                               aria-label={`New post on ${p.dow} ${p.num} at ${hourLabel(h)}`}
                               onClick={() => compose({ date: d, time })}
-                              onDragOver={(e) => {
-                                if (dragId) {
-                                  e.preventDefault()
-                                  setOver(key)
-                                }
-                              }}
-                              onDrop={(e) => {
-                                e.preventDefault()
-                                void drop(d, time)
-                              }}
+                              {...dropZone(key, d, time)}
                             >
                               <span className="slot-plus">
                                 <Icon n="plus" />
@@ -260,7 +262,7 @@ export function Calendar() {
                           </div>
                         )}
                         {(byDay.get(d) ?? []).map((x) => {
-                          const z = zoned(postAt(x), tz)
+                          const z = x.at
                           return (
                             <button
                               key={x.id}
@@ -318,7 +320,7 @@ export function Calendar() {
                       className={`ag-row ag-${x.status}`}
                       onClick={() => compose({ id: x.id })}
                     >
-                      <span className="ag-time">{t12(zoned(postAt(x), tz).time)}</span>
+                      <span className="ag-time">{t12(x.at.time)}</span>
                       <span className="ag-text">{snippet(x)}</span>
                       <span className="chs">
                         <Chips ids={x.channels} />
@@ -335,7 +337,7 @@ export function Calendar() {
         <>
           <div className="calm" role="grid" aria-label="Month">
             <div className="calm-head" role="row">
-              {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((w) => (
+              {WEEK.map((w) => (
                 <div key={w} className="calm-dow" role="columnheader">
                   {w}
                 </div>
@@ -353,22 +355,7 @@ export function Calendar() {
                     (d === t ? ' mday-today' : '') +
                     (over === d ? ' mday-over' : '')
                   return (
-                    <div
-                      key={d}
-                      className={cls}
-                      role="gridcell"
-                      tabIndex={-1}
-                      onDragOver={(e) => {
-                        if (dragId) {
-                          e.preventDefault()
-                          setOver(d)
-                        }
-                      }}
-                      onDrop={(e) => {
-                        e.preventDefault()
-                        void drop(d)
-                      }}
-                    >
+                    <div key={d} className={cls} role="gridcell" tabIndex={-1} {...dropZone(d, d)}>
                       <div className="mday-top">
                         <span className="mday-num">{p.num}</span>
                         {canDraft && (
@@ -391,7 +378,7 @@ export function Calendar() {
                           onClick={() => compose({ id: x.id })}
                           title={x.text}
                         >
-                          <span className="mev-time">{t12(zoned(postAt(x), tz).time)}</span>
+                          <span className="mev-time">{t12(x.at.time)}</span>
                           <span className="mev-text">{snippet(x)}</span>
                         </button>
                       ))}

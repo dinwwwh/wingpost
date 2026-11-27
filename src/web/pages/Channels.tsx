@@ -14,7 +14,7 @@ export function ChannelsPanel() {
   const { canFull, state } = useApp()
   const q = useQuery(orpc.channels.list.queryOptions())
   const params = new URLSearchParams(location.search)
-  const [sel, setSel] = React.useState(params.get('ch') ?? 'x')
+  const [sel, setSel] = React.useState(params.get('ch'))
   React.useEffect(() => {
     if (params.get('connected'))
       toast(`${state.channels.find((c) => c.id === params.get('ch'))?.name ?? 'Channel'} connected`)
@@ -51,11 +51,17 @@ export function ChannelsPanel() {
   )
 }
 
+/** The form's values: secrets start empty (they are never sent back), other fields keep what was typed. */
+const kept = (c: Channel, v: Record<string, string>) =>
+  Object.fromEntries(c.fields.map((f) => [f.key, f.secret ? '' : (v[f.key] ?? f.value ?? '')]))
+/** Off to the platform to approve; it sends the person back to Settings › Channels. */
+async function goConnect(c: Channel) {
+  location.href = (await api.channels.connect({ id: c.id })).url
+}
+
 function Detail({ c, onToggle }: { c: Channel; onToggle: (v: boolean) => void }) {
   const { canFull } = useApp()
-  const [vals, setVals] = React.useState<Record<string, string>>(() =>
-    Object.fromEntries(c.fields.map((f) => [f.key, f.secret ? '' : (f.value ?? '')])),
-  )
+  const [vals, setVals] = React.useState(() => kept(c, {}))
   const [busy, setBusy] = React.useState(false)
   const [note, setNote] = React.useState<{ ok: boolean; text: string } | null>(
     c.status === 'ok' && c.account ? { ok: true, text: connectedAs(c.account) } : null,
@@ -70,14 +76,7 @@ function Detail({ c, onToggle }: { c: Channel; onToggle: (v: boolean) => void })
   async function save() {
     if (dirty) {
       await api.channels.saveKeys({ id: c.id, keys: vals })
-      setVals((v) =>
-        Object.fromEntries(
-          Object.entries(v).map(([k, x]) => [
-            k,
-            c.fields.find((f) => f.key === k)?.secret ? '' : x,
-          ]),
-        ),
-      )
+      setVals((v) => kept(c, v))
     }
   }
   async function run() {
@@ -85,11 +84,7 @@ function Detail({ c, onToggle }: { c: Channel; onToggle: (v: boolean) => void })
     setNote(null)
     try {
       await save()
-      if (needsOAuth) {
-        const { url } = await api.channels.connect({ id: c.id })
-        location.href = url
-        return
-      }
+      if (needsOAuth) return await goConnect(c)
       const r = await api.channels.test({ id: c.id })
       setNote(
         r.ok
@@ -102,14 +97,7 @@ function Detail({ c, onToggle }: { c: Channel; onToggle: (v: boolean) => void })
     setBusy(false)
     void refresh()
   }
-  async function reconnect() {
-    try {
-      const { url } = await api.channels.connect({ id: c.id })
-      location.href = url
-    } catch (e) {
-      toastError(e)
-    }
-  }
+  const reconnect = () => goConnect(c).catch(toastError)
   async function disconnect() {
     if (await act(api.channels.disconnect({ id: c.id }), `${c.name} disconnected`)) setNote(null)
   }
@@ -353,16 +341,11 @@ function Guide({ c }: { c: Channel }) {
                   {c.permissions
                     .filter((p) => p.need !== 'optional' || !p.feature || c.features[p.feature])
                     .map((p) => (
-                      <li key={p.id} className="perm">
-                        <span className={`ptag ptag-${TAG[p.need]}`}>{NEED[p.need]}</span>
-                        <div className="perm-b">
-                          <code>{p.label}</code>
-                          <span className="muted small">
-                            {p.feature ? `${FEATURE[p.feature]}. ` : ''}
-                            {p.why}
-                          </span>
-                        </div>
-                      </li>
+                      <PermRow
+                        key={p.id}
+                        p={p}
+                        why={p.feature ? `${FEATURE[p.feature]}. ${p.why}` : p.why}
+                      />
                     ))}
                 </ul>
               )}
@@ -396,6 +379,27 @@ const FEATURE = {
   analytics: 'Analytics: reach and clicks',
 } as const
 
+function PermRow({
+  p,
+  why = p.why,
+  miss,
+}: {
+  p: Channel['permissions'][number]
+  why?: string
+  miss?: string
+}) {
+  return (
+    <li className="perm">
+      <span className={`ptag ptag-${TAG[p.need]}`}>{NEED[p.need]}</span>
+      <div className="perm-b">
+        <code>{p.label}</code>
+        <span className="muted small">{why}</span>
+        {miss && <span className="perm-miss">{miss}</span>}
+      </div>
+    </li>
+  )
+}
+
 /** What to allow on the platform's side: required for posting, optional per feature, and what to leave off. */
 function Perms({ c, onReconnect }: { c: Channel; onReconnect: () => void }) {
   const { canFull } = useApp()
@@ -406,14 +410,11 @@ function Perms({ c, onReconnect }: { c: Channel; onReconnect: () => void }) {
       `${on ? 'Turned on' : 'Turned off'} ${feature === 'inbox' ? 'the inbox' : 'analytics'} for ${c.name}`,
     )
   const row = (p: Channel['permissions'][number]) => (
-    <li key={p.id} className="perm">
-      <span className={`ptag ptag-${TAG[p.need]}`}>{NEED[p.need]}</span>
-      <div className="perm-b">
-        <code>{p.label}</code>
-        <span className="muted small">{p.why}</span>
-        {p.granted === false && <span className="perm-miss">{c.name} did not grant this.</span>}
-      </div>
-    </li>
+    <PermRow
+      key={p.id}
+      p={p}
+      miss={p.granted === false ? `${c.name} did not grant this.` : undefined}
+    />
   )
   const features = Object.keys(c.features) as ('inbox' | 'analytics')[]
   const missing =

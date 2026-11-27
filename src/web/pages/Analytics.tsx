@@ -1,10 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
-import { useApp } from '../ctx'
+import { Chips, useApp } from '../ctx'
 import { api, fmtN, orpc, parts, shortDate } from '../lib'
 import { act, Seg, Tile } from '../ui'
-import { Chips } from './Calendar'
 
 export function Analytics() {
   const { state, tz, canDraft } = useApp()
