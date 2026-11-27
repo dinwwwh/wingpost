@@ -29,6 +29,13 @@
       "when": 1795774235388,
       "tag": "0003_media_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1795775794203,
+      "tag": "0004_drop_stats_jobs",
+      "breakpoints": true
     }
   ]
 }

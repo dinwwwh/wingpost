@@ -294,7 +294,6 @@ describe('web app', () => {
       },
     ]
     await c.ok('inbox.sync')
-    await c.ok('analytics.sync')
 
     const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
     await login(page, 'full', 'Desk')

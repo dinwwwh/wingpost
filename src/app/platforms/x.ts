@@ -128,7 +128,9 @@ export const x: Platform = {
   limit: 280,
   count: countX,
   inboxEvery: 30,
-  inboxNote: 'Each check spends X API credits.',
+  inboxNote:
+    'Each check spends X API credits, so checks slow down (to every 4 hours at most) while no replies come in, and go back to this setting when one does or you post on X.',
+  inboxBackoff: true,
   docs: 'https://developer.x.com/en/portal/dashboard',
   about: 'Post text, images and threads to your X account.',
   hint: 'Create an app in the X developer portal. In User authentication settings, set App permissions to Read and write, then generate the access token and secret (in that order).',

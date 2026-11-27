@@ -367,10 +367,6 @@ export const appRouter = {
         }),
       )
       .handler(({ input, context }) => analytics.report(context.inst, input)),
-    sync: draft.handler(async ({ context }) => {
-      await analytics.syncMetrics(context.inst)
-      return { ok: true }
-    }),
   },
 
   mcp: {

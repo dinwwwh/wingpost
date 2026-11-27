@@ -4,7 +4,7 @@ import * as React from 'react'
 
 import { type Feature, FEATURES } from '../../app/platforms/types'
 import { useApp } from '../ctx'
-import { api, type Channel, errMsg, orpc, refresh } from '../lib'
+import { api, type Channel, errMsg, orpc, refresh, when } from '../lib'
 import { act, CopyButton, Icon, StatusChip, Switch, Tile, toast, toastError } from '../ui'
 
 /** The channel list + detail used by Setup and Settings › Channels. */
@@ -457,7 +457,7 @@ function Perms({ c, onReconnect }: { c: Channel; onReconnect: () => void }) {
 
 /** How often Wingpost looks for new replies on this channel. */
 function InboxEvery({ c }: { c: Channel }) {
-  const { canFull } = useApp()
+  const { canFull, tz } = useApp()
   const set = (minutes: number) =>
     act(
       api.channels.setInboxEvery({ id: c.id, minutes }),
@@ -483,6 +483,7 @@ function InboxEvery({ c }: { c: Channel }) {
       {c.inbox!.note && (
         <p className="muted small">{c.inbox!.note} You can always check now from the inbox.</p>
       )}
+      {c.inbox!.nextAt && <p className="muted small">Next check: {when(c.inbox!.nextAt, tz)}</p>}
     </div>
   )
 }
