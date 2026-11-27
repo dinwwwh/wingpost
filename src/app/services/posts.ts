@@ -19,6 +19,7 @@ import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { shift } from '../../core/time'
 import { platform } from '../platforms'
+import { joinThread } from '../platforms/count'
 import { media, metrics, postMedia, posts, type PostStatus, postTargets } from '../schema'
 import { addDays, fromZoned, zoned } from '../time'
 import * as channels from './channels'
@@ -154,7 +155,8 @@ export function problems(inst: Instance, input: SaveInput): string[] {
   for (const id of input.channels) {
     const p = platform(id)
     if (!channels.row(inst, id).enabled) out.push(`${p.name} is turned off.`)
-    const t = input.overrides?.[id] ?? input.text
+    const main = input.overrides?.[id] ?? input.text
+    const t = p.threads ? main : joinThread(main, input.thread ?? [])
     if (!t.trim() && !input.media?.length) out.push(`The ${p.name} version is empty.`)
     const over = p.count(t) - p.limit
     if (over > 0)
