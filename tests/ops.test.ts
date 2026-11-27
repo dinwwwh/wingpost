@@ -231,7 +231,7 @@ describe('one data folder', () => {
     const s = await startServer({ dataDir: dir })
     const c = await signIn(s)
     expect((await c.call('auth.me')).status).toBe(200)
-    expect((await s.cli('sessions')).out).toContain('Full access')
+    expect((await s.cli('sessions')).out).toContain('Full')
     await s.cli('reset-access')
     expect((await c.call('auth.me')).data?.actor ?? null).toBeNull()
     await s.stop()

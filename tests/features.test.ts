@@ -335,7 +335,7 @@ describe('MCP', () => {
     expect(st.activity.some((a: any) => a.tool === 'publish_now' && !a.ok)).toBe(true)
 
     const log = await c.ok('audit.list', { q: 'From an agent' })
-    expect(log[0].actor).toBe('Token “Claude Desktop” (Read and draft)')
+    expect(log[0].actor).toBe('Token “Claude Desktop” (Draft)')
 
     // Session cookies are not MCP credentials.
     const viaCookie = await c.fetch('mcp', {
@@ -450,11 +450,10 @@ describe('activity log', () => {
     expect(all.length).toBeGreaterThan(5)
     expect(all[0].id).toBeGreaterThan(all[all.length - 1].id)
     const summaries = all.map((e: any) => `${e.actor}: ${e.summary}`)
-    expect(summaries).toContain('Laptop (Full access): Signed in with an access code (Full access)')
+    expect(summaries).toContain('Laptop (Full): Signed in with Full access')
     expect(
       summaries.some(
-        (x: string) =>
-          x.startsWith('Laptop (Full access): Published now') || x.includes('Launch day'),
+        (x: string) => x.startsWith('Laptop (Full): Published now') || x.includes('Launch day'),
       ),
     ).toBe(true)
     expect(all.some((e: any) => e.action === 'post.published' && e.actor === 'System')).toBe(true)

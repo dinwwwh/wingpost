@@ -34,7 +34,7 @@ export const coreRouter = {
         inst.audit.add(
           { kind: 'session', id: r.session.id, name: r.session.name, scope: r.session.scope },
           'session.signin',
-          `Signed in with an access code (${SCOPE_LABEL[r.session.scope]})`,
+          `Signed in with ${SCOPE_LABEL[r.session.scope]} access`,
         )
         resHeaders.append(
           'set-cookie',
