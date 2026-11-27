@@ -139,6 +139,9 @@ describe('AI agents over MCP', () => {
       (await call(draftT, 'create_draft', { channels: ['x'], text: 'x' })).body.result.isError,
     ).toBe(true)
     await c.ok('mcp.setTool', { id: 'create_draft', on: true })
+    expect(await c.err('mcp.setTool', { id: 'make_coffee', on: true })).toBe(
+      '404 No MCP tool called make_coffee.',
+    )
 
     const st = await c.ok('mcp.state')
     expect(st.url).toBe(s.base + 'mcp')

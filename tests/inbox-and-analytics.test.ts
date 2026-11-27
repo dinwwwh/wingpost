@@ -94,6 +94,12 @@ describe('the inbox', () => {
     expect(await c.err('inbox.reply', { key: ann.key, text: '  ' })).toBe(
       '400 Write a reply first.',
     )
+    expect(await c.err('inbox.reply', { key: ann.key, text: 'a'.repeat(301) })).toBe(
+      '400 The reply is too long for Bluesky.',
+    )
+    expect(await c.err('inbox.reply', { key: 'gone', text: 'hi' })).toBe(
+      '404 Conversation not found',
+    )
 
     up.clear()
     for (const t of threads) await c.ok('inbox.reply', { key: t.key, text: 'Thank you!' })
