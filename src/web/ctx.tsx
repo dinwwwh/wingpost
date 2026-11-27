@@ -40,3 +40,18 @@ export function FailBar() {
     </div>
   )
 }
+
+export function BackupBar() {
+  const { state } = useApp()
+  const { go, path } = useRoute()
+  if (!state.backupError || path.startsWith('settings/backup')) return null
+  return (
+    <div className="fail-bar" role="status">
+      <Icon n="warn" />
+      <span className="grow">The last backup failed: {state.backupError}</span>
+      <button type="button" className="btn sm" onClick={() => go('settings/backup')}>
+        Open
+      </button>
+    </div>
+  )
+}

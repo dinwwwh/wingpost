@@ -1,4 +1,4 @@
-import { createBackup } from '../core/backup'
+import * as backup from '../core/backup'
 import type { AppModule, Instance } from '../core/instance'
 import { shift } from '../core/time'
 import { appMigrations } from './migrations'
@@ -6,21 +6,13 @@ import * as analytics from './services/analytics'
 import * as inbox from './services/inbox'
 import { markFailed, publishPost } from './services/publisher'
 import * as push from './services/push'
-import { general } from './services/settings'
-import { addDays, fromZoned, zoned } from './time'
 
 const INBOX_EVERY = 5 * 60_000
-const METRICS_EVERY = 60 * 60_000
+const HOUR = 60 * 60_000
+const METRICS_EVERY = HOUR
 
 function ensureRecurring(inst: Instance, kind: string, runAt: Date) {
   if (!inst.jobs.open(kind)) inst.jobs.enqueue(kind, {}, { runAt, maxAttempts: 1 })
-}
-
-function nextNightly(inst: Instance): Date {
-  const zone = general(inst).timezone
-  const today = zoned(inst.now(), zone).date
-  const at = fromZoned(today, '03:00', zone)
-  return at > inst.now() ? at : fromZoned(addDays(today, 1), '03:00', zone)
 }
 
 export const wingpostApp: AppModule = {
@@ -59,15 +51,33 @@ export const wingpostApp: AppModule = {
         )
       }
     })
+    // Checks every hour; backs up once the last good backup is older than the schedule says.
+    // A failed backup is tried again the next hour, and the owner is told once.
     inst.jobs.handle('backup.auto', async () => {
       try {
         inst.audit.prune()
-        if (inst.settings.get('autoBackup', true)) {
-          const b = await createBackup(inst, 'auto')
-          inst.audit.add(null, 'backup.create', `Made the nightly backup: ${b.name}`)
+        const plan = backup.schedule(inst)
+        const { last, error } = backup.status(inst)
+        const due =
+          !last || inst.now().getTime() - last.at.getTime() >= plan.every * HOUR - HOUR / 2
+        if (backup.storage(inst) && plan.every && due) {
+          try {
+            const b = await backup.backUp(inst)
+            inst.audit.add(null, 'backup.create', `Made the automatic backup: ${b.name}`)
+          } catch (e) {
+            if (!error)
+              await push
+                .notify(inst, {
+                  title: 'A backup failed',
+                  body: (e as Error).message.slice(0, 160),
+                  url: inst.url('settings/backup'),
+                  tag: 'backup-failed',
+                })
+                .catch(() => {})
+          }
         }
       } finally {
-        inst.jobs.enqueue('backup.auto', {}, { runAt: nextNightly(inst), maxAttempts: 1 })
+        inst.jobs.enqueue('backup.auto', {}, { runAt: shift(inst.now(), HOUR), maxAttempts: 1 })
       }
     })
     inst.jobs.onFinal = (job, error) => {
@@ -90,5 +100,5 @@ export const wingpostApp: AppModule = {
 export function startRecurring(inst: Instance) {
   ensureRecurring(inst, 'inbox.sync', shift(inst.now(), 10_000))
   ensureRecurring(inst, 'metrics.sync', shift(inst.now(), 60_000))
-  ensureRecurring(inst, 'backup.auto', nextNightly(inst))
+  ensureRecurring(inst, 'backup.auto', shift(inst.now(), 5 * 60_000))
 }

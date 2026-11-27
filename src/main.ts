@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { existsSync } from 'node:fs'
+import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 import { Command, Option } from 'commander'
@@ -8,10 +8,20 @@ import { startRecurring, wingpostApp } from './app'
 import { appRoutes, exportAll } from './app/http'
 import { appRouter } from './app/router'
 import { BRAND } from './brand'
-import { canPrompt, confirm, select, text } from './cli/prompt'
+import { canPrompt, confirm, password, select, text } from './cli/prompt'
 import { readConfig } from './config'
 import { SingleUserProvider } from './core/auth/provider'
-import { createBackup, listBackups, restoreBackup } from './core/backup'
+import {
+  backUp,
+  backupTar,
+  decryptTo,
+  fetchRemote,
+  isEncrypted,
+  listRemote,
+  restoreBackup,
+  rollback,
+  storage,
+} from './core/backup'
 import { openDatabase, pendingMigrations } from './core/db'
 import { Instance } from './core/instance'
 import { coreMigrations } from './core/migrations'
@@ -27,11 +37,12 @@ const COMMANDS = [
   { value: 'serve', label: 'Start the server', hint: 'serve' },
   { value: 'access-code', label: 'Make a sign-in code', hint: 'access-code' },
   { value: 'sessions', label: 'List signed-in sessions', hint: 'sessions' },
-  { value: 'backup', label: 'Back up the data folder', hint: 'backup' },
+  { value: 'backup', label: 'Back up now', hint: 'backup' },
   { value: 'restore', label: 'Restore a backup', hint: 'restore' },
   { value: 'export', label: 'Export posts and media', hint: 'export' },
   { value: 'reset-access', label: 'Sign out everyone', hint: 'reset-access' },
   { value: 'migrate', label: 'Migrate the database', hint: 'migrate' },
+  { value: 'rollback', label: 'Undo the last upgrade', hint: 'rollback' },
 ] as const
 
 type Flags = Record<string, string | boolean | undefined>
@@ -104,10 +115,20 @@ Run with no command in a terminal to pick one from a menu.`,
     .description('Show or set the public URL (also in Settings)')
     .action(go('url'))
   program.command('migrate').description('Apply database migrations and exit').action(go('migrate'))
-  program.command('backup').description('Write a backup to <data>/backups').action(go('backup'))
+  program
+    .command('rollback')
+    .description(
+      'Put back the database from before the last upgrade (run it with the older version)',
+    )
+    .action(go('rollback'))
+  program
+    .command('backup')
+    .argument('[file.tar]', 'Save to this file instead of the backup storage')
+    .description('Back up to the backup storage set in Settings, or to a file')
+    .action(go('backup'))
   program
     .command('restore')
-    .argument('[file.tar]', 'Backup to restore (asked in a terminal)')
+    .argument('[backup]', 'Backup name in the storage, or a file (asked in a terminal)')
     .description('Replace the data folder with a backup (stop the server first)')
     .action(go('restore'))
   program
@@ -302,46 +323,130 @@ async function run(cmd: string, args: string[], flags: Flags) {
     }
     case 'backup': {
       const inst = open()
-      const b = await createBackup(inst, 'manual')
-      inst.audit.add(null, 'backup.create', `Made a backup from the command line: ${b.name}`)
-      console.log(join(inst.dataDir, 'backups', b.name))
-      inst.close()
+      try {
+        if (args[0]) {
+          await Bun.write(args[0], new Response(backupTar(inst)))
+          inst.audit.add(
+            null,
+            'backup.download',
+            `Saved a backup from the command line to ${args[0]}`,
+          )
+          console.log(args[0])
+        } else {
+          if (!storage(inst))
+            throw new Error(
+              `No backup storage set. Set it in Settings › Backups, or save to a file: ${BRAND.bin} backup <file.tar>`,
+            )
+          const b = await backUp(inst)
+          inst.audit.add(
+            null,
+            'backup.create',
+            `Backed up to storage from the command line: ${b.name}`,
+          )
+          console.log(b.name)
+        }
+      } finally {
+        inst.close()
+      }
       return
     }
-    case 'restore': {
-      let file = args[0]
-      if (!file && ask) {
-        const list = listBackups(cfg.dataDir)
-        if (!list.length)
-          throw new Error(
-            `No backups in ${join(cfg.dataDir, 'backups')}. Pass a file: ${BRAND.bin} restore <file.tar>`,
-          )
-        file = join(
-          cfg.dataDir,
-          'backups',
-          await select(
-            'Which backup?',
-            list.slice(0, 15).map((b) => ({
-              value: b.name,
-              label: b.name,
-              hint: `${b.kind} · ${(b.size / 1048576).toFixed(1)} MB`,
-            })),
-          ),
-        )
-      }
-      if (!file) throw new Error(`Usage: ${BRAND.bin} restore <file.tar>`)
+    case 'rollback': {
       if (
         ask &&
-        existsSync(join(cfg.dataDir, BRAND.dbFile)) &&
         !(await confirm(
-          `Replace everything in ${cfg.dataDir} with this backup? Stop the server first.`,
+          `Put back the database from before the last upgrade? Changes made since then are lost. Stop the server first.`,
           false,
         ))
       )
         return console.log('Nothing changed.')
-      const { kept } = restoreBackup(cfg.dataDir, file)
-      console.log(`Restored ${file} into ${cfg.dataDir}. Start ${BRAND.bin} again.`)
-      if (kept) console.log(`The database it replaced is kept at ${kept}.`)
+      const r = rollback(
+        cfg.dataDir,
+        [...coreMigrations, ...wingpostApp.migrations].map((m) => m.id),
+      )
+      console.log(
+        `Put back the database from ${r.copiedAt.toISOString()}. Start ${BRAND.name} ${BRAND.version} again.`,
+      )
+      console.log(`The database it replaced is kept at ${r.kept}.`)
+      return
+    }
+    case 'restore': {
+      let from = args[0]
+      const fetched = join(cfg.dataDir, 'backups', `.restore-in-${Date.now()}`)
+      const plain = `${fetched}.tar`
+      const hasData = existsSync(join(cfg.dataDir, BRAND.dbFile))
+      mkdirSync(join(cfg.dataDir, 'backups'), { recursive: true })
+      try {
+        let file = from && existsSync(from) ? from : null
+        if (!file) {
+          // A backup in storage, looked up with the storage saved in this data folder.
+          const inst = hasData ? open() : null
+          try {
+            if (!inst || !storage(inst))
+              throw new Error(
+                from
+                  ? `${from} is not a file, and no backup storage is set in ${cfg.dataDir}.`
+                  : `No backup storage set. Pass a file: ${BRAND.bin} restore <file>`,
+              )
+            if (!from) {
+              if (!ask) throw new Error(`Usage: ${BRAND.bin} restore <backup name | file>`)
+              const list = await listRemote(inst)
+              if (!list.length) throw new Error('No backups in the storage yet.')
+              from = await select(
+                'Which backup?',
+                list.slice(0, 15).map((b) => ({
+                  value: b.name,
+                  label: b.name,
+                  hint: `${(b.size / 1048576).toFixed(1)} MB`,
+                })),
+              )
+            }
+            await fetchRemote(inst, from, fetched)
+            file = fetched
+          } finally {
+            inst?.close()
+          }
+        }
+        if (await isEncrypted(file)) {
+          // The password saved in this data folder works for backups made here; else it is asked.
+          let saved: string | undefined
+          if (hasData) {
+            const inst = open()
+            saved = inst.secrets.get<string>('backup.password')
+            inst.close()
+          }
+          const src = file
+          const tryWith = (p: string) => decryptTo(Bun.file(src).stream(), p, plain)
+          const ok = saved
+            ? await tryWith(saved).then(
+                () => true,
+                () => false,
+              )
+            : false
+          if (!ok) {
+            if (!ask)
+              throw new Error(
+                `${from} is encrypted. Run it in a terminal (docker run -it ...) to enter the backup password.`,
+              )
+            await tryWith(await password('Backup password'))
+          }
+          file = plain
+        }
+        if (
+          ask &&
+          hasData &&
+          !(await confirm(
+            `Replace everything in ${cfg.dataDir} with this backup? Stop the server first.`,
+            false,
+          ))
+        )
+          return console.log('Nothing changed.')
+        const { kept } = restoreBackup(cfg.dataDir, file)
+        console.log(`Restored ${from} into ${cfg.dataDir}. Start ${BRAND.bin} again.`)
+        if (kept) console.log(`The database it replaced is kept at ${kept}.`)
+      } finally {
+        rmSync(fetched, { force: true })
+        rmSync(plain, { force: true })
+      }
       return
     }
     case 'export': {

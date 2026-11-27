@@ -59,6 +59,75 @@ describe('upgrades', () => {
     db.close()
   })
 
+  test('a failed upgrade changes nothing and says which version to run again', async () => {
+    const dir = firstReleaseFolder()
+    const file = join(dir, 'wingpost.sqlite')
+    const db = new Database(file)
+    db.exec(
+      "CREATE TABLE _meta (key TEXT PRIMARY KEY, value TEXT NOT NULL); INSERT INTO _meta VALUES ('version', '0.0.9')",
+    )
+    // Something in the way of a later migration makes it fail halfway through the upgrade.
+    db.exec('CREATE TABLE `__new_metrics` (x)')
+    const before = () => db.query('SELECT id FROM _migrations ORDER BY id').all()
+    const rows = before()
+    const cols = () => db.query("SELECT name FROM pragma_table_info('post_targets')").all()
+    const colsBefore = cols()
+
+    const r = await runCli(dir, 'migrate')
+    expect(r.code).toBe(1)
+    expect(r.err).toContain('Could not upgrade the database to Wingpost')
+    expect(r.err).toContain('Nothing was changed')
+    expect(r.err).toContain('ghcr.io/dinwwwh/wingpost:0.0.9')
+    // Every migration of this upgrade was rolled back, including the ones before the failing one.
+    expect(before()).toEqual(rows)
+    expect(cols()).toEqual(colsBefore)
+    expect(db.query("SELECT value FROM _meta WHERE key = 'version'").get()).toEqual({
+      value: '0.0.9',
+    })
+    db.close()
+  })
+
+  test('rollback puts back the database from before the upgrade', async () => {
+    const dir = firstReleaseFolder()
+    const s = await startServer({ dataDir: dir })
+    const c = await signIn(s)
+    const later = await c.ok('posts.save', {
+      channels: [],
+      text: 'Written after the upgrade',
+      action: 'draft',
+    })
+    await s.stop()
+    // The upgrade kept one copy of the old database.
+    expect(
+      readdirSync(join(dir, 'backups')).filter((f) => f.startsWith('pre-migrate-')).length,
+    ).toBe(1)
+
+    // Pretend this version is older than the folder: a newer one upgraded it.
+    const file = join(dir, 'wingpost.sqlite')
+    const db = new Database(file)
+    db.exec("INSERT INTO _migrations VALUES ('app:9999_future', 1)")
+    db.exec("UPDATE _meta SET value = '9.9.9' WHERE key = 'version'")
+    db.close()
+    const refused = await runCli(dir, 'migrate')
+    expect(refused.code).toBe(1)
+    expect(refused.err).toContain('upgraded by Wingpost 9.9.9')
+    expect(refused.err).toContain(
+      'run --rm -v wingpost:/data ghcr.io/dinwwwh/wingpost:0.1.0 rollback',
+    )
+
+    const rb = await runCli(dir, 'rollback')
+    expect(rb.code).toBe(0)
+    expect(rb.out).toContain('Put back the database from')
+    expect(rb.out).toContain('pre-rollback-')
+    expect(readdirSync(join(dir, 'backups')).some((f) => f.startsWith('pre-rollback-'))).toBe(true)
+    // It opens again: the old data is there, what was written after the upgrade is not.
+    const s2 = await startServer({ dataDir: dir })
+    const c2 = await signIn(s2)
+    expect((await c2.ok('posts.get', { id: 'p1' })).text).toBe('Old post')
+    expect((await c2.call('posts.get', { id: later.id })).status).toBe(404)
+    await s2.stop()
+  })
+
   test('a data folder from a newer Wingpost is refused, unchanged', async () => {
     const dir = tmp('wp-new')
     expect((await runCli(dir, 'migrate')).code).toBe(0)
@@ -74,4 +143,11 @@ describe('upgrades', () => {
     expect(rows()).toEqual(before)
     db.close()
   })
+})
+
+test('the README and compose.yaml pin the current version', () => {
+  const { version } = JSON.parse(sql('package.json'))
+  expect(sql('compose.yaml')).toContain(`ghcr.io/dinwwwh/wingpost:${version}`)
+  expect(sql('README.md')).toContain(`ghcr.io/dinwwwh/wingpost:${version}`)
+  expect(sql('src/brand.ts')).toContain(`version: '${version}'`)
 })

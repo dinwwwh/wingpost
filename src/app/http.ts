@@ -1,14 +1,14 @@
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
 
 import { asc } from 'drizzle-orm'
 
 import { BRAND } from '../brand'
 import type { Actor } from '../core/auth/provider'
+import { backupTar } from '../core/backup'
 import type { Instance } from '../core/instance'
 import { allows } from '../core/scopes'
 import type { HttpRoute } from '../core/server'
-import { indexTar, type TarSource, tarStream } from '../core/tar'
+import { type TarSource, tarStream } from '../core/tar'
 import { PLATFORMS } from './platforms'
 import { inbox, metrics } from './schema'
 import * as channels from './services/channels'
@@ -98,33 +98,17 @@ const routes: HttpRoute[] = [
   },
 
   ({ inst, path, actor }) => {
-    const m = path.match(/^api\/backups\/([A-Za-z0-9._-]+\.tar)$/)
-    if (!m) return
+    if (path !== 'api/backup') return
     if (!actor || !allows(actor.scope, 'full'))
-      return deny(actor ? 403 : 401, 'Downloading backups needs full access')
-    const p = join(inst.dataDir, 'backups', m[1])
-    if (!existsSync(p)) return deny(404, 'Not found')
-    // Secrets are write-only, so a download leaves out secret.key: its saved keys can't be
-    // read, and must be entered again after restoring it on another server.
-    const f = Bun.file(p)
-    const key = indexTar(p).find((e) => e.name === 'secret.key')
-    const [from, to] = key
-      ? [key.offset - 512, key.offset + Math.ceil(key.size / 512) * 512]
-      : [f.size, f.size]
-    let at = 0
-    const body = new ReadableStream({
-      async pull(ctl) {
-        if (at === from) at = to
-        if (at >= f.size) return ctl.close()
-        const end = Math.min(at + (1 << 20), at < from ? from : f.size)
-        ctl.enqueue(new Uint8Array(await f.slice(at, end).arrayBuffer()))
-        at = end
-      },
-    })
-    return new Response(body, {
+      return deny(actor ? 403 : 401, 'Downloading a backup needs full access')
+    // Secrets are write-only, so a backup leaves out secret.key: after restoring it on another
+    // server, saved keys show as not set and must be entered again.
+    const name = `${BRAND.bin}-${inst.now().toISOString().slice(0, 10)}.tar`
+    inst.audit.add(actor, 'backup.download', 'Downloaded a backup')
+    return new Response(backupTar(inst), {
       headers: {
         'content-type': 'application/x-tar',
-        'content-disposition': `attachment; filename="${m[1]}"`,
+        'content-disposition': `attachment; filename="${name}"`,
         'cache-control': 'private, no-store',
       },
     })

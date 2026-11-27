@@ -21,6 +21,7 @@ import {
   SCOPE_LABEL,
   SCOPES,
   setRuntime,
+  shortDate,
   url,
   when,
 } from '../lib'
@@ -789,13 +790,24 @@ function Activity() {
   )
 }
 
+const EVERY = [
+  [6, 'Every 6 hours'],
+  [12, 'Every 12 hours'],
+  [24, 'Every day'],
+  [168, 'Every week'],
+  [0, 'Only when I click Back up now'],
+] as const
+const KEEP = [7, 14, 30]
+
+type BackupState = Awaited<ReturnType<typeof api.backup.state>>
+
 function Backup() {
-  const { canFull, state } = useApp()
+  const { canFull, state, tz } = useApp()
   const q = useQuery(orpc.backup.state.queryOptions())
   const [rt, rtTabs] = useRuntime()
+  const [open, setOpen] = React.useState('')
   const b = q.data
   if (!b) return null
-  const latest = b.backups[0]?.name ?? 'wingpost-<date>.tar'
   const act = async (fn: () => Promise<unknown>, msg: string) => {
     try {
       await fn()
@@ -803,18 +815,161 @@ function Backup() {
       void refresh()
     } catch (e) {
       toastError(e)
+      void refresh()
     }
   }
+  const sched = (patch: Partial<BackupState['schedule']>) =>
+    act(() => api.backup.saveSchedule({ ...b.schedule, ...patch }), 'Saved')
+  const lastAt = b.last?.at
+  const next =
+    lastAt && b.schedule.every ? new Date(lastAt.getTime() + b.schedule.every * 3600_000) : null
+  const lastText = !b.storage
+    ? 'Set up storage above to back up automatically.'
+    : !lastAt
+      ? 'No backups yet.'
+      : `${b.error ? 'Last good backup' : 'Last backup'}: ${when(lastAt, tz)}. ${
+          !b.schedule.every
+            ? 'Automatic backups are off.'
+            : next && next > new Date()
+              ? `Next ${when(next, tz)}.`
+              : 'Next within the hour.'
+        }`
   // Restore needs the server stopped, so it runs in a one-off container on the same volume.
-  const restore = `${rt} stop wingpost && ${rt} run --rm -v wingpost:/data ${IMAGE} restore ${b.dataDir}/backups/${latest} && ${rt} start wingpost`
+  const image = `${IMAGE.split(':')[0]}:${state.version}`
+  const restoreCmd = (name: string) =>
+    `${rt} stop wingpost && ${rt} run --rm -it -v wingpost:/data ${image} restore ${name} && ${rt} start wingpost`
   return (
     <>
+      <Storage b={b} canFull={canFull} />
+      <section className="card">
+        <div className="card-h">
+          <h3>Backups</h3>
+          <p>{lastText}</p>
+        </div>
+        <div className="card-b">
+          {b.storage && b.error && (
+            <div className="fail-bar bk-failbar" role="status">
+              <Icon n="warn" />
+              <span>
+                The last backup failed {ago(b.error.at).toLowerCase()}: {b.error.message} Check the
+                storage above, then back up now.
+              </span>
+            </div>
+          )}
+          {b.listError && (
+            <div className="fail-bar bk-failbar" role="status">
+              <Icon n="warn" />
+              <span>Could not list the backups: {b.listError}</span>
+            </div>
+          )}
+          <div className="fields">
+            <label className="field">
+              <span className="flabel">Back up</span>
+              <select
+                className="input"
+                value={b.schedule.every}
+                disabled={!canFull || !b.storage}
+                onChange={(e) =>
+                  void sched({ every: Number(e.target.value) as 0 | 6 | 12 | 24 | 168 })
+                }
+              >
+                {EVERY.map(([n, label]) => (
+                  <option key={n} value={n}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span className="flabel">Keep</span>
+              <select
+                className="input"
+                value={b.schedule.keep}
+                disabled={!canFull || !b.storage}
+                onChange={(e) => void sched({ keep: Number(e.target.value) })}
+              >
+                {(KEEP.includes(b.schedule.keep) ? KEEP : [...KEEP, b.schedule.keep]).map((n) => (
+                  <option key={n} value={n}>
+                    The last {n}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          {b.storage && b.backups.length > 0 && (
+            <div className="dtable bk-list">
+              {b.backups.map((x) => (
+                <div key={x.name} className="drow">
+                  <code className="grow">{x.name}</code>
+                  <span className="muted small">{when(x.createdAt, tz)}</span>
+                  <span className="small">{bytes(x.size)}</span>
+                  {canFull && (
+                    <button
+                      type="button"
+                      className="ghost"
+                      aria-expanded={open === x.name}
+                      onClick={() => setOpen(open === x.name ? '' : x.name)}
+                    >
+                      Restore
+                    </button>
+                  )}
+                  {open === x.name && (
+                    <div className="bk-restore">
+                      {rtTabs}
+                      <div className="cmdline">
+                        <span className="prompt">$</span>
+                        <code>{restoreCmd(x.name)}</code>
+                        <CopyButton text={restoreCmd(x.name)} className="tcopy" />
+                      </div>
+                      <span className="fhelp">
+                        Run it on the server. It stops Wingpost, replaces all data with this backup,
+                        then starts it again.
+                      </span>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+          {(!b.storage || (!b.backups.length && !b.listError)) && (
+            <p className="muted small">
+              {b.storage
+                ? 'No backups in storage yet.'
+                : 'No storage set up, so there is nothing to list.'}
+            </p>
+          )}
+          <p className="fhelp">
+            Download works without storage. The file leaves out <code>secret.key</code>, so after
+            restoring it you enter channel keys again. On a new server, put a downloaded or stored
+            backup file in the current folder and run{' '}
+            <code>
+              {rt} run --rm -it -v wingpost:/data -v "$PWD":/in {image} restore /in/&lt;file&gt;
+            </code>
+            .
+          </p>
+        </div>
+        {canFull && (
+          <div className="card-f">
+            <a className="btn sm" href={url('api/backup')} download>
+              <Icon n="download" /> Download backup
+            </a>
+            <button
+              type="button"
+              className="btn primary sm"
+              disabled={!b.storage}
+              onClick={() => act(() => api.backup.now(), 'Backed up to storage')}
+            >
+              Back up now
+            </button>
+          </div>
+        )}
+      </section>
       <section className="card">
         <div className="card-h">
           <h3>Data folder</h3>
           <p>
-            Everything Wingpost keeps lives in one folder: the <code>/data</code> volume. Copy it
-            and you have copied Wingpost.
+            Everything Wingpost keeps lives in one folder, the <code>/data</code> volume. Copy this
+            folder and you have copied Wingpost.
           </p>
         </div>
         <div className="card-b">
@@ -831,70 +986,6 @@ function Backup() {
             ))}
           </div>
         </div>
-      </section>
-      <section className="card">
-        <div className="card-h">
-          <div className="row" style={{ width: '100%' }}>
-            <h3 className="grow">Backups</h3>
-            <Switch
-              on={b.auto}
-              disabled={!canFull}
-              onChange={(v) =>
-                act(
-                  () => api.backup.setAuto({ auto: v }),
-                  v ? 'Nightly backups on' : 'Nightly backups off',
-                )
-              }
-              label="Back up every night"
-            />
-          </div>
-          <p>
-            {b.auto
-              ? 'Wingpost backs up every night at 3 AM and keeps the last 14.'
-              : 'Nightly backups are off. Make one now, or turn them back on.'}
-          </p>
-        </div>
-        <div className="card-b">
-          <div className="dtable">
-            {b.backups.map((x) => (
-              <div key={x.name} className="drow">
-                <code className="grow">{x.name}</code>
-                <span className="muted small">
-                  {x.kind === 'auto' ? 'Nightly' : 'Manual'} · {ago(x.createdAt)}
-                </span>
-                <span className="small">{bytes(x.size)}</span>
-                {canFull && (
-                  <a className="ghost" href={url(`api/backups/${x.name}`)} download>
-                    <Icon n="download" /> Download
-                  </a>
-                )}
-              </div>
-            ))}
-            {!b.backups.length && <div className="empty">No backups yet.</div>}
-          </div>
-          {rtTabs}
-          <div className="cmdline">
-            <span className="prompt">$</span>
-            <code>{restore}</code>
-            <CopyButton text={restore} className="tcopy" />
-          </div>
-          <span className="fhelp">
-            Run this on the server. It stops Wingpost, replaces the data folder with the backup and
-            starts Wingpost again. Downloaded backups leave out secret.key, so after restoring one
-            on another server, paste your channel keys again.
-          </span>
-        </div>
-        {canFull && (
-          <div className="card-f">
-            <button
-              type="button"
-              className="btn primary sm"
-              onClick={() => act(() => api.backup.now(), 'Backup made')}
-            >
-              Back up now
-            </button>
-          </div>
-        )}
       </section>
       {canFull && (
         <section className="card">
@@ -917,12 +1008,209 @@ function Backup() {
           <div className="row" style={{ width: '100%' }}>
             <h3 className="grow">Version</h3>
           </div>
-          <p>
-            You run Wingpost {state.version}. Wingpost makes a backup before it migrates the
-            database on first start of a new version.
-          </p>
+          <p>You run Wingpost {state.version}.</p>
+        </div>
+        <div className="card-b">
+          <div className="cmdline">
+            <span className="prompt">$</span>
+            <code>{`${rt} compose pull && ${rt} compose up -d`}</code>
+            <CopyButton text={`${rt} compose pull && ${rt} compose up -d`} className="tcopy" />
+          </div>
+          <span className="fhelp">
+            To upgrade, change the image tag in <code>compose.yaml</code>, then run this. Wingpost
+            keeps a safety copy in <code>backups/</code> before it updates the database. To go back,
+            see Roll back in the README.
+          </span>
         </div>
       </section>
     </>
+  )
+}
+
+const S3_FIELDS = [
+  ['endpoint', 'Endpoint', 'https://…', false],
+  ['bucket', 'Bucket', 'my-backups', false],
+  ['region', 'Region', 'auto', true],
+  ['prefix', 'Folder', 'wingpost/', true],
+  ['accessKeyId', 'Access key ID', '', false],
+] as const
+
+function Storage({ b, canFull }: { b: BackupState; canFull: boolean }) {
+  const { tz } = useApp()
+  const blank = { endpoint: '', bucket: '', region: '', prefix: '', accessKeyId: '' }
+  const [v, setV] = React.useState({ ...blank, ...b.storage })
+  const [sec, setSec] = React.useState({ secretAccessKey: '', password: '' })
+  const [edit, setEdit] = React.useState({ secretAccessKey: false, password: false })
+  const [test, setTest] = React.useState<{ ok: boolean; note: string } | 'busy' | null>(null)
+  const secrets = [
+    ['secretAccessKey', 'Secret access key', 'Paste the secret key', '', b.secretUpdatedAt],
+    [
+      'password',
+      'Backup password (optional)',
+      'Leave empty to keep backups unencrypted',
+      b.passwordUpdatedAt
+        ? 'Keep it somewhere safe. Without it, backups can’t be restored.'
+        : 'Without one, backups rely on your storage provider’s encryption.',
+      b.passwordUpdatedAt,
+    ],
+  ] as const
+  const save = async (clearPassword = false) => {
+    try {
+      await api.backup.saveStorage({
+        ...v,
+        secretAccessKey: sec.secretAccessKey || undefined,
+        password: sec.password || undefined,
+        clearPassword,
+      })
+      toast(
+        clearPassword
+          ? 'Backup password removed. New backups are unencrypted.'
+          : 'Backup storage saved',
+      )
+      setSec({ secretAccessKey: '', password: '' })
+      setEdit({ secretAccessKey: false, password: false })
+      setTest(null)
+      void refresh()
+    } catch (e) {
+      toastError(e)
+    }
+  }
+  const runTest = async () => {
+    setTest('busy')
+    try {
+      await api.backup.test()
+      setTest({ ok: true, note: 'Connected. Wingpost can write to this bucket.' })
+    } catch (e) {
+      setTest({ ok: false, note: (e as Error).message })
+    }
+  }
+  const remove = async () => {
+    try {
+      await api.backup.removeStorage()
+      toast('Storage removed. Backups already in the bucket stay there.')
+      setV(blank)
+      setTest(null)
+      void refresh()
+    } catch (e) {
+      toastError(e)
+    }
+  }
+  const [cls, label] = !b.storage
+    ? ['st st-off', 'Not set up']
+    : b.error
+      ? ['st st-need', 'Failing']
+      : ['st st-ok', 'Connected']
+  return (
+    <section className="card">
+      <div className="card-h">
+        <div className="row" style={{ width: '100%' }}>
+          <h3 className="grow">Backup storage</h3>
+          <span className={cls}>{label}</span>
+        </div>
+        <p>
+          Backups go to S3-compatible storage: AWS S3, Cloudflare R2, Backblaze B2, MinIO. With a
+          backup password, they are encrypted before they leave the server. They never include{' '}
+          <code>secret.key</code>, so saved keys can’t be read from them.
+        </p>
+        {!canFull && (
+          <p className="lock-p">
+            <Icon n="lock" /> Only a Full session can change backups.
+          </p>
+        )}
+      </div>
+      <div className="card-b">
+        <div className="fields">
+          {S3_FIELDS.map(([k, name, ph, opt]) => (
+            <label key={k} className="field">
+              <span className="flabel">
+                {name}
+                {opt && <span className="muted"> (optional)</span>}
+              </span>
+              <input
+                className="input mono"
+                value={v[k]}
+                placeholder={ph}
+                autoComplete="off"
+                spellCheck={false}
+                disabled={!canFull}
+                onChange={(e) => setV({ ...v, [k]: e.target.value })}
+              />
+            </label>
+          ))}
+          {secrets.map(([k, name, ph, help, at]) => (
+            <div key={k} className="field">
+              <span className="flabel" id={`s3-${k}`}>
+                {name}
+              </span>
+              {at && !edit[k] ? (
+                <div className="sec">
+                  <span className="sec-st">Saved</span>
+                  <span className="muted small">Updated {shortDate(at, tz)}</span>
+                  <span className="grow" />
+                  {canFull && k === 'password' && (
+                    <button
+                      type="button"
+                      className="ghost sm"
+                      aria-label="Remove the backup password"
+                      onClick={() => void save(true)}
+                    >
+                      Remove
+                    </button>
+                  )}
+                  {canFull && (
+                    <button
+                      type="button"
+                      className="ghost sm"
+                      aria-label={`Replace ${name}`}
+                      onClick={() => setEdit({ ...edit, [k]: true })}
+                    >
+                      Replace
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <input
+                  className="input mono"
+                  type="password"
+                  value={sec[k]}
+                  placeholder={ph}
+                  aria-labelledby={`s3-${k}`}
+                  autoComplete="new-password"
+                  disabled={!canFull}
+                  onChange={(e) => setSec({ ...sec, [k]: e.target.value })}
+                />
+              )}
+              {help && <span className="fhelp">{help}</span>}
+            </div>
+          ))}
+        </div>
+        {test && test !== 'busy' && (
+          <p className={test.ok ? 'tnote tnote-ok' : 'tnote danger'}>{test.note}</p>
+        )}
+      </div>
+      {canFull && (
+        <div className="card-f">
+          {b.storage && (
+            <button type="button" className="lnk danger" onClick={() => void remove()}>
+              Remove storage
+            </button>
+          )}
+          <span className="grow" />
+          {b.storage && (
+            <button
+              type="button"
+              className="btn sm"
+              disabled={test === 'busy'}
+              onClick={() => void runTest()}
+            >
+              {test === 'busy' ? 'Testing…' : 'Test connection'}
+            </button>
+          )}
+          <button type="button" className="btn primary sm" onClick={() => void save()}>
+            Save
+          </button>
+        </div>
+      )}
+    </section>
   )
 }

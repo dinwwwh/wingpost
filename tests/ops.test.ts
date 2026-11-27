@@ -8,6 +8,7 @@ import {
   connectAll,
   freePort,
   listFiles,
+  pty,
   runCli,
   signIn,
   startServer,
@@ -16,7 +17,7 @@ import {
   uploadPng,
   waitFor,
 } from './harness'
-import { startUpstream } from './upstream'
+import { startS3, startUpstream } from './upstream'
 
 const writeTar = (entries: TarSource[]) => new Response(tarStream(entries))
 
@@ -41,8 +42,9 @@ const DATA_TOP = new Set([
 ])
 
 describe('one data folder', () => {
-  test('backup, export and restore move everything with one folder', async () => {
+  test('backups go to S3 storage, plain or encrypted, and restore from there or a file', async () => {
     const up = startUpstream()
+    const s3 = startS3()
     const s = await startServer({ upstream: up.url })
     const c = await signIn(s, 'full', 'Laptop')
     await connectAll(c)
@@ -53,28 +55,11 @@ describe('one data folder', () => {
       media: [{ id: m.id }],
       action: 'draft',
     })
-
     // Nothing is written outside the data folder.
     for (const f of readdirSync(s.dataDir)) expect(DATA_TOP.has(f)).toBe(true)
 
-    // Backups from the CLI while the server runs, and from the API.
-    const cli = await s.cli('backup')
-    expect(cli.code).toBe(0)
-    const file = cli.out.trim()
-    expect(file).toStartWith(join(s.dataDir, 'backups'))
-    expect(tarList(file).toSorted()).toEqual(
-      ['secret.key', 'wingpost.sqlite', m.path as string].toSorted(),
-    )
-    const b = await c.ok('backup.now')
-    const st = await c.ok('backup.state')
-    expect(st.backups.map((x: any) => x.name)).toContain(b.name)
-    // A second backup in the same minute keeps the first.
-    expect(b.name).not.toBe(basename(file))
-    expect(existsSync(file)).toBe(true)
-    // Only finished backups are left behind: no temporary database copies or partial archives.
-    expect(readdirSync(join(s.dataDir, 'backups')).filter((f) => f.startsWith('.'))).toEqual([])
-    // The system tar reads what we stream, media included.
-    expect(tarCat(join(s.dataDir, 'backups', b.name), m.path).length).toBeGreaterThan(0)
+    let st = await c.ok('backup.state')
+    expect(st.storage).toBe(null)
     expect(st.parts.map((p: any) => p.path)).toEqual([
       'wingpost.sqlite',
       'secret.key',
@@ -82,61 +67,146 @@ describe('one data folder', () => {
       'backups/',
       'logs/',
     ])
-    const dl = await c.fetch(`api/backups/${b.name}`)
+    expect((await c.call('backup.now')).status).toBe(400)
+    // Saving checks the storage first; a wrong key or bucket is refused with a plain reason.
+    const storage = {
+      endpoint: s3.endpoint,
+      bucket: s3.bucket,
+      region: '',
+      prefix: '/wingpost/',
+      accessKeyId: s3.accessKeyId,
+      secretAccessKey: 's3-secret-value',
+    }
+    const bad = await c.call('backup.saveStorage', { ...storage, accessKeyId: 'WRONG' })
+    expect(bad.status).toBe(400)
+    expect(JSON.stringify(bad.error)).toContain('access key ID is not valid')
+    const nob = await c.call('backup.saveStorage', { ...storage, bucket: 'nope' })
+    expect(JSON.stringify(nob.error)).toContain('bucket does not exist')
+    expect((await c.ok('backup.state')).storage).toBe(null)
+    const saved = await c.ok('backup.saveStorage', storage)
+    expect(saved.storage.prefix).toBe('wingpost/')
+    expect(saved.secretUpdatedAt).not.toBe(null)
+    expect(saved.passwordUpdatedAt).toBe(null)
+    expect([...s3.objects.keys()]).toEqual([]) // the test file is cleaned up
+    expect((await c.ok('backup.test')).ok).toBe(true)
+
+    // Without a password: a plain tar of the database and media, never secret.key.
+    const plain = await c.ok('backup.now')
+    expect(plain.name).toMatch(/^wingpost-\d{8}-\d{6}\.tar$/)
+    const plainFile = join(tmp('wp-s3'), plain.name)
+    await Bun.write(plainFile, s3.objects.get(`wingpost/${plain.name}`)!)
+    expect(tarList(plainFile).toSorted()).toEqual(['wingpost.sqlite', m.path as string].toSorted())
+    expect(tarCat(plainFile, m.path).length).toBeGreaterThan(0)
+
+    // With a password: encrypted on the way out (age format), and the password is never shown.
+    await c.ok('backup.saveStorage', {
+      ...storage,
+      secretAccessKey: '',
+      password: 'correct horse battery',
+    })
+    await Bun.sleep(1100) // names carry the second
+    const enc = await c.ok('backup.now')
+    expect(enc.name).toEndWith('.tar.age')
+    const encBytes = s3.objects.get(`wingpost/${enc.name}`)!
+    expect(Buffer.from(encBytes.subarray(0, 21)).toString()).toBe('age-encryption.org/v1')
+    expect(Buffer.from(encBytes).includes(Buffer.from('Kept across restore'))).toBe(false)
+    st = await c.ok('backup.state')
+    expect(st.backups.map((b: any) => b.name)).toEqual([enc.name, plain.name])
+    expect(st.passwordUpdatedAt).not.toBe(null)
+    const shown = JSON.stringify([st, await c.ok('audit.list', {}), await c.ok('state')])
+    for (const secret of ['s3-secret-value', 'correct horse battery'])
+      expect(shown).not.toContain(secret)
+
+    // Only Full may change or run backups; others can look.
+    const r = await signIn(s, 'write', 'Phone')
+    expect((await r.call('backup.now')).status).toBe(403)
+    expect((await r.call('backup.saveStorage', storage)).status).toBe(403)
+    expect((await r.ok('backup.state')).backups.length).toBe(2)
+    expect((await r.fetch('api/backup')).status).toBe(403)
+
+    // A failed backup is kept and shown everywhere until one works again.
+    s3.state.fail = 100
+    expect((await c.call('backup.now')).status).toBe(400)
+    st = await c.ok('backup.state')
+    expect(st.error.message).toContain('InternalError')
+    expect(st.last.name).toBe(enc.name)
+    expect((await c.ok('state')).backupError).toContain('InternalError')
+    s3.state.fail = 0
+
+    // Keeping the last 1 deletes older backups after the next one.
+    await c.ok('backup.saveSchedule', { every: 24, keep: 1 })
+    await Bun.sleep(1100)
+    const cliB = await s.cli('backup')
+    expect(cliB.code).toBe(0)
+    const latest = cliB.out.trim()
+    expect([...s3.objects.keys()]).toEqual([`wingpost/${latest}`])
+    st = await c.ok('backup.state')
+    expect(st.error).toBe(null)
+    expect((await c.ok('state')).backupError).toBe(null)
+    const texts = (await c.ok<any[]>('audit.list', {})).map((e) => e.summary)
+    expect(texts).toContain(`Saved the backup storage: ${s3.bucket} at ${s3.endpoint}`)
+    expect(texts).toContain('Set a backup password')
+    expect(texts).toContain(`Backed up to storage: ${enc.name}`)
+    expect(texts).toContain('Set backups to run every day, keeping the last 1')
+
+    // Download works without storage: a plain tar without secret.key.
+    const dl = await c.fetch('api/backup')
     expect(dl.status).toBe(200)
     expect(dl.headers.get('cache-control')).toBe('private, no-store')
-    // A download leaves out secret.key, so it can't decrypt the saved keys.
     const dlFile = join(tmp('wp-dl'), 'dl.tar')
     await Bun.write(dlFile, dl)
     expect(tarList(dlFile).toSorted()).toEqual(['wingpost.sqlite', m.path as string].toSorted())
-    expect(tar('-tf', dlFile).exitCode).toBe(0)
-    const r = await signIn(s, 'read', 'Viewer')
-    expect((await r.fetch(`api/backups/${b.name}`)).status).toBe(403)
-    expect((await c.fetch('api/backups/..%2Fsecret.key')).status).toBe(404)
 
     // Export: readable JSON plus media, never secrets.
     const ex = await c.fetch('api/export')
     expect(ex.status).toBe(200)
-    expect(ex.headers.get('cache-control')).toBe('private, no-store')
     const exFile = join(tmp('wp-ex'), 'export.tar')
     await Bun.write(exFile, ex)
-    expect(tarList(exFile)).toContain('export.json')
     const json = tarCat(exFile, 'export.json')
     expect(JSON.parse(json).posts.map((p: any) => p.text)).toContain('Kept across restore')
-    for (const secret of ['app-pass-1234', 'page-token', 'ats', 'wps_', 'wpt_'])
+    for (const secret of ['app-pass-1234', 'page-token', 'ats', 'wps_', 'wpt_', 's3-secret-value'])
       expect(json).not.toContain(secret)
-    const cliEx = await s.cli('export', join(tmp('wp-ex2'), 'out.tar'))
-    expect(tarList(cliEx.out.trim())).toContain('export.json')
-
+    await c.ok('posts.remove', { id: draft.id })
     await s.stop()
 
-    // Restore into a brand new folder on another "machine".
-    const fresh = tmp('wp-restored')
-    const rs = await runCli(fresh, 'restore', file)
+    // Restore from storage by name on the same server: the saved password opens it, keys still work.
+    const rs = await runCli(s.dataDir, 'restore', latest)
     expect(rs.code).toBe(0)
-    const s2 = await startServer({ upstream: up.url, dataDir: fresh })
-    const c2 = await signIn(s2, 'full', 'New laptop')
-    const back = await c2.ok('posts.get', { id: draft.id })
-    expect(back.text).toBe('Kept across restore')
+    expect(readdirSync(join(s.dataDir, 'backups')).filter((f) => f.startsWith('.'))).toEqual([])
+    const s2 = await startServer({ upstream: up.url, dataDir: s.dataDir })
+    const c2 = await signIn(s2, 'full', 'Again')
+    expect((await c2.ok('posts.get', { id: draft.id })).text).toBe('Kept across restore')
     expect((await c2.fetch(m.path)).status).toBe(200)
-    // Keys still decrypt because secret.key came along.
     expect((await c2.ok('channels.test', { id: 'bluesky' })).ok).toBe(true)
-    // Old sessions came along too, the restored db is the source of truth.
-    expect((await c2.ok('access.sessions')).some((x: any) => x.name === 'Laptop')).toBe(true)
     await s2.stop()
 
-    // A downloaded backup restores everything but the keys, which show as not set.
-    const other = tmp('wp-restored-dl')
-    expect((await runCli(other, 'restore', dlFile)).code).toBe(0)
-    const s3 = await startServer({ upstream: up.url, dataDir: other })
-    const c3 = await signIn(s3, 'full')
+    // On a new server: an encrypted file needs the password, typed in a terminal.
+    const encFile = join(tmp('wp-enc'), latest)
+    await Bun.write(encFile, s3.objects.get(`wingpost/${latest}`)!)
+    const fresh = tmp('wp-restored')
+    const noTty = await runCli(fresh, 'restore', encFile)
+    expect(noTty.code).not.toBe(0)
+    expect(noTty.err).toContain('is encrypted')
+    const t = pty(['restore', encFile, '--data', fresh])
+    await t.see('Backup password')
+    t.send('correct horse battery\r')
+    await t.see('Restored')
+    expect(await t.exit()).toBe(0)
+    const s3s = await startServer({ upstream: up.url, dataDir: fresh })
+    const c3 = await signIn(s3s, 'full')
     expect((await c3.ok('posts.get', { id: draft.id })).text).toBe('Kept across restore')
+    // Keys can't come along: they show as not set, and the storage needs its key again.
     const bsky = (await c3.ok<any[]>('channels.list')).find((x) => x.id === 'bluesky')
     expect(bsky.fields.find((f: any) => f.key === 'appPassword').set).toBe(false)
     expect((await c3.ok('channels.test', { id: 'bluesky' })).ok).toBe(false)
-    await s3.stop()
+    await s3s.stop()
+
+    // A plain file restores without a password.
+    const other = tmp('wp-restored-dl')
+    expect((await runCli(other, 'restore', plainFile)).code).toBe(0)
     void up.stop()
-  })
+    void s3.stop()
+  }, 60_000)
 
   test('restore checks the backup first and only puts back data', async () => {
     const dir = tmp('wp-restore')
@@ -158,12 +228,8 @@ describe('one data folder', () => {
     // A real backup with extra entries: only the database, key and media come back.
     const src = tmp('wp-src')
     expect((await runCli(src, 'access-code')).code).toBe(0)
-    expect((await runCli(src, 'backup')).code).toBe(0)
-    const real = join(
-      src,
-      'backups',
-      readdirSync(join(src, 'backups')).find((f) => f.endsWith('.tar'))!,
-    )
+    const real = join(tmp('wp-real'), 'real.tar')
+    expect((await runCli(src, 'backup', real)).code).toBe(0)
     const tricky = join(tmp('wp-tricky'), 'tricky.tar')
     await Bun.write(
       tricky,

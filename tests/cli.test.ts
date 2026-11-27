@@ -96,13 +96,12 @@ test('without a command a menu opens, and a new data folder is asked for', async
   expect(existsSync(join(cwd, 'mine', 'wingpost.sqlite'))).toBe(true)
 })
 
-test('restore lets you pick a backup and confirm', async () => {
+test('restore asks before it replaces the data folder', async () => {
   const dataDir = tmp('wp-data')
   expect((await runCli(dataDir, 'access-code')).code).toBe(0)
-  expect((await runCli(dataDir, 'backup')).code).toBe(0)
-  const t = pty(['restore', '--data', dataDir])
-  await t.see('Which backup?')
-  t.send(KEY.enter)
+  const file = join(tmp('wp-file'), 'b.tar')
+  expect((await runCli(dataDir, 'backup', file)).code).toBe(0)
+  const t = pty(['restore', file, '--data', dataDir])
   await t.see('Replace everything')
   t.send('y')
   await t.see('Restored')
@@ -117,7 +116,7 @@ test('without a terminal nothing is asked', async () => {
   expect(r.out).not.toContain('?')
   const restore = await runCli(dataDir, 'restore')
   expect(restore.code).not.toBe(0)
-  expect(restore.err).toContain('restore <file.tar>')
+  expect(restore.err).toContain('restore <file>')
 })
 
 test('Ctrl-C in a question changes nothing', async () => {
