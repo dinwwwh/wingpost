@@ -1,0 +1,299 @@
+import { graphemes } from './count'
+import {
+  ApiError,
+  AuthExpiredError,
+  jsonOrThrow,
+  type MediaFile,
+  type Platform,
+  type PlatformCtx,
+} from './types'
+
+const API = 'https://api.linkedin.com'
+// LinkedIn keeps each monthly version for at least a year.
+const VERSION = '202605'
+
+/** The sign-in (60 days; LinkedIn gives personal apps no refresh token) and who it posts as. */
+type Token = { token: string; sub: string; exp: number; scopes?: string[] }
+
+function tokenOf(ctx: PlatformCtx): Token {
+  const t = ctx.token as Token | undefined
+  if (!t?.token) throw new AuthExpiredError('Connect your LinkedIn account first')
+  if (t.exp && t.exp < Date.now())
+    throw new AuthExpiredError('The LinkedIn sign-in expired after 60 days. Reconnect LinkedIn.')
+  return t
+}
+const author = (ctx: PlatformCtx) => `urn:li:person:${tokenOf(ctx).sub}`
+
+/** Calls the LinkedIn REST API; returns the answer and the id LinkedIn gives a new item. */
+async function api(
+  ctx: PlatformCtx,
+  path: string,
+  json?: unknown,
+  what = 'LinkedIn',
+): Promise<{ body: any; id: string | null }> {
+  const res = await ctx.fetch(`${API}${path}`, {
+    method: json === undefined ? 'GET' : 'POST',
+    headers: {
+      'authorization': `Bearer ${tokenOf(ctx).token}`,
+      'linkedin-version': VERSION,
+      'x-restli-protocol-version': '2.0.0',
+      ...(json !== undefined && { 'content-type': 'application/json' }),
+    },
+    body: json === undefined ? undefined : JSON.stringify(json),
+  })
+  if (res.status === 401)
+    throw new AuthExpiredError('LinkedIn signed Wingpost out. Reconnect LinkedIn.')
+  return { body: await jsonOrThrow(res, what), id: res.headers.get('x-restli-id') }
+}
+
+/** Sends the bytes to an upload URL LinkedIn handed out; returns its ETag. */
+async function put(ctx: PlatformCtx, url: string, body: Blob): Promise<string> {
+  const res = await ctx.fetch(url, {
+    method: 'PUT',
+    headers: { authorization: `Bearer ${tokenOf(ctx).token}` },
+    body,
+  })
+  await jsonOrThrow(res, 'LinkedIn upload')
+  return res.headers.get('etag') ?? ''
+}
+
+async function uploadImage(ctx: PlatformCtx, m: MediaFile): Promise<string> {
+  const { body } = await api(
+    ctx,
+    '/rest/images?action=initializeUpload',
+    { initializeUploadRequest: { owner: author(ctx) } },
+    'LinkedIn upload',
+  )
+  await put(ctx, body.value.uploadUrl, m.file)
+  return body.value.image
+}
+
+/** Uploads a video in the parts LinkedIn asks for, then waits until it can be posted. */
+async function uploadVideo(ctx: PlatformCtx, m: MediaFile): Promise<string> {
+  const { body } = await api(
+    ctx,
+    '/rest/videos?action=initializeUpload',
+    {
+      initializeUploadRequest: {
+        owner: author(ctx),
+        fileSizeBytes: m.file.size,
+        uploadCaptions: false,
+        uploadThumbnail: false,
+      },
+    },
+    'LinkedIn upload',
+  )
+  const { video, uploadToken, uploadInstructions } = body.value
+  const parts: string[] = []
+  for (const u of uploadInstructions as {
+    uploadUrl: string
+    firstByte: number
+    lastByte: number
+  }[])
+    parts.push(await put(ctx, u.uploadUrl, m.file.slice(u.firstByte, u.lastByte + 1)))
+  await api(
+    ctx,
+    '/rest/videos?action=finalizeUpload',
+    { finalizeUploadRequest: { video, uploadToken: uploadToken ?? '', uploadedPartIds: parts } },
+    'LinkedIn upload',
+  )
+  // After 1, 2, 4, then every 5 seconds: about 2 minutes in all.
+  for (let n = 0; n < 26; n++) {
+    const st = (
+      await api(ctx, `/rest/videos/${encodeURIComponent(video)}`, undefined, 'LinkedIn upload')
+    ).body.status
+    if (st === 'AVAILABLE') return video
+    if (st === 'PROCESSING_FAILED') throw new ApiError(`LinkedIn could not process ${m.name}`, 400)
+    await Bun.sleep(Math.min(1000 * 2 ** n, 5000))
+  }
+  throw new Error(`LinkedIn is still processing ${m.name}. Try again later.`)
+}
+
+/**
+ * Post text in LinkedIn's "little text" format: its special characters escaped (else LinkedIn cuts
+ * the post short there), and #tags kept as hashtags.
+ */
+export function littleText(text: string): string {
+  const esc = (s: string) => s.replace(/[\\|{}@[\]()<>#*_~]/g, '\\$&')
+  return text
+    .split(/(#[\p{L}\p{N}_]+)/u)
+    .map((s, i) => (i % 2 ? `{hashtag|\\#|${esc(s.slice(1))}}` : esc(s)))
+    .join('')
+}
+
+export const linkedin: Platform = {
+  id: 'linkedin',
+  name: 'LinkedIn',
+  short: 'in',
+  limit: 3000,
+  count: graphemes,
+  docs: 'https://www.linkedin.com/developers/apps',
+  about: 'Post to your personal LinkedIn profile.',
+  hint: 'No review needed. Create a LinkedIn app, add Share on LinkedIn and Sign In with LinkedIn, and paste its Client ID and secret. Company pages are not supported: they need LinkedIn to approve the app.',
+  fields: [
+    { key: 'clientId', label: 'Client ID', placeholder: '78abc123xyz', secret: false, app: true },
+    { key: 'clientSecret', label: 'Client secret', secret: true, app: true },
+  ],
+  permissions: [
+    {
+      id: 'openid',
+      label: 'openid',
+      why: 'Sign in with LinkedIn.',
+      need: 'required',
+    },
+    {
+      id: 'profile',
+      label: 'profile',
+      why: 'Show which profile Wingpost posts as.',
+      need: 'required',
+    },
+    {
+      id: 'w_member_social',
+      label: 'w_member_social',
+      why: 'Publish posts, images and video, and the first comment.',
+      need: 'required',
+    },
+    {
+      id: 'pages',
+      label: 'Community Management API (company pages, comments, analytics)',
+      why: 'Only apps LinkedIn has reviewed get it. Wingpost posts to your own profile only.',
+      need: 'no',
+    },
+  ],
+  guide: ({ callbackUrl }) => [
+    {
+      title: 'Create a LinkedIn app',
+      text: 'Open Create app. LinkedIn asks for a company Page to link the app to: pick one you manage, or create one. The app still posts only to your own profile.',
+      link: {
+        href: 'https://www.linkedin.com/developers/apps/new',
+        label: 'Open LinkedIn Developers',
+      },
+    },
+    {
+      title: 'Add the two products',
+      text: 'Open Products and click Request access on Share on LinkedIn and on Sign In with LinkedIn using OpenID Connect. Both are granted at once.',
+      perms: true,
+    },
+    {
+      title: 'Add the redirect URL',
+      text: 'Open Auth and paste this under Authorized redirect URLs for your app, then save.',
+      copy: { label: 'Authorized redirect URL', value: callbackUrl },
+    },
+    {
+      title: 'Copy the Client ID and secret',
+      text: 'On the same Auth page, copy the Client ID and the Primary Client Secret. Paste both under Paste your keys, then Connect. LinkedIn asks you to sign in again every 60 days.',
+    },
+  ],
+  granted: (ctx) => (ctx.token as Token | undefined)?.scopes,
+  oauth: true,
+  threads: false,
+  firstComment: true,
+  media: { maxImages: 20, video: true },
+  impressions: false,
+
+  async authorize(ctx, redirectUri, state) {
+    if (!ctx.keys.clientId) throw new Error('Add the Client ID first')
+    const u = new URL('https://www.linkedin.com/oauth/v2/authorization')
+    u.searchParams.set('response_type', 'code')
+    u.searchParams.set('client_id', ctx.keys.clientId.trim())
+    u.searchParams.set('redirect_uri', redirectUri)
+    u.searchParams.set('state', state)
+    u.searchParams.set('scope', ctx.scopes.join(' '))
+    return { url: u.toString() }
+  },
+
+  async callback(ctx, params, redirectUri) {
+    if (params.get('error'))
+      throw new Error(params.get('error_description') ?? params.get('error')!)
+    const code = params.get('code')
+    if (!code) throw new Error('LinkedIn did not return a code')
+    const r = await jsonOrThrow(
+      await ctx.fetch('https://www.linkedin.com/oauth/v2/accessToken', {
+        method: 'POST',
+        body: new URLSearchParams({
+          grant_type: 'authorization_code',
+          code,
+          redirect_uri: redirectUri,
+          client_id: ctx.keys.clientId.trim(),
+          client_secret: ctx.keys.clientSecret.trim(),
+        }),
+      }),
+      'LinkedIn sign-in',
+    )
+    const scopes = typeof r.scope === 'string' ? r.scope.split(/[ ,]+/).filter(Boolean) : undefined
+    ctx.saveToken({
+      token: r.access_token,
+      sub: '',
+      exp: Date.now() + Number(r.expires_in ?? 5184000) * 1000,
+      scopes,
+    } satisfies Token)
+    return this.test(ctx)
+  },
+
+  async test(ctx) {
+    const me = (await api(ctx, '/v2/userinfo', undefined, 'LinkedIn sign-in')).body
+    ctx.saveToken({ ...tokenOf(ctx), sub: me.sub })
+    return { id: me.sub, name: me.name ?? [me.given_name, me.family_name].join(' ') }
+  },
+
+  async publish(ctx, parts, firstComment, progress) {
+    const text = parts
+      .map((p) => p.text)
+      .filter(Boolean)
+      .join('\n\n')
+    const media = parts.flatMap((p) => p.media)
+    // Item 0 is the post, item 1 the first comment.
+    let urn = progress.done[0]
+    if (!urn) {
+      const video = media.find((m) => m.kind === 'video')
+      const images = video ? [] : media.slice(0, this.media.maxImages)
+      const ids = video
+        ? [await uploadVideo(ctx, video)]
+        : await Promise.all(images.map((m) => uploadImage(ctx, m)))
+      const content = video
+        ? { media: { id: ids[0] } }
+        : ids.length === 1
+          ? { media: { id: ids[0], altText: images[0].alt || undefined } }
+          : ids.length
+            ? {
+                multiImage: {
+                  images: ids.map((id, i) => ({ id, altText: images[i].alt || undefined })),
+                },
+              }
+            : undefined
+      progress.sending(0)
+      const { id } = await api(
+        ctx,
+        '/rest/posts',
+        {
+          author: author(ctx),
+          commentary: littleText(text),
+          visibility: 'PUBLIC',
+          distribution: {
+            feedDistribution: 'MAIN_FEED',
+            targetEntities: [],
+            thirdPartyDistributionChannels: [],
+          },
+          content,
+          lifecycleState: 'PUBLISHED',
+          isReshareDisabledByAuthor: false,
+        },
+        'LinkedIn post',
+      )
+      if (!id) throw new ApiError('LinkedIn did not say which post it made', 502)
+      urn = id
+      progress.created(0, urn)
+    }
+    if (firstComment && !progress.done[1]) {
+      progress.sending(1)
+      const r = await api(
+        ctx,
+        `/rest/socialActions/${encodeURIComponent(urn)}/comments`,
+        { actor: author(ctx), object: urn, message: { text: firstComment } },
+        'LinkedIn comment',
+      )
+      progress.created(1, r.id ?? r.body?.id ?? 'comment')
+    }
+    return { id: urn, url: `https://www.linkedin.com/feed/update/${urn}/` }
+  },
+}

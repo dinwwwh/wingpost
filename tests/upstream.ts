@@ -1,4 +1,4 @@
-// Fake X, Facebook, Threads, Bluesky and Mastodon APIs for end-to-end tests. The server under test sends every
+// Fake X, Facebook, Threads, LinkedIn, Bluesky and Mastodon APIs for end-to-end tests. The server under test sends every
 // outbound request here (WINGPOST_UPSTREAM_OVERRIDE), with the real host in x-upstream-host.
 
 export type Seen = {
@@ -50,6 +50,9 @@ export function startUpstream() {
     thPosts: [] as { id: string; container: string }[], // newest first
     thReplies: {} as Record<string, any[]>,
     thTokens: new Set(['th-long']),
+    // LinkedIn (sign-in code good-code, app secret li-secret)
+    liPosts: [] as any[],
+    liVideoChecks: 0,
   }
 
   const server = Bun.serve({
@@ -488,6 +491,67 @@ export function startUpstream() {
           }
           if (one && state.thPosts.some((x) => x.id === one[1]))
             return json({ permalink: `https://www.threads.net/@me.threads/post/${one[1]}` })
+        }
+
+        // LinkedIn
+        if (host === 'www.linkedin.com') {
+          if (p === '/oauth/v2/accessToken')
+            return body?.code === 'good-code' && body?.client_secret === 'li-secret'
+              ? json({
+                  access_token: 'li-token',
+                  expires_in: 5184000,
+                  scope: 'openid,profile,w_member_social',
+                })
+              : json({ error: 'invalid_request', error_description: 'Invalid code' }, 400)
+          if (p.startsWith('/dms-uploads/') && req.method === 'PUT')
+            return new Response(null, { status: 201, headers: { etag: `etag-${p.slice(13)}` } })
+        }
+        if (host === 'api.linkedin.com') {
+          if (req.headers.get('authorization') !== 'Bearer li-token')
+            return json({ message: 'Invalid access token' }, 401)
+          if (p === '/v2/userinfo') return json({ sub: 'li123', name: 'Me on LinkedIn' })
+          const action = u.searchParams.get('action')
+          if (p === '/rest/images' && action === 'initializeUpload') {
+            const n = ++seq
+            return json({
+              value: {
+                uploadUrl: `https://www.linkedin.com/dms-uploads/img${n}`,
+                image: `urn:li:image:I${n}`,
+              },
+            })
+          }
+          if (p === '/rest/videos' && action === 'initializeUpload') {
+            const size = body.initializeUploadRequest.fileSizeBytes
+            state.liVideoChecks = 0
+            return json({
+              value: {
+                video: 'urn:li:video:V1',
+                uploadToken: '',
+                uploadInstructions: [
+                  {
+                    uploadUrl: 'https://www.linkedin.com/dms-uploads/v1a',
+                    firstByte: 0,
+                    lastByte: 9,
+                  },
+                  {
+                    uploadUrl: 'https://www.linkedin.com/dms-uploads/v1b',
+                    firstByte: 10,
+                    lastByte: size - 1,
+                  },
+                ],
+              },
+            })
+          }
+          if (p === '/rest/videos' && action === 'finalizeUpload') return json({})
+          if (p.startsWith('/rest/videos/'))
+            return json({ status: state.liVideoChecks++ ? 'AVAILABLE' : 'PROCESSING' })
+          if (p === '/rest/posts' && req.method === 'POST') {
+            const id = `urn:li:share:${++seq}`
+            state.liPosts.push({ ...body, id })
+            return new Response(null, { status: 201, headers: { 'x-restli-id': id } })
+          }
+          if (/^\/rest\/socialActions\/[^/]+\/comments$/.test(p))
+            return json({ id: `${++seq}`, object: body.object }, 201)
         }
 
         // A public file host, with redirects that point inside the network

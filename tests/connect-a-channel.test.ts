@@ -1,8 +1,17 @@
+import { Database } from 'bun:sqlite'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { connectMastodon, connectThreads, type Server, signIn, startServer, tmp } from './harness'
+import {
+  connectLinkedIn,
+  connectMastodon,
+  connectThreads,
+  type Server,
+  signIn,
+  startServer,
+  tmp,
+} from './harness'
 import { startUpstream } from './upstream'
 
 let s: Server
@@ -205,6 +214,47 @@ describe('connecting a channel', () => {
       expect(JSON.stringify(list)).not.toContain(v)
     const log = readFileSync(join(s.dataDir, 'logs', 'wingpost.log'), 'utf8')
     expect(log).not.toContain('th-secret')
+  })
+
+  test('LinkedIn connects by signing in there, and asks again after 60 days', async () => {
+    const c = await signIn(s)
+    await c.ok('channels.add', { platform: 'linkedin' })
+    await c.ok('channels.saveKeys', {
+      id: 'linkedin',
+      keys: { clientId: 'li-app', clientSecret: 'li-secret' },
+    })
+    const auth = new URL((await c.ok('channels.connect', { id: 'linkedin' })).url)
+    expect(auth.origin + auth.pathname).toBe('https://www.linkedin.com/oauth/v2/authorization')
+    expect(auth.searchParams.get('scope')).toBe('openid profile w_member_social')
+    expect(auth.searchParams.get('redirect_uri')).toBe(`${s.base}oauth/linkedin/callback`)
+    await connectLinkedIn(c)
+    const list = await c.ok<any[]>('channels.list')
+    const li = list.find((x) => x.id === 'linkedin')
+    expect(li).toMatchObject({ status: 'ok', account: { name: 'Me on LinkedIn' } })
+    // LinkedIn says what was granted; company pages are left off, so nothing to grant there.
+    expect(Object.fromEntries(li.permissions.map((p: any) => [p.id, p.granted]))).toEqual({
+      openid: true,
+      profile: true,
+      w_member_social: true,
+      pages: null,
+    })
+    expect(li.inbox).toBeNull()
+    for (const v of ['li-secret', 'li-token']) expect(JSON.stringify(list)).not.toContain(v)
+    // LinkedIn gives personal apps no way to renew: after 60 days the channel asks to reconnect.
+    const db = new Database(join(s.dataDir, 'wingpost.sqlite'))
+    const q = "SELECT value FROM secrets WHERE name = 'channel:linkedin:token'"
+    const t = JSON.parse((db.query(q).get() as any).value)
+    db.query("UPDATE secrets SET value = ? WHERE name = 'channel:linkedin:token'").run(
+      JSON.stringify({ ...t, exp: Date.now() - 1000 }),
+    )
+    db.close()
+    expect((await c.ok('channels.test', { id: 'linkedin' })).error).toBe(
+      'The LinkedIn sign-in expired after 60 days. Reconnect LinkedIn.',
+    )
+    expect((await c.ok<any[]>('channels.list')).find((x) => x.id === 'linkedin').status).toBe(
+      'expired',
+    )
+    await connectLinkedIn(c)
   })
 
   test('Facebook connects by signing in there, picks the Page, and can be disconnected', async () => {

@@ -292,6 +292,20 @@ export async function connectThreads(c: Client) {
   )
 }
 
+/** Connects the mock LinkedIn profile: its app's keys, then signing in on LinkedIn. */
+export async function connectLinkedIn(c: Client) {
+  await have(c, 'linkedin')
+  await c.ok('channels.saveKeys', {
+    id: 'linkedin',
+    keys: { clientId: 'li-app', clientSecret: 'li-secret' },
+  })
+  const { url } = await c.ok('channels.connect', { id: 'linkedin' })
+  await c.fetch(
+    `oauth/linkedin/callback?code=good-code&state=${new URL(url).searchParams.get('state')}`,
+    { redirect: 'manual' },
+  )
+}
+
 export const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
   'base64',
