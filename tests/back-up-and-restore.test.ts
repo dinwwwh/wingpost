@@ -137,13 +137,15 @@ describe('backups', () => {
     expect((await r.ok('backup.state')).backups.length).toBe(2)
     expect((await r.fetch('api/backup')).status).toBe(403)
 
-    // A failed backup is kept and shown everywhere until one works again.
+    // A failed backup is kept and shown until one works again.
     s3.state.fail = 100
     expect((await c.call('backup.now')).status).toBe(400)
     st = await c.ok('backup.state')
     expect(st.error.message).toContain('InternalError')
     expect(st.last.name).toBe(enc.name)
     expect((await c.ok('state')).backupFailing.lastAt).toEqual(st.last.at)
+    // Only Full sessions, who can fix it, are told.
+    expect((await r.ok('state')).backupFailing).toBe(null)
     s3.state.fail = 0
 
     // Keeping the last 1 deletes older backups after the next one.

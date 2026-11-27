@@ -30,7 +30,8 @@ function Root() {
     setPath(p.split('?')[0])
     scrollTo(0, 0)
   }, [])
-  const me = useQuery(orpc.auth.me.queryOptions())
+  // Changes only on sign-in and sign-out, which refetch it; a revoked session fails `state`, which does too.
+  const me = useQuery({ ...orpc.auth.me.queryOptions(), staleTime: Infinity })
   if (me.isLoading) return null
   return (
     <RouteCtx.Provider value={{ path, go }}>

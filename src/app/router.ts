@@ -29,7 +29,7 @@ const full = authed('full')
 export const appRouter = {
   state: read.handler(({ context: { inst, actor } }) => {
     const c = posts.counts(inst)
-    const failing = backup.status(inst)
+    const failing = allows(actor.scope, 'full') ? backup.status(inst) : null
     return {
       product: BRAND.name,
       version: BRAND.version,
@@ -43,9 +43,10 @@ export const appRouter = {
       counts: c,
       publishingSoon: posts.publishingSoon(inst),
       unread: inbox.unreadCount(inst),
-      // Backups set up and the last try failed: when the last good one was (null if none yet).
+      // For Full sessions, who can fix it: backups set up and the last try failed, with when the
+      // last good one was (null if none yet).
       backupFailing:
-        backup.storage(inst) && failing.error ? { lastAt: failing.last?.at ?? null } : null,
+        failing?.error && backup.storage(inst) ? { lastAt: failing.last?.at ?? null } : null,
       channels: channels.summaries(inst),
     }
   }),
