@@ -237,6 +237,18 @@ describe('web app', () => {
     await page.close()
   })
 
+  test('a device signed out from elsewhere goes back to the sign-in screen', async () => {
+    const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    await login(page, 'read', 'Old phone')
+    await see(page.getByRole('heading', { name: 'Calendar' }))
+    const c = await signIn(s, 'full', 'Desk')
+    const id = (await c.ok<any[]>('access.sessions')).find((x) => x.name === 'Old phone').id
+    await c.ok('access.revoke', { id })
+    await page.getByRole('button', { name: /^Queue/ }).click()
+    await see(page.locator('#code-in'))
+    await page.close()
+  }, 30_000)
+
   test('a draft session can open a scheduled post but not change it', async () => {
     const c = await signIn(s, 'full', 'Scheduler')
     await c.ok('posts.save', {
