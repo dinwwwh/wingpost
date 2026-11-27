@@ -313,6 +313,22 @@ describe('publishing a post', () => {
     expect(tries[1].at - tries[0].at).toBeGreaterThanOrEqual(1900)
   })
 
+  test("a Mastodon limit waits for the server's reset time", async () => {
+    up.fail['social.example/api/v1/statuses'] = {
+      status: 429,
+      method: 'POST',
+      body: { error: 'Too many requests' },
+      headers: { 'x-ratelimit-reset': new Date(Date.now() + 2500).toISOString() },
+      times: 1,
+    }
+    up.clear()
+    const p = await c.ok('posts.save', { channels: ['mastodon'], text: 'Busy', action: 'now' })
+    await waitForPost(c, p.id, 'published')
+    const tries = up.find((x) => x.path === '/api/v1/statuses' && x.method === 'POST')
+    expect(tries.length).toBe(2)
+    expect(tries[1].at - tries[0].at).toBeGreaterThanOrEqual(1900)
+  })
+
   test("an X limit waits for X's reset time, and a daily cap says when it tries again", async () => {
     const xPosts = (t: string) =>
       up.find((x) => x.path === '/2/tweets' && x.method === 'POST' && x.body?.text === t)

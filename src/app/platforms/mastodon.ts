@@ -5,9 +5,11 @@ import {
   jsonOrThrow,
   type MediaFile,
   type Metrics,
+  peekJson,
   type Platform,
   type PlatformCtx,
   type RemoteReply,
+  withComment,
 } from './types'
 
 /** What test() keeps: who the token posts as, and the scopes it has (Mastodon 4.3+ says). */
@@ -44,27 +46,16 @@ async function api(
   if (res.status === 401)
     throw new AuthExpiredError('Mastodon rejected the access token. Paste a new one.')
   if (res.status === 403) {
-    const msg = String(
-      (
-        await res
-          .clone()
-          .json()
-          .catch(() => ({}))
-      )?.error ?? '',
-    )
-    if (msg.includes('scope'))
+    if (String((await peekJson(res))?.error).includes('scope'))
       throw new ApiError(
         `${what} failed: the access token is missing a scope. Tick the scopes in the guide, then paste the new token.`,
         403,
       )
   }
-  if (res.status === 429) {
-    const e: ApiError = await jsonOrThrow(res, what).catch((x) => x)
-    const reset = Date.parse(res.headers.get('x-ratelimit-reset') ?? '')
-    if (reset > Date.now()) e.retryAfterMs = Math.max(e.retryAfterMs ?? 0, reset - Date.now())
-    throw e
-  }
-  return { status: res.status, body: await jsonOrThrow(res, what) }
+  // A limit says when it resets, as a date.
+  const reset = Date.parse(res.headers.get('x-ratelimit-reset') ?? '')
+  const wait = res.status === 429 && reset ? reset - Date.now() : 0
+  return { status: res.status, body: await jsonOrThrow(res, what, wait) }
 }
 
 /** Uploads a file with its alt text and waits until Mastodon has processed it (video takes a while). */
@@ -206,14 +197,11 @@ export const mastodon: Platform = {
 
   async publish(ctx, parts, firstComment, progress) {
     const ids = [...progress.done]
-    let url: string | undefined
-    const all = [...parts, ...(firstComment ? [{ text: firstComment, media: [] }] : [])]
-    for (const [i, part] of all.entries()) {
+    for (const [i, part] of withComment(parts, firstComment).entries()) {
       if (ids[i]) continue // already live from an earlier try
       const videos = part.media.filter((m) => m.kind === 'video')
       const chosen = videos.length ? videos.slice(0, 1) : part.media.slice(0, 4)
-      const mediaIds: string[] = []
-      for (const m of chosen) mediaIds.push(await upload(ctx, m))
+      const mediaIds = await Promise.all(chosen.map((m) => upload(ctx, m)))
       progress.sending(i)
       const r = await api(ctx, '/api/v1/statuses', {
         json: {
@@ -225,14 +213,10 @@ export const mastodon: Platform = {
         what: 'Mastodon post',
       })
       ids[i] = r.body.id
-      if (i === 0) url = r.body.url
       progress.created(i, r.body.id)
     }
-    if (!url) {
-      const acct = (ctx.token as Token | undefined)?.acct
-      url = acct ? `${server(ctx)}/@${acct}/${ids[0]}` : undefined
-    }
-    return { id: ids[0], url, parts: ids }
+    const acct = (ctx.token as Token | undefined)?.acct
+    return { id: ids[0], url: acct && `${server(ctx)}/@${acct}/${ids[0]}`, parts: ids }
   },
 
   async fetchReplies(ctx, since) {
