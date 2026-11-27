@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
-import { client, type Server, signIn, startServer } from './harness'
+import { client, mcpClient, type Server, signIn, startServer } from './harness'
 
 let s: Server
 beforeAll(async () => {
@@ -113,6 +113,16 @@ describe('signing in with a code from the server', () => {
     expect((await phone.call('state')).status).toBe(401)
   })
 
+  test('after losing a phone, signing out every other device leaves only this one', async () => {
+    const me = await signIn(s, 'full', 'Desk')
+    const lost = await signIn(s, 'read', 'Lost phone')
+    await me.ok('access.revokeOthers')
+    expect((await lost.call('state')).status).toBe(401)
+    expect((await me.ok<any[]>('access.sessions')).map((x) => x.name)).toEqual(['Desk'])
+    const log = await me.ok<any[]>('audit.list', { q: 'every other device' })
+    expect(log[0]).toMatchObject({ summary: 'Signed out every other device', actor: 'Desk (Full)' })
+  })
+
   test('signing out ends only this device', async () => {
     const tab = await signIn(s, 'read', 'Tablet')
     const other = await signIn(s, 'read', 'Other tab')
@@ -176,6 +186,15 @@ describe('signing in with a code from the server', () => {
     expect(mcp.status).toBe(200)
   })
 
+  test('a revoked agent token stops working at once', async () => {
+    const a = await signIn(s, 'full')
+    const { token, row } = await a.ok('tokens.create', { name: 'Old bot', scope: 'write' })
+    const agent = mcpClient(s.base, token)
+    expect((await agent('ping')).status).toBe(200)
+    await a.ok('tokens.revoke', { id: row.id })
+    expect((await agent('ping')).status).toBe(401)
+  })
+
   test('a huge request is turned away, signed in or not', async () => {
     const r = await fetch(new URL('api/rpc/auth/redeem', s.base), {
       method: 'POST',
@@ -185,11 +204,17 @@ describe('signing in with a code from the server', () => {
     expect(r.status).toBe(413)
   })
 
-  test('reset-access signs out every device', async () => {
+  test('reset-access signs out every device and revokes every agent token', async () => {
     const a = await signIn(s, 'full')
+    const agent = mcpClient(
+      s.base,
+      (await a.ok('tokens.create', { name: 'Bot', scope: 'read' })).token,
+    )
+    expect((await agent('ping')).status).toBe(200)
     const r = await s.cli('reset-access')
     expect(r.code).toBe(0)
     expect((await a.call('state')).status).toBe(401)
+    expect((await agent('ping')).status).toBe(401)
   })
 
   // Last: it locks sign-in for a minute.

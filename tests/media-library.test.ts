@@ -58,4 +58,20 @@ describe('media library', () => {
       'Uploaded alt.png',
     ])
   })
+
+  test('deleting a file a post uses takes it off that post too', async () => {
+    const m = await uploadPng(c, 'cover.png')
+    const keep = await uploadPng(c, 'keep.png')
+    const p = await c.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'With a cover',
+      media: [{ id: m.id }, { id: keep.id }],
+      action: 'draft',
+    })
+    expect((await c.ok('media.list')).items.find((x: any) => x.id === m.id).used).toBe(1)
+    await c.ok('media.remove', { id: m.id })
+    const after = await c.ok('posts.get', { id: p.id })
+    expect(after.media.map((x: any) => x.name)).toEqual(['keep.png'])
+    expect(after.text).toBe('With a cover')
+  })
 })

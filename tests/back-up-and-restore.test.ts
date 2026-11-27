@@ -175,6 +175,9 @@ describe('backups', () => {
     expect(JSON.parse(json).posts.map((p: any) => p.text)).toContain('Kept across restore')
     for (const secret of ['app-pass-1234', 'page-token', 'ats', 'wps_', 'wpt_', 's3-secret-value'])
       expect(json).not.toContain(secret)
+    // Both files hold your data, so taking one is in Activity.
+    const took = (await c.ok<any[]>('audit.list', { limit: 2 })).map((e) => e.summary)
+    expect(took).toEqual(['Exported all posts, replies and media', 'Downloaded a backup'])
     await c.ok('posts.remove', { id: draft.id })
     await s.stop()
 
@@ -218,6 +221,31 @@ describe('backups', () => {
     const other = tmp('wp-restored-dl')
     expect((await runCli(other, 'restore', plainFile)).code).toBe(0)
     void up.stop()
+    void s3.stop()
+  }, 60_000)
+
+  test('automatic backups run on their own and say so in Activity', async () => {
+    const s3 = startS3()
+    // The hourly check first runs 5 s after start, so the storage is saved by then.
+    const s = await startServer({ env: { WINGPOST_FIRST_RUN_MS: '5000' } })
+    const c = await signIn(s, 'full', 'Owner')
+    await c.ok('backup.saveStorage', {
+      endpoint: s3.endpoint,
+      bucket: s3.bucket,
+      region: '',
+      prefix: '',
+      accessKeyId: s3.accessKeyId,
+      secretAccessKey: 's3-secret-value',
+      password: '',
+    })
+    const name = await until(
+      async () => [...s3.objects.keys()].find((k) => k.endsWith('.tar')),
+      20_000,
+    )
+    const [log] = await c.ok<any[]>('audit.list', { q: 'automatic backup' })
+    expect(log).toMatchObject({ actor: 'System', summary: `Made the automatic backup: ${name}` })
+    expect((await c.ok('backup.state')).error).toBe(null)
+    await s.stop()
     void s3.stop()
   }, 60_000)
 

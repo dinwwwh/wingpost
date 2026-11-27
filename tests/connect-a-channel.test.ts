@@ -191,6 +191,29 @@ describe('connecting a channel', () => {
     })
     expect(again.headers.get('location')).toContain('error=')
 
+    // Coming back to a session without full access, with a bad code, or after Cancel on
+    // Facebook: nothing connects, the page says why, and the app secret is never shown.
+    const said = async (who: typeof c, q: string) => {
+      const r = await who.fetch(`oauth/facebook/callback?${q}`, { redirect: 'manual' })
+      return decodeURIComponent(new URL(r.headers.get('location')!).searchParams.get('error') ?? '')
+    }
+    const fresh = async () =>
+      new URL((await c.ok('channels.connect', { id: 'facebook' })).url).searchParams.get('state')
+    const writer = await signIn(s, 'write')
+    const st = await fresh()
+    expect(await said(writer, `code=good-code&state=${st}`)).toBe(
+      'Open this link in a browser that is signed in with full access.',
+    )
+    const bad = await said(c, `code=bad-code&state=${st}`) // the refusal above left the link unused
+    expect(bad).toContain('Invalid code')
+    const cancel = await said(
+      c,
+      `error=access_denied&error_description=Permissions+error&state=${await fresh()}`,
+    )
+    expect(cancel).toBe('Permissions error')
+    const log = readFileSync(join(s.dataDir, 'logs', 'wingpost.log'), 'utf8')
+    for (const text of [bad, cancel, log]) expect(text).not.toContain('fb-app-secret')
+
     // Disconnect drops the login but keeps the app keys, so Connect works again.
     const off = await c.ok('channels.disconnect', { id: 'facebook' })
     expect(off).toMatchObject({ status: 'need', account: null, connected: false })
