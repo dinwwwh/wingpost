@@ -1,5 +1,6 @@
 import { and, eq, gte, isNotNull, sql } from 'drizzle-orm'
 
+import { errMsg } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { shift } from '../../core/time'
 import { platform } from '../platforms'
@@ -28,15 +29,9 @@ export async function syncMetrics(inst: Instance, onlyPost?: string) {
       ),
     )
     .all() as { postId: string; channelId: string; remoteId: string }[]
-  const byCh = new Map<string, typeof rows>()
-  for (const r of rows) byCh.set(r.channelId, [...(byCh.get(r.channelId) ?? []), r])
+  const byCh = Map.groupBy(rows, (r) => r.channelId)
   // Only channels that are on and signed in.
-  const live = new Set(
-    channels
-      .usable(inst)
-      .filter((c) => c.status !== 'expired')
-      .map((c) => c.id),
-  )
+  const live = new Set(channels.usable(inst).map((c) => c.id))
   for (const [ch, list] of byCh) {
     const p = platform(ch)
     if (
@@ -70,7 +65,7 @@ export async function syncMetrics(inst: Instance, onlyPost?: string) {
       }
     } catch (e) {
       rest(inst, ch, e)
-      inst.log.warn(`metrics ${ch}`, e instanceof Error ? e.message : e)
+      inst.log.warn(`metrics ${ch}`, errMsg(e))
     }
   }
 }

@@ -63,11 +63,13 @@ function load(inst: Instance, rows: PostRow[]): PostDTO[] {
     .where(inArray(postMedia.postId, ids))
     .orderBy(asc(postMedia.position))
     .all()
+  const targetsOf = Map.groupBy(targets, (t) => t.postId)
+  const mediaOf = Map.groupBy(pm, (m) => m.postId)
   return rows.map((r) =>
     toDTO(
       r,
-      targets.filter((t) => t.postId === r.id),
-      pm.filter((m) => m.postId === r.id).map(({ postId: _, ...m }) => m),
+      targetsOf.get(r.id) ?? [],
+      (mediaOf.get(r.id) ?? []).map(({ postId: _, ...m }) => m),
     ),
   )
 }
@@ -130,27 +132,22 @@ export type SaveInput = {
   scheduledAt?: Date | null
 }
 
-function textFor(text: string, override: string | null | undefined) {
-  return override ?? text
-}
-
 /** Checks a post can go out on its channels; returns human-readable problems. */
 export function problems(inst: Instance, input: SaveInput): string[] {
   const out: string[] = []
   if (!input.channels.length) out.push('Pick at least one channel.')
+  const media = mediaRows(inst, input.media ?? [])
+  const vids = media.filter((m) => m.kind === 'video').length
   for (const id of input.channels) {
     const p = platform(id)
-    const ch = channels.describe(inst, id)
-    if (!ch.enabled) out.push(`${p.name} is turned off.`)
-    const t = textFor(input.text, input.overrides?.[id])
+    if (!channels.row(inst, id).enabled) out.push(`${p.name} is turned off.`)
+    const t = input.overrides?.[id] ?? input.text
     if (!t.trim() && !input.media?.length) out.push(`The ${p.name} version is empty.`)
     if (p.count(t) > p.limit)
       out.push(`The ${p.name} version is ${p.count(t) - p.limit} characters too long.`)
     if (p.threads)
       for (const [i, part] of (input.thread ?? []).entries())
         if (p.count(part) > p.limit) out.push(`Thread post ${i + 2} is too long for ${p.name}.`)
-    const media = mediaRows(inst, input.media ?? [])
-    const vids = media.filter((m) => m.kind === 'video').length
     if (vids && !p.media.video) out.push(`${p.name} does not take video from Wingpost yet.`)
     if (media.length - vids > p.media.maxImages)
       out.push(`${p.name} takes at most ${p.media.maxImages} images.`)
@@ -263,15 +260,21 @@ export function save(inst: Instance, input: SaveInput, actorName?: string): Post
         .run()
   })
 
-  if (status === 'scheduled')
-    inst.jobs.enqueue(
-      'post.publish',
-      { postId: id },
-      { runAt: at!, dedupeKey: `post:${id}`, maxAttempts: 4 },
-    )
+  if (status === 'scheduled') queuePublish(inst, id, at!)
   else inst.jobs.cancel(`post:${id}`)
   return get(inst, id)
 }
+
+/** Tries to publish this many times before the post shows as failed. */
+export const PUBLISH_ATTEMPTS = 4
+
+/** Queues the publish job for a post, replacing any queued one. */
+export const queuePublish = (inst: Instance, id: string, at: Date) =>
+  inst.jobs.enqueue(
+    'post.publish',
+    { postId: id },
+    { runAt: at, dedupeKey: `post:${id}`, maxAttempts: PUBLISH_ATTEMPTS },
+  )
 
 export function remove(inst: Instance, id: string) {
   const p = get(inst, id)
@@ -295,12 +298,7 @@ export function move(inst: Instance, id: string, at: Date) {
     .set({ scheduledAt: at, updatedAt: inst.now() })
     .where(eq(posts.id, id))
     .run()
-  if (p.status === 'scheduled')
-    inst.jobs.enqueue(
-      'post.publish',
-      { postId: id },
-      { runAt: at, dedupeKey: `post:${id}`, maxAttempts: 4 },
-    )
+  if (p.status === 'scheduled') queuePublish(inst, id, at)
   return get(inst, id)
 }
 
@@ -319,18 +317,14 @@ export function retry(inst: Instance, id: string) {
     .set({ status: 'scheduled', failReason: null, scheduledAt: now, updatedAt: now })
     .where(eq(posts.id, id))
     .run()
-  inst.jobs.enqueue(
-    'post.publish',
-    { postId: id },
-    { runAt: now, dedupeKey: `post:${id}`, maxAttempts: 4 },
-  )
+  queuePublish(inst, id, now)
   return get(inst, id)
 }
 
 /** Posting times for each channel, falling back to the default time. */
 function timesFor(inst: Instance, ids: string[]): string[] {
   const set = new Set<string>()
-  for (const id of ids) for (const t of channels.describe(inst, id).postingTimes) set.add(t)
+  for (const id of ids) for (const t of channels.row(inst, id).postingTimes) set.add(t)
   if (!set.size) set.add(general(inst).defaultTime)
   return [...set].toSorted()
 }
@@ -381,7 +375,7 @@ export function openTimes(
   const now = inst.now()
   const byTime = new Map<string, string[]>()
   for (const id of ids)
-    for (const t of channels.describe(inst, id).postingTimes)
+    for (const t of channels.row(inst, id).postingTimes)
       byTime.set(t, [...(byTime.get(t) ?? []), id])
   for (const [time, chs] of [...byTime].toSorted((a, b) => a[0].localeCompare(b[0]))) {
     const at = fromZoned(date, time, zone)

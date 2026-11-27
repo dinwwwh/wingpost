@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path'
 
 import { Command, Option } from 'commander'
 
-import { startRecurring, wingpostApp } from './app'
+import { wingpostApp } from './app'
 import { appRoutes, exportAll } from './app/http'
 import { appRouter } from './app/router'
 import { BRAND } from './brand'
@@ -181,7 +181,6 @@ async function run(cmd: string, args: string[], flags: Flags) {
       })
       inst.jobs.retryBaseMs = n('RETRY_BASE_MS') ?? inst.jobs.retryBaseMs
       inst.jobs.start(n('JOB_INTERVAL_MS') ?? 5000)
-      startRecurring(inst)
       inst.log.info(`${BRAND.name} ${BRAND.version} listening on ${server.url} as ${inst.baseUrl}`)
       inst.log.info(`Data folder: ${inst.dataDir}`)
       if (inst.urlSource === 'default')

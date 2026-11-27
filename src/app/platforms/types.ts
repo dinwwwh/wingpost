@@ -157,52 +157,54 @@ export interface Platform {
 
 export { graphemes } from './count'
 
+/** A platform API answered with an error. `retryable` and `retryAfterMs` say if and when to try again. */
+export class ApiError extends Error {
+  retryable?: boolean
+  retryAfterMs?: number
+  constructor(
+    message: string,
+    public status: number,
+    readonly body: unknown = null,
+  ) {
+    super(message)
+  }
+}
+
 export async function jsonOrThrow(res: Response, what: string): Promise<any> {
   const text = await res.text()
   let body: any = text
   try {
     body = text ? JSON.parse(text) : {}
   } catch {}
-  if (!res.ok) {
-    const msg =
-      typeof body === 'object'
-        ? (body?.error?.message ??
-          body?.message ??
-          body?.detail ??
-          body?.title ??
-          JSON.stringify(body))
-        : String(body).slice(0, 300)
-    const err = new Error(`${what} failed (${res.status}): ${msg}`)
-    ;(err as any).status = res.status
-    ;(err as any).body = body
-    const ra = res.headers.get('retry-after')
-    let wait = 0
-    if (ra) {
-      const secs = Number(ra)
-      wait = Number.isFinite(secs) ? secs * 1000 : Date.parse(ra) - Date.now()
-    }
-    if (res.status === 429) {
-      // X says when a limit resets (epoch seconds): per 15-minute window, and per day.
-      const reset = (h: string) => {
-        const v = Number(res.headers.get(h))
-        return v > 0 ? v * 1000 - Date.now() : 0
-      }
-      if (res.headers.get('x-user-limit-24hour-remaining') === '0')
-        wait = Math.max(wait, reset('x-user-limit-24hour-reset'))
-      if (res.headers.get('x-app-limit-24hour-remaining') === '0')
-        wait = Math.max(wait, reset('x-app-limit-24hour-reset'))
-      if (res.headers.get('x-rate-limit-remaining') === '0')
-        wait = Math.max(wait, reset('x-rate-limit-reset'))
-    }
-    if (wait > 0) (err as any).retryAfterMs = Math.min(wait, 25 * 3600_000)
-    throw err
+  if (res.ok) return body
+  const msg =
+    typeof body === 'object'
+      ? (body?.error?.message ??
+        body?.message ??
+        body?.detail ??
+        body?.title ??
+        JSON.stringify(body))
+      : String(body).slice(0, 300)
+  const err = new ApiError(`${what} failed (${res.status}): ${msg}`, res.status, body)
+  const ra = res.headers.get('retry-after')
+  let wait = 0
+  if (ra) {
+    const secs = Number(ra)
+    wait = Number.isFinite(secs) ? secs * 1000 : Date.parse(ra) - Date.now()
   }
-  return body
+  // X says when a limit resets (epoch seconds): per 15-minute window, and per day.
+  if (res.status === 429)
+    for (const h of ['x-user-limit-24hour', 'x-app-limit-24hour', 'x-rate-limit']) {
+      const reset = Number(res.headers.get(`${h}-reset`))
+      if (res.headers.get(`${h}-remaining`) === '0' && reset > 0)
+        wait = Math.max(wait, reset * 1000 - Date.now())
+    }
+  if (wait > 0) err.retryAfterMs = Math.min(wait, 25 * 3600_000)
+  throw err
 }
 
 /** Worth trying again later: network trouble, timeouts, rate limits and server errors. A 4xx is the request's fault. */
 export function isRetryable(e: unknown): boolean {
-  if ((e as any)?.retryable === true) return true
-  const status = (e as any)?.status
-  return typeof status !== 'number' || status >= 500 || status === 408 || status === 429
+  if (!(e instanceof ApiError)) return true
+  return e.retryable === true || e.status >= 500 || e.status === 408 || e.status === 429
 }

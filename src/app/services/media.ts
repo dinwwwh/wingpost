@@ -18,8 +18,6 @@ const EXT: Record<string, string> = {
   'video/quicktime': 'mov',
   'video/webm': 'webm',
 }
-const IMAGE = ['image/jpeg', 'image/png', 'image/gif', 'image/webp']
-const VIDEO = ['video/mp4', 'video/quicktime', 'video/webm']
 export const MAX_UPLOAD = 512 * 1024 * 1024
 
 export function list(inst: Instance) {
@@ -73,12 +71,12 @@ function sniff(b: Uint8Array): string | null {
 export async function upload(inst: Instance, file: File, alt = '') {
   if (file.size > MAX_UPLOAD) throw new UserError(`${file.name} is larger than 512 MB.`)
   const mime = sniff(new Uint8Array(await file.slice(0, 16).arrayBuffer()))
-  const kind =
-    mime && IMAGE.includes(mime) ? 'image' : mime && VIDEO.includes(mime) ? 'video' : null
-  if (!mime || !kind)
+  // sniff() only knows the types in EXT.
+  if (!mime)
     throw new UserError(
       `${file.name}: only JPEG, PNG, GIF, WebP, MP4, MOV and WebM files are supported.`,
     )
+  const kind = mime.startsWith('image/') ? 'image' : 'video'
   const id = newId()
   const ext = EXT[mime]
   const key = `${inst.now().toISOString().slice(0, 7)}/${id}.${ext}`

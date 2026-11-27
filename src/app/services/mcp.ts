@@ -9,7 +9,7 @@ import { fetchPublic } from '../../core/public-fetch'
 import { allows, type Scope, SCOPE_LABEL } from '../../core/scopes'
 import { mcpLog } from '../schema'
 import * as analytics from './analytics'
-import { auditPost } from './audit'
+import { auditPost, auditReply } from './audit'
 import * as channels from './channels'
 import * as inbox from './inbox'
 import * as media from './media'
@@ -154,12 +154,7 @@ const TOOLS: Tool[] = [
     input: z.object({ thread_key: z.string(), text: z.string() }),
     run: async (inst, a, actor) => {
       const r = await inbox.reply(inst, a.thread_key, a.text)
-      inst.audit.add(
-        actor,
-        'inbox.reply',
-        `Replied to ${r.author}: “${a.text.slice(0, 60)}”`,
-        a.thread_key,
-      )
+      auditReply(inst, actor, a.thread_key, r, a.text)
       return r
     },
   },
@@ -397,7 +392,7 @@ async function handleOne(inst: Instance, actor: Actor, m: any): Promise<unknown>
       }
       try {
         const result = await tool.run(inst, parsed.data, actor)
-        log(inst, actor, tool.id, true, summarize(tool.id, parsed.data))
+        log(inst, actor, tool.id, true, summarize(parsed.data))
         return reply({
           content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
           structuredContent: Array.isArray(result) ? { items: result } : result,
@@ -413,7 +408,7 @@ async function handleOne(inst: Instance, actor: Actor, m: any): Promise<unknown>
   }
 }
 
-function summarize(tool: string, a: any): string {
+function summarize(a: any): string {
   if (a?.text) return `${a.channels?.join(', ') ?? ''}: ${String(a.text).slice(0, 80)}`
   if (a?.id) return `post ${a.id}`
   return 'ok'

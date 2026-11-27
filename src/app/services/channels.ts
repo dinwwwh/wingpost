@@ -1,11 +1,11 @@
-import { randomBytes } from 'node:crypto'
-
 import { eq } from 'drizzle-orm'
 
+import { newToken } from '../../core/auth/tokens'
 import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { fetchPublic } from '../../core/public-fetch'
 import {
+  type Account,
   AuthExpiredError,
   type Feature,
   type Platform,
@@ -22,7 +22,8 @@ type Row = typeof channels.$inferSelect
 const keysName = (id: string) => `channel:${id}:keys`
 const tokenName = (id: string) => `channel:${id}:token`
 
-function row(inst: Instance, id: string): Row {
+/** The stored settings (enabled, posting times, status). Cheaper than describe() inside services. */
+export function row(inst: Instance, id: string): Row {
   platform(id)
   inst.db.insert(channels).values({ id, updatedAt: inst.now() }).onConflictDoNothing().run()
   return inst.db.select().from(channels).where(eq(channels.id, id)).get()!
@@ -54,6 +55,15 @@ function setStatus(inst: Instance, id: string, status: ChannelStatus, extra: Sta
     .where(eq(channels.id, id))
     .run()
 }
+
+const connectedAs = (inst: Instance, id: string, acc: Account) =>
+  setStatus(inst, id, 'ok', {
+    accountName: acc.name,
+    accountHandle: acc.handle ?? null,
+    accountId: acc.id,
+    lastError: null,
+    lastTestAt: inst.now(),
+  })
 
 /** Features of a channel that need optional permissions, and whether the user wants them (default yes). */
 export function features(inst: Instance, id: string): Partial<Record<Feature, boolean>> {
@@ -184,10 +194,9 @@ export function setInboxEvery(inst: Instance, id: string, minutes: number) {
 }
 
 export const list = (inst: Instance) => PLATFORMS.map((p) => describe(inst, p.id))
+/** Channels that are on and signed in, for background syncs. */
 export const usable = (inst: Instance) =>
-  list(inst).filter(
-    (c) => c.enabled && (c.status === 'ok' || c.status === 'ready' || c.status === 'expired'),
-  )
+  list(inst).filter((c) => c.status === 'ok' || c.status === 'ready')
 
 export function setEnabled(inst: Instance, id: string, enabled: boolean) {
   row(inst, id)
@@ -229,13 +238,7 @@ export async function test(inst: Instance, id: string) {
   row(inst, id)
   try {
     const acc = await p.test(ctxFor(inst, id))
-    setStatus(inst, id, 'ok', {
-      accountName: acc.name,
-      accountHandle: acc.handle ?? null,
-      accountId: acc.id,
-      lastError: null,
-      lastTestAt: inst.now(),
-    })
+    connectedAs(inst, id, acc)
     return { ok: true as const, account: acc, channel: describe(inst, id) }
   } catch (e) {
     const msg = errMsg(e)
@@ -261,7 +264,7 @@ export function startOAuth(inst: Instance, id: string): string {
   if (!p.oauth || !p.authorizeUrl) throw new UserError(`${p.name} does not use OAuth`)
   const ctx = ctxFor(inst, id)
   if (!hasKeys(p, ctx.keys)) throw new UserError(`Add the ${p.name} keys first`)
-  const state = randomBytes(18).toString('base64url')
+  const state = newToken()
   inst.settings.set(`oauth:${state}`, { id, exp: inst.now().getTime() + 15 * 60_000 })
   return p.authorizeUrl(ctx, callbackUrl(inst, id), state)
 }
@@ -273,13 +276,7 @@ export async function finishOAuth(inst: Instance, id: string, params: URLSearchP
   if (!saved || saved.id !== id || saved.exp < inst.now().getTime())
     throw new UserError('This sign-in link expired. Start the connection again from Settings.')
   const acc = await p.callback!(ctxFor(inst, id), params, callbackUrl(inst, id))
-  setStatus(inst, id, 'ok', {
-    accountName: acc.name,
-    accountHandle: acc.handle ?? null,
-    accountId: acc.id,
-    lastError: null,
-    lastTestAt: inst.now(),
-  })
+  connectedAs(inst, id, acc)
   return acc
 }
 
@@ -300,13 +297,7 @@ export async function choose(inst: Instance, id: string, accountId: string) {
   if (!p.choose || !p.choices?.(ctxFor(inst, id)).some((c) => c.id === accountId))
     throw new UserError(`${p.name} has no such account to post as`)
   const acc = await p.choose(ctxFor(inst, id), accountId)
-  setStatus(inst, id, 'ok', {
-    accountName: acc.name,
-    accountHandle: acc.handle ?? null,
-    accountId: acc.id,
-    lastError: null,
-    lastTestAt: inst.now(),
-  })
+  connectedAs(inst, id, acc)
   return describe(inst, id)
 }
 

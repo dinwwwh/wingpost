@@ -1,6 +1,8 @@
+import { errMsg } from '../../core/errors'
 import { countX } from './count'
 import { oauth1Header, type OAuth1Keys } from './oauth1'
 import {
+  ApiError,
   AuthExpiredError,
   jsonOrThrow,
   type MediaFile,
@@ -51,13 +53,11 @@ async function call(
       )
     }
   }
-  if (res.status === 402) {
-    const e: any = new Error(
+  if (res.status === 402)
+    throw new ApiError(
       `${what} failed: your X API credits are used up. Add credits in the X developer portal.`,
+      402,
     )
-    e.status = 402
-    throw e
-  }
   return jsonOrThrow(res, what)
 }
 
@@ -116,7 +116,7 @@ async function uploadMedia(ctx: PlatformCtx, m: MediaFile): Promise<string> {
       `${API}/media/metadata`,
       { id, metadata: { alt_text: { text: m.alt.slice(0, 1000) } } },
       'X alt text',
-    ).catch((e) => ctx.log('X alt text', e instanceof Error ? e.message : e))
+    ).catch((e) => ctx.log('X alt text', errMsg(e)))
   return id
 }
 

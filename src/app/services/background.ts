@@ -1,6 +1,6 @@
 import { BRAND } from '../../brand'
 import type { Instance } from '../../core/instance'
-import { AuthExpiredError, platform } from '../platforms'
+import { ApiError, AuthExpiredError, platform } from '../platforms'
 import { markExpired } from './channels'
 import { notify } from './push'
 
@@ -28,12 +28,9 @@ export function rest(inst: Instance, ch: string, e: unknown) {
     }
     return
   }
-  const status = (e as any)?.status
-  if (status !== 402 && status !== 429) return
-  const ms = Math.max(
-    Number((e as any)?.retryAfterMs) || 0,
-    status === 402 ? 6 * 3600_000 : 15 * 60_000,
-  )
+  if (!(e instanceof ApiError) || (e.status !== 402 && e.status !== 429)) return
+  const { status } = e
+  const ms = Math.max(e.retryAfterMs ?? 0, status === 402 ? 6 * 3600_000 : 15 * 60_000)
   inst.settings.set(key(ch), inst.now().getTime() + ms)
   inst.log.info(`${ch}: background syncs rest for ${Math.round(ms / 60_000)} min (${status})`)
 }

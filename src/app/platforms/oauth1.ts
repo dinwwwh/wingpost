@@ -10,29 +10,18 @@ export type OAuth1Keys = {
   tokenSecret: string
 }
 
-/** Builds an OAuth 1.0a HMAC-SHA1 Authorization header. `params` are extra signed params (query or form). */
-export function oauth1Header(
-  method: string,
-  url: string,
-  keys: OAuth1Keys,
-  params: Record<string, string> = {},
-  nonce = randomBytes(16).toString('hex'),
-  timestamp = Math.floor(Date.now() / 1000).toString(),
-): string {
+/** Builds an OAuth 1.0a HMAC-SHA1 Authorization header. Query params are signed; bodies are JSON or multipart, so never. */
+export function oauth1Header(method: string, url: string, keys: OAuth1Keys): string {
   const u = new URL(url)
   const oauth: Record<string, string> = {
     oauth_consumer_key: keys.consumerKey,
-    oauth_nonce: nonce,
+    oauth_nonce: randomBytes(16).toString('hex'),
     oauth_signature_method: 'HMAC-SHA1',
-    oauth_timestamp: timestamp,
+    oauth_timestamp: Math.floor(Date.now() / 1000).toString(),
     oauth_token: keys.token,
     oauth_version: '1.0',
   }
-  const all: [string, string][] = [
-    ...Object.entries(oauth),
-    ...Object.entries(params),
-    ...u.searchParams.entries(),
-  ]
+  const all: [string, string][] = [...Object.entries(oauth), ...u.searchParams.entries()]
   const norm = all
     .map(([k, v]) => [pct(k), pct(v)] as const)
     .toSorted((a, b) => (a[0] === b[0] ? (a[1] < b[1] ? -1 : 1) : a[0] < b[0] ? -1 : 1))

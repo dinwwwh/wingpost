@@ -213,6 +213,8 @@ describe('AI agents over MCP', () => {
     const r = await call(writer, 'reply_to_comment', { thread_key: gus.key, text: 'Soon!' })
     expect(r.isError).toBeFalsy()
     expect(up.find((x) => x.path.endsWith('555_1_c9/comments'))).toHaveLength(1)
-    expect((await c.ok('audit.list', { q: 'Soon!' }))[0].actor).toBe('Token “Writer” (Write)')
+    const said = (await c.ok('audit.list', { q: 'Soon!' }))[0]
+    expect(said.actor).toBe('Token “Writer” (Write)')
+    expect(said.summary).toBe('Replied to Gus on Facebook: “Soon!”')
   })
 })

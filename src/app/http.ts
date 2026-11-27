@@ -10,7 +10,7 @@ import type { Instance } from '../core/instance'
 import { allows } from '../core/scopes'
 import type { HttpRoute } from '../core/server'
 import { type TarSource, tarStream } from '../core/tar'
-import { PLATFORMS } from './platforms'
+import { platform, PLATFORMS } from './platforms'
 import { inbox, metrics } from './schema'
 import * as channels from './services/channels'
 import * as mcp from './services/mcp'
@@ -34,12 +34,7 @@ const routes: HttpRoute[] = [
       )
     try {
       const acc = await channels.finishOAuth(inst, id, new URL(req.url).searchParams)
-      inst.audit.add(
-        actor,
-        'channel.connect',
-        `Connected ${channels.describe(inst, id).name} as ${acc.name}`,
-        id,
-      )
+      inst.audit.add(actor, 'channel.connect', `Connected ${platform(id).name} as ${acc.name}`, id)
       return back('connected=1')
     } catch (e) {
       const msg = errMsg(e)
@@ -56,22 +51,16 @@ const routes: HttpRoute[] = [
     const files = form?.getAll('file').filter((f): f is File => f instanceof File) ?? []
     if (!files.length) return deny(400, "Send one or more files as 'file'")
     try {
+      const alt = form?.get('alt')
       const out = []
       for (const f of files) {
-        const m = await media.upload(
-          inst,
-          f,
-          ((a) => (typeof a === 'string' ? a : ''))(form?.get('alt')),
-        )
+        const m = await media.upload(inst, f, typeof alt === 'string' ? alt : '')
         inst.audit.add(actor, 'media.upload', `Uploaded ${m.name}`, m.id)
         out.push(m)
       }
       return Response.json(out)
     } catch (e) {
-      return deny(
-        e instanceof UserError ? 400 : 500,
-        e instanceof Error ? e.message : 'Upload failed',
-      )
+      return deny(e instanceof UserError ? 400 : 500, errMsg(e))
     }
   },
 

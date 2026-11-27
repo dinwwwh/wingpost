@@ -10,6 +10,7 @@ import {
 
 import { eq, isNull, notInArray, or } from 'drizzle-orm'
 
+import { errMsg } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { fetchPublicOnce } from '../../core/public-fetch'
 import { sessions } from '../../core/schema'
@@ -141,7 +142,7 @@ export async function notify(inst: Instance, msg: PushMessage) {
         if (res.status === 404 || res.status === 410) unsubscribe(inst, s.endpoint)
         else if (!res.ok) inst.log.warn(`push ${res.status}`, await res.text().catch(() => ''))
       } catch (e) {
-        inst.log.warn('push failed', e instanceof Error ? e.message : e)
+        inst.log.warn('push failed', errMsg(e))
       }
     }),
   )

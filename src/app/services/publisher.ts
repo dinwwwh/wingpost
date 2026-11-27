@@ -5,6 +5,7 @@ import type { Instance } from '../../core/instance'
 import { PermanentError } from '../../core/jobs'
 import { shift } from '../../core/time'
 import {
+  ApiError,
   AuthExpiredError,
   isRetryable,
   type MediaFile,
@@ -16,7 +17,7 @@ import { media, postMedia, posts, postTargets } from '../schema'
 import { zoned } from '../time'
 import { auditPost } from './audit'
 import * as channels from './channels'
-import { get as getPost } from './posts'
+import { get as getPost, PUBLISH_ATTEMPTS } from './posts'
 import { queuePaused, tz } from './settings'
 
 function mediaFiles(inst: Instance, postId: string): MediaFile[] {
@@ -74,7 +75,7 @@ async function publishOnce(inst: Instance, postId: string, attempt: number) {
       {
         runAt: shift(inst.now(), inst.jobs.retryBaseMs * 2),
         dedupeKey: `post:${postId}:paused`,
-        maxAttempts: 4,
+        maxAttempts: PUBLISH_ATTEMPTS,
       },
     )
     return
@@ -102,7 +103,7 @@ async function publishOnce(inst: Instance, postId: string, attempt: number) {
       continue
     }
     // Turned off since the post was scheduled: nothing goes out there.
-    if (!channels.describe(inst, p.id).enabled) {
+    if (!channels.row(inst, p.id).enabled) {
       const msg = `${p.name} is turned off. Turn it on in Settings, then use Retry.`
       inst.db
         .update(postTargets)
@@ -186,7 +187,7 @@ async function publishOnce(inst: Instance, postId: string, attempt: number) {
       errors.push(`${p.name}: ${msg}`)
       if (again) {
         retryable = true
-        retryAfterMs = Math.max(retryAfterMs, Number((e as any)?.retryAfterMs) || 0)
+        if (e instanceof ApiError) retryAfterMs = Math.max(retryAfterMs, e.retryAfterMs ?? 0)
       }
       inst.log.warn(`publish ${postId} to ${p.id} failed`, msg)
     }
@@ -205,7 +206,7 @@ async function publishOnce(inst: Instance, postId: string, attempt: number) {
       .run()
     auditPost(inst, null, 'post.published', getPost(inst, postId))
     inst.jobs.enqueue(
-      'metrics.sync',
+      'metrics.post',
       { postId },
       { runAt: shift(inst.now(), 30 * 60_000), dedupeKey: `metrics:${postId}` },
     )
@@ -215,7 +216,7 @@ async function publishOnce(inst: Instance, postId: string, attempt: number) {
   const permanent = !retryable
   // A long wait (a daily limit) says when the next try is, in the person's time zone.
   const later =
-    !permanent && retryAfterMs >= 10 * 60_000 && attempt < 4
+    !permanent && retryAfterMs >= 10 * 60_000 && attempt < PUBLISH_ATTEMPTS
       ? `\nTrying again at ${when(inst, shift(inst.now(), retryAfterMs))}.`
       : ''
   inst.db
@@ -239,7 +240,7 @@ function when(inst: Instance, at: Date) {
 function answered(e: unknown): boolean {
   const code = String((e as any)?.code ?? '')
   return (
-    typeof (e as any)?.status === 'number' ||
+    e instanceof ApiError ||
     ['ConnectionRefused', 'ECONNREFUSED', 'ENOTFOUND', 'FailedToOpenSocket'].includes(code)
   )
 }

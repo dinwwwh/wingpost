@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, or, sql } from 'drizzle-orm'
 
 import { newId } from '../../core/auth/tokens'
-import { UserError } from '../../core/errors'
+import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { platform } from '../platforms'
 import { inbox, posts, postTargets } from '../schema'
@@ -9,7 +9,6 @@ import { rest, resting } from './background'
 import * as channels from './channels'
 import { general } from './settings'
 
-type Row = typeof inbox.$inferSelect
 const byThread = (key: string) => eq(inbox.threadKey, key)
 
 /**
@@ -21,9 +20,8 @@ export async function sync(inst: Instance, opts: { due?: boolean } = {}): Promis
   let added = 0
   for (const ch of channels.usable(inst)) {
     const p = platform(ch.id)
-    if (!p.fetchReplies || ch.status === 'expired' || !channels.featureOn(inst, ch.id, 'inbox'))
+    if (!p.fetchReplies || !channels.featureOn(inst, ch.id, 'inbox') || resting(inst, ch.id))
       continue
-    if (resting(inst, ch.id)) continue
     const every = channels.inboxEvery(inst, ch.id)
     if (!every) continue
     // A minute of slack so a 5-minute setting is not skipped by a tick that comes a little early.
@@ -81,7 +79,7 @@ export async function sync(inst: Instance, opts: { due?: boolean } = {}): Promis
       inst.settings.set(`inbox:since:${ch.id}`, now - 10 * 60_000)
     } catch (e) {
       rest(inst, ch.id, e)
-      inst.log.warn(`inbox sync ${ch.id}`, e instanceof Error ? e.message : e)
+      inst.log.warn(`inbox sync ${ch.id}`, errMsg(e))
     }
   }
   return added
@@ -92,9 +90,7 @@ export function threads(
   opts: { filter?: 'all' | 'unread' | 'done'; channel?: string } = {},
 ) {
   const rows = inst.db.select().from(inbox).orderBy(asc(inbox.createdAt)).all()
-  const map = new Map<string, Row[]>()
-  for (const r of rows) map.set(r.threadKey, [...(map.get(r.threadKey) ?? []), r])
-  const out = [...map.entries()]
+  const out = [...Map.groupBy(rows, (r) => r.threadKey)]
     .map(([key, msgs]) => {
       const theirs = msgs.filter((m) => !m.mine)
       const last = msgs[msgs.length - 1]
@@ -160,17 +156,17 @@ export function setDone(inst: Instance, key: string, done: boolean) {
 
 export async function reply(inst: Instance, key: string, text: string) {
   if (!text.trim()) throw new UserError('Write a reply first.')
-  const msgs = inst.db
+  const target = inst.db
     .select()
     .from(inbox)
     .where(and(byThread(key), eq(inbox.mine, false)))
     .orderBy(desc(inbox.createdAt))
-    .all()
-  const target = msgs[0]
+    .limit(1)
+    .get()
   if (!target?.replyRef) throw new UserError('Conversation not found', 'NOT_FOUND')
   const p = platform(target.channelId)
   if (!p.reply) throw new UserError(`${p.name} replies are not supported yet.`)
-  if (!channels.describe(inst, p.id).enabled)
+  if (!channels.row(inst, p.id).enabled)
     throw new UserError(`${p.name} is turned off. Turn it on in Settings › Channels to reply.`)
   if (!channels.featureOn(inst, p.id, 'inbox'))
     throw new UserError(
