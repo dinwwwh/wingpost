@@ -24,7 +24,7 @@ const X_SECRETS = {
   accessSecret: 'ats-very-secret',
 }
 
-describe('channels', () => {
+describe('connecting a channel', () => {
   test('Bluesky connects with an app password', async () => {
     const c = await signIn(s)
     await c.ok('channels.setEnabled', { id: 'bluesky', enabled: true })
@@ -79,7 +79,7 @@ describe('channels', () => {
     expect((await c.ok('channels.test', { id: 'bluesky' })).ok).toBe(true)
   })
 
-  test('X connects with four keys and signs requests with OAuth 1.0a', async () => {
+  test('X connects with four keys', async () => {
     const c = await signIn(s)
     await c.ok('channels.setEnabled', { id: 'x', enabled: true })
     await c.ok('channels.saveKeys', { id: 'x', keys: X_SECRETS })
@@ -90,7 +90,7 @@ describe('channels', () => {
     expect(call.headers.authorization).toMatch(/oauth_token="at-very-secret"/)
   })
 
-  test('Facebook connects through OAuth and picks the Page', async () => {
+  test('Facebook connects by signing in there, picks the Page, and can be disconnected', async () => {
     const c = await signIn(s)
     await c.ok('channels.setEnabled', { id: 'facebook', enabled: true })
     const ch = await c.ok('channels.saveKeys', {
@@ -258,7 +258,7 @@ describe('channels', () => {
     expect(got.targets[0].error).toContain('the access token is read-only')
   })
 
-  test('secrets are write-only for every session and token', async () => {
+  test('saved keys can be replaced but never shown again, whatever the access', async () => {
     const c = await signIn(s, 'full')
     const { token } = await c.ok('tokens.create', { name: 'Agent', scope: 'full' })
     const mcp = await fetch(new URL('mcp', s.base), {

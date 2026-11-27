@@ -8,8 +8,8 @@ beforeAll(async () => {
 })
 afterAll(() => s.stop())
 
-describe('sign-in with a code from the server', () => {
-  test('access-code prints a one-time code with the chosen scope', async () => {
+describe('signing in with a code from the server', () => {
+  test('the server prints a one-time code for the access you choose', async () => {
     const code = await s.code('draft', 'iPhone')
     const a = client(s.base)
     const r = await a.call('auth.redeem', {
@@ -27,13 +27,13 @@ describe('sign-in with a code from the server', () => {
     expect((await client(s.base).call('auth.redeem', { code })).status).toBe(400)
   })
 
-  test('a garbled cookie is treated as signed out, not as a server error', async () => {
+  test('a broken sign-in cookie just means signed out', async () => {
     const r = await client(s.base, { cookie: 'wingpost_session=%E0%A4%A' }).call('state')
     expect(r.status).toBe(401)
     expect((await fetch(s.base, { headers: { cookie: 'wingpost_session=%' } })).status).toBe(200)
   })
 
-  test('each scope only does what it allows', async () => {
+  test('Read, Draft, Write and Full each do only what they allow', async () => {
     const reader = await signIn(s, 'read')
     expect((await reader.call('state')).status).toBe(200)
     expect(
@@ -68,7 +68,7 @@ describe('sign-in with a code from the server', () => {
     expect((await client(s.base).call('state')).status).toBe(401)
   })
 
-  test('a session manages MCP only up to its own scope', async () => {
+  test('a session can make agent tokens only up to its own access', async () => {
     const admin = await signIn(s, 'full', 'Admin')
     const drafter = await signIn(s, 'draft', 'Drafter')
     const reader = await signIn(s, 'read', 'Reader')
@@ -103,7 +103,7 @@ describe('sign-in with a code from the server', () => {
     expect(log).toContain('Revoked the MCP token “Notes bot”')
   })
 
-  test('a full session can revoke another one', async () => {
+  test('a Full session can sign out another device', async () => {
     const admin = await signIn(s, 'full', 'Laptop')
     const phone = await signIn(s, 'read', 'Old phone')
     const list = await admin.ok<any[]>('access.sessions')
@@ -112,7 +112,7 @@ describe('sign-in with a code from the server', () => {
     expect((await phone.call('state')).status).toBe(401)
   })
 
-  test('signing out ends only this session and clears the cookie', async () => {
+  test('signing out ends only this device', async () => {
     const tab = await signIn(s, 'read', 'Tablet')
     const other = await signIn(s, 'read', 'Other tab')
     const r = await tab.fetch('api/rpc/auth/signOut', {
@@ -127,7 +127,7 @@ describe('sign-in with a code from the server', () => {
     expect((await other.ok<any[]>('access.sessions')).map((x) => x.name)).not.toContain('Tablet')
   })
 
-  test('cross-site POSTs are refused', async () => {
+  test('other websites cannot make changes for you', async () => {
     const r = await fetch(new URL('api/rpc/auth/redeem', s.base), {
       method: 'POST',
       headers: { 'origin': 'https://evil.example', 'content-type': 'application/json' },
@@ -136,7 +136,7 @@ describe('sign-in with a code from the server', () => {
     expect(r.status).toBe(403)
   })
 
-  test('a cookie plus any Authorization header is still checked for cross-site', async () => {
+  test('other websites cannot get around that with a token header', async () => {
     const a = await signIn(s, 'full')
     const r = await fetch(new URL('api/rpc/tokens/create', s.base), {
       method: 'POST',
@@ -152,7 +152,7 @@ describe('sign-in with a code from the server', () => {
     expect((await a.ok<any[]>('tokens.list')).map((t) => t.name)).not.toContain('Stolen')
   })
 
-  test('API tokens work only on MCP', async () => {
+  test('agent tokens work for AI agents only, not in the app', async () => {
     const a = await signIn(s, 'full')
     const { token } = await a.ok('tokens.create', { name: 'Only MCP', scope: 'full' })
     const t = client(s.base, { bearer: token })
@@ -175,7 +175,7 @@ describe('sign-in with a code from the server', () => {
     expect(mcp.status).toBe(200)
   })
 
-  test('large procedure bodies are refused', async () => {
+  test('oversized requests are refused before they are read', async () => {
     const r = await fetch(new URL('api/rpc/auth/redeem', s.base), {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -184,7 +184,7 @@ describe('sign-in with a code from the server', () => {
     expect(r.status).toBe(413)
   })
 
-  test('reset-access signs out everyone', async () => {
+  test('reset-access signs out every device', async () => {
     const a = await signIn(s, 'full')
     const r = await s.cli('reset-access')
     expect(r.code).toBe(0)
@@ -192,7 +192,7 @@ describe('sign-in with a code from the server', () => {
   })
 
   // Last: it locks sign-in for a minute.
-  test('wrong codes are rate limited', async () => {
+  test('too many wrong codes make you wait', async () => {
     const c = client(s.base)
     let last = 0
     for (let i = 0; i < 12; i++) last = (await c.call('auth.redeem', { code: 'ZZZZZZ' })).status
@@ -201,7 +201,7 @@ describe('sign-in with a code from the server', () => {
 })
 
 describe('the public URL', () => {
-  test('is confirmed in the app, kept in the data folder, and set by Full only', async () => {
+  test('is confirmed in the app, kept in the data folder, and changed by Full only', async () => {
     const n = await startServer({ noUrl: true })
     try {
       const at = `http://127.0.0.1:${n.port}/`
