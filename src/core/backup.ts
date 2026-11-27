@@ -409,14 +409,18 @@ function inspect(file: string, known: string[], readonly = false) {
 /** Keeps the current database as backups/<kind>-<t>.sqlite and removes it from the data folder. */
 function setAside(dataDir: string, kind: string, t: number): string | null {
   const current = join(dataDir, BRAND.dbFile)
-  if (!existsSync(current)) return null
-  const db = openDatabase(current)
-  try {
-    return safetyCopy(dataDir, db, kind, t)
-  } finally {
-    db.close()
-    for (const f of dbFiles(current)) rmSync(f, { force: true })
+  let kept: string | null = null
+  if (existsSync(current)) {
+    const db = openDatabase(current)
+    try {
+      kept = safetyCopy(dataDir, db, kind, t)
+    } finally {
+      db.close()
+    }
   }
+  // Only once the copy is made: if it fails, the current database stays.
+  for (const f of dbFiles(current)) rmSync(f, { force: true })
+  return kept
 }
 
 /** What a backup may put back: the database, media files, and the key of a backup made before plain secrets. Nothing else, nothing outside the folder. */
