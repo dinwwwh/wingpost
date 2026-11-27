@@ -476,7 +476,7 @@ describe('publishing a post', () => {
   test('pausing the queue holds posts until resumed', async () => {
     await c.ok('settings.setQueuePaused', { paused: true })
     const p = await c.ok('posts.save', { channels: ['bluesky'], text: 'Held', action: 'now' })
-    // Long enough for three "still paused?" checks: the post waits, it never fails.
+    // The post waits, and never fails or uses up its tries.
     await Bun.sleep(2000)
     expect((await c.ok('posts.get', { id: p.id })).status).toBe('scheduled')
     await c.ok('settings.setQueuePaused', { paused: false })
@@ -706,6 +706,33 @@ describe('a post is never sent twice', () => {
     )
     expect(first).toHaveLength(1)
     expect(sent[2].body.reply.in_reply_to_tweet_id).toBe(sent[1].body.reply.in_reply_to_tweet_id)
+  }, 30_000)
+
+  test('a thread rejected halfway carries on from there after an edit', async () => {
+    up.clear()
+    up.fail['api.x.com/2/tweets'] = {
+      status: 400,
+      body: { title: 'Invalid Request', detail: 'Bad part' },
+      method: 'POST',
+      after: 1,
+      times: 1,
+    }
+    const p = await c.ok('posts.save', {
+      channels: ['x'],
+      text: 'Fix one',
+      thread: ['Fix two'],
+      action: 'now',
+    })
+    expect((await final(p.id, 'failed')).targets[0].status).toBe('failed')
+    await c.ok('posts.save', {
+      id: p.id,
+      channels: ['x'],
+      text: 'Fix one',
+      thread: ['Fix two, fixed'],
+      action: 'now',
+    })
+    await final(p.id, 'published')
+    expect(tweets('Fix ').map((x) => x.body.text)).toEqual(['Fix one', 'Fix two', 'Fix two, fixed'])
   }, 30_000)
 
   test('editing a post that is live on some channels does not send it there again', async () => {

@@ -10,13 +10,13 @@ import {
   countFor,
   errMsg,
   fromZoned,
-  joinThread,
   orpc,
   type Post,
   PST,
   refresh,
   shownFor,
   t12,
+  textFor,
   today,
   tzLabel,
   when,
@@ -118,16 +118,15 @@ function Editor({
   const threadC = selC.filter((c) => c.threads)
   const plainC = selC.filter((c) => !c.threads)
   const canThread = threadC.length > 0
-  const sentThread = canThread ? thread : [] // without a thread channel, the thread is not sent
+  // Without a thread channel the thread is not sent; empty thread posts never are.
+  const sentThread = canThread ? thread.filter((t) => t.trim()) : []
   const threadLim = Math.min(...threadC.map((c) => c.limit))
   const canFc = selC.some((c) => c.firstComment)
   const curText = tab === 'all' ? text : (ov[tab] ?? text)
   const tabC = chans.find((c) => c.id === tab)
   const limitC = tab === 'all' ? selC.toSorted((a, b) => a.limit - b.limit)[0] : tabC
   // A channel without threads gets the thread joined to the post, so count it all.
-  const used = limitC
-    ? countFor(limitC.id, limitC.threads ? curText : joinThread(curText, sentThread))
-    : 0
+  const used = limitC ? countFor(limitC.id, textFor(limitC.threads, curText, sentThread)[0]) : 0
   const rem = limitC ? limitC.limit - used : null
   const frac = limitC ? Math.min(1, used / limitC.limit) : 0
 
@@ -137,7 +136,7 @@ function Editor({
     text,
     action,
     overrides: Object.fromEntries(sel.map((id) => [id, ov[id] ?? null])),
-    thread: canThread ? thread.filter((t) => t.trim()) : [],
+    thread: sentThread,
     firstComment: canFc && fcOn && fc.trim() ? fc : null,
     media: media.map((m) => ({ id: m.id, alt: m.alt })),
     scheduledAt: fromZoned(date, time, tz),
@@ -168,14 +167,14 @@ function Editor({
     setErr('')
     try {
       const p = await api.posts.save(input(action))
-      const msg =
+      if (!post) writeUnsent(null)
+      toast(
         action === 'draft'
           ? 'Draft saved'
           : action === 'now'
             ? 'Publishing now'
-            : `Scheduled for ${when(p.scheduledAt!, tz)}`
-      if (!post) writeUnsent(null)
-      toast(msg)
+            : `Scheduled for ${when(p.scheduledAt!, tz)}`,
+      )
       onClose()
       void refresh()
     } catch (e) {
@@ -205,8 +204,10 @@ function Editor({
         : post.status === 'failed'
           ? 'Failed post'
           : 'Edit post'
-  const pvMain = pvId ? (ov[pvId] ?? text) : ''
-  const pvText = pvC && !pvC.threads ? joinThread(pvMain, sentThread) : pvMain
+  // What the previewed channel is sent: the post, then its thread posts (or all in one).
+  const [pvText = '', ...pvThread]: string[] = pvC
+    ? textFor(pvC.threads, ov[pvC.id] ?? text, sentThread)
+    : []
   const failCh = post?.targets?.find((t) => t.status === 'failed')
   const chan = (id?: string) => state.channels.find((c) => c.id === id)
   const failC = chan(failCh?.channelId)
@@ -486,9 +487,8 @@ function Editor({
                         type="button"
                         className="ghost"
                         onClick={() => {
-                          const n = { ...ov }
-                          delete n[tab]
-                          setOv(n)
+                          const { [tab]: _, ...rest } = ov
+                          setOv(rest)
                         }}
                       >
                         <Icon n="undo" /> Use main text
@@ -668,67 +668,63 @@ function Editor({
               </div>
             </div>
             {pvC ? (
-              <>
-                <div className="pv">
-                  <div className="pv-h">
-                    <span className="pv-av">{state.general.workspaceName[0]}</span>
-                    <div className="grow">
-                      <div className="pv-name">
-                        {pvC.account?.name ?? state.general.workspaceName}{' '}
-                        <span className="muted">{pvC.account?.handle ?? ''}</span>
-                      </div>
-                      <div className="muted small">
-                        {post?.publishedAt
-                          ? when(post.publishedAt, tz)
-                          : `${date === today(tz) ? 'Today' : date}, ${t12(time)}`}
-                      </div>
+              <div className="pv">
+                <div className="pv-h">
+                  <span className="pv-av">{state.general.workspaceName[0]}</span>
+                  <div className="grow">
+                    <div className="pv-name">
+                      {pvC.account?.name ?? state.general.workspaceName}{' '}
+                      <span className="muted">{pvC.account?.handle ?? ''}</span>
                     </div>
-                    <Tile id={pvC.id} short={pvC.short} size="xs" />
+                    <div className="muted small">
+                      {post?.publishedAt
+                        ? when(post.publishedAt, tz)
+                        : `${date === today(tz) ? 'Today' : date}, ${t12(time)}`}
+                    </div>
                   </div>
-                  <div className="pv-text">
-                    {shownFor(pvC.id, pvText) || (
-                      <span className="muted">Your post appears here.</span>
-                    )}
-                  </div>
-                  {media.length > 0 && (
-                    <div className="pv-media" style={{ position: 'relative', overflow: 'hidden' }}>
-                      <Thumb m={media[0]} size={16} />
-                      {media.length > 1 && <span className="pv-more">+{media.length - 1}</span>}
-                    </div>
-                  )}
-                  <div className="pv-actions">
-                    <Icon n="comment" />
-                    <Icon n="repost" />
-                    <Icon n="heart" />
-                    <Icon n="share" />
-                  </div>
-                  {pvC.threads && thread.filter((t) => t.trim()).length > 0 && (
-                    <div className="pv-thread">
-                      {thread
-                        .filter((t) => t.trim())
-                        .map((t, i) => (
-                          <div key={i} className="pv-sub">
-                            <span className="muted">
-                              {i + 2}/{thread.length + 1}
-                            </span>
-                            {shownFor(pvC.id, t)}
-                          </div>
-                        ))}
-                    </div>
-                  )}
-                  {pvC.firstComment && fcOn && fc.trim() && (
-                    <div className="pv-thread">
-                      <div className="pv-sub">
-                        <span className="muted">
-                          <Icon n="comment" size={12} /> First comment by{' '}
-                          {pvC.account?.name ?? state.general.workspaceName}
-                        </span>
-                        {fc}
-                      </div>
-                    </div>
+                  <Tile id={pvC.id} short={pvC.short} size="xs" />
+                </div>
+                <div className="pv-text">
+                  {shownFor(pvC.id, pvText) || (
+                    <span className="muted">Your post appears here.</span>
                   )}
                 </div>
-              </>
+                {media.length > 0 && (
+                  <div className="pv-media" style={{ position: 'relative', overflow: 'hidden' }}>
+                    <Thumb m={media[0]} size={16} />
+                    {media.length > 1 && <span className="pv-more">+{media.length - 1}</span>}
+                  </div>
+                )}
+                <div className="pv-actions">
+                  <Icon n="comment" />
+                  <Icon n="repost" />
+                  <Icon n="heart" />
+                  <Icon n="share" />
+                </div>
+                {pvThread.length > 0 && (
+                  <div className="pv-thread">
+                    {pvThread.map((t, i) => (
+                      <div key={i} className="pv-sub">
+                        <span className="muted">
+                          {i + 2}/{pvThread.length + 1}
+                        </span>
+                        {shownFor(pvC.id, t)}
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {pvC.firstComment && fcOn && fc.trim() && (
+                  <div className="pv-thread">
+                    <div className="pv-sub">
+                      <span className="muted">
+                        <Icon n="comment" size={12} /> First comment by{' '}
+                        {pvC.account?.name ?? state.general.workspaceName}
+                      </span>
+                      {fc}
+                    </div>
+                  </div>
+                )}
+              </div>
             ) : (
               <div className="pv-empty">Pick a channel to see a preview.</div>
             )}

@@ -10,7 +10,7 @@ export type General = { workspaceName: string; timezone: string; defaultTime: st
 export function general(inst: Instance): General {
   return {
     workspaceName: inst.settings.get('workspaceName', 'My workspace'),
-    timezone: inst.settings.get('timezone', HOST_TZ),
+    timezone: tz(inst),
     defaultTime: inst.settings.get('defaultTime', '09:00'),
   }
 }
@@ -27,11 +27,7 @@ export function saveGeneral(inst: Instance, g: Partial<General>) {
   return general(inst)
 }
 
-export const tz = (inst: Instance) => general(inst).timezone
+export const tz = (inst: Instance): string => inst.settings.get('timezone', HOST_TZ)
 export const queuePaused = (inst: Instance) => inst.settings.get('queuePaused', false)
-export const setQueuePaused = (inst: Instance, v: boolean) => {
-  inst.settings.set('queuePaused', v)
-  // Resuming releases posts that were held while paused right away.
-  if (!v) inst.jobs.runNow('post:%:paused')
-}
+export const setQueuePaused = (inst: Instance, v: boolean) => inst.settings.set('queuePaused', v)
 export const setupDone = (inst: Instance) => inst.settings.get('setupDone', false)

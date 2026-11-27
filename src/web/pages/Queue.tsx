@@ -10,14 +10,13 @@ import {
   parts,
   plural,
   pollPosts,
-  postAt,
+  postsByDay,
   postText,
   PST,
   type State,
   t12,
   today,
   tzLabel,
-  zoned,
 } from '../lib'
 import { act, Icon, Seg, Switch, Tile } from '../ui'
 
@@ -43,21 +42,13 @@ export function Queue() {
         newest: filter === 'published' || filter === 'draft',
       },
     }),
-    refetchInterval: pollPosts(state),
+    // Publishing never changes a draft, so the Drafts tab need not look more often.
+    refetchInterval: filter === 'draft' ? 30_000 : pollPosts(state),
   })
-  const groups = [
-    ...Map.groupBy(
-      (q.data ?? []).map((p) => ({ ...p, at: zoned(postAt(p), tz) })),
-      (p) => p.at.date,
-    ),
-  ]
+  const groups = [...postsByDay(q.data ?? [], tz)]
   const t = today(tz)
-  const counts = {
-    scheduled: state.counts.scheduled + state.counts.publishing,
-    draft: state.counts.draft,
-    published: state.counts.published,
-    failed: state.counts.failed,
-  }
+  const counts = { ...state.counts, scheduled: state.counts.scheduled + state.counts.publishing }
+  const on = state.channels.filter((c) => c.enabled)
   const pick = (f: F) => {
     setFilter(f)
     history.replaceState(null, '', location.pathname + (f === 'scheduled' ? '' : `?filter=${f}`))
@@ -130,12 +121,10 @@ export function Queue() {
               disabled={!canFull}
             />
           </div>
-          {state.channels
-            .filter((c) => c.enabled)
-            .map((c) => (
-              <SlotRow key={c.id} c={c} />
-            ))}
-          {!state.channels.some((c) => c.enabled) && (
+          {on.map((c) => (
+            <SlotRow key={c.id} c={c} />
+          ))}
+          {!on.length && (
             <p className="muted small">Turn on a channel in Settings to give it posting times.</p>
           )}
         </section>
@@ -162,9 +151,7 @@ export function Queue() {
                 </span>
               )}
             </div>
-            <span className="muted small">
-              {list.length === 1 ? '1 post' : `${list.length} posts`}
-            </span>
+            <span className="muted small">{plural(list.length, 'post')}</span>
           </div>
           <div className="qg-list">
             {list.map((p) => (
