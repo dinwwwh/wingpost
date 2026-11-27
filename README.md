@@ -8,10 +8,10 @@ One file, one data folder, no database server, no Redis. The `--aot` build is th
 
 |                   | `--aot` | `--compile` |
 | ----------------- | ------- | ----------- |
-| Binary            | 80 MB   | 155 MB      |
+| Binary            | 69 MB   | 155 MB      |
 | Cold start        | ~35 ms  | ~55 ms      |
-| Memory, idle      | 45 MB   | 53 MB       |
-| Memory, peak load | 52 MB   | 91 MB       |
+| Memory, idle      | 42 MB   | 53 MB       |
+| Memory, peak load | 49 MB   | 91 MB       |
 
 Run it yourself: `bun scripts/footprint.ts dist/wingpost` (memory is RSS from `/proc`).
 
@@ -33,7 +33,7 @@ The image has a health check (`wingpost health`) and stops cleanly (posts being 
 
 After the first sign-in, Wingpost asks you to confirm its public URL (prefilled from the address in your browser). Callback URLs and links are built from it, never from the Host header. Change it later in Settings, or on the server with `docker exec wingpost wingpost url https://post.example.com/wingpost` (sub-paths work; use this when a proxy serves Wingpost under one).
 
-The image (`Dockerfile`) is the `--aot` binary on distroless: no shell, runs as a non-root user, about 47 MB to download. Everything lives in the `/data` volume: copy it and you have copied Wingpost. Each GitHub release publishes `ghcr.io/dinwwwh/wingpost:<version>` and `:latest` for `linux/amd64` and `linux/arm64` (`.github/workflows/release.yml`). While the repository is private, run `docker login ghcr.io` first.
+The image (`Dockerfile`) is the `--aot` binary on distroless: no shell, runs as a non-root user, about 40 MB to download. Everything lives in the `/data` volume: copy it and you have copied Wingpost. Each GitHub release publishes `ghcr.io/dinwwwh/wingpost:<version>` and `:latest` for `linux/amd64` and `linux/arm64` (`.github/workflows/release.yml`). While the repository is private, run `docker login ghcr.io` first.
 
 There are no settings to pass: no environment variables, and no flags beyond `--data`, `--port` and `--host` for running from source.
 
