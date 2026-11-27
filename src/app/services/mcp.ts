@@ -5,7 +5,7 @@ import { BRAND } from '../../brand'
 import type { Actor } from '../../core/auth/provider'
 import type { Instance } from '../../core/instance'
 import { fetchPublic } from '../../core/public-fetch'
-import { allows, type Scope } from '../../core/scopes'
+import { allows, type Scope, SCOPE_LABEL } from '../../core/scopes'
 import { mcpLog } from '../schema'
 import * as analytics from './analytics'
 import { auditPost } from './audit'
@@ -125,7 +125,7 @@ const TOOLS: Tool[] = [
   {
     id: 'schedule_post',
     desc: 'Schedule a post for a date and time',
-    scope: 'full',
+    scope: 'write',
     input: postInput.extend({
       at: z.string().optional().describe('ISO date-time; omit to use the next free queue time'),
     }),
@@ -139,7 +139,7 @@ const TOOLS: Tool[] = [
   {
     id: 'publish_now',
     desc: 'Publish a post right away',
-    scope: 'full',
+    scope: 'write',
     input: postInput,
     run: (inst, a, actor) => {
       const p = posts.save(inst, toSave(a, 'now'), actor.name)
@@ -150,7 +150,7 @@ const TOOLS: Tool[] = [
   {
     id: 'reply_to_comment',
     desc: 'Reply to a comment as you',
-    scope: 'full',
+    scope: 'write',
     input: z.object({ thread_key: z.string(), text: z.string() }),
     run: async (inst, a, actor) => {
       const r = await inbox.reply(inst, a.thread_key, a.text)
@@ -170,8 +170,8 @@ const TOOLS: Tool[] = [
     input: postInput.partial().extend({ id: z.string() }),
     run: (inst, a, actor) => {
       const cur = posts.get(inst, a.id)
-      if (cur.status !== 'draft' && !allows(actor.scope, 'full'))
-        throw new UserError('Editing a scheduled post needs full access.', 'FORBIDDEN')
+      if (cur.status !== 'draft' && !allows(actor.scope, 'write'))
+        throw new UserError('Editing a scheduled post needs Write access.', 'FORBIDDEN')
       const merged = {
         channels: a.channels ?? cur.channels,
         text: a.text ?? cur.text,
@@ -203,7 +203,7 @@ const TOOLS: Tool[] = [
   {
     id: 'delete_post',
     desc: 'Delete a post that is not published yet',
-    scope: 'full',
+    scope: 'write',
     input: z.object({ id: z.string() }),
     run: (inst, a, actor) => {
       const p = posts.get(inst, a.id)
@@ -384,8 +384,11 @@ async function handleOne(inst: Instance, actor: Actor, m: any): Promise<unknown>
         return text(`${tool.id} is turned off in ${BRAND.name} settings.`, true)
       }
       if (!allows(actor.scope, tool.scope)) {
-        log(inst, actor, tool.id, false, `Needs ${tool.scope} access`)
-        return text(`${tool.id} needs ${tool.scope} access; this token has ${actor.scope}.`, true)
+        log(inst, actor, tool.id, false, `Needs ${SCOPE_LABEL[tool.scope]} access`)
+        return text(
+          `${tool.id} needs ${SCOPE_LABEL[tool.scope]} access; this token has ${SCOPE_LABEL[actor.scope]}.`,
+          true,
+        )
       }
       const parsed = tool.input.safeParse(m.params?.arguments ?? {})
       if (!parsed.success) {

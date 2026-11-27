@@ -6,7 +6,7 @@ import { ago, api, orpc, refresh, when } from '../lib'
 import { Icon, Tile, toast, toastError } from '../ui'
 
 export function Inbox() {
-  const { state, tz, canDraft } = useApp()
+  const { state, tz, canDraft, canWrite } = useApp()
   const [filter, setFilter] = React.useState<'all' | 'unread' | 'done'>('all')
   const [channel, setChannel] = React.useState<string | undefined>()
   const [sel, setSel] = React.useState<string | null>(null)
@@ -187,7 +187,7 @@ export function Inbox() {
                 </div>
               ))}
             </div>
-            {canDraft && (
+            {canWrite && (
               <form className="replybox" onSubmit={send}>
                 <label className="sr" htmlFor="reply-in">
                   Reply

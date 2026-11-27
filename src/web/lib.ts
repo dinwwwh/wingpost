@@ -31,7 +31,8 @@ export const refresh = () => queryClient.invalidateQueries()
 export type State = Awaited<ReturnType<typeof api.state>>
 export type Post = Awaited<ReturnType<typeof api.posts.get>>
 export type Channel = Awaited<ReturnType<typeof api.channels.list>>[number]
-export type Scope = 'read' | 'draft' | 'full'
+export type Scope = 'read' | 'draft' | 'write' | 'full'
+export const SCOPES: Scope[] = ['read', 'draft', 'write', 'full']
 
 /** The sign-in code command, for the Docker image (README) or the plain binary. */
 export const CODE_CMD = {
@@ -53,24 +54,26 @@ export function setRuns(r: Runs) {
   } catch {}
 }
 
-const RANK: Record<Scope, number> = { read: 0, draft: 1, full: 2 }
+const RANK: Record<Scope, number> = { read: 0, draft: 1, write: 2, full: 3 }
 /** True when `have` covers `need`. */
 export const allows = (have: Scope, need: Scope) => RANK[have] >= RANK[need]
 
 export const SCOPE_LABEL: Record<Scope, string> = {
   read: 'Read only',
   draft: 'Read and draft',
+  write: 'Write',
   full: 'Full access',
 }
 export const SCOPE_HELP: Record<Scope, string> = {
   read: 'Can look at the calendar, queue, inbox and analytics. Cannot change anything.',
-  draft:
-    'Can also write drafts and replies, and make Read and draft MCP tokens. Cannot publish, schedule or change settings.',
-  full: 'Can do everything: publish, schedule, connect channels and manage sessions and MCP tokens.',
+  draft: 'Can also write drafts. Cannot publish, schedule, reply or change settings.',
+  write: 'Can also schedule, publish and reply. Cannot change settings.',
+  full: 'Can do everything, including channels, access, backups and MCP tokens.',
 }
 export const SCOPE_CLS: Record<Scope, string> = {
   read: 'ps ps-draft',
   draft: 'ps ps-scheduled',
+  write: 'ps ps-published',
   full: 'ps ps-full',
 }
 export const PST: Record<string, string> = {

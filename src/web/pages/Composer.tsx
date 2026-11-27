@@ -60,7 +60,7 @@ function writeUnsent(u: Unsent | null) {
 }
 
 function Editor({ init, post, onClose }: { init: ComposeInit; post: any; onClose: () => void }) {
-  const { state, tz, canFull } = useApp()
+  const { state, tz, canWrite } = useApp()
   const { go } = useRoute()
   const chans = state.channels.filter((c) => c.enabled)
   const usable = chans.filter(
@@ -101,7 +101,7 @@ function Editor({ init, post, onClose }: { init: ComposeInit; post: any; onClose
   const fileImg = React.useRef<HTMLInputElement>(null)
   const fileVid = React.useRef<HTMLInputElement>(null)
   const readOnly = post && (post.status === 'published' || post.status === 'publishing')
-  const draftOnly = !canFull
+  const draftOnly = !canWrite
 
   const selC = chans.filter((c) => sel.includes(c.id))
   const pvId = pv && sel.includes(pv) ? pv : (selC[0]?.id ?? null)
@@ -267,7 +267,7 @@ function Editor({ init, post, onClose }: { init: ComposeInit; post: any; onClose
                       Reconnect {state.channels.find((c) => c.id === failCh.channelId)?.name}
                     </button>
                   )}
-                  {canFull && (
+                  {canWrite && (
                     <button type="button" className="btn primary sm" onClick={retry}>
                       Retry now
                     </button>
@@ -768,7 +768,7 @@ function Editor({ init, post, onClose }: { init: ComposeInit; post: any; onClose
           </div>
         </div>
         <div className="cm-foot">
-          {post && !readOnly && (canFull || post.status === 'draft') && (
+          {post && !readOnly && (canWrite || post.status === 'draft') && (
             <button type="button" className="ghost danger" onClick={del}>
               <Icon n="trash" /> Delete
             </button>

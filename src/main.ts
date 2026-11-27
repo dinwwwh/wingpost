@@ -87,6 +87,7 @@ ${E}_SECRET_KEY can hold a base64 32-byte key instead of <data>/secret.key.`,
       new Option('--scope <scope>', 'What the new session may do (asked, or full)').choices([
         'read',
         'draft',
+        'write',
         'full',
       ]),
     )
@@ -210,7 +211,12 @@ async function run(cmd: string, args: string[], flags: Flags) {
                 'What can this session do?',
                 [
                   { value: 'read', label: 'Read only', hint: 'look, change nothing' },
-                  { value: 'draft', label: 'Read and draft', hint: 'also drafts and replies' },
+                  { value: 'draft', label: 'Read and draft', hint: 'also drafts' },
+                  {
+                    value: 'write',
+                    label: 'Write',
+                    hint: 'also schedules, publishes and replies; no settings',
+                  },
                   { value: 'full', label: 'Full access', hint: 'everything' },
                 ],
                 'full',

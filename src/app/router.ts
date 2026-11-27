@@ -7,7 +7,7 @@ import { BRAND } from '../brand'
 import { createBackup, listBackups } from '../core/backup'
 import { dirSize } from '../core/files'
 import { authed, ORPCError } from '../core/rpc'
-import { allows, SCOPES } from '../core/scopes'
+import { allows, SCOPE_LABEL, SCOPES } from '../core/scopes'
 import { POST_STATUSES } from './schema'
 import * as analytics from './services/analytics'
 import { auditPost, channelName } from './services/audit'
@@ -34,6 +34,7 @@ const can = (scope: (typeof SCOPES)[number]) =>
 
 const read = can('read')
 const draft = can('draft')
+const write = can('write')
 const full = can('full')
 
 const saveInput = z.object({
@@ -241,11 +242,11 @@ export const appRouter = {
       .input(z.object({ id: z.string() }))
       .handler(({ input, context }) => posts.get(context.inst, input.id)),
     save: draft.input(saveInput).handler(({ input, context }) => {
-      if (input.action !== 'draft' && !allows(context.actor.scope, 'full'))
+      if (input.action !== 'draft' && !allows(context.actor.scope, 'write'))
         throw new ORPCError('FORBIDDEN', { message: 'This session can save drafts only.' })
       if (
         input.id &&
-        !allows(context.actor.scope, 'full') &&
+        !allows(context.actor.scope, 'write') &&
         posts.get(context.inst, input.id).status !== 'draft'
       )
         throw new ORPCError('FORBIDDEN', { message: 'This session can only change drafts.' })
@@ -255,7 +256,7 @@ export const appRouter = {
     }),
     remove: draft.input(z.object({ id: z.string() })).handler(({ input, context }) => {
       if (
-        !allows(context.actor.scope, 'full') &&
+        !allows(context.actor.scope, 'write') &&
         posts.get(context.inst, input.id).status !== 'draft'
       )
         throw new ORPCError('FORBIDDEN', { message: 'This session can only delete drafts.' })
@@ -264,7 +265,7 @@ export const appRouter = {
     }),
     move: draft.input(z.object({ id: z.string(), at: z.date() })).handler(({ input, context }) => {
       if (
-        !allows(context.actor.scope, 'full') &&
+        !allows(context.actor.scope, 'write') &&
         posts.get(context.inst, input.id).status !== 'draft'
       )
         throw new ORPCError('FORBIDDEN', { message: 'This session can only move drafts.' })
@@ -272,7 +273,7 @@ export const appRouter = {
       auditPost(context.inst, context.actor, 'post.move', p)
       return p
     }),
-    retry: full.input(z.object({ id: z.string() })).handler(({ input, context }) => {
+    retry: write.input(z.object({ id: z.string() })).handler(({ input, context }) => {
       const p = posts.retry(context.inst, input.id)
       auditPost(context.inst, context.actor, 'post.retry', p)
       return p
@@ -313,7 +314,7 @@ export const appRouter = {
     setAlt: draft
       .input(z.object({ id: z.string(), alt: z.string().max(1500) }))
       .handler(({ input, context }) => media.setAlt(context.inst, input.id, input.alt)),
-    remove: full.input(z.object({ id: z.string() })).handler(({ input, context }) => {
+    remove: write.input(z.object({ id: z.string() })).handler(({ input, context }) => {
       const m = media.get(context.inst, input.id)
       context.inst.audit.add(context.actor, 'media.delete', `Deleted the file ${m.name}`, m.id)
       return media.remove(context.inst, input.id)
@@ -339,7 +340,7 @@ export const appRouter = {
         inbox.setDone(context.inst, input.key, input.done)
         return { ok: true }
       }),
-    reply: draft
+    reply: write
       .input(z.object({ key: z.string(), text: z.string().max(10000) }))
       .handler(async ({ input, context }) => {
         const r = await inbox.reply(context.inst, input.key, input.text)
@@ -393,7 +394,7 @@ export const appRouter = {
         if (!tool) throw new UserError(`No MCP tool called ${input.id}.`, 'NOT_FOUND')
         if (!allows(context.actor.scope, tool.scope))
           throw new UserError(
-            `${input.id} needs a full-access session to turn on or off.`,
+            `${input.id} needs ${SCOPE_LABEL[tool.scope]} access to turn on or off.`,
             'FORBIDDEN',
           )
         mcp.setTool(context.inst, input.id, input.on)

@@ -17,13 +17,28 @@ describe('the command line asks for what it needs in a terminal', () => {
   test('access-code asks for the scope and a name', async () => {
     const t = pty(['access-code'], { env: env() })
     await t.see('What can this session do?')
-    t.send(KEY.up) // Full access -> Read and draft
+    t.send(KEY.up) // Full access -> Write
     t.send(KEY.enter)
     await t.see('Name this device')
     t.send('iPad')
     t.send(KEY.enter)
-    const out = await t.see(CODE)
+    const w = (await t.see(CODE)).match(CODE)!
     expect(await t.exit()).toBe(0)
+    expect((await client(s.base).call('auth.redeem', { code: w[1] + w[2] })).data).toEqual({
+      scope: 'write',
+      name: 'iPad',
+    })
+
+    const t2 = pty(['access-code'], { env: env() })
+    await t2.see('What can this session do?')
+    t2.send(KEY.up)
+    t2.send(KEY.up) // Full access -> Read and draft
+    t2.send(KEY.enter)
+    await t2.see('Name this device')
+    t2.send('iPad')
+    t2.send(KEY.enter)
+    const out = await t2.see(CODE)
+    expect(await t2.exit()).toBe(0)
     const m = out.match(CODE)!
     const r = await client(s.base).call('auth.redeem', { code: m[1] + m[2] })
     expect(r.data).toEqual({ scope: 'draft', name: 'iPad' })
@@ -32,6 +47,7 @@ describe('the command line asks for what it needs in a terminal', () => {
   test('the name can be skipped', async () => {
     const t = pty(['access-code'], { env: env() })
     await t.see('What can this session do?')
+    t.send(KEY.up)
     t.send(KEY.up)
     t.send(KEY.up) // Full access -> Read only
     t.send(KEY.enter)
@@ -132,7 +148,7 @@ test('help lists every command, and an unknown command fails', async () => {
   expect(help.out).toContain('--no-input')
   const scope = await runCli(dataDir, 'access-code', '--scope', 'admin')
   expect(scope.code).not.toBe(0)
-  expect(scope.err).toContain('read, draft, full')
+  expect(scope.err).toContain('read, draft, write, full')
   const bad = await runCli(dataDir, 'bogus')
   expect(bad.code).toBe(2)
   expect(bad.err).toContain("unknown command 'bogus'")

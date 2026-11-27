@@ -58,7 +58,7 @@ export function Thumb({
 }
 
 export function Media() {
-  const { canDraft, canFull, compose, tz } = useApp()
+  const { canDraft, canWrite, compose, tz } = useApp()
   const q = useQuery(orpc.media.list.queryOptions())
   const items = (q.data?.items ?? []) as MediaItem[]
   const [f, setF] = React.useState<'all' | 'image' | 'video' | 'unused'>('all')
@@ -175,7 +175,7 @@ export function Media() {
           m={cur}
           tz={tz}
           canDraft={canDraft}
-          canFull={canFull}
+          canWrite={canWrite}
           onUse={() =>
             compose({
               media: [{ id: cur.id, name: cur.name, kind: cur.kind, alt: cur.alt, path: cur.path }],
@@ -192,14 +192,14 @@ function Side({
   m,
   tz,
   canDraft,
-  canFull,
+  canWrite,
   onUse,
   onDeleted,
 }: {
   m: MediaItem
   tz: string
   canDraft: boolean
-  canFull: boolean
+  canWrite: boolean
   onUse: () => void
   onDeleted: () => void
 }) {
@@ -284,7 +284,7 @@ function Side({
             Use in new post
           </button>
         )}
-        {canFull && (
+        {canWrite && (
           <button type="button" className="btn sm" onClick={del}>
             Delete
           </button>

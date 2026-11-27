@@ -3,7 +3,7 @@ import * as React from 'react'
 import { createRoot } from 'react-dom/client'
 
 import { type AppCtx, Ctx, RouteCtx, useApp, useRoute } from './ctx'
-import { BASE, orpc, queryClient, refresh, type Scope, SCOPE_LABEL } from './lib'
+import { allows, BASE, orpc, queryClient, refresh, type Scope, SCOPE_LABEL } from './lib'
 import { Analytics } from './pages/Analytics'
 import { Calendar } from './pages/Calendar'
 import { type ComposeInit, Composer } from './pages/Composer'
@@ -49,7 +49,8 @@ function Signed() {
   const ctx: AppCtx = {
     state: s,
     scope,
-    canDraft: scope !== 'read',
+    canDraft: allows(scope, 'draft'),
+    canWrite: allows(scope, 'write'),
     canFull: scope === 'full',
     tz: s.general.timezone,
     compose: (init = {}) => setComp(init),

@@ -41,7 +41,7 @@ export function Chips({ ids }: { ids: string[] }) {
 const snippet = (p: Post) => (p.text || p.thread[0] || '(no text)').slice(0, 120)
 
 export function Calendar() {
-  const { tz, compose, canDraft } = useApp()
+  const { tz, compose, canDraft, canWrite } = useApp()
   const { go } = useRoute()
   const t = today(tz)
   const [view, setView] = React.useState<'week' | 'month'>(
@@ -128,7 +128,9 @@ export function Calendar() {
       toastError(e)
     }
   }
-  const canDrag = (p: Post) => canDraft && p.status !== 'published' && p.status !== 'publishing'
+  const canDrag = (p: Post) =>
+    (canWrite && p.status !== 'published' && p.status !== 'publishing') ||
+    (canDraft && p.status === 'draft')
   const dragProps = (p: Post) => ({
     draggable: canDrag(p),
     onDragStart: (e: React.DragEvent) => {

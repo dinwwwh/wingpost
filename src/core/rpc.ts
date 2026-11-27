@@ -4,7 +4,7 @@ import { ORPCError, os } from '@orpc/server'
 
 import type { Actor } from './auth/provider'
 import type { Instance } from './instance'
-import { allows, type Scope } from './scopes'
+import { allows, type Scope, SCOPE_LABEL } from './scopes'
 
 /**
  * Request context. Handlers read `db`, `dataDir`, `baseUrl` and `actor` from here and never
@@ -28,7 +28,7 @@ export const authed = (need: Scope = 'read') =>
     // API tokens are for MCP only, so the MCP switch and tool switches always apply to them.
     if (a?.kind !== 'session') throw new ORPCError('UNAUTHORIZED', { message: 'Sign in first' })
     if (!allows(a.scope, need))
-      throw new ORPCError('FORBIDDEN', { message: `This needs ${need} access` })
+      throw new ORPCError('FORBIDDEN', { message: `This needs ${SCOPE_LABEL[need]} access` })
     return next({ context: { actor: a } })
   })
 

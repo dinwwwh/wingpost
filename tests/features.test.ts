@@ -317,7 +317,7 @@ describe('MCP', () => {
 
     const denied = await call(readT, 'publish_now', { channels: ['x'], text: 'nope' })
     expect(denied.body.result.isError).toBe(true)
-    expect(denied.body.result.content[0].text).toContain('needs full access')
+    expect(denied.body.result.content[0].text).toContain('needs Write access')
 
     await c.ok('mcp.setTool', { id: 'create_draft', on: false })
     expect(await names(draftT)).not.toContain('create_draft')
