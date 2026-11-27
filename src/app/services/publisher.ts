@@ -90,17 +90,16 @@ async function publishOnce(inst: Instance, postId: string, attempt: number) {
   const targets = inst.db.select().from(postTargets).where(eq(postTargets.postId, postId)).all()
   const thread = post.thread
   const files = mediaFiles(inst, postId)
-  const errors: string[] = []
   let retryable = false
   let retryAfterMs = 0
 
-  for (const tg of targets) {
-    if (tg.status === 'published') continue
+  // Each channel goes out at once, so a slow one holds up no other.
+  const one = async (tg: (typeof targets)[number]): Promise<string | undefined> => {
+    if (tg.status === 'published') return
     const p = platform(tg.channelId)
     // Failed for good on an earlier try (bad login, rejected post): left alone until Retry or an edit.
     if (tg.status === 'failed') {
-      errors.push(`${p.name}: ${tg.error ?? 'failed'}`)
-      continue
+      return `${p.name}: ${tg.error ?? 'failed'}`
     }
     // Turned off since the post was scheduled: nothing goes out there.
     if (!channels.row(inst, p.id).enabled) {
@@ -110,8 +109,7 @@ async function publishOnce(inst: Instance, postId: string, attempt: number) {
         .set({ status: 'failed', error: msg })
         .where(and(eq(postTargets.postId, postId), eq(postTargets.channelId, p.id)))
         .run()
-      errors.push(`${p.name}: ${msg}`)
-      continue
+      return `${p.name}: ${msg}`
     }
     const ctx = channels.ctxFor(inst, p.id)
     const where = and(eq(postTargets.postId, postId), eq(postTargets.channelId, p.id))
@@ -129,8 +127,7 @@ async function publishOnce(inst: Instance, postId: string, attempt: number) {
       if (found === undefined) {
         const msg = unsure(p.name, tg.sending, done.length)
         set({ status: 'failed', error: msg })
-        errors.push(`${p.name}: ${msg}`)
-        continue // never resend on a guess; Retry is the person's call
+        return `${p.name}: ${msg}` // never resend on a guess; Retry is the person's call
       }
       set({ sending: null, remoteParts: done, remoteId: done[0] ?? null })
     }
@@ -184,14 +181,15 @@ async function publishOnce(inst: Instance, postId: string, attempt: number) {
       // Each channel decides for itself: one that can pass with time stays pending, the rest fail.
       const again = !(e instanceof AuthExpiredError) && (!lost || settleLater) && isRetryable(e)
       set({ status: again ? 'pending' : 'failed', error: msg })
-      errors.push(`${p.name}: ${msg}`)
       if (again) {
         retryable = true
         if (e instanceof ApiError) retryAfterMs = Math.max(retryAfterMs, e.retryAfterMs ?? 0)
       }
       inst.log.warn(`publish ${postId} to ${p.id} failed`, msg)
+      return `${p.name}: ${msg}`
     }
   }
+  const errors = (await Promise.all(targets.map(one))).filter((e) => e !== undefined)
 
   if (!errors.length) {
     inst.db

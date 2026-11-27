@@ -346,6 +346,23 @@ describe('publishing a post', () => {
     await waitForPost(c, q.id, 'published')
   }, 30_000)
 
+  test('a slow channel does not hold up the others', async () => {
+    // Bluesky goes first and answers just inside the time limit.
+    up.fail['com.atproto.repo.createRecord'] = { status: 200, body: {}, lost: true, hangMs: 800 }
+    const p = await c.ok('posts.save', {
+      channels: ['x', 'bluesky'],
+      text: 'One slow, one quick',
+      action: 'now',
+    })
+    // X is live while Bluesky is still sending.
+    const mid = await until(async () => {
+      const r = await c.ok('posts.get', { id: p.id })
+      return r.targets.find((t: any) => t.channelId === 'x').status === 'published' && r
+    }, 700)
+    expect(mid.targets.find((t: any) => t.channelId === 'bluesky').status).not.toBe('published')
+    await waitForPost(c, p.id, 'published')
+  })
+
   test('an expired token fails at once and marks the channel for reconnect', async () => {
     up.fail['graph.facebook.com/v21.0/555/feed'] = {
       status: 400,
