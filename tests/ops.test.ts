@@ -363,6 +363,8 @@ describe('one data folder', () => {
       await s2.stop()
       void up.stop()
     },
+    // Two server starts plus 2.5 s of waiting: the default 5 s is too tight on a busy runner.
+    20_000,
   )
 
   test('migrate and reset-access work from the command line', async () => {

@@ -11,6 +11,7 @@
     "dev": "WINGPOST_DEV=1 bun --watch src/main.ts serve --data ./.data",
     "test": "bun test tests",
     "test:bin": "bun scripts/build.ts && WINGPOST_BIN=dist/wingpost bun test tests",
+    "screenshots": "bun scripts/screenshots.ts",
     "typecheck": "tsc --noEmit",
     "build": "bun scripts/build.ts",
     "build:aot": "bun scripts/build.ts --aot",
