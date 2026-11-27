@@ -10,6 +10,27 @@ import * as channels from './channels'
 import { general } from './settings'
 
 const byThread = (key: string) => eq(inbox.threadKey, key)
+type Row = typeof inbox.$inferSelect
+
+/** The post a reply is on: its first part, or any part of a thread. */
+const postOf = (inst: Instance, channelId: string, remoteId: string) =>
+  inst.db
+    .select({
+      postId: postTargets.postId,
+      text: sql<string>`COALESCE(${postTargets.textOverride}, ${posts.text})`,
+    })
+    .from(postTargets)
+    .innerJoin(posts, eq(posts.id, postTargets.postId))
+    .where(
+      and(
+        eq(postTargets.channelId, channelId),
+        or(
+          eq(postTargets.remoteId, remoteId),
+          sql`EXISTS (SELECT 1 FROM json_each(${postTargets.remoteParts}) WHERE value = ${remoteId})`,
+        ),
+      ),
+    )
+    .get()
 
 /**
  * Pulls new replies from every connected channel that supports it. The background check passes
@@ -32,50 +53,38 @@ export async function sync(inst: Instance, opts: { due?: boolean } = {}): Promis
     const since = new Date(inst.settings.get(`inbox:since:${ch.id}`, now - 7 * 86400_000))
     try {
       const items = await p.fetchReplies(channels.ctxFor(inst, ch.id), since)
-      for (const it of items) {
-        // The post this reply is on: its first part, or any part of a thread.
-        const post = it.postRemoteId
-          ? inst.db
-              .select({
-                postId: postTargets.postId,
-                text: sql<string>`COALESCE(${postTargets.textOverride}, ${posts.text})`,
-              })
-              .from(postTargets)
-              .innerJoin(posts, eq(posts.id, postTargets.postId))
-              .where(
-                and(
-                  eq(postTargets.channelId, ch.id),
-                  or(
-                    eq(postTargets.remoteId, it.postRemoteId),
-                    sql`EXISTS (SELECT 1 FROM json_each(${postTargets.remoteParts}) WHERE value = ${it.postRemoteId})`,
-                  ),
-                ),
-              )
-              .get()
-          : undefined
-        const r = inst.db
-          .insert(inbox)
-          .values({
-            id: newId(),
-            channelId: ch.id,
-            remoteId: it.remoteId,
-            threadKey: it.threadKey,
-            postId: post?.postId ?? null,
-            postText: post?.text ?? null,
-            authorName: it.authorName,
-            authorHandle: it.authorHandle ?? null,
-            text: it.text,
-            replyRef: it.replyRef,
-            createdAt: it.createdAt,
-          })
-          .onConflictDoNothing()
-          .returning({ id: inbox.id })
-          .get()
-        if (r) {
-          added++
-          inst.db.update(inbox).set({ done: false }).where(byThread(it.threadKey)).run()
+      // Many replies are on the same post: look each post up once.
+      const found = new Map<string, ReturnType<typeof postOf>>()
+      // One write to disk for the whole batch.
+      inst.db.transaction(() => {
+        for (const it of items) {
+          const rid = it.postRemoteId
+          if (rid && !found.has(rid)) found.set(rid, postOf(inst, ch.id, rid))
+          const post = rid ? found.get(rid) : undefined
+          const r = inst.db
+            .insert(inbox)
+            .values({
+              id: newId(),
+              channelId: ch.id,
+              remoteId: it.remoteId,
+              threadKey: it.threadKey,
+              postId: post?.postId ?? null,
+              postText: post?.text ?? null,
+              authorName: it.authorName,
+              authorHandle: it.authorHandle ?? null,
+              text: it.text,
+              replyRef: it.replyRef,
+              createdAt: it.createdAt,
+            })
+            .onConflictDoNothing()
+            .returning({ id: inbox.id })
+            .get()
+          if (r) {
+            added++
+            inst.db.update(inbox).set({ done: false }).where(byThread(it.threadKey)).run()
+          }
         }
-      }
+      })
       inst.settings.set(`inbox:since:${ch.id}`, now - 10 * 60_000)
     } catch (e) {
       rest(inst, ch.id, e)
@@ -85,28 +94,37 @@ export async function sync(inst: Instance, opts: { due?: boolean } = {}): Promis
   return added
 }
 
+/** A conversation as lists show it, from its messages in time order. */
+function summary(key: string, msgs: Row[]) {
+  const theirs = msgs.filter((m) => !m.mine)
+  const first = theirs[0] ?? msgs[0]
+  const last = msgs.at(-1)!
+  return {
+    key,
+    channelId: first.channelId,
+    author: first.authorName,
+    handle: first.authorHandle,
+    snippet: last.text.slice(0, 140),
+    at: last.createdAt,
+    unread: theirs.some((m) => !m.read),
+    done: msgs.every((m) => m.done),
+    postText: first.postText,
+  }
+}
+const messages = (msgs: Row[]) =>
+  msgs.map((m) => ({ id: m.id, mine: m.mine, author: m.authorName, text: m.text, at: m.createdAt }))
+
+/** Conversations, newest first, with counts for the filters. `withMessages` adds each one's messages. */
 export function threads(
   inst: Instance,
-  opts: { filter?: 'all' | 'unread' | 'done'; channel?: string } = {},
+  opts: { filter?: 'all' | 'unread' | 'done'; channel?: string; withMessages?: boolean } = {},
 ) {
   const rows = inst.db.select().from(inbox).orderBy(asc(inbox.createdAt)).all()
   const out = [...Map.groupBy(rows, (r) => r.threadKey)]
-    .map(([key, msgs]) => {
-      const theirs = msgs.filter((m) => !m.mine)
-      const last = msgs[msgs.length - 1]
-      const first = theirs[0] ?? msgs[0]
-      return {
-        key,
-        channelId: first.channelId,
-        author: first.authorName,
-        handle: first.authorHandle,
-        snippet: last.text.slice(0, 140),
-        at: last.createdAt,
-        unread: theirs.some((m) => !m.read),
-        done: msgs.every((m) => m.done),
-        postText: first.postText,
-      }
-    })
+    .map(([key, msgs]) => ({
+      ...summary(key, msgs),
+      messages: opts.withMessages ? messages(msgs) : undefined,
+    }))
     .toSorted((a, b) => b.at.getTime() - a.at.getTime())
   const counts = {
     all: out.filter((t) => !t.done).length,
@@ -129,22 +147,7 @@ export function threads(
 export function thread(inst: Instance, key: string) {
   const msgs = inst.db.select().from(inbox).where(byThread(key)).orderBy(asc(inbox.createdAt)).all()
   if (!msgs.length) throw new UserError('Conversation not found', 'NOT_FOUND')
-  const first = msgs.find((m) => !m.mine) ?? msgs[0]
-  return {
-    key,
-    channelId: first.channelId,
-    author: first.authorName,
-    handle: first.authorHandle,
-    postText: first.postText,
-    done: msgs.every((m) => m.done),
-    messages: msgs.map((m) => ({
-      id: m.id,
-      mine: m.mine,
-      author: m.authorName,
-      text: m.text,
-      at: m.createdAt,
-    })),
-  }
+  return { ...summary(key, msgs), messages: messages(msgs) }
 }
 
 export function markRead(inst: Instance, key: string) {

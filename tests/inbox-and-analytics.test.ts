@@ -123,6 +123,15 @@ describe('the inbox', () => {
     await c.ok('inbox.setDone', { key: ann.key, done: true })
     const after = await c.ok('inbox.threads', { filter: 'done' })
     expect(after.threads.map((x: any) => x.key)).toEqual([ann.key])
+    await c.ok('inbox.setDone', { key: ann.key, done: false })
+    await c.ok('inbox.setDone', { key: ann.key, done: true })
+    expect(
+      (await c.ok('audit.list', { action: 'inbox.*' })).slice(0, 3).map((e: any) => e.summary),
+    ).toEqual([
+      'Marked the conversation with Ann on Bluesky as done',
+      'Reopened the conversation with Ann on Bluesky',
+      'Marked the conversation with Ann on Bluesky as done',
+    ])
     expect((await c.ok('audit.list', { action: 'inbox.*' })).map((e: any) => e.summary)).toContain(
       'Replied to Ann on Bluesky: “Thank you!”',
     )

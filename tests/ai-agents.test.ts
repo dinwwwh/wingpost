@@ -84,6 +84,13 @@ describe('AI agents over MCP', () => {
         (m: any) => m.id === gif.body.result.structuredContent.id,
       ).mime,
     ).toBe('image/gif')
+    // Agents see which files no post uses yet.
+    const files = await agent('tools/call', { name: 'list_media', arguments: {} })
+    expect(
+      files.body.result.structuredContent.items.find(
+        (m: any) => m.id === gif.body.result.structuredContent.id,
+      ).used,
+    ).toBe(0)
     // Nothing private was ever asked for.
     expect(up.find((x) => x.host !== 'files.example').map((x) => x.host)).toEqual([])
     // Each request went to the address that was checked, not a fresh lookup of the name.
@@ -190,16 +197,24 @@ describe('AI agents over MCP', () => {
 
     // Draft tokens edit drafts only; Write tokens also edit scheduled posts and keep their time.
     const denied = await call(drafter, 'update_post', { id, text: 'nope' })
-    expect(denied.content[0].text).toBe('Editing a scheduled post needs Write access.')
+    expect(denied.content[0].text).toBe('Draft access can only change drafts.')
     const edited = await call(writer, 'update_post', { id, text: 'Agent edited' })
     expect(edited.structuredContent).toMatchObject({
       text: 'Agent edited',
       status: 'scheduled',
       scheduled_at: at.toISOString(),
     })
-    const d = await call(drafter, 'create_draft', { channels: ['x'], text: 'Draft one' })
+    // An edit keeps what it does not name, like the text written for one channel.
+    const d = await call(drafter, 'create_draft', {
+      channels: ['x', 'bluesky'],
+      text: 'Draft one',
+      overrides: { bluesky: 'Draft for Bluesky' },
+    })
     const d2 = await call(drafter, 'update_post', { id: d.structuredContent.id, text: 'Draft two' })
     expect(d2.structuredContent).toMatchObject({ text: 'Draft two', status: 'draft' })
+    expect((await c.ok('posts.get', { id: d2.structuredContent.id })).overrides).toEqual({
+      bluesky: 'Draft for Bluesky',
+    })
 
     // Published posts stay; others are deleted.
     const kept = await call(writer, 'delete_post', { id: post.id })
@@ -224,5 +239,9 @@ describe('AI agents over MCP', () => {
     const said = (await c.ok('audit.list', { q: 'Soon!' }))[0]
     expect(said.actor).toBe('Token “Writer” (Write)')
     expect(said.summary).toBe('Replied to Gus on Facebook: “Soon!”')
+    // Agents read each conversation whole.
+    const read = await call(writer, 'read_inbox', {})
+    const convo = read.structuredContent.items.find((t: any) => t.key === gus.key)
+    expect(convo.messages.map((m: any) => m.text)).toEqual(['Any docs?', 'Soon!'])
   })
 })

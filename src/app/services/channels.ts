@@ -227,7 +227,7 @@ export const summaries = (inst: Instance) =>
   })
 /** Channels that are on and signed in, for background syncs. */
 export const usable = (inst: Instance) =>
-  list(inst).filter((c) => c.status === 'ok' || c.status === 'ready')
+  summaries(inst).filter((c) => c.status === 'ok' || c.status === 'ready')
 
 export function setEnabled(inst: Instance, id: string, enabled: boolean) {
   row(inst, id)

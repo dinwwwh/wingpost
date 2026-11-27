@@ -17,6 +17,7 @@ import {
 import { newId } from '../../core/auth/tokens'
 import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
+import { allows, type Scope } from '../../core/scopes'
 import { shift } from '../../core/time'
 import { platform } from '../platforms'
 import { joinThread } from '../platforms/count'
@@ -44,6 +45,10 @@ function toDTO(
     ...rest,
     channels: targets.map((t) => t.channelId),
     targets: targets.map(({ postId: _p, remoteParts: _r, ...t }) => t),
+    /** Text written for one channel only, by channel id. */
+    overrides: Object.fromEntries(
+      targets.flatMap((t) => (t.textOverride === null ? [] : [[t.channelId, t.textOverride]])),
+    ) as Record<string, string>,
     media,
   }
 }
@@ -83,6 +88,14 @@ export function get(inst: Instance, id: string): PostDTO {
   const r = row(inst, id)
   if (!r) throw new UserError('Post not found', 'NOT_FOUND')
   return load(inst, [r])[0]
+}
+
+/** Draft access may change only drafts. Returns the post. */
+export function changeable(inst: Instance, scope: Scope, id: string, verb: string) {
+  const p = get(inst, id)
+  if (!allows(scope, 'write') && p.status !== 'draft')
+    throw new UserError(`Draft access can only ${verb} drafts.`, 'FORBIDDEN')
+  return p
 }
 
 export function list(

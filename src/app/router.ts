@@ -4,11 +4,9 @@ import { join } from 'node:path'
 import { z } from 'zod'
 
 import { BRAND } from '../brand'
-import type { Actor } from '../core/auth/provider'
 import * as backup from '../core/backup'
 import { UserError } from '../core/errors'
 import { dirSize } from '../core/files'
-import type { Instance } from '../core/instance'
 import { authed } from '../core/rpc'
 import { allows, SCOPE_LABEL } from '../core/scopes'
 import { type Feature, FEATURES } from './platforms/types'
@@ -28,14 +26,6 @@ const read = authed('read')
 const draft = authed('draft')
 const write = authed('write')
 const full = authed('full')
-
-/** A Draft session may change only drafts. Returns the post. */
-function draftOnly(c: { inst: Instance; actor: Actor }, id: string, verb: string) {
-  const p = posts.get(c.inst, id)
-  if (!allows(c.actor.scope, 'write') && p.status !== 'draft')
-    throw new UserError(`This session can only ${verb} drafts.`, 'FORBIDDEN')
-  return p
-}
 
 const saveInput = z.object({
   id: z.string().optional(),
@@ -252,17 +242,22 @@ export const appRouter = {
     save: draft.input(saveInput).handler(({ input, context }) => {
       if (input.action !== 'draft' && !allows(context.actor.scope, 'write'))
         throw new UserError('This session can save drafts only.', 'FORBIDDEN')
-      if (input.id) draftOnly(context, input.id, 'change')
+      if (input.id) posts.changeable(context.inst, context.actor.scope, input.id, 'change')
       const p = posts.save(context.inst, input, context.actor.name)
       auditPost(context.inst, context.actor, `post.${input.action}`, p)
       return p
     }),
     remove: draft.input(z.object({ id: z.string() })).handler(({ input, context }) => {
-      auditPost(context.inst, context.actor, 'post.delete', draftOnly(context, input.id, 'delete'))
+      auditPost(
+        context.inst,
+        context.actor,
+        'post.delete',
+        posts.changeable(context.inst, context.actor.scope, input.id, 'delete'),
+      )
       return posts.remove(context.inst, input.id)
     }),
     move: draft.input(z.object({ id: z.string(), at: z.date() })).handler(({ input, context }) => {
-      draftOnly(context, input.id, 'move')
+      posts.changeable(context.inst, context.actor.scope, input.id, 'move')
       const p = posts.move(context.inst, input.id, input.at)
       auditPost(context.inst, context.actor, 'post.move', p)
       return p
@@ -309,7 +304,16 @@ export const appRouter = {
     }),
     setAlt: draft
       .input(z.object({ id: z.string(), alt: z.string().max(1500) }))
-      .handler(({ input, context }) => media.setAlt(context.inst, input.id, input.alt)),
+      .handler(({ input, context }) => {
+        const m = media.setAlt(context.inst, input.id, input.alt)
+        context.inst.audit.add(
+          context.actor,
+          'media.alt',
+          `Changed the alt text of ${m.name}`,
+          m.id,
+        )
+        return m
+      }),
     remove: write.input(z.object({ id: z.string() })).handler(({ input, context }) => {
       const m = media.get(context.inst, input.id)
       context.inst.audit.add(context.actor, 'media.delete', `Deleted the file ${m.name}`, m.id)
@@ -334,6 +338,14 @@ export const appRouter = {
       .input(z.object({ key: z.string(), done: z.boolean() }))
       .handler(({ input, context }) => {
         inbox.setDone(context.inst, input.key, input.done)
+        const t = inbox.thread(context.inst, input.key)
+        const who = `the conversation with ${t.author} on ${channelName(t.channelId)}`
+        context.inst.audit.add(
+          context.actor,
+          input.done ? 'inbox.done' : 'inbox.reopen',
+          input.done ? `Marked ${who} as done` : `Reopened ${who}`,
+          input.key,
+        )
         return { ok: true }
       }),
     reply: write
@@ -350,7 +362,7 @@ export const appRouter = {
     report: read
       .input(
         z.object({
-          days: z.union([z.literal(7), z.literal(30), z.literal(90)]),
+          days: analytics.DAYS,
           channel: z.string().optional(),
         }),
       )

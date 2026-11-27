@@ -52,8 +52,10 @@ describe('media library', () => {
     expect((await c.fetch(m.path)).status).toBe(404)
     expect((await c.ok('media.list')).items.map((x: any) => x.id)).not.toContain(m.id)
     expect((await c.call('media.setAlt', { id: m.id, alt: 'x' })).status).toBe(404)
-    expect((await c.ok<any[]>('audit.list', { q: 'alt.png' }))[0].summary).toBe(
+    expect((await c.ok<any[]>('audit.list', { q: 'alt.png' })).map((e) => e.summary)).toEqual([
       'Deleted the file alt.png',
-    )
+      'Changed the alt text of alt.png',
+      'Uploaded alt.png',
+    ])
   })
 })

@@ -528,13 +528,13 @@ describe('publishing a post', () => {
     })
     const edit = { id: sched.id, channels: ['bluesky'], text: 'Changed', action: 'draft' }
     expect((await helper.call('posts.save', edit)).error.message).toBe(
-      'This session can only change drafts.',
+      'Draft access can only change drafts.',
     )
     expect((await helper.call('posts.move', { id: sched.id, at: later })).error.message).toBe(
-      'This session can only move drafts.',
+      'Draft access can only move drafts.',
     )
     expect((await helper.call('posts.remove', { id: sched.id })).error.message).toBe(
-      'This session can only delete drafts.',
+      'Draft access can only delete drafts.',
     )
     expect((await c.ok('posts.get', { id: sched.id })).text).toBe('Scheduled by the owner')
 
