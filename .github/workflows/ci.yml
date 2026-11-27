@@ -83,8 +83,8 @@ jobs:
         run: |
           podman build --format docker -t wingpost:ci .
           podman run -d --name wingpost --restart unless-stopped -p 8091:8080 -v wingpost:/data wingpost:ci
-          for i in $(seq 1 30); do curl -fs http://localhost:8091/ >/dev/null && break; sleep 1; done
-          curl -fs http://localhost:8091/ >/dev/null || { podman ps -a; podman logs wingpost; exit 1; }
+          for i in $(seq 1 30); do curl -fs http://127.0.0.1:8091/ >/dev/null && break; sleep 1; done
+          curl -fs http://127.0.0.1:8091/ >/dev/null || { podman ps -a; podman logs wingpost; exit 1; }
           podman exec wingpost wingpost access-code --scope read | grep -E '[A-Z2-9]{3} [A-Z2-9]{3}'
           podman healthcheck run wingpost
           podman rm -f wingpost
