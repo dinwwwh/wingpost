@@ -27,7 +27,7 @@ const X_SECRETS = {
 describe('connecting a channel', () => {
   test('Bluesky connects with an app password', async () => {
     const c = await signIn(s)
-    await c.ok('channels.setEnabled', { id: 'bluesky', enabled: true })
+    await c.ok('channels.add', { platform: 'bluesky' })
     const ch = await c.ok('channels.saveKeys', {
       id: 'bluesky',
       keys: { handle: 'me.bsky.social', appPassword: 'wrong' },
@@ -90,7 +90,7 @@ describe('connecting a channel', () => {
 
   test('X connects with four keys', async () => {
     const c = await signIn(s)
-    await c.ok('channels.setEnabled', { id: 'x', enabled: true })
+    await c.ok('channels.add', { platform: 'x' })
     await c.ok('channels.saveKeys', { id: 'x', keys: X_SECRETS })
     const r = await c.ok('channels.test', { id: 'x' })
     expect(r).toMatchObject({ ok: true, account: { name: 'Me on X', handle: '@me_x' } })
@@ -101,7 +101,7 @@ describe('connecting a channel', () => {
 
   test('Mastodon connects with a server and an access token, never shown again', async () => {
     const c = await signIn(s)
-    await c.ok('channels.setEnabled', { id: 'mastodon', enabled: true })
+    await c.ok('channels.add', { platform: 'mastodon' })
     await c.ok('channels.saveKeys', {
       id: 'mastodon',
       keys: { server: 'http://social.example', token: 'masto-token' },
@@ -168,7 +168,7 @@ describe('connecting a channel', () => {
 
   test('Facebook connects by signing in there, picks the Page, and can be disconnected', async () => {
     const c = await signIn(s)
-    await c.ok('channels.setEnabled', { id: 'facebook', enabled: true })
+    await c.ok('channels.add', { platform: 'facebook' })
     expect(await c.err('channels.connect', { id: 'facebook' })).toBe(
       '400 Add the Facebook keys first',
     )
@@ -304,7 +304,7 @@ describe('connecting a channel', () => {
     expect(guide).toContain('pages_manage_posts')
     expect(guide).not.toContain('read_insights')
     const xGuide = (await c.ok<any[]>('channels.list')).find((x) => x.id === 'x').guide
-    expect(xGuide.find((g: any) => g.perms)?.copy.value).toBe(s.base)
+    expect(xGuide.find((g: any) => g.perms)?.copy.value).toBe(`${s.base}oauth/x/callback`)
     expect((await c.ok<any[]>('audit.list')).map((e: any) => e.summary)).toContain(
       'Turned off analytics for Facebook',
     )
@@ -362,6 +362,146 @@ describe('connecting a channel', () => {
     expect(got.targets[0].error).not.toContain('Not sure')
   })
 
+  test('a second X account on the same app signs in with X, and posts go to each account', async () => {
+    const c = await signIn(s)
+    // The X app is shared: its keys are already there, so only the sign-in is left.
+    const x2 = await c.ok('channels.add', { platform: 'x', app: 'x' })
+    expect(x2).toMatchObject({ id: 'x-2', platform: 'x', status: 'need', connected: false })
+    expect(x2.app).toEqual({ id: 'x', shared: ['X (@me_x)'] })
+    expect(x2.fields.filter((f: any) => f.set).map((f: any) => f.key)).toEqual([
+      'apiKey',
+      'apiSecret',
+    ])
+    expect(x2.callbackUrl).toBe(`${s.base}oauth/x/callback`)
+    const { url } = await c.ok('channels.connect', { id: 'x-2' })
+    expect(url).toBe('https://api.x.com/oauth/authorize?oauth_token=rt1')
+    const asked = up.find((x) => x.path === '/oauth/request_token').at(-1)!
+    expect(asked.headers.authorization).toContain(
+      `oauth_callback="${encodeURIComponent(`${s.base}oauth/x/callback`)}"`,
+    )
+    // X sends the browser back with its own token, not our state.
+    const res = await c.fetch('oauth/x/callback?oauth_token=rt1&oauth_verifier=v1', {
+      redirect: 'manual',
+    })
+    expect(res.headers.get('location')).toContain('ch=x-2&connected=1')
+    const list = await c.ok<any[]>('channels.list')
+    expect(list.filter((x) => x.platform === 'x').map((x) => [x.id, x.name, x.status])).toEqual([
+      ['x', 'X (@me_x)', 'ok'],
+      ['x-2', 'X (@second_x)', 'ok'],
+    ])
+    expect(list.find((x) => x.id === 'x-2').connected).toBe(true)
+    expect((await c.ok<any[]>('audit.list', { q: 'second_x' }))[0].summary).toBe(
+      'Connected X (@second_x) as Second on X',
+    )
+    // One post, two accounts: each goes out with that account's own token.
+    up.clear()
+    const p = await c.ok('posts.save', { channels: ['x', 'x-2'], text: 'Twice', action: 'now' })
+    for (let i = 0; i < 50 && (await c.ok('posts.get', { id: p.id })).status !== 'published'; i++)
+      await Bun.sleep(100)
+    const sent = up.find((x) => x.path === '/2/tweets' && x.method === 'POST')
+    expect(
+      sent.map((x) => x.headers.authorization.match(/oauth_token="([^"]+)"/)![1]).toSorted(),
+    ).toEqual(['at-very-secret', 'at2'])
+    // A sign-in that X sends back twice, or after Cancel, connects nothing.
+    const again = await c.fetch('oauth/x/callback?oauth_token=rt1&oauth_verifier=v1', {
+      redirect: 'manual',
+    })
+    expect(again.headers.get('location')).toContain('error=')
+  })
+
+  test('another X app has its own keys, and changed app keys need every account on it tested again', async () => {
+    const c = await signIn(s)
+    const own = await c.ok('channels.add', { platform: 'x' })
+    expect(own).toMatchObject({ id: 'x-3', app: { id: 'x-2', shared: [] }, status: 'need' })
+    expect(own.fields.some((f: any) => f.set)).toBe(false)
+    const apps = (await c.ok<any[]>('channels.platforms')).find((p) => p.id === 'x').apps
+    expect(apps).toEqual([
+      { id: 'x', accounts: ['@me_x', '@second_x'] },
+      { id: 'x-2', accounts: ['X (account 3)'] },
+    ])
+    expect((await c.ok<any[]>('channels.platforms')).find((p) => p.id === 'bluesky').apps).toBe(
+      null,
+    )
+    expect(await c.err('channels.add', { platform: 'x', app: 'facebook' })).toBe(
+      '404 No such X app',
+    )
+    // New keys for the shared app: both accounts on it are tested again, the other app is not.
+    await c.ok('channels.saveKeys', { id: 'x', keys: { apiSecret: 'cs-new' } })
+    const st = Object.fromEntries((await c.ok<any[]>('channels.list')).map((x) => [x.id, x.status]))
+    // The signed-in account's token belonged to the old keys: it signs in again.
+    expect([st.x, st['x-2'], st['x-3']]).toEqual(['ready', 'need', 'need'])
+    expect((await c.ok('channels.test', { id: 'x' })).ok).toBe(true)
+    await c.ok('channels.connect', { id: 'x-2' })
+    await c.fetch('oauth/x/callback?oauth_token=rt1&oauth_verifier=v1', { redirect: 'manual' })
+    expect((await c.ok<any[]>('channels.list')).find((x) => x.id === 'x-2').status).toBe('ok')
+    await c.ok('channels.remove', { id: 'x-3' })
+  })
+
+  test('two Bluesky accounts each keep their own app password', async () => {
+    const c = await signIn(s)
+    const b2 = await c.ok('channels.add', { platform: 'bluesky' })
+    expect(b2).toMatchObject({ id: 'bluesky-2', app: null, status: 'need' })
+    expect(b2.fields.find((f: any) => f.key === 'appPassword').set).toBe(false)
+    await c.ok('channels.saveKeys', {
+      id: 'bluesky-2',
+      keys: { handle: 'work.bsky.social', appPassword: BSKY_SECRET },
+    })
+    expect((await c.ok('channels.test', { id: 'bluesky-2' })).ok).toBe(true)
+    const names = (await c.ok('state')).channels
+      .filter((x: any) => x.platform === 'bluesky')
+      .map((x: any) => x.name)
+    expect(names).toEqual(['Bluesky (@me.bsky.social)', 'Bluesky (@work.bsky.social)'])
+  })
+
+  test('removing an account takes it off posts not out yet; published ones keep it', async () => {
+    const c = await signIn(s)
+    const sent = await c.ok('posts.save', {
+      channels: ['bluesky-2'],
+      text: 'Out already',
+      action: 'now',
+    })
+    for (
+      let i = 0;
+      i < 50 && (await c.ok('posts.get', { id: sent.id })).status !== 'published';
+      i++
+    )
+      await Bun.sleep(100)
+    const at = new Date(Date.now() + 86400_000)
+    const only = await c.ok('posts.save', {
+      channels: ['bluesky-2'],
+      text: 'Only there',
+      action: 'schedule',
+      scheduledAt: at,
+    })
+    const both = await c.ok('posts.save', {
+      channels: ['bluesky', 'bluesky-2'],
+      text: 'Both',
+      action: 'schedule',
+      scheduledAt: at,
+    })
+    expect(await c.err('channels.remove', { id: 'nope' })).toBe('404 Unknown channel: nope')
+    const writer = await signIn(s, 'write')
+    expect((await writer.call('channels.remove', { id: 'bluesky-2' })).status).toBe(403)
+    await c.ok('channels.remove', { id: 'bluesky-2' })
+    expect((await c.ok<any[]>('channels.list')).map((x) => x.id)).not.toContain('bluesky-2')
+    expect(await c.ok('posts.get', { id: only.id })).toMatchObject({
+      status: 'draft',
+      channels: [],
+    })
+    expect(await c.ok('posts.get', { id: both.id })).toMatchObject({
+      status: 'scheduled',
+      channels: ['bluesky'],
+    })
+    expect((await c.ok('posts.get', { id: sent.id })).channels).toEqual(['bluesky-2'])
+    expect((await c.ok<any[]>('audit.list', { q: 'Removed' }))[0].summary).toBe(
+      'Removed Bluesky (@work.bsky.social)',
+    )
+    // Its id is not used again, so the old post never shows another account.
+    expect((await c.ok('channels.add', { platform: 'bluesky' })).id).toBe('bluesky-3')
+    await c.ok('channels.remove', { id: 'bluesky-3' })
+    await c.ok('posts.remove', { id: both.id })
+  })
+
   test('saved keys can be replaced but never shown again, whatever the access', async () => {
     const c = await signIn(s, 'full')
     const { token } = await c.ok('tokens.create', { name: 'Agent', scope: 'full' })
@@ -392,6 +532,8 @@ describe('connecting a channel', () => {
       'page-token',
       'side-token',
       'long-user-token',
+      'ats2',
+      'rts1',
     ]) {
       expect(outputs).not.toContain(secret)
     }

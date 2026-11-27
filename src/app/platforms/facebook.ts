@@ -97,8 +97,8 @@ export const facebook: Platform = {
   about: 'Publish to a Facebook Page you manage.',
   hint: 'Create a Business app in Meta for Developers and add Facebook Login for Business. Wingpost asks for the permissions below when you connect; you only need the required ones to post.',
   fields: [
-    { key: 'appId', label: 'App ID', placeholder: '1234567890', secret: false },
-    { key: 'appSecret', label: 'App secret', secret: true },
+    { key: 'appId', label: 'App ID', placeholder: '1234567890', secret: false, app: true },
+    { key: 'appSecret', label: 'App secret', secret: true, app: true },
   ],
   permissions: [
     {
@@ -170,7 +170,7 @@ export const facebook: Platform = {
   firstComment: true,
   media: { maxImages: 10, video: true },
 
-  authorizeUrl(ctx, redirectUri, state) {
+  async authorize(ctx, redirectUri, state) {
     if (!ctx.keys.appId) throw new Error('Add the App ID first')
     const u = new URL(`https://www.facebook.com/${V}/dialog/oauth`)
     u.searchParams.set('client_id', ctx.keys.appId.trim())
@@ -178,7 +178,7 @@ export const facebook: Platform = {
     u.searchParams.set('state', state)
     u.searchParams.set('scope', ctx.scopes.join(','))
     u.searchParams.set('response_type', 'code')
-    return u.toString()
+    return { url: u.toString() }
   },
 
   async callback(ctx, params, redirectUri) {

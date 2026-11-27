@@ -5,6 +5,7 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from '
 import { join, resolve } from 'node:path'
 
 import { runCli, signIn, startServer, tmp } from './harness'
+import { startUpstream } from './upstream'
 
 const ROOT = resolve(import.meta.dir, '..')
 const sql = (f: string) => readFileSync(join(ROOT, f), 'utf8')
@@ -79,6 +80,64 @@ describe('upgrading', () => {
     // Rolling back to a version that seals secrets puts the key back next to the old database.
     expect((await runCli(dir, 'rollback')).code).toBe(0)
     expect(readFileSync(join(dir, 'secret.key'), 'utf8').trim()).toBe(key.toString('base64'))
+  })
+
+  test('a channel from before several accounts keeps its keys, posts and stats; its app keys move to its app', async () => {
+    const dir = firstReleaseFolder()
+    const key = randomBytes(32)
+    writeFileSync(join(dir, 'secret.key'), key.toString('base64') + '\n', { mode: 0o600 })
+    const db = new Database(join(dir, 'wingpost.sqlite'))
+    const put = db.query('INSERT INTO secrets (name, value, updated_at) VALUES (?, ?, 1)')
+    put.run(
+      'channel:x:keys',
+      seal(key, { apiKey: 'ck', apiSecret: 'cs', accessToken: 'at', accessSecret: 'ats' }),
+    )
+    put.run('channel:x:token', seal(key, { userId: '42', username: 'me_x' }))
+    put.run('channel:facebook:keys', seal(key, { appId: '123', appSecret: 'fb-secret' }))
+    db.exec(`INSERT INTO channels (id, enabled, status, account_name, account_handle, updated_at)
+             VALUES ('x', 1, 'ok', 'Me on X', '@me_x', 1), ('facebook', 1, 'need', NULL, NULL, 1),
+                    ('mastodon', 0, 'off', NULL, NULL, 1)`)
+    db.close()
+
+    const up = startUpstream()
+    const s = await startServer({ dataDir: dir, upstream: up.url })
+    try {
+      const c = await signIn(s)
+      const list = await c.ok<any[]>('channels.list')
+      // Never set up: no longer listed. Bluesky stays, for its old post and stats.
+      expect(list.map((x) => [x.id, x.platform, x.app?.id ?? null])).toEqual([
+        ['x', 'x', 'x'],
+        ['facebook', 'facebook', 'facebook'],
+        ['bluesky', 'bluesky', null],
+      ])
+      const x = list.find((ch) => ch.id === 'x')
+      expect(x.fields.map((f: any) => [f.key, f.app, f.set])).toEqual([
+        ['apiKey', true, true],
+        ['apiSecret', true, true],
+        ['accessToken', false, true],
+        ['accessSecret', false, true],
+      ])
+      expect(x).toMatchObject({ status: 'ok', name: 'X' })
+      expect((await c.ok('channels.test', { id: 'x' })).ok).toBe(true)
+      expect(list.find((ch) => ch.id === 'facebook').fields[0]).toMatchObject({
+        key: 'appId',
+        app: true,
+        value: '123',
+      })
+      expect((await c.ok('posts.get', { id: 'p1' })).channels).toEqual(['bluesky'])
+      expect(JSON.stringify(list)).not.toContain('fb-secret')
+    } finally {
+      await s.stop()
+      void up.stop()
+    }
+    const after = new Database(join(dir, 'wingpost.sqlite'))
+    expect(after.query('SELECT name, value FROM secrets ORDER BY name').all()).toEqual([
+      { name: 'app:facebook:keys', value: '{"appId":"123","appSecret":"fb-secret"}' },
+      { name: 'app:x:keys', value: '{"apiKey":"ck","apiSecret":"cs"}' },
+      { name: 'channel:x:keys', value: '{"accessToken":"at","accessSecret":"ats"}' },
+      { name: 'channel:x:token', value: '{"userId":"42","username":"me_x"}' },
+    ])
+    after.close()
   })
 
   test('an old data folder upgrades in place, keeps its data and a copy from before', async () => {

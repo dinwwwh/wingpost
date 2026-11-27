@@ -221,7 +221,7 @@ function OpenTimes({ date }: { date: string }) {
 }
 
 function SlotRow({ c }: { c: State['channels'][number] }) {
-  const { id, name, short, postingTimes: times } = c
+  const { id, platform, name, short, postingTimes: times } = c
   const { canFull } = useApp()
   const [adding, setAdding] = React.useState(false)
   const [v, setV] = React.useState('09:00')
@@ -229,7 +229,7 @@ function SlotRow({ c }: { c: State['channels'][number] }) {
   return (
     <div className="qs-row">
       <span className="qs-ch">
-        <Tile id={id} short={short} size="sm" />
+        <Tile id={platform} short={short} size="sm" />
         {name}
       </span>
       <div className="qs-times">

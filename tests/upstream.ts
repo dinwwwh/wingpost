@@ -191,8 +191,26 @@ export function startUpstream() {
             !req.headers.get('authorization')!.includes('oauth_consumer_key="ck"')
           )
             return json({ title: 'Unauthorized' }, 401)
+          const auth = req.headers.get('authorization')!
+          // Sign in with X (OAuth 1.0a): a request token, then the account's own token.
+          if (p === '/oauth/request_token')
+            return auth.includes('oauth_callback=') && !auth.includes('oauth_token=')
+              ? new Response(
+                  'oauth_token=rt1&oauth_token_secret=rts1&oauth_callback_confirmed=true',
+                )
+              : json({ errors: [{ message: 'Bad request token call' }] }, 400)
+          if (p === '/oauth/access_token')
+            return auth.includes('oauth_token="rt1"') && auth.includes('oauth_verifier="v1"')
+              ? new Response(
+                  'oauth_token=at2&oauth_token_secret=ats2&user_id=43&screen_name=second_x',
+                )
+              : json({ errors: [{ message: 'Invalid verifier' }] }, 401)
           if (p === '/2/users/me')
-            return json({ data: { id: '42', name: 'Me on X', username: 'me_x' } })
+            return json({
+              data: auth.includes('oauth_token="at2"')
+                ? { id: '43', name: 'Second on X', username: 'second_x' }
+                : { id: '42', name: 'Me on X', username: 'me_x' },
+            })
           if (p === '/2/tweets' && req.method === 'POST')
             return json({ data: { id: `t${++seq}`, text: body.text } })
           // v2 media upload: initialize, append, finalize (video is "processed" once), status, alt text.

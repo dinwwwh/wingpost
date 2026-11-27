@@ -242,21 +242,27 @@ export async function until<T>(
   throw new Error(`Timed out; last value: ${JSON.stringify(last)}`)
 }
 
+/** Adds the first account on a platform, unless it is there already. */
+async function have(c: Client, platform: string) {
+  if (!(await c.ok<any[]>('channels.list')).some((x) => x.id === platform))
+    await c.ok('channels.add', { platform })
+}
+
 /** Connects the three mock channels the way a person would in Settings › Channels. */
 export async function connectAll(c: Client) {
-  await c.ok('channels.setEnabled', { id: 'bluesky', enabled: true })
+  await have(c, 'bluesky')
   await c.ok('channels.saveKeys', {
     id: 'bluesky',
     keys: { handle: 'me.bsky.social', appPassword: 'app-pass-1234' },
   })
   await c.ok('channels.test', { id: 'bluesky' })
-  await c.ok('channels.setEnabled', { id: 'x', enabled: true })
+  await have(c, 'x')
   await c.ok('channels.saveKeys', {
     id: 'x',
     keys: { apiKey: 'ck', apiSecret: 'cs', accessToken: 'at', accessSecret: 'ats' },
   })
   await c.ok('channels.test', { id: 'x' })
-  await c.ok('channels.setEnabled', { id: 'facebook', enabled: true })
+  await have(c, 'facebook')
   await c.ok('channels.saveKeys', { id: 'facebook', keys: { appId: '123', appSecret: 'sec' } })
   const { url } = await c.ok('channels.connect', { id: 'facebook' })
   await c.fetch(
@@ -267,7 +273,7 @@ export async function connectAll(c: Client) {
 
 /** Connects the mock Mastodon account with a server address and an access token. */
 export async function connectMastodon(c: Client) {
-  await c.ok('channels.setEnabled', { id: 'mastodon', enabled: true })
+  await have(c, 'mastodon')
   await c.ok('channels.saveKeys', {
     id: 'mastodon',
     keys: { server: 'social.example', token: 'masto-token' },

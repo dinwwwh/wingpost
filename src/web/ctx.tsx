@@ -68,7 +68,7 @@ export function Chips({ ids }: { ids: string[] }) {
     <>
       {ids.map((id) => {
         const c = state.channels.find((x) => x.id === id)
-        return c ? <Tile key={id} id={id} short={c.short} size="xs" title={c.name} /> : null
+        return c ? <Tile key={id} id={c.platform} short={c.short} size="xs" title={c.name} /> : null
       })}
     </>
   )

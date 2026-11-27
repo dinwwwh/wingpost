@@ -222,7 +222,7 @@ describe('checking for replies', () => {
           .filter((x) => x.inbox)
           .map((x) => [x.id, x.inbox.every]),
       )
-    expect(await every()).toEqual({ x: 30, facebook: 5, bluesky: 5, mastodon: 5 })
+    expect(await every()).toEqual({ x: 30, facebook: 5, bluesky: 5 })
     expect((await c.ok<any[]>('channels.list')).find((x) => x.id === 'x').inbox.note).toContain(
       'X API credits',
     )

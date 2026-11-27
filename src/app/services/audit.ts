@@ -1,18 +1,10 @@
 import type { Actor } from '../../core/auth/provider'
 import type { Instance } from '../../core/instance'
-import { platform } from '../platforms'
+import { nameOf } from './channels'
 import type { PostDTO } from './posts'
 
-const names = (ids: string[]) =>
-  ids
-    .map((id) => {
-      try {
-        return platform(id).name
-      } catch {
-        return id
-      }
-    })
-    .join(', ') || 'no channel'
+const names = (inst: Instance, ids: string[]) =>
+  ids.map((id) => nameOf(inst, id)).join(', ') || 'no channel'
 const snip = (t: string) => {
   const s = t.replace(/\s+/g, ' ').trim()
   return s.length > 60 ? s.slice(0, 57) + '…' : s || '(no text)'
@@ -28,7 +20,7 @@ export function auditPost(
   p: PostDTO,
   extra = '',
 ) {
-  const what = `“${snip(p.text)}” on ${names(p.channels)}`
+  const what = `“${snip(p.text)}” on ${names(inst, p.channels)}`
   const verbs: Record<string, string> = {
     'post.draft': `Saved a draft: ${what}`,
     'post.schedule': `Scheduled ${what} for ${when(p.scheduledAt)}`,
@@ -48,7 +40,7 @@ export function auditPost(
   )
 }
 
-export const channelName = (id: string) => names([id])
+export const channelName = (inst: Instance, id: string) => nameOf(inst, id)
 
 export const auditReply = (
   inst: Instance,
@@ -60,6 +52,6 @@ export const auditReply = (
   inst.audit.add(
     actor,
     'inbox.reply',
-    `Replied to ${r.author} on ${channelName(r.channelId)}: “${text.slice(0, 60)}”`,
+    `Replied to ${r.author} on ${channelName(inst, r.channelId)}: “${text.slice(0, 60)}”`,
     key,
   )

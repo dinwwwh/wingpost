@@ -1,7 +1,7 @@
 import { BRAND } from '../../brand'
 import type { Instance } from '../../core/instance'
-import { ApiError, AuthExpiredError, platform } from '../platforms'
-import { markExpired } from './channels'
+import { ApiError, AuthExpiredError } from '../platforms'
+import { markExpired, nameOf } from './channels'
 import { notify } from './push'
 
 // Background reads (inbox, metrics) must not eat the API budget a creator needs for posting.
@@ -18,7 +18,7 @@ export function rest(inst: Instance, ch: string, e: unknown) {
   if (e instanceof AuthExpiredError) {
     // Say so once, before a scheduled post finds out the hard way.
     if (markExpired(inst, ch, e.message)) {
-      const name = platform(ch).name
+      const name = nameOf(inst, ch)
       notify(inst, {
         title: `Reconnect ${name}`,
         body: `${name} signed ${BRAND.name} out. Scheduled posts to ${name} will fail until you reconnect.`,

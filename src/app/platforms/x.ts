@@ -17,16 +17,44 @@ import {
 
 const API = 'https://api.x.com/2'
 
+/** What X sign-in keeps: the account's token, and the account itself once tested. */
+type Token = {
+  token?: string
+  tokenSecret?: string
+  userId?: string
+  username?: string
+  /** A sign-in in progress (OAuth 1 request token). */
+  request?: { token: string; secret: string }
+}
+const tokenOf = (ctx: PlatformCtx) => (ctx.token ?? {}) as Token
+
+const appKeys = (ctx: PlatformCtx) => {
+  const k = ctx.keys
+  if (!k.apiKey || !k.apiSecret) throw new AuthExpiredError('Add the X API key and secret')
+  return { consumerKey: k.apiKey.trim(), consumerSecret: k.apiSecret.trim() }
+}
+
+/** The app's keys, with the signed-in account's token, else the pasted one (the app owner's). */
 const keysOf = (ctx: PlatformCtx): OAuth1Keys => {
   const k = ctx.keys
-  if (!k.apiKey || !k.apiSecret || !k.accessToken || !k.accessSecret)
-    throw new AuthExpiredError('Add all four X keys')
-  return {
-    consumerKey: k.apiKey.trim(),
-    consumerSecret: k.apiSecret.trim(),
-    token: k.accessToken.trim(),
-    tokenSecret: k.accessSecret.trim(),
-  }
+  const t = tokenOf(ctx)
+  const token = t.token ?? k.accessToken?.trim()
+  const tokenSecret = t.tokenSecret ?? k.accessSecret?.trim()
+  if (!token || !tokenSecret)
+    throw new AuthExpiredError('Sign in with X, or paste the access token and secret')
+  return { ...appKeys(ctx), token, tokenSecret }
+}
+
+/** OAuth 1 sign-in calls answer with form fields. */
+async function formOrThrow(res: Response, what: string) {
+  const text = await res.text()
+  if (!res.ok)
+    throw new Error(
+      res.status === 401
+        ? `${what} failed: X refused the API key. Check the key and secret, and that the callback URL is in the app's User authentication settings.`
+        : `${what} failed (${res.status}): ${text.slice(0, 300)}`,
+    )
+  return new URLSearchParams(text)
 }
 
 /** When X says a limit resets (epoch seconds): per 15-minute window, and per day. */
@@ -134,12 +162,12 @@ export const x: Platform = {
   inboxBackoff: true,
   docs: 'https://developer.x.com/en/portal/dashboard',
   about: 'Post text, images and threads to your X account.',
-  hint: 'Create an app in the X developer portal. In User authentication settings, set App permissions to Read and write, then generate the access token and secret (in that order).',
+  hint: 'Create an app in the X developer portal. In User authentication settings, set App permissions to Read and write. For the account that owns the app, paste its access token and secret; any other account signs in with X.',
   fields: [
-    { key: 'apiKey', label: 'API key', secret: true },
-    { key: 'apiSecret', label: 'API key secret', secret: true },
-    { key: 'accessToken', label: 'Access token', secret: true },
-    { key: 'accessSecret', label: 'Access token secret', secret: true },
+    { key: 'apiKey', label: 'API key', secret: true, app: true },
+    { key: 'apiSecret', label: 'API key secret', secret: true, app: true },
+    { key: 'accessToken', label: 'Access token', secret: true, optional: true },
+    { key: 'accessSecret', label: 'Access token secret', secret: true, optional: true },
   ],
   permissions: [
     {
@@ -155,7 +183,7 @@ export const x: Platform = {
       need: 'no',
     },
   ],
-  guide: ({ baseUrl }) => [
+  guide: ({ baseUrl, callbackUrl }) => [
     {
       title: 'Create an app',
       text: 'Sign in at console.x.com with the X account you post from. The X API is pay-per-use, so buy a few credits under Credits: posts, reply checks and analytics spend them (you can turn reply checks off in Wingpost). Then open Apps and create one. Any name works:',
@@ -164,24 +192,70 @@ export const x: Platform = {
     },
     {
       title: 'Set up user authentication',
-      text: 'In the app, open User authentication settings, then Set up. Choose Web App, Automated App or Bot, and set App permissions to Read and write. X asks for a Callback URI and a Website URL: Wingpost does not use them, so paste this address in both (https://example.com works if it is not public yet).',
-      copy: { label: 'Callback URI and Website URL', value: baseUrl },
+      text: `In the app, open User authentication settings, then Set up. Choose Web App, Automated App or Bot, and set App permissions to Read and write. Paste this Callback URI, which signs other accounts in, and your Wingpost address (${baseUrl}) as the Website URL.`,
+      copy: { label: 'Callback URI', value: callbackUrl },
       perms: true,
     },
     {
       title: 'Make the keys',
-      text: 'Open Keys and tokens. Generate the API key and secret, then the access token and secret. Do this after step 2, or the tokens stay read-only. X shows each one once. Then paste all four under Paste your keys.',
+      text: 'Open Keys and tokens and generate the API key and secret. To post as the account that owns the app, also generate its access token and secret, after step 2 or they stay read-only. X shows each one once. Paste them under Paste your keys. Any other account leaves the access token empty and signs in with X.',
     },
   ],
-  oauth: false,
+  oauth: 'optional',
   threads: true,
   firstComment: true,
   media: { maxImages: 4, video: true, maxImageBytes: 5_000_000 },
 
   async test(ctx) {
     const r = await call(ctx, 'X account check', 'GET', `${API}/users/me`)
-    ctx.saveToken({ userId: r.data.id, username: r.data.username })
+    const { request: _, ...t } = tokenOf(ctx)
+    ctx.saveToken({ ...t, userId: r.data.id, username: r.data.username } satisfies Token)
     return { id: r.data.id, name: r.data.name, handle: '@' + r.data.username }
+  },
+
+  // OAuth 1.0a: a request token, X's page, then the account's own token.
+  async authorize(ctx, redirectUri) {
+    const url = 'https://api.x.com/oauth/request_token'
+    const keys = { ...appKeys(ctx), token: '', tokenSecret: '' }
+    const q = await formOrThrow(
+      await ctx.fetch(url, {
+        method: 'POST',
+        headers: {
+          authorization: oauth1Header('POST', url, keys, { oauth_callback: redirectUri }),
+        },
+      }),
+      'X sign-in',
+    )
+    const token = q.get('oauth_token')
+    const secret = q.get('oauth_token_secret')
+    if (!token || !secret) throw new Error('X sign-in failed: X sent no request token')
+    ctx.saveToken({ ...tokenOf(ctx), request: { token, secret } } satisfies Token)
+    return {
+      url: `https://api.x.com/oauth/authorize?oauth_token=${encodeURIComponent(token)}`,
+      key: token,
+    }
+  },
+
+  async callback(ctx, params) {
+    const req = tokenOf(ctx).request
+    if (params.get('denied')) throw new Error('X sign-in was cancelled.')
+    const verifier = params.get('oauth_verifier')
+    if (!req || req.token !== params.get('oauth_token') || !verifier)
+      throw new Error('This X sign-in expired. Start it again.')
+    const url = 'https://api.x.com/oauth/access_token'
+    const keys = { ...appKeys(ctx), token: req.token, tokenSecret: req.secret }
+    const q = await formOrThrow(
+      await ctx.fetch(url, {
+        method: 'POST',
+        headers: { authorization: oauth1Header('POST', url, keys, { oauth_verifier: verifier }) },
+      }),
+      'X sign-in',
+    )
+    const token = q.get('oauth_token')
+    const tokenSecret = q.get('oauth_token_secret')
+    if (!token || !tokenSecret) throw new Error('X sign-in failed: X sent no access token')
+    ctx.saveToken({ token, tokenSecret } satisfies Token)
+    return this.test(ctx)
   },
 
   async publish(ctx, parts, firstComment, progress) {
@@ -199,12 +273,12 @@ export const x: Platform = {
       ids[i] = r.data.id
       progress.created(i, r.data.id)
     }
-    const user = ctx.token?.username ?? 'i'
+    const user = tokenOf(ctx).username ?? 'i'
     return { id: ids[0], url: `https://x.com/${user}/status/${ids[0]}`, parts: ids }
   },
 
   async fetchReplies(ctx, since) {
-    const uid = ctx.token?.userId ?? (await this.test(ctx)).id
+    const uid = tokenOf(ctx).userId ?? (await this.test(ctx)).id
     const base = `${API}/users/${uid}/mentions?max_results=100&tweet.fields=created_at,conversation_id,in_reply_to_user_id,referenced_tweets&expansions=author_id&user.fields=name,username&start_time=${new Date(Math.max(since.getTime(), Date.now() - 6 * 86400_000)).toISOString()}`
     const out: RemoteReply[] = []
     // Newest first, in pages: follow them so a busy day is not cut off at the first page.

@@ -10,16 +10,26 @@ export type OAuth1Keys = {
   tokenSecret: string
 }
 
-/** Builds an OAuth 1.0a HMAC-SHA1 Authorization header. Query params are signed; bodies are JSON or multipart, so never. */
-export function oauth1Header(method: string, url: string, keys: OAuth1Keys): string {
+/**
+ * Builds an OAuth 1.0a HMAC-SHA1 Authorization header. Query params are signed; bodies are JSON
+ * or multipart, so never. `extra` adds oauth_* params (oauth_callback, oauth_verifier); sign-in
+ * starts with no token yet.
+ */
+export function oauth1Header(
+  method: string,
+  url: string,
+  keys: OAuth1Keys,
+  extra: Record<string, string> = {},
+): string {
   const u = new URL(url)
   const oauth: Record<string, string> = {
     oauth_consumer_key: keys.consumerKey,
     oauth_nonce: randomBytes(16).toString('hex'),
     oauth_signature_method: 'HMAC-SHA1',
     oauth_timestamp: Math.floor(Date.now() / 1000).toString(),
-    oauth_token: keys.token,
+    ...(keys.token ? { oauth_token: keys.token } : {}),
     oauth_version: '1.0',
+    ...extra,
   }
   const all: [string, string][] = [...Object.entries(oauth), ...u.searchParams.entries()]
   const norm = all

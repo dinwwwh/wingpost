@@ -126,7 +126,9 @@ function Editor({
   const tabC = chans.find((c) => c.id === tab)
   const limitC = tab === 'all' ? selC.toSorted((a, b) => a.limit - b.limit)[0] : tabC
   // A channel without threads gets the thread joined to the post, so count it all.
-  const used = limitC ? countFor(limitC.id, textFor(limitC.threads, curText, sentThread)[0]) : 0
+  const used = limitC
+    ? countFor(limitC.platform, textFor(limitC.threads, curText, sentThread)[0])
+    : 0
   const rem = limitC ? limitC.limit - used : null
   const frac = limitC ? Math.min(1, used / limitC.limit) : 0
 
@@ -308,7 +310,7 @@ function Editor({
                         disabled={readOnly}
                         onClick={() => setSel(on ? sel.filter((x) => x !== c.id) : [...sel, c.id])}
                       >
-                        <Tile id={c.id} short={c.short} />
+                        <Tile id={c.platform} short={c.short} />
                         <span className="chp-check">
                           <Icon n="check" />
                         </span>
@@ -353,7 +355,7 @@ function Editor({
                           setPv(c.id)
                         }}
                       >
-                        <Tile id={c.id} short={c.short} size="xs" />
+                        <Tile id={c.platform} short={c.short} size="xs" />
                         {c.name}
                         {ov[c.id] !== undefined && (
                           <>
@@ -523,7 +525,7 @@ function Editor({
               {canThread && thread.length > 0 && (
                 <div className="thread">
                   {thread.map((t, i) => {
-                    const r = threadLim - Math.max(...threadC.map((c) => countFor(c.id, t)))
+                    const r = threadLim - Math.max(...threadC.map((c) => countFor(c.platform, t)))
                     return (
                       <div key={i} className="tpart">
                         <div className="tpart-h">
@@ -662,7 +664,7 @@ function Editor({
                     aria-label={`Preview on ${c.name}`}
                     onClick={() => setPv(c.id)}
                   >
-                    <Tile id={c.id} short={c.short} size="xs" />
+                    <Tile id={c.platform} short={c.short} size="xs" />
                   </button>
                 ))}
               </div>
@@ -682,10 +684,10 @@ function Editor({
                         : `${date === today(tz) ? 'Today' : date}, ${t12(time)}`}
                     </div>
                   </div>
-                  <Tile id={pvC.id} short={pvC.short} size="xs" />
+                  <Tile id={pvC.platform} short={pvC.short} size="xs" />
                 </div>
                 <div className="pv-text">
-                  {shownFor(pvC.id, pvText) || (
+                  {shownFor(pvC.platform, pvText) || (
                     <span className="muted">Your post appears here.</span>
                   )}
                 </div>
@@ -708,7 +710,7 @@ function Editor({
                         <span className="muted">
                           {i + 2}/{pvThread.length + 1}
                         </span>
-                        {shownFor(pvC.id, t)}
+                        {shownFor(pvC.platform, t)}
                       </div>
                     ))}
                   </div>

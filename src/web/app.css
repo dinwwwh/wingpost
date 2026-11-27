@@ -486,3 +486,48 @@ select.input:disabled {
   padding: 8px 11px;
   resize: vertical;
 }
+
+/* Channels: add an account (platform, then the app on X and Facebook), remove one. */
+.chan-add {
+  align-self: flex-start;
+  margin: 6px 4px 2px;
+}
+.add-acc {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.add-plats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 6px;
+}
+.add-plats .prow-main {
+  border: 1px solid var(--line);
+}
+.add-plats .prow-on {
+  background: var(--sel);
+}
+.add-app {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.cd-remove {
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+}
+.chan-list .prow-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+}
+.prow-sub {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

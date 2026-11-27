@@ -47,14 +47,9 @@ async function refresh(inst: Instance, since: Date, channel?: string) {
   // Only channels that are on and signed in.
   const live = new Set(channels.usable(inst).map((c) => c.id))
   for (const [ch, list] of byCh) {
-    const p = platform(ch)
-    if (
-      !p.metrics ||
-      !live.has(ch) ||
-      !channels.featureOn(inst, ch, 'analytics') ||
-      resting(inst, ch)
-    )
-      continue
+    if (!live.has(ch)) continue
+    const p = channels.platformOf(inst, ch)
+    if (!p.metrics || !channels.featureOn(inst, ch, 'analytics') || resting(inst, ch)) continue
     try {
       const m = await p.metrics(
         channels.ctxFor(inst, ch),
@@ -201,7 +196,7 @@ export async function report(
     .map((c) => {
       const rs = cur.filter((r) => r.channelId === c.id)
       const x = kpi(rs)
-      return { id: c.id, name: c.name, short: c.short, ...x }
+      return { id: c.id, platform: c.platform, name: c.name, short: c.short, ...x }
     })
 
   const top = [...cur]
@@ -230,7 +225,7 @@ export async function report(
     ),
     /** Channels with posts in this period whose platform does not count impressions. */
     noImpressions: byChannel
-      .filter((c) => c.posts && platform(c.id).impressions === false)
+      .filter((c) => c.posts && platform(c.platform).impressions === false)
       .map((c) => c.name),
   }
 }

@@ -3,7 +3,6 @@ import { and, asc, count, desc, eq, or, sql } from 'drizzle-orm'
 import { newId } from '../../core/auth/tokens'
 import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
-import { platform } from '../platforms'
 import { inbox, posts, postTargets } from '../schema'
 import { rest, resting } from './background'
 import * as channels from './channels'
@@ -50,7 +49,7 @@ const earlier = (inst: Instance, channelId: string, remoteId: string) =>
 export async function sync(inst: Instance, opts: { due?: boolean } = {}): Promise<number> {
   let added = 0
   for (const ch of channels.usable(inst)) {
-    const p = platform(ch.id)
+    const p = channels.platformOf(inst, ch.id)
     if (!p.fetchReplies || !channels.featureOn(inst, ch.id, 'inbox') || resting(inst, ch.id))
       continue
     const wait = channels.inboxWait(inst, ch.id)
@@ -186,24 +185,26 @@ export async function reply(inst: Instance, key: string, text: string) {
     .limit(1)
     .get()
   if (!target?.replyRef) throw new UserError('Conversation not found', 'NOT_FOUND')
-  const p = platform(target.channelId)
+  const id = target.channelId
+  const p = channels.platformOf(inst, id)
+  const name = channels.nameOf(inst, id)
   if (!p.reply) throw new UserError(`${p.name} replies are not supported yet.`)
-  if (!channels.row(inst, p.id).enabled)
-    throw new UserError(`${p.name} is turned off. Turn it on in Settings › Channels to reply.`)
-  if (!channels.featureOn(inst, p.id, 'inbox'))
+  if (!channels.row(inst, id).enabled)
+    throw new UserError(`${name} is turned off. Turn it on in Settings › Channels to reply.`)
+  if (!channels.featureOn(inst, id, 'inbox'))
     throw new UserError(
-      `The inbox is off for ${p.name}, or ${p.name} did not grant it. Turn it on in Settings › Channels and reconnect.`,
+      `The inbox is off for ${name}, or ${name} did not grant it. Turn it on in Settings › Channels and reconnect.`,
     )
-  if (p.count(text) > p.limit) throw new UserError(`The reply is too long for ${p.name}.`)
-  const r = await p.reply(channels.ctxFor(inst, p.id), target.replyRef, text).catch((e) => {
-    rest(inst, p.id, e)
+  if (p.count(text) > p.limit) throw new UserError(`The reply is too long for ${name}.`)
+  const r = await p.reply(channels.ctxFor(inst, id), target.replyRef, text).catch((e) => {
+    rest(inst, id, e)
     throw e
   })
   inst.db
     .insert(inbox)
     .values({
       id: newId(),
-      channelId: p.id,
+      channelId: id,
       remoteId: r.id,
       threadKey: key,
       postId: target.postId,

@@ -1,4 +1,4 @@
-import { and, count, eq, gte } from 'drizzle-orm'
+import { and, count, eq, gte, inArray, ne, sql } from 'drizzle-orm'
 
 import { newToken } from '../../core/auth/tokens'
 import { errMsg, UserError } from '../../core/errors'
@@ -8,12 +8,13 @@ import {
   type Account,
   AuthExpiredError,
   type Feature,
+  type KeyField,
   type Platform,
   platform,
   type PlatformCtx,
   PLATFORMS,
 } from '../platforms'
-import { channels, type ChannelStatus, postTargets } from '../schema'
+import { channels, type ChannelStatus, inbox, metrics, posts, postTargets } from '../schema'
 import { isTime } from '../time'
 
 export type { ChannelStatus }
@@ -21,27 +22,73 @@ type Row = typeof channels.$inferSelect
 
 const keysName = (id: string) => `channel:${id}:keys`
 const tokenName = (id: string) => `channel:${id}:token`
+const appKeysName = (app: string) => `app:${app}:keys`
 
-/** The stored settings (enabled, posting times, status). Cheaper than describe() inside services. */
+/** A channel's stored settings (enabled, posting times, status). Cheaper than describe() inside services. */
 export function row(inst: Instance, id: string): Row {
-  platform(id)
-  inst.db.insert(channels).values({ id, updatedAt: inst.now() }).onConflictDoNothing().run()
-  return inst.db.select().from(channels).where(eq(channels.id, id)).get()!
+  const r = inst.db.select().from(channels).where(eq(channels.id, id)).get()
+  if (!r) throw new UserError(`Unknown channel: ${id}`, 'NOT_FOUND')
+  return r
 }
 
-export const keysOf = (inst: Instance, id: string) =>
-  inst.secrets.get<Record<string, string>>(keysName(id)) ?? {}
+/** The platform a channel posts to. */
+export const platformOf = (inst: Instance, id: string) => platform(row(inst, id).platform)
+
+/** Every channel, in platform order, then in the order they were added. */
+function all(inst: Instance): Row[] {
+  const order = (r: Row) => PLATFORMS.findIndex((p) => p.id === r.platform)
+  return inst.db
+    .select()
+    .from(channels)
+    .orderBy(sql`rowid`)
+    .all()
+    .toSorted((a, b) => order(a) - order(b))
+}
+
+/** "X" while it is the only X account, else "X (@handle)". */
+function labels(rows: Row[]): Map<string, string> {
+  const out = new Map<string, string>()
+  for (const r of rows) {
+    const name = platform(r.platform).name
+    const same = rows.filter((x) => x.platform === r.platform)
+    const who = r.accountHandle ?? r.accountName ?? `account ${same.indexOf(r) + 1}`
+    out.set(r.id, same.length === 1 ? name : `${name} (${who})`)
+  }
+  return out
+}
+
+/** How people see a channel in lists and the activity log. A removed one shows its id. */
+export const nameOf = (inst: Instance, id: string) => labels(all(inst)).get(id) ?? id
+
+const isApp = (r: Row, f: KeyField) => !!f.app && !!r.appId
+/** The app's keys (shared by its accounts) with this account's own on top. */
+const keysOf = (inst: Instance, r: Row): Record<string, string> => ({
+  ...(r.appId ? inst.secrets.get<Record<string, string>>(appKeysName(r.appId)) : {}),
+  ...inst.secrets.get<Record<string, string>>(keysName(r.id)),
+})
 const tokenOf = (inst: Instance, id: string) => inst.secrets.get<any>(tokenName(id))
 
 function hasKeys(p: Platform, keys: Record<string, string>) {
   return p.fields.every((f) => f.optional || (keys[f.key] ?? '').trim().length > 0)
 }
+/** The account's own keys are pasted (X: the app owner's access token), so no sign-in is needed. */
+const pasted = (p: Platform, keys: Record<string, string>) => {
+  const own = p.fields.filter((f) => !f.app)
+  return own.length > 0 && own.every((f) => (keys[f.key] ?? '').trim().length > 0)
+}
+/** Signed in on the platform's page (OAuth), rather than with pasted keys. */
+function signedIn(inst: Instance, p: Platform, r: Row, keys = keysOf(inst, r)) {
+  if (!p.oauth || !tokenOf(inst, r.id)) return false
+  return p.oauth === true || !pasted(p, keys)
+}
 
 function computeStatus(inst: Instance, p: Platform, r: Row): ChannelStatus {
   if (!r.enabled) return 'off'
   if (r.status === 'expired') return 'expired'
-  if (!hasKeys(p, keysOf(inst, p.id))) return 'need'
-  if (p.oauth && !tokenOf(inst, p.id)) return 'need'
+  const keys = keysOf(inst, r)
+  if (!hasKeys(p, keys)) return 'need'
+  if (p.oauth === true && !tokenOf(inst, r.id)) return 'need'
+  if (p.oauth === 'optional' && !pasted(p, keys) && !signedIn(inst, p, r, keys)) return 'need'
   return r.status === 'ok' ? 'ok' : 'ready'
 }
 
@@ -69,14 +116,14 @@ const connectedAs = (inst: Instance, id: string, acc: Account) =>
 export function features(inst: Instance, id: string): Partial<Record<Feature, boolean>> {
   const saved = inst.settings.get<Partial<Record<Feature, boolean>>>(`features:${id}`, {})
   const out: Partial<Record<Feature, boolean>> = {}
-  for (const x of platform(id).permissions)
+  for (const x of platformOf(inst, id).permissions)
     if (x.need === 'optional' && x.feature) out[x.feature] = saved[x.feature] ?? true
   return out
 }
 
 const scopesFor = (inst: Instance, id: string) => {
   const want = features(inst, id)
-  return platform(id)
+  return platformOf(inst, id)
     .permissions.filter(
       (x) => x.need === 'required' || (x.need === 'optional' && x.feature && want[x.feature]),
     )
@@ -88,7 +135,7 @@ const scopesFor = (inst: Instance, id: string) => {
  * Features that need no extra permission on a platform are always on.
  */
 export function featureOn(inst: Instance, id: string, f: Feature): boolean {
-  const p = platform(id)
+  const p = platformOf(inst, id)
   const needs = p.permissions.filter((x) => x.need === 'optional' && x.feature === f)
   if (!needs.length) return true
   if (features(inst, id)[f] === false) return false
@@ -97,14 +144,14 @@ export function featureOn(inst: Instance, id: string, f: Feature): boolean {
 }
 
 export function setFeature(inst: Instance, id: string, f: Feature, on: boolean) {
-  if (!(f in features(inst, id))) throw new UserError(`${platform(id).name} has no ${f} setting`)
+  if (!(f in features(inst, id))) throw new UserError(`${nameOf(inst, id)} has no ${f} setting`)
   inst.settings.set(`features:${id}`, { ...inst.settings.get(`features:${id}`, {}), [f]: on })
   return describe(inst, id)
 }
 
 export function ctxFor(inst: Instance, id: string): PlatformCtx {
   const ctx: PlatformCtx = {
-    keys: keysOf(inst, id),
+    keys: keysOf(inst, row(inst, id)),
     token: tokenOf(inst, id),
     scopes: scopesFor(inst, id),
     saveToken: (t) => {
@@ -118,16 +165,24 @@ export function ctxFor(inst: Instance, id: string): PlatformCtx {
   return ctx
 }
 
-export const callbackUrl = (inst: Instance, id: string) => inst.url(`oauth/${id}/callback`)
+/** One per platform: every app and account of that platform signs in through it. */
+export const callbackUrl = (inst: Instance, platformId: string) =>
+  inst.url(`oauth/${platformId}/callback`)
 
-export function describe(inst: Instance, id: string) {
-  const p = platform(id)
-  const r = row(inst, id)
-  const keys = keysOf(inst, id)
+export function describe(inst: Instance, id: string, rows = all(inst)) {
+  const r = rows.find((x) => x.id === id) ?? row(inst, id)
+  const p = platform(r.platform)
+  const names = labels(rows)
+  const keys = keysOf(inst, r)
   const status = computeStatus(inst, p, r)
+  const updated = [keysName(id), ...(r.appId ? [appKeysName(r.appId)] : [])]
+    .map((n) => inst.secrets.updatedAt(n))
+    .filter((d) => d !== null)
   return {
-    id: p.id,
-    name: p.name,
+    id: r.id,
+    platform: p.id,
+    name: names.get(r.id) ?? p.name,
+    platformName: p.name,
     short: p.short,
     about: p.about,
     hint: p.hint,
@@ -137,13 +192,23 @@ export function describe(inst: Instance, id: string) {
     threads: p.threads,
     firstComment: p.firstComment,
     media: p.media,
-    callbackUrl: p.oauth ? callbackUrl(inst, id) : null,
+    callbackUrl: p.oauth ? callbackUrl(inst, p.id) : null,
     enabled: r.enabled,
     status,
     account: r.accountName ? { name: r.accountName, handle: r.accountHandle } : null,
     lastError: r.lastError,
     lastTestAt: r.lastTestAt,
-    connected: !!tokenOf(inst, id),
+    /** Signed in on the platform's page; false when the keys were pasted. */
+    connected: signedIn(inst, p, r, keys),
+    /** The app this account uses, and the other accounts that share it (their app keys are the same). */
+    app: r.appId
+      ? {
+          id: r.appId,
+          shared: rows
+            .filter((x) => x.appId === r.appId && x.id !== r.id)
+            .map((x) => names.get(x.id)!),
+        }
+      : null,
     // Secret values are write-only: never returned, whatever the caller's scope.
     fields: p.fields.map((f) => ({
       key: f.key,
@@ -151,10 +216,11 @@ export function describe(inst: Instance, id: string) {
       placeholder: f.placeholder ?? '',
       secret: f.secret,
       optional: !!f.optional,
+      app: isApp(r, f),
       set: !!keys[f.key],
       value: f.secret ? null : (keys[f.key] ?? ''),
     })),
-    keysUpdatedAt: inst.secrets.updatedAt(keysName(id)),
+    keysUpdatedAt: updated.length ? new Date(Math.max(...updated.map((d) => d.getTime()))) : null,
     postingTimes: r.postingTimes,
     inbox: p.fetchReplies
       ? {
@@ -177,7 +243,7 @@ export function describe(inst: Instance, id: string) {
     features: features(inst, id),
     guide: p.guide({
       baseUrl: inst.url(''),
-      callbackUrl: callbackUrl(inst, id),
+      callbackUrl: callbackUrl(inst, p.id),
       scopes: scopesFor(inst, id),
     }),
     /** Accounts this login can post as, when there is more than one (Facebook Pages). */
@@ -188,7 +254,7 @@ export function describe(inst: Instance, id: string) {
 
 /** Minutes between reply checks for a channel; 0 means off. */
 export const inboxEvery = (inst: Instance, id: string): number =>
-  inst.settings.get(`inbox:every:${id}`, platform(id).inboxEvery ?? 5)
+  inst.settings.get(`inbox:every:${id}`, platformOf(inst, id).inboxEvery ?? 5)
 
 /** Where checks cost money, quiet checks stretch the wait up to this many minutes. */
 const QUIET_MAX = 4 * 60
@@ -201,7 +267,7 @@ const QUIET_MAX = 4 * 60
 export function inboxWait(inst: Instance, id: string): number {
   const every = inboxEvery(inst, id)
   const quiet = inst.settings.get(`inbox:quiet:${id}`, 0)
-  if (!every || !platform(id).inboxBackoff || !quiet) return every
+  if (!every || !platformOf(inst, id).inboxBackoff || !quiet) return every
   const posted = inst.db
     .select({ n: count() })
     .from(postTargets)
@@ -235,23 +301,29 @@ export const INBOX_CHOICES = [
 ]
 
 export function setInboxEvery(inst: Instance, id: string, minutes: number) {
-  if (!platform(id).fetchReplies)
-    throw new UserError(`${platform(id).name} replies are not supported yet.`)
+  if (!platformOf(inst, id).fetchReplies)
+    throw new UserError(`${platformOf(inst, id).name} replies are not supported yet.`)
   if (!INBOX_CHOICES.some((x) => x.minutes === minutes))
     throw new UserError('Pick off, or every 5 minutes to 24 hours.')
   inst.settings.set(`inbox:every:${id}`, minutes)
   return describe(inst, id)
 }
 
-export const list = (inst: Instance) => PLATFORMS.map((p) => describe(inst, p.id))
+export const list = (inst: Instance) => {
+  const rows = all(inst)
+  return rows.map((r) => describe(inst, r.id, rows))
+}
 
 /** What every screen needs about each channel. Far cheaper than list(): `state` asks on every poll. */
-export const summaries = (inst: Instance) =>
-  PLATFORMS.map((p) => {
-    const r = row(inst, p.id)
+export const summaries = (inst: Instance) => {
+  const rows = all(inst)
+  const names = labels(rows)
+  return rows.map((r) => {
+    const p = platform(r.platform)
     return {
-      id: p.id,
-      name: p.name,
+      id: r.id,
+      platform: p.id,
+      name: names.get(r.id)!,
       short: p.short,
       enabled: r.enabled,
       status: computeStatus(inst, p, r),
@@ -263,9 +335,131 @@ export const summaries = (inst: Instance) =>
       postingTimes: r.postingTimes,
     }
   })
+}
 /** Channels that are on and signed in, for background syncs. */
 export const usable = (inst: Instance) =>
   summaries(inst).filter((c) => c.status === 'ok' || c.status === 'ready')
+
+/** The platforms to add an account on, and the apps there that a new account can share. */
+export const platforms = (inst: Instance) => {
+  const rows = all(inst)
+  const names = labels(rows)
+  return PLATFORMS.map((p) => {
+    const apps = [
+      ...new Set(rows.filter((r) => r.platform === p.id && r.appId).map((r) => r.appId!)),
+    ]
+    return {
+      id: p.id,
+      name: p.name,
+      short: p.short,
+      about: p.about,
+      /** Null when the platform has no app keys (Bluesky, Mastodon): each account brings its own. */
+      apps: p.fields.some((f) => f.app)
+        ? apps.map((id) => ({
+            id,
+            accounts: rows
+              .filter((r) => r.appId === id)
+              .map((r) => r.accountHandle ?? r.accountName ?? names.get(r.id)!),
+          }))
+        : null,
+    }
+  })
+}
+
+/** `base`, else `base-2`, `base-3`... the first one not in `used`. */
+function freeId(base: string, used: Set<string>) {
+  if (!used.has(base)) return base
+  let n = 2
+  while (used.has(`${base}-${n}`)) n++
+  return `${base}-${n}`
+}
+
+/** Settings kept per channel id. */
+const PER_CHANNEL = ['features', 'inbox:every', 'inbox:quiet', 'inbox:last', 'inbox:since', 'rest']
+
+/**
+ * Adds an account on a platform. On a platform with app keys it uses app `appId`, or a new app
+ * when none is given. Ids are never used twice, so old posts never show another account.
+ */
+export function add(inst: Instance, platformId: string, appId?: string | null) {
+  const p = platform(platformId)
+  const rows = all(inst)
+  let app: string | null = null
+  if (p.fields.some((f) => f.app)) {
+    if (appId) {
+      if (!rows.some((r) => r.platform === p.id && r.appId === appId))
+        throw new UserError(`No such ${p.name} app`, 'NOT_FOUND')
+      app = appId
+    } else {
+      app = freeId(p.id, new Set(rows.flatMap((r) => (r.appId ? [r.appId] : []))))
+      inst.secrets.delete(appKeysName(app))
+    }
+  }
+  const used = new Set(rows.map((r) => r.id))
+  for (const t of [postTargets, inbox, metrics])
+    for (const { id } of inst.db.selectDistinct({ id: t.channelId }).from(t).all()) used.add(id)
+  const id = freeId(p.id, used)
+  for (const k of PER_CHANNEL) inst.settings.delete(`${k}:${id}`)
+  inst.secrets.delete(keysName(id))
+  inst.secrets.delete(tokenName(id))
+  inst.db
+    .insert(channels)
+    .values({ id, platform: p.id, appId: app, enabled: true, updatedAt: inst.now() })
+    .run()
+  return describe(inst, id)
+}
+
+/**
+ * Removes an account: its keys, sign-in, replies and stats. Posts not out yet lose this channel
+ * (one left with no channel goes back to drafts); published posts keep it in their history.
+ */
+export function remove(inst: Instance, id: string) {
+  const r = row(inst, id)
+  const pending = inst.db
+    .select({ postId: postTargets.postId, status: posts.status })
+    .from(postTargets)
+    .innerJoin(posts, eq(posts.id, postTargets.postId))
+    .where(and(eq(postTargets.channelId, id), ne(postTargets.status, 'published')))
+    .all()
+  if (pending.some((x) => x.status === 'publishing'))
+    throw new UserError(
+      'A post is going out on this channel right now. Try again in a minute.',
+      'CONFLICT',
+    )
+  const ids = pending.map((x) => x.postId)
+  inst.db.transaction((tx) => {
+    tx.delete(postTargets)
+      .where(and(eq(postTargets.channelId, id), ne(postTargets.status, 'published')))
+      .run()
+    tx.delete(inbox).where(eq(inbox.channelId, id)).run()
+    tx.delete(metrics).where(eq(metrics.channelId, id)).run()
+    tx.delete(channels).where(eq(channels.id, id)).run()
+  })
+  if (ids.length) {
+    const left = new Set(
+      inst.db
+        .selectDistinct({ id: postTargets.postId })
+        .from(postTargets)
+        .where(inArray(postTargets.postId, ids))
+        .all()
+        .map((x) => x.id),
+    )
+    for (const postId of ids.filter((x) => !left.has(x))) {
+      inst.jobs.cancel(`post:${postId}`)
+      inst.db
+        .update(posts)
+        .set({ status: 'draft', updatedAt: inst.now() })
+        .where(and(eq(posts.id, postId), ne(posts.status, 'published')))
+        .run()
+    }
+  }
+  for (const k of PER_CHANNEL) inst.settings.delete(`${k}:${id}`)
+  inst.secrets.delete(keysName(id))
+  inst.secrets.delete(tokenName(id))
+  if (r.appId && !all(inst).some((x) => x.appId === r.appId))
+    inst.secrets.delete(appKeysName(r.appId))
+  return { ok: true }
+}
 
 export function setEnabled(inst: Instance, id: string, enabled: boolean) {
   row(inst, id)
@@ -273,38 +467,56 @@ export function setEnabled(inst: Instance, id: string, enabled: boolean) {
   return describe(inst, id)
 }
 
-/** Saves pasted keys. Empty secret fields keep their stored value. */
+/**
+ * Saves pasted keys. Empty secret fields keep their stored value. App keys go to the app, so
+ * every account on it uses them and is tested again.
+ */
 export function saveKeys(inst: Instance, id: string, input: Record<string, string>) {
-  const p = platform(id)
-  const cur = keysOf(inst, id)
-  const next: Record<string, string> = { ...cur }
-  let changed = false
-  let plainChanged = false
-  for (const f of p.fields) {
-    const v = input[f.key]
-    if (v === undefined) continue
-    if (f.secret && v === '') continue
-    if (next[f.key] !== v.trim()) {
-      next[f.key] = v.trim()
-      changed = true
-      if (!f.secret) plainChanged = true
+  const r = row(inst, id)
+  const p = platform(r.platform)
+  const save = (fields: KeyField[], name: string) => {
+    const cur = inst.secrets.get<Record<string, string>>(name) ?? {}
+    const next: Record<string, string> = { ...cur }
+    let changed = false
+    let plainChanged = false
+    for (const f of fields) {
+      const v = input[f.key]
+      if (v === undefined) continue
+      if (f.secret && v === '') continue
+      if (next[f.key] !== v.trim()) {
+        next[f.key] = v.trim()
+        changed = true
+        if (!f.secret) plainChanged = true
+      }
     }
+    // Saved secrets belong to the account or server they were saved for (a changed Bluesky
+    // server would otherwise get the app password), so changing a plain field drops any
+    // secret not sent again.
+    if (plainChanged) for (const f of fields) if (f.secret && !input[f.key]) delete next[f.key]
+    if (changed) inst.secrets.set(name, next)
+    return changed
   }
-  // Saved secrets belong to the account or server they were saved for (a changed Bluesky
-  // server would otherwise get the app password), so changing a plain field drops any
-  // secret not sent again.
-  if (plainChanged) for (const f of p.fields) if (f.secret && !input[f.key]) delete next[f.key]
-  inst.secrets.set(keysName(id), next)
-  if (changed) {
-    if (!p.oauth) inst.secrets.delete(tokenName(id))
-    setStatus(inst, id, 'ready', { lastError: null })
+  const appChanged =
+    !!r.appId &&
+    save(
+      p.fields.filter((f) => isApp(r, f)),
+      appKeysName(r.appId),
+    )
+  const ownChanged = save(
+    p.fields.filter((f) => !isApp(r, f)),
+    keysName(id),
+  )
+  const touched = appChanged ? all(inst).filter((x) => x.appId === r.appId) : ownChanged ? [r] : []
+  for (const t of touched) {
+    // A sign-in belongs to the keys it was made with (Facebook keeps it: its Page token still works).
+    if (p.oauth !== true) inst.secrets.delete(tokenName(t.id))
+    setStatus(inst, t.id, 'ready', { lastError: null })
   }
   return describe(inst, id)
 }
 
 export async function test(inst: Instance, id: string) {
-  const p = platform(id)
-  row(inst, id)
+  const p = platformOf(inst, id)
   try {
     const acc = await p.test(ctxFor(inst, id))
     connectedAs(inst, id, acc)
@@ -314,7 +526,7 @@ export async function test(inst: Instance, id: string) {
     setStatus(
       inst,
       id,
-      e instanceof AuthExpiredError && tokenOf(inst, id) && p.oauth ? 'expired' : 'ready',
+      e instanceof AuthExpiredError && tokenOf(inst, id) && p.oauth === true ? 'expired' : 'ready',
       { lastError: msg, lastTestAt: inst.now() },
     )
     return { ok: false as const, error: msg, channel: describe(inst, id) }
@@ -328,25 +540,34 @@ export function markExpired(inst: Instance, id: string, reason: string): boolean
   return was !== 'expired'
 }
 
-export function startOAuth(inst: Instance, id: string): string {
-  const p = platform(id)
-  if (!p.oauth || !p.authorizeUrl) throw new UserError(`${p.name} does not use OAuth`)
+export async function startOAuth(inst: Instance, id: string): Promise<string> {
+  const p = platformOf(inst, id)
+  if (!p.oauth || !p.authorize) throw new UserError(`${p.name} does not use OAuth`)
   const ctx = ctxFor(inst, id)
   if (!hasKeys(p, ctx.keys)) throw new UserError(`Add the ${p.name} keys first`)
   const state = newToken()
-  inst.settings.set(`oauth:${state}`, { id, exp: inst.now().getTime() + 15 * 60_000 })
-  return p.authorizeUrl(ctx, callbackUrl(inst, id), state)
+  const { url, key } = await p.authorize(ctx, callbackUrl(inst, p.id), state)
+  inst.settings.set(`oauth:${key ?? state}`, { id, exp: inst.now().getTime() + 15 * 60_000 })
+  return url
 }
 
-export async function finishOAuth(inst: Instance, id: string, params: URLSearchParams) {
-  const p = platform(id)
-  const state = params.get('state') ?? ''
-  const saved = inst.settings.take<{ id: string; exp: number }>(`oauth:${state}`)
-  if (!saved || saved.id !== id || saved.exp < inst.now().getTime())
+/** What the platform sends back to find the sign-in: our state, or its own token (OAuth 1). */
+const oauthKey = (params: URLSearchParams) =>
+  params.get('state') ?? params.get('oauth_token') ?? params.get('denied') ?? ''
+
+/** The channel a sign-in callback is for, without using it up. */
+export const oauthChannel = (inst: Instance, params: URLSearchParams) =>
+  inst.settings.get<{ id: string } | null>(`oauth:${oauthKey(params)}`, null)?.id
+
+export async function finishOAuth(inst: Instance, platformId: string, params: URLSearchParams) {
+  const saved = inst.settings.take<{ id: string; exp: number }>(`oauth:${oauthKey(params)}`)
+  const r = saved && inst.db.select().from(channels).where(eq(channels.id, saved.id)).get()
+  if (!saved || !r || r.platform !== platformId || saved.exp < inst.now().getTime())
     throw new UserError('This sign-in link expired. Start the connection again from Settings.')
-  const acc = await p.callback!(ctxFor(inst, id), params, callbackUrl(inst, id))
-  connectedAs(inst, id, acc)
-  return acc
+  const p = platform(platformId)
+  const acc = await p.callback!(ctxFor(inst, r.id), params, callbackUrl(inst, p.id))
+  connectedAs(inst, r.id, acc)
+  return { id: r.id, account: acc }
 }
 
 export function setPostingTimes(inst: Instance, id: string, times: string[]) {
@@ -362,7 +583,7 @@ export function setPostingTimes(inst: Instance, id: string, times: string[]) {
 
 /** Posts as another account of the same login, such as another Facebook Page. */
 export async function choose(inst: Instance, id: string, accountId: string) {
-  const p = platform(id)
+  const p = platformOf(inst, id)
   if (!p.choose || !p.choices?.(ctxFor(inst, id)).some((c) => c.id === accountId))
     throw new UserError(`${p.name} has no such account to post as`)
   const acc = await p.choose(ctxFor(inst, id), accountId)
@@ -371,6 +592,7 @@ export async function choose(inst: Instance, id: string, accountId: string) {
 }
 
 export function disconnect(inst: Instance, id: string) {
+  row(inst, id)
   inst.secrets.delete(tokenName(id))
   setStatus(inst, id, 'ready', { accountName: null, accountHandle: null, accountId: null })
   return describe(inst, id)
