@@ -212,5 +212,9 @@ export function report(inst: Instance, opts: { days: 7 | 30 | 90; channel?: stri
     byChannel,
     top,
     hasImpressions: cur.some((r) => (r.impressions ?? 0) > 0),
+    /** Channels with posts in this period whose platform does not count impressions. */
+    noImpressions: byChannel
+      .filter((c) => c.posts && platform(c.id).impressions === false)
+      .map((c) => c.name),
   }
 }

@@ -162,9 +162,7 @@ function Detail({ c, onToggle }: { c: Channel; onToggle: (v: boolean) => void })
           <div className="stp">
             <span className="stp-n">1</span>
             <div className="stp-b">
-              <div className="stp-t">
-                {c.oauth || c.id === 'x' ? 'Create an app' : 'Get an app password'}
-              </div>
+              <div className="stp-t">{c.guide[0].title}</div>
               <p className="muted small">{c.hint}</p>
               <Perms c={c} onReconnect={reconnect} />
               {c.callbackUrl && (

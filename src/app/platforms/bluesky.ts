@@ -329,6 +329,7 @@ export const bluesky: Platform = {
   threads: true,
   firstComment: true,
   media: { maxImages: 4, video: false, maxImageBytes: 1_000_000 },
+  impressions: false,
 
   async test(ctx) {
     ctx.token = undefined

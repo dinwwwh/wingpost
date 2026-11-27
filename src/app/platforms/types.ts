@@ -149,6 +149,8 @@ export interface Platform {
   inboxNote?: string
   reply?(ctx: PlatformCtx, replyRef: string, text: string): Promise<{ id: string }>
   metrics?(ctx: PlatformCtx, remoteIds: string[]): Promise<Record<string, Metrics>>
+  /** False when the platform does not count impressions, so Analytics says so. */
+  impressions?: boolean
   /** Accounts this login can post as (a Facebook user's Pages), when there is a choice. */
   choices?(ctx: PlatformCtx): { id: string; name: string }[]
   /** Switches to one of `choices`; must call ctx.saveToken. */
