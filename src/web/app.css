@@ -366,3 +366,28 @@ a.ghost {
   flex: 1;
   min-width: 0;
 }
+/* Docker | Podman text tabs above a command (canvas v44). */
+.rt-tabs {
+  display: flex;
+  gap: 14px;
+  margin: 4px 0 6px;
+}
+.rt-tab {
+  padding: 0 0 2px;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  background: none;
+  color: var(--muted);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.rt-tab:hover {
+  color: var(--text);
+}
+.rt-on {
+  color: var(--text);
+  border-bottom-color: var(--text);
+}
+.cmdline {
+  align-items: baseline;
+}

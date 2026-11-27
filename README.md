@@ -17,7 +17,7 @@ Run it yourself: `bun scripts/footprint.ts dist/wingpost` (memory is RSS from `/
 
 ## Run it
 
-Wingpost runs as one Docker image:
+Wingpost runs as one container image, with Docker or Podman:
 
 ```sh
 docker run -d --name wingpost --restart unless-stopped -p 8080:8080 -v wingpost:/data \
@@ -25,28 +25,35 @@ docker run -d --name wingpost --restart unless-stopped -p 8080:8080 -v wingpost:
 docker exec -it wingpost wingpost access-code --scope full   # prints a one-time code, enter it in the browser
 ```
 
-Or with Compose: `docker compose up -d` with [`compose.yaml`](compose.yaml).
+```sh
+podman run -d --name wingpost --restart unless-stopped -p 8080:8080 -v wingpost:/data \
+  ghcr.io/dinwwwh/wingpost:latest
+podman exec -it wingpost wingpost access-code --scope full
+```
 
-`--restart unless-stopped` brings it back after a crash or a reboot, as long as Docker itself starts on boot (`sudo systemctl enable docker`). The image has a health check (`wingpost health`), stops cleanly on `docker stop` (posts being sent finish first), and the database is written with full sync, so a power cut can't lose a post that was marked as sent.
+Or with Compose: `docker compose up -d` or `podman compose up -d` with [`compose.yaml`](compose.yaml).
 
-It is a standard OCI image, so the same commands work with Podman (`podman` for `docker`), nerdctl, and Docker-compatible runtimes such as OrbStack, Colima and Rancher Desktop. With Podman, start it on boot with a Quadlet `.container` file or `podman generate systemd`.
+To come back after a crash or a reboot:
+
+- Docker: `--restart unless-stopped` does it, as long as Docker starts on boot (`sudo systemctl enable docker`).
+- Podman: `--restart` alone doesn't survive a reboot. Turn on the service that restarts those containers: `sudo systemctl enable podman-restart` (rootless: `systemctl --user enable podman-restart` and `loginctl enable-linger $USER`). Or use a Quadlet `.container` file.
+
+The image has a health check (`wingpost health`) and stops cleanly (posts being sent finish first). The database is written with full sync, so a power cut can't lose a post that was marked as sent. Other OCI runtimes (nerdctl, OrbStack, Colima, Rancher Desktop) run it the same way.
 
 After the first sign-in, Wingpost asks you to confirm its public URL (prefilled from the address in your browser). Callback URLs and links are built from it, never from the Host header. Change it later in Settings, or on the server with `docker exec wingpost wingpost url https://post.example.com/wingpost` (sub-paths work; use this when a proxy serves Wingpost under one).
 
 The image (`Dockerfile`) is the `--aot` binary on distroless: no shell, runs as a non-root user, about 47 MB to download. Everything lives in the `/data` volume: copy it and you have copied Wingpost. Each GitHub release publishes `ghcr.io/dinwwwh/wingpost:<version>` and `:latest` for `linux/amd64` and `linux/arm64` (`.github/workflows/release.yml`). While the repository is private, run `docker login ghcr.io` first.
 
-To update, pull the new image and start the container again (`docker compose pull && docker compose up -d`, or `docker pull` then `docker rm -f wingpost` and your `docker run` again). The data volume stays, and the server backs up the database before it upgrades it.
+To update, pull the new image and start the container again (`docker compose pull && docker compose up -d`, or `docker pull` then `docker rm -f wingpost` and your `docker run` again; the same with `podman`). The data volume stays, and the server backs up the database before it upgrades it.
 
 There are no settings to pass: no environment variables, and no flags beyond `--data`, `--port` and `--host` for running from source.
 
 There are no passwords. `access-code` makes a 6-character code that works once for 10 minutes and signs in one session with the access you pick: `read` (look only), `draft` (also write drafts), `write` (also schedule, publish and reply) or `full` (also settings, channels, sessions and backups). MCP tokens use the same levels, and no session can make a token above its own. Manage sessions in Settings › Access, or `docker exec -it wingpost wingpost sessions` / `reset-access`.
 
-Other commands run the same way: `docker exec -it wingpost wingpost backup`, `export [file.tar]`, `version`, `help`. Restore needs the server stopped, so it runs in a one-off container on the same volume:
+Other commands run the same way: `docker exec -it wingpost wingpost backup`, `export [file.tar]`, `version`, `help` (`podman exec` with Podman). Restore needs the server stopped, so it runs in a one-off container on the same volume (Settings › Backups shows this with the latest file filled in):
 
 ```sh
-docker stop wingpost
-docker run --rm -v wingpost:/data ghcr.io/dinwwwh/wingpost:latest restore /data/backups/<file>.tar
-docker start wingpost
+docker stop wingpost && docker run --rm -v wingpost:/data ghcr.io/dinwwwh/wingpost:latest restore /data/backups/<file>.tar && docker start wingpost
 ```
 
 ## The data folder
