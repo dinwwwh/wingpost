@@ -1,9 +1,9 @@
 import { desc, eq, sql } from 'drizzle-orm'
 
 import { newId } from '../../core/auth/tokens'
+import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { media, postMedia } from '../schema'
-import { UserError } from './context'
 
 export type MediaRow = typeof media.$inferSelect
 

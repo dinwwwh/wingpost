@@ -5,14 +5,14 @@ import { z } from 'zod'
 
 import { BRAND } from '../brand'
 import * as backup from '../core/backup'
+import { UserError } from '../core/errors'
 import { dirSize } from '../core/files'
 import { authed, ORPCError } from '../core/rpc'
-import { allows, SCOPE_LABEL, SCOPES } from '../core/scopes'
+import { allows, SCOPE_LABEL } from '../core/scopes'
 import { POST_STATUSES } from './schema'
 import * as analytics from './services/analytics'
 import { auditPost, channelName } from './services/audit'
 import * as channels from './services/channels'
-import { UserError } from './services/context'
 import * as inbox from './services/inbox'
 import * as mcp from './services/mcp'
 import * as media from './services/media'
@@ -21,21 +21,10 @@ import * as push from './services/push'
 import * as settings from './services/settings'
 import { isDate } from './time'
 
-/** Like `authed`, plus turns UserError into a typed oRPC error with the same message. */
-const can = (scope: (typeof SCOPES)[number]) =>
-  authed(scope).use(async ({ next }) => {
-    try {
-      return await next()
-    } catch (e) {
-      if (e instanceof UserError) throw new ORPCError(e.code, { message: e.message })
-      throw e
-    }
-  })
-
-const read = can('read')
-const draft = can('draft')
-const write = can('write')
-const full = can('full')
+const read = authed('read')
+const draft = authed('draft')
+const write = authed('write')
+const full = authed('full')
 
 const saveInput = z.object({
   id: z.string().optional(),
@@ -117,12 +106,7 @@ export const appRouter = {
     savePublicUrl: full
       .input(z.object({ url: z.string().max(500) }))
       .handler(({ input, context }) => {
-        let u: URL
-        try {
-          u = context.inst.setPublicUrl(input.url)
-        } catch (e) {
-          throw new UserError((e as Error).message)
-        }
+        const u = context.inst.setPublicUrl(input.url)
         context.inst.audit.add(context.actor, 'settings.url', `Changed the public URL to ${u}`)
         return { baseUrl: u.toString() }
       }),
@@ -325,10 +309,10 @@ export const appRouter = {
   },
 
   media: {
-    list: read.handler(({ context }) => ({
-      items: media.list(context.inst),
-      bytes: context.inst.files.size(),
-    })),
+    list: read.handler(({ context }) => {
+      const items = media.list(context.inst)
+      return { items, bytes: items.reduce((n, m) => n + m.size, 0) }
+    }),
     setAlt: draft
       .input(z.object({ id: z.string(), alt: z.string().max(1500) }))
       .handler(({ input, context }) => media.setAlt(context.inst, input.id, input.alt)),
@@ -444,7 +428,7 @@ export const appRouter = {
               fileSize(join(inst.dataDir, BRAND.dbFile)) +
               fileSize(join(inst.dataDir, BRAND.dbFile + '-wal')),
           },
-          { path: 'media/', what: 'Uploaded images and videos', size: inst.files.size() },
+          { path: 'media/', what: 'Uploaded images and videos', size: dirSize(inst.files.root) },
           {
             path: 'backups/',
             what: 'Copy of the database made before the last upgrade',
@@ -473,9 +457,7 @@ export const appRouter = {
       )
       .handler(async ({ input, context }) => {
         const had = !!backup.describeStorage(context.inst).passwordUpdatedAt
-        const st = await backup.saveStorage(context.inst, input).catch((e: Error) => {
-          throw new UserError(e.message)
-        })
+        const st = await backup.saveStorage(context.inst, input)
         context.inst.audit.add(
           context.actor,
           'backup.storage',
@@ -496,9 +478,7 @@ export const appRouter = {
         return backup.describeStorage(context.inst)
       }),
     test: full.handler(async ({ context }) => {
-      await backup.testStorage(context.inst).catch((e: Error) => {
-        throw new UserError(e.message)
-      })
+      await backup.testStorage(context.inst)
       return { ok: true }
     }),
     removeStorage: full.handler(({ context }) => {
@@ -540,9 +520,7 @@ export const appRouter = {
         return input
       }),
     now: full.handler(async ({ context }) => {
-      const b = await backup.backUp(context.inst).catch((e: Error) => {
-        throw new UserError(e.message)
-      })
+      const b = await backup.backUp(context.inst)
       context.inst.audit.add(context.actor, 'backup.create', `Backed up to S3: ${b.name}`)
       return b
     }),
@@ -571,11 +549,7 @@ export const appRouter = {
         }),
       )
       .handler(({ input, context }) => {
-        push.subscribe(
-          context.inst,
-          input,
-          context.actor.kind === 'session' ? context.actor.id : undefined,
-        )
+        push.subscribe(context.inst, input, context.actor.id)
         return { ok: true }
       }),
     unsubscribe: read.input(z.object({ endpoint: z.string() })).handler(({ input, context }) => {

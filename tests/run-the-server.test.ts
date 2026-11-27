@@ -1,0 +1,159 @@
+import { describe, expect, test } from 'bun:test'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+
+import { client, freePort, listFiles, startServer, tmp, waitFor } from './harness'
+
+// Everything the server writes stays in these few names at the top of a data folder.
+const DATA_TOP = new Set([
+  'wingpost.sqlite',
+  'wingpost.sqlite-wal',
+  'wingpost.sqlite-shm',
+  'media',
+  'backups',
+  'logs',
+])
+
+describe('serving under a sub-path', () => {
+  test('the app works under /wp/, and links use the public URL', async () => {
+    const s = await startServer({ path: '/wp' })
+    const origin = s.base.replace(/\/wp\/$/, '')
+    expect(s.base).toEndWith('/wp/')
+
+    const html = await (await fetch(s.base)).text()
+    expect(html).toContain('<base href="/wp/"')
+    expect(html).toContain('manifest.webmanifest')
+    expect((await fetch(origin + '/wp')).status).toBe(200)
+    expect((await fetch(origin + '/')).status).toBe(404)
+    expect((await fetch(origin + '/api/rpc/state', { method: 'POST' })).status).toBe(404)
+
+    const man = await (await fetch(s.base + 'manifest.webmanifest')).json()
+    expect(man).toMatchObject({
+      start_url: '/wp/',
+      scope: '/wp/',
+      id: '/wp/',
+      display: 'standalone',
+    })
+    for (const i of man.icons)
+      expect((await fetch(new URL(i.src, s.base + 'manifest.webmanifest'))).status).toBe(200)
+    const sw = await fetch(s.base + 'sw.js')
+    expect(sw.headers.get('content-type')).toContain('javascript')
+    expect((await fetch(s.base + 'apple-touch-icon.png')).headers.get('content-type')).toBe(
+      'image/png',
+    )
+    // The logo: an SVG favicon that follows dark mode, and an .ico fallback.
+    expect(html).toContain('href="favicon.svg"')
+    expect(await (await fetch(s.base + 'favicon.svg')).text()).toContain('prefers-color-scheme')
+    expect((await fetch(s.base + 'favicon.ico')).status).toBe(200)
+    expect(man.icons.some((i: any) => i.purpose === 'maskable')).toBe(true)
+
+    // A deep link is the app shell, so a reload on /wp/inbox works.
+    expect(await (await fetch(s.base + 'inbox')).text()).toContain('<base href="/wp/"')
+
+    const code = await s.code('full')
+    const res = await fetch(s.base + 'api/rpc/auth/redeem', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ json: { code } }),
+    })
+    const cookie = res.headers.get('set-cookie')!
+    expect(cookie).toContain('Path=/wp/')
+    expect(cookie).toContain('HttpOnly')
+    const authed = client(s.base, { cookie: cookie.split(';')[0] })
+
+    // Callback URLs come from --url, not from the Host header a caller sends.
+    const r = await authed.fetch('api/rpc/channels/list', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'host': 'evil.example' },
+      body: JSON.stringify({ json: {} }),
+    })
+    const chans = (await r.json()).json
+    expect(chans.find((x: any) => x.id === 'facebook').callbackUrl).toBe(
+      s.base + 'oauth/facebook/callback',
+    )
+    expect((await authed.ok('mcp.state')).url).toBe(s.base + 'mcp')
+
+    // Cross-site POSTs are refused.
+    const csrf = await authed.fetch('api/rpc/settings/setQueuePaused', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'origin': 'https://evil.example' },
+      body: JSON.stringify({ json: { paused: true } }),
+    })
+    expect(csrf.status).toBe(403)
+    await s.stop()
+  })
+})
+
+describe('several people on one server', () => {
+  test('two people on one server never see each other’s data', async () => {
+    const root = tmp('wp-mt')
+    const port = freePort()
+    const proc = Bun.spawn(['bun', resolve(import.meta.dir, 'multi-tenant-server.ts')], {
+      env: { ...process.env, MT_ROOT: root, MT_PORT: String(port) },
+      stdout: 'pipe',
+      stderr: 'inherit',
+    })
+    const origin = `http://127.0.0.1:${port}`
+    try {
+      await waitFor(`${origin}/t/a/manifest.webmanifest`)
+      const login = async (t: string) => {
+        const { code } = await (await fetch(`${origin}/_admin/code?tenant=${t}`)).json()
+        const c = client(`${origin}/t/${t}/`)
+        await c.ok('auth.redeem', { code })
+        return c
+      }
+      const a = await login('a')
+      const b = await login('b')
+      await a.ok('settings.saveGeneral', {
+        workspaceName: 'Tenant A',
+        timezone: 'UTC',
+        defaultTime: '09:00',
+      })
+      await a
+        .ok('posts.save', { channels: [], text: "A's secret plan", action: 'draft' })
+        .catch(() => {})
+      await a.ok('channels.setEnabled', { id: 'bluesky', enabled: true })
+      await a.ok('channels.saveKeys', {
+        id: 'bluesky',
+        keys: { handle: 'a.bsky.social', appPassword: 'tenant-a-pass' },
+      })
+      const tokA = (await a.ok('tokens.create', { name: 'A agent', scope: 'full' })).token
+
+      expect(
+        (await b.ok('state')).general?.workspaceName ?? (await b.ok('state')).workspaceName,
+      ).not.toBe('Tenant A')
+      expect((await b.ok('channels.list')).find((x: any) => x.id === 'bluesky').enabled).toBe(false)
+      expect(await b.ok('audit.list', { q: 'A agent' })).toHaveLength(0)
+
+      // A's cookie and token are worthless at B.
+      const aAtB = client(`${origin}/t/b/`, { cookie: a.cookie })
+      expect((await aAtB.call('state')).status).toBe(401)
+      const mcpB = await fetch(`${origin}/t/b/mcp`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'authorization': `Bearer ${tokA}` },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }),
+      })
+      expect(mcpB.status).toBe(401)
+      const mcpA = await fetch(`${origin}/t/a/mcp`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'authorization': `Bearer ${tokA}` },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }),
+      })
+      expect(mcpA.status).toBe(200)
+
+      // URLs are per tenant.
+      expect((await a.ok('mcp.state')).url).toBe(`${origin}/t/a/mcp`)
+      // Each tenant's state is in its own folder, and nothing else is written.
+      expect(readdirSync(root).toSorted()).toEqual(['a', 'b'])
+      for (const t of ['a', 'b'])
+        for (const f of readdirSync(join(root, t))) expect(DATA_TOP.has(f)).toBe(true)
+      expect(listFiles(root).every((f) => f.startsWith('a/') || f.startsWith('b/'))).toBe(true)
+      // And A's keys are not in B's folder.
+      for (const f of listFiles(join(root, 'b')))
+        expect(readFileSync(join(root, 'b', f)).includes('tenant-a-pass')).toBe(false)
+    } finally {
+      proc.kill()
+      await proc.exited
+    }
+  })
+})

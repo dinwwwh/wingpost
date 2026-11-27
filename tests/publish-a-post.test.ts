@@ -20,7 +20,7 @@ afterAll(async () => {
 
 const upload = (name = 'shot.png') => uploadPng(c, name)
 
-describe('publishing', () => {
+describe('publishing a post', () => {
   test('publish now goes to X, Facebook and Bluesky with a thread, image and first comment', async () => {
     const m = await upload()
     expect(m).toMatchObject({ kind: 'image', width: 1, height: 1, alt: 'A tiny test image' })
@@ -145,7 +145,7 @@ describe('publishing', () => {
     expect(done.publishedAt.getTime()).toBeGreaterThanOrEqual(at.getTime())
   }, 20_000)
 
-  test('validation: too long, past time, no channels', async () => {
+  test('a post that is too long, in the past or has no channels is refused with a reason', async () => {
     const long = await c.call('posts.save', {
       channels: ['x'],
       text: 'a'.repeat(281),
@@ -173,7 +173,7 @@ describe('publishing', () => {
     ).toEqual([])
   })
 
-  test('failures retry, then show as failed with the reason; Retry now works', async () => {
+  test('a failed post is tried again, then shows why it failed, and Retry works', async () => {
     up.fail['api.x.com/2/tweets'] = {
       status: 503,
       body: { title: 'Service Unavailable' },
@@ -202,7 +202,7 @@ describe('publishing', () => {
     expect(up.find((x) => x.path.endsWith('createRecord')).length).toBe(before)
   }, 30_000)
 
-  test('an expired Bluesky session is refreshed, not signed in again', async () => {
+  test('an expired Bluesky sign-in is renewed quietly', async () => {
     up.fail['com.atproto.repo.createRecord'] = {
       status: 400,
       body: { error: 'ExpiredToken', message: 'Token has expired' },
@@ -299,7 +299,7 @@ describe('publishing', () => {
     await c.ok('posts.remove', { id: q.id })
   }, 30_000)
 
-  test('a big upload on a slow line gets time in proportion to its size', async () => {
+  test('a big upload on a slow line gets more time', async () => {
     // A valid PNG with 2 MB of padding after it, on a line where the answer takes 2.5 s.
     const fd = new FormData()
     fd.append(
@@ -382,6 +382,12 @@ describe('publishing', () => {
     expect(['09:00', '18:00']).toContain(hm(b.scheduledAt))
     expect(b.scheduledAt.getTime()).toBeGreaterThan(a.scheduledAt.getTime())
     expect(b.scheduledAt.getTime() - a.scheduledAt.getTime()).toBeLessThanOrEqual(24 * 3600_000)
+    // The composer shows the next free time; the post being edited keeps its own time.
+    const next = await c.ok('posts.nextSlot', { channels: ['bluesky'] })
+    expect(next.at.getTime()).toBeGreaterThan(b.scheduledAt.getTime())
+    expect(await c.ok('posts.nextSlot', { channels: ['bluesky'], exceptPost: b.id })).toEqual({
+      at: b.scheduledAt,
+    })
   })
 
   test('posting times survive clock changes', async () => {
@@ -462,7 +468,7 @@ describe('publishing', () => {
   })
 })
 
-describe('a slow job', () => {
+describe('a slow background task', () => {
   test('never holds up a post that is due', async () => {
     const up2 = startUpstream()
     const s2 = await startServer({ upstream: up2.url })
@@ -487,7 +493,7 @@ describe('a slow job', () => {
   }, 60_000)
 })
 
-describe('never twice', () => {
+describe('a post is never sent twice', () => {
   const tweets = (has: string) =>
     up.find(
       (x) => x.path === '/2/tweets' && x.method === 'POST' && String(x.body?.text).includes(has),
@@ -627,7 +633,7 @@ describe('never twice', () => {
   }, 30_000)
 })
 
-describe('each channel decides its own retry', () => {
+describe('each channel tries again on its own', () => {
   test('a bad login on one channel does not stop another from trying again', async () => {
     const up2 = startUpstream()
     const s2 = await startServer({ upstream: up2.url })
@@ -744,7 +750,7 @@ describe('secrets stay secret when things go wrong', () => {
   })
 })
 
-describe('small things that add up', () => {
+describe('small things', () => {
   test('a channel turned off after scheduling gets nothing', async () => {
     up.clear()
     const p = await c.ok('posts.save', {

@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 
 import { eq } from 'drizzle-orm'
 
+import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { fetchPublic } from '../../core/public-fetch'
 import {
@@ -14,7 +15,6 @@ import {
 } from '../platforms'
 import { channels, type ChannelStatus } from '../schema'
 import { isTime } from '../time'
-import { UserError } from './context'
 
 export type { ChannelStatus }
 type Row = typeof channels.$inferSelect
@@ -238,7 +238,7 @@ export async function test(inst: Instance, id: string) {
     })
     return { ok: true as const, account: acc, channel: describe(inst, id) }
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e)
+    const msg = errMsg(e)
     setStatus(
       inst,
       id,

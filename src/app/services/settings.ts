@@ -1,6 +1,6 @@
+import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { isTime, validTimeZone } from '../time'
-import { UserError } from './context'
 
 export type General = { workspaceName: string; timezone: string; defaultTime: string }
 

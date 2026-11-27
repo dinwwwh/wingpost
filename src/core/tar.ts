@@ -33,26 +33,36 @@ function header(name: string, size: number, mtime: number): Uint8Array {
 }
 
 /** An entry for streaming: bytes in memory, or a file read only when its turn comes. */
-export type TarSource = { name: string; data?: Uint8Array; file?: string; mtime?: number }
+export type TarSource = { name: string; data?: Uint8Array; file?: string }
 
-/** A tar archive as a stream, holding one file in memory at a time (media libraries can be large). */
+async function* chunks(entries: TarSource[]): AsyncGenerator<Uint8Array> {
+  for (const e of entries) {
+    const size = e.data ? e.data.length : Bun.file(e.file!).size
+    yield header(e.name, size, Date.now())
+    if (e.data) yield e.data
+    else {
+      let n = 0
+      const r = Bun.file(e.file!).stream().getReader()
+      for (let c = await r.read(); !c.done; c = await r.read()) {
+        n += c.value.length
+        yield c.value
+      }
+      if (n !== size) throw new Error(`${e.name} changed while it was being saved`)
+    }
+    const pad = (512 - (size % 512)) % 512
+    if (pad) yield new Uint8Array(pad)
+  }
+  yield new Uint8Array(1024)
+}
+
+/** A tar archive as a stream, a piece of a file at a time (media libraries can be large). */
 export function tarStream(entries: TarSource[]): ReadableStream<Uint8Array> {
-  let i = 0
+  const it = chunks(entries)
   return new ReadableStream({
     async pull(ctl) {
-      if (i === entries.length) {
-        ctl.enqueue(new Uint8Array(1024))
-        ctl.close()
-        i++
-        return
-      }
-      if (i > entries.length) return
-      const e = entries[i++]
-      const data = e.data ?? new Uint8Array(await Bun.file(e.file!).arrayBuffer())
-      ctl.enqueue(header(e.name, data.length, e.mtime ?? Date.now()))
-      ctl.enqueue(data)
-      const pad = (512 - (data.length % 512)) % 512
-      if (pad) ctl.enqueue(new Uint8Array(pad))
+      const c = await it.next()
+      if (c.done) ctl.close()
+      else ctl.enqueue(c.value)
     },
   })
 }

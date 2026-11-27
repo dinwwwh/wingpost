@@ -8,13 +8,15 @@ import {
   renameSync,
   rmSync,
 } from 'node:fs'
-import { dirname, join, relative, sep } from 'node:path'
+import { dirname, join } from 'node:path'
 
 import { Decrypter, Encrypter } from 'age-encryption'
 import { S3Client } from 'bun'
 
 import { BRAND } from '../brand'
 import { openDatabase } from './db'
+import { errMsg, httpUrl, UserError } from './errors'
+import { listFiles } from './files'
 import type { Instance } from './instance'
 import { extractTo, indexTar, type TarSource, tarStream } from './tar'
 
@@ -47,21 +49,11 @@ const SCRYPT_LOG_N = 16
 
 const stamp = (t: Date) => t.toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-')
 
-function walk(dir: string, base: string, out: string[] = []): string[] {
-  if (!existsSync(dir)) return out
-  for (const e of readdirSync(dir, { withFileTypes: true })) {
-    const p = join(dir, e.name)
-    if (e.isDirectory()) walk(p, base, out)
-    else out.push(relative(base, p).split(sep).join('/')) // tar names always use /
-  }
-  return out
-}
-
 /** The database (a consistent copy taken now) and media, as a tar stream. */
 export function backupTar(inst: Instance): ReadableStream<Uint8Array> {
   const entries: TarSource[] = [{ name: BRAND.dbFile, data: inst.sqlite.serialize() }]
-  for (const f of walk(inst.files.root, inst.dataDir))
-    entries.push({ name: f, file: join(inst.dataDir, f) })
+  for (const f of listFiles(inst.files.root))
+    entries.push({ name: `media/${f}`, file: join(inst.files.root, f) })
   return tarStream(entries)
 }
 
@@ -90,6 +82,9 @@ function setStatus(inst: Instance, s: BackupStatus) {
   })
 }
 
+/** The backup password saved here, for `restore` to try first. */
+export const savedPassword = (inst: Instance) => inst.secrets.get<string>(PASSWORD)
+
 /** What the screen may show: never the secret key or the password, only when they were saved. */
 export function describeStorage(inst: Instance) {
   return {
@@ -110,9 +105,8 @@ export type StorageInput = Storage & {
 /** Checks the storage works (writes, reads and deletes a small file), then saves it. An empty secret keeps the saved one. */
 export async function saveStorage(inst: Instance, input: StorageInput): Promise<Storage> {
   const endpoint = input.endpoint.trim().replace(/\/+$/, '')
-  const u = URL.canParse(endpoint) ? new URL(endpoint) : null
-  if (!u || (u.protocol !== 'https:' && u.protocol !== 'http:') || u.username)
-    throw new Error('Enter the endpoint as a full URL, like https://s3.us-east-1.amazonaws.com')
+  if (!httpUrl(endpoint))
+    throw new UserError('Enter the endpoint as a full URL, like https://s3.us-east-1.amazonaws.com')
   const prefix = input.prefix.trim().replace(/^\/+|\/+$/g, '')
   const st: Storage = {
     endpoint,
@@ -121,11 +115,11 @@ export async function saveStorage(inst: Instance, input: StorageInput): Promise<
     prefix: prefix ? `${prefix}/` : '',
     accessKeyId: input.accessKeyId.trim(),
   }
-  if (!st.bucket || !st.accessKeyId) throw new Error('Enter the bucket and access key ID')
+  if (!st.bucket || !st.accessKeyId) throw new UserError('Enter the bucket and access key ID')
   const secret = input.secretAccessKey?.trim() || inst.secrets.get<string>(SECRET)
-  if (!secret) throw new Error('Enter the secret access key')
+  if (!secret) throw new UserError('Enter the secret access key')
   if (input.password && input.password.length < 10)
-    throw new Error('Use a backup password of at least 10 characters, or leave it empty')
+    throw new UserError('Use a backup password of at least 10 characters, or leave it empty')
   await check(client(st, secret), st.prefix)
   inst.settings.set('backupStorage', st)
   if (input.secretAccessKey?.trim()) inst.secrets.set(SECRET, secret)
@@ -158,14 +152,15 @@ function client(st: Storage, secretAccessKey: string) {
 function connect(inst: Instance) {
   const st = storage(inst)
   const secret = inst.secrets.get<string>(SECRET)
-  if (!st || !secret) throw new Error('Set up backup storage first')
+  if (!st || !secret) throw new UserError('Set up backup storage first')
   return { s3: client(st, secret), prefix: st.prefix, password: inst.secrets.get<string>(PASSWORD) }
 }
 
 /** S3 errors are terse codes; say what to fix. */
-function explain(e: unknown): Error {
+function explain(e: unknown): UserError {
+  if (e instanceof UserError) return e
   const code = (e as { code?: string })?.code ?? ''
-  const msg = e instanceof Error ? e.message : String(e)
+  const msg = errMsg(e)
   const hint: Record<string, string> = {
     NoSuchBucket: 'The bucket does not exist. Check its name and the endpoint.',
     InvalidAccessKeyId: 'The access key ID is not valid.',
@@ -173,7 +168,9 @@ function explain(e: unknown): Error {
     AccessDenied: 'Access denied. Give the key permission to read, write, list and delete.',
     ConnectionRefused: 'Could not reach the endpoint.',
   }
-  return new Error(hint[code] ?? (code && code !== msg ? `${msg} (${code})` : msg), { cause: e })
+  const err = new UserError(hint[code] ?? (code && code !== msg ? `${msg} (${code})` : msg))
+  err.cause = e
+  return err
 }
 
 async function check(s3: S3Client, prefix: string) {
@@ -253,9 +250,9 @@ export async function backUp(inst: Instance): Promise<RemoteBackup> {
     setStatus(inst, { last: { name, size, at: t }, error: null })
     return b
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err)
-    setStatus(inst, { ...status(inst), error: { message, at: t } })
-    throw err
+    const e = explain(err)
+    setStatus(inst, { ...status(inst), error: { message: e.message, at: t } })
+    throw e
   }
 }
 
@@ -266,7 +263,7 @@ export async function fetchRemote(inst: Instance, name: string, dest: string) {
   try {
     if (!(await c.s3.exists(c.prefix + name)))
       throw new Error(`${name} is not in the backup storage`)
-    await Bun.write(dest, new Response(c.s3.file(c.prefix + name).stream()))
+    await Bun.write(dest, c.s3.file(c.prefix + name))
   } catch (e) {
     throw explain(e)
   }
@@ -310,6 +307,26 @@ export function safetyCopy(
   return file
 }
 
+const dbFiles = (file: string) => [file, `${file}-wal`, `${file}-shm`]
+const intact = (db: Database) =>
+  db.query<{ quick_check: string }, []>('PRAGMA quick_check').get()?.quick_check === 'ok'
+
+/** Keeps the current database as backups/<kind>-<t>.sqlite and removes it from the data folder. */
+function setAside(dataDir: string, kind: string, t: number): string | null {
+  const current = join(dataDir, BRAND.dbFile)
+  let kept: string | null = null
+  if (existsSync(current)) {
+    const db = openDatabase(current)
+    try {
+      kept = safetyCopy(dataDir, db, kind, t)
+    } finally {
+      db.close()
+    }
+  }
+  for (const f of dbFiles(current)) rmSync(f, { force: true })
+  return kept
+}
+
 /** What a backup may put back: the database, media files, and the key of a backup made before plain secrets. Nothing else, nothing outside the folder. */
 function restorable(name: string): boolean {
   if (
@@ -343,12 +360,10 @@ function checkBackup(dataDir: string, file: string, known?: string[]) {
     extractTo(file, dbEntry, check)
     const db = openDatabase(check)
     try {
-      const ok =
-        db.query<{ quick_check: string }, []>('PRAGMA quick_check').get()?.quick_check === 'ok'
-      const ours = !!db
+      const ours = db
         .query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '_migrations'")
         .get()
-      if (!ok || !ours) throw new Error('bad')
+      if (!intact(db) || !ours) throw new Error('bad')
       if (known)
         newer = db
           .query<{ id: string }, []>('SELECT id FROM _migrations')
@@ -361,7 +376,7 @@ function checkBackup(dataDir: string, file: string, known?: string[]) {
   } catch {
     throw damaged()
   } finally {
-    for (const f of [check, `${check}-wal`, `${check}-shm`]) rmSync(f, { force: true })
+    for (const f of dbFiles(check)) rmSync(f, { force: true })
   }
   if (newer.length)
     throw new Error(
@@ -378,27 +393,14 @@ function checkBackup(dataDir: string, file: string, known?: string[]) {
  */
 export function restoreBackup(dataDir: string, file: string): { kept: string | null } {
   const entries = checkBackup(dataDir, file)
-
-  let kept: string | null = null
-  const t = Date.now()
-  const current = join(dataDir, BRAND.dbFile)
-  if (existsSync(current)) {
-    const db = openDatabase(current)
-    try {
-      kept = safetyCopy(dataDir, db, 'pre-restore', t)
-    } finally {
-      db.close()
-    }
-  }
-  for (const f of [BRAND.dbFile, `${BRAND.dbFile}-wal`, `${BRAND.dbFile}-shm`])
-    rmSync(join(dataDir, f), { force: true })
+  const kept = setAside(dataDir, 'pre-restore', Date.now())
   rmSync(join(dataDir, 'media'), { recursive: true, force: true })
   for (const e of entries) {
     const p = join(dataDir, e.name)
     mkdirSync(dirname(p), { recursive: true })
     extractTo(file, e, p, e.name === 'secret.key' ? 0o600 : undefined)
   }
-  openDatabase(current).close()
+  openDatabase(join(dataDir, BRAND.dbFile)).close()
   return { kept }
 }
 
@@ -407,7 +409,10 @@ export function restoreBackup(dataDir: string, file: string): { kept: string | n
  * again. Run it with the older version, while the server is stopped. The database it replaces is
  * kept as backups/pre-rollback-<time>.sqlite.
  */
-export function rollback(dataDir: string, known: string[]): { copiedAt: Date; kept: string } {
+export function rollback(
+  dataDir: string,
+  known: string[],
+): { copiedAt: Date; kept: string | null } {
   const dir = join(dataDir, 'backups')
   const copy = (existsSync(dir) ? readdirSync(dir) : [])
     .filter((f) => /^pre-migrate-\d+\.sqlite$/.test(f))
@@ -421,7 +426,7 @@ export function rollback(dataDir: string, known: string[]): { copiedAt: Date; ke
   const check = new Database(file, { readonly: true })
   let ids: string[]
   try {
-    if (check.query<{ quick_check: string }, []>('PRAGMA quick_check').get()?.quick_check !== 'ok')
+    if (!intact(check))
       throw new Error(`${file} is damaged. Restore a backup instead: ${BRAND.bin} restore`)
     ids = check
       .query<{ id: string }, []>('SELECT id FROM _migrations')
@@ -436,16 +441,7 @@ export function rollback(dataDir: string, known: string[]): { copiedAt: Date; ke
       `The copy from before the last upgrade needs a newer ${BRAND.name} too (${newer.join(', ')}). Run rollback with that version first.`,
     )
   const current = join(dataDir, BRAND.dbFile)
-  const t = Date.now()
-  const db = openDatabase(current)
-  let kept: string
-  try {
-    kept = safetyCopy(dataDir, db, 'pre-rollback', t)
-  } finally {
-    db.close()
-  }
-  for (const f of [BRAND.dbFile, `${BRAND.dbFile}-wal`, `${BRAND.dbFile}-shm`])
-    rmSync(join(dataDir, f), { force: true })
+  const kept = setAside(dataDir, 'pre-rollback', Date.now())
   copyFileSync(file, current)
   // Versions before plain secrets need the key that sealed them (kept by the upgrade).
   const key = join(dir, 'secret.key')
@@ -471,7 +467,7 @@ export async function stageRestore(inst: Instance, name: string, known: string[]
     await fetchRemote(inst, name, raw)
     let file = raw
     if (await isEncrypted(raw)) {
-      const password = inst.secrets.get<string>(PASSWORD)
+      const password = savedPassword(inst)
       const fail = () =>
         new Error(
           'This backup needs a password other than the one saved here. Restore it with the command below.',

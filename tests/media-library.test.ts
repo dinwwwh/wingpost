@@ -1,0 +1,59 @@
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+
+import { client, type Server, signIn, startServer, uploadPng } from './harness'
+
+let s: Server
+let c: Awaited<ReturnType<typeof signIn>>
+
+beforeAll(async () => {
+  s = await startServer()
+  c = await signIn(s, 'full', 'Laptop')
+})
+afterAll(() => s.stop())
+
+describe('media library', () => {
+  test('uploaded files are shown safely, and only to signed-in devices', async () => {
+    const m = await uploadPng(c, 'photo.png')
+    expect(m.path).toEndWith('.png')
+    const got = await c.fetch(m.path)
+    expect(got.status).toBe(200)
+    expect(got.headers.get('content-type')).toBe('image/png')
+    expect(got.headers.get('content-security-policy')).toContain('sandbox')
+    expect(got.headers.get('x-content-type-options')).toBe('nosniff')
+    // Bun reads a part's type from its file name, so an HTML name never passes as an image.
+    const b = '----wpboundary'
+    const body = `--${b}\r\nContent-Disposition: form-data; name="file"; filename="evil.html"\r\nContent-Type: image/png\r\n\r\n<script></script>\r\n--${b}--\r\n`
+    expect(
+      (
+        await c.fetch('api/media', {
+          method: 'POST',
+          body,
+          headers: { 'content-type': `multipart/form-data; boundary=${b}` },
+        })
+      ).status,
+    ).toBe(400)
+    // Missing files and paths outside the media folder are 404, never a server error.
+    expect((await c.fetch('media/2020-01/nothing.png')).status).toBe(404)
+    expect((await c.fetch('media/..%2Fsecret.key')).status).toBe(404)
+    expect((await client(s.base).fetch(m.path)).status).toBe(401)
+  })
+
+  test('alt text can be edited, and a deleted file is gone for good', async () => {
+    const m = await uploadPng(c, 'alt.png')
+    expect(await c.ok('media.setAlt', { id: m.id, alt: 'A red dot' })).toMatchObject({
+      alt: 'A red dot',
+    })
+    const reader = await signIn(s, 'read')
+    expect((await reader.call('media.setAlt', { id: m.id, alt: 'x' })).status).toBe(403)
+    const drafter = await signIn(s, 'draft')
+    expect((await drafter.call('media.remove', { id: m.id })).status).toBe(403)
+
+    await c.ok('media.remove', { id: m.id })
+    expect((await c.fetch(m.path)).status).toBe(404)
+    expect((await c.ok('media.list')).items.map((x: any) => x.id)).not.toContain(m.id)
+    expect((await c.call('media.setAlt', { id: m.id, alt: 'x' })).status).toBe(404)
+    expect((await c.ok<any[]>('audit.list', { q: 'alt.png' }))[0].summary).toBe(
+      'Deleted the file alt.png',
+    )
+  })
+})

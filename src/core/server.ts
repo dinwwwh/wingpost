@@ -40,6 +40,16 @@ export function createFetchHandler(opts: {
     if (!hit) return new Response('Not found', { status: 404 })
     const { inst, path } = hit
 
+    // Built web files need no sign-in, so they skip the session lookup.
+    const file = opts.web?.files.get(path)
+    if (file)
+      return new Response(file, {
+        headers: {
+          'content-type': file.type,
+          'cache-control': 'public, max-age=31536000, immutable',
+        },
+      })
+
     const actor = opts.provider.actor(inst, req)
 
     // Reject cross-site writes. Browsers always send Origin on POST. It must be the public URL or
@@ -47,7 +57,7 @@ export function createFetchHandler(opts: {
     // Only a valid API token skips this, since a browser never adds one by itself.
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       const origin = req.headers.get('origin')
-      const same = (o: string) => URL.canParse(o) && new URL(o).host === new URL(req.url).host
+      const same = (o: string) => URL.parse(o)?.host === new URL(req.url).host
       if (origin && origin !== inst.baseUrl.origin && !same(origin) && actor?.kind !== 'token') {
         return new Response('Cross-site request blocked', { status: 403 })
       }
@@ -80,18 +90,10 @@ export function createFetchHandler(opts: {
     }
 
     if (opts.web) {
-      const file = opts.web.files.get(path)
-      if (file)
-        return new Response(file, {
-          headers: {
-            'content-type': file.type,
-            'cache-control': 'public, max-age=31536000, immutable',
-          },
-        })
       if (req.method === 'GET' && !path.startsWith('api/') && !/\.[a-z0-9]{2,5}$/i.test(path)) {
         const html = opts.web.indexHtml.replace(
           '<head>',
-          `<head><base href="${escapeAttr(inst.basePath)}">`,
+          `<head><base href="${Bun.escapeHTML(inst.basePath)}">`,
         )
         return new Response(html, {
           headers: {
@@ -105,6 +107,3 @@ export function createFetchHandler(opts: {
     return new Response('Not found', { status: 404 })
   }
 }
-
-const escapeAttr = (s: string) =>
-  s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')

@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 import { BRAND } from '../brand'
-import { SESSION_COOKIE } from './auth/provider'
+import { sessionActor, sessionCookie } from './auth/provider'
 import { authed, ORPCError, pub } from './rpc'
 import { allows, SCOPE_LABEL, SCOPES } from './scopes'
 
@@ -30,25 +30,18 @@ export const coreRouter = {
           throw new ORPCError('BAD_REQUEST', {
             message: 'That code is wrong or has expired. Run the command again for a new one.',
           })
-        const secure = context.baseUrl.protocol === 'https:'
         inst.audit.add(
-          { kind: 'session', id: r.session.id, name: r.session.name, scope: r.session.scope },
+          sessionActor(r.session),
           'session.signin',
           `Signed in with ${SCOPE_LABEL[r.session.scope]} access`,
         )
-        resHeaders.append(
-          'set-cookie',
-          `${SESSION_COOKIE}=${r.token}; Path=${inst.basePath}; HttpOnly; SameSite=Lax; Max-Age=${60 * 60 * 24 * 400}${secure ? '; Secure' : ''}`,
-        )
+        resHeaders.append('set-cookie', sessionCookie(context.baseUrl, r.token))
         return { scope: r.session.scope, name: r.session.name }
       }),
     signOut: authed('read').handler(({ context }) => {
-      if (context.actor.kind === 'session') context.inst.auth.revokeSession(context.actor.id)
+      context.inst.auth.revokeSession(context.actor.id)
       context.inst.audit.add(context.actor, 'session.signout', 'Signed out')
-      context.resHeaders.append(
-        'set-cookie',
-        `${SESSION_COOKIE}=; Path=${context.inst.basePath}; HttpOnly; SameSite=Lax; Max-Age=0`,
-      )
+      context.resHeaders.append('set-cookie', sessionCookie(context.baseUrl, ''))
       return { ok: true }
     }),
   },
@@ -61,7 +54,7 @@ export const coreRouter = {
         scopeLabel: SCOPE_LABEL[s.scope],
         createdAt: s.createdAt,
         lastSeenAt: s.lastSeenAt,
-        current: context.actor.kind === 'session' && context.actor.id === s.id,
+        current: context.actor.id === s.id,
       })),
     ),
     revoke: authed('full')
@@ -78,7 +71,7 @@ export const coreRouter = {
         return { ok: true }
       }),
     revokeOthers: authed('full').handler(({ context }) => {
-      if (context.actor.kind === 'session') context.inst.auth.revokeOtherSessions(context.actor.id)
+      context.inst.auth.revokeOtherSessions(context.actor.id)
       context.inst.audit.add(context.actor, 'session.revoke', 'Signed out every other device')
       return { ok: true }
     }),

@@ -3,6 +3,7 @@ import { z } from 'zod'
 
 import { BRAND } from '../../brand'
 import type { Actor } from '../../core/auth/provider'
+import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { fetchPublic } from '../../core/public-fetch'
 import { allows, type Scope, SCOPE_LABEL } from '../../core/scopes'
@@ -10,7 +11,6 @@ import { mcpLog } from '../schema'
 import * as analytics from './analytics'
 import { auditPost } from './audit'
 import * as channels from './channels'
-import { UserError } from './context'
 import * as inbox from './inbox'
 import * as media from './media'
 import * as posts from './posts'
@@ -403,7 +403,7 @@ async function handleOne(inst: Instance, actor: Actor, m: any): Promise<unknown>
           structuredContent: Array.isArray(result) ? { items: result } : result,
         })
       } catch (e) {
-        const msg = e instanceof Error ? e.message : String(e)
+        const msg = errMsg(e)
         log(inst, actor, tool.id, false, msg)
         return text(msg, true)
       }

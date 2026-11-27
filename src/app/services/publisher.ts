@@ -1,5 +1,6 @@
 import { and, asc, eq, ne, sql } from 'drizzle-orm'
 
+import { errMsg } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { PermanentError } from '../../core/jobs'
 import { shift } from '../../core/time'
@@ -171,7 +172,7 @@ async function publishOnce(inst: Instance, postId: string, attempt: number) {
         publishedAt: inst.now(),
       })
     } catch (e) {
-      let msg = e instanceof Error ? e.message : String(e)
+      let msg = errMsg(e)
       // No answer to a create request: it may have gone through. A platform that can look it up
       // settles it on the next try; anywhere else it is never sent again on a guess.
       const lost = inflight !== null && !answered(e)

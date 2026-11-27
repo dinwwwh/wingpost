@@ -14,13 +14,13 @@ import {
 } from 'drizzle-orm'
 
 import { newId } from '../../core/auth/tokens'
+import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { shift } from '../../core/time'
 import { platform } from '../platforms'
 import { media, metrics, postMedia, posts, type PostStatus, postTargets } from '../schema'
 import { addDays, fromZoned, zoned } from '../time'
 import * as channels from './channels'
-import { UserError } from './context'
 import { general, tz } from './settings'
 
 export type { PostStatus }

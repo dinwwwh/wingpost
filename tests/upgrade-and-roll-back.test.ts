@@ -39,8 +39,8 @@ function seal(key: Buffer, value: unknown) {
   return Buffer.concat([iv, c.getAuthTag(), body])
 }
 
-describe('upgrades', () => {
-  test('sealed secrets become plain, still work and are never shown; the old key is kept for rollback', async () => {
+describe('upgrading', () => {
+  test('keys saved by the first release still work and are never shown; rollback still can read them', async () => {
     const dir = firstReleaseFolder()
     const key = randomBytes(32)
     writeFileSync(join(dir, 'secret.key'), key.toString('base64') + '\n', { mode: 0o600 })

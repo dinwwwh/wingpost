@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { client, KEY, pty, runCli, type Server, startServer, tmp } from './harness'
+import { client, KEY, pty, runCli, type Server, signIn, startServer, tmp } from './harness'
 
 const CODE = /\b([A-Z2-9]{3}) ([A-Z2-9]{3})\b/
 
@@ -150,4 +150,17 @@ test('help lists every command, and an unknown command fails', async () => {
   const bad = await runCli(dataDir, 'bogus')
   expect(bad.code).toBe(2)
   expect(bad.err).toContain("unknown command 'bogus'")
+})
+
+test('migrate and reset-access work from the command line', async () => {
+  const dir = tmp('wp-cli')
+  expect((await runCli(dir, 'migrate')).out).toContain('Applied: core:0000_init')
+  expect((await runCli(dir, 'migrate')).out).toContain('up to date')
+  const s = await startServer({ dataDir: dir })
+  const c = await signIn(s)
+  expect((await c.call('auth.me')).status).toBe(200)
+  expect((await s.cli('sessions')).out).toContain('Full')
+  await s.cli('reset-access')
+  expect((await c.call('auth.me')).data?.actor ?? null).toBeNull()
+  await s.stop()
 })
