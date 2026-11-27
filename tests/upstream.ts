@@ -384,3 +384,60 @@ export function startUpstream() {
     stop: () => server.stop(true),
   }
 }
+
+/**
+ * Fake GitHub releases for install.sh and `wingpost update`: one release `tag` holding `assets`,
+ * as public downloads (WINGPOST_RELEASES) and through the API (WINGPOST_API, needs `token`).
+ */
+export function startReleases(tag: string, assets: Record<string, string>, token = 'gh-test') {
+  const names = Object.keys(assets)
+  const server = Bun.serve({
+    port: 0,
+    fetch(req: Request): Response {
+      const path = new URL(req.url).pathname
+      const authed = req.headers.get('authorization') === `Bearer ${token}`
+      const file = (name: string | undefined) =>
+        name && name in assets
+          ? new Response(assets[name])
+          : new Response('Not Found', { status: 404 })
+      // Public downloads: /releases/latest/download/<name> and /releases/download/<tag>/<name>.
+      const pub = path.match(/^\/releases\/(?:latest\/download|download\/([^/]+))\/([^/]+)$/)
+      if (pub) return pub[1] && pub[1] !== tag ? file(undefined) : file(pub[2])
+      // The API redirects an asset to storage on another host, which must not get the token.
+      const store = path.match(/^\/storage\/(\d+)$/)
+      if (store)
+        return req.headers.get('authorization')
+          ? new Response('Two auths', { status: 400 })
+          : file(names[+store[1]!])
+      const asset = path.match(/^\/api\/releases\/assets\/(\d+)$/)
+      if (asset) {
+        if (!authed) return new Response('Not Found', { status: 404 })
+        return new Response(null, {
+          status: 302,
+          headers: { location: `http://localhost:${server.port}/storage/${asset[1]}` },
+        })
+      }
+      if (path === '/api/releases/latest' || path === `/api/releases/tags/${tag}`) {
+        return Response.json({
+          url: `${base}/api/releases/1`,
+          tag_name: tag,
+          name: `Release ${tag}`,
+          assets: names.map((name, i) => ({
+            url: `${base}/api/releases/assets/${i}`,
+            id: i,
+            name,
+            uploader: { url: `${base}/api/users/someone`, login: 'someone' },
+            browser_download_url: `${base}/releases/download/${tag}/${name}`,
+          })),
+        })
+      }
+      return new Response('Not Found', { status: 404 })
+    },
+  })
+  const base = `http://127.0.0.1:${server.port}`
+  return {
+    env: { WINGPOST_RELEASES: `${base}/releases`, WINGPOST_API: `${base}/api/releases` },
+    token,
+    stop: () => server.stop(true),
+  }
+}

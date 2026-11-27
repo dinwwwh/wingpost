@@ -18,6 +18,7 @@ import { coreMigrations } from './core/migrations'
 import { coreRouter } from './core/router'
 import { isScope, SCOPE_LABEL } from './core/scopes'
 import { createFetchHandler } from './core/server'
+import { update } from './update'
 import { loadWebAssets } from './web/assets'
 
 export const router = { ...coreRouter, ...appRouter }
@@ -108,6 +109,10 @@ ${E}_SECRET_KEY can hold a base64 32-byte key instead of <data>/secret.key.`,
     .argument('[file.tar]', 'Where to save it')
     .description('Export posts, replies and media')
     .action(go('export'))
+  program
+    .command('update')
+    .description('Replace this binary with the latest release (GITHUB_TOKEN for a private repo)')
+    .action(update)
   return program
 }
 

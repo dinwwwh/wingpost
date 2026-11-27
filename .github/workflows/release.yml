@@ -1,18 +1,19 @@
 name: Release
 
 # Publishing a GitHub release (tag v1.2.3) builds the --aot binary and pushes the image
-# ghcr.io/<owner>/wingpost:1.2.3, plus :latest unless it is a pre-release.
+# ghcr.io/<owner>/wingpost:1.2.3, plus :latest unless it is a pre-release. It also attaches a
+# binary per platform and SHA256SUMS, which install.sh and `wingpost update` download.
 on:
   release:
     types: [published]
 
 permissions:
-  contents: read
+  contents: write
   packages: write
 
 jobs:
   image:
-    name: Docker image
+    name: Docker image and binaries
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -59,3 +60,18 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - run: docker push --all-tags "$IMAGE"
       - run: docker images "$IMAGE" >> "$GITHUB_STEP_SUMMARY"
+      # --aot can't cross-compile, so the other platforms get a plain --compile build.
+      - name: Attach the binaries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p out
+          cp dist/wingpost out/wingpost-linux-x64
+          for t in linux-arm64 darwin-arm64 darwin-x64; do
+            bun scripts/build.ts --target=bun-$t
+            mv dist/wingpost out/wingpost-$t
+          done
+          cd out
+          sha256sum wingpost-* > SHA256SUMS
+          cat SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
+          gh release upload "$GITHUB_REF_NAME" wingpost-* SHA256SUMS --clobber
