@@ -1,5 +1,13 @@
 import { Database } from 'bun:sqlite'
-import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+} from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
 
 import { Decrypter, Encrypter } from 'age-encryption'
@@ -314,12 +322,10 @@ function restorable(name: string): boolean {
 }
 
 /**
- * Replaces the data folder contents with a backup tar. Run only while the server is stopped.
- * The backup's database is checked before anything is touched, and the current database is
- * kept as backups/pre-restore-<time>.sqlite. A backup from before plain secrets may hold
- * secret.key; the next start opens its secrets with it.
+ * Checks a backup tar before anything is touched: it must hold a sound Wingpost database, and
+ * (when `known` is given) one this version can open. Returns the entries a restore puts back.
  */
-export function restoreBackup(dataDir: string, file: string): { kept: string | null } {
+function checkBackup(dataDir: string, file: string, known?: string[]) {
   const damaged = () =>
     new Error(`${file} is not a ${BRAND.name} backup or is damaged. Nothing was changed.`)
   let entries
@@ -331,8 +337,8 @@ export function restoreBackup(dataDir: string, file: string): { kept: string | n
   const dbEntry = entries.find((e) => e.name === BRAND.dbFile)
   if (!dbEntry) throw new Error(`${file} does not contain ${BRAND.dbFile}`)
   mkdirSync(join(dataDir, 'backups'), { recursive: true })
-  const t = Date.now()
-  const check = join(dataDir, 'backups', `.restore-${t}.sqlite`)
+  const check = join(dataDir, 'backups', `.restore-${Date.now()}.sqlite`)
+  let newer: string[] = []
   try {
     extractTo(file, dbEntry, check)
     const db = openDatabase(check)
@@ -343,6 +349,12 @@ export function restoreBackup(dataDir: string, file: string): { kept: string | n
         .query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '_migrations'")
         .get()
       if (!ok || !ours) throw new Error('bad')
+      if (known)
+        newer = db
+          .query<{ id: string }, []>('SELECT id FROM _migrations')
+          .all()
+          .map((r) => r.id)
+          .filter((id) => !known.includes(id))
     } finally {
       db.close()
     }
@@ -351,8 +363,24 @@ export function restoreBackup(dataDir: string, file: string): { kept: string | n
   } finally {
     for (const f of [check, `${check}-wal`, `${check}-shm`]) rmSync(f, { force: true })
   }
+  if (newer.length)
+    throw new Error(
+      `This backup was made by a newer ${BRAND.name}. Upgrade first, then restore it. Nothing was changed.`,
+    )
+  return entries
+}
+
+/**
+ * Replaces the data folder contents with a backup tar. Run only while the server is stopped.
+ * The backup's database is checked before anything is touched, and the current database is
+ * kept as backups/pre-restore-<time>.sqlite. A backup from before plain secrets may hold
+ * secret.key; the next start opens its secrets with it.
+ */
+export function restoreBackup(dataDir: string, file: string): { kept: string | null } {
+  const entries = checkBackup(dataDir, file)
 
   let kept: string | null = null
+  const t = Date.now()
   const current = join(dataDir, BRAND.dbFile)
   if (existsSync(current)) {
     const db = openDatabase(current)
@@ -425,4 +453,58 @@ export function rollback(dataDir: string, known: string[]): { copiedAt: Date; ke
     copyFileSync(key, join(dataDir, 'secret.key'))
   rmSync(file)
   return { copiedAt: new Date(Number(copy.slice(12, -7))), kept }
+}
+
+const PENDING = 'restore-pending.tar'
+
+/**
+ * Restore from Settings while running: fetches a stored backup, opens it with the saved
+ * password, checks it, and leaves it in backups/ for the next start. The caller then restarts
+ * the server, and `applyPendingRestore` puts it in place before the database opens.
+ */
+export async function stageRestore(inst: Instance, name: string, known: string[], by: string) {
+  const dir = join(inst.dataDir, 'backups')
+  mkdirSync(dir, { recursive: true })
+  const raw = join(dir, `.fetch-${Date.now()}`)
+  const plain = `${raw}.tar`
+  try {
+    await fetchRemote(inst, name, raw)
+    let file = raw
+    if (await isEncrypted(raw)) {
+      const password = inst.secrets.get<string>(PASSWORD)
+      const fail = () =>
+        new Error(
+          'This backup needs a password other than the one saved here. Restore it with the command below.',
+        )
+      if (!password) throw fail()
+      await decryptTo(Bun.file(raw).stream(), password, plain).catch(() => {
+        throw fail()
+      })
+      file = plain
+    }
+    checkBackup(inst.dataDir, file, known)
+    renameSync(file, join(dir, PENDING))
+    await Bun.write(join(dir, `${PENDING}.json`), JSON.stringify({ name, by }))
+  } finally {
+    rmSync(raw, { force: true })
+    rmSync(plain, { force: true })
+  }
+}
+
+/** Puts a restore staged from Settings in place. Returns what was restored, for the activity log. */
+export function applyPendingRestore(dataDir: string): { name: string; by: string } | null {
+  const file = join(dataDir, 'backups', PENDING)
+  if (!existsSync(file)) return null
+  const meta = `${file}.json`
+  let info = { name: 'a backup', by: 'Someone' }
+  try {
+    info = JSON.parse(readFileSync(meta, 'utf8'))
+  } catch {}
+  try {
+    restoreBackup(dataDir, file)
+  } finally {
+    rmSync(file, { force: true })
+    rmSync(meta, { force: true })
+  }
+  return info
 }

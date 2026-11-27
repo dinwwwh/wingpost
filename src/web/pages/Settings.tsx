@@ -779,6 +779,25 @@ function Backup() {
   const { canFull, state, tz } = useApp()
   const q = useQuery(orpc.backup.state.queryOptions())
   const [open, setOpen] = React.useState('')
+  const [restoring, setRestoring] = React.useState<'' | 'wait' | 'slow'>('')
+  React.useEffect(() => {
+    if (!restoring) return
+    // The server restarts with the backup in place: reload once it answers again.
+    let down = false
+    const start = Date.now()
+    const check = async () => {
+      const ok = await fetch(new URL('/healthz', location.origin), { cache: 'no-store' }).then(
+        (r) => r.ok,
+        () => false,
+      )
+      if (!ok) down = true
+      // Back up after going down (or a quick restart that was never seen down).
+      else if (down || Date.now() - start > 15_000) location.reload()
+      if (Date.now() - start > 30_000) setRestoring('slow')
+    }
+    const t = setInterval(() => void check(), 1000)
+    return () => clearInterval(t)
+  }, [restoring])
   const b = q.data
   if (!b) return null
   const act = async (fn: () => Promise<unknown>, msg: string) => {
@@ -820,6 +839,13 @@ function Backup() {
           <p>{lastText}</p>
         </div>
         <div className="card-b">
+          {restoring && (
+            <p className="tnote" role="status">
+              {restoring === 'wait'
+                ? 'Restoring… Wingpost is restarting. This page reloads when it is back.'
+                : 'Still restarting. If Wingpost runs without a restart policy, start it again: docker start wingpost'}
+            </p>
+          )}
           {b.storage && b.error && (
             <div className="fail-bar bk-failbar" role="status">
               <Icon n="warn" />
@@ -888,15 +914,31 @@ function Backup() {
                   )}
                   {open === x.name && (
                     <div className="bk-restore">
+                      <span className="fhelp">
+                        Replaces all data with this backup, then Wingpost restarts. Sessions signed
+                        in after it was made are signed out.
+                      </span>
+                      <div className="row">
+                        <button
+                          type="button"
+                          className="btn sm"
+                          disabled={!!restoring}
+                          onClick={() =>
+                            void api.backup.restore({ name: x.name }).then(
+                              () => setRestoring('wait'),
+                              (e) => toastError(e),
+                            )
+                          }
+                        >
+                          Restore this backup
+                        </button>
+                      </div>
+                      <span className="fhelp">Or run it on the server:</span>
                       <div className="cmdline">
                         <span className="prompt">$</span>
                         <code>{restoreCmd(x.name)}</code>
                         <CopyButton text={restoreCmd(x.name)} className="tcopy" />
                       </div>
-                      <span className="fhelp">
-                        Run it on the server. It stops Wingpost, replaces all data with this backup,
-                        then starts it again.
-                      </span>
                     </div>
                   )}
                 </div>
