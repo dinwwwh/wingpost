@@ -19,7 +19,7 @@ import {
   today,
   zoned,
 } from '../lib'
-import { act, Icon, toastError } from '../ui'
+import { act, Icon } from '../ui'
 
 const HSTART = 8,
   HEND = 22,
@@ -99,8 +99,9 @@ export function Calendar() {
   const sum =
     [
       counts.scheduled && `${counts.scheduled} scheduled`,
-      counts.draft && `${counts.draft} drafts`,
+      counts.draft && `${counts.draft} draft${counts.draft > 1 ? 's' : ''}`,
       counts.published && `${counts.published} published`,
+      counts.failed && `${counts.failed} failed`,
     ]
       .filter(Boolean)
       .join(' · ') || 'Nothing planned'
@@ -116,10 +117,6 @@ export function Calendar() {
     if (!p) return
     const old = zoned(postAt(p), tz)
     const at = fromZoned(date, time ?? old.time, tz)
-    if (at.getTime() <= Date.now() && p.status !== 'draft') {
-      toastError('Pick a time in the future.')
-      return
-    }
     await act(
       api.posts.move({ id: p.id, at }),
       `Moved to ${date === t ? 'today' : `${parts(date).dow} ${parts(date).num}`}, ${t12(zoned(at, tz).time)}`,

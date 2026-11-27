@@ -180,6 +180,18 @@ describe('checking for replies', () => {
     expect((await c.ok<any[]>('channels.list')).find((x) => x.id === 'x').inbox.note).toContain(
       'X API credits',
     )
+    // The choices the page offers come from the server, so it never offers one it refuses.
+    const x = (await c.ok<any[]>('channels.list')).find((ch) => ch.id === 'x')
+    expect(x.inbox.choices.map((o: any) => o.label)).toEqual([
+      'Off',
+      'Every 5 minutes',
+      'Every 15 minutes',
+      'Every 30 minutes',
+      'Every hour',
+      'Every 3 hours',
+      'Every 12 hours',
+      'Once a day',
+    ])
     expect(await c.err('channels.setInboxEvery', { id: 'x', minutes: 2 })).toBe(
       '400 Pick off, or every 5 minutes to 24 hours.',
     )
@@ -198,7 +210,7 @@ describe('checking for replies', () => {
     await c.ok('channels.setInboxEvery', { id: 'x', minutes: 60 })
     expect((await every()).x).toBe(60)
     expect((await c.ok('audit.list', { action: 'channel.inbox' }))[0].summary).toBe(
-      'Set X to check for replies every 1 h',
+      'Set X to check for replies every hour',
     )
     await c.ok('inbox.sync') // "Check now" still asks X when it is on
     expect(up.find((x) => x.path.startsWith('/2/users/42/mentions')).length).toBeGreaterThan(0)

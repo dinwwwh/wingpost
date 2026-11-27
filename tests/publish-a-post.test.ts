@@ -490,7 +490,7 @@ describe('publishing a post', () => {
     )
   })
 
-  test('drafts can be moved; published posts stay put', async () => {
+  test('drafts can be moved anywhere, scheduled posts only later; published posts stay put', async () => {
     const d = await c.ok('posts.save', {
       channels: ['bluesky'],
       text: 'Draft',
@@ -499,6 +499,18 @@ describe('publishing a post', () => {
     })
     const moved = await c.ok('posts.move', { id: d.id, at: new Date(Date.now() + 2 * 86400_000) })
     expect(moved.status).toBe('draft')
+    const yesterday = new Date(Date.now() - 86400_000)
+    expect((await c.ok('posts.move', { id: d.id, at: yesterday })).status).toBe('draft')
+    const sched = await c.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Later',
+      action: 'schedule',
+      scheduledAt: new Date(Date.now() + 86400_000),
+    })
+    expect(await c.err('posts.move', { id: sched.id, at: yesterday })).toBe(
+      '400 That time is in the past.',
+    )
+    await c.ok('posts.remove', { id: sched.id })
     const pub = (await c.ok<any[]>('posts.list', { status: ['published'] }))[0]
     expect(await c.err('posts.move', { id: pub.id, at: new Date(Date.now() + 86400_000) })).toBe(
       '409 Published posts stay where they are.',

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from '@ui-sdk/react/dialog'
 import * as React from 'react'
 
+import { type Feature, FEATURES } from '../../app/platforms/types'
 import { useApp } from '../ctx'
 import { api, type Channel, errMsg, orpc, refresh } from '../lib'
 import { act, CopyButton, Icon, StatusChip, Switch, Tile, toast, toastError } from '../ui'
@@ -344,7 +345,7 @@ function Guide({ c }: { c: Channel }) {
                       <PermRow
                         key={p.id}
                         p={p}
-                        why={p.feature ? `${FEATURE[p.feature]}. ${p.why}` : p.why}
+                        why={p.feature ? `${FEATURES[p.feature].label}. ${p.why}` : p.why}
                       />
                     ))}
                 </ul>
@@ -374,10 +375,6 @@ function Guide({ c }: { c: Channel }) {
 
 const NEED = { required: 'Required', optional: 'Optional', no: 'Leave off' } as const
 const TAG = { required: 'required', optional: 'optional', no: 'off' } as const
-const FEATURE = {
-  inbox: 'Inbox: read and reply to comments',
-  analytics: 'Analytics: reach and clicks',
-} as const
 
 function PermRow({
   p,
@@ -404,10 +401,10 @@ function PermRow({
 function Perms({ c, onReconnect }: { c: Channel; onReconnect: () => void }) {
   const { canFull } = useApp()
   if (!c.permissions.length) return null
-  const setFeature = (feature: 'inbox' | 'analytics', on: boolean) =>
+  const setFeature = (feature: Feature, on: boolean) =>
     act(
       api.channels.setFeature({ id: c.id, feature, on }),
-      `${on ? 'Turned on' : 'Turned off'} ${feature === 'inbox' ? 'the inbox' : 'analytics'} for ${c.name}`,
+      `${on ? 'Turned on' : 'Turned off'} ${FEATURES[feature].name} for ${c.name}`,
     )
   const row = (p: Channel['permissions'][number]) => (
     <PermRow
@@ -416,7 +413,7 @@ function Perms({ c, onReconnect }: { c: Channel; onReconnect: () => void }) {
       miss={p.granted === false ? `${c.name} did not grant this.` : undefined}
     />
   )
-  const features = Object.keys(c.features) as ('inbox' | 'analytics')[]
+  const features = Object.keys(c.features) as Feature[]
   const missing =
     c.connected &&
     c.oauth &&
@@ -429,11 +426,11 @@ function Perms({ c, onReconnect }: { c: Channel; onReconnect: () => void }) {
       {features.map((f) => (
         <div key={f} className={c.features[f] ? 'perm-group' : 'perm-group perm-group-off'}>
           <div className="perm-feat">
-            <span className="grow">{FEATURE[f]}</span>
+            <span className="grow">{FEATURES[f].label}</span>
             <Switch
               on={!!c.features[f]}
               onChange={(v) => setFeature(f, v)}
-              label={`Use ${FEATURE[f]}`}
+              label={`Use ${FEATURES[f].label}`}
               disabled={!canFull}
             />
           </div>
@@ -458,17 +455,6 @@ function Perms({ c, onReconnect }: { c: Channel; onReconnect: () => void }) {
   )
 }
 
-const EVERY = [
-  [0, 'Off'],
-  [5, 'Every 5 minutes'],
-  [15, 'Every 15 minutes'],
-  [30, 'Every 30 minutes'],
-  [60, 'Every hour'],
-  [180, 'Every 3 hours'],
-  [720, 'Every 12 hours'],
-  [1440, 'Once a day'],
-] as const
-
 /** How often Wingpost looks for new replies on this channel. */
 function InboxEvery({ c }: { c: Channel }) {
   const { canFull } = useApp()
@@ -487,9 +473,9 @@ function InboxEvery({ c }: { c: Channel }) {
           disabled={!canFull}
           onChange={(e) => set(Number(e.target.value))}
         >
-          {EVERY.map(([m, t]) => (
-            <option key={m} value={m}>
-              {t}
+          {c.inbox!.choices.map((x) => (
+            <option key={x.minutes} value={x.minutes}>
+              {x.label}
             </option>
           ))}
         </select>

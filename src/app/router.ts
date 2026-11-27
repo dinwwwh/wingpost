@@ -11,6 +11,7 @@ import { dirSize } from '../core/files'
 import type { Instance } from '../core/instance'
 import { authed } from '../core/rpc'
 import { allows, SCOPE_LABEL } from '../core/scopes'
+import { type Feature, FEATURES } from './platforms/types'
 import { POST_STATUSES } from './schema'
 import * as analytics from './services/analytics'
 import { auditPost, auditReply, channelName } from './services/audit'
@@ -168,13 +169,19 @@ export const appRouter = {
       .input(z.object({ id: z.string() }))
       .handler(({ input, context }) => ({ url: channels.startOAuth(context.inst, input.id) })),
     setFeature: full
-      .input(z.object({ id: z.string(), feature: z.enum(['inbox', 'analytics']), on: z.boolean() }))
+      .input(
+        z.object({
+          id: z.string(),
+          feature: z.enum(Object.keys(FEATURES) as [Feature, ...Feature[]]),
+          on: z.boolean(),
+        }),
+      )
       .handler(({ input, context }) => {
         const ch = channels.setFeature(context.inst, input.id, input.feature, input.on)
         context.inst.audit.add(
           context.actor,
           'channel.feature',
-          `${input.on ? 'Turned on' : 'Turned off'} ${input.feature === 'inbox' ? 'the inbox' : 'analytics'} for ${channelName(input.id)}`,
+          `${input.on ? 'Turned on' : 'Turned off'} ${FEATURES[input.feature].name} for ${channelName(input.id)}`,
           input.id,
         )
         return ch
@@ -208,7 +215,7 @@ export const appRouter = {
           context.actor,
           'channel.inbox',
           input.minutes
-            ? `Set ${channelName(input.id)} to check for replies every ${input.minutes >= 60 ? `${input.minutes / 60} h` : `${input.minutes} min`}`
+            ? `Set ${channelName(input.id)} to check for replies ${channels.INBOX_CHOICES.find((x) => x.minutes === input.minutes)!.label.toLowerCase()}`
             : `Turned off reply checks for ${channelName(input.id)}`,
           input.id,
         )

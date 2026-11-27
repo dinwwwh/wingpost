@@ -156,7 +156,9 @@ export function describe(inst: Instance, id: string) {
     })),
     keysUpdatedAt: inst.secrets.updatedAt(keysName(id)),
     postingTimes: r.postingTimes,
-    inbox: p.fetchReplies ? { every: inboxEvery(inst, id), note: p.inboxNote ?? null } : null,
+    inbox: p.fetchReplies
+      ? { every: inboxEvery(inst, id), note: p.inboxNote ?? null, choices: INBOX_CHOICES }
+      : null,
     // What to allow, and what was granted (null when the platform does not say).
     permissions: (() => {
       const granted = tokenOf(inst, id) ? p.granted?.(ctxFor(inst, id)) : undefined
@@ -182,12 +184,22 @@ export function describe(inst: Instance, id: string) {
 export const inboxEvery = (inst: Instance, id: string): number =>
   inst.settings.get(`inbox:every:${id}`, platform(id).inboxEvery ?? 5)
 
-const INBOX_CHOICES = [0, 5, 15, 30, 60, 180, 720, 1440]
+/** How often a channel can check for replies, in minutes; 0 is off. */
+export const INBOX_CHOICES = [
+  { minutes: 0, label: 'Off' },
+  { minutes: 5, label: 'Every 5 minutes' },
+  { minutes: 15, label: 'Every 15 minutes' },
+  { minutes: 30, label: 'Every 30 minutes' },
+  { minutes: 60, label: 'Every hour' },
+  { minutes: 180, label: 'Every 3 hours' },
+  { minutes: 720, label: 'Every 12 hours' },
+  { minutes: 1440, label: 'Once a day' },
+]
 
 export function setInboxEvery(inst: Instance, id: string, minutes: number) {
   if (!platform(id).fetchReplies)
     throw new UserError(`${platform(id).name} replies are not supported yet.`)
-  if (!INBOX_CHOICES.includes(minutes))
+  if (!INBOX_CHOICES.some((x) => x.minutes === minutes))
     throw new UserError('Pick off, or every 5 minutes to 24 hours.')
   inst.settings.set(`inbox:every:${id}`, minutes)
   return describe(inst, id)
