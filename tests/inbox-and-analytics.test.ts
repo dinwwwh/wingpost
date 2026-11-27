@@ -613,8 +613,7 @@ describe('Mastodon', () => {
   })
 
   test('analytics counts likes, boosts and replies, and says Mastodon has no impressions', async () => {
-    await c.ok('analytics.sync')
-    const r = await c.ok('analytics.report', { days: 7, channel: 'mastodon' })
+    const r = await c.ok('analytics.report', { days: 7, channel: 'mastodon' }) // looking fetches them
     expect(r.byChannel.find((x: any) => x.id === 'mastodon').engagements).toBe(8)
     expect(r.noImpressions).toEqual(['Mastodon'])
     const q = up.find((x) => x.path === '/api/v1/statuses' && x.method === 'GET')

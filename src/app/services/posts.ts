@@ -20,13 +20,12 @@ import type { Instance } from '../../core/instance'
 import { allows, type Scope } from '../../core/scopes'
 import { shift } from '../../core/time'
 import { platform } from '../platforms'
-import { joinThread } from '../platforms/count'
-import { media, metrics, postMedia, posts, type PostStatus, postTargets } from '../schema'
+import { textFor } from '../platforms/count'
+import { media, postMedia, posts, type PostStatus, postTargets } from '../schema'
 import { addDays, fromZoned, zoned } from '../time'
 import * as channels from './channels'
 import { general, tz } from './settings'
 
-export type { PostStatus }
 type PostRow = typeof posts.$inferSelect
 type TargetRow = typeof postTargets.$inferSelect
 
@@ -53,42 +52,58 @@ function toDTO(
   }
 }
 
-function load(inst: Instance, rows: PostRow[]): PostDTO[] {
-  if (!rows.length) return []
-  const ids = rows.map((r) => r.id)
-  const targets = inst.db.select().from(postTargets).where(inArray(postTargets.postId, ids)).all()
-  const pm = inst.db
+/** The files on these posts in order, with the alt text written for the post, else the file's own. */
+export const mediaOf = (inst: Instance, ids: string[]) =>
+  inst.db
     .select({
       postId: postMedia.postId,
       id: media.id,
       name: media.name,
       kind: media.kind,
+      mime: media.mime,
+      size: media.size,
+      width: media.width,
+      height: media.height,
       alt: sql<string>`COALESCE(${postMedia.alt}, ${media.alt})`,
+      fileKey: media.fileKey,
     })
     .from(postMedia)
     .innerJoin(media, eq(media.id, postMedia.mediaId))
     .where(inArray(postMedia.postId, ids))
     .orderBy(asc(postMedia.position))
     .all()
+
+function load(inst: Instance, rows: PostRow[]): PostDTO[] {
+  if (!rows.length) return []
+  const ids = rows.map((r) => r.id)
+  const targets = inst.db.select().from(postTargets).where(inArray(postTargets.postId, ids)).all()
   const targetsOf = Map.groupBy(targets, (t) => t.postId)
-  const mediaOf = Map.groupBy(pm, (m) => m.postId)
+  const filesOf = Map.groupBy(mediaOf(inst, ids), (m) => m.postId)
   return rows.map((r) =>
     toDTO(
       r,
       targetsOf.get(r.id) ?? [],
-      (mediaOf.get(r.id) ?? []).map(({ postId: _, ...m }) => m),
+      (filesOf.get(r.id) ?? []).map(({ id, name, kind, alt }) => ({ id, name, kind, alt })),
     ),
   )
 }
 
-const row = (inst: Instance, id: string) =>
+export const row = (inst: Instance, id: string) =>
   inst.db.select().from(posts).where(eq(posts.id, id)).get()
 
-export function get(inst: Instance, id: string): PostDTO {
+/** The post's row, or a "not found" error. */
+function must(inst: Instance, id: string) {
   const r = row(inst, id)
   if (!r) throw new UserError('Post not found', 'NOT_FOUND')
-  return load(inst, [r])[0]
+  return r
 }
+
+export const get = (inst: Instance, id: string): PostDTO => load(inst, [must(inst, id)])[0]
+
+/** Out already, or going out right now: it cannot be changed any more. */
+const isOut = (s: PostStatus) => s === 'published' || s === 'publishing'
+/** Earlier than a minute ago (a minute of slack for a slow click). */
+const inPast = (inst: Instance, at: Date) => at < shift(inst.now(), -60_000)
 
 /** Draft access may change only drafts. Returns the post. */
 export function changeable(inst: Instance, scope: Scope, id: string, verb: string) {
@@ -121,13 +136,12 @@ export function list(
 /** True while a post is publishing or due within a minute, so the screens on show look often. */
 export function publishingSoon(inst: Instance) {
   const due = and(eq(posts.status, 'scheduled'), lt(posts.scheduledAt, shift(inst.now(), 60_000)))
-  const row = inst.db
+  return !!inst.db
     .select({ id: posts.id })
     .from(posts)
     .where(or(eq(posts.status, 'publishing'), due))
     .limit(1)
     .get()
-  return !!row
 }
 
 export function counts(inst: Instance) {
@@ -168,8 +182,7 @@ export function problems(inst: Instance, input: SaveInput): string[] {
   for (const id of input.channels) {
     const p = platform(id)
     if (!channels.row(inst, id).enabled) out.push(`${p.name} is turned off.`)
-    const main = input.overrides?.[id] ?? input.text
-    const t = p.threads ? main : joinThread(main, input.thread ?? [])
+    const [t] = textFor(p.threads, input.overrides?.[id] ?? input.text, input.thread ?? [])
     if (!t.trim() && !input.media?.length) out.push(`The ${p.name} version is empty.`)
     const over = p.count(t) - p.limit
     if (over > 0)
@@ -208,9 +221,8 @@ function mediaRows(inst: Instance, refs: { id: string }[]) {
 
 export function save(inst: Instance, input: SaveInput, actorName?: string): PostDTO {
   const t = inst.now()
-  const existing = input.id ? row(inst, input.id) : undefined
-  if (input.id && !existing) throw new UserError('Post not found', 'NOT_FOUND')
-  if (existing && (existing.status === 'published' || existing.status === 'publishing'))
+  const existing = input.id ? must(inst, input.id) : undefined
+  if (existing && isOut(existing.status))
     throw new UserError('This post is already published and cannot be changed.', 'CONFLICT')
   for (const id of input.channels) platform(id)
 
@@ -224,7 +236,7 @@ export function save(inst: Instance, input: SaveInput, actorName?: string): Post
     else if (input.action === 'queue') at = nextSlot(inst, input.channels, t, input.id)
     else {
       if (!at) throw new UserError('Pick a date and time.')
-      if (at < shift(t, -60_000))
+      if (inPast(inst, at))
         throw new UserError('That time is in the past. Pick a later time or use Publish now.')
     }
   }
@@ -265,11 +277,12 @@ export function save(inst: Instance, input: SaveInput, actorName?: string): Post
       .all()
       .map((r) => r.channelId)
     tx.delete(postTargets)
-      .where(
-        live.length
-          ? and(eq(postTargets.postId, id), notInArray(postTargets.channelId, live))
-          : eq(postTargets.postId, id),
-      )
+      .where(and(eq(postTargets.postId, id), notInArray(postTargets.channelId, live)))
+      .run()
+    // An edit is the person's go-ahead too: kept channels that failed are tried again.
+    tx.update(postTargets)
+      .set({ status: 'pending', error: null })
+      .where(and(eq(postTargets.postId, id), eq(postTargets.status, 'failed')))
       .run()
     const fresh = input.channels.filter((ch) => !live.includes(ch))
     if (fresh.length)
@@ -300,7 +313,7 @@ export function save(inst: Instance, input: SaveInput, actorName?: string): Post
 export const PUBLISH_ATTEMPTS = 4
 
 /** Queues the publish job for a post, replacing any queued one. */
-export const queuePublish = (inst: Instance, id: string, at: Date) =>
+const queuePublish = (inst: Instance, id: string, at: Date) =>
   inst.jobs.enqueue(
     'post.publish',
     { postId: id },
@@ -308,22 +321,18 @@ export const queuePublish = (inst: Instance, id: string, at: Date) =>
   )
 
 export function remove(inst: Instance, id: string) {
-  const p = get(inst, id)
-  if (p.status === 'publishing')
+  if (must(inst, id).status === 'publishing')
     throw new UserError('This post is being published right now.', 'CONFLICT')
   inst.jobs.cancel(`post:${id}`)
-  inst.db.delete(posts).where(eq(posts.id, id)).run()
-  inst.db.delete(metrics).where(eq(metrics.postId, id)).run()
+  inst.db.delete(posts).where(eq(posts.id, id)).run() // its targets, media links and stats go with it
   return { ok: true }
 }
 
 /** Drag and drop on the calendar. */
 export function move(inst: Instance, id: string, at: Date) {
-  const p = get(inst, id)
-  if (p.status === 'published' || p.status === 'publishing')
-    throw new UserError('Published posts stay where they are.', 'CONFLICT')
-  if (p.status === 'scheduled' && at < shift(inst.now(), -60_000))
-    throw new UserError('That time is in the past.')
+  const p = must(inst, id)
+  if (isOut(p.status)) throw new UserError('Published posts stay where they are.', 'CONFLICT')
+  if (p.status === 'scheduled' && inPast(inst, at)) throw new UserError('That time is in the past.')
   inst.db
     .update(posts)
     .set({ scheduledAt: at, updatedAt: inst.now() })
@@ -334,20 +343,20 @@ export function move(inst: Instance, id: string, at: Date) {
 }
 
 export function retry(inst: Instance, id: string) {
-  const p = get(inst, id)
-  if (p.status !== 'failed') throw new UserError('Only failed posts can be retried.', 'CONFLICT')
-  // Retry is the person's go-ahead, also for a part whose answer was lost.
-  inst.db
-    .update(postTargets)
-    .set({ status: 'pending', error: null, sending: null })
-    .where(and(eq(postTargets.postId, id), ne(postTargets.status, 'published')))
-    .run()
+  if (must(inst, id).status !== 'failed')
+    throw new UserError('Only failed posts can be retried.', 'CONFLICT')
   const now = inst.now()
-  inst.db
-    .update(posts)
-    .set({ status: 'scheduled', failReason: null, scheduledAt: now, updatedAt: now })
-    .where(eq(posts.id, id))
-    .run()
+  inst.db.transaction((tx) => {
+    // Retry is the person's go-ahead, also for a part whose answer was lost.
+    tx.update(postTargets)
+      .set({ status: 'pending', error: null, sending: null })
+      .where(and(eq(postTargets.postId, id), ne(postTargets.status, 'published')))
+      .run()
+    tx.update(posts)
+      .set({ status: 'scheduled', failReason: null, scheduledAt: now, updatedAt: now })
+      .where(eq(posts.id, id))
+      .run()
+  })
   queuePublish(inst, id, now)
   return get(inst, id)
 }
@@ -396,11 +405,7 @@ export function nextSlot(inst: Instance, ids: string[], after: Date, exceptPost?
 }
 
 /** Free posting times on a day, for "Open times" in the queue. */
-export function openTimes(
-  inst: Instance,
-  date: string,
-  ids: string[],
-): { time: string; at: Date; channels: string[] }[] {
+export function openTimes(inst: Instance, date: string, ids: string[]) {
   const zone = tz(inst)
   const out: { time: string; at: Date; channels: string[] }[] = []
   const now = inst.now()

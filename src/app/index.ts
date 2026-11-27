@@ -5,6 +5,7 @@ import { appMigrations } from './migrations'
 import * as inbox from './services/inbox'
 import { markFailed, publishPost } from './services/publisher'
 import * as push from './services/push'
+import { queuePaused } from './services/settings'
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -13,8 +14,10 @@ export const wingpostApp: AppModule = {
   migrations: appMigrations,
   setup(inst) {
     inst.jobs.handle('post.publish', (p: { postId: string }, job) =>
-      publishPost(inst, p.postId, job.attempts),
+      publishPost(inst, p.postId, job),
     )
+    // While the queue is paused, posts wait; they go out as soon as it is resumed.
+    inst.jobs.hold('post.publish', () => queuePaused(inst))
     inst.jobs.every('inbox.sync', 5 * MINUTE, 10_000, async () => {
       const added = await inbox.sync(inst, { due: true })
       if (added)

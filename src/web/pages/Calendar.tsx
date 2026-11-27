@@ -15,6 +15,7 @@ import {
   pollPosts,
   type Post,
   postAt,
+  postsByDay,
   postText,
   t12,
   today,
@@ -74,14 +75,7 @@ export function Calendar() {
   })
   const posts = q.data ?? []
   // Work out each post's day and time once, not on every render (dragging re-renders a lot).
-  const byDay = React.useMemo(
-    () =>
-      Map.groupBy(
-        (q.data ?? []).map((p) => ({ ...p, at: zoned(postAt(p), tz) })),
-        (p) => p.at.date,
-      ),
-    [q.data, tz],
-  )
+  const byDay = React.useMemo(() => postsByDay(q.data ?? [], tz), [q.data, tz])
 
   const step = (n: number) =>
     setAnchor(view === 'week' ? addDays(anchor, 7 * n) : addMonths(anchor, n))

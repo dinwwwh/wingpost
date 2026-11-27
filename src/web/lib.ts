@@ -145,6 +145,12 @@ export const pollPosts = (s: State) => (s.publishingSoon ? 5000 : 30_000)
 
 /** Post time: scheduled or published, else last edit (drafts). */
 export const postAt = (p: Post) => p.publishedAt ?? p.scheduledAt ?? p.updatedAt
+/** Posts by the day they sit on, each with its zoned date and time as `at`. */
+export const postsByDay = (ps: Post[], tz: string) =>
+  Map.groupBy(
+    ps.map((p) => ({ ...p, at: zoned(postAt(p), tz) })),
+    (p) => p.at.date,
+  )
 export const postText = (p: Post) => p.text || p.thread[0] || '(no text)'
 export const tzLabel = (tz: string) => tz.replace(/_/g, ' ')
 /** The first day of the month `n` months from the one `iso` is in. */
@@ -153,4 +159,4 @@ export function addMonths(iso: string, n: number) {
   return new Date(Date.UTC(p.year, p.month + n, 1)).toISOString().slice(0, 10)
 }
 
-export { countFor, joinThread, shownFor } from '../app/platforms/count'
+export { countFor, shownFor, textFor } from '../app/platforms/count'

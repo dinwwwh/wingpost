@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull, like, lt, lte, ne, or, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, lt, lte, ne, or, sql } from 'drizzle-orm'
 
 import type { DB } from './db'
 import { errMsg } from './errors'
@@ -38,6 +38,13 @@ export class Jobs {
 
   handle(kind: string, fn: JobHandler) {
     this.handlers.set(kind, fn)
+  }
+
+  private held = new Map<string, () => boolean>()
+
+  /** Jobs of this kind wait while `when()` is true (a paused queue), and run once it is false. */
+  hold(kind: string, when: () => boolean) {
+    this.held.set(kind, when)
   }
 
   private recurring: { kind: string; firstMs: number }[] = []
@@ -101,16 +108,6 @@ export class Jobs {
       .run()
   }
 
-  /** Makes pending jobs whose dedupe key matches a LIKE pattern due now. */
-  runNow(dedupeKeyLike: string) {
-    const t = this.now()
-    this.db
-      .update(jobs)
-      .set({ runAt: t, updatedAt: t })
-      .where(and(eq(jobs.status, 'pending'), like(jobs.dedupeKey, dedupeKeyLike)))
-      .run()
-  }
-
   /** Number of jobs of a kind that are waiting or running. */
   open(kind: string) {
     return this.db
@@ -128,7 +125,8 @@ export class Jobs {
     const free = this.concurrency - this.inflight.size
     if (free <= 0) return
     const t = this.now()
-    const kinds = [...this.handlers.keys()]
+    const kinds = [...this.handlers.keys()].filter((k) => !this.held.get(k)?.())
+    if (!kinds.length) return
     const due = this.db
       .select()
       .from(jobs)
