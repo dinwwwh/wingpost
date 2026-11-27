@@ -1,30 +1,15 @@
 import * as React from 'react'
 
-import {
-  api,
-  codeCmd,
-  errMsg,
-  refresh,
-  type Runtime,
-  runtime,
-  RUNTIME_LABEL,
-  RUNTIMES,
-  type Scope,
-  SCOPE_HELP,
-  SCOPE_LABEL,
-  SCOPES,
-  setRuntime,
-} from '../lib'
+import { api, codeCmd, errMsg, refresh, type Scope, SCOPE_HELP, SCOPE_LABEL, SCOPES } from '../lib'
 import { Brand, CopyButton, Icon, Seg } from '../ui'
 
 export function Unlock() {
   const [scope, setScope] = React.useState<Scope>('full')
-  const [rt, pick] = React.useState<Runtime>(runtime)
   const [code, setCode] = React.useState('')
   const [focus, setFocus] = React.useState(false)
   const [err, setErr] = React.useState('')
   const [busy, setBusy] = React.useState(false)
-  const cmd = `${codeCmd(rt)} --scope ${scope}`
+  const cmd = `${codeCmd} --scope ${scope}`
   const ref = React.useRef<HTMLInputElement>(null)
   React.useEffect(() => {
     document.title = 'Sign in · Wingpost'
@@ -78,20 +63,7 @@ export function Unlock() {
           <div className="term">
             <div className="term-top">
               <div className="ttabs">
-                {RUNTIMES.map((r) => (
-                  <button
-                    key={r}
-                    type="button"
-                    className={r === rt ? 'ttab ttab-on' : 'ttab'}
-                    aria-pressed={r === rt}
-                    onClick={() => {
-                      pick(r)
-                      setRuntime(r)
-                    }}
-                  >
-                    {RUNTIME_LABEL[r]}
-                  </button>
-                ))}
+                <span className="ttab ttab-on">Docker</span>
               </div>
               <CopyButton text={cmd} className="tcopy" />
             </div>

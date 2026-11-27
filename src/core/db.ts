@@ -47,7 +47,7 @@ export function lastVersion(db: Database): string | null {
 
 /** How to go back to this version once a newer one has upgraded the data folder. */
 export const rollbackHint = () =>
-  `To go back to ${BRAND.name} ${BRAND.version}, run: docker run --rm -v ${BRAND.bin}:/data ${BRAND.image}:${BRAND.version} rollback (podman works the same). It puts back the copy made before the upgrade.`
+  `To go back to ${BRAND.name} ${BRAND.version}, run: docker run --rm -v ${BRAND.bin}:/data ${BRAND.image}:${BRAND.version} rollback. It puts back the copy made before the upgrade.`
 
 /**
  * Applies migrations in order, once each, forward only. Ids are namespaced ("core:0000", "app:0000")

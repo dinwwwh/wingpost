@@ -17,7 +17,7 @@ Run it yourself: `bun scripts/footprint.ts dist/wingpost` (memory is RSS from `/
 
 ## Run it
 
-Wingpost runs as one container image, with Docker or Podman:
+Wingpost runs as one Docker container:
 
 ```sh
 docker run -d --name wingpost --restart unless-stopped -p 8080:8080 -v wingpost:/data \
@@ -25,20 +25,11 @@ docker run -d --name wingpost --restart unless-stopped -p 8080:8080 -v wingpost:
 docker exec -it wingpost wingpost access-code --scope full   # prints a one-time code, enter it in the browser
 ```
 
-```sh
-podman run -d --name wingpost --restart unless-stopped -p 8080:8080 -v wingpost:/data \
-  ghcr.io/dinwwwh/wingpost:0.1.0
-podman exec -it wingpost wingpost access-code --scope full
-```
+Or with Compose: `docker compose up -d` with [`compose.yaml`](compose.yaml).
 
-Or with Compose: `docker compose up -d` or `podman compose up -d` with [`compose.yaml`](compose.yaml).
+To come back after a crash or a reboot, `--restart unless-stopped` does it, as long as Docker starts on boot (`sudo systemctl enable docker`).
 
-To come back after a crash or a reboot:
-
-- Docker: `--restart unless-stopped` does it, as long as Docker starts on boot (`sudo systemctl enable docker`).
-- Podman: `--restart` alone doesn't survive a reboot. Turn on the service that restarts those containers: `sudo systemctl enable podman-restart` (rootless: `systemctl --user enable podman-restart` and `loginctl enable-linger $USER`). Or use a Quadlet `.container` file.
-
-The image has a health check (`wingpost health`) and stops cleanly (posts being sent finish first). The database is written with full sync, so a power cut can't lose a post that was marked as sent. Other OCI runtimes (nerdctl, OrbStack, Colima, Rancher Desktop) run it the same way.
+The image has a health check (`wingpost health`) and stops cleanly (posts being sent finish first). The database is written with full sync, so a power cut can't lose a post that was marked as sent.
 
 After the first sign-in, Wingpost asks you to confirm its public URL (prefilled from the address in your browser). Callback URLs and links are built from it, never from the Host header. Change it later in Settings, or on the server with `docker exec wingpost wingpost url https://post.example.com/wingpost` (sub-paths work; use this when a proxy serves Wingpost under one).
 
@@ -48,7 +39,7 @@ There are no settings to pass: no environment variables, and no flags beyond `--
 
 There are no passwords. `access-code` makes a 6-character code that works once for 10 minutes and signs in one session with the access you pick: `read` (look only), `draft` (also write drafts), `write` (also schedule, publish and reply) or `full` (also settings, channels, sessions and backups). MCP tokens use the same levels, and no session can make a token above its own. Manage sessions in Settings › Access, or `docker exec -it wingpost wingpost sessions` / `reset-access`.
 
-Other commands run the same way: `docker exec -it wingpost wingpost backup`, `export [file.tar]`, `version`, `help` (`podman exec` with Podman).
+Other commands run the same way: `docker exec -it wingpost wingpost backup`, `export [file.tar]`, `version`, `help`.
 
 ## Back up
 
@@ -73,7 +64,7 @@ Pin a version tag (like `:0.1.0`, not `:latest`), so you choose when to upgrade 
 - Compose: change `image:` in `compose.yaml`, then `docker compose pull && docker compose up -d`.
 - `docker run`: `docker pull ghcr.io/dinwwwh/wingpost:<new>`, `docker rm -f wingpost`, then your `docker run` with the new tag.
 
-Podman is the same with `podman`. The data volume stays. Before the new version changes the database, it keeps a copy in `backups/`.
+The data volume stays. Before the new version changes the database, it keeps a copy in `backups/`.
 
 If the upgrade of the database fails, nothing is changed and the server stops with a message that names the version you had. Start that version again (the same command with the old tag).
 

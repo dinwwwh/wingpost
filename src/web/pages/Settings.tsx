@@ -11,16 +11,11 @@ import {
   IMAGE,
   orpc,
   refresh,
-  type Runtime,
-  runtime,
-  RUNTIME_LABEL,
-  RUNTIMES,
   type Scope,
   SCOPE_CLS,
   SCOPE_HELP,
   SCOPE_LABEL,
   SCOPES,
-  setRuntime,
   shortDate,
   url,
   when,
@@ -553,36 +548,11 @@ function Mcp() {
   )
 }
 
-/** Docker | Podman, remembered on this browser and shared with the sign-in page. */
-function useRuntime() {
-  const [rt, pick] = React.useState<Runtime>(runtime)
-  const tabs = (
-    <div className="rt-tabs" role="group" aria-label="Runs with">
-      {RUNTIMES.map((r) => (
-        <button
-          key={r}
-          type="button"
-          className={r === rt ? 'rt-tab rt-on' : 'rt-tab'}
-          aria-pressed={r === rt}
-          onClick={() => {
-            pick(r)
-            setRuntime(r)
-          }}
-        >
-          {RUNTIME_LABEL[r]}
-        </button>
-      ))}
-    </div>
-  )
-  return [rt, tabs] as const
-}
-
 function Access() {
   const { canFull, scope: myScope } = useApp()
   const q = useQuery(orpc.access.sessions.queryOptions())
   const [scope, setScope] = React.useState<Scope>('draft')
-  const [rt, rtTabs] = useRuntime()
-  const cmd = `${codeCmd(rt)} --scope ${scope} --name "Phone"`
+  const cmd = `${codeCmd} --scope ${scope} --name "Phone"`
   const act = async (fn: () => Promise<unknown>, msg: string) => {
     try {
       await fn()
@@ -619,7 +589,6 @@ function Access() {
             options={SCOPES.map((s) => [s, SCOPE_LABEL[s]])}
           />
           <p className="muted small">{SCOPE_HELP[scope]}</p>
-          {rtTabs}
           <div className="cmdline">
             <span className="prompt">$</span>
             <code>{cmd}</code>
@@ -804,7 +773,6 @@ type BackupState = Awaited<ReturnType<typeof api.backup.state>>
 function Backup() {
   const { canFull, state, tz } = useApp()
   const q = useQuery(orpc.backup.state.queryOptions())
-  const [rt, rtTabs] = useRuntime()
   const [open, setOpen] = React.useState('')
   const b = q.data
   if (!b) return null
@@ -835,9 +803,9 @@ function Backup() {
               : 'Next within the hour.'
         }`
   // Restore needs the server stopped, so it runs in a one-off container on the same volume.
-  const image = `${IMAGE.split(':')[0]}:${state.version}`
+  const image = `${IMAGE}:${state.version}`
   const restoreCmd = (name: string) =>
-    `${rt} stop wingpost && ${rt} run --rm -it -v wingpost:/data ${image} restore ${name} && ${rt} start wingpost`
+    `docker stop wingpost && docker run --rm -it -v wingpost:/data ${image} restore ${name} && docker start wingpost`
   return (
     <>
       <Storage b={b} canFull={canFull} />
@@ -915,7 +883,6 @@ function Backup() {
                   )}
                   {open === x.name && (
                     <div className="bk-restore">
-                      {rtTabs}
                       <div className="cmdline">
                         <span className="prompt">$</span>
                         <code>{restoreCmd(x.name)}</code>
@@ -943,7 +910,7 @@ function Backup() {
             restoring it you enter channel keys again. On a new server, put a downloaded or stored
             backup file in the current folder and run{' '}
             <code>
-              {rt} run --rm -it -v wingpost:/data -v "$PWD":/in {image} restore /in/&lt;file&gt;
+              docker run --rm -it -v wingpost:/data -v "$PWD":/in {image} restore /in/&lt;file&gt;
             </code>
             .
           </p>
@@ -1013,8 +980,8 @@ function Backup() {
         <div className="card-b">
           <div className="cmdline">
             <span className="prompt">$</span>
-            <code>{`${rt} compose pull && ${rt} compose up -d`}</code>
-            <CopyButton text={`${rt} compose pull && ${rt} compose up -d`} className="tcopy" />
+            <code>{`docker compose pull && docker compose up -d`}</code>
+            <CopyButton text={`docker compose pull && docker compose up -d`} className="tcopy" />
           </div>
           <span className="fhelp">
             To upgrade, change the image tag in <code>compose.yaml</code>, then run this. Wingpost
