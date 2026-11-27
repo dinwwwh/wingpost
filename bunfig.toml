@@ -79,7 +79,7 @@ rules = { "no-restricted-imports" = "off" }
 
 # The command line, build scripts and tests print on purpose.
 [[lint.overrides]]
-files = ["src/main.ts", "src/core/log.ts", "scripts/**", "tests/**"]
+files = ["src/main.ts", "src/update.ts", "src/core/log.ts", "scripts/**", "tests/**"]
 rules = { "no-console" = "off" }
 
 # The pty helper strips terminal escape codes.

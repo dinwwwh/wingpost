@@ -28,7 +28,20 @@ docker exec -it wingpost wingpost access-code --scope full   # prints a one-time
 
 The image (`Dockerfile`) is the `--aot` binary on distroless: no shell, runs as a non-root user, about 47 MB to download. Data lives in the `/data` volume. Each GitHub release publishes `ghcr.io/dinwwwh/wingpost:<version>` and `:latest` (`.github/workflows/release.yml`). While the repository is private, run `docker login ghcr.io` first.
 
-Or run the binary:
+Or install the binary (Linux x64 and arm64, macOS):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/dinwwwh/wingpost/main/install.sh | sh
+```
+
+It downloads the latest release for your computer, checks it against the release's `SHA256SUMS`, and puts `wingpost` in `/usr/local/bin` (or `~/.local/bin`). Set `WINGPOST_VERSION=v1.2.3` for a given release or `WINGPOST_DIR` for another folder. While the repository is private, pass a GitHub token that can read it:
+
+```sh
+curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" \
+  https://raw.githubusercontent.com/dinwwwh/wingpost/main/install.sh | GITHUB_TOKEN=$GITHUB_TOKEN sh
+```
+
+Then:
 
 ```sh
 wingpost serve --data /var/lib/wingpost --url https://post.example.com
@@ -42,6 +55,8 @@ wingpost access-code --scope full --name "Laptop"
 There are no passwords. `access-code` makes a 6-character code that works once for 10 minutes and signs in one session with the access you pick: `read`, `draft` or `full`. Manage sessions in Settings › Access, or `wingpost sessions` / `wingpost reset-access` on the server.
 
 Other commands: `backup`, `restore <file.tar>`, `export [file.tar]`, `migrate`, `version`, `help`. In Docker, run them the same way: `docker exec -it wingpost wingpost backup`.
+
+`wingpost update` replaces the binary with the latest release after the same checksum check (with `GITHUB_TOKEN` while the repository is private). Restart the server after it; the server backs up the database before it upgrades it. In Docker, `docker pull` the image and run the container again instead.
 
 ## The data folder
 
