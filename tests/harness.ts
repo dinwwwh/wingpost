@@ -1,6 +1,6 @@
 import { mkdtempSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join, relative, resolve, sep } from 'node:path'
 
 import { RPCJsonSerializer } from '@orpc/client'
 
@@ -219,7 +219,7 @@ export function listFiles(dir: string, base = dir): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
     e.isDirectory()
       ? listFiles(join(dir, e.name), base)
-      : [join(dir, e.name).slice(base.length + 1)],
+      : [relative(base, join(dir, e.name)).split(sep).join('/')],
   )
 }
 

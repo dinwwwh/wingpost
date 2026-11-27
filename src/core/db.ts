@@ -10,9 +10,14 @@ export type Migration = { id: string; up: string | ((db: Database) => void) }
 
 export function openDatabase(file: string): Database {
   const db = new Database(file, { create: true, strict: true })
-  db.exec(
-    'PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA synchronous = NORMAL;',
-  )
+  try {
+    db.exec(
+      'PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA synchronous = NORMAL;',
+    )
+  } catch (e) {
+    db.close() // Not a database: let go of the file, or Windows can't delete it.
+    throw e
+  }
   return db
 }
 

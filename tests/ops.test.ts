@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 
 import { indexTar, type TarSource, tarStream } from '../src/core/tar'
 import {
@@ -20,10 +20,16 @@ import { startUpstream } from './upstream'
 
 const writeTar = (entries: TarSource[]) => new Response(tarStream(entries))
 
-const tarList = (file: string) =>
-  Bun.spawnSync(['tar', '-tf', file]).stdout.toString().trim().split('\n')
-const tarCat = (file: string, name: string) =>
-  Bun.spawnSync(['tar', '-xOf', file, name]).stdout.toString()
+// The system tar, run next to the file: GNU tar on Windows reads C:\... as a remote host.
+const tar = (...args: string[]) => {
+  const file = args.pop()!
+  return Bun.spawnSync(['tar', ...args, basename(file)], { cwd: dirname(file) })
+}
+const tarList = (file: string) => tar('-tf', file).stdout.toString().trim().split('\n')
+const tarCat = (file: string, name: string) => {
+  const p = Bun.spawnSync(['tar', '-xOf', basename(file), name], { cwd: dirname(file) })
+  return p.stdout.toString()
+}
 const DATA_TOP = new Set([
   'wingpost.sqlite',
   'wingpost.sqlite-wal',
@@ -65,9 +71,7 @@ describe('one data folder', () => {
     // Only finished backups are left behind: no temporary database copies or partial archives.
     expect(readdirSync(join(s.dataDir, 'backups')).filter((f) => f.startsWith('.'))).toEqual([])
     // The system tar reads what we stream, media included.
-    expect(
-      Bun.spawnSync(['tar', '-xOf', join(s.dataDir, 'backups', b.name), m.path]).stdout.length,
-    ).toBeGreaterThan(0)
+    expect(tarCat(join(s.dataDir, 'backups', b.name), m.path).length).toBeGreaterThan(0)
     expect(st.parts.map((p: any) => p.path)).toEqual([
       'wingpost.sqlite',
       'secret.key',
@@ -82,7 +86,7 @@ describe('one data folder', () => {
     const dlFile = join(tmp('wp-dl'), 'dl.tar')
     await Bun.write(dlFile, dl)
     expect(tarList(dlFile).toSorted()).toEqual(['wingpost.sqlite', m.path as string].toSorted())
-    expect(Bun.spawnSync(['tar', '-tf', dlFile]).exitCode).toBe(0)
+    expect(tar('-tf', dlFile).exitCode).toBe(0)
     const r = await signIn(s, 'read', 'Viewer')
     expect((await r.fetch(`api/backups/${b.name}`)).status).toBe(403)
     expect((await c.fetch('api/backups/..%2Fsecret.key')).status).toBe(404)
@@ -186,28 +190,36 @@ describe('one data folder', () => {
     expect(readFileSync(kept).subarray(0, 15).toString()).toBe('SQLite format 3')
   })
 
-  test('stopping the server lets a publish in flight finish, so it is not posted twice', async () => {
-    const up = startUpstream()
-    const s = await startServer({ upstream: up.url })
-    const c = await signIn(s)
-    await connectAll(c)
-    up.fail['com.atproto.repo.createRecord'] = {
-      status: 200,
-      body: { uri: 'at://did:plc:me/app.bsky.feed.post/slow', cid: 'c1' },
-      hangMs: 1500,
-      times: 1,
-    }
-    const p = await c.ok('posts.save', { channels: ['bluesky'], text: 'Mid-deploy', action: 'now' })
-    await until(async () => up.seen.some((x) => x.path.endsWith('createRecord')))
-    await s.stop() // SIGTERM while Bluesky is still answering
-    const s2 = await startServer({ upstream: up.url, dataDir: s.dataDir })
-    const c2 = await signIn(s2)
-    expect((await c2.ok('posts.get', { id: p.id })).status).toBe('published')
-    await Bun.sleep(1000)
-    expect(up.seen.filter((x) => x.path.endsWith('createRecord')).length).toBe(1)
-    await s2.stop()
-    void up.stop()
-  })
+  // Windows has no SIGTERM: stopping a process there always kills it at once.
+  test.skipIf(process.platform === 'win32')(
+    'stopping the server lets a publish in flight finish, so it is not posted twice',
+    async () => {
+      const up = startUpstream()
+      const s = await startServer({ upstream: up.url })
+      const c = await signIn(s)
+      await connectAll(c)
+      up.fail['com.atproto.repo.createRecord'] = {
+        status: 200,
+        body: { uri: 'at://did:plc:me/app.bsky.feed.post/slow', cid: 'c1' },
+        hangMs: 1500,
+        times: 1,
+      }
+      const p = await c.ok('posts.save', {
+        channels: ['bluesky'],
+        text: 'Mid-deploy',
+        action: 'now',
+      })
+      await until(async () => up.seen.some((x) => x.path.endsWith('createRecord')))
+      await s.stop() // SIGTERM while Bluesky is still answering
+      const s2 = await startServer({ upstream: up.url, dataDir: s.dataDir })
+      const c2 = await signIn(s2)
+      expect((await c2.ok('posts.get', { id: p.id })).status).toBe('published')
+      await Bun.sleep(1000)
+      expect(up.seen.filter((x) => x.path.endsWith('createRecord')).length).toBe(1)
+      await s2.stop()
+      void up.stop()
+    },
+  )
 
   test('migrate and reset-access work from the command line', async () => {
     const dir = tmp('wp-cli')

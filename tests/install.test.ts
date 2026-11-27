@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { afterAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { copyFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -56,6 +56,8 @@ const INSTALLERS = win
     ]
   : [{ name: 'install.sh', cmd: ['sh', join(ROOT, 'install.sh')] }]
 const EXE = win ? 'wingpost.exe' : 'wingpost'
+// PowerShell starts slowly, and with WINGPOST_BIN each download is the real ~100 MB binary.
+setDefaultTimeout(60_000)
 
 for (const { name, cmd } of INSTALLERS) {
   describe(name, () => {
