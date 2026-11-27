@@ -3,7 +3,7 @@ import { copyFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { BRAND } from '../src/brand'
-import { BIN, tmp } from './harness'
+import { BIN, freePort, tmp } from './harness'
 import { startReleases } from './upstream'
 
 const ROOT = join(import.meta.dir, '..')
@@ -19,7 +19,7 @@ const NAMES = [
 // With WINGPOST_BIN the release holds that real binary; from source, a stand-in script that prints a version.
 const real = compiled ? await Bun.file(BIN[0]!).bytes() : undefined
 const VERSION = compiled ? BRAND.version : '9.9.9'
-const fake = (v: string) => `#!/bin/sh\necho "Wingpost ${v}"\n`
+const fake = (v: string) => `#!/bin/sh\n[ "$1" = serve ] && exec sleep 30\necho "Wingpost ${v}"\n`
 const sha = (b: string | Uint8Array) => new Bun.CryptoHasher('sha256').update(b).digest('hex')
 const release = (
   tag: string,
@@ -71,6 +71,22 @@ for (const { name, cmd } of INSTALLERS) {
       expect(code).toBe(0)
       expect(out).toContain(`Installed Wingpost ${VERSION} to ${join(dir, EXE)}`)
       expect((await run([join(dir, EXE), 'version'])).out.trim()).toBe(`Wingpost ${VERSION}`)
+    })
+
+    test('replaces a copy that is running', async () => {
+      const dir = tmp('install')
+      expect((await run(cmd, { ...r.env, WINGPOST_DIR: dir })).code).toBe(0)
+      const port = String(freePort())
+      const server = Bun.spawn([join(dir, EXE), 'serve', '--port', port, '--data', tmp('data')], {
+        stdout: 'ignore',
+        stderr: 'ignore',
+      })
+      await Bun.sleep(1000)
+      const { out, code } = await run(cmd, { ...r.env, WINGPOST_DIR: dir })
+      server.kill()
+      await server.exited
+      expect(code).toBe(0)
+      expect(out).toContain(`Installed Wingpost ${VERSION}`)
     })
 
     test('reads a private repository through the API with GITHUB_TOKEN', async () => {
