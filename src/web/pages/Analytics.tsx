@@ -13,8 +13,8 @@ export function Analytics() {
   const r = q.data
   const chans = state.channels.filter((c) => c.enabled)
   if (!r) return null
-  const k = r.kpis.current,
-    p = r.kpis.previous
+  const k = r.kpis.current
+  const p = r.kpis.previous
   const delta = (a: number, b: number) => {
     if (!b) return { delta: a ? 'New' : '–', cls: 'kpi-d' }
     const d = Math.round(((a - b) / b) * 100)
@@ -23,36 +23,26 @@ export function Analytics() {
       cls: d >= 0 ? 'kpi-d kpi-up' : 'kpi-d kpi-down',
     }
   }
+  const kpi = (label: string, key: keyof typeof k, value: string) => ({
+    label,
+    value,
+    ...delta(k[key], p[key]),
+  })
   const kpis = [
-    { label: 'Posts', value: String(k.posts), ...delta(k.posts, p.posts) },
-    {
-      label: 'Impressions',
-      value: r.hasImpressions ? fmtN(k.impressions) : '–',
-      ...delta(k.impressions, p.impressions),
-    },
-    { label: 'Engagements', value: fmtN(k.engagements), ...delta(k.engagements, p.engagements) },
-    {
-      label: 'Eng. rate',
-      value: k.impressions ? (k.rate * 100).toFixed(1) + '%' : '–',
-      ...delta(k.rate, p.rate),
-    },
-    { label: 'Replies', value: fmtN(k.replies), ...delta(k.replies, p.replies) },
+    kpi('Posts', 'posts', String(k.posts)),
+    kpi('Impressions', 'impressions', r.hasImpressions ? fmtN(k.impressions) : '–'),
+    kpi('Engagements', 'engagements', fmtN(k.engagements)),
+    kpi('Eng. rate', 'rate', k.impressions ? (k.rate * 100).toFixed(1) + '%' : '–'),
+    kpi('Replies', 'replies', fmtN(k.replies)),
   ]
   const metric = r.hasImpressions ? 'impressions' : 'engagements'
   const max = Math.max(1, ...r.days.map((d) => d[metric]))
-  const nice = (() => {
-    const m = Math.pow(10, Math.floor(Math.log10(max)))
-    return Math.ceil(max / m) * m
-  })()
+  const step = 10 ** Math.floor(Math.log10(max))
+  const nice = Math.ceil(max / step) * step
   const every = days === 7 ? 1 : days === 30 ? 5 : 15
   const heatMax = Math.max(1, ...r.heat.cells.flat())
+  const best = r.heat.best
   const totalImpr = r.byChannel.reduce((a, x) => a + x.impressions, 0) || 1
-  let best = { v: 0, d: '', b: '' }
-  r.heat.cells.forEach((row, i) =>
-    row.forEach((v, j) => {
-      if (v > best.v) best = { v, d: r.heat.dows[i], b: r.heat.blocks[j] }
-    }),
-  )
   const sync = () => act(api.analytics.sync(), 'Numbers updated')
   return (
     <div className="an">
@@ -197,7 +187,7 @@ export function Analytics() {
           <div className="an-h">
             <h3>When people engage</h3>
             <span className="muted small">
-              {best.v ? `Best: ${best.d} ${best.b}h` : 'Not enough data yet'}
+              {best ? `Best: ${best.dow} ${best.block}h` : 'Not enough data yet'}
             </span>
           </div>
           <div className="hmap">

@@ -191,6 +191,16 @@ export function report(inst: Instance, opts: { days: z.infer<typeof DAYS>; chann
     if (b >= 0) heat[dow][b] += eng(r)
   }
 
+  // The day and time block with the most engagement, or null before there is any.
+  const blocks = BLOCKS.map(([a, b]) => `${a}–${b}`)
+  let best: { dow: string; block: string } | null = null
+  for (let i = 0, top = 0; i < DOWS.length; i++)
+    for (let j = 0; j < blocks.length; j++)
+      if (heat[i][j] > top) {
+        top = heat[i][j]
+        best = { dow: DOWS[i], block: blocks[j] }
+      }
+
   const byChannel = channels
     .summaries(inst)
     .filter((c) => c.enabled || cur.some((r) => r.channelId === c.id))
@@ -215,7 +225,7 @@ export function report(inst: Instance, opts: { days: z.infer<typeof DAYS>; chann
   return {
     kpis: { current: k, previous: kp },
     days,
-    heat: { dows: DOWS, blocks: BLOCKS.map(([a, b]) => `${a}–${b}`), cells: heat },
+    heat: { dows: DOWS, blocks, cells: heat, best },
     byChannel,
     top,
     hasImpressions: cur.some((r) => (r.impressions ?? 0) > 0),

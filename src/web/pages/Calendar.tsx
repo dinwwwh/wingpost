@@ -11,6 +11,7 @@ import {
   hourLabel,
   orpc,
   parts,
+  plural,
   pollPosts,
   type Post,
   postAt,
@@ -99,7 +100,7 @@ export function Calendar() {
   const sum =
     [
       counts.scheduled && `${counts.scheduled} scheduled`,
-      counts.draft && `${counts.draft} draft${counts.draft > 1 ? 's' : ''}`,
+      counts.draft && plural(counts.draft, 'draft'),
       counts.published && `${counts.published} published`,
       counts.failed && `${counts.failed} failed`,
     ]
