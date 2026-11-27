@@ -80,8 +80,3 @@ jobs:
       - run: bun test tests
         env:
           WINGPOST_BIN: dist/wingpost
-      - uses: actions/upload-artifact@v4
-        with:
-          name: wingpost-linux-x64
-          path: dist/wingpost
-          retention-days: 7

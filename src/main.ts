@@ -18,7 +18,6 @@ import { coreMigrations } from './core/migrations'
 import { coreRouter } from './core/router'
 import { isScope, SCOPE_LABEL } from './core/scopes'
 import { createFetchHandler } from './core/server'
-import { update } from './update'
 import { loadWebAssets } from './web/assets'
 
 export const router = { ...coreRouter, ...appRouter }
@@ -110,10 +109,6 @@ ${E}_SECRET_KEY can hold a base64 32-byte key instead of <data>/secret.key.`,
     .argument('[file.tar]', 'Where to save it')
     .description('Export posts, replies and media')
     .action(go('export'))
-  program
-    .command('update')
-    .description('Replace this binary with the latest release (GITHUB_TOKEN for a private repo)')
-    .action(update)
   return program
 }
 
@@ -183,10 +178,11 @@ async function run(cmd: string, args: string[], flags: Flags) {
           `No --url set. Using ${inst.baseUrl}. Platform callbacks need a public https URL: start with --url https://your.domain`,
         )
       if (!inst.auth.listSessions().length) {
-        // In the Docker image (see Dockerfile and README), the command runs through docker exec.
-        const cmd = existsSync('/.dockerenv')
-          ? `docker exec -it ${BRAND.bin} ${BRAND.bin} access-code`
-          : `${BRAND.bin} access-code --data ${cfg.dataDir}`
+        // In a container (Docker or Podman, see README), the command runs through docker exec.
+        const cmd =
+          existsSync('/.dockerenv') || existsSync('/run/.containerenv')
+            ? `docker exec -it ${BRAND.bin} ${BRAND.bin} access-code`
+            : `${BRAND.bin} access-code --data ${cfg.dataDir}`
         inst.log.info(`Sign in: run \`${cmd}\` and enter the code at ${inst.baseUrl}`)
       }
       let stopping = false
