@@ -19,6 +19,11 @@ export type GuideEnv = { baseUrl: string; callbackUrl: string; scopes: string[] 
 
 /** Features a user can leave off when they need extra permissions. */
 export type Feature = 'inbox' | 'analytics'
+/** How each feature is named: `label` in setup, `name` in a sentence ("Turned off the inbox"). */
+export const FEATURES: Record<Feature, { label: string; name: string }> = {
+  inbox: { label: 'Inbox: read and reply to comments', name: 'the inbox' },
+  analytics: { label: 'Analytics: reach and clicks', name: 'analytics' },
+}
 
 /**
  * A permission or app setting the connection involves. "required" for posting, "optional" when only
