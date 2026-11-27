@@ -2,7 +2,19 @@ import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import { BackupBar, FailBar, useApp, useRoute } from '../ctx'
-import { api, dayLabel, orpc, parts, type Post, postAt, PST, t12, today, zoned } from '../lib'
+import {
+  api,
+  dayLabel,
+  orpc,
+  parts,
+  pollPosts,
+  type Post,
+  postAt,
+  PST,
+  t12,
+  today,
+  zoned,
+} from '../lib'
 import { act, Icon, Seg, Switch, Tile } from '../ui'
 import { Chips } from './Calendar'
 
@@ -23,12 +35,14 @@ export function Queue() {
   const [slotsOpen, setSlotsOpen] = React.useState(false)
   const q = useQuery({
     ...orpc.posts.list.queryOptions({
-      input: { status: filter === 'scheduled' ? ['scheduled', 'publishing'] : [filter] },
+      input: {
+        status: filter === 'scheduled' ? ['scheduled', 'publishing'] : [filter],
+        newest: filter === 'published' || filter === 'draft',
+      },
     }),
-    refetchInterval: 5000,
+    refetchInterval: pollPosts(state),
   })
-  const list = q.data ?? []
-  const sorted = filter === 'published' || filter === 'draft' ? [...list].toReversed() : list
+  const sorted = q.data ?? []
   const groups: { date: string; posts: Post[] }[] = []
   for (const p of sorted) {
     const d = zoned(postAt(p), tz).date

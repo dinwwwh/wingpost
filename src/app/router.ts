@@ -74,6 +74,7 @@ export const appRouter = {
       setupDone: settings.setupDone(inst),
       queuePaused: settings.queuePaused(inst),
       counts: c,
+      publishingSoon: posts.publishingSoon(inst),
       unread: inbox.unreadCount(inst),
       // Backups set up and the last try failed: when the last good one was (null if none yet).
       backupFailing:
@@ -246,6 +247,7 @@ export const appRouter = {
           from: z.date().optional(),
           to: z.date().optional(),
           status: z.array(z.enum(POST_STATUSES)).optional(),
+          newest: z.boolean().optional(),
         }),
       )
       .handler(({ input, context }) => posts.list(context.inst, input)),

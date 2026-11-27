@@ -1,6 +1,7 @@
 import {
   and,
   asc,
+  desc,
   eq,
   gte,
   inArray,
@@ -85,7 +86,7 @@ export function get(inst: Instance, id: string): PostDTO {
 
 export function list(
   inst: Instance,
-  opts: { from?: Date; to?: Date; status?: PostStatus[]; limit?: number } = {},
+  opts: { from?: Date; to?: Date; status?: PostStatus[]; newest?: boolean; limit?: number } = {},
 ): PostDTO[] {
   const where: (SQL | undefined)[] = []
   if (opts.from !== undefined) where.push(gte(when, opts.from.getTime()))
@@ -97,10 +98,22 @@ export function list(
       .select()
       .from(posts)
       .where(and(...where))
-      .orderBy(when)
+      .orderBy(opts.newest ? desc(when) : asc(when))
       .limit(Math.min(opts.limit ?? 1000, 5000))
       .all(),
   )
+}
+
+/** True while a post is publishing or due within a minute, so the screens on show look often. */
+export function publishingSoon(inst: Instance) {
+  const due = and(eq(posts.status, 'scheduled'), lt(posts.scheduledAt, shift(inst.now(), 60_000)))
+  const row = inst.db
+    .select({ id: posts.id })
+    .from(posts)
+    .where(or(eq(posts.status, 'publishing'), due))
+    .limit(1)
+    .get()
+  return !!row
 }
 
 export function counts(inst: Instance) {

@@ -22,6 +22,19 @@ const SECURITY_HEADERS = {
   'x-frame-options': 'DENY',
 }
 
+// Text compresses to a third or less (the app bundle: 553 KB to 178 KB). Images and video do not.
+const TEXT = /^(text\/|application\/(javascript|json|manifest\+json)|image\/svg)/
+const wantsGzip = (req: Request, type: string) =>
+  TEXT.test(type) && /\bgzip\b/.test(req.headers.get('accept-encoding') ?? '')
+
+// Web files never change while the server runs, so each is compressed once, on first request.
+const gzips = new WeakMap<Blob, Promise<Uint8Array<ArrayBuffer>>>()
+function gzipped(file: Blob) {
+  let z = gzips.get(file)
+  if (!z) gzips.set(file, (z = file.bytes().then((b) => Bun.gzipSync(b))))
+  return z
+}
+
 export function createFetchHandler(opts: {
   provider: AuthProvider
   router: AnyRouter
@@ -40,15 +53,22 @@ export function createFetchHandler(opts: {
     if (!hit) return new Response('Not found', { status: 404 })
     const { inst, path } = hit
 
-    // Built web files need no sign-in, so they skip the session lookup.
+    // Built web files need no sign-in, so they skip the session lookup. Only hashed files under
+    // assets/ never change; the service worker, manifest and icons keep their names.
     const file = opts.web?.files.get(path)
-    if (file)
-      return new Response(file, {
-        headers: {
-          'content-type': file.type,
-          'cache-control': 'public, max-age=31536000, immutable',
-        },
+    if (file) {
+      const headers = {
+        'content-type': file.type,
+        'cache-control': path.startsWith('assets/')
+          ? 'public, max-age=31536000, immutable'
+          : 'no-cache',
+        'vary': 'accept-encoding',
+      }
+      if (!wantsGzip(req, file.type)) return new Response(file, { headers })
+      return new Response(await gzipped(file), {
+        headers: { ...headers, 'content-encoding': 'gzip' },
       })
+    }
 
     const actor = opts.provider.actor(inst, req)
 
@@ -95,12 +115,15 @@ export function createFetchHandler(opts: {
           '<head>',
           `<head><base href="${Bun.escapeHTML(inst.basePath)}">`,
         )
-        return new Response(html, {
-          headers: {
-            'content-type': 'text/html; charset=utf-8',
-            'cache-control': 'no-cache',
-            ...SECURITY_HEADERS,
-          },
+        const headers = {
+          'content-type': 'text/html; charset=utf-8',
+          'cache-control': 'no-cache',
+          'vary': 'accept-encoding',
+          ...SECURITY_HEADERS,
+        }
+        if (!wantsGzip(req, headers['content-type'])) return new Response(html, { headers })
+        return new Response(Bun.gzipSync(html), {
+          headers: { ...headers, 'content-encoding': 'gzip' },
         })
       }
     }

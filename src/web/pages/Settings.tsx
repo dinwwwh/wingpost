@@ -734,7 +734,12 @@ type BackupState = Awaited<ReturnType<typeof api.backup.state>>
 
 function Backup() {
   const { canFull, state, tz } = useApp()
-  const q = useQuery(orpc.backup.state.queryOptions())
+  // Lists the whole bucket, so it is not refetched on every focus; a change still refreshes it.
+  const q = useQuery({
+    ...orpc.backup.state.queryOptions(),
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
+  })
   const [open, setOpen] = React.useState('')
   const [restoring, setRestoring] = React.useState<'' | 'wait' | 'slow'>('')
   React.useEffect(() => {
