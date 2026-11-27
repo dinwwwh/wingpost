@@ -33,15 +33,19 @@ function header(name: string, size: number): Uint8Array {
 }
 
 /** An entry for streaming: bytes in memory, or a file read only when its turn comes. */
-export type TarSource = { name: string; data?: Uint8Array; file?: string }
+export type TarSource = { name: string; data: Uint8Array } | { name: string; file: string }
 
 async function* chunks(entries: TarSource[]): AsyncGenerator<Uint8Array> {
   for (const e of entries) {
-    const f = e.file ? Bun.file(e.file) : null
-    const size = f ? f.size : e.data!.length
-    yield header(e.name, size)
-    if (!f) yield e.data!
-    else {
+    let size: number
+    if ('data' in e) {
+      size = e.data.length
+      yield header(e.name, size)
+      yield e.data
+    } else {
+      const f = Bun.file(e.file)
+      size = f.size
+      yield header(e.name, size)
       let n = 0
       for await (const c of f.stream()) {
         n += c.length

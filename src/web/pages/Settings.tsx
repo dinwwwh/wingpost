@@ -2,6 +2,7 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import { BRAND } from '../../brand'
+import type { Schedule } from '../../core/backup'
 import { useApp, useRoute } from '../ctx'
 import {
   ago,
@@ -820,9 +821,7 @@ function Backup() {
                 className="input"
                 value={b.schedule.every}
                 disabled={!canFull || !b.storage}
-                onChange={(e) =>
-                  void sched({ every: Number(e.target.value) as 0 | 6 | 12 | 24 | 168 })
-                }
+                onChange={(e) => void sched({ every: Number(e.target.value) as Schedule['every'] })}
               >
                 {EVERY.map(([n, label]) => (
                   <option key={n} value={n}>

@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path'
 import { BRAND } from '../brand'
 import { Audit } from './audit'
 import { AuthStore } from './auth/store'
-import { applyPendingRestore, safetyCopy } from './backup'
+import { applyPendingRestore, restoreNote, safetyCopy } from './backup'
 import { type DB, migrate, type Migration, openDatabase, orm } from './db'
 import { httpUrl, UserError } from './errors'
 import { Files } from './files'
@@ -81,17 +81,16 @@ export class Instance {
       opts.lookup ?? (async (host) => (await Bun.dns.lookup(host)).map((a) => a.address))
     this.log = createLogger(this.dataDir, `${BRAND.bin}.log`, opts.quiet)
     this.restart = opts.restart
+    const all = [...coreMigrations, ...(opts.app?.migrations ?? [])]
+    this.migrationIds = all.map((m) => m.id)
     // A restore asked for in Settings goes in before the database opens.
-    let restored: ReturnType<typeof applyPendingRestore> = null
     try {
-      restored = applyPendingRestore(this.dataDir)
+      applyPendingRestore(this.dataDir, this.migrationIds)
     } catch (e) {
       this.log.error('Could not restore the backup asked for in Settings', String(e))
     }
     this.sqlite = openDatabase(join(this.dataDir, BRAND.dbFile))
     ownerOnly(join(this.dataDir, BRAND.dbFile), 0o600)
-    const all = [...coreMigrations, ...(opts.app?.migrations ?? [])]
-    this.migrationIds = all.map((m) => m.id)
     // Keep a copy of the database before changing its schema, for `rollback`.
     this.migrated = migrate(this.sqlite, all, () =>
       safetyCopy(this.dataDir, this.sqlite, 'pre-migrate', this.now().getTime()),
@@ -111,8 +110,8 @@ export class Instance {
     this.auth = new AuthStore(this.db, this.now)
     this.audit = new Audit(this.db, this.now)
     this.jobs.every('audit.prune', 60 * 60_000, 60_000, async () => void this.audit.prune())
-    if (restored)
-      this.audit.add(null, 'backup.restore', `Restored ${restored.name}, asked by ${restored.by}.`)
+    const restored = restoreNote(this.dataDir)
+    if (restored) this.audit.add(null, 'backup.restore', restored)
     opts.app?.setup?.(this)
   }
 

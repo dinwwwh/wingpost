@@ -7,6 +7,7 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  writeFileSync,
 } from 'node:fs'
 import { dirname, join } from 'node:path'
 
@@ -14,6 +15,7 @@ import { Decrypter, Encrypter } from 'age-encryption'
 import { S3Client } from 'bun'
 
 import { BRAND } from '../brand'
+import type { Actor } from './auth/provider'
 import { openDatabase } from './db'
 import { errMsg, httpUrl, UserError } from './errors'
 import { listFiles } from './files'
@@ -35,8 +37,15 @@ export type Storage = {
   prefix: string
   accessKeyId: string
 }
-/** `every` is in hours; 0 means only when someone clicks Back up now. */
-export type Schedule = { every: 0 | 6 | 12 | 24 | 168; keep: number }
+/** How often automatic backups run, in hours, as Activity says it. */
+export const EVERY = {
+  0: 'only when someone clicks Back up now',
+  6: 'every 6 hours',
+  12: 'every 12 hours',
+  24: 'every day',
+  168: 'every week',
+} as const
+export type Schedule = { every: keyof typeof EVERY; keep: number }
 export type RemoteBackup = { name: string; size: number; createdAt: Date }
 export type BackupStatus = {
   last: { name: string; size: number; at: Date } | null
@@ -115,8 +124,12 @@ export type StorageInput = Storage & {
   clearPassword?: boolean
 }
 
-/** Checks the storage works (writes, reads and deletes a small file), then saves it. An empty secret keeps the saved one. */
-export async function saveStorage(inst: Instance, input: StorageInput): Promise<Storage> {
+/** Checks the storage works (writes, reads and deletes a small file), then saves it and logs it. An empty secret keeps the saved one. */
+export async function saveStorage(
+  inst: Instance,
+  actor: Actor | null,
+  input: StorageInput,
+): Promise<Storage> {
   const endpoint = input.endpoint.trim().replace(/\/+$/, '')
   if (!httpUrl(endpoint))
     throw new UserError('Enter the endpoint as a full URL, like https://s3.us-east-1.amazonaws.com')
@@ -134,22 +147,38 @@ export async function saveStorage(inst: Instance, input: StorageInput): Promise<
   if (input.password && input.password.length < 10)
     throw new UserError('Use a backup password of at least 10 characters, or leave it empty')
   await check(client(st, secret), st.prefix)
+  const had = !!savedPassword(inst)
   inst.settings.set('backupStorage', st)
   if (input.secretAccessKey?.trim()) inst.secrets.set(SECRET, secret)
   if (input.password) inst.secrets.set(PASSWORD, input.password)
   else if (input.clearPassword) inst.secrets.delete(PASSWORD)
+  const log = (msg: string) => inst.audit.add(actor, 'backup.storage', msg)
+  log(`Saved the backup storage: ${st.bucket} at ${st.endpoint}`)
+  if (input.password) log(had ? 'Changed the backup password' : 'Set a backup password')
+  else if (had && input.clearPassword)
+    log('Removed the backup password. New backups are not encrypted.')
   return st
 }
 
-export function removeStorage(inst: Instance) {
+export function removeStorage(inst: Instance, actor: Actor | null) {
   inst.settings.delete('backupStorage')
   inst.secrets.delete(SECRET)
   inst.secrets.delete(PASSWORD)
   setStatus(inst, { last: null, error: null })
+  inst.audit.add(
+    actor,
+    'backup.storage',
+    'Removed the backup storage. Backups already in it are left there.',
+  )
 }
 
-export function saveSchedule(inst: Instance, s: Schedule) {
+export function saveSchedule(inst: Instance, actor: Actor | null, s: Schedule) {
   inst.settings.set('backupSchedule', s)
+  inst.audit.add(
+    actor,
+    'backup.schedule',
+    `Set backups to run ${EVERY[s.every]}, keeping the last ${s.keep}`,
+  )
 }
 
 function client(st: Storage, secretAccessKey: string) {
@@ -169,19 +198,20 @@ function connect(inst: Instance) {
   return { s3: client(st, secret), prefix: st.prefix, password: inst.secrets.get<string>(PASSWORD) }
 }
 
+const HINTS: Record<string, string> = {
+  NoSuchBucket: 'The bucket does not exist. Check its name and the endpoint.',
+  InvalidAccessKeyId: 'The access key ID is not valid.',
+  SignatureDoesNotMatch: 'The secret access key does not match the access key ID.',
+  AccessDenied: 'Access denied. Give the key permission to read, write, list and delete.',
+  ConnectionRefused: 'Could not reach the endpoint.',
+}
+
 /** S3 errors are terse codes; say what to fix. */
 function explain(e: unknown): UserError {
   if (e instanceof UserError) return e
   const code = (e as { code?: string })?.code ?? ''
   const msg = errMsg(e)
-  const hint: Record<string, string> = {
-    NoSuchBucket: 'The bucket does not exist. Check its name and the endpoint.',
-    InvalidAccessKeyId: 'The access key ID is not valid.',
-    SignatureDoesNotMatch: 'The secret access key does not match the access key ID.',
-    AccessDenied: 'Access denied. Give the key permission to read, write, list and delete.',
-    ConnectionRefused: 'Could not reach the endpoint.',
-  }
-  const err = new UserError(hint[code] ?? (code && code !== msg ? `${msg} (${code})` : msg))
+  const err = new UserError(HINTS[code] ?? (code && code !== msg ? `${msg} (${code})` : msg))
   err.cause = e
   return err
 }
@@ -263,67 +293,118 @@ export async function backUp(inst: Instance): Promise<RemoteBackup> {
   }
 }
 
-/** Downloads a backup from storage as it is stored (encrypted or not). */
-export async function fetchRemote(inst: Instance, name: string, dest: string) {
-  if (!NAME.test(name)) throw new Error(`${name} is not a ${BRAND.name} backup name`)
+/** A backup in storage, by its name. */
+async function remote(inst: Instance, name: string) {
+  if (!NAME.test(name)) throw new UserError(`${name} is not a ${BRAND.name} backup name`)
   const c = connect(inst)
-  try {
-    if (!(await c.s3.exists(c.prefix + name)))
-      throw new Error(`${name} is not in the backup storage`)
-    await Bun.write(dest, c.s3.file(c.prefix + name))
-  } catch (e) {
-    throw explain(e)
-  }
+  const f = c.s3.file(c.prefix + name)
+  if (!(await f.exists().catch((e) => Promise.reject(explain(e)))))
+    throw new UserError(`${name} is not in the backup storage`)
+  return f
 }
 
 const AGE = 'age-encryption.org/v1'
 
-export async function isEncrypted(file: string): Promise<boolean> {
-  return (await Bun.file(file).slice(0, AGE.length).text()) === AGE
-}
-
-export async function decryptTo(src: ReadableStream<Uint8Array>, password: string, dest: string) {
+/** Decrypts into `dest`. False when the password is wrong. */
+async function decrypt(src: ReadableStream<Uint8Array>, password: string, dest: string) {
   const d = new Decrypter()
   d.addPassphrase(password)
   try {
     await Bun.write(dest, new Response(await d.decrypt(src)))
+    return true
   } catch (e) {
     rmSync(dest, { force: true })
-    if ((e as Error)?.message?.includes('no identity matched'))
-      throw new Error('Wrong backup password. Nothing was changed.', { cause: e })
+    if (errMsg(e).includes('no identity matched')) return false
     throw e
+  }
+}
+
+/**
+ * A backup as a plain tar file, ready to check and restore: a local file, or one fetched from
+ * storage by name. An encrypted one opens with the password saved in `here` (opened only when
+ * needed), else with `ask`; with neither, `locked` says what to do. Call `done()` after to remove
+ * the copy made on the way.
+ */
+export async function openBackup(
+  dataDir: string,
+  from: { file: string } | { name: string },
+  o: { here: () => Instance | null; ask?: () => Promise<string>; locked: string },
+): Promise<{ file: string; done: () => void }> {
+  const tmp = join(backupsDir(dataDir), `.open-${Date.now()}.tar`)
+  const done = () => rmSync(tmp, { force: true })
+  try {
+    let src: Blob
+    if ('file' in from) {
+      src = Bun.file(from.file)
+      if ((await src.slice(0, AGE.length).text()) !== AGE) return { file: from.file, done }
+    } else {
+      const inst = o.here()
+      if (!inst) throw new UserError('Set up backup storage first')
+      src = await remote(inst, from.name)
+      // Encrypted backups are named .tar.age.
+      if (!from.name.endsWith('.age')) {
+        await Bun.write(tmp, src)
+        return { file: tmp, done }
+      }
+    }
+    const inst = o.here()
+    const saved = inst ? savedPassword(inst) : undefined
+    if (!(saved && (await decrypt(src.stream(), saved, tmp)))) {
+      if (!o.ask) throw new UserError(o.locked)
+      if (!(await decrypt(src.stream(), await o.ask(), tmp)))
+        throw new UserError('Wrong backup password. Nothing was changed.')
+    }
+    return { file: tmp, done }
+  } catch (e) {
+    done()
+    throw explain(e)
   }
 }
 
 // ---- Restoring and safety copies ----
 
-/** Keeps a copy of the database in backups/ as <kind>-<time>.sqlite, and only the newest of each kind. */
-export function safetyCopy(
-  dataDir: string,
-  db: { query: (s: string) => any },
-  kind: string,
-  t: number,
-) {
+/** backups/ in the data folder, made when missing. */
+function backupsDir(dataDir: string) {
   const dir = join(dataDir, 'backups')
   mkdirSync(dir, { recursive: true })
-  const file = join(dir, `${kind}-${t}.sqlite`)
-  db.query('VACUUM INTO ?').run(file)
+  return dir
+}
+
+/** Keeps a copy of the database in backups/ as <kind>-<time>.sqlite, and only the newest of each kind. */
+export function safetyCopy(dataDir: string, db: Database, kind: string, t: number) {
+  const dir = backupsDir(dataDir)
+  const name = `${kind}-${t}.sqlite`
+  db.query('VACUUM INTO ?').run(join(dir, name))
   for (const f of readdirSync(dir))
-    if (f.startsWith(`${kind}-`) && f !== `${kind}-${t}.sqlite`)
-      rmSync(join(dir, f), { force: true })
-  return file
+    if (f.startsWith(`${kind}-`) && f !== name) rmSync(join(dir, f), { force: true })
+  return join(dir, name)
 }
 
 const dbFiles = (file: string) => [file, `${file}-wal`, `${file}-shm`]
-const intact = (db: Database) =>
-  db.query<{ quick_check: string }, []>('PRAGMA quick_check').get()?.quick_check === 'ok'
-/** Migrations a database has that this version does not know: it was made by a newer one. */
-const newerThan = (db: Database, known: string[]) =>
-  db
-    .query<{ id: string }, []>('SELECT id FROM _migrations')
-    .all()
-    .map((r) => r.id)
-    .filter((id) => !known.includes(id))
+
+/**
+ * Whether a database file is a sound Wingpost database, and the migrations it has that `known`
+ * lacks (it was made by a newer version).
+ */
+function inspect(file: string, known: string[], readonly = false) {
+  let db: Database | undefined
+  try {
+    db = new Database(file, { readonly })
+    const ours = db
+      .query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '_migrations'")
+      .get()
+    const ok =
+      ours &&
+      db.query<{ quick_check: string }, []>('PRAGMA quick_check').get()?.quick_check === 'ok'
+    if (!ok) return { sound: false, newer: [] }
+    const ids = db.query<{ id: string }, []>('SELECT id FROM _migrations').all()
+    return { sound: true, newer: ids.map((r) => r.id).filter((id) => !known.includes(id)) }
+  } catch {
+    return { sound: false, newer: [] }
+  } finally {
+    db?.close()
+  }
+}
 
 /** Keeps the current database as backups/<kind>-<t>.sqlite and removes it from the data folder. */
 function setAside(dataDir: string, kind: string, t: number): string | null {
@@ -337,6 +418,7 @@ function setAside(dataDir: string, kind: string, t: number): string | null {
       db.close()
     }
   }
+  // Only once the copy is made: if it fails, the current database stays.
   for (const f of dbFiles(current)) rmSync(f, { force: true })
   return kept
 }
@@ -353,12 +435,12 @@ function restorable(name: string): boolean {
 }
 
 /**
- * Checks a backup tar before anything is touched: it must hold a sound Wingpost database, and
- * (when `known` is given) one this version can open. Returns the entries a restore puts back.
+ * Checks a backup tar before anything is touched: it must hold a sound Wingpost database that this
+ * version can open. Returns the entries a restore puts back.
  */
-function checkBackup(dataDir: string, file: string, known?: string[]) {
+function checkBackup(dataDir: string, file: string, known: string[]) {
   const damaged = () =>
-    new Error(`${file} is not a ${BRAND.name} backup or is damaged. Nothing was changed.`)
+    new UserError(`${file} is not a ${BRAND.name} backup or is damaged. Nothing was changed.`)
   let entries
   try {
     entries = indexTar(file).filter((e) => restorable(e.name))
@@ -366,42 +448,41 @@ function checkBackup(dataDir: string, file: string, known?: string[]) {
     throw damaged()
   }
   const dbEntry = entries.find((e) => e.name === BRAND.dbFile)
-  if (!dbEntry) throw new Error(`${file} does not contain ${BRAND.dbFile}`)
-  mkdirSync(join(dataDir, 'backups'), { recursive: true })
-  const check = join(dataDir, 'backups', `.restore-${Date.now()}.sqlite`)
-  let newer: string[] = []
+  if (!dbEntry) throw new UserError(`${file} does not contain ${BRAND.dbFile}`)
+  const check = join(backupsDir(dataDir), `.restore-${Date.now()}.sqlite`)
+  let found
   try {
     extractTo(file, dbEntry, check)
-    const db = openDatabase(check)
-    try {
-      const ours = db
-        .query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '_migrations'")
-        .get()
-      if (!intact(db) || !ours) throw new Error('bad')
-      if (known) newer = newerThan(db, known)
-    } finally {
-      db.close()
-    }
+    found = inspect(check, known)
   } catch {
     throw damaged()
   } finally {
     for (const f of dbFiles(check)) rmSync(f, { force: true })
   }
-  if (newer.length)
-    throw new Error(
+  if (!found.sound) throw damaged()
+  if (found.newer.length)
+    throw new UserError(
       `This backup was made by a newer ${BRAND.name}. Upgrade first, then restore it. Nothing was changed.`,
     )
   return entries
 }
 
+const NOTE = 'restored.json'
+type RestoreNote = { name: string; by?: string }
+
 /**
  * Replaces the data folder contents with a backup tar. Run only while the server is stopped.
  * The backup's database is checked before anything is touched, and the current database is
  * kept as backups/pre-restore-<time>.sqlite. A backup from before plain secrets may hold
- * secret.key; the next start opens its secrets with it.
+ * secret.key; the next start opens its secrets with it. `note` is logged at the next start.
  */
-export function restoreBackup(dataDir: string, file: string): { kept: string | null } {
-  const entries = checkBackup(dataDir, file)
+export function restoreBackup(
+  dataDir: string,
+  file: string,
+  known: string[],
+  note: RestoreNote,
+): { kept: string | null } {
+  const entries = checkBackup(dataDir, file, known)
   const kept = setAside(dataDir, 'pre-restore', Date.now())
   rmSync(join(dataDir, 'media'), { recursive: true, force: true })
   for (const e of entries) {
@@ -410,7 +491,24 @@ export function restoreBackup(dataDir: string, file: string): { kept: string | n
     extractTo(file, e, p, e.name === 'secret.key' ? 0o600 : undefined)
   }
   openDatabase(join(dataDir, BRAND.dbFile)).close()
+  writeFileSync(join(backupsDir(dataDir), NOTE), JSON.stringify(note))
   return { kept }
+}
+
+/** The Activity line for the last restore, once (the restored database has no record of it). */
+export function restoreNote(dataDir: string): string | null {
+  const f = join(dataDir, 'backups', NOTE)
+  if (!existsSync(f)) return null
+  try {
+    const n: RestoreNote = JSON.parse(readFileSync(f, 'utf8'))
+    return n.by
+      ? `Restored ${n.name}, asked by ${n.by}.`
+      : `Restored ${n.name} from the command line.`
+  } catch {
+    return null
+  } finally {
+    rmSync(f, { force: true })
+  }
 }
 
 /** The copy made before an upgrade, named by when it was made (epoch ms). */
@@ -425,8 +523,8 @@ export function rollback(
   dataDir: string,
   known: string[],
 ): { copiedAt: Date; kept: string | null } {
-  const dir = join(dataDir, 'backups')
-  const copy = (existsSync(dir) ? readdirSync(dir) : [])
+  const dir = backupsDir(dataDir)
+  const copy = readdirSync(dir)
     .filter((f) => COPY.test(f))
     .toSorted()
     .at(-1)
@@ -435,15 +533,8 @@ export function rollback(
       `There is no copy from before an upgrade in ${dir}. Restore a backup instead: ${BRAND.bin} restore`,
     )
   const file = join(dir, copy)
-  const check = new Database(file, { readonly: true })
-  let newer: string[]
-  try {
-    if (!intact(check))
-      throw new Error(`${file} is damaged. Restore a backup instead: ${BRAND.bin} restore`)
-    newer = newerThan(check, known)
-  } finally {
-    check.close()
-  }
+  const { sound, newer } = inspect(file, known, true)
+  if (!sound) throw new Error(`${file} is damaged. Restore a backup instead: ${BRAND.bin} restore`)
   if (newer.length)
     throw new Error(
       `The copy from before the last upgrade needs a newer ${BRAND.name} too (${newer.join(', ')}). Run rollback with that version first.`,
@@ -467,48 +558,38 @@ const PENDING = 'restore-pending.tar'
  * the server, and `applyPendingRestore` puts it in place before the database opens.
  */
 export async function stageRestore(inst: Instance, name: string, known: string[], by: string) {
-  const dir = join(inst.dataDir, 'backups')
-  mkdirSync(dir, { recursive: true })
-  const raw = join(dir, `.fetch-${Date.now()}`)
-  const plain = `${raw}.tar`
+  const b = await openBackup(
+    inst.dataDir,
+    { name },
+    {
+      here: () => inst,
+      locked:
+        'This backup needs a password other than the one saved here. Restore it with the command below.',
+    },
+  )
   try {
-    await fetchRemote(inst, name, raw)
-    let file = raw
-    if (await isEncrypted(raw)) {
-      const password = savedPassword(inst)
-      const fail = () =>
-        new Error(
-          'This backup needs a password other than the one saved here. Restore it with the command below.',
-        )
-      if (!password) throw fail()
-      await decryptTo(Bun.file(raw).stream(), password, plain).catch(() => {
-        throw fail()
-      })
-      file = plain
-    }
-    checkBackup(inst.dataDir, file, known)
-    renameSync(file, join(dir, PENDING))
+    checkBackup(inst.dataDir, b.file, known)
+    const dir = backupsDir(inst.dataDir)
+    renameSync(b.file, join(dir, PENDING))
     await Bun.write(join(dir, `${PENDING}.json`), JSON.stringify({ name, by }))
   } finally {
-    rmSync(raw, { force: true })
-    rmSync(plain, { force: true })
+    b.done()
   }
 }
 
-/** Puts a restore staged from Settings in place. Returns what was restored, for the activity log. */
-export function applyPendingRestore(dataDir: string): { name: string; by: string } | null {
+/** Puts a restore staged from Settings in place, before the database opens. */
+export function applyPendingRestore(dataDir: string, known: string[]) {
   const file = join(dataDir, 'backups', PENDING)
-  if (!existsSync(file)) return null
+  if (!existsSync(file)) return
   const meta = `${file}.json`
-  let info = { name: 'a backup', by: 'Someone' }
+  let note: RestoreNote = { name: 'a backup', by: 'Someone' }
   try {
-    info = JSON.parse(readFileSync(meta, 'utf8'))
+    note = JSON.parse(readFileSync(meta, 'utf8'))
   } catch {}
   try {
-    restoreBackup(dataDir, file)
+    restoreBackup(dataDir, file, known, note)
   } finally {
     rmSync(file, { force: true })
     rmSync(meta, { force: true })
   }
-  return info
 }
