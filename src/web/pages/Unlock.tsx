@@ -1,21 +1,31 @@
 import * as React from 'react'
 
-import { api, errMsg, refresh, type Scope, SCOPE_HELP, SCOPE_LABEL } from '../lib'
+import {
+  api,
+  CODE_CMD,
+  errMsg,
+  refresh,
+  type Runs,
+  runs,
+  type Scope,
+  SCOPE_HELP,
+  SCOPE_LABEL,
+  setRuns,
+} from '../lib'
 import { Brand, CopyButton, Icon, Seg } from '../ui'
-
-const CMDS = {
-  docker: 'docker exec -it wingpost wingpost access-code',
-  cli: 'wingpost access-code',
-}
 
 export function Unlock() {
   const [scope, setScope] = React.useState<Scope>('full')
-  const [tab, setTab] = React.useState<'docker' | 'cli'>('docker')
+  const [tab, pick] = React.useState<Runs>(runs)
+  const setTab = (r: Runs) => {
+    pick(r)
+    setRuns(r)
+  }
   const [code, setCode] = React.useState('')
   const [focus, setFocus] = React.useState(false)
   const [err, setErr] = React.useState('')
   const [busy, setBusy] = React.useState(false)
-  const cmd = `${CMDS[tab]} --scope ${scope}`
+  const cmd = `${CODE_CMD[tab]} --scope ${scope}`
   const ref = React.useRef<HTMLInputElement>(null)
   React.useEffect(() => {
     document.title = 'Sign in · Wingpost'

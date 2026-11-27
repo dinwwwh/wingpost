@@ -176,10 +176,13 @@ async function run(cmd: string, args: string[], flags: Flags) {
         inst.log.warn(
           `No --url set. Using ${inst.baseUrl}. Platform callbacks need a public https URL: start with --url https://your.domain`,
         )
-      if (!inst.auth.listSessions().length)
-        inst.log.info(
-          `Sign in: run \`${BRAND.bin} access-code --data ${cfg.dataDir}\` and enter the code at ${inst.baseUrl}`,
-        )
+      if (!inst.auth.listSessions().length) {
+        // In the Docker image (see Dockerfile and README), the command runs through docker exec.
+        const cmd = existsSync('/.dockerenv')
+          ? `docker exec -it ${BRAND.bin} ${BRAND.bin} access-code`
+          : `${BRAND.bin} access-code --data ${cfg.dataDir}`
+        inst.log.info(`Sign in: run \`${cmd}\` and enter the code at ${inst.baseUrl}`)
+      }
       let stopping = false
       const stop = async () => {
         if (stopping) return

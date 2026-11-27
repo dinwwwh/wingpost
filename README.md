@@ -4,7 +4,7 @@ Self-hosted social media scheduler. One binary, one data folder. Schedule and pu
 
 ## Light by design
 
-One file, one data folder, no database server, no Redis, no Docker. The `--aot` build is the one to run. Measured on Linux x64 (4 vCPU) with an empty data folder; load is 2,000 requests, 20 at a time, for the app, its assets and the post and channel lists:
+One file, one data folder, no database server, no Redis. The `--aot` build is the one to run, alone or in the Docker image. Measured on Linux x64 (4 vCPU) with an empty data folder; load is 2,000 requests, 20 at a time, for the app, its assets and the post and channel lists:
 
 |                   | `--aot` | `--compile` |
 | ----------------- | ------- | ----------- |
@@ -17,18 +17,31 @@ Run it yourself: `bun scripts/footprint.ts dist/wingpost` (memory is RSS from `/
 
 ## Run it
 
+With Docker:
+
 ```sh
-wingpost serve --data /var/lib/wingpost --url https://post.example.com
-wingpost access-code --scope full --name "Laptop"   # prints a one-time code, enter it in the browser
+docker run -d --name wingpost --restart unless-stopped \
+  -p 8080:8080 -v wingpost:/data -e WINGPOST_URL=https://post.example.com \
+  ghcr.io/dinwwwh/wingpost:latest
+docker exec -it wingpost wingpost access-code --scope full   # prints a one-time code, enter it in the browser
 ```
 
-- `--data` / `WINGPOST_DATA`: the only place Wingpost writes. Copy the folder and you have copied Wingpost.
+The image (`Dockerfile`) is the `--aot` binary on distroless: no shell, runs as a non-root user, about 47 MB to download. Data lives in the `/data` volume. Each GitHub release publishes `ghcr.io/dinwwwh/wingpost:<version>` and `:latest` (`.github/workflows/release.yml`). While the repository is private, run `docker login ghcr.io` first.
+
+Or run the binary:
+
+```sh
+wingpost serve --data /var/lib/wingpost --url https://post.example.com
+wingpost access-code --scope full --name "Laptop"
+```
+
+- `--data` / `WINGPOST_DATA`: the only place Wingpost writes (`/data` in the image). Copy the folder and you have copied Wingpost.
 - `--url` / `WINGPOST_URL`: the public URL, sub-paths work (`https://example.com/wingpost`). Every callback URL and link is built from it, never from the Host header.
-- `--port` (8080) and `--host` (0.0.0.0).
+- `--port` / `WINGPOST_PORT` (8080) and `--host` / `WINGPOST_HOST` (0.0.0.0).
 
 There are no passwords. `access-code` makes a 6-character code that works once for 10 minutes and signs in one session with the access you pick: `read`, `draft` or `full`. Manage sessions in Settings › Access, or `wingpost sessions` / `wingpost reset-access` on the server.
 
-Other commands: `backup`, `restore <file.tar>`, `export [file.tar]`, `migrate`, `version`, `help`.
+Other commands: `backup`, `restore <file.tar>`, `export [file.tar]`, `migrate`, `version`, `help`. In Docker, run them the same way: `docker exec -it wingpost wingpost backup`.
 
 ## The data folder
 
@@ -56,7 +69,7 @@ BUN_CANARY=/path/to/bun-canary bun run build:aot   # --aot build
 bun run test:bin     # the same tests against the compiled binary
 ```
 
-CI (`.github/workflows/ci.yml`) runs typecheck and the e2e suite on every PR and push to `main`, then builds the `--aot` binary and runs the suite against it.
+CI (`.github/workflows/ci.yml`) runs typecheck and the e2e suite on every PR and push to `main`, then builds the `--aot` binary, runs the suite against it and checks that the Docker image starts. To release, bump `version` in `package.json` and `src/brand.ts`, then publish a GitHub release tagged `v<version>`.
 
 Only end-to-end tests: each test starts the real server (or binary) on a temp folder and drives it over HTTP, oRPC, MCP, the CLI or Chromium (Playwright). Only the X, Facebook, Bluesky and push services are mocked (`tests/upstream.ts`).
 

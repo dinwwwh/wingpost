@@ -68,6 +68,15 @@ jobs:
           echo "BUN_CANARY=$RUNNER_TEMP/bun-canary/node_modules/.bin/bun" >> "$GITHUB_ENV"
       - run: bun run build:aot
       - run: ls -la dist/wingpost && ./dist/wingpost version
+      - name: The Docker image starts and makes a code
+        run: |
+          docker build -t wingpost:ci .
+          docker run -d --name wingpost -p 8090:8080 -v wingpost:/data wingpost:ci
+          for i in $(seq 1 30); do curl -fs http://localhost:8090/ >/dev/null && break; sleep 1; done
+          curl -fs http://localhost:8090/ >/dev/null
+          docker exec wingpost wingpost access-code --scope read | grep -E '[A-Z2-9]{3} [A-Z2-9]{3}'
+          docker images wingpost:ci
+          docker rm -f wingpost
       - run: bun test tests
         env:
           WINGPOST_BIN: dist/wingpost

@@ -1,0 +1,61 @@
+name: Release
+
+# Publishing a GitHub release (tag v1.2.3) builds the --aot binary and pushes the image
+# ghcr.io/<owner>/wingpost:1.2.3, plus :latest unless it is a pre-release.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  image:
+    name: Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      # --aot is only in canary builds for now; pin the one we tested with (same as ci.yml).
+      - name: Install Bun canary
+        run: |
+          mkdir -p "$RUNNER_TEMP/bun-canary" && cd "$RUNNER_TEMP/bun-canary"
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund bun@1.4.5-canary.20261125.1
+          echo "BUN_CANARY=$RUNNER_TEMP/bun-canary/node_modules/.bin/bun" >> "$GITHUB_ENV"
+      - run: bun run build:aot
+      - name: The binary reports the release version
+        run: |
+          got="$(./dist/wingpost version)"
+          echo "$got"
+          [ "$got" = "Wingpost ${GITHUB_REF_NAME#v}" ] || { echo "Tag $GITHUB_REF_NAME does not match: bump src/brand.ts and package.json"; exit 1; }
+      - name: Build the image
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          version="${GITHUB_REF_NAME#v}"
+          tags=(-t "$image:$version")
+          [ "${{ github.event.release.prerelease }}" = "true" ] || tags+=(-t "$image:latest")
+          docker build "${tags[@]}" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.version=$version" .
+          echo "IMAGE=$image" >> "$GITHUB_ENV"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Smoke test the image
+        run: |
+          docker run -d --name wingpost -p 8080:8080 -v wingpost:/data "$IMAGE:$VERSION"
+          for i in $(seq 1 30); do curl -fs http://localhost:8080/ >/dev/null && break; sleep 1; done
+          curl -fs http://localhost:8080/ >/dev/null
+          docker exec wingpost wingpost access-code --scope read | grep -E '[A-Z2-9]{3} [A-Z2-9]{3}'
+          docker rm -f wingpost
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - run: docker push --all-tags "$IMAGE"
+      - run: docker images "$IMAGE" >> "$GITHUB_STEP_SUMMARY"
