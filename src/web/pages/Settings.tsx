@@ -765,16 +765,15 @@ function Backup() {
   const sched = (patch: Partial<BackupState['schedule']>) =>
     act(api.backup.saveSchedule({ ...b.schedule, ...patch }), 'Saved')
   const lastAt = b.last?.at
-  const next =
-    lastAt && b.schedule.every ? new Date(lastAt.getTime() + b.schedule.every * 3600_000) : null
+  const next = b.nextAt
   const lastText = !b.storage
     ? 'Set up storage above to back up automatically.'
     : !lastAt
       ? 'No backups yet.'
       : `${b.error ? 'Last good backup' : 'Last backup'}: ${when(lastAt, tz)}. ${
-          !b.schedule.every
+          !next
             ? 'Automatic backups are off.'
-            : next && next > new Date()
+            : next > new Date()
               ? `Next ${when(next, tz)}.`
               : 'Next within the hour.'
         }`

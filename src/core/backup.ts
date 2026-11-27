@@ -19,6 +19,7 @@ import { errMsg, httpUrl, UserError } from './errors'
 import { listFiles } from './files'
 import type { Instance } from './instance'
 import { extractTo, indexTar, type TarSource, tarStream } from './tar'
+import { shift } from './time'
 
 // Backups go to S3-compatible storage as tar files: plain, or encrypted when a backup password is
 // set (age format, so the `age` tool can open them too). They hold the database (with saved keys
@@ -73,6 +74,17 @@ export function status(inst: Instance): BackupStatus {
     last: s.last ? { ...s.last, at: new Date(s.last.at) } : null,
     error: s.error ? { ...s.error, at: new Date(s.error.at) } : null,
   }
+}
+
+/**
+ * When the next automatic backup is due: null when they are off or there is no storage. The
+ * hourly check makes it within half an hour of this time, or at once if it has passed.
+ */
+export function nextAt(inst: Instance): Date | null {
+  const { every } = schedule(inst)
+  if (!every || !storage(inst)) return null
+  const last = status(inst).last
+  return last ? shift(last.at, every * 3600_000) : inst.now()
 }
 
 function setStatus(inst: Instance, s: BackupStatus) {

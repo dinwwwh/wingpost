@@ -138,6 +138,11 @@ describe('backups', () => {
     st = await c.ok('backup.state')
     expect(st.error).toBe(null)
     expect((await c.ok('state')).backupFailing).toBe(null)
+    // The next one is a day after this one, and none when automatic backups are off.
+    expect(st.nextAt.getTime() - st.last.at.getTime()).toBe(24 * 3600_000)
+    await c.ok('backup.saveSchedule', { every: 0, keep: 1 })
+    expect((await c.ok('backup.state')).nextAt).toBe(null)
+    await c.ok('backup.saveSchedule', { every: 24, keep: 1 })
     const texts = (await c.ok<any[]>('audit.list', {})).map((e) => e.summary)
     expect(texts).toContain(`Saved the backup storage: ${s3.bucket} at ${s3.endpoint}`)
     expect(texts).toContain('Set a backup password')
