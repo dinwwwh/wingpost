@@ -42,11 +42,13 @@ export function createFetchHandler(opts: {
 
     const actor = opts.provider.actor(inst, req)
 
-    // Reject cross-site writes. Browsers always send Origin on POST. Only a valid API token
-    // skips this, since a browser never adds one by itself.
+    // Reject cross-site writes. Browsers always send Origin on POST. It must be the public URL or
+    // the address the browser used (so the app works before its URL is saved, and after a typo).
+    // Only a valid API token skips this, since a browser never adds one by itself.
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       const origin = req.headers.get('origin')
-      if (origin && origin !== inst.baseUrl.origin && actor?.kind !== 'token') {
+      const same = (o: string) => URL.canParse(o) && new URL(o).host === new URL(req.url).host
+      if (origin && origin !== inst.baseUrl.origin && !same(origin) && actor?.kind !== 'token') {
         return new Response('Cross-site request blocked', { status: 403 })
       }
     }

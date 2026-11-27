@@ -75,6 +75,8 @@ jobs:
           for i in $(seq 1 30); do curl -fs http://localhost:8090/ >/dev/null && break; sleep 1; done
           curl -fs http://localhost:8090/ >/dev/null
           docker exec wingpost wingpost access-code --scope read | grep -E '[A-Z2-9]{3} [A-Z2-9]{3}'
+          for i in $(seq 1 30); do [ "$(docker inspect -f '{{.State.Health.Status}}' wingpost)" = healthy ] && break; sleep 2; done
+          docker inspect -f '{{.State.Health.Status}}' wingpost | grep -x healthy
           docker images wingpost:ci
           docker rm -f wingpost
       - run: bun test tests

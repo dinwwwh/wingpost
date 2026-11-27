@@ -20,6 +20,7 @@ import {
 } from '../lib'
 import { CopyButton, Icon, Seg, Switch, toast, toastError } from '../ui'
 import { ChannelsPanel } from './Channels'
+import { PublicUrl } from './Setup'
 
 const TABS = [
   ['general', 'General'],
@@ -97,14 +98,7 @@ function General() {
                 onChange={(e) => setG({ ...g, workspaceName: e.target.value })}
               />
             </label>
-            <div className="field">
-              <span className="flabel">Public URL</span>
-              <div className="ro">{state.baseUrl}</div>
-              <span className="fhelp">
-                Set with <code>--url</code> or <code>WINGPOST_URL</code> on the server. Callback
-                URLs use it.
-              </span>
-            </div>
+            <PublicUrl />
             <label className="field">
               <span className="flabel">Timezone</span>
               <select

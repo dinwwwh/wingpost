@@ -1,8 +1,8 @@
 import * as React from 'react'
 
 import { useApp } from '../ctx'
-import { api, refresh } from '../lib'
-import { Brand, Icon, toastError } from '../ui'
+import { api, BASE, refresh } from '../lib'
+import { Brand, Icon, toast, toastError } from '../ui'
 import { ChannelsPanel } from './Channels'
 
 export function Setup() {
@@ -38,14 +38,7 @@ export function Setup() {
           <h1 className="serif e-h1">Where do you post?</h1>
           <p className="muted">Turn on the ones you use.</p>
         </div>
-        <div className="field e-url">
-          <span className="flabel">Public URL of this server</span>
-          <div className="ro">{state.baseUrl}</div>
-          <span className="fhelp">
-            Set with <code>--url</code> or <code>WINGPOST_URL</code> on the server. Callback URLs
-            use it.
-          </span>
-        </div>
+        <PublicUrl setup className="e-url" />
         <ChannelsPanel />
         <div className="e-actions">
           <button type="button" className="btn" onClick={signOut}>
@@ -61,5 +54,81 @@ export function Setup() {
         </div>
       </main>
     </div>
+  )
+}
+
+/**
+ * The public URL, used for callback URLs and links. On Setup it is prefilled from the address in
+ * the browser and saved as you type (shown, never guessed by the server); in Settings it has Save.
+ */
+export function PublicUrl({
+  setup = false,
+  className = '',
+}: {
+  setup?: boolean
+  className?: string
+}) {
+  const { state, canFull } = useApp()
+  const unsaved = state.urlSource === 'default'
+  const locked = state.urlSource === 'fixed' || !canFull
+  const [v, setV] = React.useState(() => (unsaved ? location.origin + BASE : state.baseUrl))
+  const [busy, setBusy] = React.useState(false)
+  const save = React.useCallback(async (url: string, quiet: boolean) => {
+    setBusy(true)
+    try {
+      await api.settings.savePublicUrl({ url })
+      if (!quiet) toast('Public URL saved')
+      await refresh()
+    } catch (err) {
+      if (!quiet) toastError(err)
+    } finally {
+      setBusy(false)
+    }
+  }, [])
+  // On Setup, save a moment after typing stops (and the prefilled value right away).
+  React.useEffect(() => {
+    if (!setup || locked || v.trim() === state.baseUrl || !URL.canParse(v.trim())) return
+    const t = setTimeout(() => void save(v, true), unsaved ? 0 : 500)
+    return () => clearTimeout(t)
+  }, [setup, locked, v, state.baseUrl, unsaved, save])
+  const help =
+    state.urlSource === 'fixed'
+      ? 'Set by the server.'
+      : !canFull
+        ? 'Only a Full session can change it.'
+        : setup
+          ? 'Callback URLs and links use this. Check it is the address people use to reach Wingpost.'
+          : 'Changing it breaks callback URLs already set up on X and Facebook. Update them there too.'
+  return (
+    <form
+      className={`field ${className}`}
+      onSubmit={(e) => {
+        e.preventDefault()
+        void save(v, false)
+      }}
+    >
+      <label className="flabel" htmlFor="public-url">
+        Public URL of this server
+      </label>
+      {locked ? (
+        <div className="ro">{state.baseUrl}</div>
+      ) : (
+        <div className="url-row">
+          <input
+            id="public-url"
+            className="input mono"
+            value={v}
+            spellCheck={false}
+            onChange={(e) => setV(e.target.value)}
+          />
+          {!setup && v.trim() !== state.baseUrl && (
+            <button type="submit" className="btn" disabled={busy}>
+              Save
+            </button>
+          )}
+        </div>
+      )}
+      <span className="fhelp">{help}</span>
+    </form>
   )
 }

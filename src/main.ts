@@ -7,7 +7,7 @@ import { Command, Option } from 'commander'
 import { startRecurring, wingpostApp } from './app'
 import { appRoutes, exportAll } from './app/http'
 import { appRouter } from './app/router'
-import { BRAND, env } from './brand'
+import { BRAND } from './brand'
 import { canPrompt, confirm, select, text } from './cli/prompt'
 import { readConfig } from './config'
 import { SingleUserProvider } from './core/auth/provider'
@@ -38,7 +38,6 @@ type Flags = Record<string, string | boolean | undefined>
 
 /** The command line: commander parses it and prints help; each command then runs `run`. */
 export function cli() {
-  const E = BRAND.envPrefix
   const program = new Command(BRAND.bin)
     .description(`${BRAND.name} ${BRAND.version}: a self-hosted social media scheduler`)
     .usage('[options] [command]')
@@ -47,11 +46,10 @@ export function cli() {
     .helpCommand('help [command]', 'Show help for a command')
     .option(
       '--data <dir>',
-      `Data folder. Everything ${BRAND.name} keeps lives here (${E}_DATA, default ./data)`,
+      `Data folder. Everything ${BRAND.name} keeps lives here (default ./data, /data in Docker)`,
     )
-    .option('--url <url>', `Public URL, e.g. https://social.example.com (${E}_URL)`)
-    .option('--port <n>', `Port to listen on (${E}_PORT, default 8080)`)
-    .option('--host <addr>', `Address to listen on (${E}_HOST, default 0.0.0.0)`)
+    .option('--port <n>', 'Port to listen on (default 8080)')
+    .option('--host <addr>', 'Address to listen on (default 0.0.0.0)')
     .option('-y, --yes', 'Never ask; use flags and defaults')
     .option('--no-input', 'Same as --yes')
     .showHelpAfterError(`(run ${BRAND.bin} --help for every command)`)
@@ -60,8 +58,7 @@ export function cli() {
       `
 In a terminal, commands ask for what they need (scope, name, data folder, backup file,
 confirmations) and options become optional. Pass --yes or --no-input to never ask.
-Run with no command in a terminal to pick one from a menu.
-${E}_SECRET_KEY can hold a base64 32-byte key instead of <data>/secret.key.`,
+Run with no command in a terminal to pick one from a menu.`,
     )
   const go =
     (cmd: string) =>
@@ -97,6 +94,15 @@ ${E}_SECRET_KEY can hold a base64 32-byte key instead of <data>/secret.key.`,
     .command('reset-access')
     .description('Sign out every session and revoke every MCP token')
     .action(go('reset-access'))
+  program
+    .command('health')
+    .description('Exit 0 if the server on --port answers (for Docker HEALTHCHECK)')
+    .action(go('health'))
+  program
+    .command('url')
+    .argument('[url]', 'New public URL, e.g. https://post.example.com/wingpost')
+    .description('Show or set the public URL (also in Settings)')
+    .action(go('url'))
   program.command('migrate').description('Apply database migrations and exit').action(go('migrate'))
   program.command('backup').description('Write a backup to <data>/backups').action(go('backup'))
   program
@@ -117,26 +123,12 @@ async function run(cmd: string, args: string[], flags: Flags) {
   if (!cmd) cmd = ask ? await select(`What do you want to do?`, [...COMMANDS], 'serve') : 'serve'
 
   // Data folder: ask only when none was given and the default folder has no Wingpost in it yet.
-  if (
-    ask &&
-    flags.data === undefined &&
-    !env('DATA') &&
-    !existsSync(resolve('./data', BRAND.dbFile))
-  ) {
+  if (ask && flags.data === undefined && !existsSync(resolve('./data', BRAND.dbFile))) {
     flags.data = await text('Data folder', {
       initial: './data',
       validate: (v) => (v.trim() ? null : 'Enter a folder path'),
     })
   }
-  if (ask && cmd === 'serve' && flags.url === undefined && !env('URL')) {
-    const port = Number(flags.port ?? env('PORT') ?? 8080)
-    flags.url = await text('Public URL', {
-      initial: `http://localhost:${port}`,
-      validate: (v) =>
-        URL.canParse(v) ? null : 'Enter a full URL like https://social.example.com',
-    })
-  }
-
   const cfg = readConfig(flags as Record<string, string | boolean>)
   // Tuning knobs, mostly for end-to-end tests.
   const n = (k: string) =>
@@ -146,9 +138,8 @@ async function run(cmd: string, args: string[], flags: Flags) {
   const open = (quiet = true) =>
     new Instance({
       dataDir: cfg.dataDir,
-      baseUrl: cfg.url,
+      defaultUrl: `http://localhost:${cfg.port}`,
       app: wingpostApp,
-      secretKey: cfg.secretKey,
       quiet,
       fetch: upstreamFetch(),
       lookup: upstreamLookup(),
@@ -165,7 +156,9 @@ async function run(cmd: string, args: string[], flags: Flags) {
         port: cfg.port,
         hostname: cfg.host,
         maxRequestBodySize: 600 * 1024 * 1024,
-        fetch: handle,
+        // /healthz answers outside any sub-path, for `wingpost health` (the image's HEALTHCHECK).
+        fetch: (req) =>
+          new URL(req.url).pathname === '/healthz' ? new Response('ok') : handle(req),
         idleTimeout: 120,
       })
       inst.jobs.retryBaseMs = n('RETRY_BASE_MS') ?? inst.jobs.retryBaseMs
@@ -173,9 +166,9 @@ async function run(cmd: string, args: string[], flags: Flags) {
       startRecurring(inst)
       inst.log.info(`${BRAND.name} ${BRAND.version} listening on ${server.url} as ${inst.baseUrl}`)
       inst.log.info(`Data folder: ${inst.dataDir}`)
-      if (cfg.urlFromDefault)
+      if (inst.urlSource === 'default')
         inst.log.warn(
-          `No --url set. Using ${inst.baseUrl}. Platform callbacks need a public https URL: start with --url https://your.domain`,
+          `No public URL saved yet. Sign in and confirm it in the app, or run \`${BRAND.bin} url https://your.domain\`.`,
         )
       if (!inst.auth.listSessions().length) {
         // In a container (Docker or Podman, see README), the command runs through docker exec.
@@ -273,6 +266,34 @@ async function run(cmd: string, args: string[], flags: Flags) {
       db.close()
       open().close()
       console.log(pending.length ? `Applied: ${pending.join(', ')}` : 'Database is up to date.')
+      return
+    }
+    case 'health': {
+      const ok = await fetch(`http://127.0.0.1:${cfg.port}/healthz`, {
+        signal: AbortSignal.timeout(4000),
+      })
+        .then((r) => r.ok)
+        .catch(() => false)
+      console.log(ok ? 'ok' : `No answer on port ${cfg.port}`)
+      process.exit(ok ? 0 : 1)
+    }
+    case 'url': {
+      const inst = open()
+      try {
+        if (args[0]) {
+          const u = inst.setPublicUrl(args[0])
+          inst.audit.add(
+            null,
+            'settings.url',
+            `Changed the public URL to ${u} from the command line`,
+          )
+        }
+        console.log(
+          inst.urlSource === 'default' ? `${inst.baseUrl} (not saved yet)` : String(inst.baseUrl),
+        )
+      } finally {
+        inst.close()
+      }
       return
     }
     case 'backup': {

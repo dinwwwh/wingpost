@@ -23,9 +23,11 @@ export type AppModule = {
 
 export type InstanceOptions = {
   dataDir: string
-  baseUrl: string
+  /** A fixed public URL (for a server that hosts many folders). Without it, the URL saved in the app is used. */
+  baseUrl?: string
+  /** Used until a public URL is saved, e.g. http://localhost:8080. */
+  defaultUrl?: string
   app?: AppModule
-  secretKey?: string
   quiet?: boolean
   now?: () => Date
   fetch?: typeof fetch
@@ -41,7 +43,8 @@ export type InstanceOptions = {
  */
 export class Instance {
   readonly dataDir: string
-  readonly baseUrl: URL
+  readonly #fixedUrl: URL | null
+  readonly #defaultUrl: URL
   /** Raw SQLite handle: migrations, backups, PRAGMAs. Queries go through `db`. */
   readonly sqlite: Database
   readonly db: DB
@@ -62,7 +65,8 @@ export class Instance {
     this.dataDir = resolve(opts.dataDir)
     mkdirSync(this.dataDir, { recursive: true })
     mkdirSync(join(this.dataDir, 'backups'), { recursive: true })
-    this.baseUrl = normalizeBaseUrl(opts.baseUrl)
+    this.#fixedUrl = opts.baseUrl ? normalizeBaseUrl(opts.baseUrl) : null
+    this.#defaultUrl = normalizeBaseUrl(opts.defaultUrl ?? 'http://localhost:8080')
     this.now = opts.now ?? (() => new Date())
     this.fetch = withTimeout(opts.fetch ?? fetch, opts.upstreamTimeoutMs ?? 120_000)
     this.lookup =
@@ -85,12 +89,35 @@ export class Instance {
     migrate(this.sqlite, all)
     this.db = orm(this.sqlite)
     this.settings = new Settings(this.db)
-    this.secrets = new Secrets(this.db, loadKey(this.dataDir, opts.secretKey))
+    this.secrets = new Secrets(this.db, loadKey(this.dataDir))
     this.files = new Files(this.dataDir)
     this.jobs = new Jobs(this.db, this.now)
     this.auth = new AuthStore(this.db, this.now)
     this.audit = new Audit(this.db, this.now)
     opts.app?.setup?.(this)
+  }
+
+  /** The public URL: fixed, else saved in Settings, else the default. Read each time, so a change from the CLI applies at once. */
+  get baseUrl(): URL {
+    if (this.#fixedUrl) return this.#fixedUrl
+    const saved = this.settings.get<string | null>('publicUrl', null)
+    return saved ? new URL(saved) : this.#defaultUrl
+  }
+
+  get urlSource(): 'fixed' | 'saved' | 'default' {
+    if (this.#fixedUrl) return 'fixed'
+    return this.settings.get<string | null>('publicUrl', null) ? 'saved' : 'default'
+  }
+
+  /** Saves the public URL. Callback URLs and links use it from then on. */
+  setPublicUrl(raw: string): URL {
+    if (this.#fixedUrl) throw new Error('The public URL is set by the server.')
+    const u = URL.canParse(raw.trim()) ? new URL(raw.trim()) : null
+    if (!u || (u.protocol !== 'https:' && u.protocol !== 'http:') || u.username || u.password)
+      throw new Error('Enter a full URL like https://post.example.com')
+    const url = normalizeBaseUrl(u.toString())
+    this.settings.set('publicUrl', url.toString())
+    return url
   }
 
   /** Absolute URL for a path inside the app, honouring a sub-path base like https://x.com/wingpost/. */

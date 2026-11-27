@@ -184,3 +184,60 @@ describe('sign-in with a code from the server', () => {
     expect(last).toBe(429)
   })
 })
+
+describe('the public URL', () => {
+  test('is confirmed in the app, kept in the data folder, and set by Full only', async () => {
+    const n = await startServer({ noUrl: true })
+    try {
+      const at = `http://127.0.0.1:${n.port}/`
+      const c = await signIn(n, 'full')
+      // Not saved yet: a placeholder, and the app asks to confirm it.
+      expect(await c.ok('state')).toMatchObject({
+        urlSource: 'default',
+        baseUrl: `http://localhost:${n.port}/`,
+      })
+      // Writes from the address the browser used work before it is saved; other sites stay blocked.
+      const post = (origin: string) =>
+        c.fetch('api/rpc/state', {
+          method: 'POST',
+          headers: { origin, 'content-type': 'application/json' },
+          body: '{}',
+        })
+      expect((await post(at.slice(0, -1))).status).toBe(200)
+      expect((await post('https://evil.example')).status).toBe(403)
+
+      const d = await signIn(n, 'write')
+      expect(
+        (await d.call('settings.savePublicUrl', { url: 'https://post.example.com' })).status,
+      ).toBe(403)
+      const bad = await c.call('settings.savePublicUrl', { url: 'ftp://post.example.com' })
+      expect(bad.error.message).toContain('Enter a full URL')
+
+      expect(await c.ok('settings.savePublicUrl', { url: ' https://post.example.com ' })).toEqual({
+        baseUrl: 'https://post.example.com/',
+      })
+      expect(await c.ok('state')).toMatchObject({
+        urlSource: 'saved',
+        baseUrl: 'https://post.example.com/',
+      })
+      const log = (await c.ok<any[]>('audit.list', {})).map((x) => x.summary)
+      expect(log).toContain('Changed the public URL to https://post.example.com/')
+      // The browser's address still works after the URL changes.
+      expect((await post(at.slice(0, -1))).status).toBe(200)
+
+      expect((await n.cli('url')).out.trim()).toBe('https://post.example.com/')
+      expect((await n.cli('health', '--port', String(n.port))).code).toBe(0)
+    } finally {
+      await n.stop()
+    }
+    // Kept after a restart, and the health check fails once the server is gone.
+    expect((await n.cli('health', '--port', String(n.port))).code).toBe(1)
+    const again = await startServer({ dataDir: n.dataDir, noUrl: true })
+    try {
+      const c = await signIn(again, 'full')
+      expect((await c.ok('state')).baseUrl).toBe('https://post.example.com/')
+    } finally {
+      await again.stop()
+    }
+  })
+})

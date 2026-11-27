@@ -6,5 +6,3 @@ export const BRAND = {
   dbFile: 'wingpost.sqlite',
   version: '0.1.0',
 } as const
-
-export const env = (key: string): string | undefined => process.env[`${BRAND.envPrefix}_${key}`]
