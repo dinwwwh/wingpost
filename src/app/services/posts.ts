@@ -13,7 +13,9 @@ import {
   type SQL,
   sql,
 } from 'drizzle-orm'
+import { z } from 'zod'
 
+import type { Actor } from '../../core/auth/provider'
 import { newId } from '../../core/auth/tokens'
 import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
@@ -23,6 +25,7 @@ import { platform } from '../platforms'
 import { textFor } from '../platforms/count'
 import { media, postMedia, posts, type PostStatus, postTargets } from '../schema'
 import { addDays, fromZoned, zoned } from '../time'
+import { auditPost } from './audit'
 import * as channels from './channels'
 import { general, tz } from './settings'
 
@@ -162,17 +165,22 @@ export function counts(inst: Instance) {
   return c
 }
 
-export type SaveInput = {
-  id?: string
-  channels: string[]
-  text: string
-  overrides?: Record<string, string | null>
-  thread?: string[]
-  firstComment?: string | null
-  media?: { id: string; alt?: string | null }[]
-  action: 'draft' | 'schedule' | 'now' | 'queue'
-  scheduledAt?: Date | null
-}
+/** What a saved post may hold, the same for the app and for AI agents. */
+export const saveInput = z.object({
+  id: z.string().optional(),
+  channels: z.array(z.string()).max(20),
+  text: z.string().max(70000),
+  overrides: z.record(z.string(), z.string().nullable()).optional(),
+  thread: z.array(z.string().max(10000)).max(25).optional(),
+  firstComment: z.string().max(10000).nullable().optional(),
+  media: z
+    .array(z.object({ id: z.string(), alt: z.string().max(1500).nullable().optional() }))
+    .max(10)
+    .optional(),
+  action: z.enum(['draft', 'schedule', 'now', 'queue']),
+  scheduledAt: z.date().nullable().optional(),
+})
+export type SaveInput = z.infer<typeof saveInput>
 
 /** Checks a post can go out on its channels; returns human-readable problems. */
 export function problems(inst: Instance, input: SaveInput): string[] {
@@ -220,7 +228,17 @@ function mediaRows(inst: Instance, refs: { id: string }[]) {
     .all()
 }
 
-export function save(inst: Instance, input: SaveInput, actorName?: string): PostDTO {
+/** Saves a post for `actor` and logs it. Draft access keeps to drafts. */
+export function save(inst: Instance, actor: Actor, input: SaveInput): PostDTO {
+  if (input.action !== 'draft' && !allows(actor.scope, 'write'))
+    throw new UserError('This session can save drafts only.', 'FORBIDDEN')
+  if (input.id) changeable(inst, actor.scope, input.id, 'change')
+  const p = store(inst, input, actor.name)
+  auditPost(inst, actor, `post.${input.action}`, p)
+  return p
+}
+
+function store(inst: Instance, input: SaveInput, createdBy: string): PostDTO {
   const t = inst.now()
   const existing = input.id ? must(inst, input.id) : undefined
   if (existing?.status === 'publishing') throw busy()
@@ -260,7 +278,7 @@ export function save(inst: Instance, input: SaveInput, actorName?: string): Post
         .run()
     else
       tx.insert(posts)
-        .values({ ...fields, id, createdBy: actorName ?? null, createdAt: t })
+        .values({ ...fields, id, createdBy, createdAt: t })
         .run()
     // Channels that already have this post (or part of it) keep their row: an edit never resends it there.
     const live = tx
@@ -322,10 +340,13 @@ const queuePublish = (inst: Instance, id: string, at: Date) =>
     { runAt: at, dedupeKey: `post:${id}`, maxAttempts: PUBLISH_ATTEMPTS },
   )
 
-export function remove(inst: Instance, id: string) {
-  if (must(inst, id).status === 'publishing') throw busy()
+/** Deletes a post for `actor` and logs it. Draft access keeps to drafts. */
+export function remove(inst: Instance, actor: Actor, id: string) {
+  const p = changeable(inst, actor.scope, id, 'delete')
+  if (p.status === 'publishing') throw busy()
   inst.jobs.cancel(`post:${id}`)
   inst.db.delete(posts).where(eq(posts.id, id)).run() // its targets, media links and stats go with it
+  auditPost(inst, actor, 'post.delete', p)
   return { ok: true }
 }
 

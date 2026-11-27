@@ -9,7 +9,7 @@ import { fetchPublic } from '../../core/public-fetch'
 import { allows, type Scope, SCOPE_LABEL } from '../../core/scopes'
 import { mcpLog } from '../schema'
 import * as analytics from './analytics'
-import { auditPost, auditReply } from './audit'
+import { auditReply } from './audit'
 import * as channels from './channels'
 import * as inbox from './inbox'
 import * as media from './media'
@@ -23,25 +23,31 @@ type Tool = {
   run: (inst: Instance, args: any, actor: Actor) => unknown
 }
 
+const f = posts.saveInput.shape
 const postInput = z.object({
-  channels: z.array(z.string()).describe('Channel ids, e.g. ["x", "bluesky"]'),
-  text: z.string().describe('Main post text'),
+  channels: f.channels.describe('Channel ids, e.g. ["x", "bluesky"]'),
+  text: f.text.describe('Main post text'),
   overrides: z
     .record(z.string(), z.string())
     .optional()
     .describe('Per-channel text, keyed by channel id'),
-  thread: z.array(z.string()).optional().describe('Extra posts that follow as a thread'),
-  first_comment: z.string().optional(),
-  media_ids: z.array(z.string()).optional(),
+  thread: f.thread.describe('Extra posts that follow as a thread'),
+  first_comment: f.firstComment,
+  media_ids: z.array(z.string()).max(10).optional(),
 })
+type PostArgs = z.infer<typeof postInput>
+
+/** An ISO 8601 date-time, checked and turned into a Date. */
+const isoTime = z
+  .string()
+  .refine((s) => !Number.isNaN(Date.parse(s)), 'Use an ISO 8601 date-time')
+  .transform((s) => new Date(s))
 
 const toSave = (
-  a: z.infer<typeof postInput>,
+  a: PostArgs,
   action: posts.SaveInput['action'],
-  at?: Date,
-  id?: string,
+  more: Partial<posts.SaveInput> = {},
 ): posts.SaveInput => ({
-  id,
   channels: a.channels,
   text: a.text,
   overrides: a.overrides,
@@ -49,27 +55,33 @@ const toSave = (
   firstComment: a.first_comment ?? null,
   media: (a.media_ids ?? []).map((id) => ({ id })),
   action,
-  scheduledAt: at,
+  ...more,
 })
 
+const fromPost = (p: posts.PostDTO): PostArgs => ({
+  channels: p.channels,
+  text: p.text,
+  overrides: p.overrides,
+  thread: p.thread,
+  first_comment: p.firstComment,
+  media_ids: p.media.map((m) => m.id),
+})
+
+// Dates go out as ISO strings through JSON.
 const slim = (p: posts.PostDTO) => ({
   id: p.id,
   status: p.status,
   text: p.text,
   channels: p.channels,
-  scheduled_at: p.scheduledAt?.toISOString() ?? null,
-  published_at: p.publishedAt?.toISOString() ?? null,
+  scheduled_at: p.scheduledAt,
+  published_at: p.publishedAt,
   fail_reason: p.failReason,
   thread: p.thread,
   media: p.media.map((m) => m.id),
 })
 
-/** Saves, writes the audit line and returns what agents see. */
-function savePost(inst: Instance, actor: Actor, input: posts.SaveInput) {
-  const p = posts.save(inst, input, actor.name)
-  auditPost(inst, actor, `post.${input.action}`, p)
-  return slim(p)
-}
+const save = (inst: Instance, actor: Actor, input: posts.SaveInput) =>
+  slim(posts.save(inst, actor, input))
 
 const TOOLS: Tool[] = [
   {
@@ -94,61 +106,54 @@ const TOOLS: Tool[] = [
     scope: 'read',
     input: z.object({
       status: z.array(z.enum(['draft', 'scheduled', 'published', 'failed'])).optional(),
-      from: z.string().optional().describe('ISO date-time'),
-      to: z.string().optional(),
+      from: isoTime.optional().describe('ISO date-time'),
+      to: isoTime.optional(),
       limit: z.number().int().max(200).optional(),
     }),
-    run: (inst, a) =>
-      posts
-        .list(inst, {
-          status: a.status,
-          from: a.from ? new Date(a.from) : undefined,
-          to: a.to ? new Date(a.to) : undefined,
-          limit: a.limit ?? 50,
-        })
-        .map(slim),
+    run: (inst, a) => posts.list(inst, { ...a, limit: a.limit ?? 50 }).map(slim),
   },
   {
     id: 'read_inbox',
-    desc: 'Read comments and replies',
+    desc: 'Read comments and replies, newest conversation first',
     scope: 'read',
-    input: z.object({ unread_only: z.boolean().optional() }),
+    input: z.object({
+      unread_only: z.boolean().optional(),
+      limit: z.number().int().max(200).optional(),
+    }),
     run: (inst, a) =>
-      inbox.threads(inst, { filter: a.unread_only ? 'unread' : 'all', withMessages: true }).threads,
+      inbox
+        .threads(inst, { filter: a.unread_only ? 'unread' : 'all', withMessages: true })
+        .threads.slice(0, a.limit ?? 50),
   },
   {
     id: 'create_draft',
     desc: 'Write a draft for you to review',
     scope: 'draft',
     input: postInput,
-    run: (inst, a, actor) => savePost(inst, actor, toSave(a, 'draft')),
+    run: (inst, a, actor) => save(inst, actor, toSave(a, 'draft')),
   },
   {
     id: 'schedule_post',
     desc: 'Schedule a post for a date and time',
     scope: 'write',
     input: postInput.extend({
-      at: z.string().optional().describe('ISO date-time; omit to use the next free queue time'),
+      at: isoTime.optional().describe('ISO date-time; omit to use the next free queue time'),
     }),
     run: (inst, a, actor) =>
-      savePost(
-        inst,
-        actor,
-        toSave(a, a.at ? 'schedule' : 'queue', a.at ? new Date(a.at) : undefined),
-      ),
+      save(inst, actor, toSave(a, a.at ? 'schedule' : 'queue', { scheduledAt: a.at })),
   },
   {
     id: 'publish_now',
     desc: 'Publish a post right away',
     scope: 'write',
     input: postInput,
-    run: (inst, a, actor) => savePost(inst, actor, toSave(a, 'now')),
+    run: (inst, a, actor) => save(inst, actor, toSave(a, 'now')),
   },
   {
     id: 'reply_to_comment',
     desc: 'Reply to a comment as you',
     scope: 'write',
-    input: z.object({ thread_key: z.string(), text: z.string() }),
+    input: z.object({ thread_key: z.string(), text: z.string().max(10000) }),
     run: async (inst, a, actor) => {
       const r = await inbox.reply(inst, a.thread_key, a.text)
       auditReply(inst, actor, a.thread_key, r, a.text)
@@ -161,17 +166,14 @@ const TOOLS: Tool[] = [
     scope: 'draft',
     input: postInput.partial().extend({ id: z.string() }),
     run: (inst, a, actor) => {
+      // An edit keeps what it does not name, and the post's status and time.
       const cur = posts.changeable(inst, actor.scope, a.id, 'change')
-      const merged = {
-        channels: a.channels ?? cur.channels,
-        text: a.text ?? cur.text,
-        overrides: a.overrides ?? cur.overrides,
-        thread: a.thread ?? cur.thread,
-        first_comment: a.first_comment ?? cur.firstComment ?? undefined,
-        media_ids: a.media_ids ?? cur.media.map((m) => m.id),
-      }
       const action = cur.status === 'draft' ? 'draft' : 'schedule'
-      return savePost(inst, actor, toSave(merged, action, cur.scheduledAt ?? undefined, a.id))
+      return save(
+        inst,
+        actor,
+        toSave({ ...fromPost(cur), ...a }, action, { id: a.id, scheduledAt: cur.scheduledAt }),
+      )
     },
   },
   {
@@ -180,11 +182,9 @@ const TOOLS: Tool[] = [
     scope: 'write',
     input: z.object({ id: z.string() }),
     run: (inst, a, actor) => {
-      const p = posts.get(inst, a.id)
-      if (p.status === 'published')
+      if (posts.get(inst, a.id).status === 'published')
         throw new UserError('Published posts cannot be deleted from here.', 'CONFLICT')
-      auditPost(inst, actor, 'post.delete', p)
-      return posts.remove(inst, a.id)
+      return posts.remove(inst, actor, a.id)
     },
   },
   {
@@ -208,15 +208,12 @@ const TOOLS: Tool[] = [
       alt: z.string().optional(),
     }),
     run: async (inst, a, actor) => {
+      if (!a.data_base64 && !a.url) throw new UserError('Send data_base64 or url')
       const bytes = a.data_base64
-        ? new Uint8Array(Buffer.from(a.data_base64, 'base64'))
-        : a.url
-          ? (await fetchPublic(inst, a.url, media.MAX_UPLOAD)).bytes
-          : null
-      if (!bytes) throw new UserError('Send data_base64 or url')
+        ? Buffer.from(a.data_base64, 'base64')
+        : (await fetchPublic(inst, a.url, media.MAX_UPLOAD)).bytes
       // No type is passed on: upload() reads it from the bytes.
-      const m = await media.upload(inst, new File([bytes], a.name), a.alt ?? '')
-      inst.audit.add(actor, 'media.upload', `Uploaded ${m.name}`, m.id)
+      const m = await media.upload(inst, actor, new File([bytes], a.name), a.alt ?? '')
       return { id: m.id, name: m.name, kind: m.kind, size: m.size }
     },
   },
@@ -236,17 +233,59 @@ export const mcpEnabled = (inst: Instance) => inst.settings.get('mcpEnabled', tr
 const disabledTools = (inst: Instance) =>
   new Set(inst.settings.get<string[]>('mcpDisabledTools', []))
 
+export function setEnabled(inst: Instance, actor: Actor, on: boolean) {
+  inst.settings.set('mcpEnabled', on)
+  inst.audit.add(actor, 'mcp.enable', on ? 'Turned on the MCP server' : 'Turned off the MCP server')
+  return { enabled: on }
+}
+
 export function toolStates(inst: Instance) {
   const off = disabledTools(inst)
   return TOOLS.map((t) => ({ id: t.id, desc: t.desc, scope: t.scope, on: !off.has(t.id) }))
 }
 
-export function setTool(inst: Instance, id: string, on: boolean) {
+/** Allows or blocks a tool. A person can switch only tools their own access may use. */
+export function setTool(inst: Instance, actor: Actor, id: string, on: boolean) {
+  const tool = TOOLS.find((t) => t.id === id)
+  if (!tool) throw new UserError(`No MCP tool called ${id}.`, 'NOT_FOUND')
+  if (!allows(actor.scope, tool.scope))
+    throw new UserError(
+      `${id} needs ${SCOPE_LABEL[tool.scope]} access to turn on or off.`,
+      'FORBIDDEN',
+    )
   const off = disabledTools(inst)
   if (on) off.delete(id)
   else off.add(id)
   inst.settings.set('mcpDisabledTools', [...off])
+  inst.audit.add(actor, 'mcp.tool', `${on ? 'Allowed' : 'Blocked'} the MCP tool ${id}`)
+  return toolStates(inst)
 }
+
+/** Why this token may not use a tool (a note for the log and words for the agent), or null. */
+function refusal(t: Tool, actor: Actor, off: Set<string>): [note: string, msg: string] | null {
+  if (off.has(t.id))
+    return ['Tool is turned off', `${t.id} is turned off in ${BRAND.name} settings.`]
+  if (!allows(actor.scope, t.scope)) {
+    const need = SCOPE_LABEL[t.scope]
+    return [
+      `Needs ${need} access`,
+      `${t.id} needs ${need} access; this token has ${SCOPE_LABEL[actor.scope]}.`,
+    ]
+  }
+  return null
+}
+
+// Built once: what tools/list shows for each tool.
+const LISTED = new Map(
+  TOOLS.map((t) => [
+    t.id,
+    {
+      name: t.id,
+      description: `${t.desc}. Needs ${SCOPE_LABEL[t.scope]} access.`,
+      inputSchema: z.toJSONSchema(t.input, { io: 'input' }),
+    },
+  ]),
+)
 
 function log(inst: Instance, actor: Actor | null, tool: string, ok: boolean, note: string) {
   const r = inst.db
@@ -290,10 +329,9 @@ export async function handleMcp(
   req: Request,
   actor: Actor | null,
 ): Promise<Response> {
-  if (req.method === 'GET')
-    return new Response('Method not allowed', { status: 405, headers: { allow: 'POST' } })
   if (req.method === 'DELETE') return new Response(null, { status: 204 })
-  if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 })
+  if (req.method !== 'POST')
+    return new Response('Method not allowed', { status: 405, headers: { allow: 'POST' } })
   if (!mcpEnabled(inst))
     return Response.json({ error: 'The MCP server is turned off' }, { status: 503 })
   if (!actor || actor.kind !== 'token')
@@ -306,12 +344,11 @@ export async function handleMcp(
   try {
     body = await req.json()
   } catch {
-    return rpcError(null, -32700, 'Parse error')
+    return Response.json(rpcErr(null, -32700, 'Parse error'), { status: 400 })
   }
   const batch = Array.isArray(body)
-  const msgs = batch ? body : [body]
   const out: unknown[] = []
-  for (const m of msgs) {
+  for (const m of batch ? body : [body]) {
     const r = await handleOne(inst, actor, m)
     if (r !== null) out.push(r)
   }
@@ -319,11 +356,16 @@ export async function handleMcp(
   return Response.json(batch ? out : out[0], { headers: { 'mcp-protocol-version': PROTOCOL } })
 }
 
+const rpcErr = (id: unknown, code: number, message: string) => ({
+  jsonrpc: '2.0',
+  id,
+  error: { code, message },
+})
+
 async function handleOne(inst: Instance, actor: Actor, m: any): Promise<unknown> {
-  const id = m?.id ?? null
+  if (m?.id === undefined) return null // a notification gets no answer
+  const { id } = m
   const reply = (result: unknown) => ({ jsonrpc: '2.0', id, result })
-  const fail = (code: number, message: string) => ({ jsonrpc: '2.0', id, error: { code, message } })
-  if (m?.id === undefined) return null // notification
   switch (m.method) {
     case 'initialize':
       return reply({
@@ -337,50 +379,35 @@ async function handleOne(inst: Instance, actor: Actor, m: any): Promise<unknown>
     case 'tools/list': {
       const off = disabledTools(inst)
       return reply({
-        tools: TOOLS.filter((t) => !off.has(t.id) && allows(actor.scope, t.scope)).map((t) => ({
-          name: t.id,
-          description: `${t.desc}. Needs ${t.scope} access.`,
-          inputSchema: z.toJSONSchema(t.input),
-        })),
+        tools: TOOLS.filter((t) => !refusal(t, actor, off)).map((t) => LISTED.get(t.id)),
       })
     }
     case 'tools/call': {
       const name = m.params?.name
       const tool = TOOLS.find((t) => t.id === name)
-      if (!tool) return fail(-32602, `Unknown tool: ${name}`)
-      const text = (s: string, isError = false) =>
-        reply({ content: [{ type: 'text', text: s }], isError })
-      if (disabledTools(inst).has(tool.id)) {
-        log(inst, actor, tool.id, false, 'Tool is turned off')
-        return text(`${tool.id} is turned off in ${BRAND.name} settings.`, true)
+      if (!tool) return rpcErr(id, -32602, `Unknown tool: ${name}`)
+      const fail = (note: string, msg = note) => {
+        log(inst, actor, tool.id, false, note)
+        return reply({ content: [{ type: 'text', text: msg }], isError: true })
       }
-      if (!allows(actor.scope, tool.scope)) {
-        log(inst, actor, tool.id, false, `Needs ${SCOPE_LABEL[tool.scope]} access`)
-        return text(
-          `${tool.id} needs ${SCOPE_LABEL[tool.scope]} access; this token has ${SCOPE_LABEL[actor.scope]}.`,
-          true,
-        )
-      }
+      const no = refusal(tool, actor, disabledTools(inst))
+      if (no) return fail(...no)
       const parsed = tool.input.safeParse(m.params?.arguments ?? {})
-      if (!parsed.success) {
-        log(inst, actor, tool.id, false, 'Bad arguments')
-        return text(`Invalid arguments: ${parsed.error.message}`, true)
-      }
+      if (!parsed.success)
+        return fail('Bad arguments', `Invalid arguments: ${parsed.error.message}`)
       try {
         const result = await tool.run(inst, parsed.data, actor)
         log(inst, actor, tool.id, true, summarize(parsed.data))
         return reply({
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+          content: [{ type: 'text', text: JSON.stringify(result) }],
           structuredContent: Array.isArray(result) ? { items: result } : result,
         })
       } catch (e) {
-        const msg = errMsg(e)
-        log(inst, actor, tool.id, false, msg)
-        return text(msg, true)
+        return fail(errMsg(e))
       }
     }
     default:
-      return fail(-32601, `Method not found: ${m.method}`)
+      return rpcErr(id, -32601, `Method not found: ${m.method}`)
   }
 }
 
@@ -389,6 +416,3 @@ function summarize(a: any): string {
   if (a?.id) return `post ${a.id}`
   return 'ok'
 }
-
-const rpcError = (id: unknown, code: number, message: string) =>
-  Response.json({ jsonrpc: '2.0', id, error: { code, message } }, { status: 400 })

@@ -8,7 +8,7 @@ import * as backup from '../core/backup'
 import { UserError } from '../core/errors'
 import { dirSize } from '../core/files'
 import { authed } from '../core/rpc'
-import { allows, SCOPE_LABEL } from '../core/scopes'
+import { allows } from '../core/scopes'
 import { type Feature, FEATURES } from './platforms/types'
 import { POST_STATUSES } from './schema'
 import * as analytics from './services/analytics'
@@ -26,21 +26,6 @@ const read = authed('read')
 const draft = authed('draft')
 const write = authed('write')
 const full = authed('full')
-
-const saveInput = z.object({
-  id: z.string().optional(),
-  channels: z.array(z.string()).max(20),
-  text: z.string().max(70000),
-  overrides: z.record(z.string(), z.string().nullable()).optional(),
-  thread: z.array(z.string().max(10000)).max(25).optional(),
-  firstComment: z.string().max(10000).nullable().optional(),
-  media: z
-    .array(z.object({ id: z.string(), alt: z.string().max(1500).nullable().optional() }))
-    .max(10)
-    .optional(),
-  action: z.enum(['draft', 'schedule', 'now', 'queue']),
-  scheduledAt: z.date().nullable().optional(),
-})
 
 function fileSize(p: string) {
   try {
@@ -242,20 +227,12 @@ export const appRouter = {
     get: read
       .input(z.object({ id: z.string() }))
       .handler(({ input, context }) => posts.get(context.inst, input.id)),
-    save: draft.input(saveInput).handler(({ input, context }) => {
-      if (input.action !== 'draft' && !allows(context.actor.scope, 'write'))
-        throw new UserError('This session can save drafts only.', 'FORBIDDEN')
-      if (input.id) posts.changeable(context.inst, context.actor.scope, input.id, 'change')
-      const p = posts.save(context.inst, input, context.actor.name)
-      auditPost(context.inst, context.actor, `post.${input.action}`, p)
-      return p
-    }),
-    remove: draft.input(z.object({ id: z.string() })).handler(({ input, context }) => {
-      const p = posts.changeable(context.inst, context.actor.scope, input.id, 'delete')
-      const r = posts.remove(context.inst, input.id)
-      auditPost(context.inst, context.actor, 'post.delete', p)
-      return r
-    }),
+    save: draft
+      .input(posts.saveInput)
+      .handler(({ input, context }) => posts.save(context.inst, context.actor, input)),
+    remove: draft
+      .input(z.object({ id: z.string() }))
+      .handler(({ input, context }) => posts.remove(context.inst, context.actor, input.id)),
     move: draft.input(z.object({ id: z.string(), at: z.date() })).handler(({ input, context }) => {
       posts.changeable(context.inst, context.actor.scope, input.id, 'move')
       const p = posts.move(context.inst, input.id, input.at)
@@ -293,7 +270,7 @@ export const appRouter = {
         ),
       ),
     check: read
-      .input(saveInput)
+      .input(posts.saveInput)
       .handler(({ input, context }) => ({ problems: posts.problems(context.inst, input) })),
   },
 
@@ -377,34 +354,15 @@ export const appRouter = {
       tools: mcp.toolStates(context.inst),
       activity: mcp.activity(context.inst),
     })),
-    setEnabled: full.input(z.object({ enabled: z.boolean() })).handler(({ input, context }) => {
-      context.inst.settings.set('mcpEnabled', input.enabled)
-      context.inst.audit.add(
-        context.actor,
-        'mcp.enable',
-        input.enabled ? 'Turned on the MCP server' : 'Turned off the MCP server',
-      )
-      return { enabled: input.enabled }
-    }),
+    setEnabled: full
+      .input(z.object({ enabled: z.boolean() }))
+      .handler(({ input, context }) => mcp.setEnabled(context.inst, context.actor, input.enabled)),
     // A session can switch only tools its own scope may use.
     setTool: draft
       .input(z.object({ id: z.string(), on: z.boolean() }))
-      .handler(({ input, context }) => {
-        const tool = mcp.toolStates(context.inst).find((t) => t.id === input.id)
-        if (!tool) throw new UserError(`No MCP tool called ${input.id}.`, 'NOT_FOUND')
-        if (!allows(context.actor.scope, tool.scope))
-          throw new UserError(
-            `${input.id} needs ${SCOPE_LABEL[tool.scope]} access to turn on or off.`,
-            'FORBIDDEN',
-          )
-        mcp.setTool(context.inst, input.id, input.on)
-        context.inst.audit.add(
-          context.actor,
-          'mcp.tool',
-          `${input.on ? 'Allowed' : 'Blocked'} the MCP tool ${input.id}`,
-        )
-        return mcp.toolStates(context.inst)
-      }),
+      .handler(({ input, context }) =>
+        mcp.setTool(context.inst, context.actor, input.id, input.on),
+      ),
   },
 
   backup: {

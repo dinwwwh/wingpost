@@ -54,9 +54,7 @@ const routes: HttpRoute[] = [
       const alt = form?.get('alt')
       const out = []
       for (const f of files) {
-        const m = await media.upload(inst, f, typeof alt === 'string' ? alt : '')
-        inst.audit.add(actor, 'media.upload', `Uploaded ${m.name}`, m.id)
-        out.push(m)
+        out.push(await media.upload(inst, actor, f, typeof alt === 'string' ? alt : ''))
       }
       return Response.json(out)
     } catch (e) {

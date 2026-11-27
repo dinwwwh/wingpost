@@ -100,6 +100,14 @@ describe('the inbox', () => {
     expect(off.error.message).toContain('Bluesky is turned off')
     expect(up.seen).toHaveLength(0)
     await c.ok('channels.setEnabled', { id: 'bluesky', enabled: true })
+    // Nor does one whose inbox is switched off.
+    const fb = threads.find((t: any) => t.channelId === 'facebook')
+    await c.ok('channels.setFeature', { id: 'facebook', feature: 'inbox', on: false })
+    expect((await c.call('inbox.reply', { key: fb.key, text: 'hi' })).error.message).toContain(
+      'The inbox is off for Facebook',
+    )
+    expect(up.seen).toHaveLength(0)
+    await c.ok('channels.setFeature', { id: 'facebook', feature: 'inbox', on: true })
     expect(await c.err('inbox.reply', { key: ann.key, text: '  ' })).toBe(
       '400 Write a reply first.',
     )
