@@ -283,9 +283,11 @@ export const appRouter = {
         try {
           return {
             at: posts.nextSlot(context.inst, input.channels, context.inst.now(), input.exceptPost),
+            reason: null,
           }
-        } catch {
-          return { at: null }
+        } catch (e) {
+          if (!(e instanceof UserError)) throw e
+          return { at: null, reason: e.message }
         }
       }),
     openTimes: read

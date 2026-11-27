@@ -771,7 +771,7 @@ function Editor({
                     title={
                       slot.data?.at
                         ? `Next free slot: ${when(slot.data.at, tz)}`
-                        : 'Add posting times in Queue first'
+                        : (slot.data?.reason ?? undefined)
                     }
                     onClick={() => save('queue')}
                   >
