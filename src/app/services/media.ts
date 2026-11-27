@@ -1,5 +1,6 @@
 import { desc, eq, sql } from 'drizzle-orm'
 
+import type { Actor } from '../../core/auth/provider'
 import { newId } from '../../core/auth/tokens'
 import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
@@ -68,7 +69,8 @@ function sniff(b: Uint8Array): string | null {
   return null
 }
 
-export async function upload(inst: Instance, file: File, alt = '') {
+/** Adds a file to the library for `actor` and logs it. */
+export async function upload(inst: Instance, actor: Actor, file: File, alt = '') {
   if (file.size > MAX_UPLOAD) throw new UserError(`${file.name} is larger than 512 MB.`)
   const mime = sniff(new Uint8Array(await file.slice(0, 16).arrayBuffer()))
   // sniff() only knows the types in EXT.
@@ -77,6 +79,7 @@ export async function upload(inst: Instance, file: File, alt = '') {
       `${file.name}: only JPEG, PNG, GIF, WebP, MP4, MOV and WebM files are supported.`,
     )
   const kind = mime.startsWith('image/') ? 'image' : 'video'
+  const name = file.name.slice(0, 200)
   const id = newId()
   const ext = EXT[mime]
   const key = `${inst.now().toISOString().slice(0, 7)}/${id}.${ext}`
@@ -90,7 +93,7 @@ export async function upload(inst: Instance, file: File, alt = '') {
     .insert(media)
     .values({
       id,
-      name: file.name.slice(0, 200),
+      name,
       kind,
       mime,
       size: file.size,
@@ -101,6 +104,7 @@ export async function upload(inst: Instance, file: File, alt = '') {
       createdAt: inst.now(),
     })
     .run()
+  inst.audit.add(actor, 'media.upload', `Uploaded ${name}`, id)
   return dto({ ...get(inst, id), used: 0 })
 }
 

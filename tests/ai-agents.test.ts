@@ -1,14 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
-import {
-  connectAll,
-  mcpClient,
-  type Server,
-  signIn,
-  startServer,
-  until,
-  waitForPost,
-} from './harness'
+import { connectAll, mcpClient, type Server, signIn, startServer, waitForPost } from './harness'
 import { startUpstream } from './upstream'
 
 let s: Server
@@ -33,20 +25,17 @@ afterAll(async () => {
   void up.stop()
 })
 
-const remote = (ch: string) => post.targets.find((t: any) => t.channelId === ch).remoteId
+/** An agent with its own token of this access. */
+const agent = async (scope: string, name: string) =>
+  mcpClient(s.base, (await c.ok('tokens.create', { name, scope })).token)
+type Agent = Awaited<ReturnType<typeof agent>>
+const call = async (m: Agent, name: string, args: unknown) =>
+  (await m('tools/call', { name, arguments: args })).body.result
+
 describe('AI agents over MCP', () => {
   test('an agent can add media by link, from public addresses only', async () => {
-    const agent = mcpClient(
-      s.base,
-      (await c.ok('tokens.create', { name: 'Linker', scope: 'draft' })).token,
-    )
-    const add = async (url: string) =>
-      (
-        await agent('tools/call', {
-          name: 'upload_media',
-          arguments: { name: 'dot.png', mime: 'image/png', url },
-        })
-      ).body.result
+    const linker = await agent('draft', 'Linker')
+    const add = (url: string) => call(linker, 'upload_media', { name: 'dot.png', url })
     up.clear()
     expect((await add('https://files.example/moved')).isError).toBeFalsy() // a public redirect is fine
     for (const url of [
@@ -61,36 +50,22 @@ describe('AI agents over MCP', () => {
       const r = await add(url)
       expect([url, r.isError]).toEqual([url, true])
     }
-    // The type comes from the bytes, not from what the caller says.
-    const html = await agent('tools/call', {
-      name: 'upload_media',
-      arguments: {
-        name: 'x.png',
-        mime: 'image/png',
-        data_base64: Buffer.from('<script>alert(1)</script>').toString('base64'),
-      },
+    // The type comes from the bytes, not from the file name.
+    const b64 = (s: string) => Buffer.from(s).toString('base64')
+    const html = await call(linker, 'upload_media', {
+      name: 'x.png',
+      data_base64: b64('<script>alert(1)</script>'),
     })
-    expect(html.body.result.isError).toBe(true)
-    const gif = await agent('tools/call', {
-      name: 'upload_media',
-      arguments: {
-        name: 'dot.mp4',
-        mime: 'video/mp4',
-        data_base64: Buffer.from('GIF89a\x01\x00\x01\x00\x00\x00\x00;').toString('base64'),
-      },
+    expect(html.isError).toBe(true)
+    const gif = await call(linker, 'upload_media', {
+      name: 'dot.mp4',
+      data_base64: b64('GIF89a\x01\x00\x01\x00\x00\x00\x00;'),
     })
-    expect(
-      (await c.ok('media.list')).items.find(
-        (m: any) => m.id === gif.body.result.structuredContent.id,
-      ).mime,
-    ).toBe('image/gif')
+    const gifId = gif.structuredContent.id
+    expect((await c.ok('media.list')).items.find((m: any) => m.id === gifId).mime).toBe('image/gif')
     // Agents see which files no post uses yet.
-    const files = await agent('tools/call', { name: 'list_media', arguments: {} })
-    expect(
-      files.body.result.structuredContent.items.find(
-        (m: any) => m.id === gif.body.result.structuredContent.id,
-      ).used,
-    ).toBe(0)
+    const files = await call(linker, 'list_media', {})
+    expect(files.structuredContent.items.find((m: any) => m.id === gifId).used).toBe(0)
     // Nothing private was ever asked for.
     expect(up.find((x) => x.host !== 'files.example').map((x) => x.host)).toEqual([])
     // Each request went to the address that was checked, not a fresh lookup of the name.
@@ -100,11 +75,9 @@ describe('AI agents over MCP', () => {
   })
 
   test('an agent gets only the tools its access and your switches allow', async () => {
-    const tok = async (scope: string, name: string) =>
-      (await c.ok('tokens.create', { name, scope })).token as string
-    const readT = mcpClient(s.base, await tok('read', 'Reader'))
-    const draftT = mcpClient(s.base, await tok('draft', 'Claude Desktop'))
-    const fullT = mcpClient(s.base, await tok('full', 'Agent'))
+    const readT = await agent('read', 'Reader')
+    const draftT = await agent('draft', 'Claude Desktop')
+    const fullT = await agent('full', 'Agent')
 
     const init = await draftT('initialize', {
       protocolVersion: '2025-06-18',
@@ -113,7 +86,7 @@ describe('AI agents over MCP', () => {
     })
     expect(init.body.result.serverInfo.name).toBe('wingpost')
 
-    const names = async (m: typeof readT) =>
+    const names = async (m: Agent) =>
       (await m('tools/list')).body.result.tools.map((t: any) => t.name)
     expect(await names(readT)).toEqual([
       'list_channels',
@@ -129,22 +102,18 @@ describe('AI agents over MCP', () => {
     const used = (await c.ok<any[]>('tokens.list')).find((t) => t.name === 'Reader')
     expect(used.lastUsedAt).toBeInstanceOf(Date)
 
-    const call = (m: typeof readT, name: string, args: unknown) =>
-      m('tools/call', { name, arguments: args })
     const d = await call(draftT, 'create_draft', { channels: ['bluesky'], text: 'From an agent' })
-    expect(d.body.result.isError).toBeFalsy()
+    expect(d.isError).toBeFalsy()
     const drafts = await c.ok('posts.list', { status: ['draft'] })
     expect(drafts.map((p: any) => p.text)).toContain('From an agent')
 
     const denied = await call(readT, 'publish_now', { channels: ['x'], text: 'nope' })
-    expect(denied.body.result.isError).toBe(true)
-    expect(denied.body.result.content[0].text).toContain('needs Write access')
+    expect(denied.isError).toBe(true)
+    expect(denied.content[0].text).toContain('needs Write access')
 
     await c.ok('mcp.setTool', { id: 'create_draft', on: false })
     expect(await names(draftT)).not.toContain('create_draft')
-    expect(
-      (await call(draftT, 'create_draft', { channels: ['x'], text: 'x' })).body.result.isError,
-    ).toBe(true)
+    expect((await call(draftT, 'create_draft', { channels: ['x'], text: 'x' })).isError).toBe(true)
     await c.ok('mcp.setTool', { id: 'create_draft', on: true })
     expect(await c.err('mcp.setTool', { id: 'make_coffee', on: true })).toBe(
       '404 No MCP tool called make_coffee.',
@@ -173,12 +142,8 @@ describe('AI agents over MCP', () => {
   })
 
   test('agents can schedule, edit and delete posts and answer comments', async () => {
-    const tok = async (scope: string, name: string) =>
-      mcpClient(s.base, (await c.ok('tokens.create', { name, scope })).token)
-    const drafter = await tok('draft', 'Drafter')
-    const writer = await tok('write', 'Writer')
-    const call = async (m: typeof writer, name: string, args: unknown) =>
-      (await m('tools/call', { name, arguments: args })).body.result
+    const drafter = await agent('draft', 'Drafter')
+    const writer = await agent('write', 'Writer')
     const at = new Date(Date.now() + 3 * 86_400_000)
     at.setUTCSeconds(0, 0)
 
@@ -194,6 +159,11 @@ describe('AI agents over MCP', () => {
     const id = sch.structuredContent.id
     const queued = await call(writer, 'schedule_post', { channels: ['bluesky'], text: 'Queued' })
     expect(queued.structuredContent.status).toBe('scheduled')
+    // A time that is not a date, or a post larger than the app allows, is refused.
+    const badTime = await call(writer, 'schedule_post', { channels: ['x'], text: 'hi', at: 'soon' })
+    expect(badTime.content[0].text).toContain('Use an ISO 8601 date-time')
+    const tooLong = { channels: ['x'], text: 'hi', thread: Array(26).fill('more') }
+    expect((await call(drafter, 'create_draft', tooLong)).isError).toBe(true)
 
     // Draft tokens edit drafts only; Write tokens also edit scheduled posts and keep their time.
     const denied = await call(drafter, 'update_post', { id, text: 'nope' })
@@ -221,6 +191,9 @@ describe('AI agents over MCP', () => {
     expect(kept.content[0].text).toBe('Published posts cannot be deleted from here.')
     expect((await call(writer, 'delete_post', { id })).isError).toBeFalsy()
     expect((await c.call('posts.get', { id })).status).toBe(404)
+    // Activity shows only the delete that happened.
+    const deletes = await c.ok('audit.list', { action: 'post.delete' })
+    expect(deletes.map((e: any) => e.summary)).toEqual([expect.stringContaining('Agent edited')])
 
     up.state.fbComments = [
       {
@@ -243,5 +216,8 @@ describe('AI agents over MCP', () => {
     const read = await call(writer, 'read_inbox', {})
     const convo = read.structuredContent.items.find((t: any) => t.key === gus.key)
     expect(convo.messages.map((m: any) => m.text)).toEqual(['Any docs?', 'Soon!'])
+    // Newest first, as many as asked for.
+    const one = await call(writer, 'read_inbox', { limit: 1 })
+    expect(one.structuredContent.items.map((t: any) => t.key)).toEqual([gus.key])
   })
 })
