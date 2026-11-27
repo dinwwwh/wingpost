@@ -2,6 +2,47 @@
 
 Self-hosted social media scheduler. One Docker image, one data folder. Schedule and publish to **X, Facebook and Bluesky**, answer replies in one inbox, see what works in analytics, and let AI assistants help through a built-in MCP server.
 
+<table>
+<tr>
+<td width="50%" valign="top">
+<h3>Write once, tailor per channel</h3>
+<p>One post for every channel, with its own version where a channel needs it, and a live preview.</p>
+<img src="docs/images/composer.png" alt="The composer with a separate X version and its preview">
+</td>
+<td width="50%" valign="top">
+<h3>Calendar and queue</h3>
+<p>See the week at a glance, drag posts to a new time, and let the queue fill your posting times.</p>
+<img src="docs/images/calendar.png" alt="A week of scheduled posts on the calendar">
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<h3>One inbox</h3>
+<p>Replies from X, Facebook and Bluesky in one list, next to the post they answer.</p>
+<img src="docs/images/inbox.png" alt="Replies from three channels in one inbox">
+</td>
+<td width="50%" valign="top">
+<h3>AI agents, on a short leash</h3>
+<p>A built-in MCP server. Each token gets only the access you pick: read, draft, write or full.</p>
+<img src="docs/images/mcp.png" alt="MCP settings with two scoped tokens">
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<h3>Analytics</h3>
+<p>Reach and engagement per day, per channel, and the hours your audience is around.</p>
+<img src="docs/images/analytics.png" alt="Impressions per day for the last week">
+</td>
+<td width="50%" valign="top">
+<h3>Tiny and self-hosted</h3>
+<p>One Docker image (about 40 MB) using about 42 MB of memory. Backups go to your S3 and restore in one click.</p>
+<img src="docs/images/backup.png" alt="Stored backups with a one-click restore">
+</td>
+</tr>
+</table>
+
+Screenshots come from the real app with demo data: `bun run screenshots`.
+
 ## Light by design
 
 One file, one data folder, no database server, no Redis. The `--aot` build is the one to run, alone or in the Docker image. Measured on Linux x64 (4 vCPU) with an empty data folder; load is 2,000 requests, 20 at a time, for the app, its assets and the post and channel lists:
@@ -49,7 +90,7 @@ Backups hold everything, including saved channel keys and tokens, so a restore w
 
 Without storage, use Download backup (a plain `.tar`) or `docker exec wingpost wingpost backup /data/file.tar`.
 
-To restore, stop the server and run the restore in a one-off container on the same volume. Settings › Backups shows this command for each backup:
+To restore a stored backup, click Restore next to it in Settings › Backups (Full only). Wingpost checks it, restarts with it in place (the container's restart policy starts it again) and keeps the database it replaced in `backups/`. A backup from a newer version is refused. Or stop the server and run the restore in a one-off container on the same volume:
 
 ```sh
 docker stop wingpost && docker run --rm -it -v wingpost:/data ghcr.io/dinwwwh/wingpost:0.1.0 restore wingpost-20261127-030000.tar && docker start wingpost

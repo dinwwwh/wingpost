@@ -47,6 +47,12 @@ jobs:
           git status --porcelain src/core/drizzle src/app/drizzle | tee /dev/stderr | (! grep .)
       - run: bunx playwright install --with-deps chromium
       - run: bun test tests
+      # The README screenshots come from this script; it must keep working. Compare with docs/images.
+      - run: bun run screenshots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: readme-screenshots
+          path: docs/images
 
   binary:
     name: --aot binary and e2e against it

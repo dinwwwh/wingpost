@@ -524,6 +524,19 @@ export const appRouter = {
       context.inst.audit.add(context.actor, 'backup.create', `Backed up to S3: ${b.name}`)
       return b
     }),
+    // Restore from Settings: checked now, put in place when the server starts again (see stageRestore).
+    restore: full.input(z.object({ name: z.string() })).handler(async ({ input, context }) => {
+      const { inst, actor } = context
+      if (!inst.restart) throw new UserError('This server can’t restart itself. Use the command.')
+      await backup
+        .stageRestore(inst, input.name, inst.migrationIds, actor?.name ?? 'Someone')
+        .catch((e: Error) => {
+          throw new UserError(e.message)
+        })
+      inst.audit.add(actor, 'backup.restore', `Started restoring ${input.name}. Wingpost restarts.`)
+      setTimeout(() => inst.restart?.(), 500)
+      return { ok: true }
+    }),
   },
 
   push: {
