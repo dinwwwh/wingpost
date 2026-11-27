@@ -2,6 +2,8 @@ import { Database } from 'bun:sqlite'
 
 import { type BunSQLiteDatabase, drizzle } from 'drizzle-orm/bun-sqlite'
 
+import { BRAND } from '../brand'
+
 /** The typed query builder every store and handler uses. */
 export type DB = BunSQLiteDatabase
 export const orm = (sqlite: Database): DB => drizzle({ client: sqlite, casing: 'snake_case' })
@@ -33,40 +35,71 @@ const applied = (db: Database) => {
   )
 }
 
+const meta = (db: Database) => {
+  db.exec('CREATE TABLE IF NOT EXISTS _meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
+  return db.query<{ value: string }, [string]>('SELECT value FROM _meta WHERE key = ?')
+}
+
+/** The Wingpost version that last opened this database, if it recorded one. */
+export function lastVersion(db: Database): string | null {
+  return meta(db).get('version')?.value ?? null
+}
+
+/** How to go back to this version once a newer one has upgraded the data folder. */
+export const rollbackHint = () =>
+  `To go back to ${BRAND.name} ${BRAND.version}, run: docker run --rm -v ${BRAND.bin}:/data ${BRAND.image}:${BRAND.version} rollback (podman works the same). It puts back the copy made before the upgrade.`
+
 /**
  * Applies migrations in order, once each, forward only. Ids are namespaced ("core:0000", "app:0000")
  * so core and app migrations can live in separate folders.
  *
- * Each migration runs in its own transaction with foreign keys off (SQLite ignores that PRAGMA inside
- * a transaction, and a table rebuild would otherwise cascade-delete child rows). Broken references
- * roll the migration back.
+ * All pending migrations run in one transaction with foreign keys off (SQLite ignores that PRAGMA
+ * inside a transaction, and a table rebuild would otherwise cascade-delete child rows). If any of
+ * them fails or leaves broken references, none of them is kept.
  */
-export function migrate(db: Database, migrations: Migration[]): string[] {
+export function migrate(
+  db: Database,
+  migrations: Migration[],
+  /** Runs before an upgrade (not on first run), e.g. to keep a copy of the database. */
+  beforeUpgrade?: () => void,
+): string[] {
   const done = applied(db)
   const known = new Set(migrations.map((m) => m.id))
   const unknown = [...done].filter((id) => !known.has(id))
+  const prev = lastVersion(db)
   if (unknown.length)
     throw new Error(
-      `This data folder was upgraded by a newer Wingpost (${unknown.join(', ')}). Run that version or newer, or restore a backup.`,
+      `This data folder was upgraded by ${prev && prev !== BRAND.version ? `${BRAND.name} ${prev}` : `a newer ${BRAND.name} (${unknown.join(', ')})`}. ${rollbackHint()} Or run that version or newer.`,
     )
-  const ran: string[] = []
+  const todo = migrations.filter((m) => !done.has(m.id))
+  if (todo.length && done.size) beforeUpgrade?.()
   db.exec('PRAGMA foreign_keys = OFF')
   try {
-    for (const m of migrations) {
-      if (done.has(m.id)) continue
-      db.transaction(() => {
-        if (typeof m.up === 'string') db.exec(m.up)
-        else m.up(db)
-        const broken = db.query('PRAGMA foreign_key_check').all()
-        if (broken.length) throw new Error(`${m.id} left ${broken.length} broken references`)
+    db.transaction(() => {
+      for (const m of todo) {
+        try {
+          if (typeof m.up === 'string') db.exec(m.up)
+          else m.up(db)
+          const broken = db.query('PRAGMA foreign_key_check').all()
+          if (broken.length) throw new Error(`it left ${broken.length} broken references`)
+        } catch (e) {
+          const back = prev ? ` Start the version you had before again: ${BRAND.image}:${prev}` : ''
+          throw new Error(
+            `Could not upgrade the database to ${BRAND.name} ${BRAND.version} (${m.id}: ${(e as Error).message}). Nothing was changed.${back}`,
+            { cause: e },
+          )
+        }
         db.query('INSERT INTO _migrations (id, applied_at) VALUES (?, ?)').run(m.id, Date.now())
-      })()
-      ran.push(m.id)
-    }
+      }
+      db.query('INSERT OR REPLACE INTO _meta (key, value) VALUES (?, ?)').run(
+        'version',
+        BRAND.version,
+      )
+    })()
   } finally {
     db.exec('PRAGMA foreign_keys = ON')
   }
-  return ran
+  return todo.map((m) => m.id)
 }
 
 export function pendingMigrations(db: Database, migrations: Migration[]): string[] {

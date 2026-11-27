@@ -2,7 +2,7 @@
 #   docker compose exec wingpost wingpost access-code --scope full
 services:
   wingpost:
-    image: ghcr.io/dinwwwh/wingpost:latest
+    image: ghcr.io/dinwwwh/wingpost:0.1.0 # pin a version; change it to upgrade
     container_name: wingpost
     restart: unless-stopped # comes back after a crash or reboot
     stop_grace_period: 1m # lets a post that is being sent finish
@@ -13,4 +13,4 @@ services:
 
 volumes:
   wingpost:
-    name: wingpost # the same volume name as docker run, so the restore command works
+    name: wingpost # the same volume name as docker run, so the restore and rollback commands work

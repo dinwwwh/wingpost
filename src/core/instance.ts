@@ -1,11 +1,12 @@
 import type { Database } from 'bun:sqlite'
-import { mkdirSync, readdirSync, rmSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 import { BRAND } from '../brand'
 import { Audit } from './audit'
 import { AuthStore } from './auth/store'
-import { type DB, migrate, type Migration, openDatabase, orm, pendingMigrations } from './db'
+import { safetyCopy } from './backup'
+import { type DB, migrate, type Migration, openDatabase, orm } from './db'
 import { Files } from './files'
 import { Jobs } from './jobs'
 import { createLogger, type Logger } from './log'
@@ -64,7 +65,6 @@ export class Instance {
   constructor(opts: InstanceOptions) {
     this.dataDir = resolve(opts.dataDir)
     mkdirSync(this.dataDir, { recursive: true })
-    mkdirSync(join(this.dataDir, 'backups'), { recursive: true })
     this.#fixedUrl = opts.baseUrl ? normalizeBaseUrl(opts.baseUrl) : null
     this.#defaultUrl = normalizeBaseUrl(opts.defaultUrl ?? 'http://localhost:8080')
     this.now = opts.now ?? (() => new Date())
@@ -74,19 +74,10 @@ export class Instance {
     this.log = createLogger(this.dataDir, `${BRAND.bin}.log`, opts.quiet)
     this.sqlite = openDatabase(join(this.dataDir, BRAND.dbFile))
     const all = [...coreMigrations, ...(opts.app?.migrations ?? [])]
-    const pending = pendingMigrations(this.sqlite, all)
-    // Keep a copy of the database before changing its schema (not on first run).
-    if (pending.length && pending.length < all.length) {
-      const dir = join(this.dataDir, 'backups')
-      this.sqlite
-        .query('VACUUM INTO ?')
-        .run(join(dir, `pre-migrate-${this.now().getTime()}.sqlite`))
-      // Keep the 5 newest.
-      const old = readdirSync(dir).filter((f) => /^pre-migrate-\d+\.sqlite$/.test(f))
-      old.sort((a, b) => Number(b.slice(12, -7)) - Number(a.slice(12, -7)))
-      for (const f of old.slice(5)) rmSync(join(dir, f), { force: true })
-    }
-    migrate(this.sqlite, all)
+    // Keep a copy of the database before changing its schema, for `rollback`.
+    migrate(this.sqlite, all, () =>
+      safetyCopy(this.dataDir, this.sqlite, 'pre-migrate', this.now().getTime()),
+    )
     this.db = orm(this.sqlite)
     this.settings = new Settings(this.db)
     this.secrets = new Secrets(this.db, loadKey(this.dataDir))

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { z } from 'zod'
 
 import { BRAND } from '../brand'
-import { createBackup, listBackups } from '../core/backup'
+import * as backup from '../core/backup'
 import { dirSize } from '../core/files'
 import { authed, ORPCError } from '../core/rpc'
 import { allows, SCOPE_LABEL, SCOPES } from '../core/scopes'
@@ -75,6 +75,7 @@ export const appRouter = {
       queuePaused: settings.queuePaused(inst),
       counts: c,
       unread: inbox.unreadCount(inst),
+      backupError: backup.storage(inst) ? (backup.status(inst).error?.message ?? null) : null,
       channels: channels.list(inst).map((ch) => ({
         id: ch.id,
         name: ch.name,
@@ -421,45 +422,130 @@ export const appRouter = {
   },
 
   backup: {
-    state: read.handler(({ context: { inst } }) => ({
-      dataDir: inst.dataDir,
-      parts: [
-        {
-          path: BRAND.dbFile,
-          what: 'Posts, channels, sessions, settings and the job queue',
-          size:
-            fileSize(join(inst.dataDir, BRAND.dbFile)) +
-            fileSize(join(inst.dataDir, BRAND.dbFile + '-wal')),
-        },
-        {
-          path: 'secret.key',
-          what: 'Key that encrypts platform keys and tokens',
-          size: fileSize(join(inst.dataDir, 'secret.key')),
-        },
-        { path: 'media/', what: 'Uploaded images and videos', size: inst.files.size() },
-        {
-          path: 'backups/',
-          what: 'Backups made by Wingpost',
-          size: dirSize(join(inst.dataDir, 'backups')),
-        },
-        { path: 'logs/', what: 'Server logs', size: dirSize(join(inst.dataDir, 'logs')) },
-      ],
-      auto: inst.settings.get('autoBackup', true),
-      backups: listBackups(inst.dataDir),
-    })),
-    now: full.handler(async ({ context }) => {
-      const b = await createBackup(context.inst, 'manual')
-      context.inst.audit.add(context.actor, 'backup.create', `Made a backup: ${b.name}`)
-      return b
+    state: read.handler(async ({ context: { inst } }) => {
+      const st = backup.describeStorage(inst)
+      const list = st.storage
+        ? await backup.listRemote(inst).then(
+            (backups) => ({ backups, listError: null }),
+            (e: Error) => ({ backups: [], listError: e.message }),
+          )
+        : { backups: [], listError: null }
+      return {
+        dataDir: inst.dataDir,
+        parts: [
+          {
+            path: BRAND.dbFile,
+            what: 'Posts, channels, sessions, settings and the job queue',
+            size:
+              fileSize(join(inst.dataDir, BRAND.dbFile)) +
+              fileSize(join(inst.dataDir, BRAND.dbFile + '-wal')),
+          },
+          {
+            path: 'secret.key',
+            what: 'Key that encrypts platform keys and tokens',
+            size: fileSize(join(inst.dataDir, 'secret.key')),
+          },
+          { path: 'media/', what: 'Uploaded images and videos', size: inst.files.size() },
+          {
+            path: 'backups/',
+            what: 'Copy of the database made before the last upgrade',
+            size: dirSize(join(inst.dataDir, 'backups')),
+          },
+          { path: 'logs/', what: 'Server logs', size: dirSize(join(inst.dataDir, 'logs')) },
+        ],
+        ...st,
+        schedule: backup.schedule(inst),
+        ...backup.status(inst),
+        ...list,
+      }
     }),
-    setAuto: full.input(z.object({ auto: z.boolean() })).handler(({ input, context }) => {
-      context.inst.settings.set('autoBackup', input.auto)
+    saveStorage: full
+      .input(
+        z.object({
+          endpoint: z.string().max(500),
+          bucket: z.string().max(255),
+          region: z.string().max(64),
+          prefix: z.string().max(500),
+          accessKeyId: z.string().max(255),
+          secretAccessKey: z.string().max(500).optional(),
+          password: z.string().max(500).optional(),
+          clearPassword: z.boolean().optional(),
+        }),
+      )
+      .handler(async ({ input, context }) => {
+        const had = !!backup.describeStorage(context.inst).passwordUpdatedAt
+        const st = await backup.saveStorage(context.inst, input).catch((e: Error) => {
+          throw new UserError(e.message)
+        })
+        context.inst.audit.add(
+          context.actor,
+          'backup.storage',
+          `Saved the backup storage: ${st.bucket} at ${st.endpoint}`,
+        )
+        if (input.password)
+          context.inst.audit.add(
+            context.actor,
+            'backup.storage',
+            had ? 'Changed the backup password' : 'Set a backup password',
+          )
+        else if (had && input.clearPassword)
+          context.inst.audit.add(
+            context.actor,
+            'backup.storage',
+            'Removed the backup password. New backups are not encrypted.',
+          )
+        return backup.describeStorage(context.inst)
+      }),
+    test: full.handler(async ({ context }) => {
+      await backup.testStorage(context.inst).catch((e: Error) => {
+        throw new UserError(e.message)
+      })
+      return { ok: true }
+    }),
+    removeStorage: full.handler(({ context }) => {
+      backup.removeStorage(context.inst)
       context.inst.audit.add(
         context.actor,
-        'backup.auto',
-        input.auto ? 'Turned on nightly backups' : 'Turned off nightly backups',
+        'backup.storage',
+        'Removed the backup storage. Backups already in it are left there.',
       )
-      return { auto: input.auto }
+      return { ok: true }
+    }),
+    saveSchedule: full
+      .input(
+        z.object({
+          every: z.union([
+            z.literal(0),
+            z.literal(6),
+            z.literal(12),
+            z.literal(24),
+            z.literal(168),
+          ]),
+          keep: z.number().int().min(1).max(365),
+        }),
+      )
+      .handler(({ input, context }) => {
+        backup.saveSchedule(context.inst, input)
+        const every = {
+          0: 'only when someone clicks Back up now',
+          6: 'every 6 hours',
+          12: 'every 12 hours',
+          24: 'every day',
+          168: 'every week',
+        }[input.every]
+        context.inst.audit.add(
+          context.actor,
+          'backup.schedule',
+          `Set backups to run ${every}, keeping the last ${input.keep}`,
+        )
+        return input
+      }),
+    now: full.handler(async ({ context }) => {
+      const b = await backup.backUp(context.inst).catch((e: Error) => {
+        throw new UserError(e.message)
+      })
+      context.inst.audit.add(context.actor, 'backup.create', `Backed up to storage: ${b.name}`)
+      return b
     }),
   },
 

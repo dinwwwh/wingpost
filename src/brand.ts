@@ -5,4 +5,5 @@ export const BRAND = {
   envPrefix: 'WINGPOST',
   dbFile: 'wingpost.sqlite',
   version: '0.1.0',
+  image: 'ghcr.io/dinwwwh/wingpost',
 } as const

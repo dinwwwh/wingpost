@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { type Server, signIn, startServer } from './harness'
+import { type Server, signIn, startServer, tmp } from './harness'
 import { startUpstream } from './upstream'
 
 let s: Server
@@ -290,7 +290,7 @@ describe('channels', () => {
   })
 
   test('secrets are encrypted in the data folder', async () => {
-    await s.cli('backup')
+    await s.cli('backup', join(tmp('wp-b'), 'b.tar'))
     const db = readFileSync(join(s.dataDir, 'wingpost.sqlite'))
     const wal = (() => {
       try {

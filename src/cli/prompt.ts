@@ -49,3 +49,7 @@ export async function text(
 export async function confirm(message: string, initial = false): Promise<boolean> {
   return answer<boolean>(await p.confirm({ message, initialValue: initial }))
 }
+
+export async function password(message: string): Promise<string> {
+  return answer<string>(await p.password({ message }))
+}

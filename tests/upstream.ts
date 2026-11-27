@@ -384,3 +384,98 @@ export function startUpstream() {
     stop: () => server.stop(true),
   }
 }
+
+/**
+ * A fake S3-compatible bucket store (path style: /<bucket>/<key>). Checks that requests are
+ * signed with the expected access key; `fail` makes the next requests answer with an error.
+ */
+export function startS3(accessKeyId = 'AKTEST') {
+  const objects = new Map<string, Uint8Array>()
+  const uploads = new Map<string, Map<number, Uint8Array>>()
+  const state = { fail: 0, requests: 0 }
+  const xml = (body: string, status = 200) =>
+    new Response(`<?xml version="1.0" encoding="UTF-8"?>${body}`, {
+      status,
+      headers: { 'content-type': 'application/xml' },
+    })
+  const error = (code: string, status: number) =>
+    xml(`<Error><Code>${code}</Code><Message>${code}</Message></Error>`, status)
+  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
+  const server = Bun.serve({
+    port: 0,
+    async fetch(req) {
+      state.requests++
+      const u = new URL(req.url)
+      if (!(req.headers.get('authorization') ?? '').includes(`Credential=${accessKeyId}/`))
+        return error('InvalidAccessKeyId', 403)
+      if (state.fail > 0) {
+        state.fail--
+        return error('InternalError', 500)
+      }
+      const [, bucket, ...rest] = u.pathname.split('/')
+      const key = decodeURIComponent(rest.join('/'))
+      if (bucket !== 'wp-backups') return error('NoSuchBucket', 404)
+      const id = u.searchParams.get('uploadId')
+      if (req.method === 'GET' && !key) {
+        const prefix = u.searchParams.get('prefix') ?? ''
+        const items = [...objects]
+          .filter(([k]) => k.startsWith(prefix))
+          .toSorted(([a], [b]) => a.localeCompare(b))
+        return xml(
+          `<ListBucketResult><Name>${bucket}</Name><Prefix>${esc(prefix)}</Prefix><KeyCount>${items.length}</KeyCount><MaxKeys>1000</MaxKeys><IsTruncated>false</IsTruncated>${items
+            .map(
+              ([k, v]) =>
+                `<Contents><Key>${esc(k)}</Key><LastModified>${new Date().toISOString()}</LastModified><Size>${v.length}</Size><StorageClass>STANDARD</StorageClass></Contents>`,
+            )
+            .join('')}</ListBucketResult>`,
+        )
+      }
+      if (req.method === 'POST' && u.searchParams.has('uploads')) {
+        const uid = crypto.randomUUID()
+        uploads.set(uid, new Map())
+        return xml(
+          `<InitiateMultipartUploadResult><Bucket>${bucket}</Bucket><Key>${esc(key)}</Key><UploadId>${uid}</UploadId></InitiateMultipartUploadResult>`,
+        )
+      }
+      if (req.method === 'PUT' && id) {
+        uploads
+          .get(id)!
+          .set(Number(u.searchParams.get('partNumber')), new Uint8Array(await req.arrayBuffer()))
+        return new Response(null, { headers: { etag: `"${crypto.randomUUID()}"` } })
+      }
+      if (req.method === 'POST' && id) {
+        const parts = [...uploads.get(id)!].toSorted(([a], [b]) => a - b).map(([, v]) => v)
+        objects.set(key, new Uint8Array(Buffer.concat(parts)))
+        uploads.delete(id)
+        return xml(
+          `<CompleteMultipartUploadResult><Key>${esc(key)}</Key></CompleteMultipartUploadResult>`,
+        )
+      }
+      if (req.method === 'DELETE' && id) {
+        uploads.delete(id)
+        return new Response(null, { status: 204 })
+      }
+      if (req.method === 'PUT') {
+        objects.set(key, new Uint8Array(await req.arrayBuffer()))
+        return new Response(null, { headers: { etag: '"x"' } })
+      }
+      const obj = objects.get(key)
+      if (req.method === 'DELETE') {
+        objects.delete(key)
+        return new Response(null, { status: 204 })
+      }
+      if (!obj) return error('NoSuchKey', 404)
+      if (req.method === 'HEAD')
+        return new Response(null, { headers: { 'content-length': String(obj.length) } })
+      return new Response(Buffer.from(obj))
+    },
+  })
+  return {
+    endpoint: `http://127.0.0.1:${server.port}`,
+    bucket: 'wp-backups',
+    accessKeyId,
+    objects,
+    state,
+    stop: () => server.stop(true),
+  }
+}
