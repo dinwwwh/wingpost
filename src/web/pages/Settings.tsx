@@ -45,6 +45,12 @@ export function Settings() {
             type="button"
             className={tab === id ? 'snav snav-on' : 'snav'}
             aria-current={tab === id ? 'page' : undefined}
+            // On a phone the tabs scroll sideways: keep the open one in view.
+            ref={
+              tab === id
+                ? (el) => el?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+                : undefined
+            }
             onClick={() => go(`settings/${id}`)}
           >
             {l}

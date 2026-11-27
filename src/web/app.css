@@ -444,3 +444,10 @@ select.input {
 select.input:disabled {
   opacity: 0.6;
 }
+
+/* Phone: the first card's top line is the only line under the Settings tabs (canvas v50). */
+@media (max-width: 640px) {
+  .set-nav {
+    border-bottom: 0;
+  }
+}
