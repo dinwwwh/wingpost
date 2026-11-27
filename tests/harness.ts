@@ -316,6 +316,15 @@ export async function connectTelegram(c: Client) {
   return c.ok('channels.test', { id: 'telegram' })
 }
 
+export const DISCORD_HOOK = 'https://discord.com/api/webhooks/111/dc-secret'
+
+/** Connects the mock Discord webhook. */
+export async function connectDiscord(c: Client) {
+  await have(c, 'discord')
+  await c.ok('channels.saveKeys', { id: 'discord', keys: { webhook: DISCORD_HOOK } })
+  return c.ok('channels.test', { id: 'discord' })
+}
+
 export const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
   'base64',

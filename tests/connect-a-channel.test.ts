@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import {
+  connectDiscord,
   connectLinkedIn,
   connectMastodon,
   connectTelegram,
@@ -299,6 +300,28 @@ describe('connecting a channel', () => {
     const log = readFileSync(join(s.dataDir, 'logs', 'wingpost.log'), 'utf8')
     expect(log).not.toContain('tg-secret')
     await c.ok('channels.remove', { id: two.id })
+  })
+
+  test('Discord connects with a webhook URL, never shown again, and only from Discord', async () => {
+    const c = await signIn(s)
+    await c.ok('channels.add', { platform: 'discord' })
+    const tryHook = async (webhook: string) => {
+      await c.ok('channels.saveKeys', { id: 'discord', keys: { webhook } })
+      return (await c.ok('channels.test', { id: 'discord' })).error
+    }
+    const wrongPlace =
+      'Paste the webhook URL from Discord, like https://discord.com/api/webhooks/...'
+    expect(await tryHook('https://evil.example/api/webhooks/111/dc-secret')).toBe(wrongPlace)
+    expect(await tryHook('http://discord.com/api/webhooks/111/dc-secret')).toBe(wrongPlace)
+    expect(await tryHook('https://discord.com/api/webhooks/111/old')).toBe(
+      'Discord says this webhook no longer exists. Paste a new webhook URL.',
+    )
+    const r = await connectDiscord(c)
+    expect(r).toMatchObject({ ok: true, account: { name: 'Wingpost' } })
+    expect(r.channel.fields[0]).toMatchObject({ key: 'webhook', set: true, value: null })
+    expect(JSON.stringify(await c.ok('channels.list'))).not.toContain('dc-secret')
+    const log = readFileSync(join(s.dataDir, 'logs', 'wingpost.log'), 'utf8')
+    expect(log).not.toContain('dc-secret')
   })
 
   test('Facebook connects by signing in there, picks the Page, and can be disconnected', async () => {

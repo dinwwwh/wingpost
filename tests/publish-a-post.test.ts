@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
 import {
   connectAll,
+  connectDiscord,
   connectLinkedIn,
   connectMastodon,
   connectTelegram,
@@ -391,6 +392,34 @@ describe('publishing a post', () => {
     const tries = up.seen.filter((x) => x.path.endsWith('/sendMessage'))
     expect(tries.length).toBe(2)
     expect(tries[1].at - tries[0].at).toBeGreaterThanOrEqual(1900)
+  })
+
+  test('Discord gets each thread post as its own message, with the images and their alt text', async () => {
+    await connectDiscord(c)
+    const a = await upload('one.png')
+    up.state.dcSent = []
+    const p = await c.ok('posts.save', {
+      channels: ['discord'],
+      text: 'Release notes',
+      thread: ['More below'],
+      media: [{ id: a.id }],
+      action: 'now',
+    })
+    const t = (await waitForPost(c, p.id, 'published')).targets[0]
+    expect(up.state.dcSent.map((x) => x.payload.content)).toEqual(['Release notes', 'More below'])
+    const [first, second] = up.state.dcSent
+    expect(first.wait).toBe('true')
+    expect(first.payload.attachments).toEqual([
+      { id: 0, filename: 'one.png', description: 'A tiny test image' },
+    ])
+    expect(first['files[0]']).toStartWith('<file one.png')
+    expect(second.payload.attachments).toEqual([])
+    expect(t.remoteUrl).toBe(`https://discord.com/channels/333/222/${t.remoteId}`)
+    const check = (text: string) =>
+      c.ok('posts.check', { channels: ['discord'], text, action: 'now' })
+    expect((await check('a'.repeat(2001))).problems).toEqual([
+      'The Discord version is 1 character too long.',
+    ])
   })
 
   test('a scheduled post goes out at its time', async () => {
@@ -1179,6 +1208,37 @@ describe('secrets stay secret when things go wrong', () => {
       ] as const)
         expect([where, secret, text.includes(secret)]).toEqual([where, secret, false])
     }
+  })
+})
+
+describe('a token inside a link', () => {
+  test('a Telegram or Discord post that gets no answer keeps the token out of the log and the post', async () => {
+    await connectTelegram(c)
+    await connectDiscord(c)
+    up.fail['api.telegram.org/bot42:tg-secret/sendMessage'] = {
+      status: 200,
+      body: {},
+      hangMs: 3000,
+    }
+    up.fail['discord.com/api/webhooks/111/dc-secret'] = {
+      status: 200,
+      body: {},
+      hangMs: 3000,
+      method: 'POST',
+    }
+    const p = await c.ok('posts.save', {
+      channels: ['telegram', 'discord'],
+      text: 'No answer',
+      action: 'now',
+    })
+    const failed = await waitForPost(c, p.id, 'failed')
+    const errors = failed.targets.map((t: any) => t.error).join('\n')
+    expect(errors).toContain('No answer from api.telegram.org')
+    expect(errors).toContain('No answer from discord.com')
+    const log = await Bun.file(`${s.dataDir}/logs/wingpost.log`).text()
+    const audit = JSON.stringify(await c.ok('audit.list', {}))
+    for (const text of [log, audit, JSON.stringify(failed)])
+      for (const secret of ['tg-secret', 'dc-secret']) expect(text).not.toContain(secret)
   })
 })
 

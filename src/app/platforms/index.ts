@@ -1,5 +1,6 @@
 import { UserError } from '../../core/errors'
 import { bluesky } from './bluesky'
+import { discord } from './discord'
 import { facebook } from './facebook'
 import { linkedin } from './linkedin'
 import { mastodon } from './mastodon'
@@ -9,10 +10,19 @@ import type { Platform } from './types'
 import { x } from './x'
 
 /**
- * Supported platforms, in display order. To add one (Instagram, LinkedIn, Threads...),
+ * Supported platforms, in display order. To add one (Instagram, YouTube...),
  * write a module that implements `Platform` and add it here. Nothing else needs to change.
  */
-export const PLATFORMS: Platform[] = [x, facebook, threads, linkedin, bluesky, mastodon, telegram]
+export const PLATFORMS: Platform[] = [
+  x,
+  facebook,
+  threads,
+  linkedin,
+  bluesky,
+  mastodon,
+  telegram,
+  discord,
+]
 
 const byId = new Map(PLATFORMS.map((p) => [p.id, p]))
 

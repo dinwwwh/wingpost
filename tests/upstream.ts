@@ -1,4 +1,4 @@
-// Fake X, Facebook, Threads, LinkedIn, Bluesky, Mastodon and Telegram APIs for end-to-end tests. The server under test sends every
+// Fake X, Facebook, Threads, LinkedIn, Bluesky, Mastodon, Telegram and Discord APIs for end-to-end tests. The server under test sends every
 // outbound request here (WINGPOST_UPSTREAM_OVERRIDE), with the real host in x-upstream-host.
 
 export type Seen = {
@@ -56,6 +56,8 @@ export function startUpstream() {
     // Telegram (bot token 42:tg-secret, channels @mychannel and @second)
     tgAdmin: true, // the bot can post in the channels
     tgSent: [] as { method: string; body: any }[],
+    // Discord (webhook https://discord.com/api/webhooks/111/dc-secret)
+    dcSent: [] as any[],
   }
 
   const server = Bun.serve({
@@ -592,6 +594,20 @@ export function startUpstream() {
             if (m[2] !== 'sendMediaGroup') return ok(msg())
             return ok(JSON.parse(body.media).map(msg))
           }
+        }
+
+        // Discord
+        if (host === 'discord.com' && p.startsWith('/api/webhooks/')) {
+          if (p !== '/api/webhooks/111/dc-secret')
+            return json({ message: 'Invalid Webhook Token', code: 50027 }, 401)
+          if (req.method === 'GET')
+            return json({ id: '111', name: 'Wingpost', channel_id: '222', guild_id: '333' })
+          state.dcSent.push({
+            ...body,
+            payload: JSON.parse(body.payload_json),
+            wait: u.searchParams.get('wait'),
+          })
+          return json({ id: String(9000 + ++seq), channel_id: '222' })
         }
 
         // A public file host, with redirects that point inside the network
