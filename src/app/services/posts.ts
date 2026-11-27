@@ -156,8 +156,9 @@ export function problems(inst: Instance, input: SaveInput): string[] {
     if (!channels.row(inst, id).enabled) out.push(`${p.name} is turned off.`)
     const t = input.overrides?.[id] ?? input.text
     if (!t.trim() && !input.media?.length) out.push(`The ${p.name} version is empty.`)
-    if (p.count(t) > p.limit)
-      out.push(`The ${p.name} version is ${p.count(t) - p.limit} characters too long.`)
+    const over = p.count(t) - p.limit
+    if (over > 0)
+      out.push(`The ${p.name} version is ${over} character${over > 1 ? 's' : ''} too long.`)
     if (p.threads)
       for (const [i, part] of (input.thread ?? []).entries())
         if (p.count(part) > p.limit) out.push(`Thread post ${i + 2} is too long for ${p.name}.`)

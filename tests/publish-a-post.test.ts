@@ -160,26 +160,19 @@ describe('publishing a post', () => {
   }, 20_000)
 
   test('a post that is too long, in the past or has no channels is refused with a reason', async () => {
-    const long = await c.call('posts.save', {
-      channels: ['x'],
-      text: 'a'.repeat(281),
-      action: 'now',
-    })
-    expect(long.status).toBe(400)
-    expect(long.error.message).toContain('1 characters too long')
-    expect(
-      (
-        await c.call('posts.save', {
-          channels: ['x'],
-          text: 'hi',
-          action: 'schedule',
-          scheduledAt: new Date(Date.now() - 3600_000),
-        })
-      ).error.message,
-    ).toContain('in the past')
-    expect(
-      (await c.call('posts.save', { channels: [], text: 'hi', action: 'now' })).error.message,
-    ).toContain('at least one channel')
+    const save = (input: object) => c.err('posts.save', { channels: ['x'], text: 'hi', ...input })
+    expect(await save({ text: 'a'.repeat(281), action: 'now' })).toBe(
+      '400 The X version is 1 character too long.',
+    )
+    expect(await save({ action: 'schedule' })).toBe('400 Pick a date and time.')
+    expect(await save({ action: 'schedule', scheduledAt: new Date(Date.now() - 3600_000) })).toBe(
+      '400 That time is in the past. Pick a later time or use Publish now.',
+    )
+    expect(await save({ channels: [], action: 'now' })).toBe('400 Pick at least one channel.')
+    const pub = (await c.ok<any[]>('posts.list', { status: ['published'] }))[0]
+    expect(await save({ id: pub.id, action: 'draft' })).toBe(
+      '409 This post is already published and cannot be changed.',
+    )
     // X counts every link as 23 characters.
     const url = 'https://example.com/' + 'a'.repeat(300)
     expect(
