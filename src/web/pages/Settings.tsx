@@ -813,8 +813,8 @@ function Backup() {
         <div className="card-h">
           <h3>Data folder</h3>
           <p>
-            Everything Wingpost keeps lives in one folder, set with <code>--data</code> or{' '}
-            <code>WINGPOST_DATA</code>. Copy this folder and you have copied Wingpost.
+            Everything Wingpost keeps lives in one folder: the <code>/data</code> volume. Copy it
+            and you have copied Wingpost.
           </p>
         </div>
         <div className="card-b">
