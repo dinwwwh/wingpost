@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
 import {
   connectAll,
+  connectLinkedIn,
   connectMastodon,
   connectThreads,
   PNG,
@@ -284,6 +285,55 @@ describe('publishing a post', () => {
     } finally {
       await c.ok('settings.savePublicUrl', { url: s.base })
     }
+  })
+
+  test('LinkedIn gets the whole post with its images, alt text and first comment, and no character is lost', async () => {
+    await connectLinkedIn(c)
+    const a = await upload('one.png')
+    const b = await upload('two.png')
+    up.state.liPosts = []
+    const p = await c.ok('posts.save', {
+      channels: ['linkedin'],
+      text: 'Ship it (v0.1) #launch',
+      thread: ['@team_x <3 *really*'],
+      firstComment: 'Notes: https://example.com',
+      media: [{ id: a.id }, { id: b.id }],
+      action: 'now',
+    })
+    const t = (await waitForPost(c, p.id, 'published')).targets[0]
+    const [post] = up.state.liPosts
+    // LinkedIn cuts a post at its special characters unless they are escaped; #tags stay hashtags.
+    expect(post.commentary).toBe(
+      'Ship it \\(v0.1\\) {hashtag|\\#|launch}\n\n\\@team\\_x \\<3 \\*really\\*',
+    )
+    expect(post).toMatchObject({ author: 'urn:li:person:li123', visibility: 'PUBLIC' })
+    expect(post.content.multiImage.images).toEqual([
+      { id: expect.stringMatching(/^urn:li:image:/), altText: 'A tiny test image' },
+      { id: expect.stringMatching(/^urn:li:image:/), altText: 'A tiny test image' },
+    ])
+    expect(up.find((x) => x.path.startsWith('/dms-uploads/') && x.method === 'PUT')).toHaveLength(2)
+    expect(t.remoteId).toBe(post.id)
+    expect(t.remoteUrl).toBe(`https://www.linkedin.com/feed/update/${post.id}/`)
+    const comment = up.find((x) => x.path.endsWith('/comments') && x.host === 'api.linkedin.com')
+    expect(comment[0].body).toEqual({
+      actor: 'urn:li:person:li123',
+      object: post.id,
+      message: { text: 'Notes: https://example.com' },
+    })
+    // A video goes up in the parts LinkedIn asks for and waits until LinkedIn can post it.
+    const v = await uploadMp4(c)
+    up.clear()
+    const vp = await c.ok('posts.save', {
+      channels: ['linkedin'],
+      text: 'Clip',
+      media: [{ id: v.id }],
+      action: 'now',
+    })
+    await waitForPost(c, vp.id, 'published')
+    const fin = up.find((x) => x.query.action === 'finalizeUpload')[0].body
+    expect(fin.finalizeUploadRequest.uploadedPartIds).toEqual(['etag-v1a', 'etag-v1b'])
+    expect(up.find((x) => x.path.startsWith('/rest/videos/'))).toHaveLength(2)
+    expect(up.state.liPosts.at(-1).content).toEqual({ media: { id: 'urn:li:video:V1' } })
   })
 
   test('a scheduled post goes out at its time', async () => {
