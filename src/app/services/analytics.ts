@@ -10,25 +10,50 @@ import { rest, resting } from './background'
 import * as channels from './channels'
 import { tz } from './settings'
 
-/** Refreshes metrics for posts published in the last 30 days. */
-export async function syncMetrics(inst: Instance, onlyPost?: string) {
-  const since = shift(inst.now(), -30 * 86400_000)
+const HOUR = 60 * 60_000
+const DAY = 24 * HOUR
+
+/**
+ * Numbers settle as a post ages, and X charges for every read: the background check asks for a
+ * post's numbers hourly in its first 2 days, every 6 hours until a week, then daily until 30 days.
+ */
+function due(now: number, publishedAt: Date, fetchedAt: Date | null) {
+  if (!fetchedAt) return true
+  const age = now - publishedAt.getTime()
+  const every = age < 2 * DAY ? HOUR : age < 7 * DAY ? 6 * HOUR : DAY
+  // Five minutes of slack, so an hourly tick that comes a little early still counts.
+  return now - fetchedAt.getTime() >= every - 5 * 60_000
+}
+
+/**
+ * Refreshes numbers for posts published in the last 30 days: one post, the ones that are due
+ * (the background check), or all of them ("Refresh numbers").
+ */
+export async function syncMetrics(inst: Instance, opts: { post?: string; due?: boolean } = {}) {
+  const now = inst.now()
   const rows = inst.db
     .select({
       postId: postTargets.postId,
       channelId: postTargets.channelId,
       remoteId: postTargets.remoteId,
+      publishedAt: postTargets.publishedAt,
+      fetchedAt: metrics.fetchedAt,
     })
     .from(postTargets)
+    .leftJoin(
+      metrics,
+      and(eq(metrics.postId, postTargets.postId), eq(metrics.channelId, postTargets.channelId)),
+    )
     .where(
       and(
         eq(postTargets.status, 'published'),
-        gte(postTargets.publishedAt, since),
+        gte(postTargets.publishedAt, shift(now, -30 * DAY)),
         isNotNull(postTargets.remoteId),
-        onlyPost ? eq(postTargets.postId, onlyPost) : undefined,
+        opts.post ? eq(postTargets.postId, opts.post) : undefined,
       ),
     )
-    .all() as { postId: string; channelId: string; remoteId: string }[]
+    .all()
+    .filter((r) => !opts.due || due(now.getTime(), r.publishedAt!, r.fetchedAt))
   const byCh = Map.groupBy(rows, (r) => r.channelId)
   // Only channels that are on and signed in.
   const live = new Set(channels.usable(inst).map((c) => c.id))
@@ -44,10 +69,10 @@ export async function syncMetrics(inst: Instance, onlyPost?: string) {
     try {
       const m = await p.metrics(
         channels.ctxFor(inst, ch),
-        list.map((r) => r.remoteId),
+        list.map((r) => r.remoteId!),
       )
       for (const r of list) {
-        const v = m[r.remoteId]
+        const v = m[r.remoteId!]
         if (!v) continue
         const vals = {
           impressions: v.impressions,
