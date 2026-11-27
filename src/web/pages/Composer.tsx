@@ -88,13 +88,7 @@ function Editor({
   const [restored] = React.useState(() => (post ? null : readUnsent()))
   const [text, setText] = React.useState<string>(post?.text ?? restored?.text ?? '')
   const [ov, setOv] = React.useState<Record<string, string>>(() =>
-    post
-      ? Object.fromEntries(
-          (post.targets ?? [])
-            .filter((t) => t.textOverride != null)
-            .map((t) => [t.channelId, t.textOverride!]),
-        )
-      : (restored?.ov ?? {}),
+    post ? post.overrides : (restored?.ov ?? {}),
   )
   const [thread, setThread] = React.useState<string[]>(post?.thread ?? restored?.thread ?? [])
   const [fcOn, setFcOn] = React.useState<boolean>(!!(post?.firstComment ?? restored?.fc))

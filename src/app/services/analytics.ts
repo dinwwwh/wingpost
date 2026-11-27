@@ -1,4 +1,5 @@
 import { and, eq, gte, isNotNull, sql } from 'drizzle-orm'
+import { z } from 'zod'
 
 import { errMsg } from '../../core/errors'
 import type { Instance } from '../../core/instance'
@@ -71,23 +72,26 @@ export async function syncMetrics(inst: Instance, opts: { post?: string; due?: b
         channels.ctxFor(inst, ch),
         list.map((r) => r.remoteId!),
       )
-      for (const r of list) {
-        const v = m[r.remoteId!]
-        if (!v) continue
-        const vals = {
-          impressions: v.impressions,
-          likes: v.likes,
-          reposts: v.reposts,
-          replies: v.replies,
-          clicks: v.clicks,
-          fetchedAt: inst.now(),
+      // One write to disk for the whole batch.
+      inst.db.transaction(() => {
+        for (const r of list) {
+          const v = m[r.remoteId!]
+          if (!v) continue
+          const vals = {
+            impressions: v.impressions,
+            likes: v.likes,
+            reposts: v.reposts,
+            replies: v.replies,
+            clicks: v.clicks,
+            fetchedAt: inst.now(),
+          }
+          inst.db
+            .insert(metrics)
+            .values({ postId: r.postId, channelId: ch, ...vals })
+            .onConflictDoUpdate({ target: [metrics.postId, metrics.channelId], set: vals })
+            .run()
         }
-        inst.db
-          .insert(metrics)
-          .values({ postId: r.postId, channelId: ch, ...vals })
-          .onConflictDoUpdate({ target: [metrics.postId, metrics.channelId], set: vals })
-          .run()
-      }
+      })
     } catch (e) {
       rest(inst, ch, e)
       inst.log.warn(`metrics ${ch}`, errMsg(e))
@@ -117,7 +121,10 @@ const BLOCKS = [
 ] as const
 const DOWS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
-export function report(inst: Instance, opts: { days: 7 | 30 | 90; channel?: string }) {
+/** The periods a report covers, in days. */
+export const DAYS = z.union([z.literal(7), z.literal(30), z.literal(90)])
+
+export function report(inst: Instance, opts: { days: z.infer<typeof DAYS>; channel?: string }) {
   const zone = tz(inst)
   const now = inst.now()
   const from = shift(now, -opts.days * 86400_000)
@@ -185,7 +192,7 @@ export function report(inst: Instance, opts: { days: 7 | 30 | 90; channel?: stri
   }
 
   const byChannel = channels
-    .list(inst)
+    .summaries(inst)
     .filter((c) => c.enabled || cur.some((r) => r.channelId === c.id))
     .map((c) => {
       const rs = cur.filter((r) => r.channelId === c.id)

@@ -64,6 +64,13 @@ const slim = (p: posts.PostDTO) => ({
   media: p.media.map((m) => m.id),
 })
 
+/** Saves, writes the audit line and returns what agents see. */
+function savePost(inst: Instance, actor: Actor, input: posts.SaveInput) {
+  const p = posts.save(inst, input, actor.name)
+  auditPost(inst, actor, `post.${input.action}`, p)
+  return slim(p)
+}
+
 const TOOLS: Tool[] = [
   {
     id: 'list_channels',
@@ -107,20 +114,14 @@ const TOOLS: Tool[] = [
     scope: 'read',
     input: z.object({ unread_only: z.boolean().optional() }),
     run: (inst, a) =>
-      inbox
-        .threads(inst, { filter: a.unread_only ? 'unread' : 'all' })
-        .threads.map((t) => ({ ...t, ...inbox.thread(inst, t.key) })),
+      inbox.threads(inst, { filter: a.unread_only ? 'unread' : 'all', withMessages: true }).threads,
   },
   {
     id: 'create_draft',
     desc: 'Write a draft for you to review',
     scope: 'draft',
     input: postInput,
-    run: (inst, a, actor) => {
-      const p = posts.save(inst, toSave(a, 'draft'), actor.name)
-      auditPost(inst, actor, 'post.draft', p)
-      return slim(p)
-    },
+    run: (inst, a, actor) => savePost(inst, actor, toSave(a, 'draft')),
   },
   {
     id: 'schedule_post',
@@ -129,23 +130,19 @@ const TOOLS: Tool[] = [
     input: postInput.extend({
       at: z.string().optional().describe('ISO date-time; omit to use the next free queue time'),
     }),
-    run: (inst, a, actor) => {
-      const act = a.at ? 'schedule' : 'queue'
-      const p = posts.save(inst, toSave(a, act, a.at ? new Date(a.at) : undefined), actor.name)
-      auditPost(inst, actor, `post.${act}`, p)
-      return slim(p)
-    },
+    run: (inst, a, actor) =>
+      savePost(
+        inst,
+        actor,
+        toSave(a, a.at ? 'schedule' : 'queue', a.at ? new Date(a.at) : undefined),
+      ),
   },
   {
     id: 'publish_now',
     desc: 'Publish a post right away',
     scope: 'write',
     input: postInput,
-    run: (inst, a, actor) => {
-      const p = posts.save(inst, toSave(a, 'now'), actor.name)
-      auditPost(inst, actor, 'post.now', p)
-      return slim(p)
-    },
+    run: (inst, a, actor) => savePost(inst, actor, toSave(a, 'now')),
   },
   {
     id: 'reply_to_comment',
@@ -164,35 +161,17 @@ const TOOLS: Tool[] = [
     scope: 'draft',
     input: postInput.partial().extend({ id: z.string() }),
     run: (inst, a, actor) => {
-      const cur = posts.get(inst, a.id)
-      if (cur.status !== 'draft' && !allows(actor.scope, 'write'))
-        throw new UserError('Editing a scheduled post needs Write access.', 'FORBIDDEN')
+      const cur = posts.changeable(inst, actor.scope, a.id, 'change')
       const merged = {
         channels: a.channels ?? cur.channels,
         text: a.text ?? cur.text,
-        overrides:
-          a.overrides ??
-          Object.fromEntries(
-            cur.targets
-              .filter((t) => t.textOverride !== null)
-              .map((t) => [t.channelId, t.textOverride!]),
-          ),
+        overrides: a.overrides ?? cur.overrides,
         thread: a.thread ?? cur.thread,
         first_comment: a.first_comment ?? cur.firstComment ?? undefined,
         media_ids: a.media_ids ?? cur.media.map((m) => m.id),
       }
-      const p = posts.save(
-        inst,
-        toSave(
-          merged,
-          cur.status === 'draft' ? 'draft' : 'schedule',
-          cur.scheduledAt ?? undefined,
-          a.id,
-        ),
-        actor.name,
-      )
-      auditPost(inst, actor, cur.status === 'draft' ? 'post.draft' : 'post.schedule', p)
-      return slim(p)
+      const action = cur.status === 'draft' ? 'draft' : 'schedule'
+      return savePost(inst, actor, toSave(merged, action, cur.scheduledAt ?? undefined, a.id))
     },
   },
   {
@@ -216,7 +195,7 @@ const TOOLS: Tool[] = [
     run: (inst) =>
       media
         .list(inst)
-        .map((m) => ({ id: m.id, name: m.name, kind: m.kind, size: m.size, alt: m.alt })),
+        .map(({ id, name, kind, size, alt, used }) => ({ id, name, kind, size, alt, used })),
   },
   {
     id: 'upload_media',
@@ -224,22 +203,19 @@ const TOOLS: Tool[] = [
     scope: 'draft',
     input: z.object({
       name: z.string(),
-      mime: z.string(),
       data_base64: z.string().optional(),
       url: z.string().url().optional(),
       alt: z.string().optional(),
     }),
     run: async (inst, a, actor) => {
-      let bytes: Uint8Array<ArrayBuffer>
-      if (a.data_base64) bytes = new Uint8Array(Buffer.from(a.data_base64, 'base64'))
-      else if (a.url)
-        bytes = (
-          await fetchPublic(inst, a.url, media.MAX_UPLOAD).catch((e) => {
-            throw new UserError(e.message)
-          })
-        ).bytes
-      else throw new UserError('Send data_base64 or url')
-      const m = await media.upload(inst, new File([bytes], a.name, { type: a.mime }), a.alt ?? '')
+      const bytes = a.data_base64
+        ? new Uint8Array(Buffer.from(a.data_base64, 'base64'))
+        : a.url
+          ? (await fetchPublic(inst, a.url, media.MAX_UPLOAD)).bytes
+          : null
+      if (!bytes) throw new UserError('Send data_base64 or url')
+      // No type is passed on: upload() reads it from the bytes.
+      const m = await media.upload(inst, new File([bytes], a.name), a.alt ?? '')
       inst.audit.add(actor, 'media.upload', `Uploaded ${m.name}`, m.id)
       return { id: m.id, name: m.name, kind: m.kind, size: m.size }
     },
@@ -249,7 +225,7 @@ const TOOLS: Tool[] = [
     desc: 'Read impressions and engagement per post',
     scope: 'read',
     input: z.object({
-      days: z.union([z.literal(7), z.literal(30), z.literal(90)]).optional(),
+      days: analytics.DAYS.optional(),
       channel: z.string().optional(),
     }),
     run: (inst, a) => analytics.report(inst, { days: a.days ?? 30, channel: a.channel }),

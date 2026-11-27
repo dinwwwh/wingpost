@@ -63,18 +63,23 @@ export const postTargets = sqliteTable(
   (t) => [primaryKey({ columns: [t.postId, t.channelId] })],
 )
 
-export const media = sqliteTable('media', {
-  id: text().primaryKey(),
-  name: text().notNull(),
-  kind: text({ enum: ['image', 'video'] }).notNull(),
-  mime: text().notNull(),
-  size: integer().notNull(),
-  width: integer(),
-  height: integer(),
-  alt: text().notNull().default(''),
-  fileKey: text().notNull(),
-  createdAt: integer({ mode: 'timestamp_ms' }).notNull(),
-})
+export const media = sqliteTable(
+  'media',
+  {
+    id: text().primaryKey(),
+    name: text().notNull(),
+    kind: text({ enum: ['image', 'video'] }).notNull(),
+    mime: text().notNull(),
+    size: integer().notNull(),
+    width: integer(),
+    height: integer(),
+    alt: text().notNull().default(''),
+    fileKey: text().notNull(),
+    createdAt: integer({ mode: 'timestamp_ms' }).notNull(),
+  },
+  // Files are served by key.
+  (t) => [index('media_file').on(t.fileKey)],
+)
 
 export const postMedia = sqliteTable(
   'post_media',
@@ -88,7 +93,8 @@ export const postMedia = sqliteTable(
     position: integer().notNull(),
     alt: text(),
   },
-  (t) => [primaryKey({ columns: [t.postId, t.mediaId] })],
+  // The index counts a file's posts and finds them when it is deleted.
+  (t) => [primaryKey({ columns: [t.postId, t.mediaId] }), index('post_media_media').on(t.mediaId)],
 )
 
 export const inbox = sqliteTable(
