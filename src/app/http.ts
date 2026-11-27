@@ -75,10 +75,11 @@ const routes: HttpRoute[] = [
       const f = inst.files.file(key)
       if (!row || !f.size) return deny(404, 'Not found')
       // Served as its checked type, in a sandbox, so an uploaded file can never run as a page here.
+      // A file is never rewritten under its name, so browsers keep it.
       return new Response(f, {
         headers: {
           'content-type': row.mime,
-          'cache-control': 'private, max-age=86400',
+          'cache-control': 'private, max-age=31536000, immutable',
           'x-content-type-options': 'nosniff',
           'content-security-policy': "sandbox; default-src 'none'",
         },

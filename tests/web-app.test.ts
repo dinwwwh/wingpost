@@ -418,6 +418,31 @@ describe('web app', () => {
     await ctx.close()
   }, 30_000)
 
+  test('Setup saves the public URL once as you type it', async () => {
+    const fresh = await startServer({ upstream: up.url })
+    const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    try {
+      await page.goto(fresh.base)
+      await page.locator('#code-in').fill(await fresh.code('full', 'Laptop'))
+      await page.getByRole('button', { name: 'Unlock workspace' }).click()
+      await see(page.getByRole('heading', { name: 'Where do you post?' }))
+      await page.locator('#public-url').fill('https://post.example.com')
+      const c = await signIn(fresh, 'full', 'Check')
+      const saved = async () =>
+        (await c.ok('audit.list', { action: 'settings.url' })).map((e: any) => e.summary)
+      await until(async () => (await saved()).at(0)?.includes('post.example.com'))
+      await Bun.sleep(1500)
+      // The typed address is saved once, after the one the server started with.
+      expect(await saved()).toEqual([
+        'Changed the public URL to https://post.example.com/',
+        expect.stringContaining('Changed the public URL to http://'),
+      ])
+    } finally {
+      await page.close()
+      await fresh.stop()
+    }
+  }, 30_000)
+
   test('failing backups show a strip to Full sessions only', async () => {
     const s3 = startS3()
     const c = await signIn(s, 'full', 'Backups')

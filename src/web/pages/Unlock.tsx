@@ -10,10 +10,8 @@ export function Unlock() {
   const [err, setErr] = React.useState('')
   const [busy, setBusy] = React.useState(false)
   const cmd = `${codeCmd} --scope ${scope}`
-  const ref = React.useRef<HTMLInputElement>(null)
   React.useEffect(() => {
     document.title = 'Sign in · Wingpost'
-    ref.current?.focus()
   }, [])
 
   async function submit(e: React.FormEvent) {
@@ -110,7 +108,7 @@ export function Unlock() {
               )}
               <input
                 id="code-in"
-                ref={ref}
+                autoFocus
                 className="cinput"
                 value={code}
                 maxLength={8}

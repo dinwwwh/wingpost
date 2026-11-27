@@ -11,7 +11,6 @@ import {
   bytes,
   codeCmd,
   errMsg,
-  IMAGE,
   orpc,
   type Scope,
   SCOPE_CLS,
@@ -19,11 +18,12 @@ import {
   SCOPE_LABEL,
   SCOPES,
   shortDate,
+  signOut,
   tzLabel,
   url,
   when,
 } from '../lib'
-import { act, CopyButton, Icon, Seg, Switch, toast, toastError } from '../ui'
+import { act, CmdLine, CopyButton, Icon, Seg, Switch, toast, toastError } from '../ui'
 import { ChannelsPanel } from './Channels'
 import { PublicUrl } from './Setup'
 
@@ -136,22 +136,26 @@ function General() {
   )
 }
 
+type PushStatus = 'unsupported' | 'needs-install' | 'off' | 'on' | 'denied'
+
+/** What the browser allows, known before asking it about a subscription. */
+function pushStart(): PushStatus {
+  if (!('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window)) {
+    const standalone =
+      matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone
+    return /iPhone|iPad/.test(navigator.userAgent) && !standalone ? 'needs-install' : 'unsupported'
+  }
+  return Notification.permission === 'denied' ? 'denied' : 'off'
+}
+
 /** Web Push opt-in: works in Safari 16.4+ once the app is added to the Home Screen, and in other browsers. */
 function Notifications() {
-  const [status, setStatus] = React.useState<
-    'unsupported' | 'needs-install' | 'off' | 'on' | 'denied'
-  >('off')
-  const supported =
-    'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
-  const standalone =
-    matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone
-  const ios = /iPhone|iPad/.test(navigator.userAgent)
+  const [status, setStatus] = React.useState(pushStart)
   React.useEffect(() => {
+    if (status !== 'off') return
     ;(async () => {
-      if (!supported) return setStatus(ios && !standalone ? 'needs-install' : 'unsupported')
-      if (Notification.permission === 'denied') return setStatus('denied')
       const reg = await navigator.serviceWorker.getRegistration()
-      setStatus((await reg?.pushManager.getSubscription()) ? 'on' : 'off')
+      if (await reg?.pushManager.getSubscription()) setStatus('on')
     })().catch(() => {})
   }, [])
   async function turnOn() {
@@ -530,10 +534,6 @@ function Access() {
   const q = useQuery(orpc.access.sessions.queryOptions())
   const [scope, setScope] = React.useState<Scope>('draft')
   const cmd = `${codeCmd} --scope ${scope} --name "Phone"`
-  const signOut = async () => {
-    await api.auth.signOut().catch(() => {})
-    location.href = url('./')
-  }
   return (
     <>
       <section className="card">
@@ -557,11 +557,7 @@ function Access() {
             options={SCOPES.map((s) => [s, SCOPE_LABEL[s]])}
           />
           <p className="muted small">{SCOPE_HELP[scope]}</p>
-          <div className="cmdline">
-            <span className="prompt">$</span>
-            <code>{cmd}</code>
-            <CopyButton text={cmd} className="tcopy" />
-          </div>
+          <CmdLine cmd={cmd} />
         </div>
       </section>
       <section className="card">
@@ -729,7 +725,7 @@ const EVERY = [
   [24, 'Every day'],
   [168, 'Every week'],
   [0, 'Only when I click Back up now'],
-] as const
+] as const satisfies readonly (readonly [Schedule['every'], string])[]
 const KEEP = [7, 14, 30]
 
 type BackupState = Awaited<ReturnType<typeof api.backup.state>>
@@ -780,7 +776,7 @@ function Backup() {
               : 'Next within the hour.'
         }`
   // Restore needs the server stopped, so it runs in a one-off container on the same volume.
-  const image = `${IMAGE}:${state.version}`
+  const image = `${BRAND.image}:${state.version}`
   const restoreCmd = (name: string) =>
     `docker stop ${BRAND.bin} && docker run --rm -it -v ${BRAND.bin}:/data ${image} restore ${name} && docker start ${BRAND.bin}`
   return (
@@ -888,11 +884,7 @@ function Backup() {
                         </button>
                       </div>
                       <span className="fhelp">Or run it on the server:</span>
-                      <div className="cmdline">
-                        <span className="prompt">$</span>
-                        <code>{restoreCmd(x.name)}</code>
-                        <CopyButton text={restoreCmd(x.name)} className="tcopy" />
-                      </div>
+                      <CmdLine cmd={restoreCmd(x.name)} />
                     </div>
                   )}
                 </div>
@@ -971,11 +963,7 @@ function Backup() {
           <p>You run Wingpost {state.version}.</p>
         </div>
         <div className="card-b">
-          <div className="cmdline">
-            <span className="prompt">$</span>
-            <code>{`docker compose pull && docker compose up -d`}</code>
-            <CopyButton text={`docker compose pull && docker compose up -d`} className="tcopy" />
-          </div>
+          <CmdLine cmd="docker compose pull && docker compose up -d" />
           <span className="fhelp">
             To upgrade, change the image tag in <code>compose.yaml</code>, then run this. Wingpost
             keeps a safety copy in <code>backups/</code> before it updates the database. To go back,

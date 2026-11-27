@@ -1,8 +1,8 @@
 import * as React from 'react'
 
 import { useApp } from '../ctx'
-import { api, BASE, refresh } from '../lib'
-import { Brand, Icon, toast, toastError } from '../ui'
+import { api, refresh, signOut, url } from '../lib'
+import { act, Brand, Icon, toast, toastError } from '../ui'
 import { ChannelsPanel } from './Channels'
 
 export function Setup() {
@@ -12,18 +12,7 @@ export function Setup() {
   React.useEffect(() => {
     document.title = 'Set up · Wingpost'
   }, [])
-  async function finish() {
-    try {
-      await api.settings.finishSetup()
-      await refresh()
-    } catch (e) {
-      toastError(e)
-    }
-  }
-  async function signOut() {
-    await api.auth.signOut().catch(() => {})
-    await refresh()
-  }
+  const finish = () => act(api.settings.finishSetup())
   return (
     <div className="e-page">
       <header className="e-top">
@@ -71,12 +60,14 @@ export function PublicUrl({
   const { state, canFull } = useApp()
   const unsaved = state.urlSource === 'default'
   const locked = state.urlSource === 'fixed' || !canFull
-  const [v, setV] = React.useState(() => (unsaved ? location.origin + BASE : state.baseUrl))
+  const [v, setV] = React.useState(() => (unsaved ? url('./') : state.baseUrl))
+  // The server saves it with a trailing slash, so compare the same way.
+  const changed = asSaved(v) !== state.baseUrl
   const [busy, setBusy] = React.useState(false)
-  const save = React.useCallback(async (url: string, quiet: boolean) => {
+  async function save(value: string, quiet: boolean) {
     setBusy(true)
     try {
-      await api.settings.savePublicUrl({ url })
+      await api.settings.savePublicUrl({ url: value })
       if (!quiet) toast('Public URL saved')
       await refresh()
     } catch (err) {
@@ -84,13 +75,13 @@ export function PublicUrl({
     } finally {
       setBusy(false)
     }
-  }, [])
+  }
   // On Setup, save a moment after typing stops (and the prefilled value right away).
   React.useEffect(() => {
-    if (!setup || locked || v.trim() === state.baseUrl || !URL.canParse(v.trim())) return
+    if (!setup || locked || !changed || !URL.canParse(v.trim())) return
     const t = setTimeout(() => void save(v, true), unsaved ? 0 : 500)
     return () => clearTimeout(t)
-  }, [setup, locked, v, state.baseUrl, unsaved, save])
+  }, [setup, locked, v, changed, unsaved])
   const help =
     state.urlSource === 'fixed'
       ? 'Set by the server.'
@@ -121,7 +112,7 @@ export function PublicUrl({
             spellCheck={false}
             onChange={(e) => setV(e.target.value)}
           />
-          {!setup && v.trim() !== state.baseUrl && (
+          {!setup && changed && (
             <button type="submit" className="btn" disabled={busy}>
               Save
             </button>
@@ -131,4 +122,14 @@ export function PublicUrl({
       <span className="fhelp">{help}</span>
     </form>
   )
+}
+
+/** A typed URL as the server keeps it: a path ending in /, no query or fragment. */
+function asSaved(raw: string) {
+  const u = URL.parse(raw.trim())
+  if (!u) return raw.trim()
+  if (!u.pathname.endsWith('/')) u.pathname += '/'
+  u.search = ''
+  u.hash = ''
+  return u.href
 }

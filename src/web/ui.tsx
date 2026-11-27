@@ -105,18 +105,6 @@ const P: Record<string, React.ReactNode> = {
     <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z" />
   ),
   share: <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8M16 6l-4-4-4 4M12 2v13" />,
-  bell: (
-    <>
-      <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
-      <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
-    </>
-  ),
-  history: (
-    <>
-      <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
-      <path d="M3 3v5h5M12 7v5l4 2" />
-    </>
-  ),
 }
 
 export function Icon({ n, size = 16 }: { n: keyof typeof P; size?: number }) {
@@ -263,15 +251,7 @@ export function Toasts() {
   )
 }
 
-export function CopyButton({
-  text,
-  label = 'Copy',
-  className = 'ghost',
-}: {
-  text: string
-  label?: string
-  className?: string
-}) {
+export function CopyButton({ text, className = 'ghost' }: { text: string; className?: string }) {
   const [done, setDone] = React.useState(false)
   return (
     <button
@@ -283,10 +263,19 @@ export function CopyButton({
         setTimeout(() => setDone(false), 1500)
       }}
     >
-      {className !== 'tcopy-plain' && <Icon n="copy" />} {done ? 'Copied' : label}
+      <Icon n="copy" /> {done ? 'Copied' : 'Copy'}
     </button>
   )
 }
+
+/** A shell command to copy, as `$ command`. */
+export const CmdLine = ({ cmd }: { cmd: string }) => (
+  <div className="cmdline">
+    <span className="prompt">$</span>
+    <code>{cmd}</code>
+    <CopyButton text={cmd} className="tcopy" />
+  </div>
+)
 
 export const StatusChip = ({ st }: { st: string }) => (
   <span className={`st st-${st}`}>

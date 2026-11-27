@@ -44,8 +44,12 @@ export type Channel = Awaited<ReturnType<typeof api.channels.list>>[number]
 export type MediaItem = Awaited<ReturnType<typeof api.media.list>>['items'][number]
 export { allows, type Scope, SCOPE_LABEL, SCOPES } from '../core/scopes'
 
-/** The image, without a tag: commands add the running version. */
-export const IMAGE = BRAND.image
+/** Signs this browser out and reloads, so nothing from the session stays in memory. */
+export async function signOut() {
+  await api.auth.signOut().catch(() => {})
+  location.href = url('./')
+}
+
 export const codeCmd = `docker exec -it ${BRAND.bin} ${BRAND.bin} access-code`
 
 export const SCOPE_HELP: Record<Scope, string> = {
