@@ -10,6 +10,15 @@ export type JobHandler = (payload: any, job: JobRow) => Promise<void>
 
 /** Thrown by a handler to stop retries (e.g. bad credentials). */
 export class PermanentError extends Error {}
+/** Throw from a handler to try again no sooner than `ms` from now (a rate limit that says when). */
+export class RetryLater extends Error {
+  constructor(
+    message: string,
+    readonly ms: number,
+  ) {
+    super(message)
+  }
+}
 
 /** SQLite-backed job queue: scheduled runs, retries with backoff, dedupe keys. */
 export class Jobs {
@@ -38,16 +47,19 @@ export class Jobs {
    * does it, never a one-off command). The next run is queued even when this one fails.
    */
   every(kind: string, everyMs: number, firstMs: number, fn: () => Promise<void>) {
-    const next = (ms: number) =>
-      this.enqueue(kind, {}, { runAt: shift(this.now(), ms), dedupeKey: kind, maxAttempts: 1 })
     this.handle(kind, async () => {
       try {
         await fn()
       } finally {
-        next(everyMs)
+        this.queueRun(kind, everyMs)
       }
     })
     this.recurring.push({ kind, firstMs })
+  }
+
+  /** The next run of a recurring job, `ms` from now. */
+  private queueRun(kind: string, ms: number) {
+    this.enqueue(kind, {}, { runAt: shift(this.now(), ms), dedupeKey: kind, maxAttempts: 1 })
   }
 
   enqueue(
@@ -56,27 +68,29 @@ export class Jobs {
     opts: { runAt?: Date; maxAttempts?: number; dedupeKey?: string } = {},
   ): number {
     const t = this.now()
-    if (opts.dedupeKey) {
-      this.db
-        .delete(jobs)
-        .where(and(eq(jobs.dedupeKey, opts.dedupeKey), ne(jobs.status, 'running')))
-        .run()
-      // A running job (often the caller itself, queueing its next run) hands its key to the new one.
-      this.db.update(jobs).set({ dedupeKey: null }).where(eq(jobs.dedupeKey, opts.dedupeKey)).run()
-    }
-    return this.db
-      .insert(jobs)
-      .values({
-        kind,
-        payload,
-        runAt: opts.runAt ?? t,
-        maxAttempts: opts.maxAttempts ?? 5,
-        dedupeKey: opts.dedupeKey ?? null,
-        createdAt: t,
-        updatedAt: t,
-      })
-      .returning({ id: jobs.id })
-      .get().id
+    // One write to disk for the whole change.
+    return this.db.transaction((tx) => {
+      if (opts.dedupeKey) {
+        tx.delete(jobs)
+          .where(and(eq(jobs.dedupeKey, opts.dedupeKey), ne(jobs.status, 'running')))
+          .run()
+        // A running job (often the caller itself, queueing its next run) hands its key to the new one.
+        tx.update(jobs).set({ dedupeKey: null }).where(eq(jobs.dedupeKey, opts.dedupeKey)).run()
+      }
+      return tx
+        .insert(jobs)
+        .values({
+          kind,
+          payload,
+          runAt: opts.runAt ?? t,
+          maxAttempts: opts.maxAttempts ?? 5,
+          dedupeKey: opts.dedupeKey ?? null,
+          createdAt: t,
+          updatedAt: t,
+        })
+        .returning({ id: jobs.id })
+        .get().id
+    })
   }
 
   cancel(dedupeKey: string) {
@@ -97,10 +111,6 @@ export class Jobs {
       .run()
   }
 
-  get(id: number) {
-    return this.db.select().from(jobs).where(eq(jobs.id, id)).get()
-  }
-
   /** Number of jobs of a kind that are waiting or running. */
   open(kind: string) {
     return this.db
@@ -113,10 +123,10 @@ export class Jobs {
   /** Jobs that may run at once, so one slow job (a hung platform, a big backup) never holds up a scheduled post. */
   concurrency = 4
 
-  /** Claims due jobs into free slots and starts them. Returns how many started. */
-  tick(): number {
+  /** Claims due jobs into free slots and starts them. */
+  tick() {
     const free = this.concurrency - this.inflight.size
-    if (free <= 0) return 0
+    if (free <= 0) return
     const t = this.now()
     const kinds = [...this.handlers.keys()]
     const due = this.db
@@ -133,7 +143,6 @@ export class Jobs {
       .orderBy(asc(jobs.runAt))
       .limit(free)
       .all()
-    let n = 0
     for (const job of due) {
       // Claim it: only one runner wins the pending -> running change.
       const claimed = this.db
@@ -148,13 +157,11 @@ export class Jobs {
         .returning({ id: jobs.id })
         .get()
       if (!claimed) continue
-      n++
       const run = this.run(job)
         .catch((e) => console.error('[jobs]', e))
         .finally(() => this.inflight.delete(run))
       this.inflight.add(run)
     }
-    return n
   }
 
   private async run(job: JobRow) {
@@ -173,7 +180,7 @@ export class Jobs {
       // A rate limit that says when to come back wins over the usual backoff.
       const backoff = Math.max(
         Math.min(60 * 60_000, this.retryBaseMs * 2 ** (attempts - 1)),
-        Number((e as any)?.retryAfterMs) || 0,
+        e instanceof RetryLater ? e.ms : 0,
       )
       this.db
         .update(jobs)
@@ -199,16 +206,7 @@ export class Jobs {
       .where(eq(jobs.status, 'running'))
       .run()
     for (const r of this.recurring)
-      if (!this.open(r.kind))
-        this.enqueue(
-          r.kind,
-          {},
-          {
-            runAt: shift(this.now(), this.firstRunMs ?? r.firstMs),
-            dedupeKey: r.kind,
-            maxAttempts: 1,
-          },
-        )
+      if (!this.open(r.kind)) this.queueRun(r.kind, this.firstRunMs ?? r.firstMs)
     this.timer = setInterval(() => {
       try {
         this.tick()

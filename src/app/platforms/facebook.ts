@@ -1,10 +1,11 @@
+import { graphemes } from './count'
 import {
   ApiError,
   AuthExpiredError,
-  graphemes,
   jsonOrThrow,
   type MediaFile,
   type Metrics,
+  peekJson,
   type Platform,
   type PlatformCtx,
   type RemoteReply,
@@ -21,6 +22,22 @@ type Token = {
   pages?: { id: string; name: string }[]
   granted?: string[]
 }
+
+/** The Pages this login manages, with their tokens. */
+const pagesOf = async (ctx: PlatformCtx, userToken: string): Promise<any[]> =>
+  (
+    await graph(ctx, 'me/accounts', {
+      token: userToken,
+      params: { fields: 'id,name,access_token' },
+    })
+  ).data ?? []
+/** The token fields for posting as Page `p`, and the Pages to choose from. */
+const onPage = (p: any, list: any[]) => ({
+  pageId: p.id as string,
+  pageName: p.name as string,
+  pageToken: p.access_token as string,
+  pages: list.map((x) => ({ id: x.id as string, name: x.name as string })),
+})
 
 function page(ctx: PlatformCtx): Token {
   const t = ctx.token as Token | undefined
@@ -43,13 +60,7 @@ async function graph(
   // The token goes in a header, never in the URL, where proxies and logs would keep it.
   const res = await ctx.fetch(url, { method, body, headers: { authorization: `Bearer ${token}` } })
   if (!res.ok) {
-    const err =
-      (
-        await res
-          .clone()
-          .json()
-          .catch(() => ({}))
-      )?.error ?? {}
+    const err = (await peekJson(res))?.error ?? {}
     if (err.code === 190 || (err.type === 'OAuthException' && res.status === 401))
       throw new AuthExpiredError('The Facebook token expired. Reconnect Facebook.')
     // 4, 17, 32, 613: Graph API rate limits (sent as 400 or 403). Treated as a 429, so background
@@ -189,11 +200,7 @@ export const facebook: Platform = {
       ),
       'Facebook long-lived token',
     )
-    const pages = await graph(ctx, 'me/accounts', {
-      token: long.access_token,
-      params: { fields: 'id,name,access_token' },
-    })
-    const list = pages.data ?? []
+    const list = await pagesOf(ctx, long.access_token)
     if (!list.length)
       throw new Error(
         'This Facebook account does not manage any Pages, or you did not grant access to one.',
@@ -208,15 +215,7 @@ export const facebook: Platform = {
           .filter((x: any) => x.status === 'granted')
           .map((x: any) => x.permission as string)
       : undefined
-    const token: Token = {
-      userToken: long.access_token,
-      pageId: p.id,
-      pageName: p.name,
-      pageToken: p.access_token,
-      pages: list.map((x: any) => ({ id: x.id, name: x.name })),
-      granted,
-    }
-    ctx.saveToken(token)
+    ctx.saveToken({ userToken: long.access_token, ...onPage(p, list), granted } satisfies Token)
     return { id: p.id, name: p.name }
   },
 
@@ -228,23 +227,13 @@ export const facebook: Platform = {
   async choose(ctx, id) {
     const t = page(ctx)
     // Page tokens are not stored for Pages not in use: ask Facebook for this one's now.
-    const pages = await graph(ctx, 'me/accounts', {
-      token: t.userToken,
-      params: { fields: 'id,name,access_token' },
-    })
-    const list = pages.data ?? []
-    const p = list.find((x: any) => x.id === id)
+    const list = await pagesOf(ctx, t.userToken)
+    const p = list.find((x) => x.id === id)
     if (!p)
       throw new Error(
         'This Page is no longer available to your Facebook account. Reconnect Facebook to see your Pages.',
       )
-    ctx.saveToken({
-      ...t,
-      pageId: p.id,
-      pageName: p.name,
-      pageToken: p.access_token,
-      pages: list.map((x: any) => ({ id: x.id, name: x.name })),
-    })
+    ctx.saveToken({ ...t, ...onPage(p, list) })
     return { id: p.id, name: p.name }
   },
 
@@ -261,38 +250,29 @@ export const facebook: Platform = {
       .filter(Boolean)
       .join('\n\n')
     const media = parts.flatMap((p) => p.media)
-    let postId = progress.done[0]
     // Item 0 is the post, item 1 the first comment.
-    if (!postId)
-      postId = await (async () => {
-        const video = media.find((m) => m.kind === 'video')
-        if (video) {
-          const fd = new FormData()
-          fd.set('source', video.file, video.name)
-          fd.set('description', text)
-          progress.sending(0)
-          const r = await graph(ctx, `https://graph-video.facebook.com/${V}/${t.pageId}/videos`, {
-            form: fd,
-          })
-          return `${t.pageId}_${r.id}`
-        }
-        if (media.length) {
-          // Photos go up unpublished, then one feed post carries them: one path for one image or ten,
-          // and the post id is always a feed post (a published photo's id is not).
-          const ids: string[] = []
-          for (const m of media.slice(0, 10)) ids.push(await uploadPhoto(ctx, t.pageId, m))
-          const params: Record<string, string> = { message: text }
-          ids.forEach(
-            (id, i) => (params[`attached_media[${i}]`] = JSON.stringify({ media_fbid: id })),
-          )
-          progress.sending(0)
-          return (await graph(ctx, `${t.pageId}/feed`, { method: 'POST', params })).id as string
-        }
+    let postId = progress.done[0]
+    if (!postId) {
+      const video = media.find((m) => m.kind === 'video')
+      if (video) {
+        const fd = new FormData()
+        fd.set('source', video.file, video.name)
+        fd.set('description', text)
         progress.sending(0)
-        return (await graph(ctx, `${t.pageId}/feed`, { method: 'POST', params: { message: text } }))
-          .id as string
-      })()
-    if (!progress.done[0]) progress.created(0, postId)
+        const url = `https://graph-video.facebook.com/${V}/${t.pageId}/videos`
+        postId = `${t.pageId}_${(await graph(ctx, url, { form: fd })).id}`
+      } else {
+        // Photos go up unpublished, then one feed post carries them: one path for one image or ten,
+        // and the post id is always a feed post (a published photo's id is not).
+        const ids = await Promise.all(media.slice(0, 10).map((m) => uploadPhoto(ctx, t.pageId, m)))
+        const params: Record<string, string> = { message: text }
+        for (const [i, id] of ids.entries())
+          params[`attached_media[${i}]`] = JSON.stringify({ media_fbid: id })
+        progress.sending(0)
+        postId = (await graph(ctx, `${t.pageId}/feed`, { method: 'POST', params })).id as string
+      }
+      progress.created(0, postId)
+    }
     if (firstComment && !progress.done[1]) {
       progress.sending(1)
       progress.created(
