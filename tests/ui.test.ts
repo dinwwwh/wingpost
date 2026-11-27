@@ -72,14 +72,9 @@ describe('web app', () => {
     const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
     await page.goto(s.base)
     await shot(page, '01-unlock')
-    // Docker by default; picking Podman is remembered for Settings.
     const term = page.locator('.term-body code')
     expect(await term.innerText()).toBe(
       'docker exec -it wingpost wingpost access-code --scope full',
-    )
-    await page.getByRole('button', { name: 'Podman', exact: true }).click()
-    expect(await term.innerText()).toBe(
-      'podman exec -it wingpost wingpost access-code --scope full',
     )
     await page.locator('#code-in').fill('ZZZZZZ')
     await page.getByRole('button', { name: 'Unlock workspace' }).click()
@@ -190,11 +185,6 @@ describe('web app', () => {
       await shot(page, `06-settings-${tab.toLowerCase()}`)
     }
     await page.locator('.set-nav').getByRole('button', { name: 'Access' }).click()
-    await see(
-      page.locator('.cmdline code'),
-      /^podman exec -it wingpost wingpost access-code --scope draft/,
-    )
-    await page.locator('.rt-tabs').getByRole('button', { name: 'Docker' }).click()
     await see(
       page.locator('.cmdline code'),
       /^docker exec -it wingpost wingpost access-code --scope draft/,
