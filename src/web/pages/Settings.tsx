@@ -923,15 +923,15 @@ function Backup() {
                           type="button"
                           className="btn sm bk-danger"
                           disabled={!!restoring}
-                          onClick={() =>
-                            void api.backup.restore({ name: x.name }).then(
-                              () => {
-                                setOpen('')
-                                setRestoring('wait')
-                              },
-                              (e) => toastError(e),
-                            )
-                          }
+                          onClick={async () => {
+                            try {
+                              await api.backup.restore({ name: x.name })
+                              setOpen('')
+                              setRestoring('wait')
+                            } catch (e) {
+                              toastError(e)
+                            }
+                          }}
                         >
                           Restore this backup
                         </button>
