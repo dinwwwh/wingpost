@@ -122,6 +122,7 @@ describe('inbox', () => {
       [true, 'Thank you!'],
     ])
     expect((await c.ok('inbox.threads', {})).counts.unread).toBe(0)
+    expect((await c.ok('state')).unread).toBe(0)
 
     await c.ok('inbox.setDone', { key: ann.key, done: true })
     const after = await c.ok('inbox.threads', { filter: 'done' })

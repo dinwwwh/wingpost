@@ -202,4 +202,14 @@ export async function reply(inst: Instance, key: string, text: string) {
   return thread(inst, key)
 }
 
-export const unreadCount = (inst: Instance) => threads(inst).counts.unread
+/** Open conversations with an unread reply, for the badge. Counted in SQL: `state` asks on every refresh. */
+export function unreadCount(inst: Instance): number {
+  const unread = sql`SUM(CASE WHEN ${inbox.mine} = 0 AND ${inbox.read} = 0 THEN 1 ELSE 0 END) > 0`
+  const open = sql`SUM(CASE WHEN ${inbox.done} = 0 THEN 1 ELSE 0 END) > 0`
+  return inst.db
+    .select({ key: inbox.threadKey })
+    .from(inbox)
+    .groupBy(inbox.threadKey)
+    .having(and(unread, open))
+    .all().length
+}
