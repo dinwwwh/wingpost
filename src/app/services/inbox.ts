@@ -32,6 +32,13 @@ const postOf = (inst: Instance, channelId: string, remoteId: string) =>
     )
     .get()
 
+const earlier = (inst: Instance, channelId: string, remoteId: string) =>
+  inst.db
+    .select({ threadKey: inbox.threadKey, postId: inbox.postId, text: inbox.postText })
+    .from(inbox)
+    .where(and(eq(inbox.channelId, channelId), eq(inbox.remoteId, remoteId)))
+    .get()
+
 /**
  * Pulls new replies from every connected channel that supports it. The background check passes
  * `due` so each channel is only asked as often as its setting says; "Check now" asks them all.
@@ -59,15 +66,18 @@ export async function sync(inst: Instance, opts: { due?: boolean } = {}): Promis
       inst.db.transaction(() => {
         for (const it of items) {
           const rid = it.postRemoteId
-          if (rid && !found.has(rid)) found.set(rid, postOf(inst, ch.id, rid))
-          const post = rid ? found.get(rid) : undefined
+          // An answer to a message already here (Mastodon only says what a reply answers) joins its conversation.
+          const prev = rid ? earlier(inst, ch.id, rid) : undefined
+          if (rid && !prev && !found.has(rid)) found.set(rid, postOf(inst, ch.id, rid))
+          const post = prev ?? (rid ? found.get(rid) : undefined)
+          const threadKey = prev?.threadKey ?? it.threadKey
           const r = inst.db
             .insert(inbox)
             .values({
               id: newId(),
               channelId: ch.id,
               remoteId: it.remoteId,
-              threadKey: it.threadKey,
+              threadKey,
               postId: post?.postId ?? null,
               postText: post?.text ?? null,
               authorName: it.authorName,
@@ -81,7 +91,7 @@ export async function sync(inst: Instance, opts: { due?: boolean } = {}): Promis
             .get()
           if (r) {
             added++
-            inst.db.update(inbox).set({ done: false }).where(byThread(it.threadKey)).run()
+            inst.db.update(inbox).set({ done: false }).where(byThread(threadKey)).run()
           }
         }
       })

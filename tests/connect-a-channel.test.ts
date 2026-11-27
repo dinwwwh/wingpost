@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { type Server, signIn, startServer, tmp } from './harness'
+import { connectMastodon, type Server, signIn, startServer, tmp } from './harness'
 import { startUpstream } from './upstream'
 
 let s: Server
@@ -88,6 +88,73 @@ describe('connecting a channel', () => {
     const call = up.find((x) => x.path === '/2/users/me').at(-1)!
     expect(call.headers.authorization).toMatch(/oauth_signature_method="HMAC-SHA1"/)
     expect(call.headers.authorization).toMatch(/oauth_token="at-very-secret"/)
+  })
+
+  test('Mastodon connects with a server and an access token, never shown again', async () => {
+    const c = await signIn(s)
+    await c.ok('channels.setEnabled', { id: 'mastodon', enabled: true })
+    await c.ok('channels.saveKeys', {
+      id: 'mastodon',
+      keys: { server: 'http://social.example', token: 'masto-token' },
+    })
+    expect((await c.ok('channels.test', { id: 'mastodon' })).error).toBe(
+      'The Mastodon server should look like mastodon.social',
+    )
+    await c.ok('channels.saveKeys', {
+      id: 'mastodon',
+      keys: { server: 'https://social.example/', token: 'wrong' },
+    })
+    expect((await c.ok('channels.test', { id: 'mastodon' })).error).toBe(
+      'Mastodon rejected the access token. Paste a new one.',
+    )
+    await c.ok('channels.saveKeys', { id: 'mastodon', keys: { token: 'masto-token' } })
+    const r = await c.ok('channels.test', { id: 'mastodon' })
+    expect(r).toMatchObject({
+      ok: true,
+      account: { name: 'Me on Mastodon', handle: '@me@social.example' },
+    })
+    const token = r.channel.fields.find((f: any) => f.key === 'token')
+    expect(token).toMatchObject({ set: true, value: null })
+    expect(JSON.stringify(await c.ok('channels.list'))).not.toContain('masto-token')
+    // The guide lists the scopes to tick: inbox and analytics ones only while they are on.
+    const step = (ch: any) => ch.guide.find((g: any) => g.perms).text
+    expect(step(r.channel)).toContain(
+      'write:statuses, write:media, read:accounts, read:notifications, read:statuses',
+    )
+    const off = await c.ok('channels.setFeature', { id: 'mastodon', feature: 'inbox', on: false })
+    expect(step(off)).not.toContain('read:notifications')
+    await c.ok('channels.setFeature', { id: 'mastodon', feature: 'inbox', on: true })
+    // Moving to another server drops the token, which belongs to the old one.
+    const moved = await c.ok('channels.saveKeys', {
+      id: 'mastodon',
+      keys: { server: 'other.example' },
+    })
+    expect(moved.fields.find((f: any) => f.key === 'token').set).toBe(false)
+    await connectMastodon(c)
+  })
+
+  test('a Mastodon token without the inbox or analytics scopes leaves those off', async () => {
+    const c = await signIn(s)
+    up.state.mastoScopes = ['write:statuses', 'write:media', 'read:accounts']
+    const r = await connectMastodon(c)
+    const granted = Object.fromEntries(r.channel.permissions.map((p: any) => [p.id, p.granted]))
+    expect(granted).toEqual({
+      'write:statuses': true,
+      'write:media': true,
+      'read:accounts': true,
+      'read:notifications': false,
+      'read:statuses': false,
+      'broad': null,
+    })
+    up.clear()
+    await c.ok('inbox.sync')
+    expect(up.find((x) => x.host === 'social.example')).toHaveLength(0)
+    // A token with the broad read scope covers both.
+    up.state.mastoScopes = ['read', 'write:statuses', 'write:media']
+    const all = await c.ok('channels.test', { id: 'mastodon' })
+    expect(all.channel.permissions.every((p: any) => p.granted !== false)).toBe(true)
+    up.state.mastoScopes = undefined
+    await c.ok('channels.test', { id: 'mastodon' })
   })
 
   test('Facebook connects by signing in there, picks the Page, and can be disconnected', async () => {

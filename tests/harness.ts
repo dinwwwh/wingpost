@@ -265,6 +265,16 @@ export async function connectAll(c: Client) {
   )
 }
 
+/** Connects the mock Mastodon account with a server address and an access token. */
+export async function connectMastodon(c: Client) {
+  await c.ok('channels.setEnabled', { id: 'mastodon', enabled: true })
+  await c.ok('channels.saveKeys', {
+    id: 'mastodon',
+    keys: { server: 'social.example', token: 'masto-token' },
+  })
+  return c.ok('channels.test', { id: 'mastodon' })
+}
+
 export const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
   'base64',
