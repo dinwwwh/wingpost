@@ -171,11 +171,15 @@ async function run(cmd: string, args: string[], flags: Flags) {
           `No public URL saved yet. Sign in and confirm it in the app, or run \`${BRAND.bin} url https://your.domain\`.`,
         )
       if (!inst.auth.listSessions().length) {
-        // In a container (Docker or Podman, see README), the command runs through docker exec.
-        const cmd =
-          existsSync('/.dockerenv') || existsSync('/run/.containerenv')
-            ? `docker exec -it ${BRAND.bin} ${BRAND.bin} access-code`
-            : `${BRAND.bin} access-code --data ${cfg.dataDir}`
+        // In the image (see README), the command runs through docker or podman exec.
+        const rt = existsSync('/.dockerenv')
+          ? 'docker'
+          : existsSync('/run/.containerenv')
+            ? 'podman'
+            : null
+        const cmd = rt
+          ? `${rt} exec -it ${BRAND.bin} ${BRAND.bin} access-code`
+          : `${BRAND.bin} access-code --data ${cfg.dataDir}`
         inst.log.info(`Sign in: run \`${cmd}\` and enter the code at ${inst.baseUrl}`)
       }
       let stopping = false

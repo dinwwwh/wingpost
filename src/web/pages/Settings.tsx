@@ -7,14 +7,20 @@ import {
   allows,
   api,
   bytes,
-  CODE_CMD,
+  codeCmd,
+  IMAGE,
   orpc,
   refresh,
+  type Runtime,
+  runtime,
+  RUNTIME_LABEL,
+  RUNTIMES,
   type Scope,
   SCOPE_CLS,
   SCOPE_HELP,
   SCOPE_LABEL,
   SCOPES,
+  setRuntime,
   url,
   when,
 } from '../lib'
@@ -546,11 +552,36 @@ function Mcp() {
   )
 }
 
+/** Docker | Podman, remembered on this browser and shared with the sign-in page. */
+function useRuntime() {
+  const [rt, pick] = React.useState<Runtime>(runtime)
+  const tabs = (
+    <div className="rt-tabs" role="group" aria-label="Runs with">
+      {RUNTIMES.map((r) => (
+        <button
+          key={r}
+          type="button"
+          className={r === rt ? 'rt-tab rt-on' : 'rt-tab'}
+          aria-pressed={r === rt}
+          onClick={() => {
+            pick(r)
+            setRuntime(r)
+          }}
+        >
+          {RUNTIME_LABEL[r]}
+        </button>
+      ))}
+    </div>
+  )
+  return [rt, tabs] as const
+}
+
 function Access() {
   const { canFull, scope: myScope } = useApp()
   const q = useQuery(orpc.access.sessions.queryOptions())
   const [scope, setScope] = React.useState<Scope>('draft')
-  const cmd = `${CODE_CMD} --scope ${scope} --name "Phone"`
+  const [rt, rtTabs] = useRuntime()
+  const cmd = `${codeCmd(rt)} --scope ${scope} --name "Phone"`
   const act = async (fn: () => Promise<unknown>, msg: string) => {
     try {
       await fn()
@@ -587,6 +618,7 @@ function Access() {
             options={SCOPES.map((s) => [s, SCOPE_LABEL[s]])}
           />
           <p className="muted small">{SCOPE_HELP[scope]}</p>
+          {rtTabs}
           <div className="cmdline">
             <span className="prompt">$</span>
             <code>{cmd}</code>
@@ -760,6 +792,7 @@ function Activity() {
 function Backup() {
   const { canFull, state } = useApp()
   const q = useQuery(orpc.backup.state.queryOptions())
+  const [rt, rtTabs] = useRuntime()
   const b = q.data
   if (!b) return null
   const latest = b.backups[0]?.name ?? 'wingpost-<date>.tar'
@@ -772,7 +805,8 @@ function Backup() {
       toastError(e)
     }
   }
-  const restore = `wingpost restore ${b.dataDir}/backups/${latest}`
+  // Restore needs the server stopped, so it runs in a one-off container on the same volume.
+  const restore = `${rt} stop wingpost && ${rt} run --rm -v wingpost:/data ${IMAGE} restore ${b.dataDir}/backups/${latest} && ${rt} start wingpost`
   return (
     <>
       <section className="card">
@@ -838,15 +872,16 @@ function Backup() {
             ))}
             {!b.backups.length && <div className="empty">No backups yet.</div>}
           </div>
+          {rtTabs}
           <div className="cmdline">
             <span className="prompt">$</span>
             <code>{restore}</code>
             <CopyButton text={restore} className="tcopy" />
           </div>
           <span className="fhelp">
-            Stop Wingpost, then run this on the server. It replaces the data folder. Downloaded
-            backups leave out secret.key, so after restoring one on another server, paste your
-            channel keys again.
+            Run this on the server. It stops Wingpost, replaces the data folder with the backup and
+            starts Wingpost again. Downloaded backups leave out secret.key, so after restoring one
+            on another server, paste your channel keys again.
           </span>
         </div>
         {canFull && (

@@ -34,8 +34,25 @@ export type Channel = Awaited<ReturnType<typeof api.channels.list>>[number]
 export type Scope = 'read' | 'draft' | 'write' | 'full'
 export const SCOPES: Scope[] = ['read', 'draft', 'write', 'full']
 
-/** The sign-in code command for the Docker image (README). */
-export const CODE_CMD = 'docker exec -it wingpost wingpost access-code'
+/** Commands are shown for Docker or Podman (same image, same names as the README). */
+export const RUNTIMES = ['docker', 'podman'] as const
+export type Runtime = (typeof RUNTIMES)[number]
+export const RUNTIME_LABEL: Record<Runtime, string> = { docker: 'Docker', podman: 'Podman' }
+export const IMAGE = 'ghcr.io/dinwwwh/wingpost:latest'
+export const codeCmd = (rt: Runtime) => `${rt} exec -it wingpost wingpost access-code`
+/** Docker or Podman, as last picked on this browser. */
+export function runtime(): Runtime {
+  try {
+    return localStorage.getItem(`${BASE}runtime`) === 'podman' ? 'podman' : 'docker'
+  } catch {
+    return 'docker'
+  }
+}
+export function setRuntime(rt: Runtime) {
+  try {
+    localStorage.setItem(`${BASE}runtime`, rt)
+  } catch {}
+}
 
 const RANK: Record<Scope, number> = { read: 0, draft: 1, write: 2, full: 3 }
 /** True when `have` covers `need`. */

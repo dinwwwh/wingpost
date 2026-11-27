@@ -79,6 +79,15 @@ jobs:
           docker inspect -f '{{.State.Health.Status}}' wingpost | grep -x healthy
           docker images wingpost:ci
           docker rm -f wingpost
+      - name: The same image runs with Podman
+        run: |
+          podman build --format docker -t wingpost:ci .
+          podman run -d --name wingpost --restart unless-stopped -p 8091:8080 -v wingpost:/data wingpost:ci
+          for i in $(seq 1 30); do curl -fs http://localhost:8091/ >/dev/null && break; sleep 1; done
+          curl -fs http://localhost:8091/ >/dev/null
+          podman exec wingpost wingpost access-code --scope read | grep -E '[A-Z2-9]{3} [A-Z2-9]{3}'
+          podman healthcheck run wingpost
+          podman rm -f wingpost
       - run: bun test tests
         env:
           WINGPOST_BIN: dist/wingpost
