@@ -1,15 +1,22 @@
+// Building a formatter is slow, and the calendar and nextSlot call this many times: keep one per zone.
+const formats = new Map<string, Intl.DateTimeFormat>()
+
 /** Wall-clock parts of an instant in a time zone. */
 export function zoned(d: Date, tz: string) {
-  const f = new Intl.DateTimeFormat('en-CA', {
-    timeZone: tz,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-    weekday: 'short',
-  })
+  let f = formats.get(tz)
+  if (!f) {
+    f = new Intl.DateTimeFormat('en-CA', {
+      timeZone: tz,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+      weekday: 'short',
+    })
+    formats.set(tz, f)
+  }
   const p = Object.fromEntries(f.formatToParts(d).map((x) => [x.type, x.value]))
   return {
     date: `${p.year}-${p.month}-${p.day}`,

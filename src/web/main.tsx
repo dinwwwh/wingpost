@@ -3,7 +3,7 @@ import * as React from 'react'
 import { createRoot } from 'react-dom/client'
 
 import { type AppCtx, Ctx, RouteCtx, useApp, useRoute } from './ctx'
-import { allows, BASE, orpc, queryClient, refresh, type Scope, SCOPE_LABEL } from './lib'
+import { allows, BASE, orpc, queryClient, type Scope, SCOPE_LABEL } from './lib'
 import { Analytics } from './pages/Analytics'
 import { Calendar } from './pages/Calendar'
 import { type ComposeInit, Composer } from './pages/Composer'
@@ -88,8 +88,8 @@ function Shell() {
   }, [cur, state.general.workspaceName])
   // Unread replies show on the app icon too (Safari and installed PWAs).
   React.useEffect(() => {
-    ;(navigator as any).setAppBadge?.(state.unread || undefined)?.catch?.(() => {})
-    if (!state.unread) (navigator as any).clearAppBadge?.()?.catch?.(() => {})
+    const nav = navigator as any
+    ;(state.unread ? nav.setAppBadge?.(state.unread) : nav.clearAppBadge?.())?.catch?.(() => {})
   }, [state.unread])
   // Opened from a notification or a deep link: ?post=<id>
   React.useEffect(() => {
@@ -161,10 +161,6 @@ if (
 ) {
   navigator.serviceWorker?.register(BASE + 'sw.js', { scope: BASE }).catch(() => {})
 }
-// Refresh when the app comes back to the foreground (iOS keeps PWAs suspended).
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') void refresh()
-})
 
 document.body.classList.add('root')
 createRoot(document.getElementById('root')!).render(

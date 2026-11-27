@@ -6,10 +6,12 @@ import { useApp, useRoute } from '../ctx'
 import {
   api,
   BASE,
+  canChangePost,
   countFor,
   errMsg,
   fromZoned,
   orpc,
+  type Post,
   PST,
   refresh,
   shownFor,
@@ -18,8 +20,8 @@ import {
   when,
   zoned,
 } from '../lib'
-import { Icon, Switch, Tile, toast, toastError } from '../ui'
-import { type MediaItem, Thumb, uploadFiles } from './Media'
+import { act, Icon, Switch, Tile, toast } from '../ui'
+import { Thumb, uploadFiles } from './Media'
 
 type M = { id: string; name: string; kind: string; alt: string; path?: string }
 export type ComposeInit = {
@@ -59,8 +61,16 @@ function writeUnsent(u: Unsent | null) {
   } catch {}
 }
 
-function Editor({ init, post, onClose }: { init: ComposeInit; post: any; onClose: () => void }) {
-  const { state, tz, canWrite } = useApp()
+function Editor({
+  init,
+  post,
+  onClose,
+}: {
+  init: ComposeInit
+  post: Post | null
+  onClose: () => void
+}) {
+  const { state, tz, scope, canDraft, canWrite } = useApp()
   const { go } = useRoute()
   const chans = state.channels.filter((c) => c.enabled)
   const usable = chans.filter(
@@ -76,8 +86,8 @@ function Editor({ init, post, onClose }: { init: ComposeInit; post: any; onClose
     post
       ? Object.fromEntries(
           (post.targets ?? [])
-            .filter((t: any) => t.textOverride != null)
-            .map((t: any) => [t.channelId, t.textOverride]),
+            .filter((t) => t.textOverride != null)
+            .map((t) => [t.channelId, t.textOverride!]),
         )
       : (restored?.ov ?? {}),
   )
@@ -100,7 +110,8 @@ function Editor({ init, post, onClose }: { init: ComposeInit; post: any; onClose
   const [busy, setBusy] = React.useState(false)
   const fileImg = React.useRef<HTMLInputElement>(null)
   const fileVid = React.useRef<HTMLInputElement>(null)
-  const readOnly = post && (post.status === 'published' || post.status === 'publishing')
+  const out = post?.status === 'published' || post?.status === 'publishing'
+  const readOnly = post ? !canChangePost(scope, post.status) : !canDraft
   const draftOnly = !canWrite
 
   const selC = chans.filter((c) => sel.includes(c.id))
@@ -135,14 +146,20 @@ function Editor({ init, post, onClose }: { init: ComposeInit; post: any; onClose
     ...orpc.posts.nextSlot.queryOptions({ input: { channels: sel, exceptPost: post?.id } }),
     enabled: sel.length > 0,
   })
+  // Ask the server what is wrong once typing pauses, not on every key.
+  const now = input('schedule')
+  const [checked, setChecked] = React.useState(now)
+  const nowKey = JSON.stringify(now)
+  React.useEffect(() => {
+    const t = setTimeout(() => setChecked(now), 400)
+    return () => clearTimeout(t)
+  }, [nowKey])
   const check = useQuery({
-    ...orpc.posts.check.queryOptions({ input: input('schedule') }),
+    ...orpc.posts.check.queryOptions({ input: checked }),
     enabled: sel.length > 0,
-    placeholderData: (p: any) => p,
+    placeholderData: (p) => p,
   })
-  const problems: string[] = (check.data?.problems ?? []).map((p: any) =>
-    typeof p === 'string' ? p : p.message,
-  )
+  const problems = check.data?.problems ?? []
   const lib = useQuery({ ...orpc.media.list.queryOptions(), enabled: libOpen })
 
   async function save(action: 'draft' | 'schedule' | 'now' | 'queue') {
@@ -166,37 +183,13 @@ function Editor({ init, post, onClose }: { init: ComposeInit; post: any; onClose
     }
   }
   async function del() {
-    try {
-      await api.posts.remove({ id: post.id })
-      toast('Post deleted')
-      void refresh()
-      onClose()
-    } catch (e) {
-      toastError(e)
-    }
+    if (await act(api.posts.remove({ id: post!.id }), 'Post deleted')) onClose()
   }
   async function retry() {
-    try {
-      await api.posts.retry({ id: post.id })
-      toast('Trying again')
-      void refresh()
-      onClose()
-    } catch (e) {
-      toastError(e)
-    }
+    if (await act(api.posts.retry({ id: post!.id }), 'Trying again')) onClose()
   }
   async function onFiles(list: FileList | null) {
-    if (!list?.length) return
-    try {
-      const r = await uploadFiles(list)
-      setMedia((m) => [
-        ...m,
-        ...r.map((x) => ({ id: x.id, name: x.name, kind: x.kind, alt: x.alt, path: x.path })),
-      ])
-      void refresh()
-    } catch (e) {
-      toastError(e)
-    }
+    if (list?.length) await act(uploadFiles(list), (r) => setMedia((m) => [...m, ...r]))
   }
   const setCur = (v: string) => (tab === 'all' ? setText(v) : setOv({ ...ov, [tab]: v }))
 
@@ -212,7 +205,7 @@ function Editor({ init, post, onClose }: { init: ComposeInit; post: any; onClose
   })()
   const title = !post
     ? 'New post'
-    : readOnly
+    : out
       ? 'Published post'
       : post.status === 'draft'
         ? 'Edit draft'
@@ -220,7 +213,7 @@ function Editor({ init, post, onClose }: { init: ComposeInit; post: any; onClose
           ? 'Failed post'
           : 'Edit post'
   const pvText = pvId ? (ov[pvId] ?? text) : ''
-  const failCh = post?.targets?.find((t: any) => t.status === 'failed')
+  const failCh = post?.targets?.find((t) => t.status === 'failed')
   const expired =
     failCh && state.channels.find((c) => c.id === failCh.channelId)?.status === 'expired'
 
@@ -275,16 +268,16 @@ function Editor({ init, post, onClose }: { init: ComposeInit; post: any; onClose
                 </div>
               </div>
             )}
-            {readOnly && (
+            {out && (
               <div className="nochs">
                 This post went out {post.publishedAt ? when(post.publishedAt, tz) : 'already'}.{' '}
                 {post.targets
-                  .filter((t: any) => t.remoteUrl)
-                  .map((t: any) => (
+                  .filter((t) => t.remoteUrl)
+                  .map((t) => (
                     <a
                       key={t.channelId}
                       className="link"
-                      href={t.remoteUrl}
+                      href={t.remoteUrl!}
                       target="_blank"
                       rel="noreferrer"
                       style={{ marginRight: 8 }}
@@ -431,7 +424,7 @@ function Editor({ init, post, onClose }: { init: ComposeInit; post: any; onClose
                 )}
                 {libOpen && (
                   <div className="lib" aria-label="Media library">
-                    {((lib.data?.items ?? []) as MediaItem[])
+                    {(lib.data?.items ?? [])
                       .filter((l) => !media.some((m) => m.id === l.id))
                       .map((l) => (
                         <button
@@ -768,7 +761,7 @@ function Editor({ init, post, onClose }: { init: ComposeInit; post: any; onClose
           </div>
         </div>
         <div className="cm-foot">
-          {post && !readOnly && (canWrite || post.status === 'draft') && (
+          {post && !readOnly && (
             <button type="button" className="ghost danger" onClick={del}>
               <Icon n="trash" /> Delete
             </button>
@@ -776,9 +769,12 @@ function Editor({ init, post, onClose }: { init: ComposeInit; post: any; onClose
           {post && <span className={`ps ps-${post.status}`}>{PST[post.status]}</span>}
           <span className="grow"></span>
           {readOnly ? (
-            <button type="button" className="btn" onClick={onClose}>
-              Close
-            </button>
+            <>
+              {!out && <span className="muted small">This session cannot change this post.</span>}
+              <button type="button" className="btn" onClick={onClose}>
+                Close
+              </button>
+            </>
           ) : (
             <>
               <button type="button" className="btn" disabled={busy} onClick={() => save('draft')}>

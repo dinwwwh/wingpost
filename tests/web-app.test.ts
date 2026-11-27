@@ -237,6 +237,27 @@ describe('web app', () => {
     await page.close()
   })
 
+  test('a draft session can open a scheduled post but not change it', async () => {
+    const c = await signIn(s, 'full', 'Scheduler')
+    await c.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Scheduled by someone with Write',
+      action: 'schedule',
+      scheduledAt: new Date(Date.now() + 2 * 86_400_000),
+    })
+    const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    await login(page, 'draft', 'Notebook')
+    await page.getByRole('button', { name: /^Queue/ }).click()
+    await page.locator('.qrow', { hasText: 'Scheduled by someone with Write' }).click()
+    const dialog = page.getByRole('dialog')
+    await see(dialog, 'This session cannot change this post.')
+    expect(await dialog.getByLabel('Post text').getAttribute('readonly')).not.toBeNull()
+    for (const name of ['Save draft', 'Delete'])
+      expect(await dialog.getByRole('button', { name }).count()).toBe(0)
+    await page.keyboard.press('Escape')
+    await page.close()
+  }, 30_000)
+
   test('inbox, media and analytics show real data', async () => {
     const c = await signIn(s, 'full', 'API')
     await connectAll(c)

@@ -4,30 +4,27 @@ import * as React from 'react'
 
 import { useApp } from '../ctx'
 import { api, type Channel, errMsg, orpc, refresh } from '../lib'
-import { CopyButton, Icon, StatusChip, Switch, Tile, toast, toastError } from '../ui'
+import { act, CopyButton, Icon, StatusChip, Switch, Tile, toast, toastError } from '../ui'
 
 /** The channel list + detail used by Setup and Settings › Channels. */
+const connectedAs = (a: { name: string; handle?: string | null }) =>
+  `Connected as ${a.name}${a.handle ? ` (${a.handle})` : ''}`
+
 export function ChannelsPanel() {
-  const { canFull } = useApp()
+  const { canFull, state } = useApp()
   const q = useQuery(orpc.channels.list.queryOptions())
   const params = new URLSearchParams(location.search)
   const [sel, setSel] = React.useState(params.get('ch') ?? 'x')
   React.useEffect(() => {
     if (params.get('connected'))
-      toast(`${q.data?.find((c) => c.id === params.get('ch'))?.name ?? 'Channel'} connected`)
+      toast(`${state.channels.find((c) => c.id === params.get('ch'))?.name ?? 'Channel'} connected`)
     if (params.get('error')) toastError(params.get('error'))
     if (params.get('ch')) history.replaceState(null, '', location.pathname)
   }, [])
   const list = q.data ?? []
   const cur = list.find((c) => c.id === sel) ?? list[0]
   const toggle = async (c: Channel, on: boolean) => {
-    try {
-      await api.channels.setEnabled({ id: c.id, enabled: on })
-      setSel(c.id)
-      await refresh()
-    } catch (e) {
-      toastError(e)
-    }
+    if (await act(api.channels.setEnabled({ id: c.id, enabled: on }))) setSel(c.id)
   }
   if (!cur) return null
   return (
@@ -61,12 +58,7 @@ function Detail({ c, onToggle }: { c: Channel; onToggle: (v: boolean) => void })
   )
   const [busy, setBusy] = React.useState(false)
   const [note, setNote] = React.useState<{ ok: boolean; text: string } | null>(
-    c.status === 'ok' && c.account
-      ? {
-          ok: true,
-          text: `Connected as ${c.account.name}${c.account.handle ? ` (${c.account.handle})` : ''}`,
-        }
-      : null,
+    c.status === 'ok' && c.account ? { ok: true, text: connectedAs(c.account) } : null,
   )
   // Changing a plain field clears saved secrets on the server, so they must be pasted again.
   const reenter = c.fields.some((f) => !f.secret && vals[f.key] !== (f.value ?? ''))
@@ -101,10 +93,7 @@ function Detail({ c, onToggle }: { c: Channel; onToggle: (v: boolean) => void })
       const r = await api.channels.test({ id: c.id })
       setNote(
         r.ok
-          ? {
-              ok: true,
-              text: `Connected as ${r.account.name}${r.account.handle ? ` (${r.account.handle})` : ''}`,
-            }
+          ? { ok: true, text: connectedAs(r.account) }
           : { ok: false, text: (r as any).error ?? 'The test failed.' },
       )
     } catch (e) {
@@ -122,14 +111,7 @@ function Detail({ c, onToggle }: { c: Channel; onToggle: (v: boolean) => void })
     }
   }
   async function disconnect() {
-    try {
-      await api.channels.disconnect({ id: c.id })
-      setNote(null)
-      void refresh()
-      toast(`${c.name} disconnected`)
-    } catch (e) {
-      toastError(e)
-    }
+    if (await act(api.channels.disconnect({ id: c.id }), `${c.name} disconnected`)) setNote(null)
   }
 
   const label = busy
@@ -282,13 +264,10 @@ function PostAs({ c }: { c: Channel }) {
   const [busy, setBusy] = React.useState(false)
   const set = async (accountId: string) => {
     setBusy(true)
-    try {
-      const ch = await api.channels.choose({ id: c.id, accountId })
-      await refresh()
-      toast(`${c.name} posts as ${ch.account?.name}`)
-    } catch (e) {
-      toastError(e)
-    }
+    await act(
+      api.channels.choose({ id: c.id, accountId }),
+      (ch) => `${c.name} posts as ${ch.account?.name}`,
+    )
     setBusy(false)
   }
   return (
@@ -423,17 +402,11 @@ const FEATURE = {
 function Perms({ c, onReconnect }: { c: Channel; onReconnect: () => void }) {
   const { canFull } = useApp()
   if (!c.permissions.length) return null
-  const setFeature = async (feature: 'inbox' | 'analytics', on: boolean) => {
-    try {
-      await api.channels.setFeature({ id: c.id, feature, on })
-      await refresh()
-      toast(
-        `${on ? 'Turned on' : 'Turned off'} ${feature === 'inbox' ? 'the inbox' : 'analytics'} for ${c.name}`,
-      )
-    } catch (e) {
-      toastError(e)
-    }
-  }
+  const setFeature = (feature: 'inbox' | 'analytics', on: boolean) =>
+    act(
+      api.channels.setFeature({ id: c.id, feature, on }),
+      `${on ? 'Turned on' : 'Turned off'} ${feature === 'inbox' ? 'the inbox' : 'analytics'} for ${c.name}`,
+    )
   const row = (p: Channel['permissions'][number]) => (
     <li key={p.id} className="perm">
       <span className={`ptag ptag-${TAG[p.need]}`}>{NEED[p.need]}</span>
@@ -500,15 +473,11 @@ const EVERY = [
 /** How often Wingpost looks for new replies on this channel. */
 function InboxEvery({ c }: { c: Channel }) {
   const { canFull } = useApp()
-  const set = async (minutes: number) => {
-    try {
-      await api.channels.setInboxEvery({ id: c.id, minutes })
-      await refresh()
-      toast(minutes ? 'Saved' : `Reply checks for ${c.name} are off`)
-    } catch (e) {
-      toastError(e)
-    }
-  }
+  const set = (minutes: number) =>
+    act(
+      api.channels.setInboxEvery({ id: c.id, minutes }),
+      minutes ? 'Saved' : `Reply checks for ${c.name} are off`,
+    )
   return (
     <div className="cd-inbox">
       <label className="field">
