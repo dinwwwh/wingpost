@@ -7,8 +7,10 @@ import {
   allows,
   api,
   bytes,
+  CODE_CMD,
   orpc,
   refresh,
+  runs,
   type Scope,
   SCOPE_CLS,
   SCOPE_HELP,
@@ -548,7 +550,7 @@ function Access() {
   const { canFull, scope: myScope } = useApp()
   const q = useQuery(orpc.access.sessions.queryOptions())
   const [scope, setScope] = React.useState<Scope>('draft')
-  const cmd = `wingpost access-code --scope ${scope} --name "Phone"`
+  const cmd = `${CODE_CMD[runs()]} --scope ${scope} --name "Phone"`
   const act = async (fn: () => Promise<unknown>, msg: string) => {
     try {
       await fn()

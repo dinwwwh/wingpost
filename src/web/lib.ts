@@ -33,6 +33,26 @@ export type Post = Awaited<ReturnType<typeof api.posts.get>>
 export type Channel = Awaited<ReturnType<typeof api.channels.list>>[number]
 export type Scope = 'read' | 'draft' | 'full'
 
+/** The sign-in code command, for the Docker image (README) or the plain binary. */
+export const CODE_CMD = {
+  docker: 'docker exec -it wingpost wingpost access-code',
+  cli: 'wingpost access-code',
+}
+export type Runs = keyof typeof CODE_CMD
+/** How this server runs, as last picked on the sign-in page. Docker unless told otherwise. */
+export function runs(): Runs {
+  try {
+    return localStorage.getItem(`${BASE}runs`) === 'cli' ? 'cli' : 'docker'
+  } catch {
+    return 'docker'
+  }
+}
+export function setRuns(r: Runs) {
+  try {
+    localStorage.setItem(`${BASE}runs`, r)
+  } catch {}
+}
+
 const RANK: Record<Scope, number> = { read: 0, draft: 1, full: 2 }
 /** True when `have` covers `need`. */
 export const allows = (have: Scope, need: Scope) => RANK[have] >= RANK[need]
