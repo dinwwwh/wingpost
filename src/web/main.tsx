@@ -3,7 +3,7 @@ import * as React from 'react'
 import { createRoot } from 'react-dom/client'
 
 import { type AppCtx, Ctx, RouteCtx, useApp, useRoute } from './ctx'
-import { allows, BASE, orpc, queryClient, type Scope, SCOPE_LABEL } from './lib'
+import { allows, BASE, orpc, queryClient, SCOPE_LABEL } from './lib'
 import { Analytics } from './pages/Analytics'
 import { Calendar } from './pages/Calendar'
 import { type ComposeInit, Composer } from './pages/Composer'
@@ -45,7 +45,7 @@ function Signed() {
   const [comp, setComp] = React.useState<ComposeInit | null>(null)
   if (!st.data) return null
   const s = st.data
-  const scope = s.actor!.scope as Scope
+  const scope = s.actor.scope
   const ctx: AppCtx = {
     state: s,
     scope,

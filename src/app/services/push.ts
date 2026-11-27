@@ -25,7 +25,7 @@ export function vapid(inst: Instance): Vapid {
   if (!v) {
     const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
     const raw = publicKey.export({ format: 'der', type: 'spki' }).subarray(-65)
-    v = { publicKey: b64u(raw), privateJwk: privateKey.export({ format: 'jwk' }) as JsonWebKey }
+    v = { publicKey: b64u(raw), privateJwk: privateKey.export({ format: 'jwk' }) }
     inst.secrets.set('push:vapid', v)
   }
   return v

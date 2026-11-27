@@ -284,7 +284,7 @@ function log(inst: Instance, actor: Actor | null, tool: string, ok: boolean, not
       at: inst.now(),
     })
     .returning({ id: mcpLog.id })
-    .get()!
+    .get()
   // Keep the last 500 calls.
   inst.db
     .delete(mcpLog)

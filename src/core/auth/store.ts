@@ -147,7 +147,7 @@ export class AuthStore {
       .insert(apiTokens)
       .values({ id: newId(), tokenHash: sha256(token), name, scope, createdAt: this.now() })
       .returning(tokenCols)
-      .get()!
+      .get()
     return { token, row }
   }
 
