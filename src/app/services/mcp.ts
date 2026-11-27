@@ -71,7 +71,7 @@ const TOOLS: Tool[] = [
     scope: 'read',
     input: z.object({}),
     run: (inst) =>
-      channels.list(inst).map((c) => ({
+      channels.summaries(inst).map((c) => ({
         id: c.id,
         name: c.name,
         enabled: c.enabled,

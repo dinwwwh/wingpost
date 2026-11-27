@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, or, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, or, sql } from 'drizzle-orm'
 
 import { newId } from '../../core/auth/tokens'
 import { errMsg, UserError } from '../../core/errors'
@@ -202,10 +202,11 @@ export async function reply(inst: Instance, key: string, text: string) {
 export function unreadCount(inst: Instance): number {
   const unread = sql`SUM(CASE WHEN ${inbox.mine} = 0 AND ${inbox.read} = 0 THEN 1 ELSE 0 END) > 0`
   const open = sql`SUM(CASE WHEN ${inbox.done} = 0 THEN 1 ELSE 0 END) > 0`
-  return inst.db
+  const threads = inst.db
     .select({ key: inbox.threadKey })
     .from(inbox)
     .groupBy(inbox.threadKey)
     .having(and(unread, open))
-    .all().length
+    .as('t')
+  return inst.db.select({ n: count() }).from(threads).get()!.n
 }
