@@ -26,10 +26,13 @@ export async function createBackup(
   kind: 'auto' | 'manual' = 'manual',
 ): Promise<BackupInfo> {
   const t = inst.now()
-  const name = `${BRAND.bin}-${stamp(t)}${kind === 'auto' ? '-auto' : ''}.tar`
   const dir = join(inst.dataDir, 'backups')
-  const snap = join(dir, `.tmp-${t.getTime()}.sqlite`)
-  const part = join(dir, `.tmp-${t.getTime()}.tar`)
+  const base = `${BRAND.bin}-${stamp(t)}`
+  const suffix = kind === 'auto' ? '-auto.tar' : '.tar'
+  let name = `${base}${suffix}`
+  const id = Bun.randomUUIDv7()
+  const snap = join(dir, `.tmp-${id}.sqlite`)
+  const part = join(dir, `.tmp-${id}.tar`)
   inst.sqlite.query('VACUUM INTO ?').run(snap)
   try {
     const entries: TarSource[] = [{ name: BRAND.dbFile, file: snap }]
@@ -39,6 +42,8 @@ export async function createBackup(
       entries.push({ name: f, file: join(inst.dataDir, f) })
     // Written beside the others and renamed when complete, so a half-written file never shows up as a backup.
     await Bun.write(part, new Response(tarStream(entries)))
+    // A second backup in the same minute gets -2, -3, ... instead of replacing the first.
+    for (let i = 2; existsSync(join(dir, name)); i++) name = `${base}-${i}${suffix}`
     renameSync(part, join(dir, name))
   } finally {
     rmSync(snap, { force: true })

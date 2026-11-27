@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 
 import { indexTar, type TarSource, tarStream } from '../src/core/tar'
@@ -68,6 +68,9 @@ describe('one data folder', () => {
     const b = await c.ok('backup.now')
     const st = await c.ok('backup.state')
     expect(st.backups.map((x: any) => x.name)).toContain(b.name)
+    // A second backup in the same minute keeps the first.
+    expect(b.name).not.toBe(basename(file))
+    expect(existsSync(file)).toBe(true)
     // Only finished backups are left behind: no temporary database copies or partial archives.
     expect(readdirSync(join(s.dataDir, 'backups')).filter((f) => f.startsWith('.'))).toEqual([])
     // The system tar reads what we stream, media included.
