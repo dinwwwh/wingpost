@@ -193,6 +193,14 @@ describe('signing in with a code from the server', () => {
     expect((await agent('ping')).status).toBe(200)
     await a.ok('tokens.revoke', { id: row.id })
     expect((await agent('ping')).status).toBe(401)
+    // Revoking again, or something that never existed, changes nothing and logs nothing.
+    expect(await a.err('tokens.revoke', { id: row.id })).toBe('404 Token not found')
+    expect(await a.err('access.revoke', { id: 'nope' })).toBe('404 Session not found')
+    const log = await a.ok<any[]>('audit.list', { q: 'Old bot' })
+    expect(log.map((e) => e.summary)).toEqual([
+      'Revoked the MCP token “Old bot”',
+      'Created the MCP token “Old bot” (Write)',
+    ])
   })
 
   test('a huge request is turned away, signed in or not', async () => {

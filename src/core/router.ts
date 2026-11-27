@@ -60,11 +60,12 @@ export const coreRouter = {
       .input(z.object({ id: z.string() }))
       .handler(({ input, context }) => {
         const s = context.inst.auth.session(input.id)
+        if (!s) throw new ORPCError('NOT_FOUND', { message: 'Session not found' })
         context.inst.auth.revokeSession(input.id)
         context.inst.audit.add(
           context.actor,
           'session.revoke',
-          `Revoked the session “${s?.name ?? input.id}”`,
+          `Revoked the session “${s.name}”`,
           input.id,
         )
         return { ok: true }
@@ -111,7 +112,8 @@ export const coreRouter = {
       .input(z.object({ id: z.string() }))
       .handler(({ input, context }) => {
         const t = context.inst.auth.listApiTokens().find((x) => x.id === input.id)
-        if (t && !allows(context.actor.scope, t.scope))
+        if (!t) throw new ORPCError('NOT_FOUND', { message: 'Token not found' })
+        if (!allows(context.actor.scope, t.scope))
           throw new ORPCError('FORBIDDEN', {
             message: `Revoking a ${SCOPE_LABEL[t.scope]} token needs a ${SCOPE_LABEL[t.scope]} session.`,
           })
@@ -119,7 +121,7 @@ export const coreRouter = {
         context.inst.audit.add(
           context.actor,
           'token.revoke',
-          `Revoked the MCP token “${t?.name ?? input.id}”`,
+          `Revoked the MCP token “${t.name}”`,
           input.id,
         )
         return { ok: true }

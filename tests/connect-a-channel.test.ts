@@ -79,6 +79,15 @@ describe('connecting a channel', () => {
     expect((await c.ok('channels.test', { id: 'bluesky' })).ok).toBe(true)
   })
 
+  test('an unknown channel is refused, and nothing is logged', async () => {
+    const c = await signIn(s)
+    for (const proc of ['channels.setEnabled', 'channels.disconnect', 'channels.saveKeys'])
+      expect(await c.err(proc, { id: 'myspace', enabled: true, keys: { a: 'b' } })).toBe(
+        '404 Unknown channel: myspace',
+      )
+    expect(await c.ok('audit.list', { q: 'myspace' })).toEqual([])
+  })
+
   test('X connects with four keys', async () => {
     const c = await signIn(s)
     await c.ok('channels.setEnabled', { id: 'x', enabled: true })

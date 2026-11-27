@@ -679,6 +679,9 @@ describe('a post is never sent twice', () => {
     expect(await c.err('posts.save', edit)).toBe(busy)
     const out = await final(p.id, 'published')
     expect(out.text).toBe('In flight')
+    // A refused change is not in Activity.
+    const log = (await c.ok<any[]>('audit.list', { q: 'In flight' })).map((e) => e.action)
+    expect(log).not.toContain('post.delete')
     expect(up.find((x) => x.path.endsWith('createRecord'))).toHaveLength(1)
   }, 30_000)
 

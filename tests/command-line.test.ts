@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 import { client, KEY, pty, runCli, type Server, signIn, startServer, tmp } from './harness'
 
@@ -150,6 +150,22 @@ test('help lists every command, and an unknown command fails', async () => {
   const bad = await runCli(dataDir, 'bogus')
   expect(bad.code).toBe(2)
   expect(bad.err).toContain("unknown command 'bogus'")
+})
+
+test('export from the command line saves your posts in a file', async () => {
+  const dir = tmp('wp-cli-export')
+  const s = await startServer({ dataDir: dir })
+  const c = await signIn(s)
+  await c.ok('posts.save', { channels: [], text: 'Exported from the terminal', action: 'draft' })
+  await s.stop()
+  const out = join(tmp('wp-cli-out'), 'mine.tar')
+  const r = await runCli(dir, 'export', out)
+  expect(r.code).toBe(0)
+  expect(r.out.trim()).toBe(out)
+  const json = Bun.spawnSync(['tar', '-xOf', 'mine.tar', 'export.json'], { cwd: dirname(out) })
+  expect(JSON.parse(json.stdout.toString()).posts.map((p: any) => p.text)).toEqual([
+    'Exported from the terminal',
+  ])
 })
 
 test('migrate and reset-access work from the command line', async () => {

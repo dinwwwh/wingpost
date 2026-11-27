@@ -120,17 +120,19 @@ export const appRouter = {
     setEnabled: full
       .input(z.object({ id: z.string(), enabled: z.boolean() }))
       .handler(({ input, context }) => {
+        const ch = channels.setEnabled(context.inst, input.id, input.enabled)
         context.inst.audit.add(
           context.actor,
           'channel.enable',
           `${input.enabled ? 'Turned on' : 'Turned off'} ${channelName(input.id)}`,
           input.id,
         )
-        return channels.setEnabled(context.inst, input.id, input.enabled)
+        return ch
       }),
     saveKeys: full
       .input(z.object({ id: z.string(), keys: z.record(z.string(), z.string().max(4000)) }))
       .handler(({ input, context }) => {
+        const ch = channels.saveKeys(context.inst, input.id, input.keys)
         const fields = Object.entries(input.keys)
           .filter(([, v]) => v !== '')
           .map(([k]) => k)
@@ -141,7 +143,7 @@ export const appRouter = {
             `Replaced ${channelName(input.id)} keys: ${fields.join(', ')}`,
             input.id,
           )
-        return channels.saveKeys(context.inst, input.id, input.keys)
+        return ch
       }),
     test: full.input(z.object({ id: z.string() })).handler(async ({ input, context }) => {
       const r = await channels.test(context.inst, input.id)
@@ -189,13 +191,14 @@ export const appRouter = {
         return ch
       }),
     disconnect: full.input(z.object({ id: z.string() })).handler(({ input, context }) => {
+      const ch = channels.disconnect(context.inst, input.id)
       context.inst.audit.add(
         context.actor,
         'channel.disconnect',
         `Disconnected ${channelName(input.id)}`,
         input.id,
       )
-      return channels.disconnect(context.inst, input.id)
+      return ch
     }),
     setInboxEvery: full
       .input(z.object({ id: z.string(), minutes: z.number().int() }))
@@ -248,13 +251,10 @@ export const appRouter = {
       return p
     }),
     remove: draft.input(z.object({ id: z.string() })).handler(({ input, context }) => {
-      auditPost(
-        context.inst,
-        context.actor,
-        'post.delete',
-        posts.changeable(context.inst, context.actor.scope, input.id, 'delete'),
-      )
-      return posts.remove(context.inst, input.id)
+      const p = posts.changeable(context.inst, context.actor.scope, input.id, 'delete')
+      const r = posts.remove(context.inst, input.id)
+      auditPost(context.inst, context.actor, 'post.delete', p)
+      return r
     }),
     move: draft.input(z.object({ id: z.string(), at: z.date() })).handler(({ input, context }) => {
       posts.changeable(context.inst, context.actor.scope, input.id, 'move')
@@ -316,8 +316,9 @@ export const appRouter = {
       }),
     remove: write.input(z.object({ id: z.string() })).handler(({ input, context }) => {
       const m = media.get(context.inst, input.id)
+      const r = media.remove(context.inst, input.id)
       context.inst.audit.add(context.actor, 'media.delete', `Deleted the file ${m.name}`, m.id)
-      return media.remove(context.inst, input.id)
+      return r
     }),
   },
 

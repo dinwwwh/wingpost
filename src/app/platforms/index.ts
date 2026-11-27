@@ -1,3 +1,4 @@
+import { UserError } from '../../core/errors'
 import { bluesky } from './bluesky'
 import { facebook } from './facebook'
 import { mastodon } from './mastodon'
@@ -14,7 +15,7 @@ const byId = new Map(PLATFORMS.map((p) => [p.id, p]))
 
 export function platform(id: string): Platform {
   const p = byId.get(id)
-  if (!p) throw new Error(`Unknown platform: ${id}`)
+  if (!p) throw new UserError(`Unknown channel: ${id}`, 'NOT_FOUND')
   return p
 }
 
