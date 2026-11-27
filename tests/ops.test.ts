@@ -35,7 +35,6 @@ const DATA_TOP = new Set([
   'wingpost.sqlite',
   'wingpost.sqlite-wal',
   'wingpost.sqlite-shm',
-  'secret.key',
   'media',
   'backups',
   'logs',
@@ -62,7 +61,6 @@ describe('one data folder', () => {
     expect(st.storage).toBe(null)
     expect(st.parts.map((p: any) => p.path)).toEqual([
       'wingpost.sqlite',
-      'secret.key',
       'media/',
       'backups/',
       'logs/',
@@ -90,7 +88,7 @@ describe('one data folder', () => {
     expect([...s3.objects.keys()]).toEqual([]) // the test file is cleaned up
     expect((await c.ok('backup.test')).ok).toBe(true)
 
-    // Without a password: a plain tar of the database and media, never secret.key.
+    // Without a password: a plain tar of the database and media.
     const plain = await c.ok('backup.now')
     expect(plain.name).toMatch(/^wingpost-\d{8}-\d{6}\.tar$/)
     const plainFile = join(tmp('wp-s3'), plain.name)
@@ -149,7 +147,7 @@ describe('one data folder', () => {
     expect(texts).toContain(`Backed up to S3: ${enc.name}`)
     expect(texts).toContain('Set backups to run every day, keeping the last 1')
 
-    // Download works without storage: a plain tar without secret.key.
+    // Download works without storage: a plain tar.
     const dl = await c.fetch('api/backup')
     expect(dl.status).toBe(200)
     expect(dl.headers.get('cache-control')).toBe('private, no-store')
@@ -195,10 +193,14 @@ describe('one data folder', () => {
     const s3s = await startServer({ upstream: up.url, dataDir: fresh })
     const c3 = await signIn(s3s, 'full')
     expect((await c3.ok('posts.get', { id: draft.id })).text).toBe('Kept across restore')
-    // Keys can't come along: they show as not set, and the storage needs its key again.
+    // Keys come along, so nothing needs reconnecting, and they are still never shown.
     const bsky = (await c3.ok<any[]>('channels.list')).find((x) => x.id === 'bluesky')
-    expect(bsky.fields.find((f: any) => f.key === 'appPassword').set).toBe(false)
-    expect((await c3.ok('channels.test', { id: 'bluesky' })).ok).toBe(false)
+    expect(bsky.fields.find((f: any) => f.key === 'appPassword').set).toBe(true)
+    expect((await c3.ok('channels.test', { id: 'bluesky' })).ok).toBe(true)
+    expect((await c3.ok('backup.test')).ok).toBe(true)
+    expect(
+      JSON.stringify([await c3.ok('channels.list'), await c3.ok('backup.state')]),
+    ).not.toContain('s3-secret-value')
     await s3s.stop()
 
     // A plain file restores without a password.
@@ -438,12 +440,9 @@ describe('multi-tenant by swapping the provider', () => {
       for (const t of ['a', 'b'])
         for (const f of readdirSync(join(root, t))) expect(DATA_TOP.has(f)).toBe(true)
       expect(listFiles(root).every((f) => f.startsWith('a/') || f.startsWith('b/'))).toBe(true)
-      // And secrets are encrypted at rest with a per-tenant key.
-      expect(
-        readFileSync(join(root, 'a', 'secret.key')).equals(
-          readFileSync(join(root, 'b', 'secret.key')),
-        ),
-      ).toBe(false)
+      // And A's keys are not in B's folder.
+      for (const f of listFiles(join(root, 'b')))
+        expect(readFileSync(join(root, 'b', f)).includes('tenant-a-pass')).toBe(false)
     } finally {
       proc.kill()
       await proc.exited

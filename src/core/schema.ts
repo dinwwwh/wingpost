@@ -1,7 +1,7 @@
 // The core tables. Column names are snake_case in SQLite and camelCase in code (drizzle `casing`).
 // JSON columns use mode 'json' and fixed values use `enum`, so code never encodes them by hand.
 // Change a table here, then run `bun run db:generate` to write the migration.
-import { blob, index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 
 import { SCOPES } from './scopes'
 
@@ -61,10 +61,10 @@ export const jobs = sqliteTable(
   (t) => [index('jobs_due').on(t.status, t.runAt)],
 )
 
-/** Encrypted values. Never selected by anything that answers a client (see CLAUDE.md). */
+/** Write-only values (JSON). Never selected by anything that answers a client (see AGENTS.md). */
 export const secrets = sqliteTable('secrets', {
   name: text().primaryKey(),
-  value: blob({ mode: 'buffer' }).notNull(),
+  value: text({ mode: 'json' }).notNull(),
   updatedAt: integer({ mode: 'timestamp_ms' }).notNull(),
 })
 

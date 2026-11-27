@@ -444,11 +444,6 @@ export const appRouter = {
               fileSize(join(inst.dataDir, BRAND.dbFile)) +
               fileSize(join(inst.dataDir, BRAND.dbFile + '-wal')),
           },
-          {
-            path: 'secret.key',
-            what: 'Key that encrypts platform keys and tokens',
-            size: fileSize(join(inst.dataDir, 'secret.key')),
-          },
           { path: 'media/', what: 'Uploaded images and videos', size: inst.files.size() },
           {
             path: 'backups/',

@@ -289,19 +289,13 @@ describe('channels', () => {
     expect((await c.ok('channels.test', { id: 'bluesky' })).ok).toBe(true)
   })
 
-  test('secrets are encrypted in the data folder', async () => {
-    await s.cli('backup', join(tmp('wp-b'), 'b.tar'))
-    const db = readFileSync(join(s.dataDir, 'wingpost.sqlite'))
-    const wal = (() => {
-      try {
-        return readFileSync(join(s.dataDir, 'wingpost.sqlite-wal'))
-      } catch {
-        return Buffer.alloc(0)
-      }
-    })()
+  test('saved keys never reach the log or the activity log', async () => {
+    const c = await signIn(s)
+    const log = readFileSync(join(s.dataDir, 'logs', 'wingpost.log'), 'utf8')
+    const audit = JSON.stringify(await c.ok('audit.list', {}))
     for (const secret of [BSKY_SECRET, X_SECRETS.accessSecret, 'page-token']) {
-      expect(db.includes(Buffer.from(secret))).toBe(false)
-      expect(wal.includes(Buffer.from(secret))).toBe(false)
+      expect(log).not.toContain(secret)
+      expect(audit).not.toContain(secret)
     }
   })
 

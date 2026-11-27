@@ -101,8 +101,7 @@ const routes: HttpRoute[] = [
     if (path !== 'api/backup') return
     if (!actor || !allows(actor.scope, 'full'))
       return deny(actor ? 403 : 401, 'Downloading a backup needs full access')
-    // Secrets are write-only, so a backup leaves out secret.key: after restoring it on another
-    // server, saved keys show as not set and must be entered again.
+    // Holds saved keys and tokens (never shown in the app, but in the file): Full access only.
     const name = `${BRAND.bin}-${inst.now().toISOString().slice(0, 10)}.tar`
     inst.audit.add(actor, 'backup.download', 'Downloaded a backup')
     return new Response(backupTar(inst), {

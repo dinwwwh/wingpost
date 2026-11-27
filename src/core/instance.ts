@@ -1,5 +1,5 @@
 import type { Database } from 'bun:sqlite'
-import { mkdirSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, renameSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 import { BRAND } from '../brand'
@@ -11,7 +11,7 @@ import { Files } from './files'
 import { Jobs } from './jobs'
 import { createLogger, type Logger } from './log'
 import { coreMigrations } from './migrations'
-import { loadKey, Secrets } from './secrets'
+import { Secrets } from './secrets'
 import { Settings } from './settings'
 
 /**
@@ -65,6 +65,8 @@ export class Instance {
   constructor(opts: InstanceOptions) {
     this.dataDir = resolve(opts.dataDir)
     mkdirSync(this.dataDir, { recursive: true })
+    // Saved keys and tokens are in the database as plain values: only the owner may read the folder.
+    ownerOnly(this.dataDir, 0o700)
     this.#fixedUrl = opts.baseUrl ? normalizeBaseUrl(opts.baseUrl) : null
     this.#defaultUrl = normalizeBaseUrl(opts.defaultUrl ?? 'http://localhost:8080')
     this.now = opts.now ?? (() => new Date())
@@ -73,6 +75,7 @@ export class Instance {
       opts.lookup ?? (async (host) => (await Bun.dns.lookup(host)).map((a) => a.address))
     this.log = createLogger(this.dataDir, `${BRAND.bin}.log`, opts.quiet)
     this.sqlite = openDatabase(join(this.dataDir, BRAND.dbFile))
+    ownerOnly(join(this.dataDir, BRAND.dbFile), 0o600)
     const all = [...coreMigrations, ...(opts.app?.migrations ?? [])]
     // Keep a copy of the database before changing its schema, for `rollback`.
     migrate(this.sqlite, all, () =>
@@ -80,7 +83,14 @@ export class Instance {
     )
     this.db = orm(this.sqlite)
     this.settings = new Settings(this.db)
-    this.secrets = new Secrets(this.db, loadKey(this.dataDir))
+    // No longer used since secrets are plain (core:0001). Kept in backups/ so `rollback` to an
+    // older version can read the copy made before the upgrade.
+    const oldKey = join(this.dataDir, 'secret.key')
+    if (existsSync(oldKey)) {
+      mkdirSync(join(this.dataDir, 'backups'), { recursive: true })
+      renameSync(oldKey, join(this.dataDir, 'backups', 'secret.key'))
+    }
+    this.secrets = new Secrets(this.db)
     this.files = new Files(this.dataDir)
     this.jobs = new Jobs(this.db, this.now)
     this.auth = new AuthStore(this.db, this.now)
@@ -180,4 +190,10 @@ function withTimeout(f: typeof fetch, base: number): typeof fetch {
       throw e
     }
   }) as typeof fetch
+}
+
+function ownerOnly(path: string, mode: number) {
+  try {
+    chmodSync(path, mode)
+  } catch {}
 }

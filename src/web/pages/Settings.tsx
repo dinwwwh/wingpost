@@ -250,9 +250,8 @@ function Channels() {
       <div className="set-intro">
         <h3>Channels</h3>
         <p className="muted small">
-          {on.filter((c) => c.status === 'ok').length} of {on.length} on and connected. Keys are
-          encrypted and stay in your data folder. Once saved, they can be replaced but never shown
-          again.
+          {on.filter((c) => c.status === 'ok').length} of {on.length} on and connected. Keys stay in
+          your data folder. Once saved, they can be replaced but never shown again.
         </p>
       </div>
       <ChannelsPanel />
@@ -911,15 +910,7 @@ function Backup() {
                 : 'No storage set up, so there is nothing to list.'}
             </p>
           )}
-          <p className="fhelp">
-            Download works without storage. The file leaves out <code>secret.key</code>, so after
-            restoring it you enter channel keys again. On a new server, put a downloaded or stored
-            backup file in the current folder and run{' '}
-            <code>
-              docker run --rm -it -v wingpost:/data -v "$PWD":/in {image} restore /in/&lt;file&gt;
-            </code>
-            .
-          </p>
+          <p className="fhelp">Download works without storage.</p>
         </div>
         {canFull && (
           <div className="card-f">
@@ -1081,9 +1072,8 @@ function Storage({ b, canFull }: { b: BackupState; canFull: boolean }) {
           <span className={cls}>{label}</span>
         </div>
         <p>
-          Backups go to S3-compatible storage: AWS S3, Cloudflare R2, Backblaze B2, MinIO. With a
-          backup password, they are encrypted before they leave the server. They never include{' '}
-          <code>secret.key</code>, so saved keys can’t be read from them.
+          Backups go to S3-compatible storage: AWS S3, Cloudflare R2, Backblaze B2, MinIO. Backups
+          include account tokens. Set a password to encrypt them.
         </p>
         {!canFull && (
           <p className="lock-p">

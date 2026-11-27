@@ -18,7 +18,7 @@ import { pushSubs } from '../schema'
 type Vapid = { publicKey: string; privateJwk: JsonWebKey }
 const b64u = (b: Uint8Array) => Buffer.from(b).toString('base64url')
 
-/** VAPID key pair for this instance, created on first use and kept in the encrypted store. */
+/** VAPID key pair for this instance, created on first use and kept in the write-only secrets store. */
 export function vapid(inst: Instance): Vapid {
   let v = inst.secrets.get<Vapid>('push:vapid')
   if (!v) {
