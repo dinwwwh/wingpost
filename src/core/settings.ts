@@ -20,6 +20,9 @@ export class Settings {
       .onConflictDoUpdate({ target: settings.key, set: { value } })
       .run()
   }
+  delete(key: string) {
+    this.db.delete(settings).where(eq(settings.key, key)).run()
+  }
   /** Reads and deletes in one step, so a one-time value (like an OAuth state) works once. */
   take<T>(key: string): T | undefined {
     const r = this.db

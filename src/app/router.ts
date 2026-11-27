@@ -75,7 +75,11 @@ export const appRouter = {
       queuePaused: settings.queuePaused(inst),
       counts: c,
       unread: inbox.unreadCount(inst),
-      backupError: backup.storage(inst) ? (backup.status(inst).error?.message ?? null) : null,
+      // Backups set up and the last try failed: when the last good one was (null if none yet).
+      backupFailing:
+        backup.storage(inst) && backup.status(inst).error
+          ? { lastAt: backup.status(inst).last?.at ?? null }
+          : null,
       channels: channels.list(inst).map((ch) => ({
         id: ch.id,
         name: ch.name,
@@ -544,7 +548,7 @@ export const appRouter = {
       const b = await backup.backUp(context.inst).catch((e: Error) => {
         throw new UserError(e.message)
       })
-      context.inst.audit.add(context.actor, 'backup.create', `Backed up to storage: ${b.name}`)
+      context.inst.audit.add(context.actor, 'backup.create', `Backed up to S3: ${b.name}`)
       return b
     }),
   },

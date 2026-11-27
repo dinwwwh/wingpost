@@ -930,7 +930,7 @@ function Backup() {
               type="button"
               className="btn primary sm"
               disabled={!b.storage}
-              onClick={() => act(() => api.backup.now(), 'Backed up to storage')}
+              onClick={() => act(() => api.backup.now(), 'Backed up to S3')}
             >
               Back up now
             </button>

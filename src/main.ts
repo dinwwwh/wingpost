@@ -333,11 +333,7 @@ async function run(cmd: string, args: string[], flags: Flags) {
               `No backup storage set. Set it in Settings › Backups, or save to a file: ${BRAND.bin} backup <file.tar>`,
             )
           const b = await backUp(inst)
-          inst.audit.add(
-            null,
-            'backup.create',
-            `Backed up to storage from the command line: ${b.name}`,
-          )
+          inst.audit.add(null, 'backup.create', `Backed up to S3 from the command line: ${b.name}`)
           console.log(b.name)
         }
       } finally {
