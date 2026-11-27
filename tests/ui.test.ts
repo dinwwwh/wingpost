@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { type Browser, chromium, devices, type Locator, type Page } from 'playwright'
 
 import { type Scope, SCOPE_LABEL } from '../src/core/scopes'
-import { connectAll, type Server, signIn, startServer, uploadPng } from './harness'
+import { connectAll, type Server, signIn, startServer, until, uploadPng } from './harness'
 import { startUpstream } from './upstream'
 
 let s: Server, up: ReturnType<typeof startUpstream>, browser: Browser
@@ -324,6 +324,17 @@ describe('web app', () => {
     expect(await page.getByRole('dialog').getByRole('button', { name: 'Schedule' }).count()).toBe(0)
     await see(page.getByRole('dialog'), 'This session can save drafts only.')
     await shot(page, '11-phone-composer')
+    // Settings: the open tab scrolls into view, and only one line sits under the tabs.
+    await page.goto(new URL('settings/backup', s.base).toString())
+    const tab = page.locator('.set-nav').getByRole('button', { name: 'Backup' })
+    await see(tab)
+    await until(async () => {
+      const b = (await tab.boundingBox())!
+      return b.x >= 0 && b.x + b.width <= page.viewportSize()!.width + 1
+    })
+    expect(
+      await page.locator('.set-nav').evaluate((el) => getComputedStyle(el).borderBottomWidth),
+    ).toBe('0px')
     await ctx.close()
   }, 30_000)
 
