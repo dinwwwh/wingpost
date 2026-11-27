@@ -4,6 +4,7 @@ import { countBluesky, LINK_RE, shortLink } from './count'
 import {
   ApiError,
   AuthExpiredError,
+  decode,
   jsonOrThrow,
   type Metrics,
   peekJson,
@@ -222,13 +223,6 @@ function rkeyFor(key: string): string {
   }
   return out
 }
-
-const decode = (s: string) =>
-  s.replace(
-    /&(amp|lt|gt|quot|#39|apos);/g,
-    (_, e) =>
-      ({ 'amp': '&', 'lt': '<', 'gt': '>', 'quot': '"', '#39': "'", 'apos': "'" })[e as string]!,
-  )
 
 /** A link preview (title, description, picture) for the first link in the text, as bsky.app makes one. Never stops a post. */
 async function linkCard(ctx: PlatformCtx, text: string): Promise<any> {

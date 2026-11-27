@@ -32,6 +32,9 @@ const postOf = (inst: Instance, channelId: string, remoteId: string) =>
     )
     .get()
 
+/** What a reply answers: our post, or (with its conversation) a message already here. */
+type Parent = { threadKey?: string; postId: string | null; text: string | null }
+
 const earlier = (inst: Instance, channelId: string, remoteId: string) =>
   inst.db
     .select({ threadKey: inbox.threadKey, postId: inbox.postId, text: inbox.postText })
@@ -61,17 +64,19 @@ export async function sync(inst: Instance, opts: { due?: boolean } = {}): Promis
     try {
       const items = await p.fetchReplies(channels.ctxFor(inst, ch.id), since)
       const before = added
-      // Many replies are on the same post: look each post up once.
-      const found = new Map<string, ReturnType<typeof postOf>>()
+      // Many replies answer the same thing: look each one up once. An answer to a message
+      // already here joins its conversation; else it belongs to our post, if it is one.
+      const found = new Map<string, Parent>()
+      const parent = (rid: string): Parent | undefined => {
+        const hit = found.get(rid) ?? earlier(inst, ch.id, rid) ?? postOf(inst, ch.id, rid)
+        if (hit) found.set(rid, hit) // a miss is asked again: what it answers may come in this batch
+        return hit
+      }
       // One write to disk for the whole batch.
       inst.db.transaction(() => {
         for (const it of items) {
-          const rid = it.postRemoteId
-          // An answer to a message already here (Mastodon only says what a reply answers) joins its conversation.
-          const prev = rid ? earlier(inst, ch.id, rid) : undefined
-          if (rid && !prev && !found.has(rid)) found.set(rid, postOf(inst, ch.id, rid))
-          const post = prev ?? (rid ? found.get(rid) : undefined)
-          const threadKey = prev?.threadKey ?? it.threadKey
+          const post = it.postRemoteId ? parent(it.postRemoteId) : undefined
+          const threadKey = post?.threadKey ?? it.threadKey
           const r = inst.db
             .insert(inbox)
             .values({

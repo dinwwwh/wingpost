@@ -44,6 +44,7 @@ export function startUpstream() {
     mastoNotifications: [] as any[], // newest first
     mastoMedia: {} as Record<string, any>,
     mastoStatuses: new Map<string, any>(), // by idempotency key
+    mastoOld: false, // a server before 4.3: no batch lookup of posts
   }
 
   const server = Bun.serve({
@@ -371,8 +372,14 @@ export function startUpstream() {
             )
           }
           const mm = p.match(/^\/api\/v1\/media\/(\w+)$/)
-          if (mm && state.mastoMedia[mm[1]])
-            return json({ id: mm[1] }, state.mastoMedia[mm[1]].checks++ ? 200 : 206)
+          if (mm && state.mastoMedia[mm[1]]) {
+            // Like Mastodon: 206 and no url while processing (one check here), then 200 with the url.
+            const done = state.mastoMedia[mm[1]].checks++ > 0
+            return json(
+              { id: mm[1], url: done ? `https://social.example/m/${mm[1]}` : null },
+              done ? 200 : 206,
+            )
+          }
           if (p === '/api/v1/statuses' && req.method === 'POST') {
             // Like Mastodon, a create sent again with the same Idempotency-Key gets the first answer.
             const k = req.headers.get('idempotency-key') ?? `none${++seq}`
@@ -390,8 +397,12 @@ export function startUpstream() {
             const from = max ? state.mastoNotifications.findIndex((x) => x.id === max) + 1 : 0
             return json(state.mastoNotifications.slice(from, from + n))
           }
+          const one = p.match(/^\/api\/v1\/statuses\/(\w+)$/)
+          if (one && req.method === 'GET')
+            return json({ id: one[1], favourites_count: 1, reblogs_count: 0, replies_count: 0 })
           if (p === '/api/v1/statuses' && req.method === 'GET') {
             if (!has('read:statuses')) return outside
+            if (state.mastoOld) return json({ error: 'Record not found' }, 404)
             return json(
               u.searchParams.getAll('id[]').map((id) => ({
                 id,

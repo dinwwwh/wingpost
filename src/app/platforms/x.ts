@@ -8,6 +8,7 @@ import {
   type MediaFile,
   type Metrics,
   peekJson,
+  pickMedia,
   type Platform,
   type PlatformCtx,
   type RemoteReply,
@@ -189,9 +190,8 @@ export const x: Platform = {
       if (ids[i]) continue // already live from an earlier try
       const body: any = { text: part.text }
       if (part.media.length) {
-        const videos = part.media.filter((m) => m.kind === 'video')
-        const chosen = videos.length ? videos.slice(0, 1) : part.media.slice(0, 4)
-        body.media = { media_ids: await Promise.all(chosen.map((m) => uploadMedia(ctx, m))) }
+        const media = pickMedia(part.media, this.media.maxImages)
+        body.media = { media_ids: await Promise.all(media.map((m) => uploadMedia(ctx, m))) }
       }
       if (i > 0) body.reply = { in_reply_to_tweet_id: ids[i - 1] }
       progress.sending(i)

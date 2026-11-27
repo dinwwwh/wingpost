@@ -289,6 +289,16 @@ export async function uploadPng(c: Client, name = 'shot.png', alt = 'A tiny test
   return (await r.json())[0]
 }
 
+/** Uploads a tiny MP4 (just its header) as clip.mp4. */
+export async function uploadMp4(c: Client) {
+  const fd = new FormData()
+  const mp4 = new Uint8Array([0, 0, 0, 0x18, ...new TextEncoder().encode('ftypmp42')])
+  fd.append('file', new File([mp4], 'clip.mp4', { type: 'video/mp4' }))
+  const r = await c.fetch('api/media', { method: 'POST', body: fd })
+  if (r.status !== 200) throw new Error(`upload ${r.status} ${await r.text()}`)
+  return (await r.json())[0]
+}
+
 /** Calls the MCP endpoint with a bearer token. */
 export function mcpClient(base: string, token: string) {
   let id = 0

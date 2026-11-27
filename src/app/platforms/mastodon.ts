@@ -2,35 +2,42 @@ import { countMastodon } from './count'
 import {
   ApiError,
   AuthExpiredError,
+  decode,
   jsonOrThrow,
   type MediaFile,
   type Metrics,
   peekJson,
+  pickMedia,
   type Platform,
   type PlatformCtx,
   type RemoteReply,
   withComment,
 } from './types'
 
-/** What test() keeps: who the token posts as, and the scopes it has (Mastodon 4.3+ says). */
-type Token = { id: string; acct: string; scopes?: string[] }
+/**
+ * What test() keeps: who the token posts as and the scopes it has (Mastodon 4.3+ says), and
+ * `oneByOne` once the server turns out to have no batch lookup of posts (before 4.3).
+ */
+type Token = { id: string; acct: string; scopes?: string[]; oneByOne?: boolean }
+const tokenOf = (ctx: PlatformCtx) => ctx.token as Token | undefined
 
 /** The server address as https://host, from "mastodon.social" or a pasted link. */
-function server(ctx: PlatformCtx): string {
+function server(ctx: PlatformCtx): URL {
   let s = (ctx.keys.server ?? '').trim().replace(/\/+$/, '')
   if (!s) throw new AuthExpiredError('Add your Mastodon server, such as mastodon.social')
   if (!/^https?:\/\//i.test(s)) s = `https://${s}`
   const u = URL.parse(s)
   if (!u || u.protocol !== 'https:' || !u.hostname.includes('.'))
     throw new AuthExpiredError('The Mastodon server should look like mastodon.social')
-  return u.origin
+  return u
 }
 
+/** Calls the Mastodon API and returns the answer's body. */
 async function api(
   ctx: PlatformCtx,
   path: string,
-  opts: { method?: string; json?: unknown; form?: FormData; key?: string; what?: string } = {},
-): Promise<{ status: number; body: any }> {
+  opts: { json?: unknown; form?: FormData; key?: string; what?: string } = {},
+): Promise<any> {
   const token = (ctx.keys.token ?? '').trim()
   if (!token) throw new AuthExpiredError('Add your Mastodon access token')
   const what = opts.what ?? 'Mastodon'
@@ -38,24 +45,22 @@ async function api(
   if (opts.json !== undefined) headers['content-type'] = 'application/json'
   // Mastodon keeps a create's answer for an hour under this key: sending it again posts nothing new.
   if (opts.key) headers['idempotency-key'] = opts.key
-  const res = await ctx.fetch(`${server(ctx)}${path}`, {
-    method: opts.method ?? (opts.json !== undefined || opts.form ? 'POST' : 'GET'),
+  const res = await ctx.fetch(`${server(ctx).origin}${path}`, {
+    method: opts.json !== undefined || opts.form ? 'POST' : 'GET',
     headers,
     body: opts.form ?? (opts.json === undefined ? undefined : JSON.stringify(opts.json)),
   })
   if (res.status === 401)
     throw new AuthExpiredError('Mastodon rejected the access token. Paste a new one.')
-  if (res.status === 403) {
-    if (String((await peekJson(res))?.error).includes('scope'))
-      throw new ApiError(
-        `${what} failed: the access token is missing a scope. Tick the scopes in the guide, then paste the new token.`,
-        403,
-      )
-  }
+  if (res.status === 403 && String((await peekJson(res))?.error).includes('scope'))
+    throw new ApiError(
+      `${what} failed: the access token is missing a scope. Tick the scopes in the guide, then paste the new token.`,
+      403,
+    )
   // A limit says when it resets, as a date.
   const reset = Date.parse(res.headers.get('x-ratelimit-reset') ?? '')
   const wait = res.status === 429 && reset ? reset - Date.now() : 0
-  return { status: res.status, body: await jsonOrThrow(res, what, wait) }
+  return jsonOrThrow(res, what, wait)
 }
 
 /** Uploads a file with its alt text and waits until Mastodon has processed it (video takes a while). */
@@ -63,29 +68,24 @@ async function upload(ctx: PlatformCtx, m: MediaFile): Promise<string> {
   const fd = new FormData()
   fd.set('file', m.file, m.name)
   if (m.alt) fd.set('description', m.alt.slice(0, 1500))
-  const r = await api(ctx, '/api/v2/media', { form: fd, what: 'Mastodon upload' })
-  const id: string = r.body.id
-  // 202 means still processing; GET answers 206 until it is done.
-  for (let n = 0, status = r.status; status !== 200; n++) {
-    if (n >= 90) throw new Error(`Mastodon is still processing ${m.name}. Try again later.`)
-    await Bun.sleep(1000)
-    status = (await api(ctx, `/api/v1/media/${id}`, { what: 'Mastodon upload' })).status
+  let media = await api(ctx, '/api/v2/media', { form: fd, what: 'Mastodon upload' })
+  // No url yet means still processing: look again after 1, 2, 4, then every 5 seconds (about 90 s in all).
+  for (let n = 0; !media.url; n++) {
+    if (n >= 20) throw new Error(`Mastodon is still processing ${m.name}. Try again later.`)
+    await Bun.sleep(Math.min(1000 * 2 ** n, 5000))
+    media = await api(ctx, `/api/v1/media/${media.id}`, { what: 'Mastodon upload' })
   }
-  return id
+  return media.id as string
 }
 
 /** Post text from Mastodon's HTML: paragraphs and line breaks kept, tags dropped. */
 function plain(html: string): string {
-  return html
+  const text = html
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/p>\s*<p[^>]*>/gi, '\n\n')
     .replace(/<[^>]+>/g, '')
-    .replace(/&(amp|lt|gt|quot|#39|apos|nbsp);/g, (_, e: string) =>
-      e === 'nbsp'
-        ? ' '
-        : { 'amp': '&', 'lt': '<', 'gt': '>', 'quot': '"', '#39': "'", 'apos': "'" }[e]!,
-    )
-    .trim()
+    .replace(/&nbsp;/g, ' ')
+  return decode(text).trim()
 }
 
 const metricsOf = (s: any): Metrics => ({
@@ -95,6 +95,8 @@ const metricsOf = (s: any): Metrics => ({
   replies: s.replies_count ?? 0,
   clicks: 0,
 })
+
+const gone = (e: unknown) => e instanceof ApiError && e.status === 404
 
 /** Broad scopes cover every scope under them ("read" covers "read:statuses"). */
 const covers = (granted: string[], scope: string) =>
@@ -171,7 +173,7 @@ export const mastodon: Platform = {
     },
   ],
   granted(ctx) {
-    const scopes = (ctx.token as Token | undefined)?.scopes
+    const scopes = tokenOf(ctx)?.scopes
     return scopes && this.permissions.map((p) => p.id).filter((id) => covers(scopes, id))
   },
   oauth: false,
@@ -181,17 +183,18 @@ export const mastodon: Platform = {
   impressions: false,
 
   async test(ctx) {
-    const me = (await api(ctx, '/api/v1/accounts/verify_credentials', { what: 'Mastodon sign-in' }))
-      .body
-    // Mastodon 4.3+ says which scopes the token has; older servers do not.
-    const app = await api(ctx, '/api/v1/apps/verify_credentials').catch(() => null)
-    const scopes = Array.isArray(app?.body?.scopes) ? (app.body.scopes as string[]) : undefined
+    const [me, app] = await Promise.all([
+      api(ctx, '/api/v1/accounts/verify_credentials', { what: 'Mastodon sign-in' }),
+      // Mastodon 4.3+ says which scopes the token has; older servers do not.
+      api(ctx, '/api/v1/apps/verify_credentials').catch(() => null),
+    ])
+    const scopes = Array.isArray(app?.scopes) ? (app.scopes as string[]) : undefined
     ctx.saveToken({ id: me.id, acct: me.acct, scopes } satisfies Token)
-    const host = new URL(server(ctx)).host
+    // Your own account's acct is the bare name: add the server.
     return {
       id: me.id,
       name: me.display_name || me.username,
-      handle: `@${me.acct.includes('@') ? me.acct : `${me.acct}@${host}`}`,
+      handle: `@${me.acct}@${server(ctx).host}`,
     }
   },
 
@@ -199,46 +202,41 @@ export const mastodon: Platform = {
     const ids = [...progress.done]
     for (const [i, part] of withComment(parts, firstComment).entries()) {
       if (ids[i]) continue // already live from an earlier try
-      const videos = part.media.filter((m) => m.kind === 'video')
-      const chosen = videos.length ? videos.slice(0, 1) : part.media.slice(0, 4)
-      const mediaIds = await Promise.all(chosen.map((m) => upload(ctx, m)))
+      const media = pickMedia(part.media, this.media.maxImages)
+      const mediaIds = await Promise.all(media.map((m) => upload(ctx, m)))
       progress.sending(i)
-      const r = await api(ctx, '/api/v1/statuses', {
+      const { id } = await api(ctx, '/api/v1/statuses', {
+        // Unset fields are left out of the JSON.
         json: {
           status: part.text,
-          ...(mediaIds.length ? { media_ids: mediaIds } : {}),
-          ...(i > 0 ? { in_reply_to_id: ids[i - 1] } : {}),
+          media_ids: mediaIds.length ? mediaIds : undefined,
+          in_reply_to_id: ids[i - 1],
         },
         key: progress.key(i),
         what: 'Mastodon post',
       })
-      ids[i] = r.body.id
-      progress.created(i, r.body.id)
+      ids[i] = id
+      progress.created(i, id)
     }
-    const acct = (ctx.token as Token | undefined)?.acct
-    return { id: ids[0], url: acct && `${server(ctx)}/@${acct}/${ids[0]}`, parts: ids }
+    const acct = tokenOf(ctx)?.acct
+    return { id: ids[0], url: acct && `${server(ctx).origin}/@${acct}/${ids[0]}`, parts: ids }
   },
 
   async fetchReplies(ctx, since) {
-    const me = (ctx.token as Token | undefined)?.id
+    const me = tokenOf(ctx)?.id
     const out: RemoteReply[] = []
     // Newest first, in pages: keep going until a page reaches back past `since`.
     let maxId: string | undefined
     for (let page = 0; page < 10; page++) {
       const q = new URLSearchParams({ 'types[]': 'mention', 'limit': '40' })
       if (maxId) q.set('max_id', maxId)
-      const list: any[] = (
-        await api(ctx, `/api/v1/notifications?${q}`, { what: 'Mastodon notifications' })
-      ).body
-      let older = false
-      for (const n of list) {
-        const at = new Date(n.created_at)
-        if (at < since) {
-          older = true
-          continue
-        }
+      const list: any[] = await api(ctx, `/api/v1/notifications?${q}`, {
+        what: 'Mastodon notifications',
+      })
+      const fresh = list.filter((n) => new Date(n.created_at) >= since)
+      for (const n of fresh) {
         const st = n.status
-        if (n.type !== 'mention' || !st || n.account?.id === me) continue
+        if (!st || !n.account || n.account.id === me) continue
         out.push({
           remoteId: st.id,
           threadKey: `mastodon:${n.account.id}:${st.in_reply_to_id ?? st.id}`,
@@ -246,12 +244,12 @@ export const mastodon: Platform = {
           authorName: n.account.display_name || n.account.username,
           authorHandle: '@' + n.account.acct,
           text: plain(st.content ?? ''),
-          createdAt: at,
+          createdAt: new Date(n.created_at),
           replyRef: JSON.stringify({ id: st.id, acct: n.account.acct, visibility: st.visibility }),
         })
       }
       maxId = list.at(-1)?.id
-      if (older || list.length < 40) break
+      if (fresh.length < list.length || list.length < 40) break
     }
     return out
   },
@@ -261,15 +259,15 @@ export const mastodon: Platform = {
     // Mastodon only tells people about a reply that mentions them, and keeps it as private as theirs.
     const mention = `@${ref.acct}`
     const status = text.includes(mention) ? text : `${mention} ${text}`
-    const r = await api(ctx, '/api/v1/statuses', {
+    const { id } = await api(ctx, '/api/v1/statuses', {
       json: {
         status,
         in_reply_to_id: ref.id,
-        ...(ref.visibility && ref.visibility !== 'public' ? { visibility: ref.visibility } : {}),
+        visibility: ref.visibility === 'public' ? undefined : ref.visibility,
       },
       what: 'Mastodon reply',
     })
-    return { id: r.body.id }
+    return { id }
   },
 
   async metrics(ctx, ids) {
@@ -277,22 +275,32 @@ export const mastodon: Platform = {
     // One request per 20 posts (Mastodon 4.3+); older servers get one request per post.
     for (let i = 0; i < ids.length; i += 20) {
       const batch = ids.slice(i, i + 20)
-      const q = new URLSearchParams(batch.map((id) => ['id[]', id]))
-      try {
-        for (const st of (await api(ctx, `/api/v1/statuses?${q}`, { what: 'Mastodon metrics' }))
-          .body)
-          out[st.id] = metricsOf(st)
-      } catch (e) {
-        if (!(e instanceof ApiError && e.status === 404)) throw e
-        for (const id of batch) {
-          try {
-            out[id] = metricsOf((await api(ctx, `/api/v1/statuses/${id}`)).body)
-          } catch (e) {
-            // A deleted post only skips that post.
-            if (!(e instanceof ApiError && e.status === 404)) throw e
-          }
+      const token = tokenOf(ctx)
+      if (!token?.oneByOne) {
+        const q = new URLSearchParams(batch.map((id) => ['id[]', id]))
+        const list = await api(ctx, `/api/v1/statuses?${q}`, { what: 'Mastodon metrics' }).catch(
+          (e) => {
+            if (gone(e)) return null
+            throw e
+          },
+        )
+        if (list) {
+          for (const st of list) out[st.id] = metricsOf(st)
+          continue
         }
+        // No batch lookup on this server: remember, so later reads go straight to one by one.
+        if (token) ctx.saveToken({ ...token, oneByOne: true })
       }
+      await Promise.all(
+        batch.map((id) =>
+          api(ctx, `/api/v1/statuses/${id}`, { what: 'Mastodon metrics' }).then(
+            (st) => void (out[id] = metricsOf(st)),
+            (e) => {
+              if (!gone(e)) throw e // a deleted post only skips that post
+            },
+          ),
+        ),
+      )
     }
     return out
   },

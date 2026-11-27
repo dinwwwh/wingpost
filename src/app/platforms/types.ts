@@ -71,7 +71,7 @@ export type RemoteReply = {
   remoteId: string
   /** Groups messages into one inbox conversation. */
   threadKey: string
-  /** Remote id of our post this reply belongs to, when known. */
+  /** Remote id of what this answers, when known: our post, or a message already in the inbox. */
   postRemoteId?: string
   authorName: string
   authorHandle?: string
@@ -125,7 +125,7 @@ export interface Platform {
   permissions: Permission[]
   /** Step-by-step: creating the app or password and getting the keys. */
   guide(env: GuideEnv): GuideStep[]
-  /** Permission ids the platform says were granted, when it says (OAuth). */
+  /** Permission ids the platform says were granted, when it can tell. */
   granted?(ctx: PlatformCtx): string[] | undefined
   /** OAuth platforms show a callback URL and a "Connect" step. */
   oauth: boolean
@@ -182,6 +182,20 @@ export const peekJson = (res: Response): Promise<any> =>
     .clone()
     .json()
     .catch(() => ({}))
+
+/** The files one post takes: a video on its own, else the first `maxImages` images. */
+export function pickMedia(media: MediaFile[], maxImages: number): MediaFile[] {
+  const videos = media.filter((m) => m.kind === 'video')
+  return videos.length ? videos.slice(0, 1) : media.slice(0, maxImages)
+}
+
+/** Decodes the few HTML entities that show up in post text and page titles. */
+export const decode = (s: string) =>
+  s.replace(
+    /&(amp|lt|gt|quot|#39|apos);/g,
+    (_, e) =>
+      ({ 'amp': '&', 'lt': '<', 'gt': '>', 'quot': '"', '#39': "'", 'apos': "'" })[e as string]!,
+  )
 
 /** The parts to send, then the first comment as one more. */
 export const withComment = (parts: PublishPart[], firstComment?: string): PublishPart[] =>
