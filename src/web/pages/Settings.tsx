@@ -18,6 +18,7 @@ import {
   SCOPE_LABEL,
   SCOPES,
   shortDate,
+  tzLabel,
   url,
   when,
 } from '../lib'
@@ -104,7 +105,7 @@ function General() {
               >
                 {(ZONES.includes(g.timezone) ? ZONES : [g.timezone, ...ZONES]).map((z) => (
                   <option key={z} value={z}>
-                    {z.replace(/_/g, ' ')}
+                    {tzLabel(z)}
                   </option>
                 ))}
               </select>

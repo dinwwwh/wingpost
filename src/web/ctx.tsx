@@ -2,7 +2,7 @@ import * as React from 'react'
 
 import { type Scope, type State, when } from './lib'
 import type { ComposeInit } from './pages/Composer'
-import { Icon } from './ui'
+import { Icon, Tile } from './ui'
 
 export const RouteCtx = React.createContext<{ path: string; go: (p: string) => void }>({
   path: '',
@@ -58,5 +58,18 @@ export function BackupBar() {
         Open Backups
       </button>
     </div>
+  )
+}
+
+/** The channel tiles of a post. */
+export function Chips({ ids }: { ids: string[] }) {
+  const { state } = useApp()
+  return (
+    <>
+      {ids.map((id) => {
+        const c = state.channels.find((x) => x.id === id)
+        return c ? <Tile key={id} id={id} short={c.short} size="xs" title={c.name} /> : null
+      })}
+    </>
   )
 }

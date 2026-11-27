@@ -18,6 +18,7 @@ import {
   shownFor,
   t12,
   today,
+  tzLabel,
   when,
   zoned,
 } from '../lib'
@@ -622,7 +623,7 @@ function Editor({
                 <div className="cm-label">
                   <span>When</span>
                   <span className="muted small">
-                    <Icon n="clock" /> {tz.replace(/_/g, ' ')}
+                    <Icon n="clock" /> {tzLabel(tz)}
                   </span>
                 </div>
                 <div className="when">

@@ -1,22 +1,24 @@
 import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
-import { BackupBar, FailBar, useApp, useRoute } from '../ctx'
+import { BackupBar, Chips, FailBar, useApp, useRoute } from '../ctx'
 import {
+  addDays,
   api,
   dayLabel,
   orpc,
   parts,
   pollPosts,
-  type Post,
   postAt,
+  postText,
   PST,
+  type State,
   t12,
   today,
+  tzLabel,
   zoned,
 } from '../lib'
 import { act, Icon, Seg, Switch, Tile } from '../ui'
-import { Chips } from './Calendar'
 
 type F = 'scheduled' | 'draft' | 'published' | 'failed'
 const FILTERS: [F, string][] = [
@@ -42,14 +44,13 @@ export function Queue() {
     }),
     refetchInterval: pollPosts(state),
   })
-  const sorted = q.data ?? []
-  const groups: { date: string; posts: Post[] }[] = []
-  for (const p of sorted) {
-    const d = zoned(postAt(p), tz).date
-    const g = groups.find((x) => x.date === d)
-    if (g) g.posts.push(p)
-    else groups.push({ date: d, posts: [p] })
-  }
+  const groups = [
+    ...Map.groupBy(
+      (q.data ?? []).map((p) => ({ ...p, at: zoned(postAt(p), tz) })),
+      (p) => p.at.date,
+    ),
+  ]
+  const t = today(tz)
   const counts = {
     scheduled: state.counts.scheduled + state.counts.publishing,
     draft: state.counts.draft,
@@ -65,7 +66,6 @@ export function Queue() {
       api.settings.setQueuePaused({ paused: !state.queuePaused }),
       state.queuePaused ? 'Queue resumed' : 'Queue paused',
     )
-  const tzShort = tz.replace(/_/g, ' ')
   return (
     <div className="queue">
       <div className="qtool">
@@ -119,7 +119,7 @@ export function Queue() {
             <h3>Posting times</h3>
             <span className="muted small grow">
               "Add to queue" puts a post in the next free time for its channels. Times are in{' '}
-              {tzShort}.
+              {tzLabel(tz)}.
             </span>
             <span className="muted small">{state.queuePaused ? 'Paused' : 'Running'}</span>
             <Switch
@@ -132,7 +132,7 @@ export function Queue() {
           {state.channels
             .filter((c) => c.enabled)
             .map((c) => (
-              <SlotRow key={c.id} id={c.id} name={c.name} short={c.short} times={c.postingTimes} />
+              <SlotRow key={c.id} c={c} />
             ))}
           {!state.channels.some((c) => c.enabled) && (
             <p className="muted small">Turn on a channel in Settings to give it posting times.</p>
@@ -149,32 +149,33 @@ export function Queue() {
           )}
         </div>
       )}
-      {groups.map((g) => (
-        <section key={g.date} className="qg">
+      {groups.map(([date, list]) => (
+        <section key={date} className="qg">
           <div className="qg-head">
             <div className="row">
-              <span className="qg-label">{dayLabel(g.date, tz)}</span>
-              {/^(Today|Tomorrow|Yesterday)$/.test(dayLabel(g.date, tz)) && (
+              <span className="qg-label">{dayLabel(date, tz)}</span>
+              {/* Today, Tomorrow and Yesterday also show the date. */}
+              {[addDays(t, -1), t, addDays(t, 1)].includes(date) && (
                 <span className="muted small">
-                  {parts(g.date).mon} {parts(g.date).num}
+                  {parts(date).mon} {parts(date).num}
                 </span>
               )}
             </div>
             <span className="muted small">
-              {g.posts.length === 1 ? '1 post' : `${g.posts.length} posts`}
+              {list.length === 1 ? '1 post' : `${list.length} posts`}
             </span>
           </div>
           <div className="qg-list">
-            {g.posts.map((p) => (
+            {list.map((p) => (
               <button
                 key={p.id}
                 type="button"
                 className="qrow"
                 onClick={() => compose({ id: p.id })}
               >
-                <span className="qr-time">{t12(zoned(postAt(p), tz).time)}</span>
+                <span className="qr-time">{t12(p.at.time)}</span>
                 <span className="qr-body">
-                  <span className="qr-text">{p.text || p.thread[0] || '(no text)'}</span>
+                  <span className="qr-text">{postText(p)}</span>
                   <span className="qr-meta">
                     <span className="chs">
                       <Chips ids={p.channels} />
@@ -196,7 +197,7 @@ export function Queue() {
               </button>
             ))}
           </div>
-          {filter === 'scheduled' && g.date >= today(tz) && <OpenTimes date={g.date} />}
+          {filter === 'scheduled' && canDraft && date >= t && <OpenTimes date={date} />}
         </section>
       ))}
     </div>
@@ -212,9 +213,9 @@ function mediaLabel(m: { kind: string }[]) {
 }
 
 function OpenTimes({ date }: { date: string }) {
-  const { compose, canDraft } = useApp()
+  const { compose } = useApp()
   const q = useQuery(orpc.posts.openTimes.queryOptions({ input: { date } }))
-  if (!q.data?.length || !canDraft) return null
+  if (!q.data?.length) return null
   return (
     <div className="qopen">
       <span>Open times</span>
@@ -233,17 +234,8 @@ function OpenTimes({ date }: { date: string }) {
   )
 }
 
-function SlotRow({
-  id,
-  name,
-  short,
-  times,
-}: {
-  id: string
-  name: string
-  short: string
-  times: string[]
-}) {
+function SlotRow({ c }: { c: State['channels'][number] }) {
+  const { id, name, short, postingTimes: times } = c
   const { canFull } = useApp()
   const [adding, setAdding] = React.useState(false)
   const [v, setV] = React.useState('09:00')
