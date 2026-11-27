@@ -10,7 +10,7 @@ import type { Instance } from '../core/instance'
 import { allows } from '../core/scopes'
 import type { HttpRoute } from '../core/server'
 import { type TarSource, tarStream } from '../core/tar'
-import { platform, PLATFORMS } from './platforms'
+import { PLATFORMS } from './platforms'
 import { inbox, metrics } from './schema'
 import * as channels from './services/channels'
 import * as mcp from './services/mcp'
@@ -25,20 +25,24 @@ const routes: HttpRoute[] = [
   async ({ inst, path, req, actor }) => {
     const m = path.match(/^oauth\/([a-z0-9-]+)\/callback$/)
     if (!m) return
-    const id = m[1]
-    if (!PLATFORMS.some((p) => p.id === id)) return deny(404, 'Unknown platform')
-    const back = (q: string) => Response.redirect(inst.url(`settings/channels?ch=${id}&${q}`), 302)
+    const pid = m[1]
+    if (!PLATFORMS.some((p) => p.id === pid)) return deny(404, 'Unknown platform')
+    const params = new URL(req.url).searchParams
+    const ch = channels.oauthChannel(inst, params) ?? ''
+    const back = (q: string) =>
+      Response.redirect(inst.url(`settings/channels?ch=${encodeURIComponent(ch)}&${q}`), 302)
     if (!actor || !allows(actor.scope, 'full'))
       return back(
         `error=${encodeURIComponent('Open this link in a browser that is signed in with full access.')}`,
       )
     try {
-      const acc = await channels.finishOAuth(inst, id, new URL(req.url).searchParams)
-      inst.audit.add(actor, 'channel.connect', `Connected ${platform(id).name} as ${acc.name}`, id)
+      const r = await channels.finishOAuth(inst, pid, params)
+      const name = channels.nameOf(inst, r.id)
+      inst.audit.add(actor, 'channel.connect', `Connected ${name} as ${r.account.name}`, r.id)
       return back('connected=1')
     } catch (e) {
       const msg = errMsg(e)
-      inst.log.warn(`oauth ${id}`, msg)
+      inst.log.warn(`oauth ${pid}`, msg)
       return back(`error=${encodeURIComponent(msg.slice(0, 300))}`)
     }
   },

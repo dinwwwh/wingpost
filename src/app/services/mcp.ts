@@ -85,12 +85,13 @@ const save = (inst: Instance, actor: Actor, input: posts.SaveInput) =>
 const TOOLS: Tool[] = [
   {
     id: 'list_channels',
-    desc: 'See which channels are connected',
+    desc: 'See which channels (accounts) are connected; a platform can have several',
     scope: 'read',
     input: z.object({}),
     run: (inst) =>
       channels.summaries(inst).map((c) => ({
         id: c.id,
+        platform: c.platform,
         name: c.name,
         enabled: c.enabled,
         status: c.status,

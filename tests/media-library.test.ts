@@ -8,6 +8,7 @@ let c: Awaited<ReturnType<typeof signIn>>
 beforeAll(async () => {
   s = await startServer()
   c = await signIn(s, 'full', 'Laptop')
+  await c.ok('channels.add', { platform: 'bluesky' })
 })
 afterAll(() => s.stop())
 

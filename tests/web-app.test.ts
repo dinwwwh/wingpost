@@ -81,10 +81,9 @@ describe('web app', () => {
     await see(page.getByRole('alert'), 'wrong or has expired')
     await login(page, 'full', 'Laptop')
 
-    // Setup: turn on Bluesky, paste keys, test.
+    // Setup: add a Bluesky account, paste keys, test.
     await see(page.getByRole('heading', { name: 'Where do you post?' }))
-    await page.locator('.prow', { hasText: 'Bluesky' }).locator('.prow-main').click()
-    await page.getByRole('button', { name: 'Turn on Bluesky' }).click()
+    await page.locator('.add-plats').getByRole('button', { name: 'Bluesky' }).click()
     await see(page.locator('.stp-t').first(), 'Create an app password')
     // Setup says what to allow and what to leave off.
     await see(page.locator('.perm'), 'An app password')
@@ -396,7 +395,9 @@ describe('web app', () => {
 
   test('the composer lists every problem with a post, not just the first', async () => {
     const c = await signIn(s, 'full', 'API')
-    await c.ok('channels.setEnabled', { id: 'bluesky', enabled: true })
+    // The first test set up Bluesky in the browser; on its own this test adds it.
+    if (!(await c.ok<any[]>('channels.list')).some((x) => x.id === 'bluesky'))
+      await c.ok('channels.add', { platform: 'bluesky' })
     await c.ok('channels.saveKeys', {
       id: 'bluesky',
       keys: { handle: 'me.bsky.social', appPassword: 'app-pass-1234' },
@@ -452,6 +453,33 @@ describe('web app', () => {
     s3.state.fail = 0
     await c.ok('backup.removeStorage')
     void s3.stop()
+  }, 30_000)
+
+  test('a second X account can share the X app already set up, and be removed', async () => {
+    await connectAll(await signIn(s, 'full', 'API'))
+    const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    await login(page, 'full', 'Owner')
+    await page.goto(s.base + 'settings/channels')
+    await page.getByRole('button', { name: 'Add account' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: 'X', exact: true }).click()
+    expect(await dialog.getByLabel('X app').locator('option').allInnerTexts()).toEqual([
+      'Same app as @me_x',
+      'A new app, with its own keys',
+    ])
+    await shot(page, '03a-add-account-dialog')
+    await dialog.getByRole('button', { name: 'Add X account' }).click()
+    await gone(dialog)
+    // The app keys are already there; this account only signs in.
+    await see(page.locator('.cd-title'), 'X (account 2)')
+    await see(page.locator('.chan-detail'), 'The app keys are shared with X (@me_x)')
+    await see(page.getByRole('button', { name: 'Save and connect X' }))
+    await shot(page, '03-add-account')
+    await page.getByRole('button', { name: 'Remove account' }).click()
+    await page.getByRole('button', { name: 'Remove X (account 2)' }).click()
+    await see(page.locator('.toast, [role=status]'), 'Removed X (account 2)')
+    await see(page.locator('.cd-title'), /^X$/)
+    await page.close()
   }, 30_000)
 
   test('no errors in the browser console', () => {

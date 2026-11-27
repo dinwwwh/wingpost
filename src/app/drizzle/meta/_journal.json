@@ -36,6 +36,13 @@
       "when": 1795775794203,
       "tag": "0004_drop_stats_jobs",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1795781683685,
+      "tag": "0005_accounts_and_apps",
+      "breakpoints": true
     }
   ]
 }

@@ -21,7 +21,6 @@ import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { allows, type Scope } from '../../core/scopes'
 import { shift } from '../../core/time'
-import { platform } from '../platforms'
 import { textFor } from '../platforms/count'
 import { media, postMedia, posts, type PostStatus, postTargets } from '../schema'
 import { addDays, fromZoned, zoned } from '../time'
@@ -192,26 +191,27 @@ export function problems(inst: Instance, input: SaveInput): string[] {
   const media = mediaRows(inst, input.media ?? [])
   const vids = media.filter((m) => m.kind === 'video').length
   for (const id of input.channels) {
-    const p = platform(id)
-    if (!channels.row(inst, id).enabled) out.push(`${p.name} is turned off.`)
+    const p = channels.platformOf(inst, id)
+    const name = channels.nameOf(inst, id)
+    if (!channels.row(inst, id).enabled) out.push(`${name} is turned off.`)
     const [t] = textFor(p.threads, input.overrides?.[id] ?? input.text, input.thread ?? [])
-    if (!t.trim() && !input.media?.length) out.push(`The ${p.name} version is empty.`)
+    if (!t.trim() && !input.media?.length) out.push(`The ${name} version is empty.`)
     const over = p.count(t) - p.limit
     if (over > 0)
-      out.push(`The ${p.name} version is ${over} character${over > 1 ? 's' : ''} too long.`)
+      out.push(`The ${name} version is ${over} character${over > 1 ? 's' : ''} too long.`)
     if (p.threads)
       for (const [i, part] of (input.thread ?? []).entries())
-        if (p.count(part) > p.limit) out.push(`Thread post ${i + 2} is too long for ${p.name}.`)
-    if (vids && !p.media.video) out.push(`${p.name} does not take video from Wingpost yet.`)
+        if (p.count(part) > p.limit) out.push(`Thread post ${i + 2} is too long for ${name}.`)
+    if (vids && !p.media.video) out.push(`${name} does not take video from Wingpost yet.`)
     else if (vids && media.length > 1)
-      out.push(`${p.name} takes one video on its own, with no images.`)
+      out.push(`${name} takes one video on its own, with no images.`)
     if (media.length - vids > p.media.maxImages)
-      out.push(`${p.name} takes at most ${p.media.maxImages} images.`)
+      out.push(`${name} takes at most ${p.media.maxImages} images.`)
     if (p.media.maxImageBytes)
       for (const m of media)
         if (m.kind === 'image' && m.size > p.media.maxImageBytes)
           out.push(
-            `${m.name} is larger than ${Math.round(p.media.maxImageBytes / 1000)} KB, the ${p.name} limit.`,
+            `${m.name} is larger than ${Math.round(p.media.maxImageBytes / 1000)} KB, the ${name} limit.`,
           )
   }
   return out
@@ -247,7 +247,7 @@ function store(inst: Instance, input: SaveInput, createdBy: string): PostDTO {
   if (existing?.status === 'publishing') throw busy()
   if (existing?.status === 'published')
     throw new UserError('This post is already published and cannot be changed.', 'CONFLICT')
-  for (const id of input.channels) platform(id)
+  for (const id of input.channels) channels.row(inst, id)
 
   let status: PostStatus = 'draft'
   let at: Date | null = input.scheduledAt ?? existing?.scheduledAt ?? null

@@ -9,7 +9,6 @@ import {
   AuthExpiredError,
   isRetryable,
   type MediaFile,
-  platform,
   type Progress,
   type PublishPart,
 } from '../platforms'
@@ -60,22 +59,24 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
   // Each channel goes out at once, so a slow one holds up no other.
   const one = async (tg: (typeof targets)[number]): Promise<string | undefined> => {
     if (tg.status === 'published') return
-    const p = platform(tg.channelId)
+    const id = tg.channelId
+    const p = channels.platformOf(inst, id)
+    const name = channels.nameOf(inst, id)
     // Failed for good on an earlier try (bad login, rejected post): left alone until Retry or an edit.
-    if (tg.status === 'failed') return `${p.name}: ${tg.error ?? 'failed'}`
-    const where = and(eq(postTargets.postId, postId), eq(postTargets.channelId, p.id))
+    if (tg.status === 'failed') return `${name}: ${tg.error ?? 'failed'}`
+    const where = and(eq(postTargets.postId, postId), eq(postTargets.channelId, id))
     const set = (v: Partial<typeof postTargets.$inferInsert>) =>
       inst.db.update(postTargets).set(v).where(where).run()
     const fail = (msg: string) => {
       set({ status: 'failed', error: msg })
-      return `${p.name}: ${msg}`
+      return `${name}: ${msg}`
     }
     // Turned off since the post was scheduled: nothing goes out there.
-    if (!channels.row(inst, p.id).enabled)
-      return fail(`${p.name} is turned off. Turn it on in Settings, then use Retry.`)
-    const ctx = channels.ctxFor(inst, p.id)
+    if (!channels.row(inst, id).enabled)
+      return fail(`${name} is turned off. Turn it on in Settings, then use Retry.`)
+    const ctx = channels.ctxFor(inst, id)
     const done = [...(tg.remoteParts ?? [])]
-    const key = (i: number) => `${post.createdAt.getTime()}|${postId}.${p.id}|${i}`
+    const key = (i: number) => `${post.createdAt.getTime()}|${postId}.${id}|${i}`
 
     if (tg.sending != null) {
       // The last try sent this item and never heard back (a timeout or a crash): it may be live.
@@ -83,7 +84,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
         ? await p.findByKey(ctx, key(tg.sending)).catch(() => undefined)
         : undefined
       // Never resend on a guess; Retry is the person's call.
-      if (found === undefined) return fail(unsure(p.name, tg.sending, done.length))
+      if (found === undefined) return fail(unsure(name, tg.sending, done.length))
       if (found) done[tg.sending] = found
       set({ sending: null, remoteParts: done, remoteId: done[0] ?? null })
     }
@@ -129,9 +130,9 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
       // settles it on the next try; anywhere else it is never sent again on a guess.
       const lost = inflight !== null && !answered(e)
       const settleLater = lost && !!p.findByKey
-      if (lost && !settleLater) msg = `${msg}. ${unsure(p.name, inflight!, done.length)}`
+      if (lost && !settleLater) msg = `${msg}. ${unsure(name, inflight!, done.length)}`
       if (!lost && inflight !== null) set({ sending: null })
-      if (e instanceof AuthExpiredError) channels.markExpired(inst, p.id, msg)
+      if (e instanceof AuthExpiredError) channels.markExpired(inst, id, msg)
       // Each channel decides for itself: one that can pass with time stays pending, the rest fail.
       const again = !(e instanceof AuthExpiredError) && (!lost || settleLater) && isRetryable(e)
       set({ status: again ? 'pending' : 'failed', error: msg })
@@ -139,8 +140,8 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
         retryable = true
         if (e instanceof ApiError) retryAfterMs = Math.max(retryAfterMs, e.retryAfterMs ?? 0)
       }
-      inst.log.warn(`publish ${postId} to ${p.id} failed`, msg)
-      return `${p.name}: ${msg}`
+      inst.log.warn(`publish ${postId} to ${id} failed`, msg)
+      return `${name}: ${msg}`
     }
   }
   const errors = (await Promise.all(targets.map(one))).filter((e) => e !== undefined)

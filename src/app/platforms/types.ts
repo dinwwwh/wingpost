@@ -4,6 +4,8 @@ export type KeyField = {
   placeholder?: string
   secret: boolean
   optional?: boolean
+  /** Belongs to the app (API key, App ID), which several accounts can share. Else to the account. */
+  app?: boolean
 }
 
 /** One step of a setup guide. `copy` is a value to paste into the platform's form. */
@@ -127,15 +129,26 @@ export interface Platform {
   guide(env: GuideEnv): GuideStep[]
   /** Permission ids the platform says were granted, when it can tell. */
   granted?(ctx: PlatformCtx): string[] | undefined
-  /** OAuth platforms show a callback URL and a "Connect" step. */
-  oauth: boolean
+  /**
+   * OAuth platforms show a callback URL and a "Connect" step. 'optional': the account's own keys
+   * can be pasted instead (X: the app owner's access token); other accounts sign in.
+   */
+  oauth: boolean | 'optional'
   threads: boolean
   firstComment: boolean
   media: { maxImages: number; video: boolean; maxImageBytes?: number }
 
   /** Checks the keys (and token) and returns the account. */
   test(ctx: PlatformCtx): Promise<Account>
-  authorizeUrl?(ctx: PlatformCtx, redirectUri: string, state: string): string
+  /**
+   * Where to send the person to sign in. `key` is what the callback brings back to find this
+   * sign-in, when the platform sends its own token instead of `state` (OAuth 1).
+   */
+  authorize?(
+    ctx: PlatformCtx,
+    redirectUri: string,
+    state: string,
+  ): Promise<{ url: string; key?: string }>
   /** Finishes OAuth; must call ctx.saveToken. */
   callback?(ctx: PlatformCtx, params: URLSearchParams, redirectUri: string): Promise<Account>
 

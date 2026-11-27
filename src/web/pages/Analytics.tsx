@@ -67,7 +67,7 @@ export function Analytics() {
               className={ch === c.id ? 'anch anch-on' : 'anch'}
               onClick={() => setCh(c.id)}
             >
-              <Tile id={c.id} short={c.short} size="xs" />
+              <Tile id={c.platform} short={c.short} size="xs" />
               {c.name}
             </button>
           ))}
@@ -167,7 +167,7 @@ export function Analytics() {
             {r.byChannel.map((x) => (
               <div key={x.id} className={ch === x.id ? 'chrow chrow-on' : 'chrow'}>
                 <span className="chn">
-                  <Tile id={x.id} short={x.short} size="sm" />
+                  <Tile id={x.platform} short={x.short} size="sm" />
                   {x.name}
                 </span>
                 <span>{x.posts}</span>

@@ -62,6 +62,7 @@ describe('serving under a sub-path', () => {
     const authed = client(s.base, { cookie: cookie.split(';')[0] })
 
     // Callback URLs come from the saved public URL, not from the Host header a caller sends.
+    await authed.ok('channels.add', { platform: 'facebook' })
     const r = await authed.fetch('api/rpc/channels/list', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'host': 'evil.example' },
@@ -145,7 +146,7 @@ describe('several people on one server', () => {
         defaultTime: '09:00',
       })
       await a.ok('posts.save', { channels: [], text: "A's secret plan", action: 'draft' })
-      await a.ok('channels.setEnabled', { id: 'bluesky', enabled: true })
+      await a.ok('channels.add', { platform: 'bluesky' })
       await a.ok('channels.saveKeys', {
         id: 'bluesky',
         keys: { handle: 'a.bsky.social', appPassword: 'tenant-a-pass' },
@@ -154,7 +155,7 @@ describe('several people on one server', () => {
 
       expect((await b.ok('state')).general.workspaceName).not.toBe('Tenant A')
       expect(await b.ok('posts.list', { status: ['draft'] })).toHaveLength(0)
-      expect((await b.ok('channels.list')).find((x: any) => x.id === 'bluesky').enabled).toBe(false)
+      expect((await b.ok('channels.list')).find((x: any) => x.id === 'bluesky')).toBeUndefined()
       expect(await b.ok('audit.list', { q: 'A agent' })).toHaveLength(0)
 
       // A's cookie and token are worthless at B.

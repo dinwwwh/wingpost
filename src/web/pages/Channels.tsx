@@ -16,6 +16,7 @@ export function ChannelsPanel() {
   const q = useQuery(orpc.channels.list.queryOptions())
   const params = new URLSearchParams(location.search)
   const [sel, setSel] = React.useState(params.get('ch'))
+  const [adding, setAdding] = React.useState(false)
   React.useEffect(() => {
     if (params.get('connected'))
       toast(`${state.channels.find((c) => c.id === params.get('ch'))?.name ?? 'Channel'} connected`)
@@ -27,15 +28,32 @@ export function ChannelsPanel() {
   const toggle = async (c: Channel, on: boolean) => {
     if (await act(api.channels.setEnabled({ id: c.id, enabled: on }))) setSel(c.id)
   }
-  if (!cur) return null
+  const added = (id: string) => {
+    setAdding(false)
+    setSel(id)
+  }
+  if (!q.data) return null
+  if (!cur)
+    return (
+      <div className="chan">
+        <div className="chan-detail">
+          <AddAccount onAdded={added} first />
+        </div>
+      </div>
+    )
   return (
     <div className="chan">
       <div className="chan-list">
         {list.map((c) => (
           <div key={c.id} className={c.id === cur.id ? 'prow prow-on' : 'prow'}>
             <button type="button" className="prow-main" onClick={() => setSel(c.id)}>
-              <Tile id={c.id} short={c.short} size="sm" />
-              <span className="prow-name">{c.name}</span>
+              <Tile id={c.platform} short={c.short} size="sm" />
+              <span className="prow-name">
+                {c.platformName}
+                <span className="prow-sub">
+                  {c.account?.handle ?? c.account?.name ?? 'Not connected'}
+                </span>
+              </span>
               <StatusChip st={c.status} />
             </button>
             <Switch
@@ -46,8 +64,113 @@ export function ChannelsPanel() {
             />
           </div>
         ))}
+        {canFull && (
+          <button type="button" className="btn sm ghost chan-add" onClick={() => setAdding(true)}>
+            <Icon n="plus" /> Add account
+          </button>
+        )}
       </div>
       <Detail key={cur.id} c={cur} onToggle={(v) => toggle(cur, v)} />
+      {adding && (
+        <Dialog
+          open
+          onOpenChange={(o: boolean) => {
+            if (!o) setAdding(false)
+          }}
+        >
+          <DialogBackdrop className="cm-backdrop" />
+          <DialogContent className="cm-dialog gd" aria-describedby={undefined}>
+            <div className="gd-head">
+              <div className="grow">
+                <DialogTitle>Add an account</DialogTitle>
+              </div>
+              <button
+                type="button"
+                className="ghost icon"
+                aria-label="Close"
+                onClick={() => setAdding(false)}
+              >
+                <Icon n="x" />
+              </button>
+            </div>
+            <div className="gd-body">
+              <AddAccount onAdded={added} />
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
+    </div>
+  )
+}
+
+/**
+ * Pick a platform, and on X or Facebook the app: one already set up (its accounts share the
+ * keys) or a new one with its own keys.
+ */
+function AddAccount({ onAdded, first }: { onAdded: (id: string) => void; first?: boolean }) {
+  const { canFull } = useApp()
+  const q = useQuery(orpc.channels.platforms.queryOptions())
+  const [pick, setPick] = React.useState<string | null>(null)
+  const [app, setApp] = React.useState('')
+  const p = q.data?.find((x) => x.id === pick)
+  async function add(platform: string, app: string | null) {
+    try {
+      const ch = await api.channels.add({ platform, app })
+      toast(`Added a new ${ch.platformName} account`)
+      await refresh()
+      onAdded(ch.id)
+    } catch (e) {
+      toastError(e)
+    }
+  }
+  const choose = (x: NonNullable<typeof q.data>[number]) => {
+    if (!x.apps?.length) return void add(x.id, null)
+    setPick(x.id)
+    setApp(x.apps[0].id)
+  }
+  return (
+    <div className="add-acc">
+      {first && <h3 className="cd-title">Add your first account</h3>}
+      <p className="muted small">Pick a platform. You can add several accounts on each.</p>
+      <div className="add-plats">
+        {q.data?.map((x) => (
+          <button
+            key={x.id}
+            type="button"
+            className={x.id === pick ? 'prow-main prow-on' : 'prow-main'}
+            aria-label={x.name}
+            disabled={!canFull}
+            onClick={() => choose(x)}
+          >
+            <Tile id={x.id} short={x.short} size="sm" />
+            <span className="prow-name">{x.name}</span>
+          </button>
+        ))}
+      </div>
+      {p?.apps?.length ? (
+        <div className="add-app">
+          <label className="field">
+            <span className="flabel">{p.name} app</span>
+            <select className="input" value={app} onChange={(e) => setApp(e.target.value)}>
+              {p.apps.map((a) => (
+                <option key={a.id} value={a.id}>
+                  Same app as {a.accounts.join(', ')}
+                </option>
+              ))}
+              <option value="">A new app, with its own keys</option>
+            </select>
+          </label>
+          <p className="muted small">
+            Accounts on one app share its keys, so you paste them once. A new app suits another
+            developer account or project.
+          </p>
+          <div>
+            <button type="button" className="btn primary" onClick={() => add(p.id, app || null)}>
+              Add {p.name} account
+            </button>
+          </div>
+        </div>
+      ) : null}
     </div>
   )
 }
@@ -67,12 +190,19 @@ function Detail({ c, onToggle }: { c: Channel; onToggle: (v: boolean) => void })
   const [note, setNote] = React.useState<{ ok: boolean; text: string } | null>(
     c.status === 'ok' && c.account ? { ok: true, text: connectedAs(c.account) } : null,
   )
-  // Changing a plain field clears saved secrets on the server, so they must be pasted again.
-  const reenter = c.fields.some((f) => !f.secret && vals[f.key] !== (f.value ?? ''))
-  const saved = (f: Channel['fields'][number]) => f.set && !(f.secret && reenter)
-  const missing = c.fields.some((f) => !f.optional && !saved(f) && !vals[f.key]?.trim())
+  // Changing a plain field clears saved secrets on the server (of the app, or of the account),
+  // so they must be pasted again.
+  const reenter = (app: boolean) =>
+    c.fields.some((f) => f.app === app && !f.secret && vals[f.key] !== (f.value ?? ''))
+  const saved = (f: Channel['fields'][number]) => f.set && !(f.secret && reenter(f.app))
+  const filled = (f: Channel['fields'][number]) => saved(f) || !!vals[f.key]?.trim()
+  const missing = c.fields.some((f) => !f.optional && !filled(f))
   const dirty = c.fields.some((f) => (f.secret ? !!vals[f.key] : vals[f.key] !== (f.value ?? '')))
-  const needsOAuth = c.oauth && !c.connected
+  const own = c.fields.filter((f) => !f.app)
+  // X: the app owner pastes the access token; any other account signs in.
+  const needsOAuth =
+    !c.connected && (c.oauth === true || (c.oauth === 'optional' && !own.every(filled)))
+  const appFields = c.fields.filter((f) => f.app)
 
   async function save() {
     if (dirty) {
@@ -106,14 +236,14 @@ function Detail({ c, onToggle }: { c: Channel; onToggle: (v: boolean) => void })
   const label = busy
     ? 'Testing…'
     : needsOAuth
-      ? `Save and connect ${c.name}`
+      ? `Save and connect ${c.platformName}`
       : dirty
         ? 'Save and test'
         : 'Test connection'
   return (
     <div className="chan-detail">
       <div className="cd-head">
-        <Tile id={c.id} short={c.short} />
+        <Tile id={c.platform} short={c.short} />
         <div className="grow">
           <h2 className="cd-title">{c.name}</h2>
           <p className="muted small">{c.about}</p>
@@ -175,8 +305,15 @@ function Detail({ c, onToggle }: { c: Channel; onToggle: (v: boolean) => void })
             <span className="stp-n">2</span>
             <div className="stp-b">
               <div className="stp-t">Paste your keys</div>
+              {appFields.length > 0 && (
+                <p className="muted small">
+                  {c.app?.shared.length
+                    ? `The app keys are shared with ${c.app.shared.join(', ')}: a change here changes them there too.`
+                    : 'The app keys are shared by every account you add on this app.'}
+                </p>
+              )}
               <div className="fields">
-                {c.fields.map((f) => (
+                {[...appFields, ...own].map((f) => (
                   <label key={f.key} className="field">
                     <span className="flabel">{f.label}</span>
                     <input
@@ -198,6 +335,12 @@ function Detail({ c, onToggle }: { c: Channel; onToggle: (v: boolean) => void })
                   </label>
                 ))}
               </div>
+              {c.oauth === 'optional' && (
+                <p className="muted small">
+                  The access token is only for the account that owns the app. For any other account,
+                  leave it empty and connect {c.platformName}.
+                </p>
+              )}
               {c.keysUpdatedAt && (
                 <p className="muted small">
                   Saved secrets can't be viewed again, only replaced. Last replaced{' '}
@@ -210,7 +353,7 @@ function Detail({ c, onToggle }: { c: Channel; onToggle: (v: boolean) => void })
             <span className="stp-n">3</span>
             <div className="stp-b">
               <div className="stp-t">
-                {needsOAuth ? `Connect ${c.name}` : 'Test the connection'}
+                {needsOAuth ? `Connect ${c.platformName}` : 'Test the connection'}
               </div>
               <div className="test-row">
                 <button
@@ -229,7 +372,7 @@ function Detail({ c, onToggle }: { c: Channel; onToggle: (v: boolean) => void })
                   </span>
                 )}
                 {!note && c.lastError && <span className="tnote tnote-err">{c.lastError}</span>}
-                {c.connected && c.oauth && canFull && (
+                {c.connected && canFull && (
                   <button type="button" className="ghost danger" onClick={disconnect}>
                     Disconnect
                   </button>
@@ -241,6 +384,40 @@ function Detail({ c, onToggle }: { c: Channel; onToggle: (v: boolean) => void })
       )}
       {c.enabled && c.choices.length > 1 && <PostAs c={c} />}
       {c.enabled && c.inbox && <InboxEvery c={c} />}
+      {canFull && <Remove c={c} />}
+    </div>
+  )
+}
+
+/** Removes the account, after saying what goes with it. */
+function Remove({ c }: { c: Channel }) {
+  const [open, setOpen] = React.useState(false)
+  return (
+    <div className="cd-remove">
+      {open ? (
+        <div className="bk-restore">
+          <span className="fhelp">
+            Removes {c.name} with its keys, replies and stats. Posts not out yet stop going there;
+            published ones stay in your history.
+          </span>
+          <div className="row">
+            <button
+              type="button"
+              className="btn sm bk-danger"
+              onClick={() => act(api.channels.remove({ id: c.id }), `Removed ${c.name}`)}
+            >
+              Remove {c.name}
+            </button>
+            <button type="button" className="btn sm ghost" onClick={() => setOpen(false)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button type="button" className="ghost danger" onClick={() => setOpen(true)}>
+          Remove account
+        </button>
+      )}
     </div>
   )
 }
@@ -299,9 +476,9 @@ function Guide({ c }: { c: Channel }) {
           <DialogBackdrop className="cm-backdrop" />
           <DialogContent className="cm-dialog gd" aria-describedby={undefined}>
             <div className="gd-head">
-              <Tile id={c.id} short={c.short} />
+              <Tile id={c.platform} short={c.short} />
               <div className="grow">
-                <DialogTitle>Set up {c.name} for Wingpost</DialogTitle>
+                <DialogTitle>Set up {c.platformName} for Wingpost</DialogTitle>
                 <p className="muted small">
                   Step {i! + 1} of {steps.length}
                 </p>
@@ -410,7 +587,7 @@ function Perms({ c, onReconnect }: { c: Channel; onReconnect: () => void }) {
     <PermRow
       key={p.id}
       p={p}
-      miss={p.granted === false ? `${c.name} did not grant this.` : undefined}
+      miss={p.granted === false ? `${c.platformName} did not grant this.` : undefined}
     />
   )
   const features = Object.keys(c.features) as Feature[]

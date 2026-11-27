@@ -1,6 +1,6 @@
 # Wingpost
 
-Self-hosted social media scheduler. One Docker image, one data folder. Schedule and publish to **X, Facebook, Bluesky and Mastodon**, answer replies in one inbox, see what works in analytics, and let AI assistants help through a built-in MCP server.
+Self-hosted social media scheduler. One Docker image, one data folder. Schedule and publish to **X, Facebook, Bluesky and Mastodon**, with as many accounts on each as you like, answer replies in one inbox, see what works in analytics, and let AI assistants help through a built-in MCP server.
 
 <table>
 <tr>

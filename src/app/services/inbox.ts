@@ -4,7 +4,6 @@ import type { Actor } from '../../core/auth/provider'
 import { newId } from '../../core/auth/tokens'
 import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
-import { platform, PLATFORMS } from '../platforms'
 import { inbox, posts, postTargets } from '../schema'
 import { auditReply } from './audit'
 import { rest, resting } from './background'
@@ -52,8 +51,8 @@ const earlier = (inst: Instance, channelId: string, remoteId: string) =>
  */
 export async function sync(inst: Instance, opts: { due?: boolean } = {}): Promise<number> {
   let added = 0
-  for (const p of PLATFORMS) {
-    const id = p.id
+  for (const { id } of channels.summaries(inst)) {
+    const p = channels.platformOf(inst, id)
     if (!p.fetchReplies || channels.cannot(inst, id, 'inbox') || resting(inst, id)) continue
     const wait = channels.inboxWait(inst, id)
     if (!wait) continue
@@ -206,20 +205,22 @@ export async function reply(inst: Instance, actor: Actor, key: string, text: str
     .limit(1)
     .get()
   if (!target?.replyRef) throw new UserError('Conversation not found', 'NOT_FOUND')
-  const p = platform(target.channelId)
+  const id = target.channelId
+  const p = channels.platformOf(inst, id)
+  const name = channels.nameOf(inst, id)
   if (!p.reply) throw new UserError(`${p.name} replies are not supported yet.`)
-  const why = channels.cannot(inst, p.id, 'inbox')
+  const why = channels.cannot(inst, id, 'inbox')
   if (why) throw new UserError(why)
-  if (p.count(text) > p.limit) throw new UserError(`The reply is too long for ${p.name}.`)
-  const r = await p.reply(channels.ctxFor(inst, p.id), target.replyRef, text).catch((e) => {
-    rest(inst, p.id, e)
+  if (p.count(text) > p.limit) throw new UserError(`The reply is too long for ${name}.`)
+  const r = await p.reply(channels.ctxFor(inst, id), target.replyRef, text).catch((e) => {
+    rest(inst, id, e)
     throw e
   })
   inst.db
     .insert(inbox)
     .values({
       id: newId(),
-      channelId: p.id,
+      channelId: id,
       remoteId: r.id,
       threadKey: key,
       postId: target.postId,

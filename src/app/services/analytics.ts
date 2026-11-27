@@ -58,8 +58,9 @@ async function refresh(inst: Instance, since: Date, channel?: string) {
     )
     .all()
   for (const [ch, list] of Map.groupBy(rows, (r) => r.channelId)) {
-    const p = platform(ch)
-    if (!p.metrics || channels.cannot(inst, ch, 'analytics') || resting(inst, ch)) continue
+    if (channels.cannot(inst, ch, 'analytics') || resting(inst, ch)) continue
+    const p = channels.platformOf(inst, ch)
+    if (!p.metrics) continue
     try {
       const m = await p.metrics(
         channels.ctxFor(inst, ch),
@@ -179,7 +180,13 @@ export async function report(
   const byChannel = channels
     .summaries(inst)
     .filter((c) => c.enabled || curBy.has(c.id))
-    .map((c) => ({ id: c.id, name: c.name, short: c.short, ...kpi(curBy.get(c.id) ?? []) }))
+    .map((c) => ({
+      id: c.id,
+      platform: c.platform,
+      name: c.name,
+      short: c.short,
+      ...kpi(curBy.get(c.id) ?? []),
+    }))
 
   const top = cur
     .toSorted((a, b) => eng(b) - eng(a) || b.impressions - a.impressions)
@@ -205,7 +212,7 @@ export async function report(
     fetchedAt: fetched.length ? new Date(Math.min(...fetched)) : null,
     /** Channels with posts in this period whose platform does not count impressions. */
     noImpressions: byChannel
-      .filter((c) => c.posts && platform(c.id).impressions === false)
+      .filter((c) => c.posts && platform(c.platform).impressions === false)
       .map((c) => c.name),
   }
 }

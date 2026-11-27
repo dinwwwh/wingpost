@@ -36,7 +36,7 @@ export function Setup() {
       <main className="e-wrap">
         <div className="e-head">
           <h1 className="serif e-h1">Where do you post?</h1>
-          <p className="muted">Turn on the ones you use.</p>
+          <p className="muted">Add the accounts you post from.</p>
         </div>
         <PublicUrl setup className="e-url" />
         <ChannelsPanel />
