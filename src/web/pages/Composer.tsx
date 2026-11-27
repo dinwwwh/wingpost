@@ -24,6 +24,9 @@ import { act, Icon, Switch, Tile, toast } from '../ui'
 import { Thumb, uploadFiles } from './Media'
 
 type M = { id: string; name: string; kind: string; alt: string; path?: string }
+const ring = (r: number | null) =>
+  r === null || r > 20 ? 'ring' : r < 0 ? 'ring ring-over' : 'ring ring-warn'
+const circ = 2 * Math.PI * 8
 export type ComposeInit = {
   id?: string
   date?: string
@@ -112,23 +115,21 @@ function Editor({
   const fileVid = React.useRef<HTMLInputElement>(null)
   const out = post?.status === 'published' || post?.status === 'publishing'
   const readOnly = post ? !canChangePost(scope, post.status) : !canDraft
-  const draftOnly = !canWrite
 
   const selC = chans.filter((c) => sel.includes(c.id))
   const pvId = pv && sel.includes(pv) ? pv : (selC[0]?.id ?? null)
   const pvC = chans.find((c) => c.id === pvId)
-  const canThread = selC.some((c) => c.threads)
+  const threadC = selC.filter((c) => c.threads)
+  const plainC = selC.filter((c) => !c.threads)
+  const canThread = threadC.length > 0
+  const threadLim = Math.min(...threadC.map((c) => c.limit))
   const canFc = selC.some((c) => c.firstComment)
   const curText = tab === 'all' ? text : (ov[tab] ?? text)
-  const limitC =
-    tab === 'all'
-      ? [...selC].toSorted((a, b) => a.limit - b.limit)[0]
-      : chans.find((c) => c.id === tab)
-  const rem = limitC ? limitC.limit - countFor(limitC.id, curText) : null
-  const ring = (r: number | null) =>
-    r === null ? 'ring' : r < 0 ? 'ring ring-over' : r <= 20 ? 'ring ring-warn' : 'ring'
-  const circ = 2 * Math.PI * 8
-  const frac = limitC ? Math.min(1, countFor(limitC.id, curText) / limitC.limit) : 0
+  const tabC = chans.find((c) => c.id === tab)
+  const limitC = tab === 'all' ? selC.toSorted((a, b) => a.limit - b.limit)[0] : tabC
+  const used = limitC ? countFor(limitC.id, curText) : 0
+  const rem = limitC ? limitC.limit - used : null
+  const frac = limitC ? Math.min(1, used / limitC.limit) : 0
 
   const input = (action: 'draft' | 'schedule' | 'now' | 'queue') => ({
     id: post?.id,
@@ -144,7 +145,7 @@ function Editor({
 
   const slot = useQuery({
     ...orpc.posts.nextSlot.queryOptions({ input: { channels: sel, exceptPost: post?.id } }),
-    enabled: sel.length > 0,
+    enabled: sel.length > 0 && !readOnly && canWrite,
   })
   // Ask the server what is wrong once typing pauses, not on every key.
   const now = input('schedule')
@@ -156,7 +157,7 @@ function Editor({
   }, [nowKey])
   const check = useQuery({
     ...orpc.posts.check.queryOptions({ input: checked }),
-    enabled: sel.length > 0,
+    enabled: sel.length > 0 && !readOnly,
     placeholderData: (p) => p,
   })
   const problems = check.data?.problems ?? []
@@ -175,8 +176,8 @@ function Editor({
             : `Scheduled for ${when(p.scheduledAt!, tz)}`
       if (!post) writeUnsent(null)
       toast(msg)
-      void refresh()
       onClose()
+      void refresh()
     } catch (e) {
       setErr(errMsg(e))
       setBusy(false)
@@ -188,8 +189,10 @@ function Editor({
   async function retry() {
     if (await act(api.posts.retry({ id: post!.id }), 'Trying again')) onClose()
   }
-  async function onFiles(list: FileList | null) {
+  async function onFiles(e: React.ChangeEvent<HTMLInputElement>) {
+    const list = e.target.files
     if (list?.length) await act(uploadFiles(list), (r) => setMedia((m) => [...m, ...r]))
+    e.target.value = ''
   }
   const setCur = (v: string) => (tab === 'all' ? setText(v) : setOv({ ...ov, [tab]: v }))
 
@@ -214,8 +217,8 @@ function Editor({
           : 'Edit post'
   const pvText = pvId ? (ov[pvId] ?? text) : ''
   const failCh = post?.targets?.find((t) => t.status === 'failed')
-  const expired =
-    failCh && state.channels.find((c) => c.id === failCh.channelId)?.status === 'expired'
+  const chan = (id?: string) => state.channels.find((c) => c.id === id)
+  const failC = chan(failCh?.channelId)
 
   return (
     <Dialog
@@ -248,16 +251,16 @@ function Editor({
                   {post.lastTryAt && <span>Last try: {when(post.lastTryAt, tz)}</span>}
                 </div>
                 <div className="fail-acts">
-                  {expired && (
+                  {failC?.status === 'expired' && (
                     <button
                       type="button"
                       className="btn sm"
                       onClick={() => {
                         onClose()
-                        go(`settings/channels?ch=${failCh.channelId}`)
+                        go(`settings/channels?ch=${failC.id}`)
                       }}
                     >
-                      Reconnect {state.channels.find((c) => c.id === failCh.channelId)?.name}
+                      Reconnect {failC.name}
                     </button>
                   )}
                   {canWrite && (
@@ -282,7 +285,7 @@ function Editor({
                       rel="noreferrer"
                       style={{ marginRight: 8 }}
                     >
-                      Open on {state.channels.find((c) => c.id === t.channelId)?.name}
+                      Open on {chan(t.channelId)?.name}
                     </a>
                   ))}
               </div>
@@ -456,20 +459,14 @@ function Editor({
                       accept="image/*"
                       multiple
                       hidden
-                      onChange={(e) => {
-                        void onFiles(e.target.files)
-                        e.target.value = ''
-                      }}
+                      onChange={(e) => void onFiles(e)}
                     />
                     <input
                       ref={fileVid}
                       type="file"
                       accept="video/*"
                       hidden
-                      onChange={(e) => {
-                        void onFiles(e.target.files)
-                        e.target.value = ''
-                      }}
+                      onChange={(e) => void onFiles(e)}
                     />
                     <button
                       type="button"
@@ -530,15 +527,13 @@ function Editor({
                   ? selC.length > 1
                     ? 'Goes to every channel.'
                     : ''
-                  : `This version only goes to ${chans.find((c) => c.id === tab)?.name}.`}
+                  : `This version only goes to ${tabC?.name}.`}
               </p>
               {mediaWarn && <p className="ed-warn">{mediaWarn}</p>}
               {canThread && thread.length > 0 && (
                 <div className="thread">
                   {thread.map((t, i) => {
-                    const lim = Math.min(...selC.filter((c) => c.threads).map((c) => c.limit))
-                    const r =
-                      lim - Math.max(...selC.filter((c) => c.threads).map((c) => countFor(c.id, t)))
+                    const r = threadLim - Math.max(...threadC.map((c) => countFor(c.id, t)))
                     return (
                       <div key={i} className="tpart">
                         <div className="tpart-h">
@@ -587,17 +582,9 @@ function Editor({
                 )}
                 <span className="muted small">
                   {canThread
-                    ? `Threads go to ${selC
-                        .filter((c) => c.threads)
-                        .map((c) => c.name)
-                        .join(' and ')}${
-                        selC.some((c) => !c.threads)
-                          ? `; ${selC
-                              .filter((c) => !c.threads)
-                              .map((c) => c.name)
-                              .join(
-                                ', ',
-                              )} get${selC.filter((c) => !c.threads).length === 1 ? 's' : ''} one post with all parts`
+                    ? `Threads go to ${threadC.map((c) => c.name).join(' and ')}${
+                        plainC.length
+                          ? `; ${plainC.map((c) => c.name).join(', ')} get${plainC.length === 1 ? 's' : ''} one post with all parts`
                           : ''
                       }.`
                     : ''}
@@ -780,7 +767,7 @@ function Editor({
               <button type="button" className="btn" disabled={busy} onClick={() => save('draft')}>
                 Save draft
               </button>
-              {!draftOnly && (
+              {canWrite ? (
                 <>
                   <button type="button" className="btn" disabled={busy} onClick={() => save('now')}>
                     Publish now
@@ -807,8 +794,9 @@ function Editor({
                     <Icon n="clock" /> Schedule
                   </button>
                 </>
+              ) : (
+                <span className="muted small">This session can save drafts only.</span>
               )}
-              {draftOnly && <span className="muted small">This session can save drafts only.</span>}
             </>
           )}
         </div>

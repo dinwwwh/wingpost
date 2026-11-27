@@ -51,7 +51,6 @@ export const coreRouter = {
         id: s.id,
         name: s.name,
         scope: s.scope,
-        scopeLabel: SCOPE_LABEL[s.scope],
         createdAt: s.createdAt,
         lastSeenAt: s.lastSeenAt,
         current: context.actor.id === s.id,
