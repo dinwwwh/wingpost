@@ -259,6 +259,8 @@ describe('connecting a channel', () => {
       await Bun.sleep(100)
     }
     expect(got.targets[0].error).toContain('the access token is read-only')
+    // X answered, so the post surely did not go out.
+    expect(got.targets[0].error).not.toContain('Not sure')
   })
 
   test('saved keys can be replaced but never shown again, whatever the access', async () => {

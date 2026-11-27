@@ -4,7 +4,7 @@ import { closeSync, fstatSync, openSync, readSync, writeSync } from 'node:fs'
 const enc = new TextEncoder()
 const dec = new TextDecoder()
 
-function header(name: string, size: number, mtime: number): Uint8Array {
+function header(name: string, size: number): Uint8Array {
   const h = new Uint8Array(512)
   let n = name,
     prefix = ''
@@ -20,7 +20,7 @@ function header(name: string, size: number, mtime: number): Uint8Array {
   put(oct(0, 8), 108, 8)
   put(oct(0, 8), 116, 8)
   put(oct(size, 12), 124, 12)
-  put(oct(Math.floor(mtime / 1000), 12), 136, 12)
+  put(oct(Math.floor(Date.now() / 1000), 12), 136, 12)
   put('        ', 148, 8)
   h[156] = 48 // '0' regular file
   put('ustar\0', 257, 6)
@@ -37,15 +37,15 @@ export type TarSource = { name: string; data?: Uint8Array; file?: string }
 
 async function* chunks(entries: TarSource[]): AsyncGenerator<Uint8Array> {
   for (const e of entries) {
-    const size = e.data ? e.data.length : Bun.file(e.file!).size
-    yield header(e.name, size, Date.now())
-    if (e.data) yield e.data
+    const f = e.file ? Bun.file(e.file) : null
+    const size = f ? f.size : e.data!.length
+    yield header(e.name, size)
+    if (!f) yield e.data!
     else {
       let n = 0
-      const r = Bun.file(e.file!).stream().getReader()
-      for (let c = await r.read(); !c.done; c = await r.read()) {
-        n += c.value.length
-        yield c.value
+      for await (const c of f.stream()) {
+        n += c.length
+        yield c
       }
       if (n !== size) throw new Error(`${e.name} changed while it was being saved`)
     }
@@ -94,12 +94,14 @@ export function indexTar(file: string): TarIndexEntry[] {
   }
 }
 
+// One buffer for every copy: extractTo is synchronous, so copies never overlap.
+const buf = new Uint8Array(1 << 20)
+
 /** Copies one entry out of a tar file in 1 MB pieces. */
 export function extractTo(file: string, e: TarIndexEntry, dest: string, mode?: number) {
   const src = openSync(file, 'r')
   const out = openSync(dest, 'w', mode)
   try {
-    const buf = new Uint8Array(1 << 20)
     for (let done = 0; done < e.size;) {
       const n = readSync(src, buf, 0, Math.min(buf.length, e.size - done), e.offset + done)
       if (n <= 0) throw new Error('The archive is cut short')
