@@ -8,6 +8,7 @@ import {
   type Account,
   AuthExpiredError,
   type Feature,
+  FEATURES,
   type Platform,
   platform,
   type PlatformCtx,
@@ -263,9 +264,21 @@ export const summaries = (inst: Instance) =>
       postingTimes: r.postingTimes,
     }
   })
-/** Channels that are on and signed in, for background syncs. */
-export const usable = (inst: Instance) =>
-  summaries(inst).filter((c) => c.status === 'ok' || c.status === 'ready')
+/**
+ * Why a channel cannot use a feature right now, in plain words, or null when it can: it must be
+ * on, signed in, and have the feature on and granted. Inbox syncs, replies and analytics ask this.
+ */
+export function cannot(inst: Instance, id: string, f: Feature): string | null {
+  const p = platform(id)
+  const status = computeStatus(inst, p, row(inst, id))
+  if (status === 'off') return `${p.name} is turned off. Turn it on in Settings › Channels.`
+  if (status !== 'ok' && status !== 'ready') return `Reconnect ${p.name} in Settings › Channels.`
+  if (!featureOn(inst, id, f)) {
+    const name = FEATURES[f].name
+    return `${name[0].toUpperCase()}${name.slice(1)} is off for ${p.name}, or ${p.name} did not grant it. Turn it on in Settings › Channels and reconnect.`
+  }
+  return null
+}
 
 export function setEnabled(inst: Instance, id: string, enabled: boolean) {
   row(inst, id)

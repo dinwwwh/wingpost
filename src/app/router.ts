@@ -11,7 +11,7 @@ import { allows } from '../core/scopes'
 import { type Feature, FEATURES } from './platforms/types'
 import { POST_STATUSES } from './schema'
 import * as analytics from './services/analytics'
-import { auditPost, auditReply, channelName } from './services/audit'
+import { auditPost, channelName } from './services/audit'
 import * as channels from './services/channels'
 import * as inbox from './services/inbox'
 import * as mcp from './services/mcp'
@@ -319,11 +319,9 @@ export const appRouter = {
       }),
     reply: write
       .input(z.object({ key: z.string(), text: z.string().max(10000) }))
-      .handler(async ({ input, context }) => {
-        const r = await inbox.reply(context.inst, input.key, input.text)
-        auditReply(context.inst, context.actor, input.key, r, input.text)
-        return r
-      }),
+      .handler(({ input, context }) =>
+        inbox.reply(context.inst, context.actor, input.key, input.text),
+      ),
     sync: draft.handler(async ({ context }) => ({ added: await inbox.sync(context.inst) })),
   },
 
