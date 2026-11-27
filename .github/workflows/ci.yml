@@ -46,7 +46,7 @@ jobs:
           bun run db:generate
           git status --porcelain src/core/drizzle src/app/drizzle | tee /dev/stderr | (! grep .)
       - run: bunx playwright install --with-deps chromium
-      - run: bun test tests
+      - run: bun run test
       # The README screenshots come from this script; it must keep working. Compare with docs/images.
       - run: bun run screenshots
       - uses: actions/upload-artifact@v4
@@ -85,6 +85,6 @@ jobs:
           docker inspect -f '{{.State.Health.Status}}' wingpost | grep -x healthy
           docker images wingpost:ci
           docker rm -f wingpost
-      - run: bun test tests
+      - run: bun run test
         env:
           WINGPOST_BIN: dist/wingpost

@@ -15,8 +15,8 @@ Wingpost: a self-hosted social media scheduler. One Bun binary, one data folder.
 ```bash
 bun install
 bun run dev                  # server on ./.data with reload
-bun test tests               # every e2e test
-bun test tests/<file>        # one test file
+bun run test                 # every e2e test (bun test with a 60 s limit per test)
+bun run test tests/<file>    # one test file
 bun run check                # bun lint: type-aware lint and type check (config in bunfig.toml)
 bun run fix                  # check, applying fixes
 bun run format               # bun fmt (config in bunfig.toml)
