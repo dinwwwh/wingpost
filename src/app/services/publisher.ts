@@ -13,6 +13,7 @@ import {
   type Progress,
   type PublishPart,
 } from '../platforms'
+import { joinThread } from '../platforms/count'
 import { media, postMedia, posts, postTargets } from '../schema'
 import { zoned } from '../time'
 import { auditPost } from './audit'
@@ -138,7 +139,7 @@ async function publishOnce(inst: Instance, postId: string, attempt: number) {
           { text: main, media: files },
           ...thread.filter((s) => s.trim()).map((text) => ({ text, media: [] })),
         ]
-      : [{ text: [main, ...thread].filter((s) => s.trim()).join('\n\n'), media: files }]
+      : [{ text: joinThread(main, thread), media: files }]
     let inflight: number | null = null
     const progress: Progress = {
       done,

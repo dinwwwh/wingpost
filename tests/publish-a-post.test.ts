@@ -819,6 +819,17 @@ describe('channels and limits', () => {
     expect([r.status, String(r.error?.message)]).toEqual([400, expect.stringContaining('X limit')])
   })
 
+  test('Facebook gets the whole thread in one post, so its length counts it all', async () => {
+    const r = await c.call('posts.check', {
+      channels: ['facebook'],
+      text: 'a'.repeat(63_000),
+      thread: ['b'.repeat(300)],
+      action: 'now',
+    })
+    // 63,000 + two line breaks + 300 is 96 over the 63,206 limit.
+    expect(r.data.problems).toEqual(['The Facebook version is 96 characters too long.'])
+  })
+
   test('a video goes on its own, so adding images is refused', async () => {
     const fd = new FormData()
     const mp4 = new Uint8Array([0, 0, 0, 0x18, ...new TextEncoder().encode('ftypmp42')])

@@ -144,4 +144,4 @@ export const pollPosts = (s: State) => (s.publishingSoon ? 5000 : 30_000)
 /** Post time: scheduled or published, else last edit (drafts). */
 export const postAt = (p: Post) => p.publishedAt ?? p.scheduledAt ?? p.updatedAt
 
-export { countFor, shownFor } from '../app/platforms/count'
+export { countFor, joinThread, shownFor } from '../app/platforms/count'

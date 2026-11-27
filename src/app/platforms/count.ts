@@ -73,3 +73,7 @@ export const shownFor = (id: string, text: string) =>
 export function countFor(id: string, text: string) {
   return id === 'x' ? countX(text) : id === 'bluesky' ? countBluesky(text) : graphemes(text)
 }
+
+/** A channel without threads gets the post and every thread post joined into one. */
+export const joinThread = (main: string, thread: string[]) =>
+  [main, ...thread].filter((s) => s.trim()).join('\n\n')

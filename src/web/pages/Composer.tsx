@@ -10,6 +10,7 @@ import {
   countFor,
   errMsg,
   fromZoned,
+  joinThread,
   orpc,
   type Post,
   PST,
@@ -122,12 +123,16 @@ function Editor({
   const threadC = selC.filter((c) => c.threads)
   const plainC = selC.filter((c) => !c.threads)
   const canThread = threadC.length > 0
+  const sentThread = canThread ? thread : [] // without a thread channel, the thread is not sent
   const threadLim = Math.min(...threadC.map((c) => c.limit))
   const canFc = selC.some((c) => c.firstComment)
   const curText = tab === 'all' ? text : (ov[tab] ?? text)
   const tabC = chans.find((c) => c.id === tab)
   const limitC = tab === 'all' ? selC.toSorted((a, b) => a.limit - b.limit)[0] : tabC
-  const used = limitC ? countFor(limitC.id, curText) : 0
+  // A channel without threads gets the thread joined to the post, so count it all.
+  const used = limitC
+    ? countFor(limitC.id, limitC.threads ? curText : joinThread(curText, sentThread))
+    : 0
   const rem = limitC ? limitC.limit - used : null
   const frac = limitC ? Math.min(1, used / limitC.limit) : 0
 
@@ -205,7 +210,8 @@ function Editor({
         : post.status === 'failed'
           ? 'Failed post'
           : 'Edit post'
-  const pvText = pvId ? (ov[pvId] ?? text) : ''
+  const pvMain = pvId ? (ov[pvId] ?? text) : ''
+  const pvText = pvC && !pvC.threads ? joinThread(pvMain, sentThread) : pvMain
   const failCh = post?.targets?.find((t) => t.status === 'failed')
   const chan = (id?: string) => state.channels.find((c) => c.id === id)
   const failC = chan(failCh?.channelId)
