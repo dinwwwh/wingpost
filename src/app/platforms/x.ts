@@ -154,31 +154,20 @@ export const x: Platform = {
   ],
   guide: ({ baseUrl }) => [
     {
-      title: 'Open the X developer console',
-      text: 'Sign in with the X account you want to post as and accept the developer agreement.',
+      title: 'Create an app',
+      text: 'Sign in at console.x.com with the X account you post from. The X API is pay-per-use, so buy a few credits under Credits: posts, reply checks and analytics spend them (you can turn reply checks off in Wingpost). Then open Apps and create one. Any name works:',
+      copy: { label: 'App name', value: 'Wingpost' },
       link: { href: 'https://console.x.com', label: 'Open console.x.com' },
     },
     {
-      title: 'Add a few credits',
-      text: 'The X API is pay-per-use: each post spends credits. Buy a small amount under Credits. Reply checks and analytics spend credits too; you can turn reply checks off in Wingpost.',
-    },
-    {
-      title: 'Create an app',
-      text: 'Open Apps and create one, or use the app X already made for you. Any name works.',
-    },
-    {
-      title: 'Set it to Read and write',
-      text: 'Under User authentication settings choose Set up. Set App permissions to Read and write. X also asks for a callback and website URL: Wingpost does not use them, so paste your Wingpost address in both (if it is not on a public https address yet, https://example.com works), then save.',
-      copy: { label: 'Wingpost address', value: baseUrl },
+      title: 'Set up user authentication',
+      text: 'In the app, open User authentication settings, then Set up. Choose Web App, Automated App or Bot, and set App permissions to Read and write. X asks for a Callback URI and a Website URL: Wingpost does not use them, so paste this address in both (https://example.com works if it is not public yet).',
+      copy: { label: 'Callback URI and Website URL', value: baseUrl },
       perms: true,
     },
     {
-      title: 'Copy the four keys',
-      text: 'Open Keys and tokens. Generate the API Key and Secret, then the Access Token and Secret. Generate the access token after the step above, or it will be read-only. X shows each value once.',
-    },
-    {
-      title: 'Paste and test',
-      text: 'Paste the four values on this page and press Save and test.',
+      title: 'Make the keys',
+      text: 'Open Keys and tokens. Generate the API key and secret, then the access token and secret. Do this after step 2, or the tokens stay read-only. X shows each one once. Then paste all four under Paste your keys.',
     },
   ],
   oauth: false,

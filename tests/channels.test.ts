@@ -187,7 +187,7 @@ describe('channels', () => {
     expect(guide).toContain('pages_manage_posts')
     expect(guide).not.toContain('read_insights')
     const xGuide = (await c.ok<any[]>('channels.list')).find((x) => x.id === 'x').guide
-    expect(xGuide.find((g: any) => g.copy)?.copy.value).toBe(s.base)
+    expect(xGuide.find((g: any) => g.perms)?.copy.value).toBe(s.base)
     expect((await c.ok<any[]>('audit.list')).map((e: any) => e.summary)).toContain(
       'Turned off analytics for Facebook',
     )

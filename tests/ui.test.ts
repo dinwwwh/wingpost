@@ -97,18 +97,17 @@ describe('web app', () => {
     await page.getByRole('button', { name: 'Step-by-step guide' }).click()
     await see(page.getByRole('dialog'), 'Set up Bluesky')
     const guide = page.getByRole('dialog')
-    await see(guide, 'Step 1 of 3')
-    await see(guide.locator('.gd-t'), 'Open App passwords')
-    await guide.getByRole('button', { name: 'Next' }).click()
-    await see(guide.locator('.gd-t'), 'Add an app password')
+    await see(guide, 'Step 1 of 2')
+    await see(guide.locator('.gd-t'), 'Create an app password')
     await see(
       guide.locator('.perm', { hasText: 'Allow access to your direct messages' }),
       'Leave off',
     )
     await shot(page, '02a-guide')
-    await guide.getByRole('button', { name: 'Back' }).click()
-    await see(guide, 'Step 1 of 3')
     await guide.getByRole('button', { name: 'Next' }).click()
+    await see(guide.locator('.gd-t'), 'Copy it once')
+    await guide.getByRole('button', { name: 'Back' }).click()
+    await see(guide, 'Step 1 of 2')
     await guide.getByRole('button', { name: 'Next' }).click()
     await guide.getByRole('button', { name: 'Done' }).click()
     await gone(page.getByRole('dialog'))

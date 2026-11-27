@@ -130,32 +130,24 @@ export const facebook: Platform = {
   guide: ({ callbackUrl, scopes }) => [
     {
       title: 'Create a Meta app',
-      text: 'Open My Apps and choose Create app. Give it a name and pick the use case “Manage everything on your Page”.',
+      text: "Open My Apps, then Create app. Pick the use case Manage everything on your Page. You don't need a business portfolio for your own Page: choose I don't want to connect a business portfolio yet.",
       link: {
         href: 'https://developers.facebook.com/apps/',
-        label: 'Open My Apps on Meta for Developers',
+        label: 'Open Meta for Developers',
       },
     },
     {
-      title: 'Skip the business portfolio',
-      text: "Pick one if you have it, or choose “I don't want to connect a business portfolio yet”. No App Review is needed: the app works for Pages you manage while you are its admin.",
+      title: 'Add Facebook Login for Business',
+      text: 'In the app, open Facebook Login for Business, then Settings. Paste this under Valid OAuth Redirect URIs, then save.',
+      copy: { label: 'Valid OAuth Redirect URI', value: callbackUrl },
     },
     {
-      title: 'Add the permissions',
-      text: `In the use case choose Customize and add these: ${scopes.join(', ')}. Only these are needed for the features you turned on.`,
-    },
-    {
-      title: 'Add the callback URL',
-      text: 'Open Facebook Login for Business › Settings, paste this into Valid OAuth Redirect URIs, and save.',
-      copy: { label: 'Callback URL', value: callbackUrl },
+      title: 'Choose the permissions',
+      text: `In the use case choose Customize and add these: ${scopes.join(', ')}. Optional ones follow the switches in Wingpost, so turn off what you will not use.`,
     },
     {
       title: 'Copy the App ID and App secret',
-      text: 'Open App settings › Basic, show the secret, and paste both on this page.',
-    },
-    {
-      title: 'Connect',
-      text: 'Press Save and connect Facebook, sign in, and allow the Page you post to. Leave the permissions ticked.',
+      text: 'Open App settings, then Basic, and copy both (click Show for the secret). Leave the app in development mode: you are its only user, so it needs no App Review. Then paste both under Paste your keys.',
     },
   ],
   granted: (ctx) => (ctx.token as Token | undefined)?.granted,

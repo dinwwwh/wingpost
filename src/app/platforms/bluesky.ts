@@ -288,18 +288,18 @@ export const bluesky: Platform = {
   ],
   guide: () => [
     {
-      title: 'Open App passwords',
-      text: 'In Bluesky go to Settings › Privacy and security › App passwords.',
-      link: { href: 'https://bsky.app/settings/app-passwords', label: 'Open Bluesky settings' },
-    },
-    {
-      title: 'Add an app password',
-      text: 'Choose Add App Password and name it Wingpost. Leave “Allow access to your direct messages” unticked.',
+      title: 'Create an app password',
+      text: 'Bluesky needs no developer app. In Bluesky, open Settings, then Privacy and security, then App passwords, then Add app password. Name it:',
+      copy: { label: 'Name', value: 'Wingpost' },
+      link: {
+        href: 'https://bsky.app/settings/app-passwords',
+        label: 'Open Bluesky app passwords',
+      },
       perms: true,
     },
     {
-      title: 'Paste it here',
-      text: 'Bluesky shows the password once. Paste it here with your handle and press Save and test.',
+      title: 'Copy it once',
+      text: 'Bluesky shows it only once. Paste it with your handle under Paste your keys. It can post as you but cannot change your password or delete your account.',
     },
   ],
   permissions: [
