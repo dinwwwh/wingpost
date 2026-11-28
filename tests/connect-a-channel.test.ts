@@ -306,6 +306,13 @@ describe('connecting a channel', () => {
       value: null,
       app: true,
     })
+    // Telegram channels get no replies, so the Inbox does not offer them as a filter.
+    const inState = async (id: string) =>
+      (await c.ok('state')).channels.find((x: any) => x.id === id)
+    expect([(await inState('telegram')).replies, (await inState('bluesky')).replies]).toEqual([
+      false,
+      true,
+    ])
     // A second channel uses the same bot: only the channel is pasted.
     const two = await c.ok('channels.add', { platform: 'telegram', app: 'telegram' })
     await c.ok('channels.saveKeys', { id: two.id, keys: { chat: '@second' } })

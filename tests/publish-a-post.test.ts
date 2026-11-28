@@ -813,6 +813,13 @@ describe('publishing a post', () => {
     expect((await iso('2027-11-07'))['01:30']).toBe('2027-11-07T05:30:00.000Z')
     expect((await iso('2027-11-07'))['09:00']).toBe('2027-11-07T14:00:00.000Z')
     expect((await c.call('posts.openTimes', { date: 'soon' })).status).toBe(400)
+    // With "Show posts for" set, only those channels' open times show.
+    const shown = await c.ok<any[]>('posts.openTimes', {
+      date: '2027-03-14',
+      channels: ['bluesky'],
+    })
+    expect(shown.length).toBeGreaterThan(0)
+    expect(shown.every((t) => t.channels.join() === 'bluesky')).toBe(true)
     await c.ok('settings.saveGeneral', { timezone: 'Asia/Ho_Chi_Minh' })
   })
 
