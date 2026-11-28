@@ -24,7 +24,7 @@ import { allows, type Scope } from '../../core/scopes'
 import { shift } from '../../core/time'
 import { platform } from '../platforms'
 import { countFor, textFor } from '../platforms/count'
-import { type LinkCard, readCard } from '../platforms/link-card'
+import { type LinkCard, loadCard } from '../platforms/link-card'
 import { media, postMedia, posts, type PostStatus, postTargets } from '../schema'
 import { addDays, fromZoned, zoned } from '../time'
 import { auditPost } from './audit'
@@ -489,30 +489,18 @@ export function openTimes(inst: Instance, date: string, ids: string[]) {
   return out
 }
 
-const cards = new WeakMap<Instance, Map<string, { at: number; card: LinkCard | null }>>()
 /**
  * The link card a post with this link may get, for the composer's preview, its picture inline
- * (the browser cannot be sent to any address a post names). Asked as the person types, so the
- * last few answers, failures too, are kept for an hour.
+ * (the browser cannot be sent to any address a post names).
  */
 export async function linkCard(inst: Instance, url: string): Promise<LinkCard | null> {
-  const seen = cards.get(inst) ?? new Map()
-  cards.set(inst, seen)
-  const now = inst.now().getTime()
-  const hit = seen.get(url)
-  if (hit && now - hit.at < 3_600_000) return hit.card
-  let card: LinkCard | null = null
-  try {
-    card = readCard(new TextDecoder().decode((await fetchPublic(inst, url, 1_000_000)).bytes), url)
-    if (card?.image) {
-      const pic = await fetchPublic(inst, card.image, 1_000_000).catch(() => null)
-      card.image = pic?.type?.startsWith('image/')
-        ? `data:${pic.type.split(';')[0]};base64,${Buffer.from(pic.bytes).toString('base64')}`
-        : null
-    }
-  } catch {}
-  seen.delete(url)
-  if (seen.size >= 20) seen.delete(seen.keys().next().value)
-  seen.set(url, { at: now, card })
-  return card
+  const got = await loadCard((u, max) => fetchPublic(inst, u, max), url).catch(() => null)
+  if (!got) return null
+  const { card, pic } = got
+  return {
+    ...card,
+    image: pic
+      ? `data:${pic.type.split(';')[0]};base64,${Buffer.from(pic.bytes).toString('base64')}`
+      : null,
+  }
 }

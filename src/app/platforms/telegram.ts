@@ -8,9 +8,6 @@ import {
   SetupError,
 } from './types'
 
-/** A caption under images or video holds this much; longer text goes in its own message after them. */
-const CAPTION = 1024
-
 /** Calls the Bot API. The token is part of the address; ctx.fetch keeps it out of network errors. */
 async function bot(
   ctx: PlatformCtx,
@@ -128,7 +125,7 @@ export const telegram: Platform = {
   oauth: false,
   threads: false,
   firstComment: false,
-  media: { maxImages: 10, video: true, maxImageBytes: 10_000_000 },
+  media: { maxImages: 10, video: true, maxImageBytes: 10_000_000, caption: 1024 },
 
   async test(ctx) {
     const me = await bot(ctx, 'getMe', {}, 'Telegram sign-in')
@@ -150,7 +147,7 @@ export const telegram: Platform = {
     const text = parts[0].text
     const media = pickMedia(parts[0].media, this.media.maxImages)
     // Item 0: the files (with the text as caption when it fits) or the text. Item 1: longer text.
-    const caption = text.length <= CAPTION
+    const caption = text.length <= this.media.caption!
     const ids = [...progress.done]
     let first: any = null
     if (!ids[0]) {

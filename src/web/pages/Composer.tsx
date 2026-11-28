@@ -681,8 +681,6 @@ function Editor({
               firstComment={pvC.firstComment && fcOn ? fc : null}
               media={media}
               at={post?.publishedAt ?? fromZoned(date, time, tz)}
-              tz={tz}
-              canFetch={canDraft}
             />
           ) : (
             <div className="pv-empty">Pick a channel to see a preview.</div>

@@ -1,7 +1,7 @@
 import { sha256 } from '../../core/auth/tokens'
 import { errMsg } from '../../core/errors'
 import { LINK_RE, shortLink } from './count'
-import { readCard } from './link-card'
+import { loadCard } from './link-card'
 import {
   ApiError,
   AuthExpiredError,
@@ -228,28 +228,22 @@ async function linkCard(ctx: PlatformCtx, text: string): Promise<any> {
   const url = text.match(LINK_RE)?.[0]
   if (!url) return null
   try {
-    const page = new TextDecoder().decode((await ctx.fetchPublic(url, 1_000_000)).bytes)
-    const c = readCard(page, url)
-    if (!c) return null
-    const card: any = {
+    const got = await loadCard(ctx.fetchPublic, url)
+    if (!got) return null
+    const { card, pic } = got
+    const thumb = pic
+      ? await xrpc(ctx, 'com.atproto.repo.uploadBlob', {
+          raw: new Blob([pic.bytes]),
+          mime: pic.type,
+        }).then(
+          (r: any) => r.blob,
+          (e) => ctx.log('link card picture', errMsg(e)),
+        )
+      : undefined
+    return {
       $type: 'app.bsky.embed.external',
-      external: { uri: url, title: c.title, description: c.description },
+      external: { uri: url, title: card.title, description: card.description, thumb },
     }
-    if (c.image) {
-      try {
-        const pic = await ctx.fetchPublic(c.image, 1_000_000)
-        if (pic.type?.startsWith('image/'))
-          card.external.thumb = (
-            await xrpc(ctx, 'com.atproto.repo.uploadBlob', {
-              raw: new Blob([pic.bytes]),
-              mime: pic.type,
-            })
-          ).blob
-      } catch (e) {
-        ctx.log('link card picture', errMsg(e))
-      }
-    }
-    return card
   } catch (e) {
     ctx.log('link card', errMsg(e))
     return null

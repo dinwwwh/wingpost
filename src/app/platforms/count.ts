@@ -81,9 +81,14 @@ export function countThreads(text: string): number {
   return n
 }
 
-/** The text as the platform will show it (Bluesky shortens links). */
-export const shownFor = (id: string, text: string) =>
-  id === 'bluesky' ? text.replace(LINK_RE, shortLink) : text
+/** How a link is written in a post: X, Mastodon and Threads drop the scheme and cut it, Bluesky shortens it, the rest show it as typed. */
+export function shownLink(id: string, u: string) {
+  if (id === 'bluesky') return shortLink(u)
+  const max = ({ x: 25, mastodon: 30, threads: 30 } as Record<string, number>)[id]
+  if (!max) return u
+  const bare = u.replace(/^https?:\/\/(www\.)?/, '')
+  return bare.length > max ? bare.slice(0, max) + '…' : bare
+}
 
 /** UTF-16 code units, as JavaScript counts (Telegram, Discord). */
 const codeUnits = (text: string) => text.length
