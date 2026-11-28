@@ -170,7 +170,6 @@ export const telegram: Platform = {
     return {
       id: ids[0],
       url: first ? linkOf({ ...first, message_id: ids[0] }) : undefined,
-      parts: ids,
     }
   },
 }

@@ -121,7 +121,6 @@ export const discord: Platform = {
       id: ids[0],
       url:
         guild && channel ? `https://discord.com/channels/${guild}/${channel}/${ids[0]}` : undefined,
-      parts: ids,
     }
   },
 }

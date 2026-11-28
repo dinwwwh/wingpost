@@ -67,7 +67,7 @@ export async function sync(inst: Instance, opts: { due?: boolean } = {}): Promis
     inst.settings.set(`inbox:last:${id}`, now)
     const since = new Date(inst.settings.get(`inbox:since:${id}`, now - 7 * 86400_000))
     try {
-      const items = await p.fetchReplies(channels.ctxFor(inst, id), since)
+      const items = await p.fetchReplies(channels.ctxOf(inst, r), since)
       // Many replies answer the same thing: look each one up once. An answer to a message
       // already here joins its conversation; else it belongs to our post, if it is one.
       const found = new Map<string, Parent | null>()

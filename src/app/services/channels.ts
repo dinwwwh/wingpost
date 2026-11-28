@@ -176,7 +176,7 @@ const quiet =
     }
   }
 
-function ctxOf(inst: Instance, r: Row): PlatformCtx {
+export function ctxOf(inst: Instance, r: Row): PlatformCtx {
   const ctx: PlatformCtx = {
     keys: keysOf(inst, r),
     token: tokenOf(inst, r.id),

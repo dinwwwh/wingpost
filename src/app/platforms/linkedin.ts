@@ -273,7 +273,8 @@ export const linkedin: Platform = {
         },
         'LinkedIn post',
       )
-      if (!id) throw new ApiError('LinkedIn did not say which post it made', 502)
+      // A success with no id: the post is likely live, so this is never retried on a guess.
+      if (!id) throw new Error('LinkedIn did not say which post it made')
       urn = id
       progress.created(0, urn)
     }
