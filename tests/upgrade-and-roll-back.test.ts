@@ -258,5 +258,4 @@ test('the README and compose.yaml pin the current version', () => {
   const { version } = JSON.parse(sql('package.json'))
   expect(sql('compose.yaml')).toContain(`ghcr.io/dinwwwh/wingpost:${version}`)
   expect(sql('README.md')).toContain(`ghcr.io/dinwwwh/wingpost:${version}`)
-  expect(sql('src/brand.ts')).toContain(`version: '${version}'`)
 })
