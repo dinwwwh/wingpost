@@ -6,6 +6,7 @@ import { BRAND } from '../brand'
 import * as backup from '../core/backup'
 import { UserError } from '../core/errors'
 import { dirSize } from '../core/files'
+import { coreRouter } from '../core/router'
 import { authed } from '../core/rpc'
 import { allows } from '../core/scopes'
 import { type Feature, FEATURES } from './platforms/types'
@@ -513,3 +514,7 @@ export const appRouter = {
     }),
   },
 }
+
+/** Every procedure the web app and the API answer: sign-in from core, the scheduler from here. */
+export const router = { ...coreRouter, ...appRouter }
+export type AppRouter = typeof router
