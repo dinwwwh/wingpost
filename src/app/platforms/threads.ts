@@ -13,7 +13,6 @@ import {
   type Platform,
   type PlatformCtx,
   type RemoteReply,
-  withComment,
 } from './types'
 
 const GRAPH = 'https://graph.threads.net'
@@ -286,11 +285,11 @@ export const threads: Platform = {
     return { id: me.id, name: me.name || me.username, handle: `@${me.username}` }
   },
 
-  async publish(ctx, parts, firstComment, progress) {
+  async publish(ctx, parts, progress) {
     // Renew a week-old token once here, not once per carousel item sent at the same time.
     const { userId } = await fresh(ctx)
     const ids = [...progress.done]
-    for (const [i, part] of withComment(parts, firstComment).entries()) {
+    for (const [i, part] of parts.entries()) {
       if (ids[i]) continue // already live from an earlier try
       const media = pickMedia(part.media, this.media.maxImages)
       const c = await container(ctx, userId, part.text, media, ids[i - 1])
