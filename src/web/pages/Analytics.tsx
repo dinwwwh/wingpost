@@ -165,7 +165,7 @@ export function Analytics() {
               <span>Share</span>
             </div>
             {r.byChannel.map((x) => (
-              <div key={x.id} className={ch === x.id ? 'chrow chrow-on' : 'chrow'}>
+              <div key={x.id} className="chrow">
                 <span className="chn">
                   <Tile id={x.platform} short={x.short} size="sm" />
                   {x.name}

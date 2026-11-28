@@ -19,9 +19,10 @@ import {
   postText,
   t12,
   today,
+  when,
   zoned,
 } from '../lib'
-import { act, Icon } from '../ui'
+import { act, Icon, Seg } from '../ui'
 
 const HSTART = 8,
   HEND = 22,
@@ -53,17 +54,22 @@ export function Calendar() {
   const { state, tz, compose, scope, canDraft, showChannels } = useApp()
   const { go } = useRoute()
   const t = today(tz)
-  const [view, setView] = React.useState<'week' | 'month'>(
-    () => (localStorage.getItem('cal:view') as any) ?? 'week',
-  )
+  const [view, setView] = React.useState<'week' | 'month'>(() => {
+    try {
+      return localStorage.getItem('cal:view') === 'month' ? 'month' : 'week'
+    } catch {
+      return 'week'
+    }
+  })
+  const pickView = (v: 'week' | 'month') => {
+    setView(v)
+    try {
+      localStorage.setItem('cal:view', v)
+    } catch {}
+  }
   const [anchor, setAnchor] = React.useState(t)
   const [dragId, setDragId] = React.useState<string | null>(null)
   const [over, setOver] = React.useState<string | null>(null)
-  React.useEffect(() => {
-    try {
-      localStorage.setItem('cal:view', view)
-    } catch {}
-  }, [view])
 
   const start = view === 'week' ? mondayOf(anchor) : mondayOf(addMonths(anchor, 0))
   const nDays = view === 'week' ? 7 : 42
@@ -112,10 +118,7 @@ export function Calendar() {
     if (!p) return
     const old = zoned(postAt(p), tz)
     const at = fromZoned(date, time ?? old.time, tz)
-    await act(
-      api.posts.move({ id: p.id, at }),
-      `Moved to ${date === t ? 'today' : `${parts(date).dow} ${parts(date).num}`}, ${t12(zoned(at, tz).time)}`,
-    )
+    await act(api.posts.move({ id: p.id, at }), `Moved to ${when(at, tz)}`)
   }
   const dragProps = (p: Post) => ({
     draggable: canChangePost(scope, p.status),
@@ -176,27 +179,17 @@ export function Calendar() {
           <span className="lg lg-p">Published</span>
           <span className="lg lg-f">Failed</span>
         </div>
-        <div className="seg cal-views" role="group" aria-label="Calendar view">
-          <button
-            type="button"
-            className={view === 'week' ? 'seg-btn seg-on' : 'seg-btn'}
-            aria-pressed={view === 'week'}
-            onClick={() => setView('week')}
-          >
-            Week
-          </button>
-          <button
-            type="button"
-            className={view === 'month' ? 'seg-btn seg-on' : 'seg-btn'}
-            aria-pressed={view === 'month'}
-            onClick={() => setView('month')}
-          >
-            Month
-          </button>
-          <button type="button" className="seg-btn" onClick={() => go('queue')}>
-            List
-          </button>
-        </div>
+        <Seg<'week' | 'month' | 'list'>
+          className="seg cal-views"
+          label="Calendar view"
+          value={view}
+          options={[
+            ['week', 'Week'],
+            ['month', 'Month'],
+            ['list', 'List'],
+          ]}
+          onChange={(v) => (v === 'list' ? go('queue') : pickView(v))}
+        />
       </div>
       <FailBar />
       <BackupBar />

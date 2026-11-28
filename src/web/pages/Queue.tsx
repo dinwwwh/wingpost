@@ -91,14 +91,15 @@ export function Queue() {
         >
           <Icon n="clock" /> Posting times
         </button>
-        <div className="seg">
-          <button type="button" className="seg-btn" onClick={() => go('')}>
-            Week
-          </button>
-          <button type="button" className="seg-btn seg-on">
-            List
-          </button>
-        </div>
+        <Seg<'week' | 'list'>
+          label="View"
+          value="list"
+          options={[
+            ['week', 'Week'],
+            ['list', 'List'],
+          ]}
+          onChange={(v) => v === 'week' && go('')}
+        />
       </div>
       {filter !== 'failed' && <FailBar />}
       <BackupBar />

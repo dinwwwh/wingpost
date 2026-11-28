@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 import { client, KEY, pty, runCli, type Server, signIn, startServer, tmp } from './harness'
@@ -96,11 +96,19 @@ test('without a command a menu opens, and a new data folder is asked for', async
   expect(existsSync(join(cwd, 'mine', 'wingpost.sqlite'))).toBe(true)
 })
 
-test('restore asks before it replaces the data folder', async () => {
+test('restore asks before it replaces the data folder, and no leaves it as it was', async () => {
   const dataDir = tmp('wp-data')
   expect((await runCli(dataDir, 'access-code')).code).toBe(0)
   const file = join(tmp('wp-file'), 'b.tar')
   expect((await runCli(dataDir, 'backup', file)).code).toBe(0)
+  const db = () => Bun.hash(readFileSync(join(dataDir, 'wingpost.sqlite')))
+  const before = db()
+  const no = pty(['restore', file, '--data', dataDir])
+  await no.see('Replace everything')
+  no.send('n')
+  await no.see('Nothing changed.')
+  expect(await no.exit()).toBe(0)
+  expect(db()).toBe(before)
   const t = pty(['restore', file, '--data', dataDir])
   await t.see('Replace everything')
   t.send('y')

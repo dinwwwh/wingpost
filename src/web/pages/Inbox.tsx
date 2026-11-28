@@ -30,9 +30,12 @@ export function Inbox() {
     enabled: !!cur,
   })
   const th = t.data
-  const chName = (id: string) => state.channels.find((c) => c.id === id)?.name ?? id
-  const chShort = (id: string) => state.channels.find((c) => c.id === id)?.short ?? id
-  const chPlatform = (id: string) => state.channels.find((c) => c.id === id)?.platform ?? id
+  const chan = (id: string) => state.channels.find((c) => c.id === id)
+  const chName = (id: string) => chan(id)?.name ?? id
+  const chTile = (id: string) => {
+    const c = chan(id)
+    return <Tile id={c?.platform ?? id} short={c?.short ?? id} size="sm" />
+  }
   // Reading an unread one marks it read (Draft and up): update the badge and the list, not the thread just loaded.
   React.useEffect(() => {
     if (!t.data || !canDraft || !threads.find((x) => x.key === t.data.key)?.unread) return
@@ -106,7 +109,7 @@ export function Inbox() {
               setReply('')
             }}
           >
-            <Tile id={chPlatform(x.channelId)} short={chShort(x.channelId)} size="sm" />
+            {chTile(x.channelId)}
             <span className="th-meta">
               <span className="th-top">
                 <span className="th-author">{x.author}</span>
@@ -134,7 +137,7 @@ export function Inbox() {
             <div className="ib-head">
               <span className="av">
                 {th.author[0]}
-                <Tile id={chPlatform(th.channelId)} short={chShort(th.channelId)} size="sm" />
+                {chTile(th.channelId)}
               </span>
               <div className="grow">
                 <div className="th-author">{th.author}</div>
