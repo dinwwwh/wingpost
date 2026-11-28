@@ -703,6 +703,20 @@ describe('web app', () => {
     await page.close()
   }, 30_000)
 
+  test('a failed platform sign-in says why once, not again after a reload', async () => {
+    await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')
+    const page = track(await browser.newPage())
+    await login(page, 'full', 'Laptop')
+    // An expired sign-in link comes back with no channel to open.
+    await page.goto(s.base + 'oauth/facebook/callback?code=x&state=gone')
+    await see(page.locator('.toast'), 'This sign-in link expired')
+    expect(new URL(page.url()).search).toBe('')
+    await page.reload()
+    await see(page.locator('.chan'))
+    expect(await page.locator('.toast').count()).toBe(0)
+    await page.close()
+  }, 30_000)
+
   test('a post dragged on the calendar moves to that hour, or to that day at the same time', async () => {
     const api = await signIn(s, 'full', 'API')
     await connectLinkedIn(api)

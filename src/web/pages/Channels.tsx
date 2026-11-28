@@ -18,7 +18,8 @@ export function ChannelsPanel() {
     if (params.get('connected'))
       toast(`${state.channels.find((c) => c.id === params.get('ch'))?.name ?? 'Channel'} connected`)
     if (params.get('error')) toastError(params.get('error'))
-    if (params.get('ch')) history.replaceState(null, '', location.pathname)
+    // Said once: a reload must not show it again.
+    if (location.search) history.replaceState(null, '', location.pathname)
   }, [])
   const list = q.data ?? []
   const cur = list.find((c) => c.id === sel) ?? list[0]
