@@ -1,8 +1,9 @@
+import { Dialog, DialogBackdrop, DialogContent } from '@ui-sdk/react/dialog'
 import { Switch as SdkSwitch, SwitchThumb } from '@ui-sdk/react/switch'
 import { createToaster, Toast, ToastRegion, ToastTitle } from '@ui-sdk/react/toast'
 import * as React from 'react'
 
-import { errMsg, refresh } from './lib'
+import { type Channel, errMsg, refresh } from './lib'
 
 const P: Record<string, React.ReactNode> = {
   plane: <path d="m22 2-7 20-4-9-9-4 20-7z" />,
@@ -159,6 +160,31 @@ export function Tile({
   )
 }
 
+/** A dialog from UI SDK (focus trap, Escape, backdrop click) with the canvas look; `onClose` on any close. */
+export function Modal({
+  onClose,
+  className,
+  children,
+}: {
+  onClose: () => void
+  className: string
+  children: React.ReactNode
+}) {
+  return (
+    <Dialog
+      open
+      onOpenChange={(o: boolean) => {
+        if (!o) onClose()
+      }}
+    >
+      <DialogBackdrop className="cm-backdrop" />
+      <DialogContent className={className} aria-describedby={undefined}>
+        {children}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 /** Switch from UI SDK (keyboard, role=switch, aria-checked) with the canvas look. */
 export function Switch({
   on,
@@ -277,16 +303,13 @@ export const CmdLine = ({ cmd }: { cmd: string }) => (
   </div>
 )
 
-export const StatusChip = ({ st }: { st: string }) => (
-  <span className={`st st-${st}`}>
-    {(
-      {
-        off: 'Off',
-        need: 'Needs keys',
-        ready: 'Not tested',
-        ok: 'Connected',
-        expired: 'Reconnect',
-      } as any
-    )[st] ?? st}
-  </span>
+export const STATUS_LABEL: Record<Channel['status'], string> = {
+  off: 'Off',
+  need: 'Needs keys',
+  ready: 'Not tested',
+  ok: 'Connected',
+  expired: 'Reconnect',
+}
+export const StatusChip = ({ st }: { st: Channel['status'] }) => (
+  <span className={`st st-${st}`}>{STATUS_LABEL[st]}</span>
 )

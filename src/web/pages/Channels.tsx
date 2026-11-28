@@ -1,11 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
-import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from '@ui-sdk/react/dialog'
+import { DialogTitle } from '@ui-sdk/react/dialog'
 import * as React from 'react'
 
 import { type Feature, FEATURES } from '../../app/platforms/types'
 import { useApp } from '../ctx'
 import { api, type Channel, errMsg, orpc, refresh, when } from '../lib'
-import { act, CopyButton, Icon, StatusChip, Switch, Tile, toast, toastError } from '../ui'
+import { act, CopyButton, Icon, Modal, StatusChip, Switch, Tile, toast, toastError } from '../ui'
 
 /** The channel list + detail used by Setup and Settings › Channels. */
 const connectedAs = (a: { name: string; handle?: string | null }) =>
@@ -72,32 +72,24 @@ export function ChannelsPanel() {
       </div>
       <Detail key={cur.id} c={cur} onToggle={(v) => toggle(cur, v)} />
       {adding && (
-        <Dialog
-          open
-          onOpenChange={(o: boolean) => {
-            if (!o) setAdding(false)
-          }}
-        >
-          <DialogBackdrop className="cm-backdrop" />
-          <DialogContent className="cm-dialog gd" aria-describedby={undefined}>
-            <div className="gd-head">
-              <div className="grow">
-                <DialogTitle>Add an account</DialogTitle>
-              </div>
-              <button
-                type="button"
-                className="ghost icon"
-                aria-label="Close"
-                onClick={() => setAdding(false)}
-              >
-                <Icon n="x" />
-              </button>
+        <Modal onClose={() => setAdding(false)} className="cm-dialog gd">
+          <div className="gd-head">
+            <div className="grow">
+              <DialogTitle>Add an account</DialogTitle>
             </div>
-            <div className="gd-body">
-              <AddAccount onAdded={added} />
-            </div>
-          </DialogContent>
-        </Dialog>
+            <button
+              type="button"
+              className="ghost icon"
+              aria-label="Close"
+              onClick={() => setAdding(false)}
+            >
+              <Icon n="x" />
+            </button>
+          </div>
+          <div className="gd-body">
+            <AddAccount onAdded={added} />
+          </div>
+        </Modal>
       )}
     </div>
   )
@@ -184,7 +176,7 @@ async function goConnect(c: Channel) {
 }
 
 function Detail({ c, onToggle }: { c: Channel; onToggle: (v: boolean) => void }) {
-  const { canFull } = useApp()
+  const { canFull, tz } = useApp()
   const [vals, setVals] = React.useState(() => kept(c, {}))
   const [busy, setBusy] = React.useState(false)
   const [note, setNote] = React.useState<{ ok: boolean; text: string } | null>(
@@ -344,7 +336,7 @@ function Detail({ c, onToggle }: { c: Channel; onToggle: (v: boolean) => void })
               {c.keysUpdatedAt && (
                 <p className="muted small">
                   Saved secrets can't be viewed again, only replaced. Last replaced{' '}
-                  {c.keysUpdatedAt.toLocaleString()}.
+                  {when(c.keysUpdatedAt, tz)}.
                 </p>
               )}
             </div>
@@ -457,9 +449,9 @@ function PostAs({ c }: { c: Channel }) {
 
 /** Step-by-step popup, one step at a time, with this server's callback URL and scopes filled in. */
 function Guide({ c }: { c: Channel }) {
-  const [i, setI] = React.useState<number | null>(null)
+  const [i, setI] = React.useState(-1)
   const steps = c.guide
-  const g = i === null ? null : steps[i]
+  const g = steps[i] // none while closed (-1)
   const last = i === steps.length - 1
   return (
     <>
@@ -467,84 +459,72 @@ function Guide({ c }: { c: Channel }) {
         Step-by-step guide
       </button>
       {g && (
-        <Dialog
-          open
-          onOpenChange={(o: boolean) => {
-            if (!o) setI(null)
-          }}
-        >
-          <DialogBackdrop className="cm-backdrop" />
-          <DialogContent className="cm-dialog gd" aria-describedby={undefined}>
-            <div className="gd-head">
-              <Tile id={c.platform} short={c.short} />
-              <div className="grow">
-                <DialogTitle>Set up {c.platformName} for Wingpost</DialogTitle>
-                <p className="muted small">
-                  Step {i! + 1} of {steps.length}
-                </p>
-              </div>
-              <button
-                type="button"
-                className="ghost icon"
-                aria-label="Close guide"
-                onClick={() => setI(null)}
-              >
-                <Icon n="x" />
-              </button>
+        <Modal onClose={() => setI(-1)} className="cm-dialog gd">
+          <div className="gd-head">
+            <Tile id={c.platform} short={c.short} />
+            <div className="grow">
+              <DialogTitle>Set up {c.platformName} for Wingpost</DialogTitle>
+              <p className="muted small">
+                Step {i + 1} of {steps.length}
+              </p>
             </div>
-            <div className="gd-bar" aria-hidden="true">
-              {steps.map((_, k) => (
-                <span key={k} className={k <= i! ? 'gd-dot gd-dot-on' : 'gd-dot'} />
-              ))}
-            </div>
-            <div className="gd-body">
-              <h3 className="gd-t">{g.title}</h3>
-              <p className="gd-b">{g.text}</p>
-              {g.link && (
-                <a className="btn sm gd-link" href={g.link.href} target="_blank" rel="noreferrer">
-                  {g.link.label} <Icon n="ext" />
-                </a>
-              )}
-              {g.copy && (
-                <div className="field">
-                  <span className="flabel">{g.copy.label}</span>
-                  <div className="cb-row">
-                    <code>{g.copy.value}</code>
-                    <CopyButton text={g.copy.value} />
-                  </div>
+            <button
+              type="button"
+              className="ghost icon"
+              aria-label="Close guide"
+              onClick={() => setI(-1)}
+            >
+              <Icon n="x" />
+            </button>
+          </div>
+          <div className="gd-bar" aria-hidden="true">
+            {steps.map((_, k) => (
+              <span key={k} className={k <= i ? 'gd-dot gd-dot-on' : 'gd-dot'} />
+            ))}
+          </div>
+          <div className="gd-body">
+            <h3 className="gd-t">{g.title}</h3>
+            <p className="gd-b">{g.text}</p>
+            {g.link && (
+              <a className="btn sm gd-link" href={g.link.href} target="_blank" rel="noreferrer">
+                {g.link.label} <Icon n="ext" />
+              </a>
+            )}
+            {g.copy && (
+              <div className="field">
+                <span className="flabel">{g.copy.label}</span>
+                <div className="cb-row">
+                  <code>{g.copy.value}</code>
+                  <CopyButton text={g.copy.value} />
                 </div>
-              )}
-              {g.perms && (
-                <ul className="perms">
-                  {c.permissions
-                    .filter((p) => p.need !== 'optional' || !p.feature || c.features[p.feature])
-                    .map((p) => (
-                      <PermRow
-                        key={p.id}
-                        p={p}
-                        why={p.feature ? `${FEATURES[p.feature].label}. ${p.why}` : p.why}
-                      />
-                    ))}
-                </ul>
-              )}
-            </div>
-            <div className="gd-foot">
-              {i! > 0 && (
-                <button type="button" className="btn" onClick={() => setI(i! - 1)}>
-                  Back
-                </button>
-              )}
-              <span className="grow" />
-              <button
-                type="button"
-                className="btn primary"
-                onClick={() => setI(last ? null : i! + 1)}
-              >
-                {last ? 'Done' : 'Next'}
+              </div>
+            )}
+            {g.perms && (
+              <ul className="perms">
+                {c.permissions
+                  .filter((p) => p.need !== 'optional' || !p.feature || c.features[p.feature])
+                  .map((p) => (
+                    <PermRow
+                      key={p.id}
+                      p={p}
+                      why={p.feature ? `${FEATURES[p.feature].label}. ${p.why}` : p.why}
+                    />
+                  ))}
+              </ul>
+            )}
+          </div>
+          <div className="gd-foot">
+            {i > 0 && (
+              <button type="button" className="btn" onClick={() => setI(i - 1)}>
+                Back
               </button>
-            </div>
-          </DialogContent>
-        </Dialog>
+            )}
+            <span className="grow" />
+            <button type="button" className="btn primary" onClick={() => setI(last ? -1 : i + 1)}>
+              {last ? 'Done' : 'Next'}
+            </button>
+          </div>
+        </Modal>
       )}
     </>
   )

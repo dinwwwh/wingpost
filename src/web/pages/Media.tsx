@@ -145,8 +145,7 @@ export function Media() {
 function Side({ m, onDeleted }: { m: MediaItem; onDeleted: () => void }) {
   const { canDraft, canWrite, compose, tz } = useApp()
   const [alt, setAlt] = React.useState(m.alt)
-  const use = () =>
-    compose({ media: [{ id: m.id, name: m.name, kind: m.kind, alt: m.alt, path: m.path }] })
+  const use = () => compose({ media: [m] })
   const saveAlt = async () => {
     if (alt !== m.alt) await act(api.media.setAlt({ id: m.id, alt }), 'Alt text saved')
   }

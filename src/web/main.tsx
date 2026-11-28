@@ -62,6 +62,7 @@ function Signed() {
   if (!st.data) return null
   const s = st.data
   const scope = s.actor.scope
+  const showChannels = channelsFor(s, show)
   const ctx: AppCtx = {
     state: s,
     scope,
@@ -71,31 +72,31 @@ function Signed() {
     tz: s.general.timezone,
     compose: (init = {}) => setComp(init),
     // A deleted group or channel shows every channel again.
-    show: channelsFor(s, show) ? show : 'all',
-    showChannels: channelsFor(s, show),
+    show: showChannels ? show : 'all',
+    showChannels,
     setShow,
   }
-  if (!s.setupDone && scope === 'full')
-    return (
-      <Ctx.Provider value={ctx}>
-        <Setup />
-      </Ctx.Provider>
-    )
   return (
     <Ctx.Provider value={ctx}>
-      <Shell />
-      {comp && <Composer init={comp} onClose={() => setComp(null)} />}
+      {!s.setupDone && scope === 'full' ? (
+        <Setup />
+      ) : (
+        <>
+          <Shell />
+          {comp && <Composer init={comp} onClose={() => setComp(null)} />}
+        </>
+      )}
     </Ctx.Provider>
   )
 }
 
 const TABS = [
-  ['', 'Calendar', 'cal'],
-  ['queue', 'Queue', 'list'],
-  ['media', 'Media', 'image'],
-  ['inbox', 'Inbox', 'inbox'],
-  ['analytics', 'Analytics', 'chart'],
-  ['settings', 'Settings', 'gear'],
+  ['', 'Calendar', 'cal', Calendar],
+  ['queue', 'Queue', 'list', Queue],
+  ['media', 'Media', 'image', Media],
+  ['inbox', 'Inbox', 'inbox', Inbox],
+  ['analytics', 'Analytics', 'chart', Analytics],
+  ['settings', 'Settings', 'gear', Settings],
 ] as const
 
 function Shell() {
@@ -103,6 +104,7 @@ function Shell() {
   const { state, scope, canDraft, compose } = useApp()
   const tab = path.split('/')[0]
   const cur = TABS.find((t) => t[0] === tab) ?? TABS[0]
+  const Page = cur[3]
   React.useEffect(() => {
     document.title = `${cur[1]} · ${state.general.workspaceName}`
   }, [cur, state.general.workspaceName])
@@ -161,12 +163,7 @@ function Shell() {
       </header>
       <main className="e-wrap">
         <h1 className="serif e-pt">{cur[1]}</h1>
-        {cur[0] === '' && <Calendar />}
-        {cur[0] === 'queue' && <Queue />}
-        {cur[0] === 'media' && <Media />}
-        {cur[0] === 'inbox' && <Inbox />}
-        {cur[0] === 'analytics' && <Analytics />}
-        {cur[0] === 'settings' && <Settings />}
+        <Page />
       </main>
     </div>
   )
