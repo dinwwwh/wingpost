@@ -22,6 +22,7 @@ import {
   storage,
 } from './core/backup'
 import { allMigrations, Instance } from './core/instance'
+import { markRunning, mustBeStopped } from './core/running'
 import { type Scope, SCOPE_LABEL, SCOPES } from './core/scopes'
 import { createFetchHandler } from './core/server'
 import { loadWebAssets } from './web/assets'
@@ -193,6 +194,7 @@ async function run(cmd: string, args: string[], flags: Flags) {
           : `${BRAND.bin} access-code --data ${cfg.dataDir}`
         inst.log.info(`Sign in: run \`${cmd}\` and enter the code at ${inst.baseUrl}`)
       }
+      const unmark = markRunning(inst.dataDir)
       let stopping = false
       const stop = async () => {
         if (stopping) return
@@ -201,6 +203,7 @@ async function run(cmd: string, args: string[], flags: Flags) {
         void server.stop()
         await inst.jobs.drain()
         inst.close()
+        unmark()
         process.exit(0)
       }
       process.on('SIGINT', () => void stop())
@@ -309,6 +312,7 @@ async function run(cmd: string, args: string[], flags: Flags) {
       return
     }
     case 'rollback': {
+      mustBeStopped(cfg.dataDir)
       if (
         ask &&
         !(await confirm(
@@ -325,6 +329,7 @@ async function run(cmd: string, args: string[], flags: Flags) {
       return
     }
     case 'restore': {
+      mustBeStopped(cfg.dataDir)
       let from = args[0]
       const hasData = existsSync(join(cfg.dataDir, BRAND.dbFile))
       // Opened only when needed: for the storage and password saved in this data folder.

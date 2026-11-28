@@ -42,6 +42,7 @@ const DATA_TOP = new Set([
   'wingpost.sqlite',
   'wingpost.sqlite-wal',
   'wingpost.sqlite-shm',
+  'wingpost.running',
   'media',
   'backups',
   'logs',
@@ -416,6 +417,20 @@ describe('backups', () => {
     await s2.stop()
     void s3.stop()
   }, 60_000)
+
+  test('restore and rollback refuse while the server is running, and work once it stops', async () => {
+    const s = await startServer({})
+    const file = join(tmp('wp-run'), 'b.tar')
+    expect((await runCli(s.dataDir, 'backup', file)).code).toBe(0)
+    for (const cmd of [['restore', file], ['rollback']]) {
+      const r = await runCli(s.dataDir, ...cmd)
+      expect(r.code).not.toBe(0)
+      expect(r.err).toContain('Wingpost is running on')
+      expect(r.err).toContain('Stop it first (docker stop wingpost)')
+    }
+    await s.stop()
+    expect((await runCli(s.dataDir, 'restore', file)).code).toBe(0)
+  }, 30_000)
 
   test('restore checks the backup first and only puts back data', async () => {
     const dir = tmp('wp-restore')
