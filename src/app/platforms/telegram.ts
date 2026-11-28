@@ -5,6 +5,7 @@ import {
   pickMedia,
   type Platform,
   type PlatformCtx,
+  SetupError,
 } from './types'
 
 /** A caption under images or video holds this much; longer text goes in its own message after them. */
@@ -19,7 +20,7 @@ async function bot(
 ): Promise<any> {
   const token = (ctx.keys.botToken ?? '').trim()
   if (!/^\d+:[\w-]+$/.test(token))
-    throw new AuthExpiredError('Paste the bot token from @BotFather, like 123456:ABC-DEF...')
+    throw new SetupError('Paste the bot token from @BotFather, like 123456:ABC-DEF...')
   const res = await ctx.fetch(`https://api.telegram.org/bot${token}/${method}`, {
     method: 'POST',
     ...(body instanceof FormData
@@ -41,7 +42,7 @@ function chat(ctx: PlatformCtx): string {
   const c = (ctx.keys.chat ?? '').trim().replace(/^(https?:\/\/)?t\.me\//i, '')
   if (/^-?\d+$/.test(c)) return c
   if (/^@?\w{4,}$/.test(c)) return c.startsWith('@') ? c : `@${c}`
-  throw new AuthExpiredError('Enter the channel as @name, or its id like -1001234567890')
+  throw new SetupError('Enter the channel as @name, or its id like -1001234567890')
 }
 
 /** Where a message can be seen: t.me/name/1 for a public channel, t.me/c/123/1 for a private one. */

@@ -10,6 +10,7 @@ import {
   type Platform,
   type PlatformCtx,
   type RemoteReply,
+  SetupError,
 } from './types'
 
 /**
@@ -22,11 +23,11 @@ const tokenOf = (ctx: PlatformCtx) => ctx.token as Token | undefined
 /** The server address as https://host, from "mastodon.social" or a pasted link. */
 function server(ctx: PlatformCtx): URL {
   let s = (ctx.keys.server ?? '').trim().replace(/\/+$/, '')
-  if (!s) throw new AuthExpiredError('Add your Mastodon server, such as mastodon.social')
+  if (!s) throw new SetupError('Add your Mastodon server, such as mastodon.social')
   if (!/^https?:\/\//i.test(s)) s = `https://${s}`
   const u = URL.parse(s)
   if (!u || u.protocol !== 'https:' || !u.hostname.includes('.'))
-    throw new AuthExpiredError('The Mastodon server should look like mastodon.social')
+    throw new SetupError('The Mastodon server should look like mastodon.social')
   return u
 }
 
@@ -37,7 +38,7 @@ async function api(
   opts: { json?: unknown; form?: FormData; key?: string; what?: string } = {},
 ): Promise<any> {
   const token = (ctx.keys.token ?? '').trim()
-  if (!token) throw new AuthExpiredError('Add your Mastodon access token')
+  if (!token) throw new SetupError('Add your Mastodon access token')
   const what = opts.what ?? 'Mastodon'
   const headers: Record<string, string> = { authorization: `Bearer ${token}` }
   if (opts.json !== undefined) headers['content-type'] = 'application/json'

@@ -112,8 +112,11 @@ export type PlatformCtx = {
   log: (msg: string, extra?: unknown) => void
 }
 
-/** Thrown when the stored login no longer works and the user must reconnect. */
-export class AuthExpiredError extends Error {}
+/** Something missing or mistyped in the channel's setup. Nothing was sent, and trying again won't help. */
+export class SetupError extends Error {}
+
+/** The platform turned the stored login down: the user must reconnect. */
+export class AuthExpiredError extends SetupError {}
 
 export interface Platform {
   id: string
@@ -246,6 +249,7 @@ export async function jsonOrThrow(res: Response, what: string, waitMs = 0): Prom
 
 /** Worth trying again later: network trouble, timeouts, rate limits and server errors. A 4xx is the request's fault. */
 export function isRetryable(e: unknown): boolean {
+  if (e instanceof SetupError) return false
   if (!(e instanceof ApiError)) return true
   return e.retryable === true || e.status >= 500 || e.status === 408 || e.status === 429
 }

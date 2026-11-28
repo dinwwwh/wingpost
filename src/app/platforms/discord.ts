@@ -5,6 +5,7 @@ import {
   pickMedia,
   type Platform,
   type PlatformCtx,
+  SetupError,
 } from './types'
 
 /** Where a webhook's message can be seen, once test() knows the server and channel. */
@@ -18,7 +19,7 @@ function hook(ctx: PlatformCtx): URL {
     /^((ptb|canary)\.)?discord(app)?\.com$/.test(u.hostname) &&
     /^\/api(\/v\d+)?\/webhooks\/\d+\/[\w-]+\/?$/.test(u.pathname)
   if (!u || !ok)
-    throw new AuthExpiredError(
+    throw new SetupError(
       'Paste the webhook URL from Discord, like https://discord.com/api/webhooks/...',
     )
   return u

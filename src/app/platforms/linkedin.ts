@@ -6,6 +6,7 @@ import {
   pickMedia,
   type Platform,
   type PlatformCtx,
+  SetupError,
 } from './types'
 
 const API = 'https://api.linkedin.com'
@@ -17,7 +18,7 @@ type Token = { token: string; sub: string; exp: number; scopes?: string[] }
 
 function tokenOf(ctx: PlatformCtx): Token {
   const t = ctx.token as Token | undefined
-  if (!t?.token) throw new AuthExpiredError('Connect your LinkedIn account first')
+  if (!t?.token) throw new SetupError('Connect your LinkedIn account first')
   if (t.exp && t.exp < Date.now())
     throw new AuthExpiredError('The LinkedIn sign-in expired after 60 days. Reconnect LinkedIn.')
   return t

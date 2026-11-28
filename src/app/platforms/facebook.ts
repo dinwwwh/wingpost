@@ -1,12 +1,12 @@
 import { graphJson, stopsSync } from './meta'
 import {
-  AuthExpiredError,
   jsonOrThrow,
   type MediaFile,
   type Metrics,
   type Platform,
   type PlatformCtx,
   type RemoteReply,
+  SetupError,
 } from './types'
 
 const V = 'v21.0'
@@ -39,7 +39,7 @@ const onPage = (p: any, list: any[]) => ({
 
 function page(ctx: PlatformCtx): Token {
   const t = ctx.token as Token | undefined
-  if (!t?.pageToken) throw new AuthExpiredError('Connect your Facebook Page first')
+  if (!t?.pageToken) throw new SetupError('Connect your Facebook Page first')
   return t
 }
 

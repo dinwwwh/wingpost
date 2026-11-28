@@ -11,6 +11,7 @@ import {
   type Platform,
   type PlatformCtx,
   type RemoteReply,
+  SetupError,
 } from './types'
 
 const API = 'https://api.x.com/2'
@@ -28,7 +29,7 @@ const tokenOf = (ctx: PlatformCtx) => (ctx.token ?? {}) as Token
 
 const appKeys = (ctx: PlatformCtx) => {
   const k = ctx.keys
-  if (!k.apiKey || !k.apiSecret) throw new AuthExpiredError('Add the X API key and secret')
+  if (!k.apiKey || !k.apiSecret) throw new SetupError('Add the X API key and secret')
   return { consumerKey: k.apiKey.trim(), consumerSecret: k.apiSecret.trim() }
 }
 
@@ -39,7 +40,7 @@ const keysOf = (ctx: PlatformCtx): OAuth1Keys => {
   const token = t.token ?? k.accessToken?.trim()
   const tokenSecret = t.tokenSecret ?? k.accessSecret?.trim()
   if (!token || !tokenSecret)
-    throw new AuthExpiredError('Sign in with X, or paste the access token and secret')
+    throw new SetupError('Sign in with X, or paste the access token and secret')
   return { ...appKeys(ctx), token, tokenSecret }
 }
 

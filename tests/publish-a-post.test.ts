@@ -1394,6 +1394,27 @@ describe('channels and limits', () => {
     }
   })
 
+  test('an account disconnected after scheduling fails at once and says to connect it', async () => {
+    await connectLinkedIn(c)
+    const p = await c.ok('posts.save', {
+      channels: ['linkedin'],
+      text: 'Gone by then',
+      action: 'schedule',
+      scheduledAt: new Date(Date.now() + 1500),
+    })
+    await c.ok('channels.disconnect', { id: 'linkedin' })
+    try {
+      const failed = await waitForPost(c, p.id, 'failed')
+      expect(failed.attempts).toBe(1)
+      expect(failed.targets[0].error).toBe('Connect your LinkedIn account first')
+      // LinkedIn never turned the login down, so it is not marked "Reconnect".
+      const li = (await c.ok<any[]>('channels.list')).find((x) => x.id === 'linkedin')
+      expect(li.status).toBe('need')
+    } finally {
+      await connectLinkedIn(c)
+    }
+  })
+
   test('X images over 5 MB are caught in the composer, not at publish time', async () => {
     const fd = new FormData()
     fd.append('file', new File([PNG, new Uint8Array(5_100_000)], 'huge.png', { type: 'image/png' }))
