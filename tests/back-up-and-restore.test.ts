@@ -258,8 +258,10 @@ describe('backups', () => {
     await t.see('Wrong backup password. Nothing was changed.')
     expect(await t.exit()).not.toBe(0)
     expect(readdirSync(fresh, { recursive: true })).toEqual(['backups']) // an empty folder
-    // Without the password, new backups are plain.
-    await c.ok('backup.saveStorage', storageOf(s3, { secretAccessKey: '', clearPassword: true }))
+    // Without the password, new backups are plain. It can be removed while storage is down.
+    s3.state.fail = 100
+    await c.ok('backup.removePassword')
+    s3.state.fail = 0
     expect((await c.ok('backup.state')).passwordUpdatedAt).toBe(null)
     await Bun.sleep(1100) // names carry the second
     expect((await c.ok('backup.now')).name).toMatch(/\.tar$/)
@@ -274,7 +276,7 @@ describe('backups', () => {
     expect(texts.slice(0, 3)).toEqual([
       'Removed the backup storage. Backups already in it are left there.',
       'Removed the backup password. New backups are not encrypted.',
-      `Saved the backup storage: ${s3.bucket} at ${s3.endpoint}`,
+      'Set a backup password',
     ])
     await s.stop()
     void s3.stop()

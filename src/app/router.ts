@@ -445,7 +445,6 @@ export const appRouter = {
           accessKeyId: z.string().max(255),
           secretAccessKey: z.string().max(500).optional(),
           password: z.string().max(500).optional(),
-          clearPassword: z.boolean().optional(),
         }),
       )
       .handler(async ({ input, context }) => {
@@ -454,6 +453,10 @@ export const appRouter = {
       }),
     test: full.handler(async ({ context }) => {
       await backup.testStorage(context.inst)
+      return { ok: true }
+    }),
+    removePassword: full.handler(({ context }) => {
+      backup.removePassword(context.inst, context.actor)
       return { ok: true }
     }),
     removeStorage: full.handler(({ context }) => {

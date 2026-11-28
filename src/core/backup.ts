@@ -120,8 +120,6 @@ export type StorageInput = Storage & {
   secretAccessKey?: string
   /** Optional: new backups are encrypted with it. */
   password?: string
-  /** Stop encrypting new backups. */
-  clearPassword?: boolean
 }
 
 /** Checks the storage works (writes, reads and deletes a small file), then saves it and logs it. An empty secret keeps the saved one. */
@@ -151,13 +149,21 @@ export async function saveStorage(
   inst.settings.set('backupStorage', st)
   if (input.secretAccessKey?.trim()) inst.secrets.set(SECRET, secret)
   if (input.password) inst.secrets.set(PASSWORD, input.password)
-  else if (input.clearPassword) inst.secrets.delete(PASSWORD)
   const log = (msg: string) => inst.audit.add(actor, 'backup.storage', msg)
   log(`Saved the backup storage: ${st.bucket} at ${st.endpoint}`)
   if (input.password) log(had ? 'Changed the backup password' : 'Set a backup password')
-  else if (had && input.clearPassword)
-    log('Removed the backup password. New backups are not encrypted.')
   return st
+}
+
+/** New backups are no longer encrypted. Backups made with the password still need it. */
+export function removePassword(inst: Instance, actor: Actor | null) {
+  if (!savedPassword(inst)) return
+  inst.secrets.delete(PASSWORD)
+  inst.audit.add(
+    actor,
+    'backup.storage',
+    'Removed the backup password. New backups are not encrypted.',
+  )
 }
 
 export function removeStorage(inst: Instance, actor: Actor | null) {
