@@ -48,6 +48,8 @@ async function login(page: Page, scope: Scope, name: string) {
     .click()
   await page.locator('#code-in').fill(await s.code(scope, name))
   await page.getByRole('button', { name: 'Unlock workspace' }).click()
+  // Signed in once the code screen is gone; a page.goto before then would land signed out.
+  await gone(page.locator('#code-in'))
 }
 
 beforeAll(async () => {
