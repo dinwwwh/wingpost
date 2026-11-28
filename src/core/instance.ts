@@ -153,6 +153,11 @@ export class Instance {
     this.jobs.stop()
     this.sqlite.close()
   }
+
+  /** `using inst = new Instance(...)` closes it at the end of the block. */
+  [Symbol.dispose]() {
+    this.close()
+  }
 }
 
 function normalizeBaseUrl(raw: string): URL {
