@@ -62,6 +62,13 @@ afterAll(async () => {
 })
 
 describe('web app', () => {
+  test('the app page runs only its own scripts and cannot be framed', async () => {
+    const csp = (await fetch(s.base)).headers.get('content-security-policy') ?? ''
+    expect(csp).toMatch(/^default-src 'self';/)
+    expect(csp).not.toContain('script-src') // so scripts fall back to default-src 'self'
+    expect(csp).toContain("frame-ancestors 'none'")
+  })
+
   test('opens offline after the first visit', async () => {
     const ctx = await browser.newContext()
     const page = track(await ctx.newPage())
@@ -272,7 +279,7 @@ describe('web app', () => {
 
   test('a draft session can open a scheduled post but not change it', async () => {
     const c = await signIn(s, 'full', 'Scheduler')
-    await c.ok('posts.save', {
+    const post = await c.ok('posts.save', {
       channels: ['bluesky'],
       text: 'Scheduled by someone with Write',
       action: 'schedule',
@@ -289,6 +296,7 @@ describe('web app', () => {
       expect(await dialog.getByRole('button', { name }).count()).toBe(0)
     await page.keyboard.press('Escape')
     await page.close()
+    await c.ok('posts.remove', { id: post.id })
   }, 30_000)
 
   test('inbox, media and analytics show real data', async () => {

@@ -18,13 +18,18 @@ type Session = { did: string; handle: string; accessJwt: string; refreshJwt: str
 const DEFAULT_PDS = 'https://bsky.social'
 const enc = new TextEncoder()
 
+/** A server address such as https://bsky.social, without a trailing slash; null for anything else. */
+const origin = (u: unknown) => {
+  const url = typeof u === 'string' ? URL.parse(u) : null
+  return url && /^https?:$/.test(url.protocol) && url.href === `${url.origin}/` ? url.origin : null
+}
+
 async function login(ctx: PlatformCtx): Promise<Session> {
   const identifier = (ctx.keys.handle ?? '').replace(/^@/, '').trim()
   const password = (ctx.keys.appPassword ?? '').trim()
   if (!identifier || !password) throw new SetupError('Add your Bluesky handle and app password')
-  const pdsHint = (ctx.keys.pds?.trim() || DEFAULT_PDS).replace(/\/+$/, '')
-  if (!/^https?:\/\/[^/\s]+$/.test(pdsHint))
-    throw new SetupError('The Bluesky server should look like https://bsky.social')
+  const pdsHint = origin(ctx.keys.pds?.trim() || DEFAULT_PDS)
+  if (!pdsHint) throw new SetupError('The Bluesky server should look like https://bsky.social')
   const res = await ctx.fetch(`${pdsHint}/xrpc/com.atproto.server.createSession`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -39,8 +44,9 @@ async function login(ctx: PlatformCtx): Promise<Session> {
   }
   const b = await jsonOrThrow(res, 'Bluesky sign-in')
   const pds =
-    b.didDoc?.service?.find((s: any) => s.type === 'AtprotoPersonalDataServer')?.serviceEndpoint ??
-    pdsHint
+    origin(
+      b.didDoc?.service?.find((s: any) => s.type === 'AtprotoPersonalDataServer')?.serviceEndpoint,
+    ) ?? pdsHint
   const s: Session = {
     did: b.did,
     handle: b.handle,
