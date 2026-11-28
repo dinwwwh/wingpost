@@ -193,7 +193,7 @@ describe('backups', () => {
       expect(json).not.toContain(secret)
     // Both files hold your data, so taking one is in Activity.
     const took = (await c.ok<any[]>('audit.list', { limit: 2 })).map((e) => e.summary)
-    expect(took).toEqual(['Exported all posts, replies and media', 'Downloaded a backup'])
+    expect(took).toEqual(['Exported posts, replies, analytics and media', 'Downloaded a backup'])
     await c.ok('posts.remove', { id: draft.id })
     await s.stop()
 

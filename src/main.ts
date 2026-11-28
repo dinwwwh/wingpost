@@ -33,7 +33,7 @@ const COMMANDS = [
   { value: 'sessions', label: 'List signed-in sessions' },
   { value: 'backup', label: 'Back up now' },
   { value: 'restore', label: 'Restore a backup' },
-  { value: 'export', label: 'Export posts and media' },
+  { value: 'export', label: 'Export posts, replies, analytics and media' },
   { value: 'reset-access', label: 'Sign out everyone' },
   { value: 'migrate', label: 'Migrate the database' },
   { value: 'rollback', label: 'Undo the last upgrade' },
@@ -125,7 +125,7 @@ Run with no command in a terminal to pick one from a menu.`,
   program
     .command('export')
     .argument('[file.tar]', 'Where to save it')
-    .description('Export posts, replies and media')
+    .description('Export posts, replies, analytics and media to a tar file')
     .action(go('export'))
   return program
 }
