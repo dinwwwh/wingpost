@@ -3,25 +3,15 @@
 import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
-import { graphemes, LINK_RE, shortLink } from '../../app/platforms/count'
-import { orpc, type State, t12, url, zoned } from '../lib'
+import { graphemes, LINK_RE, shownLink } from '../../app/platforms/count'
+import type { LinkCard as Card } from '../../app/platforms/link-card'
+import { pickMedia } from '../../app/platforms/types'
+import { useApp } from '../ctx'
+import { accountName, orpc, shortDate, type State, t12, today, url, zoned } from '../lib'
 import { Icon } from '../ui'
 
 type Chan = State['channels'][number]
 export type PvMedia = { id: string; kind: string; alt: string; path?: string }
-type Card = { url: string; host: string; title: string; description: string; image: string | null }
-
-/** How each platform lays a post out. */
-const LOOK: Record<string, 'feed' | 'card' | 'telegram' | 'discord'> = {
-  x: 'feed',
-  bluesky: 'feed',
-  mastodon: 'feed',
-  threads: 'feed',
-  facebook: 'card',
-  linkedin: 'card',
-  telegram: 'telegram',
-  discord: 'discord',
-}
 
 export function Preview({
   c,
@@ -29,8 +19,6 @@ export function Preview({
   firstComment,
   media,
   at,
-  tz,
-  canFetch,
 }: {
   c: Chan
   /** The post, then its thread posts (one joined part where the channel has no threads). */
@@ -38,33 +26,29 @@ export function Preview({
   firstComment: string | null
   media: PvMedia[]
   at: Date
-  tz: string
-  /** Link cards are read by the server, which needs a Draft session. */
-  canFetch: boolean
 }) {
-  const name = c.account?.name ?? c.name
-  const handle = c.account?.handle ?? ''
-  // As publishing does: a video goes alone, else the first images the platform takes.
-  const videos = media.filter((m) => m.kind === 'video')
-  const files = videos.length ? videos.slice(0, 1) : media.slice(0, c.media.maxImages)
+  const { tz, canDraft } = useApp()
+  const files = pickMedia(media, c.media.maxImages)
   const link = files.length ? undefined : parts[0]?.match(LINK_RE)?.[0]
-  const card = useLinkCard(link, canFetch)
+  // Link cards are read by the server, which needs a Draft session.
+  const card = useLinkCard(link, canDraft)
   const p: Look = {
     id: c.platform,
-    name,
-    handle,
+    name: accountName(c),
+    handle: c.account?.handle ?? '',
     stamp: stamp(c.platform, at, tz),
     files,
     card,
+    caption: c.media.caption,
   }
-  const rest = [...parts.slice(1), ...(firstComment?.trim() ? [firstComment] : [])]
-  const look = LOOK[c.platform] ?? 'feed'
+  // The post, its thread posts, then the first comment: each layout shows them its own way.
+  const all = [parts[0] ?? '', ...parts.slice(1), ...(firstComment?.trim() ? [firstComment] : [])]
   return (
-    <div className={`pv pv-${look} pv-p-${c.platform}`} data-platform={c.platform}>
-      {look === 'feed' && <Feed p={p} parts={[parts[0] ?? '', ...rest]} />}
-      {look === 'card' && <CardPost p={p} text={parts[0] ?? ''} comments={rest} />}
-      {look === 'telegram' && <Telegram p={p} text={parts[0] ?? ''} />}
-      {look === 'discord' && <Discord p={p} parts={[parts[0] ?? '', ...rest]} />}
+    <div className={`pv pv-p-${c.platform}`}>
+      {c.threads === 'replies' && <Feed p={p} parts={all} />}
+      {c.threads === 'comments' && <CardPost p={p} parts={all} />}
+      {c.threads === 'messages' && <Discord p={p} parts={all} />}
+      {c.threads === false && <Telegram p={p} parts={all} />}
     </div>
   )
 }
@@ -76,6 +60,7 @@ type Look = {
   stamp: string
   files: PvMedia[]
   card: Card | null | undefined
+  caption?: number
 }
 
 /** What a link card says, once typing pauses on a link. */
@@ -98,17 +83,12 @@ function stamp(id: string, at: Date, tz: string) {
   const s = (Date.now() - at.getTime()) / 1000
   const z = zoned(at, tz)
   const clock = t12(z.time)
-  const [, m, d] = z.date.split('-').map(Number)
-  const day = `${'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')[m - 1]} ${d}`
   if (id === 'telegram') return clock
-  if (id === 'discord')
-    return s < 86_400 && z.date === zoned(new Date(), tz).date
-      ? `Today at ${clock}`
-      : `${z.date} ${clock}`
+  if (id === 'discord') return z.date === today(tz) ? `Today at ${clock}` : `${z.date} ${clock}`
   if (s < 60) return id === 'facebook' ? 'Just now' : 'now'
   if (s < 3600) return `${Math.floor(s / 60)}m`
   if (s < 86_400) return `${Math.floor(s / 3600)}h`
-  return day
+  return shortDate(at, tz)
 }
 
 // Text: links, #tags and @names stand out where the platform links them.
@@ -116,14 +96,6 @@ const TOKEN = new RegExp(
   `(${LINK_RE.source})|((?:^|(?<=\\s))#[\\p{L}\\p{N}_]+)|((?:^|(?<=\\s))@[\\w.]+(?:@[\\w.-]+\\.[a-z]{2,})?)`,
   'giu',
 )
-/** How a link is written in the post: X, Mastodon and Threads drop the scheme and cut it, Bluesky shortens it, the rest show it as typed. */
-function shownLink(id: string, u: string) {
-  if (id === 'bluesky') return shortLink(u)
-  const max = { x: 25, mastodon: 30, threads: 30 }[id]
-  if (!max) return u
-  const bare = u.replace(/^https?:\/\/(www\.)?/, '')
-  return bare.length > max ? bare.slice(0, max) + '…' : bare
-}
 function Rich({ id, text }: { id: string; text: string }) {
   const out: React.ReactNode[] = []
   let last = 0
@@ -151,12 +123,15 @@ function Clamp({
   lines,
   more,
   className = 'pv-text',
+  main,
 }: {
   id: string
   text: string
   lines?: number
   more?: string
   className?: string
+  /** The post itself: says where it will appear while there is no text yet. */
+  main?: boolean
 }) {
   const ref = React.useRef<HTMLDivElement>(null)
   const [open, setOpen] = React.useState(false)
@@ -165,7 +140,8 @@ function Clamp({
     const el = ref.current
     if (el && lines && !open) setCut(el.scrollHeight > el.clientHeight + 1)
   }, [text, lines, open])
-  if (!text.trim()) return null
+  if (!text.trim())
+    return main ? <div className="pv-text muted">Your post appears here.</div> : null
   return (
     <div className="pv-clamp">
       <div ref={ref} className={lines && !open ? `${className} pv-cut${lines}` : className}>
@@ -180,10 +156,19 @@ function Clamp({
   )
 }
 
+const letters = new Intl.Segmenter()
 const Av = ({ name, size }: { name: string; size?: 32 | 48 }) => (
   <span className={size ? `pv-av pv-av-${size}` : 'pv-av'}>
-    {new Intl.Segmenter().segment(name.trim()).containing(0)?.segment.toUpperCase() ?? 'W'}
+    {letters.segment(name.trim()).containing(0)?.segment.toUpperCase() ?? 'W'}
   </span>
+)
+
+/** The photos or video, else the link card. */
+const Attached = ({ p }: { p: Look }) => (
+  <>
+    <Gallery id={p.id} files={p.files} />
+    {p.card && <LinkCard id={p.id} card={p.card} />}
+  </>
 )
 
 // Photo grids. Rows top to bottom; `cols` lays columns side by side instead (one tall, two stacked).
@@ -373,19 +358,13 @@ function Actions({ id }: { id: string }) {
 
 /** X, Bluesky, Mastodon, Threads: a post, its replies under it joined by a line. */
 function Feed({ p, parts }: { p: Look; parts: string[] }) {
-  const items = parts.filter((t, i) => i === 0 || t.trim())
   return (
     <div className="pvf">
-      {items.map((t, i) => {
+      {parts.map((t, i) => {
         const body = (
           <>
-            {t.trim() ? (
-              <Clamp id={p.id} text={t} />
-            ) : (
-              <div className="pv-text muted">Your post appears here.</div>
-            )}
-            {i === 0 && <Gallery id={p.id} files={p.files} />}
-            {i === 0 && p.card && <LinkCard id={p.id} card={p.card} />}
+            <Clamp id={p.id} text={t} main={i === 0} />
+            {i === 0 && <Attached p={p} />}
             <Actions id={p.id} />
           </>
         )
@@ -408,7 +387,7 @@ function Feed({ p, parts }: { p: Look; parts: string[] }) {
           <div key={i} className="pvf-item">
             <div className="pvf-side">
               <Av name={p.name} />
-              {i < items.length - 1 && <span className="pvf-line" />}
+              {i < parts.length - 1 && <span className="pvf-line" />}
             </div>
             <div className="pvf-main">
               <div className="pvf-h">
@@ -435,7 +414,7 @@ function Feed({ p, parts }: { p: Look; parts: string[] }) {
 }
 
 /** Facebook, LinkedIn: a full-width card, text cut with "See more", the thread as comments. */
-function CardPost({ p, text, comments }: { p: Look; text: string; comments: string[] }) {
+function CardPost({ p, parts: [text, ...comments] }: { p: Look; parts: string[] }) {
   const fb = p.id === 'facebook'
   // Facebook shows a short post with nothing attached in large type.
   const big = fb && !p.files.length && !p.card && graphemes(text) < 86 && !text.includes('\n')
@@ -452,20 +431,16 @@ function CardPost({ p, text, comments }: { p: Look; text: string; comments: stri
         <Icon n="more" />
       </div>
       <div className="pvk-text">
-        {text.trim() ? (
-          <Clamp
-            id={p.id}
-            text={text}
-            lines={fb ? 5 : 3}
-            more={fb ? '… See more' : '…more'}
-            className={big ? 'pv-text pv-big' : 'pv-text'}
-          />
-        ) : (
-          <div className="pv-text muted">Your post appears here.</div>
-        )}
+        <Clamp
+          id={p.id}
+          text={text}
+          lines={fb ? 5 : 3}
+          more={fb ? '… See more' : '…more'}
+          className={big ? 'pv-text pv-big' : 'pv-text'}
+          main
+        />
       </div>
-      <Gallery id={p.id} files={p.files} />
-      {p.card && <LinkCard id={p.id} card={p.card} />}
+      <Attached p={p} />
       <div className="pvk-acts" aria-hidden="true">
         {(fb
           ? [
@@ -485,24 +460,22 @@ function CardPost({ p, text, comments }: { p: Look; text: string; comments: stri
           </span>
         ))}
       </div>
-      {comments.some((t) => t.trim()) && (
+      {comments.length > 0 && (
         <div className="pvk-comments">
-          {comments
-            .filter((t) => t.trim())
-            .map((t, i) => (
-              <div key={i} className="pvk-c">
-                <Av name={p.name} size={32} />
-                <div className="grow">
-                  <div className="pvk-bubble">
-                    <div className="pv-name">{p.name}</div>
-                    <Clamp id={p.id} text={t} lines={fb ? 0 : 3} more="…more" />
-                  </div>
-                  <div className="muted pvk-meta">
-                    {fb ? `${p.stamp} · Like · Reply` : `Like · Reply · ${p.stamp}`}
-                  </div>
+          {comments.map((t, i) => (
+            <div key={i} className="pvk-c">
+              <Av name={p.name} size={32} />
+              <div className="grow">
+                <div className="pvk-bubble">
+                  <div className="pv-name">{p.name}</div>
+                  <Clamp id={p.id} text={t} lines={fb ? 0 : 3} more="…more" />
+                </div>
+                <div className="muted pvk-meta">
+                  {fb ? `${p.stamp} · Like · Reply` : `Like · Reply · ${p.stamp}`}
                 </div>
               </div>
-            ))}
+            </div>
+          ))}
         </div>
       )}
     </div>
@@ -510,8 +483,8 @@ function CardPost({ p, text, comments }: { p: Look; text: string; comments: stri
 }
 
 /** Telegram: the channel's post as a message; text too long for a caption follows on its own. */
-function Telegram({ p, text }: { p: Look; text: string }) {
-  const split = p.files.length > 0 && text.length > 1024
+function Telegram({ p, parts: [text] }: { p: Look; parts: string[] }) {
+  const split = p.files.length > 0 && text.length > (p.caption ?? Infinity)
   const meta = <span className="pvt-meta">{p.stamp}</span>
   return (
     <div className="pvt-chat">
@@ -525,19 +498,15 @@ function Telegram({ p, text }: { p: Look; text: string }) {
       <div className="pvt-msgs">
         {p.files.length > 0 && (
           <div className="pvt-bubble pvt-media">
-            <Gallery id="telegram" files={p.files} />
-            {!split && text.trim() && <Clamp id="telegram" text={text} />}
+            <Gallery id={p.id} files={p.files} />
+            {!split && <Clamp id={p.id} text={text} />}
             {meta}
           </div>
         )}
         {(!p.files.length || split) && (
           <div className="pvt-bubble">
-            {text.trim() ? (
-              <Clamp id="telegram" text={text} />
-            ) : (
-              <div className="pv-text muted">Your post appears here.</div>
-            )}
-            {p.card && <LinkCard id="telegram" card={p.card} />}
+            <Clamp id={p.id} text={text} main />
+            {p.card && <LinkCard id={p.id} card={p.card} />}
             {meta}
           </div>
         )}
@@ -547,8 +516,7 @@ function Telegram({ p, text }: { p: Look; text: string }) {
 }
 
 /** Discord: the webhook's message; thread parts follow as messages grouped under it. */
-function Discord({ p, parts }: { p: Look; parts: string[] }) {
-  const more = parts.slice(1).filter((t) => t.trim())
+function Discord({ p, parts: [text, ...more] }: { p: Look; parts: string[] }) {
   return (
     <div className="pvd">
       <Av name={p.name} />
@@ -558,15 +526,10 @@ function Discord({ p, parts }: { p: Look; parts: string[] }) {
           <span className="pvd-app">APP</span>
           <span className="muted pv-time">{p.stamp}</span>
         </div>
-        {parts[0]?.trim() ? (
-          <Clamp id="discord" text={parts[0]} />
-        ) : (
-          <div className="pv-text muted">Your post appears here.</div>
-        )}
-        <Gallery id="discord" files={p.files} />
-        {p.card && <LinkCard id="discord" card={p.card} />}
+        <Clamp id={p.id} text={text} main />
+        <Attached p={p} />
         {more.map((t, i) => (
-          <Clamp key={i} id="discord" text={t} />
+          <Clamp key={i} id={p.id} text={t} />
         ))}
       </div>
     </div>

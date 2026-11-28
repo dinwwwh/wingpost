@@ -256,7 +256,9 @@ describe('publishing a post', () => {
       expect(got.status).toBe(200)
       expect(new Uint8Array(await got.arrayBuffer())).toEqual(new Uint8Array(PNG))
       expect((await anyone('')).status).toBe(401)
-      expect((await anyone(link.search.replace(/sig=../, 'sig=00'))).status).toBe(401)
+      // A signature off by one character is refused.
+      const forged = link.search.replace(/sig=(.)/, (_, ch) => `sig=${ch === '0' ? '1' : '0'}`)
+      expect((await anyone(forged)).status).toBe(401)
       const other = new URL(images[1].image_url)
       expect((await anyone(other.search)).status).toBe(401) // a link works for its own file only
     } finally {

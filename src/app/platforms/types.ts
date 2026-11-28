@@ -147,7 +147,8 @@ export interface Platform {
   /** Characters per comment or reply, when lower than `limit`. */
   commentLimit?: number
   firstComment: boolean
-  media: { maxImages: number; video: boolean; maxImageBytes?: number }
+  /** `caption`: the most text that can go with the files in one message (Telegram); more goes on its own. */
+  media: { maxImages: number; video: boolean; maxImageBytes?: number; caption?: number }
 
   /** Checks the keys (and token) and returns the account. */
   test(ctx: PlatformCtx): Promise<Account>
@@ -207,7 +208,7 @@ export const peekJson = (res: Response): Promise<any> =>
     .catch(() => ({}))
 
 /** The files one post takes: a video on its own, else the first `maxImages` images. */
-export function pickMedia(media: MediaFile[], maxImages: number): MediaFile[] {
+export function pickMedia<T extends { kind: string }>(media: T[], maxImages: number): T[] {
   const videos = media.filter((m) => m.kind === 'video')
   return videos.length ? videos.slice(0, 1) : media.slice(0, maxImages)
 }
