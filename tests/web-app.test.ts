@@ -690,6 +690,72 @@ describe('web app', () => {
     await page.close()
   }, 30_000)
 
+  test('a post dragged on the calendar moves to that hour, or to that day at the same time', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await connectLinkedIn(api)
+    await api.ok('settings.finishSetup')
+    const { timezone } = await api.ok('settings.saveGeneral', {})
+    await api.ok('settings.saveGeneral', { timezone: 'UTC' })
+    // Monday next week at 10:00 UTC: always in the future, and on the "Next week" page.
+    const now = new Date()
+    const ahead = (8 - now.getUTCDay()) % 7 || 7
+    const day = (n: number, hour: number) =>
+      new Date(
+        Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + ahead + n, hour),
+      )
+    const p = await api.ok('posts.save', {
+      channels: ['linkedin'],
+      text: 'Drag me',
+      action: 'schedule',
+      scheduledAt: day(0, 10),
+    })
+    const movedTo = (d: Date) =>
+      until(
+        async () =>
+          new Date((await api.ok('posts.get', { id: p.id })).scheduledAt).getTime() === d.getTime(),
+      )
+
+    const page = track(await browser.newPage())
+    await login(page, 'full', 'Laptop')
+    await page.getByRole('button', { name: 'Next week' }).click()
+    // Week view: drop it on Tuesday at 2 PM.
+    const tue = day(1, 14)
+    await page.locator('.ev', { hasText: 'Drag me' }).dragTo(
+      page.getByRole('button', {
+        name: `New post on Tue ${tue.getUTCDate()} at 2 PM`,
+        exact: true,
+      }),
+    )
+    await see(page.locator('.toast'), 'Moved to')
+    await movedTo(tue)
+
+    // Month view (the month of that week): drop it on Thursday, and it keeps 2 PM.
+    const thu = day(3, 14)
+    await page
+      .getByRole('group', { name: 'Calendar view' })
+      .getByRole('button', { name: 'Month' })
+      .click()
+    const mon = thu.toLocaleString('en', { month: 'short', timeZone: 'UTC' })
+    await page.locator('.mev', { hasText: 'Drag me' }).dragTo(
+      page.locator('.mday', {
+        has: page.getByRole('button', {
+          name: `New post on ${mon} ${thu.getUTCDate()}`,
+          exact: true,
+        }),
+      }),
+    )
+    await movedTo(thu)
+
+    await page
+      .getByRole('group', { name: 'Calendar view' })
+      .getByRole('button', { name: 'Week' })
+      .click()
+    await api.ok('posts.remove', { id: p.id })
+    await api.ok('channels.remove', { id: 'linkedin' })
+    await api.ok('settings.saveGeneral', { timezone })
+    await page.close()
+  }, 30_000)
+
   test('no errors in the browser console', () => {
     expect(errors).toEqual([])
   })
