@@ -1,6 +1,5 @@
 import type { Actor } from '../../core/auth/provider'
 import type { Instance } from '../../core/instance'
-import { zoned } from '../time'
 import { nameOf, namesOf } from './channels'
 import type { PostDTO } from './posts'
 import { tz } from './settings'
@@ -11,12 +10,12 @@ const snip = (t: string) => {
   const s = t.replace(/\s+/g, ' ').trim()
   return s.length > 60 ? s.slice(0, 57) + '…' : s || '(no text)'
 }
-/** In the workspace's time zone, which the app shows: "2026-11-29 09:00 (Asia/Saigon)". */
+/** In the workspace's time zone, as the app shows times: "Nov 29, 2026, 9:00 AM (Asia/Saigon)". */
 function when(inst: Instance, d: Date | null) {
   if (!d) return 'no time'
-  const zone = tz(inst)
-  const z = zoned(d, zone)
-  return `${z.date} ${z.time} (${zone})`
+  const timeZone = tz(inst)
+  const at = d.toLocaleString('en-US', { timeZone, dateStyle: 'medium', timeStyle: 'short' })
+  return `${at.replace(/\s/g, ' ')} (${timeZone})`
 }
 
 /** One readable line per post action: who, what and where. */

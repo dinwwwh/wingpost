@@ -1285,3 +1285,10 @@ select.input:disabled {
   border-color: var(--ev-s-bd);
   color: var(--ev-s-fg);
 }
+
+/* Data folder sizes: a fixed column, so the descriptions line up. */
+.dsize {
+  min-width: 64px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}

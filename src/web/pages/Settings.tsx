@@ -1075,9 +1075,7 @@ function Backup() {
               <div key={d.path} className="drow">
                 <code className="grow">{d.path}</code>
                 <span className="muted small grow">{d.what}</span>
-                <span className="small" style={{ fontVariantNumeric: 'tabular-nums' }}>
-                  {bytes(d.size)}
-                </span>
+                <span className="small dsize">{bytes(d.size)}</span>
               </div>
             ))}
           </div>
