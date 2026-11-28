@@ -92,10 +92,9 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
     }
 
     const main = tg.textOverride ?? post.text
-    const parts: PublishPart[] = textFor(p.threads, main, post.thread).map((text, i) => ({
-      text,
-      media: i ? [] : files,
-    }))
+    const texts = textFor(p.threads, main, post.thread)
+    if (p.firstComment && post.firstComment) texts.push(post.firstComment)
+    const parts: PublishPart[] = texts.map((text, i) => ({ text, media: i ? [] : files }))
     let inflight: number | null = null
     const progress: Progress = {
       done,
@@ -111,12 +110,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
       },
     }
     try {
-      const r = await p.publish(
-        ctx,
-        parts,
-        p.firstComment ? (post.firstComment ?? undefined) : undefined,
-        progress,
-      )
+      const r = await p.publish(ctx, parts, progress)
       set({
         status: 'published',
         sending: null,

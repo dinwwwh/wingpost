@@ -11,7 +11,6 @@ import {
   type Platform,
   type PlatformCtx,
   type RemoteReply,
-  withComment,
 } from './types'
 
 type Session = { did: string; handle: string; accessJwt: string; refreshJwt: string; pds: string }
@@ -339,12 +338,12 @@ export const bluesky: Platform = {
     return { id: s.did, name: p.displayName || s.handle, handle: '@' + s.handle }
   },
 
-  async publish(ctx, parts, firstComment, progress) {
+  async publish(ctx, parts, progress) {
     const s = await session(ctx)
     const refs: { uri: string; cid: string }[] = []
     // Parts that went out on an earlier try: look up their cid to reply under them.
     for (const uri of progress.done) refs.push({ uri, cid: (await getRecord(ctx, uri)).cid })
-    for (const [i, part] of withComment(parts, firstComment).entries()) {
+    for (const [i, part] of parts.entries()) {
       if (refs[i]) continue
       const record = await newPost(ctx, part.text)
       const images = part.media.filter((m) => m.kind === 'image').slice(0, 4)

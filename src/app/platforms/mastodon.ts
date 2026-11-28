@@ -10,7 +10,6 @@ import {
   type Platform,
   type PlatformCtx,
   type RemoteReply,
-  withComment,
 } from './types'
 
 /**
@@ -196,9 +195,9 @@ export const mastodon: Platform = {
     }
   },
 
-  async publish(ctx, parts, firstComment, progress) {
+  async publish(ctx, parts, progress) {
     const ids = [...progress.done]
-    for (const [i, part] of withComment(parts, firstComment).entries()) {
+    for (const [i, part] of parts.entries()) {
       if (ids[i]) continue // already live from an earlier try
       const media = pickMedia(part.media, this.media.maxImages)
       const mediaIds = await Promise.all(media.map((m) => upload(ctx, m)))

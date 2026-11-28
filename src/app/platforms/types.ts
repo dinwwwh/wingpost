@@ -159,12 +159,11 @@ export interface Platform {
   /** Finishes OAuth; must call ctx.saveToken. */
   callback?(ctx: PlatformCtx, params: URLSearchParams, redirectUri: string): Promise<Account>
 
-  publish(
-    ctx: PlatformCtx,
-    parts: PublishPart[],
-    firstComment: string | undefined,
-    progress: Progress,
-  ): Promise<PublishResult>
+  /**
+   * Sends the parts in order: the post, its thread posts (when `threads`), then the first comment
+   * (when `firstComment`). Skips the ones in `progress.done`.
+   */
+  publish(ctx: PlatformCtx, parts: PublishPart[], progress: Progress): Promise<PublishResult>
   /** Looks up an item created with `progress.key(i)`, to settle a send whose answer was lost. */
   findByKey?(ctx: PlatformCtx, key: string): Promise<string | null>
   fetchReplies?(ctx: PlatformCtx, since: Date): Promise<RemoteReply[]>
@@ -216,10 +215,6 @@ export const decode = (s: string) =>
     (_, e) =>
       ({ 'amp': '&', 'lt': '<', 'gt': '>', 'quot': '"', '#39': "'", 'apos': "'" })[e as string]!,
   )
-
-/** The parts to send, then the first comment as one more. */
-export const withComment = (parts: PublishPart[], firstComment?: string): PublishPart[] =>
-  firstComment ? [...parts, { text: firstComment, media: [] }] : parts
 
 /** The JSON answer, or an ApiError. `waitMs` is a platform's own idea of when to try again. */
 export async function jsonOrThrow(res: Response, what: string, waitMs = 0): Promise<any> {

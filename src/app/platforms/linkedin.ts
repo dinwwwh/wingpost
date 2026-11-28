@@ -6,7 +6,6 @@ import {
   pickMedia,
   type Platform,
   type PlatformCtx,
-  withComment,
 } from './types'
 
 const API = 'https://api.linkedin.com'
@@ -237,7 +236,7 @@ export const linkedin: Platform = {
     return { id: me.sub, name: me.name ?? [me.given_name, me.family_name].join(' ') }
   },
 
-  async publish(ctx, parts, firstComment, progress) {
+  async publish(ctx, parts, progress) {
     const { text, media } = parts[0]
     // Item 0 is the post; each thread post, then the first comment, is a comment under it.
     let urn = progress.done[0]
@@ -278,7 +277,7 @@ export const linkedin: Platform = {
       urn = id
       progress.created(0, urn)
     }
-    for (const [i, part] of withComment(parts, firstComment).entries()) {
+    for (const [i, part] of parts.entries()) {
       if (!i || progress.done[i]) continue
       progress.sending(i)
       const r = await api(

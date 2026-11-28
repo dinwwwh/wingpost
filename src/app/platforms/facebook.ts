@@ -7,7 +7,6 @@ import {
   type Platform,
   type PlatformCtx,
   type RemoteReply,
-  withComment,
 } from './types'
 
 const V = 'v21.0'
@@ -225,7 +224,7 @@ export const facebook: Platform = {
     return { id: r.id, name: r.name, handle: r.username ? '@' + r.username : undefined }
   },
 
-  async publish(ctx, parts, firstComment, progress) {
+  async publish(ctx, parts, progress) {
     const t = page(ctx)
     const { text, media } = parts[0]
     // Item 0 is the post; each thread post, then the first comment, is a comment under it.
@@ -253,7 +252,7 @@ export const facebook: Platform = {
       }
       progress.created(0, postId)
     }
-    for (const [i, part] of withComment(parts, firstComment).entries()) {
+    for (const [i, part] of parts.entries()) {
       if (!i || progress.done[i]) continue
       progress.sending(i)
       const params = { message: part.text }

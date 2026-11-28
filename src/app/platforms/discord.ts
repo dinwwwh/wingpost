@@ -90,7 +90,7 @@ export const discord: Platform = {
     return { id: String(w.id), name: w.name ?? 'Discord webhook' }
   },
 
-  async publish(ctx, parts, _firstComment, progress) {
+  async publish(ctx, parts, progress) {
     const ids = [...progress.done]
     let channel = (ctx.token as Token | undefined)?.channelId
     // Each thread post is the next message.

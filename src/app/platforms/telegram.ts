@@ -144,15 +144,10 @@ export const telegram: Platform = {
     return { id: String(c.id), name: c.title, handle: c.username ? `@${c.username}` : undefined }
   },
 
-  async publish(ctx, parts, _firstComment, progress) {
-    const text = parts
-      .map((p) => p.text)
-      .filter(Boolean)
-      .join('\n\n')
-    const media = pickMedia(
-      parts.flatMap((p) => p.media),
-      this.media.maxImages,
-    )
+  async publish(ctx, parts, progress) {
+    // No threads here: the thread comes joined into the one part.
+    const text = parts[0].text
+    const media = pickMedia(parts[0].media, this.media.maxImages)
     // Item 0: the files (with the text as caption when it fits) or the text. Item 1: longer text.
     const caption = text.length <= CAPTION
     const ids = [...progress.done]

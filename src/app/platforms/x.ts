@@ -11,7 +11,6 @@ import {
   type Platform,
   type PlatformCtx,
   type RemoteReply,
-  withComment,
 } from './types'
 
 const API = 'https://api.x.com/2'
@@ -256,9 +255,9 @@ export const x: Platform = {
     return this.test(ctx)
   },
 
-  async publish(ctx, parts, firstComment, progress) {
+  async publish(ctx, parts, progress) {
     const ids = [...progress.done]
-    for (const [i, part] of withComment(parts, firstComment).entries()) {
+    for (const [i, part] of parts.entries()) {
       if (ids[i]) continue // already live from an earlier try
       const body: any = { text: part.text }
       if (part.media.length) {
