@@ -8,6 +8,7 @@ import { type Scope, SCOPE_LABEL } from '../src/core/scopes'
 import {
   connectAll,
   connectLinkedIn,
+  PNG,
   type Server,
   signIn,
   startServer,
@@ -753,6 +754,34 @@ describe('web app', () => {
     await api.ok('posts.remove', { id: p.id })
     await api.ok('channels.remove', { id: 'linkedin' })
     await api.ok('settings.saveGeneral', { timezone })
+    await page.close()
+  }, 30_000)
+
+  test('a file uploaded on the Media page gets alt text, and can be deleted', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await api.ok('settings.finishSetup')
+    const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    await login(page, 'full', 'Laptop')
+    await page.getByRole('button', { name: 'Media' }).click()
+    await page
+      .locator('.med input[type=file]')
+      .setInputFiles({ name: 'sunrise.png', mimeType: 'image/png', buffer: PNG })
+    await see(page.locator('.toast'), 'Uploaded sunrise.png')
+    const tile = page.locator('.mtile', { hasText: 'sunrise.png' })
+    await see(tile, 'No alt text')
+    // The new file opens on the side, where its alt text is saved on leaving the box.
+    const side = page.getByRole('complementary', { name: 'File details' })
+    await see(side.locator('.med-name'), 'sunrise.png')
+    await side.getByLabel('Alt text').fill('The sun over the sea')
+    await side.getByLabel('Alt text').blur()
+    await see(page.locator('.toast'), 'Alt text saved')
+    await gone(tile.locator('.mtile-warn'))
+    const { items } = await api.ok('media.list')
+    expect(items.find((m: any) => m.name === 'sunrise.png').alt).toBe('The sun over the sea')
+
+    await side.getByRole('button', { name: 'Delete' }).click()
+    await see(page.locator('.toast'), 'Deleted sunrise.png')
+    await gone(tile)
     await page.close()
   }, 30_000)
 
