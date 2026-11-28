@@ -68,6 +68,8 @@ function resetWait(res: Response) {
   return wait
 }
 
+const REJECTED = 'X rejected the keys. Check them or regenerate the access token.'
+
 async function call(
   ctx: PlatformCtx,
   what: string,
@@ -82,8 +84,7 @@ async function call(
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   })
-  if (res.status === 401)
-    throw new AuthExpiredError('X rejected the keys. Check them or regenerate the access token.')
+  if (res.status === 401) throw new AuthExpiredError(REJECTED)
   if (res.status === 403 && method !== 'GET') {
     const body = await peekJson(res)
     if (String(body?.type ?? '').includes('oauth1-permissions')) {
@@ -109,7 +110,7 @@ async function send(ctx: PlatformCtx, url: string, body: FormData, what: string)
     headers: { authorization: oauth1Header('POST', url, keysOf(ctx)) },
     body,
   })
-  if (res.status === 401) throw new AuthExpiredError('X rejected the keys')
+  if (res.status === 401) throw new AuthExpiredError(REJECTED)
   return jsonOrThrow(res, what, resetWait(res))
 }
 
@@ -132,9 +133,14 @@ async function uploadMedia(ctx: PlatformCtx, m: MediaFile): Promise<string> {
   }
   let info = (await call(ctx, 'X media upload', 'POST', `${API}/media/upload/${id}/finalize`)).data
     ?.processing_info
-  for (let n = 0; info && info.state !== 'succeeded' && n < 60; n++) {
+  for (let n = 0; info && info.state !== 'succeeded'; n++) {
+    // A file X turns down fails the same way every time, so it is not tried again.
     if (info.state === 'failed')
-      throw new Error(`X could not process ${m.name}: ${info.error?.message ?? 'unknown error'}`)
+      throw new ApiError(
+        `X could not process ${m.name}: ${info.error?.message ?? 'unknown error'}`,
+        400,
+      )
+    if (n >= 60) throw new Error(`X is still processing ${m.name}. Try again later.`)
     await Bun.sleep((info.check_after_secs ?? 2) * 1000)
     info = (
       await call(ctx, 'X media status', 'GET', `${API}/media/upload?command=STATUS&media_id=${id}`)
