@@ -161,6 +161,14 @@ export class AuthStore {
   revokeApiToken(id: string) {
     this.db.update(apiTokens).set({ revokedAt: this.now() }).where(eq(apiTokens.id, id)).run()
   }
+
+  revokeApiTokens() {
+    this.db
+      .update(apiTokens)
+      .set({ revokedAt: this.now() })
+      .where(isNull(apiTokens.revokedAt))
+      .run()
+  }
 }
 const OS: [RegExp, string][] = [
   [/iPhone/, 'iPhone'],

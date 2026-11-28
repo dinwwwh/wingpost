@@ -151,10 +151,13 @@ test('help lists every command, and an unknown command fails', async () => {
     'export',
   ])
     expect(help.out).toContain(c)
-  expect(help.out).toContain('--no-input')
+  expect(help.out).toContain('--yes')
   const scope = await runCli(dataDir, 'access-code', '--scope', 'admin')
   expect(scope.code).not.toBe(0)
   expect(scope.err).toContain('read, draft, write, full')
+  const port = await runCli(dataDir, 'serve', '--port', 'abc')
+  expect(port.code).not.toBe(0)
+  expect(port.err).toContain('Use a port number')
   const bad = await runCli(dataDir, 'bogus')
   expect(bad.code).toBe(2)
   expect(bad.err).toContain("unknown command 'bogus'")
@@ -174,6 +177,10 @@ test('export from the command line saves your posts in a file', async () => {
   expect(JSON.parse(json.stdout.toString()).posts.map((p: any) => p.text)).toEqual([
     'Exported from the terminal',
   ])
+  // Without a file it goes in the data folder: in Docker, the volume.
+  const plain = await runCli(dir, 'export')
+  expect(plain.out.trim()).toBe(join(dir, 'wingpost-export.tar'))
+  expect(existsSync(join(dir, 'wingpost-export.tar'))).toBe(true)
 })
 
 test('migrate and reset-access work from the command line', async () => {

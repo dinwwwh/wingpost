@@ -2,7 +2,7 @@
 import { existsSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 
-import { Command, Option } from 'commander'
+import { Command, InvalidArgumentError, Option } from 'commander'
 
 import { wingpostApp } from './app'
 import { appRoutes, exportAll } from './app/http'
@@ -56,16 +56,15 @@ export function cli() {
       '--data <dir>',
       `Data folder. Everything ${BRAND.name} keeps lives here (default ./data, /data in Docker)`,
     )
-    .option('--port <n>', 'Port to listen on (default 8080)')
+    .option('--port <n>', 'Port to listen on (default 8080)', port)
     .option('--host <addr>', 'Address to listen on (default 0.0.0.0)')
     .option('-y, --yes', 'Never ask; use flags and defaults')
-    .option('--no-input', 'Same as --yes')
     .showHelpAfterError(`(run ${BRAND.bin} --help for every command)`)
     .addHelpText(
       'after',
       `
 In a terminal, commands ask for what they need (scope, name, data folder, backup file,
-confirmations) and options become optional. Pass --yes or --no-input to never ask.
+confirmations) and options become optional. Pass --yes to never ask.
 Run with no command in a terminal to pick one from a menu.`,
     )
   const go =
@@ -237,10 +236,10 @@ async function run(cmd: string, args: string[], flags: Flags) {
             ? (await text('Name this device (optional)', { placeholder: 'e.g. iPhone' })) ||
               undefined
             : undefined
-      const inst = open()
+      using inst = open()
       const { code, expiresAt } = inst.auth.createCode(scope, name)
       inst.audit.add(
-        null,
+        CLI,
         'session.code',
         `Made a sign-in code with ${SCOPE_LABEL[scope]} access${name ? ` for “${name}”` : ''}`,
       )
@@ -248,38 +247,30 @@ async function run(cmd: string, args: string[], flags: Flags) {
       console.log(
         `\n  ${code.slice(0, 3)} ${code.slice(3)}\n\n  One-time code for ${SCOPE_LABEL[scope]} access. Enter it at ${inst.baseUrl} within ${mins} minutes.\n`,
       )
-      inst.close()
       return
     }
     case 'sessions': {
-      const inst = open()
+      using inst = open()
       for (const s of inst.auth.listSessions())
         console.log(
           `${s.id}  ${SCOPE_LABEL[s.scope].padEnd(5)} ${s.name}  (last seen ${s.lastSeenAt.toISOString()})`,
         )
-      inst.close()
       return
     }
     case 'reset-access': {
       if (ask && !(await confirm('Sign out every session and revoke every MCP token?', false)))
         return console.log('Nothing changed.')
-      const inst = open()
+      using inst = open()
       inst.auth.revokeSessions()
-      for (const t of inst.auth.listApiTokens()) inst.auth.revokeApiToken(t.id)
-      inst.audit.add(
-        null,
-        'session.reset',
-        'Every session and MCP token was revoked from the server',
-      )
+      inst.auth.revokeApiTokens()
+      inst.audit.add(CLI, 'session.reset', 'Signed out every session and revoked every MCP token')
       console.log(
         'Signed out every session and revoked every MCP token. Run access-code to sign in again.',
       )
-      inst.close()
       return
     }
     case 'migrate': {
-      const inst = open()
-      inst.close()
+      using inst = open()
       console.log(
         inst.migrated.length ? `Applied: ${inst.migrated.join(', ')}` : 'Database is up to date.',
       )
@@ -295,47 +286,32 @@ async function run(cmd: string, args: string[], flags: Flags) {
       process.exit(ok ? 0 : 1)
     }
     case 'url': {
-      const inst = open()
-      try {
-        if (args[0]) {
-          const u = inst.setPublicUrl(args[0])
-          inst.audit.add(
-            null,
-            'settings.url',
-            `Changed the public URL to ${u} from the command line`,
-          )
-        }
-        console.log(
-          inst.urlSource === 'default' ? `${inst.baseUrl} (not saved yet)` : String(inst.baseUrl),
+      using inst = open()
+      if (args[0])
+        inst.audit.add(
+          CLI,
+          'settings.url',
+          `Changed the public URL to ${inst.setPublicUrl(args[0])}`,
         )
-      } finally {
-        inst.close()
-      }
+      console.log(
+        inst.urlSource === 'default' ? `${inst.baseUrl} (not saved yet)` : String(inst.baseUrl),
+      )
       return
     }
     case 'backup': {
-      const inst = open()
-      try {
-        if (args[0]) {
-          await Bun.write(args[0], new Response(backupTar(inst)))
-          inst.audit.add(
-            null,
-            'backup.download',
-            `Saved a backup from the command line to ${args[0]}`,
-          )
-          console.log(args[0])
-        } else {
-          if (!storage(inst))
-            throw new Error(
-              `No backup storage set. Set it in Settings › Backups, or save to a file: ${BRAND.bin} backup <file.tar>`,
-            )
-          const b = await backUp(inst)
-          inst.audit.add(null, 'backup.create', `Backed up to S3 from the command line: ${b.name}`)
-          console.log(b.name)
-        }
-      } finally {
-        inst.close()
+      using inst = open()
+      if (args[0]) {
+        await Bun.write(args[0], new Response(backupTar(inst)))
+        inst.audit.add(CLI, 'backup.download', `Saved a backup to ${args[0]}`)
+        return console.log(args[0])
       }
+      if (!storage(inst))
+        throw new Error(
+          `No backup storage set. Set it in Settings › Backups, or save to a file: ${BRAND.bin} backup <file.tar>`,
+        )
+      const b = await backUp(inst)
+      inst.audit.add(CLI, 'backup.create', `Backed up to S3: ${b.name}`)
+      console.log(b.name)
       return
     }
     case 'rollback': {
@@ -414,19 +390,26 @@ async function run(cmd: string, args: string[], flags: Flags) {
       return
     }
     case 'export': {
-      const inst = open()
-      const res = exportAll(inst, sessionActor({ id: 'cli', name: 'Command line', scope: 'full' }))
-      const out =
-        args[0] ??
-        (ask
-          ? await text('Save the export as', { initial: `${BRAND.bin}-export.tar` })
-          : `${BRAND.bin}-export.tar`)
+      using inst = open()
+      const res = exportAll(inst, CLI)
+      // In the data folder by default: in Docker it is the volume, the one place the app can write.
+      const file = join(cfg.dataDir, `${BRAND.bin}-export.tar`)
+      const out = args[0] ?? (ask ? await text('Save the export as', { initial: file }) : file)
       await Bun.write(out, res)
       console.log(out)
-      inst.close()
       return
     }
   }
+}
+
+/** Who did it, in Activity, for changes made from the command line. */
+const CLI = sessionActor({ id: 'cli', name: 'Command line', scope: 'full' })
+
+function port(v: string) {
+  const n = Number(v)
+  if (!Number.isInteger(n) || n < 0 || n > 65535)
+    throw new InvalidArgumentError('Use a port number from 0 to 65535.')
+  return v
 }
 
 /** Tuning knobs for end-to-end tests, such as WINGPOST_UPSTREAM_OVERRIDE. */

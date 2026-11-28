@@ -2,13 +2,9 @@
 // scripts, CI and pipes get the defaults or flags instead.
 import * as p from '@clack/prompts'
 
-/** True when we can ask: both ends are a terminal and the user did not pass --yes / --no-input. */
-export const canPrompt = (flags: { yes?: unknown; input?: unknown } = {}) =>
-  process.stdin.isTTY &&
-  process.stdout.isTTY &&
-  !flags.yes &&
-  flags.input !== false &&
-  !process.env.CI
+/** True when we can ask: both ends are a terminal and the user did not pass --yes. */
+export const canPrompt = (flags: { yes?: unknown } = {}) =>
+  process.stdin.isTTY && process.stdout.isTTY && !flags.yes && !process.env.CI
 
 /** Ctrl-C or Esc in a prompt ends the command without changing anything. */
 function answer<T>(v: T | symbol): T {
