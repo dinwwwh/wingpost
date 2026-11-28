@@ -154,9 +154,9 @@ export const appRoutes: HttpRoute[] = [
   ),
 ]
 
-/** Every post, reply, metric and media file as one tar. Used by the web app and `wingpost export`. */
+/** Every post, reply, analytics number and media file as one tar. Used by the web app and `wingpost export`. */
 export function exportAll(inst: Instance, actor: Actor) {
-  inst.audit.add(actor, 'data.export', 'Exported all posts, replies and media')
+  inst.audit.add(actor, 'data.export', 'Exported posts, replies, analytics and media')
   const data = {
     exportedAt: inst.now().toISOString(),
     product: BRAND.name,
