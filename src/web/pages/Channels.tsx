@@ -309,7 +309,7 @@ function Detail({ c, onToggle }: { c: Channel; onToggle: (v: boolean) => void })
                       value={vals[f.key] ?? ''}
                       placeholder={
                         f.secret && saved(f)
-                          ? 'Saved. Paste a new value to replace it'
+                          ? 'Saved. Paste to replace'
                           : f.secret && f.set
                             ? 'Paste it again'
                             : f.placeholder
