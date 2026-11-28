@@ -308,7 +308,7 @@ describe('connecting a channel', () => {
     })
     // Telegram channels get no replies, so the Inbox does not offer them as a filter.
     const inState = async (id: string) =>
-      (await c.ok<any>('state')).channels.find((x: any) => x.id === id)
+      (await c.ok('state')).channels.find((x: any) => x.id === id)
     expect([(await inState('telegram')).replies, (await inState('bluesky')).replies]).toEqual([
       false,
       true,
