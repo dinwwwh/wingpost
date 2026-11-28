@@ -20,9 +20,8 @@ const enc = new TextEncoder()
 
 /** A server address such as https://bsky.social, without a trailing slash; null for anything else. */
 const origin = (u: unknown) => {
-  const v = typeof u === 'string' ? u.replace(/\/+$/, '').toLowerCase() : ''
-  const url = URL.parse(v)
-  return url && /^https?:$/.test(url.protocol) && url.origin === v ? v : null
+  const url = typeof u === 'string' ? URL.parse(u) : null
+  return url && /^https?:$/.test(url.protocol) && url.href === `${url.origin}/` ? url.origin : null
 }
 
 async function login(ctx: PlatformCtx): Promise<Session> {
