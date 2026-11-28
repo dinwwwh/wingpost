@@ -291,11 +291,12 @@ describe('backups', () => {
       'backup.saveStorage',
       storageOf(s3, { secretAccessKey: 's3-secret-value', password: '' }),
     )
-    const name = await until(
-      async () => [...s3.objects.keys()].find((k) => k.endsWith('.tar')),
+    // The upload lands before the backup is logged, so wait for the log line.
+    const log = await until(
+      async () => (await c.ok<any[]>('audit.list', { q: 'automatic backup' }))[0],
       20_000,
     )
-    const [log] = await c.ok<any[]>('audit.list', { q: 'automatic backup' })
+    const name = [...s3.objects.keys()].find((k) => k.endsWith('.tar'))
     expect(log).toMatchObject({ actor: 'System', summary: `Made the automatic backup: ${name}` })
     expect((await c.ok('backup.state')).error).toBe(null)
     await s.stop()
