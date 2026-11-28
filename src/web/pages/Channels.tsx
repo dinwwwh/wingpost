@@ -4,7 +4,7 @@ import * as React from 'react'
 
 import { type Feature, FEATURES } from '../../app/platforms/types'
 import { useApp } from '../ctx'
-import { api, type Channel, errMsg, orpc, refresh, when } from '../lib'
+import { api, type Channel, orpc, refresh, when } from '../lib'
 import { act, CopyButton, Icon, Modal, StatusChip, Switch, Tile, toast, toastError } from '../ui'
 
 /** The channel list + detail used by Setup and Settings › Channels. */
@@ -105,16 +105,11 @@ function AddAccount({ onAdded, first }: { onAdded: (id: string) => void; first?:
   const [pick, setPick] = React.useState<string | null>(null)
   const [app, setApp] = React.useState('')
   const p = q.data?.find((x) => x.id === pick)
-  async function add(platform: string, app: string | null) {
-    try {
-      const ch = await api.channels.add({ platform, app })
-      toast(`Added a new ${ch.platformName} account`)
-      await refresh()
+  const add = (platform: string, app: string | null) =>
+    act(api.channels.add({ platform, app }), (ch) => {
       onAdded(ch.id)
-    } catch (e) {
-      toastError(e)
-    }
-  }
+      return `Added a new ${ch.platformName} account`
+    })
   const choose = (x: NonNullable<typeof q.data>[number]) => {
     if (!x.apps?.length) return void add(x.id, null)
     setPick(x.id)
@@ -179,9 +174,13 @@ function Detail({ c, onToggle }: { c: Channel; onToggle: (v: boolean) => void })
   const { canFull, tz } = useApp()
   const [vals, setVals] = React.useState(() => kept(c, {}))
   const [busy, setBusy] = React.useState(false)
-  const [note, setNote] = React.useState<{ ok: boolean; text: string } | null>(
-    c.status === 'ok' && c.account ? { ok: true, text: connectedAs(c.account) } : null,
-  )
+  // What the last test found, as the server keeps it.
+  const note =
+    c.status === 'ok' && c.account
+      ? { ok: true, text: connectedAs(c.account) }
+      : c.lastError
+        ? { ok: false, text: c.lastError }
+        : null
   // Changing a plain field clears saved secrets on the server (of the app, or of the account),
   // so they must be pasted again.
   const reenter = (app: boolean) =>
@@ -204,26 +203,19 @@ function Detail({ c, onToggle }: { c: Channel; onToggle: (v: boolean) => void })
   }
   async function run() {
     setBusy(true)
-    setNote(null)
     try {
       await save()
       if (needsOAuth) return await goConnect(c)
-      const r = await api.channels.test({ id: c.id })
-      setNote(
-        r.ok
-          ? { ok: true, text: connectedAs(r.account) }
-          : { ok: false, text: (r as any).error ?? 'The test failed.' },
-      )
+      await api.channels.test({ id: c.id })
     } catch (e) {
-      setNote({ ok: false, text: errMsg(e) })
+      toastError(e)
+    } finally {
+      setBusy(false)
+      void refresh()
     }
-    setBusy(false)
-    void refresh()
   }
   const reconnect = () => goConnect(c).catch(toastError)
-  async function disconnect() {
-    if (await act(api.channels.disconnect({ id: c.id }), `${c.name} disconnected`)) setNote(null)
-  }
+  const disconnect = () => act(api.channels.disconnect({ id: c.id }), `${c.name} disconnected`)
 
   const label = busy
     ? 'Testing…'
@@ -327,12 +319,6 @@ function Detail({ c, onToggle }: { c: Channel; onToggle: (v: boolean) => void })
                   </label>
                 ))}
               </div>
-              {c.oauth === 'optional' && (
-                <p className="muted small">
-                  The access token is only for the account that owns the app. For any other account,
-                  leave it empty and connect {c.platformName}.
-                </p>
-              )}
               {c.keysUpdatedAt && (
                 <p className="muted small">
                   Saved secrets can't be viewed again, only replaced. Last replaced{' '}
@@ -357,13 +343,12 @@ function Detail({ c, onToggle }: { c: Channel; onToggle: (v: boolean) => void })
                 >
                   {label}
                 </button>
-                {note && (
+                {note && !busy && (
                   <span className={note.ok ? 'tnote tnote-ok' : 'tnote tnote-err'}>
                     {note.ok && <Icon n="check" />}
                     {note.text}
                   </span>
                 )}
-                {!note && c.lastError && <span className="tnote tnote-err">{c.lastError}</span>}
                 {c.connected && canFull && (
                   <button type="button" className="ghost danger" onClick={disconnect}>
                     Disconnect
@@ -571,12 +556,8 @@ function Perms({ c, onReconnect }: { c: Channel; onReconnect: () => void }) {
     />
   )
   const features = Object.keys(c.features) as Feature[]
-  const missing =
-    c.connected &&
-    c.oauth &&
-    c.permissions.some(
-      (p) => p.granted === false && (p.need === 'required' || (p.feature && c.features[p.feature])),
-    )
+  // Only what Wingpost asked for has a granted answer.
+  const missing = c.connected && c.permissions.some((p) => p.granted === false)
   return (
     <div className="perms">
       <ul className="perm-list">{c.permissions.filter((p) => p.need === 'required').map(row)}</ul>

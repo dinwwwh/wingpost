@@ -190,6 +190,13 @@ describe('connecting a channel', () => {
       'read:statuses': false,
       'broad': null,
     })
+    // With the inbox off, Wingpost does not ask for its scope, so it is not shown as missing.
+    await c.ok('channels.setFeature', { id: 'mastodon', feature: 'inbox', on: false })
+    const off = await c.ok('channels.test', { id: 'mastodon' })
+    expect(off.channel.permissions.find((p: any) => p.id === 'read:notifications').granted).toBe(
+      null,
+    )
+    await c.ok('channels.setFeature', { id: 'mastodon', feature: 'inbox', on: true })
     up.clear()
     await c.ok('inbox.sync')
     expect(up.find((x) => x.host === 'social.example')).toHaveLength(0)
