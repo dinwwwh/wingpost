@@ -40,8 +40,8 @@ const TABS = [
 
 export function Settings() {
   const { path, go } = useRoute()
-  const tab = path.split('/')[1] || 'general'
-  const Body = TABS.find(([id]) => id === tab)?.[2]
+  // An unknown tab, such as one from an old link, opens General.
+  const [tab, , Body] = TABS.find(([id]) => id === path.split('/')[1]) ?? TABS[0]
   return (
     <div className="set">
       <nav className="set-nav" aria-label="Settings">
@@ -63,7 +63,9 @@ export function Settings() {
           </button>
         ))}
       </nav>
-      <div className="set-body">{Body && <Body />}</div>
+      <div className="set-body">
+        <Body />
+      </div>
     </div>
   )
 }
@@ -75,6 +77,11 @@ const ZONES: string[] = (() => {
     return ['UTC']
   }
 })()
+const ZONE_OPTIONS = ZONES.map((z) => (
+  <option key={z} value={z}>
+    {tzLabel(z)}
+  </option>
+))
 
 function General() {
   const { state, canFull } = useApp()
@@ -106,11 +113,10 @@ function General() {
                 disabled={!canFull}
                 onChange={(e) => setG({ ...g, timezone: e.target.value })}
               >
-                {(ZONES.includes(g.timezone) ? ZONES : [g.timezone, ...ZONES]).map((z) => (
-                  <option key={z} value={z}>
-                    {tzLabel(z)}
-                  </option>
-                ))}
+                {!ZONES.includes(g.timezone) && (
+                  <option value={g.timezone}>{tzLabel(g.timezone)}</option>
+                )}
+                {ZONE_OPTIONS}
               </select>
             </label>
             <label className="field">
@@ -181,13 +187,17 @@ function Notifications() {
     }
   }
   async function turnOff() {
-    const reg = await navigator.serviceWorker.getRegistration()
-    const sub = await reg?.pushManager.getSubscription()
-    if (sub) {
-      await api.push.unsubscribe({ endpoint: sub.endpoint }).catch(() => {})
-      await sub.unsubscribe()
+    try {
+      const reg = await navigator.serviceWorker.getRegistration()
+      const sub = await reg?.pushManager.getSubscription()
+      if (sub) {
+        await api.push.unsubscribe({ endpoint: sub.endpoint }).catch(() => {})
+        await sub.unsubscribe()
+      }
+      setStatus('off')
+    } catch (e) {
+      toastError(e)
     }
-    setStatus('off')
   }
   return (
     <section className="card">
@@ -369,7 +379,7 @@ function GroupRow({
           </div>
           <div className="row">
             <button type="button" className="lnk danger" onClick={() => void del()}>
-              Delete group
+              {fresh ? 'Cancel' : 'Delete group'}
             </button>
             <span className="grow"></span>
             <button type="submit" className="btn primary sm">
@@ -383,7 +393,7 @@ function GroupRow({
 }
 
 function Mcp() {
-  const { canFull, canDraft, scope: my } = useApp()
+  const { canFull, canDraft, scope: my, tz } = useApp()
   const st = useQuery(orpc.mcp.state.queryOptions())
   const toks = useQuery(orpc.tokens.list.queryOptions())
   const [name, setName] = React.useState('')
@@ -568,7 +578,7 @@ function Mcp() {
                 <span>
                   <span className={SCOPE_CLS[k.scope]}>{SCOPE_LABEL[k.scope]}</span>
                 </span>
-                <span className="muted">{k.createdAt.toLocaleDateString()}</span>
+                <span className="muted">{shortDate(k.createdAt, tz)}</span>
                 <span className="muted">{ago(k.lastUsedAt)}</span>
                 {canDraft && allows(my, k.scope) ? (
                   <button
@@ -665,7 +675,7 @@ function Mcp() {
 }
 
 function Access() {
-  const { canFull, scope: myScope } = useApp()
+  const { canFull, scope: myScope, tz } = useApp()
   const q = useQuery(orpc.access.sessions.queryOptions())
   const [scope, setScope] = React.useState<Scope>('draft')
   const cmd = `${codeCmd} --scope ${scope} --name "Phone"`
@@ -708,7 +718,7 @@ function Access() {
                 <div className="grow">
                   <div className="th-author">{x.name}</div>
                   <div className="muted small">
-                    Signed in {x.createdAt.toLocaleDateString()} · last used{' '}
+                    Signed in {shortDate(x.createdAt, tz)} · last used{' '}
                     {ago(x.lastSeenAt).toLowerCase()}
                   </div>
                 </div>
@@ -756,6 +766,7 @@ const ACTIONS: [string, string][] = [
   ['post.*', 'Posts'],
   ['inbox.*', 'Replies'],
   ['channel.*', 'Channels'],
+  ['group.*', 'Groups'],
   ['session.*', 'Sign-ins'],
   ['token.*', 'MCP tokens'],
   ['mcp.*', 'MCP settings'],
@@ -765,6 +776,8 @@ const ACTIONS: [string, string][] = [
   ['queue.*', 'Queue'],
   ['data.*', 'Exports'],
 ]
+
+const PAGE = 50
 
 /** The audit log: who did what, kept for 90 days. */
 function Activity() {
@@ -782,11 +795,11 @@ function Activity() {
       input: (before: number | undefined) => ({
         action: action || undefined,
         q: search || undefined,
-        limit: 50,
+        limit: PAGE,
         before,
       }),
       initialPageParam: undefined,
-      getNextPageParam: (page) => (page.length === 50 ? page[49].id : undefined),
+      getNextPageParam: (page) => (page.length === PAGE ? page.at(-1)!.id : undefined),
     }),
   )
   const rows = q.data?.pages.flat() ?? []
@@ -916,7 +929,7 @@ function Backup() {
     `docker stop ${BRAND.bin} && docker run --rm -it -v ${BRAND.bin}:/data ${image} restore ${name} && docker start ${BRAND.bin}`
   return (
     <>
-      <Storage b={b} canFull={canFull} />
+      <Storage b={b} />
       <section className="card">
         <div className="card-h">
           <h3>Backups</h3>
@@ -977,7 +990,7 @@ function Backup() {
               </select>
             </label>
           </div>
-          {b.storage && b.backups.length > 0 && (
+          {b.backups.length > 0 && (
             <div className="dtable bk-list">
               {b.backups.map((x) => (
                 <div key={x.name} className="drow">
@@ -1026,12 +1039,8 @@ function Backup() {
               ))}
             </div>
           )}
-          {(!b.storage || (!b.backups.length && !b.listError)) && (
-            <p className="muted small">
-              {b.storage
-                ? 'No backups in storage yet.'
-                : 'No storage set up, so there is nothing to list.'}
-            </p>
+          {b.storage && !b.backups.length && !b.listError && (
+            <p className="muted small">No backups in storage yet.</p>
           )}
           <p className="fhelp">Download works without storage.</p>
         </div>
@@ -1118,8 +1127,8 @@ const S3_FIELDS = [
   ['accessKeyId', 'Access key ID', '', false],
 ] as const
 
-function Storage({ b, canFull }: { b: BackupState; canFull: boolean }) {
-  const { tz } = useApp()
+function Storage({ b }: { b: BackupState }) {
+  const { tz, canFull } = useApp()
   const blank = { endpoint: '', bucket: '', region: '', prefix: '', accessKeyId: '' }
   const [v, setV] = React.useState({ ...blank, ...b.storage })
   const [sec, setSec] = React.useState({ secretAccessKey: '', password: '' })
@@ -1137,17 +1146,13 @@ function Storage({ b, canFull }: { b: BackupState; canFull: boolean }) {
       b.passwordUpdatedAt,
     ],
   ] as const
-  const save = async (clearPassword = false) => {
+  const save = async () => {
     const saved = api.backup.saveStorage({
       ...v,
       secretAccessKey: sec.secretAccessKey || undefined,
       password: sec.password || undefined,
-      clearPassword,
     })
-    const msg = clearPassword
-      ? 'Backup password removed. New backups are unencrypted.'
-      : 'Backup storage saved'
-    if (!(await act(saved, msg))) return
+    if (!(await act(saved, 'Backup storage saved'))) return
     setSec({ secretAccessKey: '', password: '' })
     setEdit({ secretAccessKey: false, password: false })
     setTest(null)
@@ -1228,7 +1233,12 @@ function Storage({ b, canFull }: { b: BackupState; canFull: boolean }) {
                       type="button"
                       className="ghost sm"
                       aria-label="Remove the backup password"
-                      onClick={() => void save(true)}
+                      onClick={() =>
+                        void act(
+                          api.backup.removePassword(),
+                          'Backup password removed. New backups are unencrypted.',
+                        )
+                      }
                     >
                       Remove
                     </button>
