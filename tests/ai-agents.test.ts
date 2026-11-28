@@ -90,6 +90,7 @@ describe('AI agents over MCP', () => {
       (await m('tools/list')).body.result.tools.map((t: any) => t.name)
     expect(await names(readT)).toEqual([
       'list_channels',
+      'list_groups',
       'list_posts',
       'read_inbox',
       'list_media',
@@ -97,7 +98,7 @@ describe('AI agents over MCP', () => {
     ])
     expect(await names(draftT)).toContain('create_draft')
     expect(await names(draftT)).not.toContain('publish_now')
-    expect(await names(fullT)).toHaveLength(12)
+    expect(await names(fullT)).toHaveLength(13)
     // Settings › MCP shows when each token was last used.
     const used = (await c.ok<any[]>('tokens.list')).find((t) => t.name === 'Reader')
     expect(used.lastUsedAt).toBeInstanceOf(Date)

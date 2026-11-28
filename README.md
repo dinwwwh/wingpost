@@ -6,7 +6,7 @@ Self-hosted social media scheduler. One Docker image, one data folder. Schedule 
 <tr>
 <td width="50%" valign="top">
 <h3>Write once, tailor per channel</h3>
-<p>One post for every channel, with its own version where a channel needs it, and a live preview.</p>
+<p>One post for every channel, with its own version where a channel needs it, and a live preview. Group channels (say, per client) to post to them in one click and see only their posts.</p>
 <img src="docs/images/composer.png" alt="The composer with a separate X version and its preview">
 </td>
 <td width="50%" valign="top">

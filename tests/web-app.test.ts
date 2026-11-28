@@ -507,6 +507,70 @@ describe('web app', () => {
     await page.close()
   }, 30_000)
 
+  test('a group is made in Settings, picked in the composer, and filters the queue', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    await api.ok('posts.save', {
+      channels: ['facebook'],
+      text: 'Only on Facebook',
+      action: 'draft',
+    })
+    const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    await login(page, 'full', 'Owner')
+    await page.goto(s.base + 'settings/channels')
+    await page.getByRole('button', { name: 'New group' }).click()
+    const form = page.locator('.grp-form')
+    await form.getByLabel('Group name').fill('Clients')
+    await form.getByRole('button', { name: 'X', exact: true }).click()
+    await form.getByRole('button', { name: 'Bluesky', exact: true }).click()
+    await form.getByRole('button', { name: 'Add group' }).click()
+    await see(page.locator('.grp-row'), 'Clients')
+    await shot(page, '06a-settings-groups')
+
+    // One click picks the group's channels.
+    await page.getByRole('button', { name: 'New post' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.locator('.chps').getByRole('button', { name: 'Facebook' }).waitFor({ timeout: T })
+    await dialog.getByRole('button', { name: 'Clients' }).click()
+    const pressed = async (name: string) =>
+      await dialog
+        .locator('.chps')
+        .getByRole('button', { name, exact: true })
+        .getAttribute('aria-pressed')
+    expect([await pressed('X'), await pressed('Bluesky'), await pressed('Facebook')]).toEqual([
+      'true',
+      'true',
+      'false',
+    ])
+    expect(await dialog.getByRole('button', { name: 'Clients' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    )
+    await dialog.getByLabel('Post text').fill('For the clients')
+    await dialog.getByRole('button', { name: 'Save draft' }).click()
+    await gone(dialog)
+
+    // The queue shows only the group's posts, and remembers the pick.
+    await page.goto(s.base + 'queue?filter=draft')
+    await see(page.locator('.qrow'), 'Only on Facebook')
+    await page.getByLabel('Show posts for').selectOption({ label: 'Clients' })
+    await see(page.locator('.qrow'), 'For the clients')
+    await gone(page.locator('.qrow', { hasText: 'Only on Facebook' }))
+    await page.reload()
+    await see(page.locator('.qrow'), 'For the clients')
+    await gone(page.locator('.qrow', { hasText: 'Only on Facebook' }))
+    // A new post starts with the group's channels.
+    await page.getByRole('button', { name: 'New post' }).click()
+    await dialog.locator('.chps').getByRole('button', { name: 'Facebook' }).waitFor({ timeout: T })
+    expect([await pressed('X'), await pressed('Bluesky'), await pressed('Facebook')]).toEqual([
+      'true',
+      'true',
+      'false',
+    ])
+    await shot(page, '06b-composer-group')
+    await page.close()
+  }, 30_000)
+
   test('no errors in the browser console', () => {
     expect(errors).toEqual([])
   })

@@ -116,11 +116,29 @@ export function changeable(inst: Instance, scope: Scope, id: string, verb: strin
   return p
 }
 
+/** Posts that go to any of these channels. */
+const onChannels = (inst: Instance, ids: string[]) =>
+  inArray(
+    posts.id,
+    inst.db
+      .select({ id: postTargets.postId })
+      .from(postTargets)
+      .where(inArray(postTargets.channelId, ids)),
+  )
+
 export function list(
   inst: Instance,
-  opts: { from?: Date; to?: Date; status?: PostStatus[]; newest?: boolean; limit?: number } = {},
+  opts: {
+    from?: Date
+    to?: Date
+    status?: PostStatus[]
+    channels?: string[]
+    newest?: boolean
+    limit?: number
+  } = {},
 ): PostDTO[] {
   const where: (SQL | undefined)[] = []
+  if (opts.channels) where.push(onChannels(inst, opts.channels))
   if (opts.from !== undefined) where.push(gte(when, opts.from.getTime()))
   if (opts.to !== undefined) where.push(lt(when, opts.to.getTime()))
   if (opts.status?.length) where.push(inArray(posts.status, opts.status))
@@ -147,10 +165,12 @@ export function publishingSoon(inst: Instance) {
     .get()
 }
 
-export function counts(inst: Instance) {
+/** Posts by status; only those going to these channels when given. */
+export function counts(inst: Instance, channelIds?: string[]) {
   const rows = inst.db
     .select({ status: posts.status, n: sql<number>`count(*)` })
     .from(posts)
+    .where(channelIds ? onChannels(inst, channelIds) : undefined)
     .groupBy(posts.status)
     .all()
   const c: Record<PostStatus, number> = {

@@ -3,7 +3,7 @@ import * as React from 'react'
 
 import { BRAND } from '../../brand'
 import type { Schedule } from '../../core/backup'
-import { useApp, useRoute } from '../ctx'
+import { Chips, useApp, useRoute } from '../ctx'
 import {
   ago,
   allows,
@@ -23,7 +23,7 @@ import {
   url,
   when,
 } from '../lib'
-import { act, CmdLine, CopyButton, Icon, Seg, Switch, toast, toastError } from '../ui'
+import { act, CmdLine, CopyButton, Icon, Seg, Switch, Tile, toast, toastError } from '../ui'
 import { ChannelsPanel } from './Channels'
 import { PublicUrl } from './Setup'
 
@@ -243,7 +243,130 @@ function Channels() {
         </p>
       </div>
       <ChannelsPanel />
+      <Groups />
     </>
+  )
+}
+
+type GroupEdit = { id?: string; name: string; channels: string[] }
+
+/** Named sets of channels: the composer posts to one in a click, Calendar and Queue show one. */
+function Groups() {
+  const { state, canFull } = useApp()
+  const [edit, setEdit] = React.useState<GroupEdit | null>(null)
+  const form = edit && <GroupForm g={edit} onDone={() => setEdit(null)} />
+  return (
+    <section className="card">
+      <div className="card-h">
+        <h3>Groups</h3>
+        <p>
+          Post to every channel in a group at once, and see only its posts in Calendar and Queue.
+        </p>
+      </div>
+      <div className="card-b">
+        {state.groups.map((g) =>
+          edit?.id === g.id ? (
+            <React.Fragment key={g.id}>{form}</React.Fragment>
+          ) : (
+            <div key={g.id} className="grp-row">
+              <span className="grp-name">{g.name}</span>
+              <span className="chs grow">
+                {g.channels.length ? (
+                  <Chips ids={g.channels} />
+                ) : (
+                  <span className="muted small">No channels</span>
+                )}
+              </span>
+              {canFull && (
+                <>
+                  <button type="button" className="btn sm" onClick={() => setEdit(g)}>
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    className="ghost danger"
+                    onClick={() => act(api.groups.remove({ id: g.id }), `Deleted ${g.name}`)}
+                  >
+                    Delete
+                  </button>
+                </>
+              )}
+            </div>
+          ),
+        )}
+        {edit && !edit.id && form}
+        {!state.groups.length && !edit && <div className="empty">No groups yet.</div>}
+        {canFull && !edit && (
+          <div>
+            <button
+              type="button"
+              className="btn sm"
+              onClick={() => setEdit({ name: '', channels: [] })}
+            >
+              <Icon n="plus" /> New group
+            </button>
+          </div>
+        )}
+      </div>
+    </section>
+  )
+}
+
+function GroupForm({ g, onDone }: { g: GroupEdit; onDone: () => void }) {
+  const { state } = useApp()
+  const [name, setName] = React.useState(g.name)
+  const [sel, setSel] = React.useState(g.channels)
+  async function save(e: React.FormEvent) {
+    e.preventDefault()
+    if (await act(api.groups.save({ id: g.id, name, channels: sel }), `Saved ${name.trim()}`))
+      onDone()
+  }
+  return (
+    <form className="grp-form" onSubmit={save}>
+      <label className="field">
+        <span className="flabel">Group name</span>
+        <input
+          className="input"
+          value={name}
+          maxLength={40}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="For example: Clients"
+          autoFocus
+        />
+      </label>
+      <div className="field">
+        <span className="flabel">Channels</span>
+        <div className="chps">
+          {state.channels.map((c) => {
+            const on = sel.includes(c.id)
+            return (
+              <button
+                key={c.id}
+                type="button"
+                className={on ? 'chp chp-on' : 'chp'}
+                aria-pressed={on}
+                aria-label={c.name}
+                title={c.name}
+                onClick={() => setSel(on ? sel.filter((x) => x !== c.id) : [...sel, c.id])}
+              >
+                <Tile id={c.platform} short={c.short} />
+                <span className="chp-check">
+                  <Icon n="check" />
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      </div>
+      <div className="row">
+        <button type="submit" className="btn primary sm">
+          {g.id ? 'Save group' : 'Add group'}
+        </button>
+        <button type="button" className="btn sm" onClick={onDone}>
+          Cancel
+        </button>
+      </div>
+    </form>
   )
 }
 

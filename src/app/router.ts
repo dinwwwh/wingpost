@@ -13,6 +13,7 @@ import { POST_STATUSES } from './schema'
 import * as analytics from './services/analytics'
 import { auditPost, channelName } from './services/audit'
 import * as channels from './services/channels'
+import * as groups from './services/groups'
 import * as inbox from './services/inbox'
 import * as mcp from './services/mcp'
 import * as media from './services/media'
@@ -48,6 +49,7 @@ export const appRouter = {
       backupFailing:
         failing?.error && backup.storage(inst) ? { lastAt: failing.last?.at ?? null } : null,
       channels: channels.summaries(inst),
+      groups: groups.list(inst),
     }
   }),
 
@@ -225,6 +227,15 @@ export const appRouter = {
       }),
   },
 
+  groups: {
+    save: full
+      .input(groups.saveInput)
+      .handler(({ input, context }) => groups.save(context.inst, context.actor, input)),
+    remove: full
+      .input(z.object({ id: z.string() }))
+      .handler(({ input, context }) => groups.remove(context.inst, context.actor, input.id)),
+  },
+
   posts: {
     list: read
       .input(
@@ -232,10 +243,23 @@ export const appRouter = {
           from: z.date().optional(),
           to: z.date().optional(),
           status: z.array(z.enum(POST_STATUSES)).optional(),
+          /** Only posts to this group's channels. */
+          group: z.string().optional(),
           newest: z.boolean().optional(),
         }),
       )
-      .handler(({ input, context }) => posts.list(context.inst, input)),
+      .handler(({ input: { group, ...input }, context }) =>
+        posts.list(context.inst, {
+          ...input,
+          channels: group ? groups.channelsOf(context.inst, group) : undefined,
+        }),
+      ),
+    /** Posts by status for one group (`state` has the counts for all). */
+    counts: read
+      .input(z.object({ group: z.string() }))
+      .handler(({ input, context }) =>
+        posts.counts(context.inst, groups.channelsOf(context.inst, input.group)),
+      ),
     get: read
       .input(z.object({ id: z.string() }))
       .handler(({ input, context }) => posts.get(context.inst, input.id)),

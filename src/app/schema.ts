@@ -159,3 +159,27 @@ export const pushSubs = sqliteTable('push_subs', {
   sessionId: text(),
   createdAt: integer({ mode: 'timestamp_ms' }).notNull(),
 })
+
+/** A named set of channels, to post to them all at once and to see only their posts. */
+export const channelGroups = sqliteTable('channel_groups', {
+  id: text().primaryKey(),
+  name: text().notNull(),
+  createdAt: integer({ mode: 'timestamp_ms' }).notNull(),
+})
+
+export const groupChannels = sqliteTable(
+  'group_channels',
+  {
+    groupId: text()
+      .notNull()
+      .references(() => channelGroups.id, { onDelete: 'cascade' }),
+    // A removed channel leaves its groups.
+    channelId: text()
+      .notNull()
+      .references(() => channels.id, { onDelete: 'cascade' }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.groupId, t.channelId] }),
+    index('group_channels_channel').on(t.channelId),
+  ],
+)
