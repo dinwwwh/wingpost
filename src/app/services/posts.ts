@@ -374,7 +374,6 @@ function store(inst: Instance, input: SaveInput, createdBy: string): PostDTO {
 }
 
 /** Tries to publish this many times before the post shows as failed. */
-/** Tries before a post shows as failed. */
 const PUBLISH_ATTEMPTS = 4
 
 /** Queues the publish job for a post, replacing any queued one. */
@@ -395,8 +394,7 @@ export function remove(inst: Instance, actor: Actor, id: string) {
   return { ok: true }
 }
 
-/** Drag and drop on the calendar. */
-/** Moves a post to another time for `actor` and logs it. */
+/** Moves a post to another time for `actor` (drag and drop on the calendar) and logs it. */
 export function move(inst: Instance, actor: Actor, id: string, at: Date) {
   const p = changeable(inst, actor.scope, id, 'move')
   if (isOut(p.status)) throw new UserError('Published posts stay where they are.', 'CONFLICT')

@@ -1292,3 +1292,33 @@ select.input:disabled {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+
+/* A card head whose title sits in a row with a switch or a status. */
+.card-h > .row {
+  width: 100%;
+}
+.mitem .mthumb {
+  overflow: hidden;
+}
+.out-link {
+  margin-right: 8px;
+}
+
+/* Settings › Activity */
+.log-filters {
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.log-filters select {
+  width: auto;
+}
+.log-filters input {
+  min-width: 200px;
+}
+.log-when {
+  min-width: 170px;
+}
+.drow .log-what {
+  min-width: 0;
+}

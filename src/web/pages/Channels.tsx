@@ -4,13 +4,10 @@ import * as React from 'react'
 
 import { type Feature, FEATURES } from '../../app/platforms/types'
 import { useApp } from '../ctx'
-import { api, type Channel, orpc, refresh, when } from '../lib'
+import { api, type Channel, orpc, when } from '../lib'
 import { act, CopyButton, Icon, Modal, StatusChip, Switch, Tile, toast, toastError } from '../ui'
 
 /** The channel list + detail used by Setup and Settings › Channels. */
-const connectedAs = (a: { name: string; handle?: string | null }) =>
-  `Connected as ${a.name}${a.handle ? ` (${a.handle})` : ''}`
-
 export function ChannelsPanel() {
   const { canFull, state } = useApp()
   const q = useQuery(orpc.channels.list.queryOptions())
@@ -177,7 +174,10 @@ function Detail({ c, onToggle }: { c: Channel; onToggle: (v: boolean) => void })
   // What the last test found, as the server keeps it.
   const note =
     c.status === 'ok' && c.account
-      ? { ok: true, text: connectedAs(c.account) }
+      ? {
+          ok: true,
+          text: `Connected as ${c.account.name}${c.account.handle ? ` (${c.account.handle})` : ''}`,
+        }
       : c.lastError
         ? { ok: false, text: c.lastError }
         : null
@@ -203,16 +203,13 @@ function Detail({ c, onToggle }: { c: Channel; onToggle: (v: boolean) => void })
   }
   async function run() {
     setBusy(true)
-    try {
-      await save()
-      if (needsOAuth) return await goConnect(c)
-      await api.channels.test({ id: c.id })
-    } catch (e) {
-      toastError(e)
-    } finally {
-      setBusy(false)
-      void refresh()
-    }
+    await act(saveAndTest())
+    setBusy(false)
+  }
+  async function saveAndTest() {
+    await save()
+    if (needsOAuth) await goConnect(c)
+    else await api.channels.test({ id: c.id })
   }
   const reconnect = () => goConnect(c).catch(toastError)
   const disconnect = () => act(api.channels.disconnect({ id: c.id }), `${c.name} disconnected`)

@@ -9,12 +9,12 @@ const NAMING = {
   asset: 'assets/[name]-[hash].[ext]',
 }
 
-/** Bundles the web app with Bun.build. Used by `bun run dev` and by the build script. */
 /** PWA links that point at files the server makes (not bundled), added after the bundler runs. */
 const PWA_HEAD =
   '<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="favicon.ico" sizes="48x48"><link rel="icon" href="favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="apple-touch-icon.png">'
 export const withPwaHead = (html: string) => html.replace('</head>', PWA_HEAD + '</head>')
 
+/** Bundles the web app with Bun.build. Used by `bun run dev` and by the build script. */
 export async function buildWeb(outdir?: string) {
   const r = await Bun.build({
     entrypoints: [join(import.meta.dir, 'index.html')],

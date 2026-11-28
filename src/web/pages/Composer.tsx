@@ -295,11 +295,10 @@ function Editor({
                 .map((t) => (
                   <a
                     key={t.channelId}
-                    className="link"
+                    className="link out-link"
                     href={t.remoteUrl!}
                     target="_blank"
                     rel="noreferrer"
-                    style={{ marginRight: 8 }}
                   >
                     Open on {chan(t.channelId)?.name}
                   </a>
@@ -428,7 +427,7 @@ function Editor({
                 <div className="media">
                   {media.map((m, i) => (
                     <div key={m.id} className="mitem">
-                      <div className="mthumb" style={{ position: 'relative', overflow: 'hidden' }}>
+                      <div className="mthumb">
                         <Thumb m={m} size={16} />
                         <span className="mname">{m.name}</span>
                         {!readOnly && (
