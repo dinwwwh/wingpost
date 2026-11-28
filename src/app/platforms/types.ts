@@ -136,7 +136,13 @@ export interface Platform {
    * can be pasted instead (X: the app owner's access token); other accounts sign in.
    */
   oauth: boolean | 'optional'
-  threads: boolean
+  /**
+   * How a thread goes out: as replies to the post (X), as comments under it (Facebook), as the
+   * next messages (Discord), or `false`: joined into one post.
+   */
+  threads: 'replies' | 'comments' | 'messages' | false
+  /** Characters per comment or reply, when lower than `limit`. */
+  commentLimit?: number
   firstComment: boolean
   media: { maxImages: number; video: boolean; maxImageBytes?: number }
 

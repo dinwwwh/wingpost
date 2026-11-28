@@ -91,7 +91,7 @@ export const discord: Platform = {
     },
   ],
   oauth: false,
-  threads: true,
+  threads: 'messages',
   firstComment: false,
   media: { maxImages: 10, video: true, maxImageBytes: 10_000_000 },
 

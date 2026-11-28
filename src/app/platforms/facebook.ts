@@ -9,6 +9,7 @@ import {
   type Platform,
   type PlatformCtx,
   type RemoteReply,
+  withComment,
 } from './types'
 
 const V = 'v21.0'
@@ -166,7 +167,8 @@ export const facebook: Platform = {
   ],
   granted: (ctx) => (ctx.token as Token | undefined)?.granted,
   oauth: true,
-  threads: false,
+  threads: 'comments',
+  commentLimit: 8000,
   firstComment: true,
   media: { maxImages: 10, video: true },
 
@@ -245,12 +247,8 @@ export const facebook: Platform = {
 
   async publish(ctx, parts, firstComment, progress) {
     const t = page(ctx)
-    const text = parts
-      .map((p) => p.text)
-      .filter(Boolean)
-      .join('\n\n')
-    const media = parts.flatMap((p) => p.media)
-    // Item 0 is the post, item 1 the first comment.
+    const { text, media } = parts[0]
+    // Item 0 is the post; each thread post, then the first comment, is a comment under it.
     let postId = progress.done[0]
     if (!postId) {
       const video = media.find((m) => m.kind === 'video')
@@ -273,17 +271,11 @@ export const facebook: Platform = {
       }
       progress.created(0, postId)
     }
-    if (firstComment && !progress.done[1]) {
-      progress.sending(1)
-      progress.created(
-        1,
-        (
-          await graph(ctx, `${postId}/comments`, {
-            method: 'POST',
-            params: { message: firstComment },
-          })
-        ).id,
-      )
+    for (const [i, part] of withComment(parts, firstComment).entries()) {
+      if (!i || progress.done[i]) continue
+      progress.sending(i)
+      const params = { message: part.text }
+      progress.created(i, (await graph(ctx, `${postId}/comments`, { method: 'POST', params })).id)
     }
     const [pg, pid] = postId.includes('_') ? postId.split('_') : [t.pageId, postId]
     return { id: postId, url: `https://www.facebook.com/${pg}/posts/${pid}` }

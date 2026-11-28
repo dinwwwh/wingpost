@@ -6,6 +6,7 @@ import {
   type MediaFile,
   type Platform,
   type PlatformCtx,
+  withComment,
 } from './types'
 
 const API = 'https://api.linkedin.com'
@@ -186,7 +187,8 @@ export const linkedin: Platform = {
   ],
   granted: (ctx) => (ctx.token as Token | undefined)?.scopes,
   oauth: true,
-  threads: false,
+  threads: 'comments',
+  commentLimit: 1250,
   firstComment: true,
   media: { maxImages: 20, video: true },
   impressions: false,
@@ -237,12 +239,8 @@ export const linkedin: Platform = {
   },
 
   async publish(ctx, parts, firstComment, progress) {
-    const text = parts
-      .map((p) => p.text)
-      .filter(Boolean)
-      .join('\n\n')
-    const media = parts.flatMap((p) => p.media)
-    // Item 0 is the post, item 1 the first comment.
+    const { text, media } = parts[0]
+    // Item 0 is the post; each thread post, then the first comment, is a comment under it.
     let urn = progress.done[0]
     if (!urn) {
       const video = media.find((m) => m.kind === 'video')
@@ -284,15 +282,16 @@ export const linkedin: Platform = {
       urn = id
       progress.created(0, urn)
     }
-    if (firstComment && !progress.done[1]) {
-      progress.sending(1)
+    for (const [i, part] of withComment(parts, firstComment).entries()) {
+      if (!i || progress.done[i]) continue
+      progress.sending(i)
       const r = await api(
         ctx,
         `/rest/socialActions/${encodeURIComponent(urn)}/comments`,
-        { actor: author(ctx), object: urn, message: { text: firstComment } },
+        { actor: author(ctx), object: urn, message: { text: part.text } },
         'LinkedIn comment',
       )
-      progress.created(1, r.id ?? r.body?.id ?? 'comment')
+      progress.created(i, r.id ?? r.body?.id ?? 'comment')
     }
     return { id: urn, url: `https://www.linkedin.com/feed/update/${urn}/` }
   },
