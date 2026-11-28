@@ -39,6 +39,13 @@ describe('signing in with a code from the server', () => {
     expect(
       (await reader.call('posts.save', { channels: [], text: 'hi', action: 'draft' })).status,
     ).toBe(403)
+    const form = new FormData()
+    form.append('file', new File(['x'], 'a.txt'))
+    const upload = await reader.fetch('api/media', { method: 'POST', body: form })
+    expect([upload.status, await upload.json()]).toEqual([
+      403,
+      { error: 'Uploading needs draft access' },
+    ])
 
     const drafter = await signIn(s, 'draft')
     expect(
@@ -62,6 +69,11 @@ describe('signing in with a code from the server', () => {
     expect((await writer.call('access.revokeOthers')).status).toBe(403)
     expect((await writer.call('mcp.setEnabled', { enabled: false })).status).toBe(403)
     expect((await writer.call('tokens.create', { name: 'x', scope: 'full' })).status).toBe(403)
+    const exported = await writer.fetch('api/export')
+    expect([exported.status, await exported.json()]).toEqual([
+      403,
+      { error: 'Export needs full access' },
+    ])
     expect(
       (await writer.ok('tokens.create', { name: 'Writer bot', scope: 'write' })).row.scope,
     ).toBe('write')

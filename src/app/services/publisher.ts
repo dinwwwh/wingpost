@@ -187,6 +187,8 @@ function answered(e: unknown): boolean {
   const code = String((e as any)?.code ?? '')
   return (
     e instanceof ApiError ||
+    // A refused sign-in is an answer too: nothing was posted.
+    e instanceof AuthExpiredError ||
     ['ConnectionRefused', 'ECONNREFUSED', 'ENOTFOUND', 'FailedToOpenSocket'].includes(code)
   )
 }

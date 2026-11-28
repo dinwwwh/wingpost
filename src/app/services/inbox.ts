@@ -216,10 +216,12 @@ export async function reply(inst: Instance, actor: Actor, key: string, text: str
   const why = channels.cannot(inst, id, 'inbox')
   if (why) throw new UserError(why)
   if (countFor(p.id, text) > p.limit) throw new UserError(`The reply is too long for ${name}.`)
-  const r = await p.reply(channels.ctxFor(inst, id), target.replyRef, text).catch((e) => {
-    rest(inst, id, e)
-    throw e
-  })
+  const r = await channels.told(
+    p.reply(channels.ctxFor(inst, id), target.replyRef, text).catch((e) => {
+      rest(inst, id, e)
+      throw e
+    }),
+  )
   inst.db
     .insert(inbox)
     .values({

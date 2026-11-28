@@ -526,6 +526,11 @@ describe('connecting a channel', () => {
       'apiSecret',
     ])
     expect(x2.callbackUrl).toBe(`${s.base}oauth/x/callback`)
+    // X refuses the key (or the callback URL is missing in the X app): the person is told what to check.
+    up.fail['api.x.com/oauth/request_token'] = { status: 401, body: {}, times: 1 }
+    expect(await c.err('channels.connect', { id: 'x-2' })).toBe(
+      "400 X sign-in failed: X refused the API key. Check the key and secret, and that the callback URL is in the app's User authentication settings.",
+    )
     const { url } = await c.ok('channels.connect', { id: 'x-2' })
     expect(url).toBe('https://api.x.com/oauth/authorize?oauth_token=rt1')
     const asked = up.find((x) => x.path === '/oauth/request_token').at(-1)!
@@ -559,6 +564,13 @@ describe('connecting a channel', () => {
       redirect: 'manual',
     })
     expect(again.headers.get('location')).toContain('error=')
+    await c.ok('channels.connect', { id: 'x-2' })
+    const cancel = await c.fetch('oauth/x/callback?denied=rt1', { redirect: 'manual' })
+    const error = new URL(cancel.headers.get('location')!).searchParams.get('error')
+    expect(error).toBe('X sign-in was cancelled.')
+    expect((await c.ok<any[]>('channels.list')).find((x) => x.id === 'x-2').account.name).toBe(
+      'Second on X',
+    )
   })
 
   test('another X app has its own keys, and changed app keys need every account on it tested again', async () => {
