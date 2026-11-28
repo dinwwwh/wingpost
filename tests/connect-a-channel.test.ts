@@ -102,6 +102,23 @@ describe('connecting a channel', () => {
     expect((await c.ok('channels.test', { id: 'bluesky' })).ok).toBe(true)
   })
 
+  test('Bluesky keeps using your server when the sign-in names a strange address', async () => {
+    const c = await signIn(s)
+    await c.ok('channels.saveKeys', {
+      id: 'bluesky',
+      keys: { handle: 'odd.bsky.social', pds: 'https://pds.example.net', appPassword: BSKY_SECRET },
+    })
+    up.clear()
+    expect((await c.ok('channels.test', { id: 'bluesky' })).ok).toBe(true)
+    expect(up.find((x) => x.path.endsWith('getProfile')).map((x) => x.host)).toEqual([
+      'pds.example.net',
+    ])
+    await c.ok('channels.saveKeys', {
+      id: 'bluesky',
+      keys: { handle: 'me.bsky.social', pds: '', appPassword: BSKY_SECRET },
+    })
+  })
+
   test('changing the Bluesky server or handle drops the saved app password', async () => {
     const c = await signIn(s)
     await c.ok('channels.saveKeys', { id: 'bluesky', keys: { appPassword: BSKY_SECRET } })
