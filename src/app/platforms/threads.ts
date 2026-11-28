@@ -1,4 +1,7 @@
-import { countThreads } from './count'
+import { isIP } from 'node:net'
+
+import { isPrivateAddress } from '../../core/public-fetch'
+import { graphJson, stopsSync } from './meta'
 import {
   ApiError,
   AuthExpiredError,
@@ -61,30 +64,17 @@ async function api(
     body: method === 'POST' ? new URLSearchParams(set) : undefined,
     headers: { authorization: `Bearer ${t.token}` },
   })
-  if (!res.ok) {
-    const err = (await peekJson(res))?.error ?? {}
-    if (err.code === 190)
-      throw new AuthExpiredError('The Threads sign-in expired. Reconnect Threads.')
-    // 4, 17, 32, 613: rate limits. Treated as a 429, so background checks rest a while.
-    if ([4, 17, 32, 613].includes(err.code)) {
-      const e: ApiError = await jsonOrThrow(res, what).catch((x) => x)
-      e.status = 429
-      e.retryAfterMs = Math.max(e.retryAfterMs ?? 0, 15 * 60_000)
-      throw e
-    }
-  }
-  return jsonOrThrow(res, what)
+  return graphJson(res, what, 'The Threads sign-in expired. Reconnect Threads.')
 }
 
-/** An address only this machine or network can reach. */
-const PRIVATE =
-  /^(localhost|.+\.(local|localhost|internal|lan|home)|127\..*|10\..*|192\.168\..*|172\.(1[6-9]|2\d|3[01])\..*|169\.254\..*|::1|f[cd][0-9a-f]*:.*|fe80:.*)$/i
+/** A name only this machine or network can reach. */
+const LOCAL_NAME = /^(localhost|.+\.(local|localhost|internal|lan|home))$/i
 
 /** Threads downloads media from a link, so this server must be reachable from the internet. */
 function publicUrl(m: MediaFile): string {
   const url = m.publicUrl()
   const host = new URL(url).hostname.replace(/^\[|\]$/g, '')
-  if (PRIVATE.test(host) || !/[.:]/.test(host))
+  if (isIP(host) ? isPrivateAddress(host) : LOCAL_NAME.test(host) || !host.includes('.'))
     throw new ApiError(
       'Threads downloads images and video from this server, so it needs a public address. Set the public URL in Settings, General.',
       400,
@@ -169,7 +159,6 @@ export const threads: Platform = {
   name: 'Threads',
   short: '@',
   limit: 500,
-  count: countThreads,
   docs: 'https://developers.facebook.com/docs/threads',
   about: 'Post to your Threads profile.',
   hint: 'No review needed. Create a Meta app with the Threads use case, add yourself as a Threads tester, and paste its Threads App ID and secret.',
@@ -298,7 +287,8 @@ export const threads: Platform = {
   },
 
   async publish(ctx, parts, firstComment, progress) {
-    const { userId } = tokenOf(ctx)
+    // Renew a week-old token once here, not once per carousel item sent at the same time.
+    const { userId } = await fresh(ctx)
     const ids = [...progress.done]
     for (const [i, part] of withComment(parts, firstComment).entries()) {
       if (ids[i]) continue // already live from an earlier try
@@ -366,7 +356,7 @@ export const threads: Platform = {
         }
       } catch (e) {
         // A deleted post only skips that post; a lost login or a rate limit stops the sync.
-        if (e instanceof AuthExpiredError || (e instanceof ApiError && e.status === 429)) throw e
+        if (stopsSync(e)) throw e
         ctx.log('threads metrics', e)
       }
     }

@@ -1,11 +1,9 @@
-import { graphemes } from './count'
+import { graphJson, stopsSync } from './meta'
 import {
-  ApiError,
   AuthExpiredError,
   jsonOrThrow,
   type MediaFile,
   type Metrics,
-  peekJson,
   type Platform,
   type PlatformCtx,
   type RemoteReply,
@@ -60,24 +58,7 @@ async function graph(
   else if (!opts.form) body = new URLSearchParams(opts.params ?? {})
   // The token goes in a header, never in the URL, where proxies and logs would keep it.
   const res = await ctx.fetch(url, { method, body, headers: { authorization: `Bearer ${token}` } })
-  if (!res.ok) {
-    const err = (await peekJson(res))?.error ?? {}
-    if (err.code === 190 || (err.type === 'OAuthException' && res.status === 401))
-      throw new AuthExpiredError('The Facebook token expired. Reconnect Facebook.')
-    // 4, 17, 32, 613: Graph API rate limits (sent as 400 or 403). Treated as a 429, so background
-    // syncs rest instead of trying again every few minutes.
-    const limited = [4, 17, 32, 613].includes(err.code)
-    // 368: "temporarily blocked from posting", 1390008: "posting too fast". Both pass with time.
-    const blocked = [368, 1390008].includes(err.code) || [368, 1390008].includes(err.error_subcode)
-    if (limited || blocked) {
-      const e: ApiError = await jsonOrThrow(res, 'Facebook').catch((x) => x)
-      if (limited) e.status = 429
-      e.retryable = true
-      e.retryAfterMs = Math.max(e.retryAfterMs ?? 0, (limited ? 15 : 10) * 60_000)
-      throw e
-    }
-  }
-  return jsonOrThrow(res, 'Facebook')
+  return graphJson(res, 'Facebook', 'The Facebook token expired. Reconnect Facebook.')
 }
 
 async function uploadPhoto(ctx: PlatformCtx, pageId: string, m: MediaFile): Promise<string> {
@@ -93,7 +74,6 @@ export const facebook: Platform = {
   name: 'Facebook',
   short: 'f',
   limit: 63206,
-  count: graphemes,
   docs: 'https://developers.facebook.com/apps',
   about: 'Publish to a Facebook Page you manage.',
   hint: 'Create a Business app in Meta for Developers and add Facebook Login for Business. Wingpost asks for the permissions below when you connect; you only need the required ones to post.',
@@ -262,7 +242,9 @@ export const facebook: Platform = {
       } else {
         // Photos go up unpublished, then one feed post carries them: one path for one image or ten,
         // and the post id is always a feed post (a published photo's id is not).
-        const ids = await Promise.all(media.slice(0, 10).map((m) => uploadPhoto(ctx, t.pageId, m)))
+        const ids = await Promise.all(
+          media.slice(0, this.media.maxImages).map((m) => uploadPhoto(ctx, t.pageId, m)),
+        )
         const params: Record<string, string> = { message: text }
         for (const [i, id] of ids.entries())
           params[`attached_media[${i}]`] = JSON.stringify({ media_fbid: id })
@@ -341,7 +323,7 @@ export const facebook: Platform = {
         }
       } catch (e: any) {
         // A deleted post only skips that post; a lost login or a rate limit stops the sync.
-        if (e instanceof AuthExpiredError || (e instanceof ApiError && e.status === 429)) throw e
+        if (stopsSync(e)) throw e
         ctx.log('facebook metrics', e)
       }
     }

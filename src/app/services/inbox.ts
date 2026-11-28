@@ -4,6 +4,8 @@ import type { Actor } from '../../core/auth/provider'
 import { newId } from '../../core/auth/tokens'
 import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
+import { platform } from '../platforms'
+import { countFor } from '../platforms/count'
 import { inbox, posts, postTargets } from '../schema'
 import { auditReply } from './audit'
 import { rest, resting } from './background'
@@ -51,15 +53,17 @@ const earlier = (inst: Instance, channelId: string, remoteId: string) =>
  */
 export async function sync(inst: Instance, opts: { due?: boolean } = {}): Promise<number> {
   let added = 0
-  for (const { id } of channels.summaries(inst)) {
-    const p = channels.platformOf(inst, id)
-    if (!p.fetchReplies || channels.cannot(inst, id, 'inbox') || resting(inst, id)) continue
-    const wait = channels.inboxWait(inst, id)
+  for (const r of channels.all(inst)) {
+    const id = r.id
+    const p = platform(r.platform)
+    if (!p.fetchReplies || resting(inst, id)) continue
+    const wait = channels.inboxWait(inst, r)
     if (!wait) continue
     // A minute of slack so a 5-minute setting is not skipped by a tick that comes a little early.
     const now = inst.now().getTime()
     if (opts.due && now - inst.settings.get(`inbox:last:${id}`, 0) < wait * 60_000 - 60_000)
       continue
+    if (channels.cannot(inst, id, 'inbox')) continue
     inst.settings.set(`inbox:last:${id}`, now)
     const since = new Date(inst.settings.get(`inbox:since:${id}`, now - 7 * 86400_000))
     try {
@@ -211,7 +215,7 @@ export async function reply(inst: Instance, actor: Actor, key: string, text: str
   if (!p.reply) throw new UserError(`${p.name} replies are not supported yet.`)
   const why = channels.cannot(inst, id, 'inbox')
   if (why) throw new UserError(why)
-  if (p.count(text) > p.limit) throw new UserError(`The reply is too long for ${name}.`)
+  if (countFor(p.id, text) > p.limit) throw new UserError(`The reply is too long for ${name}.`)
   const r = await p.reply(channels.ctxFor(inst, id), target.replyRef, text).catch((e) => {
     rest(inst, id, e)
     throw e

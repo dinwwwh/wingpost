@@ -21,7 +21,8 @@ import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { allows, type Scope } from '../../core/scopes'
 import { shift } from '../../core/time'
-import { textFor } from '../platforms/count'
+import { platform } from '../platforms'
+import { countFor, textFor } from '../platforms/count'
 import { media, postMedia, posts, type PostStatus, postTargets } from '../schema'
 import { addDays, fromZoned, zoned } from '../time'
 import { auditPost } from './audit'
@@ -210,21 +211,24 @@ export function problems(inst: Instance, input: SaveInput): string[] {
   if (!input.channels.length) out.push('Pick at least one channel.')
   const media = mediaRows(inst, input.media ?? [])
   const vids = media.filter((m) => m.kind === 'video').length
-  for (const id of input.channels) {
-    const p = channels.platformOf(inst, id)
-    const name = channels.nameOf(inst, id)
-    if (!channels.row(inst, id).enabled) out.push(`${name} is turned off.`)
+  const names = channels.namesOf(inst, input.channels)
+  for (const [n, id] of input.channels.entries()) {
+    const r = channels.row(inst, id)
+    const p = platform(r.platform)
+    const name = names[n]
+    const count = (text: string) => countFor(p.id, text)
+    if (!r.enabled) out.push(`${name} is turned off.`)
     const [t] = textFor(p.threads, input.overrides?.[id] ?? input.text, input.thread ?? [])
     if (!t.trim() && !input.media?.length) out.push(`The ${name} version is empty.`)
-    const over = p.count(t) - p.limit
+    const over = count(t) - p.limit
     if (over > 0)
       out.push(`The ${name} version is ${over} character${over > 1 ? 's' : ''} too long.`)
     // Thread posts and the first comment go out as replies or comments, which may be shorter.
     const short = p.commentLimit ?? p.limit
     if (p.threads)
       for (const [i, part] of (input.thread ?? []).entries())
-        if (p.count(part) > short) out.push(`Thread post ${i + 2} is too long for ${name}.`)
-    if (p.firstComment && input.firstComment && p.count(input.firstComment) > short)
+        if (count(part) > short) out.push(`Thread post ${i + 2} is too long for ${name}.`)
+    if (p.firstComment && input.firstComment && count(input.firstComment) > short)
       out.push(`The first comment is too long for ${name}.`)
     if (vids && !p.media.video) out.push(`${name} does not take video from Wingpost yet.`)
     else if (vids && media.length > 1)

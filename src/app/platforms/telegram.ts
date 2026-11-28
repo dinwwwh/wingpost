@@ -10,7 +10,7 @@ import {
 /** A caption under images or video holds this much; longer text goes in its own message after them. */
 const CAPTION = 1024
 
-/** Calls the Bot API. The bot token is part of the address, so no error or log ever shows it. */
+/** Calls the Bot API. The token is part of the address; ctx.fetch keeps it out of network errors. */
 async function bot(
   ctx: PlatformCtx,
   method: string,
@@ -20,19 +20,12 @@ async function bot(
   const token = (ctx.keys.botToken ?? '').trim()
   if (!/^\d+:[\w-]+$/.test(token))
     throw new AuthExpiredError('Paste the bot token from @BotFather, like 123456:ABC-DEF...')
-  let res: Response
-  try {
-    res = await ctx.fetch(`https://api.telegram.org/bot${token}/${method}`, {
-      method: 'POST',
-      ...(body instanceof FormData
-        ? { body }
-        : { body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }),
-    })
-  } catch (e) {
-    // A network error keeps the address it tried, which holds the token.
-    if (e && typeof e === 'object') delete (e as { path?: string }).path
-    throw e
-  }
+  const res = await ctx.fetch(`https://api.telegram.org/bot${token}/${method}`, {
+    method: 'POST',
+    ...(body instanceof FormData
+      ? { body }
+      : { body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }),
+  })
   const r: any = await res.json().catch(() => ({}))
   if (r.ok) return r.result
   if (res.status === 401)
@@ -87,8 +80,6 @@ export const telegram: Platform = {
   name: 'Telegram',
   short: 'T',
   limit: 4096,
-  // Telegram counts UTF-16 code units, as JavaScript does.
-  count: (text) => text.length,
   docs: 'https://core.telegram.org/bots/features#botfather',
   about: 'Post to a Telegram channel through your own bot.',
   hint: 'No review needed. Make a bot with @BotFather, add it to your channel as an admin that can post, and paste its token.',

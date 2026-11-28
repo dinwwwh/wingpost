@@ -85,12 +85,20 @@ export function countThreads(text: string): number {
 export const shownFor = (id: string, text: string) =>
   id === 'bluesky' ? text.replace(LINK_RE, shortLink) : text
 
-/** How each platform counts, by id (the composer runs in the browser, so it looks them up here). */
-export const COUNT: Record<string, (text: string) => number> = {
+/** UTF-16 code units, as JavaScript counts (Telegram, Discord). */
+const codeUnits = (text: string) => text.length
+
+/**
+ * How each platform counts characters, by id; the rest count graphemes. The server and the
+ * composer (in the browser) both count here.
+ */
+const COUNT: Record<string, (text: string) => number> = {
   x: countX,
   bluesky: countBluesky,
   mastodon: countMastodon,
   threads: countThreads,
+  telegram: codeUnits,
+  discord: codeUnits,
 }
 export const countFor = (id: string, text: string) => (COUNT[id] ?? graphemes)(text)
 

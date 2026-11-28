@@ -1,5 +1,4 @@
 import { errMsg } from '../../core/errors'
-import { countX } from './count'
 import { oauth1Header, type OAuth1Keys } from './oauth1'
 import {
   ApiError,
@@ -155,7 +154,6 @@ export const x: Platform = {
   name: 'X',
   short: 'X',
   limit: 280,
-  count: countX,
   inboxEvery: 30,
   inboxNote:
     'Each check spends X API credits, so checks slow down (to every 4 hours at most) while no replies come in, and go back to this setting when one does or you post on X.',

@@ -165,6 +165,12 @@ describe('AI agents over MCP', () => {
     expect(badTime.content[0].text).toContain('Use an ISO 8601 date-time')
     const tooLong = { channels: ['x'], text: 'hi', thread: Array(26).fill('more') }
     expect((await call(drafter, 'create_draft', tooLong)).isError).toBe(true)
+    // An agent sees how each channel sends a thread, and how long its comments can be.
+    const chans = (await call(drafter, 'list_channels', {})).structuredContent.items
+    expect(chans.find((x: any) => x.id === 'facebook')).toMatchObject({
+      threads: 'comments',
+      comment_limit: 8000,
+    })
 
     // Draft tokens edit drafts only; Write tokens also edit scheduled posts and keep their time.
     const denied = await call(drafter, 'update_post', { id, text: 'nope' })
