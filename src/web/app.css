@@ -317,7 +317,7 @@ a.ghost {
   margin-top: 12px;
 }
 
-/* Analytics: the last date label ends at the edge; on a phone nothing sticks out sideways */
+/* Analytics: the last date label ends at the edge; on a phone the one before it makes room */
 .xax-last {
   direction: rtl;
 }
@@ -333,7 +333,7 @@ a.ghost {
   .an-chs {
     max-width: 100%;
   }
-  .xax-last {
+  .xax-prev {
     visibility: hidden;
   }
   .chrow {

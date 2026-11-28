@@ -781,7 +781,12 @@ describe('publishing a post', () => {
     expect(await c.err('settings.saveGeneral', { defaultTime: '9am' })).toBe(
       '400 Default time must look like 09:00',
     )
-    await c.ok('settings.saveGeneral', { timezone: 'Asia/Ho_Chi_Minh' })
+    await c.ok('settings.saveGeneral', { timezone: 'UTC' })
+    await c.ok('settings.saveGeneral', { timezone: 'Asia/Ho_Chi_Minh', defaultTime: '09:00' })
+    // Activity says what changed, in words.
+    expect((await c.ok<any[]>('audit.list', { action: 'settings.general' }))[0].summary).toBe(
+      'Changed the time zone to Asia/Ho_Chi_Minh',
+    )
     await c.ok('channels.setPostingTimes', { id: 'bluesky', times: ['09:00', '18:00'] })
     const a = await c.ok('posts.save', { channels: ['bluesky'], text: 'Q1', action: 'queue' })
     const b = await c.ok('posts.save', { channels: ['bluesky'], text: 'Q2', action: 'queue' })

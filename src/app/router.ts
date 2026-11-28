@@ -63,12 +63,19 @@ const appRouter = {
         }),
       )
       .handler(({ input, context }) => {
+        const before = settings.general(context.inst)
         const r = settings.saveGeneral(context.inst, input)
-        context.inst.audit.add(
-          context.actor,
-          'settings.general',
-          `Changed general settings (${Object.keys(input).join(', ')})`,
-        )
+        const changed = [
+          r.workspaceName !== before.workspaceName && `the workspace name to “${r.workspaceName}”`,
+          r.timezone !== before.timezone && `the time zone to ${r.timezone}`,
+          r.defaultTime !== before.defaultTime && `the default posting time to ${r.defaultTime}`,
+        ].filter((x) => x !== false)
+        if (changed.length)
+          context.inst.audit.add(
+            context.actor,
+            'settings.general',
+            `Changed ${new Intl.ListFormat('en').format(changed)}`,
+          )
         return r
       }),
     savePublicUrl: full
@@ -143,9 +150,12 @@ const appRouter = {
       .input(z.object({ id: z.string(), keys: z.record(z.string(), z.string().max(4000)) }))
       .handler(({ input, context }) => {
         const ch = channels.saveKeys(context.inst, input.id, input.keys)
+        const label = new Map(
+          channels.platformOf(context.inst, input.id).fields.map((f) => [f.key, f.label]),
+        )
         const fields = Object.entries(input.keys)
           .filter(([, v]) => v !== '')
-          .map(([k]) => k)
+          .map(([k]) => label.get(k) ?? k)
         if (fields.length)
           context.inst.audit.add(
             context.actor,
