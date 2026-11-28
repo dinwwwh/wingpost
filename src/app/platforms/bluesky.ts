@@ -330,7 +330,7 @@ export const bluesky: Platform = {
     for (const [i, part] of parts.entries()) {
       if (refs[i]) continue
       const record = await newPost(ctx, part.text)
-      const images = part.media.filter((m) => m.kind === 'image').slice(0, 4)
+      const images = part.media.filter((m) => m.kind === 'image').slice(0, this.media.maxImages)
       if (images.length) {
         const out = await Promise.all(
           images.map(async (img) => {

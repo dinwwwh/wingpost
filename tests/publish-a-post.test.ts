@@ -315,6 +315,25 @@ describe('publishing a post', () => {
     expect(tweet.at).toBeGreaterThanOrEqual(check[0].at)
   })
 
+  test('a video X cannot process fails at once, without spending more tries', async () => {
+    const v = await uploadMp4(c)
+    up.fail['api.x.com/2/media/upload'] = {
+      status: 200,
+      body: { data: { processing_info: { state: 'failed', error: { message: 'InvalidMedia' } } } },
+      method: 'GET',
+    }
+    const p = await c.ok('posts.save', {
+      channels: ['x'],
+      text: 'Broken clip',
+      media: [{ id: v.id }],
+      action: 'now',
+    })
+    const failed = await waitForPost(c, p.id, 'failed')
+    expect(failed.attempts).toBe(1)
+    expect(failed.targets[0].error).toBe('X could not process clip.mp4: InvalidMedia')
+    await c.ok('posts.remove', { id: p.id })
+  })
+
   test('LinkedIn gets the post with its images and alt text, the thread and first comment as comments, and no character is lost', async () => {
     await connectLinkedIn(c)
     const a = await upload('one.png')
