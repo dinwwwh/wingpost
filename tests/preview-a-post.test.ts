@@ -1,0 +1,192 @@
+// The composer's preview: what a person sees before a post goes out, channel by channel.
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+
+import { type Browser, chromium, type Locator, type Page } from 'playwright'
+
+import {
+  type Client,
+  connectAll,
+  connectDiscord,
+  connectLinkedIn,
+  connectTelegram,
+  type Server,
+  signIn,
+  startServer,
+  uploadMp4,
+  uploadPng,
+} from './harness'
+import { startUpstream } from './upstream'
+
+let s: Server, up: ReturnType<typeof startUpstream>, browser: Browser, c: Client, page: Page
+const errors: string[] = []
+const T = 10_000
+const see = (l: Locator, text?: string | RegExp) =>
+  (text ? l.filter({ hasText: text }) : l).first().waitFor({ timeout: T })
+
+beforeAll(async () => {
+  up = startUpstream()
+  s = await startServer({ upstream: up.url })
+  c = await signIn(s, 'full', 'Writer')
+  await connectAll(c)
+  await connectLinkedIn(c)
+  await connectTelegram(c)
+  await connectDiscord(c)
+  await c.ok('settings.finishSetup')
+  browser = await chromium.launch()
+  page = await browser.newPage({ viewport: { width: 1280, height: 1600 } })
+  page.on('pageerror', (e) => errors.push(String(e)))
+  await page.goto(s.base)
+  await page.getByRole('button', { name: 'Full', exact: true }).click()
+  await page.locator('#code-in').fill(await s.code('full', 'Desk'))
+  await page.getByRole('button', { name: 'Unlock workspace' }).click()
+  await see(page.getByRole('heading', { name: 'Calendar' }))
+})
+afterAll(async () => {
+  await browser?.close()
+  await s.stop()
+  void up.stop()
+})
+
+/** Saves a draft, opens it in the composer and returns the preview, showing `channel`. */
+async function preview(post: Record<string, unknown>, channel: string) {
+  const p = await c.ok('posts.save', { action: 'draft', ...post })
+  await page.goto(`${s.base}?post=${p.id}`)
+  const dialog = page.getByRole('dialog')
+  await see(dialog)
+  await dialog.getByRole('button', { name: `Preview on ${channel}` }).click()
+  return dialog.locator('.pv')
+}
+const close = () => page.keyboard.press('Escape')
+
+describe('preview a post', () => {
+  test('X shows the account and the thread as replies under the post', async () => {
+    const pv = await preview(
+      {
+        channels: ['x', 'facebook'],
+        text: 'Big news today #launch',
+        thread: ['Part two', 'Part three'],
+        firstComment: 'Questions below',
+      },
+      'X',
+    )
+    await see(pv, 'Me on X')
+    expect(await pv.locator('.pvf-item').allInnerTexts()).toEqual([
+      expect.stringContaining('Big news today #launch'),
+      expect.stringContaining('Part two'),
+      expect.stringContaining('Part three'),
+      expect.stringContaining('Questions below'),
+    ])
+    expect(await pv.locator('.pvf-item').first().innerText()).toContain('@me_x')
+    expect(await pv.locator('.pv-link').innerText()).toBe('#launch')
+    await close()
+  }, 30_000)
+
+  test('Facebook shows the thread and the first comment as comments by the Page', async () => {
+    const pv = await preview(
+      {
+        channels: ['x', 'facebook'],
+        text: 'Big news today',
+        thread: ['Part two'],
+        firstComment: 'Questions below',
+      },
+      'Facebook',
+    )
+    await see(pv, 'My Page')
+    expect(await pv.locator('.pvk-bubble').allInnerTexts()).toEqual([
+      'My Page\nPart two',
+      'My Page\nQuestions below',
+    ])
+    // A short post with nothing attached shows in large type, as Facebook does.
+    expect(await pv.locator('.pv-big').innerText()).toBe('Big news today')
+    await close()
+  }, 30_000)
+
+  test('Telegram shows the thread joined in one message, and Discord as messages', async () => {
+    let pv = await preview(
+      { channels: ['telegram', 'discord'], text: 'One', thread: ['Two'] },
+      'Telegram',
+    )
+    await see(pv, 'My channel')
+    expect(await pv.locator('.pvt-bubble').count()).toBe(1)
+    expect(await pv.locator('.pvt-bubble .pv-text').innerText()).toBe('One\n\nTwo')
+    await page.getByRole('dialog').getByRole('button', { name: 'Preview on Discord' }).click()
+    pv = page.getByRole('dialog').locator('.pv')
+    await see(pv, 'Wingpost')
+    expect(await pv.locator('.pv-text').allInnerTexts()).toEqual(['One', 'Two'])
+    expect(await pv.innerText()).toContain('Today at')
+    await close()
+  }, 30_000)
+
+  test('a long post on LinkedIn is cut with "…more", which opens it', async () => {
+    const long = Array.from({ length: 12 }, (_, i) => `Line ${i + 1} of a long story.`).join(' ')
+    const pv = await preview({ channels: ['linkedin'], text: long }, 'LinkedIn')
+    const more = pv.getByRole('button', { name: '…more' })
+    await see(more)
+    await more.click()
+    expect(await more.count()).toBe(0)
+    expect(await pv.locator('.pv-text').innerText()).toBe(long)
+    await close()
+  }, 30_000)
+
+  test('a link with no photo shows the link card the page asks for', async () => {
+    const pv = await preview(
+      { channels: ['x', 'telegram'], text: 'Read this https://files.example/article' },
+      'X',
+    )
+    await see(pv.locator('.pvc'), 'Wingpost & you')
+    expect(await pv.locator('.pvc').innerText()).toContain('From files.example')
+    // The picture comes inline, never from the page's own server.
+    expect(await pv.locator('.pvc img').getAttribute('src')).toStartWith('data:image/png;base64,')
+    await page.getByRole('dialog').getByRole('button', { name: 'Preview on Telegram' }).click()
+    await see(page.getByRole('dialog').locator('.pvc'), 'Self-hosted posting')
+    await close()
+  }, 30_000)
+
+  test('photos are laid out as each platform does, and push out the link card', async () => {
+    const files = []
+    for (let i = 0; i < 6; i++) files.push(await uploadPng(c, `p${i}.png`, `Photo ${i}`))
+    const pv = await preview(
+      {
+        channels: ['x', 'linkedin'],
+        text: 'Six photos https://files.example/article',
+        media: files.map((m) => ({ id: m.id })),
+      },
+      'X',
+    )
+    // X takes four, each marked as having alt text.
+    await see(pv.locator('.pvm img'))
+    expect(await pv.locator('.pvm img').count()).toBe(4)
+    expect(await pv.locator('.pvm-alt').count()).toBe(4)
+    expect(await pv.locator('.pvc').count()).toBe(0)
+    // LinkedIn shows one big and three small, the last with how many more.
+    await page.getByRole('dialog').getByRole('button', { name: 'Preview on LinkedIn' }).click()
+    await see(pv.locator('.pvm-n'), '+2')
+    expect(await pv.locator('.pvm img').count()).toBe(4)
+    await close()
+  }, 30_000)
+
+  test('a video goes alone, with a play button', async () => {
+    const v = await uploadMp4(c)
+    const img = await uploadPng(c)
+    const pv = await preview(
+      { channels: ['x'], text: 'Watch', media: [{ id: img.id }, { id: v.id }] },
+      'X',
+    )
+    await see(pv.locator('.pvm video'))
+    expect(await pv.locator('.pvm img').count()).toBe(0)
+    expect(await pv.locator('.pvm-play').count()).toBe(1)
+    await close()
+  }, 30_000)
+
+  test('a link card is never read from a private address, nor by a Read session', async () => {
+    expect(await c.ok('posts.linkCard', { url: 'https://files.example/to-metadata' })).toBeNull()
+    const reader = await signIn(s, 'read', 'Reader')
+    expect(
+      await reader.err('posts.linkCard', { url: 'https://files.example/article' }),
+    ).toStartWith('403')
+  })
+
+  test('no errors in the browser console', () => {
+    expect(errors).toEqual([])
+  })
+})

@@ -273,6 +273,9 @@ export const appRouter = {
       auditPost(context.inst, context.actor, 'post.retry', p)
       return p
     }),
+    linkCard: draft
+      .input(z.object({ url: z.url({ protocol: /^https?$/ }).max(2000) }))
+      .handler(({ input, context }) => posts.linkCard(context.inst, input.url)),
     nextSlot: read
       .input(z.object({ channels: z.array(z.string()), exceptPost: z.string().optional() }))
       .handler(({ input, context }) => {
