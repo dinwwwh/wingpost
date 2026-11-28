@@ -210,8 +210,10 @@ function mediaLabel(m: { kind: string }[]) {
 }
 
 function OpenTimes({ date }: { date: string }) {
-  const { compose } = useApp()
-  const q = useQuery(orpc.posts.openTimes.queryOptions({ input: { date } }))
+  const { compose, showChannels } = useApp()
+  const q = useQuery(
+    orpc.posts.openTimes.queryOptions({ input: { date, channels: showChannels ?? undefined } }),
+  )
   if (!q.data?.length) return null
   return (
     <div className="qopen">

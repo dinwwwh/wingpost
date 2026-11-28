@@ -211,6 +211,8 @@ function summary(r: Row, name: string, status: ChannelStatus) {
     threads: p.threads,
     commentLimit: p.commentLimit ?? p.limit,
     firstComment: p.firstComment,
+    /** Replies can come into the Inbox. */
+    replies: !!p.fetchReplies,
     media: p.media,
     account: r.accountName ? { name: r.accountName, handle: r.accountHandle } : null,
     postingTimes: r.postingTimes,

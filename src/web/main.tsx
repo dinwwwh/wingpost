@@ -135,7 +135,9 @@ function Shell() {
               >
                 <Icon n={icon} />
                 <span>{label}</span>
-                {id === 'queue' && <span className="nav-n">{state.counts.scheduled}</span>}
+                {id === 'queue' && (
+                  <span className="nav-n">{state.counts.scheduled + state.counts.publishing}</span>
+                )}
                 {id === 'queue' && failed > 0 && (
                   <span className="nav-f" aria-label={`${failed} failed`}>
                     {failed}

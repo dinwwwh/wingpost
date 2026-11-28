@@ -78,7 +78,7 @@ export function Inbox() {
         ))}
         <div className="fsec">Channels</div>
         {state.channels
-          .filter((c) => c.enabled)
+          .filter((c) => c.enabled && c.replies)
           .map((c) => (
             <button
               key={c.id}

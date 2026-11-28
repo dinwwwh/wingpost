@@ -287,14 +287,20 @@ export const appRouter = {
         }
       }),
     openTimes: read
-      .input(z.object({ date: z.string().refine(isDate, 'Use a date like 2026-11-26') }))
+      .input(
+        z.object({
+          date: z.string().refine(isDate, 'Use a date like 2026-11-26'),
+          // Only these channels ("Show posts for"); all turned-on ones when left out.
+          channels: z.array(z.string()).optional(),
+        }),
+      )
       .handler(({ input, context }) =>
         posts.openTimes(
           context.inst,
           input.date,
           channels
             .all(context.inst)
-            .filter((c) => c.enabled)
+            .filter((c) => c.enabled && (!input.channels || input.channels.includes(c.id)))
             .map((c) => c.id),
         ),
       ),
