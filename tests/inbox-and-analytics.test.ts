@@ -297,6 +297,8 @@ describe('analytics', () => {
     const by = Object.fromEntries(r.byChannel.map((x: any) => [x.id, x]))
     expect(by.x.impressions).toBe(500)
     expect(by.bluesky.engagements).toBeGreaterThan(0)
+    // The rate leaves out Bluesky, which has likes but no views to divide them by.
+    expect(r.kpis.current.rate).toBeCloseTo((by.x.engagements + by.facebook.engagements) / 800)
     expect(r.top[0].text).toBe('Launch day')
     expect(r.heat.cells.flat().reduce((a: number, b: number) => a + b, 0)).toBeGreaterThan(0)
     // The best time is the busiest cell, so the page and agents give the same answer.

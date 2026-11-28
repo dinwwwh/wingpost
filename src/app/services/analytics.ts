@@ -139,11 +139,13 @@ export async function report(
   const kpi = (rs: Row[]) => {
     const impressions = sum(rs, (r) => r.impressions)
     const engagements = sum(rs, eng)
+    // The rate counts only posts with views: likes on Bluesky (no views) would inflate it.
+    const seen = sum(rs, (r) => (r.impressions ? eng(r) : 0))
     return {
       posts: new Set(rs.map((r) => r.postId)).size,
       impressions,
       engagements,
-      rate: impressions ? engagements / impressions : 0,
+      rate: impressions ? seen / impressions : 0,
       replies: sum(rs, (r) => r.replies),
     }
   }
