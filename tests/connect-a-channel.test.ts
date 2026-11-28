@@ -211,6 +211,10 @@ describe('connecting a channel', () => {
   test('Threads connects by signing in there with a Threads app, and asks only for what is on', async () => {
     const c = await signIn(s)
     await c.ok('channels.add', { platform: 'threads' })
+    // Signing in needs the app's keys first.
+    expect(await c.err('channels.connect', { id: 'threads' })).toBe(
+      '400 Add the Threads keys first',
+    )
     const ch = await c.ok('channels.saveKeys', {
       id: 'threads',
       keys: { appId: '55', appSecret: 'th-secret' },

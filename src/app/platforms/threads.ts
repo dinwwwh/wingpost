@@ -238,7 +238,7 @@ export const threads: Platform = {
   inboxEvery: 15,
 
   async authorize(ctx, redirectUri, state) {
-    if (!ctx.keys.appId) throw new Error('Add the Threads App ID first')
+    if (!ctx.keys.appId) throw new SetupError('Add the Threads App ID first')
     const u = new URL('https://threads.net/oauth/authorize')
     u.searchParams.set('client_id', ctx.keys.appId.trim())
     u.searchParams.set('redirect_uri', redirectUri)
