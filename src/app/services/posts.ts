@@ -394,8 +394,9 @@ export function remove(inst: Instance, actor: Actor, id: string) {
 }
 
 /** Drag and drop on the calendar. */
-export function move(inst: Instance, id: string, at: Date) {
-  const p = must(inst, id)
+/** Moves a post to another time for `actor` and logs it. */
+export function move(inst: Instance, actor: Actor, id: string, at: Date) {
+  const p = changeable(inst, actor.scope, id, 'move')
   if (isOut(p.status)) throw new UserError('Published posts stay where they are.', 'CONFLICT')
   if (p.status === 'scheduled' && inPast(inst, at)) throw new UserError('That time is in the past.')
   inst.db
@@ -404,10 +405,13 @@ export function move(inst: Instance, id: string, at: Date) {
     .where(eq(posts.id, id))
     .run()
   if (p.status === 'scheduled') queuePublish(inst, id, at)
-  return get(inst, id)
+  const moved = get(inst, id)
+  auditPost(inst, actor, 'post.move', moved)
+  return moved
 }
 
-export function retry(inst: Instance, id: string) {
+/** Tries a failed post again now, for `actor`, and logs it. */
+export function retry(inst: Instance, actor: Actor, id: string) {
   if (must(inst, id).status !== 'failed')
     throw new UserError('Only failed posts can be retried.', 'CONFLICT')
   const now = inst.now()
@@ -423,7 +427,9 @@ export function retry(inst: Instance, id: string) {
       .run()
   })
   queuePublish(inst, id, now)
-  return get(inst, id)
+  const p = get(inst, id)
+  auditPost(inst, actor, 'post.retry', p)
+  return p
 }
 
 /** Posting times for each channel, falling back to the default time. */

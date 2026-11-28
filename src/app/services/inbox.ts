@@ -231,7 +231,8 @@ export async function reply(inst: Instance, actor: Actor, key: string, text: str
       threadKey: key,
       postId: target.postId,
       postText: target.postText,
-      authorName: general(inst).workspaceName,
+      // Sent from the connected account, so it carries the account's name.
+      authorName: channels.row(inst, id).accountName ?? general(inst).workspaceName,
       text,
       mine: true,
       createdAt: inst.now(),

@@ -186,7 +186,8 @@ export function Inbox() {
                 />
                 <div className="replybar">
                   <span className="muted small">
-                    Replies as {state.general.workspaceName} on {chName(th.channelId)}
+                    Replies as {chan(th.channelId)?.account?.name ?? state.general.workspaceName} on{' '}
+                    {chName(th.channelId)}
                   </span>
                   <button className="btn primary sm" type="submit" disabled={busy || !reply.trim()}>
                     <Icon n="plane" /> Send

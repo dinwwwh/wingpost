@@ -128,7 +128,7 @@ export async function upload(inst: Instance, actor: Actor, file: File, alt = '')
       size: file.size,
       width: dims?.w ?? null,
       height: dims?.h ?? null,
-      alt,
+      alt: alt.slice(0, 1500),
       fileKey: key,
       createdAt: inst.now(),
     })
@@ -137,20 +137,20 @@ export async function upload(inst: Instance, actor: Actor, file: File, alt = '')
   return dto({ ...get(inst, id), used: 0 })
 }
 
-export function setAlt(inst: Instance, id: string, alt: string) {
-  get(inst, id)
-  inst.db
-    .update(media)
-    .set({ alt: alt.slice(0, 1500) })
-    .where(eq(media.id, id))
-    .run()
-  return dto(get(inst, id))
+/** Changes a file's alt text for `actor` and logs it. */
+export function setAlt(inst: Instance, actor: Actor, id: string, alt: string) {
+  const m = inst.db.update(media).set({ alt }).where(eq(media.id, id)).returning().get()
+  if (!m) throw new UserError('File not found', 'NOT_FOUND')
+  inst.audit.add(actor, 'media.alt', `Changed the alt text of ${m.name}`, id)
+  return dto(m)
 }
 
-export function remove(inst: Instance, id: string) {
+/** Deletes a file for `actor` (posts that used it lose it) and logs it. */
+export function remove(inst: Instance, actor: Actor, id: string) {
   const m = get(inst, id)
   inst.db.delete(media).where(eq(media.id, id)).run()
   inst.files.remove(m.fileKey)
+  inst.audit.add(actor, 'media.delete', `Deleted the file ${m.name}`, id)
   return { ok: true }
 }
 
