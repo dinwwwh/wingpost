@@ -179,11 +179,18 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
       : new Error(msg)
 }
 
+/** As the app shows times: "2:00 PM" today, else "Nov 29, 2:00 PM". */
 function when(inst: Instance, at: Date) {
-  const zone = tz(inst)
-  const z = zoned(at, zone),
-    today = zoned(inst.now(), zone)
-  return z.date === today.date ? z.time : `${z.time} on ${z.date}`
+  const timeZone = tz(inst)
+  const today = zoned(at, timeZone).date === zoned(inst.now(), timeZone).date
+  return at
+    .toLocaleString('en-US', {
+      timeZone,
+      hour: 'numeric',
+      minute: '2-digit',
+      ...(today ? {} : { month: 'short', day: 'numeric' }),
+    })
+    .replace(/\s/g, ' ')
 }
 
 /** The platform answered (even with an error), or the request never left: either way nothing went out unseen. */
