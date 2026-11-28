@@ -12,6 +12,7 @@ import {
   platform,
   type Progress,
   type PublishPart,
+  SetupError,
 } from '../platforms'
 import { textFor } from '../platforms/count'
 import { posts, postTargets } from '../schema'
@@ -135,7 +136,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
       if (!lost && inflight !== null) set({ sending: null })
       if (e instanceof AuthExpiredError) channels.markExpired(inst, id, msg)
       // Each channel decides for itself: one that can pass with time stays pending, the rest fail.
-      const again = !(e instanceof AuthExpiredError) && (!lost || settleLater) && isRetryable(e)
+      const again = (!lost || settleLater) && isRetryable(e)
       set({ status: again ? 'pending' : 'failed', error: msg })
       if (again) {
         retryable = true
@@ -194,8 +195,8 @@ function answered(e: unknown): boolean {
   const code = String((e as any)?.code ?? '')
   return (
     e instanceof ApiError ||
-    // A refused sign-in is an answer too: nothing was posted.
-    e instanceof AuthExpiredError ||
+    // A setup problem or a refused sign-in is an answer too: nothing was posted.
+    e instanceof SetupError ||
     ['ConnectionRefused', 'ECONNREFUSED', 'ENOTFOUND', 'FailedToOpenSocket'].includes(code)
   )
 }

@@ -13,6 +13,7 @@ import {
   type Platform,
   type PlatformCtx,
   type RemoteReply,
+  SetupError,
 } from './types'
 
 const GRAPH = 'https://graph.threads.net'
@@ -24,7 +25,7 @@ type Token = { token: string; userId: string; username: string; at: number }
 
 function tokenOf(ctx: PlatformCtx): Token {
   const t = ctx.token as Token | undefined
-  if (!t?.token) throw new AuthExpiredError('Connect your Threads account first')
+  if (!t?.token) throw new SetupError('Connect your Threads account first')
   return t
 }
 

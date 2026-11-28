@@ -11,6 +11,7 @@ import {
   type Platform,
   type PlatformCtx,
   type RemoteReply,
+  SetupError,
 } from './types'
 
 type Session = { did: string; handle: string; accessJwt: string; refreshJwt: string; pds: string }
@@ -20,11 +21,10 @@ const enc = new TextEncoder()
 async function login(ctx: PlatformCtx): Promise<Session> {
   const identifier = (ctx.keys.handle ?? '').replace(/^@/, '').trim()
   const password = (ctx.keys.appPassword ?? '').trim()
-  if (!identifier || !password)
-    throw new AuthExpiredError('Add your Bluesky handle and app password')
+  if (!identifier || !password) throw new SetupError('Add your Bluesky handle and app password')
   const pdsHint = (ctx.keys.pds?.trim() || DEFAULT_PDS).replace(/\/+$/, '')
   if (!/^https?:\/\/[^/\s]+$/.test(pdsHint))
-    throw new AuthExpiredError('The Bluesky server should look like https://bsky.social')
+    throw new SetupError('The Bluesky server should look like https://bsky.social')
   const res = await ctx.fetch(`${pdsHint}/xrpc/com.atproto.server.createSession`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },

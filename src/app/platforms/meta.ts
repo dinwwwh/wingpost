@@ -1,4 +1,4 @@
-import { ApiError, AuthExpiredError, jsonOrThrow, peekJson } from './types'
+import { ApiError, AuthExpiredError, jsonOrThrow, peekJson, SetupError } from './types'
 
 /**
  * The JSON answer of Meta's Graph API (Facebook, Threads), or the error to throw. Its error codes:
@@ -24,6 +24,6 @@ export async function graphJson(res: Response, what: string, expired: string): P
   return jsonOrThrow(res, what)
 }
 
-/** A stats error that stops the whole sync (a lost sign-in, a rate limit), not just one post. */
+/** A stats error that stops the whole sync (a setup problem, a rate limit), not just one post. */
 export const stopsSync = (e: unknown) =>
-  e instanceof AuthExpiredError || (e instanceof ApiError && e.status === 429)
+  e instanceof SetupError || (e instanceof ApiError && e.status === 429)
