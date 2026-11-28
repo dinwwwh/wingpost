@@ -55,7 +55,8 @@ export type MediaFile = {
 
 export type PublishPart = { text: string; media: MediaFile[] }
 
-export type PublishResult = { id: string; url?: string; parts?: string[] }
+/** The post's remote id and link; each item's id is reported through `progress.created`. */
+export type PublishResult = { id: string; url?: string }
 
 /**
  * Where a publish stands, so a retry never sends a part twice. Items are the post's parts in

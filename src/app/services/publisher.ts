@@ -9,6 +9,7 @@ import {
   AuthExpiredError,
   isRetryable,
   type MediaFile,
+  platform,
   type Progress,
   type PublishPart,
 } from '../platforms'
@@ -58,12 +59,17 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
   let retryable = false
   let retryAfterMs = 0
 
+  const names = channels.namesOf(
+    inst,
+    targets.map((t) => t.channelId),
+  )
   // Each channel goes out at once, so a slow one holds up no other.
-  const one = async (tg: (typeof targets)[number]): Promise<string | undefined> => {
+  const one = async (tg: (typeof targets)[number], n: number): Promise<string | undefined> => {
     if (tg.status === 'published') return
     const id = tg.channelId
-    const p = channels.platformOf(inst, id)
-    const name = channels.nameOf(inst, id)
+    const r = channels.row(inst, id)
+    const p = platform(r.platform)
+    const name = names[n]
     // Failed for good on an earlier try (bad login, rejected post): left alone until Retry or an edit.
     if (tg.status === 'failed') return `${name}: ${tg.error ?? 'failed'}`
     const where = and(eq(postTargets.postId, postId), eq(postTargets.channelId, id))
@@ -74,9 +80,8 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
       return `${name}: ${msg}`
     }
     // Turned off since the post was scheduled: nothing goes out there.
-    if (!channels.row(inst, id).enabled)
-      return fail(`${name} is turned off. Turn it on in Settings, then use Retry.`)
-    const ctx = channels.ctxFor(inst, id)
+    if (!r.enabled) return fail(`${name} is turned off. Turn it on in Settings, then use Retry.`)
+    const ctx = channels.ctxOf(inst, r)
     const done = [...(tg.remoteParts ?? [])]
     const key = (i: number) => `${post.createdAt.getTime()}|${postId}.${id}|${i}`
 
@@ -110,13 +115,13 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
       },
     }
     try {
-      const r = await p.publish(ctx, parts, progress)
+      const res = await p.publish(ctx, parts, progress)
       set({
         status: 'published',
         sending: null,
-        remoteId: r.id,
-        remoteUrl: r.url ?? null,
-        remoteParts: r.parts ?? [r.id],
+        remoteId: res.id,
+        remoteUrl: res.url ?? null,
+        remoteParts: done,
         error: null,
         publishedAt: inst.now(),
       })
@@ -140,7 +145,9 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
       return `${name}: ${msg}`
     }
   }
-  const errors = (await Promise.all(targets.map(one))).filter((e) => e !== undefined)
+  const errors = (await Promise.all(targets.map((t, n) => one(t, n)))).filter(
+    (e) => e !== undefined,
+  )
 
   if (!errors.length) {
     inst.db

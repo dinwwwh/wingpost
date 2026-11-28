@@ -374,7 +374,7 @@ export const bluesky: Platform = {
       progress.created(i, r.uri)
     }
     const uris = refs.map((r) => r.uri)
-    return { id: uris[0], url: postUrl(s.handle, uris[0]), parts: uris }
+    return { id: uris[0], url: postUrl(s.handle, uris[0]) }
   },
 
   async findByKey(ctx, key) {

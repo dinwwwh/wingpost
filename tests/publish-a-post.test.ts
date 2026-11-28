@@ -371,6 +371,17 @@ describe('publishing a post', () => {
     expect(posted().at(-1).content).toEqual({ media: { id: 'urn:li:video:V1' } })
   })
 
+  test('a LinkedIn post that went through without saying its id is never sent again', async () => {
+    up.clear()
+    up.fail['api.linkedin.com/rest/posts'] = { status: 201, body: {}, method: 'POST', times: 1 }
+    const p = await c.ok('posts.save', { channels: ['linkedin'], text: 'Once only', action: 'now' })
+    const done = await waitForPost(c, p.id, 'failed')
+    expect(done.targets[0].error).toStartWith(
+      'LinkedIn did not say which post it made. Not sure LinkedIn got the post',
+    )
+    expect(up.find((x) => x.path === '/rest/posts' && x.method === 'POST')).toHaveLength(1)
+  })
+
   test('Telegram gets the text under the images, or after them when it is too long for a caption', async () => {
     await connectTelegram(c)
     const a = await upload('one.png')

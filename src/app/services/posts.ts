@@ -372,7 +372,8 @@ function store(inst: Instance, input: SaveInput, createdBy: string): PostDTO {
 }
 
 /** Tries to publish this many times before the post shows as failed. */
-export const PUBLISH_ATTEMPTS = 4
+/** Tries before a post shows as failed. */
+const PUBLISH_ATTEMPTS = 4
 
 /** Queues the publish job for a post, replacing any queued one. */
 const queuePublish = (inst: Instance, id: string, at: Date) =>

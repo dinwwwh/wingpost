@@ -298,7 +298,7 @@ export const threads: Platform = {
       progress.created(i, ids[i])
     }
     const link = await api(ctx, ids[0], { fields: 'permalink' }).catch(() => null)
-    return { id: ids[0], url: link?.permalink, parts: ids }
+    return { id: ids[0], url: link?.permalink }
   },
 
   async fetchReplies(ctx, since) {
