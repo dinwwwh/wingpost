@@ -100,6 +100,13 @@ export function pty(
 }
 export const KEY = { up: '\x1b[A', down: '\x1b[B', enter: '\r' }
 
+/** Servers still running. A test that fails before it stops its server would leave it running. */
+const running = new Set<Bun.Subprocess>()
+/** Stops every server left running (tests/preload.ts calls it once all tests are done). */
+export function stopAll() {
+  for (const p of running) p.kill(9)
+}
+
 /** Starts the real server as a child process on a temp data folder. */
 export async function startServer(
   opts: {
@@ -132,6 +139,8 @@ export async function startServer(
     stdout: 'pipe',
     stderr: 'pipe',
   })
+  running.add(proc)
+  void proc.exited.then(() => running.delete(proc))
   const base = url.endsWith('/') ? url : url + '/'
   await waitFor((opts.noUrl ? `http://127.0.0.1:${port}/` : base) + 'manifest.webmanifest')
   const cli = async (...args: string[]) => {
