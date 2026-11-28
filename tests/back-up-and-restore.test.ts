@@ -239,6 +239,46 @@ describe('backups', () => {
     void s3.stop()
   }, 60_000)
 
+  test('a wrong password restores nothing; removing the password or the storage leaves no secret', async () => {
+    const s3 = startS3()
+    const s = await startServer()
+    const c = await signIn(s, 'full')
+    const secrets = { secretAccessKey: 's3-secret-value', password: 'correct horse battery' }
+    await c.ok('backup.saveStorage', storageOf(s3, secrets))
+    const enc = await c.ok('backup.now')
+    expect(enc.name).toEndWith('.tar.age')
+    // A wrong password is refused, and nothing is written.
+    const encFile = join(tmp('wp-enc'), enc.name)
+    await Bun.write(encFile, s3.objects.get(enc.name)!)
+    const fresh = tmp('wp-wrong')
+    const t = pty(['restore', encFile, '--data', fresh])
+    await t.see('Backup password')
+    t.send('not the password\r')
+    await t.see('Wrong backup password. Nothing was changed.')
+    expect(await t.exit()).not.toBe(0)
+    expect(readdirSync(fresh, { recursive: true })).toEqual(['backups']) // an empty folder
+    // Without the password, new backups are plain.
+    await c.ok('backup.saveStorage', storageOf(s3, { secretAccessKey: '', clearPassword: true }))
+    expect((await c.ok('backup.state')).passwordUpdatedAt).toBe(null)
+    await Bun.sleep(1100) // names carry the second
+    expect((await c.ok('backup.now')).name).toMatch(/\.tar$/)
+    // Removing the storage forgets its secret; the backups in it stay there.
+    await c.ok('backup.removeStorage')
+    const st = await c.ok('backup.state')
+    expect([st.storage, st.secretUpdatedAt, st.passwordUpdatedAt]).toEqual([null, null, null])
+    expect(s3.objects.size).toBe(2)
+    const texts = (await c.ok<any[]>('audit.list', { action: 'backup.storage' })).map(
+      (e) => e.summary,
+    )
+    expect(texts.slice(0, 3)).toEqual([
+      'Removed the backup storage. Backups already in it are left there.',
+      'Removed the backup password. New backups are not encrypted.',
+      `Saved the backup storage: ${s3.bucket} at ${s3.endpoint}`,
+    ])
+    await s.stop()
+    void s3.stop()
+  })
+
   test('automatic backups run on their own and say so in Activity', async () => {
     const s3 = startS3()
     // The hourly check first runs 5 s after start, so the storage is saved by then.

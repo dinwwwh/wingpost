@@ -121,6 +121,18 @@ describe('the inbox', () => {
       '404 Conversation not found',
     )
 
+    // The platform says no: the person is told why, in the platform's words.
+    const xKey = threads.find((t: any) => t.channelId === 'x').key
+    up.fail['api.x.com/2/tweets'] = {
+      status: 403,
+      body: { detail: 'You are not allowed to create a Tweet with duplicate content.' },
+      times: 1,
+      method: 'POST',
+    }
+    expect(await c.err('inbox.reply', { key: xKey, text: 'hi' })).toBe(
+      '400 X reply failed (403): You are not allowed to create a Tweet with duplicate content.',
+    )
+
     up.clear()
     for (const t of threads) await c.ok('inbox.reply', { key: t.key, text: 'Thank you!' })
     const bsky = up.find((x) => x.path.endsWith('createRecord'))[0].body.record

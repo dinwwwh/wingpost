@@ -674,7 +674,7 @@ describe('publishing a post', () => {
     await waitForPost(c, p.id, 'published')
   })
 
-  test('an expired token fails at once and marks the channel for reconnect', async () => {
+  test('an expired sign-in fails at once, says to reconnect, and marks the channel', async () => {
     up.fail['graph.facebook.com/v21.0/555/feed'] = {
       status: 400,
       body: { error: { message: 'Session has expired', type: 'OAuthException', code: 190 } },
@@ -687,8 +687,31 @@ describe('publishing a post', () => {
     })
     const failed = await waitForPost(c, p.id, 'failed')
     expect(failed.attempts).toBe(1)
+    expect(failed.targets[0].error).toBe('The Facebook token expired. Reconnect Facebook.')
     const fb = (await c.ok<any[]>('channels.list')).find((x) => x.id === 'facebook')
     expect(fb.status).toBe('expired')
+    // X and LinkedIn say so with a 401, and say what to do.
+    await connectLinkedIn(c)
+    up.fail['api.x.com/2/tweets'] = { status: 401, body: {}, times: 1, method: 'POST' }
+    up.fail['api.linkedin.com/rest/posts'] = { status: 401, body: {}, times: 1, method: 'POST' }
+    const both = await c.ok('posts.save', {
+      channels: ['x', 'linkedin'],
+      text: 'Hello all',
+      action: 'now',
+    })
+    const out = await waitForPost(c, both.id, 'failed')
+    expect(out.attempts).toBe(1)
+    expect(Object.fromEntries(out.targets.map((t: any) => [t.channelId, t.error]))).toEqual({
+      x: 'X rejected the keys. Check them or regenerate the access token.',
+      linkedin: 'LinkedIn signed Wingpost out. Reconnect LinkedIn.',
+    })
+    const list = await c.ok<any[]>('channels.list')
+    expect(list.filter((x) => x.id === 'x' || x.id === 'linkedin').map((x) => x.status)).toEqual([
+      'expired',
+      'expired',
+    ])
+    expect((await c.ok('channels.test', { id: 'x' })).ok).toBe(true)
+    await connectLinkedIn(c)
   })
 
   test('Add to queue picks the next free posting time', async () => {
@@ -788,6 +811,30 @@ describe('publishing a post', () => {
     await Bun.sleep(2000)
     expect((await c.ok('posts.get', { id: p.id })).status).toBe('scheduled')
     await c.ok('posts.remove', { id: p.id })
+  })
+
+  test('a scheduled post moved to an earlier time, by dragging or editing, goes out then, once', async () => {
+    const tomorrow = new Date(Date.now() + 86400_000)
+    const schedule = (text: string) =>
+      c.ok('posts.save', { channels: ['bluesky'], text, action: 'schedule', scheduledAt: tomorrow })
+    const dragged = await schedule('Dragged earlier')
+    const edited = await schedule('Edited earlier')
+    up.clear()
+    await c.ok('posts.move', { id: dragged.id, at: new Date(Date.now() + 1000) })
+    await c.ok('posts.save', {
+      id: edited.id,
+      channels: ['bluesky'],
+      text: 'Edited earlier',
+      action: 'schedule',
+      scheduledAt: new Date(Date.now() + 1000),
+    })
+    await waitForPost(c, dragged.id, 'published')
+    await waitForPost(c, edited.id, 'published')
+    const sent = up.find((x) => x.path.endsWith('createRecord')).map((x) => x.body.record.text)
+    expect(sent.toSorted((a, b) => a.localeCompare(b))).toEqual([
+      'Dragged earlier',
+      'Edited earlier',
+    ])
   })
 
   test('X counts like X: Vietnamese letters with marks and emoji weigh 2, links 23', async () => {

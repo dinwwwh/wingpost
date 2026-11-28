@@ -574,13 +574,22 @@ export function markExpired(inst: Instance, id: string, reason: string): boolean
   return was !== 'expired'
 }
 
+/** A platform call someone waits on: whatever goes wrong is shown to them as the platform said it. */
+export async function told<T>(run: Promise<T>): Promise<T> {
+  try {
+    return await run
+  } catch (e) {
+    throw e instanceof UserError ? e : new UserError(errMsg(e))
+  }
+}
+
 export async function startOAuth(inst: Instance, id: string): Promise<string> {
   const p = platformOf(inst, id)
   if (!p.oauth || !p.authorize) throw new UserError(`${p.name} does not use OAuth`)
   const ctx = ctxFor(inst, id)
   if (!hasKeys(p, ctx.keys)) throw new UserError(`Add the ${p.name} keys first`)
   const state = newToken()
-  const { url, key } = await p.authorize(ctx, callbackUrl(inst, p.id), state)
+  const { url, key } = await told(p.authorize(ctx, callbackUrl(inst, p.id), state))
   inst.settings.set(`oauth:${key ?? state}`, { id, exp: inst.now().getTime() + 15 * 60_000 })
   return url
 }
@@ -621,7 +630,7 @@ export async function choose(inst: Instance, id: string, accountId: string) {
   const ctx = ctxFor(inst, id)
   if (!p.choose || !p.choices?.(ctx).some((c) => c.id === accountId))
     throw new UserError(`${p.name} has no such account to post as`)
-  const acc = await p.choose(ctx, accountId)
+  const acc = await told(p.choose(ctx, accountId))
   connectedAs(inst, id, acc)
   return describe(inst, id)
 }
