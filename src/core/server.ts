@@ -22,6 +22,18 @@ const SECURITY_HEADERS = {
   'x-frame-options': 'DENY',
 }
 
+/** The app runs only its own scripts (no inline ones); fonts come from Google Fonts, link-card pictures as data: URLs. */
+const APP_CSP = [
+  "default-src 'self'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", // UI parts add <style> tags
+  'font-src https://fonts.gstatic.com',
+  "img-src 'self' data:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join('; ')
+
 // Text compresses to a third or less (the app bundle: 553 KB to 178 KB). Images and video do not.
 const TEXT = /^(text\/|application\/(javascript|json|manifest\+json)|image\/svg)/
 const wantsGzip = (req: Request, type: string) =>
@@ -146,6 +158,7 @@ export function createFetchHandler(opts: {
       const headers = {
         'content-type': 'text/html; charset=utf-8',
         'cache-control': 'no-cache',
+        'content-security-policy': APP_CSP,
         ...SECURITY_HEADERS,
       }
       return send(req, html, headers, () => Bun.gzipSync(html))
