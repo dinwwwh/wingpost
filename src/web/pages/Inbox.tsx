@@ -85,7 +85,7 @@ export function Inbox() {
               key={c.id}
               type="button"
               className={channel === c.id ? 'fi fi-on' : 'fi'}
-              title={c.name}
+              title={accountName(c)}
               onClick={() => show('all', c.id)}
             >
               <Tile id={c.platform} short={c.short} size="sm" />

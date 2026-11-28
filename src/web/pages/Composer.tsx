@@ -384,6 +384,7 @@ function Editor({
                     <button
                       key={c.id}
                       type="button"
+                      title={accountName(c)}
                       className={tab === c.id ? 'ctab ctab-on' : 'ctab'}
                       onClick={() => {
                         setTab(c.id)

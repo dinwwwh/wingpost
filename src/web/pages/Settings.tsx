@@ -360,7 +360,7 @@ function GroupRow({
                     }
                   />
                   <Tile id={c.platform} short={c.short} size="xs" />
-                  <span className="one-line" title={c.name}>
+                  <span className="one-line" title={accountName(c)}>
                     {accountName(c)}
                   </span>
                 </label>
