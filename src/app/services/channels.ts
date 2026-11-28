@@ -274,8 +274,8 @@ export function describe(inst: Instance, id: string, rows = all(inst)) {
     permissions: p.permissions.map((x) => ({
       ...x,
       feature: x.feature ?? null,
-      // Nothing to grant on what should be left off.
-      granted: granted && x.need !== 'no' ? granted.includes(x.id) : null,
+      // Only what Wingpost asked for: not what to leave off, nor a feature that is off.
+      granted: granted && ctx.scopes.includes(x.id) ? granted.includes(x.id) : null,
     })),
     features: features(inst, r),
     guide: p.guide({
