@@ -11,8 +11,8 @@ const CODE_TTL_MS = 10 * 60 * 1000
 // Rows as the app sees them: never the token hash.
 const { tokenHash: _s, ...sessionCols } = getTableColumns(sessions)
 const { tokenHash: _t, ...tokenCols } = getTableColumns(apiTokens)
-export type SessionRow = Omit<typeof sessions.$inferSelect, 'tokenHash'>
-export type ApiTokenRow = Omit<typeof apiTokens.$inferSelect, 'tokenHash'>
+type SessionRow = Omit<typeof sessions.$inferSelect, 'tokenHash'>
+type ApiTokenRow = Omit<typeof apiTokens.$inferSelect, 'tokenHash'>
 
 /** Access codes, browser sessions and API (MCP) tokens for one instance. */
 export class AuthStore {

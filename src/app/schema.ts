@@ -3,7 +3,7 @@
 // Change a table here, then run `bun run db:generate` to write the migration.
 import { index, integer, primaryKey, sqliteTable, text, unique } from 'drizzle-orm/sqlite-core'
 
-export const CHANNEL_STATUSES = ['off', 'need', 'ready', 'ok', 'expired'] as const
+const CHANNEL_STATUSES = ['off', 'need', 'ready', 'ok', 'expired'] as const
 export type ChannelStatus = (typeof CHANNEL_STATUSES)[number]
 /**
  * One account on a platform. Ids are the platform id for the first one ("x"), then "x-2", "x-3".

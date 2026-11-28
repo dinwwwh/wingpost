@@ -8,7 +8,7 @@ import { shift } from './time'
 
 const AUDIT_RETENTION_MS = 90 * 86400_000
 
-export type AuditEntry = Omit<typeof audit.$inferSelect, 'actorLabel'> & { actor: string }
+type AuditEntry = Omit<typeof audit.$inferSelect, 'actorLabel'> & { actor: string }
 
 /** "iPhone (Draft)", "MCP token Claude (Full)", or "System". */
 export function actorLabel(a: Actor | null | undefined): {

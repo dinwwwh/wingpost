@@ -3,7 +3,7 @@ import type { Scope } from '../scopes'
 
 export type Actor = { kind: 'session' | 'token'; id: string; name: string; scope: Scope }
 
-export const SESSION_COOKIE = 'wingpost_session'
+const SESSION_COOKIE = 'wingpost_session'
 
 /**
  * Maps a request to an Instance (one data folder + base URL) and an Actor. v1 has one

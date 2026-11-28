@@ -8,7 +8,7 @@ import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { media, postMedia } from '../schema'
 
-export type MediaRow = typeof media.$inferSelect
+type MediaRow = typeof media.$inferSelect
 
 // The stored file's extension comes from this list, never from the uploaded name: a file is only
 // ever served back as one of these types.

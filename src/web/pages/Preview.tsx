@@ -11,7 +11,7 @@ import { accountName, orpc, shortDate, type State, t12, today, url, zoned } from
 import { Icon } from '../ui'
 
 type Chan = State['channels'][number]
-export type PvMedia = { id: string; kind: string; alt: string; path?: string }
+type PvMedia = { id: string; kind: string; alt: string; path?: string }
 
 export function Preview({
   c,
