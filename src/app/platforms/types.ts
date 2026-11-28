@@ -118,9 +118,8 @@ export interface Platform {
   id: string
   name: string
   short: string
-  /** Characters per post, counted with `count`. */
+  /** Characters per post, counted as `countFor` in count.ts says. */
   limit: number
-  count(text: string): number
   docs: string
   about: string
   hint: string

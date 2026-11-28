@@ -36,7 +36,7 @@ export function row(inst: Instance, id: string): Row {
 export const platformOf = (inst: Instance, id: string) => platform(row(inst, id).platform)
 
 /** Every channel, in platform order, then in the order they were added. */
-function all(inst: Instance): Row[] {
+export function all(inst: Instance): Row[] {
   const order = (r: Row) => PLATFORMS.findIndex((p) => p.id === r.platform)
   return inst.db
     .select()
@@ -61,6 +61,12 @@ function labels(rows: Row[]): Map<string, string> {
 /** How people see a channel in lists and the activity log. A removed one shows its id. */
 export const nameOf = (inst: Instance, id: string) => labels(all(inst)).get(id) ?? id
 
+/** nameOf for several channels, reading them once. */
+export function namesOf(inst: Instance, ids: string[]): string[] {
+  const names = labels(all(inst))
+  return ids.map((id) => names.get(id) ?? id)
+}
+
 const isApp = (r: Row, f: KeyField) => !!f.app && !!r.appId
 /** The app's keys (shared by its accounts) with this account's own on top. */
 const keysOf = (inst: Instance, r: Row): Record<string, string> => ({
@@ -78,18 +84,21 @@ const pasted = (p: Platform, keys: Record<string, string>) => {
   return own.length > 0 && own.every((f) => (keys[f.key] ?? '').trim().length > 0)
 }
 /** Signed in on the platform's page (OAuth), rather than with pasted keys. */
-function signedIn(inst: Instance, p: Platform, r: Row, keys = keysOf(inst, r)) {
-  if (!p.oauth || !tokenOf(inst, r.id)) return false
-  return p.oauth === true || !pasted(p, keys)
-}
+const signedIn = (p: Platform, keys: Record<string, string>, token: unknown) =>
+  !!p.oauth && !!token && (p.oauth === true || !pasted(p, keys))
 
-function computeStatus(inst: Instance, p: Platform, r: Row): ChannelStatus {
+function computeStatus(
+  inst: Instance,
+  p: Platform,
+  r: Row,
+  keys = keysOf(inst, r),
+  token = tokenOf(inst, r.id),
+): ChannelStatus {
   if (!r.enabled) return 'off'
   if (r.status === 'expired') return 'expired'
-  const keys = keysOf(inst, r)
   if (!hasKeys(p, keys)) return 'need'
-  if (p.oauth === true && !tokenOf(inst, r.id)) return 'need'
-  if (p.oauth === 'optional' && !pasted(p, keys) && !signedIn(inst, p, r, keys)) return 'need'
+  if (p.oauth === true && !token) return 'need'
+  if (p.oauth === 'optional' && !pasted(p, keys) && !signedIn(p, keys, token)) return 'need'
   return r.status === 'ok' ? 'ok' : 'ready'
 }
 
@@ -114,17 +123,17 @@ const connectedAs = (inst: Instance, id: string, acc: Account) =>
   })
 
 /** Features of a channel that need optional permissions, and whether the user wants them (default yes). */
-export function features(inst: Instance, id: string): Partial<Record<Feature, boolean>> {
-  const saved = inst.settings.get<Partial<Record<Feature, boolean>>>(`features:${id}`, {})
+function features(inst: Instance, r: Row): Partial<Record<Feature, boolean>> {
+  const saved = inst.settings.get<Partial<Record<Feature, boolean>>>(`features:${r.id}`, {})
   const out: Partial<Record<Feature, boolean>> = {}
-  for (const x of platformOf(inst, id).permissions)
+  for (const x of platform(r.platform).permissions)
     if (x.need === 'optional' && x.feature) out[x.feature] = saved[x.feature] ?? true
   return out
 }
 
-const scopesFor = (inst: Instance, id: string) => {
-  const want = features(inst, id)
-  return platformOf(inst, id)
+const scopesFor = (inst: Instance, r: Row) => {
+  const want = features(inst, r)
+  return platform(r.platform)
     .permissions.filter(
       (x) => x.need === 'required' || (x.need === 'optional' && x.feature && want[x.feature]),
     )
@@ -135,73 +144,99 @@ const scopesFor = (inst: Instance, id: string) => {
  * Whether a feature can run on a channel: the user wants it and the platform granted what it needs.
  * Features that need no extra permission on a platform are always on.
  */
-export function featureOn(inst: Instance, id: string, f: Feature): boolean {
-  const p = platformOf(inst, id)
+function featureOn(inst: Instance, r: Row, f: Feature): boolean {
+  const p = platform(r.platform)
   const needs = p.permissions.filter((x) => x.need === 'optional' && x.feature === f)
   if (!needs.length) return true
-  if (features(inst, id)[f] === false) return false
-  const granted = p.granted?.(ctxFor(inst, id))
+  if (features(inst, r)[f] === false) return false
+  const granted = p.granted?.(ctxOf(inst, r))
   return !granted || needs.every((x) => granted.includes(x.id))
 }
 
 export function setFeature(inst: Instance, id: string, f: Feature, on: boolean) {
-  if (!(f in features(inst, id))) throw new UserError(`${nameOf(inst, id)} has no ${f} setting`)
+  if (!(f in features(inst, row(inst, id))))
+    throw new UserError(`${nameOf(inst, id)} has no ${f} setting`)
   inst.settings.set(`features:${id}`, { ...inst.settings.get(`features:${id}`, {}), [f]: on })
   return describe(inst, id)
 }
 
-export function ctxFor(inst: Instance, id: string): PlatformCtx {
+/** A network error keeps the address it tried, which can hold a token (Telegram, Discord): drop it. */
+const quiet =
+  (f: typeof fetch): typeof fetch =>
+  // @ts-expect-error Bun's fetch type also has preconnect(), which platforms never use.
+  async (input, init) => {
+    try {
+      return await f(input, init)
+    } catch (e) {
+      if (e && typeof e === 'object') delete (e as { path?: string }).path
+      throw e
+    }
+  }
+
+function ctxOf(inst: Instance, r: Row): PlatformCtx {
   const ctx: PlatformCtx = {
-    keys: keysOf(inst, row(inst, id)),
-    token: tokenOf(inst, id),
-    scopes: scopesFor(inst, id),
+    keys: keysOf(inst, r),
+    token: tokenOf(inst, r.id),
+    scopes: scopesFor(inst, r),
     saveToken: (t) => {
       ctx.token = t
-      inst.secrets.set(tokenName(id), t)
+      inst.secrets.set(tokenName(r.id), t)
     },
-    fetch: inst.fetch,
+    fetch: quiet(inst.fetch),
     fetchPublic: (url, max) => fetchPublic(inst, url, max),
-    log: (m, e) => inst.log.warn(`[${id}] ${m}`, e),
+    log: (m, e) => inst.log.warn(`[${r.id}] ${m}`, e),
   }
   return ctx
 }
+export const ctxFor = (inst: Instance, id: string) => ctxOf(inst, row(inst, id))
 
 /** One per platform: every app and account of that platform signs in through it. */
 export const callbackUrl = (inst: Instance, platformId: string) =>
   inst.url(`oauth/${platformId}/callback`)
 
-export function describe(inst: Instance, id: string, rows = all(inst)) {
-  const r = rows.find((x) => x.id === id) ?? row(inst, id)
+/** What every screen needs about a channel. */
+function summary(r: Row, name: string, status: ChannelStatus) {
   const p = platform(r.platform)
-  const names = labels(rows)
-  const keys = keysOf(inst, r)
-  const status = computeStatus(inst, p, r)
-  const updated = [keysName(id), ...(r.appId ? [appKeysName(r.appId)] : [])]
-    .map((n) => inst.secrets.updatedAt(n))
-    .filter((d) => d !== null)
   return {
     id: r.id,
     platform: p.id,
-    name: names.get(r.id) ?? p.name,
-    platformName: p.name,
+    name,
     short: p.short,
-    about: p.about,
-    hint: p.hint,
-    docs: p.docs,
+    enabled: r.enabled,
+    status,
     limit: p.limit,
-    oauth: p.oauth,
     threads: p.threads,
     commentLimit: p.commentLimit ?? p.limit,
     firstComment: p.firstComment,
     media: p.media,
-    callbackUrl: p.oauth ? callbackUrl(inst, p.id) : null,
-    enabled: r.enabled,
-    status,
     account: r.accountName ? { name: r.accountName, handle: r.accountHandle } : null,
+    postingTimes: r.postingTimes,
+  }
+}
+
+export function describe(inst: Instance, id: string, rows = all(inst)) {
+  const r = rows.find((x) => x.id === id) ?? row(inst, id)
+  const p = platform(r.platform)
+  const names = labels(rows)
+  const ctx = ctxOf(inst, r)
+  const { keys, token } = ctx
+  const updated = [keysName(id), ...(r.appId ? [appKeysName(r.appId)] : [])]
+    .map((n) => inst.secrets.updatedAt(n))
+    .filter((d) => d !== null)
+  // What the platform says was granted (undefined when it does not say).
+  const granted = token ? p.granted?.(ctx) : undefined
+  return {
+    ...summary(r, names.get(r.id) ?? p.name, computeStatus(inst, p, r, keys, token)),
+    platformName: p.name,
+    about: p.about,
+    hint: p.hint,
+    docs: p.docs,
+    oauth: p.oauth,
+    callbackUrl: p.oauth ? callbackUrl(inst, p.id) : null,
     lastError: r.lastError,
     lastTestAt: r.lastTestAt,
     /** Signed in on the platform's page; false when the keys were pasted. */
-    connected: signedIn(inst, p, r, keys),
+    connected: signedIn(p, keys, token),
     /** The app this account uses, and the other accounts that share it (their app keys are the same). */
     app: r.appId
       ? {
@@ -223,40 +258,35 @@ export function describe(inst: Instance, id: string, rows = all(inst)) {
       value: f.secret ? null : (keys[f.key] ?? ''),
     })),
     keysUpdatedAt: updated.length ? new Date(Math.max(...updated.map((d) => d.getTime()))) : null,
-    postingTimes: r.postingTimes,
     inbox: p.fetchReplies
       ? {
-          every: inboxEvery(inst, id),
+          every: inboxEvery(inst, r),
           note: p.inboxNote ?? null,
           choices: INBOX_CHOICES,
-          nextAt: inboxNextAt(inst, id),
+          nextAt: inboxNextAt(inst, r),
         }
       : null,
-    // What to allow, and what was granted (null when the platform does not say).
-    permissions: (() => {
-      const granted = tokenOf(inst, id) ? p.granted?.(ctxFor(inst, id)) : undefined
-      return p.permissions.map((x) => ({
-        ...x,
-        feature: x.feature ?? null,
-        // Nothing to grant on what should be left off.
-        granted: granted && x.need !== 'no' ? granted.includes(x.id) : null,
-      }))
-    })(),
-    features: features(inst, id),
+    permissions: p.permissions.map((x) => ({
+      ...x,
+      feature: x.feature ?? null,
+      // Nothing to grant on what should be left off.
+      granted: granted && x.need !== 'no' ? granted.includes(x.id) : null,
+    })),
+    features: features(inst, r),
     guide: p.guide({
       baseUrl: inst.url(''),
       callbackUrl: callbackUrl(inst, p.id),
-      scopes: scopesFor(inst, id),
+      scopes: ctx.scopes,
     }),
     /** Accounts this login can post as, when there is more than one (Facebook Pages). */
-    choices: p.choices?.(ctxFor(inst, id)) ?? [],
+    choices: p.choices?.(ctx) ?? [],
     accountId: r.accountId,
   }
 }
 
 /** Minutes between reply checks for a channel; 0 means off. */
-export const inboxEvery = (inst: Instance, id: string): number =>
-  inst.settings.get(`inbox:every:${id}`, platformOf(inst, id).inboxEvery ?? 5)
+const inboxEvery = (inst: Instance, r: Row): number =>
+  inst.settings.get(`inbox:every:${r.id}`, platform(r.platform).inboxEvery ?? 5)
 
 /** Where checks cost money, quiet checks stretch the wait up to this many minutes. */
 const QUIET_MAX = 4 * 60
@@ -266,16 +296,16 @@ const QUIET_MAX = 4 * 60
  * every check that finds nothing doubles the wait, up to 4 hours (or the setting, if longer). A
  * new reply, or a post there in the last day, brings it back to the setting.
  */
-export function inboxWait(inst: Instance, id: string): number {
-  const every = inboxEvery(inst, id)
-  const quiet = inst.settings.get(`inbox:quiet:${id}`, 0)
-  if (!every || !platformOf(inst, id).inboxBackoff || !quiet) return every
+export function inboxWait(inst: Instance, r: Row): number {
+  const every = inboxEvery(inst, r)
+  const quiet = inst.settings.get(`inbox:quiet:${r.id}`, 0)
+  if (!every || !platform(r.platform).inboxBackoff || !quiet) return every
   const posted = inst.db
     .select({ n: count() })
     .from(postTargets)
     .where(
       and(
-        eq(postTargets.channelId, id),
+        eq(postTargets.channelId, r.id),
         gte(postTargets.publishedAt, new Date(inst.now().getTime() - 86400_000)),
       ),
     )
@@ -284,9 +314,9 @@ export function inboxWait(inst: Instance, id: string): number {
 }
 
 /** When the background check next asks this channel for replies, or null (off, or never asked). */
-function inboxNextAt(inst: Instance, id: string): Date | null {
-  const last = inst.settings.get<number>(`inbox:last:${id}`, 0)
-  const wait = inboxWait(inst, id)
+function inboxNextAt(inst: Instance, r: Row): Date | null {
+  const last = inst.settings.get<number>(`inbox:last:${r.id}`, 0)
+  const wait = inboxWait(inst, r)
   return last && wait ? new Date(last + wait * 60_000) : null
 }
 
@@ -303,8 +333,8 @@ export const INBOX_CHOICES = [
 ]
 
 export function setInboxEvery(inst: Instance, id: string, minutes: number) {
-  if (!platformOf(inst, id).fetchReplies)
-    throw new UserError(`${platformOf(inst, id).name} replies are not supported yet.`)
+  const p = platformOf(inst, id)
+  if (!p.fetchReplies) throw new UserError(`${p.name} replies are not supported yet.`)
   if (!INBOX_CHOICES.some((x) => x.minutes === minutes))
     throw new UserError('Pick off, or every 5 minutes to 24 hours.')
   inst.settings.set(`inbox:every:${id}`, minutes)
@@ -320,24 +350,7 @@ export const list = (inst: Instance) => {
 export const summaries = (inst: Instance) => {
   const rows = all(inst)
   const names = labels(rows)
-  return rows.map((r) => {
-    const p = platform(r.platform)
-    return {
-      id: r.id,
-      platform: p.id,
-      name: names.get(r.id)!,
-      short: p.short,
-      enabled: r.enabled,
-      status: computeStatus(inst, p, r),
-      limit: p.limit,
-      threads: p.threads,
-      commentLimit: p.commentLimit ?? p.limit,
-      firstComment: p.firstComment,
-      media: p.media,
-      account: r.accountName ? { name: r.accountName, handle: r.accountHandle } : null,
-      postingTimes: r.postingTimes,
-    }
-  })
+  return rows.map((r) => summary(r, names.get(r.id)!, computeStatus(inst, platform(r.platform), r)))
 }
 
 /**
@@ -348,13 +361,14 @@ export function cannot(inst: Instance, id: string, f: Feature): string | null {
   const r = inst.db.select().from(channels).where(eq(channels.id, id)).get()
   if (!r) return 'This account was removed from Settings › Channels.'
   const p = platform(r.platform)
-  const name = nameOf(inst, id)
   const status = computeStatus(inst, p, r)
-  if (status === 'off') return `${name} is turned off. Turn it on in Settings › Channels.`
-  if (status !== 'ok' && status !== 'ready') return `Reconnect ${name} in Settings › Channels.`
-  if (!featureOn(inst, id, f)) {
+  if (status === 'off')
+    return `${nameOf(inst, id)} is turned off. Turn it on in Settings › Channels.`
+  if (status !== 'ok' && status !== 'ready')
+    return `Reconnect ${nameOf(inst, id)} in Settings › Channels.`
+  if (!featureOn(inst, r, f)) {
     const what = FEATURES[f].name
-    return `${what[0].toUpperCase()}${what.slice(1)} is off for ${name}, or ${p.name} did not grant it. Turn it on in Settings › Channels and reconnect.`
+    return `${what[0].toUpperCase()}${what.slice(1)} is off for ${nameOf(inst, id)}, or ${p.name} did not grant it. Turn it on in Settings › Channels and reconnect.`
   }
   return null
 }
@@ -536,8 +550,9 @@ export function saveKeys(inst: Instance, id: string, input: Record<string, strin
 
 export async function test(inst: Instance, id: string) {
   const p = platformOf(inst, id)
+  const ctx = ctxFor(inst, id)
   try {
-    const acc = await p.test(ctxFor(inst, id))
+    const acc = await p.test(ctx)
     connectedAs(inst, id, acc)
     return { ok: true as const, account: acc, channel: describe(inst, id) }
   } catch (e) {
@@ -545,7 +560,7 @@ export async function test(inst: Instance, id: string) {
     setStatus(
       inst,
       id,
-      e instanceof AuthExpiredError && tokenOf(inst, id) && p.oauth === true ? 'expired' : 'ready',
+      e instanceof AuthExpiredError && ctx.token && p.oauth === true ? 'expired' : 'ready',
       { lastError: msg, lastTestAt: inst.now() },
     )
     return { ok: false as const, error: msg, channel: describe(inst, id) }
@@ -584,7 +599,7 @@ export async function finishOAuth(inst: Instance, platformId: string, params: UR
   if (!saved || !r || r.platform !== platformId || saved.exp < inst.now().getTime())
     throw new UserError('This sign-in link expired. Start the connection again from Settings.')
   const p = platform(platformId)
-  const acc = await p.callback!(ctxFor(inst, r.id), params, callbackUrl(inst, p.id))
+  const acc = await p.callback!(ctxOf(inst, r), params, callbackUrl(inst, p.id))
   connectedAs(inst, r.id, acc)
   return { id: r.id, account: acc }
 }
@@ -603,9 +618,10 @@ export function setPostingTimes(inst: Instance, id: string, times: string[]) {
 /** Posts as another account of the same login, such as another Facebook Page. */
 export async function choose(inst: Instance, id: string, accountId: string) {
   const p = platformOf(inst, id)
-  if (!p.choose || !p.choices?.(ctxFor(inst, id)).some((c) => c.id === accountId))
+  const ctx = ctxFor(inst, id)
+  if (!p.choose || !p.choices?.(ctx).some((c) => c.id === accountId))
     throw new UserError(`${p.name} has no such account to post as`)
-  const acc = await p.choose(ctxFor(inst, id), accountId)
+  const acc = await p.choose(ctx, accountId)
   connectedAs(inst, id, acc)
   return describe(inst, id)
 }

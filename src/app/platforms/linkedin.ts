@@ -1,9 +1,9 @@
-import { graphemes } from './count'
 import {
   ApiError,
   AuthExpiredError,
   jsonOrThrow,
   type MediaFile,
+  pickMedia,
   type Platform,
   type PlatformCtx,
   withComment,
@@ -127,7 +127,6 @@ export const linkedin: Platform = {
   name: 'LinkedIn',
   short: 'in',
   limit: 3000,
-  count: graphemes,
   docs: 'https://www.linkedin.com/developers/apps',
   about: 'Post to your personal LinkedIn profile.',
   hint: 'No review needed. Create a LinkedIn app, add Share on LinkedIn and Sign In with LinkedIn, and paste its Client ID and secret. Company pages are not supported: they need LinkedIn to approve the app.',
@@ -243,21 +242,18 @@ export const linkedin: Platform = {
     // Item 0 is the post; each thread post, then the first comment, is a comment under it.
     let urn = progress.done[0]
     if (!urn) {
-      const video = media.find((m) => m.kind === 'video')
-      const images = video ? [] : media.slice(0, this.media.maxImages)
+      const files = pickMedia(media, this.media.maxImages)
+      const video = files[0]?.kind === 'video'
       const ids = video
-        ? [await uploadVideo(ctx, video)]
-        : await Promise.all(images.map((m) => uploadImage(ctx, m)))
+        ? [await uploadVideo(ctx, files[0])]
+        : await Promise.all(files.map((m) => uploadImage(ctx, m)))
+      const items = ids.map((id, i) => ({ id, altText: files[i].alt || undefined }))
       const content = video
         ? { media: { id: ids[0] } }
-        : ids.length === 1
-          ? { media: { id: ids[0], altText: images[0].alt || undefined } }
-          : ids.length
-            ? {
-                multiImage: {
-                  images: ids.map((id, i) => ({ id, altText: images[i].alt || undefined })),
-                },
-              }
+        : items.length > 1
+          ? { multiImage: { images: items } }
+          : items.length
+            ? { media: items[0] }
             : undefined
       progress.sending(0)
       const { id } = await api(

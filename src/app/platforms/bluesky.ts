@@ -1,6 +1,6 @@
 import { sha256 } from '../../core/auth/tokens'
 import { errMsg } from '../../core/errors'
-import { countBluesky, LINK_RE, shortLink } from './count'
+import { LINK_RE, shortLink } from './count'
 import {
   ApiError,
   AuthExpiredError,
@@ -280,7 +280,6 @@ export const bluesky: Platform = {
   name: 'Bluesky',
   short: 'bs',
   limit: 300,
-  count: countBluesky,
   docs: 'https://bsky.app/settings/app-passwords',
   about: 'Post to Bluesky with an app password.',
   hint: 'No developer app needed. Create an app password in your Bluesky settings.',

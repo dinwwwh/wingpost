@@ -32,7 +32,7 @@ const postInput = z.object({
     .optional()
     .describe('Per-channel text, keyed by channel id'),
   thread: f.thread.describe(
-    'Extra posts that follow as a thread: replies on X, Bluesky, Mastodon and Threads, comments on Facebook and LinkedIn, next messages on Discord, joined into the post on Telegram',
+    'Extra posts that follow as a thread. list_channels says how each channel sends them (threads): as replies, comments or next messages, or joined into the post when false',
   ),
   first_comment: f.firstComment,
   media_ids: z.array(z.string()).max(10).optional(),
@@ -101,6 +101,7 @@ const TOOLS: Tool[] = [
         account: c.account,
         limit: c.limit,
         threads: c.threads,
+        comment_limit: c.commentLimit,
       })),
   },
   {

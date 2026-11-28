@@ -12,7 +12,7 @@ export type Group = { id: string; name: string; channels: string[] }
 
 /** Every group by name, each with its channels in the order Settings › Channels lists them. */
 export function list(inst: Instance): Group[] {
-  const order = new Map(channels.summaries(inst).map((c, i) => [c.id, i]))
+  const order = new Map(channels.all(inst).map((c, i) => [c.id, i]))
   const members = Map.groupBy(inst.db.select().from(groupChannels).all(), (m) => m.groupId)
   return inst.db
     .select()
@@ -41,8 +41,7 @@ export const saveInput = z.object({
   channels: z.array(z.string()).max(20),
 })
 
-const names = (inst: Instance, ids: string[]) =>
-  ids.map((id) => channels.nameOf(inst, id)).join(', ')
+const names = (inst: Instance, ids: string[]) => channels.namesOf(inst, ids).join(', ')
 
 /** Creates a group, or renames it and sets its channels. */
 export function save(inst: Instance, actor: Actor, input: z.infer<typeof saveInput>): Group {

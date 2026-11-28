@@ -11,7 +11,7 @@ import { allows } from '../core/scopes'
 import { type Feature, FEATURES } from './platforms/types'
 import { POST_STATUSES } from './schema'
 import * as analytics from './services/analytics'
-import { auditPost, channelName } from './services/audit'
+import { auditPost } from './services/audit'
 import * as channels from './services/channels'
 import * as groups from './services/groups'
 import * as inbox from './services/inbox'
@@ -111,7 +111,7 @@ export const appRouter = {
         return ch
       }),
     remove: full.input(z.object({ id: z.string() })).handler(({ input, context }) => {
-      const name = channelName(context.inst, input.id)
+      const name = channels.nameOf(context.inst, input.id)
       const r = channels.remove(context.inst, input.id)
       context.inst.audit.add(context.actor, 'channel.remove', `Removed ${name}`, input.id)
       return r
@@ -123,7 +123,7 @@ export const appRouter = {
         context.inst.audit.add(
           context.actor,
           'channel.enable',
-          `${input.enabled ? 'Turned on' : 'Turned off'} ${channelName(context.inst, input.id)}`,
+          `${input.enabled ? 'Turned on' : 'Turned off'} ${channels.nameOf(context.inst, input.id)}`,
           input.id,
         )
         return ch
@@ -139,7 +139,7 @@ export const appRouter = {
           context.inst.audit.add(
             context.actor,
             'channel.keys',
-            `Replaced ${channelName(context.inst, input.id)} keys: ${fields.join(', ')}`,
+            `Replaced ${channels.nameOf(context.inst, input.id)} keys: ${fields.join(', ')}`,
             input.id,
           )
         return ch
@@ -150,8 +150,8 @@ export const appRouter = {
         context.actor,
         'channel.test',
         r.ok
-          ? `Tested ${channelName(context.inst, input.id)}: connected as ${r.account.name}`
-          : `Tested ${channelName(context.inst, input.id)}: failed`,
+          ? `Tested ${channels.nameOf(context.inst, input.id)}: connected as ${r.account.name}`
+          : `Tested ${channels.nameOf(context.inst, input.id)}: failed`,
         input.id,
       )
       return r
@@ -172,7 +172,7 @@ export const appRouter = {
         context.inst.audit.add(
           context.actor,
           'channel.feature',
-          `${input.on ? 'Turned on' : 'Turned off'} ${FEATURES[input.feature].name} for ${channelName(context.inst, input.id)}`,
+          `${input.on ? 'Turned on' : 'Turned off'} ${FEATURES[input.feature].name} for ${channels.nameOf(context.inst, input.id)}`,
           input.id,
         )
         return ch
@@ -184,7 +184,7 @@ export const appRouter = {
         context.inst.audit.add(
           context.actor,
           'channel.choose',
-          `Set ${channelName(context.inst, input.id)} to post as ${ch.account?.name}`,
+          `Set ${channels.nameOf(context.inst, input.id)} to post as ${ch.account?.name}`,
           input.id,
         )
         return ch
@@ -194,7 +194,7 @@ export const appRouter = {
       context.inst.audit.add(
         context.actor,
         'channel.disconnect',
-        `Disconnected ${channelName(context.inst, input.id)}`,
+        `Disconnected ${channels.nameOf(context.inst, input.id)}`,
         input.id,
       )
       return ch
@@ -207,8 +207,8 @@ export const appRouter = {
           context.actor,
           'channel.inbox',
           input.minutes
-            ? `Set ${channelName(context.inst, input.id)} to check for replies ${channels.INBOX_CHOICES.find((x) => x.minutes === input.minutes)!.label.toLowerCase()}`
-            : `Turned off reply checks for ${channelName(context.inst, input.id)}`,
+            ? `Set ${channels.nameOf(context.inst, input.id)} to check for replies ${channels.INBOX_CHOICES.find((x) => x.minutes === input.minutes)!.label.toLowerCase()}`
+            : `Turned off reply checks for ${channels.nameOf(context.inst, input.id)}`,
           input.id,
         )
         return ch
@@ -220,7 +220,7 @@ export const appRouter = {
         context.inst.audit.add(
           context.actor,
           'channel.times',
-          `Set ${channelName(context.inst, input.id)} posting times to ${t.join(', ') || 'none'}`,
+          `Set ${channels.nameOf(context.inst, input.id)} posting times to ${t.join(', ') || 'none'}`,
           input.id,
         )
         return t
@@ -293,7 +293,7 @@ export const appRouter = {
           context.inst,
           input.date,
           channels
-            .summaries(context.inst)
+            .all(context.inst)
             .filter((c) => c.enabled)
             .map((c) => c.id),
         ),
@@ -346,7 +346,7 @@ export const appRouter = {
       .handler(({ input, context }) => {
         inbox.setDone(context.inst, input.key, input.done)
         const t = inbox.thread(context.inst, input.key)
-        const who = `the conversation with ${t.author} on ${channelName(context.inst, t.channelId)}`
+        const who = `the conversation with ${t.author} on ${channels.nameOf(context.inst, t.channelId)}`
         context.inst.audit.add(
           context.actor,
           input.done ? 'inbox.done' : 'inbox.reopen',
