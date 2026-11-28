@@ -20,7 +20,7 @@ import * as media from './services/media'
 import * as posts from './services/posts'
 import * as push from './services/push'
 import * as settings from './services/settings'
-import { isDate } from './time'
+import { isDate, validTimeZone } from './time'
 
 const read = authed('read')
 const draft = authed('draft')
@@ -78,11 +78,22 @@ export const appRouter = {
         context.inst.audit.add(context.actor, 'settings.url', `Changed the public URL to ${u}`)
         return { baseUrl: u.toString() }
       }),
-    finishSetup: full.handler(({ context }) => {
-      context.inst.settings.set('setupDone', true)
-      context.inst.audit.add(context.actor, 'settings.setup', 'Finished setup')
-      return { ok: true }
-    }),
+    // The browser's time zone becomes the workspace's if none is picked yet: in Docker the
+    // server's own zone is UTC, which is rarely where the person lives.
+    finishSetup: full
+      .input(z.object({ timezone: z.string().max(100).optional() }).optional())
+      .handler(({ input, context }) => {
+        const zone = input?.timezone
+        if (zone && validTimeZone(zone) && !context.inst.settings.get('timezone', null))
+          settings.saveGeneral(context.inst, { timezone: zone })
+        context.inst.settings.set('setupDone', true)
+        context.inst.audit.add(
+          context.actor,
+          'settings.setup',
+          `Finished setup. Times are in ${settings.tz(context.inst)}.`,
+        )
+        return { ok: true }
+      }),
     setQueuePaused: full.input(z.object({ paused: z.boolean() })).handler(({ input, context }) => {
       settings.setQueuePaused(context.inst, input.paused)
       context.inst.audit.add(

@@ -310,6 +310,10 @@ export const STATUS_LABEL: Record<Channel['status'], string> = {
   ok: 'Connected',
   expired: 'Reconnect',
 }
-export const StatusChip = ({ st }: { st: Channel['status'] }) => (
-  <span className={`st st-${st}`}>{STATUS_LABEL[st]}</span>
-)
+/** `failed`: the last connection test failed, so "Not tested" would be wrong. */
+export const StatusChip = ({ st, failed }: { st: Channel['status']; failed?: boolean }) =>
+  failed && st === 'ready' ? (
+    <span className="st st-need">Test failed</span>
+  ) : (
+    <span className={`st st-${st}`}>{STATUS_LABEL[st]}</span>
+  )

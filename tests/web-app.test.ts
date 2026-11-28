@@ -482,6 +482,43 @@ describe('web app', () => {
     }
   }, 30_000)
 
+  test("Setup uses this browser's time zone and opens the calendar at the top", async () => {
+    const fresh = await startServer({ upstream: up.url })
+    const ctx = await browser.newContext({
+      viewport: { width: 1280, height: 600 },
+      timezoneId: 'Europe/Berlin',
+    })
+    const page = track(await ctx.newPage())
+    try {
+      await page.goto(fresh.base)
+      await page.locator('#code-in').fill(await fresh.code('full', 'Laptop'))
+      await page.getByRole('button', { name: 'Unlock workspace' }).click()
+      await see(page.getByRole('heading', { name: 'Where do you post?' }))
+      // A webhook Discord no longer knows: the account says its test failed, not "Not tested".
+      await page.locator('.add-plats').getByRole('button', { name: 'Discord' }).click()
+      await page
+        .getByPlaceholder('https://discord.com/api/webhooks/...')
+        .fill('https://discord.com/api/webhooks/111/old')
+      await page.getByRole('button', { name: 'Save and test' }).click()
+      await see(page.locator('.tnote-err'), 'no longer exists')
+      await see(page.locator('.prow .st'), 'Test failed')
+      await page.mouse.wheel(0, 2000)
+      await until(() => page.evaluate(() => scrollY > 0))
+      await page.getByRole('button', { name: 'Skip for now' }).click()
+      await see(page.getByRole('heading', { name: 'Calendar' }))
+      expect(await page.evaluate(() => scrollY)).toBe(0)
+      const c = await signIn(fresh, 'full', 'Check')
+      expect((await c.ok('state')).general.timezone).toBe('Europe/Berlin')
+      // A zone picked in Settings is never replaced by a browser's.
+      await c.ok('settings.saveGeneral', { timezone: 'Europe/Paris' })
+      await c.ok('settings.finishSetup', { timezone: 'America/New_York' })
+      expect((await c.ok('state')).general.timezone).toBe('Europe/Paris')
+    } finally {
+      await ctx.close()
+      await fresh.stop()
+    }
+  }, 30_000)
+
   test('failing backups show a strip to Full sessions only', async () => {
     const s3 = startS3()
     const c = await signIn(s, 'full', 'Backups')

@@ -12,7 +12,11 @@ export function Setup() {
   React.useEffect(() => {
     document.title = 'Set up · Wingpost'
   }, [])
-  const finish = () => act(api.settings.finishSetup())
+  // Times then use this browser's zone (change it in Settings), and the calendar opens at the top.
+  const finish = async () => {
+    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
+    if (await act(api.settings.finishSetup({ timezone }))) scrollTo(0, 0)
+  }
   return (
     <div className="e-page">
       <header className="e-top">

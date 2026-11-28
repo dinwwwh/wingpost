@@ -68,6 +68,13 @@ docker exec -it wingpost wingpost access-code --scope full   # prints a one-time
 
 Or with Compose: `docker compose up -d` with [`compose.yaml`](compose.yaml).
 
+To build the image yourself from this repository, build a Linux binary for your machine, then the image, and use `wingpost:local` in place of the image name above:
+
+```sh
+bun install && bun run build --target=bun-linux-arm64   # bun-linux-x64 on Intel and AMD
+docker build -t wingpost:local .
+```
+
 To come back after a crash or a reboot, `--restart unless-stopped` does it, as long as Docker starts on boot (`sudo systemctl enable docker`).
 
 The image has a health check (`wingpost health`) and stops cleanly (posts being sent finish first). The database is written with full sync, so a power cut can't lose a post that was marked as sent.
