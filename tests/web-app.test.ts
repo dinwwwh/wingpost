@@ -5,7 +5,16 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { type Browser, chromium, devices, type Locator, type Page } from 'playwright'
 
 import { type Scope, SCOPE_LABEL } from '../src/core/scopes'
-import { connectAll, type Server, signIn, startServer, until, uploadPng } from './harness'
+import {
+  connectAll,
+  connectLinkedIn,
+  type Server,
+  signIn,
+  startServer,
+  until,
+  uploadPng,
+  waitForPost,
+} from './harness'
 import { startS3, startUpstream } from './upstream'
 
 let s: Server, up: ReturnType<typeof startUpstream>, browser: Browser
@@ -652,6 +661,32 @@ describe('web app', () => {
     await see(page.locator('.grp-card'), 'No groups yet.')
     await page.goto(s.base + 'queue?filter=draft')
     await see(page.locator('.qrow'), 'Only on Facebook')
+    await page.close()
+  }, 30_000)
+
+  test('a post that failed because its account was disconnected offers to set it up', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await connectLinkedIn(api)
+    await api.ok('settings.finishSetup')
+    const p = await api.ok('posts.save', {
+      channels: ['linkedin'],
+      text: 'Lost its account',
+      action: 'schedule',
+      scheduledAt: new Date(Date.now() + 1500),
+    })
+    await api.ok('channels.disconnect', { id: 'linkedin' })
+    await waitForPost(api, p.id, 'failed')
+    const page = track(await browser.newPage())
+    await login(page, 'full', 'Laptop')
+    await page.goto(s.base + 'queue?filter=failed')
+    await page.locator('.qrow', { hasText: 'Lost its account' }).click()
+    await see(page.locator('.fail-box'), 'Connect your LinkedIn account first')
+    await page.getByRole('button', { name: 'Set up LinkedIn' }).click()
+    // Settings opens on that account.
+    await see(page.locator('.cd-title'), /^LinkedIn$/)
+    expect(new URL(page.url()).pathname).toEndWith('settings/channels')
+    await api.ok('posts.remove', { id: p.id })
+    await api.ok('channels.remove', { id: 'linkedin' })
     await page.close()
   }, 30_000)
 

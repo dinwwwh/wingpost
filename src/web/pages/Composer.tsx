@@ -259,7 +259,8 @@ function Editor({
                 {post.lastTryAt && <span>Last try: {when(post.lastTryAt, tz)}</span>}
               </div>
               <div className="fail-acts">
-                {failC?.status === 'expired' && (
+                {/* The channel needs a fix in Settings first: a new login, or its keys. */}
+                {(failC?.status === 'expired' || failC?.status === 'need') && (
                   <button
                     type="button"
                     className="btn sm"
@@ -268,7 +269,7 @@ function Editor({
                       go(`settings/channels?ch=${failC.id}`)
                     }}
                   >
-                    Reconnect {failC.name}
+                    {failC.status === 'expired' ? 'Reconnect' : 'Set up'} {failC.name}
                   </button>
                 )}
                 {canWrite && (
@@ -338,7 +339,11 @@ function Editor({
                       className={on ? 'chp chp-on' : 'chp'}
                       aria-pressed={on}
                       aria-label={c.name}
-                      title={c.status === 'ok' ? c.name : `${c.name} (${STATUS_LABEL[c.status]})`}
+                      title={
+                        c.status === 'ok'
+                          ? accountName(c)
+                          : `${accountName(c)} (${STATUS_LABEL[c.status]})`
+                      }
                       disabled={readOnly}
                       onClick={() => setSel(on ? sel.filter((x) => x !== c.id) : [...sel, c.id])}
                     >
