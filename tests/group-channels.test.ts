@@ -58,6 +58,11 @@ describe('channel groups', () => {
     expect((await c.ok<any[]>('audit.list', { q: 'group' }))[0].summary).toBe(
       'Deleted the group Clients A',
     )
+    // A deleted group cannot be changed or deleted again.
+    expect(await c.err('groups.save', { id: g.id, name: 'Back', channels: ['x'] })).toBe(
+      '404 Group not found',
+    )
+    expect(await c.err('groups.remove', { id: g.id })).toBe('404 Group not found')
     // The posts stay.
     expect(await texts()).toHaveLength(3)
   })

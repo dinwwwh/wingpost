@@ -228,11 +228,17 @@ describe('connecting a channel', () => {
     const auth = new URL(url)
     expect(auth.host).toBe('threads.net')
     expect(auth.searchParams.get('client_id')).toBe('55')
-    const bad = await c.fetch(
-      `oauth/threads/callback?code=bad-code&state=${auth.searchParams.get('state')}`,
-      { redirect: 'manual' },
-    )
+    const callback = (code: string) =>
+      c.fetch(`oauth/threads/callback?code=${code}&state=${auth.searchParams.get('state')}`, {
+        redirect: 'manual',
+      })
+    const bad = await callback('bad-code')
     expect(decodeURIComponent(bad.headers.get('location')!)).toContain('Invalid code')
+    // A sign-in link works once, even when that try failed.
+    const again = await callback('good-code')
+    expect(decodeURIComponent(again.headers.get('location')!)).toContain(
+      'This sign-in link expired. Start the connection again from Settings.',
+    )
     await connectThreads(c)
     const list = await c.ok<any[]>('channels.list')
     const th = list.find((x) => x.id === 'threads')

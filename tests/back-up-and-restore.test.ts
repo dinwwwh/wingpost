@@ -87,6 +87,9 @@ describe('backups', () => {
     expect(JSON.stringify(bad.error)).toContain('access key ID is not valid')
     const nob = await c.call('backup.saveStorage', { ...storage, bucket: 'nope' })
     expect(JSON.stringify(nob.error)).toContain('bucket does not exist')
+    expect(await c.err('backup.saveStorage', { ...storage, endpoint: 's3 amazon' })).toBe(
+      '400 Enter the endpoint as a full URL, like https://s3.us-east-1.amazonaws.com',
+    )
     expect(await c.err('backup.saveStorage', { ...storage, bucket: ' ' })).toBe(
       '400 Enter the bucket and access key ID',
     )
