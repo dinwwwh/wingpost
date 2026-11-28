@@ -243,23 +243,16 @@ export const appRouter = {
           from: z.date().optional(),
           to: z.date().optional(),
           status: z.array(z.enum(POST_STATUSES)).optional(),
-          /** Only posts to this group's channels. */
-          group: z.string().optional(),
+          /** Only posts to any of these channels (Show posts for: a group or one channel). */
+          channels: z.array(z.string()).max(100).optional(),
           newest: z.boolean().optional(),
         }),
       )
-      .handler(({ input: { group, ...input }, context }) =>
-        posts.list(context.inst, {
-          ...input,
-          channels: group ? groups.channelsOf(context.inst, group) : undefined,
-        }),
-      ),
-    /** Posts by status for one group (`state` has the counts for all). */
+      .handler(({ input, context }) => posts.list(context.inst, input)),
+    /** Posts by status to any of these channels (`state` has the counts for all). */
     counts: read
-      .input(z.object({ group: z.string() }))
-      .handler(({ input, context }) =>
-        posts.counts(context.inst, groups.channelsOf(context.inst, input.group)),
-      ),
+      .input(z.object({ channels: z.array(z.string()).max(100) }))
+      .handler(({ input, context }) => posts.counts(context.inst, input.channels)),
     get: read
       .input(z.object({ id: z.string() }))
       .handler(({ input, context }) => posts.get(context.inst, input.id)),

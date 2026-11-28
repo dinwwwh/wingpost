@@ -248,125 +248,133 @@ function Channels() {
   )
 }
 
-type GroupEdit = { id?: string; name: string; channels: string[] }
+type Group = { id: string; name: string; channels: string[] }
 
-/** Named sets of channels: the composer posts to one in a click, Calendar and Queue show one. */
+/** Named sets of channels: the composer picks one in a click, Calendar and Queue show one. */
 function Groups() {
   const { state, canFull } = useApp()
-  const [edit, setEdit] = React.useState<GroupEdit | null>(null)
-  const form = edit && <GroupForm g={edit} onDone={() => setEdit(null)} />
+  // The group being edited, or "new" for one not saved yet.
+  const [open, setOpen] = React.useState<string | null>(null)
+  const rows: Group[] =
+    open === 'new' ? [...state.groups, { id: 'new', name: '', channels: [] }] : state.groups
   return (
-    <section className="card">
+    <section className="card grp-card">
       <div className="card-h">
-        <h3>Groups</h3>
+        <div className="row" style={{ width: '100%' }}>
+          <h3 className="grow">Groups</h3>
+          {canFull && (
+            <button type="button" className="btn sm" onClick={() => setOpen('new')}>
+              New group
+            </button>
+          )}
+        </div>
         <p>
-          Post to every channel in a group at once, and see only its posts in Calendar and Queue.
+          Pick several channels at once in the composer, and show only their posts in Calendar and
+          Queue.
         </p>
       </div>
       <div className="card-b">
-        {state.groups.map((g) =>
-          edit?.id === g.id ? (
-            <React.Fragment key={g.id}>{form}</React.Fragment>
-          ) : (
-            <div key={g.id} className="grp-row">
-              <span className="grp-name">{g.name}</span>
-              <span className="chs grow">
-                {g.channels.length ? (
-                  <Chips ids={g.channels} />
-                ) : (
-                  <span className="muted small">No channels</span>
-                )}
-              </span>
-              {canFull && (
-                <>
-                  <button type="button" className="btn sm" onClick={() => setEdit(g)}>
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    className="ghost danger"
-                    onClick={() => act(api.groups.remove({ id: g.id }), `Deleted ${g.name}`)}
-                  >
-                    Delete
-                  </button>
-                </>
-              )}
-            </div>
-          ),
-        )}
-        {edit && !edit.id && form}
-        {!state.groups.length && !edit && <div className="empty">No groups yet.</div>}
-        {canFull && !edit && (
-          <div>
-            <button
-              type="button"
-              className="btn sm"
-              onClick={() => setEdit({ name: '', channels: [] })}
-            >
-              <Icon n="plus" /> New group
-            </button>
-          </div>
-        )}
+        <div className="dtable">
+          {rows.map((g) => (
+            <GroupRow
+              key={`${g.id}:${open === g.id}`}
+              g={g}
+              open={open === g.id}
+              onToggle={() => setOpen(open === g.id ? null : g.id)}
+              onClose={() => setOpen(null)}
+            />
+          ))}
+        </div>
+        {!rows.length && <p className="muted small">No groups yet.</p>}
       </div>
     </section>
   )
 }
 
-function GroupForm({ g, onDone }: { g: GroupEdit; onDone: () => void }) {
-  const { state } = useApp()
+function GroupRow({
+  g,
+  open,
+  onToggle,
+  onClose,
+}: {
+  g: Group
+  open: boolean
+  onToggle: () => void
+  onClose: () => void
+}) {
+  const { state, canFull } = useApp()
+  const fresh = g.id === 'new'
   const [name, setName] = React.useState(g.name)
   const [sel, setSel] = React.useState(g.channels)
-  async function save(e: React.FormEvent) {
+  async function done(e: React.FormEvent) {
     e.preventDefault()
-    if (await act(api.groups.save({ id: g.id, name, channels: sel }), `Saved ${name.trim()}`))
-      onDone()
+    const input = { id: fresh ? undefined : g.id, name, channels: sel }
+    if (await act(api.groups.save(input), `Saved ${name.trim()}`)) onClose()
+  }
+  async function del() {
+    if (fresh) return onClose()
+    if (
+      await act(
+        api.groups.remove({ id: g.id }),
+        'Group deleted. Channels and posts are not changed.',
+      )
+    )
+      onClose()
   }
   return (
-    <form className="grp-form" onSubmit={save}>
-      <label className="field">
-        <span className="flabel">Group name</span>
-        <input
-          className="input"
-          value={name}
-          maxLength={40}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="For example: Clients"
-          autoFocus
-        />
-      </label>
-      <div className="field">
-        <span className="flabel">Channels</span>
-        <div className="chps">
-          {state.channels.map((c) => {
-            const on = sel.includes(c.id)
-            return (
-              <button
-                key={c.id}
-                type="button"
-                className={on ? 'chp chp-on' : 'chp'}
-                aria-pressed={on}
-                aria-label={c.name}
-                title={c.name}
-                onClick={() => setSel(on ? sel.filter((x) => x !== c.id) : [...sel, c.id])}
-              >
-                <Tile id={c.platform} short={c.short} />
-                <span className="chp-check">
-                  <Icon n="check" />
-                </span>
-              </button>
-            )
-          })}
-        </div>
-      </div>
-      <div className="row">
-        <button type="submit" className="btn primary sm">
-          {g.id ? 'Save group' : 'Add group'}
+    <div className="drow">
+      <strong className="grow">{fresh ? 'New group' : g.name}</strong>
+      <span className="grp-tiles">
+        <Chips ids={g.channels} />
+      </span>
+      {canFull && !fresh && (
+        <button type="button" className="ghost" aria-expanded={open} onClick={onToggle}>
+          Edit
         </button>
-        <button type="button" className="btn sm" onClick={onDone}>
-          Cancel
-        </button>
-      </div>
-    </form>
+      )}
+      {open && (
+        <form className="grp-edit" onSubmit={done}>
+          <label className="field">
+            <span className="flabel">Name</span>
+            <input
+              className="input"
+              value={name}
+              maxLength={40}
+              onChange={(e) => setName(e.target.value)}
+              autoFocus
+            />
+          </label>
+          <div className="field">
+            <span className="flabel">Channels</span>
+            <div className="grp-chs">
+              {state.channels.map((c) => (
+                <label key={c.id} className="grp-ch">
+                  <input
+                    type="checkbox"
+                    aria-label={c.name}
+                    checked={sel.includes(c.id)}
+                    onChange={(e) =>
+                      setSel(e.target.checked ? [...sel, c.id] : sel.filter((x) => x !== c.id))
+                    }
+                  />
+                  <Tile id={c.platform} short={c.short} size="xs" />
+                  {c.name}
+                </label>
+              ))}
+            </div>
+          </div>
+          <div className="row grp-act">
+            <button type="button" className="lnk danger" onClick={() => void del()}>
+              Delete group
+            </button>
+            <span className="grow"></span>
+            <button type="submit" className="btn primary sm">
+              Done
+            </button>
+          </div>
+        </form>
+      )}
+    </div>
   )
 }
 

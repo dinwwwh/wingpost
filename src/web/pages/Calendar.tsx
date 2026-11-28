@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
-import { BackupBar, Chips, FailBar, GroupPick, useApp, useRoute } from '../ctx'
+import { BackupBar, Chips, FailBar, ShowFor, useApp, useRoute } from '../ctx'
 import {
   addDays,
   addMonths,
@@ -50,7 +50,7 @@ const MONTHS = [
 ]
 
 export function Calendar() {
-  const { state, tz, compose, scope, canDraft, group } = useApp()
+  const { state, tz, compose, scope, canDraft, showChannels } = useApp()
   const { go } = useRoute()
   const t = today(tz)
   const [view, setView] = React.useState<'week' | 'month'>(
@@ -70,7 +70,7 @@ export function Calendar() {
   const from = fromZoned(start, '00:00', tz),
     to = fromZoned(addDays(start, nDays), '00:00', tz)
   const q = useQuery({
-    ...orpc.posts.list.queryOptions({ input: { from, to, group: group?.id } }),
+    ...orpc.posts.list.queryOptions({ input: { from, to, channels: showChannels ?? undefined } }),
     refetchInterval: pollPosts(state),
   })
   const posts = q.data ?? []
@@ -169,7 +169,7 @@ export function Calendar() {
         <div className="cal-range">{label}</div>
         <span className="muted small">{sum}</span>
         <span className="grow"></span>
-        <GroupPick />
+        <ShowFor />
         <div className="legend">
           <span className="lg lg-s">Scheduled</span>
           <span className="lg lg-d">Draft</span>

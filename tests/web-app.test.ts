@@ -520,13 +520,19 @@ describe('web app', () => {
     await login(page, 'full', 'Owner')
     await page.goto(s.base + 'settings/channels')
     await page.getByRole('button', { name: 'New group' }).click()
-    const form = page.locator('.grp-form')
-    await form.getByLabel('Group name').fill('Clients')
-    await form.getByRole('button', { name: 'X', exact: true }).click()
-    await form.getByRole('button', { name: 'Bluesky', exact: true }).click()
-    await form.getByRole('button', { name: 'Add group' }).click()
-    await see(page.locator('.grp-row'), 'Clients')
+    const form = page.locator('.grp-edit')
+    await form.getByLabel('Name').fill('Clients')
+    await form.getByLabel('X', { exact: true }).check()
+    await form.getByLabel('Bluesky', { exact: true }).check()
+    await form.getByRole('button', { name: 'Done' }).click()
+    await see(page.locator('.grp-card .drow'), 'Clients')
+    await gone(form)
+    // Edit opens the same editor; Delete group asks nothing and keeps the posts.
+    await page.getByRole('button', { name: 'Edit' }).click()
+    expect(await form.getByLabel('Bluesky', { exact: true }).isChecked()).toBe(true)
     await shot(page, '06a-settings-groups')
+    await page.getByRole('button', { name: 'Edit' }).click()
+    await gone(form)
 
     // One click picks the group's channels.
     await page.getByRole('button', { name: 'New post' }).click()
@@ -553,6 +559,17 @@ describe('web app', () => {
     // The queue shows only the group's posts, and remembers the pick.
     await page.goto(s.base + 'queue?filter=draft')
     await see(page.locator('.qrow'), 'Only on Facebook')
+    // It lists every channel, each group, then each channel.
+    expect(await page.getByLabel('Show posts for').locator('option').allInnerTexts()).toEqual([
+      'All channels',
+      'Clients',
+      'X',
+      'Facebook',
+      'Bluesky',
+    ])
+    await page.getByLabel('Show posts for').selectOption({ label: 'Facebook' })
+    await see(page.locator('.qrow'), 'Only on Facebook')
+    await gone(page.locator('.qrow', { hasText: 'For the clients' }))
     await page.getByLabel('Show posts for').selectOption({ label: 'Clients' })
     await see(page.locator('.qrow'), 'For the clients')
     await gone(page.locator('.qrow', { hasText: 'Only on Facebook' }))
@@ -568,6 +585,16 @@ describe('web app', () => {
       'false',
     ])
     await shot(page, '06b-composer-group')
+    await dialog.getByRole('button', { name: 'Close' }).click()
+    await gone(dialog)
+    // Deleting the group shows every channel again.
+    await page.goto(s.base + 'settings/channels')
+    await page.getByRole('button', { name: 'Edit' }).click()
+    await page.getByRole('button', { name: 'Delete group' }).click()
+    await see(page.locator('.toast, [role=status]'), 'Group deleted')
+    await see(page.locator('.grp-card'), 'No groups yet.')
+    await page.goto(s.base + 'queue?filter=draft')
+    await see(page.locator('.qrow'), 'Only on Facebook')
     await page.close()
   }, 30_000)
 

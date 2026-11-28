@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
-import { BackupBar, Chips, FailBar, GroupPick, useApp, useRoute } from '../ctx'
+import { BackupBar, Chips, FailBar, ShowFor, useApp, useRoute } from '../ctx'
 import {
   addDays,
   api,
@@ -29,7 +29,7 @@ const FILTERS: [F, string][] = [
 ]
 
 export function Queue() {
-  const { state, tz, compose, canFull, canDraft, group } = useApp()
+  const { state, tz, compose, canFull, canDraft, showChannels } = useApp()
   const { go } = useRoute()
   const [filter, setFilter] = React.useState<F>(
     () => (new URLSearchParams(location.search).get('filter') as F) || 'scheduled',
@@ -39,7 +39,7 @@ export function Queue() {
     ...orpc.posts.list.queryOptions({
       input: {
         status: filter === 'scheduled' ? ['scheduled', 'publishing'] : [filter],
-        group: group?.id,
+        channels: showChannels ?? undefined,
         newest: filter === 'published' || filter === 'draft',
       },
     }),
@@ -48,14 +48,16 @@ export function Queue() {
   })
   const days = [...postsByDay(q.data ?? [], tz)]
   const t = today(tz)
-  const groupCounts = useQuery({
-    ...orpc.posts.counts.queryOptions({ input: { group: group?.id ?? '' } }),
-    enabled: !!group,
+  const shownCounts = useQuery({
+    ...orpc.posts.counts.queryOptions({ input: { channels: showChannels ?? [] } }),
+    enabled: !!showChannels,
     refetchInterval: pollPosts(state),
   })
-  const all = (group && groupCounts.data) || state.counts
+  const all = (showChannels && shownCounts.data) || state.counts
   const counts = { ...all, scheduled: all.scheduled + all.publishing }
-  const on = state.channels.filter((c) => c.enabled && (!group || group.channels.includes(c.id)))
+  const on = state.channels.filter(
+    (c) => c.enabled && (!showChannels || showChannels.includes(c.id)),
+  )
   const pick = (f: F) => {
     setFilter(f)
     history.replaceState(null, '', location.pathname + (f === 'scheduled' ? '' : `?filter=${f}`))
@@ -80,7 +82,7 @@ export function Queue() {
           label="Filter posts"
         />
         <span className="grow"></span>
-        <GroupPick />
+        <ShowFor />
         <button
           type="button"
           className="btn sm"
