@@ -130,7 +130,7 @@ export function Inbox() {
             )}
           </button>
         ))}
-        {!threads.length && (
+        {q.data && !threads.length && (
           <div className="empty">
             {filter === 'done' ? 'Nothing marked done.' : 'All caught up.'}
           </div>

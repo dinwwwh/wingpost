@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import { Chips, useApp } from '../ctx'
@@ -9,7 +9,11 @@ export function Analytics() {
   const { state, tz } = useApp()
   const [days, setDays] = React.useState<7 | 30 | 90>(30)
   const [ch, setCh] = React.useState<string | undefined>()
-  const q = useQuery(orpc.analytics.report.queryOptions({ input: { days, channel: ch } }))
+  // The last report stays on screen while another range or channel loads, so the page never blanks.
+  const q = useQuery({
+    ...orpc.analytics.report.queryOptions({ input: { days, channel: ch } }),
+    placeholderData: keepPreviousData,
+  })
   const r = q.data
   // Accounts never connected have nothing to show.
   const chans = state.channels.filter((c) => c.enabled && c.account)
