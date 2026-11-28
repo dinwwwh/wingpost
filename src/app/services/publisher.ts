@@ -151,14 +151,10 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
   )
 
   if (!errors.length) {
+    const now = inst.now()
     inst.db
       .update(posts)
-      .set({
-        status: 'published',
-        publishedAt: inst.now(),
-        failReason: null,
-        updatedAt: inst.now(),
-      })
+      .set({ status: 'published', publishedAt: now, failReason: null, updatedAt: now })
       .where(eq(posts.id, postId))
       .run()
     auditPost(inst, null, 'post.published', getPost(inst, postId))

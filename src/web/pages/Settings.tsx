@@ -202,7 +202,7 @@ function Notifications() {
   return (
     <section className="card">
       <div className="card-h">
-        <div className="row" style={{ width: '100%' }}>
+        <div className="row">
           <h3 className="grow">Notifications on this device</h3>
           {(status === 'on' || status === 'off') && (
             <Switch
@@ -272,7 +272,7 @@ function Groups() {
   return (
     <section className="card grp-card">
       <div className="card-h">
-        <div className="row" style={{ width: '100%' }}>
+        <div className="row">
           <h3 className="grow">Groups</h3>
           {canFull && (
             <button type="button" className="btn sm" onClick={() => setOpen('new')}>
@@ -811,10 +811,9 @@ function Activity() {
           Who did what, and when. Kept for 90 days. Secret values are never logged.
         </p>
       </div>
-      <div className="row" style={{ gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
+      <div className="row log-filters">
         <select
           className="input"
-          style={{ width: 'auto' }}
           value={action}
           onChange={(e) => setAction(e.target.value)}
           aria-label="Kind of activity"
@@ -827,7 +826,6 @@ function Activity() {
         </select>
         <input
           className="input grow"
-          style={{ minWidth: 200 }}
           value={qs}
           onChange={(e) => setQs(e.target.value)}
           placeholder="Search by name or words, like “Laptop” or “Bluesky”"
@@ -839,10 +837,8 @@ function Activity() {
           <div className="dtable">
             {rows.map((e) => (
               <div key={e.id} className="drow">
-                <span className="small" style={{ minWidth: 170 }}>
-                  {when(e.at, tz)}
-                </span>
-                <span className="small grow" style={{ minWidth: 0 }}>
+                <span className="small log-when">{when(e.at, tz)}</span>
+                <span className="small grow log-what">
                   <strong>{e.actor}</strong> · {e.summary}
                 </span>
               </div>
@@ -912,17 +908,16 @@ function Backup() {
     act(api.backup.saveSchedule({ ...b.schedule, ...patch }), 'Saved')
   const lastAt = b.last?.at
   const next = b.nextAt
+  const nextText = !next
+    ? 'Automatic backups are off.'
+    : next > new Date()
+      ? `Next ${when(next, tz)}.`
+      : 'Next within the hour.'
   const lastText = !b.storage
     ? 'Set up storage above to back up automatically.'
     : !lastAt
       ? 'No backups yet.'
-      : `${b.error ? 'Last good backup' : 'Last backup'}: ${when(lastAt, tz)}. ${
-          !next
-            ? 'Automatic backups are off.'
-            : next > new Date()
-              ? `Next ${when(next, tz)}.`
-              : 'Next within the hour.'
-        }`
+      : `${b.error ? 'Last good backup' : 'Last backup'}: ${when(lastAt, tz)}. ${nextText}`
   // Restore needs the server stopped, so it runs in a one-off container on the same volume.
   const image = `${BRAND.image}:${state.version}`
   const restoreCmd = (name: string) =>
@@ -1099,9 +1094,7 @@ function Backup() {
       )}
       <section className="card">
         <div className="card-h">
-          <div className="row" style={{ width: '100%' }}>
-            <h3 className="grow">Version</h3>
-          </div>
+          <h3>Version</h3>
           <p>You run Wingpost {state.version}.</p>
         </div>
         <div className="card-b">
@@ -1187,7 +1180,7 @@ function Storage({ b }: { b: BackupState }) {
   return (
     <section className="card">
       <div className="card-h">
-        <div className="row" style={{ width: '100%' }}>
+        <div className="row">
           <h3 className="grow">Backup storage</h3>
           <span className={cls}>{label}</span>
         </div>

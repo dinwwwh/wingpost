@@ -4,6 +4,7 @@ import { newToken } from '../../core/auth/tokens'
 import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { fetchPublic } from '../../core/public-fetch'
+import { shift } from '../../core/time'
 import {
   type Account,
   AuthExpiredError,
@@ -26,8 +27,12 @@ const tokenName = (id: string) => `channel:${id}:token`
 const appKeysName = (app: string) => `app:${app}:keys`
 
 /** A channel's stored settings (enabled, posting times, status). Cheaper than describe() inside services. */
+/** The channel, or undefined when there is none (removed, or never there). */
+const find = (inst: Instance, id: string) =>
+  inst.db.select().from(channels).where(eq(channels.id, id)).get()
+
 export function row(inst: Instance, id: string): Row {
-  const r = inst.db.select().from(channels).where(eq(channels.id, id)).get()
+  const r = find(inst, id)
   if (!r) throw new UserError(`Unknown channel: ${id}`, 'NOT_FOUND')
   return r
 }
@@ -311,7 +316,7 @@ export function inboxWait(inst: Instance, r: Row): number {
     .where(
       and(
         eq(postTargets.channelId, r.id),
-        gte(postTargets.publishedAt, new Date(inst.now().getTime() - 86400_000)),
+        gte(postTargets.publishedAt, shift(inst.now(), -86400_000)),
       ),
     )
     .get()!.n
@@ -363,7 +368,7 @@ export const summaries = (inst: Instance) => {
  * there, on, signed in, and have the feature on and granted. Inbox syncs, replies and analytics ask this.
  */
 export function cannot(inst: Instance, id: string, f: Feature): string | null {
-  const r = inst.db.select().from(channels).where(eq(channels.id, id)).get()
+  const r = find(inst, id)
   if (!r) return 'This account was removed from Settings › Channels.'
   const p = platform(r.platform)
   const status = computeStatus(inst, p, r)
@@ -437,14 +442,19 @@ export function add(inst: Instance, platformId: string, appId?: string | null) {
   for (const t of [postTargets, inbox, metrics])
     for (const { id } of inst.db.selectDistinct({ id: t.channelId }).from(t).all()) used.add(id)
   const id = freeId(p.id, used)
-  for (const k of PER_CHANNEL) inst.settings.delete(`${k}:${id}`)
-  inst.secrets.delete(keysName(id))
-  inst.secrets.delete(tokenName(id))
+  forget(inst, id)
   inst.db
     .insert(channels)
     .values({ id, platform: p.id, appId: app, enabled: true, updatedAt: inst.now() })
     .run()
   return describe(inst, id)
+}
+
+/** Clears what an account id leaves behind: its own settings, keys and sign-in. */
+function forget(inst: Instance, id: string) {
+  for (const k of PER_CHANNEL) inst.settings.delete(`${k}:${id}`)
+  inst.secrets.delete(keysName(id))
+  inst.secrets.delete(tokenName(id))
 }
 
 /**
@@ -482,18 +492,16 @@ export function remove(inst: Instance, id: string) {
         .all()
         .map((x) => x.id),
     )
-    for (const postId of ids.filter((x) => !left.has(x))) {
-      inst.jobs.cancel(`post:${postId}`)
+    const orphans = ids.filter((x) => !left.has(x))
+    for (const postId of orphans) inst.jobs.cancel(`post:${postId}`)
+    if (orphans.length)
       inst.db
         .update(posts)
         .set({ status: 'draft', updatedAt: inst.now() })
-        .where(and(eq(posts.id, postId), ne(posts.status, 'published')))
+        .where(and(inArray(posts.id, orphans), ne(posts.status, 'published')))
         .run()
-    }
   }
-  for (const k of PER_CHANNEL) inst.settings.delete(`${k}:${id}`)
-  inst.secrets.delete(keysName(id))
-  inst.secrets.delete(tokenName(id))
+  forget(inst, id)
   if (r.appId && !all(inst).some((x) => x.appId === r.appId))
     inst.secrets.delete(appKeysName(r.appId))
   return { ok: true }
@@ -609,7 +617,7 @@ export const oauthChannel = (inst: Instance, params: URLSearchParams) =>
 
 export async function finishOAuth(inst: Instance, platformId: string, params: URLSearchParams) {
   const saved = inst.settings.take<{ id: string; exp: number }>(`oauth:${oauthKey(params)}`)
-  const r = saved && inst.db.select().from(channels).where(eq(channels.id, saved.id)).get()
+  const r = saved && find(inst, saved.id)
   if (!saved || !r || r.platform !== platformId || saved.exp < inst.now().getTime())
     throw new UserError('This sign-in link expired. Start the connection again from Settings.')
   const p = platform(platformId)
