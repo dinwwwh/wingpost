@@ -64,7 +64,8 @@ afterAll(async () => {
 describe('web app', () => {
   test('the app page runs only its own scripts and cannot be framed', async () => {
     const csp = (await fetch(s.base)).headers.get('content-security-policy') ?? ''
-    expect(csp).toContain("default-src 'self'")
+    expect(csp).toMatch(/^default-src 'self';/)
+    expect(csp).not.toContain('script-src') // so scripts fall back to default-src 'self'
     expect(csp).toContain("frame-ancestors 'none'")
   })
 
