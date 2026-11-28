@@ -135,7 +135,13 @@ export function startUpstream() {
             refreshJwt: 'ref',
             didDoc: {
               service: [
-                { type: 'AtprotoPersonalDataServer', serviceEndpoint: 'https://pds.example' },
+                {
+                  type: 'AtprotoPersonalDataServer',
+                  // An account whose server names a strange address for it.
+                  serviceEndpoint: body.identifier.startsWith('odd.')
+                    ? 'https://pds.example#not-an-api'
+                    : 'https://pds.example',
+                },
               ],
             },
           })
