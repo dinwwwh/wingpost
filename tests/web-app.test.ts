@@ -539,6 +539,17 @@ describe('web app', () => {
     await see(page.locator('.chan-detail'), 'The app keys are shared with X (@me_x)')
     await see(page.getByRole('button', { name: 'Save and connect X' }))
     await shot(page, '03-add-account')
+    // Next to the platform tile, lists show the account's own name on one line, and leave out
+    // an account that was never connected.
+    const inbox = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    await login(inbox, 'full', 'Inbox')
+    await inbox.goto(s.base + 'inbox')
+    const names = inbox.locator('.fi .one-line')
+    await see(names.first())
+    expect(await names.allInnerTexts()).toContain('Me on X')
+    expect(await names.allInnerTexts()).not.toContain('X (account 2)')
+    for (const n of await names.all()) expect((await n.boundingBox())!.height).toBeLessThan(24)
+    await inbox.close()
     await page.getByRole('button', { name: 'Remove account' }).click()
     await page.getByRole('button', { name: 'Remove X (account 2)' }).click()
     await see(page.locator('.toast, [role=status]'), 'Removed X (account 2)')

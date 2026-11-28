@@ -5,6 +5,7 @@ import { BRAND } from '../../brand'
 import type { Schedule } from '../../core/backup'
 import { Chips, useApp, useRoute } from '../ctx'
 import {
+  accountName,
   ago,
   allows,
   api,
@@ -359,7 +360,9 @@ function GroupRow({
                     }
                   />
                   <Tile id={c.platform} short={c.short} size="xs" />
-                  {c.name}
+                  <span className="one-line" title={accountName(c)}>
+                    {accountName(c)}
+                  </span>
                 </label>
               ))}
             </div>

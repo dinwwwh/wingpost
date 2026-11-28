@@ -179,11 +179,12 @@ export async function report(
   const curBy = Map.groupBy(cur, (r) => r.channelId)
   const byChannel = channels
     .summaries(inst)
-    .filter((c) => c.enabled || curBy.has(c.id))
+    .filter((c) => (c.enabled && c.account) || curBy.has(c.id))
     .map((c) => ({
       id: c.id,
       platform: c.platform,
       name: c.name,
+      account: c.account?.name ?? null,
       short: c.short,
       ...kpi(curBy.get(c.id) ?? []),
     }))

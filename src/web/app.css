@@ -1258,3 +1258,18 @@ select.input:disabled {
 .pv-p-discord .pvm {
   max-width: 420px;
 }
+
+/* An account name next to its platform tile: one line, cut short with an ellipsis. */
+.one-line {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fi .one-line {
+  flex: 1;
+}
+.chn,
+.grp-ch {
+  min-width: 0;
+}

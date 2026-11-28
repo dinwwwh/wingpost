@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import { useApp } from '../ctx'
-import { ago, api, orpc, queryClient, when } from '../lib'
+import { accountName, ago, api, orpc, queryClient, when } from '../lib'
 import { act, Icon, Tile } from '../ui'
 
 const FILTERS = [
@@ -78,16 +78,18 @@ export function Inbox() {
         ))}
         <div className="fsec">Channels</div>
         {state.channels
-          .filter((c) => c.enabled && c.replies)
+          // Only accounts that are connected can get replies.
+          .filter((c) => c.enabled && c.replies && c.account)
           .map((c) => (
             <button
               key={c.id}
               type="button"
               className={channel === c.id ? 'fi fi-on' : 'fi'}
+              title={accountName(c)}
               onClick={() => show('all', c.id)}
             >
               <Tile id={c.platform} short={c.short} size="sm" />
-              <span>{c.name}</span>
+              <span className="one-line">{accountName(c)}</span>
               <span className="fcount">{counts?.byChannel[c.id] ?? 0}</span>
             </button>
           ))}

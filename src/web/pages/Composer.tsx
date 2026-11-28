@@ -4,6 +4,7 @@ import * as React from 'react'
 
 import { useApp, useRoute } from '../ctx'
 import {
+  accountName,
   api,
   BASE,
   canChangePost,
@@ -380,6 +381,7 @@ function Editor({
                     <button
                       key={c.id}
                       type="button"
+                      title={accountName(c)}
                       className={tab === c.id ? 'ctab ctab-on' : 'ctab'}
                       onClick={() => {
                         setTab(c.id)
@@ -387,7 +389,7 @@ function Editor({
                       }}
                     >
                       <Tile id={c.platform} short={c.short} size="xs" />
-                      {c.name}
+                      {accountName(c)}
                       {ov[c.id] !== undefined && (
                         <>
                           <span className="cdot"></span>

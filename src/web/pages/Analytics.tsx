@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import { Chips, useApp } from '../ctx'
-import { fmtN, orpc, parts, shortDate, when } from '../lib'
+import { accountName, fmtN, orpc, parts, shortDate, when } from '../lib'
 import { Seg, Tile } from '../ui'
 
 export function Analytics() {
@@ -11,7 +11,8 @@ export function Analytics() {
   const [ch, setCh] = React.useState<string | undefined>()
   const q = useQuery(orpc.analytics.report.queryOptions({ input: { days, channel: ch } }))
   const r = q.data
-  const chans = state.channels.filter((c) => c.enabled)
+  // Accounts never connected have nothing to show.
+  const chans = state.channels.filter((c) => c.enabled && c.account)
   if (!r) return null
   const k = r.kpis.current
   const p = r.kpis.previous
@@ -65,10 +66,11 @@ export function Analytics() {
               key={c.id}
               type="button"
               className={ch === c.id ? 'anch anch-on' : 'anch'}
+              title={accountName(c)}
               onClick={() => setCh(c.id)}
             >
               <Tile id={c.platform} short={c.short} size="xs" />
-              {c.name}
+              <span className="one-line">{accountName(c)}</span>
             </button>
           ))}
         </div>
@@ -166,9 +168,9 @@ export function Analytics() {
             </div>
             {r.byChannel.map((x) => (
               <div key={x.id} className="chrow">
-                <span className="chn">
+                <span className="chn" title={x.account ?? x.name}>
                   <Tile id={x.platform} short={x.short} size="sm" />
-                  {x.name}
+                  <span className="one-line">{x.account ?? x.name}</span>
                 </span>
                 <span>{x.posts}</span>
                 <span>{x.impressions ? fmtN(x.impressions) : '–'}</span>

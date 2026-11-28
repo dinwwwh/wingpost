@@ -122,6 +122,10 @@ export function ago(d: Date | null | undefined) {
   return `${Math.round(s / 86400)} days ago`
 }
 /** "1 post", "3 posts". */
+/** Next to a platform tile, which already says the platform: the account's own name once connected. */
+export const accountName = (c: { name: string; account: { name: string } | null }) =>
+  c.account?.name ?? c.name
+
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 export function bytes(n: number) {
   if (n < 1024) return `${n} B`
