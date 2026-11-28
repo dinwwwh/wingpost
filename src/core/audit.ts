@@ -10,7 +10,7 @@ const AUDIT_RETENTION_MS = 90 * 86400_000
 
 type AuditEntry = Omit<typeof audit.$inferSelect, 'actorLabel'> & { actor: string }
 
-/** "iPhone (Draft)", "MCP token Claude (Full)", or "System". */
+/** "iPhone (Draft)", "Token “Claude” (Full)", or "System". */
 export function actorLabel(a: Actor | null | undefined): {
   kind: string
   id: string | null
