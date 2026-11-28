@@ -138,13 +138,14 @@ The activity log (Settings › Activity) records who did what in plain words and
 bun install
 bun run dev          # http://localhost:8080, data in ./.data
 bun run test         # end-to-end tests: real server, temp data folders, mocked platform APIs
-bun run typecheck
+bun run check        # lint and type check (needs Bun canary: set BUN_CANARY)
+bun run format       # bun fmt
 bun run build        # dist/wingpost (bun build --compile)
 BUN_CANARY=/path/to/bun-canary bun run build:aot   # --aot build
 bun run test:bin     # the same tests against the compiled binary
 ```
 
-CI (`.github/workflows/ci.yml`) runs typecheck and the e2e suite on every PR and push to `main`, then builds the `--aot` binary, runs the suite against it and checks that the Docker image starts. To release, bump `version` in `package.json` and `src/brand.ts`, then publish a GitHub release tagged `v<version>`.
+CI (`.github/workflows/ci.yml`) runs lint, type check, the format check and the e2e suite on every PR and push to `main`, then builds the `--aot` binary, runs the suite against it and checks that the Docker image starts. To release, bump `version` in `package.json` and `src/brand.ts`, then publish a GitHub release tagged `v<version>`.
 
 Only end-to-end tests: each test starts the real server (or binary) on a temp folder and drives it over HTTP, oRPC, MCP, the CLI or Chromium (Playwright). Only the X, Facebook, Threads, LinkedIn, Bluesky, Mastodon, Telegram, Discord and push services are mocked (`tests/upstream.ts`).
 
