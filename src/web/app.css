@@ -343,8 +343,12 @@ a.ghost {
     grid-template-columns: 16px minmax(0, 1fr) 92px;
     gap: 10px;
   }
-  .trow > :nth-child(4) {
+  /* Top posts are ranked by engagement, which every platform reports: show that, not views. */
+  .trow > :nth-child(3) {
     display: none;
+  }
+  .trow > :nth-child(4) {
+    display: block;
   }
   .chrow-h,
   .trow-h {
