@@ -71,7 +71,8 @@ export function Calendar() {
   const [dragId, setDragId] = React.useState<string | null>(null)
   const [over, setOver] = React.useState<string | null>(null)
 
-  const start = view === 'week' ? mondayOf(anchor) : mondayOf(addMonths(anchor, 0))
+  // The month grid starts on the Monday of the week with the 1st (addMonths(x, 0) is the 1st).
+  const start = mondayOf(view === 'week' ? anchor : addMonths(anchor, 0))
   const nDays = view === 'week' ? 7 : 42
   const from = fromZoned(start, '00:00', tz),
     to = fromZoned(addDays(start, nDays), '00:00', tz)
@@ -93,10 +94,11 @@ export function Calendar() {
     view === 'month'
       ? `${MONTHS[pa.month]} ${pa.year}`
       : `${a.mon} ${a.num} – ${a.mon === b.mon ? '' : `${b.mon} `}${b.num}, ${b.year}`
-  const counts = posts.reduce(
-    (a, p) => ((a[p.status] = (a[p.status] ?? 0) + 1), a),
-    {} as Record<string, number>,
-  )
+  const counts: Record<string, number> = {}
+  for (const p of posts) {
+    const s = p.status === 'publishing' ? 'scheduled' : p.status
+    counts[s] = (counts[s] ?? 0) + 1
+  }
   const sum =
     [
       counts.scheduled && `${counts.scheduled} scheduled`,

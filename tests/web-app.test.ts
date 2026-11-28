@@ -161,6 +161,13 @@ describe('web app', () => {
     await page.getByRole('button', { name: /^Queue/ }).click()
     await see(page.locator('.qrow'), 'Hello from the browser test')
     await shot(page, '04-queue')
+    // A posting time for Bluesky shows under tomorrow as an open time.
+    await page.getByRole('button', { name: 'Posting times' }).click()
+    await page.getByRole('button', { name: 'Add time' }).click()
+    await page.getByLabel(/^New time for/).fill('15:00')
+    await page.getByRole('button', { name: 'Add', exact: true }).click()
+    await see(page.locator('.qopen'), '3:00 PM')
+    await page.getByRole('button', { name: 'Posting times' }).click()
     await page.locator('.qrow').first().click()
     await see(page.getByRole('dialog').getByRole('button', { name: 'Save draft' }))
     expect(await page.getByRole('dialog').getByLabel('Post text').inputValue()).toBe(

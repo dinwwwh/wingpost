@@ -3,6 +3,7 @@ import * as React from 'react'
 
 import { BackupBar, Chips, FailBar, ShowFor, useApp, useRoute } from '../ctx'
 import {
+  accountName,
   addDays,
   api,
   dayLabel,
@@ -20,6 +21,7 @@ import {
 } from '../lib'
 import { act, Icon, Seg, Switch, Tile } from '../ui'
 
+type OpenTime = { time: string; channels: string[] }
 type F = 'scheduled' | 'draft' | 'published' | 'failed'
 const FILTERS: [F, string][] = [
   ['scheduled', 'Scheduled'],
@@ -48,6 +50,15 @@ export function Queue() {
   })
   const days = [...postsByDay(q.data ?? [], tz)]
   const t = today(tz)
+  // Free posting times under each coming day in the Scheduled list, in one request.
+  const openDates =
+    filter === 'scheduled' && canDraft ? days.map(([d]) => d).filter((d) => d >= t) : []
+  const open = useQuery({
+    ...orpc.posts.openTimes.queryOptions({
+      input: { dates: openDates.slice(0, 100), channels: showChannels ?? undefined },
+    }),
+    enabled: openDates.length > 0,
+  })
   const shownCounts = useQuery({
     ...orpc.posts.counts.queryOptions({ input: { channels: showChannels ?? [] } }),
     enabled: !!showChannels,
@@ -196,7 +207,7 @@ export function Queue() {
               </button>
             ))}
           </div>
-          {filter === 'scheduled' && canDraft && date >= t && <OpenTimes date={date} />}
+          <OpenTimes date={date} times={open.data?.[date]} />
         </section>
       ))}
     </div>
@@ -209,16 +220,13 @@ function mediaLabel(m: { kind: string }[]) {
   return [i && plural(i, 'image'), v && plural(v, 'video')].filter(Boolean).join(', ')
 }
 
-function OpenTimes({ date }: { date: string }) {
-  const { compose, showChannels } = useApp()
-  const q = useQuery(
-    orpc.posts.openTimes.queryOptions({ input: { date, channels: showChannels ?? undefined } }),
-  )
-  if (!q.data?.length) return null
+function OpenTimes({ date, times }: { date: string; times?: OpenTime[] }) {
+  const { compose } = useApp()
+  if (!times?.length) return null
   return (
     <div className="qopen">
       <span>Open times</span>
-      {q.data.map((o) => (
+      {times.map((o) => (
         <button
           key={o.time}
           type="button"
@@ -234,7 +242,8 @@ function OpenTimes({ date }: { date: string }) {
 }
 
 function SlotRow({ c }: { c: State['channels'][number] }) {
-  const { id, platform, name, short, postingTimes: times } = c
+  const { id, platform, short, postingTimes: times } = c
+  const name = accountName(c)
   const { canFull } = useApp()
   const [adding, setAdding] = React.useState(false)
   const [v, setV] = React.useState('09:00')
@@ -243,7 +252,9 @@ function SlotRow({ c }: { c: State['channels'][number] }) {
     <div className="qs-row">
       <span className="qs-ch">
         <Tile id={platform} short={short} size="sm" />
-        {name}
+        <span className="one-line" title={name}>
+          {name}
+        </span>
       </span>
       <div className="qs-times">
         {times.map((t) => (

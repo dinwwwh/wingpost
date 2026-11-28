@@ -469,24 +469,32 @@ export function nextSlot(inst: Instance, ids: string[], after: Date, exceptPost?
   throw new UserError('No free posting time in the next 120 days. Add more posting times.')
 }
 
-/** Free posting times on a day, for "Open times" in the queue. */
-export function openTimes(inst: Instance, date: string, ids: string[]) {
+/**
+ * Free posting times on each of these days, for "Open times" in the queue: the turned-on
+ * channels, or only `only` of them ("Show posts for").
+ */
+export function openTimes(inst: Instance, dates: string[], only?: string[]) {
   const zone = tz(inst)
-  const out: { time: string; at: Date; channels: string[] }[] = []
   const now = inst.now()
   const byTime = new Map<string, string[]>()
-  for (const id of ids)
-    for (const t of channels.row(inst, id).postingTimes)
-      byTime.set(t, [...(byTime.get(t) ?? []), id])
-  const usedBy = new Map<string, Set<number>>()
-  for (const [time, chs] of [...byTime].toSorted((a, b) => a[0].localeCompare(b[0]))) {
-    const at = fromZoned(date, time, zone)
-    if (at <= now) continue
+  for (const c of channels.all(inst))
+    if (c.enabled && (!only || only.includes(c.id)))
+      for (const t of c.postingTimes) byTime.set(t, [...(byTime.get(t) ?? []), c.id])
+  const slots = [...byTime].toSorted((a, b) => a[0].localeCompare(b[0]))
+  const usedBy = new Map<string, Set<number>>() // one lookup per set of channels
+  const used = (chs: string[]) => {
     const k = chs.join()
-    if (!usedBy.has(k)) usedBy.set(k, taken(inst, chs)) // one lookup per set of channels
-    if (!usedBy.get(k)!.has(minute(at))) out.push({ time, at, channels: chs })
+    if (!usedBy.has(k)) usedBy.set(k, taken(inst, chs))
+    return usedBy.get(k)!
   }
-  return out
+  return Object.fromEntries(
+    dates.map((date) => [
+      date,
+      slots
+        .map(([time, chs]) => ({ time, at: fromZoned(date, time, zone), channels: chs }))
+        .filter((o) => o.at > now && !used(o.channels).has(minute(o.at))),
+    ]),
+  )
 }
 
 /**
