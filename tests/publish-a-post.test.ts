@@ -667,7 +667,9 @@ describe('publishing a post', () => {
     await Bun.sleep(2000) // the usual backoff would have used up every try by now
     const now = await c.ok('posts.get', { id: q.id })
     expect(now.status).toBe('scheduled')
-    expect(held.failReason).toMatch(/Trying again at \d\d:\d\d/)
+    expect(held.failReason).toMatch(
+      /Trying again at ([A-Z][a-z]{2} \d{1,2}, )?\d{1,2}:\d\d [AP]M\./,
+    )
     expect(xPosts('Daily cap')).toHaveLength(1)
     await c.ok('posts.remove', { id: q.id })
   }, 30_000)
