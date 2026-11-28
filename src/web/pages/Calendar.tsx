@@ -172,7 +172,7 @@ export function Calendar() {
           </button>
         </div>
         <div className="cal-range">{label}</div>
-        <span className="muted small">{sum}</span>
+        <span className="muted small">{q.data && sum}</span>
         <span className="grow"></span>
         <ShowFor />
         <div className="legend">
@@ -316,7 +316,7 @@ export function Calendar() {
                       </span>
                     </button>
                   ))}
-                  {!list.length && <p className="muted small">No posts</p>}
+                  {q.data && !list.length && <p className="muted small">No posts</p>}
                 </section>
               )
             })}

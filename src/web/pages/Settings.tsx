@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import { BRAND } from '../../brand'
@@ -598,7 +598,7 @@ function Mcp() {
                 )}
               </div>
             ))}
-            {!toks.data?.length && <div className="empty">No tokens yet.</div>}
+            {toks.data?.length === 0 && <div className="empty">No tokens yet.</div>}
           </div>
         </div>
       </section>
@@ -790,8 +790,9 @@ function Activity() {
     const t = setTimeout(() => setSearch(qs), 300)
     return () => clearTimeout(t)
   }, [qs])
-  const q = useInfiniteQuery(
-    orpc.audit.list.infiniteOptions({
+  // The last results stay while a new search loads, so the list does not blank on each word.
+  const q = useInfiniteQuery({
+    ...orpc.audit.list.infiniteOptions({
       input: (before: number | undefined) => ({
         action: action || undefined,
         q: search || undefined,
@@ -801,7 +802,8 @@ function Activity() {
       initialPageParam: undefined,
       getNextPageParam: (page) => (page.length === PAGE ? page.at(-1)!.id : undefined),
     }),
-  )
+    placeholderData: keepPreviousData,
+  })
   const rows = q.data?.pages.flat() ?? []
   return (
     <>
@@ -843,7 +845,7 @@ function Activity() {
                 </span>
               </div>
             ))}
-            {!rows.length && <div className="empty">Nothing yet.</div>}
+            {q.data && !rows.length && <div className="empty">Nothing yet.</div>}
           </div>
         </div>
         {q.hasNextPage && (
