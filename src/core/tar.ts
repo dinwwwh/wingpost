@@ -71,7 +71,7 @@ export function tarStream(entries: TarSource[]): ReadableStream<Uint8Array> {
   })
 }
 
-export type TarIndexEntry = { name: string; offset: number; size: number }
+type TarIndexEntry = { name: string; offset: number; size: number }
 
 /** Lists a tar file's regular files and where their bytes are, reading only the headers. */
 export function indexTar(file: string): TarIndexEntry[] {

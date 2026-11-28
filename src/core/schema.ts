@@ -40,8 +40,7 @@ export const apiTokens = sqliteTable('api_tokens', {
   revokedAt: integer({ mode: 'timestamp_ms' }),
 })
 
-export const JOB_STATUSES = ['pending', 'running', 'done', 'failed', 'cancelled'] as const
-export type JobStatus = (typeof JOB_STATUSES)[number]
+const JOB_STATUSES = ['pending', 'running', 'done', 'failed', 'cancelled'] as const
 export const jobs = sqliteTable(
   'jobs',
   {

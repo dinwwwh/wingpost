@@ -102,7 +102,7 @@ function encryptPayload(p256dh: string, authSecret: string, plaintext: Uint8Arra
   return Buffer.concat([salt, rs, Buffer.from([asPub.length]), asPub, body])
 }
 
-export type PushMessage = {
+type PushMessage = {
   title: string
   body: string
   url?: string

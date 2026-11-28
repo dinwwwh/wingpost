@@ -6,7 +6,7 @@ import { jobs } from './schema'
 import { shift } from './time'
 
 export type JobRow = typeof jobs.$inferSelect
-export type JobHandler = (payload: any, job: JobRow) => Promise<void>
+type JobHandler = (payload: any, job: JobRow) => Promise<void>
 
 /** Thrown by a handler to stop retries (e.g. bad credentials). */
 export class PermanentError extends Error {}

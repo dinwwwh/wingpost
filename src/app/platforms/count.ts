@@ -38,7 +38,7 @@ function weigh(text: string): number {
   return n
 }
 
-export function countX(text: string): number {
+function countX(text: string): number {
   const t = text.normalize('NFC')
   let n = 0,
     last = 0
@@ -64,17 +64,17 @@ export function shortLink(url: string): string {
 }
 
 /** Bluesky counts the text as posted, with links shortened. */
-export const countBluesky = (text: string) => graphemes(text.replace(LINK_RE, shortLink))
+const countBluesky = (text: string) => graphemes(text.replace(LINK_RE, shortLink))
 
 /** Mastodon counts each link as 23 characters, and @name@server as @name. */
-export const countMastodon = (text: string) =>
+const countMastodon = (text: string) =>
   graphemes(
     text.replace(LINK_RE, 'x'.repeat(23)).replace(/(^|[^\w@])(@\w+)@[\w.-]+\.[a-z]{2,}/gi, '$1$2'),
   )
 
 const utf8 = new TextEncoder()
 /** Threads counts characters, but each emoji as its UTF-8 bytes (usually 4). */
-export function countThreads(text: string): number {
+function countThreads(text: string): number {
   let n = 0
   for (const { segment } of seg.segment(text))
     n += EMOJI.test(segment) ? utf8.encode(segment).length : 1
@@ -108,7 +108,7 @@ const COUNT: Record<string, (text: string) => number> = {
 export const countFor = (id: string, text: string) => (COUNT[id] ?? graphemes)(text)
 
 /** A channel without threads gets the post and every thread post joined into one. */
-export const joinThread = (main: string, thread: string[]) =>
+const joinThread = (main: string, thread: string[]) =>
   [main, ...thread].filter((s) => s.trim()).join('\n\n')
 
 /** What one channel is sent, part by part: the post and its thread posts, or all of it joined in one. */

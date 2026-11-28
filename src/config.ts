@@ -3,7 +3,7 @@ import { resolve } from 'node:path'
 /** Where everything lives when no `--data` is given (/data in Docker). */
 export const DEFAULT_DATA = './data'
 
-export type Config = {
+type Config = {
   dataDir: string
   port: number
   host: string

@@ -27,7 +27,7 @@ const draft = authed('draft')
 const write = authed('write')
 const full = authed('full')
 
-export const appRouter = {
+const appRouter = {
   state: read.handler(({ context: { inst, actor } }) => {
     const c = posts.counts(inst)
     const failing = allows(actor.scope, 'full') ? backup.status(inst) : null

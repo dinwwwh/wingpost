@@ -46,8 +46,8 @@ export const EVERY = {
   168: 'every week',
 } as const
 export type Schedule = { every: keyof typeof EVERY; keep: number }
-export type RemoteBackup = { name: string; size: number; createdAt: Date }
-export type BackupStatus = {
+type RemoteBackup = { name: string; size: number; createdAt: Date }
+type BackupStatus = {
   last: { name: string; size: number; at: Date } | null
   error: { message: string; at: Date } | null
 }
@@ -105,7 +105,7 @@ function setStatus(inst: Instance, s: BackupStatus) {
 }
 
 /** The backup password saved here, for `restore` to try first. */
-export const savedPassword = (inst: Instance) => inst.secrets.get<string>(PASSWORD)
+const savedPassword = (inst: Instance) => inst.secrets.get<string>(PASSWORD)
 
 /** What the screen may show: never the secret key or the password, only when they were saved. */
 export function describeStorage(inst: Instance) {
@@ -116,7 +116,7 @@ export function describeStorage(inst: Instance) {
   }
 }
 
-export type StorageInput = Storage & {
+type StorageInput = Storage & {
   secretAccessKey?: string
   /** Optional: new backups are encrypted with it. */
   password?: string

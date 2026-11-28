@@ -23,7 +23,7 @@ export type AppModule = {
   setup?: (inst: Instance) => void
 }
 
-export type InstanceOptions = {
+type InstanceOptions = {
   dataDir: string
   /** A fixed public URL (for a server that hosts many folders). Without it, the URL saved in the app is used. */
   baseUrl?: string

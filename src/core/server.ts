@@ -5,7 +5,7 @@ import { RequestLimitHandlerPlugin } from '@orpc/server/plugins'
 import type { Actor, AuthProvider } from './auth/provider'
 import type { Instance } from './instance'
 
-export type HttpCtx = { inst: Instance; path: string; req: Request; actor: Actor | null }
+type HttpCtx = { inst: Instance; path: string; req: Request; actor: Actor | null }
 /** App HTTP routes outside oRPC (OAuth callbacks, MCP, media). Return undefined to pass. */
 export type HttpRoute = (ctx: HttpCtx) => Response | undefined | Promise<Response | undefined>
 
