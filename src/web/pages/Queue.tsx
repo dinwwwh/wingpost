@@ -210,6 +210,12 @@ export function Queue() {
           <OpenTimes date={date} times={open.data?.[date]} />
         </section>
       ))}
+      {/* The server sends at most 1000 posts. */}
+      {q.data && q.data.length >= 1000 && q.data.length < counts[filter] && (
+        <p className="muted small">
+          Showing {q.data.length} of {counts[filter]} posts.
+        </p>
+      )}
     </div>
   )
 }

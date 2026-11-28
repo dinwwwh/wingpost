@@ -55,7 +55,10 @@ export function Inbox() {
     const msg = th.done ? 'Moved back to the inbox' : 'Marked as done'
     if (await act(api.inbox.setDone({ key: th.key, done: !th.done }), msg)) setSel(null)
   }
-  const sync = () => act(api.inbox.sync(), (r) => (r.added ? `${r.added} new` : 'No new replies'))
+  const sync = () =>
+    act(api.inbox.sync(), (r) =>
+      r.added ? `${r.added} new ${r.added === 1 ? 'reply' : 'replies'}` : 'No new replies',
+    )
 
   const show = (f: typeof filter, c?: string) => {
     setFilter(f)
