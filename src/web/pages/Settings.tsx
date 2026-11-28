@@ -1109,9 +1109,13 @@ function Backup() {
         <div className="card-b">
           <CmdLine cmd="docker compose pull && docker compose up -d" />
           <span className="fhelp">
-            To upgrade, change the image tag in <code>compose.yaml</code>, then run this. Wingpost
-            keeps a safety copy in <code>backups/</code> before it updates the database. To go back,
-            see Roll back in the README.
+            With Compose: change the image tag in <code>compose.yaml</code>, then run this.
+          </span>
+          <CmdLine cmd={`docker pull ${BRAND.image}:<new> && docker rm -f ${BRAND.bin}`} />
+          <span className="fhelp">
+            With <code>docker run</code>: run this, then your <code>docker run</code> command with
+            the new tag. Either way, Wingpost keeps a safety copy in <code>backups/</code> before it
+            updates the database. To go back, see Roll back in the README.
           </span>
         </div>
       </section>
