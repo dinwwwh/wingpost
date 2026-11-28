@@ -365,8 +365,15 @@ describe('web app', () => {
       await see(dialog.getByText('5/5'))
       await page.mouse.move(viewport.width / 3, viewport.height / 2)
       await page.mouse.wheel(0, 5000)
-      await see(dialog.getByText('When'))
-      // The bottom of the post is reached, and Save draft is still on screen.
+      // Wait until the scroll reaches the end: the post on a computer, the whole sheet on a phone.
+      await until(() =>
+        page.evaluate(() =>
+          [...document.querySelectorAll('.cm-dialog, .cm-body')].some(
+            (e) => e.scrollTop > 0 && e.scrollTop + e.clientHeight >= e.scrollHeight - 1,
+          ),
+        ),
+      )
+      // Save draft is still on screen.
       expect(
         await visible(dialog.getByRole('button', { name: 'Save draft' }), viewport.height),
       ).toBe(true)

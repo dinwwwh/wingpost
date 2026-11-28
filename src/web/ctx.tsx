@@ -95,10 +95,10 @@ export function channelsFor(s: State, show: string): string[] | null {
   return null
 }
 
-/** The channel tiles of a post. */
+/** The channel tiles of a post: at most `max` tiles, then "+N" for the rest. */
 export function Chips({ ids, max = Infinity }: { ids: string[]; max?: number }) {
   const { state } = useApp()
-  const shown = ids.length > max ? ids.slice(0, max - 1) : ids
+  const shown = ids.slice(0, max)
   return (
     <>
       {shown.map((id) => {

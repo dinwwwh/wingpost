@@ -268,7 +268,7 @@ export function Calendar() {
                               <span className="ev-top">
                                 <span className="ev-time">{t12(z.time)}</span>
                                 <span className="ev-chs">
-                                  <Chips ids={x.channels} max={4} />
+                                  <Chips ids={x.channels} max={3} />
                                 </span>
                               </span>
                               <span className="ev-text">{snippet(x)}</span>
