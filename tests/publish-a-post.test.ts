@@ -810,9 +810,11 @@ describe('publishing a post', () => {
   test('posting times survive clock changes', async () => {
     await c.ok('settings.saveGeneral', { timezone: 'America/New_York' })
     await c.ok('channels.setPostingTimes', { id: 'bluesky', times: ['01:30', '02:30', '09:00'] })
+    const open = async (date: string, channels?: string[]): Promise<any[]> =>
+      (await c.ok('posts.openTimes', { dates: [date], channels }))[date]
     const iso = async (date: string) =>
       Object.fromEntries(
-        (await c.ok<any[]>('posts.openTimes', { date }))
+        (await open(date))
           .filter((t) => t.channels.includes('bluesky'))
           .map((t) => [t.time, new Date(t.at).toISOString()]),
       )
@@ -825,12 +827,13 @@ describe('publishing a post', () => {
     // 2027-11-07: 01:30 happens twice; the first one (EDT) is used.
     expect((await iso('2027-11-07'))['01:30']).toBe('2027-11-07T05:30:00.000Z')
     expect((await iso('2027-11-07'))['09:00']).toBe('2027-11-07T14:00:00.000Z')
-    expect((await c.call('posts.openTimes', { date: 'soon' })).status).toBe(400)
+    // Several days come back in one answer, one list per day.
+    expect(
+      Object.keys(await c.ok('posts.openTimes', { dates: ['2027-03-14', '2027-11-07'] })),
+    ).toEqual(['2027-03-14', '2027-11-07'])
+    expect((await c.call('posts.openTimes', { dates: ['soon'] })).status).toBe(400)
     // With "Show posts for" set, only those channels' open times show.
-    const shown = await c.ok<any[]>('posts.openTimes', {
-      date: '2027-03-14',
-      channels: ['bluesky'],
-    })
+    const shown = await open('2027-03-14', ['bluesky'])
     expect(shown.length).toBeGreaterThan(0)
     expect(shown.every((t) => t.channels.join() === 'bluesky')).toBe(true)
     await c.ok('settings.saveGeneral', { timezone: 'Asia/Ho_Chi_Minh' })
