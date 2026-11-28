@@ -193,7 +193,7 @@ export const linkedin: Platform = {
   impressions: false,
 
   async authorize(ctx, redirectUri, state) {
-    if (!ctx.keys.clientId) throw new Error('Add the Client ID first')
+    if (!ctx.keys.clientId) throw new SetupError('Add the Client ID first')
     const u = new URL('https://www.linkedin.com/oauth/v2/authorization')
     u.searchParams.set('response_type', 'code')
     u.searchParams.set('client_id', ctx.keys.clientId.trim())

@@ -152,7 +152,7 @@ export const facebook: Platform = {
   media: { maxImages: 10, video: true },
 
   async authorize(ctx, redirectUri, state) {
-    if (!ctx.keys.appId) throw new Error('Add the App ID first')
+    if (!ctx.keys.appId) throw new SetupError('Add the App ID first')
     const u = new URL(`https://www.facebook.com/${V}/dialog/oauth`)
     u.searchParams.set('client_id', ctx.keys.appId.trim())
     u.searchParams.set('redirect_uri', redirectUri)
