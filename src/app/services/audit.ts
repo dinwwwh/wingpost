@@ -1,15 +1,23 @@
 import type { Actor } from '../../core/auth/provider'
 import type { Instance } from '../../core/instance'
+import { zoned } from '../time'
 import { nameOf, namesOf } from './channels'
 import type { PostDTO } from './posts'
+import { tz } from './settings'
 
-const names = (inst: Instance, ids: string[]) => namesOf(inst, ids).join(', ') || 'no channel'
+const on = (inst: Instance, ids: string[]) =>
+  ids.length ? ` on ${namesOf(inst, ids).join(', ')}` : ''
 const snip = (t: string) => {
   const s = t.replace(/\s+/g, ' ').trim()
   return s.length > 60 ? s.slice(0, 57) + '…' : s || '(no text)'
 }
-const when = (d: Date | null) =>
-  d ? d.toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : 'no time'
+/** In the workspace's time zone, which the app shows: "2026-11-29 09:00 (Asia/Saigon)". */
+function when(inst: Instance, d: Date | null) {
+  if (!d) return 'no time'
+  const zone = tz(inst)
+  const z = zoned(d, zone)
+  return `${z.date} ${z.time} (${zone})`
+}
 
 /** One readable line per post action: who, what and where. */
 export function auditPost(
@@ -19,14 +27,14 @@ export function auditPost(
   p: PostDTO,
   extra = '',
 ) {
-  const what = `“${snip(p.text)}” on ${names(inst, p.channels)}`
+  const what = `“${snip(p.text)}”${on(inst, p.channels)}`
   const verbs: Record<string, string> = {
     'post.draft': `Saved a draft: ${what}`,
-    'post.schedule': `Scheduled ${what} for ${when(p.scheduledAt)}`,
-    'post.queue': `Added ${what} to the queue at ${when(p.scheduledAt)}`,
+    'post.schedule': `Scheduled ${what} for ${when(inst, p.scheduledAt)}`,
+    'post.queue': `Added ${what} to the queue at ${when(inst, p.scheduledAt)}`,
     'post.now': `Sent ${what} to publish now`,
     'post.delete': `Deleted the post ${what}`,
-    'post.move': `Moved ${what} to ${when(p.scheduledAt)}`,
+    'post.move': `Moved ${what} to ${when(inst, p.scheduledAt)}`,
     'post.retry': `Retried ${what}`,
     'post.published': `Published ${what}`,
     'post.failed': `Could not publish ${what}`,

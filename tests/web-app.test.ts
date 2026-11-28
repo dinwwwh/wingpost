@@ -79,7 +79,9 @@ describe('web app', () => {
   }, 30_000)
 
   test('sign in, set up Bluesky, write and schedule a post, see it on the calendar', async () => {
-    const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    const page = track(
+      await browser.newPage({ viewport: { width: 1440, height: 900 }, timezoneId: 'Asia/Saigon' }),
+    )
     await page.goto(s.base)
     await shot(page, '01-unlock')
     const term = page.locator('.term-body code')
@@ -138,6 +140,8 @@ describe('web app', () => {
     )
     await shot(page, '02-setup')
     await page.getByRole('button', { name: 'Open the calendar' }).click()
+    // Posts are planned in the browser's time zone, not the server's.
+    await until(async () => (await api.ok('state')).general.timezone === 'Asia/Saigon')
 
     // Calendar, then compose.
     await see(page.getByRole('heading', { name: 'Calendar' }))

@@ -929,6 +929,23 @@ describe('publishing a post', () => {
     )
   })
 
+  test('Activity says what happened to a post, at the time the app shows', async () => {
+    await c.ok('settings.saveGeneral', { timezone: 'Asia/Ho_Chi_Minh' })
+    const p = await c.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Year plan',
+      action: 'schedule',
+      scheduledAt: new Date('2027-01-05T02:00:00Z'),
+    })
+    const d = await c.ok('posts.save', { channels: [], text: 'An idea', action: 'draft' })
+    const said = async (q: string) => (await c.ok<any[]>('audit.list', { q }))[0].summary
+    expect(await said('Year plan')).toMatch(
+      /^Scheduled “Year plan” on .+ for 2027-01-05 09:00 \(Asia\/Ho_Chi_Minh\)$/,
+    )
+    expect(await said('An idea')).toBe('Saved a draft: “An idea”')
+    for (const x of [p, d]) await c.ok('posts.remove', { id: x.id })
+  })
+
   test('drafts can be moved anywhere, scheduled posts only later; published posts stay put', async () => {
     const d = await c.ok('posts.save', {
       channels: ['bluesky'],

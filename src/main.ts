@@ -22,7 +22,7 @@ import {
   storage,
 } from './core/backup'
 import { allMigrations, Instance } from './core/instance'
-import { markRunning, mustBeStopped } from './core/running'
+import { lockData } from './core/running'
 import { type Scope, SCOPE_LABEL, SCOPES } from './core/scopes'
 import { createFetchHandler } from './core/server'
 import { loadWebAssets } from './web/assets'
@@ -165,6 +165,8 @@ async function run(cmd: string, args: string[], flags: Flags) {
 
   switch (cmd) {
     case 'serve': {
+      // Before the database opens, so restore and rollback can never run beside it.
+      const unlock = lockData(cfg.dataDir)
       // Restore from Settings stops the server; Docker's restart policy starts it again.
       const inst = open(false, () => process.kill(process.pid, 'SIGTERM'))
       const provider = new SingleUserProvider(inst)
@@ -194,7 +196,6 @@ async function run(cmd: string, args: string[], flags: Flags) {
           : `${BRAND.bin} access-code --data ${cfg.dataDir}`
         inst.log.info(`Sign in: run \`${cmd}\` and enter the code at ${inst.baseUrl}`)
       }
-      const unmark = markRunning(inst.dataDir)
       let stopping = false
       const stop = async () => {
         if (stopping) return
@@ -203,7 +204,7 @@ async function run(cmd: string, args: string[], flags: Flags) {
         void server.stop()
         await inst.jobs.drain()
         inst.close()
-        unmark()
+        unlock()
         process.exit(0)
       }
       process.on('SIGINT', () => void stop())
@@ -248,7 +249,9 @@ async function run(cmd: string, args: string[], flags: Flags) {
     }
     case 'sessions': {
       using inst = open()
-      for (const s of inst.auth.listSessions())
+      const list = inst.auth.listSessions()
+      if (!list.length) console.log('No sessions yet. Run access-code to sign in.')
+      for (const s of list)
         console.log(
           `${s.id}  ${SCOPE_LABEL[s.scope].padEnd(5)} ${s.name}  (last seen ${s.lastSeenAt.toISOString()})`,
         )
@@ -304,7 +307,7 @@ async function run(cmd: string, args: string[], flags: Flags) {
       }
       if (!storage(inst))
         throw new Error(
-          `No backup storage set. Set it in Settings › Backups, or save to a file: ${BRAND.bin} backup <file.tar>`,
+          `No backup storage set. Set it in Settings › Backup, or save to a file: ${BRAND.bin} backup <file.tar>`,
         )
       const b = await backUp(inst)
       inst.audit.add(CLI, 'backup.create', `Backed up to S3: ${b.name}`)
@@ -312,7 +315,8 @@ async function run(cmd: string, args: string[], flags: Flags) {
       return
     }
     case 'rollback': {
-      mustBeStopped(cfg.dataDir)
+      // Held until the command exits, so a server cannot start while the database is replaced.
+      lockData(cfg.dataDir)
       if (
         ask &&
         !(await confirm(
@@ -329,7 +333,8 @@ async function run(cmd: string, args: string[], flags: Flags) {
       return
     }
     case 'restore': {
-      mustBeStopped(cfg.dataDir)
+      // Held until the command exits, so a server cannot start while the database is replaced.
+      lockData(cfg.dataDir)
       let from = args[0]
       const hasData = existsSync(join(cfg.dataDir, BRAND.dbFile))
       // Opened only when needed: for the storage and password saved in this data folder.

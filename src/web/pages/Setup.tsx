@@ -12,7 +12,9 @@ export function Setup() {
   React.useEffect(() => {
     document.title = 'Set up · Wingpost'
   }, [])
-  const finish = () => act(api.settings.finishSetup())
+  // The browser's time zone, so posts are not scheduled in the server's (often UTC).
+  const finish = () =>
+    act(api.settings.finishSetup({ timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }))
   return (
     <div className="e-page">
       <header className="e-top">

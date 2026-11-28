@@ -5,6 +5,7 @@ import * as React from 'react'
 import { useApp, useRoute } from '../ctx'
 import {
   accountName,
+  addDays,
   api,
   BASE,
   canChangePost,
@@ -104,7 +105,13 @@ function Editor({
     if (!post) writeUnsent({ text, thread, fc, ov })
   }, [post, text, thread, fc, ov])
   const [media, setMedia] = React.useState<M[]>(post?.media ?? init.media ?? [])
-  const [date, setDate] = React.useState<string>(z0?.date ?? init.date ?? today(tz))
+  // A new post is for today at the default time, or tomorrow once that time has passed.
+  const [date, setDate] = React.useState<string>(
+    () =>
+      z0?.date ??
+      init.date ??
+      (zoned(new Date(), tz).time < state.general.defaultTime ? today(tz) : addDays(today(tz), 1)),
+  )
   const [time, setTime] = React.useState<string>(z0?.time ?? init.time ?? state.general.defaultTime)
   const [tab, setTab] = React.useState<string>('all')
   const [pv, setPv] = React.useState<string | null>(null)

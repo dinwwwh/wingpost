@@ -76,6 +76,8 @@ After the first sign-in, Wingpost asks you to confirm its public URL (prefilled 
 
 The image (`Dockerfile`) is the `--aot` binary on distroless: no shell, runs as a non-root user, about 40 MB to download. Everything lives in the `/data` volume: copy it and you have copied Wingpost. Each GitHub release publishes `ghcr.io/dinwwwh/wingpost:<version>` and `:latest` for `linux/amd64` and `linux/arm64` (`.github/workflows/release.yml`). While the repository is private, run `docker login ghcr.io` first.
 
+To build the image yourself, from a clone: `bun install`, then `bun run build --target=bun-linux-x64` (`bun-linux-arm64` on ARM, such as a Mac) and `docker build -t wingpost .`. Use `wingpost` as the image name in the commands here. Releases use the `--aot` build (`bun run build:aot`, Bun canary for now), which starts faster and uses less memory.
+
 There are no settings to pass: no environment variables, and no flags beyond `--data`, `--port` and `--host` for running from source.
 
 There are no passwords. `access-code` makes a 6-character code that works once for 10 minutes and signs in one session with the access you pick: `read` (look only), `draft` (also write drafts), `write` (also schedule, publish and reply) or `full` (also settings, channels, sessions and backups). MCP tokens use the same levels, and no session can make a token above its own. Manage sessions in Settings › Access, or `docker exec -it wingpost wingpost sessions` / `reset-access`.
@@ -84,13 +86,13 @@ Other commands run the same way: `docker exec -it wingpost wingpost backup`, `ex
 
 ## Back up
 
-Set S3-compatible storage (AWS S3, Cloudflare R2, Backblaze B2, MinIO) in Settings › Backups. Wingpost then backs up on the schedule you pick (every day by default, keeping the last 14) and when you click Back up now. Each backup is a tar of the database and media. Add an optional backup password to encrypt backups before they leave the server ([age](https://age-encryption.org) format, so `age -d` opens them too); without one, they rely on the storage provider's encryption. A failed backup shows in the app, is tried again every hour, and sends a notification.
+Set S3-compatible storage (AWS S3, Cloudflare R2, Backblaze B2, MinIO) in Settings › Backup. Wingpost then backs up on the schedule you pick (every day by default, keeping the last 14) and when you click Back up now. Each backup is a tar of the database and media. Add an optional backup password to encrypt backups before they leave the server ([age](https://age-encryption.org) format, so `age -d` opens them too); without one, they rely on the storage provider's encryption. A failed backup shows in the app, is tried again every hour, and sends a notification.
 
 Backups hold everything, including saved channel keys and tokens, so a restore works at once on any server with no reconnecting. If that matters, set a backup password.
 
 Without storage, use Download backup (a plain `.tar`) or `docker exec wingpost wingpost backup /data/file.tar`.
 
-To restore a stored backup, click Restore next to it in Settings › Backups (Full only). Wingpost checks it, restarts with it in place (the container's restart policy starts it again) and keeps the database it replaced in `backups/`. A backup from a newer version is refused. Or stop the server and run the restore in a one-off container on the same volume:
+To restore a stored backup, click Restore next to it in Settings › Backup (Full only). Wingpost checks it, restarts with it in place (the container's restart policy starts it again) and keeps the database it replaced in `backups/`. A backup from a newer version is refused. Or stop the server and run the restore in a one-off container on the same volume:
 
 ```sh
 docker stop wingpost && docker run --rm -it -v wingpost:/data ghcr.io/dinwwwh/wingpost:0.1.0 restore wingpost-20261127-030000.tar && docker start wingpost
