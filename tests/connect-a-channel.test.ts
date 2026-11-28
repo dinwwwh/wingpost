@@ -11,8 +11,10 @@ import {
   connectThreads,
   type Server,
   signIn,
+  signInOn,
   startServer,
   tmp,
+  waitForPost,
 } from './harness'
 import { startUpstream } from './upstream'
 
@@ -34,6 +36,28 @@ const X_SECRETS = {
   accessToken: 'at-very-secret',
   accessSecret: 'ats-very-secret',
 }
+
+/** Every key and token the tests above paste or get back: none may ever be shown again. */
+const SECRETS = [
+  BSKY_SECRET,
+  X_SECRETS.apiSecret,
+  X_SECRETS.accessToken,
+  X_SECRETS.accessSecret,
+  'fb-app-secret',
+  'page-token',
+  'side-token',
+  'long-user-token',
+  'ats2',
+  'rts1',
+  'masto-token',
+  'th-secret',
+  'th-short',
+  'th-long',
+  'li-secret',
+  'li-token',
+  'tg-secret',
+  'dc-secret',
+]
 
 describe('connecting a channel', () => {
   test('Bluesky connects with an app password', async () => {
@@ -210,12 +234,8 @@ describe('connecting a channel', () => {
       connected: true,
       account: { name: 'Me on Threads', handle: '@me.threads' },
     })
-    // The guide fills in this server's callback URL; the secret and tokens are never shown.
+    // The guide fills in this server's callback URL.
     expect(th.guide.find((g: any) => g.copy)?.copy.value).toBe(`${s.base}oauth/threads/callback`)
-    for (const v of ['th-secret', 'th-long', 'th-short'])
-      expect(JSON.stringify(list)).not.toContain(v)
-    const log = readFileSync(join(s.dataDir, 'logs', 'wingpost.log'), 'utf8')
-    expect(log).not.toContain('th-secret')
   })
 
   test('LinkedIn connects by signing in there, and asks again after 60 days', async () => {
@@ -241,7 +261,6 @@ describe('connecting a channel', () => {
       pages: null,
     })
     expect(li.inbox).toBeNull()
-    for (const v of ['li-secret', 'li-token']) expect(JSON.stringify(list)).not.toContain(v)
     // LinkedIn gives personal apps no way to renew: after 60 days the channel asks to reconnect.
     const db = new Database(join(s.dataDir, 'wingpost.sqlite'))
     const q = "SELECT value FROM secrets WHERE name = 'channel:linkedin:token'"
@@ -296,9 +315,6 @@ describe('connecting a channel', () => {
       'Telegram (@mychannel)',
       'Telegram (@second)',
     ])
-    expect(JSON.stringify(list)).not.toContain('tg-secret')
-    const log = readFileSync(join(s.dataDir, 'logs', 'wingpost.log'), 'utf8')
-    expect(log).not.toContain('tg-secret')
     await c.ok('channels.remove', { id: two.id })
   })
 
@@ -319,9 +335,6 @@ describe('connecting a channel', () => {
     const r = await connectDiscord(c)
     expect(r).toMatchObject({ ok: true, account: { name: 'Wingpost' } })
     expect(r.channel.fields[0]).toMatchObject({ key: 'webhook', set: true, value: null })
-    expect(JSON.stringify(await c.ok('channels.list'))).not.toContain('dc-secret')
-    const log = readFileSync(join(s.dataDir, 'logs', 'wingpost.log'), 'utf8')
-    expect(log).not.toContain('dc-secret')
   })
 
   test('Facebook connects by signing in there, picks the Page, and can be disconnected', async () => {
@@ -418,17 +431,12 @@ describe('connecting a channel', () => {
       text: 'From the side',
       action: 'now',
     })
-    for (let i = 0; i < 50 && (await c.ok('posts.get', { id: p.id })).status !== 'published'; i++)
-      await Bun.sleep(100)
+    await waitForPost(c, p.id, 'published')
     expect(up.find((x) => x.path.endsWith('/777/feed'))[0].headers.authorization).toBe(
       'Bearer side-token',
     )
     // Signing in again keeps the chosen Page.
-    const { url } = await c.ok('channels.connect', { id: 'facebook' })
-    await c.fetch(
-      `oauth/facebook/callback?code=good-code&state=${new URL(url).searchParams.get('state')}`,
-      { redirect: 'manual' },
-    )
+    await signInOn(c, 'facebook')
     expect((await c.ok<any[]>('channels.list')).find((x) => x.id === 'facebook').account.name).toBe(
       'Side Page',
     )
@@ -472,11 +480,7 @@ describe('connecting a channel', () => {
     await c.ok('channels.setFeature', { id: 'facebook', feature: 'analytics', on: true })
     // The user unticks a permission in Facebook's dialog: it shows as not granted, and that feature stays off.
     up.state.fbDeclined = ['read_insights']
-    const { url } = await c.ok('channels.connect', { id: 'facebook' })
-    await c.fetch(
-      `oauth/facebook/callback?code=good-code&state=${new URL(url).searchParams.get('state')}`,
-      { redirect: 'manual' },
-    )
+    await signInOn(c, 'facebook')
     fb = (await c.ok<any[]>('channels.list')).find((x) => x.id === 'facebook')
     expect(fb.permissions.find((p: any) => p.id === 'read_insights').granted).toBe(false)
     up.clear()
@@ -488,11 +492,7 @@ describe('connecting a channel', () => {
       'Allow access to your direct messages',
     )
     up.state.fbDeclined = []
-    const again = await c.ok('channels.connect', { id: 'facebook' })
-    await c.fetch(
-      `oauth/facebook/callback?code=good-code&state=${new URL(again.url).searchParams.get('state')}`,
-      { redirect: 'manual' },
-    )
+    await signInOn(c, 'facebook')
   })
 
   test('a read-only X access token gets a message that says how to fix it', async () => {
@@ -509,12 +509,7 @@ describe('connecting a channel', () => {
       },
     }
     const p = await c.ok('posts.save', { channels: ['x'], text: 'Hello', action: 'now' })
-    let got: any
-    for (let i = 0; i < 50; i++) {
-      got = await c.ok('posts.get', { id: p.id })
-      if (got.status === 'failed') break
-      await Bun.sleep(100)
-    }
+    const got = await waitForPost(c, p.id, 'failed')
     expect(got.targets[0].error).toContain('the access token is read-only')
     // X answered, so the post surely did not go out.
     expect(got.targets[0].error).not.toContain('Not sure')
@@ -554,8 +549,7 @@ describe('connecting a channel', () => {
     // One post, two accounts: each goes out with that account's own token.
     up.clear()
     const p = await c.ok('posts.save', { channels: ['x', 'x-2'], text: 'Twice', action: 'now' })
-    for (let i = 0; i < 50 && (await c.ok('posts.get', { id: p.id })).status !== 'published'; i++)
-      await Bun.sleep(100)
+    await waitForPost(c, p.id, 'published')
     const sent = up.find((x) => x.path === '/2/tweets' && x.method === 'POST')
     expect(
       sent.map((x) => x.headers.authorization.match(/oauth_token="([^"]+)"/)![1]).toSorted(),
@@ -618,12 +612,7 @@ describe('connecting a channel', () => {
       text: 'Out already',
       action: 'now',
     })
-    for (
-      let i = 0;
-      i < 50 && (await c.ok('posts.get', { id: sent.id })).status !== 'published';
-      i++
-    )
-      await Bun.sleep(100)
+    await waitForPost(c, sent.id, 'published')
     const at = new Date(Date.now() + 86400_000)
     const only = await c.ok('posts.save', {
       channels: ['bluesky-2'],
@@ -681,20 +670,7 @@ describe('connecting a channel', () => {
       await mcp.text(),
       await (await signIn(s, 'read')).ok('channels.list'),
     ])
-    for (const secret of [
-      BSKY_SECRET,
-      X_SECRETS.apiSecret,
-      X_SECRETS.accessToken,
-      X_SECRETS.accessSecret,
-      'fb-app-secret',
-      'page-token',
-      'side-token',
-      'long-user-token',
-      'ats2',
-      'rts1',
-    ]) {
-      expect(outputs).not.toContain(secret)
-    }
+    for (const secret of SECRETS) expect(outputs).not.toContain(secret)
     const list = await c.ok<any[]>('channels.list')
     const bsky = list.find((x) => x.id === 'bluesky')
     expect(bsky.fields.find((f: any) => f.key === 'appPassword')).toMatchObject({
@@ -712,7 +688,7 @@ describe('connecting a channel', () => {
     const c = await signIn(s)
     const log = readFileSync(join(s.dataDir, 'logs', 'wingpost.log'), 'utf8')
     const audit = JSON.stringify(await c.ok('audit.list', {}))
-    for (const secret of [BSKY_SECRET, X_SECRETS.accessSecret, 'page-token']) {
+    for (const secret of SECRETS) {
       expect(log).not.toContain(secret)
       expect(audit).not.toContain(secret)
     }

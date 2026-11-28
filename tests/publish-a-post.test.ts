@@ -10,6 +10,7 @@ import {
   PNG,
   type Server,
   signIn,
+  signInOn,
   startServer,
   until,
   uploadMp4,
@@ -298,7 +299,7 @@ describe('publishing a post', () => {
     await connectLinkedIn(c)
     const a = await upload('one.png')
     const b = await upload('two.png')
-    up.state.liPosts = []
+    up.clear()
     const p = await c.ok('posts.save', {
       channels: ['linkedin'],
       text: 'Ship it (v0.1) #launch @team_x <3 *really*',
@@ -308,7 +309,9 @@ describe('publishing a post', () => {
       action: 'now',
     })
     const t = (await waitForPost(c, p.id, 'published')).targets[0]
-    const [post] = up.state.liPosts
+    const posted = () =>
+      up.find((x) => x.host === 'api.linkedin.com' && x.path === '/rest/posts').map((x) => x.body)
+    const [post] = posted()
     // LinkedIn cuts a post at its special characters unless they are escaped; #tags stay hashtags.
     expect(post.commentary).toBe(
       'Ship it \\(v0.1\\) {hashtag|\\#|launch} \\@team\\_x \\<3 \\*really\\*',
@@ -319,14 +322,18 @@ describe('publishing a post', () => {
       { id: expect.stringMatching(/^urn:li:image:/), altText: 'A tiny test image' },
     ])
     expect(up.find((x) => x.path.startsWith('/dms-uploads/') && x.method === 'PUT')).toHaveLength(2)
-    expect(t.remoteId).toBe(post.id)
-    expect(t.remoteUrl).toBe(`https://www.linkedin.com/feed/update/${post.id}/`)
+    expect(t.remoteId).toStartWith('urn:li:share:')
+    expect(t.remoteUrl).toBe(`https://www.linkedin.com/feed/update/${t.remoteId}/`)
     const comment = up.find((x) => x.path.endsWith('/comments') && x.host === 'api.linkedin.com')
     expect(comment.map((x) => x.body)).toEqual([
-      { actor: 'urn:li:person:li123', object: post.id, message: { text: 'More in the comments' } },
       {
         actor: 'urn:li:person:li123',
-        object: post.id,
+        object: t.remoteId,
+        message: { text: 'More in the comments' },
+      },
+      {
+        actor: 'urn:li:person:li123',
+        object: t.remoteId,
         message: { text: 'Notes: https://example.com' },
       },
     ])
@@ -343,20 +350,24 @@ describe('publishing a post', () => {
     const fin = up.find((x) => x.query.action === 'finalizeUpload')[0].body
     expect(fin.finalizeUploadRequest.uploadedPartIds).toEqual(['etag-v1a', 'etag-v1b'])
     expect(up.find((x) => x.path.startsWith('/rest/videos/'))).toHaveLength(2)
-    expect(up.state.liPosts.at(-1).content).toEqual({ media: { id: 'urn:li:video:V1' } })
+    expect(posted().at(-1).content).toEqual({ media: { id: 'urn:li:video:V1' } })
   })
 
   test('Telegram gets the text under the images, or after them when it is too long for a caption', async () => {
     await connectTelegram(c)
     const a = await upload('one.png')
     const b = await upload('two.png')
+    const sent = () =>
+      up
+        .find((x) => x.host === 'api.telegram.org' && /\/send\w+$/.test(x.path))
+        .map((x) => ({ method: x.path.split('/').at(-1), body: x.body }))
     const send = async (text: string, media: { id: string }[]) => {
-      up.state.tgSent = []
+      up.clear()
       const p = await c.ok('posts.save', { channels: ['telegram'], text, media, action: 'now' })
       return (await waitForPost(c, p.id, 'published')).targets[0]
     }
     const t = await send('Short news', [{ id: a.id }, { id: b.id }])
-    const [album] = up.state.tgSent
+    const [album] = sent()
     expect(album.method).toBe('sendMediaGroup')
     expect(album.body.chat_id).toBe('@mychannel')
     expect(JSON.parse(album.body.media)).toEqual([
@@ -367,12 +378,12 @@ describe('publishing a post', () => {
     // Over 1024 characters: the photo goes first, then the text as its own message.
     const long = 'a'.repeat(1500)
     await send(long, [{ id: a.id }])
-    expect(up.state.tgSent.map((x) => [x.method, x.body.caption ?? x.body.text ?? null])).toEqual([
+    expect(sent().map((x) => [x.method, x.body.caption ?? x.body.text ?? null])).toEqual([
       ['sendPhoto', null],
       ['sendMessage', long],
     ])
     await send('Just text', [])
-    expect(up.state.tgSent).toEqual([
+    expect(sent()).toEqual([
       { method: 'sendMessage', body: { chat_id: '@mychannel', text: 'Just text' } },
     ])
     // Telegram's limit is 4096; the thread is joined into one message.
@@ -405,7 +416,7 @@ describe('publishing a post', () => {
   test('Discord gets each thread post as its own message, with the images and their alt text', async () => {
     await connectDiscord(c)
     const a = await upload('one.png')
-    up.state.dcSent = []
+    up.clear()
     const p = await c.ok('posts.save', {
       channels: ['discord'],
       text: 'Release notes',
@@ -414,8 +425,11 @@ describe('publishing a post', () => {
       action: 'now',
     })
     const t = (await waitForPost(c, p.id, 'published')).targets[0]
-    expect(up.state.dcSent.map((x) => x.payload.content)).toEqual(['Release notes', 'More below'])
-    const [first, second] = up.state.dcSent
+    const sent = up
+      .find((x) => x.host === 'discord.com' && x.method === 'POST')
+      .map((x) => ({ ...x.body, payload: JSON.parse(x.body.payload_json), wait: x.query.wait }))
+    expect(sent.map((x) => x.payload.content)).toEqual(['Release notes', 'More below'])
+    const [first, second] = sent
     expect(first.wait).toBe('true')
     expect(first.payload.attachments).toEqual([
       { id: 0, filename: 'one.png', description: 'A tiny test image' },
@@ -1165,11 +1179,7 @@ describe('each channel tries again on its own', () => {
 
       // Facebook's "temporarily blocked from posting" passes with time: it waits instead of failing.
       await c2.ok('channels.setEnabled', { id: 'facebook', enabled: true })
-      const { url } = await c2.ok('channels.connect', { id: 'facebook' })
-      await c2.fetch(
-        `oauth/facebook/callback?code=good-code&state=${new URL(url).searchParams.get('state')}`,
-        { redirect: 'manual' },
-      )
+      await signInOn(c2, 'facebook')
       up2.fail['graph.facebook.com/v21.0/555/feed'] = {
         status: 400,
         body: {

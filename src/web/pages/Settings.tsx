@@ -19,6 +19,7 @@ import {
   SCOPES,
   shortDate,
   signOut,
+  type State,
   tzLabel,
   url,
   when,
@@ -248,7 +249,7 @@ function Channels() {
   )
 }
 
-type Group = { id: string; name: string; channels: string[] }
+type Group = State['groups'][number]
 
 /** Named sets of channels: the composer picks one in a click, Calendar and Queue show one. */
 function Groups() {
@@ -363,7 +364,7 @@ function GroupRow({
               ))}
             </div>
           </div>
-          <div className="row grp-act">
+          <div className="row">
             <button type="button" className="lnk danger" onClick={() => void del()}>
               Delete group
             </button>

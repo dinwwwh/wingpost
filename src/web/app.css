@@ -594,7 +594,6 @@ select.input:disabled {
   display: inline-flex;
   gap: 4px;
 }
-.chan + .grp-card,
 .grp-card {
   border-top: 0;
 }
@@ -620,9 +619,6 @@ select.input:disabled {
   gap: 8px;
   font-size: 13px;
   cursor: pointer;
-}
-.grp-act {
-  align-items: center;
 }
 @media (max-width: 640px) {
   .showfor {
