@@ -295,6 +295,24 @@ describe('publishing a post', () => {
     }
   })
 
+  test('an X video goes up as a video and the post waits until X has processed it', async () => {
+    const v = await uploadMp4(c)
+    up.clear()
+    const p = await c.ok('posts.save', {
+      channels: ['x'],
+      text: 'Clip',
+      media: [{ id: v.id }],
+      action: 'now',
+    })
+    await waitForPost(c, p.id, 'published')
+    const tweet = up.find((x) => x.path === '/2/tweets' && x.method === 'POST')[0]
+    const [id] = tweet.body.media.media_ids
+    expect(up.state.xMedia[id]).toMatchObject({ media_category: 'tweet_video', parts: 1 })
+    const check = up.find((x) => x.path === '/2/media/upload' && x.method === 'GET')
+    expect(check).toHaveLength(1)
+    expect(tweet.at).toBeGreaterThanOrEqual(check[0].at)
+  })
+
   test('LinkedIn gets the post with its images and alt text, the thread and first comment as comments, and no character is lost', async () => {
     await connectLinkedIn(c)
     const a = await upload('one.png')

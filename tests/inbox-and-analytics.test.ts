@@ -400,6 +400,47 @@ describe('phone notifications', () => {
     expect(sent[0].headers.topic).toStartWith('fail-')
   })
 
+  test('new replies found by the background check tell your phone', async () => {
+    const up2 = startUpstream()
+    const at = new Date().toISOString()
+    up2.state.bskyNotifications = [
+      {
+        uri: 'at://did:plc:ann/app.bsky.feed.post/n1',
+        cid: 'nc1',
+        reason: 'reply',
+        indexedAt: at,
+        author: { did: 'did:plc:ann', handle: 'ann.bsky.social', displayName: 'Ann' },
+        record: { text: 'Hello!', createdAt: at },
+      },
+    ]
+    // The first background check runs 5 s after start; Bluesky and the phone are set up by then.
+    const s2 = await startServer({ upstream: up2.url, env: { WINGPOST_FIRST_RUN_MS: '5000' } })
+    try {
+      const c2 = await signIn(s2)
+      await c2.ok('push.subscribe', {
+        endpoint: 'https://push.example/phone',
+        keys: {
+          p256dh: createECDH('prime256v1').generateKeys().toString('base64url'),
+          auth: randomBytes(16).toString('base64url'),
+        },
+      })
+      await c2.ok('channels.add', { platform: 'bluesky' })
+      await c2.ok('channels.saveKeys', {
+        id: 'bluesky',
+        keys: { handle: 'me.bsky.social', appPassword: 'app-pass-1234' },
+      })
+      const sent = await until(async () => {
+        const x = up2.find((x) => x.path === '/phone')
+        return x.length > 0 && x
+      }, 20_000)
+      expect(sent.map((x) => x.headers.topic)).toEqual(['inbox'])
+      expect((await c2.ok('inbox.threads', {})).threads.map((t: any) => t.author)).toEqual(['Ann'])
+    } finally {
+      await s2.stop()
+      void up2.stop()
+    }
+  }, 60_000)
+
   test('notifications go only to public addresses, and stop when a device is signed out or turns them off', async () => {
     const keys = {
       p256dh: createECDH('prime256v1').generateKeys().toString('base64url'),

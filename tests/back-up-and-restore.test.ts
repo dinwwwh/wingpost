@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { createECDH, randomBytes } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 
@@ -297,6 +298,41 @@ describe('backups', () => {
     expect((await c.ok('backup.state')).error).toBe(null)
     await s.stop()
     void s3.stop()
+  }, 60_000)
+
+  test('a failing automatic backup tells your phone, once while it keeps failing', async () => {
+    // Twice: the first failure notifies; after a failed "Back up now", the automatic one does not.
+    for (const failedBefore of [false, true]) {
+      const up = startUpstream()
+      const s3 = startS3()
+      const s = await startServer({ upstream: up.url, env: { WINGPOST_FIRST_RUN_MS: '4000' } })
+      const c = await signIn(s, 'full', 'Owner')
+      await c.ok('push.subscribe', {
+        endpoint: 'https://push.example/phone',
+        keys: {
+          p256dh: createECDH('prime256v1').generateKeys().toString('base64url'),
+          auth: randomBytes(16).toString('base64url'),
+        },
+      })
+      await c.ok(
+        'backup.saveStorage',
+        storageOf(s3, { secretAccessKey: 's3-secret-value', password: '' }),
+      )
+      s3.state.fail = 1000
+      const failedAt = async () => (await c.ok('backup.state')).error?.at?.getTime()
+      if (failedBefore) expect((await c.call('backup.now')).status).toBe(400)
+      const manual = (await failedAt()) ?? 0
+      await until(async () => ((await failedAt()) ?? 0) > manual, 20_000)
+      const pushes = () => up.find((x) => x.path === '/phone').length
+      if (failedBefore) {
+        await Bun.sleep(500)
+        expect(pushes()).toBe(0)
+      } else await until(async () => pushes() === 1)
+      expect((await c.ok('state')).backupFailing).toEqual({ lastAt: null })
+      await s.stop()
+      void up.stop()
+      void s3.stop()
+    }
   }, 60_000)
 
   test('restoring from Settings checks the backup, then puts it in place after a restart', async () => {
