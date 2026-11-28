@@ -37,9 +37,11 @@ export function Analytics() {
     kpi('Replies', 'replies', fmtN(k.replies)),
   ]
   const metric = r.hasImpressions ? 'impressions' : 'engagements'
-  const max = Math.max(1, ...r.days.map((d) => d[metric]))
+  // A round, even top, so the middle line is a whole number (2, 1, 0 with no data).
+  const max = Math.max(2, ...r.days.map((d) => d[metric]))
   const step = 10 ** Math.floor(Math.log10(max))
-  const nice = Math.ceil(max / step) * step
+  const top = Math.ceil(max / step) * step
+  const nice = top % 2 ? top + 1 : top
   const every = days === 7 ? 1 : days === 30 ? 5 : 15
   const heatMax = Math.max(1, ...r.heat.cells.flat())
   const best = r.heat.best
@@ -105,7 +107,7 @@ export function Analytics() {
         <div className="chart">
           <div className="yax">
             <span>{fmtN(nice)}</span>
-            <span>{fmtN(Math.round(nice / 2))}</span>
+            <span>{fmtN(nice / 2)}</span>
             <span>0</span>
           </div>
           <div className="plot">

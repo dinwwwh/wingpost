@@ -113,7 +113,7 @@ describe('preview a post', () => {
     pv = page.getByRole('dialog').locator('.pv')
     await see(pv, 'Wingpost')
     expect(await pv.locator('.pv-text').allInnerTexts()).toEqual(['One', 'Two'])
-    expect(await pv.innerText()).toContain('Today at')
+    expect(await pv.innerText()).toContain('9:00 AM') // the post's time, like Discord shows it
     await close()
   }, 30_000)
 

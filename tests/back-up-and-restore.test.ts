@@ -29,7 +29,7 @@ const tarCat = (file: string, name: string) => {
   const p = Bun.spawnSync(['tar', '-xOf', basename(file), name], { cwd: dirname(file) })
   return p.stdout.toString()
 }
-/** What Settings › Backups saves for the test storage; `extra` sets the secret and password. */
+/** What Settings › Backup saves for the test storage; `extra` sets the secret and password. */
 const storageOf = (s3: ReturnType<typeof startS3>, extra: object) => ({
   endpoint: s3.endpoint,
   bucket: s3.bucket,
@@ -42,6 +42,7 @@ const DATA_TOP = new Set([
   'wingpost.sqlite',
   'wingpost.sqlite-wal',
   'wingpost.sqlite-shm',
+  'wingpost.lock',
   'media',
   'backups',
   'logs',
@@ -278,7 +279,10 @@ describe('backups', () => {
     t.send('not the password\r')
     await t.see('Wrong backup password. Nothing was changed.')
     expect(await t.exit()).not.toBe(0)
-    expect(readdirSync(fresh, { recursive: true })).toEqual(['backups']) // an empty folder
+    // No data, only the lock the command took.
+    expect(readdirSync(fresh, { recursive: true }).filter((f) => f !== 'wingpost.lock')).toEqual([
+      'backups',
+    ])
     // Without the password, new backups are plain. It can be removed while storage is down.
     s3.state.fail = 100
     await c.ok('backup.removePassword')
@@ -416,6 +420,20 @@ describe('backups', () => {
     await s2.stop()
     void s3.stop()
   }, 60_000)
+
+  test('restore, rollback and a second server refuse while the server is running, and work once it stops', async () => {
+    const s = await startServer({})
+    const file = join(tmp('wp-run'), 'b.tar')
+    expect((await runCli(s.dataDir, 'backup', file)).code).toBe(0)
+    for (const cmd of [['restore', file], ['rollback'], ['serve', '--port', '0']]) {
+      const r = await runCli(s.dataDir, ...cmd)
+      expect(r.code).not.toBe(0)
+      expect(r.err).toContain('Wingpost is already running on')
+      expect(r.err).toContain('Stop it first (docker stop wingpost)')
+    }
+    await s.stop()
+    expect((await runCli(s.dataDir, 'restore', file)).code).toBe(0)
+  }, 30_000)
 
   test('restore checks the backup first and only puts back data', async () => {
     const dir = tmp('wp-restore')

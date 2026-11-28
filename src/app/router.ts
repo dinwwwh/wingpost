@@ -20,7 +20,7 @@ import * as media from './services/media'
 import * as posts from './services/posts'
 import * as push from './services/push'
 import * as settings from './services/settings'
-import { isDate } from './time'
+import { isDate, validTimeZone } from './time'
 
 const read = authed('read')
 const draft = authed('draft')
@@ -78,11 +78,22 @@ const appRouter = {
         context.inst.audit.add(context.actor, 'settings.url', `Changed the public URL to ${u}`)
         return { baseUrl: u.toString() }
       }),
-    finishSetup: full.handler(({ context }) => {
-      context.inst.settings.set('setupDone', true)
-      context.inst.audit.add(context.actor, 'settings.setup', 'Finished setup')
-      return { ok: true }
-    }),
+    /** `timezone` is the browser's, kept unless one was already picked (the server's is often UTC). */
+    finishSetup: full
+      .input(z.object({ timezone: z.string().optional() }).optional())
+      .handler(({ input, context }) => {
+        const zone = input?.timezone
+        const pick =
+          !!zone && validTimeZone(zone) && context.inst.settings.get('timezone', null) === null
+        if (pick) context.inst.settings.set('timezone', zone)
+        context.inst.settings.set('setupDone', true)
+        context.inst.audit.add(
+          context.actor,
+          'settings.setup',
+          pick ? `Finished setup (time zone ${zone})` : 'Finished setup',
+        )
+        return { ok: true }
+      }),
     setQueuePaused: full.input(z.object({ paused: z.boolean() })).handler(({ input, context }) => {
       settings.setQueuePaused(context.inst, input.paused)
       context.inst.audit.add(
