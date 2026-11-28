@@ -6,7 +6,7 @@ import { Command, InvalidArgumentError, Option } from 'commander'
 
 import { wingpostApp } from './app'
 import { appRoutes, exportAll } from './app/http'
-import { appRouter } from './app/router'
+import { router } from './app/router'
 import { MAX_UPLOAD } from './app/services/media'
 import { BRAND } from './brand'
 import { canPrompt, confirm, password, select, text } from './cli/prompt'
@@ -22,13 +22,9 @@ import {
   storage,
 } from './core/backup'
 import { allMigrations, Instance } from './core/instance'
-import { coreRouter } from './core/router'
 import { type Scope, SCOPE_LABEL, SCOPES } from './core/scopes'
 import { createFetchHandler } from './core/server'
 import { loadWebAssets } from './web/assets'
-
-export const router = { ...coreRouter, ...appRouter }
-export type AppRouter = typeof router
 
 const COMMANDS = [
   { value: 'serve', label: 'Start the server' },
@@ -178,9 +174,7 @@ async function run(cmd: string, args: string[], flags: Flags) {
         hostname: cfg.host,
         // Room for the largest upload plus the form around it.
         maxRequestBodySize: MAX_UPLOAD + 88 * 1024 * 1024,
-        // /healthz answers outside any sub-path, for `wingpost health` (the image's HEALTHCHECK).
-        fetch: (req) =>
-          new URL(req.url).pathname === '/healthz' ? new Response('ok') : handle(req),
+        fetch: handle,
         idleTimeout: 120,
       })
       inst.jobs.retryBaseMs = n('RETRY_BASE_MS') ?? inst.jobs.retryBaseMs

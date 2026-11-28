@@ -75,6 +75,8 @@ export function createFetchHandler(opts: {
   const routes = opts.routes ?? []
 
   return async function handle(req: Request): Promise<Response> {
+    // Outside any sub-path or tenant, for `wingpost health` (the image's HEALTHCHECK).
+    if (new URL(req.url).pathname === '/healthz') return new Response('ok')
     const hit = opts.provider.route(req)
     if (!hit) return new Response('Not found', { status: 404 })
     const { inst, path } = hit

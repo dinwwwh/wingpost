@@ -4,10 +4,10 @@ import type { RouterClient } from '@orpc/server'
 import { createTanstackQueryUtils } from '@orpc/tanstack-query'
 import { QueryCache, QueryClient } from '@tanstack/react-query'
 
+import type { AppRouter } from '../app/router'
 import { addDays, fromZoned, zoned } from '../app/time'
 import { BRAND } from '../brand'
 import { allows, type Scope } from '../core/scopes'
-import type { AppRouter } from '../main'
 
 export { addDays, fromZoned, zoned }
 

@@ -5,10 +5,10 @@ import { join } from 'node:path'
 
 import { wingpostApp } from '../src/app'
 import { appRoutes } from '../src/app/http'
+import { router } from '../src/app/router'
 import { actorFromRequest, type AuthProvider } from '../src/core/auth/provider'
 import { Instance } from '../src/core/instance'
 import { createFetchHandler } from '../src/core/server'
-import { router } from '../src/main'
 import { loadWebAssets } from '../src/web/assets'
 
 const ROOT = process.env.MT_ROOT!
