@@ -271,7 +271,7 @@ export const x: Platform = {
       progress.created(i, r.data.id)
     }
     const user = tokenOf(ctx).username ?? 'i'
-    return { id: ids[0], url: `https://x.com/${user}/status/${ids[0]}`, parts: ids }
+    return { id: ids[0], url: `https://x.com/${user}/status/${ids[0]}` }
   },
 
   async fetchReplies(ctx, since) {

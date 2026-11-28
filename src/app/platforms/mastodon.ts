@@ -216,7 +216,7 @@ export const mastodon: Platform = {
       progress.created(i, id)
     }
     const acct = tokenOf(ctx)?.acct
-    return { id: ids[0], url: acct && `${server(ctx).origin}/@${acct}/${ids[0]}`, parts: ids }
+    return { id: ids[0], url: acct && `${server(ctx).origin}/@${acct}/${ids[0]}` }
   },
 
   async fetchReplies(ctx, since) {
