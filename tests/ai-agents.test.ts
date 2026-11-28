@@ -228,10 +228,14 @@ describe('AI agents over MCP', () => {
     expect(one.structuredContent.items.map((t: any) => t.key)).toEqual([gus.key])
 
     // A Write agent can post at once; a Read agent can see how posts did.
+    const reader = await agent('read', 'Stats')
+    const blueskyPosts = async () =>
+      (await call(reader, 'get_analytics', { days: 7 })).structuredContent.byChannel.find(
+        (x: any) => x.id === 'bluesky',
+      ).posts
+    const before = await blueskyPosts()
     const live = await call(writer, 'publish_now', { channels: ['bluesky'], text: 'Agent live' })
     expect((await waitForPost(c, live.structuredContent.id, 'published')).text).toBe('Agent live')
-    const stats = await call(await agent('read', 'Stats'), 'get_analytics', { days: 7 })
-    expect(stats.structuredContent.kpis.current.posts).toBeGreaterThan(0)
-    expect(stats.structuredContent.byChannel.map((x: any) => x.id)).toContain('bluesky')
+    expect(await blueskyPosts()).toBe(before + 1)
   })
 })
