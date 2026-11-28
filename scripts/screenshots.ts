@@ -7,7 +7,15 @@ import { join } from 'node:path'
 
 import { chromium, type Page } from 'playwright'
 
-import { connectAll, signIn, startServer } from '../tests/harness'
+import {
+  connectAll,
+  connectLinkedIn,
+  connectMastodon,
+  connectTelegram,
+  connectThreads,
+  signIn,
+  startServer,
+} from '../tests/harness'
 import { startS3, startUpstream } from '../tests/upstream'
 
 const out = join(import.meta.dir, '..', 'docs', 'images')
@@ -20,7 +28,14 @@ const browser = await chromium.launch()
 try {
   const c = await signIn(s, 'full', 'Demo')
   await connectAll(c)
+  await connectMastodon(c)
+  await connectThreads(c)
+  await connectLinkedIn(c)
+  await connectTelegram(c)
   await c.ok('settings.finishSetup')
+  // Groups of channels, one click in the composer.
+  await c.ok('groups.save', { name: 'Brand', channels: ['x', 'linkedin', 'facebook', 'threads'] })
+  await c.ok('groups.save', { name: 'Community', channels: ['bluesky', 'mastodon', 'telegram'] })
   await c.ok('settings.saveGeneral', { workspaceName: 'Northwind Studio' })
   await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
   await c.ok('tokens.create', { name: 'Claude Desktop', scope: 'write' })
@@ -62,7 +77,7 @@ try {
     ['Studio tour, in twelve photos.', studio],
   ] as const) {
     const p = await c.ok('posts.save', {
-      channels: ['x', 'bluesky', 'facebook'],
+      channels: ['x', 'bluesky', 'facebook', 'mastodon', 'threads', 'linkedin'],
       text,
       media: [{ id: media.id }],
       action: 'now',
@@ -101,6 +116,20 @@ try {
       },
     },
   }))
+  up.state.mastoNotifications = [
+    {
+      id: 'n1',
+      type: 'mention',
+      created_at: at(25),
+      account: { id: '9', username: 'sam', acct: 'sam@social.example', display_name: 'Sam Rivera' },
+      status: {
+        id: 's1',
+        in_reply_to_id: remote('mastodon'),
+        content: '<p>Dark mode at last. The contrast is just right.</p>',
+        visibility: 'public',
+      },
+    },
+  ]
   await c.ok('inbox.sync')
   await c.ok('analytics.report', { days: 7 }) // looking fetches the numbers
   // Spread the posts over the last week with different reach, so Analytics has a shape.
@@ -132,27 +161,33 @@ try {
     t.setHours(h, m, 0, 0)
     return t
   }
+  const brand = ['x', 'linkedin', 'facebook', 'threads']
+  const community = ['bluesky', 'mastodon', 'telegram']
   const planned: [string, string[], number, number, number?][] = [
-    ['Behind the scenes: how we pick colors for a new theme.', ['bluesky', 'facebook'], 0, 9],
-    ['Live Q&A on Thursday at 5 PM. Bring your questions.', ['x', 'facebook'], 0, 14, 30],
-    ['New tutorial: schedule a month of posts in ten minutes.', ['x', 'bluesky'], 1, 10],
-    ['Studio playlist for focused work.', ['bluesky'], 2, 12],
+    ['Behind the scenes: how we pick colors for a new theme.', community, 0, 9],
+    ['Live Q&A on Thursday at 5 PM. Bring your questions.', brand, 0, 14, 30],
     [
-      'Our pricing is now simpler. One plan, everything in it.',
-      ['x', 'bluesky', 'facebook'],
-      2,
-      16,
+      'New tutorial: schedule a month of posts in ten minutes.',
+      ['x', 'bluesky', 'linkedin'],
+      1,
+      10,
     ],
-    ['Live Q&A starts in one hour.', ['x', 'facebook'], 3, 16],
-    ['Weekend reading: five essays on making small software.', ['bluesky'], 4, 11],
-    ['Thank you for 10,000 followers!', ['x', 'bluesky', 'facebook'], 5, 10, 30],
-    ['A quiet Sunday at the studio.', ['facebook'], 6, 13],
+    ['Studio playlist for focused work.', ['bluesky', 'mastodon'], 2, 12],
+    ['Our pricing is now simpler. One plan, everything in it.', [...brand, ...community], 2, 16],
+    ['Live Q&A starts in one hour.', ['x', 'threads', 'telegram'], 3, 16],
+    ['Weekend reading: five essays on making small software.', community, 4, 11],
+    ['Thank you for 10,000 followers!', [...brand, 'bluesky', 'mastodon'], 5, 10, 30],
+    ['A quiet Sunday at the studio.', ['facebook', 'threads'], 6, 13],
   ]
   for (const [text, channels, d, h, m] of planned)
     await c.ok('posts.save', {
       channels,
       text,
       overrides: text.startsWith('Live Q&A on') ? { x: `${text} #design` } : undefined,
+      // A thread: the next parts go out as replies, or as comments where a channel has no threads.
+      thread: text.startsWith('Live Q&A on')
+        ? ['We will cover the new pricing and what is coming next.', 'Ask ahead in the replies.']
+        : undefined,
       action: 'schedule',
       scheduledAt: day(d, h, m),
     })
@@ -174,6 +209,8 @@ try {
   await shot(page, 'calendar')
   await page.getByText('Live Q&A on Thursday').first().click()
   const dialog = page.getByRole('dialog')
+  // Let the dialog finish opening: a click during its animation scrolls it.
+  await page.waitForTimeout(500)
   await dialog.locator('.ctab', { hasText: 'X' }).first().click()
   await shot(page, 'composer')
   await page.keyboard.press('Escape')

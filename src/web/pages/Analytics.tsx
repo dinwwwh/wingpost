@@ -97,7 +97,7 @@ export function Analytics() {
           <span className="muted small">
             Per day, by the day each post went out
             {r.noImpressions.length > 0 &&
-              `. ${r.noImpressions.join(' and ')} ${r.noImpressions.length > 1 ? 'do' : 'does'} not report impressions`}
+              `. ${new Intl.ListFormat('en').format(r.noImpressions)} ${r.noImpressions.length > 1 ? 'do' : 'does'} not report impressions`}
           </span>
         </div>
         <div className="chart">

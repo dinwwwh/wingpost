@@ -96,14 +96,16 @@ export function channelsFor(s: State, show: string): string[] | null {
 }
 
 /** The channel tiles of a post. */
-export function Chips({ ids }: { ids: string[] }) {
+export function Chips({ ids, max = Infinity }: { ids: string[]; max?: number }) {
   const { state } = useApp()
+  const shown = ids.length > max ? ids.slice(0, max - 1) : ids
   return (
     <>
-      {ids.map((id) => {
+      {shown.map((id) => {
         const c = state.channels.find((x) => x.id === id)
         return c ? <Tile key={id} id={c.platform} short={c.short} size="xs" title={c.name} /> : null
       })}
+      {shown.length < ids.length && <span className="ch-more">+{ids.length - shown.length}</span>}
     </>
   )
 }
