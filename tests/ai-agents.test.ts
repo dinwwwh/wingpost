@@ -193,14 +193,24 @@ describe('AI agents over MCP', () => {
       bluesky: 'Draft for Bluesky',
     })
 
-    // Published posts stay; others are deleted.
+    // Draft tokens delete drafts only, as Draft sessions do; published posts stay.
+    expect((await call(drafter, 'delete_post', { id })).content[0].text).toBe(
+      'Draft access can only delete drafts.',
+    )
+    const gone = await call(drafter, 'create_draft', { channels: ['x'], text: 'Throwaway' })
+    expect(
+      (await call(drafter, 'delete_post', { id: gone.structuredContent.id })).isError,
+    ).toBeFalsy()
     const kept = await call(writer, 'delete_post', { id: post.id })
     expect(kept.content[0].text).toBe('Published posts cannot be deleted from here.')
     expect((await call(writer, 'delete_post', { id })).isError).toBeFalsy()
     expect((await c.call('posts.get', { id })).status).toBe(404)
     // Activity shows only the delete that happened.
     const deletes = await c.ok('audit.list', { action: 'post.delete' })
-    expect(deletes.map((e: any) => e.summary)).toEqual([expect.stringContaining('Agent edited')])
+    expect(deletes.map((e: any) => e.summary)).toEqual([
+      'Deleted the post “Agent edited” on Bluesky',
+      'Deleted the post “Throwaway” on X',
+    ])
 
     up.state.fbComments = [
       {

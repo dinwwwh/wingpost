@@ -311,7 +311,8 @@ export function Calendar() {
                       <span className="ag-time">{t12(x.at.time)}</span>
                       <span className="ag-text">{snippet(x)}</span>
                       <span className="chs">
-                        <Chips ids={x.channels} />
+                        {/* Three and a count, as on the week grid, so the text has room. */}
+                        <Chips ids={x.channels} max={3} />
                       </span>
                     </button>
                   ))}

@@ -6,7 +6,7 @@ import type { Actor } from '../../core/auth/provider'
 import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { fetchPublic } from '../../core/public-fetch'
-import { allows, type Scope, SCOPE_LABEL } from '../../core/scopes'
+import { allows, type Scope, SCOPE_LABEL, SCOPES } from '../../core/scopes'
 import { mcpLog } from '../schema'
 import * as analytics from './analytics'
 import * as channels from './channels'
@@ -85,7 +85,7 @@ const slim = (p: posts.PostDTO) => ({
 const save = (inst: Instance, actor: Actor, input: posts.SaveInput) =>
   slim(posts.save(inst, actor, input))
 
-const TOOLS: Tool[] = [
+const ALL: Tool[] = [
   {
     id: 'list_channels',
     desc: 'See which channels (accounts) are connected; a platform can have several',
@@ -195,8 +195,9 @@ const TOOLS: Tool[] = [
   },
   {
     id: 'delete_post',
-    desc: 'Delete a post that is not published yet',
-    scope: 'write',
+    // Like the app: Draft access deletes drafts, Write access scheduled posts too.
+    desc: 'Delete a draft, or a scheduled post',
+    scope: 'draft',
     input: z.object({ id: z.string() }),
     run: (inst, a, actor) => {
       if (posts.get(inst, a.id).status === 'published')
@@ -245,6 +246,8 @@ const TOOLS: Tool[] = [
     run: (inst, a) => analytics.report(inst, { days: a.days ?? 30, channel: a.channel }),
   },
 ]
+// Listed by the access they need (read first), so Settings › MCP reads top to bottom.
+const TOOLS = ALL.toSorted((a, b) => SCOPES.indexOf(a.scope) - SCOPES.indexOf(b.scope))
 
 export const mcpEnabled = (inst: Instance) => inst.settings.get('mcpEnabled', true)
 const disabledTools = (inst: Instance) =>
