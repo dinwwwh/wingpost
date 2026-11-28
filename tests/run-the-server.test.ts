@@ -177,6 +177,13 @@ describe('several people on one server', () => {
 
       // URLs are per tenant.
       expect((await a.ok('mcp.state')).url).toBe(`${origin}/t/a/mcp`)
+      // The host sets each tenant's address and restarts; a tenant can do neither.
+      expect(await a.err('settings.savePublicUrl', { url: 'https://elsewhere.example' })).toBe(
+        '400 The public URL is set by the server.',
+      )
+      expect(await a.err('backup.restore', { name: 'any.tar' })).toBe(
+        '400 This server can’t restart itself. Use the command.',
+      )
       // Each tenant's state is in its own folder, and nothing else is written.
       expect(readdirSync(root).toSorted()).toEqual(['a', 'b'])
       for (const t of ['a', 'b'])
