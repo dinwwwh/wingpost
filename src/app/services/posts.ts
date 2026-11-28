@@ -217,7 +217,10 @@ export function problems(inst: Instance, input: SaveInput): string[] {
     const p = platform(r.platform)
     const name = names[n]
     const count = (text: string) => countFor(p.id, text)
-    if (!r.enabled) out.push(`${name} is turned off.`)
+    const status = channels.statusOf(inst, r)
+    if (status === 'off') out.push(`${name} is turned off.`)
+    // An expired sign-in may be renewed before the time, so only a channel never set up is refused.
+    if (status === 'need') out.push(`${name} is not set up yet. Finish it in Settings › Channels.`)
     const [t] = textFor(p.threads, input.overrides?.[id] ?? input.text, input.thread ?? [])
     if (!t.trim() && !input.media?.length) out.push(`The ${name} version is empty.`)
     const over = count(t) - p.limit

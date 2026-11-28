@@ -485,6 +485,14 @@ describe('publishing a post', () => {
       '400 That time is in the past. Pick a later time or use Publish now.',
     )
     expect(await save({ channels: [], action: 'now' })).toBe('400 Pick at least one channel.')
+    // An account with no keys yet can hold a draft, but nothing can go out on it.
+    const fresh = await c.ok('channels.add', { platform: 'bluesky' })
+    expect(await save({ channels: [fresh.id], action: 'now' })).toBe(
+      `400 ${fresh.name} is not set up yet. Finish it in Settings › Channels.`,
+    )
+    const kept = await c.ok('posts.save', { channels: [fresh.id], text: 'hi', action: 'draft' })
+    await c.ok('posts.remove', { id: kept.id })
+    await c.ok('channels.remove', { id: fresh.id })
     const pub = (await c.ok<any[]>('posts.list', { status: ['published'] }))[0]
     expect(await save({ id: pub.id, action: 'draft' })).toBe(
       '409 This post is already published and cannot be changed.',
