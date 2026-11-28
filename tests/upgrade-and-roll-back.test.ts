@@ -4,6 +4,7 @@ import { createCipheriv, randomBytes } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
+import { version } from '../package.json'
 import { runCli, signIn, startServer, tmp } from './harness'
 import { startUpstream } from './upstream'
 
@@ -221,7 +222,7 @@ describe('upgrading', () => {
     expect(refused.code).toBe(1)
     expect(refused.err).toContain('upgraded by Wingpost 9.9.9')
     expect(refused.err).toContain(
-      'run --rm -v wingpost:/data ghcr.io/dinwwwh/wingpost:0.1.0 rollback',
+      `run --rm -v wingpost:/data ghcr.io/dinwwwh/wingpost:${version} rollback`,
     )
 
     const rb = await runCli(dir, 'rollback')
@@ -255,8 +256,9 @@ describe('upgrading', () => {
 })
 
 test('the README and compose.yaml pin the current version', () => {
-  const { version } = JSON.parse(sql('package.json'))
-  expect(sql('compose.yaml')).toContain(`ghcr.io/dinwwwh/wingpost:${version}`)
-  expect(sql('README.md')).toContain(`ghcr.io/dinwwwh/wingpost:${version}`)
-  expect(sql('src/brand.ts')).toContain(`version: '${version}'`)
+  for (const f of ['compose.yaml', 'README.md']) {
+    const tags = [...sql(f).matchAll(/ghcr\.io\/dinwwwh\/wingpost:(\d[\w.-]*)/g)].map((m) => m[1])
+    expect(tags.length).toBeGreaterThan(0)
+    expect(tags.filter((t) => t !== version)).toEqual([])
+  }
 })

@@ -39,7 +39,7 @@ jobs:
         run: |
           got="$(./dist/wingpost version)"
           echo "$got"
-          [ "$got" = "Wingpost ${GITHUB_REF_NAME#v}" ] || { echo "Tag $GITHUB_REF_NAME does not match: bump src/brand.ts and package.json"; exit 1; }
+          [ "$got" = "Wingpost ${GITHUB_REF_NAME#v}" ] || { echo "Tag $GITHUB_REF_NAME does not match: bump version in package.json"; exit 1; }
       - name: The image starts and makes a code
         run: |
           docker build -t wingpost:ci .

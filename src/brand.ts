@@ -1,9 +1,12 @@
 // Every user-visible name of the product lives here, so a rename is one edit.
+import { version } from '../package.json'
+
 export const BRAND = {
   name: 'Wingpost',
   bin: 'wingpost',
   envPrefix: 'WINGPOST',
   dbFile: 'wingpost.sqlite',
-  version: '0.1.0',
+  /** From package.json, so a release bumps one file. */
+  version,
   image: 'ghcr.io/dinwwwh/wingpost',
 } as const
