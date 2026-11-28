@@ -48,6 +48,8 @@ async function login(page: Page, scope: Scope, name: string) {
     .click()
   await page.locator('#code-in').fill(await s.code(scope, name))
   await page.getByRole('button', { name: 'Unlock workspace' }).click()
+  // Signed in once the code screen is gone; a page.goto before then would land signed out.
+  await gone(page.locator('#code-in'))
 }
 
 beforeAll(async () => {
@@ -700,6 +702,20 @@ describe('web app', () => {
     expect(new URL(page.url()).pathname).toEndWith('settings/channels')
     await api.ok('posts.remove', { id: p.id })
     await api.ok('channels.remove', { id: 'linkedin' })
+    await page.close()
+  }, 30_000)
+
+  test('a failed platform sign-in says why once, not again after a reload', async () => {
+    await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')
+    const page = track(await browser.newPage())
+    await login(page, 'full', 'Laptop')
+    // An expired sign-in link comes back with no channel to open.
+    await page.goto(s.base + 'oauth/facebook/callback?code=x&state=gone')
+    await see(page.locator('.toast'), 'This sign-in link expired')
+    expect(new URL(page.url()).search).toBe('')
+    await page.reload()
+    await see(page.locator('.chan'))
+    expect(await page.locator('.toast').count()).toBe(0)
     await page.close()
   }, 30_000)
 

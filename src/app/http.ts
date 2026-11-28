@@ -28,9 +28,12 @@ const routes: HttpRoute[] = [
     const pid = m[1]
     if (!PLATFORMS.some((p) => p.id === pid)) return deny(404, 'Unknown platform')
     const params = new URL(req.url).searchParams
-    const ch = channels.oauthChannel(inst, params) ?? ''
+    const ch = channels.oauthChannel(inst, params)
     const back = (q: string) =>
-      Response.redirect(inst.url(`settings/channels?ch=${encodeURIComponent(ch)}&${q}`), 302)
+      Response.redirect(
+        inst.url(`settings/channels?${ch ? `ch=${encodeURIComponent(ch)}&` : ''}${q}`),
+        302,
+      )
     if (!actor || !allows(actor.scope, 'full'))
       return back(
         `error=${encodeURIComponent('Open this link in a browser that is signed in with full access.')}`,
