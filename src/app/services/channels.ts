@@ -102,6 +102,9 @@ function computeStatus(
   return r.status === 'ok' ? 'ok' : 'ready'
 }
 
+/** What Settings › Channels shows for the account: off, need (keys or sign-in missing), ready, ok, expired. */
+export const statusOf = (inst: Instance, r: Row) => computeStatus(inst, platform(r.platform), r)
+
 type StatusExtra = Partial<
   Pick<Row, 'accountName' | 'accountHandle' | 'accountId' | 'lastError' | 'lastTestAt'>
 >
@@ -350,7 +353,7 @@ export const list = (inst: Instance) => {
 export const summaries = (inst: Instance) => {
   const rows = all(inst)
   const names = labels(rows)
-  return rows.map((r) => summary(r, names.get(r.id)!, computeStatus(inst, platform(r.platform), r)))
+  return rows.map((r) => summary(r, names.get(r.id)!, statusOf(inst, r)))
 }
 
 /**
