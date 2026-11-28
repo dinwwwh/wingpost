@@ -83,3 +83,7 @@ rules = { "no-console" = "off" }
 [[lint.overrides]]
 files = ["tests/**"]
 rules = { "no-unused-vars" = "off", "no-control-regex" = "off" }
+
+# Stops any server a failed test left running.
+[test]
+preload = ["./tests/preload.ts"]
