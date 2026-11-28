@@ -51,13 +51,10 @@ export function startUpstream() {
     thReplies: {} as Record<string, any[]>,
     thTokens: new Set(['th-long']),
     // LinkedIn (sign-in code good-code, app secret li-secret)
-    liPosts: [] as any[],
     liVideoChecks: 0,
     // Telegram (bot token 42:tg-secret, channels @mychannel and @second)
     tgAdmin: true, // the bot can post in the channels
-    tgSent: [] as { method: string; body: any }[],
     // Discord (webhook https://discord.com/api/webhooks/111/dc-secret)
-    dcSent: [] as any[],
   }
 
   const server = Bun.serve({
@@ -552,7 +549,6 @@ export function startUpstream() {
             return json({ status: state.liVideoChecks++ ? 'AVAILABLE' : 'PROCESSING' })
           if (p === '/rest/posts' && req.method === 'POST') {
             const id = `urn:li:share:${++seq}`
-            state.liPosts.push({ ...body, id })
             return new Response(null, { status: 201, headers: { 'x-restli-id': id } })
           }
           if (/^\/rest\/socialActions\/[^/]+\/comments$/.test(p))
@@ -586,7 +582,6 @@ export function startUpstream() {
                 : { status: 'left' },
             )
           if (m[2].startsWith('send')) {
-            state.tgSent.push({ method: m[2], body })
             const msg = () => ({
               message_id: ++seq,
               chat: { id: chat.id, username: chat.username },
@@ -602,11 +597,6 @@ export function startUpstream() {
             return json({ message: 'Invalid Webhook Token', code: 50027 }, 401)
           if (req.method === 'GET')
             return json({ id: '111', name: 'Wingpost', channel_id: '222', guild_id: '333' })
-          state.dcSent.push({
-            ...body,
-            payload: JSON.parse(body.payload_json),
-            wait: u.searchParams.get('wait'),
-          })
           return json({ id: String(9000 + ++seq), channel_id: '222' })
         }
 

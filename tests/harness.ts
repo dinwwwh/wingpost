@@ -248,6 +248,13 @@ async function have(c: Client, platform: string) {
     await c.ok('channels.add', { platform })
 }
 
+/** Clicks Connect and gets through the platform's sign-in page, as a person would. */
+export async function signInOn(c: Client, id: string, platform = id) {
+  const { url } = await c.ok('channels.connect', { id })
+  const state = new URL(url).searchParams.get('state')
+  return c.fetch(`oauth/${platform}/callback?code=good-code&state=${state}`, { redirect: 'manual' })
+}
+
 /** Connects the three mock channels the way a person would in Settings › Channels. */
 export async function connectAll(c: Client) {
   await have(c, 'bluesky')
@@ -264,11 +271,7 @@ export async function connectAll(c: Client) {
   await c.ok('channels.test', { id: 'x' })
   await have(c, 'facebook')
   await c.ok('channels.saveKeys', { id: 'facebook', keys: { appId: '123', appSecret: 'sec' } })
-  const { url } = await c.ok('channels.connect', { id: 'facebook' })
-  await c.fetch(
-    `oauth/facebook/callback?code=good-code&state=${new URL(url).searchParams.get('state')}`,
-    { redirect: 'manual' },
-  )
+  await signInOn(c, 'facebook')
 }
 
 /** Connects the mock Mastodon account with a server address and an access token. */
@@ -285,11 +288,7 @@ export async function connectMastodon(c: Client) {
 export async function connectThreads(c: Client) {
   await have(c, 'threads')
   await c.ok('channels.saveKeys', { id: 'threads', keys: { appId: '55', appSecret: 'th-secret' } })
-  const { url } = await c.ok('channels.connect', { id: 'threads' })
-  await c.fetch(
-    `oauth/threads/callback?code=good-code&state=${new URL(url).searchParams.get('state')}`,
-    { redirect: 'manual' },
-  )
+  await signInOn(c, 'threads')
 }
 
 /** Connects the mock LinkedIn profile: its app's keys, then signing in on LinkedIn. */
@@ -299,11 +298,7 @@ export async function connectLinkedIn(c: Client) {
     id: 'linkedin',
     keys: { clientId: 'li-app', clientSecret: 'li-secret' },
   })
-  const { url } = await c.ok('channels.connect', { id: 'linkedin' })
-  await c.fetch(
-    `oauth/linkedin/callback?code=good-code&state=${new URL(url).searchParams.get('state')}`,
-    { redirect: 'manual' },
-  )
+  await signInOn(c, 'linkedin')
 }
 
 /** Connects the mock Telegram channel @mychannel with the bot token. */
