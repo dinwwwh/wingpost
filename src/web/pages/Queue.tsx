@@ -64,8 +64,9 @@ export function Queue() {
     enabled: !!showChannels,
     refetchInterval: pollPosts(state),
   })
-  const all = (showChannels && shownCounts.data) || state.counts
-  const counts = { ...all, scheduled: all.scheduled + all.publishing }
+  // Counts for the channels on show; none until they load, so no tab shows another scope's count.
+  const all = showChannels ? shownCounts.data : state.counts
+  const counts = all && { ...all, scheduled: all.scheduled + all.publishing }
   const on = state.channels.filter(
     (c) => c.enabled && (!showChannels || showChannels.includes(c.id)),
   )
@@ -86,7 +87,7 @@ export function Queue() {
           options={FILTERS.map(([f, l]) => [
             f,
             <>
-              {l} <span className="count">{counts[f]}</span>
+              {l} {counts && <span className="count">{counts[f]}</span>}
             </>,
           ])}
           onChange={pick}
@@ -211,7 +212,7 @@ export function Queue() {
         </section>
       ))}
       {/* The server sends at most 1000 posts. */}
-      {q.data && q.data.length >= 1000 && q.data.length < counts[filter] && (
+      {counts && q.data && q.data.length >= 1000 && q.data.length < counts[filter] && (
         <p className="muted small">
           Showing {q.data.length} of {counts[filter]} posts.
         </p>
