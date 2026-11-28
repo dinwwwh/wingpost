@@ -16,7 +16,7 @@ export class Files {
   async put(key: string, data: Blob | ArrayBuffer | Uint8Array | string): Promise<number> {
     const p = this.path(key)
     mkdirSync(join(p, '..'), { recursive: true })
-    return Bun.write(p, data as any)
+    return Bun.write(p, data)
   }
   file(key: string) {
     return Bun.file(this.path(key))
