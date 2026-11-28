@@ -127,7 +127,7 @@ export function Media() {
             </button>
           ))}
         </div>
-        {!shown.length && (
+        {q.data && !shown.length && (
           <div className="empty">
             {items.length
               ? 'Nothing here.'

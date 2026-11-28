@@ -152,7 +152,7 @@ export function Queue() {
           )}
         </section>
       )}
-      {!days.length && (
+      {q.data && !days.length && (
         <div className="empty">
           {filter === 'failed' ? 'Nothing failed. Good.' : 'Nothing here yet.'}{' '}
           {canDraft && filter !== 'failed' && (
