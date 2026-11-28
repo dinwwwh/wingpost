@@ -35,7 +35,7 @@ Self-hosted social media scheduler. One Docker image, one data folder. Schedule 
 </td>
 <td width="50%" valign="top">
 <h3>Tiny and self-hosted</h3>
-<p>One Docker image (about 40 MB) using about 42 MB of memory. Backups go to your S3 and restore in one click.</p>
+<p>One Docker image (about 36 MB) using about 42 MB of memory. Backups go to your S3 and restore in one click.</p>
 <img src="docs/images/backup.png" alt="Stored backups with a one-click restore">
 </td>
 </tr>
@@ -74,7 +74,7 @@ The image has a health check (`wingpost health`) and stops cleanly (posts being 
 
 After the first sign-in, Wingpost asks you to confirm its public URL (prefilled from the address in your browser). Callback URLs and links are built from it, never from the Host header. Change it later in Settings, or on the server with `docker exec wingpost wingpost url https://post.example.com/wingpost` (sub-paths work; use this when a proxy serves Wingpost under one).
 
-The image (`Dockerfile`) is the `--aot` binary on distroless: no shell, runs as a non-root user, about 40 MB to download. Everything lives in the `/data` volume: copy it and you have copied Wingpost. Each GitHub release publishes `ghcr.io/dinwwwh/wingpost:<version>` and `:latest` for `linux/amd64` and `linux/arm64` (`.github/workflows/release.yml`). While the repository is private, run `docker login ghcr.io` first.
+The image (`Dockerfile`) holds only the `--aot` binary and the C library it links: no shell, no package manager, runs as a non-root user, about 36 MB to download. Everything lives in the `/data` volume: copy it and you have copied Wingpost. Each GitHub release publishes `ghcr.io/dinwwwh/wingpost:<version>` and `:latest` for `linux/amd64` and `linux/arm64` (`.github/workflows/release.yml`). While the repository is private, run `docker login ghcr.io` first.
 
 To build the image yourself, from a clone: `bun install`, then `bun run build --target=bun-linux-x64` (`bun-linux-arm64` on ARM, such as a Mac) and `docker build -t wingpost .`. Use `wingpost` as the image name in the commands here. Releases use the `--aot` build (`bun run build:aot`, Bun canary for now), which starts faster and uses less memory.
 
