@@ -342,6 +342,45 @@ describe('web app', () => {
     await page.close()
   }, 30_000)
 
+  test('a long post scrolls inside the composer, and its buttons stay in view', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    const long = await api.ok('posts.save', {
+      channels: ['x'],
+      text: 'A long thread',
+      thread: ['Two', 'Three', 'Four', 'Five'],
+      action: 'draft',
+    })
+    const visible = async (l: Locator, h: number) => {
+      const b = (await l.boundingBox())!
+      return b.y >= 0 && b.y + b.height <= h
+    }
+    for (const viewport of [{ width: 1280, height: 720 }, devices['iPhone 13'].viewport]) {
+      const ctx = await browser.newContext({ viewport })
+      const page = track(await ctx.newPage())
+      await login(page, 'full', 'Owner')
+      await page.goto(`${s.base}?post=${long.id}`)
+      const dialog = page.getByRole('dialog')
+      await see(dialog.getByText('5/5'))
+      await page.mouse.move(viewport.width / 3, viewport.height / 2)
+      await page.mouse.wheel(0, 5000)
+      // Wait until the scroll reaches the end: the post on a computer, the whole sheet on a phone.
+      await until(() =>
+        page.evaluate(() =>
+          [...document.querySelectorAll('.cm-dialog, .cm-body')].some(
+            (e) => e.scrollTop > 0 && e.scrollTop + e.clientHeight >= e.scrollHeight - 1,
+          ),
+        ),
+      )
+      // Save draft is still on screen.
+      expect(
+        await visible(dialog.getByRole('button', { name: 'Save draft' }), viewport.height),
+      ).toBe(true)
+      await ctx.close()
+    }
+  }, 30_000)
+
   test('phone layout uses the bottom tab bar', async () => {
     const ctx = await browser.newContext({ ...devices['iPhone 13'] })
     const page = track(await ctx.newPage())

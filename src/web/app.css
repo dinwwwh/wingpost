@@ -41,12 +41,13 @@ a.ghost {
   width: auto;
   max-height: calc(100vh - 72px);
   max-height: calc(100dvh - 72px);
-  overflow: auto;
   padding: 0;
   color: var(--text);
 }
+/* The header and the buttons stay put; the post scrolls between them. */
 .cm-dialog .cm-body {
   min-height: 0;
+  overflow: auto;
 }
 @media (max-width: 640px) {
   .cm-dialog {
@@ -58,6 +59,12 @@ a.ghost {
     max-height: none;
     border-radius: 0;
     padding-bottom: env(safe-area-inset-bottom);
+    /* On a phone the whole sheet scrolls, and the buttons stick to the bottom. */
+    overflow: auto;
+  }
+  .cm-dialog .cm-body {
+    flex-shrink: 0;
+    overflow: visible;
   }
   .e-page {
     padding-bottom: calc(64px + env(safe-area-inset-bottom));
@@ -626,4 +633,12 @@ select.input:disabled {
     flex: 1;
     width: 100%;
   }
+}
+
+/* More channels than fit on a calendar card: "+3". */
+.ch-more {
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 14px;
+  white-space: nowrap;
 }
