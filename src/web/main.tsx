@@ -2,7 +2,7 @@ import { QueryClientProvider, useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 import { createRoot } from 'react-dom/client'
 
-import { type AppCtx, Ctx, RouteCtx, useApp, useRoute } from './ctx'
+import { type AppCtx, channelsFor, Ctx, RouteCtx, useApp, useRoute } from './ctx'
 import { allows, BASE, orpc, queryClient, SCOPE_LABEL } from './lib'
 import { Analytics } from './pages/Analytics'
 import { Calendar } from './pages/Calendar'
@@ -15,7 +15,7 @@ import { Setup } from './pages/Setup'
 import { Unlock } from './pages/Unlock'
 import { Brand, Icon, Toasts } from './ui'
 
-const GROUP = `${BASE}group`
+const SHOW = `${BASE}show`
 
 const pathNow = () =>
   location.pathname.startsWith(BASE) ? location.pathname.slice(BASE.length) : ''
@@ -46,18 +46,17 @@ function Root() {
 function Signed() {
   const st = useQuery({ ...orpc.state.queryOptions(), refetchInterval: 30_000 })
   const [comp, setComp] = React.useState<ComposeInit | null>(null)
-  const [groupId, setGroupId] = React.useState(() => {
+  const [show, setShowState] = React.useState(() => {
     try {
-      return localStorage.getItem(GROUP)
+      return localStorage.getItem(SHOW) ?? 'all'
     } catch {
-      return null
+      return 'all'
     }
   })
-  const setGroup = React.useCallback((id: string | null) => {
-    setGroupId(id)
+  const setShow = React.useCallback((v: string) => {
+    setShowState(v)
     try {
-      if (id) localStorage.setItem(GROUP, id)
-      else localStorage.removeItem(GROUP)
+      localStorage.setItem(SHOW, v)
     } catch {}
   }, [])
   if (!st.data) return null
@@ -71,9 +70,10 @@ function Signed() {
     canFull: scope === 'full',
     tz: s.general.timezone,
     compose: (init = {}) => setComp(init),
-    // A deleted group shows every channel again.
-    group: s.groups.find((g) => g.id === groupId) ?? null,
-    setGroup,
+    // A deleted group or channel shows every channel again.
+    show: channelsFor(s, show) ? show : 'all',
+    showChannels: channelsFor(s, show),
+    setShow,
   }
   if (!s.setupDone && scope === 'full')
     return (

@@ -31,19 +31,21 @@ describe('channel groups', () => {
     await draft(['x'], 'For clients on X')
     await draft(['bluesky'], 'Only on Bluesky')
     await draft(['facebook', 'bluesky'], 'Facebook and Bluesky')
-    const texts = async (group?: string) =>
-      (await c.ok<any[]>('posts.list', { group }))
+    // Show posts for a group sends its channels.
+    const texts = async (channels?: string[]) =>
+      (await c.ok<any[]>('posts.list', { channels }))
         .map((p) => p.text)
         .toSorted((a: string, b: string) => a.localeCompare(b))
-    expect(await texts(g.id)).toEqual(['Facebook and Bluesky', 'For clients on X'])
+    expect(await texts(g.channels)).toEqual(['Facebook and Bluesky', 'For clients on X'])
+    expect(await texts(['x'])).toEqual(['For clients on X'])
     expect(await texts()).toHaveLength(3)
-    expect((await c.ok('posts.counts', { group: g.id })).draft).toBe(2)
+    expect((await c.ok('posts.counts', { channels: g.channels })).draft).toBe(2)
     expect((await c.ok('state')).counts.draft).toBe(3)
 
     // Rename and change channels.
     const g2 = await c.ok('groups.save', { id: g.id, name: 'Clients A', channels: ['bluesky'] })
     expect(g2).toMatchObject({ id: g.id, name: 'Clients A', channels: ['bluesky'] })
-    expect(await texts(g.id)).toEqual(['Facebook and Bluesky', 'Only on Bluesky'])
+    expect(await texts(g2.channels)).toEqual(['Facebook and Bluesky', 'Only on Bluesky'])
 
     const log = (await c.ok<any[]>('audit.list', { q: 'group' })).map((e) => e.summary)
     expect(log).toEqual([
@@ -58,7 +60,6 @@ describe('channel groups', () => {
     )
     // The posts stay.
     expect(await texts()).toHaveLength(3)
-    expect(await c.err('posts.list', { group: g.id })).toBe('404 Group not found')
   })
 
   test('a group needs a name of its own and at least one real channel', async () => {

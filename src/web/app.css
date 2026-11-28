@@ -540,58 +540,90 @@ select.input:disabled {
   --c: #5865f2;
 }
 
-/* Channel groups: the Calendar and Queue picker, the composer's group buttons, Settings › Channels. */
-.grp-pick {
-  width: auto;
-  max-width: 200px;
-  height: 30px;
-  font-size: 12.5px;
+/* Channel groups and "Show posts for", from the design canvas (v56). */
+.showfor {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
 }
-.grps {
+.showfor select.input {
+  width: auto;
+  min-width: 150px;
+  height: 32px;
+}
+.grp-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
 }
-.grp {
-  height: 26px;
-  padding: 0 9px;
-  border: 1px solid var(--line3);
+.grp-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line2);
   border-radius: 2px;
-  background: transparent;
+  background: var(--field);
   color: var(--text2);
-  font-size: 12px;
+  font-size: 12.5px;
+  font-weight: 500;
   cursor: pointer;
 }
-.grp:hover:not(:disabled) {
-  border-color: var(--ac);
+.grp-btn:hover:not(:disabled) {
+  border-color: var(--line3);
   color: var(--text);
+}
+.grp-btn:disabled {
+  cursor: default;
+  opacity: 0.5;
 }
 .grp-on {
   border-color: var(--ac);
   color: var(--ac);
 }
-.grp:disabled {
-  cursor: default;
-  opacity: 0.5;
+.grp-tiles {
+  display: inline-flex;
+  gap: 4px;
 }
-.grp-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 0;
-  border-top: 1px solid var(--line);
-  flex-wrap: wrap;
-}
-.grp-row:first-child {
+.chan + .grp-card,
+.grp-card {
   border-top: 0;
 }
-.grp-name {
-  min-width: 120px;
-  font-weight: 600;
+.grp-card .drow > strong {
+  flex: 1 1 0;
+  min-width: 0;
 }
-.grp-form {
+.grp-edit {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 10px 0;
+  width: 100%;
+  padding: 4px 0 6px;
+}
+.grp-chs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.grp-ch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.grp-act {
+  align-items: center;
+}
+@media (max-width: 640px) {
+  .showfor {
+    flex: 1 1 100%;
+    order: 9;
+  }
+  .showfor select.input {
+    flex: 1;
+    width: 100%;
+  }
 }

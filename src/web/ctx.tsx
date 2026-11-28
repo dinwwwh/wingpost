@@ -18,9 +18,11 @@ export type AppCtx = {
   canFull: boolean
   tz: string
   compose: (init?: ComposeInit) => void
-  /** The group Calendar and Queue show, or null for every channel. */
-  group: State['groups'][number] | null
-  setGroup: (id: string | null) => void
+  /** What Calendar and Queue show: "all", "g:<group id>" or "ch:<channel id>". */
+  show: string
+  /** The channels whose posts Calendar and Queue show, or null for all. */
+  showChannels: string[] | null
+  setShow: (v: string) => void
 }
 export const Ctx = React.createContext<AppCtx>(null as any)
 export const useApp = () => React.useContext(Ctx)
@@ -62,25 +64,35 @@ export function BackupBar() {
   return <Bar text={`Backups are failing. ${last}`} button="Open Backups" to="settings/backup" />
 }
 
-/** Picks the group Calendar and Queue show. Only there while groups exist. */
-export function GroupPick() {
-  const { state, group, setGroup } = useApp()
-  if (!state.groups.length) return null
+/** "Show posts for": every channel, a group, or one channel. */
+export function ShowFor() {
+  const { state, show, setShow } = useApp()
   return (
-    <select
-      className="input grp-pick"
-      aria-label="Show posts for"
-      value={group?.id ?? ''}
-      onChange={(e) => setGroup(e.target.value || null)}
-    >
-      <option value="">All channels</option>
-      {state.groups.map((g) => (
-        <option key={g.id} value={g.id}>
-          {g.name}
-        </option>
-      ))}
-    </select>
+    <label className="showfor">
+      <span className="small muted">Show posts for</span>
+      <select className="input" value={show} onChange={(e) => setShow(e.target.value)}>
+        <option value="all">All channels</option>
+        {state.groups.map((g) => (
+          <option key={g.id} value={`g:${g.id}`}>
+            {g.name}
+          </option>
+        ))}
+        {state.channels.map((c) => (
+          <option key={c.id} value={`ch:${c.id}`}>
+            {c.name}
+          </option>
+        ))}
+      </select>
+    </label>
   )
+}
+
+/** The channels a "Show posts for" value stands for, or null when it is all or gone. */
+export function channelsFor(s: State, show: string): string[] | null {
+  const [kind, id] = show.split(/:(.*)/)
+  if (kind === 'g') return s.groups.find((g) => g.id === id)?.channels ?? null
+  if (kind === 'ch') return s.channels.some((c) => c.id === id) ? [id] : null
+  return null
 }
 
 /** The channel tiles of a post. */
