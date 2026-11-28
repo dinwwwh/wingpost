@@ -106,7 +106,7 @@ function General() {
             </label>
             <PublicUrl />
             <label className="field">
-              <span className="flabel">Timezone</span>
+              <span className="flabel">Time zone</span>
               <select
                 className="input"
                 value={g.timezone}

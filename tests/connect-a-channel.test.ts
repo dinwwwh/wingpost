@@ -68,6 +68,9 @@ describe('connecting a channel', () => {
       keys: { handle: 'me.bsky.social', appPassword: 'wrong' },
     })
     expect(ch.status).toBe('ready')
+    // Activity names the fields as the form does, never their values.
+    const keysLine = (await c.ok<any[]>('audit.list', { action: 'channel.keys' }))[0].summary
+    expect(keysLine).toMatch(/^Replaced .+ keys: Handle, App password$/)
     const bad = await c.ok('channels.test', { id: 'bluesky' })
     expect(bad.ok).toBe(false)
     expect(bad.error).toContain('rejected')

@@ -132,15 +132,15 @@ function Editor({
   // Without a thread channel the thread is not sent; empty thread posts never are.
   const sentThread = canThread ? thread.filter((t) => t.trim()) : []
   const threadLim = Math.min(...threadC.map((c) => c.commentLimit))
-  // Where the thread goes, and how: "X as replies, Facebook as comments; Telegram gets one post".
-  const names = (cs: typeof selC) => cs.map((c) => c.name).join(' and ')
+  // Where the thread goes, and how: "X and Bluesky as replies; Facebook as comments; Telegram gets one post".
+  const names = (cs: typeof selC) => new Intl.ListFormat('en').format(cs.map((c) => c.name))
   const HOW = { replies: 'as replies', comments: 'as comments', messages: 'as separate messages' }
   const threadNote = canThread
     ? `The thread goes to ${Object.entries(HOW)
         .map(([k, how]) => [threadC.filter((c) => c.threads === k), how] as const)
         .filter(([cs]) => cs.length)
         .map(([cs, how]) => `${names(cs)} ${how}`)
-        .join(', ')}${
+        .join('; ')}${
         plainC.length
           ? `; ${names(plainC)} get${plainC.length === 1 ? 's' : ''} one post with all parts`
           : ''

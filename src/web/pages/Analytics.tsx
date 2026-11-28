@@ -145,10 +145,13 @@ export function Analytics() {
           <div className="xax">
             {r.days.map((d, i) => {
               const pd = parts(d.date)
-              const last = i === r.days.length - 1 - ((r.days.length - 1) % every)
+              // Counted back from the newest day, so the last day always has its date.
+              const back = r.days.length - 1 - i
+              const cls =
+                back === 0 ? 'xax-last' : back === every && every > 1 ? 'xax-prev' : undefined
               return (
-                <span key={d.date} className={last ? 'xax-last' : undefined}>
-                  {i % every === 0 ? `${pd.mon} ${pd.num}` : ''}
+                <span key={d.date} className={cls}>
+                  {back % every === 0 ? `${pd.mon} ${pd.num}` : ''}
                 </span>
               )
             })}
