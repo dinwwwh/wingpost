@@ -1,0 +1,37 @@
+import { decode } from './types'
+
+export type LinkCard = {
+  url: string
+  host: string
+  title: string
+  description: string
+  image: string | null
+}
+
+/** What a page says about itself for a link card: og: tags, else the <title>. Null when it says nothing. */
+export function readCard(page: string, url: string): LinkCard | null {
+  const meta = (name: string) => {
+    for (const tag of page.match(/<meta\b[^>]*>/gi) ?? []) {
+      const key = tag.match(/(?:property|name)\s*=\s*["']([^"']+)["']/i)?.[1]?.toLowerCase()
+      if (key === name)
+        return decode(tag.match(/content\s*=\s*["']([^"']*)["']/i)?.[1] ?? '').trim()
+    }
+    return ''
+  }
+  const title =
+    meta('og:title') || decode(page.match(/<title[^>]*>([^<]*)<\/title>/i)?.[1] ?? '').trim()
+  const description = meta('og:description') || meta('description')
+  if (!title && !description) return null
+  let image: string | null = null
+  try {
+    const img = meta('og:image')
+    if (img) image = new URL(img, url).toString()
+  } catch {}
+  return {
+    url,
+    host: new URL(url).host.replace(/^www\./, ''),
+    title: title.slice(0, 300),
+    description: description.slice(0, 1000),
+    image: image && /^https?:/.test(image) ? image : null,
+  }
+}

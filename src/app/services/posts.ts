@@ -19,10 +19,12 @@ import type { Actor } from '../../core/auth/provider'
 import { newId } from '../../core/auth/tokens'
 import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
+import { fetchPublic } from '../../core/public-fetch'
 import { allows, type Scope } from '../../core/scopes'
 import { shift } from '../../core/time'
 import { platform } from '../platforms'
 import { countFor, textFor } from '../platforms/count'
+import { type LinkCard, readCard } from '../platforms/link-card'
 import { media, postMedia, posts, type PostStatus, postTargets } from '../schema'
 import { addDays, fromZoned, zoned } from '../time'
 import { auditPost } from './audit'
@@ -40,7 +42,7 @@ export type PostDTO = ReturnType<typeof toDTO>
 function toDTO(
   p: PostRow,
   targets: TargetRow[],
-  media: { id: string; name: string; kind: string; alt: string }[],
+  media: { id: string; name: string; kind: string; alt: string; path: string }[],
 ) {
   const { createdBy: _, ...rest } = p
   return {
@@ -86,7 +88,13 @@ function load(inst: Instance, rows: PostRow[]): PostDTO[] {
     toDTO(
       r,
       targetsOf.get(r.id) ?? [],
-      (filesOf.get(r.id) ?? []).map(({ id, name, kind, alt }) => ({ id, name, kind, alt })),
+      (filesOf.get(r.id) ?? []).map(({ id, name, kind, alt, fileKey }) => ({
+        id,
+        name,
+        kind,
+        alt,
+        path: `media/${fileKey}`,
+      })),
     ),
   )
 }
@@ -478,4 +486,32 @@ export function openTimes(inst: Instance, date: string, ids: string[]) {
     if (!usedBy.get(k)!.has(minute(at))) out.push({ time, at, channels: chs })
   }
   return out
+}
+
+const cards = new WeakMap<Instance, Map<string, { at: number; card: LinkCard | null }>>()
+/**
+ * The link card a post with this link may get, for the composer's preview, its picture inline
+ * (the browser cannot be sent to any address a post names). Asked as the person types, so the
+ * last few answers, failures too, are kept for an hour.
+ */
+export async function linkCard(inst: Instance, url: string): Promise<LinkCard | null> {
+  const seen = cards.get(inst) ?? new Map()
+  cards.set(inst, seen)
+  const now = inst.now().getTime()
+  const hit = seen.get(url)
+  if (hit && now - hit.at < 3_600_000) return hit.card
+  let card: LinkCard | null = null
+  try {
+    card = readCard(new TextDecoder().decode((await fetchPublic(inst, url, 1_000_000)).bytes), url)
+    if (card?.image) {
+      const pic = await fetchPublic(inst, card.image, 1_000_000).catch(() => null)
+      card.image = pic?.type?.startsWith('image/')
+        ? `data:${pic.type.split(';')[0]};base64,${Buffer.from(pic.bytes).toString('base64')}`
+        : null
+    }
+  } catch {}
+  seen.delete(url)
+  if (seen.size >= 20) seen.delete(seen.keys().next().value)
+  seen.set(url, { at: now, card })
+  return card
 }

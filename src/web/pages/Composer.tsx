@@ -14,8 +14,6 @@ import {
   type Post,
   PST,
   refresh,
-  shownFor,
-  t12,
   textFor,
   today,
   tzLabel,
@@ -24,6 +22,7 @@ import {
 } from '../lib'
 import { act, Icon, Modal, STATUS_LABEL, Switch, Tile, toast } from '../ui'
 import { Thumb, uploadFiles } from './Media'
+import { Preview } from './Preview'
 
 type M = { id: string; name: string; kind: string; alt: string; path?: string }
 const ring = (r: number | null) =>
@@ -230,9 +229,7 @@ function Editor({
           ? 'Failed post'
           : 'Edit post'
   // What the previewed channel is sent: the post, then its thread posts (or all in one).
-  const [pvText = '', ...pvThread]: string[] = pvC
-    ? textFor(pvC.threads, ov[pvC.id] ?? text, sentThread)
-    : []
+  const pvParts = pvC ? textFor(pvC.threads, ov[pvC.id] ?? text, sentThread) : []
   const failCh = post?.targets?.find((t) => t.status === 'failed')
   const chan = (id?: string) => state.channels.find((c) => c.id === id)
   const failC = chan(failCh?.channelId)
@@ -676,70 +673,15 @@ function Editor({
             </div>
           </div>
           {pvC ? (
-            <div className="pv">
-              <div className="pv-h">
-                <span className="pv-av">{state.general.workspaceName[0]}</span>
-                <div className="grow">
-                  <div className="pv-name">
-                    {pvC.account?.name ?? state.general.workspaceName}{' '}
-                    <span className="muted">{pvC.account?.handle ?? ''}</span>
-                  </div>
-                  <div className="muted small">
-                    {post?.publishedAt
-                      ? when(post.publishedAt, tz)
-                      : `${date === today(tz) ? 'Today' : date}, ${t12(time)}`}
-                  </div>
-                </div>
-                <Tile id={pvC.platform} short={pvC.short} size="xs" />
-              </div>
-              <div className="pv-text">
-                {shownFor(pvC.platform, pvText) || (
-                  <span className="muted">Your post appears here.</span>
-                )}
-              </div>
-              {media.length > 0 && (
-                <div className="pv-media" style={{ position: 'relative', overflow: 'hidden' }}>
-                  <Thumb m={media[0]} size={16} />
-                  {media.length > 1 && <span className="pv-more">+{media.length - 1}</span>}
-                </div>
-              )}
-              <div className="pv-actions">
-                <Icon n="comment" />
-                <Icon n="repost" />
-                <Icon n="heart" />
-                <Icon n="share" />
-              </div>
-              {pvThread.length > 0 && (
-                <div className="pv-thread">
-                  {pvThread.map((t, i) => (
-                    <div key={i} className="pv-sub">
-                      <span className="muted">
-                        {pvC.threads === 'comments' ? (
-                          <>
-                            <Icon n="comment" size={12} /> Comment by{' '}
-                            {pvC.account?.name ?? state.general.workspaceName}
-                          </>
-                        ) : (
-                          `${i + 2}/${pvThread.length + 1}`
-                        )}
-                      </span>
-                      {shownFor(pvC.platform, t)}
-                    </div>
-                  ))}
-                </div>
-              )}
-              {pvC.firstComment && fcOn && fc.trim() && (
-                <div className="pv-thread">
-                  <div className="pv-sub">
-                    <span className="muted">
-                      <Icon n="comment" size={12} /> First comment by{' '}
-                      {pvC.account?.name ?? state.general.workspaceName}
-                    </span>
-                    {fc}
-                  </div>
-                </div>
-              )}
-            </div>
+            <Preview
+              c={pvC}
+              parts={pvParts}
+              firstComment={pvC.firstComment && fcOn ? fc : null}
+              media={media}
+              at={post?.publishedAt ?? fromZoned(date, time, tz)}
+              tz={tz}
+              canFetch={canDraft}
+            />
           ) : (
             <div className="pv-empty">Pick a channel to see a preview.</div>
           )}

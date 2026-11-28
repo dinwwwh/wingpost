@@ -1,10 +1,10 @@
 import { sha256 } from '../../core/auth/tokens'
 import { errMsg } from '../../core/errors'
 import { LINK_RE, shortLink } from './count'
+import { readCard } from './link-card'
 import {
   ApiError,
   AuthExpiredError,
-  decode,
   jsonOrThrow,
   type Metrics,
   peekJson,
@@ -229,25 +229,15 @@ async function linkCard(ctx: PlatformCtx, text: string): Promise<any> {
   if (!url) return null
   try {
     const page = new TextDecoder().decode((await ctx.fetchPublic(url, 1_000_000)).bytes)
-    const meta = (name: string) => {
-      for (const tag of page.match(/<meta\b[^>]*>/gi) ?? []) {
-        const key = tag.match(/(?:property|name)\s*=\s*["']([^"']+)["']/i)?.[1]?.toLowerCase()
-        if (key === name)
-          return decode(tag.match(/content\s*=\s*["']([^"']*)["']/i)?.[1] ?? '').trim()
-      }
-      return ''
-    }
-    const title =
-      meta('og:title') || decode(page.match(/<title[^>]*>([^<]*)<\/title>/i)?.[1] ?? '').trim()
-    const description = meta('og:description') || meta('description')
+    const c = readCard(page, url)
+    if (!c) return null
     const card: any = {
       $type: 'app.bsky.embed.external',
-      external: { uri: url, title: title.slice(0, 300), description: description.slice(0, 1000) },
+      external: { uri: url, title: c.title, description: c.description },
     }
-    const img = meta('og:image')
-    if (img) {
+    if (c.image) {
       try {
-        const pic = await ctx.fetchPublic(new URL(img, url).toString(), 1_000_000)
+        const pic = await ctx.fetchPublic(c.image, 1_000_000)
         if (pic.type?.startsWith('image/'))
           card.external.thumb = (
             await xrpc(ctx, 'com.atproto.repo.uploadBlob', {
@@ -259,7 +249,7 @@ async function linkCard(ctx: PlatformCtx, text: string): Promise<any> {
         ctx.log('link card picture', errMsg(e))
       }
     }
-    return title || description ? card : null
+    return card
   } catch (e) {
     ctx.log('link card', errMsg(e))
     return null
