@@ -4,6 +4,7 @@ import * as React from 'react'
 
 import { useApp, useRoute } from '../ctx'
 import {
+  accountName,
   api,
   BASE,
   canChangePost,
@@ -390,7 +391,7 @@ function Editor({
                       }}
                     >
                       <Tile id={c.platform} short={c.short} size="xs" />
-                      {c.name}
+                      {accountName(c)}
                       {ov[c.id] !== undefined && (
                         <>
                           <span className="cdot"></span>

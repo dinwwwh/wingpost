@@ -638,3 +638,18 @@ select.input:disabled {
   line-height: 14px;
   white-space: nowrap;
 }
+
+/* An account name next to its platform tile: one line, cut short with an ellipsis. */
+.one-line {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fi .one-line {
+  flex: 1;
+}
+.chn,
+.grp-ch {
+  min-width: 0;
+}
