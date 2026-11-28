@@ -84,7 +84,10 @@ Run with no command in a terminal to pick one from a menu.`,
     .command('access-code')
     .description('Print a one-time sign-in code')
     .addOption(
-      new Option('--scope <scope>', 'What the new session may do (asked, or full)').choices(SCOPES),
+      new Option(
+        '--scope <scope>',
+        'What the new session may do (asked in a terminal, else full)',
+      ).choices(SCOPES),
     )
     .option('--name <name>', 'Name for the session, e.g. "iPhone"')
     .action(go('access-code'))
