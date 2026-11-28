@@ -945,7 +945,7 @@ describe('publishing a post', () => {
     const d = await c.ok('posts.save', { channels: [], text: 'An idea', action: 'draft' })
     const said = async (q: string) => (await c.ok<any[]>('audit.list', { q }))[0].summary
     expect(await said('Year plan')).toMatch(
-      /^Scheduled “Year plan” on .+ for 2027-01-05 09:00 \(Asia\/Ho_Chi_Minh\)$/,
+      /^Scheduled “Year plan” on .+ for Jan 5, 2027, 9:00 AM \(Asia\/Ho_Chi_Minh\)$/,
     )
     expect(await said('An idea')).toBe('Saved a draft: “An idea”')
     for (const x of [p, d]) await c.ok('posts.remove', { id: x.id })
