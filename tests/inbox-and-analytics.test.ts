@@ -149,6 +149,9 @@ describe('the inbox', () => {
       [false, 'Congrats!'],
       [true, 'Thank you!'],
     ])
+    // The reply carries the name of the account it was sent from.
+    const bskyAccount = (await c.ok('state')).channels.find((x: any) => x.id === 'bluesky').account
+    expect(t.messages[1].author).toBe(bskyAccount.name)
     expect((await c.ok('inbox.threads', {})).counts.unread).toBe(0)
     expect((await c.ok('state')).unread).toBe(0)
 

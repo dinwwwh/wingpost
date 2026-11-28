@@ -539,6 +539,8 @@ describe('publishing a post', () => {
     // Bluesky was not posted twice.
     expect(up.find((x) => x.path.endsWith('createRecord')).length).toBe(before)
     expect(await c.err('posts.retry', { id: p.id })).toBe('409 Only failed posts can be retried.')
+    const log = await c.ok<any[]>('audit.list', { q: 'Flaky' })
+    expect(log.some((e) => e.summary.startsWith('Retried “Flaky”'))).toBe(true)
   }, 30_000)
 
   test('an expired Bluesky sign-in is renewed quietly', async () => {
@@ -884,6 +886,9 @@ describe('publishing a post', () => {
       'Dragged earlier',
       'Edited earlier',
     ])
+    // The Activity log says who moved it.
+    const log = await c.ok<any[]>('audit.list', { q: 'Dragged earlier' })
+    expect(log.some((e) => e.action === 'post.move' && e.summary.startsWith('Moved'))).toBe(true)
   })
 
   test('X counts like X: Vietnamese letters with marks and emoji weigh 2, links 23', async () => {

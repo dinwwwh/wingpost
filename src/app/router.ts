@@ -12,7 +12,6 @@ import { allows } from '../core/scopes'
 import { type Feature, FEATURES } from './platforms/types'
 import { POST_STATUSES } from './schema'
 import * as analytics from './services/analytics'
-import { auditPost } from './services/audit'
 import * as channels from './services/channels'
 import * as groups from './services/groups'
 import * as inbox from './services/inbox'
@@ -263,17 +262,12 @@ export const appRouter = {
     remove: draft
       .input(z.object({ id: z.string() }))
       .handler(({ input, context }) => posts.remove(context.inst, context.actor, input.id)),
-    move: draft.input(z.object({ id: z.string(), at: z.date() })).handler(({ input, context }) => {
-      posts.changeable(context.inst, context.actor.scope, input.id, 'move')
-      const p = posts.move(context.inst, input.id, input.at)
-      auditPost(context.inst, context.actor, 'post.move', p)
-      return p
-    }),
-    retry: write.input(z.object({ id: z.string() })).handler(({ input, context }) => {
-      const p = posts.retry(context.inst, input.id)
-      auditPost(context.inst, context.actor, 'post.retry', p)
-      return p
-    }),
+    move: draft
+      .input(z.object({ id: z.string(), at: z.date() }))
+      .handler(({ input, context }) => posts.move(context.inst, context.actor, input.id, input.at)),
+    retry: write
+      .input(z.object({ id: z.string() }))
+      .handler(({ input, context }) => posts.retry(context.inst, context.actor, input.id)),
     linkCard: draft
       .input(z.object({ url: z.url({ protocol: /^https?$/ }).max(2000) }))
       .handler(({ input, context }) => posts.linkCard(context.inst, input.url)),
@@ -311,22 +305,12 @@ export const appRouter = {
     }),
     setAlt: draft
       .input(z.object({ id: z.string(), alt: z.string().max(1500) }))
-      .handler(({ input, context }) => {
-        const m = media.setAlt(context.inst, input.id, input.alt)
-        context.inst.audit.add(
-          context.actor,
-          'media.alt',
-          `Changed the alt text of ${m.name}`,
-          m.id,
-        )
-        return m
-      }),
-    remove: write.input(z.object({ id: z.string() })).handler(({ input, context }) => {
-      const m = media.get(context.inst, input.id)
-      const r = media.remove(context.inst, input.id)
-      context.inst.audit.add(context.actor, 'media.delete', `Deleted the file ${m.name}`, m.id)
-      return r
-    }),
+      .handler(({ input, context }) =>
+        media.setAlt(context.inst, context.actor, input.id, input.alt),
+      ),
+    remove: write
+      .input(z.object({ id: z.string() }))
+      .handler(({ input, context }) => media.remove(context.inst, context.actor, input.id)),
   },
 
   inbox: {
