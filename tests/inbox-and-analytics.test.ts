@@ -268,6 +268,9 @@ describe('checking for replies', () => {
 
 describe('analytics', () => {
   test('shows views and engagement per channel', async () => {
+    // The heat map covers 6:00 to midnight: pick a timezone where the post went out in that time.
+    const h = new Date().getUTCHours()
+    await c.ok('settings.saveGeneral', { timezone: h >= 6 ? 'UTC' : 'Asia/Tokyo' })
     up.clear()
     const r = await c.ok('analytics.report', { days: 7 })
     // Opening Analytics fetched the numbers just now.
@@ -293,6 +296,7 @@ describe('analytics', () => {
     expect(up.find((x) => x.path === '/2/tweets' && x.method === 'GET')).toHaveLength(1)
     expect(only.kpis.current.impressions).toBe(500)
     expect(only.noImpressions).toEqual([])
+    await c.ok('settings.saveGeneral', { timezone: 'UTC' })
   })
 })
 
