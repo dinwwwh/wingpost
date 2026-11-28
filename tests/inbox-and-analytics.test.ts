@@ -684,7 +684,7 @@ describe('saving X credits', () => {
 })
 
 describe('saving X credits on older posts', () => {
-  test('numbers on posts older than two days are asked for at most once a day', async () => {
+  test('numbers on posts older than two days are asked for at most once a day, and last week is there to compare', async () => {
     const up2 = startUpstream()
     const s2 = await startServer({ upstream: up2.url })
     const c2 = await signIn(s2, 'full', 'Laptop')
@@ -714,6 +714,19 @@ describe('saving X credits on older posts', () => {
       .flatMap((x) => x.query.ids.split(','))
     expect(asked).toEqual([ids[1]])
     await s3.stop()
+    // Ten days on, the old post counts toward the week before, which the page compares with.
+    const db2 = new Database(join(s2.dataDir, 'wingpost.sqlite'))
+    db2.run('UPDATE post_targets SET published_at = ? WHERE remote_id = ?', [
+      Date.now() - 10 * 24 * hour,
+      ids[0],
+    ])
+    db2.close()
+    const s4 = await startServer({ upstream: up2.url, dataDir: s2.dataDir })
+    const c4 = await signIn(s4, 'full', 'Once more')
+    const { current, previous } = (await c4.ok('analytics.report', { days: 7 })).kpis
+    expect([current.posts, previous.posts]).toEqual([1, 1])
+    expect(previous.impressions).toBeGreaterThan(0)
+    await s4.stop()
     void up2.stop()
   }, 30_000)
 })
