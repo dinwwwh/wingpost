@@ -99,5 +99,5 @@ export const joinThread = (main: string, thread: string[]) =>
   [main, ...thread].filter((s) => s.trim()).join('\n\n')
 
 /** What one channel is sent, part by part: the post and its thread posts, or all of it joined in one. */
-export const textFor = (threads: boolean, main: string, thread: string[]) =>
+export const textFor = (threads: string | false, main: string, thread: string[]) =>
   threads ? [main, ...thread.filter((s) => s.trim())] : [joinThread(main, thread)]

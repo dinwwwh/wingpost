@@ -31,7 +31,9 @@ const postInput = z.object({
     .record(z.string(), z.string())
     .optional()
     .describe('Per-channel text, keyed by channel id'),
-  thread: f.thread.describe('Extra posts that follow as a thread'),
+  thread: f.thread.describe(
+    'Extra posts that follow as a thread: replies on X, Bluesky, Mastodon and Threads, comments on Facebook and LinkedIn, next messages on Discord, joined into the post on Telegram',
+  ),
   first_comment: f.firstComment,
   media_ids: z.array(z.string()).max(10).optional(),
 })

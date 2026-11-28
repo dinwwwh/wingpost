@@ -177,7 +177,7 @@ export const mastodon: Platform = {
     return scopes && this.permissions.map((p) => p.id).filter((id) => covers(scopes, id))
   },
   oauth: false,
-  threads: true,
+  threads: 'replies',
   firstComment: true,
   media: { maxImages: 4, video: true, maxImageBytes: 10_000_000 },
   impressions: false,

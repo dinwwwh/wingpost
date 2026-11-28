@@ -243,7 +243,7 @@ export const threads: Platform = {
     },
   ],
   oauth: true,
-  threads: true,
+  threads: 'replies',
   firstComment: true,
   media: { maxImages: 20, video: true, maxImageBytes: 8_000_000 },
   inboxEvery: 15,

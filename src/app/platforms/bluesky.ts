@@ -326,7 +326,7 @@ export const bluesky: Platform = {
     },
   ],
   oauth: false,
-  threads: true,
+  threads: 'replies',
   firstComment: true,
   media: { maxImages: 4, video: false, maxImageBytes: 1_000_000 },
   impressions: false,

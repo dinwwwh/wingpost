@@ -99,16 +99,21 @@ describe('publishing a post', () => {
     const photo = up.find((x) => x.path.endsWith('/555/photos'))[0]
     expect(photo.body.published).toBe('false')
     const feed = up.find((x) => x.path.endsWith('/555/feed') && x.method === 'POST')[0]
-    expect(feed.body.message.replace(/\r\n/g, '\n')).toBe(
-      'Wingpost 0.1 is out. Read more: https://example.com\n\nIt runs from one folder.',
-    )
+    expect(feed.body.message).toBe('Wingpost 0.1 is out. Read more: https://example.com')
     expect(JSON.parse(feed.body['attached_media[0]']).media_fbid).toMatch(/^ph\d+$/)
     expect(done.targets.find((t: any) => t.channelId === 'facebook').remoteUrl).toMatch(
       /^https:\/\/www\.facebook\.com\/555\/posts\/\d+$/,
     )
-    expect(
-      up.find((x) => x.host.includes('facebook') && x.path.endsWith('/comments'))[0].body.message,
-    ).toBe('Source: https://example.com/notes')
+    // Facebook has no threads: the thread, then the first comment, are comments under the post.
+    const comments = up.find((x) => x.host.includes('facebook') && x.path.endsWith('/comments'))
+    expect(comments.map((x) => [x.path, x.body.message])).toEqual([
+      [
+        `/v21.0/${done.targets.find((t: any) => t.channelId === 'facebook').remoteId}/comments`,
+        'It runs from one folder.',
+      ],
+      [expect.any(String), 'Source: https://example.com/notes'],
+    ])
+    expect(comments[1].path).toBe(comments[0].path)
   })
 
   test('several images go out in the order you put them', async () => {
@@ -289,15 +294,15 @@ describe('publishing a post', () => {
     }
   })
 
-  test('LinkedIn gets the whole post with its images, alt text and first comment, and no character is lost', async () => {
+  test('LinkedIn gets the post with its images and alt text, the thread and first comment as comments, and no character is lost', async () => {
     await connectLinkedIn(c)
     const a = await upload('one.png')
     const b = await upload('two.png')
     up.state.liPosts = []
     const p = await c.ok('posts.save', {
       channels: ['linkedin'],
-      text: 'Ship it (v0.1) #launch',
-      thread: ['@team_x <3 *really*'],
+      text: 'Ship it (v0.1) #launch @team_x <3 *really*',
+      thread: ['More in the comments'],
       firstComment: 'Notes: https://example.com',
       media: [{ id: a.id }, { id: b.id }],
       action: 'now',
@@ -306,7 +311,7 @@ describe('publishing a post', () => {
     const [post] = up.state.liPosts
     // LinkedIn cuts a post at its special characters unless they are escaped; #tags stay hashtags.
     expect(post.commentary).toBe(
-      'Ship it \\(v0.1\\) {hashtag|\\#|launch}\n\n\\@team\\_x \\<3 \\*really\\*',
+      'Ship it \\(v0.1\\) {hashtag|\\#|launch} \\@team\\_x \\<3 \\*really\\*',
     )
     expect(post).toMatchObject({ author: 'urn:li:person:li123', visibility: 'PUBLIC' })
     expect(post.content.multiImage.images).toEqual([
@@ -317,11 +322,14 @@ describe('publishing a post', () => {
     expect(t.remoteId).toBe(post.id)
     expect(t.remoteUrl).toBe(`https://www.linkedin.com/feed/update/${post.id}/`)
     const comment = up.find((x) => x.path.endsWith('/comments') && x.host === 'api.linkedin.com')
-    expect(comment[0].body).toEqual({
-      actor: 'urn:li:person:li123',
-      object: post.id,
-      message: { text: 'Notes: https://example.com' },
-    })
+    expect(comment.map((x) => x.body)).toEqual([
+      { actor: 'urn:li:person:li123', object: post.id, message: { text: 'More in the comments' } },
+      {
+        actor: 'urn:li:person:li123',
+        object: post.id,
+        message: { text: 'Notes: https://example.com' },
+      },
+    ])
     // A video goes up in the parts LinkedIn asks for and waits until LinkedIn can post it.
     const v = await uploadMp4(c)
     up.clear()
@@ -1045,6 +1053,30 @@ describe('a post is never sent twice', () => {
     expect(sent[2].body.reply.in_reply_to_tweet_id).toBe(sent[1].body.reply.in_reply_to_tweet_id)
   }, 30_000)
 
+  test('a Facebook thread stopped at a comment carries on from that comment, without posting again', async () => {
+    up.clear()
+    up.fail['graph.facebook.com/v21.0/555_'] = {
+      status: 503,
+      body: { error: { message: 'Service temporarily unavailable', code: 2 } },
+      method: 'POST',
+      after: 1,
+      times: 1,
+    }
+    const p = await c.ok('posts.save', {
+      channels: ['facebook'],
+      text: 'Part one',
+      thread: ['Part two', 'Part three'],
+      action: 'now',
+    })
+    await final(p.id, 'published')
+    expect(up.find((x) => x.path === '/v21.0/555/feed' && x.method === 'POST')).toHaveLength(1)
+    expect(up.find((x) => x.path.endsWith('/comments')).map((x) => x.body.message)).toEqual([
+      'Part two',
+      'Part three',
+      'Part three',
+    ])
+  }, 30_000)
+
   test('a thread rejected halfway carries on from there after an edit', async () => {
     up.clear()
     up.fail['api.x.com/2/tweets'] = {
@@ -1274,15 +1306,34 @@ describe('channels and limits', () => {
     expect([r.status, String(r.error?.message)]).toEqual([400, expect.stringContaining('X limit')])
   })
 
-  test('Facebook gets the whole thread in one post, so its length counts it all', async () => {
-    const r = await c.call('posts.check', {
-      channels: ['facebook'],
-      text: 'a'.repeat(63_000),
-      thread: ['b'.repeat(300)],
-      action: 'now',
-    })
-    // 63,000 + two line breaks + 300 is 96 over the 63,206 limit.
-    expect(r.data.problems).toEqual(['The Facebook version is 96 characters too long.'])
+  test('a thread sent as comments is held to the comment limit, and Telegram counts it all in one post', async () => {
+    await connectLinkedIn(c)
+    await connectTelegram(c)
+    const check = async (channels: string[], thread: string[], firstComment?: string) =>
+      (
+        await c.ok('posts.check', {
+          channels,
+          text: 'a'.repeat(4000),
+          thread,
+          firstComment,
+          action: 'now',
+        })
+      ).problems
+    // Facebook takes 63,206 in the post and 8,000 in a comment.
+    expect(await check(['facebook'], ['b'.repeat(8000)])).toEqual([])
+    expect(await check(['facebook'], ['b'.repeat(8001)])).toEqual([
+      'Thread post 2 is too long for Facebook.',
+    ])
+    // LinkedIn takes 3,000 in the post and 1,250 in a comment.
+    expect(await check(['linkedin'], ['b'.repeat(1251)], 'c'.repeat(1251))).toEqual([
+      'The LinkedIn version is 1000 characters too long.',
+      'Thread post 2 is too long for LinkedIn.',
+      'The first comment is too long for LinkedIn.',
+    ])
+    // Telegram has no threads: 4,000 + two line breaks + 100 is 6 over its 4,096 limit.
+    expect(await check(['telegram'], ['b'.repeat(100)])).toEqual([
+      'The Telegram version is 6 characters too long.',
+    ])
   })
 
   test('a video goes on its own, so adding images is refused', async () => {

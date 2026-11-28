@@ -202,7 +202,7 @@ export const x: Platform = {
     },
   ],
   oauth: 'optional',
-  threads: true,
+  threads: 'replies',
   firstComment: true,
   media: { maxImages: 4, video: true, maxImageBytes: 5_000_000 },
 
