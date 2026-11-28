@@ -243,6 +243,24 @@ describe('backups', () => {
     void s3.stop()
   }, 60_000)
 
+  test('the export holds every post, however many there are', async () => {
+    const s = await startServer({})
+    const c = await signIn(s, 'full', 'Owner')
+    const n = 1201
+    for (let i = 0; i < n; i += 100)
+      await Promise.all(
+        Array.from({ length: Math.min(100, n - i) }, (_, j) =>
+          c.ok('posts.save', { channels: [], text: `Post ${i + j}`, action: 'draft' }),
+        ),
+      )
+    const file = join(tmp('wp-ex'), 'export.tar')
+    await Bun.write(file, await c.fetch('api/export'))
+    const texts = new Set(JSON.parse(tarCat(file, 'export.json')).posts.map((p: any) => p.text))
+    expect(texts.size).toBe(n)
+    expect(texts.has(`Post ${n - 1}`)).toBe(true)
+    await s.stop()
+  }, 60_000)
+
   test('a wrong password restores nothing; removing the password or the storage leaves no secret', async () => {
     const s3 = startS3()
     const s = await startServer()

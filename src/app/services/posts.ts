@@ -80,6 +80,11 @@ export const mediaOf = (inst: Instance, ids: string[]) =>
 
 function load(inst: Instance, rows: PostRow[]): PostDTO[] {
   if (!rows.length) return []
+  // SQLite takes at most 32766 values in one query: the export loads every post, in batches.
+  if (rows.length > 1000)
+    return Array.from({ length: Math.ceil(rows.length / 1000) }, (_, i) =>
+      load(inst, rows.slice(i * 1000, (i + 1) * 1000)),
+    ).flat()
   const ids = rows.map((r) => r.id)
   const targets = inst.db.select().from(postTargets).where(inArray(postTargets.postId, ids)).all()
   const targetsOf = Map.groupBy(targets, (t) => t.postId)
