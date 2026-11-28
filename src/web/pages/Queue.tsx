@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
-import { BackupBar, Chips, FailBar, useApp, useRoute } from '../ctx'
+import { BackupBar, Chips, FailBar, GroupPick, useApp, useRoute } from '../ctx'
 import {
   addDays,
   api,
@@ -29,7 +29,7 @@ const FILTERS: [F, string][] = [
 ]
 
 export function Queue() {
-  const { state, tz, compose, canFull, canDraft } = useApp()
+  const { state, tz, compose, canFull, canDraft, group } = useApp()
   const { go } = useRoute()
   const [filter, setFilter] = React.useState<F>(
     () => (new URLSearchParams(location.search).get('filter') as F) || 'scheduled',
@@ -39,16 +39,23 @@ export function Queue() {
     ...orpc.posts.list.queryOptions({
       input: {
         status: filter === 'scheduled' ? ['scheduled', 'publishing'] : [filter],
+        group: group?.id,
         newest: filter === 'published' || filter === 'draft',
       },
     }),
     // Publishing never changes a draft, so the Drafts tab need not look more often.
     refetchInterval: filter === 'draft' ? 30_000 : pollPosts(state),
   })
-  const groups = [...postsByDay(q.data ?? [], tz)]
+  const days = [...postsByDay(q.data ?? [], tz)]
   const t = today(tz)
-  const counts = { ...state.counts, scheduled: state.counts.scheduled + state.counts.publishing }
-  const on = state.channels.filter((c) => c.enabled)
+  const groupCounts = useQuery({
+    ...orpc.posts.counts.queryOptions({ input: { group: group?.id ?? '' } }),
+    enabled: !!group,
+    refetchInterval: pollPosts(state),
+  })
+  const all = (group && groupCounts.data) || state.counts
+  const counts = { ...all, scheduled: all.scheduled + all.publishing }
+  const on = state.channels.filter((c) => c.enabled && (!group || group.channels.includes(c.id)))
   const pick = (f: F) => {
     setFilter(f)
     history.replaceState(null, '', location.pathname + (f === 'scheduled' ? '' : `?filter=${f}`))
@@ -73,6 +80,7 @@ export function Queue() {
           label="Filter posts"
         />
         <span className="grow"></span>
+        <GroupPick />
         <button
           type="button"
           className="btn sm"
@@ -129,7 +137,7 @@ export function Queue() {
           )}
         </section>
       )}
-      {!groups.length && (
+      {!days.length && (
         <div className="empty">
           {filter === 'failed' ? 'Nothing failed. Good.' : 'Nothing here yet.'}{' '}
           {canDraft && filter !== 'failed' && (
@@ -139,7 +147,7 @@ export function Queue() {
           )}
         </div>
       )}
-      {groups.map(([date, list]) => (
+      {days.map(([date, list]) => (
         <section key={date} className="qg">
           <div className="qg-head">
             <div className="row">

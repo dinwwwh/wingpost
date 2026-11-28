@@ -75,7 +75,7 @@ function Editor({
   post: Post | null
   onClose: () => void
 }) {
-  const { state, tz, scope, canDraft, canWrite } = useApp()
+  const { state, tz, scope, canDraft, canWrite, group } = useApp()
   const { go } = useRoute()
   const chans = state.channels.filter((c) => c.enabled)
   const usable = chans.filter(
@@ -83,7 +83,11 @@ function Editor({
   )
   const z0 = post?.scheduledAt ? zoned(post.scheduledAt, tz) : null
   const [sel, setSel] = React.useState<string[]>(
-    post?.channels ?? init.channels ?? usable.map((c) => c.id),
+    () =>
+      post?.channels ??
+      init.channels ??
+      // Calendar and Queue show one group: a new post goes to its channels.
+      usable.filter((c) => !group || group.channels.includes(c.id)).map((c) => c.id),
   )
   const [restored] = React.useState(() => (post ? null : readUnsent()))
   const [text, setText] = React.useState<string>(post?.text ?? restored?.text ?? '')
@@ -291,6 +295,27 @@ function Editor({
                   {sel.length} of {chans.length} selected
                 </span>
               </div>
+              {!readOnly && state.groups.length > 0 && (
+                <div className="grps" role="group" aria-label="Groups">
+                  {state.groups.map((g) => {
+                    const ids = chans.filter((c) => g.channels.includes(c.id)).map((c) => c.id)
+                    const on = ids.length === sel.length && ids.every((id) => sel.includes(id))
+                    return (
+                      <button
+                        key={g.id}
+                        type="button"
+                        className={on ? 'grp grp-on' : 'grp'}
+                        aria-pressed={on}
+                        title={ids.length ? `Post to ${g.name}` : `No channel in ${g.name} is on`}
+                        disabled={!ids.length}
+                        onClick={() => setSel(ids)}
+                      >
+                        {g.name}
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
               {chans.length ? (
                 <div className="chps">
                   {chans.map((c) => {

@@ -1,0 +1,116 @@
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+
+import { connectAll, mcpClient, type Server, signIn, startServer } from './harness'
+import { startUpstream } from './upstream'
+
+let s: Server
+let up: ReturnType<typeof startUpstream>
+let c: Awaited<ReturnType<typeof signIn>>
+
+beforeAll(async () => {
+  up = startUpstream()
+  s = await startServer({ upstream: up.url })
+  c = await signIn(s, 'full', 'Laptop')
+  await connectAll(c)
+})
+afterAll(async () => {
+  await s.stop()
+  void up.stop()
+})
+
+const draft = (channels: string[], text: string) =>
+  c.ok('posts.save', { channels, text, action: 'draft' })
+
+describe('channel groups', () => {
+  test('a group lists its channels, and Calendar and Queue can show only its posts', async () => {
+    const g = await c.ok('groups.save', { name: 'Clients', channels: ['facebook', 'x', 'x'] })
+    // Channels come in the order Settings › Channels lists them, once each.
+    expect(g).toMatchObject({ name: 'Clients', channels: ['x', 'facebook'] })
+    expect((await c.ok('state')).groups).toEqual([g])
+
+    await draft(['x'], 'For clients on X')
+    await draft(['bluesky'], 'Only on Bluesky')
+    await draft(['facebook', 'bluesky'], 'Facebook and Bluesky')
+    const texts = async (group?: string) =>
+      (await c.ok<any[]>('posts.list', { group }))
+        .map((p) => p.text)
+        .toSorted((a: string, b: string) => a.localeCompare(b))
+    expect(await texts(g.id)).toEqual(['Facebook and Bluesky', 'For clients on X'])
+    expect(await texts()).toHaveLength(3)
+    expect((await c.ok('posts.counts', { group: g.id })).draft).toBe(2)
+    expect((await c.ok('state')).counts.draft).toBe(3)
+
+    // Rename and change channels.
+    const g2 = await c.ok('groups.save', { id: g.id, name: 'Clients A', channels: ['bluesky'] })
+    expect(g2).toMatchObject({ id: g.id, name: 'Clients A', channels: ['bluesky'] })
+    expect(await texts(g.id)).toEqual(['Facebook and Bluesky', 'Only on Bluesky'])
+
+    const log = (await c.ok<any[]>('audit.list', { q: 'group' })).map((e) => e.summary)
+    expect(log).toEqual([
+      'Renamed the group Clients to Clients A. Set the group Clients A to Bluesky',
+      'Made the group Clients: X, Facebook',
+    ])
+
+    await c.ok('groups.remove', { id: g.id })
+    expect((await c.ok('state')).groups).toEqual([])
+    expect((await c.ok<any[]>('audit.list', { q: 'group' }))[0].summary).toBe(
+      'Deleted the group Clients A',
+    )
+    // The posts stay.
+    expect(await texts()).toHaveLength(3)
+    expect(await c.err('posts.list', { group: g.id })).toBe('404 Group not found')
+  })
+
+  test('a group needs a name of its own and at least one real channel', async () => {
+    await c.ok('groups.save', { name: 'Shop', channels: ['x'] })
+    expect(await c.err('groups.save', { name: '  ', channels: ['x'] })).toBe(
+      '400 Give the group a name.',
+    )
+    expect(await c.err('groups.save', { name: 'shop', channels: ['x'] })).toBe(
+      '409 There is already a group called shop.',
+    )
+    expect(await c.err('groups.save', { name: 'Empty', channels: [] })).toBe(
+      '400 Pick at least one channel.',
+    )
+    expect(await c.err('groups.save', { name: 'Ghost', channels: ['myspace'] })).toBe(
+      '404 No channel called myspace.',
+    )
+  })
+
+  test('a removed account leaves its groups', async () => {
+    const ch = await c.ok('channels.add', { platform: 'bluesky' })
+    const g = await c.ok('groups.save', { name: 'Two Blueskies', channels: ['bluesky', ch.id] })
+    expect(g.channels).toEqual(['bluesky', ch.id])
+    await c.ok('channels.remove', { id: ch.id })
+    expect((await c.ok('state')).groups.find((x: any) => x.id === g.id).channels).toEqual([
+      'bluesky',
+    ])
+  })
+
+  test('every session sees groups, and only a Full session changes them', async () => {
+    const g = (await c.ok('state')).groups[0]
+    for (const scope of ['read', 'draft', 'write'] as const) {
+      const other = await signIn(s, scope)
+      expect((await other.ok('state')).groups.length).toBeGreaterThan(0)
+      expect(await other.err('groups.save', { name: 'Mine', channels: ['x'] })).toBe(
+        '403 This needs Full access',
+      )
+      expect(await other.err('groups.remove', { id: g.id })).toBe('403 This needs Full access')
+    }
+  })
+
+  test('an agent can list groups and read only their posts', async () => {
+    const g = await c.ok('groups.save', { name: 'Agents', channels: ['facebook'] })
+    const m = mcpClient(s.base, (await c.ok('tokens.create', { name: 'Bot', scope: 'read' })).token)
+    const call = async (name: string, args: unknown) =>
+      (await m('tools/call', { name, arguments: args })).body.result.structuredContent.items
+    expect(await call('list_groups', {})).toContainEqual({
+      id: g.id,
+      name: 'Agents',
+      channels: ['facebook'],
+    })
+    expect((await call('list_posts', { group: g.id })).map((p: any) => p.text)).toEqual([
+      'Facebook and Bluesky',
+    ])
+  })
+})

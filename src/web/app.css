@@ -539,3 +539,59 @@ select.input:disabled {
 .t-discord {
   --c: #5865f2;
 }
+
+/* Channel groups: the Calendar and Queue picker, the composer's group buttons, Settings › Channels. */
+.grp-pick {
+  width: auto;
+  max-width: 200px;
+  height: 30px;
+  font-size: 12.5px;
+}
+.grps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.grp {
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--line3);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--text2);
+  font-size: 12px;
+  cursor: pointer;
+}
+.grp:hover:not(:disabled) {
+  border-color: var(--ac);
+  color: var(--text);
+}
+.grp-on {
+  border-color: var(--ac);
+  color: var(--ac);
+}
+.grp:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.grp-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+.grp-row:first-child {
+  border-top: 0;
+}
+.grp-name {
+  min-width: 120px;
+  font-weight: 600;
+}
+.grp-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 10px 0;
+}

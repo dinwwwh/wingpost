@@ -18,6 +18,9 @@ export type AppCtx = {
   canFull: boolean
   tz: string
   compose: (init?: ComposeInit) => void
+  /** The group Calendar and Queue show, or null for every channel. */
+  group: State['groups'][number] | null
+  setGroup: (id: string | null) => void
 }
 export const Ctx = React.createContext<AppCtx>(null as any)
 export const useApp = () => React.useContext(Ctx)
@@ -57,6 +60,27 @@ export function BackupBar() {
     ? `The last good one is from ${when(new Date(f.lastAt), tz).replace(/^(Today|Yesterday)/, (d) => d.toLowerCase())}.`
     : 'None has worked yet.'
   return <Bar text={`Backups are failing. ${last}`} button="Open Backups" to="settings/backup" />
+}
+
+/** Picks the group Calendar and Queue show. Only there while groups exist. */
+export function GroupPick() {
+  const { state, group, setGroup } = useApp()
+  if (!state.groups.length) return null
+  return (
+    <select
+      className="input grp-pick"
+      aria-label="Show posts for"
+      value={group?.id ?? ''}
+      onChange={(e) => setGroup(e.target.value || null)}
+    >
+      <option value="">All channels</option>
+      {state.groups.map((g) => (
+        <option key={g.id} value={g.id}>
+          {g.name}
+        </option>
+      ))}
+    </select>
+  )
 }
 
 /** The channel tiles of a post. */

@@ -10,6 +10,7 @@ import { allows, type Scope, SCOPE_LABEL } from '../../core/scopes'
 import { mcpLog } from '../schema'
 import * as analytics from './analytics'
 import * as channels from './channels'
+import * as groups from './groups'
 import * as inbox from './inbox'
 import * as media from './media'
 import * as posts from './posts'
@@ -101,6 +102,13 @@ const TOOLS: Tool[] = [
       })),
   },
   {
+    id: 'list_groups',
+    desc: 'See channel groups; post to a group by passing its channels',
+    scope: 'read',
+    input: z.object({}),
+    run: (inst) => groups.list(inst),
+  },
+  {
     id: 'list_posts',
     desc: 'Read scheduled, draft and published posts',
     scope: 'read',
@@ -108,9 +116,17 @@ const TOOLS: Tool[] = [
       status: z.array(z.enum(['draft', 'scheduled', 'published', 'failed'])).optional(),
       from: isoTime.optional().describe('ISO date-time'),
       to: isoTime.optional(),
+      group: z.string().optional().describe('Group id: only posts to its channels'),
       limit: z.number().int().max(200).optional(),
     }),
-    run: (inst, a) => posts.list(inst, { ...a, limit: a.limit ?? 50 }).map(slim),
+    run: (inst, { group, ...a }) =>
+      posts
+        .list(inst, {
+          ...a,
+          channels: group ? groups.channelsOf(inst, group) : undefined,
+          limit: a.limit ?? 50,
+        })
+        .map(slim),
   },
   {
     id: 'read_inbox',

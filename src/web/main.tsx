@@ -15,6 +15,8 @@ import { Setup } from './pages/Setup'
 import { Unlock } from './pages/Unlock'
 import { Brand, Icon, Toasts } from './ui'
 
+const GROUP = `${BASE}group`
+
 const pathNow = () =>
   location.pathname.startsWith(BASE) ? location.pathname.slice(BASE.length) : ''
 
@@ -44,6 +46,20 @@ function Root() {
 function Signed() {
   const st = useQuery({ ...orpc.state.queryOptions(), refetchInterval: 30_000 })
   const [comp, setComp] = React.useState<ComposeInit | null>(null)
+  const [groupId, setGroupId] = React.useState(() => {
+    try {
+      return localStorage.getItem(GROUP)
+    } catch {
+      return null
+    }
+  })
+  const setGroup = React.useCallback((id: string | null) => {
+    setGroupId(id)
+    try {
+      if (id) localStorage.setItem(GROUP, id)
+      else localStorage.removeItem(GROUP)
+    } catch {}
+  }, [])
   if (!st.data) return null
   const s = st.data
   const scope = s.actor.scope
@@ -55,6 +71,9 @@ function Signed() {
     canFull: scope === 'full',
     tz: s.general.timezone,
     compose: (init = {}) => setComp(init),
+    // A deleted group shows every channel again.
+    group: s.groups.find((g) => g.id === groupId) ?? null,
+    setGroup,
   }
   if (!s.setupDone && scope === 'full')
     return (
