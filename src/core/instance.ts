@@ -41,13 +41,13 @@ type InstanceOptions = {
   restart?: () => void
 }
 
+/** Every migration this version knows: a backup or copy with others was made by a newer one. */
+export const allMigrations = (app?: AppModule) => [...coreMigrations, ...(app?.migrations ?? [])]
+
 /**
  * Everything that belongs to one data folder. A single-user server has one; a multi-tenant
  * server would open one per tenant folder. Nothing in here touches global state.
  */
-/** Every migration this version knows: a backup or copy with others was made by a newer one. */
-export const allMigrations = (app?: AppModule) => [...coreMigrations, ...(app?.migrations ?? [])]
-
 export class Instance {
   readonly dataDir: string
   readonly #fixedUrl: URL | null

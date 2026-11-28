@@ -117,12 +117,10 @@ const routes: HttpRoute[] = [
   ({ inst, path }) => {
     if (path !== 'manifest.webmanifest') return
     const base = inst.basePath
+    const { workspaceName } = general(inst)
     return Response.json(
       {
-        name:
-          general(inst).workspaceName === 'My workspace'
-            ? BRAND.name
-            : `${BRAND.name} · ${general(inst).workspaceName}`,
+        name: workspaceName === 'My workspace' ? BRAND.name : `${BRAND.name} · ${workspaceName}`,
         short_name: BRAND.name,
         id: base,
         start_url: base,
@@ -164,7 +162,7 @@ export function exportAll(inst: Instance, actor: Actor) {
     product: BRAND.name,
     version: BRAND.version,
     settings: general(inst),
-    posts: posts.list(inst, { limit: 5000 }),
+    posts: posts.list(inst, { limit: 'all' }),
     inbox: inst.db
       .select({
         channelId: inbox.channelId,

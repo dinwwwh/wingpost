@@ -143,7 +143,8 @@ export function list(
     status?: PostStatus[]
     channels?: string[]
     newest?: boolean
-    limit?: number
+    /** Default 1000. 'all' is for the export, which must hold every post. */
+    limit?: number | 'all'
   } = {},
 ): PostDTO[] {
   const where: (SQL | undefined)[] = []
@@ -151,16 +152,12 @@ export function list(
   if (opts.from !== undefined) where.push(gte(when, opts.from.getTime()))
   if (opts.to !== undefined) where.push(lt(when, opts.to.getTime()))
   if (opts.status?.length) where.push(inArray(posts.status, opts.status))
-  return load(
-    inst,
-    inst.db
-      .select()
-      .from(posts)
-      .where(and(...where))
-      .orderBy(opts.newest ? desc(when) : asc(when))
-      .limit(Math.min(opts.limit ?? 1000, 5000))
-      .all(),
-  )
+  const q = inst.db
+    .select()
+    .from(posts)
+    .where(and(...where))
+    .orderBy(opts.newest ? desc(when) : asc(when))
+  return load(inst, (opts.limit === 'all' ? q : q.limit(opts.limit ?? 1000)).all())
 }
 
 /** True while a post is publishing or due within a minute, so the screens on show look often. */

@@ -1273,3 +1273,15 @@ select.input:disabled {
 .grp-ch {
   min-width: 0;
 }
+/* A post being published looks like a scheduled one (the canvas has no style for it). */
+.ps-publishing {
+  background: var(--sch-bg);
+  color: var(--sch-fg);
+}
+.ev-publishing,
+.mev-publishing,
+.ag-publishing {
+  background: var(--ev-s-bg);
+  border-color: var(--ev-s-bd);
+  color: var(--ev-s-fg);
+}

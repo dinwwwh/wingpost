@@ -364,7 +364,7 @@ export function Calendar() {
                           className={`mev mev-${x.status}`}
                           {...dragProps(x)}
                           onClick={() => compose({ id: x.id })}
-                          title={x.text}
+                          title={postText(x)}
                         >
                           <span className="mev-time">{t12(x.at.time)}</span>
                           <span className="mev-text">{snippet(x)}</span>
