@@ -638,6 +638,626 @@ select.input:disabled {
   line-height: 14px;
   white-space: nowrap;
 }
+/* Preview: each platform's layout in Wingpost's colours and type. Round avatars and the
+   platform's own corner sizes on photos, since that is how the post will look. */
+.pv {
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+.pv .pv-av {
+  width: 40px;
+  height: 40px;
+  font-size: 16px;
+}
+.pv .pv-av-32 {
+  width: 32px;
+  height: 32px;
+  font-size: 13px;
+}
+.pv .pv-av-48 {
+  width: 48px;
+  height: 48px;
+  font-size: 19px;
+}
+.pv-p-mastodon .pv-av {
+  border-radius: 8px;
+  width: 46px;
+  height: 46px;
+}
+.pv-text {
+  font-size: 15px;
+  line-height: 1.35;
+}
+.pv-cut3,
+.pv-cut5 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.pv-cut3 {
+  -webkit-line-clamp: 3;
+}
+.pv-cut5 {
+  -webkit-line-clamp: 5;
+}
+.pv-big {
+  font-size: 22px;
+  line-height: 1.25;
+}
+.pv-link {
+  color: var(--link);
+}
+.pv-clamp {
+  position: relative;
+}
+/* Sits at the end of the last line shown, as the platforms put it. */
+.pv-more-btn {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  border: 0;
+  background: var(--panel);
+  padding: 0 0 0 4px;
+  line-height: inherit;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+}
+.pv-more-btn:hover {
+  text-decoration: underline;
+}
+.pv-name {
+  font-weight: 650;
+  font-size: 15px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pv-handle,
+.pv-time {
+  font-size: 14.5px;
+  white-space: nowrap;
+}
+.pv-handle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+/* Feed (X, Bluesky, Mastodon, Threads) */
+.pvf {
+  padding: 12px 16px 4px;
+}
+.pvf-item {
+  display: flex;
+  gap: 10px;
+}
+.pvf-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: none;
+}
+.pvf-line {
+  flex: 1;
+  width: 2px;
+  margin: 4px 0;
+  background: var(--line2);
+}
+.pvf-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: 10px;
+}
+.pvf-h {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+}
+.pvf-h .pv-name,
+.pvd-h .pv-name {
+  flex: none;
+  max-width: 70%;
+}
+/* The handle gives way first, the time never. */
+.pvf-h .pv-handle {
+  flex: 0 100 auto;
+}
+.pv-time,
+.pvd-app {
+  flex: none;
+}
+.pv-p-threads .pvf-h {
+  gap: 8px;
+}
+.pvf-masto {
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 10px;
+}
+.pvf-masto + .pvf-masto {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.pvf-mh {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pvf-mh .pv-handle {
+  display: block;
+  font-size: 14px;
+}
+.pvf-mh .pv-time {
+  align-self: flex-start;
+}
+.pv-actions {
+  max-width: none;
+  padding: 6px 0 0;
+  justify-content: space-between;
+}
+.pv-actions-bluesky,
+.pv-actions-mastodon {
+  max-width: 300px;
+}
+.pv-actions-threads {
+  justify-content: flex-start;
+  gap: 22px;
+  color: var(--text2);
+}
+/* Photos */
+.pvm {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+  width: 100%;
+}
+.pvm-cols {
+  flex-direction: row;
+}
+.pvm-r169 {
+  aspect-ratio: 16 / 9;
+}
+.pvm-r2 {
+  aspect-ratio: 2;
+}
+.pvm-r15 {
+  aspect-ratio: 1.5;
+}
+.pvm-r1 {
+  aspect-ratio: 1;
+}
+.pvm-r075 {
+  aspect-ratio: 0.75;
+}
+.pvm-g {
+  flex: 1;
+  display: flex;
+  gap: 2px;
+  min-height: 0;
+  min-width: 0;
+}
+.pvm-g-big {
+  flex: 1.6;
+}
+.pvm-cols .pvm-g {
+  flex-direction: column;
+}
+.pvm-t {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  background: var(--ph-bg);
+}
+.pvm-t img,
+.pvm-t video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.pvm-one .pvm-t img,
+.pvm-one .pvm-t video {
+  height: auto;
+  max-height: 420px;
+}
+.pvm-ph {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  min-height: 160px;
+  color: var(--muted);
+  background: repeating-linear-gradient(135deg, var(--ph-bg) 0 10px, var(--panel2) 10px 20px);
+}
+.pvm:not(.pvm-one) .pvm-ph {
+  min-height: 0;
+}
+.pvm-row {
+  flex-direction: row;
+  gap: 6px;
+  border: 0;
+  border-radius: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.pvm-row .pvm-t {
+  flex: none;
+  height: 240px;
+  width: 75%;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.pvm-play {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.pvm-play svg {
+  fill: currentColor;
+}
+.pvm-alt,
+.pvm-n {
+  position: absolute;
+  background: rgba(0, 0, 0, 0.65);
+  color: #fff;
+  font-weight: 700;
+}
+.pvm-alt {
+  left: 8px;
+  bottom: 8px;
+  font-size: 11px;
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+.pvm-n {
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26px;
+  background: rgba(0, 0, 0, 0.45);
+}
+.pv-p-bluesky .pvm,
+.pv-p-mastodon .pvm,
+.pv-p-discord .pvm {
+  border-radius: 8px;
+  gap: 4px;
+}
+.pv-p-bluesky .pvm-g,
+.pv-p-mastodon .pvm-g,
+.pv-p-discord .pvm-g {
+  gap: 4px;
+}
+.pv-p-threads .pvm-one {
+  border-radius: 8px;
+}
+/* Link cards */
+.pvc {
+  display: flex;
+  flex-direction: column;
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+  font-size: 13.5px;
+  line-height: 1.35;
+}
+.pvc-img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1.91;
+  object-fit: cover;
+  background: var(--ph-bg);
+}
+.pvc-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  min-width: 0;
+}
+.pvc-title {
+  font-weight: 600;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.pvc-desc {
+  color: var(--muted);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.pvc-host {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.pvc-x {
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+}
+.pvc-x .pvc-media {
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.pvc-x .pvc-body {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.pvc-over {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  max-width: calc(100% - 20px);
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.7);
+  color: #fff;
+  font-size: 12.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pvc-from {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.pvc-bluesky .pvc-body {
+  border-top: 1px solid var(--line);
+}
+.pvc-bluesky .pvc-host {
+  border-top: 1px solid var(--line);
+  margin-top: 6px;
+  padding-top: 6px;
+}
+.pvc-facebook,
+.pvc-linkedin {
+  border-radius: 0;
+  border-left: 0;
+  border-right: 0;
+  margin-top: 0;
+}
+.pvc-facebook .pvc-body,
+.pvc-linkedin .pvc-body {
+  background: var(--panel-side);
+}
+.pvc-facebook .pvc-host {
+  text-transform: uppercase;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+}
+.pvc-facebook .pvc-title,
+.pvc-linkedin .pvc-title {
+  font-size: 15px;
+}
+.pvc-bar {
+  border: 0;
+  border-left: 3px solid var(--ac);
+  border-radius: 4px;
+  padding: 6px 10px 8px;
+  gap: 2px;
+  background: var(--panel2);
+}
+.pvc-bar .pvc-img {
+  margin-top: 6px;
+  border-radius: 6px;
+}
+.pvc-site {
+  font-weight: 600;
+  color: var(--ac);
+  font-size: 13px;
+}
+.pvc-discord {
+  border-left-color: var(--line3);
+  max-width: 420px;
+}
+.pvc-discord .pvc-site {
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 12px;
+}
+.pvc-discord .pvc-title {
+  color: var(--link);
+}
+/* Card (Facebook, LinkedIn) */
+.pvk-h {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px 0;
+  color: var(--muted);
+}
+.pvk-h .pv-name {
+  color: var(--text);
+}
+.pvk-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.pvk-text {
+  padding: 10px 14px 12px;
+}
+.pv-p-linkedin .pv-text {
+  font-size: 14px;
+  line-height: 1.43;
+}
+.pvk .pvm {
+  margin-top: 0;
+  border: 0;
+  border-radius: 0;
+}
+.pvk-acts {
+  display: flex;
+  justify-content: space-around;
+  margin: 0 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.pvk > .pvm + .pvk-acts,
+.pvk > .pvc + .pvk-acts {
+  border-top: 0;
+}
+.pvk-acts span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.pvk-comments {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 14px 14px;
+  border-top: 1px solid var(--line);
+}
+.pvk-c {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.pvk-bubble {
+  display: inline-block;
+  max-width: 100%;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: var(--bubble);
+}
+.pv-p-linkedin .pvk-bubble {
+  display: block;
+  border-radius: 0 8px 8px 8px;
+}
+.pvk-bubble .pv-more-btn {
+  background: var(--bubble);
+}
+.pvk-bubble .pv-name {
+  font-size: 13.5px;
+}
+.pvk-bubble .pv-text {
+  font-size: 14px;
+}
+.pvk-meta {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 12px 0;
+}
+/* Telegram */
+.pvt-chat {
+  background: var(--panel-side);
+}
+.pvt-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+.pvt-top .pv-name {
+  font-size: 14.5px;
+}
+.pvt-msgs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 12px;
+}
+.pvt-bubble {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 92%;
+  padding: 7px 10px 18px;
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+.pvt-media {
+  padding-top: 0;
+  padding-left: 0;
+  padding-right: 0;
+}
+.pvt-media .pvm {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
+.pvt-media > div:not(.pvm) {
+  padding: 0 10px;
+}
+.pvt-meta {
+  position: absolute;
+  right: 10px;
+  bottom: 4px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+/* Discord */
+.pvd {
+  display: flex;
+  gap: 14px;
+  padding: 14px 16px;
+}
+.pvd-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.pvd-h {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+.pvd-app {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--ac);
+  color: var(--acText);
+  align-self: center;
+}
+.pvd .pv-time {
+  font-size: 12px;
+}
+.pv-p-discord .pv-text {
+  line-height: 1.375;
+}
+.pv-p-discord .pvm {
+  max-width: 420px;
+}
 
 /* An account name next to its platform tile: one line, cut short with an ellipsis. */
 .one-line {
