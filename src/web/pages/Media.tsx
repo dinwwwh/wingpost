@@ -14,7 +14,7 @@ import {
   url,
   VIDEO_TYPES,
 } from '../lib'
-import { act, Icon, Seg } from '../ui'
+import { act, DeleteButton, Icon, Seg } from '../ui'
 
 /** Uploads files through the multipart endpoint (oRPC is JSON only). Plain JSON, so only the fields used here (dates would arrive as strings). */
 export async function uploadFiles(
@@ -221,9 +221,9 @@ function Side({ m, onDeleted }: { m: MediaItem; onDeleted: () => void }) {
           </button>
         )}
         {canWrite && (
-          <button type="button" className="btn sm" onClick={del}>
+          <DeleteButton className="btn sm" onDelete={() => void del()}>
             Delete
-          </button>
+          </DeleteButton>
         )}
       </div>
       {m.used > 0 && (
