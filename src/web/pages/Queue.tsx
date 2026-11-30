@@ -35,9 +35,10 @@ const FILTERS: [F, string][] = [
 export function Queue() {
   const { state, tz, compose, canFull, canDraft, showChannels } = useApp()
   const { go } = useRoute()
-  const [filter, setFilter] = React.useState<F>(
-    () => (new URLSearchParams(location.search).get('filter') as F) || 'scheduled',
-  )
+  const [filter, setFilter] = React.useState<F>(() => {
+    const f = new URLSearchParams(location.search).get('filter')
+    return FILTERS.find(([k]) => k === f)?.[0] ?? 'scheduled'
+  })
   const [slotsOpen, setSlotsOpen] = React.useState(false)
   // How many posts are listed; another tab or other channels start again from the first page.
   const listKey = `${filter} ${showChannels?.join() ?? ''}`
