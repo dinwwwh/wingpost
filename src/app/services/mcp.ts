@@ -8,12 +8,14 @@ import type { Instance } from '../../core/instance'
 import { fetchPublic } from '../../core/public-fetch'
 import { allows, type Scope, SCOPE_LABEL, SCOPES } from '../../core/scopes'
 import { mcpLog } from '../schema'
+import { fromZoned } from '../time'
 import * as analytics from './analytics'
 import * as channels from './channels'
 import * as groups from './groups'
 import * as inbox from './inbox'
 import * as media from './media'
 import * as posts from './posts'
+import { tz } from './settings'
 
 type Tool = {
   id: string
@@ -39,11 +41,22 @@ const postInput = z.object({
 })
 type PostArgs = z.infer<typeof postInput>
 
-/** An ISO 8601 date-time, checked and turned into a Date. */
+/** An ISO 8601 date-time; without an offset it is wall time in the workspace's time zone. */
+const ISO = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})?)?$/i
 const isoTime = z
   .string()
-  .refine((s) => !Number.isNaN(Date.parse(s)), 'Use an ISO 8601 date-time')
-  .transform((s) => new Date(s))
+  .refine((s) => ISO.test(s) && !Number.isNaN(Date.parse(s.slice(0, 10))), {
+    message: 'Use an ISO 8601 date-time, like 2026-12-01T09:00 or 2026-12-01T09:00:00Z',
+  })
+  .describe(
+    "ISO 8601 date-time. Without Z or an offset like +07:00 it is in the workspace's time zone",
+  )
+/** The instant an `isoTime` names. */
+function timeIn(inst: Instance, s: string | undefined): Date | undefined {
+  if (!s) return undefined
+  const [, date, time, offset] = ISO.exec(s)!
+  return offset ? new Date(s.replace(' ', 'T')) : fromZoned(date, time ?? '00:00', tz(inst))
+}
 
 const toSave = (
   a: PostArgs,
@@ -117,15 +130,17 @@ const ALL: Tool[] = [
     scope: 'read',
     input: z.object({
       status: z.array(z.enum(['draft', 'scheduled', 'published', 'failed'])).optional(),
-      from: isoTime.optional().describe('ISO date-time'),
+      from: isoTime.optional(),
       to: isoTime.optional(),
       group: z.string().optional().describe('Group id: only posts to its channels'),
       limit: z.number().int().min(1).max(200).optional(),
     }),
-    run: (inst, { group, ...a }) =>
+    run: (inst, { group, from, to, ...a }) =>
       posts
         .list(inst, {
           ...a,
+          from: timeIn(inst, from),
+          to: timeIn(inst, to),
           channels: group ? groups.channelsOf(inst, group) : undefined,
           limit: a.limit ?? 50,
         })
@@ -158,10 +173,18 @@ const ALL: Tool[] = [
     desc: 'Schedule a post for a date and time',
     scope: 'write',
     input: postInput.extend({
-      at: isoTime.optional().describe('ISO date-time; omit to use the next free queue time'),
+      at: isoTime
+        .optional()
+        .describe(
+          "When to post: an ISO 8601 date-time (without Z or an offset like +07:00 it is in the workspace's time zone). Omit to use the next free queue time",
+        ),
     }),
     run: (inst, a, actor) =>
-      save(inst, actor, toSave(a, a.at ? 'schedule' : 'queue', { scheduledAt: a.at })),
+      save(
+        inst,
+        actor,
+        toSave(a, a.at ? 'schedule' : 'queue', { scheduledAt: timeIn(inst, a.at) }),
+      ),
   },
   {
     id: 'publish_now',
