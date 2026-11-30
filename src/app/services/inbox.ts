@@ -79,7 +79,8 @@ export async function sync(inst: Instance, opts: { due?: boolean } = {}): Promis
       let n = 0
       // One write to disk for the whole batch.
       inst.db.transaction(() => {
-        for (const it of items) {
+        // Oldest first (platforms send newest first), so an answer finds what it answers.
+        for (const it of items.toSorted((a, b) => +a.createdAt - +b.createdAt)) {
           const post = it.postRemoteId ? parent(it.postRemoteId) : null
           const threadKey = post?.threadKey ?? it.threadKey
           const r = inst.db

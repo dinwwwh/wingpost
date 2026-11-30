@@ -926,4 +926,50 @@ describe('Mastodon', () => {
     expect(reads()).toEqual({ bulk: 0, single: 1 })
     up.state.mastoOld = false
   })
+
+  test('a reply and its follow-up that arrive in one check are one conversation', async () => {
+    const p = await c.ok('posts.save', {
+      channels: ['mastodon'],
+      text: 'Two in one',
+      action: 'now',
+    })
+    const id = (await waitForPost(c, p.id, 'published')).targets[0].remoteId
+    const bo = { id: '12', username: 'bo', acct: 'bo@other.example', display_name: 'Bo' }
+    const at = (min: number) => new Date(Date.now() - min * 60_000).toISOString()
+    // Newest first, as Mastodon sends them: Bo adds a second thought to their own reply.
+    up.state.mastoNotifications = [
+      {
+        id: 'b2',
+        type: 'mention',
+        created_at: at(1),
+        account: bo,
+        status: {
+          id: 'bs2',
+          in_reply_to_id: 'bs1',
+          content: '<p>Also, nice photo</p>',
+          visibility: 'public',
+        },
+      },
+      {
+        id: 'b1',
+        type: 'mention',
+        created_at: at(2),
+        account: bo,
+        status: {
+          id: 'bs1',
+          in_reply_to_id: id,
+          content: '<p>Great news</p>',
+          visibility: 'public',
+        },
+      },
+    ]
+    await c.ok('inbox.sync')
+    const mine = (await c.ok('inbox.threads', { channel: 'mastodon' })).threads.filter(
+      (t: any) => t.author === 'Bo',
+    )
+    expect(mine).toHaveLength(1)
+    expect(mine[0].postText).toBe('Two in one')
+    const msgs = (await c.ok('inbox.thread', { key: mine[0].key })).messages
+    expect(msgs.map((m: any) => m.text)).toEqual(['Great news', 'Also, nice photo'])
+  })
 })
