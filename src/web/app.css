@@ -1381,13 +1381,14 @@ select.input:disabled {
   padding-left: 0;
 }
 
-/* On a phone the inbox's rows keep their own height, and an opened conversation scrolls in below
-   the sticky header. */
+/* On a phone the inbox's rows keep their own height, and an opened conversation or file scrolls in
+   below the sticky header. */
 @media (max-width: 640px) {
   .ib {
     min-height: 0;
   }
-  .ib-pane {
+  .ib-pane,
+  .med-side {
     scroll-margin-top: 76px;
   }
 }

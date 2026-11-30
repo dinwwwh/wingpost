@@ -462,7 +462,7 @@ describe('web app', () => {
     await ctx.close()
   }, 30_000)
 
-  test('on a phone, a conversation opens only when tapped, and scrolls into view', async () => {
+  test('on a phone, what you open comes into view, and a listed conversation stays unread', async () => {
     const c = await signIn(s, 'full', 'API')
     await c.ok('settings.finishSetup')
     await connectAll(c)
@@ -498,6 +498,17 @@ describe('web app', () => {
       return b.y > 0 && b.y < page.viewportSize()!.height / 2
     })
     expect(await unread()).toBe(false)
+    // An uploaded file's details open under the files, in view, to add its alt text.
+    await page.getByRole('button', { name: 'Media' }).click()
+    await page
+      .locator('.med input[type=file]')
+      .setInputFiles({ name: 'pocket.png', mimeType: 'image/png', buffer: PNG })
+    const side = page.getByRole('complementary', { name: 'File details' })
+    await see(side.locator('.med-name'), 'pocket.png')
+    await until(async () => {
+      const b = (await side.boundingBox())!
+      return b.y > 0 && b.y < page.viewportSize()!.height / 2
+    })
     await ctx.close()
   }, 30_000)
 

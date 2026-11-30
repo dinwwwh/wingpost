@@ -2,7 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import { useApp } from '../ctx'
-import { accountName, ago, api, countFor, initial, orpc, queryClient, when } from '../lib'
+import { accountName, ago, api, countFor, initial, isPhone, orpc, queryClient, when } from '../lib'
 import { act, Icon, Tile } from '../ui'
 
 const FILTERS = [
@@ -31,7 +31,7 @@ export function Inbox() {
   const counts = q.data?.counts
   // Side by side, the newest conversation opens at once. On a phone the conversation sits under
   // the list, so it opens only when tapped (opening one marks it read).
-  const phone = matchMedia('(max-width: 640px)').matches
+  const phone = isPhone()
   const cur = sel ?? (phone ? null : (threads[0]?.key ?? null))
   const pane = React.useRef<HTMLDivElement>(null)
   React.useEffect(() => {
