@@ -120,7 +120,7 @@ const ALL: Tool[] = [
       from: isoTime.optional().describe('ISO date-time'),
       to: isoTime.optional(),
       group: z.string().optional().describe('Group id: only posts to its channels'),
-      limit: z.number().int().max(200).optional(),
+      limit: z.number().int().min(1).max(200).optional(),
     }),
     run: (inst, { group, ...a }) =>
       posts
@@ -137,7 +137,7 @@ const ALL: Tool[] = [
     scope: 'read',
     input: z.object({
       unread_only: z.boolean().optional(),
-      limit: z.number().int().max(200).optional(),
+      limit: z.number().int().min(1).max(200).optional(),
     }),
     run: (inst, a) =>
       inbox.threads(inst, {

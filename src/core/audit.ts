@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, like, lt, or, type SQL } from 'drizzle-orm'
+import { and, type AnyColumn, desc, eq, gte, like, lt, or, type SQL, sql } from 'drizzle-orm'
 
 import type { Actor } from './auth/provider'
 import type { DB } from './db'
@@ -56,8 +56,9 @@ export class Audit {
     if (opts.before) where.push(lt(audit.id, opts.before))
     if (opts.action) where.push(like(audit.action, opts.action.replace(/\*$/, '%')))
     if (opts.actorId) where.push(eq(audit.actorId, opts.actorId))
-    if (opts.q)
-      where.push(or(like(audit.summary, `%${opts.q}%`), like(audit.actorLabel, `%${opts.q}%`)))
+    // Plain text search: "50%" or "my_bot" match only themselves (LIKE would read % and _ as wildcards).
+    const has = (col: AnyColumn) => sql`instr(lower(${col}), lower(${opts.q})) > 0`
+    if (opts.q) where.push(or(has(audit.summary), has(audit.actorLabel)))
     return this.db
       .select()
       .from(audit)

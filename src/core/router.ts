@@ -81,7 +81,7 @@ export const coreRouter = {
       .input(
         z.object({
           before: z.number().optional(),
-          limit: z.number().int().max(200).optional(),
+          limit: z.number().int().min(1).max(200).optional(),
           action: z.string().max(40).optional(),
           actorId: z.string().optional(),
           q: z.string().max(100).optional(),

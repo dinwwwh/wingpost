@@ -953,6 +953,15 @@ describe('publishing a post', () => {
     for (const x of [p, d]) await c.ok('posts.remove', { id: x.id })
   })
 
+  test('Activity search matches % and _ as typed', async () => {
+    const d = await c.ok('posts.save', { channels: [], text: '50% off_today', action: 'draft' })
+    const found = async (q: string) =>
+      (await c.ok<any[]>('audit.list', { q })).map((e) => e.summary)
+    expect(await found('50% off_')).toEqual(['Saved a draft: “50% off_today”'])
+    expect(await found('5_%')).toEqual([])
+    await c.ok('posts.remove', { id: d.id })
+  })
+
   test('drafts can be moved anywhere, scheduled posts only later; published posts stay put', async () => {
     const d = await c.ok('posts.save', {
       channels: ['bluesky'],
