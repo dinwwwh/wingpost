@@ -26,7 +26,18 @@ import {
   url,
   when,
 } from '../lib'
-import { act, CmdLine, CopyButton, Icon, Seg, Switch, Tile, toast, toastError } from '../ui'
+import {
+  act,
+  CmdLine,
+  ConfirmButton,
+  CopyButton,
+  Icon,
+  Seg,
+  Switch,
+  Tile,
+  toast,
+  toastError,
+} from '../ui'
 import { ChannelsPanel } from './Channels'
 import { PublicUrl } from './Setup'
 
@@ -325,7 +336,6 @@ function GroupRow({
     if (await act(api.groups.save(input), `Saved ${name.trim()}`)) onClose()
   }
   async function del() {
-    if (fresh) return onClose()
     if (
       await act(
         api.groups.remove({ id: g.id }),
@@ -379,9 +389,15 @@ function GroupRow({
             </div>
           </div>
           <div className="row">
-            <button type="button" className="lnk danger" onClick={() => void del()}>
-              {fresh ? 'Cancel' : 'Delete group'}
-            </button>
+            {fresh ? (
+              <button type="button" className="lnk danger" onClick={onClose}>
+                Cancel
+              </button>
+            ) : (
+              <ConfirmButton className="lnk danger" onConfirm={() => void del()}>
+                Delete group
+              </ConfirmButton>
+            )}
             <span className="grow"></span>
             <button type="submit" className="btn primary sm">
               Done
@@ -582,13 +598,13 @@ function Mcp() {
                 <span className="muted">{shortDate(k.createdAt, tz)}</span>
                 <span className="muted">{ago(k.lastUsedAt)}</span>
                 {canDraft && allows(my, k.scope) ? (
-                  <button
-                    type="button"
+                  <ConfirmButton
                     className="ghost danger"
-                    onClick={() => act(api.tokens.revoke({ id: k.id }), `Revoked ${k.name}`)}
+                    again="Click again to revoke"
+                    onConfirm={() => void act(api.tokens.revoke({ id: k.id }), `Revoked ${k.name}`)}
                   >
                     Revoke
-                  </button>
+                  </ConfirmButton>
                 ) : (
                   <span
                     className="muted small"
@@ -730,13 +746,15 @@ function Access() {
                   <span className="ps ps-published">This browser</span>
                 ) : (
                   canFull && (
-                    <button
-                      type="button"
+                    <ConfirmButton
                       className="btn sm"
-                      onClick={() => act(api.access.revoke({ id: x.id }), `Signed out ${x.name}`)}
+                      again="Click again to sign it out"
+                      onConfirm={() =>
+                        void act(api.access.revoke({ id: x.id }), `Signed out ${x.name}`)
+                      }
                     >
                       Revoke
-                    </button>
+                    </ConfirmButton>
                   )
                 )}
               </div>
@@ -745,13 +763,13 @@ function Access() {
         </div>
         <div className="card-f">
           {canFull && (
-            <button
-              type="button"
+            <ConfirmButton
               className="btn sm"
-              onClick={() => act(api.access.revokeOthers(), 'Signed out every other device')}
+              again="Click again to sign them out"
+              onConfirm={() => void act(api.access.revokeOthers(), 'Signed out every other device')}
             >
               Sign out other devices
-            </button>
+            </ConfirmButton>
           )}
           <button type="button" className="btn sm" onClick={signOut}>
             Sign out here
@@ -1280,9 +1298,13 @@ function Storage({ b }: { b: BackupState }) {
       {canFull && (
         <div className="card-f">
           {b.storage && (
-            <button type="button" className="lnk danger" onClick={() => void remove()}>
+            <ConfirmButton
+              className="lnk danger"
+              again="Click again to remove"
+              onConfirm={() => void remove()}
+            >
               Remove storage
-            </button>
+            </ConfirmButton>
           )}
           <span className="grow" />
           {b.storage && (

@@ -283,11 +283,17 @@ describe('web app', () => {
     const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
     await login(page, 'read', 'Old phone')
     await see(page.getByRole('heading', { name: 'Calendar' }))
-    const c = await signIn(s, 'full', 'Desk')
-    const id = (await c.ok<any[]>('access.sessions')).find((x) => x.name === 'Old phone').id
-    await c.ok('access.revoke', { id })
+    // From another device, Revoke asks for a second click first.
+    const desk = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    await login(desk, 'full', 'Desk')
+    await desk.goto(s.base + 'settings/access')
+    const row = desk.locator('.sess-row', { hasText: 'Old phone' })
+    await row.getByRole('button', { name: 'Revoke' }).click()
+    await row.getByRole('button', { name: 'Click again to sign it out' }).click()
+    await see(desk.locator('.toast, [role=status]'), 'Signed out Old phone')
     await page.getByRole('button', { name: /^Queue/ }).click()
     await see(page.locator('#code-in'))
+    await desk.close()
     await page.close()
   }, 30_000)
 
@@ -845,6 +851,7 @@ describe('web app', () => {
     await page.goto(s.base + 'settings/channels')
     await page.getByRole('button', { name: 'Edit' }).click()
     await page.getByRole('button', { name: 'Delete group' }).click()
+    await page.getByRole('button', { name: 'Click again to delete' }).click()
     await see(page.locator('.toast, [role=status]'), 'Group deleted')
     await see(page.locator('.grp-card'), 'No groups yet.')
     await page.goto(s.base + 'queue?filter=draft')
