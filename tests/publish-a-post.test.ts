@@ -494,6 +494,31 @@ describe('publishing a post', () => {
     ])
   })
 
+  test('a file too big for a channel is refused before anything is sent', async () => {
+    await connectDiscord(c)
+    await connectTelegram(c)
+    const send = async (name: string, type: string, head: number[], mb: number) => {
+      const fd = new FormData()
+      const bytes = new Uint8Array(mb * 1_000_000)
+      bytes.set(head)
+      fd.append('file', new File([bytes], name, { type }))
+      return (await (await c.fetch('api/media', { method: 'POST', body: fd })).json())[0]
+    }
+    const photo = await send('big.png', 'image/png', [...PNG.subarray(0, 8)], 1.1)
+    const clip = await send('big.mp4', 'video/mp4', [0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70], 11)
+    const problems = async (channel: string, id: string) =>
+      (await c.ok('posts.check', { channels: [channel], text: '', media: [{ id }], action: 'now' }))
+        .problems
+    expect(await problems('bluesky', photo.id)).toEqual([
+      'big.png is larger than 1 MB, the Bluesky limit.',
+    ])
+    expect(await problems('discord', clip.id)).toEqual([
+      'big.mp4 is larger than 10 MB, the Discord limit.',
+    ])
+    expect(await problems('telegram', clip.id)).toEqual([])
+    for (const m of [photo, clip]) await c.ok('media.remove', { id: m.id })
+  })
+
   test('a scheduled post goes out at its time', async () => {
     const at = new Date(Date.now() + 1500)
     const p = await c.ok('posts.save', {

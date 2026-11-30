@@ -125,7 +125,14 @@ export const telegram: Platform = {
   oauth: false,
   threads: false,
   firstComment: false,
-  media: { maxImages: 10, video: true, maxImageBytes: 10_000_000, caption: 1024 },
+  // Bots can upload photos up to 10 MB and other files up to 50 MB.
+  media: {
+    maxImages: 10,
+    video: true,
+    maxImageBytes: 10_000_000,
+    maxVideoBytes: 50_000_000,
+    caption: 1024,
+  },
 
   async test(ctx) {
     const me = await bot(ctx, 'getMe', {}, 'Telegram sign-in')
