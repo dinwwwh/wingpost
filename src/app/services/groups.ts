@@ -96,3 +96,16 @@ export function remove(inst: Instance, actor: Actor, id: string) {
   inst.audit.add(actor, 'group.delete', `Deleted the group ${g.name}`, id)
   return { ok: true }
 }
+
+/** Deletes the groups a removed account left with no channels: such a group would pick nothing. */
+export function dropEmpty(inst: Instance, actor: Actor) {
+  for (const g of list(inst).filter((x) => !x.channels.length)) {
+    inst.db.delete(channelGroups).where(eq(channelGroups.id, g.id)).run()
+    inst.audit.add(
+      actor,
+      'group.delete',
+      `Deleted the group ${g.name}: no accounts were left in it`,
+      g.id,
+    )
+  }
+}

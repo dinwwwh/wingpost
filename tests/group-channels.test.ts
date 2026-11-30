@@ -83,14 +83,17 @@ describe('channel groups', () => {
     )
   })
 
-  test('a removed account leaves its groups', async () => {
+  test('a removed account leaves its groups, and a group left empty goes too', async () => {
     const ch = await c.ok('channels.add', { platform: 'bluesky' })
     const g = await c.ok('groups.save', { name: 'Two Blueskies', channels: ['bluesky', ch.id] })
+    const only = await c.ok('groups.save', { name: 'Just the new one', channels: [ch.id] })
     expect(g.channels).toEqual(['bluesky', ch.id])
     await c.ok('channels.remove', { id: ch.id })
-    expect((await c.ok('state')).groups.find((x: any) => x.id === g.id).channels).toEqual([
-      'bluesky',
-    ])
+    const left = (await c.ok('state')).groups
+    expect(left.find((x: any) => x.id === g.id).channels).toEqual(['bluesky'])
+    expect(left.some((x: any) => x.id === only.id)).toBe(false)
+    const said = (await c.ok('audit.list', { q: 'no accounts' })).map((e: any) => e.summary)
+    expect(said).toContain('Deleted the group Just the new one: no accounts were left in it')
   })
 
   test('every session sees groups, and only a Full session changes them', async () => {
