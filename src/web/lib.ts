@@ -115,11 +115,12 @@ export function shortDate(d: Date, tz: string) {
 }
 export function ago(d: Date | null | undefined) {
   if (!d) return 'Never'
-  const s = Math.round((Date.now() - d.getTime()) / 1000)
-  if (s < 60) return 'Just now'
-  if (s < 3600) return `${Math.round(s / 60)} min ago`
-  if (s < 86400) return `${Math.round(s / 3600)} hours ago`
-  return `${Math.round(s / 86400)} days ago`
+  // Whole units, rounded down: 59 minutes is "59 min ago", never "60 min" or "1 hours".
+  const min = Math.floor((Date.now() - d.getTime()) / 60_000)
+  if (min < 1) return 'Just now'
+  if (min < 60) return `${min} min ago`
+  if (min < 1440) return `${plural(Math.floor(min / 60), 'hour')} ago`
+  return `${plural(Math.floor(min / 1440), 'day')} ago`
 }
 /** Next to a platform tile, which already says the platform: the account's own name once connected. */
 export const accountName = (c: { name: string; account: { name: string } | null }) =>
