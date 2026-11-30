@@ -1089,6 +1089,25 @@ describe('web app', () => {
     for (const id of ids) await api.ok('posts.remove', { id })
   }, 30_000)
 
+  test('a day in another year shows its year', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await api.ok('settings.finishSetup')
+    const year = new Date().getFullYear() + 2
+    const p = await api.ok('posts.save', {
+      channels: [],
+      text: 'Far off',
+      action: 'draft',
+      scheduledAt: new Date(`${year}-03-10T12:00:00Z`),
+    })
+    const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    await login(page, 'full', 'Far ahead')
+    await page.goto(s.base + 'queue?filter=draft')
+    const day = page.locator('.qg', { hasText: 'Far off' }).locator('.qg-label')
+    await see(day, `Mar 10, ${year}`)
+    await page.close()
+    await api.ok('posts.remove', { id: p.id })
+  })
+
   test('every screen passes an accessibility check, on a computer and on a phone', async () => {
     const c = await signIn(s, 'full', 'API')
     await c.ok('settings.finishSetup')

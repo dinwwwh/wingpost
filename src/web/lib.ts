@@ -111,15 +111,18 @@ export function dayLabel(iso: string, tz: string) {
   if (iso === addDays(t, 1)) return 'Tomorrow'
   if (iso === addDays(t, -1)) return 'Yesterday'
   const p = parts(iso)
-  return `${p.dow}, ${p.mon} ${p.num}`
+  return `${p.dow}, ${p.mon} ${p.num}${otherYear(p.year, tz)}`
 }
+/** ", 2027" for a date outside this year, so last December never reads as this one. */
+const otherYear = (year: number, tz: string) =>
+  String(year) === today(tz).slice(0, 4) ? '' : `, ${year}`
 export function when(d: Date, tz: string) {
   const z = zoned(d, tz)
   return `${dayLabel(z.date, tz)}, ${t12(z.time)}`
 }
 export function shortDate(d: Date, tz: string) {
   const p = parts(zoned(d, tz).date)
-  return `${p.mon} ${p.num}`
+  return `${p.mon} ${p.num}${otherYear(p.year, tz)}`
 }
 export function ago(d: Date | null | undefined) {
   if (!d) return 'Never'
