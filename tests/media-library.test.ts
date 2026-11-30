@@ -21,6 +21,12 @@ describe('media library', () => {
     expect(got.headers.get('content-type')).toBe('image/png')
     expect(got.headers.get('content-security-policy')).toContain('sandbox')
     expect(got.headers.get('x-content-type-options')).toBe('nosniff')
+    // Safari plays video only from a server that sends part of a file when asked.
+    const part = await c.fetch(m.path, { headers: { range: 'bytes=0-7' } })
+    expect(part.status).toBe(206)
+    expect(new Uint8Array(await part.arrayBuffer())).toEqual(
+      new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    )
     // Bun reads a part's type from its file name, so an HTML name never passes as an image.
     const b = '----wpboundary'
     const body = `--${b}\r\nContent-Disposition: form-data; name="file"; filename="evil.html"\r\nContent-Type: image/png\r\n\r\n<script></script>\r\n--${b}--\r\n`
