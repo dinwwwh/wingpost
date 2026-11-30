@@ -216,7 +216,7 @@ const appRouter = {
         `Disconnected ${ch.name}`,
         input.id,
       )
-      return ch
+      return { ...ch, scheduled: posts.scheduledOn(context.inst, input.id) }
     }),
     setInboxEvery: full
       .input(z.object({ id: z.string(), minutes: z.number().int() }))

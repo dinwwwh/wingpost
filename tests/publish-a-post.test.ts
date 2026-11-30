@@ -1675,7 +1675,10 @@ describe('channels and limits', () => {
       action: 'schedule',
       scheduledAt: new Date(Date.now() + 1500),
     })
-    await c.ok('channels.disconnect', { id: 'linkedin' })
+    // Disconnecting says that scheduled posts won't go out there.
+    expect(
+      (await c.ok('channels.disconnect', { id: 'linkedin' })).scheduled,
+    ).toBeGreaterThanOrEqual(1)
     try {
       const failed = await waitForPost(c, p.id, 'failed')
       expect(failed.attempts).toBe(1)

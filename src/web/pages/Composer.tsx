@@ -24,7 +24,7 @@ import {
   when,
   zoned,
 } from '../lib'
-import { act, DeleteButton, Icon, Modal, STATUS_LABEL, Switch, Tile, toast } from '../ui'
+import { act, ConfirmButton, Icon, Modal, STATUS_LABEL, Switch, Tile, toast } from '../ui'
 import { Thumb, uploadFiles } from './Media'
 import { Preview } from './Preview'
 
@@ -729,9 +729,9 @@ function Editor({
       </div>
       <div className="cm-foot">
         {post && !readOnly && (
-          <DeleteButton className="ghost danger" onDelete={() => void del()}>
+          <ConfirmButton className="ghost danger" onConfirm={() => void del()}>
             <Icon n="trash" /> Delete
-          </DeleteButton>
+          </ConfirmButton>
         )}
         {post && <span className={`ps ps-${post.status}`}>{PST[post.status]}</span>}
         <span className="grow"></span>

@@ -5,7 +5,18 @@ import * as React from 'react'
 import { type Feature, FEATURES } from '../../app/platforms/types'
 import { useApp } from '../ctx'
 import { api, type Channel, orpc, plural, when } from '../lib'
-import { act, CopyButton, Icon, Modal, StatusChip, Switch, Tile, toast, toastError } from '../ui'
+import {
+  act,
+  ConfirmButton,
+  CopyButton,
+  Icon,
+  Modal,
+  StatusChip,
+  Switch,
+  Tile,
+  toast,
+  toastError,
+} from '../ui'
 
 /** The channel list + detail used by Setup and Settings › Channels. */
 export function ChannelsPanel() {
@@ -223,7 +234,12 @@ function Detail({ c, onToggle }: { c: Channel; onToggle: (v: boolean) => void })
     else await api.channels.test({ id: c.id })
   }
   const reconnect = () => goConnect(c).catch(toastError)
-  const disconnect = () => act(api.channels.disconnect({ id: c.id }), `${c.name} disconnected`)
+  const disconnect = () =>
+    act(api.channels.disconnect({ id: c.id }), (r) =>
+      r.scheduled
+        ? `${c.name} disconnected. ${plural(r.scheduled, 'scheduled post')} won’t go out there until you connect it again`
+        : `${c.name} disconnected`,
+    )
 
   const label = busy
     ? 'Testing…'
@@ -358,9 +374,13 @@ function Detail({ c, onToggle }: { c: Channel; onToggle: (v: boolean) => void })
                   </span>
                 )}
                 {c.connected && canFull && (
-                  <button type="button" className="ghost danger" onClick={disconnect}>
+                  <ConfirmButton
+                    className="ghost danger"
+                    again="Click again to disconnect"
+                    onConfirm={() => void disconnect()}
+                  >
                     Disconnect
-                  </button>
+                  </ConfirmButton>
                 )}
               </div>
             </div>
