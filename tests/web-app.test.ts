@@ -8,6 +8,7 @@ import { type Scope, SCOPE_LABEL } from '../src/core/scopes'
 import {
   connectAll,
   connectLinkedIn,
+  connectMastodon,
   PNG,
   type Server,
   signIn,
@@ -486,6 +487,45 @@ describe('web app', () => {
     await see(alert, 'The Bluesky version is 10 characters too long.')
     await see(alert, 'Thread post 2 is too long for Bluesky.')
     await ctx.close()
+  }, 30_000)
+
+  test('the main text counts only against the channels it goes to', async () => {
+    const c = await signIn(s, 'full', 'API')
+    if (!(await c.ok<any[]>('channels.list')).some((x) => x.id === 'bluesky'))
+      await c.ok('channels.add', { platform: 'bluesky' })
+    await c.ok('channels.saveKeys', {
+      id: 'bluesky',
+      keys: { handle: 'me.bsky.social', appPassword: 'app-pass-1234' },
+    })
+    await c.ok('channels.test', { id: 'bluesky' })
+    await connectMastodon(c)
+    await c.ok('settings.finishSetup')
+    // Only Bluesky (300 characters) and Mastodon (500) are on.
+    const others = (await c.ok<any[]>('channels.list'))
+      .filter((x) => x.enabled && !['bluesky', 'mastodon'].includes(x.id))
+      .map((x) => x.id as string)
+    for (const id of others) await c.ok('channels.setEnabled', { id, enabled: false })
+    try {
+      const page = track(await browser.newPage({ viewport: { width: 1280, height: 860 } }))
+      await login(page, 'full', 'Desk')
+      await page.getByRole('button', { name: 'New post', exact: true }).click()
+      const dialog = page.getByRole('dialog')
+      await dialog.getByLabel('Post text').fill('a'.repeat(400))
+      await see(dialog.locator('.ed-bar'), 'Bluesky limit')
+      await see(dialog.locator('.ring'), '-100')
+      // Bluesky gets its own version: now only Mastodon gets the main text.
+      const bsky = (await c.ok<any[]>('channels.list')).find((x) => x.id === 'bluesky')
+      await dialog.locator('.ctab', { hasText: bsky.account.name }).click()
+      await dialog.getByLabel('Post text').fill('Short for Bluesky')
+      await dialog.getByRole('button', { name: 'All channels' }).click()
+      await see(dialog.locator('.ed-bar'), 'Mastodon limit')
+      await see(dialog.locator('.ring'), '100')
+      await see(dialog.locator('p'), /^Goes to Mastodon\. The others have their own version\.$/)
+      await page.close()
+    } finally {
+      for (const id of others) await c.ok('channels.setEnabled', { id, enabled: true })
+      await c.ok('channels.remove', { id: 'mastodon' })
+    }
   }, 30_000)
 
   test('Setup saves the public URL once as you type it', async () => {

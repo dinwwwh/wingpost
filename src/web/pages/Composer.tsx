@@ -149,7 +149,9 @@ function Editor({
   const canFc = selC.some((c) => c.firstComment)
   const curText = tab === 'all' ? text : (ov[tab] ?? text)
   const tabC = chans.find((c) => c.id === tab)
-  const limitC = tab === 'all' ? selC.toSorted((a, b) => a.limit - b.limit)[0] : tabC
+  // The main text goes only to channels without their own version, so only their limits count.
+  const mainC = selC.filter((c) => ov[c.id] === undefined)
+  const limitC = tab === 'all' ? mainC.toSorted((a, b) => a.limit - b.limit)[0] : tabC
   // A channel without threads gets the thread joined to the post, so count it all.
   const used = limitC
     ? countFor(limitC.platform, textFor(limitC.threads, curText, sentThread)[0])
@@ -544,11 +546,15 @@ function Editor({
               )}
             </div>
             <p className="muted small">
-              {tab === 'all'
-                ? selC.length > 1
-                  ? 'Goes to every channel.'
-                  : ''
-                : `This version only goes to ${tabC?.name}.`}
+              {tab !== 'all'
+                ? `This version only goes to ${tabC?.name}.`
+                : mainC.length === selC.length
+                  ? selC.length > 1
+                    ? 'Goes to every channel.'
+                    : ''
+                  : mainC.length
+                    ? `Goes to ${names(mainC)}. The others have their own version.`
+                    : 'Every channel has its own version, so this text is not sent.'}
             </p>
             {canThread && thread.length > 0 && (
               <div className="thread">
