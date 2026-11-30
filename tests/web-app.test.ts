@@ -957,6 +957,52 @@ describe('web app', () => {
     await page.close()
   }, 30_000)
 
+  test('a busy day in the month view opens its week, on a computer and on a phone', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    const { timezone } = await api.ok('settings.saveGeneral', {})
+    await api.ok('settings.saveGeneral', { timezone: 'UTC' })
+    const now = new Date()
+    const at = (h: number) =>
+      new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), h))
+    const ids = []
+    for (const h of [9, 10, 11, 12])
+      ids.push(
+        (
+          await api.ok('posts.save', {
+            channels: ['bluesky'],
+            text: `Busy ${h}`,
+            action: 'draft',
+            scheduledAt: at(h),
+          })
+        ).id,
+      )
+    const month = async (page: Page) => {
+      await page
+        .getByRole('group', { name: 'Calendar view' })
+        .getByRole('button', { name: 'Month' })
+        .click()
+    }
+    // On a computer a day shows three posts and "+1 more", which opens the week with all four.
+    const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    await login(page, 'full', 'Laptop')
+    await month(page)
+    await page.getByRole('button', { name: '+1 more' }).click()
+    await see(page.locator('.ev', { hasText: 'Busy 12' }))
+    await page.close()
+    // On a phone the day shows dots: tapping it opens the week.
+    const ctx = await browser.newContext({ ...devices['iPhone 13'] })
+    const phone = track(await ctx.newPage())
+    await login(phone, 'full', 'iPhone')
+    await month(phone)
+    await phone.getByRole('button', { name: /: 4 posts\. Show its week$/ }).click()
+    await see(phone.locator('.ag-row', { hasText: 'Busy 12' }))
+    await ctx.close()
+    for (const id of ids) await api.ok('posts.remove', { id })
+    await api.ok('settings.saveGeneral', { timezone })
+  }, 30_000)
+
   test('a file uploaded on the Media page gets alt text, and can be deleted', async () => {
     const api = await signIn(s, 'full', 'API')
     await api.ok('settings.finishSetup')
