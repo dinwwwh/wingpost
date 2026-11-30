@@ -428,10 +428,13 @@ export const bluesky: Platform = {
         if (!REASONS.includes(n.reason)) continue
         const rootUri = n.record?.reply?.root?.uri ?? n.uri
         const parentUri = n.record?.reply?.parent?.uri
+        // A quote names the post it quotes in its embed (with media, one level down).
+        const embed = n.record?.embed?.record
+        const quoted = embed?.uri ?? embed?.record?.uri
         out.push({
           remoteId: n.uri,
           threadKey: `bluesky:${n.author?.did}:${rootUri}`,
-          postRemoteId: rootUri?.includes(s.did) ? rootUri : parentUri,
+          postRemoteId: rootUri?.includes(s.did) ? rootUri : (parentUri ?? quoted),
           authorName: n.author?.displayName || n.author?.handle,
           authorHandle: '@' + n.author?.handle,
           text: n.record?.text ?? '',

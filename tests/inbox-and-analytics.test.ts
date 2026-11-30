@@ -238,6 +238,29 @@ describe('the inbox', () => {
     ).toEqual(['/v21.0/555_1_g1/comments'])
   })
 
+  test('a Bluesky quote of your post arrives with the post it quotes', async () => {
+    const now = new Date().toISOString()
+    const dee = { did: 'did:plc:dee', handle: 'dee.bsky.social', displayName: 'Dee' }
+    const quote = (n: number, embed: any) => ({
+      uri: `at://did:plc:dee/app.bsky.feed.post/q${n}`,
+      cid: `qc${n}`,
+      reason: 'quote',
+      indexedAt: now,
+      author: dee,
+      record: { text: `Quoting ${n}`, createdAt: now, embed },
+    })
+    const ref = { uri: remote('bluesky'), cid: 'cid1' }
+    up.state.bskyNotifications = [
+      quote(1, { $type: 'app.bsky.embed.record', record: ref }),
+      quote(2, { $type: 'app.bsky.embed.recordWithMedia', record: { record: ref } }),
+    ]
+    await c.ok('inbox.sync')
+    const dees = (await c.ok('inbox.threads', { channel: 'bluesky' })).threads.filter(
+      (t: any) => t.author === 'Dee',
+    )
+    expect(dees.map((t: any) => t.postText)).toEqual(['Launch day', 'Launch day'])
+  })
+
   test('on a busy day every reply arrives, past the first page and on older posts', async () => {
     const at = (i: number) => new Date(Date.now() - i * 1000).toISOString()
     up.state.xMentions = Array.from({ length: 120 }, (_, i) => ({
