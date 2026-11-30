@@ -4,7 +4,7 @@ import * as React from 'react'
 
 import { type Feature, FEATURES } from '../../app/platforms/types'
 import { useApp } from '../ctx'
-import { api, type Channel, orpc, when } from '../lib'
+import { api, type Channel, orpc, plural, when } from '../lib'
 import { act, CopyButton, Icon, Modal, StatusChip, Switch, Tile, toast, toastError } from '../ui'
 
 /** The channel list + detail used by Setup and Settings › Channels. */
@@ -24,7 +24,11 @@ export function ChannelsPanel() {
   const list = q.data ?? []
   const cur = list.find((c) => c.id === sel) ?? list[0]
   const toggle = async (c: Channel, on: boolean) => {
-    if (await act(api.channels.setEnabled({ id: c.id, enabled: on }))) setSel(c.id)
+    const warn = (r: { scheduled: number }) =>
+      r.scheduled
+        ? `${plural(r.scheduled, 'scheduled post')} won’t go out on ${c.name} while it is off`
+        : undefined
+    if (await act(api.channels.setEnabled({ id: c.id, enabled: on }), warn)) setSel(c.id)
   }
   const added = (id: string) => {
     setAdding(false)
