@@ -462,6 +462,43 @@ describe('web app', () => {
     await ctx.close()
   }, 30_000)
 
+  test('a reply being written stays with its conversation', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    await connectAll(c)
+    const p = await c.ok('posts.save', { channels: ['x'], text: 'Two replies', action: 'now' })
+    await Bun.sleep(1500)
+    const conv = (await c.ok('posts.get', { id: p.id })).targets[0].remoteId
+    const mention = (id: string, author: string, text: string) => ({
+      id,
+      text,
+      author_id: author,
+      conversation_id: conv,
+      created_at: new Date().toISOString(),
+    })
+    up.state.xMentions = [mention('960', '7', 'First to reply')]
+    await c.ok('inbox.sync')
+    const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    await login(page, 'full', 'Desk')
+    await page.getByRole('button', { name: /^Inbox/ }).click()
+    await see(page.locator('.ib-pane'), 'First to reply')
+    const box = page.locator('#reply-in')
+    await box.fill('Thanks, first!')
+    // A newer conversation comes in: the open one stays open, with its words.
+    up.state.xMentions = [mention('961', '8', 'Second to reply')]
+    await page.getByRole('button', { name: 'Check for replies' }).click()
+    await see(page.locator('.th').first(), 'Second to reply')
+    await see(page.locator('.ib-pane'), 'First to reply')
+    expect(await box.inputValue()).toBe('Thanks, first!')
+    // Each conversation keeps its own unsent reply.
+    await page.locator('.th', { hasText: 'Second to reply' }).click()
+    await see(page.locator('.ib-pane'), 'Second to reply')
+    expect(await box.inputValue()).toBe('')
+    await page.locator('.th', { hasText: 'First to reply' }).click()
+    expect(await box.inputValue()).toBe('Thanks, first!')
+    await page.close()
+  }, 30_000)
+
   test('on a phone, what you open comes into view, and a listed conversation stays unread', async () => {
     const c = await signIn(s, 'full', 'API')
     await c.ok('settings.finishSetup')

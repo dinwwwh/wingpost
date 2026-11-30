@@ -18,7 +18,8 @@ export function Inbox() {
   const [filter, setFilter] = React.useState<(typeof FILTERS)[number][0]>('all')
   const [channel, setChannel] = React.useState<string | undefined>()
   const [sel, setSel] = React.useState<string | null>(null)
-  const [reply, setReply] = React.useState('')
+  // Each conversation keeps its own unsent reply, so words meant for one never go to another.
+  const [drafts, setDrafts] = React.useState<Record<string, string>>({})
   const [busy, setBusy] = React.useState(false)
   const [limit, setLimit] = React.useState(PAGE)
   // The list stays while more of it loads.
@@ -33,6 +34,10 @@ export function Inbox() {
   // the list, so it opens only when tapped (opening one marks it read).
   const phone = isPhone()
   const cur = sel ?? (phone ? null : (threads[0]?.key ?? null))
+  // The one opened by itself stays open when a newer conversation comes in.
+  if (!sel && cur && !q.isPlaceholderData) setSel(cur)
+  const reply = (cur && drafts[cur]) || ''
+  const setReply = (text: string) => cur && setDrafts((d) => ({ ...d, [cur]: text }))
   const pane = React.useRef<HTMLDivElement>(null)
   React.useEffect(() => {
     if (sel && phone) pane.current?.scrollIntoView({ block: 'start' })
@@ -59,7 +64,9 @@ export function Inbox() {
     e.preventDefault()
     if (!cur || !reply.trim() || busy || left < 0) return
     setBusy(true)
-    if (await act(api.inbox.reply({ key: cur, text: reply }), 'Reply sent')) setReply('')
+    const key = cur
+    if (await act(api.inbox.reply({ key, text: reply }), 'Reply sent'))
+      setDrafts(({ [key]: _, ...rest }) => rest)
     setBusy(false)
   }
   async function done() {
@@ -128,10 +135,7 @@ export function Inbox() {
             type="button"
             className={x.key === cur ? 'th th-on' : 'th'}
             aria-pressed={x.key === cur}
-            onClick={() => {
-              setSel(x.key)
-              setReply('')
-            }}
+            onClick={() => setSel(x.key)}
           >
             {chTile(x.channelId)}
             <span className="th-meta">
