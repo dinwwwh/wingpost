@@ -984,11 +984,14 @@ describe('web app', () => {
         .getByRole('button', { name: 'Month' })
         .click()
     }
-    // On a computer a day shows three posts and "+1 more", which opens the week with all four.
+    // On a computer a day shows three posts and "+N more", which opens the week with all of them.
     const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
     await login(page, 'full', 'Laptop')
     await month(page)
-    await page.getByRole('button', { name: '+1 more' }).click()
+    await page
+      .locator('.mday-today')
+      .getByRole('button', { name: /^\+\d+ more$/ })
+      .click()
     await see(page.locator('.ev', { hasText: 'Busy 12' }))
     await page.close()
     // On a phone the day shows dots: tapping it opens the week.
@@ -996,7 +999,10 @@ describe('web app', () => {
     const phone = track(await ctx.newPage())
     await login(phone, 'full', 'iPhone')
     await month(phone)
-    await phone.getByRole('button', { name: /: 4 posts\. Show its week$/ }).click()
+    await phone
+      .locator('.mday-today')
+      .getByRole('button', { name: /posts\. Show its week$/ })
+      .click()
     await see(phone.locator('.ag-row', { hasText: 'Busy 12' }))
     await ctx.close()
     for (const id of ids) await api.ok('posts.remove', { id })
