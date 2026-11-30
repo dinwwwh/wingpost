@@ -243,6 +243,18 @@ describe('connecting a channel', () => {
     expect(await check('a'.repeat(501))).toEqual(['The Mastodon version is 1 character too long.'])
   })
 
+  test('a paid X account can write long posts', async () => {
+    const c = await signIn(s)
+    const check = async (text: string) =>
+      (await c.ok('posts.check', { channels: ['x'], text, action: 'now' })).problems
+    up.state.xSubscription = 'Premium'
+    expect((await c.ok('channels.test', { id: 'x' })).channel.limit).toBe(25_000)
+    expect(await check('a'.repeat(5000))).toEqual([])
+    up.state.xSubscription = 'None'
+    await c.ok('channels.test', { id: 'x' })
+    expect(await check('a'.repeat(281))).toEqual(['The X version is 1 character too long.'])
+  })
+
   test('a Mastodon server with its own file size limit gets it', async () => {
     const c = await signIn(s)
     const fd = new FormData()
