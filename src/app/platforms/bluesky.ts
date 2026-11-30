@@ -1,6 +1,6 @@
 import { sha256 } from '../../core/auth/tokens'
 import { errMsg } from '../../core/errors'
-import { LINK_RE, shortLink } from './count'
+import { graphemes, LINK_RE, shortLink } from './count'
 import { loadCard } from './link-card'
 import {
   ApiError,
@@ -180,9 +180,12 @@ async function richText(
   const byteAt = (i: number) => bytes(text.slice(0, i))
   const add = (start: number, end: number, feature: any) =>
     facets.push({ index: { byteStart: byteAt(start), byteEnd: byteAt(end) }, features: [feature] })
-  for (const m of text.matchAll(/(^|\s)#([^\s#.,;:!?]+)/g)) {
+  // As bsky.app: a tag starts with no digit, ends before trailing punctuation, and is at most 64 long.
+  for (const m of text.matchAll(/(^|\s)#([^\d\s]\S*)/g)) {
+    const tag = m[2].replace(/\p{P}+$/u, '')
+    if (!tag || graphemes(tag) > 64) continue
     const start = m.index + m[1].length
-    add(start, start + 1 + m[2].length, { $type: 'app.bsky.richtext.facet#tag', tag: m[2] })
+    add(start, start + 1 + tag.length, { $type: 'app.bsky.richtext.facet#tag', tag })
   }
   for (const m of text.matchAll(/(^|\s)@([a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/g)) {
     try {
