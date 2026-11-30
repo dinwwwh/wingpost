@@ -52,7 +52,6 @@ export const jobs = sqliteTable(
     maxAttempts: integer().notNull().default(5),
     status: text({ enum: JOB_STATUSES }).notNull().default('pending'),
     lastError: text(),
-    lockedUntil: integer({ mode: 'timestamp_ms' }),
     dedupeKey: text().unique(),
     createdAt: integer({ mode: 'timestamp_ms' }).notNull(),
     updatedAt: integer({ mode: 'timestamp_ms' }).notNull(),

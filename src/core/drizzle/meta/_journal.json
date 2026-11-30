@@ -15,6 +15,13 @@
       "when": 1795759981197,
       "tag": "0001_plain_secrets",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796053133742,
+      "tag": "0002_drop_job_lock",
+      "breakpoints": true
     }
   ]
 }

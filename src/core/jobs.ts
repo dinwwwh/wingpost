@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull, lt, lte, ne, or, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, lt, lte, ne, sql } from 'drizzle-orm'
 
 import type { DB } from './db'
 import { errMsg } from './errors'
@@ -131,14 +131,7 @@ export class Jobs {
     const due = this.db
       .select()
       .from(jobs)
-      .where(
-        and(
-          eq(jobs.status, 'pending'),
-          lte(jobs.runAt, t),
-          inArray(jobs.kind, kinds),
-          or(isNull(jobs.lockedUntil), lt(jobs.lockedUntil, t)),
-        ),
-      )
+      .where(and(eq(jobs.status, 'pending'), lte(jobs.runAt, t), inArray(jobs.kind, kinds)))
       .orderBy(asc(jobs.runAt))
       .limit(free)
       .all()
@@ -148,7 +141,6 @@ export class Jobs {
         .update(jobs)
         .set({
           status: 'running',
-          lockedUntil: shift(t, 5 * 60_000),
           attempts: sql`${jobs.attempts} + 1`,
           updatedAt: t,
         })
@@ -169,7 +161,7 @@ export class Jobs {
       await this.handlers.get(job.kind)!(job.payload, { ...job, attempts })
       this.db
         .update(jobs)
-        .set({ status: 'done', lastError: null, lockedUntil: null, updatedAt: this.now() })
+        .set({ status: 'done', lastError: null, updatedAt: this.now() })
         .where(eq(jobs.id, job.id))
         .run()
     } catch (e) {
@@ -186,7 +178,6 @@ export class Jobs {
           status: final ? 'failed' : 'pending',
           lastError: msg,
           runAt: shift(this.now(), backoff),
-          lockedUntil: null,
           updatedAt: this.now(),
         })
         .where(eq(jobs.id, job.id))
@@ -211,11 +202,7 @@ export class Jobs {
   start(intervalMs = 5000) {
     if (this.timer) return
     // Jobs left "running" by a crash become pending again.
-    this.db
-      .update(jobs)
-      .set({ status: 'pending', lockedUntil: null })
-      .where(eq(jobs.status, 'running'))
-      .run()
+    this.db.update(jobs).set({ status: 'pending' }).where(eq(jobs.status, 'running')).run()
     for (const r of this.recurring)
       if (!this.open(r.kind)) this.queueRun(r.kind, this.firstRunMs ?? r.firstMs)
     this.timer = setInterval(() => {

@@ -7,10 +7,12 @@ import type { Migration } from './db'
 // Written by `bun run db:generate` from ./schema.ts. Add each new file here, in order.
 import init from './drizzle/0000_init.sql' with { type: 'text' }
 import plainSecrets from './drizzle/0001_plain_secrets.sql' with { type: 'text' }
+import dropJobLock from './drizzle/0002_drop_job_lock.sql' with { type: 'text' }
 
 export const coreMigrations: Migration[] = [
   { id: 'core:0000_init', up: init },
   { id: 'core:0001_plain_secrets', up: (db) => (unseal(db), db.exec(plainSecrets)) },
+  { id: 'core:0002_drop_job_lock', up: dropJobLock },
 ]
 
 /**
