@@ -440,6 +440,7 @@ const PER_CHANNEL = [
   'inbox:last',
   'inbox:since',
   'rest',
+  'renew:warned',
 ]
 
 /**

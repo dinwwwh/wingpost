@@ -461,6 +461,13 @@ select.input:disabled {
 @media (max-width: 640px) {
   .set-nav {
     border-bottom: 0;
+    /* The tabs scroll sideways: fade the right edge so the ones past it (Backup) read as there. */
+    mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+    scroll-padding-inline-end: 40px;
+  }
+  .set-nav::after {
+    content: '';
+    flex: 0 0 36px;
   }
 }
 .btn.bk-danger {
