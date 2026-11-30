@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import { useApp } from '../ctx'
-import { accountName, ago, api, orpc, queryClient, when } from '../lib'
+import { accountName, ago, api, initial, orpc, queryClient, when } from '../lib'
 import { act, Icon, Tile } from '../ui'
 
 const FILTERS = [
@@ -141,7 +141,7 @@ export function Inbox() {
           <>
             <div className="ib-head">
               <span className="av">
-                {th.author[0]}
+                {initial(th.author)}
                 {chTile(th.channelId)}
               </span>
               <div className="grow">
@@ -166,7 +166,7 @@ export function Inbox() {
               )}
               {th.messages.map((m) => (
                 <div key={m.id} className={m.mine ? 'msg msg-me' : 'msg'}>
-                  <span className="av">{m.author[0]}</span>
+                  <span className="av">{initial(m.author)}</span>
                   <div>
                     <div className="bubble">{m.text}</div>
                     <div className="mtime">

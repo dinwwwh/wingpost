@@ -236,6 +236,7 @@ describe('AI agents over MCP', () => {
     // Newest first, as many as asked for.
     const one = await call(writer, 'read_inbox', { limit: 1 })
     expect(one.structuredContent.items.map((t: any) => t.key)).toEqual([gus.key])
+    expect((await call(writer, 'read_inbox', { limit: -1 })).isError).toBe(true)
 
     // A Write agent can post at once; a Read agent can see how posts did.
     const reader = await agent('read', 'Stats')

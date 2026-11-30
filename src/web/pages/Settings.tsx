@@ -12,6 +12,7 @@ import {
   bytes,
   codeCmd,
   errMsg,
+  initial,
   orpc,
   type Scope,
   SCOPE_CLS,
@@ -714,7 +715,7 @@ function Access() {
           <div className="sess-list">
             {(q.data ?? []).map((x) => (
               <div key={x.id} className="sess-row">
-                <span className="av">{x.name[0]}</span>
+                <span className="av">{initial(x.name)}</span>
                 <div className="grow">
                   <div className="th-author">{x.name}</div>
                   <div className="muted small">

@@ -7,7 +7,7 @@ import { graphemes, LINK_RE, shownLink } from '../../app/platforms/count'
 import type { LinkCard as Card } from '../../app/platforms/link-card'
 import { pickMedia } from '../../app/platforms/types'
 import { useApp } from '../ctx'
-import { accountName, orpc, shortDate, type State, t12, today, url, zoned } from '../lib'
+import { accountName, initial, orpc, shortDate, type State, t12, today, url, zoned } from '../lib'
 import { Icon } from '../ui'
 
 type Chan = State['channels'][number]
@@ -156,10 +156,9 @@ function Clamp({
   )
 }
 
-const letters = new Intl.Segmenter()
 const Av = ({ name, size }: { name: string; size?: 32 | 48 }) => (
   <span className={size ? `pv-av pv-av-${size}` : 'pv-av'}>
-    {letters.segment(name.trim()).containing(0)?.segment.toUpperCase() ?? 'W'}
+    {name.trim() ? initial(name) : 'W'}
   </span>
 )
 
