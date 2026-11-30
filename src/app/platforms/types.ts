@@ -245,6 +245,13 @@ const NAMED: Record<string, string> = {
   quot: '"',
   apos: "'",
   nbsp: ' ',
+  lsquo: '‘',
+  rsquo: '’',
+  ldquo: '“',
+  rdquo: '”',
+  ndash: '–',
+  mdash: '—',
+  hellip: '…',
 }
 /** Text from HTML: the common named entities and every numeric one (&#8217; is ’, &#x27; is '). */
 export const decode = (s: string) =>
