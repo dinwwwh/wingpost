@@ -92,7 +92,7 @@ Backups hold everything, including saved channel keys and tokens, so a restore w
 
 Without storage, use Download backup (a plain `.tar`) or `docker exec wingpost wingpost backup /data/file.tar`.
 
-To restore a stored backup, click Restore next to it in Settings › Backup (Full only). Wingpost checks it, restarts with it in place (the container's restart policy starts it again) and keeps the database it replaced in `backups/`. Sign-ins and MCP tokens stay as they are, so you stay signed in and a revoked one stays revoked. A backup from a newer version is refused. Or stop the server and run the restore in a one-off container on the same volume:
+To restore a stored backup, click Restore next to it in Settings › Backup (Full only). Wingpost checks it, restarts with it in place (the container's restart policy starts it again) and keeps the database it replaced in `backups/`. Sign-ins and MCP tokens stay as they are, so you stay signed in and a revoked one stays revoked (a restore into an empty folder takes the backup's). A backup from a newer version is refused. Or stop the server and run the restore in a one-off container on the same volume:
 
 ```sh
 docker stop wingpost && docker run --rm -it -v wingpost:/data ghcr.io/dinwwwh/wingpost:0.1.0 restore wingpost-20261127-030000.tar && docker start wingpost
