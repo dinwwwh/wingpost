@@ -185,6 +185,21 @@ export const overdue = (inst: Instance) =>
     .where(and(eq(posts.status, 'scheduled'), lte(posts.scheduledAt, inst.now())))
     .get()!.n
 
+/** Scheduled posts still to go out on a channel. */
+export const scheduledOn = (inst: Instance, channelId: string) =>
+  inst.db
+    .select({ n: sql<number>`count(*)` })
+    .from(postTargets)
+    .innerJoin(posts, eq(posts.id, postTargets.postId))
+    .where(
+      and(
+        eq(postTargets.channelId, channelId),
+        eq(postTargets.status, 'pending'),
+        eq(posts.status, 'scheduled'),
+      ),
+    )
+    .get()!.n
+
 /** Posts by status; only those going to these channels when given. */
 export function counts(inst: Instance, channelIds?: string[]) {
   const rows = inst.db

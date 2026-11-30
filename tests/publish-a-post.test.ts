@@ -1655,7 +1655,9 @@ describe('channels and limits', () => {
       action: 'schedule',
       scheduledAt: new Date(Date.now() + 1500),
     })
-    await c.ok('channels.setEnabled', { id: 'bluesky', enabled: false })
+    // Turning it off says that scheduled posts will fail there.
+    const off = await c.ok('channels.setEnabled', { id: 'bluesky', enabled: false })
+    expect(off.scheduled).toBeGreaterThanOrEqual(1)
     try {
       const failed = await waitForPost(c, p.id, 'failed')
       expect(failed.failReason).toContain('Bluesky is turned off')

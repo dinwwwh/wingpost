@@ -145,7 +145,8 @@ const appRouter = {
           `${input.enabled ? 'Turned on' : 'Turned off'} ${ch.name}`,
           input.id,
         )
-        return ch
+        // Turned off, its scheduled posts won't go out there: say how many.
+        return { ...ch, scheduled: input.enabled ? 0 : posts.scheduledOn(context.inst, input.id) }
       }),
     saveKeys: full
       .input(z.object({ id: z.string(), keys: z.record(z.string(), z.string().max(4000)) }))
