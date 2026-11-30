@@ -311,14 +311,12 @@ export const threads: Platform = {
 
   async fetchReplies(ctx, since) {
     const { username } = tokenOf(ctx)
-    // Replies come per post: look at the 10 newest posts, each with every reply at any depth.
+    // Replies come per post: look at the 10 newest posts, each with its newest replies at any depth
+    // (Threads sorts them newest first, a page at a time).
     const posts = await api(ctx, 'me/threads', { fields: 'id,timestamp', limit: '10' })
     const out: RemoteReply[] = []
     for (const post of posts.data ?? []) {
-      const r = await api(ctx, `${post.id}/conversation`, {
-        fields: 'id,text,username,timestamp',
-        reverse: 'false',
-      })
+      const r = await api(ctx, `${post.id}/conversation`, { fields: 'id,text,username,timestamp' })
       for (const c of r.data ?? []) {
         const at = new Date(c.timestamp)
         if (at < since || c.username === username) continue

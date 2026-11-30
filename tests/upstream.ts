@@ -506,7 +506,12 @@ export function startUpstream() {
           if (p === '/v1.0/me/threads')
             return json({ data: state.thPosts.map((x) => ({ id: x.id, timestamp: 'x' })) })
           const conv = p.match(/^\/v1\.0\/(\w+)\/conversation$/)
-          if (conv) return json({ data: state.thReplies[conv[1]] ?? [] })
+          if (conv) {
+            // Stored oldest first; Threads pages 25 at a time, newest first unless reverse=false.
+            const all = state.thReplies[conv[1]] ?? []
+            const order = u.searchParams.get('reverse') === 'false' ? all : all.toReversed()
+            return json({ data: order.slice(0, 25) })
+          }
           const ins = p.match(/^\/v1\.0\/(\w+)\/insights$/)
           if (ins)
             return json({

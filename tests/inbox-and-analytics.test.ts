@@ -866,6 +866,26 @@ describe('Threads', () => {
     })
   })
 
+  test('a new reply on a busy Threads post still arrives', async () => {
+    const p = await c.ok('posts.save', { channels: ['threads'], text: 'Busy one', action: 'now' })
+    const id = (await waitForPost(c, p.id, 'published')).targets[0].remoteId
+    const old = new Date(Date.now() - 3 * 86400_000).toISOString()
+    up.state.thReplies[id] = Array.from({ length: 30 }, (_, i) => ({
+      id: `old${i}`,
+      text: `Old ${i}`,
+      username: `fan${i}`,
+      timestamp: old,
+    }))
+    await c.ok('inbox.sync')
+    up.state.thReplies[id].push({
+      id: 'new1',
+      text: 'Just saw this',
+      username: 'late.fan',
+      timestamp: new Date().toISOString(),
+    })
+    expect(await c.ok('inbox.sync')).toEqual({ added: 1 })
+  })
+
   test('a Threads sign-in is renewed when it is a week old, and an expired one asks to reconnect', async () => {
     const db = new Database(join(s.dataDir, 'wingpost.sqlite'))
     const age = (days: number) => {
