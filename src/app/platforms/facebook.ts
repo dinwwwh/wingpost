@@ -270,11 +270,12 @@ export const facebook: Platform = {
   async fetchReplies(ctx, since) {
     const t = page(ctx)
     // The 25 newest posts, whatever their age (`since` would filter posts, not comments),
-    // with their newest comments first so a busy post is not cut off at the oldest ones.
+    // with their newest comments first so a busy post is not cut off at the oldest ones, and
+    // replies under comments too (`stream`), so an answer to your reply arrives.
     const r = await graph(ctx, `${t.pageId}/feed`, {
       params: {
         fields:
-          'id,message,comments.order(reverse_chronological).limit(100){id,from,message,created_time}',
+          'id,message,comments.filter(stream).order(reverse_chronological).limit(100){id,from,message,created_time,parent{id}}',
         limit: '25',
       },
     })
@@ -290,7 +291,8 @@ export const facebook: Platform = {
           authorName: c.from?.name ?? 'Facebook user',
           text: c.message ?? '',
           createdAt: at,
-          replyRef: c.id,
+          // Facebook threads one level deep: an answer to a reply goes under its comment.
+          replyRef: c.parent?.id ?? c.id,
         })
       }
     }
