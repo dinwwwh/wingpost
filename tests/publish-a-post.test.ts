@@ -487,6 +487,26 @@ describe('publishing a post', () => {
         message: { text: 'Notes: https://example.com' },
       },
     ])
+    // LinkedIn takes up to 20 images in one post; a post takes no more than that.
+    const many = []
+    for (let i = 0; i < 21; i++) many.push({ id: (await upload(`p${i}.png`)).id })
+    expect(
+      await c.err('posts.save', {
+        channels: ['linkedin'],
+        text: 'Album',
+        media: many,
+        action: 'draft',
+      }),
+    ).toBe('400 A post takes at most 20 files.')
+    up.clear()
+    const album = await c.ok('posts.save', {
+      channels: ['linkedin'],
+      text: 'Album',
+      media: many.slice(0, 20),
+      action: 'now',
+    })
+    await waitForPost(c, album.id, 'published')
+    expect(posted()[0].content.multiImage.images).toHaveLength(20)
     // A video goes up in the parts LinkedIn asks for and waits until LinkedIn can post it.
     const v = await uploadMp4(c)
     up.clear()
