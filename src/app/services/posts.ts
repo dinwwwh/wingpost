@@ -248,12 +248,11 @@ export function problems(inst: Instance, input: SaveInput): string[] {
       out.push(`${name} takes one video on its own, with no images.`)
     if (media.length - vids > p.media.maxImages)
       out.push(`${name} takes at most ${p.media.maxImages} images.`)
-    if (p.media.maxImageBytes)
-      for (const m of media)
-        if (m.kind === 'image' && m.size > p.media.maxImageBytes)
-          out.push(
-            `${m.name} is larger than ${Math.round(p.media.maxImageBytes / 1000)} KB, the ${name} limit.`,
-          )
+    for (const m of media) {
+      const max = m.kind === 'image' ? p.media.maxImageBytes : p.media.maxVideoBytes
+      if (max && m.size > max)
+        out.push(`${m.name} is larger than ${max / 1_000_000} MB, the ${name} limit.`)
+    }
   }
   return out
 }

@@ -147,8 +147,17 @@ export interface Platform {
   /** Characters per comment or reply, when lower than `limit`. */
   commentLimit?: number
   firstComment: boolean
-  /** `caption`: the most text that can go with the files in one message (Telegram); more goes on its own. */
-  media: { maxImages: number; video: boolean; maxImageBytes?: number; caption?: number }
+  /**
+   * Sizes are per file, in bytes. `caption`: the most text that can go with the files in one
+   * message (Telegram); more goes on its own.
+   */
+  media: {
+    maxImages: number
+    video: boolean
+    maxImageBytes?: number
+    maxVideoBytes?: number
+    caption?: number
+  }
 
   /** Checks the keys (and token) and returns the account. */
   test(ctx: PlatformCtx): Promise<Account>
