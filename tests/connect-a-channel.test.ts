@@ -722,6 +722,14 @@ describe('connecting a channel', () => {
       action: 'now',
     })
     await waitForPost(c, sent.id, 'published')
+    // Out on X, failed on this account: once the account is gone, nothing failed.
+    up.fail['com.atproto.repo.createRecord'] = { status: 400, body: { error: 'Nope' }, times: 1 }
+    const half = await c.ok('posts.save', {
+      channels: ['x', 'bluesky-2'],
+      text: 'Half out',
+      action: 'now',
+    })
+    await waitForPost(c, half.id, 'failed')
     const at = new Date(Date.now() + 86400_000)
     const only = await c.ok('posts.save', {
       channels: ['bluesky-2'],
@@ -749,6 +757,11 @@ describe('connecting a channel', () => {
       channels: ['bluesky'],
     })
     expect((await c.ok('posts.get', { id: sent.id })).channels).toEqual(['bluesky-2'])
+    expect(await c.ok('posts.get', { id: half.id })).toMatchObject({
+      status: 'published',
+      channels: ['x'],
+      failReason: null,
+    })
     expect((await c.ok<any[]>('audit.list', { q: 'Removed' }))[0].summary).toBe(
       'Removed Bluesky (@work.bsky.social)',
     )
