@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync } from 'node:fs'
+import { appendFileSync, mkdirSync, renameSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
 export type Logger = {
@@ -7,17 +7,26 @@ export type Logger = {
   error(msg: string, extra?: unknown): void
 }
 
+/** A log file this big moves to `<file>.1` (replacing the one before), so logs never fill the disk. */
+const MAX_BYTES = 10_000_000
+
 /** Logs to stdout and `<dataDir>/logs/<bin>.log`. */
 export function createLogger(dataDir: string, file: string, quiet = false): Logger {
   const dir = join(dataDir, 'logs')
   mkdirSync(dir, { recursive: true })
   const path = join(dir, file)
+  let size = statSync(path, { throwIfNoEntry: false })?.size ?? 0
   const write = (level: string, msg: string, extra?: unknown) => {
-    const line = `${new Date().toISOString()} ${level} ${msg}${extra === undefined ? '' : ' ' + (extra instanceof Error ? (extra.stack ?? extra.message) : JSON.stringify(extra))}`
+    const line = `${new Date().toISOString()} ${level} ${msg}${extra === undefined ? '' : ' ' + (extra instanceof Error ? (extra.stack ?? extra.message) : JSON.stringify(extra))}\n`
     try {
-      appendFileSync(path, line + '\n')
+      if (size >= MAX_BYTES) {
+        renameSync(path, `${path}.1`)
+        size = 0
+      }
+      appendFileSync(path, line)
+      size += Buffer.byteLength(line)
     } catch {}
-    if (!quiet) (level === 'ERROR' ? console.error : console.log)(line)
+    if (!quiet) (level === 'ERROR' ? console.error : console.log)(line.trimEnd())
   }
   return {
     info: (m, e) => write('INFO', m, e),

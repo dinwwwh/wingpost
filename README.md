@@ -128,7 +128,8 @@ Then start the old version as usual. An older version that finds a newer databas
 | `wingpost.sqlite` | Posts, channels, sessions, settings, job queue, activity log           |
 | `media/`          | Uploaded images and videos                                             |
 | `backups/`        | The copy of the database made before the last upgrade (for `rollback`) |
-| `logs/`           | Server log                                                             |
+| `logs/`           | Server log (at 10 MB it moves to `wingpost.log.1`)                     |
+| `wingpost.lock`   | Marks the folder as in use, so two servers never share it              |
 
 Secrets are write-only: once saved, keys, tokens and passwords can be replaced but never read back, by any session or token, in the UI, the API or MCP. They are stored as plain values in the database, which only the folder's owner can read (the folder is `0700`, the database `0600`); protect copies of the folder and backups the same way, or with a backup password.
 
