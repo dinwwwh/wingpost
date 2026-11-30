@@ -268,6 +268,17 @@ describe('web app', () => {
     await page.close()
   })
 
+  test('a name that starts with an emoji shows the whole emoji as its picture', async () => {
+    await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')
+    const page = track(await browser.newPage())
+    await login(page, 'full', '🌿 Garden tablet')
+    await page.goto(s.base + 'settings/access')
+    const row = page.locator('.sess-row', { hasText: 'Garden tablet' })
+    await see(row)
+    expect(await row.locator('.av').textContent()).toBe('🌿')
+    await page.close()
+  }, 30_000)
+
   test('a device signed out from elsewhere goes back to the sign-in screen', async () => {
     const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
     await login(page, 'read', 'Old phone')

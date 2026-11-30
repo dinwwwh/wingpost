@@ -125,6 +125,11 @@ export function ago(d: Date | null | undefined) {
 export const accountName = (c: { name: string; account: { name: string } | null }) =>
   c.account?.name ?? c.name
 
+const letters = new Intl.Segmenter()
+/** The first letter for an avatar, whole even when it is an emoji or an accented letter: "😀 Bob" gives "😀". */
+export const initial = (name: string) =>
+  letters.segment(name.trim()).containing(0)?.segment.toUpperCase() ?? '?'
+
 /** "1 post", "3 posts". */
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 export function bytes(n: number) {
