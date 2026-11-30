@@ -139,12 +139,13 @@ async function uploadVideo(ctx: PlatformCtx, m: MediaFile): Promise<string> {
 
 /**
  * Post text in LinkedIn's "little text" format: its special characters escaped (else LinkedIn cuts
- * the post short there), and #tags kept as hashtags.
+ * the post short there), and #tags kept as hashtags. A tag starts a word, so a link's #part or
+ * "issue#42" stays text.
  */
 function littleText(text: string): string {
   const esc = (s: string) => s.replace(/[\\|{}@[\]()<>#*_~]/g, '\\$&')
   return text
-    .split(/(#[\p{L}\p{N}_]+)/u)
+    .split(/((?<=^|\s)#[\p{L}\p{N}_]+)/u)
     .map((s, i) => (i % 2 ? `{hashtag|\\#|${esc(s.slice(1))}}` : esc(s)))
     .join('')
 }
