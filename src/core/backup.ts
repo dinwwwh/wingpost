@@ -522,13 +522,16 @@ export function restoreBackup(
 /**
  * Who can sign in is not part of a restore: sign-ins, agent tokens and sign-in codes stay as they
  * are now, so a revoked one stays revoked and the person restoring stays signed in. Only columns
- * both databases have are copied; if that fails, the backup's own stay.
+ * both databases have are copied; if that fails, everyone is signed out (never the backup's).
  */
 function keepAccess(db: Database, from: string) {
+  const tables = ['sessions', 'api_tokens', 'access_codes']
+  const clear = () => tables.forEach((t) => db.run(`DELETE FROM main."${t}"`))
   db.run('ATTACH ? AS now', [from])
   try {
     db.transaction(() => {
-      for (const t of ['sessions', 'api_tokens', 'access_codes']) {
+      clear()
+      for (const t of tables) {
         const cols = db
           .query<{ name: string }, [string]>(
             "SELECT name FROM pragma_table_info(?1) WHERE name IN (SELECT name FROM pragma_table_info(?1, 'now'))",
@@ -536,13 +539,11 @@ function keepAccess(db: Database, from: string) {
           .all(t)
           .map((c) => `"${c.name}"`)
           .join(', ')
-        if (!cols) continue
-        db.run(`DELETE FROM main."${t}"`)
-        db.run(`INSERT INTO main."${t}" (${cols}) SELECT ${cols} FROM now."${t}"`)
+        if (cols) db.run(`INSERT INTO main."${t}" (${cols}) SELECT ${cols} FROM now."${t}"`)
       }
     })()
   } catch {
-    // The two schemas don't line up: the backup's own access stays.
+    clear() // the two don't line up: sign in again with a new code
   } finally {
     db.run('DETACH now')
   }

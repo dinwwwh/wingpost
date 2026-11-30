@@ -265,8 +265,13 @@ export const mastodon: Platform = {
   async reply(ctx, replyRef, text) {
     const ref = JSON.parse(replyRef)
     // Mastodon only tells people about a reply that mentions them, and keeps it as private as theirs.
+    // Already named, in any case ("@Ann@other.example," counts; "@annie" does not).
     const mention = `@${ref.acct}`
-    const status = text.includes(mention) ? text : `${mention} ${text}`
+    const named = text
+      .toLowerCase()
+      .split(/\s+/)
+      .some((w) => w.replace(/\W+$/, '') === mention.toLowerCase())
+    const status = named ? text : `${mention} ${text}`
     const { id } = await api(ctx, '/api/v1/statuses', {
       json: {
         status,

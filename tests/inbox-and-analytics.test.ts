@@ -889,6 +889,11 @@ describe('Mastodon', () => {
       'Thanks!',
       'You too',
     ])
+    // A reply that already names them, in another case, does not name them twice.
+    up.clear()
+    await c.ok('inbox.reply', { key: t.key, text: 'See you, @Ann@other.example.' })
+    const named = up.find((x) => x.path === '/api/v1/statuses' && x.method === 'POST')[0].body
+    expect(named.status).toBe('See you, @Ann@other.example.')
   })
 
   test('analytics counts likes, boosts and replies, and says Mastodon has no impressions', async () => {
