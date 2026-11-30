@@ -664,9 +664,12 @@ describe('publishing a post', () => {
     const png = await send('six.png', 'image/png', [...PNG.subarray(0, 8)], 6)
     expect(await problems('x', gif.id)).toEqual([])
     expect(await problems('x', png.id)).toEqual(['six.png is larger than 5 MB, the X limit.'])
-    // On X a GIF goes out alone.
+    // On X a GIF goes out alone; on Telegram too, since an album would show it still.
     expect(await problems('x', gif.id, photo.id)).toEqual([
       'X takes one GIF on its own, with no other images.',
+    ])
+    expect(await problems('telegram', photo.id, gif.id)).toEqual([
+      'Telegram takes one GIF on its own, with no other images.',
     ])
     for (const m of [photo, clip, gif, png]) await c.ok('media.remove', { id: m.id })
   })
