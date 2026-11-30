@@ -28,10 +28,11 @@ export function Analytics() {
       cls: d >= 0 ? 'kpi-d kpi-up' : 'kpi-d kpi-down',
     }
   }
+  // A value shown as "–" has nothing to compare either.
   const kpi = (label: string, key: keyof typeof k, value: string) => ({
     label,
     value,
-    ...delta(k[key], p[key]),
+    ...(value === '–' ? { delta: '–', cls: 'kpi-d' } : delta(k[key], p[key])),
   })
   const kpis = [
     kpi('Posts', 'posts', String(k.posts)),
