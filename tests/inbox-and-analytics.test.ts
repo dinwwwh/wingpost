@@ -235,7 +235,7 @@ describe('the inbox', () => {
     await c.ok('inbox.reply', { key, text: 'Enjoy' })
     expect(
       up.find((x) => x.method === 'POST' && x.path.endsWith('/comments')).map((x) => x.path),
-    ).toEqual(['/v21.0/555_1_g1/comments'])
+    ).toEqual(['/v25.0/555_1_g1/comments'])
   })
 
   test('a Bluesky quote of your post arrives with the post it quotes', async () => {
@@ -631,7 +631,7 @@ describe('an expired login', () => {
       },
       times: 1,
     }
-    up.fail['graph.facebook.com/v21.0/555/feed'] = { ...expired, method: 'GET' }
+    up.fail['graph.facebook.com/v25.0/555/feed'] = { ...expired, method: 'GET' }
     await c.ok('inbox.sync')
     const fb = (await c.ok<any[]>('channels.list')).find((x) => x.id === 'facebook')
     expect(fb).toMatchObject({
@@ -677,7 +677,7 @@ describe('Facebook asking to slow down', () => {
     const metricCalls = () =>
       up2.find((x) => x.host.includes('facebook') && ids.some((id) => x.path.endsWith(`/${id}`)))
     // One post was deleted on Facebook: the other still gets its numbers.
-    up2.fail[`graph.facebook.com/v21.0/${ids[0]}`] = {
+    up2.fail[`graph.facebook.com/v25.0/${ids[0]}`] = {
       status: 400,
       body: {
         error: { message: 'Unsupported get request', type: 'GraphMethodException', code: 100 },
@@ -698,7 +698,7 @@ describe('Facebook asking to slow down', () => {
       action: 'now',
     })
     ids.push((await waitForPost(c2, three.id, 'published')).targets[0].remoteId)
-    up2.fail[`graph.facebook.com/v21.0/${ids[2]}`] = {
+    up2.fail[`graph.facebook.com/v25.0/${ids[2]}`] = {
       status: 400,
       body: {
         error: { message: 'Application request limit reached', type: 'OAuthException', code: 4 },
