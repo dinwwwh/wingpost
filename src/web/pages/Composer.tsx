@@ -51,21 +51,38 @@ export function Composer({ init, onClose }: { init: ComposeInit; onClose: () => 
   )
 }
 
-// A new post's unsent words survive closing the composer by accident (Escape, a tap outside, a reload).
+// Unsent words survive closing the composer by accident (Escape, a tap outside, a reload): a new
+// post's, and the changes to a saved one (kept only while nobody else has changed that post).
 const UNSENT = `${BASE}unsent`
 type Unsent = { text: string; thread: string[]; fc: string; ov: Record<string, string> }
-function readUnsent(): Unsent | null {
+const unsentKey = (post: Post | null) => (post ? `${UNSENT}:${post.id}` : UNSENT)
+const asSaved = (post: Post): Unsent => ({
+  text: post.text,
+  thread: post.thread,
+  fc: post.firstComment ?? '',
+  ov: post.overrides,
+})
+function readUnsent(post: Post | null): Unsent | null {
   try {
-    return JSON.parse(localStorage.getItem(UNSENT) ?? 'null')
+    const u = JSON.parse(localStorage.getItem(unsentKey(post)) ?? 'null')
+    if (!u || !post || u.at === new Date(post.updatedAt).getTime()) return u
+    localStorage.removeItem(unsentKey(post)) // the post was changed since: as saved, it wins
+    return null
   } catch {
     return null
   }
 }
-function writeUnsent(u: Unsent | null) {
+function writeUnsent(post: Post | null, u: Unsent | null) {
   try {
-    if (u && (u.text.trim() || u.thread.some((t) => t.trim()) || u.fc.trim()))
-      localStorage.setItem(UNSENT, JSON.stringify(u))
-    else localStorage.removeItem(UNSENT)
+    const keep = post
+      ? u && JSON.stringify(u) !== JSON.stringify(asSaved(post))
+      : u && (u.text.trim() || u.thread.some((t) => t.trim()) || u.fc.trim())
+    if (keep)
+      localStorage.setItem(
+        unsentKey(post),
+        JSON.stringify({ ...u, at: post && new Date(post.updatedAt).getTime() }),
+      )
+    else localStorage.removeItem(unsentKey(post))
   } catch {}
 }
 
@@ -92,19 +109,18 @@ function Editor({
       // Calendar and Queue show a group or a channel: a new post goes there.
       usable.filter((c) => !showChannels || showChannels.includes(c.id)).map((c) => c.id),
   )
-  const [restored] = React.useState(() => (post ? null : readUnsent()))
-  const [text, setText] = React.useState<string>(post?.text ?? restored?.text ?? '')
-  const [ov, setOv] = React.useState<Record<string, string>>(() =>
-    post ? post.overrides : (restored?.ov ?? {}),
-  )
-  const [thread, setThread] = React.useState<string[]>(post?.thread ?? restored?.thread ?? [])
-  const [fcOn, setFcOn] = React.useState<boolean>(!!(post?.firstComment ?? restored?.fc))
-  const [fc, setFc] = React.useState<string>(post?.firstComment ?? restored?.fc ?? '')
+  const [restored] = React.useState(() => readUnsent(post))
+  const start = restored ?? (post ? asSaved(post) : null)
+  const [text, setText] = React.useState<string>(start?.text ?? '')
+  const [ov, setOv] = React.useState<Record<string, string>>(() => start?.ov ?? {})
+  const [thread, setThread] = React.useState<string[]>(start?.thread ?? [])
+  const [fcOn, setFcOn] = React.useState<boolean>(!!start?.fc)
+  const [fc, setFc] = React.useState<string>(start?.fc ?? '')
   React.useEffect(() => {
-    if (restored) toast('Restored your unsent post')
+    if (restored) toast(post ? 'Restored your unsaved changes' : 'Restored your unsent post')
   }, [])
   React.useEffect(() => {
-    if (!post) writeUnsent({ text, thread, fc, ov })
+    writeUnsent(post, { text, thread, fc, ov })
   }, [post, text, thread, fc, ov])
   const [media, setMedia] = React.useState<M[]>(post?.media ?? init.media ?? [])
   // A new post is for today at the default time, or tomorrow once that time has passed.
@@ -203,7 +219,7 @@ function Editor({
     setErr('')
     try {
       const p = await api.posts.save(input(action))
-      if (!post) writeUnsent(null)
+      writeUnsent(post, null)
       toast(
         action === 'draft'
           ? 'Draft saved'
@@ -219,7 +235,9 @@ function Editor({
     }
   }
   async function del() {
-    if (await act(api.posts.remove({ id: post!.id }), 'Post deleted')) onClose()
+    if (!(await act(api.posts.remove({ id: post!.id }), 'Post deleted'))) return
+    writeUnsent(post, null)
+    onClose()
   }
   async function retry() {
     if (await act(api.posts.retry({ id: post!.id }), 'Trying again')) onClose()
