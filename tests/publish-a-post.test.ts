@@ -355,6 +355,21 @@ describe('publishing a post', () => {
     expect(await problems(links(6))).toEqual([
       'The Threads version has 6 links; Threads takes at most 5.',
     ])
+    // Thread posts and the first comment are posts of their own, each with the same limit.
+    const parts = await c.ok('posts.check', {
+      channels: ['threads'],
+      text: 'Links below',
+      thread: [links(6)],
+      firstComment: links(7),
+      action: 'now',
+    })
+    expect(parts.problems).toEqual([
+      'Thread post 2 has 6 links; Threads takes at most 5.',
+      'The first comment has 7 links; Threads takes at most 5.',
+    ])
+    expect(
+      await c.err('posts.save', { channels: ['threads'], text: links(6), action: 'now' }),
+    ).toBe('400 The Threads version has 6 links; Threads takes at most 5.')
   })
 
   test('a file type a channel cannot show is refused before anything is sent', async () => {

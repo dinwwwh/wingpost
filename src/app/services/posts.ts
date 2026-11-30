@@ -245,15 +245,24 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     const over = count(t) - limit
     if (over > 0)
       out.push(`The ${name} version is ${over} character${over > 1 ? 's' : ''} too long.`)
-    const links = new Set(t.match(LINK_RE)).size
-    if (p.maxLinks && links > p.maxLinks)
-      out.push(`The ${name} version has ${links} links; ${name} takes at most ${p.maxLinks}.`)
+    // Each part goes out as its own post, so each has its own link limit.
+    const links = (what: string, text: string) => {
+      const n = new Set(text.match(LINK_RE)).size
+      if (p.maxLinks && n > p.maxLinks)
+        out.push(`${what} has ${n} links; ${name} takes at most ${p.maxLinks}.`)
+    }
+    links(`The ${name} version`, t)
     // Thread posts and the first comment go out as replies or comments, which may be shorter.
     if (p.threads)
-      for (const [i, part] of (input.thread ?? []).entries())
+      for (const [i, part] of (input.thread ?? []).entries()) {
         if (count(part) > commentLimit) out.push(`Thread post ${i + 2} is too long for ${name}.`)
-    if (p.firstComment && input.firstComment && count(input.firstComment) > commentLimit)
-      out.push(`The first comment is too long for ${name}.`)
+        links(`Thread post ${i + 2}`, part)
+      }
+    if (p.firstComment && input.firstComment) {
+      if (count(input.firstComment) > commentLimit)
+        out.push(`The first comment is too long for ${name}.`)
+      links('The first comment', input.firstComment)
+    }
     if (vids && media.length > 1) out.push(`${name} takes one video on its own, with no images.`)
     else if (takes.gifAlone && media.length > 1 && media.some((m) => m.mime === 'image/gif'))
       out.push(`${name} takes one GIF on its own, with no other images.`)
