@@ -31,9 +31,13 @@ export async function loadCard(get: Get, url: string) {
 function readCard(page: string, url: string): LinkCard | null {
   const meta = (name: string) => {
     for (const tag of page.match(/<meta\b[^>]*>/gi) ?? []) {
-      const key = tag.match(/(?:property|name)\s*=\s*["']([^"']+)["']/i)?.[1]?.toLowerCase()
-      if (key === name)
-        return decode(tag.match(/content\s*=\s*["']([^"']*)["']/i)?.[1] ?? '').trim()
+      // A value ends at its own quote: "Don't miss" keeps its apostrophe.
+      const attr = (a: string) => {
+        const m = tag.match(new RegExp(`\\b${a}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i'))
+        return m ? (m[1] ?? m[2]) : undefined
+      }
+      const key = (attr('property') ?? attr('name'))?.toLowerCase()
+      if (key === name) return decode(attr('content') ?? '').trim()
     }
     return ''
   }

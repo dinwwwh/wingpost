@@ -154,7 +154,7 @@ describe('publishing a post', () => {
       external: {
         uri: 'https://files.example/article',
         title: 'Wingpost & you',
-        description: 'Self-hosted posting',
+        description: "Self-hosted posting that's yours",
       },
     })
     expect(rec.embed.external.thumb.mimeType).toBe('image/png')
@@ -517,7 +517,7 @@ describe('publishing a post', () => {
       article: {
         source: 'https://files.example/article',
         title: 'Wingpost & you',
-        description: 'Self-hosted posting',
+        description: "Self-hosted posting that's yours",
         thumbnail: expect.stringMatching(/^urn:li:image:/),
       },
     })
