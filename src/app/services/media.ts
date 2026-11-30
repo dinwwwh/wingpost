@@ -1,12 +1,12 @@
 import { timingSafeEqual } from 'node:crypto'
 
-import { desc, eq, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, sql } from 'drizzle-orm'
 
 import type { Actor } from '../../core/auth/provider'
 import { newId, newToken } from '../../core/auth/tokens'
 import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
-import { media, postMedia } from '../schema'
+import { media, postMedia, posts } from '../schema'
 
 type MediaRow = typeof media.$inferSelect
 
@@ -145,9 +145,23 @@ export function setAlt(inst: Instance, actor: Actor, id: string, alt: string) {
   return dto(m)
 }
 
-/** Deletes a file for `actor` (posts that used it lose it) and logs it. */
+/**
+ * Deletes a file for `actor` and logs it. Drafts and sent posts that used it lose it; a post that
+ * is due to go out keeps it, so nothing goes out different from what was scheduled.
+ */
 export function remove(inst: Instance, actor: Actor, id: string) {
   const m = get(inst, id)
+  const due = inst.db
+    .select({ n: sql<number>`count(*)` })
+    .from(postMedia)
+    .innerJoin(posts, eq(posts.id, postMedia.postId))
+    .where(and(eq(postMedia.mediaId, id), inArray(posts.status, ['scheduled', 'publishing'])))
+    .get()!.n
+  if (due)
+    throw new UserError(
+      `${due === 1 ? 'A scheduled post uses' : `${due} scheduled posts use`} ${m.name}. Take it off ${due === 1 ? 'that post' : 'them'} first.`,
+      'CONFLICT',
+    )
   inst.db.delete(media).where(eq(media.id, id)).run()
   inst.files.remove(m.fileKey)
   inst.audit.add(actor, 'media.delete', `Deleted the file ${m.name}`, id)

@@ -1,16 +1,21 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
-import { client, type Server, signIn, startServer, uploadPng } from './harness'
+import { client, connectAll, type Server, signIn, startServer, uploadPng } from './harness'
+import { startUpstream } from './upstream'
 
 let s: Server
 let c: Awaited<ReturnType<typeof signIn>>
+const up = startUpstream()
 
 beforeAll(async () => {
-  s = await startServer()
+  s = await startServer({ upstream: up.url })
   c = await signIn(s, 'full', 'Laptop')
-  await c.ok('channels.add', { platform: 'bluesky' })
+  await connectAll(c)
 })
-afterAll(() => s.stop())
+afterAll(async () => {
+  await s.stop()
+  void up.stop()
+})
 
 describe('media library', () => {
   test('uploaded files are shown safely, and only to signed-in devices', async () => {
@@ -88,5 +93,18 @@ describe('media library', () => {
     const after = await c.ok('posts.get', { id: p.id })
     expect(after.media.map((x: any) => x.name)).toEqual(['keep.png'])
     expect(after.text).toBe('With a cover')
+    // A scheduled post keeps its file: it goes out as it was planned.
+    const soon = await c.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Tomorrow',
+      media: [{ id: keep.id }],
+      action: 'schedule',
+      scheduledAt: new Date(Date.now() + 86400_000),
+    })
+    expect(await c.err('media.remove', { id: keep.id })).toBe(
+      '409 A scheduled post uses keep.png. Take it off that post first.',
+    )
+    await c.ok('posts.remove', { id: soon.id })
+    await c.ok('media.remove', { id: keep.id })
   })
 })
