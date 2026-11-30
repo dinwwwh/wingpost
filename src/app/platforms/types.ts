@@ -95,7 +95,27 @@ export type Metrics = {
 }
 
 /** `limit`: characters per post on this account's server, when it is not the platform's usual one. */
-export type Account = { id: string; name: string; handle?: string; limit?: number }
+/** What files a channel takes. Sizes are per file, in bytes. */
+export type Media = {
+  maxImages: number
+  /** The only video types it plays; any type the library takes when not set. */
+  videoTypes?: string[]
+  maxImageBytes?: number
+  /** Animated GIFs may be larger than other images (X: 15 MB); maxImageBytes when not set. */
+  maxGifBytes?: number
+  maxVideoBytes?: number
+  /** The most text that can go with the files in one message (Telegram); more goes on its own. */
+  caption?: number
+}
+
+/** The connected account. `limit` and the file sizes are set when its server allows other than the platform's defaults. */
+export type Account = {
+  id: string
+  name: string
+  handle?: string
+  limit?: number
+  media?: Pick<Media, 'maxImageBytes' | 'maxVideoBytes'>
+}
 
 /** Stored state for a connection. `keys` are what the user pasted, `token` is what OAuth or login returned. */
 export type PlatformCtx = {
@@ -148,20 +168,7 @@ export interface Platform {
   /** Characters per comment or reply, when lower than `limit`. */
   commentLimit?: number
   firstComment: boolean
-  /**
-   * Sizes are per file, in bytes. `caption`: the most text that can go with the files in one
-   * message (Telegram); more goes on its own.
-   */
-  media: {
-    maxImages: number
-    /** The only video types it plays; any type the library takes when not set. */
-    videoTypes?: string[]
-    maxImageBytes?: number
-    /** Animated GIFs may be larger than other images (X: 15 MB); maxImageBytes when not set. */
-    maxGifBytes?: number
-    maxVideoBytes?: number
-    caption?: number
-  }
+  media: Media
 
   /** Checks the keys (and token) and returns the account. */
   test(ctx: PlatformCtx): Promise<Account>

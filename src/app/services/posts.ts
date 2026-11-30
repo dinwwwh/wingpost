@@ -235,7 +235,7 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     const p = platform(r.platform)
     const name = names[n]
     const count = (text: string) => countFor(p.id, text)
-    const { limit, commentLimit } = channels.limitsOf(inst, r)
+    const { limit, commentLimit, media: takes } = channels.limitsOf(inst, r)
     const status = channels.statusOf(inst, r)
     if (status === 'off') out.push(`${name} is turned off.`)
     // An expired sign-in may be renewed before the time, so only a channel never set up is refused.
@@ -252,19 +252,19 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     if (p.firstComment && input.firstComment && count(input.firstComment) > commentLimit)
       out.push(`The first comment is too long for ${name}.`)
     if (vids && media.length > 1) out.push(`${name} takes one video on its own, with no images.`)
-    if (media.length - vids > p.media.maxImages)
-      out.push(`${name} takes at most ${p.media.maxImages} images.`)
+    if (media.length - vids > takes.maxImages)
+      out.push(`${name} takes at most ${takes.maxImages} images.`)
     for (const m of media) {
-      if (m.kind === 'video' && p.media.videoTypes && !p.media.videoTypes.includes(m.mime))
+      if (m.kind === 'video' && takes.videoTypes && !takes.videoTypes.includes(m.mime))
         out.push(
-          `${m.name}: ${name} takes only ${p.media.videoTypes.map(typeName).join(' or ')} video.`,
+          `${m.name}: ${name} takes only ${takes.videoTypes.map(typeName).join(' or ')} video.`,
         )
       const max =
         m.kind === 'video'
-          ? p.media.maxVideoBytes
-          : (m.mime === 'image/gif' && p.media.maxGifBytes) || p.media.maxImageBytes
+          ? takes.maxVideoBytes
+          : (m.mime === 'image/gif' && takes.maxGifBytes) || takes.maxImageBytes
       if (max && m.size > max)
-        out.push(`${m.name} is larger than ${max / 1_000_000} MB, the ${name} limit.`)
+        out.push(`${m.name} is larger than ${+(max / 1_000_000).toFixed(1)} MB, the ${name} limit.`)
     }
   }
   return out

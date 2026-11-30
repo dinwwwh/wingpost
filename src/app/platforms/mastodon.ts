@@ -186,10 +186,11 @@ export const mastodon: Platform = {
       api(ctx, '/api/v1/accounts/verify_credentials', { what: 'Mastodon sign-in' }),
       // Mastodon 4.3+ says which scopes the token has; older servers do not.
       api(ctx, '/api/v1/apps/verify_credentials').catch(() => null),
-      // Some servers allow longer posts than 500 characters.
+      // Some servers allow longer posts or larger files.
       api(ctx, '/api/v2/instance').catch(() => null),
     ])
-    const max = site?.configuration?.statuses?.max_characters
+    const n = (x: unknown) => (Number.isInteger(x) && (x as number) > 0 ? (x as number) : undefined)
+    const files = site?.configuration?.media_attachments
     const scopes = Array.isArray(app?.scopes) ? (app.scopes as string[]) : undefined
     ctx.saveToken({ id: me.id, acct: me.acct, scopes } satisfies Token)
     // Your own account's acct is the bare name: add the server.
@@ -197,7 +198,11 @@ export const mastodon: Platform = {
       id: me.id,
       name: me.display_name || me.username,
       handle: `@${me.acct}@${server(ctx).host}`,
-      limit: Number.isInteger(max) && max > 0 ? max : undefined,
+      limit: n(site?.configuration?.statuses?.max_characters),
+      media: {
+        maxImageBytes: n(files?.image_size_limit),
+        maxVideoBytes: n(files?.video_size_limit),
+      },
     }
   },
 
