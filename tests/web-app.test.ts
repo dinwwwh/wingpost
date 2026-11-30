@@ -874,6 +874,22 @@ describe('web app', () => {
     await page.close()
   }, 30_000)
 
+  test('an action with no connection says the server cannot be reached', async () => {
+    await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')
+    const page = track(await browser.newPage())
+    await login(page, 'full', 'Offline laptop')
+    await page.goto(s.base + 'inbox')
+    await see(page.getByRole('button', { name: 'Check for replies' }))
+    await page.context().setOffline(true)
+    await page.getByRole('button', { name: 'Check for replies' }).click()
+    await see(
+      page.locator('.toast'),
+      "Can't reach Wingpost. Check your connection, then try again.",
+    )
+    await page.context().setOffline(false)
+    await page.close()
+  })
+
   test('every screen passes an accessibility check, on a computer and on a phone', async () => {
     const c = await signIn(s, 'full', 'API')
     await c.ok('settings.finishSetup')

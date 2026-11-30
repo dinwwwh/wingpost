@@ -7,6 +7,7 @@ import { QueryCache, QueryClient } from '@tanstack/react-query'
 import type { AppRouter } from '../app/router'
 import { addDays, fromZoned, zoned } from '../app/time'
 import { BRAND } from '../brand'
+import { errMsg as coreErrMsg } from '../core/errors'
 import { allows, type Scope } from '../core/scopes'
 
 export { addDays, fromZoned, zoned }
@@ -72,7 +73,14 @@ export const PST: Record<string, string> = {
   publishing: 'Publishing',
 }
 
-export { errMsg } from '../core/errors'
+/**
+ * What went wrong, in words. A request that never reached the server is a TypeError whose
+ * message each browser words its own way ("Failed to fetch", "Load failed"), so say it plainly.
+ */
+export const errMsg = (e: unknown) =>
+  e instanceof TypeError && /fetch|load failed|network/i.test(e.message)
+    ? `Can't reach ${BRAND.name}. Check your connection, then try again.`
+    : coreErrMsg(e)
 
 export function t12(t: string) {
   const [h, m = '00'] = t.split(':')
