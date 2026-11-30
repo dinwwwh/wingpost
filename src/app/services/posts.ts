@@ -252,13 +252,14 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     if (p.firstComment && input.firstComment && count(input.firstComment) > commentLimit)
       out.push(`The first comment is too long for ${name}.`)
     if (vids && media.length > 1) out.push(`${name} takes one video on its own, with no images.`)
+    else if (takes.gifAlone && media.length > 1 && media.some((m) => m.mime === 'image/gif'))
+      out.push(`${name} takes one GIF on its own, with no other images.`)
     if (media.length - vids > takes.maxImages)
       out.push(`${name} takes at most ${takes.maxImages} images.`)
     for (const m of media) {
-      if (m.kind === 'video' && takes.videoTypes && !takes.videoTypes.includes(m.mime))
-        out.push(
-          `${m.name}: ${name} takes only ${takes.videoTypes.map(typeName).join(' or ')} video.`,
-        )
+      const types = m.kind === 'video' ? takes.videoTypes : takes.imageTypes
+      if (types && !types.includes(m.mime))
+        out.push(`${m.name}: ${name} takes only ${orList(types.map(typeName))} ${m.kind}s.`)
       const max =
         m.kind === 'video'
           ? takes.maxVideoBytes
@@ -272,7 +273,12 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
 
 /** video/mp4 -> MP4, video/quicktime -> MOV. */
 const typeName = (mime: string) =>
-  mime === 'video/quicktime' ? 'MOV' : mime.split('/')[1].toUpperCase()
+  ({ 'video/quicktime': 'MOV', 'image/jpeg': 'JPEG', 'image/webp': 'WebP' })[mime] ??
+  mime.split('/')[1].toUpperCase()
+
+/** "A", "A or B", "A, B or C". */
+const orList = (xs: string[]) =>
+  xs.length > 1 ? `${xs.slice(0, -1).join(', ')} or ${xs.at(-1)}` : xs[0]
 
 function mediaRows(inst: Instance, refs: { id: string }[]) {
   if (!refs.length) return []

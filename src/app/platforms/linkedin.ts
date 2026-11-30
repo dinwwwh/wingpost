@@ -216,7 +216,12 @@ export const linkedin: Platform = {
   threads: 'comments',
   commentLimit: 1250,
   firstComment: true,
-  media: { maxImages: 20, maxVideoBytes: 500_000_000 }, // LinkedIn takes video up to 500 MB
+  // LinkedIn takes video up to 500 MB.
+  media: {
+    maxImages: 20,
+    imageTypes: ['image/jpeg', 'image/png', 'image/gif'],
+    maxVideoBytes: 500_000_000,
+  },
   impressions: false,
 
   async authorize(ctx, redirectUri, state) {

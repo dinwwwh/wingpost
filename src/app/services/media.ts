@@ -156,6 +156,8 @@ export function remove(inst: Instance, actor: Actor, id: string) {
 
 /** Width and height from PNG, GIF, JPEG or WebP headers. */
 function imageSize(b: Uint8Array): { w: number; h: number } | null {
+  // Every header below fits in 30 bytes; a shorter file is cut off.
+  if (b.length < 30) return null
   const dv = new DataView(b.buffer, b.byteOffset, b.byteLength)
   if (b[0] === 0x89 && b[1] === 0x50) return { w: dv.getUint32(16), h: dv.getUint32(20) }
   if (b[0] === 0x47 && b[1] === 0x49) return { w: dv.getUint16(6, true), h: dv.getUint16(8, true) }
