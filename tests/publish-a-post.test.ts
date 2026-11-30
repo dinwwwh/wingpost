@@ -323,7 +323,7 @@ describe('publishing a post', () => {
     await c.ok('media.remove', { id: webm.id })
   })
 
-  test('an image type a channel cannot show is refused before anything is sent', async () => {
+  test('a file type a channel cannot show is refused before anything is sent', async () => {
     await connectThreads(c)
     await connectLinkedIn(c)
     const send = async (name: string, head: string) => {
@@ -348,7 +348,10 @@ describe('publishing a post', () => {
       'photo.webp: LinkedIn takes only JPEG, PNG or GIF images.',
       'photo.webp: Facebook takes only JPEG, PNG or GIF images.',
     ])
-    for (const m of [gif, webp]) await c.ok('media.remove', { id: m.id })
+    // An iPhone video is a MOV.
+    const mov = await send('clip.mov', '\0\0\0\x14ftypqt  ')
+    expect(await problems(mov.id)).toEqual(['clip.mov: LinkedIn takes only MP4 videos.'])
+    for (const m of [gif, webp, mov]) await c.ok('media.remove', { id: m.id })
   })
 
   test('an X video goes up as a video and the post waits until X has processed it', async () => {
