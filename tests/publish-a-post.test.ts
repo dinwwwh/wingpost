@@ -541,7 +541,12 @@ describe('publishing a post', () => {
       'big.mp4 is larger than 10 MB, the Discord limit.',
     ])
     expect(await problems('telegram', clip.id)).toEqual([])
-    for (const m of [photo, clip]) await c.ok('media.remove', { id: m.id })
+    // X takes animated GIFs up to 15 MB, other images up to 5.
+    const gif = await send('big.gif', 'image/gif', [...new TextEncoder().encode('GIF89a')], 6)
+    const png = await send('six.png', 'image/png', [...PNG.subarray(0, 8)], 6)
+    expect(await problems('x', gif.id)).toEqual([])
+    expect(await problems('x', png.id)).toEqual(['six.png is larger than 5 MB, the X limit.'])
+    for (const m of [photo, clip, gif, png]) await c.ok('media.remove', { id: m.id })
   })
 
   test('a scheduled post goes out at its time', async () => {

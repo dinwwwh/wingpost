@@ -157,6 +157,8 @@ export interface Platform {
     /** The only video types it plays; any type the library takes when not set. */
     videoTypes?: string[]
     maxImageBytes?: number
+    /** Animated GIFs may be larger than other images (X: 15 MB); maxImageBytes when not set. */
+    maxGifBytes?: number
     maxVideoBytes?: number
     caption?: number
   }
