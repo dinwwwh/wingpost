@@ -190,7 +190,10 @@ test('migrate and reset-access work from the command line', async () => {
   const s = await startServer({ dataDir: dir })
   const c = await signIn(s)
   expect((await c.call('auth.me')).status).toBe(200)
-  expect((await s.cli('sessions')).out).toContain('Full')
+  // One line per device: access, name and when it was last seen.
+  expect((await s.cli('sessions')).out).toMatch(
+    /^Full {3}\S.* \(last seen \d{4}-\d\d-\d\d \d\d:\d\d UTC\)$/m,
+  )
   await s.cli('reset-access')
   expect((await c.call('auth.me')).data?.actor ?? null).toBeNull()
   await s.stop()
