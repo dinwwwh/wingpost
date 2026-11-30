@@ -109,6 +109,8 @@ export type Media = {
   maxVideoBytes?: number
   /** The most text that can go with the files in one message (Telegram); more goes on its own. */
   caption?: number
+  /** Takes files by link (Threads), so a photo over maxImageBytes cannot be made smaller first. */
+  byUrl?: boolean
 }
 
 /** The connected account. `limit` and the file sizes are set when its server allows other than the platform's defaults. */

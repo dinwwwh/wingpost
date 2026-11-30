@@ -260,8 +260,8 @@ describe('connecting a channel', () => {
     const c = await signIn(s)
     const fd = new FormData()
     const big = new Uint8Array(3_000_000)
-    big.set(PNG)
-    fd.append('file', new File([big], 'big.png', { type: 'image/png' }))
+    big.set(new TextEncoder().encode('GIF89a'))
+    fd.append('file', new File([big], 'big.gif', { type: 'image/gif' }))
     const [img] = await (await c.fetch('api/media', { method: 'POST', body: fd })).json()
     const check = async () =>
       (
@@ -275,7 +275,7 @@ describe('connecting a channel', () => {
     up.state.mastoMaxImage = 2 * 1024 * 1024
     const r = await connectMastodon(c)
     expect(r.channel.media.maxImageBytes).toBe(2 * 1024 * 1024)
-    expect(await check()).toEqual(['big.png is larger than 2.1 MB, the Mastodon limit.'])
+    expect(await check()).toEqual(['big.gif is larger than 2.1 MB, the Mastodon limit.'])
     up.state.mastoMaxImage = undefined
     await connectMastodon(c)
     expect(await check()).toEqual([])

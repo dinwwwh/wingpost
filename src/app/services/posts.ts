@@ -30,6 +30,7 @@ import { media, postMedia, posts, type PostStatus, postTargets } from '../schema
 import { addDays, fromZoned, zoned } from '../time'
 import { auditPost } from './audit'
 import * as channels from './channels'
+import { shrinks } from './media'
 import { general, tz } from './settings'
 
 type PostRow = typeof posts.$inferSelect
@@ -303,7 +304,9 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
         m.kind === 'video'
           ? takes.maxVideoBytes
           : (m.mime === 'image/gif' && takes.maxGifBytes) || takes.maxImageBytes
-      if (max && m.size > max)
+      // A photo that is too big is made smaller when it goes out, where the file is sent itself.
+      const smaller = m.kind === 'image' && shrinks(m.mime) && !takes.byUrl
+      if (max && m.size > max && !smaller)
         out.push(`${m.name} is larger than ${+(max / 1_000_000).toFixed(1)} MB, the ${name} limit.`)
     }
   }
