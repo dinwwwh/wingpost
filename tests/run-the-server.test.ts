@@ -1,6 +1,6 @@
 import { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
-import { readdirSync, readFileSync } from 'node:fs'
+import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 import { client, freePort, listFiles, startServer, tmp, until, waitFor } from './harness'
@@ -225,6 +225,17 @@ describe('keeping the data folder small', () => {
         .all()
     await until(async () => left().length === 1)
     expect(left()).toEqual([{ status: 'done' }])
+    await s2.stop()
+  })
+
+  test('the server log never grows past 10 MB, and keeps the full one before as .1', async () => {
+    const s = await startServer()
+    await s.stop()
+    const log = join(s.dataDir, 'logs', 'wingpost.log')
+    writeFileSync(log, 'x'.repeat(10_000_000))
+    const s2 = await startServer({ dataDir: s.dataDir })
+    await until(async () => statSync(log).size > 0 && statSync(log).size < 10_000)
+    expect(statSync(log + '.1').size).toBe(10_000_000)
     await s2.stop()
   })
 })
