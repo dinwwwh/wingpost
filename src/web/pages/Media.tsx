@@ -2,7 +2,17 @@ import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import { useApp } from '../ctx'
-import { api, bytes, type MediaItem, orpc, plural, shortDate, url } from '../lib'
+import {
+  api,
+  bytes,
+  IMAGE_TYPES,
+  type MediaItem,
+  orpc,
+  plural,
+  shortDate,
+  url,
+  VIDEO_TYPES,
+} from '../lib'
 import { act, Icon, Seg } from '../ui'
 
 /** Uploads files through the multipart endpoint (oRPC is JSON only). Plain JSON, so only the fields used here (dates would arrive as strings). */
@@ -89,7 +99,7 @@ export function Media() {
               <input
                 ref={input}
                 type="file"
-                accept="image/*,video/*"
+                accept={`${IMAGE_TYPES},${VIDEO_TYPES}`}
                 multiple
                 hidden
                 onChange={(e) => onFiles(e.target.files)}

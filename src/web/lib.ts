@@ -140,6 +140,11 @@ export const initial = (name: string) =>
   letters.segment(name.trim()).containing(0)?.segment.toUpperCase() ?? '?'
 
 /** "1 post", "3 posts". */
+/** The file types the media library takes (see src/app/services/media.ts). Listing them steers file
+ * pickers to these, and makes iPhones send HEIC photos as JPEG. */
+export const IMAGE_TYPES = 'image/jpeg,image/png,image/gif,image/webp'
+export const VIDEO_TYPES = 'video/mp4,video/quicktime,video/webm'
+
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 export function bytes(n: number) {
   if (n < 1024) return `${n} B`

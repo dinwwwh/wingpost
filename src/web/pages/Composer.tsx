@@ -12,6 +12,7 @@ import {
   countFor,
   errMsg,
   fromZoned,
+  IMAGE_TYPES,
   orpc,
   type Post,
   PST,
@@ -19,6 +20,7 @@ import {
   textFor,
   today,
   tzLabel,
+  VIDEO_TYPES,
   when,
   zoned,
 } from '../lib'
@@ -490,7 +492,7 @@ function Editor({
                   <input
                     ref={fileImg}
                     type="file"
-                    accept="image/*"
+                    accept={IMAGE_TYPES}
                     multiple
                     hidden
                     onChange={(e) => void onFiles(e)}
@@ -498,7 +500,7 @@ function Editor({
                   <input
                     ref={fileVid}
                     type="file"
-                    accept="video/*"
+                    accept={VIDEO_TYPES}
                     hidden
                     onChange={(e) => void onFiles(e)}
                   />

@@ -852,6 +852,10 @@ describe('web app', () => {
     const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
     await login(page, 'full', 'Laptop')
     await page.getByRole('button', { name: 'Media' }).click()
+    // The picker offers only the types Wingpost takes, so an iPhone sends HEIC photos as JPEG.
+    expect(await page.locator('.med input[type=file]').getAttribute('accept')).toBe(
+      'image/jpeg,image/png,image/gif,image/webp,video/mp4,video/quicktime,video/webm',
+    )
     await page
       .locator('.med input[type=file]')
       .setInputFiles({ name: 'sunrise.png', mimeType: 'image/png', buffer: PNG })
