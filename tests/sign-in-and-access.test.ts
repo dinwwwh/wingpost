@@ -123,6 +123,10 @@ describe('signing in with a code from the server', () => {
     const target = list.find((x) => x.name === 'Old phone')
     await admin.ok('access.revoke', { id: target.id })
     expect((await phone.call('state')).status).toBe(401)
+    // It is gone: a second click finds nothing to sign out, and Activity says it once.
+    expect(await admin.err('access.revoke', { id: target.id })).toBe('404 Session not found')
+    const log = await admin.ok<any[]>('audit.list', { q: 'Old phone' })
+    expect(log.filter((x) => x.summary === 'Revoked the session “Old phone”')).toHaveLength(1)
   })
 
   test('after losing a phone, signing out every other device leaves only this one', async () => {

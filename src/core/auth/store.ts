@@ -1,4 +1,4 @@
-import { and, desc, eq, getTableColumns, isNull, lt, ne } from 'drizzle-orm'
+import { desc, eq, getTableColumns, lt, ne } from 'drizzle-orm'
 
 import type { DB } from '../db'
 import { accessCodes, apiTokens, sessions } from '../schema'
@@ -91,7 +91,7 @@ export class AuthStore {
     const s = this.db
       .select(sessionCols)
       .from(sessions)
-      .where(and(eq(sessions.tokenHash, sha256(token)), isNull(sessions.revokedAt)))
+      .where(eq(sessions.tokenHash, sha256(token)))
       .get()
     if (!s) return null
     const t = this.now()
@@ -101,27 +101,18 @@ export class AuthStore {
   }
 
   listSessions(): SessionRow[] {
-    return this.db
-      .select(sessionCols)
-      .from(sessions)
-      .where(isNull(sessions.revokedAt))
-      .orderBy(desc(sessions.lastSeenAt))
-      .all()
+    return this.db.select(sessionCols).from(sessions).orderBy(desc(sessions.lastSeenAt)).all()
   }
 
+  // Signing out deletes the session: nothing reads it after that.
   revokeSession(id: string) {
-    this.db
-      .update(sessions)
-      .set({ revokedAt: this.now() })
-      .where(and(eq(sessions.id, id), isNull(sessions.revokedAt)))
-      .run()
+    this.db.delete(sessions).where(eq(sessions.id, id)).run()
   }
   /** Signs out every session, or every one but `keepId`. */
   revokeSessions(keepId?: string) {
     this.db
-      .update(sessions)
-      .set({ revokedAt: this.now() })
-      .where(and(isNull(sessions.revokedAt), keepId ? ne(sessions.id, keepId) : undefined))
+      .delete(sessions)
+      .where(keepId ? ne(sessions.id, keepId) : undefined)
       .run()
   }
 
@@ -139,7 +130,7 @@ export class AuthStore {
     const r = this.db
       .select(tokenCols)
       .from(apiTokens)
-      .where(and(eq(apiTokens.tokenHash, sha256(token)), isNull(apiTokens.revokedAt)))
+      .where(eq(apiTokens.tokenHash, sha256(token)))
       .get()
     if (!r) return null
     // Like sessions: write "last used" at most once a minute, not on every MCP call.
@@ -150,24 +141,15 @@ export class AuthStore {
   }
 
   listApiTokens(): ApiTokenRow[] {
-    return this.db
-      .select(tokenCols)
-      .from(apiTokens)
-      .where(isNull(apiTokens.revokedAt))
-      .orderBy(desc(apiTokens.createdAt))
-      .all()
+    return this.db.select(tokenCols).from(apiTokens).orderBy(desc(apiTokens.createdAt)).all()
   }
 
   revokeApiToken(id: string) {
-    this.db.update(apiTokens).set({ revokedAt: this.now() }).where(eq(apiTokens.id, id)).run()
+    this.db.delete(apiTokens).where(eq(apiTokens.id, id)).run()
   }
 
   revokeApiTokens() {
-    this.db
-      .update(apiTokens)
-      .set({ revokedAt: this.now() })
-      .where(isNull(apiTokens.revokedAt))
-      .run()
+    this.db.delete(apiTokens).run()
   }
 }
 const OS: [RegExp, string][] = [

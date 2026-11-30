@@ -29,6 +29,9 @@ function firstReleaseFolder() {
   )
   // Left behind by a deleted post: there was no foreign key on metrics then.
   db.exec(`INSERT INTO metrics (post_id, channel_id, likes, fetched_at) VALUES ('gone', 'x', 1, 1)`)
+  // A device still signed in, and one signed out (kept back then, marked revoked).
+  db.exec(`INSERT INTO sessions (id, token_hash, scope, name, created_at, last_seen_at, revoked_at)
+           VALUES ('s1', 'h1', 'full', 'Laptop', 1, 1, NULL), ('s2', 'h2', 'read', 'Old phone', 1, 1, 5)`)
   db.close()
   return dir
 }
@@ -162,6 +165,10 @@ describe('upgrading', () => {
     // The orphan is gone, the real row stayed, and deleting a post now removes its metrics.
     expect(db.query('SELECT post_id, likes FROM metrics').all()).toEqual([
       { post_id: 'p1', likes: 7 },
+    ])
+    // The signed-out device is gone; the signed-in one stays.
+    expect(db.query('SELECT id FROM sessions WHERE id IN (?, ?)').all('s1', 's2')).toEqual([
+      { id: 's1' },
     ])
     db.exec("DELETE FROM posts WHERE id = 'p1'")
     expect(db.query('SELECT count(*) AS n FROM metrics').get()).toEqual({ n: 0 })
