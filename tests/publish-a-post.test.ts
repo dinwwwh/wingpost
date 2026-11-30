@@ -1086,6 +1086,11 @@ describe('publishing a post', () => {
     expect(await tooLong('https://example.com/' + 'a'.repeat(300) + ' ' + 'x'.repeat(256))).toBe(
       false,
     )
+    // A full stop after a link is text: 256 + 1 + 23 + 1 = 281.
+    expect(await tooLong('x'.repeat(256) + ' https://example.com.')).toContain(
+      'X version is 1 character too long',
+    )
+    expect(await tooLong('x'.repeat(255) + ' (example.com/a).')).toContain('too long')
   })
 
   test('Activity says what happened to a post, at the time the app shows', async () => {

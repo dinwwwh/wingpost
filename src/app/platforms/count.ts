@@ -17,8 +17,10 @@ const LIGHT: [number, number][] = [
 ]
 const TLDS =
   'com|net|org|io|co|app|dev|me|vn|info|ai|gg|tv|ly|xyz|so|to|us|uk|de|fr|jp|edu|gov|blog|news|shop|site|link|page'
+// A link's trailing punctuation ("see https://x.com.") is text, so it counts too.
+const END = `[^\\s.,;:!?)\\]'"]`
 const LINK = new RegExp(
-  `(?:https?://\\S+)|(?:\\b(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+(?:${TLDS})\\b(?:/\\S*)?)`,
+  `(?:https?://\\S*${END})|(?:\\b(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+(?:${TLDS})\\b(?:/(?:\\S*${END})?)?)`,
   'giu',
 )
 const EMOJI = /\p{Extended_Pictographic}|\p{Regional_Indicator}|⃣/u
