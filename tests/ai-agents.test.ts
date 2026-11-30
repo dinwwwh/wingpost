@@ -264,4 +264,20 @@ describe('AI agents over MCP', () => {
     expect((await waitForPost(c, live.structuredContent.id, 'published')).text).toBe('Agent live')
     expect(await blueskyPosts()).toBe(before + 1)
   })
+
+  test("an agent's time without a zone is in your time zone", async () => {
+    const writer = await agent('write', 'Clock')
+    // Saigon is UTC+7.
+    await c.ok('settings.saveGeneral', { timezone: 'Asia/Ho_Chi_Minh' })
+    const local = await call(writer, 'schedule_post', {
+      channels: ['bluesky'],
+      text: 'Nine in Saigon',
+      at: '2030-03-01T09:00',
+    })
+    expect(local.structuredContent.scheduled_at).toBe('2030-03-01T02:00:00.000Z')
+    const found = await call(writer, 'list_posts', { from: '2030-03-01', to: '2030-03-02' })
+    expect(found.structuredContent.items.map((p: any) => p.text)).toEqual(['Nine in Saigon'])
+    await call(writer, 'delete_post', { id: local.structuredContent.id })
+    await c.ok('settings.saveGeneral', { timezone: 'UTC' })
+  })
 })
