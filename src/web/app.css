@@ -1360,3 +1360,9 @@ select.input:disabled {
   margin-left: auto;
   font-size: 12px;
 }
+
+/* A long inbox lists the newest conversations; older ones load on request. */
+.ib-more {
+  padding: 12px 16px;
+  border-top: 1px solid var(--line);
+}

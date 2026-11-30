@@ -234,6 +234,36 @@ describe('the inbox', () => {
     const gus = (await c.ok('inbox.threads', {})).threads.find((t: any) => t.author === 'Gus')
     expect(gus.snippet).toBe('f 79') // the newest comment made it in
   })
+
+  test('a long inbox lists the newest 100 conversations, and older ones on request', async () => {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url })
+    try {
+      const c2 = await signIn(s2)
+      await connectAll(c2)
+      // 150 people, each starting their own conversation, a minute apart.
+      up2.state.xMentions = Array.from({ length: 150 }, (_, i) => ({
+        id: `m${i}`,
+        text: `hi ${i}`,
+        author_id: '7',
+        conversation_id: `c${i}`,
+        created_at: new Date(Date.now() - i * 60_000).toISOString(),
+      }))
+      await c2.ok('inbox.sync')
+      const first = await c2.ok('inbox.threads', { limit: 100 })
+      expect(first.threads).toHaveLength(100)
+      expect(first.threads[0].snippet).toBe('hi 0')
+      expect(first.counts.all).toBe(150)
+      expect(first.more).toBe(true)
+      const all = await c2.ok('inbox.threads', { limit: 200 })
+      expect(all.threads).toHaveLength(150)
+      expect(all.threads.at(-1).snippet).toBe('hi 149')
+      expect(all.more).toBe(false)
+    } finally {
+      await s2.stop(true)
+      void up2.stop()
+    }
+  })
 })
 
 describe('checking for replies', () => {
