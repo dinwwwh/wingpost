@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import { BackupBar, Chips, FailBar, ShowFor, useApp, useRoute } from '../ctx'
@@ -23,6 +23,8 @@ import { act, Icon, Seg, Switch, Tile } from '../ui'
 
 type OpenTime = { time: string; channels: string[] }
 type F = 'scheduled' | 'draft' | 'published' | 'failed'
+/** Posts listed at first, and added by each Show more. */
+const PAGE = 100
 const FILTERS: [F, string][] = [
   ['scheduled', 'Scheduled'],
   ['draft', 'Drafts'],
@@ -37,16 +39,23 @@ export function Queue() {
     () => (new URLSearchParams(location.search).get('filter') as F) || 'scheduled',
   )
   const [slotsOpen, setSlotsOpen] = React.useState(false)
+  // How many posts are listed; another tab or other channels start again from the first page.
+  const listKey = `${filter} ${showChannels?.join() ?? ''}`
+  const [shown, setShown] = React.useState({ key: listKey, limit: PAGE })
+  const limit = shown.key === listKey ? shown.limit : PAGE
   const q = useQuery({
     ...orpc.posts.list.queryOptions({
       input: {
         status: filter === 'scheduled' ? ['scheduled', 'publishing'] : [filter],
         channels: showChannels ?? undefined,
         newest: filter === 'published' || filter === 'draft',
+        limit,
       },
     }),
     // Publishing never changes a draft, so the Drafts tab need not look more often.
     refetchInterval: filter === 'draft' ? 30_000 : pollPosts(state),
+    // The list stays while more of it loads.
+    placeholderData: keepPreviousData,
   })
   const days = [...postsByDay(q.data ?? [], tz)]
   const t = today(tz)
@@ -211,11 +220,20 @@ export function Queue() {
           <OpenTimes date={date} times={open.data?.[date]} />
         </section>
       ))}
-      {/* The server sends at most 1000 posts. */}
-      {counts && q.data && q.data.length >= 1000 && q.data.length < counts[filter] && (
-        <p className="muted small">
-          Showing {q.data.length} of {counts[filter]} posts.
-        </p>
+      {counts && q.data && q.data.length < counts[filter] && (
+        <div className="qmore">
+          <button
+            type="button"
+            className="btn sm"
+            disabled={q.isPlaceholderData}
+            onClick={() => setShown({ key: listKey, limit: limit + PAGE })}
+          >
+            Show more
+          </button>
+          <span className="muted small">
+            {q.data.length} of {counts[filter]}
+          </span>
+        </div>
       )}
     </div>
   )

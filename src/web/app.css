@@ -1366,3 +1366,11 @@ select.input:disabled {
   padding: 12px 16px;
   border-top: 1px solid var(--line);
 }
+
+/* A long Queue list shows the first posts; more load on request. */
+.qmore {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 4px 24px;
+}
