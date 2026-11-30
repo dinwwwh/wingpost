@@ -265,7 +265,7 @@ describe('AI agents over MCP', () => {
     expect(await blueskyPosts()).toBe(before + 1)
   })
 
-  test("an agent's time without a zone is in your time zone", async () => {
+  test("an agent's time without a zone is in your time zone, and an agent can move a post", async () => {
     const writer = await agent('write', 'Clock')
     // Saigon is UTC+7.
     await c.ok('settings.saveGeneral', { timezone: 'Asia/Ho_Chi_Minh' })
@@ -277,6 +277,16 @@ describe('AI agents over MCP', () => {
     expect(local.structuredContent.scheduled_at).toBe('2030-03-01T02:00:00.000Z')
     const found = await call(writer, 'list_posts', { from: '2030-03-01', to: '2030-03-02' })
     expect(found.structuredContent.items.map((p: any) => p.text)).toEqual(['Nine in Saigon'])
+    // An agent can move a post, keeping its text.
+    const moved = await call(writer, 'update_post', {
+      id: local.structuredContent.id,
+      at: '2030-03-02T10:30',
+    })
+    expect(moved.structuredContent).toMatchObject({
+      text: 'Nine in Saigon',
+      status: 'scheduled',
+      scheduled_at: '2030-03-02T03:30:00.000Z',
+    })
     await call(writer, 'delete_post', { id: local.structuredContent.id })
     await c.ok('settings.saveGeneral', { timezone: 'UTC' })
   })

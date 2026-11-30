@@ -202,17 +202,25 @@ const ALL: Tool[] = [
   },
   {
     id: 'update_post',
-    desc: 'Edit a draft or a scheduled post',
+    desc: 'Edit a draft or a scheduled post, or move it to another time',
     scope: 'draft',
-    input: postInput.partial().extend({ id: z.string() }),
-    run: (inst, a, actor) => {
+    input: postInput.partial().extend({
+      id: z.string(),
+      at: isoTime
+        .optional()
+        .describe(
+          "A new time for the post: an ISO 8601 date-time (without Z or an offset like +07:00 it is in the workspace's time zone). A failed post given a time is tried again then",
+        ),
+    }),
+    run: (inst, { at, ...a }, actor) => {
       // An edit keeps what it does not name, and the post's status and time.
       const cur = posts.changeable(inst, actor.scope, a.id, 'change')
       const action = cur.status === 'draft' ? 'draft' : 'schedule'
+      const scheduledAt = timeIn(inst, at) ?? cur.scheduledAt
       return save(
         inst,
         actor,
-        toSave({ ...fromPost(cur), ...a }, action, { id: a.id, scheduledAt: cur.scheduledAt }),
+        toSave({ ...fromPost(cur), ...a }, action, { id: a.id, scheduledAt }),
       )
     },
   },
