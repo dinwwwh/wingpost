@@ -874,6 +874,9 @@ describe('web app', () => {
     await waitForPost(api, p.id, 'failed')
     const page = track(await browser.newPage())
     await login(page, 'full', 'Laptop')
+    // A link with an unknown list opens the scheduled posts.
+    await page.goto(s.base + 'queue?filter=nonsense')
+    await see(page.locator('.seg-on'), 'Scheduled')
     await page.goto(s.base + 'queue?filter=failed')
     await page.locator('.qrow', { hasText: 'Lost its account' }).click()
     await see(page.locator('.fail-box'), 'Connect your LinkedIn account first')
