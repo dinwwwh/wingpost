@@ -258,7 +258,8 @@ export const decode = (s: string) =>
   s.replace(/&(?:#(\d+)|#x([0-9a-f]+)|([a-z]+));/gi, (all, dec, hex, name) => {
     const n = dec ? Number(dec) : hex ? parseInt(hex, 16) : NaN
     if (!Number.isNaN(n)) return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : all
-    return NAMED[name.toLowerCase()] ?? all
+    const k = name.toLowerCase()
+    return Object.hasOwn(NAMED, k) ? NAMED[k] : all
   })
 
 /** The JSON answer, or an ApiError. `waitMs` is a platform's own idea of when to try again. */

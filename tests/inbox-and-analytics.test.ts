@@ -972,4 +972,32 @@ describe('Mastodon', () => {
     const msgs = (await c.ok('inbox.thread', { key: mine[0].key })).messages
     expect(msgs.map((m: any) => m.text)).toEqual(['Great news', 'Also, nice photo'])
   })
+
+  test('a message that reaches two of your accounts is a conversation on each', async () => {
+    const two = await c.ok('channels.add', { platform: 'mastodon' })
+    await c.ok('channels.saveKeys', {
+      id: two.id,
+      keys: { server: 'social.example', token: 'masto-token' },
+    })
+    await c.ok('channels.test', { id: two.id })
+    const cy = { id: '13', username: 'cy', acct: 'cy@other.example', display_name: 'Cy' }
+    up.state.mastoNotifications = [
+      {
+        id: 'c1',
+        type: 'mention',
+        created_at: new Date().toISOString(),
+        account: cy,
+        status: { id: 'cs1', content: '<p>Hi both of you</p>', visibility: 'public' },
+      },
+    ]
+    await c.ok('inbox.sync')
+    const of = async (channel: string) =>
+      (await c.ok('inbox.threads', { channel })).threads.filter((t: any) => t.author === 'Cy')
+    const [one, other] = [await of('mastodon'), await of(two.id)]
+    expect([one.length, other.length]).toEqual([1, 1])
+    expect(one[0].key).not.toBe(other[0].key)
+    const msgs = (await c.ok('inbox.thread', { key: other[0].key })).messages
+    expect(msgs.map((m: any) => m.text)).toEqual(['Hi both of you'])
+    await c.ok('channels.remove', { id: two.id })
+  })
 })

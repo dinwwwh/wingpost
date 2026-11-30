@@ -82,7 +82,8 @@ export async function sync(inst: Instance, opts: { due?: boolean } = {}): Promis
         // Oldest first (platforms send newest first), so an answer finds what it answers.
         for (const it of items.toSorted((a, b) => +a.createdAt - +b.createdAt)) {
           const post = it.postRemoteId ? parent(it.postRemoteId) : null
-          const threadKey = post?.threadKey ?? it.threadKey
+          // Per channel: one message reaching two of your accounts is two conversations.
+          const threadKey = post?.threadKey ?? `${id}:${it.threadKey}`
           const r = inst.db
             .insert(inbox)
             .values({
