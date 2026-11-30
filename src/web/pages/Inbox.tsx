@@ -171,90 +171,93 @@ export function Inbox() {
           </div>
         )}
       </div>
-      <div className="ib-pane" ref={pane}>
-        {th ? (
-          <>
-            <div className="ib-head">
-              <span className="av">
-                {initial(th.author)}
-                {chTile(th.channelId)}
-              </span>
-              <div className="grow">
-                <div className="th-author">{th.author}</div>
-                <div className="muted small">
-                  {th.handle ? `${th.handle} · ` : ''}
-                  {chName(th.channelId)}
-                </div>
-              </div>
-              {canDraft && (
-                <button type="button" className="btn sm" onClick={done}>
-                  <Icon n="check" /> {th.done ? 'Reopen' : 'Done'}
-                </button>
-              )}
-            </div>
-            <div className="ib-thread">
-              {th.postText && (
-                <div className="ctx">
-                  <div className="ctx-l">Your post on {chName(th.channelId)}</div>
-                  <div>{th.postText}</div>
-                </div>
-              )}
-              {th.messages.map((m) => (
-                <div key={m.id} className={m.mine ? 'msg msg-me' : 'msg'}>
-                  <span className="av">{initial(m.author)}</span>
-                  <div>
-                    <div className="bubble">{m.text}</div>
-                    <div className="mtime">
-                      {m.mine ? 'You' : m.author} · {when(m.at, tz)}
-                    </div>
+      {/* On a phone the conversation opens under the list, so there is no pane until one is tapped. */}
+      {(cur || !phone) && (
+        <div className="ib-pane" ref={pane}>
+          {th ? (
+            <>
+              <div className="ib-head">
+                <span className="av">
+                  {initial(th.author)}
+                  {chTile(th.channelId)}
+                </span>
+                <div className="grow">
+                  <div className="th-author">{th.author}</div>
+                  <div className="muted small">
+                    {th.handle ? `${th.handle} · ` : ''}
+                    {chName(th.channelId)}
                   </div>
                 </div>
-              ))}
-            </div>
-            {canWrite && (
-              <form className="replybox" onSubmit={send}>
-                <label className="sr" htmlFor="reply-in">
-                  Reply
-                </label>
-                <textarea
-                  id="reply-in"
-                  rows={1}
-                  value={reply}
-                  onChange={(e) => setReply(e.target.value)}
-                  // Enter sends, Shift+Enter starts a new line.
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                      e.preventDefault()
-                      e.currentTarget.form?.requestSubmit()
-                    }
-                  }}
-                  placeholder="Write a reply…"
-                />
-                <div className="replybar">
-                  <span className="muted small">
-                    Replies as {chan(th.channelId)?.account?.name ?? state.general.workspaceName} on{' '}
-                    {chName(th.channelId)}
-                  </span>
-                  {left <= 20 && (
-                    <span className={left < 0 ? 'reply-left ring-over' : 'reply-left'}>
-                      {left < 0 ? `${-left} over` : `${left} left`}
-                    </span>
-                  )}
-                  <button
-                    className="btn primary sm"
-                    type="submit"
-                    disabled={busy || !reply.trim() || left < 0}
-                  >
-                    <Icon n="plane" /> Send
+                {canDraft && (
+                  <button type="button" className="btn sm" onClick={done}>
+                    <Icon n="check" /> {th.done ? 'Reopen' : 'Done'}
                   </button>
-                </div>
-              </form>
-            )}
-          </>
-        ) : (
-          <div className="empty">Pick a conversation.</div>
-        )}
-      </div>
+                )}
+              </div>
+              <div className="ib-thread">
+                {th.postText && (
+                  <div className="ctx">
+                    <div className="ctx-l">Your post on {chName(th.channelId)}</div>
+                    <div>{th.postText}</div>
+                  </div>
+                )}
+                {th.messages.map((m) => (
+                  <div key={m.id} className={m.mine ? 'msg msg-me' : 'msg'}>
+                    <span className="av">{initial(m.author)}</span>
+                    <div>
+                      <div className="bubble">{m.text}</div>
+                      <div className="mtime">
+                        {m.mine ? 'You' : m.author} · {when(m.at, tz)}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              {canWrite && (
+                <form className="replybox" onSubmit={send}>
+                  <label className="sr" htmlFor="reply-in">
+                    Reply
+                  </label>
+                  <textarea
+                    id="reply-in"
+                    rows={1}
+                    value={reply}
+                    onChange={(e) => setReply(e.target.value)}
+                    // Enter sends, Shift+Enter starts a new line.
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                        e.preventDefault()
+                        e.currentTarget.form?.requestSubmit()
+                      }
+                    }}
+                    placeholder="Write a reply…"
+                  />
+                  <div className="replybar">
+                    <span className="muted small">
+                      Replies as {chan(th.channelId)?.account?.name ?? state.general.workspaceName}{' '}
+                      on {chName(th.channelId)}
+                    </span>
+                    {left <= 20 && (
+                      <span className={left < 0 ? 'reply-left ring-over' : 'reply-left'}>
+                        {left < 0 ? `${-left} over` : `${left} left`}
+                      </span>
+                    )}
+                    <button
+                      className="btn primary sm"
+                      type="submit"
+                      disabled={busy || !reply.trim() || left < 0}
+                    >
+                      <Icon n="plane" /> Send
+                    </button>
+                  </div>
+                </form>
+              )}
+            </>
+          ) : (
+            !phone && <div className="empty">Pick a conversation.</div>
+          )}
+        </div>
+      )}
     </div>
   )
 }
