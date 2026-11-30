@@ -153,7 +153,7 @@ describe('publishing a post', () => {
       $type: 'app.bsky.embed.external',
       external: {
         uri: 'https://files.example/article',
-        title: 'Wingpost & you',
+        title: 'Wingpost & you—at home',
         description: "Self-hosted posting that's yours",
       },
     })
@@ -516,7 +516,7 @@ describe('publishing a post', () => {
     expect(post.content).toEqual({
       article: {
         source: 'https://files.example/article',
-        title: 'Wingpost & you',
+        title: 'Wingpost & you—at home',
         description: "Self-hosted posting that's yours",
         thumbnail: expect.stringMatching(/^urn:li:image:/),
       },

@@ -238,13 +238,21 @@ export function pickMedia<T extends { kind: string }>(media: T[], maxImages: num
   return videos.length ? videos.slice(0, 1) : media.slice(0, maxImages)
 }
 
-/** Decodes the few HTML entities that show up in post text and page titles. */
+const NAMED: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: ' ',
+}
+/** Text from HTML: the common named entities and every numeric one (&#8217; is ’, &#x27; is '). */
 export const decode = (s: string) =>
-  s.replace(
-    /&(amp|lt|gt|quot|#39|apos);/g,
-    (_, e) =>
-      ({ 'amp': '&', 'lt': '<', 'gt': '>', 'quot': '"', '#39': "'", 'apos': "'" })[e as string]!,
-  )
+  s.replace(/&(?:#(\d+)|#x([0-9a-f]+)|([a-z]+));/gi, (all, dec, hex, name) => {
+    const n = dec ? Number(dec) : hex ? parseInt(hex, 16) : NaN
+    if (!Number.isNaN(n)) return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : all
+    return NAMED[name.toLowerCase()] ?? all
+  })
 
 /** The JSON answer, or an ApiError. `waitMs` is a platform's own idea of when to try again. */
 export async function jsonOrThrow(res: Response, what: string, waitMs = 0): Promise<any> {
