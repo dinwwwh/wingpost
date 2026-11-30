@@ -1374,3 +1374,8 @@ select.input:disabled {
   gap: 12px;
   padding: 4px 4px 24px;
 }
+
+/* With no account list beside it (no accounts yet), the detail lines up with the page. */
+.chan-detail:only-child {
+  padding-left: 0;
+}
