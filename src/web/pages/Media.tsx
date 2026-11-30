@@ -143,7 +143,7 @@ export function Media() {
             {items.length
               ? 'Nothing here.'
               : canDraft
-                ? 'No files yet. Upload an image or a video, or drop files here.'
+                ? `No files yet. Upload an image or a video${isPhone() ? '' : ', or drop files here'}.`
                 : 'No files yet.'}
           </div>
         )}

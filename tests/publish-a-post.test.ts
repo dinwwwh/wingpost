@@ -297,6 +297,25 @@ describe('publishing a post', () => {
     }
   })
 
+  test('Bluesky links the hashtags its own app would, and no others', async () => {
+    up.clear()
+    const text = 'We are #1 (#launch) and #ship. #café! #2024goals'
+    const p = await c.ok('posts.save', { channels: ['bluesky'], text, action: 'now' })
+    await waitForPost(c, p.id, 'published')
+    const { record } = up.find((x) => x.path.endsWith('createRecord'))[0].body
+    const bytes = new TextEncoder().encode(record.text)
+    const tags = record.facets.map((f: any) => [
+      f.features[0].tag,
+      new TextDecoder().decode(bytes.slice(f.index.byteStart, f.index.byteEnd)),
+    ])
+    // Not "#1" (a number), not "(#launch)" (no space before it), and no trailing punctuation.
+    expect(tags).toEqual([
+      ['ship', '#ship'],
+      ['café', '#café'],
+      ['2024goals', '#2024goals'],
+    ])
+  })
+
   test('a Bluesky video goes out as a video; a WebM is refused first', async () => {
     await connectMastodon(c)
     const v = await uploadMp4(c)
