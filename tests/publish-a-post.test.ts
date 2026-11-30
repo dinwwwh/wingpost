@@ -451,7 +451,7 @@ describe('publishing a post', () => {
     up.clear()
     const p = await c.ok('posts.save', {
       channels: ['linkedin'],
-      text: 'Ship it (v0.1) #launch @team_x <3 *really*',
+      text: 'Ship it (v0.1) #launch @team_x <3 *really* example.com/docs#setup issue#42',
       thread: ['More in the comments'],
       firstComment: 'Notes: https://example.com',
       media: [{ id: a.id }, { id: b.id }],
@@ -461,9 +461,10 @@ describe('publishing a post', () => {
     const posted = () =>
       up.find((x) => x.host === 'api.linkedin.com' && x.path === '/rest/posts').map((x) => x.body)
     const [post] = posted()
-    // LinkedIn cuts a post at its special characters unless they are escaped; #tags stay hashtags.
+    // LinkedIn cuts a post at its special characters unless they are escaped; #tags stay hashtags,
+    // but a # inside a word or a link does not start one.
     expect(post.commentary).toBe(
-      'Ship it \\(v0.1\\) {hashtag|\\#|launch} \\@team\\_x \\<3 \\*really\\*',
+      'Ship it \\(v0.1\\) {hashtag|\\#|launch} \\@team\\_x \\<3 \\*really\\* example.com/docs\\#setup issue\\#42',
     )
     expect(post).toMatchObject({ author: 'urn:li:person:li123', visibility: 'PUBLIC' })
     expect(post.content.multiImage.images).toEqual([
