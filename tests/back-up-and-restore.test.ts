@@ -5,6 +5,7 @@ import { basename, dirname, join } from 'node:path'
 
 import { indexTar, type TarSource, tarStream } from '../src/core/tar'
 import {
+  client,
   connectAll,
   listFiles,
   pty,
@@ -385,8 +386,13 @@ describe('backups', () => {
       storageOf(s3, { secretAccessKey: 's3-secret-value', password: 'first password!' }),
     )
     const kept = await c.ok('posts.save', { channels: [], text: 'In the backup', action: 'draft' })
+    const lost = await signIn(s, 'full', 'Lost laptop')
     const b = await c.ok('backup.now')
     const later = await c.ok('posts.save', { channels: [], text: 'After it', action: 'draft' })
+    // Access changed after the backup: a session revoked, an agent token made.
+    const lostId = (await lost.ok<any[]>('access.sessions')).find((x) => x.current).id
+    await c.ok('access.revoke', { id: lostId })
+    await c.ok('tokens.create', { name: 'Agent', scope: 'draft' })
 
     // Only Full may restore.
     const w = await signIn(s, 'write', 'Phone')
@@ -422,7 +428,11 @@ describe('backups', () => {
     expect((await c.ok('backup.restore', { name: b.name })).ok).toBe(true)
     expect(await s.proc.exited).toBe(0)
     const s2 = await startServer({ dataDir: s.dataDir })
-    const c2 = await signIn(s2, 'full', 'Again')
+    // Who can sign in stays as it was before the restore: you stay signed in, the revoked laptop
+    // stays out, and the new agent token still works.
+    const c2 = client(s2.base, { cookie: c.cookie })
+    expect((await client(s2.base, { cookie: lost.cookie }).call('posts.list')).status).toBe(401)
+    expect((await c2.ok<any[]>('tokens.list')).map((t) => t.name)).toEqual(['Agent'])
     expect((await c2.ok('posts.get', { id: kept.id })).text).toBe('In the backup')
     expect((await c2.call('posts.get', { id: later.id })).status).toBe(404)
     const texts = (await c2.ok<any[]>('audit.list', {})).map((e) => e.summary)

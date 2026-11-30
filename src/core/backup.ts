@@ -492,7 +492,8 @@ type RestoreNote = { name: string; by?: string }
  * Replaces the data folder contents with a backup tar. Run only while the server is stopped.
  * The backup's database is checked before anything is touched, and the current database is
  * kept as backups/pre-restore-<time>.sqlite. A backup from before plain secrets may hold
- * secret.key; the next start opens its secrets with it. `note` is logged at the next start.
+ * secret.key; the next start opens its secrets with it. Sign-ins and agent tokens stay as they
+ * are (`keepAccess`). `note` is logged at the next start.
  */
 export function restoreBackup(
   dataDir: string,
@@ -508,9 +509,43 @@ export function restoreBackup(
     mkdirSync(dirname(p), { recursive: true })
     extractTo(file, e, p, e.name === 'secret.key' ? 0o600 : undefined)
   }
-  openDatabase(join(dataDir, BRAND.dbFile)).close()
+  const db = openDatabase(join(dataDir, BRAND.dbFile))
+  try {
+    if (kept) keepAccess(db, kept)
+  } finally {
+    db.close()
+  }
   writeFileSync(join(backupsDir(dataDir), NOTE), JSON.stringify(note))
   return { kept }
+}
+
+/**
+ * Who can sign in is not part of a restore: sign-ins, agent tokens and sign-in codes stay as they
+ * are now, so a revoked one stays revoked and the person restoring stays signed in. Only columns
+ * both databases have are copied; if that fails, the backup's own stay.
+ */
+function keepAccess(db: Database, from: string) {
+  db.run('ATTACH ? AS now', [from])
+  try {
+    db.transaction(() => {
+      for (const t of ['sessions', 'api_tokens', 'access_codes']) {
+        const cols = db
+          .query<{ name: string }, [string]>(
+            "SELECT name FROM pragma_table_info(?1) WHERE name IN (SELECT name FROM pragma_table_info(?1, 'now'))",
+          )
+          .all(t)
+          .map((c) => `"${c.name}"`)
+          .join(', ')
+        if (!cols) continue
+        db.run(`DELETE FROM main."${t}"`)
+        db.run(`INSERT INTO main."${t}" (${cols}) SELECT ${cols} FROM now."${t}"`)
+      }
+    })()
+  } catch {
+    // The two schemas don't line up: the backup's own access stays.
+  } finally {
+    db.run('DETACH now')
+  }
 }
 
 /** The Activity line for the last restore, once (the restored database has no record of it). */
