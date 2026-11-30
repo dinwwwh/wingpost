@@ -1,5 +1,6 @@
 import { and, eq, ne } from 'drizzle-orm'
 
+import { BRAND } from '../../brand'
 import { errMsg } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { type JobRow, PermanentError, RetryLater } from '../../core/jobs'
@@ -45,9 +46,23 @@ export async function publishPost(inst: Instance, postId: string, job: JobRow) {
   }
 }
 
+/**
+ * Wingpost was off for more than a day past this post's time (a paused queue that was resumed
+ * since does not count: that was your call). Sending it so late could do harm, so you decide.
+ */
+const MISSED_MS = 24 * 3600_000
+function missed(inst: Instance, job: JobRow) {
+  const due = job.runAt.getTime()
+  return inst.now().getTime() - due > MISSED_MS && inst.settings.get('queueResumedAt', 0) < due
+}
+
 async function publishOnce(inst: Instance, postId: string, job: JobRow) {
   const post = postRow(inst, postId)
   if (!post || (post.status !== 'scheduled' && post.status !== 'publishing')) return
+  if (missed(inst, job))
+    throw new PermanentError(
+      `Missed its time (${when(inst, job.runAt)}) while ${BRAND.name} was off. Use Retry to post it now, or pick a new time.`,
+    )
   const t = inst.now()
   inst.db
     .update(posts)

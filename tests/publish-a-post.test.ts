@@ -1,4 +1,6 @@
+import { Database } from 'bun:sqlite'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { join } from 'node:path'
 
 import {
   connectAll,
@@ -1847,4 +1849,54 @@ describe('channels and limits', () => {
     expect(up.find((x) => x.path.endsWith('refreshSession'))).toHaveLength(1)
     expect(up.find((x) => x.path.endsWith('createSession'))).toHaveLength(0) // no fallback sign-in
   })
+})
+
+describe('when Wingpost was off', () => {
+  test('a post more than a day late waits for you, a less late one goes out, and a paused queue still posts on resume', async () => {
+    const up2 = startUpstream()
+    let s1 = await startServer({ upstream: up2.url })
+    try {
+      let c1 = await signIn(s1, 'full', 'Laptop')
+      await connectAll(c1)
+      const at = new Date(Date.now() + 3600_000)
+      const plan = (text: string) =>
+        c1.ok('posts.save', { channels: ['bluesky'], text, action: 'schedule', scheduledAt: at })
+      const old = await plan('Sale ends today')
+      const recent = await plan('Still fine an hour late')
+      const held = await plan('Held by the pause')
+      // Off for two days past the first one's time, two hours past the second's.
+      const offFor = async (ms: Record<string, number>) => {
+        await s1.stop()
+        const db = new Database(join(s1.dataDir, 'wingpost.sqlite'))
+        for (const [id, late] of Object.entries(ms)) {
+          const t = Date.now() - late
+          db.run('UPDATE posts SET scheduled_at = ? WHERE id = ?', [t, id])
+          db.run(
+            `UPDATE jobs SET run_at = ? WHERE kind = 'post.publish' AND status = 'pending' AND json_extract(payload, '$.postId') = ?`,
+            [t, id],
+          )
+        }
+        db.close()
+        s1 = await startServer({ upstream: up2.url, dataDir: s1.dataDir })
+        c1 = await signIn(s1, 'full', 'Laptop')
+      }
+      await offFor({ [old.id]: 2 * 86400_000, [recent.id]: 2 * 3600_000 })
+      await waitForPost(c1, recent.id, 'published', 20_000)
+      const missed = await waitForPost(c1, old.id, 'failed', 20_000)
+      expect(missed.failReason).toMatch(
+        /^Missed its time \(.+\) while Wingpost was off\. Use Retry/,
+      )
+      expect(up2.find((x) => x.body?.record?.text === 'Sale ends today')).toHaveLength(0)
+      await c1.ok('posts.retry', { id: old.id })
+      await waitForPost(c1, old.id, 'published', 20_000)
+      // A paused queue holds posts on purpose: resumed, they go out however late.
+      await c1.ok('settings.setQueuePaused', { paused: true })
+      await offFor({ [held.id]: 2 * 86400_000 })
+      await c1.ok('settings.setQueuePaused', { paused: false })
+      await waitForPost(c1, held.id, 'published', 20_000)
+    } finally {
+      await s1.stop()
+      void up2.stop()
+    }
+  }, 90_000)
 })
