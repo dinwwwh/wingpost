@@ -371,13 +371,22 @@ export function startUpstream() {
             })
           }
           if (p.endsWith('/comments')) return json({ id: `c${++seq}` })
-          if (/\/555_\d+$/.test(p))
+          if (/\/555_\d+$/.test(p)) {
+            // Meta retired post_impressions (Nov 2025): asking for it fails the whole request.
+            if (/\bpost_impressions\b/.test(u.searchParams.get('fields') ?? ''))
+              return json(
+                {
+                  error: { code: 100, message: '(#100) The value must be a valid insights metric' },
+                },
+                400,
+              )
             return json({
               reactions: { summary: { total_count: 4 } },
               comments: { summary: { total_count: 1 } },
               shares: { count: 1 },
-              insights: { data: [{ name: 'post_impressions', values: [{ value: 300 }] }] },
+              insights: { data: [{ name: 'post_media_view', values: [{ value: 300 }] }] },
             })
+          }
         }
 
         // Mastodon
