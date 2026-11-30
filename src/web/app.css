@@ -340,7 +340,8 @@ a.ghost {
     grid-template-columns: minmax(0, 1fr) 92px 72px;
   }
   .trow {
-    grid-template-columns: 16px minmax(0, 1fr) 92px;
+    /* Wide enough for the ENGAGEMENTS heading. */
+    grid-template-columns: 16px minmax(0, 1fr) 100px;
     gap: 10px;
   }
   /* Top posts are ranked by engagement, which every platform reports: show that, not views. */
@@ -1373,4 +1374,9 @@ select.input:disabled {
   align-items: center;
   gap: 12px;
   padding: 4px 4px 24px;
+}
+
+/* With no account list beside it (no accounts yet), the detail lines up with the page. */
+.chan-detail:only-child {
+  padding-left: 0;
 }
