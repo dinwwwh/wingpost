@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import { useApp } from '../ctx'
-import { accountName, ago, api, initial, orpc, queryClient, when } from '../lib'
+import { accountName, ago, api, countFor, initial, orpc, queryClient, when } from '../lib'
 import { act, Icon, Tile } from '../ui'
 
 const FILTERS = [
@@ -45,7 +45,7 @@ export function Inbox() {
 
   async function send(e: React.FormEvent) {
     e.preventDefault()
-    if (!cur || !reply.trim()) return
+    if (!cur || !reply.trim() || busy || left < 0) return
     setBusy(true)
     if (await act(api.inbox.reply({ key: cur, text: reply }), 'Reply sent')) setReply('')
     setBusy(false)
@@ -55,6 +55,9 @@ export function Inbox() {
     const msg = th.done ? 'Moved back to the inbox' : 'Marked as done'
     if (await act(api.inbox.setDone({ key: th.key, done: !th.done }), msg)) setSel(null)
   }
+  // Characters left in the reply, shown once it gets close to the channel's limit.
+  const replyC = th ? chan(th.channelId) : undefined
+  const left = replyC ? replyC.commentLimit - countFor(replyC.platform, reply) : Infinity
   const sync = () =>
     act(api.inbox.sync(), (r) =>
       r.added ? `${r.added} new ${r.added === 1 ? 'reply' : 'replies'}` : 'No new replies',
@@ -184,10 +187,18 @@ export function Inbox() {
                 <label className="sr" htmlFor="reply-in">
                   Reply
                 </label>
-                <input
+                <textarea
                   id="reply-in"
+                  rows={1}
                   value={reply}
                   onChange={(e) => setReply(e.target.value)}
+                  // Enter sends, Shift+Enter starts a new line.
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                      e.preventDefault()
+                      e.currentTarget.form?.requestSubmit()
+                    }
+                  }}
                   placeholder="Write a reply…"
                 />
                 <div className="replybar">
@@ -195,7 +206,16 @@ export function Inbox() {
                     Replies as {chan(th.channelId)?.account?.name ?? state.general.workspaceName} on{' '}
                     {chName(th.channelId)}
                   </span>
-                  <button className="btn primary sm" type="submit" disabled={busy || !reply.trim()}>
+                  {left <= 20 && (
+                    <span className={left < 0 ? 'reply-left ring-over' : 'reply-left'}>
+                      {left < 0 ? `${-left} over` : `${left} left`}
+                    </span>
+                  )}
+                  <button
+                    className="btn primary sm"
+                    type="submit"
+                    disabled={busy || !reply.trim() || left < 0}
+                  >
                     <Icon n="plane" /> Send
                   </button>
                 </div>

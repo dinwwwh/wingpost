@@ -1339,3 +1339,24 @@ select.input:disabled {
     overflow-wrap: anywhere;
   }
 }
+
+/* The Inbox reply is a textarea (replies can have several lines), styled like the canvas input. */
+.replybox textarea {
+  border: 0;
+  background: transparent;
+  min-height: 46px;
+  max-height: 200px;
+  padding: 13px 14px;
+  outline: none;
+  font: inherit;
+  font-size: 13.5px;
+  resize: none;
+  field-sizing: content;
+}
+.replybox textarea::placeholder {
+  color: var(--ph);
+}
+.reply-left {
+  margin-left: auto;
+  font-size: 12px;
+}
