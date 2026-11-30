@@ -63,6 +63,7 @@ export function Analytics() {
           <button
             type="button"
             className={!ch ? 'anch anch-on' : 'anch'}
+            aria-pressed={!ch}
             onClick={() => setCh(undefined)}
           >
             All channels
@@ -72,6 +73,7 @@ export function Analytics() {
               key={c.id}
               type="button"
               className={ch === c.id ? 'anch anch-on' : 'anch'}
+              aria-pressed={ch === c.id}
               title={accountName(c)}
               onClick={() => setCh(c.id)}
             >

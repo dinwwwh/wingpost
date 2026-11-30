@@ -386,6 +386,7 @@ function Editor({
                   <button
                     type="button"
                     className={tab === 'all' ? 'ctab ctab-on' : 'ctab'}
+                    aria-pressed={tab === 'all'}
                     onClick={() => setTab('all')}
                   >
                     All channels
@@ -396,6 +397,7 @@ function Editor({
                       type="button"
                       title={accountName(c)}
                       className={tab === c.id ? 'ctab ctab-on' : 'ctab'}
+                      aria-pressed={tab === c.id}
                       onClick={() => {
                         setTab(c.id)
                         setPv(c.id)
@@ -683,6 +685,7 @@ function Editor({
                   key={c.id}
                   type="button"
                   className={pvId === c.id ? 'pvt pvt-on' : 'pvt'}
+                  aria-pressed={pvId === c.id}
                   aria-label={`Preview on ${c.name}`}
                   onClick={() => setPv(c.id)}
                 >

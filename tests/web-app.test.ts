@@ -864,6 +864,53 @@ describe('web app', () => {
     await page.close()
   }, 30_000)
 
+  test('every screen passes an accessibility check, on a computer and on a phone', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    await connectAll(c)
+    const axe = await Bun.file(require.resolve('axe-core/axe.min.js')).text()
+    const screens = ['', 'queue', 'inbox', 'analytics', 'media']
+    for (const tab of ['general', 'channels', 'mcp', 'access', 'activity', 'backup'])
+      screens.push(`settings/${tab}`)
+    const found: string[] = []
+    for (const viewport of [
+      { width: 1280, height: 800 },
+      { width: 390, height: 844 },
+    ]) {
+      // The app lets only its own scripts run, so the checker needs that lifted.
+      const page = track(await browser.newPage({ viewport, bypassCSP: true }))
+      await login(page, 'full', 'Checker')
+      for (const screen of [...screens, 'new post']) {
+        if (screen === 'new post') {
+          await page.goto(s.base + 'queue')
+          await page
+            .getByRole('button', { name: /New post/ })
+            .first()
+            .click()
+          await see(page.locator('.cm-prev'))
+        } else await page.goto(s.base + screen)
+        await page.waitForLoadState('networkidle')
+        await page.addScriptTag({ content: axe })
+        // WCAG A and AA. Platform logos (.tile) are exempt from contrast, like any logo.
+        const problems: { id: string; nodes: { target: string[] }[] }[] = await page.evaluate(
+          async () =>
+            (
+              await (window as any).axe.run(
+                { exclude: [['.tile']] },
+                { runOnly: ['wcag2a', 'wcag2aa'] },
+              )
+            ).violations,
+        )
+        for (const v of problems)
+          found.push(
+            `${viewport.width}px /${screen}: ${v.id} at ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`,
+          )
+      }
+      await page.close()
+    }
+    expect(found).toEqual([])
+  }, 60_000)
+
   test('no errors in the browser console', () => {
     expect(errors).toEqual([])
   })
