@@ -92,6 +92,8 @@ export function createFetchHandler(opts: {
     const hit = opts.provider.route(req)
     if (!hit) return new Response('Not found', { status: 404 })
     const { inst, path } = hit
+    // Also under the sub-path, for a page waiting on a restart behind a proxy that passes only it.
+    if (path === 'healthz') return new Response('ok')
 
     // Built web files need no sign-in, so they skip the session lookup. Only hashed files under
     // assets/ never change; the service worker, manifest and icons keep their names.

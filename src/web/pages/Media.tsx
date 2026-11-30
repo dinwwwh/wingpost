@@ -94,7 +94,7 @@ export function Media() {
             label="Filter media"
           />
           <span className="grow"></span>
-          <span className="muted small">{bytes(q.data?.bytes ?? 0)} in media/</span>
+          <span className="muted small">{bytes(q.data?.bytes ?? 0)} used</span>
           {canDraft && (
             <>
               <input
