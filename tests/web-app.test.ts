@@ -519,7 +519,7 @@ describe('web app', () => {
       await dialog.getByLabel('Post text').fill('Short for Bluesky')
       await dialog.getByRole('button', { name: 'All channels' }).click()
       await see(dialog.locator('.ed-bar'), 'Mastodon limit')
-      await see(dialog.locator('.ring'), '100')
+      await see(dialog.locator('.ring'), /^100$/)
       await see(dialog.locator('p'), /^Goes to Mastodon\. The others have their own version\.$/)
       await page.close()
     } finally {

@@ -307,14 +307,15 @@ export const facebook: Platform = {
         const r = await graph(ctx, id, {
           params: {
             fields:
-              'reactions.summary(total_count),comments.summary(total_count),shares,insights.metric(post_impressions,post_clicks)',
+              'reactions.summary(total_count),comments.summary(total_count),shares,insights.metric(post_media_view,post_clicks)',
           },
         })
         const ins = Object.fromEntries(
           (r.insights?.data ?? []).map((m: any) => [m.name, m.values?.[0]?.value ?? 0]),
         )
         out[id] = {
-          impressions: ins.post_impressions ?? 0,
+          // Views: Meta retired post_impressions in November 2025, and asking for it fails the call.
+          impressions: ins.post_media_view ?? 0,
           likes: r.reactions?.summary?.total_count ?? 0,
           reposts: r.shares?.count ?? 0,
           replies: r.comments?.summary?.total_count ?? 0,
