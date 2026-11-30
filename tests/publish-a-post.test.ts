@@ -336,7 +336,7 @@ describe('publishing a post', () => {
     const problems = async (id: string) =>
       (
         await c.ok('posts.check', {
-          channels: ['threads', 'linkedin', 'x'],
+          channels: ['threads', 'linkedin', 'facebook', 'x'],
           text: 'Look',
           media: [{ id }],
           action: 'now',
@@ -346,6 +346,7 @@ describe('publishing a post', () => {
     expect(await problems(webp.id)).toEqual([
       'photo.webp: Threads takes only JPEG or PNG images.',
       'photo.webp: LinkedIn takes only JPEG, PNG or GIF images.',
+      'photo.webp: Facebook takes only JPEG, PNG or GIF images.',
     ])
     for (const m of [gif, webp]) await c.ok('media.remove', { id: m.id })
   })

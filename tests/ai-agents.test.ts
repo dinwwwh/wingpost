@@ -250,6 +250,8 @@ describe('AI agents over MCP', () => {
       true,
       'Invalid arguments. limit: Too small: expected number to be >=1',
     ])
+    const odd = await call(writer, 'update_post', { id: 'p', overrides: { 'x\nnext': 1 } })
+    expect(odd.content[0].text).toStartWith('Invalid arguments. overrides.x next:')
 
     // A Write agent can post at once; a Read agent can see how posts did.
     const reader = await agent('read', 'Stats')

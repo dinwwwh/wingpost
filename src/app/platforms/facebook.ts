@@ -149,7 +149,12 @@ export const facebook: Platform = {
   threads: 'comments',
   commentLimit: 8000,
   firstComment: true,
-  media: { maxImages: 10 },
+  // Page photos: JPEG, PNG or GIF (shown still), up to 10 MB.
+  media: {
+    maxImages: 10,
+    imageTypes: ['image/jpeg', 'image/png', 'image/gif'],
+    maxImageBytes: 10_000_000,
+  },
 
   async authorize(ctx, redirectUri, state) {
     if (!ctx.keys.appId) throw new SetupError('Add the App ID first')
