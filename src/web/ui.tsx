@@ -206,6 +206,34 @@ export function Modal({
   )
 }
 
+/** A delete that cannot be undone asks once: the first click arms it, a second click deletes. */
+export function DeleteButton({
+  className,
+  onDelete,
+  children,
+}: {
+  className: string
+  onDelete: () => void
+  children: React.ReactNode
+}) {
+  const [armed, setArmed] = React.useState(false)
+  React.useEffect(() => {
+    if (!armed) return
+    const t = setTimeout(() => setArmed(false), 4000)
+    return () => clearTimeout(t)
+  }, [armed])
+  return (
+    <button
+      type="button"
+      className={className}
+      onClick={() => (armed ? onDelete() : setArmed(true))}
+      onBlur={() => setArmed(false)}
+    >
+      {armed ? 'Click again to delete' : children}
+    </button>
+  )
+}
+
 /** Switch from UI SDK (keyboard, role=switch, aria-checked) with the canvas look. */
 export function Switch({
   on,

@@ -592,6 +592,7 @@ describe('web app', () => {
     await see(page.locator('#cm-text'))
     expect(await page.getByText('Restored your unsaved changes').count()).toBe(0)
     await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Click again to delete' }).click()
     await gone(page.getByRole('dialog'))
     await ctx.close()
   }, 30_000)
@@ -1035,7 +1036,10 @@ describe('web app', () => {
     const { items } = await api.ok('media.list')
     expect(items.find((m: any) => m.name === 'sunrise.png').alt).toBe('The sun over the sea')
 
+    // Deleting asks once: the first click only arms the button.
     await side.getByRole('button', { name: 'Delete' }).click()
+    expect(await tile.count()).toBe(1)
+    await side.getByRole('button', { name: 'Click again to delete' }).click()
     await see(page.locator('.toast'), 'Deleted sunrise.png')
     await gone(tile)
     await page.close()
