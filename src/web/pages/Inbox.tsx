@@ -2,7 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import { useApp } from '../ctx'
-import { accountName, ago, api, countFor, initial, orpc, queryClient, when } from '../lib'
+import { accountName, ago, api, countFor, initial, isPhone, orpc, queryClient, when } from '../lib'
 import { act, Icon, Tile } from '../ui'
 
 const FILTERS = [
@@ -29,7 +29,14 @@ export function Inbox() {
   })
   const threads = q.data?.threads ?? []
   const counts = q.data?.counts
-  const cur = sel ?? threads[0]?.key ?? null
+  // Side by side, the newest conversation opens at once. On a phone the conversation sits under
+  // the list, so it opens only when tapped (opening one marks it read).
+  const phone = isPhone()
+  const cur = sel ?? (phone ? null : (threads[0]?.key ?? null))
+  const pane = React.useRef<HTMLDivElement>(null)
+  React.useEffect(() => {
+    if (sel && phone) pane.current?.scrollIntoView({ block: 'start' })
+  }, [sel])
   const t = useQuery({
     ...orpc.inbox.thread.queryOptions({ input: { key: cur ?? '' } }),
     enabled: !!cur,
@@ -160,7 +167,7 @@ export function Inbox() {
           </div>
         )}
       </div>
-      <div className="ib-pane">
+      <div className="ib-pane" ref={pane}>
         {th ? (
           <>
             <div className="ib-head">

@@ -145,6 +145,9 @@ export const initial = (name: string) =>
 export const IMAGE_TYPES = 'image/jpeg,image/png,image/gif,image/webp'
 export const VIDEO_TYPES = 'video/mp4,video/quicktime,video/webm'
 
+/** Phone width, where a list's detail sits under the list instead of beside it. */
+export const isPhone = () => matchMedia('(max-width: 640px)').matches
+
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 export function bytes(n: number) {
   if (n < 1024) return `${n} B`
