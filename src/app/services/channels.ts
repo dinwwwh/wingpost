@@ -121,7 +121,9 @@ function setStatus(inst: Instance, id: string, status: ChannelStatus, extra: Sta
     .run()
 }
 
-const connectedAs = (inst: Instance, id: string, acc: Account) =>
+function connectedAs(inst: Instance, id: string, acc: Account) {
+  if (acc.limit) inst.settings.set(`limit:${id}`, acc.limit)
+  else inst.settings.delete(`limit:${id}`)
   setStatus(inst, id, 'ok', {
     accountName: acc.name,
     accountHandle: acc.handle ?? null,
@@ -129,6 +131,14 @@ const connectedAs = (inst: Instance, id: string, acc: Account) =>
     lastError: null,
     lastTestAt: inst.now(),
   })
+}
+
+/** Characters per post and per reply or comment on this account (its server may differ). */
+export function limitsOf(inst: Instance, r: Row) {
+  const p = platform(r.platform)
+  const limit = inst.settings.get(`limit:${r.id}`, p.limit)
+  return { limit, commentLimit: p.commentLimit ?? limit }
+}
 
 /** Features of a channel that need optional permissions, and whether the user wants them (default yes). */
 function features(inst: Instance, r: Row): Partial<Record<Feature, boolean>> {
@@ -203,7 +213,7 @@ export const callbackUrl = (inst: Instance, platformId: string) =>
   inst.url(`oauth/${platformId}/callback`)
 
 /** What every screen needs about a channel. */
-function summary(r: Row, name: string, status: ChannelStatus) {
+function summary(inst: Instance, r: Row, name: string, status: ChannelStatus) {
   const p = platform(r.platform)
   return {
     id: r.id,
@@ -212,9 +222,8 @@ function summary(r: Row, name: string, status: ChannelStatus) {
     short: p.short,
     enabled: r.enabled,
     status,
-    limit: p.limit,
+    ...limitsOf(inst, r),
     threads: p.threads,
-    commentLimit: p.commentLimit ?? p.limit,
     firstComment: p.firstComment,
     /** Replies can come into the Inbox. */
     replies: !!p.fetchReplies,
@@ -236,7 +245,7 @@ export function describe(inst: Instance, id: string, rows = all(inst)) {
   // What the platform says was granted (undefined when it does not say).
   const granted = token ? p.granted?.(ctx) : undefined
   return {
-    ...summary(r, names.get(r.id) ?? p.name, computeStatus(inst, p, r, keys, token)),
+    ...summary(inst, r, names.get(r.id) ?? p.name, computeStatus(inst, p, r, keys, token)),
     platformName: p.name,
     about: p.about,
     hint: p.hint,
@@ -360,7 +369,7 @@ export const list = (inst: Instance) => {
 export const summaries = (inst: Instance) => {
   const rows = all(inst)
   const names = labels(rows)
-  return rows.map((r) => summary(r, names.get(r.id)!, statusOf(inst, r)))
+  return rows.map((r) => summary(inst, r, names.get(r.id)!, statusOf(inst, r)))
 }
 
 /**
@@ -418,7 +427,15 @@ function freeId(base: string, used: Set<string>) {
 }
 
 /** Settings kept per channel id. */
-const PER_CHANNEL = ['features', 'inbox:every', 'inbox:quiet', 'inbox:last', 'inbox:since', 'rest']
+const PER_CHANNEL = [
+  'features',
+  'limit',
+  'inbox:every',
+  'inbox:quiet',
+  'inbox:last',
+  'inbox:since',
+  'rest',
+]
 
 /**
  * Adds an account on a platform. On a platform with app keys it uses app `appId`, or a new app

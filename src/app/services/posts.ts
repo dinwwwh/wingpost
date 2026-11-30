@@ -227,21 +227,21 @@ export function problems(inst: Instance, input: SaveInput): string[] {
     const p = platform(r.platform)
     const name = names[n]
     const count = (text: string) => countFor(p.id, text)
+    const { limit, commentLimit } = channels.limitsOf(inst, r)
     const status = channels.statusOf(inst, r)
     if (status === 'off') out.push(`${name} is turned off.`)
     // An expired sign-in may be renewed before the time, so only a channel never set up is refused.
     if (status === 'need') out.push(`${name} is not set up yet. Finish it in Settings › Channels.`)
     const [t] = textFor(p.threads, input.overrides?.[id] ?? input.text, input.thread ?? [])
     if (!t.trim() && !input.media?.length) out.push(`The ${name} version is empty.`)
-    const over = count(t) - p.limit
+    const over = count(t) - limit
     if (over > 0)
       out.push(`The ${name} version is ${over} character${over > 1 ? 's' : ''} too long.`)
     // Thread posts and the first comment go out as replies or comments, which may be shorter.
-    const short = p.commentLimit ?? p.limit
     if (p.threads)
       for (const [i, part] of (input.thread ?? []).entries())
-        if (count(part) > short) out.push(`Thread post ${i + 2} is too long for ${name}.`)
-    if (p.firstComment && input.firstComment && count(input.firstComment) > short)
+        if (count(part) > commentLimit) out.push(`Thread post ${i + 2} is too long for ${name}.`)
+    if (p.firstComment && input.firstComment && count(input.firstComment) > commentLimit)
       out.push(`The first comment is too long for ${name}.`)
     if (vids && !p.media.video) out.push(`${name} does not take video from Wingpost yet.`)
     else if (vids && media.length > 1)

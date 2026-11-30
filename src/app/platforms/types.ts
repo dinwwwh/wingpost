@@ -94,7 +94,8 @@ export type Metrics = {
   clicks: number
 }
 
-export type Account = { id: string; name: string; handle?: string }
+/** `limit`: characters per post on this account's server, when it is not the platform's usual one. */
+export type Account = { id: string; name: string; handle?: string; limit?: number }
 
 /** Stored state for a connection. `keys` are what the user pasted, `token` is what OAuth or login returned. */
 export type PlatformCtx = {
