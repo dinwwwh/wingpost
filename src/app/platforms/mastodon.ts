@@ -105,7 +105,7 @@ export const mastodon: Platform = {
   id: 'mastodon',
   name: 'Mastodon',
   short: 'M',
-  // The default on most servers. Links count as 23, and @name@server as @name.
+  // The default; test() reads the server's own. Links count as 23, and @name@server as @name.
   limit: 500,
   docs: 'https://docs.joinmastodon.org/client/token/',
   about: 'Post to your Mastodon account on any server.',
@@ -181,11 +181,14 @@ export const mastodon: Platform = {
   impressions: false,
 
   async test(ctx) {
-    const [me, app] = await Promise.all([
+    const [me, app, site] = await Promise.all([
       api(ctx, '/api/v1/accounts/verify_credentials', { what: 'Mastodon sign-in' }),
       // Mastodon 4.3+ says which scopes the token has; older servers do not.
       api(ctx, '/api/v1/apps/verify_credentials').catch(() => null),
+      // Some servers allow longer posts than 500 characters.
+      api(ctx, '/api/v2/instance').catch(() => null),
     ])
+    const max = site?.configuration?.statuses?.max_characters
     const scopes = Array.isArray(app?.scopes) ? (app.scopes as string[]) : undefined
     ctx.saveToken({ id: me.id, acct: me.acct, scopes } satisfies Token)
     // Your own account's acct is the bare name: add the server.
@@ -193,6 +196,7 @@ export const mastodon: Platform = {
       id: me.id,
       name: me.display_name || me.username,
       handle: `@${me.acct}@${server(ctx).host}`,
+      limit: Number.isInteger(max) && max > 0 ? max : undefined,
     }
   },
 

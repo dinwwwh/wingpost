@@ -228,6 +228,20 @@ describe('connecting a channel', () => {
     await c.ok('channels.test', { id: 'mastodon' })
   })
 
+  test('a Mastodon server that allows longer posts gets them', async () => {
+    const c = await signIn(s)
+    const check = async (text: string) =>
+      (await c.ok('posts.check', { channels: ['mastodon'], text, action: 'now' })).problems
+    up.state.mastoMaxChars = 5000
+    const r = await connectMastodon(c)
+    expect([r.channel.limit, r.channel.commentLimit]).toEqual([5000, 5000])
+    expect(await check('a'.repeat(4000))).toEqual([])
+    expect(await check('a'.repeat(5001))).toEqual(['The Mastodon version is 1 character too long.'])
+    up.state.mastoMaxChars = 500
+    await connectMastodon(c)
+    expect(await check('a'.repeat(501))).toEqual(['The Mastodon version is 1 character too long.'])
+  })
+
   test('Threads connects by signing in there with a Threads app, and asks only for what is on', async () => {
     const c = await signIn(s)
     await c.ok('channels.add', { platform: 'threads' })
