@@ -11,6 +11,7 @@ import {
   connectThreads,
   PNG,
   type Server,
+  serverDb,
   signIn,
   signInOn,
   startServer,
@@ -353,7 +354,7 @@ describe('connecting a channel', () => {
     })
     expect(li.inbox).toBeNull()
     // LinkedIn gives personal apps no way to renew: after 60 days the channel asks to reconnect.
-    const db = new Database(join(s.dataDir, 'wingpost.sqlite'))
+    const db = serverDb(s)
     const q = "SELECT value FROM secrets WHERE name = 'channel:linkedin:token'"
     const t = JSON.parse((db.query(q).get() as any).value)
     db.query("UPDATE secrets SET value = ? WHERE name = 'channel:linkedin:token'").run(

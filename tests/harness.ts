@@ -1,3 +1,4 @@
+import { Database } from 'bun:sqlite'
 import { randomBytes } from 'node:crypto'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -358,6 +359,13 @@ export function photo(w: number, h: number) {
     chunk('IDAT', deflateSync(rows, { level: 1 })),
     chunk('IEND', Buffer.alloc(0)),
   ])
+}
+
+/** The running server's database, to set up a test: waits out the server's writes, not fails. */
+export function serverDb(s: { dataDir: string }) {
+  const db = new Database(join(s.dataDir, 'wingpost.sqlite'))
+  db.run('PRAGMA busy_timeout = 5000')
+  return db
 }
 
 export async function uploadPng(c: Client, name = 'shot.png', alt = 'A tiny test image') {
