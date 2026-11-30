@@ -234,7 +234,7 @@ export const threads: Platform = {
   oauth: true,
   threads: 'replies',
   firstComment: true,
-  media: { maxImages: 20, video: true, maxImageBytes: 8_000_000 },
+  media: { maxImages: 20, maxImageBytes: 8_000_000 },
   inboxEvery: 15,
 
   async authorize(ctx, redirectUri, state) {

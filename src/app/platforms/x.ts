@@ -208,7 +208,7 @@ export const x: Platform = {
   oauth: 'optional',
   threads: 'replies',
   firstComment: true,
-  media: { maxImages: 4, video: true, maxImageBytes: 5_000_000 },
+  media: { maxImages: 4, maxImageBytes: 5_000_000 },
 
   async test(ctx) {
     const r = await call(ctx, 'X account check', 'GET', `${API}/users/me`)

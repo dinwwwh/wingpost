@@ -149,7 +149,7 @@ export const facebook: Platform = {
   threads: 'comments',
   commentLimit: 8000,
   firstComment: true,
-  media: { maxImages: 10, video: true },
+  media: { maxImages: 10 },
 
   async authorize(ctx, redirectUri, state) {
     if (!ctx.keys.appId) throw new SetupError('Add the App ID first')

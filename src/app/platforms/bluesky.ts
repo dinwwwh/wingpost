@@ -8,6 +8,7 @@ import {
   jsonOrThrow,
   type Metrics,
   peekJson,
+  pickMedia,
   type Platform,
   type PlatformCtx,
   type RemoteReply,
@@ -316,7 +317,13 @@ export const bluesky: Platform = {
   oauth: false,
   threads: 'replies',
   firstComment: true,
-  media: { maxImages: 4, video: false, maxImageBytes: 1_000_000 },
+  // bsky.app plays only MP4, up to 100 MB.
+  media: {
+    maxImages: 4,
+    videoTypes: ['video/mp4'],
+    maxImageBytes: 1_000_000,
+    maxVideoBytes: 100_000_000,
+  },
   impressions: false,
 
   async test(ctx) {
@@ -336,25 +343,30 @@ export const bluesky: Platform = {
     for (const [i, part] of parts.entries()) {
       if (refs[i]) continue
       const record = await newPost(ctx, part.text)
-      const images = part.media.filter((m) => m.kind === 'image').slice(0, this.media.maxImages)
-      if (images.length) {
-        const out = await Promise.all(
-          images.map(async (img) => {
-            const up = await xrpc(ctx, 'com.atproto.repo.uploadBlob', {
-              raw: img.file,
-              mime: img.mime,
-            })
-            // Without its shape bsky.app shows the image in a square frame, cropped.
-            return {
-              alt: img.alt || '',
-              image: up.blob,
-              ...(img.width && img.height
-                ? { aspectRatio: { width: img.width, height: img.height } }
-                : {}),
-            }
-          }),
+      const media = pickMedia(part.media, this.media.maxImages)
+      // Without its shape bsky.app shows the file in a square frame, cropped.
+      const shape = (m: (typeof media)[number]) =>
+        m.width && m.height ? { aspectRatio: { width: m.width, height: m.height } } : {}
+      const upload = async (m: (typeof media)[number]) =>
+        (await xrpc(ctx, 'com.atproto.repo.uploadBlob', { raw: m.file, mime: m.mime })).blob
+      if (media[0]?.kind === 'video') {
+        // Bluesky's video service picks it up from the post, so bsky.app may show it a few seconds late.
+        const v = media[0]
+        record.embed = {
+          $type: 'app.bsky.embed.video',
+          video: await upload(v),
+          alt: v.alt,
+          ...shape(v),
+        }
+      } else if (media.length) {
+        const images = await Promise.all(
+          media.map(async (img) => ({
+            alt: img.alt || '',
+            image: await upload(img),
+            ...shape(img),
+          })),
         )
-        record.embed = { $type: 'app.bsky.embed.images', images: out }
+        record.embed = { $type: 'app.bsky.embed.images', images }
       } else {
         const card = await linkCard(ctx, part.text)
         if (card) record.embed = card

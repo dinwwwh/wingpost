@@ -154,7 +154,8 @@ export interface Platform {
    */
   media: {
     maxImages: number
-    video: boolean
+    /** The only video types it plays; any type the library takes when not set. */
+    videoTypes?: string[]
     maxImageBytes?: number
     maxVideoBytes?: number
     caption?: number
