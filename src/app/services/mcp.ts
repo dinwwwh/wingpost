@@ -423,7 +423,10 @@ async function handleOne(inst: Instance, actor: Actor, m: any): Promise<unknown>
         return fail(
           'Bad arguments',
           // One plain line per problem, not zod's JSON: "limit: Too small: expected number to be >=1".
-          `Invalid arguments. ${parsed.error.issues.map((i) => `${i.path.join('.') || 'arguments'}: ${i.message}`).join('; ')}`,
+          `Invalid arguments. ${parsed.error.issues.map((i) => `${i.path.join('.') || 'arguments'}: ${i.message}`).join('; ')}`.replace(
+            /\s+/g,
+            ' ',
+          ),
         )
       try {
         const result = await tool.run(inst, parsed.data, actor)
