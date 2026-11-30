@@ -642,7 +642,7 @@ export function startUpstream() {
             )
           if (p === '/article')
             return new Response(
-              `<html><head><title>Fallback</title><meta property="og:title" content="Wingpost &amp; you"><meta name="description" content="Self-hosted posting that's yours"><meta property="og:image" content="/dot.png"></head></html>`,
+              `<html><head><title>Fallback</title><meta property="og:title" content="Wingpost &amp; you&#x2014;at home &ndash; it&rsquo;s"><meta name="description" content="Self-hosted posting that's yours"><meta property="og:image" content="/dot.png"></head></html>`,
               { headers: { 'content-type': 'text/html' } },
             )
           if (p === '/moved')
