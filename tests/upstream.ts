@@ -46,6 +46,7 @@ export function startUpstream() {
     mastoStatuses: new Map<string, any>(), // by idempotency key
     mastoOld: false, // a server before 4.3: no batch lookup of posts
     mastoMaxChars: 500, // characters per post the server allows
+    xSubscription: 'None', // the X account's paid plan
     mastoMaxImage: undefined as number | undefined, // bytes per image, when the server says
     // Threads (sign-in code good-code; containers and posts by id; replies by post id)
     thContainers: {} as Record<string, any>,
@@ -225,9 +226,14 @@ export function startUpstream() {
               : json({ errors: [{ message: 'Invalid verifier' }] }, 401)
           if (p === '/2/users/me')
             return json({
-              data: auth.includes('oauth_token="at2"')
-                ? { id: '43', name: 'Second on X', username: 'second_x' }
-                : { id: '42', name: 'Me on X', username: 'me_x' },
+              data: {
+                ...(auth.includes('oauth_token="at2"')
+                  ? { id: '43', name: 'Second on X', username: 'second_x' }
+                  : { id: '42', name: 'Me on X', username: 'me_x' }),
+                ...(u.searchParams.get('user.fields') === 'subscription_type'
+                  ? { subscription_type: state.xSubscription }
+                  : {}),
+              },
             })
           if (p === '/2/tweets' && req.method === 'POST')
             return json({ data: { id: `t${++seq}`, text: body.text } })

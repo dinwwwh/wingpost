@@ -211,10 +211,22 @@ export const x: Platform = {
   media: { maxImages: 4, maxImageBytes: 5_000_000, maxGifBytes: 15_000_000 },
 
   async test(ctx) {
-    const r = await call(ctx, 'X account check', 'GET', `${API}/users/me`)
+    const r = await call(
+      ctx,
+      'X account check',
+      'GET',
+      `${API}/users/me?user.fields=subscription_type`,
+    )
     const { request: _, ...t } = tokenOf(ctx)
     ctx.saveToken({ ...t, userId: r.data.id, username: r.data.username } satisfies Token)
-    return { id: r.data.id, name: r.data.name, handle: '@' + r.data.username }
+    // A paid account (Basic, Premium, PremiumPlus) may post up to 25,000 characters.
+    const paid = !!r.data.subscription_type && r.data.subscription_type !== 'None'
+    return {
+      id: r.data.id,
+      name: r.data.name,
+      handle: '@' + r.data.username,
+      limit: paid ? 25_000 : undefined,
+    }
   },
 
   // OAuth 1.0a: a request token, X's page, then the account's own token.
