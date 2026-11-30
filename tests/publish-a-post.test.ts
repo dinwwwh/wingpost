@@ -1,6 +1,4 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { randomBytes } from 'node:crypto'
-import { crc32, deflateSync } from 'node:zlib'
 
 import {
   connectAll,
@@ -9,6 +7,7 @@ import {
   connectMastodon,
   connectTelegram,
   connectThreads,
+  photo,
   PNG,
   type Server,
   signIn,
@@ -1717,28 +1716,8 @@ describe('channels and limits', () => {
   })
 
   test('a photo too big for X and Bluesky goes out smaller there, and the library keeps it whole', async () => {
-    // A 1800 x 1000 photo of noise: 5.4 MB, over X's 5 MB and Bluesky's 1 MB.
-    const [w, h] = [1800, 1000]
-    const rows = randomBytes((w * 3 + 1) * h)
-    for (let y = 0; y < h; y++) rows[y * (w * 3 + 1)] = 0
-    const chunk = (type: string, data: Buffer) => {
-      const b = Buffer.alloc(12 + data.length)
-      b.writeUInt32BE(data.length)
-      b.write(type, 4)
-      data.copy(b, 8)
-      b.writeUInt32BE(crc32(b.subarray(4, 8 + data.length)), 8 + data.length)
-      return b
-    }
-    const head = Buffer.alloc(13)
-    head.writeUInt32BE(w)
-    head.writeUInt32BE(h, 4)
-    head.set([8, 2], 8)
-    const png = Buffer.concat([
-      PNG.subarray(0, 8),
-      chunk('IHDR', head),
-      chunk('IDAT', deflateSync(rows, { level: 1 })),
-      chunk('IEND', Buffer.alloc(0)),
-    ])
+    // A photo of noise: 5.4 MB, over X's 5 MB and Bluesky's 1 MB.
+    const png = photo(1800, 1000)
     expect(png.length).toBeGreaterThan(5_000_000)
     const fd = new FormData()
     fd.append('file', new File([png], 'noise.png', { type: 'image/png' }))
