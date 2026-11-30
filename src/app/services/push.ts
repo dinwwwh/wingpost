@@ -112,7 +112,7 @@ type PushMessage = {
 
 /** Sends to every subscribed device. Dead subscriptions, and those of signed-out sessions, are removed. */
 export async function notify(inst: Instance, msg: PushMessage) {
-  const live = inst.db.select({ id: sessions.id }).from(sessions).where(isNull(sessions.revokedAt))
+  const live = inst.db.select({ id: sessions.id }).from(sessions)
   inst.db
     .delete(pushSubs)
     .where(or(isNull(pushSubs.sessionId), notInArray(pushSubs.sessionId, live)))

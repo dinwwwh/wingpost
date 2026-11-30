@@ -27,7 +27,6 @@ export const sessions = sqliteTable('sessions', {
   userAgent: text(),
   createdAt: integer({ mode: 'timestamp_ms' }).notNull(),
   lastSeenAt: integer({ mode: 'timestamp_ms' }).notNull(),
-  revokedAt: integer({ mode: 'timestamp_ms' }),
 })
 
 export const apiTokens = sqliteTable('api_tokens', {
@@ -37,7 +36,6 @@ export const apiTokens = sqliteTable('api_tokens', {
   scope: text({ enum: SCOPES }).notNull(),
   createdAt: integer({ mode: 'timestamp_ms' }).notNull(),
   lastUsedAt: integer({ mode: 'timestamp_ms' }),
-  revokedAt: integer({ mode: 'timestamp_ms' }),
 })
 
 const JOB_STATUSES = ['pending', 'running', 'done', 'failed', 'cancelled'] as const

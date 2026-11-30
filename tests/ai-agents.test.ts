@@ -66,6 +66,9 @@ describe('AI agents over MCP', () => {
     // Agents see which files no post uses yet.
     const files = await call(linker, 'list_media', {})
     expect(files.structuredContent.items.find((m: any) => m.id === gifId).used).toBe(0)
+    // Newest first, as many as asked for.
+    const newest = await call(linker, 'list_media', { limit: 1 })
+    expect(newest.structuredContent.items.map((m: any) => m.id)).toEqual([gifId])
     // Nothing private was ever asked for.
     expect(up.find((x) => x.host !== 'files.example').map((x) => x.host)).toEqual([])
     // Each request went to the address that was checked, not a fresh lookup of the name.

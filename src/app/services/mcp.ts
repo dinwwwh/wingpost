@@ -207,12 +207,13 @@ const ALL: Tool[] = [
   },
   {
     id: 'list_media',
-    desc: 'See files in the media library',
+    desc: 'See files in the media library, newest first',
     scope: 'read',
-    input: z.object({}),
-    run: (inst) =>
+    input: z.object({ limit: z.number().int().min(1).max(200).optional() }),
+    run: (inst, a) =>
       media
         .list(inst)
+        .slice(0, a.limit ?? 50)
         .map(({ id, name, kind, size, alt, used }) => ({ id, name, kind, size, alt, used })),
   },
   {

@@ -22,6 +22,13 @@
       "when": 1796053133742,
       "tag": "0002_drop_job_lock",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1796054262583,
+      "tag": "0003_delete_signed_out",
+      "breakpoints": true
     }
   ]
 }
