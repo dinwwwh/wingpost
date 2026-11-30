@@ -88,6 +88,12 @@ describe('AI agents over MCP', () => {
       clientInfo: { name: 'test', version: '1' },
     })
     expect(init.body.result.serverInfo.name).toBe('wingpost')
+    expect(init.body.result.protocolVersion).toBe('2025-06-18')
+    // An older client gets its own version; one this server doesn't know gets the newest.
+    const older = await draftT('initialize', { protocolVersion: '2024-11-05', capabilities: {} })
+    expect(older.body.result.protocolVersion).toBe('2024-11-05')
+    const unknown = await draftT('initialize', { protocolVersion: '2099-01-01', capabilities: {} })
+    expect(unknown.body.result.protocolVersion).toBe('2025-06-18')
 
     const names = async (m: Agent) =>
       (await m('tools/list')).body.result.tools.map((t: any) => t.name)

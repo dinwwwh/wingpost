@@ -343,6 +343,8 @@ export const activity = (inst: Instance, limit = 20) =>
     .all()
 
 const PROTOCOL = '2025-06-18'
+/** Versions this server speaks (tools only, so they all work the same here). Newest first. */
+const PROTOCOLS = [PROTOCOL, '2025-03-26', '2024-11-05']
 
 /** Streamable HTTP MCP endpoint (JSON responses, no server-initiated streams). */
 export async function handleMcp(
@@ -390,7 +392,10 @@ async function handleOne(inst: Instance, actor: Actor, m: any): Promise<unknown>
   switch (m.method) {
     case 'initialize':
       return reply({
-        protocolVersion: m.params?.protocolVersion ?? PROTOCOL,
+        // The client's version when this server speaks it, else the newest it does.
+        protocolVersion: PROTOCOLS.includes(m.params?.protocolVersion)
+          ? m.params.protocolVersion
+          : PROTOCOL,
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: BRAND.bin, version: BRAND.version },
         instructions: `${BRAND.name} schedules social posts. Times are ISO 8601. This token has ${actor.scope} access.`,
