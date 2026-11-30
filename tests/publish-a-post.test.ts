@@ -297,22 +297,24 @@ describe('publishing a post', () => {
     }
   })
 
-  test('Bluesky links the hashtags its own app would, and no others', async () => {
+  test('Bluesky links the hashtags and mentions its own app would, and no others', async () => {
     up.clear()
-    const text = 'We are #1 (#launch) and #ship. #café! #2024goals'
+    const text = 'We are #1 (#launch) and #ship. #café! #2024goals (@ann.bsky.social) me@mail.com'
     const p = await c.ok('posts.save', { channels: ['bluesky'], text, action: 'now' })
     await waitForPost(c, p.id, 'published')
     const { record } = up.find((x) => x.path.endsWith('createRecord'))[0].body
     const bytes = new TextEncoder().encode(record.text)
     const tags = record.facets.map((f: any) => [
-      f.features[0].tag,
+      f.features[0].tag ?? f.features[0].did,
       new TextDecoder().decode(bytes.slice(f.index.byteStart, f.index.byteEnd)),
     ])
-    // Not "#1" (a number), not "(#launch)" (no space before it), and no trailing punctuation.
+    // Not "#1" (a number), not "(#launch)" (no space before it), no trailing punctuation, and
+    // not an email address.
     expect(tags).toEqual([
       ['ship', '#ship'],
       ['café', '#café'],
       ['2024goals', '#2024goals'],
+      ['did:plc:ann.bsky.social', '@ann.bsky.social'],
     ])
   })
 

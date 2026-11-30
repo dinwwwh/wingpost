@@ -188,7 +188,8 @@ async function richText(
     const start = m.index + m[1].length
     add(start, start + 1 + tag.length, { $type: 'app.bsky.richtext.facet#tag', tag })
   }
-  for (const m of text.matchAll(/(^|\s)@([a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/g)) {
+  // A mention may follow a space or an opening bracket, as on bsky.app.
+  for (const m of text.matchAll(/(^|\s|\()@([a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/g)) {
     try {
       const r = await xrpc(ctx, 'com.atproto.identity.resolveHandle', { query: { handle: m[2] } })
       const start = m.index + m[1].length
