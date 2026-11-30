@@ -212,11 +212,11 @@ export interface Platform {
   /** Switches to one of `choices`; must call ctx.saveToken. */
   choose?(ctx: PlatformCtx, id: string): Promise<Account>
   /**
-   * Called once a day: renews a sign-in that runs out when unused (Threads), or throws
-   * AuthExpiredError once it has run out (LinkedIn), so the channel asks to reconnect before a
-   * scheduled post fails.
+   * Called once a day: renews a sign-in that runs out when unused (Threads). One that cannot be
+   * renewed (LinkedIn) returns when it runs out, and throws AuthExpiredError once it has, so the
+   * owner can reconnect before a scheduled post fails.
    */
-  renew?(ctx: PlatformCtx): Promise<void>
+  renew?(ctx: PlatformCtx): Promise<Date | void>
 }
 
 /** A platform API answered with an error. `retryable` and `retryAfterMs` say if and when to try again. */

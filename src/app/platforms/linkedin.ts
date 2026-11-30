@@ -266,7 +266,8 @@ export const linkedin: Platform = {
   },
 
   async renew(ctx) {
-    tokenOf(ctx)
+    const { exp } = tokenOf(ctx)
+    return exp ? new Date(exp) : undefined
   },
 
   async test(ctx) {
