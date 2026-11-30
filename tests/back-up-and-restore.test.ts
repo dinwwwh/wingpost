@@ -328,6 +328,19 @@ describe('backups', () => {
     void s3.stop()
   }, 60_000)
 
+  test('clicking Back up now twice makes one backup', async () => {
+    const s3 = startS3()
+    const s = await startServer()
+    const c = await signIn(s, 'full', 'Owner')
+    await c.ok('backup.saveStorage', storageOf(s3, { secretAccessKey: 's3-secret-value' }))
+    const before = s3.state.writes
+    const [a, b] = await Promise.all([c.ok('backup.now'), c.ok('backup.now')])
+    expect(b.name).toBe(a.name)
+    expect(s3.state.writes - before).toBe(1)
+    await s.stop()
+    void s3.stop()
+  })
+
   test('a failing automatic backup tells your phone, once while it keeps failing', async () => {
     // Twice: the first failure notifies; after a failed "Back up now", the automatic one does not.
     for (const failedBefore of [false, true]) {

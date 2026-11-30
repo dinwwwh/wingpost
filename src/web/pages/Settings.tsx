@@ -887,6 +887,7 @@ function Backup() {
   })
   const [open, setOpen] = React.useState('')
   const [restoring, setRestoring] = React.useState<'' | 'wait' | 'slow'>('')
+  const [backingUp, setBackingUp] = React.useState(false)
   React.useEffect(() => {
     if (!restoring) return
     // The server restarts with the backup in place: reload once it answers again.
@@ -1050,10 +1051,14 @@ function Backup() {
             <button
               type="button"
               className="btn primary sm"
-              disabled={!b.storage}
-              onClick={() => act(api.backup.now(), 'Backed up to S3')}
+              disabled={!b.storage || backingUp}
+              onClick={async () => {
+                setBackingUp(true)
+                await act(api.backup.now(), 'Backed up to S3')
+                setBackingUp(false)
+              }}
             >
-              Back up now
+              {backingUp ? 'Backing up…' : 'Back up now'}
             </button>
           </div>
         )}

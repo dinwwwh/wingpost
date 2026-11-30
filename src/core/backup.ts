@@ -266,8 +266,20 @@ export async function listRemote(inst: Instance): Promise<RemoteBackup[]> {
   return out.toSorted((a, b) => b.name.localeCompare(a.name))
 }
 
+// One backup at a time: Back up now during the automatic one gets that one.
+const running = new WeakMap<Instance, Promise<RemoteBackup>>()
+
 /** Streams a fresh backup (encrypted on the fly when a password is set) into storage, then deletes all but the newest `keep`. */
-export async function backUp(inst: Instance): Promise<RemoteBackup> {
+export function backUp(inst: Instance): Promise<RemoteBackup> {
+  let p = running.get(inst)
+  if (!p) {
+    p = makeBackup(inst).finally(() => running.delete(inst))
+    running.set(inst, p)
+  }
+  return p
+}
+
+async function makeBackup(inst: Instance): Promise<RemoteBackup> {
   const t = inst.now()
   try {
     const c = connect(inst)
