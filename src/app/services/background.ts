@@ -1,7 +1,7 @@
 import { BRAND } from '../../brand'
 import type { Instance } from '../../core/instance'
-import { ApiError, AuthExpiredError } from '../platforms'
-import { markExpired, nameOf } from './channels'
+import { ApiError, AuthExpiredError, platform } from '../platforms'
+import * as channels from './channels'
 import { notify } from './push'
 
 // Background reads (inbox, metrics) must not eat the API budget a creator needs for posting.
@@ -17,8 +17,8 @@ export const resting = (inst: Instance, ch: string) =>
 export function rest(inst: Instance, ch: string, e: unknown) {
   if (e instanceof AuthExpiredError) {
     // Say so once, before a scheduled post finds out the hard way.
-    if (markExpired(inst, ch, e.message)) {
-      const name = nameOf(inst, ch)
+    if (channels.markExpired(inst, ch, e.message)) {
+      const name = channels.nameOf(inst, ch)
       notify(inst, {
         title: `Reconnect ${name}`,
         body: `${name} signed ${BRAND.name} out. Scheduled posts to ${name} will fail until you reconnect.`,
@@ -33,4 +33,30 @@ export function rest(inst: Instance, ch: string, e: unknown) {
   const ms = Math.max(e.retryAfterMs ?? 0, status === 402 ? 6 * 3600_000 : 15 * 60_000)
   inst.settings.set(key(ch), inst.now().getTime() + ms)
   inst.log.info(`${ch}: background syncs rest for ${Math.round(ms / 60_000)} min (${status})`)
+}
+
+const DAY = 86400_000
+
+/**
+ * Once a day: keeps sign-ins that run out when unused alive while nothing is posted, and tells
+ * the owner a week before one that cannot be renewed (LinkedIn) runs out.
+ */
+export async function renewSignIns(inst: Instance) {
+  for (const r of channels.all(inst)) {
+    const p = platform(r.platform)
+    if (!p.renew || !r.enabled || r.status === 'expired') continue
+    const ends = await p.renew(channels.ctxOf(inst, r)).catch((e) => rest(inst, r.id, e))
+    if (!ends) continue
+    const left = Math.ceil((ends.getTime() - inst.now().getTime()) / DAY)
+    const warned = `renew:warned:${r.id}`
+    if (left > 7 || inst.settings.get(warned, 0) === ends.getTime()) continue
+    inst.settings.set(warned, ends.getTime())
+    const name = channels.nameOf(inst, r.id)
+    await notify(inst, {
+      title: `Reconnect ${name} soon`,
+      body: `${name} signs ${BRAND.name} out in ${left === 1 ? '1 day' : `${left} days`}. Reconnect it before then, or scheduled posts to it will fail.`,
+      url: inst.url(`settings/channels?ch=${r.id}`),
+      tag: `expiring-${r.id}`,
+    }).catch(() => {})
+  }
 }

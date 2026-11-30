@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import {
   client,
   connectAll,
+  connectLinkedIn,
   connectMastodon,
   connectThreads,
   type Server,
@@ -502,6 +503,33 @@ describe('phone notifications', () => {
     })
     expect(sent).toHaveLength(1)
     expect(sent[0].headers.topic).toStartWith('fail-')
+  })
+
+  test('your phone hears a week before LinkedIn signs you out, once', async () => {
+    await connectLinkedIn(c)
+    const db = new Database(join(s.dataDir, 'wingpost.sqlite'))
+    const q = "SELECT value FROM secrets WHERE name = 'channel:linkedin:token'"
+    const t = JSON.parse((db.query(q).get() as any).value)
+    db.query("UPDATE secrets SET value = ? WHERE name = 'channel:linkedin:token'").run(
+      JSON.stringify({ ...t, exp: Date.now() + 3 * 86400_000 }),
+    )
+    const due = () =>
+      db.run(`UPDATE jobs SET run_at = 0 WHERE kind = 'channels.renew' AND status = 'pending'`)
+    const warned = () =>
+      up.find((x) => x.path === '/live' && x.headers.topic === 'expiring-linkedin')
+    up.clear()
+    due()
+    await until(async () => warned().length > 0)
+    // The next day's check does not say it again.
+    due()
+    const next = () =>
+      db
+        .query(`SELECT run_at FROM jobs WHERE kind = 'channels.renew' AND status = 'pending'`)
+        .get() as any
+    await until(async () => next()?.run_at > Date.now())
+    expect(warned()).toHaveLength(1)
+    db.close()
+    await c.ok('channels.remove', { id: 'linkedin' })
   })
 
   test('new replies found by the background check tell your phone', async () => {
