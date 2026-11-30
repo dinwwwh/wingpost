@@ -196,6 +196,48 @@ describe('the inbox', () => {
     expect(back).toMatchObject({ done: false, unread: true, snippet: 'One more thing' })
   })
 
+  test('on Facebook, an answer under your reply joins the conversation and is answered there', async () => {
+    const at = (min: number) => new Date(Date.now() - min * 60_000).toISOString()
+    const gia = { id: '79', name: 'Gia' }
+    up.state.fbComments = [
+      { id: '555_1_g1', from: gia, message: 'When is it out?', created_time: at(3) },
+    ]
+    await c.ok('inbox.sync')
+    const key = (await c.ok('inbox.threads', { channel: 'facebook' })).threads.find(
+      (t: any) => t.author === 'Gia',
+    ).key
+    await c.ok('inbox.reply', { key, text: 'Today!' })
+    // Gia answers under the reply (after it was sent), one level down as Facebook threads it.
+    up.state.fbComments.push(
+      {
+        id: '555_1_me',
+        from: { id: '555', name: 'Page' },
+        message: 'Today!',
+        created_time: at(2),
+        parent: { id: '555_1_g1' },
+      },
+      {
+        id: '555_1_g2',
+        from: gia,
+        message: 'Great, thanks',
+        created_time: at(-1),
+        parent: { id: '555_1_g1' },
+      },
+    )
+    expect(await c.ok('inbox.sync')).toEqual({ added: 1 })
+    const t = await c.ok('inbox.thread', { key })
+    expect(t.messages.map((m: any) => m.text)).toEqual([
+      'When is it out?',
+      'Today!',
+      'Great, thanks',
+    ])
+    up.clear()
+    await c.ok('inbox.reply', { key, text: 'Enjoy' })
+    expect(
+      up.find((x) => x.method === 'POST' && x.path.endsWith('/comments')).map((x) => x.path),
+    ).toEqual(['/v21.0/555_1_g1/comments'])
+  })
+
   test('on a busy day every reply arrives, past the first page and on older posts', async () => {
     const at = (i: number) => new Date(Date.now() - i * 1000).toISOString()
     up.state.xMentions = Array.from({ length: 120 }, (_, i) => ({

@@ -364,14 +364,14 @@ export function startUpstream() {
               },
             ]
             const since = Number(u.searchParams.get('since') ?? 0) * 1000
+            // Replies under comments come only with filter(stream).
             const m = (u.searchParams.get('fields') ?? '').match(
-              /comments(\.order\((\w+)\))?\.limit\((\d+)\)/,
+              /comments(\.filter\(stream\))?(\.order\((\w+)\))?\.limit\((\d+)\)/,
             )
             const shown = (all: any[]) =>
-              (m?.[2] === 'reverse_chronological' ? [...all].toReversed() : all).slice(
-                0,
-                Number(m?.[3] ?? 25),
-              )
+              (m?.[3] === 'reverse_chronological' ? [...all].toReversed() : all)
+                .filter((c) => m?.[1] || !c.parent)
+                .slice(0, Number(m?.[4] ?? 25))
             return json({
               data: posts
                 .filter((x) => Date.parse(x.created_time) >= since)
