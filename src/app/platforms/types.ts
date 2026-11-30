@@ -148,6 +148,8 @@ export interface Platform {
   short: string
   /** Characters per post, counted as `countFor` in count.ts says. */
   limit: number
+  /** Different links one post may hold (Threads: 5). */
+  maxLinks?: number
   docs: string
   about: string
   hint: string

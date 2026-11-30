@@ -23,7 +23,7 @@ import { fetchPublic } from '../../core/public-fetch'
 import { allows, type Scope } from '../../core/scopes'
 import { shift } from '../../core/time'
 import { platform } from '../platforms'
-import { countFor, textFor } from '../platforms/count'
+import { countFor, LINK_RE, textFor } from '../platforms/count'
 import { type LinkCard, loadCard } from '../platforms/link-card'
 import { media, postMedia, posts, type PostStatus, postTargets } from '../schema'
 import { addDays, fromZoned, zoned } from '../time'
@@ -245,6 +245,9 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     const over = count(t) - limit
     if (over > 0)
       out.push(`The ${name} version is ${over} character${over > 1 ? 's' : ''} too long.`)
+    const links = new Set(t.match(LINK_RE)).size
+    if (p.maxLinks && links > p.maxLinks)
+      out.push(`The ${name} version has ${links} links; ${name} takes at most ${p.maxLinks}.`)
     // Thread posts and the first comment go out as replies or comments, which may be shorter.
     if (p.threads)
       for (const [i, part] of (input.thread ?? []).entries())
