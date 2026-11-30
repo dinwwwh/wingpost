@@ -222,6 +222,9 @@ export function counts(inst: Instance, channelIds?: string[]) {
 /** In SQL over post_targets joined with posts: the text a channel got (its own version, else the post's). */
 export const channelText = sql<string>`COALESCE(${postTargets.textOverride}, ${posts.text})`
 
+/** Files one post may hold: as many as the platform that takes the most (LinkedIn, Threads). */
+export const MAX_FILES = 20
+
 /** What a saved post may hold, the same for the app and for AI agents. */
 export const saveInput = z.object({
   id: z.string().optional(),
@@ -232,7 +235,7 @@ export const saveInput = z.object({
   firstComment: z.string().max(10000).nullable().optional(),
   media: z
     .array(z.object({ id: z.string(), alt: z.string().max(1500).nullable().optional() }))
-    .max(10)
+    .max(MAX_FILES, `A post takes at most ${MAX_FILES} files.`)
     .optional(),
   action: z.enum(['draft', 'schedule', 'now', 'queue']),
   scheduledAt: z.date().nullable().optional(),

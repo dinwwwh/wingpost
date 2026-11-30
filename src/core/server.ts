@@ -1,4 +1,5 @@
 import type { AnyRouter } from '@orpc/server'
+import { onError, ORPCError, ValidationError } from '@orpc/server'
 import { RPCHandler } from '@orpc/server/fetch'
 import { RequestLimitHandlerPlugin } from '@orpc/server/plugins'
 
@@ -83,6 +84,13 @@ export function createFetchHandler(opts: {
   // is read, signed in or not.
   const rpc = new RPCHandler(opts.router, {
     plugins: [new RequestLimitHandlerPlugin({ maxBodySize: 1024 * 1024 })],
+    // A refused input says why (e.g. "A post takes at most 20 files."), not just that it was refused.
+    clientInterceptors: [
+      onError((e) => {
+        if (e instanceof ORPCError && e.cause instanceof ValidationError && e.cause.issues[0])
+          throw new ORPCError('BAD_REQUEST', { message: e.cause.issues[0].message, cause: e })
+      }),
+    ],
   })
   const routes = opts.routes ?? []
 

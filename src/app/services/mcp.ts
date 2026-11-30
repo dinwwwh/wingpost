@@ -37,7 +37,7 @@ const postInput = z.object({
     'Extra posts that follow as a thread. list_channels says how each channel sends them (threads): as replies, comments or next messages, or joined into the post when false',
   ),
   first_comment: f.firstComment,
-  media_ids: z.array(z.string()).max(10).optional(),
+  media_ids: z.array(z.string()).max(posts.MAX_FILES).optional(),
 })
 type PostArgs = z.infer<typeof postInput>
 
