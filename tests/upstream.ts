@@ -670,7 +670,8 @@ export function startUpstream() {
 export function startS3(accessKeyId = 'AKTEST') {
   const objects = new Map<string, Uint8Array>()
   const uploads = new Map<string, Map<number, Uint8Array>>()
-  const state = { fail: 0, requests: 0 }
+  // writes: objects stored, in one request or as a finished multipart upload.
+  const state = { fail: 0, requests: 0, writes: 0 }
   const xml = (body: string, status = 200) =>
     new Response(`<?xml version="1.0" encoding="UTF-8"?>${body}`, {
       status,
@@ -724,6 +725,7 @@ export function startS3(accessKeyId = 'AKTEST') {
       if (req.method === 'POST' && id) {
         const parts = [...uploads.get(id)!].toSorted(([a], [b]) => a - b).map(([, v]) => v)
         objects.set(key, new Uint8Array(Buffer.concat(parts)))
+        state.writes++
         uploads.delete(id)
         return xml(
           `<CompleteMultipartUploadResult><Key>${esc(key)}</Key></CompleteMultipartUploadResult>`,
@@ -735,6 +737,7 @@ export function startS3(accessKeyId = 'AKTEST') {
       }
       if (req.method === 'PUT') {
         objects.set(key, new Uint8Array(await req.arrayBuffer()))
+        state.writes++
         return new Response(null, { headers: { etag: '"x"' } })
       }
       const obj = objects.get(key)
