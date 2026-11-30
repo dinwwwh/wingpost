@@ -462,6 +462,45 @@ describe('web app', () => {
     await ctx.close()
   }, 30_000)
 
+  test('on a phone, a conversation opens only when tapped, and scrolls into view', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    await connectAll(c)
+    const p = await c.ok('posts.save', { channels: ['x'], text: 'Phone day', action: 'now' })
+    await Bun.sleep(1500)
+    const got = await c.ok('posts.get', { id: p.id })
+    up.state.xMentions = [
+      {
+        id: '950',
+        text: 'Seen on my phone',
+        author_id: '7',
+        conversation_id: got.targets[0].remoteId,
+        created_at: new Date().toISOString(),
+      },
+    ]
+    await c.ok('inbox.sync')
+    const unread = async () =>
+      (await c.ok('inbox.threads', {})).threads.find((t: any) => t.snippet === 'Seen on my phone')
+        .unread
+    const ctx = await browser.newContext({ ...devices['iPhone 13'] })
+    const page = track(await ctx.newPage())
+    await login(page, 'full', 'iPhone')
+    await page.getByRole('button', { name: /^Inbox/ }).click()
+    const row = page.locator('.th', { hasText: 'Seen on my phone' })
+    await see(row)
+    // Listing it does not open it, so it stays unread.
+    expect(await page.locator('.ib-head').count()).toBe(0)
+    expect(await unread()).toBe(true)
+    await row.click()
+    await see(page.locator('.ib-head'), 'Xavier')
+    await until(async () => {
+      const b = (await page.locator('.ib-head').boundingBox())!
+      return b.y > 0 && b.y < page.viewportSize()!.height / 2
+    })
+    expect(await unread()).toBe(false)
+    await ctx.close()
+  }, 30_000)
+
   test("a new post's words survive closing the composer by accident", async () => {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } })
     const page = track(await ctx.newPage())
