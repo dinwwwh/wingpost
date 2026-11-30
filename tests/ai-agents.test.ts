@@ -269,6 +269,9 @@ describe('AI agents over MCP', () => {
     const writer = await agent('write', 'Clock')
     // Saigon is UTC+7.
     await c.ok('settings.saveGeneral', { timezone: 'Asia/Ho_Chi_Minh' })
+    // The agent is told the time zone when it connects.
+    const init = await writer('initialize', { protocolVersion: '2025-06-18', capabilities: {} })
+    expect(init.body.result.instructions).toContain("workspace's time zone, Asia/Ho_Chi_Minh")
     const local = await call(writer, 'schedule_post', {
       channels: ['bluesky'],
       text: 'Nine in Saigon',

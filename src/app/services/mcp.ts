@@ -429,7 +429,7 @@ async function handleOne(inst: Instance, actor: Actor, m: any): Promise<unknown>
           : PROTOCOL,
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: BRAND.bin, version: BRAND.version },
-        instructions: `${BRAND.name} schedules social posts. Times are ISO 8601. This token has ${actor.scope} access.`,
+        instructions: `${BRAND.name} schedules social posts. Times are ISO 8601; one without Z or an offset is in the workspace's time zone, ${tz(inst)}. This token has ${actor.scope} access.`,
       })
     case 'ping':
       return reply({})
