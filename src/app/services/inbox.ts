@@ -166,11 +166,19 @@ export function threads(
     limit?: number
   } = {},
 ) {
-  const rows = inst.db.select().from(inbox).orderBy(asc(inbox.createdAt)).all()
-  const byKey = Map.groupBy(rows, (r) => r.threadKey)
-  const all = [...byKey]
-    .map(([key, msgs]) => summary(key, msgs))
-    .toSorted((a, b) => b.at.getTime() - a.at.getTime())
+  // One row per conversation, worked out in SQL: the inbox only grows, and this runs every minute.
+  const last = sql<number>`max(${inbox.createdAt})`
+  const all = inst.db
+    .select({
+      key: inbox.threadKey,
+      channelId: sql<string>`min(${inbox.channelId})`,
+      unread: sql<boolean>`max(${inbox.mine} = 0 AND ${inbox.read} = 0) = 1`,
+      done: sql<boolean>`min(${inbox.done}) = 1`,
+    })
+    .from(inbox)
+    .groupBy(inbox.threadKey)
+    .orderBy(desc(last))
+    .all()
   const open = all.filter((t) => !t.done)
   const counts = {
     all: open.length,
@@ -183,9 +191,21 @@ export function threads(
   const shown = (f === 'done' ? all.filter((t) => t.done) : open).filter(
     (t) => (f !== 'unread' || t.unread) && (!opts.channel || t.channelId === opts.channel),
   )
-  const list = shown
-    .slice(0, opts.limit)
-    .map((t) => ({ ...t, messages: opts.withMessages ? messages(byKey.get(t.key)!) : undefined }))
+  // Messages only for the conversations listed.
+  const page = shown.slice(0, opts.limit).map((t) => t.key)
+  const rows = page.length
+    ? inst.db
+        .select()
+        .from(inbox)
+        .where(inArray(inbox.threadKey, page))
+        .orderBy(asc(inbox.createdAt))
+        .all()
+    : []
+  const byKey = Map.groupBy(rows, (r) => r.threadKey)
+  const list = page.map((key) => ({
+    ...summary(key, byKey.get(key)!),
+    messages: opts.withMessages ? messages(byKey.get(key)!) : undefined,
+  }))
   return { threads: list, counts, more: shown.length > list.length }
 }
 
