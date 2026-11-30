@@ -73,6 +73,7 @@ export function Inbox() {
             key={f}
             type="button"
             className={filter === f && !channel ? 'fi fi-on' : 'fi'}
+            aria-pressed={filter === f && !channel}
             onClick={() => show(f)}
           >
             <span>{l}</span>
@@ -88,6 +89,7 @@ export function Inbox() {
               key={c.id}
               type="button"
               className={channel === c.id ? 'fi fi-on' : 'fi'}
+              aria-pressed={channel === c.id}
               title={accountName(c)}
               onClick={() => show('all', c.id)}
             >
@@ -109,6 +111,7 @@ export function Inbox() {
             key={x.key}
             type="button"
             className={x.key === cur ? 'th th-on' : 'th'}
+            aria-pressed={x.key === cur}
             onClick={() => {
               setSel(x.key)
               setReply('')

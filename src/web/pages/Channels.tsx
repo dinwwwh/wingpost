@@ -44,7 +44,12 @@ export function ChannelsPanel() {
       <div className="chan-list">
         {list.map((c) => (
           <div key={c.id} className={c.id === cur.id ? 'prow prow-on' : 'prow'}>
-            <button type="button" className="prow-main" onClick={() => setSel(c.id)}>
+            <button
+              type="button"
+              className="prow-main"
+              aria-pressed={c.id === cur.id}
+              onClick={() => setSel(c.id)}
+            >
               <Tile id={c.platform} short={c.short} size="sm" />
               <span className="prow-name">
                 {c.platformName}
@@ -123,6 +128,7 @@ function AddAccount({ onAdded, first }: { onAdded: (id: string) => void; first?:
             key={x.id}
             type="button"
             className={x.id === pick ? 'prow-main prow-on' : 'prow-main'}
+            aria-pressed={x.id === pick}
             aria-label={x.name}
             disabled={!canFull}
             onClick={() => choose(x)}

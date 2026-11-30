@@ -1326,3 +1326,16 @@ select.input:disabled {
 .drow .log-what {
   min-width: 0;
 }
+
+/* The ok status on a selected channel row: a shade darker so it stays readable (4.5:1) on --sel. */
+.prow-on .st-ok {
+  color: #28704a;
+}
+
+/* On a phone, long lines of a config snippet wrap instead of scrolling (a scroll box needs a keyboard way in). */
+@media (max-width: 640px) {
+  .snip-code {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
