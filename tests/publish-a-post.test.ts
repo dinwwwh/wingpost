@@ -554,6 +554,13 @@ describe('publishing a post', () => {
     expect(await save({ id: pub.id, action: 'draft' })).toBe(
       '409 This post is already published and cannot be changed.',
     )
+    // A channel picked twice goes out once; a file that is gone is named, not a server error.
+    const twice = await c.ok('posts.save', { channels: ['x', 'x'], text: 'hi', action: 'draft' })
+    expect(twice.channels).toEqual(['x'])
+    await c.ok('posts.remove', { id: twice.id })
+    expect(await save({ media: [{ id: 'gone' }], action: 'draft' })).toBe(
+      '400 A file in this post was deleted from the media library. Take it off the post.',
+    )
     // X counts every link as 23 characters.
     const url = 'https://example.com/' + 'a'.repeat(300)
     expect(

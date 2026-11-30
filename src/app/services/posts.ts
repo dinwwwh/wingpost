@@ -215,8 +215,16 @@ export const saveInput = z.object({
 })
 export type SaveInput = z.infer<typeof saveInput>
 
+/** A channel or file picked twice (an agent may) is still one. */
+const once = (input: SaveInput): SaveInput => ({
+  ...input,
+  channels: [...new Set(input.channels)],
+  media: input.media?.filter((m, i, all) => all.findIndex((x) => x.id === m.id) === i),
+})
+
 /** Checks a post can go out on its channels; returns human-readable problems. */
-export function problems(inst: Instance, input: SaveInput): string[] {
+export function problems(inst: Instance, raw: SaveInput): string[] {
+  const input = once(raw)
   const out: string[] = []
   if (!input.channels.length) out.push('Pick at least one channel.')
   const media = mediaRows(inst, input.media ?? [])
@@ -281,13 +289,18 @@ export function save(inst: Instance, actor: Actor, input: SaveInput): PostDTO {
   return p
 }
 
-function store(inst: Instance, input: SaveInput, createdBy: string): PostDTO {
+function store(inst: Instance, raw: SaveInput, createdBy: string): PostDTO {
+  const input = once(raw)
   const t = inst.now()
   const existing = input.id ? must(inst, input.id) : undefined
   if (existing?.status === 'publishing') throw busy()
   if (existing?.status === 'published')
     throw new UserError('This post is already published and cannot be changed.', 'CONFLICT')
   for (const id of input.channels) channels.row(inst, id)
+  if (mediaRows(inst, input.media ?? []).length !== (input.media?.length ?? 0))
+    throw new UserError(
+      'A file in this post was deleted from the media library. Take it off the post.',
+    )
 
   let status: PostStatus = 'draft'
   let at: Date | null = input.scheduledAt ?? existing?.scheduledAt ?? null
@@ -363,7 +376,6 @@ function store(inst: Instance, input: SaveInput, createdBy: string): PostDTO {
     if (m.length)
       tx.insert(postMedia)
         .values(m.map((x, i) => ({ postId: id, mediaId: x.id, position: i, alt: x.alt ?? null })))
-        .onConflictDoNothing()
         .run()
   })
 
