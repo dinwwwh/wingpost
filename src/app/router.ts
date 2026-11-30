@@ -108,7 +108,8 @@ const appRouter = {
         'queue.pause',
         input.paused ? 'Paused the queue' : 'Resumed the queue',
       )
-      return { paused: input.paused }
+      // Posts that came due while paused go out at once: say how many.
+      return { paused: input.paused, due: input.paused ? 0 : posts.overdue(context.inst) }
     }),
   },
 

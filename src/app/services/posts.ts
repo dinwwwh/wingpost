@@ -7,6 +7,7 @@ import {
   inArray,
   isNotNull,
   lt,
+  lte,
   ne,
   notInArray,
   or,
@@ -175,6 +176,14 @@ export function publishingSoon(inst: Instance) {
     .limit(1)
     .get()
 }
+
+/** Scheduled posts whose time has come (they wait while the queue is paused). */
+export const overdue = (inst: Instance) =>
+  inst.db
+    .select({ n: sql<number>`count(*)` })
+    .from(posts)
+    .where(and(eq(posts.status, 'scheduled'), lte(posts.scheduledAt, inst.now())))
+    .get()!.n
 
 /** Posts by status; only those going to these channels when given. */
 export function counts(inst: Instance, channelIds?: string[]) {

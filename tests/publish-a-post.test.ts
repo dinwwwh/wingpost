@@ -1073,7 +1073,11 @@ describe('publishing a post', () => {
     // The post waits, and never fails or uses up its tries.
     await Bun.sleep(2000)
     expect((await c.ok('posts.get', { id: p.id })).status).toBe('scheduled')
-    await c.ok('settings.setQueuePaused', { paused: false })
+    // Resuming says how many posts came due and go out now.
+    expect(await c.ok('settings.setQueuePaused', { paused: false })).toEqual({
+      paused: false,
+      due: 1,
+    })
     await waitForPost(c, p.id, 'published', 3000)
     const log = (await c.ok<any[]>('audit.list', { q: 'the queue' })).map((e) => e.summary)
     expect(log.slice(0, 2)).toEqual(['Resumed the queue', 'Paused the queue'])
