@@ -1,6 +1,8 @@
+import { randomBytes } from 'node:crypto'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { crc32, deflateSync } from 'node:zlib'
 
 import { RPCJsonSerializer } from '@orpc/client'
 
@@ -333,6 +335,30 @@ export const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
   'base64',
 )
+
+/** A real PNG photo of random noise, w x h: about 3 bytes a pixel, as noise does not compress. */
+export function photo(w: number, h: number) {
+  const rows = randomBytes((w * 3 + 1) * h)
+  for (let y = 0; y < h; y++) rows[y * (w * 3 + 1)] = 0 // no filter
+  const chunk = (type: string, data: Buffer) => {
+    const b = Buffer.alloc(12 + data.length)
+    b.writeUInt32BE(data.length)
+    b.write(type, 4)
+    data.copy(b, 8)
+    b.writeUInt32BE(crc32(b.subarray(4, 8 + data.length)), 8 + data.length)
+    return b
+  }
+  const head = Buffer.alloc(13)
+  head.writeUInt32BE(w)
+  head.writeUInt32BE(h, 4)
+  head.set([8, 2], 8) // 8-bit RGB
+  return Buffer.concat([
+    PNG.subarray(0, 8),
+    chunk('IHDR', head),
+    chunk('IDAT', deflateSync(rows, { level: 1 })),
+    chunk('IEND', Buffer.alloc(0)),
+  ])
+}
 
 export async function uploadPng(c: Client, name = 'shot.png', alt = 'A tiny test image') {
   const fd = new FormData()

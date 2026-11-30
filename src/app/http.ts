@@ -69,21 +69,23 @@ const routes: HttpRoute[] = [
     }
   },
 
-  ({ inst, path, req, actor }) => {
+  async ({ inst, path, req, actor }) => {
     if (!path.startsWith('media/')) return
     const key = path.slice('media/'.length)
+    const q = new URL(req.url).searchParams
     // A signed link lets a platform download a file it is about to post (Threads).
-    if (!actor && !media.linkValid(inst, key, new URL(req.url).searchParams))
-      return deny(401, 'Sign in first')
+    if (!actor && !media.linkValid(inst, key, q)) return deny(401, 'Sign in first')
     try {
       const row = media.byKey(inst, key)
       const f = inst.files.file(key)
       if (!row || !f.size) return deny(404, 'Not found')
+      // A small copy for library tiles and the composer, so a phone does not fetch an 8 MB photo.
+      const thumb = q.has('thumb') && media.shrinks(row.mime) ? await media.thumb(f) : null
       // Served as its checked type, in a sandbox, so an uploaded file can never run as a page here.
       // A file is never rewritten under its name, so browsers keep it.
-      return new Response(f, {
+      return new Response(thumb ?? f, {
         headers: {
-          'content-type': row.mime,
+          'content-type': thumb ? 'image/webp' : row.mime,
           'cache-control': 'private, max-age=31536000, immutable',
           'x-content-type-options': 'nosniff',
           'content-security-policy': "sandbox; default-src 'none'",

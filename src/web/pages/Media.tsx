@@ -36,7 +36,15 @@ export function Thumb({
   size?: number
 }) {
   if (m.kind === 'image' && m.path)
-    return <img className="thumb" src={url(m.path)} alt="" loading="lazy" />
+    // GIFs keep moving; other photos come as a small copy.
+    return (
+      <img
+        className="thumb"
+        src={url(m.path.endsWith('.gif') ? m.path : `${m.path}?thumb`)}
+        alt=""
+        loading="lazy"
+      />
+    )
   return <Icon n={m.kind === 'video' ? 'video' : 'image'} size={size} />
 }
 

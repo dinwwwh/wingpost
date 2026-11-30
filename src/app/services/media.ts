@@ -219,6 +219,14 @@ function imageSize(b: Uint8Array): { w: number; h: number } | null {
 export const shrinks = (mime: string) =>
   mime === 'image/jpeg' || mime === 'image/png' || mime === 'image/webp'
 
+/** A photo at most 640 px on its long side, for small previews; null if it cannot be read. */
+export const thumb = async (f: Blob) =>
+  new Bun.Image(await f.bytes())
+    .resize(640, 640, { fit: 'inside', withoutEnlargement: true })
+    .webp({ quality: 75 })
+    .blob()
+    .catch(() => null)
+
 /**
  * A photo over `max` bytes as a smaller JPEG (as Bluesky's own app does for its 1 MB limit):
  * at most 2048 px on its long side, then smaller or lower quality until it fits.

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
-import { client, connectAll, type Server, signIn, startServer, uploadPng } from './harness'
+import { client, connectAll, photo, type Server, signIn, startServer, uploadPng } from './harness'
 import { startUpstream } from './upstream'
 
 let s: Server
@@ -18,6 +18,22 @@ afterAll(async () => {
 })
 
 describe('media library', () => {
+  test('tiles show a small copy of a photo, and the file itself stays whole', async () => {
+    const fd = new FormData()
+    fd.append('file', new File([photo(1500, 1000)], 'wide.png', { type: 'image/png' }))
+    const [m] = await (await c.fetch('api/media', { method: 'POST', body: fd })).json()
+    const small = await c.fetch(`${m.path}?thumb`)
+    expect(small.headers.get('content-type')).toBe('image/webp')
+    expect(small.headers.get('content-security-policy')).toContain('sandbox')
+    const bytes = await small.bytes()
+    expect(bytes.length).toBeLessThan(m.size / 4)
+    expect(await new Bun.Image(bytes).metadata()).toMatchObject({ width: 640, height: 427 })
+    expect((await (await c.fetch(m.path)).bytes()).length).toBe(m.size)
+    // A copy is only for someone signed in.
+    expect((await fetch(`${s.base}${m.path}?thumb`)).status).toBe(401)
+    await c.ok('media.remove', { id: m.id })
+  })
+
   test('uploaded files are shown safely, and only to signed-in devices', async () => {
     const m = await uploadPng(c, 'photo.png')
     expect(m.path).toEndWith('.png')
