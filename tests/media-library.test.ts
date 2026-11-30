@@ -39,6 +39,14 @@ describe('media library', () => {
         })
       ).status,
     ).toBe(400)
+    // A cut-off image is still taken, just without its size.
+    const fd = new FormData()
+    fd.append(
+      'file',
+      new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0])], 'cut.png'),
+    )
+    const [cut] = await (await c.fetch('api/media', { method: 'POST', body: fd })).json()
+    expect(cut).toMatchObject({ name: 'cut.png', width: null })
     // Missing files and paths outside the media folder are 404, never a server error.
     expect((await c.fetch('media/2020-01/nothing.png')).status).toBe(404)
     expect((await c.fetch('media/..%2Fsecret.key')).status).toBe(404)

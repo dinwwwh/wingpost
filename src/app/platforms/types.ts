@@ -98,11 +98,14 @@ export type Metrics = {
 /** What files a channel takes. Sizes are per file, in bytes. */
 export type Media = {
   maxImages: number
-  /** The only video types it plays; any type the library takes when not set. */
+  /** The only image and video types it takes; any type the library takes when not set. */
+  imageTypes?: string[]
   videoTypes?: string[]
   maxImageBytes?: number
   /** Animated GIFs may be larger than other images (X: 15 MB); maxImageBytes when not set. */
   maxGifBytes?: number
+  /** An animated GIF goes on its own, with no other files (X). */
+  gifAlone?: boolean
   maxVideoBytes?: number
   /** The most text that can go with the files in one message (Telegram); more goes on its own. */
   caption?: number

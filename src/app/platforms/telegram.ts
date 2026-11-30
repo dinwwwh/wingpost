@@ -54,10 +54,16 @@ async function sendMedia(ctx: PlatformCtx, media: MediaFile[], caption?: string)
   fd.set('chat_id', chat(ctx))
   if (media.length === 1) {
     const m = media[0]
-    const field = m.kind === 'video' ? 'video' : 'photo'
+    // A GIF sent as a photo stops moving; on its own it can go as an animation.
+    const [field, method] =
+      m.kind === 'video'
+        ? ['video', 'sendVideo']
+        : m.mime === 'image/gif'
+          ? ['animation', 'sendAnimation']
+          : ['photo', 'sendPhoto']
     fd.set(field, m.file, m.name)
     if (caption) fd.set('caption', caption)
-    return bot(ctx, m.kind === 'video' ? 'sendVideo' : 'sendPhoto', fd, 'Telegram post')
+    return bot(ctx, method, fd, 'Telegram post')
   }
   fd.set(
     'media',

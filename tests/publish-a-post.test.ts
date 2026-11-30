@@ -298,6 +298,7 @@ describe('publishing a post', () => {
   })
 
   test('a Bluesky video goes out as a video; a WebM is refused first', async () => {
+    await connectMastodon(c)
     const v = await uploadMp4(c)
     up.clear()
     const p = await c.ok('posts.save', {
@@ -317,9 +318,36 @@ describe('publishing a post', () => {
     const [webm] = await (await c.fetch('api/media', { method: 'POST', body: fd })).json()
     const check = { channels: ['bluesky', 'mastodon'], text: 'Clip', media: [{ id: webm.id }] }
     expect((await c.ok('posts.check', { ...check, action: 'now' })).problems).toEqual([
-      'clip.webm: Bluesky takes only MP4 video.',
+      'clip.webm: Bluesky takes only MP4 videos.',
     ])
     await c.ok('media.remove', { id: webm.id })
+  })
+
+  test('an image type a channel cannot show is refused before anything is sent', async () => {
+    await connectThreads(c)
+    await connectLinkedIn(c)
+    const send = async (name: string, head: string) => {
+      const fd = new FormData()
+      fd.append('file', new File([new TextEncoder().encode(head)], name))
+      return (await (await c.fetch('api/media', { method: 'POST', body: fd })).json())[0]
+    }
+    const gif = await send('moving.gif', 'GIF89a')
+    const webp = await send('photo.webp', 'RIFF\0\0\0\0WEBPVP8 ')
+    const problems = async (id: string) =>
+      (
+        await c.ok('posts.check', {
+          channels: ['threads', 'linkedin', 'x'],
+          text: 'Look',
+          media: [{ id }],
+          action: 'now',
+        })
+      ).problems
+    expect(await problems(gif.id)).toEqual(['moving.gif: Threads takes only JPEG or PNG images.'])
+    expect(await problems(webp.id)).toEqual([
+      'photo.webp: Threads takes only JPEG or PNG images.',
+      'photo.webp: LinkedIn takes only JPEG, PNG or GIF images.',
+    ])
+    for (const m of [gif, webp]) await c.ok('media.remove', { id: m.id })
   })
 
   test('an X video goes up as a video and the post waits until X has processed it', async () => {
@@ -478,6 +506,12 @@ describe('publishing a post', () => {
       ['sendPhoto', null],
       ['sendMessage', long],
     ])
+    // A GIF on its own keeps moving.
+    const fd = new FormData()
+    fd.append('file', new File([new TextEncoder().encode('GIF89a')], 'moving.gif'))
+    const [gif] = await (await c.fetch('api/media', { method: 'POST', body: fd })).json()
+    await send('Look', [{ id: gif.id }])
+    expect(sent().map((x) => [x.method, x.body.caption])).toEqual([['sendAnimation', 'Look']])
     await send('Just text', [])
     expect(sent()).toEqual([
       { method: 'sendMessage', body: { chat_id: '@mychannel', text: 'Just text' } },
@@ -552,9 +586,15 @@ describe('publishing a post', () => {
     }
     const photo = await send('big.png', 'image/png', [...PNG.subarray(0, 8)], 1.1)
     const clip = await send('big.mp4', 'video/mp4', [0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70], 11)
-    const problems = async (channel: string, id: string) =>
-      (await c.ok('posts.check', { channels: [channel], text: '', media: [{ id }], action: 'now' }))
-        .problems
+    const problems = async (channel: string, ...ids: string[]) =>
+      (
+        await c.ok('posts.check', {
+          channels: [channel],
+          text: '',
+          media: ids.map((id) => ({ id })),
+          action: 'now',
+        })
+      ).problems
     expect(await problems('bluesky', photo.id)).toEqual([
       'big.png is larger than 1 MB, the Bluesky limit.',
     ])
@@ -567,6 +607,10 @@ describe('publishing a post', () => {
     const png = await send('six.png', 'image/png', [...PNG.subarray(0, 8)], 6)
     expect(await problems('x', gif.id)).toEqual([])
     expect(await problems('x', png.id)).toEqual(['six.png is larger than 5 MB, the X limit.'])
+    // On X a GIF goes out alone.
+    expect(await problems('x', gif.id, photo.id)).toEqual([
+      'X takes one GIF on its own, with no other images.',
+    ])
     for (const m of [photo, clip, gif, png]) await c.ok('media.remove', { id: m.id })
   })
 
