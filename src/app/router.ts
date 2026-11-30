@@ -133,6 +133,7 @@ const appRouter = {
       const name = channels.nameOf(context.inst, input.id)
       const r = channels.remove(context.inst, input.id)
       context.inst.audit.add(context.actor, 'channel.remove', `Removed ${name}`, input.id)
+      groups.dropEmpty(context.inst, context.actor)
       return r
     }),
     setEnabled: full
