@@ -39,6 +39,6 @@
     "axe-core": "4.14.1",
     "drizzle-kit": "0.31.11",
     "playwright": "1.63.0",
-    "typescript": "5.9.3"
+    "typescript": "7.0.2"
   }
 }

@@ -54,7 +54,7 @@ export function unsubscribe(inst: Instance, endpoint: string) {
 
 /** Signs one VAPID JWT per push service for this send: most devices share one. */
 function vapidSigner(inst: Instance, v: Vapid) {
-  const key = createPrivateKey({ key: v.privateJwk as any, format: 'jwk' })
+  const key = createPrivateKey({ key: v.privateJwk, format: 'jwk' })
   const header = b64u(Buffer.from(JSON.stringify({ typ: 'JWT', alg: 'ES256' })))
   const base = inst.baseUrl
   const sub = base.protocol === 'https:' ? base.origin : 'mailto:admin@localhost'
