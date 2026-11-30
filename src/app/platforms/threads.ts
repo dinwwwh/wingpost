@@ -159,6 +159,7 @@ export const threads: Platform = {
   name: 'Threads',
   short: '@',
   limit: 500,
+  maxLinks: 5,
   docs: 'https://developers.facebook.com/docs/threads',
   about: 'Post to your Threads profile.',
   hint: 'No review needed. Create a Meta app with the Threads use case, add yourself as a Threads tester, and paste its Threads App ID and secret.',
