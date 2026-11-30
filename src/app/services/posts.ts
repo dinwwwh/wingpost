@@ -259,7 +259,10 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
         out.push(
           `${m.name}: ${name} takes only ${p.media.videoTypes.map(typeName).join(' or ')} video.`,
         )
-      const max = m.kind === 'image' ? p.media.maxImageBytes : p.media.maxVideoBytes
+      const max =
+        m.kind === 'video'
+          ? p.media.maxVideoBytes
+          : (m.mime === 'image/gif' && p.media.maxGifBytes) || p.media.maxImageBytes
       if (max && m.size > max)
         out.push(`${m.name} is larger than ${max / 1_000_000} MB, the ${name} limit.`)
     }
