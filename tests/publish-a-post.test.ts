@@ -109,7 +109,7 @@ describe('publishing a post', () => {
     const comments = up.find((x) => x.host.includes('facebook') && x.path.endsWith('/comments'))
     expect(comments.map((x) => [x.path, x.body.message])).toEqual([
       [
-        `/v21.0/${done.targets.find((t: any) => t.channelId === 'facebook').remoteId}/comments`,
+        `/v25.0/${done.targets.find((t: any) => t.channelId === 'facebook').remoteId}/comments`,
         'It runs from one folder.',
       ],
       [expect.any(String), 'Source: https://example.com/notes'],
@@ -958,7 +958,7 @@ describe('publishing a post', () => {
   })
 
   test('an expired sign-in fails at once, says to reconnect, and marks the channel', async () => {
-    up.fail['graph.facebook.com/v21.0/555/feed'] = {
+    up.fail['graph.facebook.com/v25.0/555/feed'] = {
       status: 400,
       body: { error: { message: 'Session has expired', type: 'OAuthException', code: 190 } },
       times: 1,
@@ -1452,7 +1452,7 @@ describe('a post is never sent twice', () => {
 
   test('a Facebook thread stopped at a comment carries on from that comment, without posting again', async () => {
     up.clear()
-    up.fail['graph.facebook.com/v21.0/555_'] = {
+    up.fail['graph.facebook.com/v25.0/555_'] = {
       status: 503,
       body: { error: { message: 'Service temporarily unavailable', code: 2 } },
       method: 'POST',
@@ -1466,7 +1466,7 @@ describe('a post is never sent twice', () => {
       action: 'now',
     })
     await final(p.id, 'published')
-    expect(up.find((x) => x.path === '/v21.0/555/feed' && x.method === 'POST')).toHaveLength(1)
+    expect(up.find((x) => x.path === '/v25.0/555/feed' && x.method === 'POST')).toHaveLength(1)
     expect(up.find((x) => x.path.endsWith('/comments')).map((x) => x.body.message)).toEqual([
       'Part two',
       'Part three',
@@ -1536,7 +1536,7 @@ describe('each channel tries again on its own', () => {
     try {
       const c2 = await signIn(s2, 'full', 'Laptop')
       await connectAll(c2)
-      up2.fail['graph.facebook.com/v21.0/555/feed'] = {
+      up2.fail['graph.facebook.com/v25.0/555/feed'] = {
         status: 400,
         body: { error: { message: 'Session has expired', type: 'OAuthException', code: 190 } },
         method: 'POST',
@@ -1563,7 +1563,7 @@ describe('each channel tries again on its own', () => {
       // Facebook's "temporarily blocked from posting" passes with time: it waits instead of failing.
       await c2.ok('channels.setEnabled', { id: 'facebook', enabled: true })
       await signInOn(c2, 'facebook')
-      up2.fail['graph.facebook.com/v21.0/555/feed'] = {
+      up2.fail['graph.facebook.com/v25.0/555/feed'] = {
         status: 400,
         body: {
           error: {

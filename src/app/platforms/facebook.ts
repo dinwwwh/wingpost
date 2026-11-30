@@ -9,7 +9,8 @@ import {
   SetupError,
 } from './types'
 
-const V = 'v21.0'
+// Each Graph version works for about two years: v25.0 until July 2028.
+const V = 'v25.0'
 const GRAPH = `https://graph.facebook.com/${V}`
 
 type Token = {
