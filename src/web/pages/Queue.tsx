@@ -84,9 +84,12 @@ export function Queue() {
     history.replaceState(null, '', location.pathname + (f === 'scheduled' ? '' : `?filter=${f}`))
   }
   const togglePause = () =>
-    act(
-      api.settings.setQueuePaused({ paused: !state.queuePaused }),
-      state.queuePaused ? 'Queue resumed' : 'Queue paused',
+    act(api.settings.setQueuePaused({ paused: !state.queuePaused }), (r) =>
+      r.paused
+        ? 'Queue paused'
+        : r.due
+          ? `Queue resumed: ${plural(r.due, 'post')} that came due ${r.due === 1 ? 'goes' : 'go'} out now`
+          : 'Queue resumed',
     )
   return (
     <div className="queue">
