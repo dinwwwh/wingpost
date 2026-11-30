@@ -254,9 +254,10 @@ async function run(cmd: string, args: string[], flags: Flags) {
       using inst = open()
       const list = inst.auth.listSessions()
       if (!list.length) console.log('No sessions yet. Run access-code to sign in.')
+      // No id: nothing here takes one. Sign out one device in Settings › Access.
       for (const s of list)
         console.log(
-          `${s.id}  ${SCOPE_LABEL[s.scope].padEnd(5)} ${s.name}  (last seen ${s.lastSeenAt.toISOString()})`,
+          `${SCOPE_LABEL[s.scope].padEnd(5)}  ${s.name}  (last seen ${s.lastSeenAt.toISOString().slice(0, 16).replace('T', ' ')} UTC)`,
         )
       return
     }
