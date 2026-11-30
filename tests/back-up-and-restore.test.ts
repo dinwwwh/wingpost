@@ -8,6 +8,7 @@ import {
   client,
   connectAll,
   listFiles,
+  mcpClient,
   pty,
   runCli,
   signIn,
@@ -392,7 +393,7 @@ describe('backups', () => {
     // Access changed after the backup: a session revoked, an agent token made.
     const lostId = (await lost.ok<any[]>('access.sessions')).find((x) => x.current).id
     await c.ok('access.revoke', { id: lostId })
-    await c.ok('tokens.create', { name: 'Agent', scope: 'draft' })
+    const agent = (await c.ok('tokens.create', { name: 'Agent', scope: 'draft' })).token
 
     // Only Full may restore.
     const w = await signIn(s, 'write', 'Phone')
@@ -433,6 +434,7 @@ describe('backups', () => {
     const c2 = client(s2.base, { cookie: c.cookie })
     expect((await client(s2.base, { cookie: lost.cookie }).call('posts.list')).status).toBe(401)
     expect((await c2.ok<any[]>('tokens.list')).map((t) => t.name)).toEqual(['Agent'])
+    expect((await mcpClient(s2.base, agent)('tools/list')).status).toBe(200)
     expect((await c2.ok('posts.get', { id: kept.id })).text).toBe('In the backup')
     expect((await c2.call('posts.get', { id: later.id })).status).toBe(404)
     const texts = (await c2.ok<any[]>('audit.list', {})).map((e) => e.summary)
