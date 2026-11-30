@@ -309,6 +309,10 @@ export const threads: Platform = {
     return { id: ids[0], url: link?.permalink }
   },
 
+  async renew(ctx) {
+    await fresh(ctx)
+  },
+
   async fetchReplies(ctx, since) {
     const { username } = tokenOf(ctx)
     // Replies come per post: look at the 10 newest posts, each with its replies at any depth.
