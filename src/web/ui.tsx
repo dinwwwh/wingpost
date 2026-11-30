@@ -206,14 +206,16 @@ export function Modal({
   )
 }
 
-/** A delete that cannot be undone asks once: the first click arms it, a second click deletes. */
-export function DeleteButton({
+/** A step that cannot be undone asks once: the first click arms it ("Click again to delete"), a second click does it. */
+export function ConfirmButton({
   className,
-  onDelete,
+  again = 'Click again to delete',
+  onConfirm,
   children,
 }: {
   className: string
-  onDelete: () => void
+  again?: string
+  onConfirm: () => void
   children: React.ReactNode
 }) {
   const [armed, setArmed] = React.useState(false)
@@ -226,10 +228,10 @@ export function DeleteButton({
     <button
       type="button"
       className={className}
-      onClick={() => (armed ? onDelete() : setArmed(true))}
+      onClick={() => (armed ? onConfirm() : setArmed(true))}
       onBlur={() => setArmed(false)}
     >
-      {armed ? 'Click again to delete' : children}
+      {armed ? again : children}
     </button>
   )
 }
