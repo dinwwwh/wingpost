@@ -323,7 +323,7 @@ describe('web app', () => {
       media: [{ id: m.id, alt: 'A cover' }],
       action: 'now',
     })
-    const now = new Date().toISOString()
+    const hourAgo = new Date(Date.now() - 61 * 60_000).toISOString()
     await Bun.sleep(1500)
     const got = await c.ok('posts.get', { id: p.id })
     up.state.xMentions = [
@@ -332,7 +332,7 @@ describe('web app', () => {
         text: 'Nice one',
         author_id: '7',
         conversation_id: got.targets.find((t: any) => t.channelId === 'x').remoteId,
-        created_at: now,
+        created_at: hourAgo,
       },
     ]
     await c.ok('inbox.sync')
@@ -341,6 +341,7 @@ describe('web app', () => {
     await login(page, 'full', 'Desk')
     await page.getByRole('button', { name: /^Inbox/ }).click()
     await see(page.locator('.th'), 'Xavier')
+    await see(page.locator('.th', { hasText: 'Xavier' }).locator('.th-time'), /^1 hour ago$/)
     // A reply says when it is close to the channel's limit, and can't be sent past it.
     const box = page.locator('#reply-in')
     await box.fill('a'.repeat(281))
