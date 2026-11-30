@@ -299,7 +299,7 @@ describe('publishing a post', () => {
 
   test('Bluesky links the hashtags its own app would, and no others', async () => {
     up.clear()
-    const text = 'We are #1 (#launch) and #ship. #café!'
+    const text = 'We are #1 (#launch) and #ship. #café! #2024goals'
     const p = await c.ok('posts.save', { channels: ['bluesky'], text, action: 'now' })
     await waitForPost(c, p.id, 'published')
     const { record } = up.find((x) => x.path.endsWith('createRecord'))[0].body
@@ -312,6 +312,7 @@ describe('publishing a post', () => {
     expect(tags).toEqual([
       ['ship', '#ship'],
       ['café', '#café'],
+      ['2024goals', '#2024goals'],
     ])
   })
 

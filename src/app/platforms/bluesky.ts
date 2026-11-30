@@ -180,10 +180,11 @@ async function richText(
   const byteAt = (i: number) => bytes(text.slice(0, i))
   const add = (start: number, end: number, feature: any) =>
     facets.push({ index: { byteStart: byteAt(start), byteEnd: byteAt(end) }, features: [feature] })
-  // As bsky.app: a tag starts with no digit, ends before trailing punctuation, and is at most 64 long.
-  for (const m of text.matchAll(/(^|\s)#([^\d\s]\S*)/g)) {
+  // As bsky.app: trailing punctuation is not part of a tag, a tag has something besides digits and
+  // punctuation ("#1" is not one), and it is at most 64 long.
+  for (const m of text.matchAll(/(^|\s)[#＃](\S+)/gu)) {
     const tag = m[2].replace(/\p{P}+$/u, '')
-    if (!tag || graphemes(tag) > 64) continue
+    if (!/[^\d\p{P}]/u.test(tag) || graphemes(tag) > 64) continue
     const start = m.index + m[1].length
     add(start, start + 1 + tag.length, { $type: 'app.bsky.richtext.facet#tag', tag })
   }
