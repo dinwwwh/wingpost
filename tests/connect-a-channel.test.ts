@@ -15,6 +15,7 @@ import {
   signInOn,
   startServer,
   tmp,
+  until,
   waitForPost,
 } from './harness'
 import { startUpstream } from './upstream'
@@ -358,12 +359,14 @@ describe('connecting a channel', () => {
     db.query("UPDATE secrets SET value = ? WHERE name = 'channel:linkedin:token'").run(
       JSON.stringify({ ...t, exp: Date.now() - 1000 }),
     )
+    // The daily check sees it before a scheduled post would fail.
+    db.run(`UPDATE jobs SET run_at = 0 WHERE kind = 'channels.renew' AND status = 'pending'`)
     db.close()
+    const status = async () =>
+      (await c.ok<any[]>('channels.list')).find((x) => x.id === 'linkedin').status
+    await until(async () => (await status()) === 'expired')
     expect((await c.ok('channels.test', { id: 'linkedin' })).error).toBe(
       'The LinkedIn sign-in expired after 60 days. Reconnect LinkedIn.',
-    )
-    expect((await c.ok<any[]>('channels.list')).find((x) => x.id === 'linkedin').status).toBe(
-      'expired',
     )
     await connectLinkedIn(c)
   })

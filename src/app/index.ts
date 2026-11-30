@@ -2,6 +2,9 @@ import * as backup from '../core/backup'
 import { errMsg } from '../core/errors'
 import type { AppModule } from '../core/instance'
 import { appMigrations } from './migrations'
+import { platform } from './platforms'
+import { rest } from './services/background'
+import * as channels from './services/channels'
 import * as inbox from './services/inbox'
 import { markFailed, publishPost } from './services/publisher'
 import * as push from './services/push'
@@ -9,6 +12,7 @@ import { queuePaused } from './services/settings'
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
+const DAY = 24 * HOUR
 
 export const wingpostApp: AppModule = {
   migrations: appMigrations,
@@ -28,6 +32,14 @@ export const wingpostApp: AppModule = {
           badge: inbox.unreadCount(inst),
           tag: 'inbox',
         })
+    })
+    // A sign-in that runs out when unused stays alive while nothing is posted.
+    inst.jobs.every('channels.renew', DAY, MINUTE, async () => {
+      for (const r of channels.all(inst)) {
+        const p = platform(r.platform)
+        if (!p.renew || !r.enabled || r.status === 'expired') continue
+        await p.renew(channels.ctxOf(inst, r)).catch((e) => rest(inst, r.id, e))
+      }
     })
     // Checks every hour; backs up once the last good backup is older than the schedule says.
     // A failed backup is tried again the next hour, and the owner is told once.

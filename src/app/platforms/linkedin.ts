@@ -265,6 +265,10 @@ export const linkedin: Platform = {
     return this.test(ctx)
   },
 
+  async renew(ctx) {
+    tokenOf(ctx)
+  },
+
   async test(ctx) {
     const me = (await api(ctx, '/v2/userinfo', undefined, 'LinkedIn sign-in')).body
     ctx.saveToken({ ...tokenOf(ctx), sub: me.sub })

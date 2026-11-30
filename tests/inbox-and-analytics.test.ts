@@ -889,7 +889,7 @@ describe('Threads', () => {
     expect(await c.ok('inbox.sync')).toEqual({ added: 30 })
   })
 
-  test('a Threads sign-in is renewed when it is a week old, and an expired one asks to reconnect', async () => {
+  test('a Threads sign-in is renewed when it is a week old, even with nothing posted, and an expired one asks to reconnect', async () => {
     const db = new Database(join(s.dataDir, 'wingpost.sqlite'))
     const age = (days: number) => {
       const row: any = db
@@ -908,6 +908,11 @@ describe('Threads', () => {
     up.clear()
     await c.ok('channels.test', { id: 'threads' })
     expect(up.find((x) => x.path === '/refresh_access_token')).toHaveLength(0) // fresh now
+    // The daily check renews it too, so it does not run out while nothing is posted.
+    age(8)
+    up.clear()
+    db.run(`UPDATE jobs SET run_at = 0 WHERE kind = 'channels.renew' AND status = 'pending'`)
+    await until(async () => up.find((x) => x.path === '/refresh_access_token').length === 1)
     // Past 60 days Threads refuses to renew it.
     up.state.thTokens.clear()
     age(61)
