@@ -336,6 +336,7 @@ const appRouter = {
         z.object({
           filter: z.enum(['all', 'unread', 'done']).optional(),
           channel: z.string().optional(),
+          limit: z.number().int().min(1).optional(),
         }),
       )
       .handler(({ input, context }) => inbox.threads(context.inst, input)),

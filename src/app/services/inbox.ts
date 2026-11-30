@@ -153,7 +153,7 @@ const messages = (msgs: Row[]) =>
 
 /**
  * Conversations, newest first, with counts for the filters. `withMessages` adds each listed one's
- * messages; `limit` keeps the newest few.
+ * messages; `limit` keeps the newest few, and `more` says some were left out.
  */
 export function threads(
   inst: Instance,
@@ -178,11 +178,13 @@ export function threads(
   }
   for (const t of open) counts.byChannel[t.channelId] = (counts.byChannel[t.channelId] ?? 0) + 1
   const f = opts.filter ?? 'all'
-  const list = (f === 'done' ? all.filter((t) => t.done) : open)
-    .filter((t) => (f !== 'unread' || t.unread) && (!opts.channel || t.channelId === opts.channel))
+  const shown = (f === 'done' ? all.filter((t) => t.done) : open).filter(
+    (t) => (f !== 'unread' || t.unread) && (!opts.channel || t.channelId === opts.channel),
+  )
+  const list = shown
     .slice(0, opts.limit)
     .map((t) => ({ ...t, messages: opts.withMessages ? messages(byKey.get(t.key)!) : undefined }))
-  return { threads: list, counts }
+  return { threads: list, counts, more: shown.length > list.length }
 }
 
 export function thread(inst: Instance, key: string) {

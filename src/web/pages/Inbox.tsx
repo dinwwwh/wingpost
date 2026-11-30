@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import { useApp } from '../ctx'
@@ -10,6 +10,8 @@ const FILTERS = [
   ['unread', 'Unread'],
   ['done', 'Done'],
 ] as const
+/** Conversations listed at first, and added by each Show older. */
+const PAGE = 100
 
 export function Inbox() {
   const { state, tz, canDraft, canWrite } = useApp()
@@ -18,9 +20,12 @@ export function Inbox() {
   const [sel, setSel] = React.useState<string | null>(null)
   const [reply, setReply] = React.useState('')
   const [busy, setBusy] = React.useState(false)
+  const [limit, setLimit] = React.useState(PAGE)
+  // The list stays while more of it loads.
   const q = useQuery({
-    ...orpc.inbox.threads.queryOptions({ input: { filter, channel } }),
+    ...orpc.inbox.threads.queryOptions({ input: { filter, channel, limit } }),
     refetchInterval: 60_000,
+    placeholderData: keepPreviousData,
   })
   const threads = q.data?.threads ?? []
   const counts = q.data?.counts
@@ -67,6 +72,7 @@ export function Inbox() {
     setFilter(f)
     setChannel(c)
     setSel(null)
+    setLimit(PAGE)
   }
   return (
     <div className="ib">
@@ -139,6 +145,18 @@ export function Inbox() {
         {q.data && !threads.length && (
           <div className="empty">
             {filter === 'done' ? 'Nothing marked done.' : 'All caught up.'}
+          </div>
+        )}
+        {q.data?.more && (
+          <div className="ib-more">
+            <button
+              type="button"
+              className="btn sm"
+              disabled={q.isPlaceholderData}
+              onClick={() => setLimit(limit + PAGE)}
+            >
+              Show older
+            </button>
           </div>
         )}
       </div>
