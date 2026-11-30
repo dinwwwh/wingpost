@@ -9,6 +9,7 @@ import {
   connectMastodon,
   connectTelegram,
   connectThreads,
+  PNG,
   type Server,
   signIn,
   signInOn,
@@ -240,6 +241,32 @@ describe('connecting a channel', () => {
     up.state.mastoMaxChars = 500
     await connectMastodon(c)
     expect(await check('a'.repeat(501))).toEqual(['The Mastodon version is 1 character too long.'])
+  })
+
+  test('a Mastodon server with its own file size limit gets it', async () => {
+    const c = await signIn(s)
+    const fd = new FormData()
+    const big = new Uint8Array(3_000_000)
+    big.set(PNG)
+    fd.append('file', new File([big], 'big.png', { type: 'image/png' }))
+    const [img] = await (await c.fetch('api/media', { method: 'POST', body: fd })).json()
+    const check = async () =>
+      (
+        await c.ok('posts.check', {
+          channels: ['mastodon'],
+          text: 'Hi',
+          media: [{ id: img.id }],
+          action: 'now',
+        })
+      ).problems
+    up.state.mastoMaxImage = 2 * 1024 * 1024
+    const r = await connectMastodon(c)
+    expect(r.channel.media.maxImageBytes).toBe(2 * 1024 * 1024)
+    expect(await check()).toEqual(['big.png is larger than 2.1 MB, the Mastodon limit.'])
+    up.state.mastoMaxImage = undefined
+    await connectMastodon(c)
+    expect(await check()).toEqual([])
+    await c.ok('media.remove', { id: img.id })
   })
 
   test('Threads connects by signing in there with a Threads app, and asks only for what is on', async () => {

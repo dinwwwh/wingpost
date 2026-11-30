@@ -11,6 +11,7 @@ import {
   type Feature,
   FEATURES,
   type KeyField,
+  type Media,
   type Platform,
   platform,
   type PlatformCtx,
@@ -124,6 +125,9 @@ function setStatus(inst: Instance, id: string, status: ChannelStatus, extra: Sta
 function connectedAs(inst: Instance, id: string, acc: Account) {
   if (acc.limit) inst.settings.set(`limit:${id}`, acc.limit)
   else inst.settings.delete(`limit:${id}`)
+  const media = Object.fromEntries(Object.entries(acc.media ?? {}).filter(([, v]) => v))
+  if (Object.keys(media).length) inst.settings.set(`media:${id}`, media)
+  else inst.settings.delete(`media:${id}`)
   setStatus(inst, id, 'ok', {
     accountName: acc.name,
     accountHandle: acc.handle ?? null,
@@ -133,11 +137,12 @@ function connectedAs(inst: Instance, id: string, acc: Account) {
   })
 }
 
-/** Characters per post and per reply or comment on this account (its server may differ). */
+/** Characters per post and per reply or comment, and the files it takes, on this account (its server may differ). */
 export function limitsOf(inst: Instance, r: Row) {
   const p = platform(r.platform)
   const limit = inst.settings.get(`limit:${r.id}`, p.limit)
-  return { limit, commentLimit: p.commentLimit ?? limit }
+  const media: Media = { ...p.media, ...inst.settings.get<Partial<Media>>(`media:${r.id}`, {}) }
+  return { limit, commentLimit: p.commentLimit ?? limit, media }
 }
 
 /** Features of a channel that need optional permissions, and whether the user wants them (default yes). */
@@ -227,7 +232,6 @@ function summary(inst: Instance, r: Row, name: string, status: ChannelStatus) {
     firstComment: p.firstComment,
     /** Replies can come into the Inbox. */
     replies: !!p.fetchReplies,
-    media: p.media,
     account: r.accountName ? { name: r.accountName, handle: r.accountHandle } : null,
     postingTimes: r.postingTimes,
   }
@@ -430,6 +434,7 @@ function freeId(base: string, used: Set<string>) {
 const PER_CHANNEL = [
   'features',
   'limit',
+  'media',
   'inbox:every',
   'inbox:quiet',
   'inbox:last',
