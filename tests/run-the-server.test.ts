@@ -48,6 +48,9 @@ describe('serving under a sub-path', () => {
     expect((await fetch(s.base + 'favicon.ico')).status).toBe(200)
     expect(man.icons.some((i: any) => i.purpose === 'maskable')).toBe(true)
 
+    // The restore page knows the server is back through the sub-path too (a proxy may pass only it).
+    expect(await (await fetch(s.base + 'healthz')).text()).toBe('ok')
+
     // A deep link is the app shell, so a reload on /wp/inbox works.
     expect(await (await fetch(s.base + 'inbox')).text()).toContain('<base href="/wp/"')
 

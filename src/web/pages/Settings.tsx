@@ -912,7 +912,7 @@ function Backup() {
     let down = false
     const start = Date.now()
     const check = async () => {
-      const ok = await fetch(new URL('/healthz', location.origin), { cache: 'no-store' }).then(
+      const ok = await fetch(url('healthz'), { cache: 'no-store' }).then(
         (r) => r.ok,
         () => false,
       )
@@ -925,7 +925,8 @@ function Backup() {
     return () => clearInterval(t)
   }, [restoring])
   const b = q.data
-  if (!b) return null
+  // It lists the bucket first, which can take a few seconds.
+  if (!b) return <div className="empty">Loading backups…</div>
   const sched = (patch: Partial<BackupState['schedule']>) =>
     act(api.backup.saveSchedule({ ...b.schedule, ...patch }), 'Saved')
   const lastAt = b.last?.at
