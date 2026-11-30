@@ -94,9 +94,16 @@ function sniff(b: Uint8Array): string | null {
   if (ascii(0, 'GIF87a') || ascii(0, 'GIF89a')) return 'image/gif'
   if (ascii(0, 'RIFF') && ascii(8, 'WEBP')) return 'image/webp'
   if (at(0, 0x1a, 0x45, 0xdf, 0xa3)) return 'video/webm'
-  if (ascii(4, 'ftyp')) return ascii(8, 'qt  ') ? 'video/quicktime' : 'video/mp4'
+  if (ascii(4, 'ftyp')) {
+    // The same box starts iPhone (HEIC) and AVIF photos and M4A audio, which are not video.
+    const brand = String.fromCharCode(...b.slice(8, 12))
+    if (NOT_VIDEO.has(brand)) return null
+    return brand === 'qt  ' ? 'video/quicktime' : 'video/mp4'
+  }
   return null
 }
+// prettier-ignore
+const NOT_VIDEO = new Set(['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'mif1', 'msf1', 'avif', 'avis', 'M4A ', 'M4B ', 'M4P '])
 
 /** Adds a file to the library for `actor` and logs it. */
 export async function upload(inst: Instance, actor: Actor, file: File, alt = '') {

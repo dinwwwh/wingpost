@@ -44,6 +44,15 @@ describe('media library', () => {
         })
       ).status,
     ).toBe(400)
+    // An iPhone photo (HEIC) starts like an MP4, but is no video: it is refused, with what is taken.
+    const heic = new FormData()
+    const head = new TextEncoder().encode('\0\0\0\x18ftypheic\0\0\0\0mif1heic')
+    heic.append('file', new File([head], 'IMG_0001.HEIC'))
+    const refused = await c.fetch('api/media', { method: 'POST', body: heic })
+    expect(refused.status).toBe(400)
+    expect((await refused.json()).error).toBe(
+      'IMG_0001.HEIC: only JPEG, PNG, GIF, WebP, MP4, MOV and WebM files are supported.',
+    )
     // A cut-off image is still taken, just without its size.
     const fd = new FormData()
     fd.append(
