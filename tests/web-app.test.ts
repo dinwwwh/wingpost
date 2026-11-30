@@ -531,8 +531,9 @@ describe('web app', () => {
     await page.getByRole('button', { name: /^Inbox/ }).click()
     const row = page.locator('.th', { hasText: 'Seen on my phone' })
     await see(row)
-    // Listing it does not open it, so it stays unread.
+    // Listing it does not open it, so it stays unread, and no empty pane sits under the list.
     expect(await page.locator('.ib-head').count()).toBe(0)
+    expect(await page.locator('.ib-pane').count()).toBe(0)
     expect(await unread()).toBe(true)
     await row.click()
     await see(page.locator('.ib-head'), 'Xavier')
