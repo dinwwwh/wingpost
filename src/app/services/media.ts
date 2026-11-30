@@ -6,6 +6,7 @@ import type { Actor } from '../../core/auth/provider'
 import { newId, newToken } from '../../core/auth/tokens'
 import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
+import type { MediaFile } from '../platforms'
 import { media, postMedia, posts } from '../schema'
 
 type MediaRow = typeof media.$inferSelect
@@ -212,4 +213,42 @@ function imageSize(b: Uint8Array): { w: number; h: number } | null {
     }
   }
   return null
+}
+
+/** Photos that can be made smaller to fit a channel's limit (not GIFs: they would stop moving). */
+export const shrinks = (mime: string) =>
+  mime === 'image/jpeg' || mime === 'image/png' || mime === 'image/webp'
+
+/**
+ * A photo over `max` bytes as a smaller JPEG (as Bluesky's own app does for its 1 MB limit):
+ * at most 2048 px on its long side, then smaller or lower quality until it fits.
+ */
+export async function fit(m: MediaFile, max: number | undefined): Promise<MediaFile> {
+  if (!max || m.size <= max || m.kind !== 'image' || !shrinks(m.mime)) return m
+  const src = await m.file.bytes()
+  for (const [side, quality] of [
+    [2048, 85],
+    [2048, 70],
+    [1600, 70],
+    [1200, 70],
+    [1024, 60],
+  ]) {
+    const img = new Bun.Image(src)
+      .resize(side, side, { fit: 'inside', withoutEnlargement: true })
+      .jpeg({ quality })
+    const out = await img.blob().catch(() => null)
+    if (!out) break // not an image it can read
+    if (out.size <= max)
+      return {
+        ...m,
+        mime: 'image/jpeg',
+        size: out.size,
+        file: out,
+        width: img.width,
+        height: img.height,
+      }
+  }
+  throw new UserError(
+    `${m.name} is larger than ${+(max / 1_000_000).toFixed(1)} MB and could not be made smaller.`,
+  )
 }

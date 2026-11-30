@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { randomBytes } from 'node:crypto'
+import { crc32, deflateSync } from 'node:zlib'
 
 import {
   connectAll,
@@ -673,9 +675,8 @@ describe('publishing a post', () => {
           action: 'now',
         })
       ).problems
-    expect(await problems('bluesky', photo.id)).toEqual([
-      'big.png is larger than 1 MB, the Bluesky limit.',
-    ])
+    // A photo is made smaller when it goes out; a GIF cannot be, or it would stop moving.
+    expect(await problems('bluesky', photo.id)).toEqual([])
     expect(await problems('discord', clip.id)).toEqual([
       'big.mp4 is larger than 10 MB, the Discord limit.',
     ])
@@ -684,7 +685,10 @@ describe('publishing a post', () => {
     const gif = await send('big.gif', 'image/gif', [...new TextEncoder().encode('GIF89a')], 6)
     const png = await send('six.png', 'image/png', [...PNG.subarray(0, 8)], 6)
     expect(await problems('x', gif.id)).toEqual([])
-    expect(await problems('x', png.id)).toEqual(['six.png is larger than 5 MB, the X limit.'])
+    expect(await problems('x', png.id)).toEqual([])
+    expect(await problems('bluesky', gif.id)).toEqual([
+      'big.gif is larger than 1 MB, the Bluesky limit.',
+    ])
     // On X a GIF goes out alone; on Telegram too, since an album would show it still.
     expect(await problems('x', gif.id, photo.id)).toEqual([
       'X takes one GIF on its own, with no other images.',
@@ -1712,17 +1716,52 @@ describe('channels and limits', () => {
     }
   })
 
-  test('X images over 5 MB are caught in the composer, not at publish time', async () => {
+  test('a photo too big for X and Bluesky goes out smaller there, and the library keeps it whole', async () => {
+    // A 1800 x 1000 photo of noise: 5.4 MB, over X's 5 MB and Bluesky's 1 MB.
+    const [w, h] = [1800, 1000]
+    const rows = randomBytes((w * 3 + 1) * h)
+    for (let y = 0; y < h; y++) rows[y * (w * 3 + 1)] = 0
+    const chunk = (type: string, data: Buffer) => {
+      const b = Buffer.alloc(12 + data.length)
+      b.writeUInt32BE(data.length)
+      b.write(type, 4)
+      data.copy(b, 8)
+      b.writeUInt32BE(crc32(b.subarray(4, 8 + data.length)), 8 + data.length)
+      return b
+    }
+    const head = Buffer.alloc(13)
+    head.writeUInt32BE(w)
+    head.writeUInt32BE(h, 4)
+    head.set([8, 2], 8)
+    const png = Buffer.concat([
+      PNG.subarray(0, 8),
+      chunk('IHDR', head),
+      chunk('IDAT', deflateSync(rows, { level: 1 })),
+      chunk('IEND', Buffer.alloc(0)),
+    ])
+    expect(png.length).toBeGreaterThan(5_000_000)
     const fd = new FormData()
-    fd.append('file', new File([PNG, new Uint8Array(5_100_000)], 'huge.png', { type: 'image/png' }))
+    fd.append('file', new File([png], 'noise.png', { type: 'image/png' }))
     const m = (await (await c.fetch('api/media', { method: 'POST', body: fd })).json())[0]
-    const r = await c.call('posts.save', {
-      channels: ['x'],
-      text: 'Huge',
+    up.clear()
+    const p = await c.ok('posts.save', {
+      channels: ['x', 'bluesky'],
+      text: 'Big photo',
       media: [{ id: m.id }],
       action: 'now',
     })
-    expect([r.status, String(r.error?.message)]).toEqual([400, expect.stringContaining('X limit')])
+    await waitForPost(c, p.id, 'published')
+
+    const blob = up.find((x) => x.path.endsWith('uploadBlob'))[0]
+    expect(blob.headers['content-type']).toBe('image/jpeg')
+    expect(Number(/[0-9]+/.exec(blob.body)![0])).toBeLessThanOrEqual(1_000_000)
+    const record = up.find((x) => x.path.endsWith('createRecord'))[0].body.record
+    expect(record.embed.images[0].aspectRatio).toEqual({ width: 1800, height: 1000 })
+    const init = up.find((x) => x.path === '/2/media/upload/initialize')[0].body
+    expect(init.media_type).toBe('image/jpeg')
+    expect(init.total_bytes).toBeLessThanOrEqual(5_000_000)
+    expect((await c.ok('media.list')).items.find((x: any) => x.id === m.id).size).toBe(png.length)
+    await c.ok('posts.remove', { id: p.id }).catch(() => {})
   })
 
   test('a thread sent as comments is held to the comment limit, and Telegram counts it all in one post', async () => {

@@ -100,7 +100,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
     const main = tg.textOverride ?? post.text
     const texts = textFor(p.threads, main, post.thread)
     if (p.firstComment && post.firstComment) texts.push(post.firstComment)
-    const parts: PublishPart[] = texts.map((text, i) => ({ text, media: i ? [] : files }))
+    const { media: takes } = channels.limitsOf(inst, r)
     let inflight: number | null = null
     const progress: Progress = {
       done,
@@ -116,6 +116,11 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
       },
     }
     try {
+      // Photos too big for this channel go out smaller.
+      const fitted = takes.byUrl
+        ? files
+        : await Promise.all(files.map((f) => media.fit(f, takes.maxImageBytes)))
+      const parts: PublishPart[] = texts.map((text, i) => ({ text, media: i ? [] : fitted }))
       const res = await p.publish(ctx, parts, progress)
       set({
         status: 'published',
