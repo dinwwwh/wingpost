@@ -23,7 +23,7 @@ import { fetchPublic } from '../../core/public-fetch'
 import { allows, type Scope } from '../../core/scopes'
 import { shift } from '../../core/time'
 import { platform } from '../platforms'
-import { countFor, LINK_RE, textFor } from '../platforms/count'
+import { countFor, linkCount, textFor } from '../platforms/count'
 import { type LinkCard, loadCard } from '../platforms/link-card'
 import { media, postMedia, posts, type PostStatus, postTargets } from '../schema'
 import { addDays, fromZoned, zoned } from '../time'
@@ -247,7 +247,7 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
       out.push(`The ${name} version is ${over} character${over > 1 ? 's' : ''} too long.`)
     // Each part goes out as its own post, so each has its own link limit.
     const links = (what: string, text: string) => {
-      const n = new Set(text.match(LINK_RE)).size
+      const n = linkCount(text)
       if (p.maxLinks && n > p.maxLinks)
         out.push(`${what} has ${n} links; ${name} takes at most ${p.maxLinks}.`)
     }
@@ -438,17 +438,20 @@ export function remove(inst: Instance, actor: Actor, id: string) {
   return { ok: true }
 }
 
-/** Moves a post to another time for `actor` (drag and drop on the calendar) and logs it. */
+/** Moves a post to another time for `actor` (drag and drop on the calendar) and logs it. A failed post moved later is tried again then. */
 export function move(inst: Instance, actor: Actor, id: string, at: Date) {
   const p = changeable(inst, actor.scope, id, 'move')
   if (isOut(p.status)) throw new UserError('Published posts stay where they are.', 'CONFLICT')
-  if (p.status === 'scheduled' && inPast(inst, at)) throw new UserError('That time is in the past.')
-  inst.db
-    .update(posts)
-    .set({ scheduledAt: at, updatedAt: inst.now() })
-    .where(eq(posts.id, id))
-    .run()
-  if (p.status === 'scheduled') queuePublish(inst, id, at)
+  if (p.status !== 'draft' && inPast(inst, at)) throw new UserError('That time is in the past.')
+  if (p.status === 'failed') reschedule(inst, id, at)
+  else {
+    inst.db
+      .update(posts)
+      .set({ scheduledAt: at, updatedAt: inst.now() })
+      .where(eq(posts.id, id))
+      .run()
+    if (p.status === 'scheduled') queuePublish(inst, id, at)
+  }
   const moved = get(inst, id)
   auditPost(inst, actor, 'post.move', moved)
   return moved
@@ -458,22 +461,26 @@ export function move(inst: Instance, actor: Actor, id: string, at: Date) {
 export function retry(inst: Instance, actor: Actor, id: string) {
   if (must(inst, id).status !== 'failed')
     throw new UserError('Only failed posts can be retried.', 'CONFLICT')
-  const now = inst.now()
+  reschedule(inst, id, inst.now())
+  const p = get(inst, id)
+  auditPost(inst, actor, 'post.retry', p)
+  return p
+}
+
+/** Schedules a failed post again at `at`: what did not go out is sent then. */
+function reschedule(inst: Instance, id: string, at: Date) {
   inst.db.transaction((tx) => {
-    // Retry is the person's go-ahead, also for a part whose answer was lost.
+    // The person's go-ahead, also for a part whose answer was lost.
     tx.update(postTargets)
       .set({ status: 'pending', error: null, sending: null })
       .where(and(eq(postTargets.postId, id), ne(postTargets.status, 'published')))
       .run()
     tx.update(posts)
-      .set({ status: 'scheduled', failReason: null, scheduledAt: now, updatedAt: now })
+      .set({ status: 'scheduled', failReason: null, scheduledAt: at, updatedAt: inst.now() })
       .where(eq(posts.id, id))
       .run()
   })
-  queuePublish(inst, id, now)
-  const p = get(inst, id)
-  auditPost(inst, actor, 'post.retry', p)
-  return p
+  queuePublish(inst, id, at)
 }
 
 /** Posting times for each channel, falling back to the default time. */

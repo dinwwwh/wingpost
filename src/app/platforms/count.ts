@@ -51,6 +51,13 @@ function countX(text: string): number {
   return n + weigh(t.slice(last))
 }
 
+/**
+ * Different links in a text, as Threads counts them: with or without https:// (so www.a.com and
+ * https://www.a.com are one link).
+ */
+export const linkCount = (text: string) =>
+  new Set(text.match(LINK)?.map((l) => l.replace(/^https?:\/\//i, ''))).size
+
 /** Links in post text, without trailing punctuation. */
 export const LINK_RE = /https?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)\]]/g
 

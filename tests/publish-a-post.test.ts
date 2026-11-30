@@ -350,8 +350,12 @@ describe('publishing a post', () => {
       Array.from({ length: n }, (_, i) => `https://example.com/${i}`).join(' ')
     const problems = async (text: string) =>
       (await c.ok('posts.check', { channels: ['threads'], text, action: 'now' })).problems
-    // The same link twice counts once.
-    expect(await problems(`${links(5)} https://example.com/0`)).toEqual([])
+    // The same link twice counts once, with or without https://.
+    expect(await problems(`${links(5)} https://example.com/0 example.com/1`)).toEqual([])
+    // A link written without https:// counts too, as Threads counts it.
+    expect(await problems(`${links(5)} www.example.org`)).toEqual([
+      'The Threads version has 6 links; Threads takes at most 5.',
+    ])
     expect(await problems(links(6))).toEqual([
       'The Threads version has 6 links; Threads takes at most 5.',
     ])
@@ -741,6 +745,19 @@ describe('publishing a post', () => {
     const log = await c.ok<any[]>('audit.list', { q: 'Flaky' })
     expect(log.some((e) => e.summary.startsWith('Retried “Flaky”'))).toBe(true)
   }, 30_000)
+
+  test('a failed post dragged to a later time goes out then', async () => {
+    up.fail['api.x.com/2/tweets'] = { status: 400, body: { detail: 'Try later' }, times: 1 }
+    const p = await c.ok('posts.save', { channels: ['x'], text: 'Moved on', action: 'now' })
+    await waitForPost(c, p.id, 'failed')
+    expect(await c.err('posts.move', { id: p.id, at: new Date(Date.now() - 86400_000) })).toBe(
+      '400 That time is in the past.',
+    )
+    const moved = await c.ok('posts.move', { id: p.id, at: new Date(Date.now() + 1000) })
+    expect(moved.status).toBe('scheduled')
+    expect(moved.failReason).toBeNull()
+    await waitForPost(c, p.id, 'published')
+  })
 
   test('an expired Bluesky sign-in is renewed quietly', async () => {
     up.fail['com.atproto.repo.createRecord'] = {
