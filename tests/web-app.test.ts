@@ -890,6 +890,27 @@ describe('web app', () => {
     await page.close()
   })
 
+  test('a long list in the queue shows 100 posts, and more on request', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await api.ok('settings.finishSetup')
+    const before = (await api.ok('state')).counts.draft
+    const ids: string[] = []
+    for (let i = 0; i < 105 - before; i++)
+      ids.push(
+        (await api.ok('posts.save', { channels: [], text: `Idea ${i}`, action: 'draft' })).id,
+      )
+    const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    await login(page, 'full', 'Long list')
+    await page.goto(s.base + 'queue?filter=draft')
+    await see(page.locator('.qmore'), '100 of 105')
+    expect(await page.locator('.qrow').count()).toBe(100)
+    await page.getByRole('button', { name: 'Show more' }).click()
+    await gone(page.locator('.qmore'))
+    expect(await page.locator('.qrow').count()).toBe(105)
+    await page.close()
+    for (const id of ids) await api.ok('posts.remove', { id })
+  }, 30_000)
+
   test('every screen passes an accessibility check, on a computer and on a phone', async () => {
     const c = await signIn(s, 'full', 'API')
     await c.ok('settings.finishSetup')
