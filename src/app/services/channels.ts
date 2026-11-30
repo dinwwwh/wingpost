@@ -522,6 +522,27 @@ export function remove(inst: Instance, id: string) {
         .set({ status: 'draft', updatedAt: inst.now() })
         .where(and(inArray(posts.id, orphans), ne(posts.status, 'published')))
         .run()
+    // A post now out on every channel it has left (it failed only here) is published.
+    const out = inst.db
+      .select({ id: postTargets.postId, at: sql<number>`max(${postTargets.publishedAt})` })
+      .from(postTargets)
+      .where(inArray(postTargets.postId, [...left]))
+      .groupBy(postTargets.postId)
+      .having(sql`sum(${postTargets.status} != 'published') = 0`)
+      .all()
+    for (const p of out) {
+      inst.jobs.cancel(`post:${p.id}`)
+      inst.db
+        .update(posts)
+        .set({
+          status: 'published',
+          publishedAt: new Date(p.at),
+          failReason: null,
+          updatedAt: inst.now(),
+        })
+        .where(and(eq(posts.id, p.id), ne(posts.status, 'published')))
+        .run()
+    }
   }
   forget(inst, id)
   if (r.appId && !all(inst).some((x) => x.appId === r.appId))
