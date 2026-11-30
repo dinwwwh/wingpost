@@ -251,12 +251,14 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
         if (count(part) > commentLimit) out.push(`Thread post ${i + 2} is too long for ${name}.`)
     if (p.firstComment && input.firstComment && count(input.firstComment) > commentLimit)
       out.push(`The first comment is too long for ${name}.`)
-    if (vids && !p.media.video) out.push(`${name} does not take video from Wingpost yet.`)
-    else if (vids && media.length > 1)
-      out.push(`${name} takes one video on its own, with no images.`)
+    if (vids && media.length > 1) out.push(`${name} takes one video on its own, with no images.`)
     if (media.length - vids > p.media.maxImages)
       out.push(`${name} takes at most ${p.media.maxImages} images.`)
     for (const m of media) {
+      if (m.kind === 'video' && p.media.videoTypes && !p.media.videoTypes.includes(m.mime))
+        out.push(
+          `${m.name}: ${name} takes only ${p.media.videoTypes.map(typeName).join(' or ')} video.`,
+        )
       const max = m.kind === 'image' ? p.media.maxImageBytes : p.media.maxVideoBytes
       if (max && m.size > max)
         out.push(`${m.name} is larger than ${max / 1_000_000} MB, the ${name} limit.`)
@@ -265,10 +267,20 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
   return out
 }
 
+/** video/mp4 -> MP4, video/quicktime -> MOV. */
+const typeName = (mime: string) =>
+  mime === 'video/quicktime' ? 'MOV' : mime.split('/')[1].toUpperCase()
+
 function mediaRows(inst: Instance, refs: { id: string }[]) {
   if (!refs.length) return []
   return inst.db
-    .select({ id: media.id, kind: media.kind, size: media.size, name: media.name })
+    .select({
+      id: media.id,
+      kind: media.kind,
+      mime: media.mime,
+      size: media.size,
+      name: media.name,
+    })
     .from(media)
     .where(
       inArray(

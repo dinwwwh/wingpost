@@ -297,6 +297,31 @@ describe('publishing a post', () => {
     }
   })
 
+  test('a Bluesky video goes out as a video; a WebM is refused first', async () => {
+    const v = await uploadMp4(c)
+    up.clear()
+    const p = await c.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Clip',
+      media: [{ id: v.id }],
+      action: 'now',
+    })
+    await waitForPost(c, p.id, 'published')
+    const { embed } = up.find((x) => x.path.endsWith('createRecord'))[0].body.record
+    expect(embed).toMatchObject({
+      $type: 'app.bsky.embed.video',
+      video: { mimeType: 'video/mp4' },
+    })
+    const fd = new FormData()
+    fd.append('file', new File([new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0, 0, 0, 0])], 'clip.webm'))
+    const [webm] = await (await c.fetch('api/media', { method: 'POST', body: fd })).json()
+    const check = { channels: ['bluesky', 'mastodon'], text: 'Clip', media: [{ id: webm.id }] }
+    expect((await c.ok('posts.check', { ...check, action: 'now' })).problems).toEqual([
+      'clip.webm: Bluesky takes only MP4 video.',
+    ])
+    await c.ok('media.remove', { id: webm.id })
+  })
+
   test('an X video goes up as a video and the post waits until X has processed it', async () => {
     const v = await uploadMp4(c)
     up.clear()
