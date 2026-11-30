@@ -211,7 +211,11 @@ export interface Platform {
   choices?(ctx: PlatformCtx): { id: string; name: string }[]
   /** Switches to one of `choices`; must call ctx.saveToken. */
   choose?(ctx: PlatformCtx, id: string): Promise<Account>
-  /** Renews a sign-in that runs out when unused (Threads, 60 days). Called once a day. */
+  /**
+   * Called once a day: renews a sign-in that runs out when unused (Threads), or throws
+   * AuthExpiredError once it has run out (LinkedIn), so the channel asks to reconnect before a
+   * scheduled post fails.
+   */
   renew?(ctx: PlatformCtx): Promise<void>
 }
 
