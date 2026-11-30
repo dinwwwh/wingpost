@@ -1392,3 +1392,29 @@ select.input:disabled {
     scroll-margin-top: 76px;
   }
 }
+
+/* A month day's "+N more" and its phone dots are buttons that open the day's week. */
+button.mday-more,
+button.mdots {
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+button.mday-more {
+  font-size: 11.5px;
+  text-align: left;
+}
+button.mday-more:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+@media (max-width: 640px) {
+  /* The dots fill the rest of the day, so the whole day can be tapped. */
+  button.mdots {
+    flex: 1;
+    width: 100%;
+    min-height: 24px;
+    align-items: flex-start;
+  }
+}

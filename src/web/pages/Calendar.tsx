@@ -84,6 +84,11 @@ export function Calendar() {
   // Work out each post's day and time once, not on every render (dragging re-renders a lot).
   const byDay = React.useMemo(() => postsByDay(q.data ?? [], tz), [q.data, tz])
 
+  // A day in the month opens in the week view, where every post on it shows.
+  const openWeek = (d: string) => {
+    setAnchor(d)
+    pickView('week')
+  }
   const step = (n: number) =>
     setAnchor(view === 'week' ? addDays(anchor, 7 * n) : addMonths(anchor, n))
   const days = Array.from({ length: 7 }, (_, i) => addDays(start, i))
@@ -372,13 +377,21 @@ export function Calendar() {
                         </button>
                       ))}
                       {list.length > 3 && (
-                        <span className="mday-more">+{list.length - 3} more</span>
+                        <button type="button" className="mday-more" onClick={() => openWeek(d)}>
+                          +{list.length - 3} more
+                        </button>
                       )}
-                      <div className="mdots" aria-hidden="true">
+                      {/* On a phone the day shows dots: tapping it opens its week. */}
+                      <button
+                        type="button"
+                        className="mdots"
+                        aria-label={`${p.mon} ${p.num}: ${plural(list.length, 'post')}. Show its week`}
+                        onClick={() => openWeek(d)}
+                      >
                         {list.map((x) => (
                           <span key={x.id} className={`mdot-p mdot-${x.status}`}></span>
                         ))}
-                      </div>
+                      </button>
                     </div>
                   )
                 })}
