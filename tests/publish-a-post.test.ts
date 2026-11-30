@@ -417,6 +417,27 @@ describe('publishing a post', () => {
     expect(posted().at(-1).content).toEqual({ media: { id: 'urn:li:video:V1' } })
   })
 
+  test('a LinkedIn post with a link and no image gets a link preview', async () => {
+    await connectLinkedIn(c)
+    up.clear()
+    const p = await c.ok('posts.save', {
+      channels: ['linkedin'],
+      text: 'Read this: https://files.example/article.',
+      action: 'now',
+    })
+    await waitForPost(c, p.id, 'published')
+    const post = up.find((x) => x.host === 'api.linkedin.com' && x.path === '/rest/posts')[0].body
+    // LinkedIn does not read the page when a post comes through its API: Wingpost sends the card.
+    expect(post.content).toEqual({
+      article: {
+        source: 'https://files.example/article',
+        title: 'Wingpost & you',
+        description: 'Self-hosted posting',
+        thumbnail: expect.stringMatching(/^urn:li:image:/),
+      },
+    })
+  })
+
   test('a LinkedIn post that went through without saying its id is never sent again', async () => {
     up.clear()
     up.fail['api.linkedin.com/rest/posts'] = { status: 201, body: {}, method: 'POST', times: 1 }

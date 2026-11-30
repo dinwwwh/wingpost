@@ -1,3 +1,6 @@
+import { errMsg } from '../../core/errors'
+import { LINK_RE } from './count'
+import { loadCard } from './link-card'
 import {
   ApiError,
   AuthExpiredError,
@@ -58,15 +61,39 @@ async function put(ctx: PlatformCtx, url: string, body: Blob): Promise<string> {
   return res.headers.get('etag') ?? ''
 }
 
-async function uploadImage(ctx: PlatformCtx, m: MediaFile): Promise<string> {
+async function uploadImage(ctx: PlatformCtx, file: Blob): Promise<string> {
   const { body } = await api(
     ctx,
     '/rest/images?action=initializeUpload',
     { initializeUploadRequest: { owner: author(ctx) } },
     'LinkedIn upload',
   )
-  await put(ctx, body.value.uploadUrl, m.file)
+  await put(ctx, body.value.uploadUrl, file)
   return body.value.image
+}
+
+/**
+ * A link preview for the first link in the text. LinkedIn does not read the page itself when a post
+ * is made through its API, so the title, description and picture are sent. Never stops a post.
+ */
+async function article(ctx: PlatformCtx, text: string) {
+  const url = text.match(LINK_RE)?.[0]
+  if (!url) return undefined
+  try {
+    const got = await loadCard(ctx.fetchPublic, url)
+    if (!got?.card.title) return undefined
+    const { card, pic } = got
+    const thumbnail = pic
+      ? await uploadImage(ctx, new Blob([pic.bytes], { type: pic.type })).catch((e) => {
+          ctx.log('link card picture', errMsg(e))
+          return undefined
+        })
+      : undefined
+    return { article: { source: url, title: card.title, description: card.description, thumbnail } }
+  } catch (e) {
+    ctx.log('link card', errMsg(e))
+    return undefined
+  }
 }
 
 /** Uploads a video in the parts LinkedIn asks for, then waits until it can be posted. */
@@ -246,7 +273,7 @@ export const linkedin: Platform = {
       const video = files[0]?.kind === 'video'
       const ids = video
         ? [await uploadVideo(ctx, files[0])]
-        : await Promise.all(files.map((m) => uploadImage(ctx, m)))
+        : await Promise.all(files.map((m) => uploadImage(ctx, m.file)))
       const items = ids.map((id, i) => ({ id, altText: files[i].alt || undefined }))
       const content = video
         ? { media: { id: ids[0] } }
@@ -254,7 +281,7 @@ export const linkedin: Platform = {
           ? { multiImage: { images: items } }
           : items.length
             ? { media: items[0] }
-            : undefined
+            : await article(ctx, text)
       progress.sending(0)
       const { id } = await api(
         ctx,
