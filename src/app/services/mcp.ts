@@ -112,6 +112,25 @@ const slim = (p: posts.PostDTO) => ({
 const save = (inst: Instance, actor: Actor, input: posts.SaveInput) =>
   slim(posts.save(inst, actor, input))
 
+/** A saved post with what the call names changed: it keeps the rest, and its files' alt text. */
+function edited(inst: Instance, actor: Actor, id: string, a: Partial<PostArgs>) {
+  const cur = posts.changeable(inst, actor.scope, id, 'change')
+  const next = { ...fromPost(cur), ...a }
+  const alt = new Map(cur.media.map((m) => [m.id, m.alt]))
+  const media = (next.media_ids ?? []).map((id: string) => ({ id, alt: alt.get(id) }))
+  return { cur, next, more: { id, media } }
+}
+/** A new post from a call that may leave fields out: the save says what is missing. */
+const newPost = (a: Partial<PostArgs>): PostArgs => ({
+  ...a,
+  channels: a.channels ?? [],
+  text: a.text ?? '',
+})
+const postId = z
+  .string()
+  .optional()
+  .describe('Post id from list_posts: sends this draft or failed post instead of a new one')
+
 const ALL: Tool[] = [
   {
     id: 'list_channels',
@@ -169,15 +188,25 @@ const ALL: Tool[] = [
     desc: 'Read comments and replies, newest conversation first',
     scope: 'read',
     input: z.object({
-      unread_only: z.boolean().optional(),
+      show: z
+        .enum(['all', 'unread', 'done'])
+        .optional()
+        .describe('Open conversations (all, the default), unread ones, or those marked done'),
+      channel: z.string().optional().describe('Only this channel id'),
       limit: z.number().int().min(1).max(200).optional(),
     }),
-    run: (inst, a) =>
-      inbox.threads(inst, {
-        filter: a.unread_only ? 'unread' : 'all',
+    run: (inst, a) => {
+      const limit = a.limit ?? 50
+      if (a.channel) channels.row(inst, a.channel)
+      const r = inbox.threads(inst, {
+        filter: a.show ?? 'all',
+        channel: a.channel,
         withMessages: true,
-        limit: a.limit ?? 50,
-      }).threads,
+        limit,
+      })
+      // `more`: there are older conversations; ask with a higher limit.
+      return { items: r.threads, more: r.more }
+    },
   },
   {
     id: 'create_draft',
@@ -190,26 +219,36 @@ const ALL: Tool[] = [
     id: 'schedule_post',
     desc: 'Schedule a post for a date and time',
     scope: 'write',
-    input: postInput.extend({
+    input: postInput.partial().extend({
+      id: postId,
       at: isoTime
         .optional()
         .describe(
           "When to post: an ISO 8601 date-time (without Z or an offset like +07:00 it is in the workspace's time zone). Omit to use the next free queue time",
         ),
     }),
-    run: (inst, a, actor) =>
-      save(
-        inst,
-        actor,
-        toSave(a, a.at ? 'schedule' : 'queue', { scheduledAt: timeIn(inst, a.at) }),
-      ),
+    run: (inst, { id, at, ...a }, actor) => {
+      const action = at ? 'schedule' : 'queue'
+      const scheduledAt = timeIn(inst, at)
+      if (id) {
+        const { next, more } = edited(inst, actor, id, a)
+        return save(inst, actor, toSave(next, action, { ...more, scheduledAt }))
+      }
+      return save(inst, actor, toSave(newPost(a), action, { scheduledAt }))
+    },
   },
   {
     id: 'publish_now',
     desc: 'Publish a post right away',
     scope: 'write',
-    input: postInput,
-    run: (inst, a, actor) => save(inst, actor, toSave(a, 'now')),
+    input: postInput.partial().extend({ id: postId }),
+    run: (inst, { id, ...a }, actor) => {
+      if (id) {
+        const { next, more } = edited(inst, actor, id, a)
+        return save(inst, actor, toSave(next, 'now', more))
+      }
+      return save(inst, actor, toSave(newPost(a), 'now'))
+    },
   },
   {
     id: 'reply_to_comment',
@@ -223,7 +262,7 @@ const ALL: Tool[] = [
   },
   {
     id: 'update_post',
-    desc: 'Edit a draft or a scheduled post, or move it to another time',
+    desc: 'Edit a draft or a scheduled post, or move it to another time. To send a draft, use schedule_post or publish_now with its id',
     scope: 'draft',
     input: postInput.partial().extend({
       id: z.string().describe('Post id from list_posts'),
@@ -233,16 +272,16 @@ const ALL: Tool[] = [
           "A new time for the post: an ISO 8601 date-time (without Z or an offset like +07:00 it is in the workspace's time zone). A failed post given a time is tried again then",
         ),
     }),
-    run: (inst, { at, ...a }, actor) => {
+    run: (inst, { id, at, ...a }, actor) => {
       // An edit keeps what it does not name, and the post's status and time.
-      const cur = posts.changeable(inst, actor.scope, a.id, 'change')
+      const { cur, next, more } = edited(inst, actor, id, a)
+      if (cur.status === 'failed' && !at)
+        throw new UserError(
+          'This post failed. Give it a new time with at, or send it with publish_now and its id.',
+        )
       const action = cur.status === 'draft' ? 'draft' : 'schedule'
       const scheduledAt = timeIn(inst, at) ?? cur.scheduledAt
-      const next = { ...fromPost(cur), ...a }
-      // Alt text written for this post stays with its files.
-      const alt = new Map(cur.media.map((m) => [m.id, m.alt]))
-      const media = (next.media_ids ?? []).map((id: string) => ({ id, alt: alt.get(id) }))
-      return save(inst, actor, toSave(next, action, { id: a.id, scheduledAt, media }))
+      return save(inst, actor, toSave(next, action, { ...more, scheduledAt }))
     },
   },
   {
@@ -302,7 +341,10 @@ const ALL: Tool[] = [
       days: analytics.DAYS.optional(),
       channel: z.string().optional(),
     }),
-    run: (inst, a) => analytics.report(inst, { days: a.days ?? 30, channel: a.channel }),
+    run: (inst, a) => {
+      if (a.channel) channels.row(inst, a.channel) // an unknown id says so, not all zeros
+      return analytics.report(inst, { days: a.days ?? 30, channel: a.channel })
+    },
   },
 ]
 // Listed by the access they need (read first), so Settings › MCP reads top to bottom.

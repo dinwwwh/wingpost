@@ -262,6 +262,28 @@ describe('AI agents over MCP', () => {
     const after = await c.ok('posts.get', { id: did })
     expect(after.overrides).toEqual({ bluesky: 'Draft for Bluesky' })
     expect(after.media.map((m: any) => m.alt)).toEqual(['A red dot'])
+    // A Write token sends that draft as it is: no copy of it is made.
+    const sent = await call(writer, 'schedule_post', { id: did, at: at.toISOString() })
+    expect(sent.structuredContent).toMatchObject({
+      id: did,
+      status: 'scheduled',
+      text: 'Draft two',
+    })
+    expect((await c.ok('posts.get', { id: did })).overrides).toEqual({
+      bluesky: 'Draft for Bluesky',
+    })
+    expect((await call(drafter, 'schedule_post', { id: did })).isError).toBe(true)
+    await c.ok('posts.remove', { id: did })
+    // A failed post is fixed and sent again with its id; an edit alone says how.
+    up.fail['api.x.com/2/tweets'] = { status: 400, body: { title: 'Nope' }, times: 1 }
+    const flop = (await call(writer, 'publish_now', { channels: ['x'], text: 'Flop' }))
+      .structuredContent.id
+    await waitForPost(c, flop, 'failed')
+    expect((await call(writer, 'update_post', { id: flop, text: 'Fixed' })).content[0].text).toBe(
+      'This post failed. Give it a new time with at, or send it with publish_now and its id.',
+    )
+    await call(writer, 'publish_now', { id: flop, text: 'Fixed' })
+    expect((await waitForPost(c, flop, 'published')).text).toBe('Fixed')
 
     // Draft tokens delete drafts only, as Draft sessions do; published posts stay.
     expect((await call(drafter, 'delete_post', { id })).content[0].text).toBe(
@@ -280,6 +302,7 @@ describe('AI agents over MCP', () => {
     expect(deletes.map((e: any) => e.summary)).toEqual([
       'Deleted the post “Agent edited” on Bluesky',
       'Deleted the post “Throwaway” on X',
+      'Deleted the post “Draft two” on Bluesky and X',
     ])
 
     up.state.fbComments = [
@@ -293,8 +316,14 @@ describe('AI agents over MCP', () => {
     await c.ok('inbox.sync')
     const gus = (await c.ok('inbox.threads', {})).threads.find((t: any) => t.author === 'Gus')
     up.clear()
-    const r = await call(writer, 'reply_to_comment', { thread_key: gus.key, text: 'Soon!' })
+    // An agent that sends the same reply twice at once, or again after a lost answer, posts it once.
+    const answer = () => call(writer, 'reply_to_comment', { thread_key: gus.key, text: 'Soon!' })
+    const [r, twin] = await Promise.all([answer(), answer()])
     expect(r.isError).toBeFalsy()
+    expect(twin.isError ? twin.content[0].text : 'sent once').toMatch(
+      /^(sent once|A reply to this conversation is on its way\. Try again in a moment\.)$/,
+    )
+    expect((await answer()).isError).toBeFalsy()
     expect(up.find((x) => x.path.endsWith('555_1_c9/comments'))).toHaveLength(1)
     const said = (await c.ok('audit.list', { q: 'Soon!' }))[0]
     expect(said.actor).toBe('Token “Writer” (Write)')
@@ -303,9 +332,33 @@ describe('AI agents over MCP', () => {
     const read = await call(writer, 'read_inbox', {})
     const convo = read.structuredContent.items.find((t: any) => t.key === gus.key)
     expect(convo.messages.map((m: any) => m.text)).toEqual(['Any docs?', 'Soon!'])
-    // Newest first, as many as asked for.
+    // Newest first, as many as asked for, saying when there are more.
     const one = await call(writer, 'read_inbox', { limit: 1 })
-    expect(one.structuredContent.items.map((t: any) => t.key)).toEqual([gus.key])
+    expect(one.structuredContent).toMatchObject({ items: [{ key: gus.key }], more: false })
+    up.state.fbComments.push({
+      id: '555_1_c10',
+      from: { id: '79', name: 'Hal' },
+      message: 'Nice',
+      created_time: new Date().toISOString(),
+    })
+    expect(await c.ok('inbox.sync')).toEqual({ added: 1 })
+    expect((await call(writer, 'read_inbox', { limit: 1 })).structuredContent).toMatchObject({
+      items: [{ author: 'Hal' }],
+      more: true,
+    })
+    // Conversations marked done stay within reach, and one channel can be asked for.
+    await c.ok('inbox.setDone', { key: gus.key, done: true })
+    const done = await call(writer, 'read_inbox', { show: 'done' })
+    expect(done.structuredContent.items.map((t: any) => t.key)).toEqual([gus.key])
+    await c.ok('inbox.setDone', { key: gus.key, done: false })
+    const fb = await call(writer, 'read_inbox', { channel: 'facebook' })
+    expect(fb.structuredContent.items.every((t: any) => t.channelId === 'facebook')).toBe(true)
+    expect((await call(writer, 'read_inbox', { channel: 'twitter' })).content[0].text).toBe(
+      'Unknown channel: twitter',
+    )
+    expect((await call(writer, 'get_analytics', { channel: 'twitter' })).content[0].text).toBe(
+      'Unknown channel: twitter',
+    )
     const bad = await call(writer, 'read_inbox', { limit: -1 })
     expect([bad.isError, bad.content[0].text]).toEqual([
       true,

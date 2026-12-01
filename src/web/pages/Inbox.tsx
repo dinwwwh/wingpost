@@ -59,9 +59,16 @@ export function Inbox() {
   const th = t.data
   // Again once the conversation has loaded: before, the page may be too short to scroll that far.
   const pane = React.useRef<HTMLDivElement>(null)
+  const list = React.useRef<HTMLDivElement>(null)
+  const box = React.useRef<HTMLFormElement>(null)
   React.useEffect(() => {
     if (sel) showDetail(pane.current)
-  }, [sel, !!th])
+    // A long conversation opens at its newest message, with the reply box in view.
+    const el = list.current
+    if (!el) return
+    if (!phone) el.scrollTop = el.scrollHeight
+    else if (sel) (box.current ?? el.lastElementChild)?.scrollIntoView({ block: 'nearest' })
+  }, [sel, th?.key])
   const chan = (id: string) => state.channels.find((c) => c.id === id)
   const chName = (id: string) => chan(id)?.name ?? id
   const chTile = (id: string) => {
@@ -87,7 +94,10 @@ export function Inbox() {
   async function done() {
     if (!th) return
     const msg = th.done ? 'Moved back to the inbox' : 'Marked as done'
-    if (await act(api.inbox.setDone({ key: th.key, done: !th.done }), msg)) setSel(null)
+    if (!(await act(api.inbox.setDone({ key: th.key, done: !th.done }), msg))) return
+    // The list without it first: else the one just moved would open again.
+    await q.refetch()
+    setSel(null)
   }
   // Characters left in the reply, shown once it gets close to the channel's limit.
   const replyC = th ? chan(th.channelId) : undefined
@@ -217,7 +227,7 @@ export function Inbox() {
                   </button>
                 )}
               </div>
-              <div className="ib-thread">
+              <div className="ib-thread" ref={list}>
                 {th.postText && (
                   <div className="ctx">
                     <div className="ctx-l">Your post on {chName(th.channelId)}</div>
@@ -237,7 +247,7 @@ export function Inbox() {
                 ))}
               </div>
               {canWrite && (
-                <form className="replybox" onSubmit={send}>
+                <form className="replybox" ref={box} onSubmit={send}>
                   <label className="sr" htmlFor="reply-in">
                     Reply
                   </label>

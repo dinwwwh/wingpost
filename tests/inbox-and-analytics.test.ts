@@ -44,6 +44,31 @@ afterAll(async () => {
 })
 
 const remote = (ch: string) => post.targets.find((t: any) => t.channelId === ch).remoteId
+
+/** A phone's push keys, and how it reads a notification sent to it (RFC 8291, as browsers do). */
+function phoneKeys() {
+  const ua = createECDH('prime256v1')
+  const uaPub = ua.generateKeys()
+  const auth = randomBytes(16)
+  const keys = { p256dh: uaPub.toString('base64url'), auth: auth.toString('base64url') }
+  const read = (sent: unknown) => {
+    const body = Buffer.from(sent as Uint8Array)
+    const salt = body.subarray(0, 16)
+    const idlen = body[20]
+    const asPub = body.subarray(21, 21 + idlen)
+    const ct = body.subarray(21 + idlen)
+    const shared = ua.computeSecret(asPub)
+    const info = Buffer.concat([Buffer.from('WebPush: info\0'), uaPub, asPub])
+    const ikm = Buffer.from(hkdfSync('sha256', shared, auth, info, 32))
+    const derive = (label: string, n: number) =>
+      Buffer.from(hkdfSync('sha256', ikm, salt, Buffer.from(`Content-Encoding: ${label}\0`), n))
+    const dec = createDecipheriv('aes-128-gcm', derive('aes128gcm', 16), derive('nonce', 12))
+    dec.setAuthTag(ct.subarray(ct.length - 16))
+    const plain = Buffer.concat([dec.update(ct.subarray(0, ct.length - 16)), dec.final()])
+    return JSON.parse(plain.subarray(0, plain.lastIndexOf(2)).toString())
+  }
+  return { keys, read }
+}
 describe('the inbox', () => {
   test('replies from all three platforms arrive with their post, and you can answer them', async () => {
     const now = new Date().toISOString()
@@ -461,20 +486,12 @@ describe('analytics', () => {
 
 describe('phone notifications', () => {
   test('a phone gets a notification only it can read, and dead phones are dropped', async () => {
-    const ua = createECDH('prime256v1')
-    const uaPub = ua.generateKeys()
-    const auth = randomBytes(16)
+    const { keys, read } = phoneKeys()
     const { key } = await c.ok('push.publicKey')
     expect(Buffer.from(key, 'base64url')).toHaveLength(65)
 
-    await c.ok('push.subscribe', {
-      endpoint: 'https://push.example/live',
-      keys: { p256dh: uaPub.toString('base64url'), auth: auth.toString('base64url') },
-    })
-    await c.ok('push.subscribe', {
-      endpoint: 'https://push.example/dead',
-      keys: { p256dh: uaPub.toString('base64url'), auth: auth.toString('base64url') },
-    })
+    await c.ok('push.subscribe', { endpoint: 'https://push.example/live', keys })
+    await c.ok('push.subscribe', { endpoint: 'https://push.example/dead', keys })
     expect(
       await c.err('push.subscribe', {
         endpoint: 'http://push.example/insecure',
@@ -493,32 +510,7 @@ describe('phone notifications', () => {
     )
     expect(jwt.aud).toBe('https://push.example')
 
-    // RFC 8291 decryption, as the browser does it.
-    const body = Buffer.from(sent.body as Uint8Array)
-    const salt = body.subarray(0, 16)
-    const idlen = body[20]
-    const asPub = body.subarray(21, 21 + idlen)
-    const ct = body.subarray(21 + idlen)
-    const shared = ua.computeSecret(asPub)
-    const ikm = Buffer.from(
-      hkdfSync(
-        'sha256',
-        shared,
-        auth,
-        Buffer.concat([Buffer.from('WebPush: info\0'), uaPub, asPub]),
-        32,
-      ),
-    )
-    const cek = Buffer.from(
-      hkdfSync('sha256', ikm, salt, Buffer.from('Content-Encoding: aes128gcm\0'), 16),
-    )
-    const nonce = Buffer.from(
-      hkdfSync('sha256', ikm, salt, Buffer.from('Content-Encoding: nonce\0'), 12),
-    )
-    const dec = createDecipheriv('aes-128-gcm', cek, nonce)
-    dec.setAuthTag(ct.subarray(ct.length - 16))
-    const plain = Buffer.concat([dec.update(ct.subarray(0, ct.length - 16)), dec.final()])
-    const msg = JSON.parse(plain.subarray(0, plain.lastIndexOf(2)).toString())
+    const msg = read(sent.body)
     expect(msg).toMatchObject({ title: 'Wingpost', body: 'Notifications are on.' })
 
     up.clear()
@@ -527,7 +519,6 @@ describe('phone notifications', () => {
     expect(up.find((x) => x.path === '/live')).toHaveLength(1)
 
     // Turning notifications on and off shows in Activity, under the device that did it.
-    const keys = { p256dh: uaPub.toString('base64url'), auth: auth.toString('base64url') }
     await c.ok('push.subscribe', { endpoint: 'https://push.example/spare', keys })
     await c.ok('push.unsubscribe', { endpoint: 'https://push.example/spare' })
     await c.ok('push.unsubscribe', { endpoint: 'https://push.example/spare' }) // already off
@@ -602,13 +593,8 @@ describe('phone notifications', () => {
     const s2 = await startServer({ upstream: up2.url, env: { WINGPOST_FIRST_RUN_MS: '5000' } })
     try {
       const c2 = await signIn(s2)
-      await c2.ok('push.subscribe', {
-        endpoint: 'https://push.example/phone',
-        keys: {
-          p256dh: createECDH('prime256v1').generateKeys().toString('base64url'),
-          auth: randomBytes(16).toString('base64url'),
-        },
-      })
+      const phone = phoneKeys()
+      await c2.ok('push.subscribe', { endpoint: 'https://push.example/phone', keys: phone.keys })
       await c2.ok('channels.add', { platform: 'bluesky' })
       await c2.ok('channels.saveKeys', {
         id: 'bluesky',
@@ -619,6 +605,12 @@ describe('phone notifications', () => {
         return x.length > 0 && x
       }, 20_000)
       expect(sent.map((x) => x.headers.topic)).toEqual(['inbox'])
+      // A later one replaces it on the phone, so it says how many wait in all.
+      expect(phone.read(sent[0].body)).toMatchObject({
+        title: 'New replies',
+        body: '1 unread conversation in your inbox',
+        badge: 1,
+      })
       expect((await c2.ok('inbox.threads', {})).threads.map((t: any) => t.author)).toEqual(['Ann'])
     } finally {
       await s2.stop()

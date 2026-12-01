@@ -21,12 +21,14 @@ export const wingpostApp: AppModule = {
     inst.jobs.hold('post.publish', () => queuePaused(inst))
     inst.jobs.every('inbox.sync', 5 * MINUTE, 10_000, async () => {
       const added = await inbox.sync(inst, { due: true })
-      if (added)
+      // Each one replaces the last on the phone, so it says how many wait in all.
+      const unread = added ? inbox.unreadCount(inst) : 0
+      if (unread)
         await push.notify(inst, {
           title: 'New replies',
-          body: `${added} new ${added === 1 ? 'reply' : 'replies'} in your inbox`,
+          body: `${unread} unread ${unread === 1 ? 'conversation' : 'conversations'} in your inbox`,
           url: inst.url('inbox'),
-          badge: inbox.unreadCount(inst),
+          badge: unread,
           tag: 'inbox',
         })
     })
