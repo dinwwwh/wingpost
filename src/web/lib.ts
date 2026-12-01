@@ -87,12 +87,24 @@ export const errMsg = (e: unknown) =>
     ? `Can't reach ${BRAND.name}. Check your connection, then try again.`
     : coreErrMsg(e)
 
-export function t12(t: string) {
+/** This browser shows a 24-hour clock (most of the world), not AM and PM (the US and a few more). */
+const H24 = (() => {
+  try {
+    const { hourCycle } = new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions()
+    return hourCycle === 'h23' || hourCycle === 'h24'
+  } catch {
+    return false
+  }
+})()
+const pad = (n: number) => String(n).padStart(2, '0')
+/** A time of day ("15:47") as this browser shows one: "3:47 PM", or "15:47" with a 24-hour clock. */
+export function clock(t: string) {
   const [h, m = '00'] = t.split(':')
   const n = Number(h)
-  return `${n % 12 || 12}:${m} ${n < 12 ? 'AM' : 'PM'}`
+  return H24 ? `${pad(n)}:${m}` : `${n % 12 || 12}:${m} ${n < 12 ? 'AM' : 'PM'}`
 }
-export const hourLabel = (h: number) => `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`
+export const hourLabel = (h: number) =>
+  H24 ? `${pad(h)}:00` : `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`
 
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -123,7 +135,7 @@ const otherYear = (year: number, tz: string) =>
   String(year) === today(tz).slice(0, 4) ? '' : `, ${year}`
 export function when(d: Date, tz: string) {
   const z = zoned(d, tz)
-  return `${dayLabel(z.date, tz)}, ${t12(z.time)}`
+  return `${dayLabel(z.date, tz)}, ${clock(z.time)}`
 }
 export function shortDate(d: Date, tz: string) {
   const p = parts(zoned(d, tz).date)

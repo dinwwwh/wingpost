@@ -1384,6 +1384,16 @@ describe('web app', () => {
     await days.last().getByRole('button', { name: 'Write a post for 3:47 PM' }).click()
     expect(await page.getByRole('dialog').getByLabel('Time').inputValue()).toBe('15:47')
     await page.close()
+    // A browser set to a 24-hour clock shows times that way, in the queue and the week.
+    const vi = track(
+      await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'vi-VN' }),
+    )
+    await login(vi, 'full', 'Laptop')
+    await see(vi.locator('.hours .hl'), '14:00')
+    await vi.getByRole('button', { name: /^Queue/ }).click()
+    await see(vi.locator('.qopen'), '15:47')
+    expect(await vi.locator('.qopen', { hasText: /[AP]M/ }).count()).toBe(0)
+    await vi.close()
     await api.ok('channels.setPostingTimes', { id: 'bluesky', times: before })
   })
 

@@ -6,6 +6,7 @@ import {
   accountName,
   addDays,
   api,
+  clock,
   dayLabel,
   orpc,
   parts,
@@ -15,7 +16,6 @@ import {
   postText,
   PST,
   type State,
-  t12,
   today,
   tzLabel,
 } from '../lib'
@@ -212,7 +212,7 @@ export function Queue() {
                   className="qrow"
                   onClick={() => compose({ id: p.id })}
                 >
-                  <span className="qr-time">{t12(p.at.time)}</span>
+                  <span className="qr-time">{clock(p.at.time)}</span>
                   <span className="qr-body">
                     <span className="qr-text">{postText(p)}</span>
                     <span className="qr-meta">
@@ -276,10 +276,10 @@ function OpenTimes({ date, times }: { date: string; times?: OpenTime[] }) {
           key={o.time}
           type="button"
           className="qopen-chip"
-          aria-label={`Write a post for ${t12(o.time)}`}
+          aria-label={`Write a post for ${clock(o.time)}`}
           onClick={() => compose({ date, time: o.time, channels: o.channels })}
         >
-          {t12(o.time)}
+          {clock(o.time)}
         </button>
       ))}
     </div>
@@ -304,12 +304,12 @@ function SlotRow({ c }: { c: State['channels'][number] }) {
       <div className="qs-times">
         {times.map((t) => (
           <span key={t} className="qslot">
-            {t12(t)}
+            {clock(t)}
             {canFull && (
               <button
                 type="button"
                 className="ghost icon"
-                aria-label={`Remove ${t12(t)} for ${name}`}
+                aria-label={`Remove ${clock(t)} for ${name}`}
                 onClick={() => save(times.filter((x) => x !== t))}
               >
                 <Icon n="x" size={12} />
