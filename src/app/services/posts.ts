@@ -6,7 +6,6 @@ import {
   gte,
   inArray,
   lt,
-  lte,
   ne,
   notInArray,
   or,
@@ -20,6 +19,7 @@ import { newId } from '../../core/auth/tokens'
 import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { fetchPublic } from '../../core/public-fetch'
+import { jobs } from '../../core/schema'
 import { allows, type Scope } from '../../core/scopes'
 import { shift } from '../../core/time'
 import { platform } from '../platforms'
@@ -31,7 +31,7 @@ import { addDays, fromZoned, zoned } from '../time'
 import { auditPost } from './audit'
 import * as channels from './channels'
 import { shrinks } from './media'
-import { general, tz } from './settings'
+import { general, queuePaused, tz } from './settings'
 
 type PostRow = typeof posts.$inferSelect
 type TargetRow = typeof postTargets.$inferSelect
@@ -167,23 +167,29 @@ export function list(
   return load(inst, (opts.limit === 'all' ? q : q.limit(opts.limit ?? 1000)).all())
 }
 
-/** True while a post is publishing or due within a minute, so the screens on show look often. */
+/** The post's next try is by `at`: not one waiting out a backoff or a rate limit. */
+const triesBy = (at: Date) =>
+  sql`exists (select 1 from ${jobs} where ${jobs.dedupeKey} = 'post:' || ${posts.id} and ${jobs.status} = 'pending' and ${jobs.runAt} <= ${+at})`
+
+/** True while a post is publishing or tries within a minute, so the screens on show look often. */
 export function publishingSoon(inst: Instance) {
-  const due = and(eq(posts.status, 'scheduled'), lt(posts.scheduledAt, shift(inst.now(), 60_000)))
+  const going = eq(posts.status, 'publishing')
+  // Nothing new starts while the queue is paused.
+  const due = and(eq(posts.status, 'scheduled'), triesBy(shift(inst.now(), 60_000)))
   return !!inst.db
     .select({ id: posts.id })
     .from(posts)
-    .where(or(eq(posts.status, 'publishing'), due))
+    .where(queuePaused(inst) ? going : or(going, due))
     .limit(1)
     .get()
 }
 
-/** Scheduled posts whose time has come (they wait while the queue is paused). */
+/** Scheduled posts whose next try has come (they wait while the queue is paused). */
 export const overdue = (inst: Instance) =>
   inst.db
     .select({ n: sql<number>`count(*)` })
     .from(posts)
-    .where(and(eq(posts.status, 'scheduled'), lte(posts.scheduledAt, inst.now())))
+    .where(and(eq(posts.status, 'scheduled'), triesBy(inst.now())))
     .get()!.n
 
 /** Scheduled posts still to go out on a channel. */
@@ -489,7 +495,9 @@ function store(inst: Instance, raw: SaveInput, createdBy: string): PostDTO {
     else if (input.action === 'queue') at = nextSlot(inst, due, t, input.id)
     else {
       if (!at) throw new UserError('Pick a date and time.')
-      if (inPast(inst, at))
+      // A scheduled post held past its time (a paused queue, a rate limit) keeps it when edited.
+      const kept = existing?.status === 'scheduled' && +at === +(existing.scheduledAt ?? 0)
+      if (inPast(inst, at) && !kept)
         throw new UserError('That time is in the past. Pick a later time or use Publish now.')
     }
   }
@@ -573,7 +581,8 @@ function store(inst: Instance, raw: SaveInput, createdBy: string): PostDTO {
         .run()
   })
 
-  if (status === 'scheduled') queuePublish(inst, id, at!)
+  // A kept time that has passed goes as soon as it can (never counted as missed).
+  if (status === 'scheduled') queuePublish(inst, id, at! < t ? t : at!)
   else inst.jobs.cancel(`post:${id}`)
   return get(inst, id)
 }

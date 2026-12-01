@@ -72,8 +72,13 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
 
   const targets = inst.db.select().from(postTargets).where(eq(postTargets.postId, postId)).all()
   const files = mediaFiles(inst, postId)
-  let retryable = false
-  let retryAfterMs = 0
+  // How long each channel that can pass with time should wait (0: the usual backoff).
+  const waits: number[] = []
+  // A long wait (a daily limit) says when the next try is, in the person's time zone.
+  const later = (ms: number) =>
+    ms >= 10 * 60_000 && job.attempts < job.maxAttempts
+      ? ` Trying again at ${when(inst, shift(t, ms))}.`
+      : ''
 
   const names = channels.namesOf(
     inst,
@@ -97,6 +102,12 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
     }
     // Turned off since the post was scheduled: nothing goes out there.
     if (!r.enabled) return fail(`${name} is turned off. Turn it on in Settings, then use Retry.`)
+    // Still waiting out a rate limit here: the other channels go on without it.
+    if (tg.retryAt && tg.retryAt > t) {
+      const ms = +tg.retryAt - +t
+      waits.push(ms)
+      return `${name}: ${tg.error ?? 'Waiting for its limit to reset.'}${later(ms)}`
+    }
     const ctx = channels.ctxOf(inst, r)
     const done = [...(tg.remoteParts ?? [])]
     const key = (i: number) => `${post.createdAt.getTime()}|${postId}.${id}|${i}`
@@ -108,7 +119,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
         found = await p.findByKey?.(ctx, key(tg.sending))
       } catch (e) {
         // The lookup itself failed: look again on the next try.
-        retryable = true
+        waits.push(0)
         set({ error: errMsg(e) })
         return `${name}: ${errMsg(e)}`
       }
@@ -148,6 +159,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
         remoteUrl: res.url ?? null,
         remoteParts: done,
         error: null,
+        retryAt: null,
         publishedAt: inst.now(),
       })
     } catch (e) {
@@ -161,13 +173,15 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
       if (e instanceof AuthExpiredError) channels.markExpired(inst, id, msg)
       // Each channel decides for itself: one that can pass with time stays pending, the rest fail.
       const again = (!lost || settleLater) && isRetryable(e)
-      set({ status: again ? 'pending' : 'failed', error: msg })
-      if (again) {
-        retryable = true
-        if (e instanceof ApiError) retryAfterMs = Math.max(retryAfterMs, e.retryAfterMs ?? 0)
-      }
+      const ms = again && e instanceof ApiError ? (e.retryAfterMs ?? 0) : 0
+      set({
+        status: again ? 'pending' : 'failed',
+        error: msg,
+        retryAt: ms ? shift(inst.now(), ms) : null,
+      })
+      if (again) waits.push(ms)
       inst.log.warn(`publish ${postId} to ${id} failed`, msg)
-      return `${name}: ${msg}`
+      return `${name}: ${msg}${later(ms)}`
     }
   }
   const errors = (await Promise.all(targets.map((t, n) => one(t, n)))).filter(
@@ -185,21 +199,18 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
     return
   }
   const msg = errors.join('\n')
-  // A long wait (a daily limit) says when the next try is, in the person's time zone.
-  const later =
-    retryable && retryAfterMs >= 10 * 60_000 && job.attempts < job.maxAttempts
-      ? `\nTrying again at ${when(inst, shift(inst.now(), retryAfterMs))}.`
-      : ''
   inst.db
     .update(posts)
-    .set({ status: 'scheduled', failReason: msg + later, updatedAt: inst.now() })
+    .set({ status: 'scheduled', failReason: msg, updatedAt: inst.now() })
     .where(eq(posts.id, postId))
     .run()
-  // Retrying only helps when some target failed for a reason that can pass.
-  throw !retryable
+  // Retrying only helps when some target failed for a reason that can pass; the next try is
+  // when the first of them may go.
+  const soonest = Math.min(...waits)
+  throw !waits.length
     ? new PermanentError(msg)
-    : retryAfterMs
-      ? new RetryLater(msg, retryAfterMs)
+    : soonest
+      ? new RetryLater(msg, soonest)
       : new Error(msg)
 }
 
