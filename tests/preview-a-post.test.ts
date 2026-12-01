@@ -1,7 +1,7 @@
 // The composer's preview: what a person sees before a post goes out, channel by channel.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
-import { type Browser, chromium, type Locator, type Page } from 'playwright'
+import { type Browser, chromium, devices, type Locator, type Page } from 'playwright'
 
 import {
   type Client,
@@ -9,6 +9,7 @@ import {
   connectDiscord,
   connectLinkedIn,
   connectTelegram,
+  cutOff,
   type Server,
   signIn,
   startServer,
@@ -248,6 +249,38 @@ describe('preview a post', () => {
     ]).toEqual([1, 0])
     await close()
     await c.ok('channels.remove', { id: 'x-2' })
+  }, 30_000)
+
+  test('on the smallest phone, a long word stays inside every preview', async () => {
+    const word = 'y'.repeat(80)
+    const file = await uploadPng(c, 'wide.png', '')
+    const all = (await c.ok('state')).channels.map((ch: { id: string }) => ch.id)
+    const p = await c.ok('posts.save', {
+      action: 'draft',
+      channels: all,
+      text: `A long word ${word}`,
+      media: [{ id: file.id, alt: '' }],
+    })
+    const phone = devices['iPhone SE']
+    const ctx = await browser.newContext({ ...phone })
+    const small = await ctx.newPage()
+    small.on('pageerror', (e) => errors.push(String(e)))
+    await small.goto(s.base)
+    await small.getByRole('button', { name: 'Full', exact: true }).click()
+    await small.locator('#code-in').fill(await s.code('full', 'Phone'))
+    await small.getByRole('button', { name: 'Unlock workspace' }).click()
+    await see(small.getByRole('heading', { name: 'Calendar' }))
+    await small.goto(`${s.base}?post=${p.id}`)
+    const tabs = small.getByRole('dialog').locator('.pvt')
+    await see(tabs)
+    expect(await tabs.count()).toBe(all.length)
+    for (const tab of await tabs.all()) {
+      await tab.click()
+      await see(small.locator('.pv'), word)
+      const path = (await tab.getAttribute('aria-label'))!
+      expect({ path, cut: await cutOff(small, phone.viewport.width) }).toEqual({ path, cut: [] })
+    }
+    await ctx.close()
   }, 30_000)
 
   test('no errors in the browser console', () => {

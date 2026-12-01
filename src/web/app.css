@@ -1268,7 +1268,13 @@ select.input:disabled {
   color: var(--acText);
   align-self: center;
 }
+/* On a small phone the name gives way, the time never. */
+.pvd-h .pv-name {
+  flex: 0 1 auto;
+  min-width: 0;
+}
 .pvd .pv-time {
+  flex: none;
   font-size: 12px;
 }
 .pv-p-discord .pv-text {
@@ -1340,6 +1346,7 @@ select.input:disabled {
 }
 .drow .log-what {
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* The ok status on a selected channel row: a shade darker so it stays readable (4.5:1) on --sel. */
@@ -1374,6 +1381,10 @@ select.input:disabled {
 .reply-left {
   margin-left: auto;
   font-size: 12px;
+}
+/* A long word or link in a listed reply wraps, so its two lines end with "…". */
+.th-snip {
+  overflow-wrap: anywhere;
 }
 /* Replies and the post they answer keep their line breaks, and a long word or link wraps. */
 .bubble,
