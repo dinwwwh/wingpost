@@ -1613,3 +1613,11 @@ button.mday-more:hover {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+/* Week view: posts side by side leave room for the time and the text only. */
+.ev-narrow {
+  padding: 4px 5px;
+}
+.ev-narrow .ev-chs {
+  display: none;
+}

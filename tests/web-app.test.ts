@@ -1232,7 +1232,7 @@ describe('web app', () => {
     await page.close()
   }, 30_000)
 
-  test('a busy day in the month view opens its week, on a computer and on a phone', async () => {
+  test('a busy day in the month view opens its week with every post in view, on a computer and on a phone', async () => {
     const api = await signIn(s, 'full', 'API')
     await connectAll(api)
     await api.ok('settings.finishSetup')
@@ -1242,12 +1242,18 @@ describe('web app', () => {
     const at = (h: number) =>
       new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), h))
     const ids = []
-    for (const h of [9, 10, 11, 12])
+    for (const [h, text] of [
+      [9, 'Busy 9'],
+      [10, 'Busy 10'],
+      [11, 'Busy 11'],
+      [12, 'Busy 12'],
+      [12, 'Also at 12'],
+    ] as const)
       ids.push(
         (
           await api.ok('posts.save', {
             channels: ['bluesky'],
-            text: `Busy ${h}`,
+            text,
             action: 'draft',
             scheduledAt: at(h),
           })
@@ -1268,6 +1274,13 @@ describe('web app', () => {
       .getByRole('button', { name: /^\+\d+ more$/ })
       .click()
     await see(page.locator('.ev', { hasText: 'Busy 12' }))
+    // Two posts at the same time sit side by side, so neither hides the other.
+    const [a, b] = await Promise.all(
+      ['Busy 12', 'Also at 12'].map(
+        async (t) => (await page.locator('.ev', { hasText: t }).boundingBox())!,
+      ),
+    )
+    expect(a.x + a.width <= b.x || b.x + b.width <= a.x).toBe(true)
     await page.close()
     // On a phone the day shows dots: tapping it opens the week.
     const ctx = await browser.newContext({ ...devices['iPhone 13'] })
