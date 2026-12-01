@@ -78,6 +78,8 @@ export class Instance {
   readonly migrationIds: string[]
   /** Migration ids this start applied. */
   readonly migrated: string[]
+  /** Started on a backup just restored: what went out since it was made may be due again. */
+  readonly restored: boolean
 
   constructor(opts: InstanceOptions) {
     this.dataDir = resolve(opts.dataDir)
@@ -137,6 +139,7 @@ export class Instance {
       this.files.sweep()
     })
     const restored = restoreNote(this.dataDir)
+    this.restored = !!restored
     if (restored) this.audit.add(null, 'backup.restore', restored)
     opts.app?.setup?.(this)
   }

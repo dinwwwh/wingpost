@@ -174,16 +174,12 @@ const appRouter = {
     saveKeys: full
       .input(z.object({ id: z.string(), keys: z.record(z.string(), z.string().max(4000)) }))
       .handler(({ input, context }) => {
-        const ch = channels.saveKeys(context.inst, input.id, input.keys)
-        const label = new Map(ch.fields.map((f) => [f.key, f.label]))
-        const fields = Object.entries(input.keys)
-          .filter(([, v]) => v !== '')
-          .map(([k]) => label.get(k) ?? k)
-        if (fields.length)
+        const { channel: ch, changes } = channels.saveKeys(context.inst, input.id, input.keys)
+        if (changes.length)
           context.inst.audit.add(
             context.actor,
             'channel.keys',
-            `Replaced ${ch.name} keys: ${fields.join(', ')}`,
+            `Changed ${ch.name} keys: ${changes.join(', ')}`,
             input.id,
           )
         return ch

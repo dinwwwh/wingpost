@@ -75,7 +75,7 @@ describe('connecting a channel', () => {
     expect(ch.status).toBe('ready')
     // Activity names the fields as the form does, never their values.
     const keysLine = (await c.ok<any[]>('audit.list', { action: 'channel.keys' }))[0].summary
-    expect(keysLine).toMatch(/^Replaced .+ keys: Handle, App password$/)
+    expect(keysLine).toMatch(/^Changed .+ keys: Handle, App password$/)
     const bad = await c.ok('channels.test', { id: 'bluesky' })
     expect(bad.ok).toBe(false)
     expect(bad.error).toContain('rejected')
@@ -133,10 +133,26 @@ describe('connecting a channel', () => {
       keys: { pds: 'https://evil.example', appPassword: '' },
     })
     expect(ch.fields.find((f: any) => f.key === 'appPassword').set).toBe(false)
+    // Activity says what changed: the server, and the app password it dropped.
+    const line = async () =>
+      (await c.ok<any[]>('audit.list', { action: 'channel.keys' }))[0].summary as string
+    expect(await line()).toEndWith(
+      'keys: Server (only if not on bsky.social), App password (removed)',
+    )
     expect((await c.ok('channels.test', { id: 'bluesky' })).ok).toBe(false)
     expect(JSON.stringify(up.seen)).not.toContain(BSKY_SECRET)
     await c.ok('channels.saveKeys', { id: 'bluesky', keys: { pds: '', appPassword: BSKY_SECRET } })
+    expect(await line()).toEndWith(
+      'keys: App password, Server (only if not on bsky.social) (cleared)',
+    )
     expect((await c.ok('channels.test', { id: 'bluesky' })).ok).toBe(true)
+    // The form sends every field: nothing changed, so nothing is logged.
+    const logged = (await c.ok<any[]>('audit.list', { action: 'channel.keys' })).length
+    await c.ok('channels.saveKeys', {
+      id: 'bluesky',
+      keys: { handle: 'me.bsky.social', pds: '', appPassword: '' },
+    })
+    expect((await c.ok<any[]>('audit.list', { action: 'channel.keys' })).length).toBe(logged)
   })
 
   test('an unknown channel is refused, and nothing is logged', async () => {
@@ -773,6 +789,27 @@ describe('connecting a channel', () => {
       .filter((x: any) => x.platform === 'bluesky')
       .map((x: any) => x.name)
     expect(names).toEqual(['Bluesky (@me.bsky.social)', 'Bluesky (@work.bsky.social)'])
+  })
+
+  test('the same account cannot be connected twice, or every post would go out twice', async () => {
+    const c = await signIn(s)
+    const b = await c.ok('channels.add', { platform: 'bluesky' })
+    await c.ok('channels.saveKeys', {
+      id: b.id,
+      keys: { handle: 'me.bsky.social', appPassword: BSKY_SECRET },
+    })
+    const r = await c.ok('channels.test', { id: b.id })
+    expect(r.ok).toBe(false)
+    expect(r.error).toStartWith('Bluesky (@me.bsky.social) is already connected as')
+    await c.ok('channels.remove', { id: b.id })
+    // Signed in on the platform's page as the account already there: that sign-in is not kept.
+    const t = await c.ok('channels.add', { platform: 'threads', app: 'threads' })
+    const res = await signInOn(c, t.id, 'threads')
+    expect(decodeURIComponent(res.headers.get('location')!)).toContain('is already connected as')
+    expect((await c.ok<any[]>('channels.list')).find((x) => x.id === t.id)).toMatchObject({
+      connected: false,
+    })
+    await c.ok('channels.remove', { id: t.id })
   })
 
   test('removing an account takes it off posts not out yet; what went out there stays', async () => {

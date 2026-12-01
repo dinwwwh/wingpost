@@ -152,8 +152,8 @@ export function Backup() {
                   {open === x.name && (
                     <div className="bk-restore">
                       <span className="fhelp">
-                        Replaces all data with this backup, then Wingpost restarts. Sessions signed
-                        in after it was made are signed out.
+                        Replaces all data with this backup, then Wingpost restarts with the queue
+                        paused, so posts that went out since are not sent again.
                       </span>
                       <div className="row">
                         <button

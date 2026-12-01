@@ -164,7 +164,8 @@ export function startUpstream() {
               401,
             )
           return json({
-            did: 'did:plc:me',
+            // A second account (work.bsky.social) is another account.
+            did: body.identifier === 'work.bsky.social' ? 'did:plc:work' : 'did:plc:me',
             handle: body.identifier,
             accessJwt: (blueskyAccess = 'acc'),
             refreshJwt: 'ref',

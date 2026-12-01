@@ -129,6 +129,25 @@ function setStatus(inst: Instance, id: string, status: ChannelStatus, extra: Sta
 }
 
 async function connectedAs(inst: Instance, id: string, acc: Account) {
+  // The same account twice would get every post twice. The platform's page often is still signed
+  // in as the first one.
+  const twin =
+    acc.id &&
+    inst.db
+      .select({ id: channels.id })
+      .from(channels)
+      .where(
+        and(
+          eq(channels.platform, row(inst, id).platform),
+          eq(channels.accountId, acc.id),
+          ne(channels.id, id),
+        ),
+      )
+      .get()
+  if (twin)
+    throw new UserError(
+      `${nameOf(inst, twin.id)} is already connected as ${acc.handle ?? acc.name}. To add another account, sign out of it on ${platformOf(inst, id).name} first.`,
+    )
   await savePicture(inst, id, acc.picture)
   if (acc.limit) inst.settings.set(`limit:${id}`, acc.limit)
   else inst.settings.delete(`limit:${id}`)
@@ -645,28 +664,32 @@ export function setEnabled(inst: Instance, id: string, enabled: boolean) {
  * Saves pasted keys. Empty secret fields keep their stored value. App keys go to the app, so
  * every account on it uses them and is tested again.
  */
+/** Saves the keys sent, and says which changed (for Activity), never their values. */
 export function saveKeys(inst: Instance, id: string, input: Record<string, string>) {
   const r = row(inst, id)
   const p = platform(r.platform)
+  const changes: string[] = []
   const save = (fields: KeyField[], name: string) => {
     const cur = inst.secrets.get<Record<string, string>>(name) ?? {}
     const next: Record<string, string> = { ...cur }
-    let changed = false
     let plainChanged = false
     for (const f of fields) {
-      const v = input[f.key]
-      if (v === undefined) continue
-      if (f.secret && v === '') continue
-      if (next[f.key] !== v.trim()) {
-        next[f.key] = v.trim()
-        changed = true
-        if (!f.secret) plainChanged = true
-      }
+      const v = input[f.key]?.trim()
+      if (v === undefined || (f.secret && v === '') || (next[f.key] ?? '') === v) continue
+      next[f.key] = v
+      changes.push(v ? f.label : `${f.label} (cleared)`)
+      if (!f.secret) plainChanged = true
     }
     // Saved secrets belong to the account or server they were saved for (a changed Bluesky
     // server would otherwise get the app password), so changing a plain field drops any
     // secret not sent again.
-    if (plainChanged) for (const f of fields) if (f.secret && !input[f.key]) delete next[f.key]
+    if (plainChanged)
+      for (const f of fields)
+        if (f.secret && !input[f.key] && next[f.key]) {
+          delete next[f.key]
+          changes.push(`${f.label} (removed)`)
+        }
+    const changed = JSON.stringify(next) !== JSON.stringify(cur)
     if (changed) inst.secrets.set(name, next)
     return changed
   }
@@ -686,7 +709,7 @@ export function saveKeys(inst: Instance, id: string, input: Record<string, strin
     if (p.oauth !== true) inst.secrets.delete(tokenName(t.id))
     setStatus(inst, t.id, 'ready', { lastError: null })
   }
-  return describe(inst, id)
+  return { channel: describe(inst, id), changes }
 }
 
 export async function test(inst: Instance, id: string) {
@@ -753,7 +776,12 @@ export async function finishOAuth(inst: Instance, platformId: string, params: UR
     throw new UserError('This sign-in link expired. Start the connection again from Settings.')
   const p = platform(platformId)
   const acc = await p.callback!(ctxOf(inst, r), params, callbackUrl(inst, p.id))
-  await connectedAs(inst, r.id, acc)
+  try {
+    await connectedAs(inst, r.id, acc)
+  } catch (e) {
+    inst.secrets.delete(tokenName(r.id)) // the sign-in of the account already connected
+    throw e
+  }
   return { id: r.id, account: acc }
 }
 

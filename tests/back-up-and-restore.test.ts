@@ -342,6 +342,14 @@ describe('backups', () => {
     const name = [...s3.objects.keys()].find((k) => k.endsWith('.tar'))
     expect(log).toMatchObject({ actor: 'System', summary: `Made the automatic backup: ${name}` })
     expect((await c.ok('backup.state')).error).toBe(null)
+    // Moved to another folder: it has no backup yet, so the next one is due now, not in a day.
+    await c.ok(
+      'backup.saveStorage',
+      storageOf(s3, { prefix: 'new/', secretAccessKey: '', password: '' }),
+    )
+    const moved = await c.ok('backup.state')
+    expect(moved.last).toBe(null)
+    expect(new Date(moved.nextAt).getTime()).toBeLessThanOrEqual(Date.now())
     await s.stop()
     void s3.stop()
   }, 60_000)
@@ -572,6 +580,11 @@ describe('backups', () => {
     expect((await c2.call('posts.get', { id: later.id })).status).toBe(404)
     const texts = (await c2.ok<any[]>('audit.list', {})).map((e) => e.summary)
     expect(texts).toContain(`Restored ${b.name}, asked by Owner.`)
+    // Posts in the backup may have gone out since it was made: the queue waits until you look.
+    expect((await c2.ok('state')).queuePaused).toBe(true)
+    expect(texts).toContain(
+      'Paused the queue after the restore. Check what already went out, then resume it.',
+    )
     const left = readdirSync(join(s2.dataDir, 'backups'))
     expect(left.some((f) => f.startsWith('pre-restore-'))).toBe(true)
     expect(left.filter((f) => f.includes('restore-pending') || f.startsWith('.'))).toEqual([])
