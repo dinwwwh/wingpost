@@ -251,9 +251,15 @@ export const mastodon: Platform = {
           postRemoteId: st.in_reply_to_id ?? undefined,
           authorName: n.account.display_name || n.account.username,
           authorHandle: '@' + n.account.acct,
-          text: plain(st.content ?? ''),
+          // A content warning is shown first, as Mastodon shows it over the post.
+          text: (st.spoiler_text ? `CW: ${st.spoiler_text}\n\n` : '') + plain(st.content ?? ''),
           createdAt: new Date(n.created_at),
-          replyRef: JSON.stringify({ id: st.id, acct: n.account.acct, visibility: st.visibility }),
+          replyRef: JSON.stringify({
+            id: st.id,
+            acct: n.account.acct,
+            visibility: st.visibility,
+            cw: st.spoiler_text || undefined,
+          }),
         })
       }
       maxId = list.at(-1)?.id
@@ -277,6 +283,8 @@ export const mastodon: Platform = {
         status,
         in_reply_to_id: ref.id,
         visibility: ref.visibility === 'public' ? undefined : ref.visibility,
+        // Behind the same content warning, as Mastodon's own app answers.
+        spoiler_text: ref.cw,
       },
       what: 'Mastodon reply',
     })

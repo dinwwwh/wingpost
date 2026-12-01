@@ -1079,6 +1079,44 @@ describe('Mastodon', () => {
     up.state.mastoOld = false
   })
 
+  test('a reply behind a content warning shows it, and the answer goes behind the same one', async () => {
+    const p = await c.ok('posts.save', {
+      channels: ['mastodon'],
+      text: 'Film night',
+      action: 'now',
+    })
+    const id = (await waitForPost(c, p.id, 'published')).targets[0].remoteId
+    const cy = { id: '13', username: 'cy', acct: 'cy@other.example', display_name: 'Cy' }
+    up.state.mastoNotifications = [
+      {
+        id: 'c1',
+        type: 'mention',
+        created_at: new Date().toISOString(),
+        account: cy,
+        status: {
+          id: 'cs1',
+          in_reply_to_id: id,
+          spoiler_text: 'Film spoilers',
+          content: '<p>The twist!</p>',
+          visibility: 'public',
+        },
+      },
+    ]
+    await c.ok('inbox.sync')
+    const t = (await c.ok('inbox.threads', { channel: 'mastodon' })).threads.find(
+      (x: any) => x.author === 'Cy',
+    )
+    expect(t.snippet).toBe('CW: Film spoilers\n\nThe twist!')
+    up.clear()
+    await c.ok('inbox.reply', { key: t.key, text: 'Right?' })
+    const sent = up.find((x) => x.path === '/api/v1/statuses' && x.method === 'POST')[0].body
+    expect(sent).toEqual({
+      status: '@cy@other.example Right?',
+      in_reply_to_id: 'cs1',
+      spoiler_text: 'Film spoilers',
+    })
+  })
+
   test('a reply and its follow-up that arrive in one check are one conversation', async () => {
     const p = await c.ok('posts.save', {
       channels: ['mastodon'],
