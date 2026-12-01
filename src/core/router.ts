@@ -35,13 +35,13 @@ export const coreRouter = {
           'session.signin',
           `Signed in with ${SCOPE_LABEL[r.session.scope]} access`,
         )
-        resHeaders.append('set-cookie', sessionCookie(context.baseUrl, r.token))
+        resHeaders.append('set-cookie', sessionCookie(context.baseUrl, context.req, r.token))
         return { scope: r.session.scope, name: r.session.name }
       }),
     signOut: authed('read').handler(({ context }) => {
       context.inst.auth.revokeSession(context.actor.id)
       context.inst.audit.add(context.actor, 'session.signout', 'Signed out')
-      context.resHeaders.append('set-cookie', sessionCookie(context.baseUrl, ''))
+      context.resHeaders.append('set-cookie', sessionCookie(context.baseUrl, context.req, ''))
       return { ok: true }
     }),
   },

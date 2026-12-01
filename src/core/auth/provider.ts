@@ -16,13 +16,17 @@ export interface AuthProvider {
   actor(inst: Instance, req: Request): Actor | null
 }
 
-/** The session cookie: an empty value signs out. Kept 400 days, the most browsers allow. */
-export const sessionCookie = (baseUrl: URL, token: string) =>
+/**
+ * The session cookie: an empty value signs out. Kept 400 days, the most browsers allow. Secure
+ * when the browser came over https (its Origin), so signing in at a plain-http address on the
+ * local network still works once an https public URL is saved.
+ */
+export const sessionCookie = (baseUrl: URL, req: Request, token: string) =>
   new Bun.Cookie(SESSION_COOKIE, token, {
     path: baseUrl.pathname,
     httpOnly: true,
     sameSite: 'lax',
-    secure: baseUrl.protocol === 'https:',
+    secure: (req.headers.get('origin') ?? baseUrl.origin).startsWith('https:'),
     maxAge: token ? 60 * 60 * 24 * 400 : 0,
   }).serialize()
 

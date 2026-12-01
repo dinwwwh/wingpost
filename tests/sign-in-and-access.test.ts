@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 
 import { client, mcpClient, sendFile, type Server, signIn, startServer } from './harness'
 
@@ -259,6 +261,10 @@ describe('the public URL', () => {
     const n = await startServer({ noUrl: true })
     try {
       const at = `http://127.0.0.1:${n.port}/`
+      // The server says how to sign in, with its own port so the code's address is right.
+      expect(readFileSync(join(n.dataDir, 'logs', 'wingpost.log'), 'utf8')).toContain(
+        `access-code --data ${n.dataDir} --port ${n.port}\``,
+      )
       const c = await signIn(n, 'full')
       // Not saved yet: a placeholder, and the app asks to confirm it.
       expect(await c.ok('state')).toMatchObject({
@@ -298,6 +304,18 @@ describe('the public URL', () => {
       expect(await urlLog()).toHaveLength(n0)
       // The browser's address still works after the URL changes.
       expect((await post(at.slice(0, -1))).status).toBe(200)
+      // Signing in there over plain http (the local network) keeps the browser signed in: its
+      // cookie is Secure only when the browser came over https.
+      const cookieFrom = async (origin: string) =>
+        (
+          await fetch(`${at}api/rpc/auth/redeem`, {
+            method: 'POST',
+            headers: { origin, 'content-type': 'application/json' },
+            body: JSON.stringify({ json: { code: await n.code('full', 'LAN') } }),
+          })
+        ).headers.get('set-cookie')
+      expect(await cookieFrom(at.slice(0, -1))).not.toContain('Secure')
+      expect(await cookieFrom('https://post.example.com')).toContain('Secure')
 
       expect((await n.cli('url')).out.trim()).toBe('https://post.example.com/')
       expect((await n.cli('health', '--port', String(n.port))).code).toBe(0)
