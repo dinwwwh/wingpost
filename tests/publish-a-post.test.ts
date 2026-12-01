@@ -624,6 +624,16 @@ describe('publishing a post', () => {
       'long-alt.png: its alt text is 1,200 characters; X takes up to 1,000.',
     ])
     expect(await altCheck('A short one')).toEqual([])
+    // A video's alt text is not held to the photo limit (Instagram sends none with a video).
+    const clip = await uploadMp4(c)
+    await c.ok('media.setAlt', { id: clip.id, alt: 'a'.repeat(1200) })
+    const clipCheck = await c.ok('posts.check', {
+      channels: ['x'],
+      text: 'Alt',
+      media: [{ id: clip.id }],
+      action: 'now',
+    })
+    expect(clipCheck.problems.filter((p: string) => p.includes('alt text'))).toEqual([])
   })
 
   test('a file type a channel cannot show is refused before anything is sent', async () => {
