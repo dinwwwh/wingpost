@@ -158,7 +158,8 @@ async function savePicture(inst: Instance, id: string, from: Account['picture'])
             fetchPublic(inst, from, 5_000_000),
             Bun.sleep(10_000).then(() => Promise.reject(new Error('Timed out.'))),
           ])
-    const webp = await new Bun.Image(await got.bytes())
+    // A small picture: never one that would take a lot of memory to open.
+    const webp = await new Bun.Image(await got.bytes(), { maxPixels: 16_000_000 })
       .resize(96, 96, { fit: 'inside', withoutEnlargement: true })
       .webp({ quality: 80 })
       .bytes()

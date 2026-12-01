@@ -1,11 +1,13 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
+import { crc32 } from 'node:zlib'
 
 import {
   client,
   connectAll,
   memoryRise,
+  mp4,
   phonePhoto,
   photo,
   sendFile,
@@ -108,6 +110,34 @@ describe('media library', () => {
     // the turned one, so Bluesky frames it upright.
     const tall = await upload(c, await phonePhoto(), 'IMG_0002.jpg')
     expect(tall).toMatchObject({ width: 200, height: 300 })
+    // A small file that says it is 16000 x 16000 pixels would take a gigabyte to open.
+    const ihdr = Buffer.alloc(17)
+    ihdr.write('IHDR')
+    ihdr.writeUInt32BE(16000, 4)
+    ihdr.writeUInt32BE(16000, 8)
+    ihdr.set([8, 2], 12)
+    const crc = Buffer.alloc(4)
+    crc.writeUInt32BE(crc32(ihdr))
+    const sig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]
+    const huge = await sendFile(c, Buffer.concat([Buffer.from(sig), ihdr, crc]), 'huge.png')
+    expect((await huge.json()).error).toBe(
+      'huge.png is 16000 × 16000 pixels; the most is 60 megapixels. Save a smaller copy first.',
+    )
+    // An animated WebP cannot be made smaller or sent as a JPEG.
+    const vp8x = Buffer.alloc(30)
+    vp8x.write('RIFF')
+    vp8x.write('WEBPVP8X', 8)
+    vp8x.writeUInt32LE(10, 16)
+    vp8x[20] = 0x02 // animated
+    expect((await (await sendFile(c, vp8x, 'moving.webp')).json()).error).toBe(
+      'moving.webp is an animated WebP. Save it as a GIF or MP4 first.',
+    )
+    // A video whose header does not give its length (a fragmented MP4, as screen recorders
+    // write) has no length, rather than 0 seconds.
+    expect((await upload(c, mp4(0), 'recording.mp4')).seconds).toBeNull()
+    // A photo with see-through parts is marked, one without is not.
+    expect((await upload(c, photo(40, 40, true), 'logo.png')).seeThrough).toBe(true)
+    expect((await upload(c, photo(40, 40), 'flat.png')).seeThrough).toBe(false)
     // Missing files and paths outside the media folder are 404, never a server error.
     expect((await c.fetch('media/2020-01/nothing.png')).status).toBe(404)
     expect((await c.fetch('media/..%2Fsecret.key')).status).toBe(404)

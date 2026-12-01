@@ -84,6 +84,8 @@ export const media = sqliteTable(
     height: integer(),
     /** A video's length in seconds, when its header says. */
     seconds: integer(),
+    /** A PNG or WebP with see-through parts, which a JPEG copy turns black. */
+    seeThrough: integer({ mode: 'boolean' }).notNull().default(false),
     alt: text().notNull().default(''),
     fileKey: text().notNull(),
     createdAt: integer({ mode: 'timestamp_ms' }).notNull(),

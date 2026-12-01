@@ -405,7 +405,7 @@ describe('publishing a post', () => {
     }
   })
 
-  test('an Instagram post without a photo, with too many hashtags or mentions, a photo too tall or a video too long is refused first', async () => {
+  test('an Instagram post without a photo, with too many hashtags or mentions, a photo too tall, see-through or a video too long is refused first', async () => {
     await connectInstagram(c)
     const check = async (text: string, media: { id: string }[] = []) =>
       (await c.ok('posts.check', { channels: ['instagram'], text, media, action: 'now' })).problems
@@ -444,6 +444,15 @@ describe('publishing a post', () => {
       'wide.png is too wide for Instagram, which takes photos up to 1.91:1. Crop it first.',
     ])
     expect(await check('Photo', [square])).toEqual([])
+    // Instagram gets a JPEG copy, where see-through parts would turn black; X takes the PNG itself.
+    const logo = await addFile(c, photo(40, 40, true), 'logo.png')
+    expect(await check('Logo', [logo])).toEqual([
+      'logo.png has see-through parts, which would show black on Instagram. Save it with a background first.',
+    ])
+    expect(
+      (await c.ok('posts.check', { channels: ['x'], text: 'Logo', media: [logo], action: 'now' }))
+        .problems,
+    ).toEqual([])
     await c.ok('settings.savePublicUrl', { url: s.base })
   })
 

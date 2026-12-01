@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto'
 import { mkdirSync, renameSync, rmSync } from 'node:fs'
 import { dirname } from 'node:path'
+import { inflateSync } from 'node:zlib'
 
 import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
 
@@ -46,6 +47,7 @@ function dto(m: MediaRow & { used?: number }) {
     width: m.width,
     height: m.height,
     seconds: m.seconds,
+    seeThrough: m.seeThrough,
     alt: m.alt,
     createdAt: m.createdAt,
     used: m.used ?? 0,
@@ -143,7 +145,8 @@ export async function upload(
   try {
     const size = await Bun.write(part, data)
     if (size > MAX_UPLOAD) throw new UserError(`${fileName} is larger than 512 MB.`)
-    const mime = sniff(await Bun.file(part).slice(0, 16).bytes())
+    const head = await Bun.file(part).slice(0, 32).bytes()
+    const mime = sniff(head)
     // Reading HEIC needs the codec of the computer it runs on, which a Linux server lacks.
     if (mime === 'image/heic')
       throw new UserError(
@@ -154,6 +157,13 @@ export async function upload(
       throw new UserError(
         `${fileName}: only JPEG, PNG, GIF, WebP, MP4, MOV and WebM files are supported.`,
       )
+    // A WebP that moves: it cannot be made smaller or turned into a JPEG, and few channels show it.
+    if (
+      mime === 'image/webp' &&
+      String.fromCharCode(...head.slice(12, 16)) === 'VP8X' &&
+      head[20] & 2
+    )
+      throw new UserError(`${fileName} is an animated WebP. Save it as a GIF or MP4 first.`)
     const kind = mime.startsWith('image/') ? 'image' : 'video'
     const name = fileName.slice(0, 200)
     const key = `${inst.now().toISOString().slice(0, 7)}/${id}.${EXT[mime]}`
@@ -162,7 +172,15 @@ export async function upload(
     renameSync(part, dest)
     // As the photo shows: a phone photo turned by its EXIF orientation reports its turned size.
     const dims = kind === 'image' ? await new Bun.Image(dest).metadata().catch(() => null) : null
+    if (dims && dims.width * dims.height > MAX_PIXELS) {
+      rmSync(dest, { force: true })
+      throw new UserError(
+        `${fileName} is ${dims.width} × ${dims.height} pixels; the most is ${MAX_PIXELS / 1_000_000} megapixels. Save a smaller copy first.`,
+      )
+    }
     const seconds = kind === 'video' ? await videoSeconds(dest).catch(() => null) : null
+    const clear = mime === 'image/png' || mime === 'image/webp'
+    const see = clear && (await oneAtATime(() => seeThrough(dest)).catch(() => false))
     try {
       inst.db
         .insert(media)
@@ -175,6 +193,7 @@ export async function upload(
           width: dims?.width ?? null,
           height: dims?.height ?? null,
           seconds,
+          seeThrough: see,
           alt,
           fileKey: key,
           createdAt: inst.now(),
@@ -223,7 +242,50 @@ async function videoSeconds(path: string): Promise<number | null> {
   const { b, v } = await read(mvhd[0], 32)
   const [scale, length] =
     b[0] === 1 ? [v.getUint32(20), Number(v.getBigUint64(24))] : [v.getUint32(12), v.getUint32(16)]
-  return scale ? Math.ceil(length / scale) : null
+  // 0 or all ones: not known (a fragmented MP4, as screen recorders and browsers write).
+  const unknown = !length || length === 0xffffffff || length >= 2 ** 64 - 1
+  return scale && !unknown ? Math.ceil(length / scale) : null
+}
+
+/**
+ * Whether a photo has see-through parts, from a small copy: Bun.Image writes PNGs as 8-bit RGBA,
+ * so its alpha bytes can be read after undoing each row's filter.
+ */
+async function seeThrough(path: string): Promise<boolean> {
+  const png = await new Bun.Image(path, LIMIT).resize(64, 64, { fit: 'inside' }).png().bytes()
+  const v = new DataView(png.buffer, png.byteOffset, png.byteLength)
+  if (png[24] !== 8 || png[25] !== 6 || png[28] !== 0) return false
+  const w = v.getUint32(16)
+  const h = v.getUint32(20)
+  const data: Uint8Array[] = []
+  for (let at = 8; at + 8 <= png.length; at += 12 + v.getUint32(at))
+    if (String.fromCharCode(...png.subarray(at + 4, at + 8)) === 'IDAT')
+      data.push(png.subarray(at + 8, at + 8 + v.getUint32(at)))
+  const raw = inflateSync(Buffer.concat(data))
+  const n = w * 4
+  let prev = new Uint8Array(n)
+  for (let y = 0; y < h; y++) {
+    const filter = raw[y * (n + 1)]
+    const line = raw.subarray(y * (n + 1) + 1, (y + 1) * (n + 1))
+    const row = new Uint8Array(n)
+    for (let x = 0; x < n; x++) {
+      const a = x >= 4 ? row[x - 4] : 0
+      const b = prev[x]
+      const c = x >= 4 ? prev[x - 4] : 0
+      const p = a + b - c
+      const paeth =
+        Math.abs(p - a) <= Math.abs(p - b) && Math.abs(p - a) <= Math.abs(p - c)
+          ? a
+          : Math.abs(p - b) <= Math.abs(p - c)
+            ? b
+            : c
+      const add = [0, a, b, (a + b) >> 1, paeth][filter] ?? 0
+      row[x] = (line[x] + add) & 255
+    }
+    for (let x = 3; x < n; x += 4) if (row[x] < 255) return true
+    prev = row
+  }
+  return false
 }
 
 // A failed post can be retried: it must go out as it was planned too.
@@ -272,6 +334,13 @@ export function remove(inst: Instance, actor: Actor, id: string) {
   return { ok: true }
 }
 
+/**
+ * The most pixels a photo may have (a 50-megapixel phone photo fits). Opening one takes about
+ * 4 bytes a pixel, so a small file that says it is 16000 × 16000 would take a gigabyte.
+ */
+export const MAX_PIXELS = 60_000_000
+const LIMIT = { maxPixels: MAX_PIXELS }
+
 /** Photos that can be made smaller to fit a channel's limit (not GIFs: they would stop moving). */
 export const shrinks = (mime: string) =>
   mime === 'image/jpeg' || mime === 'image/png' || mime === 'image/webp'
@@ -297,7 +366,7 @@ export async function thumb(inst: Instance, key: string) {
   return oneAtATime(async () => {
     // Asked twice at once (the library and the composer): the second finds the first one's copy.
     if (await small.exists()) return small
-    const out = await new Bun.Image(inst.files.path(key))
+    const out = await new Bun.Image(inst.files.path(key), LIMIT)
       .resize(640, 640, { fit: 'inside', withoutEnlargement: true })
       .webp({ quality: 75 })
       .blob()
@@ -314,7 +383,7 @@ export async function thumb(inst: Instance, key: string) {
  */
 export const asJpeg = (inst: Instance, key: string) =>
   oneAtATime(() =>
-    new Bun.Image(inst.files.path(key))
+    new Bun.Image(inst.files.path(key), LIMIT)
       .resize(1440, 4096, { fit: 'inside', withoutEnlargement: true })
       .jpeg({ quality: 90 })
       .blob()
@@ -342,7 +411,7 @@ export async function fit(m: MediaFile, takes: Media): Promise<MediaFile> {
     [1200, 70],
     [1024, 60],
   ]) {
-    const img = new Bun.Image(src)
+    const img = new Bun.Image(src, LIMIT)
       .resize(side, side, { fit: 'inside', withoutEnlargement: true })
       .jpeg({ quality })
     const out = await oneAtATime(() => img.blob()).catch(() => null)

@@ -376,6 +376,15 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
           : (m.mime === 'image/gif' && takes.maxGifBytes) || takes.maxImageBytes
       if (max && m.size > max && !copy)
         out.push(`${m.name} is larger than ${mb(max)} MB, the ${name} limit.`)
+      // A JPEG copy has no see-through parts: they would show black.
+      const big = !!takes.maxSide && Math.max(m.width ?? 0, m.height ?? 0) > takes.maxSide
+      const asJpeg = takes.byUrl
+        ? !!takes.jpeg
+        : (!!types && !types.includes(m.mime)) || (!!max && m.size > max) || big
+      if (copy && m.seeThrough && asJpeg)
+        out.push(
+          `${m.name} has see-through parts, which would show black on ${name}. Save it with a background first.`,
+        )
       const alt = m.alt?.length ?? 0
       if (takes.maxAlt && m.kind === 'image' && alt > takes.maxAlt)
         out.push(
@@ -439,6 +448,7 @@ function mediaRows(inst: Instance, refs: { id: string }[]) {
       width: media.width,
       height: media.height,
       seconds: media.seconds,
+      seeThrough: media.seeThrough,
       alt: media.alt,
     })
     .from(media)

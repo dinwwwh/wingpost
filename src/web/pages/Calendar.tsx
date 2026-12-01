@@ -129,11 +129,14 @@ export function Calendar() {
     view === 'month'
       ? `${MONTHS[pa.month]} ${pa.year}`
       : `${a.mon} ${a.num} – ${a.mon === b.mon ? '' : `${b.mon} `}${b.num}, ${b.year}`
+  // The month's own days only: the grid also shows the ends of the months around it.
   const counts: Record<string, number> = {}
-  for (const p of posts) {
-    const s = p.status === 'publishing' ? 'scheduled' : p.status
-    counts[s] = (counts[s] ?? 0) + 1
-  }
+  for (const [d, list] of byDay)
+    if (view === 'week' || d.startsWith(anchor.slice(0, 7)))
+      for (const p of list) {
+        const s = p.status === 'publishing' ? 'scheduled' : p.status
+        counts[s] = (counts[s] ?? 0) + 1
+      }
   const sum =
     [
       counts.scheduled && `${counts.scheduled} scheduled`,

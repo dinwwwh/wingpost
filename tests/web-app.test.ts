@@ -1582,6 +1582,24 @@ describe('web app', () => {
     const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
     await login(page, 'full', 'Laptop')
     await month(page)
+    // The grid shows the start of next month too; its posts count for next month only.
+    const sum = page.locator('.cal-range + span')
+    await see(sum.filter({ hasText: /\w/ }))
+    const before = await sum.textContent()
+    const next = await api.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Next month',
+      action: 'draft',
+      scheduledAt: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1, 12)),
+    })
+    ids.push(next.id)
+    await page.reload()
+    await month(page)
+    await see(sum.filter({ hasText: /\w/ }))
+    expect(await sum.textContent()).toBe(before)
+    await page.getByRole('button', { name: 'Next month', exact: true }).click()
+    await see(sum.filter({ hasText: /draft/ }))
+    await page.getByRole('button', { name: 'Previous month', exact: true }).click()
     await page
       .locator('.mday-today')
       .getByRole('button', { name: /^\+\d+ more$/ })
