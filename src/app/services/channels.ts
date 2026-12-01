@@ -27,7 +27,6 @@ const keysName = (id: string) => `channel:${id}:keys`
 const tokenName = (id: string) => `channel:${id}:token`
 const appKeysName = (app: string) => `app:${app}:keys`
 
-/** A channel's stored settings (enabled, posting times, status). Cheaper than describe() inside services. */
 /** The channel, or undefined when there is none (removed, or never there). */
 const find = (inst: Instance, id: string) =>
   inst.db.select().from(channels).where(eq(channels.id, id)).get()
@@ -387,8 +386,9 @@ export function cannot(inst: Instance, id: string, f: Feature): string | null {
   const status = computeStatus(inst, p, r)
   if (status === 'off')
     return `${nameOf(inst, id)} is turned off. Turn it on in Settings › Channels.`
-  if (status !== 'ok' && status !== 'ready')
-    return `Reconnect ${nameOf(inst, id)} in Settings › Channels.`
+  if (status === 'need')
+    return `${nameOf(inst, id)} is not set up yet. Finish it in Settings › Channels.`
+  if (status === 'expired') return `Reconnect ${nameOf(inst, id)} in Settings › Channels.`
   if (!featureOn(inst, r, f)) {
     const what = FEATURES[f].name
     return `${what[0].toUpperCase()}${what.slice(1)} is off for ${nameOf(inst, id)}, or ${p.name} did not grant it. Turn it on in Settings › Channels and reconnect.`
@@ -498,56 +498,58 @@ export function remove(inst: Instance, id: string) {
       'CONFLICT',
     )
   const ids = pending.map((x) => x.postId)
-  inst.db.transaction((tx) => {
-    tx.delete(postTargets)
+  // All or nothing: a crash part way never leaves a scheduled post with no channel.
+  inst.db.transaction(() => {
+    inst.db
+      .delete(postTargets)
       .where(and(eq(postTargets.channelId, id), ne(postTargets.status, 'published')))
       .run()
-    tx.delete(inbox).where(eq(inbox.channelId, id)).run()
-    tx.delete(metrics).where(eq(metrics.channelId, id)).run()
-    tx.delete(channels).where(eq(channels.id, id)).run()
-  })
-  if (ids.length) {
-    const left = new Set(
-      inst.db
-        .selectDistinct({ id: postTargets.postId })
+    inst.db.delete(inbox).where(eq(inbox.channelId, id)).run()
+    inst.db.delete(metrics).where(eq(metrics.channelId, id)).run()
+    inst.db.delete(channels).where(eq(channels.id, id)).run()
+    if (ids.length) {
+      const left = new Set(
+        inst.db
+          .selectDistinct({ id: postTargets.postId })
+          .from(postTargets)
+          .where(inArray(postTargets.postId, ids))
+          .all()
+          .map((x) => x.id),
+      )
+      const orphans = ids.filter((x) => !left.has(x))
+      for (const postId of orphans) inst.jobs.cancel(`post:${postId}`)
+      if (orphans.length)
+        inst.db
+          .update(posts)
+          .set({ status: 'draft', updatedAt: inst.now() })
+          .where(and(inArray(posts.id, orphans), ne(posts.status, 'published')))
+          .run()
+      // A post now out on every channel it has left (it failed only here) is published.
+      const out = inst.db
+        .select({ id: postTargets.postId, at: sql<number>`max(${postTargets.publishedAt})` })
         .from(postTargets)
-        .where(inArray(postTargets.postId, ids))
+        .where(inArray(postTargets.postId, [...left]))
+        .groupBy(postTargets.postId)
+        .having(sql`sum(${postTargets.status} != 'published') = 0`)
         .all()
-        .map((x) => x.id),
-    )
-    const orphans = ids.filter((x) => !left.has(x))
-    for (const postId of orphans) inst.jobs.cancel(`post:${postId}`)
-    if (orphans.length)
-      inst.db
-        .update(posts)
-        .set({ status: 'draft', updatedAt: inst.now() })
-        .where(and(inArray(posts.id, orphans), ne(posts.status, 'published')))
-        .run()
-    // A post now out on every channel it has left (it failed only here) is published.
-    const out = inst.db
-      .select({ id: postTargets.postId, at: sql<number>`max(${postTargets.publishedAt})` })
-      .from(postTargets)
-      .where(inArray(postTargets.postId, [...left]))
-      .groupBy(postTargets.postId)
-      .having(sql`sum(${postTargets.status} != 'published') = 0`)
-      .all()
-    for (const p of out) {
-      inst.jobs.cancel(`post:${p.id}`)
-      inst.db
-        .update(posts)
-        .set({
-          status: 'published',
-          publishedAt: new Date(p.at),
-          failReason: null,
-          updatedAt: inst.now(),
-        })
-        .where(and(eq(posts.id, p.id), ne(posts.status, 'published')))
-        .run()
+      for (const p of out) {
+        inst.jobs.cancel(`post:${p.id}`)
+        inst.db
+          .update(posts)
+          .set({
+            status: 'published',
+            publishedAt: new Date(p.at),
+            failReason: null,
+            updatedAt: inst.now(),
+          })
+          .where(and(eq(posts.id, p.id), ne(posts.status, 'published')))
+          .run()
+      }
     }
-  }
-  forget(inst, id)
-  if (r.appId && !all(inst).some((x) => x.appId === r.appId))
-    inst.secrets.delete(appKeysName(r.appId))
+    forget(inst, id)
+    if (r.appId && !all(inst).some((x) => x.appId === r.appId))
+      inst.secrets.delete(appKeysName(r.appId))
+  })
   return { ok: true }
 }
 
