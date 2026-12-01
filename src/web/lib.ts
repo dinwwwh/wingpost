@@ -214,7 +214,9 @@ export const postsByDay = (ps: Post[], tz: string) =>
     ps.map((p) => ({ ...p, at: zoned(postAt(p), tz) })),
     (p) => p.at.date,
   )
-export const postText = (p: Post) => p.text || p.thread[0] || '(no text)'
+/** What a post says, for a card or a row: its text, else the first channel's own version. */
+export const postText = (p: Post) =>
+  p.text || Object.values(p.overrides).find(Boolean) || p.thread[0] || '(no text)'
 export const tzLabel = (tz: string) => tz.replace(/_/g, ' ')
 /** The first day of the month `n` months from the one `iso` is in. */
 export function addMonths(iso: string, n: number) {

@@ -159,8 +159,9 @@ function Editor({
     if (init.copy) toast('A copy of the post, as a new post')
   }, [])
   React.useEffect(() => {
-    if (!init.copy) writeUnsent(opened, { text, thread, fc, ov })
-  }, [opened, text, thread, fc, ov])
+    // A first comment switched off is not kept, so it never comes back on.
+    if (!init.copy) writeUnsent(opened, { text, thread, fc: fcOn ? fc : '', ov })
+  }, [opened, text, thread, fc, fcOn, ov])
   const [media, setMedia] = React.useState<M[]>(post?.media ?? init.copy?.media ?? init.media ?? [])
   // A new post is for today at the default time, or tomorrow once that time has passed.
   const [date, setDate] = React.useState<string>(
@@ -193,22 +194,23 @@ function Editor({
   const threadC = selC.filter((c) => c.threads)
   const plainC = selC.filter((c) => !c.threads)
   const canThread = threadC.length > 0
-  // Without a thread channel the thread is not sent; empty thread posts never are.
-  const sentThread = canThread ? thread.filter((t) => t.trim()) : []
+  // Empty thread posts are never sent; channels without threads get the parts joined.
+  const sentThread = thread.filter((t) => t.trim())
   // Where the thread goes, and how: "X and Bluesky as replies; Facebook as comments; Telegram gets one post".
   const names = (cs: typeof selC) => new Intl.ListFormat('en').format(cs.map((c) => c.name))
   const HOW = { replies: 'as replies', comments: 'as comments', messages: 'as separate messages' }
+  const asOne = plainC.length
+    ? `${names(plainC)} get${plainC.length === 1 ? 's' : ''} one post with all parts`
+    : ''
   const threadNote = canThread
     ? `The thread goes to ${Object.entries(HOW)
         .map(([k, how]) => [threadC.filter((c) => c.threads === k), how] as const)
         .filter(([cs]) => cs.length)
         .map(([cs, how]) => `${names(cs)} ${how}`)
-        .join('; ')}${
-        plainC.length
-          ? `; ${names(plainC)} get${plainC.length === 1 ? 's' : ''} one post with all parts`
-          : ''
-      }.`
-    : ''
+        .join('; ')}${asOne ? `; ${asOne}` : ''}.`
+    : thread.length && asOne
+      ? `${asOne}.`
+      : ''
   const canFc = selC.some((c) => c.firstComment)
   const curText = tab === 'all' ? text : (ov[tab] ?? text)
   const tabC = chans.find((c) => c.id === tab)
@@ -257,7 +259,8 @@ function Editor({
   })
   // Nothing written yet: a new post does not open on a list of what is missing.
   const blank = !media.length && ![text, ...thread, ...Object.values(ov)].some((t) => t.trim())
-  const problems = blank ? [] : (check.data?.problems ?? [])
+  // With no channel picked the check is off, and its last answer is about channels no longer picked.
+  const problems = blank || !sel.length ? [] : (check.data?.problems ?? [])
   const lib = useQuery({ ...orpc.media.list.queryOptions(), enabled: libOpen })
   const editKey = JSON.stringify(input('draft'))
   const err = fail?.key === editKey ? fail.msg : ''
@@ -674,12 +677,13 @@ function Editor({
                     ? `Goes to ${names(mainC)}. The others have their own version.`
                     : 'Every channel has its own version, so this text is not sent.'}
             </p>
-            {canThread && thread.length > 0 && (
+            {thread.length > 0 && (
               <div className="thread">
                 {thread.map((t, i) => {
-                  const r = Math.min(
-                    ...threadC.map((c) => c.commentLimit - countFor(c.platform, t)),
-                  )
+                  // Joined into one post elsewhere, so only thread channels count a part alone.
+                  const r = canThread
+                    ? Math.min(...threadC.map((c) => c.commentLimit - countFor(c.platform, t)))
+                    : null
                   return (
                     <div key={i} className="tpart">
                       <div className="tpart-h">
@@ -687,9 +691,11 @@ function Editor({
                           {i + 2}/{thread.length + 1}
                         </span>
                         <span className="grow"></span>
-                        <span className={ring(r)}>
-                          <span>{r}</span>
-                        </span>
+                        {r !== null && (
+                          <span className={ring(r)}>
+                            <span>{r}</span>
+                          </span>
+                        )}
                         {!readOnly && (
                           <button
                             type="button"

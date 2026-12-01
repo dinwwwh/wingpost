@@ -10,6 +10,7 @@ import {
   connectAll,
   connectLinkedIn,
   connectMastodon,
+  connectTelegram,
   cutOff,
   mp4,
   PNG,
@@ -917,6 +918,106 @@ describe('web app', () => {
     ])
     await see(page.locator('.toast'), 'notes.pdf')
     await see(dialog.locator('.mname'), 'good.png')
+    await page.close()
+  }, 30_000)
+
+  test('a thread on a channel without threads is shown and kept, and a post with only channel versions shows their words', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await connectAll(c)
+    await connectTelegram(c)
+    await c.ok('settings.finishSetup')
+    // As an agent saves it: Telegram gets every part in one message.
+    const d = await c.ok('posts.save', {
+      channels: ['telegram'],
+      text: 'Part one',
+      thread: ['Part two'],
+      action: 'draft',
+    })
+    // Each channel its own version, and nothing in All channels.
+    const when = new Date(Date.now() + 3 * 86400_000)
+    await c.ok('posts.save', {
+      channels: ['x', 'bluesky'],
+      text: '',
+      overrides: { x: 'Launch day on X', bluesky: 'Launch day on Bluesky' },
+      action: 'schedule',
+      scheduledAt: when,
+    })
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'full', 'Desk')
+    await page.goto(`${s.base}?post=${d.id}`)
+    const dialog = page.getByRole('dialog')
+    await see(dialog.getByLabel('Thread post 2'))
+    await see(dialog, 'Telegram gets one post with all parts.')
+    await see(dialog.locator('.cm-prev'), 'Part two')
+    await dialog.getByLabel('Post text').fill('Part one!')
+    await dialog.getByRole('button', { name: 'Save draft' }).click()
+    await gone(dialog)
+    expect((await c.ok('posts.get', { id: d.id })).thread).toEqual(['Part two'])
+    await page.getByRole('button', { name: 'Queue' }).first().click()
+    await see(page.locator('.qr-text'), /^Launch day on/)
+    await page.close()
+    await c.ok('channels.remove', { id: 'telegram' }) // later tests list the channels
+  }, 30_000)
+
+  test('a first comment switched off stays off after closing by accident, and an emptied channel list lists no problems', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await connectAll(c)
+    await c.ok('settings.finishSetup')
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'full', 'Desk')
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    const only = async (name: string | null) => {
+      for (const b of await dialog.locator('.chp').all())
+        if (
+          ((await b.getAttribute('aria-pressed')) === 'true') !==
+          ((await b.getAttribute('aria-label')) === name)
+        )
+          await b.click()
+    }
+    await only('X')
+    await dialog.getByLabel('Post text').fill('Read our post')
+    const fcSwitch = dialog.getByRole('switch', { name: 'Add a first comment' })
+    await fcSwitch.click()
+    await dialog.locator('#cm-fc').fill('Link: https://example.com')
+    await fcSwitch.click()
+    await page.keyboard.press('Escape')
+    await gone(dialog)
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    await see(page.locator('.toast'), 'Restored your unsent post')
+    expect(await fcSwitch.getAttribute('aria-checked')).toBe('false')
+    // Too long for X, then X taken off: nothing is said about X any more.
+    await dialog.getByLabel('Post text').fill('a'.repeat(300))
+    await see(dialog.getByRole('alert'), 'The X version is')
+    await only(null)
+    await gone(dialog.getByRole('alert'))
+    await page.close()
+  }, 30_000)
+
+  test('a right-to-left post reads right to left in the preview', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await connectAll(c)
+    await c.ok('settings.finishSetup')
+    const text = 'שלום עולם!'
+    const d = await c.ok('posts.save', { channels: ['bluesky'], text, action: 'draft' })
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'full', 'Desk')
+    await page.goto(`${s.base}?post=${d.id}`)
+    await see(page.locator('.cm-prev'), text)
+    // The "!" ends the sentence, so it sits at the left, after the first letter.
+    const { bang, first } = await page.evaluate((t) => {
+      const w = document.createTreeWalker(document.querySelector('.cm-prev')!, NodeFilter.SHOW_TEXT)
+      let n: Node | null
+      while ((n = w.nextNode())) if (n.textContent === t) break
+      const x = (a: number) => {
+        const r = document.createRange()
+        r.setStart(n!, a)
+        r.setEnd(n!, a + 1)
+        return r.getBoundingClientRect().x
+      }
+      return { bang: x(t.length - 1), first: x(0) }
+    }, text)
+    expect(bang).toBeLessThan(first)
     await page.close()
   }, 30_000)
 
