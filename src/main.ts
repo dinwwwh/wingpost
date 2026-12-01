@@ -141,8 +141,14 @@ async function run(cmd: string, args: string[], flags: Flags) {
         )
       : 'serve'
 
-  // Data folder: ask only when none was given and the default folder has no Wingpost in it yet.
-  if (ask && flags.data === undefined && !existsSync(resolve(DEFAULT_DATA, BRAND.dbFile))) {
+  // Data folder: ask only when none was given and the default folder has no Wingpost in it yet
+  // (health asks the running server, so it needs none).
+  if (
+    ask &&
+    cmd !== 'health' &&
+    flags.data === undefined &&
+    !existsSync(resolve(DEFAULT_DATA, BRAND.dbFile))
+  ) {
     flags.data = await text('Data folder', {
       initial: DEFAULT_DATA,
       validate: (v) => (v.trim() ? null : 'Enter a folder path'),

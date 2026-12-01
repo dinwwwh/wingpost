@@ -105,7 +105,8 @@ function Editor({
 }) {
   const { state, tz, scope, canDraft, canWrite, showChannels, compose } = useApp()
   const { go } = useRoute()
-  const chans = state.channels.filter((c) => c.enabled)
+  // A channel turned off since the post was saved still shows, so it can be taken off the post.
+  const chans = state.channels.filter((c) => c.enabled || post?.channels.includes(c.id))
   // Two accounts on one platform look alike: those show the account's picture, with the platform's.
   const shared = new Set(chans.map((c) => c.platform).filter((p, i, a) => a.indexOf(p) !== i))
   const usable = chans.filter(
@@ -173,7 +174,6 @@ function Editor({
   const canThread = threadC.length > 0
   // Without a thread channel the thread is not sent; empty thread posts never are.
   const sentThread = canThread ? thread.filter((t) => t.trim()) : []
-  const threadLim = Math.min(...threadC.map((c) => c.commentLimit))
   // Where the thread goes, and how: "X and Bluesky as replies; Facebook as comments; Telegram gets one post".
   const names = (cs: typeof selC) => new Intl.ListFormat('en').format(cs.map((c) => c.name))
   const HOW = { replies: 'as replies', comments: 'as comments', messages: 'as separate messages' }
@@ -364,7 +364,7 @@ function Editor({
             <div className="cm-label">
               <span>Post to</span>
               <span className="muted small">
-                {sel.length} of {chans.length} selected
+                {selC.length} of {chans.length} selected
               </span>
             </div>
             {!readOnly && state.groups.length > 0 && (
@@ -403,9 +403,11 @@ function Editor({
                       aria-pressed={on}
                       aria-label={c.name}
                       title={
-                        c.status === 'ok'
-                          ? accountName(c)
-                          : `${accountName(c)} (${STATUS_LABEL[c.status]})`
+                        !c.enabled
+                          ? `${accountName(c)} (turned off)`
+                          : c.status === 'ok'
+                            ? accountName(c)
+                            : `${accountName(c)} (${STATUS_LABEL[c.status]})`
                       }
                       disabled={readOnly}
                       onClick={() => setSel(on ? sel.filter((x) => x !== c.id) : [...sel, c.id])}
@@ -648,7 +650,9 @@ function Editor({
             {canThread && thread.length > 0 && (
               <div className="thread">
                 {thread.map((t, i) => {
-                  const r = threadLim - Math.max(...threadC.map((c) => countFor(c.platform, t)))
+                  const r = Math.min(
+                    ...threadC.map((c) => c.commentLimit - countFor(c.platform, t)),
+                  )
                   return (
                     <div key={i} className="tpart">
                       <div className="tpart-h">

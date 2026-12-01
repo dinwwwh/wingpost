@@ -1,4 +1,5 @@
 // Character counts the way each platform counts them. Shared by the server and the composer.
+import TLDS from 'tlds'
 
 const seg = new Intl.Segmenter()
 export const graphemes = (s: string) => {
@@ -15,16 +16,20 @@ const LIGHT: [number, number][] = [
   [8208, 8223],
   [8242, 8247],
 ]
-const TLDS =
-  'com|net|org|io|co|app|dev|me|vn|info|ai|gg|tv|ly|xyz|so|to|us|uk|de|fr|jp|edu|gov|blog|news|shop|site|link|page'
-// A link's trailing punctuation ("see https://x.com.") is text, so it counts too. A name without
-// https:// is no link right after @, $, # or a slash (so an email address is text, as on X).
-const END = `[^\\s.,;:!?)\\]'"]`
-const BARE = `(?<![\\w@＠$#＃/.-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+(?:${TLDS})\\b(?:/(?:\\S*${END})?)?`
+// Every domain ending (the IANA list): X and bsky.app link a name typed without https:// when it
+// ends in one, like cbc.ca or abc.net.au.
+const TLD = TLDS.filter((t) => /^[a-z]+$/.test(t)).join('|')
+// A link's trailing punctuation ("see https://x.com.") is text, so it counts too, as do quotes
+// around it; a closing bracket ends the link only when it opens inside it (Foo_(bar)). A name
+// without https:// is no link right after @, $, # or a slash (so an email address is text, as on X).
+const END = `(?:[^\\s.,;:!?()\\[\\]'"“”‘’«»]|\\)(?<=/\\S*\\([^\\s()]*\\)))`
+const BARE = `(?<![\\w@＠$#＃/.-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+(?:${TLD})\\b(?:/(?:\\S*${END})?)?`
 const LINK = new RegExp(`(?:https?://\\S*${END})|(?:${BARE})`, 'giu')
 /** A link typed without https:// ("wingpost.app/docs"), which X and bsky.app link too. */
 export const BARE_LINK = new RegExp(BARE, 'giu')
-const EMOJI = /\p{Extended_Pictographic}|\p{Regional_Indicator}|⃣/u
+// An emoji shown as one (so © and ® are letters unless followed by the emoji sign U+FE0F).
+const EMOJI =
+  /\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F|\p{Regional_Indicator}|\u20E3/u
 
 function weigh(text: string): number {
   let n = 0
