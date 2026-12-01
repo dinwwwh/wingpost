@@ -168,14 +168,9 @@ function normalizeBaseUrl(raw: string): URL {
   return u
 }
 
-/** Bytes in a request body we can measure (files and forms of files). */
+/** Bytes in a request body we can measure (a file or bytes). */
 function bodySize(b: unknown): number {
   if (b instanceof Blob) return b.size
-  if (b instanceof FormData) {
-    let n = 0
-    for (const [, v] of b) n += typeof v === 'string' ? v.length : v.size
-    return n
-  }
   if (b instanceof ArrayBuffer || ArrayBuffer.isView(b)) return b.byteLength
   return 0
 }
@@ -186,7 +181,9 @@ const UPLOAD_BYTES_PER_SEC = 256 * 1024
 /** A stuck platform API must not hold the job queue forever. */
 function withTimeout(f: typeof fetch, base: number): typeof fetch {
   return (async (input: RequestInfo | URL, init: RequestInit = {}) => {
-    const ms = base + Math.ceil(bodySize(init.body) / UPLOAD_BYTES_PER_SEC) * 1000
+    // A streamed body (a form with files) says its size in content-length.
+    const size = Number(new Headers(init.headers).get('content-length')) || bodySize(init.body)
+    const ms = base + Math.ceil(size / UPLOAD_BYTES_PER_SEC) * 1000
     const timeout = AbortSignal.timeout(ms)
     // Race as well as abort, in case the underlying fetch ignores the signal.
     const gaveUp = new Promise<never>((_, reject) =>
