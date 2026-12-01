@@ -207,6 +207,7 @@ describe('preview a post', () => {
     expect(res.headers.get('content-type')).toBe('image/webp')
     expect((await res.bytes()).length).toBeLessThan(10_000)
     expect((await fetch(new URL(pic('x'), s.base))).status).toBe(401)
+    for (const bad of ['picture/nope', 'picture/%E0']) expect((await c.fetch(bad)).status).toBe(404)
 
     let pv = await preview({ channels: ['x', 'discord'], text: 'Hello' }, 'X')
     const img = pv.locator('.pv-av img').first()

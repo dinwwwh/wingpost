@@ -262,7 +262,7 @@ export const callbackUrl = (inst: Instance, platformId: string) =>
 /** What every screen needs about a channel. */
 const pictureLink = (inst: Instance, id: string) => {
   const v = inst.settings.get<Picture | null>(`picture:${id}`, null)?.v
-  return v ? `picture/${encodeURIComponent(id)}?v=${v}` : null
+  return v ? `picture/${id}?v=${v}` : null
 }
 
 function summary(inst: Instance, r: Row, name: string, status: ChannelStatus) {
