@@ -7,6 +7,7 @@ import {
   jsonOrThrow,
   type MediaFile,
   peekJson,
+  type PlatformCtx,
   SetupError,
 } from './types'
 
@@ -59,4 +60,88 @@ export function mediaLink(m: MediaFile, platform: string, jpeg = false): string 
   const url = m.publicUrl(jpeg)
   if (!reachable(url)) throw new ApiError(needsPublicUrl(platform), 400)
   return url
+}
+
+/** The long-lived token (60 days, renewed weekly while in use) and who it posts as. */
+export type MetaToken = { token: string; userId: string; username: string; at: number }
+
+const DAY = 24 * 3600_000
+
+/**
+ * Calls for Threads and Instagram, which work the same way: a 60-day token renewed weekly with
+ * `refresh` (its grant type), Bearer calls to `api`, and media containers that Meta fetches by
+ * link and that must be ready before they are posted.
+ */
+export function metaApi(o: {
+  name: string
+  graph: string
+  api: string
+  refresh: string
+  /** The fields that say how a container is doing (Threads and Instagram name them differently). */
+  statusFields: string
+  /** How many times to ask: after 1, 2, 4, then every 5 seconds. */
+  tries: number
+}) {
+  const expired = `The ${o.name} sign-in expired. Reconnect ${o.name}.`
+
+  function tokenOf(ctx: PlatformCtx): MetaToken {
+    const t = ctx.token as MetaToken | undefined
+    if (!t?.token) throw new SetupError(`Connect your ${o.name} account first`)
+    return t
+  }
+
+  /** Renews the token when it is a week old, so it never reaches its 60 days while in use. */
+  async function fresh(ctx: PlatformCtx): Promise<MetaToken> {
+    const t = tokenOf(ctx)
+    if (Date.now() - t.at < 7 * DAY) return t
+    const q = new URLSearchParams({ grant_type: o.refresh, access_token: t.token })
+    const res = await ctx.fetch(`${o.graph}/refresh_access_token?${q}`)
+    if (!res.ok) {
+      // Past 60 days it can only be signed in again; anything else waits for the next call.
+      if ((await peekJson(res))?.error?.code === 190) throw new AuthExpiredError(expired)
+      return t
+    }
+    const next = { ...t, token: (await res.json()).access_token, at: Date.now() }
+    ctx.saveToken(next)
+    return next
+  }
+
+  /** GET with `params` in the URL, or POST with them as a form. */
+  async function api(
+    ctx: PlatformCtx,
+    path: string,
+    params: Record<string, string | undefined> = {},
+    method: 'GET' | 'POST' = 'GET',
+    what = o.name,
+  ): Promise<any> {
+    const t = await fresh(ctx)
+    const url = new URL(`${o.api}/${path}`)
+    const set = Object.entries(params).filter((e): e is [string, string] => e[1] !== undefined)
+    if (method === 'GET') for (const [k, v] of set) url.searchParams.set(k, v)
+    // The token goes in a header, never in the URL, where proxies and logs would keep it.
+    const res = await ctx.fetch(url, {
+      method,
+      body: method === 'POST' ? new URLSearchParams(set) : undefined,
+      headers: { authorization: `Bearer ${t.token}` },
+    })
+    return graphJson(res, what, expired)
+  }
+
+  /** Waits until Meta has fetched and processed a media container (a video takes a while). */
+  async function ready(ctx: PlatformCtx, id: string) {
+    for (let n = 0; n < o.tries; n++) {
+      const c = await api(ctx, id, { fields: o.statusFields }, 'GET', `${o.name} upload`)
+      const code = c.status_code ?? c.status
+      if (code === 'FINISHED' || code === 'PUBLISHED') return
+      if (code === 'ERROR' || code === 'EXPIRED')
+        throw new ApiError(
+          `${o.name} could not use the file: ${c.error_message ?? c.status ?? code}`,
+          400,
+        )
+      await Bun.sleep(Math.min(1000 * 2 ** n, 5000))
+    }
+    throw new Error(`${o.name} is still processing the file. Try again later.`)
+  }
+
+  return { tokenOf, fresh, api, ready }
 }

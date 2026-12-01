@@ -1,11 +1,9 @@
-import { graphJson, mediaLink, stopsSync } from './meta'
+import { mediaLink, metaApi, type MetaToken, stopsSync } from './meta'
 import {
   ApiError,
-  AuthExpiredError,
   jsonOrThrow,
   type MediaFile,
   type Metrics,
-  peekJson,
   pickMedia,
   type Platform,
   type PlatformCtx,
@@ -15,68 +13,14 @@ import {
 
 // The Instagram API with Instagram Login: a Business or Creator account, no Facebook Page.
 const GRAPH = 'https://graph.instagram.com'
-const API = `${GRAPH}/v26.0`
-const DAY = 24 * 3600_000
-const EXPIRED = 'The Instagram sign-in expired. Reconnect Instagram.'
-
-/** The long-lived token (60 days, renewed weekly while in use) and who it posts as. */
-type Token = { token: string; userId: string; username: string; at: number }
-
-function tokenOf(ctx: PlatformCtx): Token {
-  const t = ctx.token as Token | undefined
-  if (!t?.token) throw new SetupError('Connect your Instagram account first')
-  return t
-}
-
-/** Renews the token when it is a week old, so it never reaches its 60 days while in use. */
-async function fresh(ctx: PlatformCtx): Promise<Token> {
-  const t = tokenOf(ctx)
-  if (Date.now() - t.at < 7 * DAY) return t
-  const q = new URLSearchParams({ grant_type: 'ig_refresh_token', access_token: t.token })
-  const res = await ctx.fetch(`${GRAPH}/refresh_access_token?${q}`)
-  if (!res.ok) {
-    // Past 60 days it can only be signed in again; anything else waits for the next call.
-    if ((await peekJson(res))?.error?.code === 190) throw new AuthExpiredError(EXPIRED)
-    return t
-  }
-  const next = { ...t, token: (await res.json()).access_token, at: Date.now() }
-  ctx.saveToken(next)
-  return next
-}
-
-/** Calls the Instagram API: GET with `params` in the URL, or POST with them as a form. */
-async function api(
-  ctx: PlatformCtx,
-  path: string,
-  params: Record<string, string | undefined> = {},
-  method: 'GET' | 'POST' = 'GET',
-  what = 'Instagram',
-): Promise<any> {
-  const t = await fresh(ctx)
-  const url = new URL(`${API}/${path}`)
-  const set = Object.entries(params).filter((e): e is [string, string] => e[1] !== undefined)
-  if (method === 'GET') for (const [k, v] of set) url.searchParams.set(k, v)
-  // The token goes in a header, never in the URL, where proxies and logs would keep it.
-  const res = await ctx.fetch(url, {
-    method,
-    body: method === 'POST' ? new URLSearchParams(set) : undefined,
-    headers: { authorization: `Bearer ${t.token}` },
-  })
-  return graphJson(res, what, EXPIRED)
-}
-
-/** Waits until Instagram has fetched and processed a media container (a video takes a while). */
-async function ready(ctx: PlatformCtx, id: string) {
-  // After 1, 2, 4, then every 5 seconds: about 10 minutes in all.
-  for (let n = 0; n < 122; n++) {
-    const c = await api(ctx, id, { fields: 'status_code,status' }, 'GET', 'Instagram upload')
-    if (c.status_code === 'FINISHED' || c.status_code === 'PUBLISHED') return
-    if (c.status_code === 'ERROR' || c.status_code === 'EXPIRED')
-      throw new ApiError(`Instagram could not use the file: ${c.status ?? c.status_code}`, 400)
-    await Bun.sleep(Math.min(1000 * 2 ** n, 5000))
-  }
-  throw new Error('Instagram is still processing the file. Try again later.')
-}
+const { tokenOf, fresh, api, ready } = metaApi({
+  name: 'Instagram',
+  graph: GRAPH,
+  api: `${GRAPH}/v26.0`,
+  refresh: 'ig_refresh_token',
+  statusFields: 'status_code,status',
+  tries: 122, // about 10 minutes
+})
 
 /** A photo's container fields: its JPEG copy, and its alt text. */
 const photo = (m: MediaFile) => ({
@@ -235,7 +179,11 @@ export const instagram: Platform = {
   async test(ctx) {
     const r = await api(ctx, 'me', { fields: 'user_id,username,name' }, 'GET', 'Instagram sign-in')
     const me = r.data?.[0] ?? r
-    ctx.saveToken({ ...tokenOf(ctx), userId: me.user_id, username: me.username } satisfies Token)
+    ctx.saveToken({
+      ...tokenOf(ctx),
+      userId: me.user_id,
+      username: me.username,
+    } satisfies MetaToken)
     return { id: me.user_id, name: me.name || me.username, handle: `@${me.username}` }
   },
 

@@ -1,11 +1,8 @@
-import { graphJson, mediaLink, stopsSync } from './meta'
+import { mediaLink, metaApi, type MetaToken, stopsSync } from './meta'
 import {
-  ApiError,
-  AuthExpiredError,
   jsonOrThrow,
   type MediaFile,
   type Metrics,
-  peekJson,
   pickMedia,
   type Platform,
   type PlatformCtx,
@@ -14,68 +11,14 @@ import {
 } from './types'
 
 const GRAPH = 'https://graph.threads.net'
-const API = `${GRAPH}/v1.0`
-const DAY = 24 * 3600_000
-
-/** The long-lived token (60 days, renewed weekly while in use) and who it posts as. */
-type Token = { token: string; userId: string; username: string; at: number }
-
-function tokenOf(ctx: PlatformCtx): Token {
-  const t = ctx.token as Token | undefined
-  if (!t?.token) throw new SetupError('Connect your Threads account first')
-  return t
-}
-
-/** Renews the token when it is a week old, so it never reaches its 60 days while in use. */
-async function fresh(ctx: PlatformCtx): Promise<Token> {
-  const t = tokenOf(ctx)
-  if (Date.now() - t.at < 7 * DAY) return t
-  const q = new URLSearchParams({ grant_type: 'th_refresh_token', access_token: t.token })
-  const res = await ctx.fetch(`${GRAPH}/refresh_access_token?${q}`)
-  if (!res.ok) {
-    // Past 60 days it can only be signed in again; anything else waits for the next call.
-    if ((await peekJson(res))?.error?.code === 190)
-      throw new AuthExpiredError('The Threads sign-in expired. Reconnect Threads.')
-    return t
-  }
-  const next = { ...t, token: (await res.json()).access_token, at: Date.now() }
-  ctx.saveToken(next)
-  return next
-}
-
-/** Calls the Threads API: GET with `params` in the URL, or POST with them as a form. */
-async function api(
-  ctx: PlatformCtx,
-  path: string,
-  params: Record<string, string | undefined> = {},
-  method: 'GET' | 'POST' = 'GET',
-  what = 'Threads',
-): Promise<any> {
-  const t = await fresh(ctx)
-  const url = new URL(`${API}/${path}`)
-  const set = Object.entries(params).filter((e): e is [string, string] => e[1] !== undefined)
-  if (method === 'GET') for (const [k, v] of set) url.searchParams.set(k, v)
-  // The token goes in a header, never in the URL, where proxies and logs would keep it.
-  const res = await ctx.fetch(url, {
-    method,
-    body: method === 'POST' ? new URLSearchParams(set) : undefined,
-    headers: { authorization: `Bearer ${t.token}` },
-  })
-  return graphJson(res, what, 'The Threads sign-in expired. Reconnect Threads.')
-}
-
-/** Waits until Threads has fetched and processed a media container (video takes a while). */
-async function ready(ctx: PlatformCtx, id: string) {
-  // After 1, 2, 4, then every 5 seconds: about 5 minutes in all.
-  for (let n = 0; n < 62; n++) {
-    const c = await api(ctx, id, { fields: 'status,error_message' }, 'GET', 'Threads upload')
-    if (c.status === 'FINISHED' || c.status === 'PUBLISHED') return
-    if (c.status === 'ERROR' || c.status === 'EXPIRED')
-      throw new ApiError(`Threads could not use the file: ${c.error_message ?? c.status}`, 400)
-    await Bun.sleep(Math.min(1000 * 2 ** n, 5000))
-  }
-  throw new Error('Threads is still processing the file. Try again later.')
-}
+const { tokenOf, fresh, api, ready } = metaApi({
+  name: 'Threads',
+  graph: GRAPH,
+  api: `${GRAPH}/v1.0`,
+  refresh: 'th_refresh_token',
+  statusFields: 'status,error_message',
+  tries: 62, // about 5 minutes
+})
 
 /** One media container: an image or a video, with its alt text. */
 async function mediaContainer(
@@ -272,7 +215,7 @@ export const threads: Platform = {
 
   async test(ctx) {
     const me = await api(ctx, 'me', { fields: 'id,username,name' }, 'GET', 'Threads sign-in')
-    ctx.saveToken({ ...tokenOf(ctx), userId: me.id, username: me.username } satisfies Token)
+    ctx.saveToken({ ...tokenOf(ctx), userId: me.id, username: me.username } satisfies MetaToken)
     return { id: me.id, name: me.name || me.username, handle: `@${me.username}` }
   },
 
