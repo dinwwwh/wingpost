@@ -257,6 +257,8 @@ export const saveInput = z.object({
     .optional(),
   action: z.enum(['draft', 'schedule', 'now', 'queue']),
   scheduledAt: z.date().nullable().optional(),
+  /** The post's updatedAt when it was opened: if it changed since, the save is refused. */
+  updatedAt: z.date().optional(),
 })
 export type SaveInput = z.infer<typeof saveInput>
 
@@ -375,6 +377,12 @@ function store(inst: Instance, raw: SaveInput, createdBy: string): PostDTO {
   if (existing?.status === 'publishing') throw busy()
   if (existing?.status === 'published')
     throw new UserError('This post is already published and cannot be changed.', 'CONFLICT')
+  // Someone (an AI agent, another tab) saved it meanwhile: never write over their change unseen.
+  if (existing && input.updatedAt && +existing.updatedAt !== +input.updatedAt)
+    throw new UserError(
+      'This post changed since you opened it. Copy your text, then close it and open it again.',
+      'CONFLICT',
+    )
   for (const id of input.channels) channels.row(inst, id)
   if (mediaRows(inst, input.media ?? []).length !== (input.media?.length ?? 0))
     throw new UserError(

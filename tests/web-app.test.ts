@@ -601,6 +601,31 @@ describe('web app', () => {
     await ctx.close()
   }, 30_000)
 
+  test('saving a post someone else changed after you opened it never writes over their change', async () => {
+    const c = await signIn(s, 'full', 'Agent')
+    await c.ok('settings.finishSetup')
+    await connectAll(c)
+    const d = await c.ok('posts.save', { channels: ['x'], text: 'Launch notes', action: 'draft' })
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } })
+    const page = track(await ctx.newPage())
+    await login(page, 'full', 'Desk')
+    await page.getByRole('button', { name: /^Queue/ }).click()
+    await page.getByRole('button', { name: /^Drafts/ }).click()
+    await page.locator('.qrow', { hasText: 'Launch notes' }).click()
+    await page.locator('#cm-text').fill('Launch notes, my version')
+    // An AI agent saves the same draft while it is open here.
+    await c.ok('posts.save', {
+      id: d.id,
+      channels: ['x'],
+      text: 'Launch notes, agent version',
+      action: 'draft',
+    })
+    await page.getByRole('dialog').getByRole('button', { name: 'Save draft' }).click()
+    await see(page.getByText('This post changed since you opened it.', { exact: false }))
+    expect((await c.ok('posts.get', { id: d.id })).text).toBe('Launch notes, agent version')
+    await ctx.close()
+  }, 30_000)
+
   test('the composer lists every problem with a post, not just the first', async () => {
     const c = await signIn(s, 'full', 'API')
     // The first test set up Bluesky in the browser; on its own this test adds it.
