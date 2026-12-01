@@ -31,6 +31,32 @@ const topOf = (t: string) => {
   const [h, m] = t.split(':').map(Number)
   return Math.max(0, Math.min((h - HSTART + m / 60) * HH, (HEND - HSTART) * HH - 46))
 }
+/**
+ * Posts closer together than a card's height go side by side, so none hides another: each gets a
+ * lane, and every post in an overlapping group gets the group's number of lanes.
+ */
+function lanes(tops: number[]) {
+  const out = tops.map(() => ({ lane: 0, of: 1 }))
+  let group: number[] = []
+  let ends: number[] = []
+  let end = -Infinity
+  const close = () => {
+    for (const i of group) out[i].of = ends.length
+    group = []
+    ends = []
+  }
+  for (const i of tops.map((_, i) => i).toSorted((a, b) => tops[a] - tops[b])) {
+    if (tops[i] >= end) close()
+    let lane = ends.findIndex((e) => e <= tops[i])
+    if (lane < 0) lane = ends.push(0) - 1
+    ends[lane] = tops[i] + HH
+    end = Math.max(end, ends[lane])
+    out[i] = { lane, of: 1 }
+    group.push(i)
+  }
+  close()
+  return out
+}
 const mondayOf = (iso: string) => addDays(iso, -((parts(iso).dowIdx + 6) % 7))
 
 const snippet = (p: Post) => postText(p).slice(0, 120)
@@ -227,6 +253,9 @@ export function Calendar() {
                   </div>
                   {days.map((d) => {
                     const p = parts(d)
+                    const list = byDay.get(d) ?? []
+                    const tops = list.map((x) => topOf(x.at.time))
+                    const at = lanes(tops)
                     return (
                       <div key={d} className={d === t ? 'dcol dcol-today' : 'dcol'}>
                         {hours.map((h) => {
@@ -254,19 +283,30 @@ export function Calendar() {
                             <span className="now-dot"></span>
                           </div>
                         )}
-                        {(byDay.get(d) ?? []).map((x) => {
+                        {list.map((x, i) => {
                           const z = x.at
+                          const { lane, of } = at[i]
+                          const side =
+                            of > 1
+                              ? {
+                                  left: `calc(4px + (100% - 8px) * ${lane / of})`,
+                                  width: `calc((100% - 8px) / ${of} - 2px)`,
+                                }
+                              : {}
                           return (
                             <button
                               key={x.id}
                               type="button"
-                              className={`ev ev-${x.status}${dragId === x.id ? ' ev-dragging' : ''}`}
-                              style={{ top: topOf(z.time) }}
+                              className={`ev ev-${x.status}${of > 1 ? ' ev-narrow' : ''}${dragId === x.id ? ' ev-dragging' : ''}`}
+                              style={{ top: tops[i], ...side }}
                               {...dragProps(x)}
                               onClick={() => compose({ id: x.id })}
                             >
                               <span className="ev-top">
-                                <span className="ev-time">{t12(z.time)}</span>
+                                <span className="ev-time">
+                                  {/* Three or more across: the hour rows say AM or PM. */}
+                                  {of > 2 ? t12(z.time).replace(/ [AP]M$/, '') : t12(z.time)}
+                                </span>
                                 <span className="ev-chs">
                                   <Chips ids={x.channels} max={3} />
                                 </span>
