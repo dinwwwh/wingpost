@@ -31,7 +31,7 @@ export function Preview({
   at: Date
 }) {
   const { tz, canDraft } = useApp()
-  const files = pickMedia(media, c.media.maxImages)
+  const files = pickMedia(media, c.media)
   // Instagram links nothing in a caption, so it shows no card either.
   const link =
     files.length || c.platform === 'instagram'

@@ -145,6 +145,7 @@ export const telegram: Platform = {
   // so a GIF goes alone (as one) or it would show still.
   media: {
     maxImages: 10,
+    mixed: true,
     gifAlone: true,
     maxImageBytes: 10_000_000,
     maxVideoBytes: 50_000_000,
@@ -174,7 +175,7 @@ export const telegram: Platform = {
   async publish(ctx, parts, progress) {
     // No threads here: the thread comes joined into the one part.
     const text = parts[0].text
-    const media = pickMedia(parts[0].media, this.media.maxImages)
+    const media = pickMedia(parts[0].media, this.media)
     // Item 0: the files (with the text as caption when it fits) or the text. Item 1: longer text.
     const caption = text.length <= this.media.caption!
     const ids = [...progress.done]

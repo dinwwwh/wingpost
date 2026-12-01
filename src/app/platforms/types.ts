@@ -103,7 +103,10 @@ export type Metrics = {
 /** `limit`: characters per post on this account's server, when it is not the platform's usual one. */
 /** What files a channel takes. Sizes are per file, in bytes. */
 export type Media = {
+  /** The most files in one post: images, or photos and videos together when `mixed`. */
   maxImages: number
+  /** One post may mix photos and videos (a carousel); else a video goes on its own. */
+  mixed?: boolean
   /**
    * The only image and video types it takes; any type the library takes when not set. Another
    * photo type goes as a JPEG copy where one can be sent (`jpeg`, or not `byUrl`).
@@ -260,10 +263,13 @@ export const peekJson = (res: Response): Promise<any> =>
     .json()
     .catch(() => ({}))
 
-/** The files one post takes: a video on its own, else the first `maxImages` images. */
-export function pickMedia<T extends { kind: string }>(media: T[], maxImages: number): T[] {
+/** The files one post takes: the first `maxImages` (photos and videos when `mixed`), else a video on its own. */
+export function pickMedia<T extends { kind: string }>(
+  media: T[],
+  { maxImages, mixed }: Pick<Media, 'maxImages' | 'mixed'>,
+): T[] {
   const videos = media.filter((m) => m.kind === 'video')
-  return videos.length ? videos.slice(0, 1) : media.slice(0, maxImages)
+  return videos.length && !mixed ? videos.slice(0, 1) : media.slice(0, maxImages)
 }
 
 const NAMED: Record<string, string> = {

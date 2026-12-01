@@ -103,7 +103,7 @@ export const discord: Platform = {
     // Each thread post is the next message.
     for (const [i, part] of parts.entries()) {
       if (ids[i]) continue
-      const media = pickMedia(part.media, this.media.maxImages)
+      const media = pickMedia(part.media, this.media)
       const fd = new FormData()
       fd.set(
         'payload_json',

@@ -120,9 +120,10 @@ export const instagram: Platform = {
   oauth: true,
   threads: false,
   firstComment: true,
-  // Photos go as JPEG copies Instagram can take; a video goes alone, as a reel.
+  // Photos go as JPEG copies Instagram can take. A video alone goes as a reel; with other files, a carousel.
   media: {
-    maxImages: 10,
+    maxImages: 20,
+    mixed: true,
     imageTypes: ['image/jpeg', 'image/png', 'image/webp'],
     videoTypes: ['video/mp4', 'video/quicktime'],
     maxVideoBytes: 300_000_000,
@@ -169,15 +170,22 @@ export const instagram: Platform = {
     const ids = [...progress.done]
     const [post, comment] = parts
     if (!ids[0]) {
-      const media = pickMedia(post.media, this.media.maxImages)
+      const media = pickMedia(post.media, this.media)
       if (!media.length) throw new ApiError('Instagram needs a photo or video.', 400)
       const caption = post.text || undefined
       const [one] = media
       let id: string
       if (media.length > 1) {
-        // A carousel: each photo is its own item first.
+        // A carousel: each photo or video is its own item first.
         const items = await Promise.all(
-          media.map((m) => container(ctx, userId, { ...photo(m), is_carousel_item: 'true' })),
+          media.map((m) =>
+            container(ctx, userId, {
+              ...(m.kind === 'video'
+                ? { media_type: 'VIDEO', video_url: mediaLink(m, 'Instagram') }
+                : photo(m)),
+              is_carousel_item: 'true',
+            }),
+          ),
         )
         await Promise.all(items.map((x) => ready(ctx, x)))
         id = await container(ctx, userId, {
