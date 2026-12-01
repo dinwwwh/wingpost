@@ -229,6 +229,10 @@ describe('web app', () => {
     await page.getByLabel('Token name').fill('Claude Desktop')
     await page.getByRole('button', { name: 'Create token' }).click()
     await see(page.locator('.newtok code'), 'wpt_')
+    // Claude Desktop gets the token through env, so the config works on Windows too.
+    await page.getByRole('button', { name: 'Claude Desktop', exact: true }).click()
+    await see(page.locator('.snip-code'), '"Authorization:${AUTH_HEADER}"')
+    await see(page.locator('.snip-code'), /"AUTH_HEADER": "Bearer wpt_/)
     await page.close()
   }, 90_000)
 
