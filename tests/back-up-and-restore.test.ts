@@ -421,6 +421,25 @@ describe('backups', () => {
     void s3.stop()
   })
 
+  test('storage that stops answering fails the backup, and the next one works', async () => {
+    const s3 = startS3()
+    const s = await startServer({ env: { WINGPOST_UPSTREAM_TIMEOUT_MS: '400' } })
+    const c = await signIn(s, 'full', 'Owner')
+    await c.ok('backup.saveStorage', storageOf(s3, { secretAccessKey: 's3-secret-value' }))
+    // The line drops and never answers: after a while the backup fails and says why.
+    s3.state.slowMs = 600_000
+    expect(await c.err('backup.now')).toBe(
+      '400 The backup storage stopped answering. Try again later.',
+    )
+    expect((await c.ok('backup.state')).error.message).toContain('stopped answering')
+    expect((await c.ok('state')).backupFailing).toBeTruthy()
+    // Once it answers again, Back up now works instead of waiting on the stuck one.
+    s3.state.slowMs = 0
+    expect((await c.ok('backup.now')).name).toStartWith('wingpost-')
+    await s.stop()
+    void s3.stop()
+  })
+
   test('a failing automatic backup tells your phone, once while it keeps failing', async () => {
     // Twice: the first failure notifies; after a failed "Back up now", the automatic one does not.
     for (const failedBefore of [false, true]) {
@@ -483,7 +502,7 @@ describe('backups', () => {
     void s3.stop()
   }, 30_000)
 
-  test('restoring from Settings checks the backup, then puts it in place after a restart', async () => {
+  test('restoring from Settings checks the backup, then puts it in place after a restart, keeping the backup setup', async () => {
     const s3 = startS3()
     const s = await startServer({})
     const c = await signIn(s, 'full', 'Owner')
@@ -531,9 +550,18 @@ describe('backups', () => {
       'backup.saveStorage',
       storageOf(s3, { secretAccessKey: '', password: 'first password!' }),
     )
+    await c.ok('backup.saveSchedule', { every: 6, keep: 3 })
+    const setup = await c.ok('backup.state')
     expect((await c.ok('backup.restore', { name: b.name })).ok).toBe(true)
     expect(await s.proc.exited).toBe(0)
     const s2 = await startServer({ dataDir: s.dataDir })
+    // The backup setup stays as it is now, not as it was in the backup: the same password and
+    // schedule, and the backup just restored is the last one made.
+    const after = await client(s2.base, { cookie: c.cookie }).ok('backup.state')
+    expect(after.schedule).toEqual({ every: 6, keep: 3 })
+    expect(after.passwordUpdatedAt).toEqual(setup.passwordUpdatedAt)
+    expect(after.secretUpdatedAt).toEqual(setup.secretUpdatedAt)
+    expect(after.last.name).toBe(b.name)
     // Who can sign in stays as it was before the restore: you stay signed in, the revoked laptop
     // stays out, and the new agent token still works.
     const c2 = client(s2.base, { cookie: c.cookie })

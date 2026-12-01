@@ -188,6 +188,13 @@ describe('AI agents over MCP', () => {
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }),
     })
     expect(viaCookie.status).toBe(401)
+    // A client that then looks for a way to sign in (OAuth) is told there is none, not sent the app page.
+    for (const path of [
+      '.well-known/oauth-protected-resource',
+      '.well-known/oauth-protected-resource/mcp',
+      '.well-known/oauth-authorization-server',
+    ])
+      expect([path, (await fetch(new URL(path, s.base))).status]).toEqual([path, 404])
 
     await c.ok('mcp.setEnabled', { enabled: false })
     expect((await readT('ping')).status).toBe(503)

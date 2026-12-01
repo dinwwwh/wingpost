@@ -64,6 +64,8 @@ export class Instance {
   readonly log: Logger
   readonly now: () => Date
   readonly fetch: typeof fetch
+  /** How long an outside service may go without answering before a call to it fails. */
+  readonly upstreamTimeoutMs: number
   readonly lookup: (host: string) => Promise<string[]>
   readonly restart?: () => void
   /** Every migration this version knows, to refuse a backup from a newer one. */
@@ -79,7 +81,8 @@ export class Instance {
     this.#fixedUrl = opts.baseUrl ? normalizeBaseUrl(opts.baseUrl) : null
     this.#defaultUrl = normalizeBaseUrl(opts.defaultUrl ?? 'http://localhost:8080')
     this.now = opts.now ?? (() => new Date())
-    this.fetch = withTimeout(opts.fetch ?? fetch, opts.upstreamTimeoutMs ?? 120_000)
+    this.upstreamTimeoutMs = opts.upstreamTimeoutMs ?? 120_000
+    this.fetch = withTimeout(opts.fetch ?? fetch, this.upstreamTimeoutMs)
     this.lookup =
       opts.lookup ?? (async (host) => (await Bun.dns.lookup(host)).map((a) => a.address))
     this.log = createLogger(this.dataDir, `${BRAND.bin}.log`, opts.quiet)
