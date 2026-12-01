@@ -302,10 +302,6 @@ export const toast = (msg: string) => toaster(msg)
 export const toastError = (e: unknown) => toaster.error(errMsg(e))
 
 /**
- * Wait for a change, then refetch what is on screen. On success it toasts `done` (a message, or a
- * function of the result that returns one); on failure it toasts the error. True when it worked.
- */
-/**
  * One change at a time from a button or form: a second click while the first is on its way does
  * nothing (a double-click adds one account, not two). `busy` is for disabling the button.
  */
@@ -326,6 +322,10 @@ export function useOneAtATime() {
   return [busy, run] as const
 }
 
+/**
+ * Wait for a change, then refetch what is on screen. On success it toasts `done` (a message, or a
+ * function of the result that returns one); on failure it toasts the error. True when it worked.
+ */
 export async function act<T>(
   p: Promise<T>,
   done?: string | ((r: T) => string | void),

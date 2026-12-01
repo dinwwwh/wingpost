@@ -24,7 +24,7 @@ export function Mcp() {
   const toks = useQuery(orpc.tokens.list.queryOptions())
   const [name, setName] = React.useState('')
   const [scope, setScope] = React.useState<Scope>('draft')
-  const [made, setFresh] = React.useState<{ id: string; name: string; token: string } | null>(null)
+  const [made, setMade] = React.useState<{ id: string; name: string; token: string } | null>(null)
   const [client, setClient] = React.useState('claude-code')
   const [creating, one] = useOneAtATime()
   const s = st.data
@@ -83,7 +83,7 @@ export function Mcp() {
     if (!name.trim()) return toastError('Give the token a name, like the app it is for.')
     await one(() =>
       act(api.tokens.create({ name: name.trim(), scope }), (r) => {
-        setFresh({ id: r.row.id, name: r.row.name, token: r.token })
+        setMade({ id: r.row.id, name: r.row.name, token: r.token })
         setName('')
       }),
     )
@@ -189,7 +189,7 @@ export function Mcp() {
                 <CopyButton text={fresh.token} />
               </div>
               <div>
-                <button type="button" className="btn sm" onClick={() => setFresh(null)}>
+                <button type="button" className="btn sm" onClick={() => setMade(null)}>
                   Done
                 </button>
               </div>
