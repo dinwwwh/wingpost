@@ -2,7 +2,18 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import { useApp, useRoute } from '../ctx'
-import { accountName, ago, api, countFor, initial, isPhone, orpc, queryClient, when } from '../lib'
+import {
+  accountName,
+  ago,
+  api,
+  countFor,
+  initial,
+  isPhone,
+  orpc,
+  queryClient,
+  showDetail,
+  when,
+} from '../lib'
 import { act, Icon, Tile } from '../ui'
 
 const FILTERS = [
@@ -41,15 +52,16 @@ export function Inbox() {
   if (!sel && cur && !q.isPlaceholderData) setSel(cur)
   const reply = (cur && drafts[cur]) || ''
   const setReply = (text: string) => cur && setDrafts((d) => ({ ...d, [cur]: text }))
-  const pane = React.useRef<HTMLDivElement>(null)
-  React.useEffect(() => {
-    if (sel && phone) pane.current?.scrollIntoView({ block: 'start' })
-  }, [sel])
   const t = useQuery({
     ...orpc.inbox.thread.queryOptions({ input: { key: cur ?? '' } }),
     enabled: !!cur,
   })
   const th = t.data
+  // Again once the conversation has loaded: before, the page may be too short to scroll that far.
+  const pane = React.useRef<HTMLDivElement>(null)
+  React.useEffect(() => {
+    if (sel) showDetail(pane.current)
+  }, [sel, !!th])
   const chan = (id: string) => state.channels.find((c) => c.id === id)
   const chName = (id: string) => chan(id)?.name ?? id
   const chTile = (id: string) => {
