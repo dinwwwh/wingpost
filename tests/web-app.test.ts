@@ -1293,8 +1293,9 @@ describe('web app', () => {
     await login(page, 'full', 'Laptop')
     await page.goto(new URL('settings/activity', s.base).toString())
     await page.getByLabel('Kind of activity').selectOption({ label: 'Groups' })
+    // The last list stays while the filtered one loads: wait for it.
+    await until(async () => (await page.locator('.drow', { hasNotText: /group/i }).count()) === 0)
     await see(page.locator('.drow'), 'Findable group')
-    expect(await page.locator('.drow', { hasNotText: /group/i }).count()).toBe(0)
     await page.getByLabel('Search activity').fill('no such words here')
     await see(page.locator('.empty'), 'Nothing matches.')
     await page.getByLabel('Search activity').fill('Findable')
