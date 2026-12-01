@@ -772,6 +772,8 @@ describe('web app', () => {
     const api = await signIn(s, 'full', 'API')
     await connectAll(api)
     await api.ok('settings.finishSetup')
+    // A channel still to be set up can be in a group, but a post never goes to it.
+    await api.ok('channels.add', { platform: 'mastodon' })
     await api.ok('posts.save', {
       channels: ['facebook'],
       text: 'Only on Facebook',
@@ -785,6 +787,7 @@ describe('web app', () => {
     await form.getByLabel('Name').fill('Clients')
     await form.getByLabel('X', { exact: true }).check()
     await form.getByLabel('Bluesky', { exact: true }).check()
+    await form.getByLabel('Mastodon', { exact: true }).check()
     await form.getByRole('button', { name: 'Done' }).click()
     await see(page.locator('.grp-card .drow'), 'Clients')
     await gone(form)
@@ -805,11 +808,12 @@ describe('web app', () => {
         .locator('.chps')
         .getByRole('button', { name, exact: true })
         .getAttribute('aria-pressed')
-    expect([await pressed('X'), await pressed('Bluesky'), await pressed('Facebook')]).toEqual([
-      'true',
-      'true',
-      'false',
-    ])
+    expect([
+      await pressed('X'),
+      await pressed('Bluesky'),
+      await pressed('Facebook'),
+      await pressed('Mastodon'),
+    ]).toEqual(['true', 'true', 'false', 'false'])
     expect(await dialog.getByRole('button', { name: 'Clients' }).getAttribute('aria-pressed')).toBe(
       'true',
     )
@@ -827,6 +831,7 @@ describe('web app', () => {
       'X',
       'Facebook',
       'Bluesky',
+      'Mastodon',
     ])
     await page.getByLabel('Show posts for').selectOption({ label: 'Facebook' })
     await see(page.locator('.qrow'), 'Only on Facebook')
