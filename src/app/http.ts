@@ -79,8 +79,8 @@ const routes: HttpRoute[] = [
       const row = media.byKey(inst, key)
       const f = inst.files.file(key)
       if (!row || !f.size) return deny(404, 'Not found')
-      // A small copy for library tiles and the composer, so a phone does not fetch an 8 MB photo.
-      const thumb = q.has('thumb') && media.shrinks(row.mime) ? await media.thumb(f) : null
+      // A small copy for tiles and previews; a GIF comes whole, so it keeps moving.
+      const thumb = q.has('thumb') && media.shrinks(row.mime) ? await media.thumb(inst, key) : null
       // Served as its checked type, in a sandbox, so an uploaded file can never run as a page here.
       // A file is never rewritten under its name, so browsers keep it.
       return new Response(thumb ?? f, {

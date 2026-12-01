@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
 
 /** Local file storage inside `<dataDir>/media`. Paths never escape that folder. */
@@ -13,10 +13,18 @@ export class Files {
     if (p !== this.root && !p.startsWith(this.root + sep)) throw new Error('Invalid file key')
     return p
   }
+  /** Written whole or not at all: a reader never sees half a file. */
   async put(key: string, data: Blob | ArrayBuffer | Uint8Array | string): Promise<number> {
     const p = this.path(key)
+    const part = `${p}.${crypto.randomUUID()}.part`
     mkdirSync(join(p, '..'), { recursive: true })
-    return Bun.write(p, data)
+    try {
+      const n = await Bun.write(part, data)
+      renameSync(part, p)
+      return n
+    } finally {
+      rmSync(part, { force: true })
+    }
   }
   file(key: string) {
     return Bun.file(this.path(key))

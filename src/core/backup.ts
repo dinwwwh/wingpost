@@ -63,7 +63,7 @@ const stamp = (t: Date) => t.toISOString().slice(0, 19).replace(/[-:]/g, '').rep
 /** The database (a consistent copy taken now) and media, as a tar stream. */
 export function backupTar(inst: Instance): ReadableStream<Uint8Array> {
   const entries: TarSource[] = [{ name: BRAND.dbFile, data: inst.sqlite.serialize() }]
-  for (const f of listFiles(inst.files.root))
+  for (const f of listFiles(inst.files.root).filter((f) => !f.endsWith('.part')))
     entries.push({ name: `media/${f}`, file: join(inst.files.root, f) })
   return tarStream(entries)
 }
