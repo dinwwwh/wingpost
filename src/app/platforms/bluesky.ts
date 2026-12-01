@@ -397,14 +397,14 @@ export const bluesky: Platform = {
       }
       if (i > 0) record.reply = { root: refs[0], parent: refs[i - 1] }
       progress.sending(i)
-      // A fixed record key makes the create safe to repeat: a second try finds it already there.
+      // A fixed record key makes the create safe to repeat: Bluesky refuses a second one, and the
+      // post that is already there counts.
+      const rkey = rkeyFor(progress.key(i))
       const r = await xrpc(ctx, 'com.atproto.repo.createRecord', {
-        body: {
-          repo: s.did,
-          collection: POST,
-          rkey: rkeyFor(progress.key(i)),
-          record,
-        },
+        body: { repo: s.did, collection: POST, rkey, record },
+      }).catch(async (e) => {
+        if (!(e instanceof ApiError && e.status === 400)) throw e
+        return getRecord(ctx, `at://${s.did}/${POST}/${rkey}`).catch(() => Promise.reject(e))
       })
       refs[i] = { uri: r.uri, cid: r.cid }
       progress.created(i, r.uri)

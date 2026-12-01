@@ -5,7 +5,6 @@ import {
   eq,
   gte,
   inArray,
-  isNotNull,
   lt,
   lte,
   ne,
@@ -464,7 +463,7 @@ function store(inst: Instance, raw: SaveInput, createdBy: string): PostDTO {
     status,
     text: input.text,
     thread: input.thread ?? [],
-    firstComment: input.firstComment ?? null,
+    firstComment: input.firstComment?.trim() ? input.firstComment : null,
     scheduledAt: at,
     updatedAt: t,
   }
@@ -479,29 +478,46 @@ function store(inst: Instance, raw: SaveInput, createdBy: string): PostDTO {
         .values({ ...fields, id, createdBy, createdAt: t })
         .run()
     // Channels that already have this post (or part of it) keep their row: an edit never resends it there.
-    const live = tx
-      .select({ channelId: postTargets.channelId })
+    const picked = (ch: string) => input.channels.includes(ch)
+    const rows = tx
+      .select()
       .from(postTargets)
-      .where(
-        and(
-          eq(postTargets.postId, id),
-          or(
-            eq(postTargets.status, 'published'),
-            isNotNull(postTargets.sending),
-            sql`json_array_length(COALESCE(${postTargets.remoteParts}, '[]')) > 0`,
-          ),
-        ),
-      )
+      .where(eq(postTargets.postId, id))
       .all()
-      .map((r) => r.channelId)
+      .filter(
+        (r) =>
+          r.status === 'published' ||
+          !!r.remoteParts?.length ||
+          // A send still to be settled stays only on a channel the post still goes to.
+          (r.sending != null && picked(r.channelId)),
+      )
+    const live = rows.map((r) => r.channelId)
     tx.delete(postTargets)
       .where(and(eq(postTargets.postId, id), notInArray(postTargets.channelId, live)))
       .run()
-    // An edit is the person's go-ahead too: kept channels that failed are tried again.
-    tx.update(postTargets)
-      .set({ status: 'pending', error: null })
-      .where(and(eq(postTargets.postId, id), eq(postTargets.status, 'failed')))
-      .run()
+    const kept = (ch: string) =>
+      and(
+        eq(postTargets.postId, id),
+        eq(postTargets.channelId, ch),
+        ne(postTargets.status, 'published'),
+      )
+    for (const r of rows.filter((r) => r.status !== 'published'))
+      if (picked(r.channelId))
+        // Kept and not out yet: it takes the new version. An edit is the person's go-ahead too, so
+        // one that failed is tried again, also when its last answer was lost.
+        tx.update(postTargets)
+          .set({
+            textOverride: input.overrides?.[r.channelId] ?? null,
+            ...(r.status === 'failed' && { status: 'pending', error: null, sending: null }),
+          })
+          .where(kept(r.channelId))
+          .run()
+      // Taken off the post with part of it out: what is out stays, nothing more goes there.
+      else
+        tx.update(postTargets)
+          .set({ status: 'published', sending: null, error: null, publishedAt: t })
+          .where(kept(r.channelId))
+          .run()
     const fresh = input.channels.filter((ch) => !live.includes(ch))
     if (fresh.length)
       tx.insert(postTargets)
