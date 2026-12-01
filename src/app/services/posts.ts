@@ -23,7 +23,7 @@ import { jobs } from '../../core/schema'
 import { allows, type Scope } from '../../core/scopes'
 import { shift } from '../../core/time'
 import { platform } from '../platforms'
-import { countFor, linkCount, MAX_ALT, MAX_THREAD, textFor } from '../platforms/count'
+import { bytesFor, countFor, linkCount, MAX_ALT, MAX_THREAD, textFor } from '../platforms/count'
 import { type LinkCard, loadCard } from '../platforms/link-card'
 import { needsPublicUrl, reachable } from '../platforms/meta'
 import { media, postMedia, posts, type PostStatus, postTargets } from '../schema'
@@ -321,6 +321,13 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     if (takes.needed && !media.length) out.push(`${name} needs a photo or video.`)
     else if (!blank && !t.trim() && !media.length) out.push(`The ${name} version is empty.`)
     if (count(t) > limit) out.push(`${tooLong(`The ${name} version`, count(t) - limit)}.`)
+    // Emoji and some letters take several bytes, so a post can fit the characters but not the bytes.
+    const bytes = (what: string, text: string) => {
+      const n = bytesFor(p.id, text)
+      if (p.maxBytes && n > p.maxBytes)
+        out.push(`${what} is ${n} bytes; ${name} takes at most ${p.maxBytes}. Use fewer emoji.`)
+    }
+    bytes(`The ${name} version`, t)
     // Each part goes out as its own post, so each has its own link limit.
     const links = (what: string, text: string) => {
       const n = linkCount(text)
@@ -328,7 +335,7 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
         out.push(`${what} has ${n} links; ${name} takes at most ${p.maxLinks}.`)
     }
     links(`The ${name} version`, t)
-    const tags = t.match(/#[\p{L}\p{N}_]+/gu)?.length ?? 0
+    const tags = t.match(/#[\p{L}\p{M}\p{N}_]+/gu)?.length ?? 0
     if (p.maxHashtags && tags > p.maxHashtags)
       out.push(`The ${name} version has ${tags} hashtags; ${name} takes at most ${p.maxHashtags}.`)
     const mentions = t.match(/(?<![\w@])@[\w.]+/g)?.length ?? 0
@@ -342,6 +349,7 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
         if (count(part) > commentLimit)
           out.push(`${tooLong(`Thread post ${i + 2}`, count(part) - commentLimit)} for ${name}.`)
         links(`Thread post ${i + 2}`, part)
+        bytes(`Thread post ${i + 2}`, part)
       }
     if (p.firstComment && input.firstComment) {
       const over = count(input.firstComment) - commentLimit

@@ -150,7 +150,7 @@ async function uploadVideo(ctx: PlatformCtx, m: MediaFile): Promise<string> {
 function littleText(text: string): string {
   const esc = (s: string) => s.replace(/[\\|{}@[\]()<>#*_~]/g, '\\$&')
   return text
-    .split(/((?<=^|\s)#[\p{L}\p{N}_]+)/u)
+    .split(/((?<=^|\s)#[\p{L}\p{M}\p{N}_]+)/u)
     .map((s, i) => (i % 2 ? `{hashtag|\\#|${esc(s.slice(1))}}` : esc(s)))
     .join('')
 }

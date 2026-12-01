@@ -183,6 +183,8 @@ export interface Platform {
   short: string
   /** Characters per post, counted as `countFor` in count.ts says. */
   limit: number
+  /** UTF-8 bytes one post may hold, besides `limit` (Bluesky: 3000). */
+  maxBytes?: number
   /** Different links one post may hold (Threads: 5). */
   maxLinks?: number
   /** Hashtags one post may hold (Instagram: 30). */

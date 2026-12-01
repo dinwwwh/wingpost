@@ -182,7 +182,7 @@ describe('publishing a post', () => {
     expect(rec2.embed.external.uri).toBe('https://files.example.com/article')
   })
 
-  test('Bluesky shows long links short and links ones typed without https://, as bsky.app does', async () => {
+  test('Bluesky shows long links short and links ones typed without https:// or in quotes, as bsky.app does, and checks its byte limit', async () => {
     up.clear()
     const long = `https://example.com/guides/${'very-long-slug-'.repeat(20)}end?ref=wingpost`
     const raw = `New guide 🎉 ${long} and https://example.com/ #docs (or wingpost.app/docs). Mail me@mail.com`
@@ -205,6 +205,32 @@ describe('publishing a post', () => {
       // Typed without https://, linked as bsky.app links it; an email address is not a link.
       ['wingpost.app/docs', 'https://wingpost.app/docs'],
     ])
+    // Quotes typed around a link stay outside it, a bracket opened in a link closes in it, and
+    // #️⃣ is an emoji, not a tag.
+    up.clear()
+    const wiki = 'https://en.wikipedia.org/wiki/Python_(programming_language)'
+    const q = await c.ok('posts.save', {
+      channels: ['bluesky'],
+      text: `Đọc “https://example.com/bai-viet” và ${wiki} #️⃣ xong`,
+      action: 'now',
+    })
+    await waitForPost(c, q.id, 'published')
+    const rec2 = up.find((x) => x.path.endsWith('createRecord'))[0].body.record
+    expect(rec2.text).toBe('Đọc “example.com/bai-viet” và en.wikipedia.org/wiki/Python_... #️⃣ xong')
+    expect(rec2.facets.map((f: any) => f.features[0].uri ?? f.features[0].tag)).toEqual([
+      'https://example.com/bai-viet',
+      wiki,
+    ])
+    // Bluesky also takes at most 3000 bytes, which emoji reach before 300 characters.
+    expect(
+      (
+        await c.ok('posts.check', {
+          channels: ['bluesky'],
+          text: '👩🏽‍💻'.repeat(250),
+          action: 'now',
+        })
+      ).problems,
+    ).toEqual(['The Bluesky version is 3750 bytes; Bluesky takes at most 3000. Use fewer emoji.'])
   })
 
   test('Mastodon gets the thread as replies, with the image, its alt text and a first comment', async () => {
@@ -816,7 +842,7 @@ describe('publishing a post', () => {
     up.clear()
     const p = await c.ok('posts.save', {
       channels: ['linkedin'],
-      text: 'Ship it (v0.1) #launch @team_x <3 *really* example.com/docs#setup issue#42',
+      text: 'Ship it (v0.1) #launch #हिन्दी @team_x <3 *really* example.com/docs#setup issue#42',
       thread: ['More in the comments'],
       firstComment: 'Notes: https://example.com',
       media: [{ id: a.id }, { id: b.id }],
@@ -829,7 +855,7 @@ describe('publishing a post', () => {
     // LinkedIn cuts a post at its special characters unless they are escaped; #tags stay hashtags,
     // but a # inside a word or a link does not start one.
     expect(post.commentary).toBe(
-      'Ship it \\(v0.1\\) {hashtag|\\#|launch} \\@team\\_x \\<3 \\*really\\* example.com/docs\\#setup issue\\#42',
+      'Ship it \\(v0.1\\) {hashtag|\\#|launch} {hashtag|\\#|हिन्दी} \\@team\\_x \\<3 \\*really\\* example.com/docs\\#setup issue\\#42',
     )
     expect(post).toMatchObject({ author: 'urn:li:person:li123', visibility: 'PUBLIC' })
     expect(post.content.multiImage.images).toEqual([
