@@ -6,9 +6,11 @@ import { dirname, join } from 'node:path'
 import {
   client,
   connectAll,
+  connectDiscord,
   connectInstagram,
   connectLinkedIn,
   connectMastodon,
+  connectTelegram,
   connectThreads,
   type Server,
   serverDb,
@@ -441,6 +443,29 @@ describe('checking for replies', () => {
 })
 
 describe('analytics', () => {
+  test('posts on channels that report no numbers, or on a removed channel, are left out, and the page says which', async () => {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url })
+    const c2 = await signIn(s2)
+    await connectAll(c2)
+    await connectTelegram(c2)
+    await connectDiscord(c2)
+    const p = await c2.ok('posts.save', {
+      channels: ['x', 'bluesky', 'telegram', 'discord'],
+      text: 'Hello all',
+      action: 'now',
+    })
+    await waitForPost(c2, p.id, 'published')
+    await c2.ok('channels.remove', { id: 'x' })
+    const r = await c2.ok('analytics.report', { days: 7 })
+    // Telegram and Discord are not shown as posts nobody reacted to, and X is gone.
+    expect(r.byChannel.map((x: any) => x.id)).toEqual(['facebook', 'bluesky'])
+    expect(r.top.map((x: any) => x.channelId)).toEqual(['bluesky'])
+    expect(r.noNumbers).toEqual(['Telegram', 'Discord'])
+    await s2.stop()
+    void up2.stop()
+  })
+
   test('shows views and engagement per channel', async () => {
     // The heat map covers the whole day: pick a time zone where the post went out at about 4 AM.
     let offset = (4 - new Date().getUTCHours() + 24) % 24
@@ -540,6 +565,10 @@ describe('phone notifications', () => {
       '/colleague',
     ])
     await other.ok('push.unsubscribe', { endpoint: 'https://push.example/colleague' })
+    // With no device left to reach, a test says so instead of "sent".
+    expect(await other.err('push.test')).toBe(
+      '400 The test did not reach this device. Turn notifications off and on again.',
+    )
   })
 
   test('a failed post tells your phone', async () => {

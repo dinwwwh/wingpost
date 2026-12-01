@@ -180,8 +180,23 @@ function pushStart(): PushStatus {
   return Notification.permission === 'denied' ? 'denied' : 'off'
 }
 
-/** Tells the server where to send this device's notifications, for this session. */
-function subscribe(sub: PushSubscription) {
+/**
+ * Subscribes this device for the server's current key, and tells the server where to send its
+ * notifications, for this session. A subscription made for another key (before a restore, or for
+ * another server) gets nothing, so it is made again.
+ */
+async function subscribe(reg: ServiceWorkerRegistration) {
+  const { key } = await api.push.publicKey()
+  const raw = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), (c) =>
+    c.charCodeAt(0),
+  )
+  let sub = await reg.pushManager.getSubscription()
+  const had = sub?.options.applicationServerKey
+  if (sub && !(had && new Uint8Array(had).every((b, i) => b === raw[i]))) {
+    await sub.unsubscribe()
+    sub = null
+  }
+  sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw })
   const j = sub.toJSON() as any
   return api.push.subscribe({ endpoint: j.endpoint, keys: j.keys })
 }
@@ -193,24 +208,16 @@ function Notifications() {
     if (status !== 'off') return
     ;(async () => {
       const reg = await navigator.serviceWorker.getRegistration()
-      const sub = await reg?.pushManager.getSubscription()
-      if (!sub) return
+      if (!reg || !(await reg.pushManager.getSubscription())) return
       // Sent again: a session signed out elsewhere took this device's notifications with it.
-      await subscribe(sub)
+      await subscribe(reg)
       setStatus('on')
     })().catch(() => {})
   }, [])
   async function turnOn() {
     try {
       if ((await Notification.requestPermission()) !== 'granted') return setStatus('denied')
-      const reg = await navigator.serviceWorker.ready
-      const { key } = await api.push.publicKey()
-      const raw = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), (c) =>
-        c.charCodeAt(0),
-      )
-      await subscribe(
-        await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw }),
-      )
+      await subscribe(await navigator.serviceWorker.ready)
       setStatus('on')
       toast('Notifications are on')
     } catch (e) {

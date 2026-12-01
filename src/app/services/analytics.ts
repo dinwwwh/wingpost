@@ -6,7 +6,7 @@ import { errMsg } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { shift } from '../../core/time'
 import { platform } from '../platforms'
-import { metrics, posts, postTargets } from '../schema'
+import { channels as channelRows, metrics, posts, postTargets } from '../schema'
 import { addDays, fromZoned, zoned } from '../time'
 import { rest, resting } from './background'
 import * as channels from './channels'
@@ -118,10 +118,11 @@ export async function report(
     .then(() => refresh(inst, prevFrom, opts.channel))
   refreshing.set(inst, mine)
   await mine.finally(() => refreshing.get(inst) === mine && refreshing.delete(inst))
-  const all = inst.db
+  const rows = inst.db
     .select({
       postId: postTargets.postId,
       channelId: postTargets.channelId,
+      platform: channelRows.platform,
       publishedAt: sql`${postTargets.publishedAt}`.mapWith(postTargets.publishedAt),
       text: channelText,
       impressions: n(metrics.impressions),
@@ -133,6 +134,8 @@ export async function report(
     })
     .from(postTargets)
     .innerJoin(posts, eq(posts.id, postTargets.postId))
+    // A removed channel's posts are not counted: they could not be shown by channel.
+    .innerJoin(channelRows, eq(channelRows.id, postTargets.channelId))
     .leftJoin(
       metrics,
       and(eq(metrics.postId, postTargets.postId), eq(metrics.channelId, postTargets.channelId)),
@@ -145,6 +148,8 @@ export async function report(
       ),
     )
     .all()
+  // Only platforms that report numbers: a Telegram post would count as one nobody reacted to.
+  const all = rows.filter((r) => platform(r.platform).metrics)
   type Row = (typeof all)[number]
   const cur = all.filter((r) => r.publishedAt >= from)
   const prev = all.filter((r) => r.publishedAt < from)
@@ -191,11 +196,13 @@ export async function report(
     : null
 
   const curBy = Map.groupBy(cur, (r) => r.channelId)
-  const byChannel = channels
-    .summaries(inst)
+  const summaries = channels.summaries(inst)
+  const byChannel = summaries
     // One channel picked: only that one, not the others at zero.
-    .filter((c) =>
-      opts.channel ? c.id === opts.channel : (c.enabled && c.account) || curBy.has(c.id),
+    .filter(
+      (c) =>
+        platform(c.platform).metrics &&
+        (opts.channel ? c.id === opts.channel : (c.enabled && c.account) || curBy.has(c.id)),
     )
     .map((c) => ({
       id: c.id,
@@ -231,6 +238,14 @@ export async function report(
     /** Channels with posts in this period whose platform does not count impressions. */
     noImpressions: byChannel
       .filter((c) => c.posts && platform(c.platform).impressions === false)
+      .map((c) => c.name),
+    /** Channels with posts in this period whose platform reports no numbers, so left out. */
+    noNumbers: summaries
+      .filter((c) =>
+        rows.some(
+          (r) => r.channelId === c.id && r.publishedAt >= from && !platform(c.platform).metrics,
+        ),
+      )
       .map((c) => c.name),
   }
 }

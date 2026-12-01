@@ -121,10 +121,10 @@ type PushMessage = {
 }
 
 /**
- * Sends to every subscribed device, or only to those of `session`. Dead subscriptions, and those
- * of signed-out sessions, are removed.
+ * Sends to every subscribed device, or only to those of `session`, and says how many took it.
+ * Dead subscriptions, and those of signed-out sessions, are removed.
  */
-export async function notify(inst: Instance, msg: PushMessage, session?: string) {
+export async function notify(inst: Instance, msg: PushMessage, session?: string): Promise<number> {
   const live = inst.db.select({ id: sessions.id }).from(sessions)
   inst.db
     .delete(pushSubs)
@@ -138,6 +138,7 @@ export async function notify(inst: Instance, msg: PushMessage, session?: string)
   const v = vapid(inst)
   const jwt = vapidSigner(inst, v)
   const data = new TextEncoder().encode(JSON.stringify({ ...msg, url: msg.url ?? inst.url('') }))
+  let sent = 0
   await Promise.all(
     subs.map(async (s) => {
       try {
@@ -155,11 +156,13 @@ export async function notify(inst: Instance, msg: PushMessage, session?: string)
           },
           body: encryptPayload(s.p256dh, s.auth, data),
         })
-        if (res.status === 404 || res.status === 410) unsubscribe(inst, s.endpoint)
-        else if (!res.ok) inst.log.warn(`push ${res.status}`, await res.text().catch(() => ''))
+        if (res.ok) sent++
+        else if (res.status === 404 || res.status === 410) unsubscribe(inst, s.endpoint)
+        else inst.log.warn(`push ${res.status}`, await res.text().catch(() => ''))
       } catch (e) {
         inst.log.warn('push failed', errMsg(e))
       }
     }),
   )
+  return sent
 }
