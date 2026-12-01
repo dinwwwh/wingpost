@@ -368,6 +368,39 @@ describe('publishing a post', () => {
     }
   })
 
+  test('when Instagram turns a photo down, the post says why in words a person can use', async () => {
+    await connectInstagram(c)
+    await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+    try {
+      const img = await uploadPng(c)
+      up.fail['graph.instagram.com/v26.0/88/media'] = {
+        status: 400,
+        method: 'POST',
+        body: {
+          error: {
+            message: 'Invalid parameter',
+            error_user_msg: 'The aspect ratio is not supported.',
+            code: 100,
+          },
+        },
+      }
+      const p = await c.ok('posts.save', {
+        channels: ['instagram'],
+        text: 'Hi',
+        media: [{ id: img.id }],
+        action: 'now',
+      })
+      const failed = await waitForPost(c, p.id, 'failed')
+      expect(failed.targets[0].error).toBe(
+        'Instagram upload failed (400): The aspect ratio is not supported.',
+      )
+      await c.ok('posts.remove', { id: p.id })
+    } finally {
+      delete up.fail['graph.instagram.com/v26.0/88/media']
+      await c.ok('settings.savePublicUrl', { url: s.base })
+    }
+  })
+
   test('an Instagram post without a photo, with too many hashtags or a photo too tall is refused first', async () => {
     await connectInstagram(c)
     const check = async (text: string, media: { id: string }[] = []) =>
