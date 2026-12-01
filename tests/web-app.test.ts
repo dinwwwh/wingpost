@@ -449,22 +449,43 @@ describe('web app', () => {
     const api = await signIn(s, 'full', 'API')
     await connectAll(api)
     await api.ok('settings.finishSetup')
-    const ctx = await browser.newContext({ ...devices['iPhone SE'] })
+    const phone = devices['iPhone SE']
+    const ctx = await browser.newContext({ ...phone })
     const page = track(await ctx.newPage())
     await login(page, 'full', 'Small phone')
     // What sticks out past the screen's edge, unless it is in something that scrolls sideways.
+    // Text can run past its own box, so words are measured too, unless something clips them (…).
+    // (Measured against the phone's width: the page grows wider when something sticks out.)
     const cut = () =>
-      page.evaluate(() =>
-        [...document.querySelectorAll('body *')]
+      page.evaluate((width) => {
+        const within = (e: Element | null, overflow: string[]) => {
+          for (let p = e; p; p = p.parentElement)
+            if (overflow.includes(getComputedStyle(p).overflowX)) return true
+          return false
+        }
+        const name = (e: Element) => `${e.tagName.toLowerCase()}.${e.className}`
+        const out = [...document.querySelectorAll('body *')]
           .filter((e) => {
             const r = e.getBoundingClientRect()
-            if (!r.width || r.right <= innerWidth + 1) return false
-            for (let p = e.parentElement; p; p = p.parentElement)
-              if (['auto', 'scroll'].includes(getComputedStyle(p).overflowX)) return false
-            return true
+            return (
+              r.width > 0 && r.right > width + 1 && !within(e.parentElement, ['auto', 'scroll'])
+            )
           })
-          .map((e) => `${e.tagName.toLowerCase()}.${e.className}`),
-      )
+          .map(name)
+        const words = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+        const range = document.createRange()
+        for (let t = words.nextNode(); t; t = words.nextNode()) {
+          range.selectNodeContents(t)
+          const r = range.getBoundingClientRect()
+          if (
+            r.width > 0 &&
+            r.right > width + 1 &&
+            !within(t.parentElement, ['auto', 'scroll', 'hidden', 'clip'])
+          )
+            out.push(`"${t.textContent!.trim().slice(0, 30)}" in ${name(t.parentElement!)}`)
+        }
+        return out
+      }, phone.viewport.width)
     const screens = ['queue', 'media', 'inbox', 'analytics', 'settings/channels', 'settings/mcp']
     for (const path of ['', ...screens]) {
       await page.goto(new URL(path, s.base).toString())

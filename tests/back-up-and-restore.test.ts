@@ -374,10 +374,9 @@ describe('backups', () => {
         expect(pushes()).toBe(0)
       } else await until(async () => pushes() === 1)
       expect((await c.ok('state')).backupFailing).toEqual({ lastAt: null })
-      // The server log says why, for whoever looks after the server.
-      expect(await Bun.file(`${s.dataDir}/logs/wingpost.log`).text()).toContain(
-        'backup.auto failed',
-      )
+      // The server log says why, for whoever looks after the server (written just after the push).
+      const log = () => Bun.file(`${s.dataDir}/logs/wingpost.log`).text()
+      await until(async () => (await log()).includes('backup.auto failed'))
       await s.stop()
       void up.stop()
       void s3.stop()
