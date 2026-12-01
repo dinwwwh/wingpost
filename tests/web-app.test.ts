@@ -380,9 +380,16 @@ describe('web app', () => {
     await c.ok('settings.finishSetup')
     const page = track(await ctx.newPage())
     const sw = page.getByRole('switch', { name: 'Notifications on this device' })
+    // Something every device hears (a failed post), seen first on the API's own device.
+    await connectAll(c)
+    await c.ok('push.subscribe', { endpoint: 'https://push.example/desk', keys: sub.keys })
     const pushed = async () => {
+      up.fail['api.x.com/2/tweets'] = { status: 403, body: {}, method: 'POST', times: 1 }
       up.clear()
-      await c.ok('push.test')
+      const p = await c.ok('posts.save', { channels: ['x'], text: 'Fails', action: 'now' })
+      await waitForPost(c, p.id, 'failed')
+      await until(async () => up.find((x) => x.path === '/desk').length > 0)
+      await c.ok('posts.remove', { id: p.id })
       return up.find((x) => x.path === '/this-browser').length
     }
     await login(page, 'full', 'Push laptop')
@@ -411,6 +418,7 @@ describe('web app', () => {
     await page.goto(s.base + 'settings/general')
     await see(page.locator('.card-h p'), 'This device gets a notification')
     expect(await pushed()).toBe(1)
+    await c.ok('push.unsubscribe', { endpoint: 'https://push.example/desk' })
     await ctx.close()
   }, 30_000)
 
@@ -1659,10 +1667,13 @@ describe('web app', () => {
     await waitForPost(api, p.id, 'failed')
     const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
     await login(page, 'full', 'Laptop')
-    // The strip on the calendar leads to the failed post, which says why.
+    // The strip on the calendar leads to the failed post, which says why: even while showing
+    // another channel's posts, since it counts them all.
+    await page.getByLabel('Show posts for').selectOption({ label: 'Bluesky' })
     await page.getByRole('button', { name: 'Review' }).click()
     const failed = page.locator('.qrow', { hasText: 'Try me again' })
     await see(failed)
+    expect(await page.getByLabel('Show posts for').inputValue()).toBe('all')
     // And on another tab of the queue, it opens the Failed tab.
     await page.getByRole('button', { name: /^Scheduled/ }).click()
     await gone(failed)

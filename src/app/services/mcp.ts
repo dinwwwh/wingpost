@@ -172,7 +172,15 @@ const ALL: Tool[] = [
     desc: 'See channel groups; post to a group by passing its channels',
     scope: 'read',
     input: z.object({}),
-    run: (inst) => groups.list(inst),
+    // Only the channels a post can go to now, as the app's group button picks: one turned off or
+    // not set up would get the post refused.
+    run: (inst) =>
+      groups.list(inst).map((g) => ({
+        ...g,
+        channels: g.channels.filter(
+          (id) => !['off', 'need'].includes(channels.statusOf(inst, channels.row(inst, id))),
+        ),
+      })),
   },
   {
     id: 'list_posts',

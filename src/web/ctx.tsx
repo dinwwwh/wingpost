@@ -47,13 +47,20 @@ function Bar({ text, button, to }: { text: string; button: string; to: string | 
 
 /** `review` replaces going to the Queue's Failed tab, for the Queue itself. */
 export function FailBar({ review }: { review?: () => void }) {
-  const n = useApp().state.counts.failed
+  const { state, show, setShow } = useApp()
+  const { go } = useRoute()
+  const n = state.counts.failed
   if (!n) return null
   return (
     <Bar
       text={`${plural(n, 'post')} failed to publish. Open it to see why and try again.`}
       button="Review"
-      to={review ?? 'queue?filter=failed'}
+      to={() => {
+        // The count is for every channel: show them all, or the failed post may not be listed.
+        if (show !== 'all') setShow('all')
+        if (review) review()
+        else go('queue?filter=failed')
+      }}
     />
   )
 }
