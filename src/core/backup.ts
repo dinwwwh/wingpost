@@ -604,8 +604,10 @@ export function rollback(
       `The copy from before the last upgrade needs a newer ${BRAND.name} too (${newer.join(', ')}). Run rollback with that version first.`,
     )
   const current = join(dataDir, BRAND.dbFile)
+  // Copied beside it first: if that fails (a full disk), the current database stays.
+  copyFileSync(file, `${current}.rollback`)
   const kept = setAside(dataDir, 'pre-rollback', Date.now())
-  copyFileSync(file, current)
+  renameSync(`${current}.rollback`, current)
   // Versions before plain secrets need the key that sealed them (kept by the upgrade).
   const key = join(dir, 'secret.key')
   if (existsSync(key) && !existsSync(join(dataDir, 'secret.key')))
