@@ -26,6 +26,7 @@ import { shift } from '../../core/time'
 import { platform } from '../platforms'
 import { countFor, linkCount, MAX_ALT, MAX_THREAD, textFor } from '../platforms/count'
 import { type LinkCard, loadCard } from '../platforms/link-card'
+import { needsPublicUrl, reachable } from '../platforms/meta'
 import { media, postMedia, posts, type PostStatus, postTargets } from '../schema'
 import { addDays, fromZoned, zoned } from '../time'
 import { auditPost } from './audit'
@@ -313,6 +314,8 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
       if (over > 0) out.push(`${tooLong('The first comment', over)} for ${name}.`)
       links('The first comment', input.firstComment)
     }
+    // Found out now, not when the post is due.
+    if (takes.byUrl && media.length && !reachable(inst.baseUrl)) out.push(needsPublicUrl(name))
     if (vids && media.length > 1) out.push(`${name} takes one video on its own, with no images.`)
     else if (takes.gifAlone && media.length > 1 && media.some((m) => m.mime === 'image/gif'))
       out.push(`${name} takes one GIF on its own, with no other images.`)

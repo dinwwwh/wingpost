@@ -41,17 +41,22 @@ export const stopsSync = (e: unknown) =>
 /** A name only this machine or network can reach. */
 const LOCAL_NAME = /^(localhost|.+\.(local|localhost|internal|lan|home))$/i
 
+/** Whether the internet can reach this address: not a private IP, nor a name only this network knows. */
+export function reachable(url: string | URL): boolean {
+  const host = new URL(url).hostname.replace(/^\[|\]$/g, '')
+  return isIP(host) ? !isPrivateAddress(host) : !LOCAL_NAME.test(host) && host.includes('.')
+}
+
+/** What to fix when a platform that downloads media (Threads, Instagram) cannot reach this server. */
+export const needsPublicUrl = (platform: string) =>
+  `${platform} downloads images and video from this server, so it needs a public address. Set the public URL in Settings, General.`
+
 /**
  * The link Meta downloads a file from (Threads, Instagram), so this server must be reachable from
  * the internet. `jpeg`: a JPEG copy of the photo.
  */
 export function mediaLink(m: MediaFile, platform: string, jpeg = false): string {
   const url = m.publicUrl(jpeg)
-  const host = new URL(url).hostname.replace(/^\[|\]$/g, '')
-  if (isIP(host) ? isPrivateAddress(host) : LOCAL_NAME.test(host) || !host.includes('.'))
-    throw new ApiError(
-      `${platform} downloads images and video from this server, so it needs a public address. Set the public URL in Settings, General.`,
-      400,
-    )
+  if (!reachable(url)) throw new ApiError(needsPublicUrl(platform), 400)
   return url
 }

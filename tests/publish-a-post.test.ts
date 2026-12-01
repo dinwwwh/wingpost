@@ -243,18 +243,20 @@ describe('publishing a post', () => {
     await connectThreads(c)
     const a = await upload('one.png')
     const b = await upload('two.png')
-    const post = () =>
-      c.ok('posts.save', {
-        channels: ['threads'],
-        text: 'Wingpost on Threads',
-        thread: ['Second part'],
-        firstComment: 'First comment',
-        media: [{ id: a.id }, { id: b.id }],
-        action: 'now',
-      })
-    // On a private address Threads could not download the images: the post says how to fix it.
-    const local = await waitForPost(c, (await post()).id, 'failed')
-    expect(local.targets[0].error).toContain('needs a public address')
+    const input = {
+      channels: ['threads'],
+      text: 'Wingpost on Threads',
+      thread: ['Second part'],
+      firstComment: 'First comment',
+      media: [{ id: a.id }, { id: b.id }],
+      action: 'now',
+    }
+    const post = () => c.ok('posts.save', input)
+    // On a private address Threads could not download the images: the post is refused at once,
+    // saying how to fix it, not when it is due.
+    expect(await c.err('posts.save', input)).toBe(
+      '400 Threads downloads images and video from this server, so it needs a public address. Set the public URL in Settings, General.',
+    )
     await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
     try {
       up.clear()
@@ -372,6 +374,11 @@ describe('publishing a post', () => {
       (await c.ok('posts.check', { channels: ['instagram'], text, media, action: 'now' })).problems
     expect(await check('Just words')).toEqual(['Instagram needs a photo or video.'])
     const square = await addFile(c, photo(40, 40), 'square.png')
+    // Instagram downloads the photos from this server, which must be on a public address.
+    expect(await check('Photo', [square])).toEqual([
+      'Instagram downloads images and video from this server, so it needs a public address. Set the public URL in Settings, General.',
+    ])
+    await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
     const tags = Array.from({ length: 31 }, (_, i) => `#tag${i}`).join(' ')
     expect(await check(tags, [square])).toEqual([
       'The Instagram version has 31 hashtags; Instagram takes at most 30.',
@@ -385,6 +392,7 @@ describe('publishing a post', () => {
       'wide.png is too wide for Instagram, which takes photos up to 1.91:1. Crop it first.',
     ])
     expect(await check('Photo', [square])).toEqual([])
+    await c.ok('settings.savePublicUrl', { url: s.base })
   })
 
   test('a Threads video waits until Threads has processed it', async () => {
@@ -559,6 +567,7 @@ describe('publishing a post', () => {
     const send = (name: string, head: string) => addFile(c, head, name)
     const gif = await send('moving.gif', 'GIF89a')
     const webp = await send('photo.webp', 'RIFF\0\0\0\0WEBPVP8 ')
+    await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' }) // Threads downloads files
     const problems = async (id: string) =>
       (
         await c.ok('posts.check', {
@@ -578,6 +587,7 @@ describe('publishing a post', () => {
     const mov = await send('clip.mov', '\0\0\0\x14ftypqt  ')
     expect(await problems(mov.id)).toEqual(['clip.mov: LinkedIn takes only MP4 videos.'])
     for (const m of [gif, webp, mov]) await c.ok('media.remove', { id: m.id })
+    await c.ok('settings.savePublicUrl', { url: s.base })
   })
 
   test('an X video goes up as a video and the post waits until X has processed it', async () => {
