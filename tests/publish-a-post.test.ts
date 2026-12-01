@@ -1860,6 +1860,136 @@ describe('a post is never sent twice', () => {
     expect(tweets('Fix ').map((x) => x.body.text)).toEqual(['Fix one', 'Fix two', 'Fix two, fixed'])
   }, 30_000)
 
+  test('a channel taken off a half-sent post gets nothing more; a changed version goes out as changed', async () => {
+    up.clear()
+    up.fail['api.x.com/2/tweets'] = {
+      status: 400,
+      body: { title: 'Invalid Request', detail: 'Bad part' },
+      method: 'POST',
+      after: 1,
+      times: 1,
+    }
+    const p = await c.ok('posts.save', {
+      channels: ['x'],
+      text: 'Gone one',
+      thread: ['Gone two'],
+      action: 'now',
+    })
+    await final(p.id, 'failed')
+    // X is taken off: its first part stays up, the fixed thread goes to Bluesky only.
+    await c.ok('posts.save', {
+      id: p.id,
+      channels: ['bluesky'],
+      text: 'Gone one',
+      thread: ['Gone two, fixed'],
+      action: 'now',
+    })
+    const done = await final(p.id, 'published')
+    expect(tweets('Gone').map((x) => x.body.text)).toEqual(['Gone one', 'Gone two'])
+    expect(done.targets.find((t: any) => t.channelId === 'x').status).toBe('published')
+
+    // Bluesky does not answer and the lookup fails; before the next try the person drops X and
+    // changes Bluesky's version.
+    up.clear()
+    up.fail['com.atproto.repo.createRecord'] = { status: 0, body: null, hangMs: 5000, times: 1 }
+    up.fail['com.atproto.repo.getRecord'] = {
+      status: 502,
+      body: { error: 'BadGateway' },
+      times: 99,
+    }
+    up.fail['api.x.com/2/tweets'] = { status: 503, body: {}, method: 'POST', times: 99 }
+    const q = await c.ok('posts.save', {
+      channels: ['bluesky', 'x'],
+      text: 'Old text',
+      action: 'now',
+    })
+    await until(async () => up.find((x) => x.path.endsWith('getRecord')).length > 0)
+    await c.ok('posts.save', {
+      id: q.id,
+      channels: ['bluesky'],
+      text: 'Old text',
+      overrides: { bluesky: 'New Bluesky text' },
+      action: 'now',
+    })
+    delete up.fail['com.atproto.repo.getRecord']
+    const toX = tweets('Old text').length
+    const sent = await final(q.id, 'published')
+    expect(sent.channels).toEqual(['bluesky'])
+    expect(sent.overrides).toEqual({ bluesky: 'New Bluesky text' })
+    const made = up.find((x) => x.path.endsWith('createRecord')).map((x) => x.body.record.text)
+    expect(made.at(-1)).toBe('New Bluesky text')
+    await Bun.sleep(1000) // time for any try on X
+    expect(tweets('Old text')).toHaveLength(toX)
+  }, 30_000)
+
+  test('a Bluesky post whose lookup fails is looked up again, and Retry never posts it twice', async () => {
+    up.clear()
+    up.fail['com.atproto.repo.createRecord'] = {
+      status: 0,
+      body: null,
+      lost: true,
+      hangMs: 5000,
+      times: 1,
+    }
+    up.fail['com.atproto.repo.getRecord'] = { status: 502, body: { error: 'BadGateway' }, times: 1 }
+    const p = await c.ok('posts.save', { channels: ['bluesky'], text: 'Hiccup', action: 'now' })
+    await final(p.id, 'published')
+    expect(up.find((x) => x.path.endsWith('createRecord'))).toHaveLength(1)
+
+    // The lookup fails on every try: the post fails, and Retry finds the one Bluesky made.
+    up.clear()
+    up.fail['com.atproto.repo.createRecord'] = {
+      status: 0,
+      body: null,
+      lost: true,
+      hangMs: 5000,
+      times: 1,
+    }
+    up.fail['com.atproto.repo.getRecord'] = {
+      status: 502,
+      body: { error: 'BadGateway' },
+      times: 99,
+    }
+    const q = await c.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Lookup down',
+      action: 'now',
+    })
+    await final(q.id, 'failed')
+    delete up.fail['com.atproto.repo.getRecord']
+    await c.ok('posts.retry', { id: q.id })
+    const done = await final(q.id, 'published')
+    const made = up.find((x) => x.path.endsWith('createRecord'))
+    expect(made).toHaveLength(2)
+    expect(made[1].body.rkey).toBe(made[0].body.rkey)
+    expect(done.targets[0].remoteId).toEndWith(`/${made[0].body.rkey}`)
+  }, 30_000)
+
+  test('an edit after "Not sure X got the post" sends the edit, and a blank first comment is left out', async () => {
+    up.clear()
+    up.fail['api.x.com/2/tweets'] = {
+      status: 0,
+      body: null,
+      method: 'POST',
+      lost: true,
+      hangMs: 5000,
+      times: 1,
+    }
+    const p = await c.ok('posts.save', { channels: ['x'], text: 'Unsure', action: 'now' })
+    expect((await final(p.id, 'failed')).failReason).toContain('Not sure X got the post')
+    // Editing is the person saying "send this".
+    const edited = await c.ok('posts.save', {
+      id: p.id,
+      channels: ['x'],
+      text: 'Unsure, edited',
+      firstComment: '  ',
+      action: 'now',
+    })
+    expect(edited.firstComment).toBeNull()
+    await final(p.id, 'published')
+    expect(tweets('Unsure').map((x) => x.body.text)).toEqual(['Unsure', 'Unsure, edited'])
+  }, 30_000)
+
   test('editing a post that is live on some channels does not send it there again', async () => {
     up.clear()
     up.fail['com.atproto.repo.createRecord'] = {

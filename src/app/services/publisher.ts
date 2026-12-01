@@ -103,9 +103,15 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
 
     if (tg.sending != null) {
       // The last try sent this item and never heard back (a timeout or a crash): it may be live.
-      const found = p.findByKey
-        ? await p.findByKey(ctx, key(tg.sending)).catch(() => undefined)
-        : undefined
+      let found: string | null | undefined
+      try {
+        found = await p.findByKey?.(ctx, key(tg.sending))
+      } catch (e) {
+        // The lookup itself failed: look again on the next try.
+        retryable = true
+        set({ error: errMsg(e) })
+        return `${name}: ${errMsg(e)}`
+      }
       // Never resend on a guess; Retry is the person's call.
       if (found === undefined) return fail(unsure(name, tg.sending, done.length))
       if (found) done[tg.sending] = found
@@ -114,7 +120,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
 
     const main = tg.textOverride ?? post.text
     const texts = textFor(p.threads, main, post.thread)
-    if (p.firstComment && post.firstComment) texts.push(post.firstComment)
+    if (p.firstComment && post.firstComment?.trim()) texts.push(post.firstComment)
     const { media: takes } = channels.limitsOf(inst, r)
     let inflight: number | null = null
     const progress: Progress = {
