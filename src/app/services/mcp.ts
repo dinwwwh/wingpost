@@ -47,13 +47,16 @@ const postInput = z.object({
 type PostArgs = z.infer<typeof postInput>
 
 /** An ISO 8601 date-time; without an offset it is wall time in the workspace's time zone. */
-const ISO = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})?)?$/i
+const ISO =
+  /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2})(?::[0-5]\d(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})?)?$/i
 const isoTime = z
   .string()
   .refine(
     (s) => {
-      const [, date, time] = ISO.exec(s) ?? []
-      return !!date && isDate(date) && (!time || isTime(time))
+      const [, date, time, offset] = ISO.exec(s) ?? []
+      // An offset like +25:00 matches the pattern but names no instant.
+      const real = !offset || !Number.isNaN(Date.parse(s.replace(' ', 'T')))
+      return !!date && isDate(date) && (!time || isTime(time)) && real
     },
     {
       message: 'Use an ISO 8601 date-time, like 2026-12-01T09:00 or 2026-12-01T09:00:00Z',
@@ -137,7 +140,7 @@ const ALL: Tool[] = [
   },
   {
     id: 'list_posts',
-    desc: 'Read scheduled, draft and published posts',
+    desc: 'Read scheduled, draft and published posts, newest first',
     scope: 'read',
     input: z.object({
       status: z.array(z.enum(['draft', 'scheduled', 'published', 'failed'])).optional(),
@@ -157,6 +160,7 @@ const ALL: Tool[] = [
           to: timeIn(inst, to),
           channels: group ? groups.channelsOf(inst, group) : undefined,
           limit: a.limit ?? 50,
+          newest: true,
         })
         .map(slim),
   },

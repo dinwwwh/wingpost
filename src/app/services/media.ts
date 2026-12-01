@@ -109,7 +109,20 @@ function sniff(b: Uint8Array): string | null {
 }
 // prettier-ignore
 const HEIC = new Set(['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'mif1', 'msf1'])
-const NOT_VIDEO = new Set(['avif', 'avis', 'M4A ', 'M4B ', 'M4P '])
+// Photos and audio in the same box: AVIF, Canon raw (CR3), JPEG 2000, M4A and other audio.
+const NOT_VIDEO = new Set([
+  'avif',
+  'avis',
+  'crx ',
+  'jp2 ',
+  'jpx ',
+  'M4A ',
+  'M4B ',
+  'M4P ',
+  'M4R ',
+  'f4a ',
+  'f4b ',
+])
 
 /**
  * Adds a file to the library for `actor` and logs it. The bytes go straight to disk as they
@@ -122,6 +135,8 @@ export async function upload(
   fileName: string,
   alt = '',
 ) {
+  if (!fileName.trim()) throw new UserError('Give the file a name.')
+  if (alt.length > MAX_ALT) throw new UserError(`Alt text takes at most ${MAX_ALT} characters.`)
   const id = newId()
   // A .part file is left out of backups, and gone whatever happens here.
   const part = inst.files.path(`${id}.part`)
@@ -160,7 +175,7 @@ export async function upload(
           width: dims?.width ?? null,
           height: dims?.height ?? null,
           seconds,
-          alt: alt.slice(0, MAX_ALT),
+          alt,
           fileKey: key,
           createdAt: inst.now(),
         })

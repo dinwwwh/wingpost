@@ -92,6 +92,11 @@ describe('media library', () => {
     expect((await audio.json()).error).toBe(
       'song.m4a: only JPEG, PNG, GIF, WebP, MP4, MOV and WebM files are supported.',
     )
+    // A Canon raw photo starts like an MP4 too, and is no video either.
+    const raw = await sendFile(c, '\0\0\0\x18ftypcrx \0\0\0\x01crx isom', 'IMG_0001.CR3')
+    expect((await raw.json()).error).toBe(
+      'IMG_0001.CR3: only JPEG, PNG, GIF, WebP, MP4, MOV and WebM files are supported.',
+    )
     // A cut-off image is still taken, just without its size.
     const cut = await upload(
       c,
