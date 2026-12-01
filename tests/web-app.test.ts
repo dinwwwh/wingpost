@@ -912,7 +912,7 @@ describe('web app', () => {
     await ctx.close()
   }, 30_000)
 
-  test('the composer lists every problem with a post, not just the first', async () => {
+  test('the composer opens clean, then lists every problem with a post, not just the first', async () => {
     const c = await signIn(s, 'full', 'API')
     // The first test set up Bluesky in the browser; on its own this test adds it.
     if (!(await c.ok<any[]>('channels.list')).some((x) => x.id === 'bluesky'))
@@ -928,6 +928,9 @@ describe('web app', () => {
     await login(page, 'full', 'Desk')
     await page.getByRole('button', { name: 'New post', exact: true }).click()
     const dialog = page.getByRole('dialog')
+    // A new post opens without a list of what is missing.
+    await page.waitForTimeout(1000)
+    expect(await dialog.getByRole('alert').count()).toBe(0)
     await dialog.getByLabel('Post text').fill('a'.repeat(310))
     await dialog.getByRole('button', { name: 'Add to thread' }).click()
     await dialog.getByLabel('Thread post 2').fill('b'.repeat(320))
