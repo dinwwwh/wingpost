@@ -344,7 +344,7 @@ function Editor({
             {!readOnly && state.groups.length > 0 && (
               <div className="grp-row" role="group" aria-label="Groups">
                 {state.groups.map((g) => {
-                  const ids = chans.filter((c) => g.channels.includes(c.id)).map((c) => c.id)
+                  const ids = usable.filter((c) => g.channels.includes(c.id)).map((c) => c.id)
                   const on = ids.length === sel.length && ids.every((id) => sel.includes(id))
                   return (
                     <button
@@ -352,7 +352,9 @@ function Editor({
                       type="button"
                       className={on ? 'grp-btn grp-on' : 'grp-btn'}
                       aria-pressed={on}
-                      title={ids.length ? `Post to ${g.name}` : `No channel in ${g.name} is on`}
+                      title={
+                        ids.length ? `Post to ${g.name}` : `No channel in ${g.name} can post yet`
+                      }
                       disabled={!ids.length}
                       onClick={() => setSel(ids)}
                     >
