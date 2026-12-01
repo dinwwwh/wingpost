@@ -17,6 +17,7 @@ import {
   photo,
   PNG,
   type Server,
+  serverDb,
   signIn,
   signInOn,
   startServer,
@@ -1322,7 +1323,7 @@ describe('publishing a post', () => {
     expect(tries[1].at - tries[0].at).toBeGreaterThanOrEqual(1900)
   })
 
-  test("an X limit waits for X's reset time, and a daily cap says when it tries again", async () => {
+  test("an X limit waits for X's reset time; a daily cap says when it tries again and holds up no other channel", async () => {
     const xPosts = (t: string) =>
       up.find((x) => x.path === '/2/tweets' && x.method === 'POST' && x.body?.text === t)
     const secs = (ms: number) => String(Math.ceil((Date.now() + ms) / 1000))
@@ -1349,18 +1350,36 @@ describe('publishing a post', () => {
         'x-user-limit-24hour-reset': secs(3 * 3600_000),
       },
     }
-    const q = await c.ok('posts.save', { channels: ['x'], text: 'Daily cap', action: 'now' })
+    // Bluesky has a blip at the same time: it tries again soon, not when X does.
+    up.fail['com.atproto.repo.createRecord'] = { status: 503, body: { error: 'Busy' }, times: 1 }
+    up.clear()
+    const q = await c.ok('posts.save', {
+      channels: ['x', 'bluesky'],
+      text: 'Daily cap',
+      action: 'now',
+    })
     const held = await until(async () => {
       const x = await c.ok('posts.get', { id: q.id })
       return x.failReason && x
     })
+    expect(held.failReason).toMatch(
+      /^X: .*Trying again at ([A-Z][a-z]{2} \d{1,2}, )?\d{1,2}:\d\d [AP]M\./m,
+    )
+    const out = await until(async () => {
+      const x = await c.ok('posts.get', { id: q.id })
+      return x.targets.find((t: any) => t.channelId === 'bluesky').status === 'published' && x
+    })
+    expect(up.find((x) => x.path.endsWith('createRecord'))).toHaveLength(2)
     await Bun.sleep(2000) // the usual backoff would have used up every try by now
     const now = await c.ok('posts.get', { id: q.id })
     expect(now.status).toBe('scheduled')
-    expect(held.failReason).toMatch(
-      /Trying again at ([A-Z][a-z]{2} \d{1,2}, )?\d{1,2}:\d\d [AP]M\./,
-    )
+    expect(now.failReason).toBe(out.failReason)
+    expect(now.failReason).not.toContain('Bluesky')
     expect(xPosts('Daily cap')).toHaveLength(1)
+    // Waiting hours for X is nothing to watch, and resuming the queue does not send it now.
+    expect((await c.ok('state')).publishingSoon).toBe(false)
+    await c.ok('settings.setQueuePaused', { paused: true })
+    expect((await c.ok('settings.setQueuePaused', { paused: false })).due).toBe(0)
     await c.ok('posts.remove', { id: q.id })
   }, 30_000)
 
@@ -1601,18 +1620,42 @@ describe('publishing a post', () => {
     await c.ok('settings.saveGeneral', { timezone: 'Asia/Ho_Chi_Minh' })
   })
 
-  test('pausing the queue holds posts until resumed', async () => {
+  test('pausing the queue holds posts until resumed, and a held post can be fixed meanwhile', async () => {
     await c.ok('settings.setQueuePaused', { paused: true })
     const p = await c.ok('posts.save', { channels: ['bluesky'], text: 'Held', action: 'now' })
     // The post waits, and never fails or uses up its tries.
     await Bun.sleep(2000)
     expect((await c.ok('posts.get', { id: p.id })).status).toBe('scheduled')
+    expect((await c.ok('state')).publishingSoon).toBe(false) // nothing to watch while paused
+    // Its time is two hours ago now: fixing a typo keeps that time, as the composer sends it.
+    const db = serverDb(s)
+    db.run('UPDATE posts SET scheduled_at = ? WHERE id = ?', [Date.now() - 2 * 3600_000, p.id])
+    db.close()
+    const held = await c.ok('posts.get', { id: p.id })
+    await c.ok('posts.save', {
+      id: p.id,
+      channels: ['bluesky'],
+      text: 'Held, fixed',
+      action: 'schedule',
+      scheduledAt: held.scheduledAt,
+      updatedAt: held.updatedAt,
+    })
+    // A new time in the past is still refused.
+    expect(
+      await c.err('posts.save', {
+        id: p.id,
+        channels: ['bluesky'],
+        text: 'Held, fixed',
+        action: 'schedule',
+        scheduledAt: new Date(Date.now() - 3600_000),
+      }),
+    ).toContain('That time is in the past')
     // Resuming says how many posts came due and go out now.
     expect(await c.ok('settings.setQueuePaused', { paused: false })).toEqual({
       paused: false,
       due: 1,
     })
-    await waitForPost(c, p.id, 'published', 3000)
+    expect((await waitForPost(c, p.id, 'published', 3000)).text).toBe('Held, fixed')
     const log = (await c.ok<any[]>('audit.list', { q: 'the queue' })).map((e) => e.summary)
     expect(log.slice(0, 2)).toEqual(['Resumed the queue', 'Paused the queue'])
   })

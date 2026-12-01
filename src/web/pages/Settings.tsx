@@ -120,6 +120,10 @@ function General() {
                 )}
                 {ZONE_OPTIONS}
               </select>
+              <span className="muted small">
+                Posts already scheduled still go out at the same moment, so their times may show
+                differently.
+              </span>
             </label>
             <label className="field">
               <span className="flabel">Default posting time</span>
