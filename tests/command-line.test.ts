@@ -264,9 +264,19 @@ test('migrate and reset-access work from the command line', async () => {
   await s.stop()
 })
 
+test('a mistyped data folder is refused, not made into a new empty workspace', async () => {
+  const dir = join(tmp('wp-cli'), 'dta')
+  for (const cmd of ['access-code', 'sessions', 'export', 'url']) {
+    const r = await runCli(dir, cmd)
+    expect(r.code).not.toBe(0)
+    expect(r.err).toContain(`There is no data folder at ${dir}. Check --data.`)
+  }
+  expect(existsSync(dir)).toBe(false)
+})
+
 test('a data folder it cannot write to says so, and how to fix it', async () => {
   // /sys refuses new folders, even to root.
-  for (const cmd of ['serve', 'sessions']) {
+  for (const cmd of ['serve', 'migrate']) {
     const r = await runCli('/sys/wingpost-data', cmd)
     expect(r.code).not.toBe(0)
     expect(r.err).toContain('Cannot write to the data folder /sys/wingpost-data. Give user ')

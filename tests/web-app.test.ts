@@ -891,6 +891,35 @@ describe('web app', () => {
     await page.close()
   }, 30_000)
 
+  test('clearing the date or time keeps the composer open; a bad file among several still adds the others', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    const page = await browser.newPage({ viewport: { width: 1280, height: 860 } })
+    const crashed: string[] = []
+    page.on('pageerror', (e) => crashed.push(String(e)))
+    await login(page, 'full', 'Desk')
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Post text').fill('No time yet')
+    // One Backspace in a date or time field empties it.
+    for (const field of ['Time', 'Date']) {
+      await dialog.getByLabel(field, { exact: true }).click()
+      await page.keyboard.press('Backspace')
+    }
+    await page.waitForTimeout(300)
+    await dialog.getByRole('button', { name: 'Schedule' }).click()
+    await see(dialog.getByRole('alert'))
+    expect(crashed).toEqual([])
+    // A picked PDF is refused; the photo picked with it is still added.
+    await dialog.locator('input[type=file][multiple]').setInputFiles([
+      { name: 'good.png', mimeType: 'image/png', buffer: PNG },
+      { name: 'notes.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') },
+    ])
+    await see(page.locator('.toast'), 'notes.pdf')
+    await see(dialog.locator('.mname'), 'good.png')
+    await page.close()
+  }, 30_000)
+
   test('a post can be duplicated into a new post, with its thread, first comment and files, keeping words left in a new post', async () => {
     const api = await signIn(s, 'full', 'API')
     await connectAll(api)

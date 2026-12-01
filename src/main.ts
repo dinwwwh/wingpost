@@ -143,13 +143,13 @@ async function run(cmd: string, args: string[], flags: Flags) {
       : 'serve'
 
   // Data folder: ask only when none was given and the default folder has no Wingpost in it yet
-  // (health asks the running server, so it needs none).
-  if (
+  // (health asks the running server, so it needs none). A folder typed here may be a new one.
+  const askData =
     ask &&
     cmd !== 'health' &&
     flags.data === undefined &&
     !existsSync(resolve(DEFAULT_DATA, BRAND.dbFile))
-  ) {
+  if (askData) {
     flags.data = await text('Data folder', {
       initial: DEFAULT_DATA,
       validate: (v) => (v.trim() ? null : 'Enter a folder path'),
@@ -161,8 +161,12 @@ async function run(cmd: string, args: string[], flags: Flags) {
     const v = env(k)
     return v ? Number(v) : undefined
   }
-  const open = (quiet = true, restart?: () => void) =>
-    new Instance({
+  const open = (quiet = true, restart?: () => void) => {
+    // A mistyped --data would otherwise make a new, empty workspace and act on it. serve and
+    // migrate make the folder; the other commands need one that is there.
+    if (!askData && !['serve', 'migrate'].includes(cmd) && !existsSync(cfg.dataDir))
+      throw new Error(`There is no data folder at ${cfg.dataDir}. Check --data.`)
+    return new Instance({
       restart,
       dataDir: cfg.dataDir,
       defaultUrl: `http://localhost:${cfg.port}`,
@@ -172,6 +176,7 @@ async function run(cmd: string, args: string[], flags: Flags) {
       lookup: upstreamLookup(),
       upstreamTimeoutMs: n('UPSTREAM_TIMEOUT_MS'),
     })
+  }
 
   switch (cmd) {
     case 'serve': {

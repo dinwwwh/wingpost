@@ -41,6 +41,7 @@ function offsetAt(ms: number, tz: string): number {
  */
 export function fromZoned(date: string, time: string, tz: string): Date {
   const guess = Date.parse(`${date}T${time}:00Z`)
+  if (isNaN(guess)) return new Date(NaN) // an emptied date or time field
   const before = guess - offsetAt(guess - 86400_000, tz)
   const after = guess - offsetAt(guess + 86400_000, tz)
   const ok = [before, after].filter((ms) => {

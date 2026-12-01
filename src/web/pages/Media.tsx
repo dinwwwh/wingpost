@@ -17,7 +17,7 @@ import {
   url,
   VIDEO_TYPES,
 } from '../lib'
-import { act, ConfirmButton, Icon, Seg } from '../ui'
+import { act, ConfirmButton, Icon, Seg, toastError } from '../ui'
 
 /**
  * An iPhone photo (HEIC) as a JPEG, where the browser can read it (Safari): the server cannot.
@@ -39,22 +39,30 @@ async function heicAsJpeg(f: File): Promise<File> {
   }
 }
 
-/** Uploads files one at a time, each as the body (oRPC is JSON only). Plain JSON, so only the fields used here (dates would arrive as strings). */
+/**
+ * Uploads files one at a time, each as the body (oRPC is JSON only), and returns the ones that
+ * made it: a file that fails says why and the rest still go up. Plain JSON, so only the fields
+ * used here (dates would arrive as strings).
+ */
 export async function uploadFiles(
   files: FileList | File[],
 ): Promise<Pick<MediaItem, 'id' | 'name' | 'kind' | 'alt' | 'path'>[]> {
   const out = []
   for (const file of files) {
-    const f = await heicAsJpeg(file)
-    // The server stops larger ones before reading them, with no word on why.
-    if (f.size > MAX_UPLOAD) throw new Error(`${f.name} is larger than 512 MB.`)
-    const r = await fetch(url(`api/media?name=${encodeURIComponent(f.name)}`), {
-      method: 'POST',
-      body: f,
-    })
-    if (!r.ok)
-      throw new Error((await r.json().catch(() => null))?.error ?? `Upload failed (${r.status})`)
-    out.push(await r.json())
+    try {
+      const f = await heicAsJpeg(file)
+      // The server stops larger ones before reading them, with no word on why.
+      if (f.size > MAX_UPLOAD) throw new Error(`${f.name} is larger than 512 MB.`)
+      const r = await fetch(url(`api/media?name=${encodeURIComponent(f.name)}`), {
+        method: 'POST',
+        body: f,
+      })
+      if (!r.ok)
+        throw new Error((await r.json().catch(() => null))?.error ?? `Upload failed (${r.status})`)
+      out.push(await r.json())
+    } catch (e) {
+      toastError(e)
+    }
   }
   return out
 }
@@ -97,7 +105,8 @@ export function Media() {
     if (!list?.length) return
     setUploading(true)
     await act(uploadFiles(list), (r) => {
-      setSel(r[0]?.id ?? null)
+      if (!r.length) return
+      setSel(r[0].id)
       return r.length === 1 ? `Uploaded ${r[0].name}` : `Uploaded ${r.length} files`
     })
     setUploading(false)
