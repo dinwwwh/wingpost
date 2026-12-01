@@ -952,6 +952,25 @@ describe('saving X credits on older posts', () => {
     await s5.stop()
     void up2.stop()
   }, 30_000)
+
+  test('the week before is compared with its own numbers, even when Analytics was never opened then', async () => {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url })
+    const c2 = await signIn(s2)
+    await connectAll(c2)
+    const p = await c2.ok('posts.save', { channels: ['x'], text: 'Last week', action: 'now' })
+    await waitForPost(c2, p.id, 'published')
+    await s2.stop()
+    const db = new Database(join(s2.dataDir, 'wingpost.sqlite'))
+    db.run('UPDATE post_targets SET published_at = ?', [Date.now() - 10 * 24 * 3600_000])
+    db.close()
+    const s3 = await startServer({ upstream: up2.url, dataDir: s2.dataDir })
+    const { previous } = (await (await signIn(s3)).ok('analytics.report', { days: 7 })).kpis
+    expect(previous.posts).toBe(1)
+    expect(previous.impressions).toBeGreaterThan(0)
+    await s3.stop()
+    void up2.stop()
+  }, 30_000)
 })
 
 describe('Instagram', () => {
