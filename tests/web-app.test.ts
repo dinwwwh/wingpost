@@ -401,7 +401,7 @@ describe('web app', () => {
     await page.close()
   }, 30_000)
 
-  test('a long post scrolls inside the composer, and its buttons stay in view', async () => {
+  test('a long post scrolls inside the composer, and its buttons stay in view, even on the smallest phone', async () => {
     const api = await signIn(s, 'full', 'API')
     await connectAll(api)
     await api.ok('settings.finishSetup')
@@ -415,7 +415,8 @@ describe('web app', () => {
       const b = (await l.boundingBox())!
       return b.y >= 0 && b.y + b.height <= h
     }
-    for (const viewport of [{ width: 1280, height: 720 }, devices['iPhone 13'].viewport]) {
+    const viewports = [{ width: 1280, height: 720 }, devices['iPhone 13'].viewport]
+    for (const viewport of [...viewports, devices['iPhone SE'].viewport]) {
       const ctx = await browser.newContext({ viewport })
       const page = track(await ctx.newPage())
       await login(page, 'full', 'Owner')
@@ -436,6 +437,10 @@ describe('web app', () => {
       expect(
         await visible(dialog.getByRole('button', { name: 'Save draft' }), viewport.height),
       ).toBe(true)
+      // The file buttons and the character count fit on their line.
+      expect(await dialog.locator('.ed-bar').evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(
+        true,
+      )
       await ctx.close()
     }
   }, 30_000)
