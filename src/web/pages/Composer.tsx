@@ -256,15 +256,16 @@ function Editor({
   async function retry() {
     if (await act(api.posts.retry({ id: post!.id }), 'Trying again')) onClose()
   }
-  async function onFiles(e: React.ChangeEvent<HTMLInputElement>) {
-    const list = e.target.files
-    if (!list?.length) return
+  /** Files picked, pasted (a screenshot) or dropped on the editor. */
+  async function onFiles(list: FileList | null | undefined) {
+    if (!list?.length || readOnly || uploading) return
     // Saving waits for the upload: a post saved now would go out without the file.
     setUploading(true)
-    await act(uploadFiles(list), (r) => setMedia((m) => [...m, ...r]))
+    await act(uploadFiles([...list]), (r) => setMedia((m) => [...m, ...r]))
     setUploading(false)
-    e.target.value = ''
   }
+  const picked = (e: React.ChangeEvent<HTMLInputElement>) =>
+    void onFiles(e.target.files).then(() => (e.target.value = ''))
   const setCur = (v: string) => (tab === 'all' ? setText(v) : setOv({ ...ov, [tab]: v }))
 
   const title = !post
@@ -420,7 +421,17 @@ function Editor({
             )}
           </div>
           <div className="cm-sec">
-            <div className="editor">
+            <div
+              className="editor"
+              onDragOver={(e) => {
+                if (!readOnly && e.dataTransfer.types.includes('Files')) e.preventDefault()
+              }}
+              onDrop={(e) => {
+                if (!e.dataTransfer.files.length) return
+                e.preventDefault()
+                void onFiles(e.dataTransfer.files)
+              }}
+            >
               {selC.length > 1 && (
                 <div className="ctabs">
                   <button
@@ -464,6 +475,11 @@ function Editor({
                 value={curText}
                 readOnly={readOnly}
                 onChange={(e) => setCur(e.target.value)}
+                onPaste={(e) => {
+                  if (!e.clipboardData.files.length) return
+                  e.preventDefault()
+                  void onFiles(e.clipboardData.files)
+                }}
                 placeholder="What would you like to share?"
                 autoFocus={!post}
               />
@@ -534,15 +550,9 @@ function Editor({
                     accept={IMAGE_TYPES}
                     multiple
                     hidden
-                    onChange={(e) => void onFiles(e)}
+                    onChange={picked}
                   />
-                  <input
-                    ref={fileVid}
-                    type="file"
-                    accept={VIDEO_TYPES}
-                    hidden
-                    onChange={(e) => void onFiles(e)}
-                  />
+                  <input ref={fileVid} type="file" accept={VIDEO_TYPES} hidden onChange={picked} />
                   <button
                     type="button"
                     className="ghost"
