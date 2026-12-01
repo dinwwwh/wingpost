@@ -81,6 +81,22 @@ describe('preview a post', () => {
     await close()
   }, 30_000)
 
+  test('an address typed without https:// shows as a link where the platform links it', async () => {
+    const post = {
+      channels: ['bluesky', 'discord'],
+      text: 'Docs at wingpost.app/docs or me@mail.com',
+    }
+    let pv = await preview(post, 'Bluesky')
+    await see(pv.locator('.pv-link'))
+    expect(await pv.locator('.pv-link').allInnerTexts()).toEqual(['wingpost.app/docs'])
+    await close()
+    // Discord links only what starts with https://.
+    pv = await preview(post, 'Discord')
+    await see(pv, 'Docs at wingpost.app/docs')
+    expect(await pv.locator('.pv-link').count()).toBe(0)
+    await close()
+  }, 30_000)
+
   test('Facebook shows the thread and the first comment as comments by the Page', async () => {
     const pv = await preview(
       {

@@ -168,15 +168,17 @@ describe('publishing a post', () => {
     expect(rec.embed.external.thumb.mimeType).toBe('image/png')
   })
 
-  test('Bluesky shows long links short, as bsky.app does, and counts them that way', async () => {
+  test('Bluesky shows long links short and links ones typed without https://, as bsky.app does', async () => {
     up.clear()
     const long = `https://example.com/guides/${'very-long-slug-'.repeat(20)}end?ref=wingpost`
-    const raw = `New guide 🎉 ${long} and https://example.com/ #docs`
+    const raw = `New guide 🎉 ${long} and https://example.com/ #docs (or wingpost.app/docs). Mail me@mail.com`
     expect(raw.length).toBeGreaterThan(300)
     const p = await c.ok('posts.save', { channels: ['bluesky'], text: raw, action: 'now' })
     await waitForPost(c, p.id, 'published')
     const rec = up.find((x) => x.path.endsWith('createRecord'))[0].body.record
-    expect(rec.text).toBe('New guide 🎉 example.com/guides/very-... and example.com #docs')
+    expect(rec.text).toBe(
+      'New guide 🎉 example.com/guides/very-... and example.com #docs (or wingpost.app/docs). Mail me@mail.com',
+    )
     const bytes = new TextEncoder().encode(rec.text)
     const shown = rec.facets.map((f: any) => [
       new TextDecoder().decode(bytes.slice(f.index.byteStart, f.index.byteEnd)),
@@ -186,6 +188,8 @@ describe('publishing a post', () => {
       ['example.com/guides/very-...', long],
       ['example.com', 'https://example.com/'],
       ['#docs', 'docs'],
+      // Typed without https://, linked as bsky.app links it; an email address is not a link.
+      ['wingpost.app/docs', 'https://wingpost.app/docs'],
     ])
   })
 
