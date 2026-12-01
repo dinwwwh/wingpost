@@ -281,7 +281,8 @@ describe('web app', () => {
     await page.close()
   }, 30_000)
 
-  test('a device signed out from elsewhere goes back to the sign-in screen', async () => {
+  test('signing out, here or from another device, goes back to the sign-in screen', async () => {
+    await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')
     const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
     await login(page, 'read', 'Old phone')
     await see(page.getByRole('heading', { name: 'Calendar' }))
@@ -295,12 +296,18 @@ describe('web app', () => {
     await see(desk.locator('.toast, [role=status]'), 'Signed out Old phone')
     await page.getByRole('button', { name: /^Queue/ }).click()
     await see(page.locator('#code-in'))
+    // Signing out here does the same, and stays so after a reload.
+    await desk.getByRole('button', { name: 'Sign out here' }).click()
+    await see(desk.locator('#code-in'))
+    await desk.reload()
+    await see(desk.locator('#code-in'))
     await desk.close()
     await page.close()
   }, 30_000)
 
   test('a draft session can open a scheduled post but not change it', async () => {
     const c = await signIn(s, 'full', 'Scheduler')
+    await connectAll(c)
     const post = await c.ok('posts.save', {
       channels: ['bluesky'],
       text: 'Scheduled by someone with Write',
@@ -323,6 +330,7 @@ describe('web app', () => {
 
   test('inbox, media and analytics show real data', async () => {
     const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
     await connectAll(c)
     const m = await uploadPng(c, 'cover.png', '')
     const p = await c.ok('posts.save', {
@@ -376,6 +384,11 @@ describe('web app', () => {
   }, 60_000)
 
   test('a read-only session sees everything but cannot change it', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    await connectAll(c)
+    const p = await c.ok('posts.save', { channels: ['x'], text: 'Seen by a reader', action: 'now' })
+    await waitForPost(c, p.id, 'published')
     const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
     await login(page, 'read', 'Viewer')
     await see(page.locator('.scope-chip'), 'Read')
@@ -383,7 +396,7 @@ describe('web app', () => {
     expect(await page.getByRole('button', { name: 'New post', exact: true }).count()).toBe(0)
     await page.getByRole('button', { name: /^Queue/ }).click()
     await page.getByRole('button', { name: /^Published/ }).click()
-    await page.locator('.qrow').first().click()
+    await page.locator('.qrow', { hasText: 'Seen by a reader' }).click()
     await see(page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }))
     expect(
       await page.getByRole('dialog').getByRole('button', { name: 'Publish now' }).count(),
@@ -938,6 +951,7 @@ describe('web app', () => {
   test('failing backups show a strip to Full sessions only', async () => {
     const s3 = startS3()
     const c = await signIn(s, 'full', 'Backups')
+    await c.ok('settings.finishSetup')
     await c.ok('backup.saveStorage', {
       endpoint: s3.endpoint,
       bucket: s3.bucket,
@@ -973,7 +987,9 @@ describe('web app', () => {
   }, 30_000)
 
   test('a second X account can share the X app already set up, and be removed', async () => {
-    await connectAll(await signIn(s, 'full', 'API'))
+    const api = await signIn(s, 'full', 'API')
+    await api.ok('settings.finishSetup')
+    await connectAll(api)
     const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
     await login(page, 'full', 'Owner')
     await page.goto(s.base + 'settings/channels')
