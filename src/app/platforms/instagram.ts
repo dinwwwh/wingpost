@@ -129,7 +129,7 @@ export const instagram: Platform = {
     byUrl: true,
     jpeg: true,
     needed: true,
-    aspect: [4 / 5, 1.91],
+    aspect: ['4:5', '1.91:1'],
   },
   inboxEvery: 15,
 

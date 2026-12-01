@@ -336,15 +336,23 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
         out.push(`${m.name} is larger than ${+(max / 1_000_000).toFixed(1)} MB, the ${name} limit.`)
       const [narrowest, widest] = takes.aspect ?? []
       const ratio = m.kind === 'image' && m.width && m.height ? m.width / m.height : 1
-      if (narrowest && ratio < narrowest - 0.01)
-        out.push(`${m.name} is too tall for ${name}, which takes photos up to 4:5. Crop it first.`)
-      if (widest && ratio > widest + 0.01)
+      if (narrowest && ratio < shape(narrowest) - 0.01)
         out.push(
-          `${m.name} is too wide for ${name}, which takes photos up to 1.91:1. Crop it first.`,
+          `${m.name} is too tall for ${name}, which takes photos up to ${narrowest}. Crop it first.`,
+        )
+      if (widest && ratio > shape(widest) + 0.01)
+        out.push(
+          `${m.name} is too wide for ${name}, which takes photos up to ${widest}. Crop it first.`,
         )
     }
   }
   return out
+}
+
+/** '4:5' -> 0.8, width over height. */
+const shape = (s: string) => {
+  const [w, h] = s.split(':').map(Number)
+  return w / h
 }
 
 /** video/mp4 -> MP4, video/quicktime -> MOV. */

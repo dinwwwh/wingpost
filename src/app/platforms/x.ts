@@ -213,7 +213,14 @@ export const x: Platform = {
   oauth: 'optional',
   threads: 'replies',
   firstComment: true,
-  media: { maxImages: 4, maxImageBytes: 5_000_000, maxGifBytes: 15_000_000, gifAlone: true },
+  // X takes MP4 and MOV video, not WebM.
+  media: {
+    maxImages: 4,
+    maxImageBytes: 5_000_000,
+    maxGifBytes: 15_000_000,
+    gifAlone: true,
+    videoTypes: ['video/mp4', 'video/quicktime'],
+  },
 
   async test(ctx) {
     const r = await call(

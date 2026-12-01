@@ -473,7 +473,7 @@ describe('publishing a post', () => {
     ])
   })
 
-  test('a Bluesky video goes out as a video; a WebM is refused first', async () => {
+  test('a Bluesky video goes out as a video; a WebM is refused first where it cannot go', async () => {
     await connectMastodon(c)
     const v = await uploadMp4(c)
     up.clear()
@@ -490,9 +490,10 @@ describe('publishing a post', () => {
       video: { mimeType: 'video/mp4' },
     })
     const webm = await addFile(c, new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0, 0, 0, 0]), 'clip.webm')
-    const check = { channels: ['bluesky', 'mastodon'], text: 'Clip', media: [{ id: webm.id }] }
+    const check = { channels: ['bluesky', 'mastodon', 'x'], text: 'Clip', media: [{ id: webm.id }] }
     expect((await c.ok('posts.check', { ...check, action: 'now' })).problems).toEqual([
       'clip.webm: Bluesky takes only MP4 videos.',
+      'clip.webm: X takes only MP4 or MOV videos.',
     ])
     await c.ok('media.remove', { id: webm.id })
   })

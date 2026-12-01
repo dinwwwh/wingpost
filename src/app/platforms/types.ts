@@ -123,8 +123,8 @@ export type Media = {
   jpeg?: boolean
   /** A post needs a photo or video (Instagram). */
   needed?: boolean
-  /** The narrowest and widest a photo may be, as width over height (Instagram: 4:5 to 1.91:1). */
-  aspect?: [number, number]
+  /** The narrowest and widest a photo may be, as width:height (Instagram: '4:5' to '1.91:1'). */
+  aspect?: [string, string]
 }
 
 /** The connected account. `limit` and the file sizes are set when its server allows other than the platform's defaults. */
