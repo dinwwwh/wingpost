@@ -62,6 +62,12 @@ export const linkCount = (text: string) =>
 /** Links in post text, without trailing punctuation. */
 export const LINK_RE = /https?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)\]]/g
 
+/** The first link in the text, as a full address; with `bare`, also one typed without https://. */
+export function firstLink(text: string, bare = false): string | undefined {
+  const m = text.match(bare ? LINK : LINK_RE)?.[0]
+  return m && !/^https?:\/\//i.test(m) ? `https://${m}` : m
+}
+
 /** How bsky.app shows a link: no scheme, and a path over 15 characters cut to 13 and "...". */
 export function shortLink(url: string): string {
   try {

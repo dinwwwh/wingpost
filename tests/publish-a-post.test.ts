@@ -148,7 +148,7 @@ describe('publishing a post', () => {
     expect(Object.keys(feed).filter((k) => k.startsWith('attached_media'))).toHaveLength(3)
   })
 
-  test('a Bluesky post with a link and no image gets a link card', async () => {
+  test('a Bluesky post with a link and no image gets a link card, typed with https:// or not', async () => {
     up.clear()
     const p = await c.ok('posts.save', {
       channels: ['bluesky'],
@@ -166,6 +166,17 @@ describe('publishing a post', () => {
       },
     })
     expect(rec.embed.external.thumb.mimeType).toBe('image/png')
+
+    // A link typed without https:// gets one too, as on bsky.app.
+    up.clear()
+    const bare = await c.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Read this: files.example.com/article',
+      action: 'now',
+    })
+    await waitForPost(c, bare.id, 'published')
+    const rec2 = up.find((x) => x.path.endsWith('createRecord'))[0].body.record
+    expect(rec2.embed.external.uri).toBe('https://files.example.com/article')
   })
 
   test('Bluesky shows long links short and links ones typed without https://, as bsky.app does', async () => {

@@ -654,8 +654,9 @@ export function startUpstream() {
           return json({ id: String(9000 + ++seq), channel_id: '222' })
         }
 
-        // A public file host, with redirects that point inside the network
-        if (host === 'files.example') {
+        // A public file host (also as files.example.com, a name typed without https://), with
+        // redirects that point inside the network
+        if (host === 'files.example' || host === 'files.example.com') {
           if (p === '/dot.png')
             return new Response(
               Buffer.from(
