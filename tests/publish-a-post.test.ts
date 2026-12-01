@@ -2608,7 +2608,7 @@ describe('channels and limits', () => {
         const k = up
           .find((x) => x.path === path && x.method === 'POST')
           .map((x) => (x.body.video_url ? 'video' : x.body.image_url ? 'photo' : x.body.media_type))
-        return [...k.slice(0, -1).toSorted(), k.at(-1)]
+        return [...k.slice(0, -1).toSorted((a, b) => a.localeCompare(b)), k.at(-1)]
       }
       expect(kinds('/v26.0/88/media')).toEqual(['photo', 'video', 'CAROUSEL'])
       expect(kinds('/v1.0/77/threads')).toEqual(['photo', 'video', 'CAROUSEL'])
