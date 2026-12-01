@@ -1642,6 +1642,14 @@ button.mday-more:hover {
     max-height: max(400px, calc(100dvh - 200px));
     overflow-y: auto;
   }
+  /* A long conversation scrolls inside its pane, between its name and the reply box. */
+  .ib-pane {
+    max-height: max(400px, calc(100dvh - 200px));
+  }
+  .ib-thread {
+    min-height: 0;
+    overflow-y: auto;
+  }
   /* A file's details stay in view beside a long list of files. */
   .med-side {
     position: sticky;

@@ -248,9 +248,39 @@ export function setDone(inst: Instance, key: string, done: boolean) {
   inst.db.update(inbox).set({ done, read: true }).where(byThread(key)).run()
 }
 
+/** Conversations with a reply on its way, per server. */
+const replying = new WeakMap<Instance, Set<string>>()
+/** The same reply sent again this soon is a retry (an agent that lost the answer): sent once. */
+const SAME_REPLY_MS = 10 * 60_000
+
 /** Sends a reply for `actor` and logs it. */
 export async function reply(inst: Instance, actor: Actor, key: string, text: string) {
   if (!text.trim()) throw new UserError('Write a reply first.')
+  const last = inst.db
+    .select()
+    .from(inbox)
+    .where(byThread(key))
+    .orderBy(desc(inbox.createdAt))
+    .limit(1)
+    .get()
+  if (last?.mine && last.text === text && +inst.now() - +last.createdAt < SAME_REPLY_MS)
+    return thread(inst, key)
+  let busy = replying.get(inst)
+  if (!busy) replying.set(inst, (busy = new Set()))
+  if (busy.has(key))
+    throw new UserError(
+      'A reply to this conversation is on its way. Try again in a moment.',
+      'CONFLICT',
+    )
+  busy.add(key)
+  try {
+    return await send(inst, actor, key, text)
+  } finally {
+    busy.delete(key)
+  }
+}
+
+async function send(inst: Instance, actor: Actor, key: string, text: string) {
   const target = inst.db
     .select()
     .from(inbox)

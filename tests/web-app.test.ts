@@ -680,6 +680,12 @@ describe('web app', () => {
     expect(await box.inputValue()).toBe('')
     await page.locator('.th', { hasText: 'First to reply' }).click()
     expect(await box.inputValue()).toBe('Thanks, first!')
+    // Done on the open conversation opens the next one.
+    await page.locator('.th', { hasText: 'Second to reply' }).click()
+    await see(page.locator('.ib-pane .bubble'), 'Second to reply')
+    await page.locator('.ib-head').getByRole('button', { name: 'Done' }).click()
+    await see(page.locator('.ib-pane .bubble'), 'First to reply')
+    await see(page.locator('.ib-head').getByRole('button', { name: 'Done' }))
     await page.close()
   }, 30_000)
 
@@ -1095,6 +1101,15 @@ describe('web app', () => {
         conversation_id: String(7500 + i),
         created_at: new Date(Date.now() - i * 60_000).toISOString(),
       }))
+      // One long conversation: it opens at its newest message.
+      for (let i = 1; i <= 40; i++)
+        up.state.xMentions.push({
+          id: String(8000 + i),
+          text: `@me and another thing, number ${i}`,
+          author_id: '7',
+          conversation_id: '7525',
+          created_at: new Date(Date.now() - 25 * 60_000 + i * 1000).toISOString(),
+        })
       await api.ok('inbox.sync')
       for (let i = 0; i < 40; i++) await uploadPng(api, `file-${i}.png`)
       const inView = async (l: Locator) => {
@@ -1111,8 +1126,9 @@ describe('web app', () => {
         await page.locator('#code-in').fill(await fresh.code('full', 'Laptop'))
         await page.getByRole('button', { name: 'Unlock workspace' }).click()
         await page.getByRole('button', { name: /^Inbox/ }).click()
-        await page.locator('.th', { hasText: 'question 25' }).click()
+        await page.locator('.th', { hasText: 'number 40' }).click()
         await see(page.locator('.bubble'), 'question 25')
+        await inView(page.locator('.bubble', { hasText: 'number 40' }))
         await inView(page.locator('.replybox'))
         if (width === 1280) {
           // The list scrolls by itself, so the page is no longer than the window and its margins.
