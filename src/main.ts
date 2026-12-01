@@ -211,7 +211,8 @@ async function run(cmd: string, args: string[], flags: Flags) {
         stopping = true
         inst.log.info('Shutting down')
         void server.stop()
-        await inst.jobs.drain()
+        // Just under the 60 seconds Docker is told to wait (README, compose.yaml).
+        await inst.jobs.drain(55_000)
         inst.close()
         unlock()
         process.exit(0)
