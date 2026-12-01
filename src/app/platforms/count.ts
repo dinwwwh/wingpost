@@ -20,10 +20,10 @@ const TLDS =
 // A link's trailing punctuation ("see https://x.com.") is text, so it counts too. A name without
 // https:// is no link right after @, $, # or a slash (so an email address is text, as on X).
 const END = `[^\\s.,;:!?)\\]'"]`
-const LINK = new RegExp(
-  `(?:https?://\\S*${END})|(?:(?<![\\w@＠$#＃/.-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+(?:${TLDS})\\b(?:/(?:\\S*${END})?)?)`,
-  'giu',
-)
+const BARE = `(?<![\\w@＠$#＃/.-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+(?:${TLDS})\\b(?:/(?:\\S*${END})?)?`
+const LINK = new RegExp(`(?:https?://\\S*${END})|(?:${BARE})`, 'giu')
+/** A link typed without https:// ("wingpost.app/docs"), which X and bsky.app link too. */
+export const BARE_LINK = new RegExp(BARE, 'giu')
 const EMOJI = /\p{Extended_Pictographic}|\p{Regional_Indicator}|⃣/u
 
 function weigh(text: string): number {

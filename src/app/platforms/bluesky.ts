@@ -1,6 +1,6 @@
 import { sha256 } from '../../core/auth/tokens'
 import { errMsg } from '../../core/errors'
-import { graphemes, LINK_RE, shortLink } from './count'
+import { BARE_LINK, graphemes, LINK_RE, shortLink } from './count'
 import { loadCard } from './link-card'
 import {
   ApiError,
@@ -155,7 +155,8 @@ type Facet = { index: { byteStart: number; byteEnd: number }; features: any[] }
 
 /**
  * Post text and its rich-text facets (byte offsets in UTF-8): long links shown short, as bsky.app
- * does, with the full address kept in the link facet; then #tags and @mentions.
+ * does, with the full address kept in the link facet; then links typed without https://, #tags
+ * and @mentions.
  */
 async function richText(
   ctx: PlatformCtx,
@@ -180,6 +181,17 @@ async function richText(
   const byteAt = (i: number) => bytes(text.slice(0, i))
   const add = (start: number, end: number, feature: any) =>
     facets.push({ index: { byteStart: byteAt(start), byteEnd: byteAt(end) }, features: [feature] })
+  // A link typed without https://, linked as bsky.app does: after a space or "(", outside the links above.
+  const linked = facets.map((f) => f.index)
+  for (const m of text.matchAll(BARE_LINK)) {
+    const [start, end] = [byteAt(m.index), byteAt(m.index + m[0].length)]
+    if (m.index && !/[\s(]/.test(text[m.index - 1])) continue
+    if (linked.some((l) => start < l.byteEnd && end > l.byteStart)) continue
+    add(m.index, m.index + m[0].length, {
+      $type: 'app.bsky.richtext.facet#link',
+      uri: `https://${m[0]}`,
+    })
+  }
   // As bsky.app: trailing punctuation is not part of a tag, a tag has something besides digits and
   // punctuation ("#1" is not one), and it is at most 64 long.
   for (const m of text.matchAll(/(^|\s)[#＃](\S+)/gu)) {
