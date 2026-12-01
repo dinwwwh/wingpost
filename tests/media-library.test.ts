@@ -192,6 +192,21 @@ describe('media library', () => {
     ])
   })
 
+  test('a photo deleted while its small copy is being made leaves nothing behind', async () => {
+    const m = await upload(c, await new Bun.Image(photo(4000, 3000)).png().blob(), 'big.png')
+    // The library asks for the tile just as the person deletes the file.
+    const tile = c.fetch(m.path + '?thumb')
+    await Bun.sleep(30)
+    await c.ok('media.remove', { id: m.id })
+    await tile
+    const key = m.path.split('/').pop()
+    expect(
+      readdirSync(join(s.dataDir, 'media'), { recursive: true }).filter((f) =>
+        String(f).includes(key),
+      ),
+    ).toEqual([])
+  })
+
   test('deleting a file a post uses takes it off that post too', async () => {
     const m = await uploadPng(c, 'cover.png')
     const keep = await uploadPng(c, 'keep.png')

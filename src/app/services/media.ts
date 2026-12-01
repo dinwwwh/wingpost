@@ -373,6 +373,8 @@ export async function thumb(inst: Instance, key: string) {
       .catch(() => null)
     // Not kept (say the disk is full) is fine: it is made again next time.
     if (out) await inst.files.put(`${key}.thumb.webp`, out).catch(() => {})
+    // The photo was deleted while this was made: no copy of it stays behind.
+    if (!(await inst.files.file(key).exists())) inst.files.remove(`${key}.thumb.webp`)
     return out
   })
 }

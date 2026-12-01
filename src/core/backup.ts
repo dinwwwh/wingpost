@@ -294,6 +294,22 @@ async function prune(inst: Instance, c: ReturnType<typeof connect>, name: string
   inst.settings.set('backupsMade', made.slice(-keep))
 }
 
+/**
+ * Storage that stops answering fails the backup instead of holding it, and every one after it,
+ * forever (Bun's S3 writer has no timeout). Each step may take five times the usual wait: a part
+ * is 8 MB, which a slow line takes a while to send.
+ */
+function inTime<T>(inst: Instance, step: T | Promise<T>): Promise<T> {
+  let timer: Timer | undefined
+  const stalled = new Promise<never>((_, fail) => {
+    timer = setTimeout(
+      () => fail(new UserError('The backup storage stopped answering. Try again later.')),
+      inst.upstreamTimeoutMs * 5,
+    )
+  })
+  return Promise.race([step, stalled]).finally(() => clearTimeout(timer))
+}
+
 // One backup at a time: Back up now during the automatic one gets that one.
 const running = new WeakMap<Instance, Promise<RemoteBackup>>()
 
@@ -324,11 +340,11 @@ async function makeBackup(inst: Instance): Promise<RemoteBackup> {
     let size = 0
     for await (const chunk of body) {
       size += chunk.length
-      await w.write(chunk)
+      await inTime(inst, w.write(chunk))
     }
-    await w.end()
+    await inTime(inst, w.end())
     setStatus(inst, { last: { name, size, at: t }, error: null })
-    await prune(inst, c, name)
+    await inTime(inst, prune(inst, c, name))
     return { name, size, createdAt: t }
   } catch (err) {
     const e = explain(err)
@@ -559,6 +575,8 @@ export function restoreBackup(
  * Who can sign in is not part of a restore: sign-ins, agent tokens and sign-in codes stay as they
  * are now, so a revoked one stays revoked and the person restoring stays signed in. Only columns
  * both databases have are copied; if that fails, everyone is signed out (never the backup's).
+ * Nor is the backup setup, once there is one: its storage, keys, password and schedule stay as
+ * they are now, so restoring an older backup never turns encryption off or brings back an old key.
  */
 function keepAccess(db: Database, from: string) {
   const tables = ['sessions', 'api_tokens', 'access_codes']
@@ -580,6 +598,23 @@ function keepAccess(db: Database, from: string) {
     })()
   } catch {
     clear() // the two don't line up: sign in again with a new code
+  }
+  try {
+    db.transaction(() => {
+      if (!db.query("SELECT 1 FROM now.settings WHERE key = 'backupStorage'").get()) return
+      const keys = `'backupStorage', 'backupSchedule', 'backupStatus', 'backupsMade'`
+      const names = `'${SECRET}', '${PASSWORD}'`
+      db.run(`DELETE FROM main.settings WHERE key IN (${keys})`)
+      db.run(
+        `INSERT INTO main.settings (key, value) SELECT key, value FROM now.settings WHERE key IN (${keys})`,
+      )
+      db.run(`DELETE FROM main.secrets WHERE name IN (${names})`)
+      db.run(
+        `INSERT INTO main.secrets (name, value, updated_at) SELECT name, value, updated_at FROM now.secrets WHERE name IN (${names})`,
+      )
+    })()
+  } catch {
+    // An old backup laid out differently keeps its own backup setup.
   } finally {
     db.run('DETACH now')
   }

@@ -179,6 +179,8 @@ export function createFetchHandler(opts: {
       // HEAD too: uptime monitors and curl -I ask that way.
       (req.method === 'GET' || req.method === 'HEAD') &&
       !path.startsWith('api/') &&
+      // Machine-read addresses (an MCP client asking for OAuth after a 401) get a plain 404.
+      !path.startsWith('.well-known/') &&
       !/\.[a-z0-9]{2,5}$/i.test(path)
     ) {
       const html = opts.web.indexHtml.replace(
