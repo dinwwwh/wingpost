@@ -97,8 +97,11 @@ const appRouter = {
     savePublicUrl: full
       .input(z.object({ url: z.string().max(500) }))
       .handler(({ input, context }) => {
+        // Logged when it changes, or is confirmed for the first time.
+        const before = context.inst.urlSource === 'default' ? '' : context.inst.baseUrl.href
         const u = context.inst.setPublicUrl(input.url)
-        context.inst.audit.add(context.actor, 'settings.url', `Changed the public URL to ${u}`)
+        if (u.href !== before)
+          context.inst.audit.add(context.actor, 'settings.url', `Changed the public URL to ${u}`)
         return { baseUrl: u.toString() }
       }),
     /** `timezone` is the browser's, kept unless one was already picked (the server's is often UTC). */
