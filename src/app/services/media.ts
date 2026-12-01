@@ -210,17 +210,29 @@ export const shrinks = (mime: string) =>
   mime === 'image/jpeg' || mime === 'image/png' || mime === 'image/webp'
 
 /**
+ * Runs image work one at a time: a 24-megapixel photo takes about 150 MB while it is open, so ten
+ * at once (a carousel, a page of new previews) could run a small server out of memory.
+ */
+let imageTurn: Promise<unknown> = Promise.resolve()
+function oneAtATime<T>(work: () => Promise<T>): Promise<T> {
+  const run = imageTurn.then(work)
+  imageTurn = run.catch(() => {})
+  return run
+}
+
+/**
  * A copy of a photo at most 640 px on its long side, for library tiles and the composer, so a phone
  * does not fetch an 8 MB photo. Made on first ask and kept next to the photo; null if unreadable.
  */
 export async function thumb(inst: Instance, key: string) {
   const small = inst.files.file(`${key}.thumb.webp`)
   if (await small.exists()) return small
-  const out = await new Bun.Image(inst.files.path(key))
-    .resize(640, 640, { fit: 'inside', withoutEnlargement: true })
-    .webp({ quality: 75 })
-    .blob()
-    .catch(() => null)
+  const out = await oneAtATime(() =>
+    new Bun.Image(inst.files.path(key))
+      .resize(640, 640, { fit: 'inside', withoutEnlargement: true })
+      .webp({ quality: 75 })
+      .blob(),
+  ).catch(() => null)
   // Not kept (say the disk is full) is fine: it is made again next time.
   if (out) await inst.files.put(`${key}.thumb.webp`, out).catch(() => {})
   return out
@@ -228,10 +240,12 @@ export async function thumb(inst: Instance, key: string) {
 
 /** A JPEG copy of a photo, at most 1440 px wide, as Instagram takes it. Made each time it is asked for. */
 export const asJpeg = (inst: Instance, key: string) =>
-  new Bun.Image(inst.files.path(key))
-    .resize(1440, 4096, { fit: 'inside', withoutEnlargement: true })
-    .jpeg({ quality: 90 })
-    .blob()
+  oneAtATime(() =>
+    new Bun.Image(inst.files.path(key))
+      .resize(1440, 4096, { fit: 'inside', withoutEnlargement: true })
+      .jpeg({ quality: 90 })
+      .blob(),
+  )
 
 /**
  * A photo as `takes` can take it, as Bluesky's own app does: one over maxImageBytes, or a JPEG
@@ -254,7 +268,7 @@ export async function fit(m: MediaFile, takes: Media): Promise<MediaFile> {
     const img = new Bun.Image(src)
       .resize(side, side, { fit: 'inside', withoutEnlargement: true })
       .jpeg({ quality })
-    const out = await img.blob().catch(() => null)
+    const out = await oneAtATime(() => img.blob()).catch(() => null)
     if (!out) break // not an image it can read
     if (!max || out.size <= max)
       return {
