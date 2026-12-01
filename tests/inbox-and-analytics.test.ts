@@ -684,6 +684,11 @@ describe('an expired login', () => {
     expect(await c.err('inbox.reply', { key: fbKey, text: 'hi' })).toBe(
       '400 Reconnect Facebook in Settings › Channels.',
     )
+    // Signed out on purpose, it says what to finish instead.
+    await c.ok('channels.disconnect', { id: 'facebook' })
+    expect(await c.err('inbox.reply', { key: fbKey, text: 'hi' })).toBe(
+      '400 Facebook is not set up yet. Finish it in Settings › Channels.',
+    )
     expect(up.find((x) => x.host.includes('facebook'))).toHaveLength(0)
     expect(up.find((x) => x.host.includes('push.example'))).toHaveLength(0)
     // Other channels carry on.
