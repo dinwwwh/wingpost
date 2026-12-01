@@ -6,7 +6,7 @@ import { renewSignIns } from './services/background'
 import * as inbox from './services/inbox'
 import { markFailed, publishPost, putBackPublishing } from './services/publisher'
 import * as push from './services/push'
-import { queuePaused } from './services/settings'
+import { queuePaused, setQueuePaused } from './services/settings'
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -14,6 +14,15 @@ const HOUR = 60 * MINUTE
 export const wingpostApp: AppModule = {
   migrations: appMigrations,
   setup(inst) {
+    // The backup has posts as they were then: one that went out since would go out again.
+    if (inst.restored) {
+      setQueuePaused(inst, true)
+      inst.audit.add(
+        null,
+        'queue.pause',
+        'Paused the queue after the restore. Check what already went out, then resume it.',
+      )
+    }
     inst.jobs.handle('post.publish', (p: { postId: string }, job) =>
       publishPost(inst, p.postId, job),
     )

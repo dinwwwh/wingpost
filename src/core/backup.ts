@@ -154,13 +154,15 @@ export async function saveStorage(
   await check(client(st, secret), st.prefix)
   const had = !!savedPassword(inst)
   const before = storage(inst)
-  // Another bucket or folder: its own backups are counted afresh.
+  // Another bucket or folder: its own backups are counted afresh, and the first is made soon.
   if (
     before?.endpoint !== st.endpoint ||
     before.bucket !== st.bucket ||
     before.prefix !== st.prefix
-  )
+  ) {
     inst.settings.delete('backupsMade')
+    setStatus(inst, { last: null, error: null })
+  }
   inst.settings.set('backupStorage', st)
   if (input.secretAccessKey?.trim()) inst.secrets.set(SECRET, secret)
   if (input.password) inst.secrets.set(PASSWORD, input.password)
