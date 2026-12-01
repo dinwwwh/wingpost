@@ -4,7 +4,7 @@ import * as React from 'react'
 import { BRAND } from '../../brand'
 import type { Schedule } from '../../core/backup'
 import { useApp } from '../ctx'
-import { ago, api, bytes, errMsg, orpc, shortDate, url, when } from '../lib'
+import { ago, api, bytes, errMsg, orpc, shortDate, url, when, whenInText } from '../lib'
 import { act, CmdLine, ConfirmButton, Icon, toastError } from '../ui'
 
 const EVERY = [
@@ -58,13 +58,13 @@ export function Backup() {
   const nextText = !next
     ? 'Automatic backups are off.'
     : next > new Date()
-      ? `Next ${when(next, tz)}.`
-      : 'Next within the hour.'
+      ? `Next: ${whenInText(next, tz)}.`
+      : 'Next: within the hour.'
   const lastText = !b.storage
     ? 'Set up storage above to back up automatically.'
     : !lastAt
       ? 'No backups yet.'
-      : `${b.error ? 'Last good backup' : 'Last backup'}: ${when(lastAt, tz)}. ${nextText}`
+      : `${b.error ? 'Last good backup' : 'Last backup'}: ${whenInText(lastAt, tz)}. ${nextText}`
   // Restore needs the server stopped, so it runs in a one-off container on the same volume.
   const image = `${BRAND.image}:${state.version}`
   const restoreCmd = (name: string) =>

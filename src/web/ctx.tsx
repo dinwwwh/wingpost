@@ -1,6 +1,6 @@
 import * as React from 'react'
 
-import { plural, type Scope, type State, when } from './lib'
+import { plural, type Scope, type State, whenInText } from './lib'
 import type { ComposeInit } from './pages/Composer'
 import { Icon, Tile } from './ui'
 
@@ -59,7 +59,7 @@ export function BackupBar() {
   const f = state.backupFailing
   if (!f) return null
   const last = f.lastAt
-    ? `The last good one is from ${when(new Date(f.lastAt), tz).replace(/^(Today|Yesterday)/, (d) => d.toLowerCase())}.`
+    ? `The last good one is from ${whenInText(new Date(f.lastAt), tz)}.`
     : 'None has worked yet.'
   return <Bar text={`Backups are failing. ${last}`} button="Open Backups" to="settings/backup" />
 }
