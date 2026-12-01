@@ -388,7 +388,11 @@ describe('analytics', () => {
     const h = new Date().getUTCHours()
     await c.ok('settings.saveGeneral', { timezone: h >= 6 ? 'UTC' : 'Asia/Tokyo' })
     up.clear()
-    const r = await c.ok('analytics.report', { days: 7 })
+    // Two looks at once (another tab, an agent) ask X once.
+    const [r] = await Promise.all([
+      c.ok('analytics.report', { days: 7 }),
+      c.ok('analytics.report', { days: 30 }),
+    ])
     // Opening Analytics fetched the numbers just now.
     expect(Date.now() - r.fetchedAt.getTime()).toBeLessThan(10_000)
     expect(r.kpis.current.posts).toBe(1)
