@@ -1068,6 +1068,19 @@ describe('web app', () => {
       page.locator('.toast'),
       "Can't reach Wingpost. Check your connection, then try again.",
     )
+    // A post that cannot be saved says so where you can read it, above the buttons, even on
+    // a short screen where the message is below the fold.
+    await page.setViewportSize({ width: 1280, height: 560 })
+    await page.getByRole('button', { name: 'New post' }).first().click()
+    await page.getByRole('dialog').locator('textarea').first().fill('Written offline')
+    await page.getByRole('button', { name: 'Save draft' }).click()
+    const alert = page.getByRole('dialog').getByRole('alert')
+    await see(alert, "Can't reach Wingpost. Check your connection, then try again.")
+    await until(async () => {
+      const box = await alert.boundingBox()
+      const foot = await page.locator('.cm-foot').boundingBox()
+      return !!box && !!foot && box.y + box.height <= foot.y + 1
+    })
     await page.context().setOffline(false)
     await page.close()
   })
