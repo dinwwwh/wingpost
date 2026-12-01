@@ -9,6 +9,7 @@ import {
   connectAll,
   connectLinkedIn,
   connectMastodon,
+  cutOff,
   mp4,
   PNG,
   type Server,
@@ -371,16 +372,6 @@ describe('web app', () => {
     await page.setViewportSize({ width: 390, height: 844 })
     await see(page.locator('.kpi').nth(1), '500')
     await shot(page, '09b-phone-analytics')
-    // Nothing sticks out sideways on a phone, on any tab.
-    const wide = []
-    for (const tab of await page.locator('.e-nav .nav').all()) {
-      if (!(await tab.isVisible())) continue
-      await tab.click()
-      await page.waitForLoadState('networkidle')
-      const w = await page.evaluate(() => document.documentElement.scrollWidth)
-      if (w > 390) wide.push(`${await tab.innerText()}: ${w}px`)
-    }
-    expect(wide).toEqual([])
     await page.close()
   }, 60_000)
 
@@ -449,43 +440,33 @@ describe('web app', () => {
     const api = await signIn(s, 'full', 'API')
     await connectAll(api)
     await api.ok('settings.finishSetup')
+    // Every screen has something on it, with a long word (as in a link): a published post with a
+    // reply, a scheduled post, and a file with a long name.
+    const word = 'y'.repeat(80)
+    const p = await api.ok('posts.save', { channels: ['x'], text: `Long ${word}`, action: 'now' })
+    const got = await waitForPost(api, p.id, 'published')
+    up.state.xMentions = [
+      {
+        id: '990',
+        text: `Reply ${word}\nOn a second line`,
+        author_id: '7',
+        conversation_id: got.targets[0].remoteId,
+        created_at: new Date().toISOString(),
+      },
+    ]
+    await api.ok('inbox.sync')
+    await api.ok('posts.save', {
+      channels: ['x', 'bluesky'],
+      text: `Later ${word}`,
+      action: 'schedule',
+      scheduledAt: new Date(Date.now() + 3600_000),
+    })
+    await uploadPng(api, `${word}.png`, '')
     const phone = devices['iPhone SE']
     const ctx = await browser.newContext({ ...phone })
     const page = track(await ctx.newPage())
     await login(page, 'full', 'Small phone')
-    // What sticks out past the screen's edge, unless it is in something that scrolls sideways.
-    // Text can run past its own box, so words are measured too, unless something clips them (…).
-    // (Measured against the phone's width: the page grows wider when something sticks out.)
-    const cut = () =>
-      page.evaluate((width) => {
-        const within = (e: Element | null, overflow: string[]) => {
-          for (let p = e; p; p = p.parentElement)
-            if (overflow.includes(getComputedStyle(p).overflowX)) return true
-          return false
-        }
-        const name = (e: Element) => `${e.tagName.toLowerCase()}.${e.className}`
-        const out = [...document.querySelectorAll('body *')]
-          .filter((e) => {
-            const r = e.getBoundingClientRect()
-            return (
-              r.width > 0 && r.right > width + 1 && !within(e.parentElement, ['auto', 'scroll'])
-            )
-          })
-          .map(name)
-        const words = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
-        const range = document.createRange()
-        for (let t = words.nextNode(); t; t = words.nextNode()) {
-          range.selectNodeContents(t)
-          const r = range.getBoundingClientRect()
-          if (
-            r.width > 0 &&
-            r.right > width + 1 &&
-            !within(t.parentElement, ['auto', 'scroll', 'hidden', 'clip'])
-          )
-            out.push(`"${t.textContent!.trim().slice(0, 30)}" in ${name(t.parentElement!)}`)
-        }
-        return out
-      }, phone.viewport.width)
+    const cut = () => cutOff(page, phone.viewport.width)
     const screens = ['queue', 'media', 'inbox', 'analytics']
     screens.push(
       ...['general', 'channels', 'mcp', 'access', 'activity', 'backup'].map((t) => `settings/${t}`),
@@ -523,27 +504,11 @@ describe('web app', () => {
       .fill('A long word: ' + 'x'.repeat(80))
     await page.waitForTimeout(300)
     expect({ path: 'composer', cut: await cut() }).toEqual({ path: 'composer', cut: [] })
-    // A published post, and a reply to it, both with a long word, in the queue and the inbox.
-    const word = 'y'.repeat(80)
-    const p = await api.ok('posts.save', { channels: ['x'], text: `Long ${word}`, action: 'now' })
-    const got = await waitForPost(api, p.id, 'published')
-    up.state.xMentions = [
-      {
-        id: '990',
-        text: `Reply ${word}\nOn a second line`,
-        author_id: '7',
-        conversation_id: got.targets[0].remoteId,
-        created_at: new Date().toISOString(),
-      },
-    ]
-    await api.ok('inbox.sync')
-    await page.goto(new URL('queue', s.base).toString())
-    await see(page.locator('h1'))
-    await page.waitForTimeout(300)
-    expect({ path: 'queue with a post', cut: await cut() }).toEqual({
-      path: 'queue with a post',
-      cut: [],
-    })
+    // A file's details, and a conversation.
+    await page.goto(new URL('media', s.base).toString())
+    await page.locator('.mtile').first().click()
+    await see(page.locator('.med-name'), word)
+    expect({ path: 'file', cut: await cut() }).toEqual({ path: 'file', cut: [] })
     await page.goto(new URL('inbox', s.base).toString())
     await page.locator('.th', { hasText: 'Reply' }).click()
     await see(page.locator('.ib-thread'), 'Reply')
@@ -553,6 +518,18 @@ describe('web app', () => {
     expect(await page.locator('.bubble').first().innerText()).toEndWith('\nOn a second line')
     await ctx.close()
   }, 30_000)
+
+  test('between a phone and a laptop, the top bar fits, with New post in view', async () => {
+    // A Draft session has the widest bar: its access label as well as New post.
+    const page = track(await browser.newPage({ viewport: { width: 1024, height: 700 } }))
+    await login(page, 'draft', 'Tablet')
+    for (const width of [641, 700, 768, 834, 900, 1000]) {
+      await page.setViewportSize({ width, height: 700 })
+      await see(page.getByRole('button', { name: 'New post', exact: true }))
+      expect({ width, cut: await cutOff(page, width) }).toEqual({ width, cut: [] })
+    }
+    await page.close()
+  })
 
   test('phone layout uses the bottom tab bar', async () => {
     const ctx = await browser.newContext({ ...devices['iPhone 13'] })

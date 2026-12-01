@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path'
 import { crc32, deflateSync } from 'node:zlib'
 
 import { RPCJsonSerializer } from '@orpc/client'
+import type { Page } from 'playwright'
 
 export { listFiles } from '../src/core/files'
 import type { Scope } from '../src/core/scopes'
@@ -489,4 +490,49 @@ export function mcpClient(base: string, token: string) {
     })
     return { status: r.status, body: await r.json().catch((): any => null) }
   }
+}
+
+/**
+ * What is cut off on a screen `width` wide: what sticks out past its edge, and words clipped by
+ * their box without a "…". A row made to scroll sideways may hold more than fits.
+ * (Measured against the screen's width: the page grows wider when something sticks out.)
+ */
+export function cutOff(page: Page, width: number) {
+  return page.evaluate((width) => {
+    // A row made to scroll sideways is narrower than the screen and does not scroll down. A sheet
+    // or a dialog that scrolls down is not one: what sticks out of it is cut off.
+    const sideways = (p: Element) =>
+      ['auto', 'scroll'].includes(getComputedStyle(p).overflowX) &&
+      p.clientWidth < width - 1 &&
+      p.scrollHeight <= p.clientHeight + 1
+    const clips = (p: Element) => ['hidden', 'clip'].includes(getComputedStyle(p).overflowX)
+    const name = (e: Element) => `${e.tagName.toLowerCase()}.${e.className}`
+    const out = []
+    for (const e of document.querySelectorAll('body *')) {
+      const r = e.getBoundingClientRect()
+      let free = false
+      for (let p = e.parentElement; p && !free; p = p.parentElement) free = sideways(p) || clips(p)
+      if (r.width > 0 && r.right > width + 1 && !free) out.push(name(e))
+    }
+    const words = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    const range = document.createRange()
+    for (let t = words.nextNode(); t; t = words.nextNode()) {
+      range.selectNodeContents(t)
+      const r = range.getBoundingClientRect()
+      if (!r.width || !t.textContent!.trim()) continue
+      // The right edge it must stay within: the screen's, or that of a box that clips it.
+      let edge = width
+      let free = false
+      for (let p = t.parentElement; p && !free; p = p.parentElement) {
+        const s = getComputedStyle(p)
+        // Cut on purpose: with a "…", or hidden for screen readers only (a 1px box).
+        free = sideways(p) || s.textOverflow === 'ellipsis' || (clips(p) && p.clientWidth <= 1)
+        if (clips(p))
+          edge = Math.min(edge, p.getBoundingClientRect().left + p.clientLeft + p.clientWidth)
+      }
+      if (r.right > edge + 1 && !free)
+        out.push(`"${t.textContent!.trim().slice(0, 30)}" in ${name(t.parentElement!)}`)
+    }
+    return out
+  }, width)
 }

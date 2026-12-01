@@ -135,6 +135,7 @@ a.ghost {
   font-family: var(--mono);
   font-size: 12.5px;
   color: var(--text);
+  overflow-wrap: anywhere;
 }
 .ptag {
   flex: none;
@@ -1268,7 +1269,13 @@ select.input:disabled {
   color: var(--acText);
   align-self: center;
 }
+/* On a small phone the name gives way, the time never. */
+.pvd-h .pv-name {
+  flex: 0 1 auto;
+  min-width: 0;
+}
 .pvd .pv-time {
+  flex: none;
   font-size: 12px;
 }
 .pv-p-discord .pv-text {
@@ -1340,6 +1347,7 @@ select.input:disabled {
 }
 .drow .log-what {
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* The ok status on a selected channel row: a shade darker so it stays readable (4.5:1) on --sel. */
@@ -1374,6 +1382,10 @@ select.input:disabled {
 .reply-left {
   margin-left: auto;
   font-size: 12px;
+}
+/* A long word or link in a listed reply wraps, so its two lines end with "…". */
+.th-snip {
+  overflow-wrap: anywhere;
 }
 /* Replies and the post they answer keep their line breaks, and a long word or link wraps. */
 .bubble,
@@ -1561,4 +1573,31 @@ button.mday-more:hover {
   opacity: 1;
   filter: none;
   box-shadow: 0 0 0 2px var(--panel);
+}
+
+/* Between a phone and a laptop (a tablet, a narrow window) the top bar drops the server address
+   and tightens, and on the narrowest drops the product name and queue count, so New post stays
+   in view. */
+@media (min-width: 641px) and (max-width: 1023px) {
+  .e-top-in {
+    padding: 0 20px;
+  }
+  .e-top-in,
+  .e-nav {
+    gap: 16px;
+  }
+  .e-host {
+    display: none;
+  }
+}
+@media (min-width: 641px) and (max-width: 767px) {
+  .e-top .brand-name {
+    display: none;
+  }
+  .e-nav {
+    gap: 14px;
+  }
+  .e-nav .nav-n {
+    display: none;
+  }
 }
