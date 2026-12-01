@@ -263,3 +263,12 @@ test('migrate and reset-access work from the command line', async () => {
   expect((await c.call('auth.me')).data?.actor ?? null).toBeNull()
   await s.stop()
 })
+
+test('a data folder it cannot write to says so, and how to fix it', async () => {
+  // /sys refuses new folders, even to root.
+  for (const cmd of ['serve', 'sessions']) {
+    const r = await runCli('/sys/wingpost-data', cmd)
+    expect(r.code).not.toBe(0)
+    expect(r.err).toContain('Cannot write to the data folder /sys/wingpost-data. Give user ')
+  }
+})

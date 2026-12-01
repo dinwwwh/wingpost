@@ -95,7 +95,9 @@ const BLOCKS = [0, 3, 6, 9, 12, 15, 18, 21].map((h) => `${h}–${h + 3}`)
 const n = (c: SQLiteColumn) => sql<number>`COALESCE(${c}, 0)`
 
 /** The periods a report covers, in days. */
-export const DAYS = z.union([z.literal(7), z.literal(30), z.literal(90)])
+export const DAYS = z.union([z.literal(7), z.literal(30), z.literal(90)], {
+  error: 'Use 7, 30 or 90 days.',
+})
 
 export async function report(
   inst: Instance,

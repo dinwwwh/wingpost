@@ -1,5 +1,5 @@
 import type { Database } from 'bun:sqlite'
-import { chmodSync, existsSync, mkdirSync, renameSync, rmSync } from 'node:fs'
+import { chmodSync, existsSync, renameSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 import { BRAND } from '../brand'
@@ -18,6 +18,7 @@ import { Files } from './files'
 import { Jobs } from './jobs'
 import { createLogger, type Logger } from './log'
 import { coreMigrations } from './migrations'
+import { makeDataDir } from './running'
 import { Secrets } from './secrets'
 import { Settings } from './settings'
 
@@ -83,7 +84,7 @@ export class Instance {
 
   constructor(opts: InstanceOptions) {
     this.dataDir = resolve(opts.dataDir)
-    mkdirSync(this.dataDir, { recursive: true })
+    makeDataDir(this.dataDir)
     // Saved keys and tokens are in the database as plain values: only the owner may read the folder.
     ownerOnly(this.dataDir, 0o700)
     this.#fixedUrl = opts.baseUrl ? normalizeBaseUrl(opts.baseUrl) : null

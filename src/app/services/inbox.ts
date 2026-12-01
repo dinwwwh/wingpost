@@ -51,8 +51,9 @@ const earlier = (inst: Instance, channelId: string, remoteId: string) =>
  * `due` so each channel is only asked as often as its setting says; "Check now" asks them all.
  * A channel whose checks are off is never asked.
  */
-export async function sync(inst: Instance, opts: { due?: boolean } = {}): Promise<number> {
+export async function sync(inst: Instance, opts: { due?: boolean } = {}) {
   let added = 0
+  const failed: string[] = []
   for (const r of channels.all(inst)) {
     const id = r.id
     if (!platform(r.platform).fetchReplies || resting(inst, id)) continue
@@ -72,19 +73,24 @@ export async function sync(inst: Instance, opts: { due?: boolean } = {}): Promis
       run = check(inst, r, now).finally(() => busy.delete(id))
       busy.set(id, run)
     }
-    added += await run
+    const n = await run
+    if (n === null) failed.push(channels.nameOf(inst, id))
+    else added += n
   }
-  return added
+  return { added, failed }
 }
 
-const checking = new WeakMap<Instance, Map<string, Promise<number>>>()
+const checking = new WeakMap<Instance, Map<string, Promise<number | null>>>()
 
-/** Asks one channel for replies since its last check and stores the new ones; returns how many. */
+/**
+ * Asks one channel for replies since its last check and stores the new ones; returns how many,
+ * or null when the check failed (kept, to show in the Inbox, until one works).
+ */
 async function check(
   inst: Instance,
   r: typeof channelTable.$inferSelect,
   now: number,
-): Promise<number> {
+): Promise<number | null> {
   const id = r.id
   const p = platform(r.platform)
   inst.settings.set(`inbox:last:${id}`, now)
@@ -148,6 +154,7 @@ async function check(
     })
     if (gone) return 0
     inst.settings.set(`inbox:since:${id}`, now - 10 * 60_000)
+    inst.settings.delete(`inbox:error:${id}`)
     // Checks in a row that found nothing new: see channels.inboxWait.
     const quiet = inst.settings.get(`inbox:quiet:${id}`, 0)
     inst.settings.set(`inbox:quiet:${id}`, n ? 0 : Math.min(quiet + 1, 10))
@@ -155,7 +162,8 @@ async function check(
   } catch (e) {
     rest(inst, id, e)
     inst.log.warn(`inbox sync ${id}`, errMsg(e))
-    return 0
+    inst.settings.set(`inbox:error:${id}`, errMsg(e))
+    return null
   }
 }
 

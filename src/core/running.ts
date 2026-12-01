@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite'
-import { mkdirSync } from 'node:fs'
+import { accessSync, constants, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { BRAND } from '../brand'
@@ -10,7 +10,7 @@ import { BRAND } from '../brand'
  * ends, so a crash or `kill -9` frees it too. Throws when another of those commands holds it.
  */
 export function lockData(dataDir: string): () => void {
-  mkdirSync(dataDir, { recursive: true })
+  makeDataDir(dataDir)
   const db = new Database(join(dataDir, `${BRAND.bin}.lock`))
   try {
     db.run('PRAGMA busy_timeout = 0')
@@ -29,6 +29,25 @@ export function lockData(dataDir: string): () => void {
   return () => {
     held.delete(db)
     db.close()
+  }
+}
+
+/** Makes the data folder if needed, and says plainly when this process cannot write to it. */
+export function makeDataDir(dataDir: string) {
+  try {
+    mkdirSync(dataDir, { recursive: true })
+    accessSync(dataDir, constants.W_OK)
+  } catch (e: any) {
+    if (e?.code !== 'EACCES' && e?.code !== 'EPERM' && e?.code !== 'EROFS') throw e
+    const uid = process.getuid?.()
+    const who = uid === undefined ? 'this user' : `user ${uid}`
+    // The Docker image runs as 65532: a folder from the host belongs to someone else.
+    const host =
+      uid === 65532 ? ' (a folder from the host: sudo chown -R 65532:65532 <that folder>)' : ''
+    throw new Error(
+      `Cannot write to the data folder ${dataDir}. Give ${who} write access to it${host}.`,
+      { cause: e },
+    )
   }
 }
 

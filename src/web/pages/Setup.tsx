@@ -96,7 +96,9 @@ export function PublicUrl({
         ? 'Only a Full session can change it.'
         : setup
           ? 'Callback URLs and links use this. Check it is the address people use to reach Wingpost.'
-          : 'Changing it breaks callback URLs already set up on platforms you sign in to. Update them there too.'
+          : samePath
+            ? 'Changing it breaks callback URLs already set up on platforms you sign in to. Update them there too.'
+            : 'Changing it breaks callback URLs already set up on platforms you sign in to. Update them there too. At another path, your other devices sign in again.'
   return (
     <form
       className={`field ${className}`}

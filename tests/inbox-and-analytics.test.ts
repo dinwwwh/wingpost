@@ -102,8 +102,8 @@ describe('the inbox', () => {
       { id: '555_1_c1', from: { id: '77', name: 'Fiona' }, message: 'Love it', created_time: now },
     ]
 
-    expect(await c.ok('inbox.sync')).toEqual({ added: 3 })
-    expect(await c.ok('inbox.sync')).toEqual({ added: 0 }) // no duplicates
+    expect(await c.ok('inbox.sync')).toEqual({ added: 3, failed: [] })
+    expect(await c.ok('inbox.sync')).toEqual({ added: 0, failed: [] }) // no duplicates
     const { threads, counts } = await c.ok('inbox.threads', {})
     expect(counts).toMatchObject({
       all: 3,
@@ -232,7 +232,7 @@ describe('the inbox', () => {
         },
       },
     ]
-    expect(await c.ok('inbox.sync')).toEqual({ added: 1 })
+    expect(await c.ok('inbox.sync')).toEqual({ added: 1, failed: [] })
     const back = (await c.ok('inbox.threads', {})).threads.find((x: any) => x.key === ann.key)
     expect(back).toMatchObject({ done: false, unread: true, snippet: 'One more thing' })
 
@@ -251,7 +251,7 @@ describe('the inbox', () => {
         },
       },
     ]
-    expect(await c.ok('inbox.sync')).toEqual({ added: 1 })
+    expect(await c.ok('inbox.sync')).toEqual({ added: 1, failed: [] })
     const photo = (await c.ok('inbox.threads', {})).threads.find((x: any) => x.key === ann.key)
     expect(photo.snippet).toBe('(No text, only media)')
   })
@@ -284,7 +284,7 @@ describe('the inbox', () => {
         parent: { id: '555_1_g1' },
       },
     )
-    expect(await c.ok('inbox.sync')).toEqual({ added: 1 })
+    expect(await c.ok('inbox.sync')).toEqual({ added: 1, failed: [] })
     const t = await c.ok('inbox.thread', { key })
     expect(t.messages.map((m: any) => m.text)).toEqual([
       'When is it out?',
@@ -354,8 +354,8 @@ describe('the inbox', () => {
       created_time: at(80 - i),
     }))
 
-    expect(await c.ok('inbox.sync')).toEqual({ added: 320 })
-    expect(await c.ok('inbox.sync')).toEqual({ added: 0 })
+    expect(await c.ok('inbox.sync')).toEqual({ added: 320, failed: [] })
+    expect(await c.ok('inbox.sync')).toEqual({ added: 0, failed: [] })
     const gus = (await c.ok('inbox.threads', {})).threads.find((t: any) => t.author === 'Gus')
     expect(gus.snippet).toBe('f 79') // the newest comment made it in
   })
@@ -1020,7 +1020,7 @@ describe('Instagram', () => {
     // A post nobody commented on is not asked for its comments.
     up.state.igPosts.push({ id: 'ig-quiet', container: '' })
     up.clear()
-    expect(await c.ok('inbox.sync')).toEqual({ added: 2 })
+    expect(await c.ok('inbox.sync')).toEqual({ added: 2, failed: [] })
     expect(up.find((x) => x.path.endsWith('/comments')).map((x) => x.path)).toEqual([
       `/v26.0/${id}/comments`,
     ])
@@ -1039,7 +1039,7 @@ describe('Instagram', () => {
       username: 'ann',
       timestamp: new Date().toISOString(),
     })
-    expect(await c.ok('inbox.sync')).toEqual({ added: 1 })
+    expect(await c.ok('inbox.sync')).toEqual({ added: 1, failed: [] })
     const ann = (await c.ok('inbox.threads', { channel: 'instagram' })).threads.find(
       (x: any) => x.author === 'ann',
     )
@@ -1071,7 +1071,7 @@ describe('Instagram', () => {
       })),
       ...up.state.igComments[id],
     ]
-    expect(await c.ok('inbox.sync')).toEqual({ added: 60 })
+    expect(await c.ok('inbox.sync')).toEqual({ added: 60, failed: [] })
   })
 })
 
@@ -1085,7 +1085,7 @@ describe('Threads', () => {
       { id: 'r1', text: 'Love it', username: 'ann', timestamp: at },
       { id: 'r2', text: 'Our own answer', username: 'me.threads', timestamp: at },
     ]
-    expect(await c.ok('inbox.sync')).toEqual({ added: 1 })
+    expect(await c.ok('inbox.sync')).toEqual({ added: 1, failed: [] })
     const t = (await c.ok('inbox.threads', { channel: 'threads' })).threads[0]
     expect(t).toMatchObject({
       author: 'ann',
@@ -1118,7 +1118,7 @@ describe('Threads', () => {
       { id: 'pub1', text: 'Nice', username: 'cam', timestamp: at },
       { id: 'priv1', text: 'From a private profile', timestamp: at },
     ]
-    expect(await c.ok('inbox.sync')).toEqual({ added: 2 })
+    expect(await c.ok('inbox.sync')).toEqual({ added: 2, failed: [] })
     const t = (await c.ok('inbox.threads', { channel: 'threads' })).threads.find(
       (x: any) => x.snippet === 'From a private profile',
     )
@@ -1150,7 +1150,7 @@ describe('Threads', () => {
         username: `late.fan${i}`,
         timestamp: now,
       })
-    expect(await c.ok('inbox.sync')).toEqual({ added: 30 })
+    expect(await c.ok('inbox.sync')).toEqual({ added: 30, failed: [] })
   })
 
   test('a Threads sign-in is renewed when it is a week old, even with nothing posted, and an expired one asks to reconnect', async () => {
@@ -1215,7 +1215,7 @@ describe('Mastodon', () => {
         'unlisted',
       ),
     ]
-    expect(await c.ok('inbox.sync')).toEqual({ added: 1 })
+    expect(await c.ok('inbox.sync')).toEqual({ added: 1, failed: [] })
     const t = (await c.ok('inbox.threads', { channel: 'mastodon' })).threads[0]
     expect(t).toMatchObject({
       author: 'Ann',
@@ -1238,7 +1238,7 @@ describe('Mastodon', () => {
       mention(2, ours, '<p>You too</p>'),
       ...up.state.mastoNotifications,
     ]
-    expect(await c.ok('inbox.sync')).toEqual({ added: 1 })
+    expect(await c.ok('inbox.sync')).toEqual({ added: 1, failed: [] })
     const again = await c.ok('inbox.threads', { channel: 'mastodon' })
     expect(again.threads).toHaveLength(1)
     expect((await c.ok('inbox.thread', { key: t.key })).messages.map((m: any) => m.text)).toEqual([

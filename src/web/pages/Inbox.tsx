@@ -76,12 +76,17 @@ export function Inbox() {
     const c = chan(id)
     return <Tile id={c?.platform ?? id} short={c?.short ?? id} size="sm" />
   }
+  // A new message in the open conversation, seen in the list: load it here too.
+  const listedAt = threads.find((x) => x.key === cur)?.at.getTime()
+  React.useEffect(() => {
+    if (th?.key === cur) void t.refetch()
+  }, [listedAt])
   // Reading an unread one marks it read (Draft and up): update the badge and the list, not the thread just loaded.
   React.useEffect(() => {
     if (!t.data || !canDraft || !threads.find((x) => x.key === t.data.key)?.unread) return
     void queryClient.invalidateQueries({ queryKey: orpc.state.key() })
     void queryClient.invalidateQueries({ queryKey: orpc.inbox.threads.key() })
-  }, [t.data?.key])
+  }, [t.dataUpdatedAt])
 
   async function send(e: React.FormEvent) {
     e.preventDefault()
@@ -108,7 +113,11 @@ export function Inbox() {
     : Infinity
   const sync = () =>
     act(api.inbox.sync(), (r) =>
-      r.added ? `${r.added} new ${r.added === 1 ? 'reply' : 'replies'}` : 'No new replies',
+      r.failed.length
+        ? `${r.failed.join(' and ')} could not be checked.`
+        : r.added
+          ? `${r.added} new ${r.added === 1 ? 'reply' : 'replies'}`
+          : 'No new replies',
     )
 
   const show = (f: typeof filter, c?: string) => {
@@ -155,6 +164,16 @@ export function Inbox() {
         )}
       </div>
       <div className="ib-list">
+        {listening
+          .filter((c) => c.inboxError)
+          .map((c) => (
+            <div key={c.id} className="qpaused" role="status">
+              <Icon n="warn" />
+              <span className="grow">
+                Replies on {c.name} could not be checked: {c.inboxError}
+              </span>
+            </div>
+          ))}
         {threads.map((x) => (
           <button
             key={x.key}

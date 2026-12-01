@@ -735,6 +735,47 @@ describe('web app', () => {
     await page.close()
   }, 30_000)
 
+  test('a new reply in the open conversation shows there, and a channel that could not be checked says why', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    await connectAll(c)
+    const p = await c.ok('posts.save', { channels: ['x'], text: 'Open one', action: 'now' })
+    const conv = (await waitForPost(c, p.id, 'published')).targets[0].remoteId
+    const mention = (id: string, text: string) => ({
+      id,
+      text,
+      author_id: '7',
+      conversation_id: conv,
+      created_at: new Date().toISOString(),
+    })
+    up.state.xMentions = [mention('970', 'First question')]
+    await c.ok('inbox.sync')
+    const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    await page.clock.install()
+    await login(page, 'full', 'Desk')
+    await page.getByRole('button', { name: /^Inbox/ }).click()
+    await see(page.locator('.ib-pane .bubble'), 'First question')
+    // A background check brings the next message; the list's next look shows it in the pane too.
+    up.state.xMentions = [mention('971', 'Second question'), mention('970', 'First question')]
+    await c.ok('inbox.sync')
+    await page.clock.fastForward(61_000)
+    await see(page.locator('.ib-pane'), 'Second question')
+    await gone(page.locator('.th .udot'))
+
+    // A check that fails says so, and why, until one works.
+    up.fail['api.x.com/2/users/42/mentions'] = {
+      status: 500,
+      body: { title: 'Server down' },
+      times: 1,
+    }
+    await page.getByRole('button', { name: 'Check for replies' }).click()
+    await see(page.locator('.toast'), 'X could not be checked.')
+    await see(page.locator('.ib-list .qpaused'), 'Replies on X could not be checked:')
+    await page.getByRole('button', { name: 'Check for replies' }).click()
+    await gone(page.locator('.ib-list .qpaused'))
+    await page.close()
+  }, 30_000)
+
   test('on a phone, what you open comes into view, and a listed conversation stays unread', async () => {
     const c = await signIn(s, 'full', 'API')
     await c.ok('settings.finishSetup')
@@ -1291,6 +1332,27 @@ describe('web app', () => {
       await see(page.getByRole('button', { name: 'Save' }))
       await Bun.sleep(1500)
       expect(await saved()).toHaveLength(2)
+    } finally {
+      await page.close()
+      await fresh.stop()
+    }
+  }, 30_000)
+
+  test('moving the app from a sub-path to the root keeps this device signed in', async () => {
+    const fresh = await startServer({ upstream: up.url })
+    const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    try {
+      const c = await signIn(fresh, 'full', 'API')
+      await c.ok('settings.finishSetup')
+      await c.ok('settings.savePublicUrl', { url: `${fresh.base}wp/` })
+      await page.goto(`${fresh.base}wp/settings/general`)
+      await page.locator('#code-in').fill(await fresh.code('full', 'Laptop'))
+      await page.getByRole('button', { name: 'Unlock workspace' }).click()
+      await page.locator('#public-url').fill(fresh.base)
+      await see(page.locator('.fhelp'), 'At another path, your other devices sign in again.')
+      await page.getByRole('button', { name: 'Save', exact: true }).click()
+      await page.waitForURL(fresh.base)
+      await see(page.getByRole('heading', { name: 'Calendar' }))
     } finally {
       await page.close()
       await fresh.stop()
