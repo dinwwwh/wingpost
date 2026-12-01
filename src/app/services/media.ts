@@ -241,25 +241,31 @@ export async function thumb(inst: Instance, key: string) {
   })
 }
 
-/** A JPEG copy of a photo, at most 1440 px wide, as Instagram takes it. Made each time it is asked for. */
+/**
+ * A JPEG copy of a photo, at most 1440 px wide, as Threads and Instagram take it. Made each time it
+ * is asked for; null if unreadable.
+ */
 export const asJpeg = (inst: Instance, key: string) =>
   oneAtATime(() =>
     new Bun.Image(inst.files.path(key))
       .resize(1440, 4096, { fit: 'inside', withoutEnlargement: true })
       .jpeg({ quality: 90 })
-      .blob(),
+      .blob()
+      .catch(() => null),
   )
 
 /**
- * A photo as `takes` can take it, as Bluesky's own app does: one over maxImageBytes, or a JPEG
- * whose EXIF (such as where it was taken) would be shown as is, goes as a new JPEG without EXIF,
- * at most 2048 px on its long side, then smaller or lower quality until it fits.
+ * A photo as `takes` can take it, as Bluesky's own app does: one over maxImageBytes, one of a type
+ * the channel does not show (a WebP on LinkedIn), or a JPEG whose EXIF (such as where it was
+ * taken) would be shown as is, goes as a new JPEG without EXIF, at most 2048 px on its long side,
+ * then smaller or lower quality until it fits.
  */
 export async function fit(m: MediaFile, takes: Media): Promise<MediaFile> {
   const max = takes.maxImageBytes
   const over = !!max && m.size > max
   const exif = !!takes.keepsExif && m.mime === 'image/jpeg'
-  if (m.kind !== 'image' || !shrinks(m.mime) || !(over || exif)) return m
+  const type = !!takes.imageTypes && !takes.imageTypes.includes(m.mime)
+  if (m.kind !== 'image' || !shrinks(m.mime) || !(over || exif || type)) return m
   const src = await m.file.bytes()
   for (const [side, quality] of [
     [2048, 85],
