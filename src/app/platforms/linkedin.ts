@@ -1,5 +1,5 @@
 import { errMsg } from '../../core/errors'
-import { LINK_RE } from './count'
+import { firstLink } from './count'
 import { loadCard } from './link-card'
 import {
   ApiError,
@@ -82,7 +82,7 @@ async function uploadImage(ctx: PlatformCtx, file: Blob): Promise<string> {
  * is made through its API, so the title, description and picture are sent. Never stops a post.
  */
 async function article(ctx: PlatformCtx, text: string) {
-  const url = text.match(LINK_RE)?.[0]
+  const url = firstLink(text)
   if (!url) return undefined
   try {
     const got = await loadCard(ctx.fetchPublic, url)

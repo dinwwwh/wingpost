@@ -3,12 +3,15 @@
 import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
-import { BARE_LINK, graphemes, LINK_RE, shownLink } from '../../app/platforms/count'
+import { BARE_LINK, firstLink, graphemes, LINK_RE, shownLink } from '../../app/platforms/count'
 import type { LinkCard as Card } from '../../app/platforms/link-card'
 import { pickMedia } from '../../app/platforms/types'
 import { useApp } from '../ctx'
 import { accountName, initial, orpc, shortDate, type State, t12, today, url, zoned } from '../lib'
 import { Icon } from '../ui'
+
+/** Platforms that link an address typed without https:// ("wingpost.app/docs"). */
+const LINKS_BARE = ['x', 'bluesky', 'threads', 'facebook', 'telegram']
 
 type Chan = State['channels'][number]
 type PvMedia = { id: string; kind: string; alt: string; path?: string }
@@ -29,7 +32,7 @@ export function Preview({
 }) {
   const { tz, canDraft } = useApp()
   const files = pickMedia(media, c.media.maxImages)
-  const link = files.length ? undefined : parts[0]?.match(LINK_RE)?.[0]
+  const link = files.length ? undefined : firstLink(parts[0] ?? '', LINKS_BARE.includes(c.platform))
   // Link cards are read by the server, which needs a Draft session.
   const card = useLinkCard(link, canDraft)
   const p: Look = {
@@ -96,8 +99,6 @@ const TOKEN = new RegExp(
   `(${LINK_RE.source})|(${BARE_LINK.source})|((?:^|(?<=\\s))#[\\p{L}\\p{N}_]+)|((?:^|(?<=\\s))@[\\w.]+(?:@[\\w.-]+\\.[a-z]{2,})?)`,
   'giu',
 )
-/** Platforms that link an address typed without https:// ("wingpost.app/docs"). */
-const LINKS_BARE = ['x', 'bluesky', 'threads', 'facebook', 'telegram']
 function Rich({ id, text }: { id: string; text: string }) {
   const out: React.ReactNode[] = []
   let last = 0

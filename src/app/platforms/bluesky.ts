@@ -1,6 +1,6 @@
 import { sha256 } from '../../core/auth/tokens'
 import { errMsg } from '../../core/errors'
-import { BARE_LINK, graphemes, LINK_RE, shortLink } from './count'
+import { BARE_LINK, firstLink, graphemes, LINK_RE, shortLink } from './count'
 import { loadCard } from './link-card'
 import {
   ApiError,
@@ -247,9 +247,9 @@ function rkeyFor(key: string): string {
   return out
 }
 
-/** A link preview (title, description, picture) for the first link in the text, as bsky.app makes one. Never stops a post. */
+/** A link preview (title, description, picture) for the first link in the text, typed with https:// or not, as bsky.app makes one. Never stops a post. */
 async function linkCard(ctx: PlatformCtx, text: string): Promise<any> {
-  const url = text.match(LINK_RE)?.[0]
+  const url = firstLink(text, true)
   if (!url) return null
   try {
     const got = await loadCard(ctx.fetchPublic, url)
