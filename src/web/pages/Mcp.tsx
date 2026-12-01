@@ -15,7 +15,7 @@ import {
   SCOPES,
   shortDate,
 } from '../lib'
-import { act, ConfirmButton, CopyButton, Icon, Seg, Switch, toastError } from '../ui'
+import { act, ConfirmButton, CopyButton, Icon, Seg, Switch, toastError, useOneAtATime } from '../ui'
 
 /** Settings › MCP: the server switch, its tools and the tokens agents use. */
 export function Mcp() {
@@ -26,6 +26,7 @@ export function Mcp() {
   const [scope, setScope] = React.useState<Scope>('draft')
   const [made, setFresh] = React.useState<{ id: string; name: string; token: string } | null>(null)
   const [client, setClient] = React.useState('claude-code')
+  const [creating, one] = useOneAtATime()
   const s = st.data
   if (!s) return null
   // A revoked token (here or in another tab) is no longer shown.
@@ -80,10 +81,12 @@ export function Mcp() {
   async function create(e: React.FormEvent) {
     e.preventDefault()
     if (!name.trim()) return toastError('Give the token a name, like the app it is for.')
-    await act(api.tokens.create({ name: name.trim(), scope }), (r) => {
-      setFresh({ id: r.row.id, name: r.row.name, token: r.token })
-      setName('')
-    })
+    await one(() =>
+      act(api.tokens.create({ name: name.trim(), scope }), (r) => {
+        setFresh({ id: r.row.id, name: r.row.name, token: r.token })
+        setName('')
+      }),
+    )
   }
   return (
     <div className="mcp">
@@ -169,7 +172,7 @@ export function Mcp() {
                     ))}
                   </select>
                 </label>
-                <button className="btn primary" type="submit">
+                <button className="btn primary" type="submit" disabled={creating}>
                   <Icon n="plus" /> Create token
                 </button>
               </form>

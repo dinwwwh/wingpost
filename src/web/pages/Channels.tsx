@@ -16,6 +16,7 @@ import {
   Tile,
   toast,
   toastError,
+  useOneAtATime,
 } from '../ui'
 
 /** The channel list + detail used by Setup and Settings › Channels. */
@@ -137,11 +138,14 @@ function AddAccount({ onAdded, first }: { onAdded: (id: string) => void; first?:
   const [pick, setPick] = React.useState<string | null>(null)
   const [app, setApp] = React.useState('')
   const p = q.data?.find((x) => x.id === pick)
+  const [, one] = useOneAtATime()
   const add = (platform: string, app: string | null) =>
-    act(api.channels.add({ platform, app }), (ch) => {
-      onAdded(ch.id)
-      return `Added a new ${ch.platformName} account`
-    })
+    one(() =>
+      act(api.channels.add({ platform, app }), (ch) => {
+        onAdded(ch.id)
+        return `Added a new ${ch.platformName} account`
+      }),
+    )
   const choose = (x: NonNullable<typeof q.data>[number]) => {
     if (!x.apps?.length) return void add(x.id, null)
     setPick(x.id)

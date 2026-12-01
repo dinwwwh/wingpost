@@ -1131,6 +1131,121 @@ describe('web app', () => {
     }
   }, 30_000)
 
+  test('a double-click adds one account, one token and one group, and Delete still asks first', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'full', 'Quick fingers')
+    await page.goto(s.base + 'settings/channels')
+    const before = (await c.ok<any[]>('channels.list')).length
+    // With no account yet the platforms are on the page; otherwise behind Add account.
+    await see(page.locator('.add-plats, .chan-add'))
+    if (await page.locator('.chan-add').count()) await page.locator('.chan-add').click()
+    await page.locator('.add-plats').getByRole('button', { name: 'Mastodon' }).dblclick()
+    await until(async () => (await c.ok<any[]>('channels.list')).length > before)
+    await page.waitForTimeout(500)
+    const added = (await c.ok<any[]>('channels.list')).slice(before)
+    expect(added).toHaveLength(1)
+    await page.goto(s.base + 'settings/channels')
+
+    await page.getByRole('button', { name: 'New group' }).click()
+    await page.locator('.grp-edit').getByLabel('Name').fill('Quick')
+    await page.locator('.grp-edit input[type=checkbox]').first().check()
+    await page.locator('.grp-edit').getByRole('button', { name: 'Done' }).dblclick()
+    await see(page.locator('.toast'), 'Saved Quick')
+    await page.waitForTimeout(500)
+    expect(await page.locator('.toast', { hasText: 'already a group' }).count()).toBe(0)
+    const quick = (await c.ok('state')).groups.filter((g: any) => g.name === 'Quick')
+    expect(quick).toHaveLength(1)
+    await c.ok('groups.remove', { id: quick[0].id })
+
+    await page.goto(s.base + 'settings/mcp')
+    await page.getByLabel('Token name').fill('Twice')
+    await page.getByRole('button', { name: 'Create token' }).dblclick()
+    await see(page.locator('.newtok code'), 'wpt_')
+    await page.waitForTimeout(500)
+    expect((await c.ok<any[]>('tokens.list')).filter((t) => t.name === 'Twice')).toHaveLength(1)
+
+    // Delete arms on the first click; the second click of a double-click is not a yes.
+    const p = await c.ok('posts.save', {
+      channels: [],
+      text: 'Kept on a double-click',
+      action: 'draft',
+    })
+    await page.goto(`${s.base}?post=${p.id}`)
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: 'Delete' }).dblclick()
+    await see(dialog.getByRole('button', { name: /again/ }))
+    expect((await c.call('posts.get', { id: p.id })).status).toBe(200)
+    await dialog.getByRole('button', { name: /again/ }).click()
+    await gone(dialog)
+    expect((await c.call('posts.get', { id: p.id })).status).toBe(404)
+
+    await c.ok('channels.remove', { id: added[0].id })
+    await page.close()
+  }, 30_000)
+
+  test('saving General in a tab left open keeps a change made meanwhile in another', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    const before = (await c.ok('state')).general
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } })
+    const a = track(await ctx.newPage())
+    await login(a, 'full', 'Two tabs')
+    const b = track(await ctx.newPage())
+    await b.goto(s.base + 'settings/general')
+    await a.goto(s.base + 'settings/general')
+    await a.getByLabel('Time zone').selectOption('Asia/Tokyo')
+    await a.getByRole('button', { name: 'Save changes' }).click()
+    await see(a.locator('.toast'), 'Settings saved')
+    await b.bringToFront()
+    await b.getByLabel('Workspace name').fill('Acme')
+    await b.getByRole('button', { name: 'Save changes' }).click()
+    await see(b.locator('.toast'), 'Settings saved')
+    expect((await c.ok('state')).general).toMatchObject({
+      workspaceName: 'Acme',
+      timezone: 'Asia/Tokyo',
+    })
+    await c.ok('settings.saveGeneral', {
+      workspaceName: before.workspaceName,
+      timezone: before.timezone,
+    })
+    await ctx.close()
+  }, 30_000)
+
+  test('a post deleted elsewhere says so when opened, and leaves the list', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    const p = await c.ok('posts.save', { channels: [], text: 'Deleted elsewhere', action: 'draft' })
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'full', 'Late tab')
+    await page.goto(s.base + 'queue')
+    await page.getByRole('button', { name: 'Drafts' }).click()
+    const row = page.locator('.qrow', { hasText: 'Deleted elsewhere' })
+    await see(row)
+    await c.ok('posts.remove', { id: p.id })
+    await row.click()
+    await see(page.locator('.toast'), 'This post was deleted.')
+    await gone(row)
+    expect(await page.getByRole('dialog').count()).toBe(0)
+    await page.close()
+  }, 30_000)
+
+  test('alt text typed in Media goes with the file into a new post', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    await uploadPng(c, 'square.png', '')
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'full', 'Alt writer')
+    await page.goto(s.base + 'media')
+    await page.locator('.mtile', { hasText: 'square.png' }).click()
+    await page.locator('.med-alt').fill('A red square')
+    await page.getByRole('button', { name: 'Use in new post' }).click()
+    const dialog = page.getByRole('dialog')
+    expect(await dialog.getByLabel('Alt text for square.png').inputValue()).toBe('A red square')
+    await page.close()
+  }, 30_000)
+
   test('Setup saves the public URL once as you type it, and another path only on Save', async () => {
     const fresh = await startServer({ upstream: up.url })
     const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))

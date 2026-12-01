@@ -19,7 +19,17 @@ import {
   tzLabel,
   when,
 } from '../lib'
-import { act, CmdLine, ConfirmButton, Seg, Switch, Tile, toast, toastError } from '../ui'
+import {
+  act,
+  CmdLine,
+  ConfirmButton,
+  Seg,
+  Switch,
+  Tile,
+  toast,
+  toastError,
+  useOneAtATime,
+} from '../ui'
 import { Backup } from './Backup'
 import { ChannelsPanel } from './Channels'
 import { Mcp } from './Mcp'
@@ -81,11 +91,19 @@ const ZONE_OPTIONS = ZONES.map((z) => (
 
 function General() {
   const { state, canFull } = useApp()
-  const [g, setG] = React.useState(state.general)
-  // Shows what was saved: a name trimmed, or the default for an empty one.
+  // Only what was changed here is saved: a field changed meanwhile in another tab or on another
+  // device is not put back. The rest shows as saved now, a name trimmed or the default for an empty one.
+  const [edits, setEdits] = React.useState<Partial<typeof state.general>>({})
+  const g = { ...state.general, ...edits }
+  const setG = (next: typeof g) =>
+    setEdits(
+      Object.fromEntries(
+        Object.entries(next).filter(([k, v]) => v !== state.general[k as keyof typeof g]),
+      ),
+    )
   const save = () =>
-    act(api.settings.saveGeneral(g), (r) => {
-      setG(r)
+    act(api.settings.saveGeneral(edits), () => {
+      setEdits({})
       return 'Settings saved'
     })
   return (
@@ -331,10 +349,13 @@ function GroupRow({
   const fresh = g.id === 'new'
   const [name, setName] = React.useState(g.name)
   const [sel, setSel] = React.useState(g.channels)
+  const [saving, one] = useOneAtATime()
   async function done(e: React.FormEvent) {
     e.preventDefault()
     const input = { id: fresh ? undefined : g.id, name, channels: sel }
-    if (await act(api.groups.save(input), `Saved ${name.trim()}`)) onClose()
+    await one(async () => {
+      if (await act(api.groups.save(input), `Saved ${name.trim()}`)) onClose()
+    })
   }
   async function del() {
     if (
@@ -400,7 +421,7 @@ function GroupRow({
               </ConfirmButton>
             )}
             <span className="grow"></span>
-            <button type="submit" className="btn primary sm">
+            <button type="submit" className="btn primary sm" disabled={saving}>
               Done
             </button>
           </div>

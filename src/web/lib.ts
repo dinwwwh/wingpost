@@ -32,7 +32,8 @@ export const queryClient = new QueryClient({
     queries: {
       staleTime: 10_000,
       refetchOnWindowFocus: true,
-      retry: (n, e: any) => n < 2 && e?.code !== 'UNAUTHORIZED' && e?.code !== 'FORBIDDEN',
+      // Asking again only helps when the server could not be reached or failed.
+      retry: (n, e: any) => n < 2 && !['UNAUTHORIZED', 'FORBIDDEN', 'NOT_FOUND'].includes(e?.code),
     },
   },
 })
