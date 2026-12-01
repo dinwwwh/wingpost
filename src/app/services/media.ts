@@ -221,7 +221,8 @@ export async function thumb(inst: Instance, key: string) {
     .webp({ quality: 75 })
     .blob()
     .catch(() => null)
-  if (out) await inst.files.put(`${key}.thumb.webp`, out)
+  // Not kept (say the disk is full) is fine: it is made again next time.
+  if (out) await inst.files.put(`${key}.thumb.webp`, out).catch(() => {})
   return out
 }
 
