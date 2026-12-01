@@ -232,7 +232,7 @@ export const saveInput = z.object({
   // As many as a channel group may hold.
   channels: z.array(z.string()).max(100, 'A post goes to at most 100 channels.'),
   text: z.string().max(70000),
-  overrides: z.record(z.string(), z.string().nullable()).optional(),
+  overrides: z.record(z.string(), z.string().max(70000).nullable()).optional(),
   thread: z
     .array(z.string().max(10000))
     .max(MAX_THREAD, `A thread takes at most ${MAX_THREAD + 1} posts.`)

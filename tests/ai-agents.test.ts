@@ -170,8 +170,10 @@ describe('AI agents over MCP', () => {
     const queued = await call(writer, 'schedule_post', { channels: ['bluesky'], text: 'Queued' })
     expect(queued.structuredContent.status).toBe('scheduled')
     // A time that is not a date, or a post larger than the app allows, is refused.
-    const badTime = await call(writer, 'schedule_post', { channels: ['x'], text: 'hi', at: 'soon' })
-    expect(badTime.content[0].text).toContain('Use an ISO 8601 date-time')
+    for (const at of ['soon', '2030-02-30T09:00', '2030-03-01T25:00']) {
+      const badTime = await call(writer, 'schedule_post', { channels: ['x'], text: 'hi', at })
+      expect(badTime.content[0].text).toContain('Use an ISO 8601 date-time')
+    }
     const tooLong = { channels: ['x'], text: 'hi', thread: Array(26).fill('more') }
     expect((await call(drafter, 'create_draft', tooLong)).isError).toBe(true)
     // An agent sees how each channel sends a thread, and how long its comments can be.
@@ -252,6 +254,10 @@ describe('AI agents over MCP', () => {
     ])
     const odd = await call(writer, 'update_post', { id: 'p', overrides: { 'x\nnext': 1 } })
     expect(odd.content[0].text).toStartWith('Invalid arguments. overrides.x next:')
+    const huge = await call(writer, 'update_post', { id: 'p', overrides: { x: 'a'.repeat(70001) } })
+    expect(huge.content[0].text).toBe(
+      'Invalid arguments. overrides.x: Too long: at most 70000 characters.',
+    )
 
     // A Write agent can post at once; a Read agent can see how posts did.
     const reader = await agent('read', 'Stats')

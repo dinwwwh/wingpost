@@ -55,7 +55,10 @@ export function addDays(date: string, n: number): string {
 }
 
 export const isTime = (s: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(s)
-export const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s)
+/** A real calendar date like 2026-11-26 (not 2026-02-30). */
+export const isDate = (s: string) =>
+  /^\d{4}-\d{2}-\d{2}$/.test(s) &&
+  new Date(Date.parse(`${s}T00:00:00Z`) || 0).toISOString().startsWith(s)
 
 export function validTimeZone(tz: string): boolean {
   try {

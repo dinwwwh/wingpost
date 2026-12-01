@@ -404,6 +404,15 @@ describe('publishing a post', () => {
         action: 'draft',
       }),
     ).toBe('400 A thread takes at most 26 posts.')
+    // A channel's own version holds as much as the post.
+    expect(
+      await c.err('posts.save', {
+        channels: ['bluesky'],
+        text: 'a',
+        overrides: { bluesky: 'a'.repeat(70001) },
+        action: 'draft',
+      }),
+    ).toBe('400 Too long: at most 70000 characters.')
     const m = await uploadPng(c, 'long-alt.png')
     expect(await c.err('media.setAlt', { id: m.id, alt: 'a'.repeat(1501) })).toBe(
       '400 Alt text takes at most 1500 characters.',
@@ -1118,7 +1127,10 @@ describe('publishing a post', () => {
     expect(
       Object.keys(await c.ok('posts.openTimes', { dates: ['2027-03-14', '2027-11-07'] })),
     ).toEqual(['2027-03-14', '2027-11-07'])
-    expect((await c.call('posts.openTimes', { dates: ['soon'] })).status).toBe(400)
+    for (const date of ['soon', '2027-02-30'])
+      expect(await c.err('posts.openTimes', { dates: [date] })).toBe(
+        '400 Use a date like 2026-11-26',
+      )
     // With "Show posts for" set, only those channels' open times show.
     const shown = await open('2027-03-14', ['bluesky'])
     expect(shown.length).toBeGreaterThan(0)

@@ -8,7 +8,7 @@ import type { Instance } from '../../core/instance'
 import { fetchPublic } from '../../core/public-fetch'
 import { allows, type Scope, SCOPE_LABEL, SCOPES } from '../../core/scopes'
 import { mcpLog } from '../schema'
-import { fromZoned } from '../time'
+import { fromZoned, isDate, isTime } from '../time'
 import * as analytics from './analytics'
 import * as channels from './channels'
 import * as groups from './groups'
@@ -30,7 +30,7 @@ const postInput = z.object({
   channels: f.channels.describe('Channel ids, e.g. ["x", "bluesky"]'),
   text: f.text.describe('Main post text'),
   overrides: z
-    .record(z.string(), z.string())
+    .record(z.string(), f.text)
     .optional()
     .describe('Per-channel text, keyed by channel id'),
   thread: f.thread.describe(
@@ -45,9 +45,15 @@ type PostArgs = z.infer<typeof postInput>
 const ISO = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})?)?$/i
 const isoTime = z
   .string()
-  .refine((s) => ISO.test(s) && !Number.isNaN(Date.parse(s.slice(0, 10))), {
-    message: 'Use an ISO 8601 date-time, like 2026-12-01T09:00 or 2026-12-01T09:00:00Z',
-  })
+  .refine(
+    (s) => {
+      const [, date, time] = ISO.exec(s) ?? []
+      return !!date && isDate(date) && (!time || isTime(time))
+    },
+    {
+      message: 'Use an ISO 8601 date-time, like 2026-12-01T09:00 or 2026-12-01T09:00:00Z',
+    },
+  )
   .describe(
     "ISO 8601 date-time. Without Z or an offset like +07:00 it is in the workspace's time zone",
   )

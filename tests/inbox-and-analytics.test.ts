@@ -435,13 +435,11 @@ describe('phone notifications', () => {
       keys: { p256dh: uaPub.toString('base64url'), auth: auth.toString('base64url') },
     })
     expect(
-      (
-        await c.call('push.subscribe', {
-          endpoint: 'http://push.example/insecure',
-          keys: { p256dh: 'a', auth: 'b' },
-        })
-      ).status,
-    ).not.toBe(200)
+      await c.err('push.subscribe', {
+        endpoint: 'http://push.example/insecure',
+        keys: { p256dh: 'a', auth: 'b' },
+      }),
+    ).toBe('400 Push endpoint must be https')
 
     up.fail['push.example/dead'] = { status: 410, body: {}, times: 5 }
     up.clear()
