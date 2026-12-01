@@ -1,0 +1,301 @@
+import { useQuery } from '@tanstack/react-query'
+import * as React from 'react'
+
+import { BRAND } from '../../brand'
+import { useApp } from '../ctx'
+import {
+  ago,
+  allows,
+  api,
+  orpc,
+  type Scope,
+  SCOPE_CLS,
+  SCOPE_HELP,
+  SCOPE_LABEL,
+  SCOPES,
+  shortDate,
+} from '../lib'
+import { act, ConfirmButton, CopyButton, Icon, Seg, Switch, toastError } from '../ui'
+
+/** Settings › MCP: the server switch, its tools and the tokens agents use. */
+export function Mcp() {
+  const { canFull, canDraft, scope: my, tz } = useApp()
+  const st = useQuery(orpc.mcp.state.queryOptions())
+  const toks = useQuery(orpc.tokens.list.queryOptions())
+  const [name, setName] = React.useState('')
+  const [scope, setScope] = React.useState<Scope>('draft')
+  const [fresh, setFresh] = React.useState<{ name: string; token: string } | null>(null)
+  const [client, setClient] = React.useState('claude-code')
+  const s = st.data
+  if (!s) return null
+  const tok = fresh?.token ?? '<your-token>'
+  const CLIENTS = [
+    {
+      id: 'claude-code',
+      label: 'Claude Code',
+      where: 'Run in your terminal',
+      code: `claude mcp add --transport http ${BRAND.bin} ${s.url} \\\n  --header "Authorization: Bearer ${tok}"`,
+    },
+    {
+      id: 'claude-desktop',
+      label: 'Claude Desktop',
+      where: 'claude_desktop_config.json',
+      code: JSON.stringify(
+        {
+          mcpServers: {
+            [BRAND.bin]: {
+              command: 'npx',
+              args: ['-y', 'mcp-remote', s.url, '--header', `Authorization: Bearer ${tok}`],
+            },
+          },
+        },
+        null,
+        2,
+      ),
+    },
+    {
+      id: 'cursor',
+      label: 'Cursor',
+      where: '~/.cursor/mcp.json',
+      code: JSON.stringify(
+        {
+          mcpServers: { [BRAND.bin]: { url: s.url, headers: { Authorization: `Bearer ${tok}` } } },
+        },
+        null,
+        2,
+      ),
+    },
+    {
+      id: 'other',
+      label: 'Other',
+      where: 'Any client that supports remote MCP servers',
+      code: `URL        ${s.url}\nTransport  Streamable HTTP\nHeader     Authorization: Bearer ${tok}`,
+    },
+  ]
+  const cl = CLIENTS.find((c) => c.id === client)!
+  async function create(e: React.FormEvent) {
+    e.preventDefault()
+    if (!name.trim()) return toastError('Give the token a name, like the app it is for.')
+    await act(api.tokens.create({ name: name.trim(), scope }), (r) => {
+      setFresh({ name: r.row.name, token: r.token })
+      setName('')
+    })
+  }
+  return (
+    <div className="mcp">
+      {!canFull && (
+        <div className="scope-note">
+          <Icon n="lock" />
+          {canDraft
+            ? `${SCOPE_LABEL[my]} session: you can manage tokens up to ${SCOPE_LABEL[my]}. Locked items need more access.`
+            : 'Read session: you can look but not change anything.'}
+        </div>
+      )}
+      <section className="card">
+        <div className="card-h mcp-h">
+          <div className="grow">
+            <div className="row">
+              <h3>MCP server</h3>
+              <span className={s.enabled ? 'st st-ok' : 'st st-off'}>
+                {s.enabled ? 'Running' : 'Off'}
+              </span>
+            </div>
+            <p>Let AI assistants use Wingpost. Each one gets only what its token allows.</p>
+          </div>
+          <Switch
+            on={s.enabled}
+            onChange={(v) =>
+              act(
+                api.mcp.setEnabled({ enabled: v }),
+                v ? 'MCP server turned on' : 'MCP server turned off',
+              )
+            }
+            label="Turn on the MCP server"
+            disabled={!canFull}
+          />
+        </div>
+        <div className="card-b">
+          {!s.enabled && (
+            <div className="nochs">
+              The MCP server is off. Clients cannot connect until you turn it on.
+            </div>
+          )}
+          <div className="field">
+            <span className="flabel">Server URL</span>
+            <div className="cb-row">
+              <code>{s.url}</code>
+              <CopyButton text={s.url} />
+            </div>
+            <span className="fhelp">
+              Streamable HTTP. Clients send a token in the Authorization header.
+            </span>
+          </div>
+        </div>
+      </section>
+      <section className="card">
+        <div className="card-h">
+          <h3>Access tokens</h3>
+          <p>Make one token per app, so you can revoke them one at a time.</p>
+        </div>
+        <div className="card-b">
+          {canDraft && (
+            <>
+              <form className="tokform" onSubmit={create}>
+                <label className="field grow">
+                  <span className="flabel">Token name</span>
+                  <input
+                    className="input"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="For example: Claude Desktop"
+                  />
+                </label>
+                <label className="field tok-scope">
+                  <span className="flabel">Access</span>
+                  <select
+                    className="input"
+                    value={scope}
+                    onChange={(e) => setScope(e.target.value as Scope)}
+                  >
+                    {SCOPES.map((x) => (
+                      <option key={x} value={x} disabled={!allows(my, x)}>
+                        {SCOPE_LABEL[x]}
+                        {allows(my, x) ? '' : ' (locked)'}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button className="btn primary" type="submit">
+                  <Icon n="plus" /> Create token
+                </button>
+              </form>
+              <p className="muted small">{SCOPE_HELP[scope]}</p>
+            </>
+          )}
+          {fresh && (
+            <div className="newtok">
+              <div className="small">
+                <strong>Copy the token for {fresh.name} now.</strong> You will not see it again.
+              </div>
+              <div className="cb-row">
+                <code>{fresh.token}</code>
+                <CopyButton text={fresh.token} />
+              </div>
+              <div>
+                <button type="button" className="btn sm" onClick={() => setFresh(null)}>
+                  Done
+                </button>
+              </div>
+            </div>
+          )}
+          <div className="toks">
+            <div className="tok tok-head">
+              <span>Name</span>
+              <span>Access</span>
+              <span>Created</span>
+              <span>Last used</span>
+              <span></span>
+            </div>
+            {(toks.data ?? []).map((k) => (
+              <div key={k.id} className="tok">
+                <span className="tok-name">
+                  <Icon n="key" /> {k.name}
+                </span>
+                <span>
+                  <span className={SCOPE_CLS[k.scope]}>{SCOPE_LABEL[k.scope]}</span>
+                </span>
+                <span className="muted">{shortDate(k.createdAt, tz)}</span>
+                <span className="muted">{ago(k.lastUsedAt)}</span>
+                {canDraft && allows(my, k.scope) ? (
+                  <ConfirmButton
+                    className="ghost danger"
+                    again="Click again to revoke"
+                    onConfirm={() => void act(api.tokens.revoke({ id: k.id }), `Revoked ${k.name}`)}
+                  >
+                    Revoke
+                  </ConfirmButton>
+                ) : (
+                  <span
+                    className="muted small"
+                    title={canDraft ? `Needs a ${SCOPE_LABEL[k.scope]} session` : undefined}
+                  >
+                    {canDraft ? 'Locked' : 'View only'}
+                  </span>
+                )}
+              </div>
+            ))}
+            {toks.data?.length === 0 && <div className="empty">No tokens yet.</div>}
+          </div>
+        </div>
+      </section>
+      <section className="card">
+        <div className="card-h">
+          <h3>Connect a client</h3>
+          <p>Pick your app and paste this. A new token fills in here.</p>
+        </div>
+        <div className="card-b">
+          <div>
+            <Seg
+              value={client}
+              onChange={setClient}
+              options={CLIENTS.map((c) => [c.id, c.label])}
+            />
+          </div>
+          <div className="snip">
+            <div className="snip-top">
+              <span className="mono small">{cl.where}</span>
+              <CopyButton text={cl.code} className="tcopy" />
+            </div>
+            <pre className="snip-code">{cl.code}</pre>
+          </div>
+        </div>
+      </section>
+      <section className="card">
+        <div className="card-h">
+          <h3>Tools</h3>
+          <p>Turn off any tool you don't want assistants to use.</p>
+        </div>
+        <div className="card-b">
+          <div className="tools">
+            {s.tools.map((t) => (
+              <div key={t.id} className="tool">
+                <code className="tool-name">{t.id}</code>
+                <span className="grow muted small">{t.desc}</span>
+                <span className={SCOPE_CLS[t.scope]}>
+                  Needs {SCOPE_LABEL[t.scope].toLowerCase()}
+                </span>
+                <Switch
+                  on={t.on}
+                  onChange={(v) => act(api.mcp.setTool({ id: t.id, on: v }))}
+                  label={`Allow ${t.id}`}
+                  disabled={!canDraft || !allows(my, t.scope)}
+                />
+              </div>
+            ))}
+          </div>
+          {!canFull && <p className="muted small">Locked tools need more access.</p>}
+        </div>
+      </section>
+      <section className="card">
+        <div className="card-h">
+          <h3>Recent activity</h3>
+          <p>Each call an assistant makes. Changes also show in Activity.</p>
+        </div>
+        <div className="card-b">
+          <div className="acts">
+            {s.activity.map((a, i) => (
+              <div key={i} className="act">
+                <span className={a.ok ? 'adot adot-ok' : 'adot adot-bad'}></span>
+                <code className="tool-name">{a.tool}</code>
+                <span className="grow small">{a.note}</span>
+                <span className="muted small">{a.tokenName}</span>
+                <span className="muted small">{ago(a.at)}</span>
+              </div>
+            ))}
+            {!s.activity.length && <div className="empty">No calls yet.</div>}
+          </div>
+        </div>
+      </section>
+    </div>
+  )
+}
