@@ -112,7 +112,11 @@ export function startUpstream() {
           return real
         }
         if (f[1].hangMs) await Bun.sleep(f[1].hangMs)
-        return Response.json(f[1].body, { status: f[1].status, headers: f[1].headers })
+        const { body, status, headers } = f[1]
+        // A string is a web page, as a proxy in front of an API may send.
+        return typeof body === 'string'
+          ? new Response(body, { status, headers: { 'content-type': 'text/html', ...headers } })
+          : Response.json(body, { status, headers })
       }
       return route()
 

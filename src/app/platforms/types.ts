@@ -277,14 +277,19 @@ export async function jsonOrThrow(res: Response, what: string, waitMs = 0): Prom
     body = text ? JSON.parse(text) : {}
   } catch {}
   if (res.ok) return body
-  const msg =
-    typeof body === 'object'
-      ? (body?.error?.message ??
-        body?.message ??
-        body?.detail ??
-        body?.title ??
-        (typeof body?.error === 'string' ? body.error : JSON.stringify(body)))
-      : String(body).slice(0, 300)
+  // A proxy or firewall in front of the API may answer with a web page: show its title, not its HTML.
+  const page =
+    /^\s*</.test(text) && (decode(/<title>([^<]*)/i.exec(text)?.[1] ?? '').trim() || 'a web page')
+  const msg = String(
+    page ||
+      (typeof body === 'object'
+        ? (body?.error?.message ??
+          body?.message ??
+          body?.detail ??
+          body?.title ??
+          (typeof body?.error === 'string' ? body.error : JSON.stringify(body)))
+        : body),
+  ).slice(0, 300)
   const err = new ApiError(`${what} failed (${res.status}): ${msg}`, res.status)
   const ra = res.headers.get('retry-after')
   let wait = waitMs
