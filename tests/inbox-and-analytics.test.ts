@@ -480,6 +480,8 @@ describe('analytics', () => {
     expect(up.find((x) => x.path === '/2/tweets' && x.method === 'GET')).toHaveLength(1)
     expect(only.kpis.current.impressions).toBe(500)
     expect(only.noImpressions).toEqual([])
+    // By channel lists just the one picked, not the others at zero.
+    expect(only.byChannel.map((x: any) => x.id)).toEqual(['x'])
     await c.ok('settings.saveGeneral', { timezone: 'UTC' })
   })
 })
@@ -930,7 +932,24 @@ describe('saving X credits on older posts', () => {
     const { current, previous } = (await c4.ok('analytics.report', { days: 7 })).kpis
     expect([current.posts, previous.posts]).toEqual([1, 1])
     expect(previous.impressions).toBeGreaterThan(0)
+    await c4.ok('settings.saveGeneral', { timezone: 'UTC' })
     await s4.stop()
+    // Seven days ago, but before the first day the chart shows: the week totals leave it out
+    // too, so they always add up to the chart.
+    const firstDay = new Date().setUTCHours(0, 0, 0, 0) - 6 * 24 * hour
+    const db3 = new Database(join(s2.dataDir, 'wingpost.sqlite'))
+    db3.run('UPDATE post_targets SET published_at = ? WHERE remote_id = ?', [
+      (Date.now() - 7 * 24 * hour + firstDay) / 2,
+      ids[0],
+    ])
+    db3.close()
+    const s5 = await startServer({ upstream: up2.url, dataDir: s2.dataDir })
+    const r = await (await signIn(s5, 'full', 'Last time')).ok('analytics.report', { days: 7 })
+    expect([r.kpis.current.posts, r.kpis.previous.posts]).toEqual([1, 1])
+    expect(r.days.reduce((n: number, d: any) => n + d.impressions, 0)).toBe(
+      r.kpis.current.impressions,
+    )
+    await s5.stop()
     void up2.stop()
   }, 30_000)
 })

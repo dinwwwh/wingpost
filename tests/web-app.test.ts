@@ -77,19 +77,26 @@ describe('web app', () => {
     expect(csp).toContain("frame-ancestors 'none'")
   })
 
-  test('opens offline after the first visit', async () => {
+  test('opens offline after the first visit, says the server cannot be reached rather than asking to sign in, and comes back by itself', async () => {
     const ctx = await browser.newContext()
     const page = track(await ctx.newPage())
-    await page.goto(s.base)
-    await see(page.getByRole('button', { name: 'Unlock workspace' }))
+    await login(page, 'full', 'Train laptop')
+    await see(page.getByRole('heading', { name: 'Where do you post?' }))
     await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined))
     // Only the service worker may help: empty the browser's HTTP cache first.
     await (await ctx.newCDPSession(page)).send('Network.clearBrowserCache')
     await ctx.setOffline(true)
     await page.reload()
-    await see(page.getByRole('button', { name: 'Unlock workspace' }))
+    const away = page.getByRole('heading', { name: 'Can’t reach Wingpost' })
+    await see(away)
     await page.goto(s.base + 'calendar')
-    await see(page.locator('#code-in'))
+    await see(away)
+    expect(await page.locator('#code-in').count()).toBe(0)
+    await page.getByRole('button', { name: 'Try again' }).click()
+    await see(away)
+    // Back online, it finds the server on its own, still signed in.
+    await ctx.setOffline(false)
+    await see(page.getByRole('heading', { name: 'Where do you post?' }))
     await ctx.close()
   }, 30_000)
 
@@ -274,7 +281,37 @@ describe('web app', () => {
     await page.getByRole('button', { name: 'Create token' }).click()
     await see(page.locator('.newtok code'), 'wpt_')
     await shot(page, '06b-settings-mcp-draft')
+    // Revoking the new token takes away the box that offers to copy it.
+    await page
+      .locator('.tok', { hasText: 'Notes app' })
+      .getByRole('button', { name: 'Revoke' })
+      .click()
+    await page.getByRole('button', { name: 'Click again to revoke' }).click()
+    await gone(page.locator('.newtok'))
+    expect(await page.getByText(/wpt_/).count()).toBe(0)
     await page.close()
+  })
+
+  test('Copy says Copied only when it copied, even where the browser has no clipboard API', async () => {
+    const ctx = await browser.newContext()
+    // As on a plain-http address on a home network: no navigator.clipboard.
+    await ctx.addInitScript(() =>
+      Object.defineProperty(navigator, 'clipboard', { value: undefined }),
+    )
+    const page = track(await ctx.newPage())
+    await login(page, 'full', 'Home network')
+    await page.goto(s.base + 'settings/mcp')
+    const copy = page.locator('.mcp').getByRole('button', { name: 'Copy' }).first()
+    await copy.click()
+    await see(page.getByRole('button', { name: 'Copied' }))
+    // When the old way fails too, it says so instead.
+    await page.evaluate(() => {
+      document.execCommand = () => false
+    })
+    await page.waitForTimeout(2600)
+    await copy.click()
+    await see(page.getByRole('button', { name: /Couldn’t copy/ }))
+    await ctx.close()
   })
 
   test('a name that starts with an emoji shows the whole emoji as its picture', async () => {

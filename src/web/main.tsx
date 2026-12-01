@@ -12,7 +12,7 @@ import { Media } from './pages/Media'
 import { Queue } from './pages/Queue'
 import { Settings } from './pages/Settings'
 import { Setup } from './pages/Setup'
-import { Unlock } from './pages/Unlock'
+import { Unlock, Unreachable } from './pages/Unlock'
 import { Brand, Icon, Toasts } from './ui'
 
 const SHOW = `${BASE}show`
@@ -37,11 +37,22 @@ function Root() {
     scrollTo(0, 0)
   }, [])
   // Changes only on sign-in and sign-out, which refetch it; a revoked session fails `state`, which does too.
-  const me = useQuery({ ...orpc.auth.me.queryOptions(), staleTime: Infinity })
+  // No answer at all (offline, server down) is not signed out: it asks again until there is one.
+  const me = useQuery({
+    ...orpc.auth.me.queryOptions(),
+    staleTime: Infinity,
+    refetchInterval: (q) => (q.state.status === 'error' ? 5000 : false),
+  })
   if (me.isLoading) return null
   return (
     <RouteCtx.Provider value={{ path, go }}>
-      {!me.data?.signedIn ? <Unlock /> : <Signed />}
+      {me.data?.signedIn ? (
+        <Signed />
+      ) : me.data ? (
+        <Unlock />
+      ) : (
+        <Unreachable retry={() => void me.refetch()} />
+      )}
       <Toasts />
     </RouteCtx.Provider>
   )

@@ -328,19 +328,45 @@ export function Toasts() {
   )
 }
 
+/**
+ * Copies `text`. On a plain-http address (a home network) browsers have no clipboard API, so
+ * it copies the old way; it says Copied only when that worked.
+ */
+async function copy(text: string): Promise<boolean> {
+  if (
+    await navigator.clipboard?.writeText(text).then(
+      () => true,
+      () => false,
+    )
+  )
+    return true
+  const box = document.createElement('textarea')
+  box.value = text
+  box.style.position = 'fixed'
+  box.style.opacity = '0'
+  document.body.append(box)
+  box.select()
+  try {
+    return document.execCommand('copy')
+  } catch {
+    return false
+  } finally {
+    box.remove()
+  }
+}
+
 export function CopyButton({ text, className = 'ghost' }: { text: string; className?: string }) {
-  const [done, setDone] = React.useState(false)
+  const [said, setSaid] = React.useState('')
   return (
     <button
       type="button"
       className={className}
       onClick={async () => {
-        await navigator.clipboard?.writeText(text).catch(() => {})
-        setDone(true)
-        setTimeout(() => setDone(false), 1500)
+        setSaid((await copy(text)) ? 'Copied' : 'Couldn’t copy: select it and copy it yourself')
+        setTimeout(() => setSaid(''), 2500)
       }}
     >
-      <Icon n="copy" /> {done ? 'Copied' : 'Copy'}
+      <Icon n="copy" /> {said || 'Copy'}
     </button>
   )
 }
