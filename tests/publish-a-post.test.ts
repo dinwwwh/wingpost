@@ -528,14 +528,14 @@ describe('publishing a post', () => {
     ])
   })
 
-  test('a Bluesky video goes out as a video; a WebM is refused first where it cannot go', async () => {
+  test('a Bluesky video goes out as a video, its alt text cut to what Bluesky takes; a WebM is refused first where it cannot go', async () => {
     await connectMastodon(c)
     const v = await uploadMp4(c)
     up.clear()
     const p = await c.ok('posts.save', {
       channels: ['bluesky'],
       text: 'Clip',
-      media: [{ id: v.id }],
+      media: [{ id: v.id, alt: 'a'.repeat(1500) }],
       action: 'now',
     })
     await waitForPost(c, p.id, 'published')
@@ -543,6 +543,7 @@ describe('publishing a post', () => {
     expect(embed).toMatchObject({
       $type: 'app.bsky.embed.video',
       video: { mimeType: 'video/mp4' },
+      alt: 'a'.repeat(1000),
     })
     const webm = await addFile(c, new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0, 0, 0, 0]), 'clip.webm')
     const check = { channels: ['bluesky', 'mastodon', 'x'], text: 'Clip', media: [{ id: webm.id }] }
@@ -2149,13 +2150,20 @@ describe('a post is never sent twice', () => {
       action: 'now',
     })
     expect((await final(p.id, 'failed')).targets[0].status).toBe('failed')
-    await c.ok('posts.save', {
-      id: p.id,
-      channels: ['x'],
-      text: 'Fix one',
-      thread: ['Fix two, fixed'],
-      action: 'now',
-    })
+    // The part already live cannot change: the rest is matched to it by position.
+    const fix = { id: p.id, channels: ['x'], text: 'Fix one', thread: ['Fix two, fixed'] }
+    expect(await c.err('posts.save', { ...fix, text: 'Fix one, edited', action: 'now' })).toBe(
+      '409 The first part of this post is already live on X: leave it as it is.',
+    )
+    expect(
+      await c.err('posts.save', {
+        ...fix,
+        text: 'Fix zero',
+        thread: ['Fix one', 'Fix two, fixed'],
+        action: 'now',
+      }),
+    ).toStartWith('409')
+    await c.ok('posts.save', { ...fix, action: 'now' })
     await final(p.id, 'published')
     expect(tweets('Fix ').map((x) => x.body.text)).toEqual(['Fix one', 'Fix two', 'Fix two, fixed'])
   }, 30_000)

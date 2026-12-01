@@ -16,20 +16,25 @@ type ApiTokenRow = Omit<typeof apiTokens.$inferSelect, 'tokenHash'>
 
 /** Access codes, browser sessions and API (MCP) tokens for one instance. */
 export class AuthStore {
-  private failures: number[] = []
+  private failures: { at: number; client: string }[] = []
   constructor(
     private db: DB,
     private now: () => Date = () => new Date(),
   ) {}
 
-  /** At most 10 wrong codes per minute per instance. */
-  tooManyAttempts(): boolean {
+  /**
+   * At most 10 wrong codes a minute from one address, so a stranger guessing cannot lock you out,
+   * and 100 from all of them together.
+   */
+  tooManyAttempts(client: string): boolean {
     const t = this.now().getTime()
-    this.failures = this.failures.filter((x) => t - x < 60_000)
-    return this.failures.length >= 10
+    this.failures = this.failures.filter((x) => t - x.at < 60_000)
+    return (
+      this.failures.length >= 100 || this.failures.filter((x) => x.client === client).length >= 10
+    )
   }
-  private fail() {
-    this.failures.push(this.now().getTime())
+  private fail(client: string) {
+    this.failures.push({ at: this.now().getTime(), client })
   }
 
   createCode(scope: Scope, name?: string): { code: string; expiresAt: Date } {
@@ -55,13 +60,17 @@ export class AuthStore {
   }
 
   /** Consumes a code and returns a new session token, or null when the code is wrong, used or expired. */
-  redeemCode(input: string, userAgent?: string): { token: string; session: SessionRow } | null {
+  redeemCode(
+    input: string,
+    client: string,
+    userAgent?: string,
+  ): { token: string; session: SessionRow } | null {
     const hash = sha256(normalizeCode(input))
     const t = this.now()
     return this.db.transaction((tx) => {
       const row = tx.select().from(accessCodes).where(eq(accessCodes.codeHash, hash)).get()
       if (!row || row.usedAt || row.expiresAt < t) {
-        this.fail()
+        this.fail(client)
         return null
       }
       tx.update(accessCodes).set({ usedAt: t }).where(eq(accessCodes.codeHash, hash)).run()

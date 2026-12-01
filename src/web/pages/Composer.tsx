@@ -262,6 +262,10 @@ function Editor({
     if (err) errBox.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }, [err])
 
+  // Nothing goes out while the queue is paused, not even "Publish now".
+  const paused = state.queuePaused
+    ? 'The queue is paused: this post goes out when you resume it'
+    : null
   async function save(action: 'draft' | 'schedule' | 'now' | 'queue') {
     setBusy(true)
     setFail(null)
@@ -272,7 +276,7 @@ function Editor({
         action === 'draft'
           ? 'Draft saved'
           : action === 'now'
-            ? 'Publishing now'
+            ? (paused ?? 'Publishing now')
             : `Scheduled for ${whenInText(p.scheduledAt!, tz)}`,
       )
       onClose()
@@ -288,7 +292,7 @@ function Editor({
     onClose()
   }
   async function retry() {
-    if (await act(api.posts.retry({ id: post!.id }), 'Trying again')) onClose()
+    if (await act(api.posts.retry({ id: post!.id }), paused ?? 'Trying again')) onClose()
   }
   /** Files picked, pasted (a screenshot) or dropped on the editor. */
   async function onFiles(list: FileList | null | undefined) {

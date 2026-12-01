@@ -21,11 +21,15 @@ export const coreRouter = {
       .input(z.object({ code: z.string().min(4).max(20) }))
       .handler(({ input, context }) => {
         const { inst, req, resHeaders } = context
-        if (inst.auth.tooManyAttempts())
+        if (inst.auth.tooManyAttempts(context.client))
           throw new ORPCError('TOO_MANY_REQUESTS', {
             message: 'Too many wrong codes. Wait a minute and ask the server for a new one.',
           })
-        const r = inst.auth.redeemCode(input.code, req.headers.get('user-agent') ?? undefined)
+        const r = inst.auth.redeemCode(
+          input.code,
+          context.client,
+          req.headers.get('user-agent') ?? undefined,
+        )
         if (!r)
           throw new ORPCError('BAD_REQUEST', {
             message: 'That code is wrong or has expired. Run the command again for a new one.',

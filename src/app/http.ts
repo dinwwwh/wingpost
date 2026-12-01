@@ -57,10 +57,10 @@ const routes: HttpRoute[] = [
     // One file per request, as the body: it streams to disk (a form would be held in memory).
     const q = new URL(req.url).searchParams
     const name = q.get('name')
-    if (!name || !req.body) return deny(400, 'Send the file as the body and its name as ?name=')
+    if (!name) return deny(400, 'Send the file as the body and its name as ?name=')
     try {
       return Response.json(
-        await media.upload(inst, actor, new Response(req.body), name, q.get('alt') ?? ''),
+        await media.upload(inst, actor, new Response(req.body ?? ''), name, q.get('alt') ?? ''),
       )
     } catch (e) {
       if (e instanceof UserError) return deny(400, e.message)

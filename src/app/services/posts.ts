@@ -475,6 +475,38 @@ export function save(inst: Instance, actor: Actor, input: SaveInput): PostDTO {
   return p
 }
 
+/** The parts of a thread already out on a channel cannot change: the rest is matched to them by position. */
+function keepLiveParts(inst: Instance, post: PostRow, input: SaveInput) {
+  const sent = inst.db.select().from(postTargets).where(eq(postTargets.postId, post.id)).all()
+  for (const tg of sent) {
+    const n = tg.remoteParts?.length ?? 0
+    if (!n || tg.status === 'published' || !input.channels.includes(tg.channelId)) continue
+    const ch = channels.find(inst, tg.channelId)
+    if (!ch) continue
+    const p = platform(ch.platform)
+    // One text only (Telegram): the adapter itself splits it, and sends what is left after an edit.
+    if (!p.threads && !p.firstComment) continue
+    const parts = (text: string, thread: string[], comment: string | null | undefined) => {
+      const out = textFor(p.threads, text, thread)
+      if (p.firstComment && comment?.trim()) out.push(comment)
+      return JSON.stringify(out.slice(0, n))
+    }
+    const before = parts(tg.textOverride ?? post.text, post.thread, post.firstComment)
+    const after = parts(
+      input.overrides?.[tg.channelId] ?? input.text,
+      input.thread ?? [],
+      input.firstComment,
+    )
+    if (before !== after)
+      throw new UserError(
+        n === 1
+          ? `The first part of this post is already live on ${channels.nameOf(inst, ch.id)}: leave it as it is.`
+          : `The first ${n} parts of this post are already live on ${channels.nameOf(inst, ch.id)}: leave them as they are.`,
+        'CONFLICT',
+      )
+  }
+}
+
 function store(inst: Instance, raw: SaveInput, createdBy: string): PostDTO {
   const input = once(raw)
   const t = inst.now()
@@ -488,6 +520,7 @@ function store(inst: Instance, raw: SaveInput, createdBy: string): PostDTO {
       'This post changed since you opened it. Copy your text, then close it and open it again.',
       'CONFLICT',
     )
+  if (existing) keepLiveParts(inst, existing, input)
   // A channel the post is already out on may since be removed or turned off: that part is done.
   const done = outOn(inst, existing?.id)
   const due = input.channels.filter((c) => !done.has(c))
