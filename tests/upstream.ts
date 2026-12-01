@@ -31,6 +31,9 @@ export function startUpstream() {
   > = {}
   const records = new Map<string, { uri: string; cid: string }>()
   const usedRefresh = new Set<string>()
+  // Bluesky access tokens: the newest one given out, and the ones expireBluesky() ran out.
+  let blueskyAccess = 'acc'
+  const expiredAccess = new Set<string>()
   let seq = 0
   const state = {
     bskyNotifications: [] as any[],
@@ -125,6 +128,8 @@ export function startUpstream() {
         const p = u.pathname
 
         // Bluesky
+        if (expiredAccess.has(req.headers.get('authorization') ?? ''))
+          return json({ error: 'ExpiredToken', message: 'Token has expired' }, 400)
         if (p.endsWith('com.atproto.server.createSession')) {
           if (body?.password === 'main-password')
             return json(
@@ -142,7 +147,7 @@ export function startUpstream() {
           return json({
             did: 'did:plc:me',
             handle: body.identifier,
-            accessJwt: 'acc',
+            accessJwt: (blueskyAccess = 'acc'),
             refreshJwt: 'ref',
             didDoc: {
               service: [
@@ -167,7 +172,7 @@ export function startUpstream() {
           return json({
             did: 'did:plc:me',
             handle: 'me.bsky.social',
-            accessJwt: `acc${next}`,
+            accessJwt: (blueskyAccess = `acc${next}`),
             refreshJwt: `ref${next}`,
           })
         }
@@ -689,6 +694,8 @@ export function startUpstream() {
     clear: () => {
       seen.length = 0
     },
+    /** Runs out the Bluesky access token given out last, as the real server does after two hours. */
+    expireBluesky: () => expiredAccess.add(`Bearer ${blueskyAccess}`),
     stop: () => server.stop(true),
   }
 }

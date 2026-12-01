@@ -24,7 +24,7 @@ import { fetchPublic } from '../../core/public-fetch'
 import { allows, type Scope } from '../../core/scopes'
 import { shift } from '../../core/time'
 import { platform } from '../platforms'
-import { countFor, linkCount, textFor } from '../platforms/count'
+import { countFor, linkCount, MAX_ALT, MAX_THREAD, textFor } from '../platforms/count'
 import { type LinkCard, loadCard } from '../platforms/link-card'
 import { media, postMedia, posts, type PostStatus, postTargets } from '../schema'
 import { addDays, fromZoned, zoned } from '../time'
@@ -229,13 +229,26 @@ export const MAX_FILES = 20
 /** What a saved post may hold, the same for the app and for AI agents. */
 export const saveInput = z.object({
   id: z.string().optional(),
-  channels: z.array(z.string()).max(20),
+  // As many as a channel group may hold.
+  channels: z.array(z.string()).max(100, 'A post goes to at most 100 channels.'),
   text: z.string().max(70000),
   overrides: z.record(z.string(), z.string().nullable()).optional(),
-  thread: z.array(z.string().max(10000)).max(25).optional(),
+  thread: z
+    .array(z.string().max(10000))
+    .max(MAX_THREAD, `A thread takes at most ${MAX_THREAD + 1} posts.`)
+    .optional(),
   firstComment: z.string().max(10000).nullable().optional(),
   media: z
-    .array(z.object({ id: z.string(), alt: z.string().max(1500).nullable().optional() }))
+    .array(
+      z.object({
+        id: z.string(),
+        alt: z
+          .string()
+          .max(MAX_ALT, `Alt text takes at most ${MAX_ALT} characters.`)
+          .nullable()
+          .optional(),
+      }),
+    )
     .max(MAX_FILES, `A post takes at most ${MAX_FILES} files.`)
     .optional(),
   action: z.enum(['draft', 'schedule', 'now', 'queue']),

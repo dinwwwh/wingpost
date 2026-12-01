@@ -9,6 +9,7 @@ import { dirSize } from '../core/files'
 import { coreRouter } from '../core/router'
 import { authed } from '../core/rpc'
 import { allows } from '../core/scopes'
+import { MAX_ALT } from './platforms/count'
 import { type Feature, FEATURES } from './platforms/types'
 import { POST_STATUSES } from './schema'
 import * as analytics from './services/analytics'
@@ -326,7 +327,12 @@ const appRouter = {
       return { items, bytes: items.reduce((n, m) => n + m.size, 0) }
     }),
     setAlt: draft
-      .input(z.object({ id: z.string(), alt: z.string().max(1500) }))
+      .input(
+        z.object({
+          id: z.string(),
+          alt: z.string().max(MAX_ALT, `Alt text takes at most ${MAX_ALT} characters.`),
+        }),
+      )
       .handler(({ input, context }) =>
         media.setAlt(context.inst, context.actor, input.id, input.alt),
       ),

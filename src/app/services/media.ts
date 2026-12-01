@@ -7,6 +7,7 @@ import { newId, newToken } from '../../core/auth/tokens'
 import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import type { Media, MediaFile } from '../platforms'
+import { MAX_ALT } from '../platforms/count'
 import { media, postMedia, posts } from '../schema'
 
 type MediaRow = typeof media.$inferSelect
@@ -135,7 +136,7 @@ export async function upload(inst: Instance, actor: Actor, file: File, alt = '')
       size: file.size,
       width: dims?.width ?? null,
       height: dims?.height ?? null,
-      alt: alt.slice(0, 1500),
+      alt: alt.slice(0, MAX_ALT),
       fileKey: key,
       createdAt: inst.now(),
     })

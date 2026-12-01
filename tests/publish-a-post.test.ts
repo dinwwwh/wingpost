@@ -380,6 +380,36 @@ describe('publishing a post', () => {
     ).toBe('400 The Threads version has 6 links; Threads takes at most 5.')
   })
 
+  test('a post says plainly when it holds more than Wingpost takes', async () => {
+    // A channel group may hold up to 100 channels, and a post can go to all of them.
+    expect(
+      await c.ok('posts.save', {
+        channels: Array(100).fill('bluesky'),
+        text: 'All',
+        action: 'draft',
+      }),
+    ).toMatchObject({ channels: ['bluesky'] })
+    expect(
+      await c.err('posts.save', {
+        channels: Array(101).fill('bluesky'),
+        text: 'a',
+        action: 'draft',
+      }),
+    ).toBe('400 A post goes to at most 100 channels.')
+    expect(
+      await c.err('posts.save', {
+        channels: ['bluesky'],
+        text: 'a',
+        thread: Array(26).fill('more'),
+        action: 'draft',
+      }),
+    ).toBe('400 A thread takes at most 26 posts.')
+    const m = await uploadPng(c, 'long-alt.png')
+    expect(await c.err('media.setAlt', { id: m.id, alt: 'a'.repeat(1501) })).toBe(
+      '400 Alt text takes at most 1500 characters.',
+    )
+  })
+
   test('a file type a channel cannot show is refused before anything is sent', async () => {
     await connectThreads(c)
     await connectLinkedIn(c)
@@ -796,11 +826,7 @@ describe('publishing a post', () => {
   })
 
   test('an expired Bluesky sign-in is renewed quietly', async () => {
-    up.fail['com.atproto.repo.createRecord'] = {
-      status: 400,
-      body: { error: 'ExpiredToken', message: 'Token has expired' },
-      times: 1,
-    }
+    up.expireBluesky()
     up.clear()
     const p = await c.ok('posts.save', {
       channels: ['bluesky'],
@@ -1844,11 +1870,7 @@ describe('channels and limits', () => {
 
   test('two posts going out together renew an expired Bluesky sign-in only once', async () => {
     up.clear()
-    up.fail['com.atproto.repo.createRecord'] = {
-      status: 400,
-      body: { error: 'ExpiredToken', message: 'Token has expired' },
-      times: 2,
-    }
+    up.expireBluesky()
     const a = await c.ok('posts.save', { channels: ['bluesky'], text: 'Twin one', action: 'now' })
     const b = await c.ok('posts.save', { channels: ['bluesky'], text: 'Twin two', action: 'now' })
     for (const p of [a, b]) await waitForPost(c, p.id, 'published')
