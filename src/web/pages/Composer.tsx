@@ -13,6 +13,8 @@ import {
   errMsg,
   fromZoned,
   IMAGE_TYPES,
+  MAX_ALT,
+  MAX_THREAD,
   orpc,
   type Post,
   PST,
@@ -471,6 +473,7 @@ function Editor({
                           className="input"
                           type="text"
                           value={m.alt ?? ''}
+                          maxLength={MAX_ALT}
                           readOnly={readOnly}
                           onChange={(e) =>
                             setMedia(
@@ -619,7 +622,7 @@ function Editor({
               </div>
             )}
             <div className="cm-row">
-              {canThread && !readOnly && (
+              {canThread && !readOnly && thread.length < MAX_THREAD && (
                 <button type="button" className="btn sm" onClick={() => setThread([...thread, ''])}>
                   <Icon n="plus" /> Add to thread
                 </button>

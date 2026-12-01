@@ -7,6 +7,7 @@ import {
   bytes,
   IMAGE_TYPES,
   isPhone,
+  MAX_ALT,
   type MediaItem,
   orpc,
   plural,
@@ -206,6 +207,7 @@ function Side({ m, onDeleted }: { m: MediaItem; onDeleted: () => void }) {
         <textarea
           className="input med-alt"
           value={alt}
+          maxLength={MAX_ALT}
           disabled={!canDraft}
           onChange={(e) => setAlt(e.target.value)}
           onBlur={saveAlt}
