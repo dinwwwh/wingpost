@@ -1152,6 +1152,38 @@ describe('web app', () => {
     await page.close()
   }, 30_000)
 
+  test('a failed post is reviewed from the strip and retried; a paused queue says so until resumed', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    up.fail['api.x.com/2/tweets'] = {
+      status: 403,
+      body: { detail: 'You are not allowed to create a Tweet with duplicate content.' },
+    }
+    const p = await api.ok('posts.save', { channels: ['x'], text: 'Try me again', action: 'now' })
+    await waitForPost(api, p.id, 'failed')
+    const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    await login(page, 'full', 'Laptop')
+    // The strip on the calendar leads to the failed post, which says why.
+    await page.getByRole('button', { name: 'Review' }).click()
+    await page.locator('.qrow', { hasText: 'Try me again' }).click()
+    await see(page.locator('.fail-box'), 'duplicate content')
+    await page.getByRole('button', { name: 'Retry now' }).click()
+    await waitForPost(api, p.id, 'published')
+    await gone(page.locator('.qrow', { hasText: 'Try me again' }))
+
+    // Pausing from Posting times shows a strip; Resume says what goes out now.
+    await page.getByRole('button', { name: 'Posting times' }).click()
+    await page.getByRole('switch', { name: 'Queue is running' }).click()
+    await see(page.locator('.qpaused'), 'The queue is paused')
+    const held = await api.ok('posts.save', { channels: ['bluesky'], text: 'Held', action: 'now' })
+    await page.locator('.qpaused').getByRole('button', { name: 'Resume' }).click()
+    await see(page.locator('.toast, [role="status"]'), '1 post that came due goes out now')
+    await gone(page.locator('.qpaused'))
+    await waitForPost(api, held.id, 'published')
+    await page.close()
+  }, 30_000)
+
   test('a failed platform sign-in says why once, not again after a reload', async () => {
     await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')
     const page = track(await browser.newPage())
