@@ -217,13 +217,9 @@ function Editor({
     ...orpc.posts.nextSlot.queryOptions({ input: { channels: sel, exceptPost: post?.id } }),
     enabled: sel.length > 0 && !readOnly && canWrite,
   })
-  // Ask the server what is wrong once typing pauses, not on every key. The time and alt text
-  // cannot make a problem, so changing them asks nothing.
-  const now = {
-    ...input('schedule'),
-    scheduledAt: undefined,
-    media: media.map((m) => ({ id: m.id })),
-  }
+  // Ask the server what is wrong once typing pauses, not on every key. The time cannot make a
+  // problem, so changing it asks nothing.
+  const now = { ...input('schedule'), scheduledAt: undefined }
   const [checked, setChecked] = React.useState(now)
   const nowKey = JSON.stringify(now)
   React.useEffect(() => {

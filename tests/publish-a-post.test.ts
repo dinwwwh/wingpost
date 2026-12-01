@@ -608,6 +608,22 @@ describe('publishing a post', () => {
     expect(await c.err('media.setAlt', { id: m.id, alt: 'a'.repeat(1501) })).toBe(
       '400 Alt text takes at most 1500 characters.',
     )
+    // Alt text longer than a channel keeps is flagged, not cut short unseen: the file's own, or
+    // the one written for this post.
+    const altCheck = async (alt?: string) =>
+      (
+        await c.ok('posts.check', {
+          channels: ['x', 'mastodon'],
+          text: 'Alt',
+          media: [{ id: m.id, alt }],
+          action: 'now',
+        })
+      ).problems
+    await c.ok('media.setAlt', { id: m.id, alt: 'a'.repeat(1200) })
+    expect(await altCheck()).toEqual([
+      'long-alt.png: its alt text is 1,200 characters; X takes up to 1,000.',
+    ])
+    expect(await altCheck('A short one')).toEqual([])
   })
 
   test('a file type a channel cannot show is refused before anything is sent', async () => {
