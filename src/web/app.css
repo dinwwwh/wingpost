@@ -1480,3 +1480,13 @@ button.mday-more:hover {
   padding: 4px 12px 12px;
   font-size: 12px;
 }
+
+/* The smallest phones (320 px wide): the file buttons and the count stay on one line. */
+@media (max-width: 360px) {
+  .ed-bar {
+    gap: 0;
+  }
+  .ed-bar .ghost {
+    padding: 0 6px;
+  }
+}

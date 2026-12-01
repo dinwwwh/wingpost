@@ -781,13 +781,13 @@ function Editor({
             <Icon n="trash" /> Delete
           </ConfirmButton>
         )}
-        {post && <span className={`ps ps-${post.status}`}>{PST[post.status]}</span>}
-        <span className="grow"></span>
         {post && canDraft && (
-          <button type="button" className="btn" onClick={() => compose({ copy: post })}>
+          <button type="button" className="ghost" onClick={() => compose({ copy: post })}>
             <Icon n="copy" /> Duplicate
           </button>
         )}
+        {post && <span className={`ps ps-${post.status}`}>{PST[post.status]}</span>}
+        <span className="grow"></span>
         {readOnly ? (
           <>
             {!out && <span className="muted small">This session cannot change this post.</span>}
