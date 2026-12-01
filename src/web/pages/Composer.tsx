@@ -136,7 +136,8 @@ function Editor({
   const [sel, setSel] = React.useState<string[]>(
     () =>
       post?.channels ??
-      init.copy?.channels ??
+      // A copy goes only where a post can go now: not to a channel removed or turned off since.
+      init.copy?.channels.filter((id) => usable.some((c) => c.id === id)) ??
       init.channels ??
       // Calendar and Queue show a group or a channel: a new post goes there.
       usable.filter((c) => !showChannels || showChannels.includes(c.id)).map((c) => c.id),

@@ -1094,6 +1094,28 @@ describe('publishing a post', () => {
     expect(tries[1].at - tries[0].at).toBeGreaterThanOrEqual(1900)
   })
 
+  test("a long Discord thread waits out Discord's limit of 5 messages in 2 seconds, in one try", async () => {
+    await connectDiscord(c)
+    up.fail['discord.com/api/webhooks/111/dc-secret'] = {
+      status: 429,
+      body: { message: 'You are being rate limited.', retry_after: 0.3, global: false },
+      method: 'POST',
+      times: 2,
+    }
+    up.clear()
+    const p = await c.ok('posts.save', {
+      channels: ['discord'],
+      text: 'Part one',
+      thread: ['Part two', 'Part three'],
+      action: 'now',
+    })
+    const done = await waitForPost(c, p.id, 'published')
+    expect([done.attempts, done.failReason]).toEqual([1, null])
+    const sent = up.find((x) => x.path.endsWith('/111/dc-secret') && x.method === 'POST')
+    expect(sent).toHaveLength(5)
+    expect(sent[1].at - sent[0].at).toBeGreaterThanOrEqual(250)
+  })
+
   test('Discord gets each thread post as its own message, with the images and their alt text, up to 25 MB', async () => {
     await connectDiscord(c)
     const a = await upload('one.png')
@@ -2383,6 +2405,24 @@ describe('each channel tries again on its own', () => {
       })
       expect(held.status).toBe('scheduled')
       expect(held.failReason).toContain('Trying again at')
+      // So does a limit on calls to one Page or Instagram account.
+      up2.fail['graph.facebook.com/v25.0/555/feed'] = {
+        status: 400,
+        body: {
+          error: { message: 'There have been too many calls to this Page account', code: 80001 },
+        },
+        method: 'POST',
+        times: 1,
+      }
+      const r = await c2.ok('posts.save', { channels: ['facebook'], text: 'Busy', action: 'now' })
+      const waits = await until(async () => {
+        const x = await c2.ok('posts.get', { id: r.id })
+        return x.failReason && x
+      })
+      expect([waits.status, waits.failReason]).toEqual([
+        'scheduled',
+        expect.stringContaining('Trying again at'),
+      ])
     } finally {
       await s2.stop()
       void up2.stop()

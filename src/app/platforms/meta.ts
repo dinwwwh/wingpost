@@ -13,8 +13,8 @@ import {
 
 /**
  * The JSON answer of Meta's Graph API (Facebook, Threads), or the error to throw. Its error codes:
- * 190 is a lost sign-in (`expired` says what to do). 4, 17, 32 and 613 are rate limits, sent as
- * 400 or 403 and treated as a 429, so background work rests instead of trying every few minutes.
+ * 190 is a lost sign-in (`expired` says what to do). 4, 17, 32, 613 and 80000-80099 (per Page or
+ * Instagram account) are rate limits, sent as 400 or 403 and treated as a 429, so background work rests instead of trying every few minutes.
  * 368 ("temporarily blocked from posting") and 1390008 ("posting too fast") pass with time.
  */
 export async function graphJson(res: Response, what: string, expired: string): Promise<any> {
@@ -22,7 +22,7 @@ export async function graphJson(res: Response, what: string, expired: string): P
     const err = (await peekJson(res))?.error ?? {}
     if (err.code === 190 || (err.type === 'OAuthException' && res.status === 401))
       throw new AuthExpiredError(expired)
-    const limited = [4, 17, 32, 613].includes(err.code)
+    const limited = [4, 17, 32, 613].includes(err.code) || (err.code >= 80000 && err.code < 80100)
     const blocked = [368, 1390008].includes(err.code) || [368, 1390008].includes(err.error_subcode)
     if (limited || blocked) {
       const e: ApiError = await jsonOrThrow(res, what).catch((x) => x)

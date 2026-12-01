@@ -935,6 +935,24 @@ describe('web app', () => {
     expect((await api.ok('posts.get', { id: first.id })).text).toBe('Our best tip, again')
     await page.getByRole('button', { name: 'New post', exact: true }).click()
     expect(await page.locator('#cm-text').inputValue()).toBe('My half-written idea')
+    await page.keyboard.press('Escape')
+
+    // A copy made after a channel was turned off goes only where a post can go now.
+    await api.ok('channels.setEnabled', { id: 'bluesky', enabled: false })
+    try {
+      await page.goto(`${s.base}?post=${first.id}`)
+      await see(dialog.getByRole('heading', { name: 'Edit draft' }))
+      await dialog.getByRole('button', { name: 'Duplicate' }).click()
+      await see(dialog.getByRole('heading', { name: 'New post' }))
+      await dialog.getByRole('button', { name: 'Save draft' }).click()
+      await gone(dialog)
+      const copies = (await api.ok('posts.list', {})).filter(
+        (p: any) => p.text === 'Our best tip, again',
+      )
+      expect(copies.map((p: any) => p.channels)).toContainEqual(['x'])
+    } finally {
+      await api.ok('channels.setEnabled', { id: 'bluesky', enabled: true })
+    }
     await page.close()
   }, 30_000)
 
