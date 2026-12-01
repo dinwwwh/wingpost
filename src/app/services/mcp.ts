@@ -30,7 +30,7 @@ const postInput = z.object({
   channels: f.channels.describe('Channel ids, e.g. ["x", "bluesky"]'),
   text: f.text.describe('Main post text'),
   overrides: z
-    .record(z.string(), z.string())
+    .record(z.string(), f.text)
     .optional()
     .describe('Per-channel text, keyed by channel id'),
   thread: f.thread.describe(

@@ -254,6 +254,10 @@ describe('AI agents over MCP', () => {
     ])
     const odd = await call(writer, 'update_post', { id: 'p', overrides: { 'x\nnext': 1 } })
     expect(odd.content[0].text).toStartWith('Invalid arguments. overrides.x next:')
+    const huge = await call(writer, 'update_post', { id: 'p', overrides: { x: 'a'.repeat(70001) } })
+    expect(huge.content[0].text).toBe(
+      'Invalid arguments. overrides.x: Too long: at most 70000 characters.',
+    )
 
     // A Write agent can post at once; a Read agent can see how posts did.
     const reader = await agent('read', 'Stats')

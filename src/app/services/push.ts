@@ -10,7 +10,7 @@ import {
 
 import { eq, isNull, notInArray, or } from 'drizzle-orm'
 
-import { errMsg } from '../../core/errors'
+import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { fetchPublicOnce } from '../../core/public-fetch'
 import { sessions } from '../../core/schema'
@@ -39,7 +39,7 @@ export function subscribe(
   sessionId: string,
 ) {
   const u = new URL(sub.endpoint)
-  if (u.protocol !== 'https:') throw new Error('Push endpoint must be https')
+  if (u.protocol !== 'https:') throw new UserError('Push endpoint must be https')
   const keys = { p256dh: sub.keys.p256dh, auth: sub.keys.auth, sessionId }
   inst.db
     .insert(pushSubs)
