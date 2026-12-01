@@ -1621,3 +1621,17 @@ button.mday-more:hover {
 .ev-narrow .ev-chs {
   display: none;
 }
+
+/* On a computer the inbox fits the window: a long list of conversations scrolls in its own column,
+   so the reply box under an opened conversation stays in view. */
+@media (min-width: 641px) {
+  .ib {
+    min-height: min(700px, calc(100dvh - 200px));
+  }
+  /* Relative, so the hidden "Unread" labels scroll with the list instead of making the page longer. */
+  .ib-list {
+    position: relative;
+    max-height: max(400px, calc(100dvh - 200px));
+    overflow-y: auto;
+  }
+}

@@ -948,6 +948,38 @@ describe('web app', () => {
     }
   }, 30_000)
 
+  test('with many conversations, the reply box under the open one is in view on a computer', async () => {
+    const fresh = await startServer({ upstream: up.url })
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 800 } }))
+    try {
+      const api = await signIn(fresh, 'full', 'API')
+      await connectAll(api)
+      await api.ok('settings.finishSetup')
+      up.state.xMentions = Array.from({ length: 30 }, (_, i) => ({
+        id: String(7000 + i),
+        text: `@me question ${i}`,
+        author_id: '7',
+        conversation_id: String(7500 + i),
+        created_at: new Date(Date.now() - i * 60_000).toISOString(),
+      }))
+      await api.ok('inbox.sync')
+      await page.goto(fresh.base)
+      await page.locator('#code-in').fill(await fresh.code('full', 'Laptop'))
+      await page.getByRole('button', { name: 'Unlock workspace' }).click()
+      await page.getByRole('button', { name: /^Inbox/ }).click()
+      await page.locator('.th', { hasText: 'question 0' }).click()
+      const box = (await page.locator('.replybox').boundingBox())!
+      expect(box.y + box.height).toBeLessThanOrEqual(800)
+      // The list scrolls by itself, and the page is no longer than the window and its margins.
+      expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThan(1000)
+      await page.locator('.th', { hasText: 'question 29' }).scrollIntoViewIfNeeded()
+    } finally {
+      up.state.xMentions = []
+      await page.close()
+      await fresh.stop()
+    }
+  }, 30_000)
+
   test('failing backups show a strip to Full sessions only', async () => {
     const s3 = startS3()
     const c = await signIn(s, 'full', 'Backups')
