@@ -58,11 +58,21 @@ export function Queue() {
     // The list stays while more of it loads.
     placeholderData: keepPreviousData,
   })
-  const days = [...postsByDay(q.data ?? [], tz)]
+  const byDay = postsByDay(q.data ?? [], tz)
   const t = today(tz)
-  // Free posting times under each coming day in the Scheduled list, in one request.
+  // Free posting times in the Scheduled list, in one request: under each coming day with posts,
+  // and under the next 7 days even with none (as far as the posts listed so far reach).
+  const last = [...byDay.keys()].at(-1) ?? t
+  const all = !!q.data && q.data.length < limit
   const openDates =
-    filter === 'scheduled' && canDraft ? days.map(([d]) => d).filter((d) => d >= t) : []
+    filter === 'scheduled' && canDraft
+      ? [
+          ...new Set([
+            ...[...byDay.keys()].filter((d) => d >= t),
+            ...Array.from({ length: 7 }, (_, i) => addDays(t, i)).filter((d) => all || d <= last),
+          ]),
+        ].toSorted()
+      : []
   const open = useQuery({
     ...orpc.posts.openTimes.queryOptions({
       input: { dates: openDates.slice(0, 100), channels: showChannels ?? undefined },
@@ -75,8 +85,12 @@ export function Queue() {
     refetchInterval: pollPosts(state),
   })
   // Counts for the channels on show; none until they load, so no tab shows another scope's count.
-  const all = showChannels ? shownCounts.data : state.counts
-  const counts = all && { ...all, scheduled: all.scheduled + all.publishing }
+  const shownAll = showChannels ? shownCounts.data : state.counts
+  const counts = shownAll && { ...shownAll, scheduled: shownAll.scheduled + shownAll.publishing }
+  // Days with posts, and coming days with only open times.
+  const days = [...new Set([...byDay.keys(), ...openDates.filter((d) => open.data?.[d]?.length)])]
+    .toSorted()
+    .map((d) => [d, byDay.get(d) ?? []] as const)
   const on = state.channels.filter(
     (c) => c.enabled && (!showChannels || showChannels.includes(c.id)),
   )
@@ -165,7 +179,7 @@ export function Queue() {
           )}
         </section>
       )}
-      {q.data && !days.length && (
+      {q.data && !byDay.size && (
         <div className="empty">
           {filter === 'failed' ? 'Nothing failed. Good.' : 'Nothing here yet.'}{' '}
           {canDraft && filter !== 'failed' && (
@@ -187,40 +201,42 @@ export function Queue() {
                 </span>
               )}
             </div>
-            <span className="muted small">{plural(list.length, 'post')}</span>
+            {list.length > 0 && <span className="muted small">{plural(list.length, 'post')}</span>}
           </div>
-          <div className="qg-list">
-            {list.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                className="qrow"
-                onClick={() => compose({ id: p.id })}
-              >
-                <span className="qr-time">{t12(p.at.time)}</span>
-                <span className="qr-body">
-                  <span className="qr-text">{postText(p)}</span>
-                  <span className="qr-meta">
-                    <span className="chs">
-                      <Chips ids={p.channels} />
-                    </span>
-                    {p.media.length > 0 && (
-                      <span className="row" style={{ gap: 4 }}>
-                        <Icon n="image" /> {mediaLabel(p.media)}
+          {list.length > 0 && (
+            <div className="qg-list">
+              {list.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className="qrow"
+                  onClick={() => compose({ id: p.id })}
+                >
+                  <span className="qr-time">{t12(p.at.time)}</span>
+                  <span className="qr-body">
+                    <span className="qr-text">{postText(p)}</span>
+                    <span className="qr-meta">
+                      <span className="chs">
+                        <Chips ids={p.channels} />
                       </span>
-                    )}
-                    {p.status === 'failed' && p.failReason && (
-                      <span className="muted small">{p.failReason}</span>
-                    )}
+                      {p.media.length > 0 && (
+                        <span className="row" style={{ gap: 4 }}>
+                          <Icon n="image" /> {mediaLabel(p.media)}
+                        </span>
+                      )}
+                      {p.status === 'failed' && p.failReason && (
+                        <span className="muted small">{p.failReason}</span>
+                      )}
+                    </span>
                   </span>
-                </span>
-                <span className={`ps ps-${p.status}`}>{PST[p.status]}</span>
-                <span className="qr-go">
-                  <Icon n="next" />
-                </span>
-              </button>
-            ))}
-          </div>
+                  <span className={`ps ps-${p.status}`}>{PST[p.status]}</span>
+                  <span className="qr-go">
+                    <Icon n="next" />
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
           <OpenTimes date={date} times={open.data?.[date]} />
         </section>
       ))}
