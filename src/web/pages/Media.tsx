@@ -18,12 +18,33 @@ import {
 } from '../lib'
 import { act, ConfirmButton, Icon, Seg } from '../ui'
 
+/**
+ * An iPhone photo (HEIC) as a JPEG, where the browser can read it (Safari): the server cannot.
+ * Elsewhere it goes as it is, and the server says what to do.
+ */
+async function heicAsJpeg(f: File): Promise<File> {
+  if (!/^image\/hei[cf]$/.test(f.type) && !/\.hei[cf]$/i.test(f.name)) return f
+  try {
+    const img = await createImageBitmap(f)
+    const c = document.createElement('canvas')
+    c.width = img.width
+    c.height = img.height
+    c.getContext('2d')!.drawImage(img, 0, 0)
+    img.close()
+    const jpeg = await new Promise<Blob | null>((ok) => c.toBlob(ok, 'image/jpeg', 0.9))
+    return jpeg ? new File([jpeg], f.name.replace(/\.hei[cf]$/i, '') + '.jpg') : f
+  } catch {
+    return f
+  }
+}
+
 /** Uploads files one at a time, each as the body (oRPC is JSON only). Plain JSON, so only the fields used here (dates would arrive as strings). */
 export async function uploadFiles(
   files: FileList | File[],
 ): Promise<Pick<MediaItem, 'id' | 'name' | 'kind' | 'alt' | 'path'>[]> {
   const out = []
-  for (const f of files) {
+  for (const file of files) {
+    const f = await heicAsJpeg(file)
     // The server stops larger ones before reading them, with no word on why.
     if (f.size > MAX_UPLOAD) throw new Error(`${f.name} is larger than 512 MB.`)
     const r = await fetch(url(`api/media?name=${encodeURIComponent(f.name)}`), {
