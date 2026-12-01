@@ -871,5 +871,10 @@ describe('connecting a channel', () => {
         times: ['18:30', '09:00', 'bad', '09:00'],
       }),
     ).toEqual(['09:00', '18:30'])
+    // Saving the same times again, or a blank one, leaves Activity as it was.
+    const logged = async () => (await c.ok<any[]>('audit.list', { action: 'channel.times' })).length
+    const n = await logged()
+    await c.ok('channels.setPostingTimes', { id: 'x', times: ['09:00', '18:30', ''] })
+    expect(await logged()).toBe(n)
   })
 })

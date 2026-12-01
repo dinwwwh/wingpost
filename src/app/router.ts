@@ -252,13 +252,15 @@ const appRouter = {
     setPostingTimes: full
       .input(z.object({ id: z.string(), times: z.array(z.string()).max(48) }))
       .handler(({ input, context }) => {
+        const before = channels.row(context.inst, input.id).postingTimes.join()
         const t = channels.setPostingTimes(context.inst, input.id, input.times)
-        context.inst.audit.add(
-          context.actor,
-          'channel.times',
-          `Set ${channels.nameOf(context.inst, input.id)} posting times to ${t.join(', ') || 'none'}`,
-          input.id,
-        )
+        if (t.join() !== before)
+          context.inst.audit.add(
+            context.actor,
+            'channel.times',
+            `Set ${channels.nameOf(context.inst, input.id)} posting times to ${t.join(', ') || 'none'}`,
+            input.id,
+          )
         return t
       }),
   },
