@@ -1,4 +1,4 @@
-import { and, type AnyColumn, desc, eq, gte, like, lt, or, type SQL, sql } from 'drizzle-orm'
+import { and, desc, eq, gte, like, lt, type SQL } from 'drizzle-orm'
 
 import type { Actor } from './auth/provider'
 import type { DB } from './db'
@@ -52,21 +52,30 @@ export class Audit {
   list(
     opts: { before?: number; limit?: number; action?: string; actorId?: string; q?: string } = {},
   ): AuditEntry[] {
+    const limit = opts.limit ?? 50
     const where: (SQL | undefined)[] = [gte(audit.at, shift(this.now(), -AUDIT_RETENTION_MS))]
-    if (opts.before) where.push(lt(audit.id, opts.before))
     if (opts.action) where.push(like(audit.action, opts.action.replace(/\*$/, '%')))
     if (opts.actorId) where.push(eq(audit.actorId, opts.actorId))
-    // Plain text search: "50%" or "my_bot" match only themselves (LIKE would read % and _ as wildcards).
-    const has = (col: AnyColumn) => sql`instr(lower(${col}), lower(${opts.q})) > 0`
-    if (opts.q) where.push(or(has(audit.summary), has(audit.actorLabel)))
-    return this.db
-      .select()
-      .from(audit)
-      .where(and(...where))
-      .orderBy(desc(audit.id))
-      .limit(opts.limit ?? 50)
-      .all()
-      .map(({ actorLabel, ...r }) => ({ ...r, actor: actorLabel }))
+    const page = (before: number | undefined, n: number) =>
+      this.db
+        .select()
+        .from(audit)
+        .where(and(...where, before ? lt(audit.id, before) : undefined))
+        .orderBy(desc(audit.id))
+        .limit(n)
+        .all()
+        .map(({ actorLabel, ...r }) => ({ ...r, actor: actorLabel }))
+    if (!opts.q) return page(opts.before, limit)
+    // Words match in any case, in any language (SQLite's lower() knows only A to Z), and "50%"
+    // matches only itself. So the search runs here, a page of entries at a time.
+    const q = opts.q.toLowerCase()
+    const out: AuditEntry[] = []
+    for (let before = opts.before, rows; out.length < limit; before = rows.at(-1)!.id) {
+      rows = page(before, 500)
+      out.push(...rows.filter((r) => `${r.summary}\n${r.actor}`.toLowerCase().includes(q)))
+      if (rows.length < 500) break
+    }
+    return out.slice(0, limit)
   }
 
   /** Run hourly: entries are kept 90 days. */
