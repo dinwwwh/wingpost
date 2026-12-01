@@ -1,3 +1,4 @@
+import type { PublicFile } from '../../core/public-fetch'
 import { decode } from './types'
 
 export type LinkCard = {
@@ -8,27 +9,44 @@ export type LinkCard = {
   image: string | null
 }
 
-type Get = (url: string, maxBytes: number) => Promise<Blob>
+type Get = (url: string, maxBytes: number, cut?: boolean) => Promise<PublicFile>
 
 /**
- * Reads the page a link points to, and its picture when it has one that is an image. Null when the
- * page says nothing about itself. A picture that cannot be read is left out, never the card.
+ * Reads the page a link points to (its first 1 MB: the head says what a card needs), and its
+ * picture when it has one that is an image. Null when the page says nothing about itself. A
+ * picture that cannot be read is left out, never the card.
  */
 export async function loadCard(get: Get, url: string) {
-  const card = readCard(await (await get(url, 1_000_000)).text(), url)
+  const page = await get(url, 1_000_000, true)
+  // A picture's link is read from the page it is on, after any redirect.
+  const card = readCard(await text(page), url, page.url)
   if (!card) return null
   const pic = card.image ? await get(card.image, 1_000_000).catch(() => null) : null
   return { card, pic: pic?.type.startsWith('image/') ? pic : null }
 }
 
+/** The page as text, in the character set it says it uses (in its type or a <meta>), else UTF-8. */
+async function text(page: Blob) {
+  const bytes = await page.bytes()
+  const head = new TextDecoder('latin1').decode(bytes.subarray(0, 4096))
+  const charset =
+    /charset=["']?([\w-]+)/i.exec(page.type)?.[1] ??
+    /<meta[^>]+charset=["']?([\w-]+)/i.exec(head)?.[1]
+  try {
+    return new TextDecoder(charset ?? 'utf-8').decode(bytes)
+  } catch {
+    return new TextDecoder().decode(bytes) // a name it does not know
+  }
+}
+
 /** What a page says about itself for a link card: og: tags, else the <title>. Null when it says nothing. */
-function readCard(page: string, url: string): LinkCard | null {
+function readCard(page: string, url: string, base = url): LinkCard | null {
   const meta = (name: string) => {
     for (const tag of page.match(/<meta\b[^>]*>/gi) ?? []) {
-      // A value ends at its own quote: "Don't miss" keeps its apostrophe.
+      // A value ends at its own quote ("Don't miss" keeps its apostrophe), or unquoted at a space.
       const attr = (a: string) => {
-        const m = tag.match(new RegExp(`\\b${a}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i'))
-        return m ? (m[1] ?? m[2]) : undefined
+        const m = tag.match(new RegExp(`\\b${a}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, 'i'))
+        return m ? (m[1] ?? m[2] ?? m[3]) : undefined
       }
       const key = (attr('property') ?? attr('name'))?.toLowerCase()
       if (key === name) return decode(attr('content') ?? '').trim()
@@ -42,7 +60,7 @@ function readCard(page: string, url: string): LinkCard | null {
   let image: string | null = null
   try {
     const img = meta('og:image')
-    if (img) image = new URL(img, url).toString()
+    if (img) image = new URL(img, base).toString()
   } catch {}
   return {
     url,

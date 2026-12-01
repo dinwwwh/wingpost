@@ -1056,7 +1056,7 @@ describe('publishing a post', () => {
     expect(tries[1].at - tries[0].at).toBeGreaterThanOrEqual(1900)
   })
 
-  test('Discord gets each thread post as its own message, with the images and their alt text', async () => {
+  test('Discord gets each thread post as its own message, with the images and their alt text, up to 25 MB', async () => {
     await connectDiscord(c)
     const a = await upload('one.png')
     up.clear()
@@ -1085,6 +1085,24 @@ describe('publishing a post', () => {
     expect((await check('a'.repeat(2001))).problems).toEqual([
       'The Discord version is 1 character too long.',
     ])
+    // Each file up to 10 MB, and 25 MB in one message.
+    const clip = () => {
+      const b = new Uint8Array(9_000_000)
+      b.set([0, 0, 0, 0x18, ...new TextEncoder().encode('ftypmp42')])
+      return addFile(c, b, 'clip.mp4')
+    }
+    const clips = [await clip(), await clip(), await clip()]
+    expect(
+      (
+        await c.ok('posts.check', {
+          channels: ['discord'],
+          text: 'Clips',
+          media: clips.map((m) => ({ id: m.id })),
+          action: 'now',
+        })
+      ).problems,
+    ).toContain('These files are 27 MB together; Discord takes 25 MB in one post.')
+    for (const m of clips) await c.ok('media.remove', { id: m.id })
   })
 
   test('a file too big for a channel is refused before anything is sent', async () => {

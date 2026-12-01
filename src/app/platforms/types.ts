@@ -1,3 +1,5 @@
+import type { PublicFile } from '../../core/public-fetch'
+
 export type KeyField = {
   key: string
   label: string
@@ -120,6 +122,8 @@ export type Media = {
   /** An animated GIF goes on its own, with no other files (X). */
   gifAlone?: boolean
   maxVideoBytes?: number
+  /** All the files in one post together (a Discord message: 25 MiB). */
+  maxTotalBytes?: number
   /** The longest alt text a photo may have, in characters; the rest is cut. Photos only: Instagram
    *  sends none with a video. */
   maxAlt?: number
@@ -163,7 +167,7 @@ export type PlatformCtx = {
   saveToken(token: any): void
   fetch: typeof fetch
   /** Downloads a link from post text (link cards): public addresses only, at most `maxBytes`. */
-  fetchPublic(url: string, maxBytes: number): Promise<Blob>
+  fetchPublic(url: string, maxBytes: number, cut?: boolean): Promise<PublicFile>
   log: (msg: string, extra?: unknown) => void
 }
 

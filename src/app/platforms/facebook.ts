@@ -1,5 +1,6 @@
 import { graphJson, stopsSync } from './meta'
 import {
+  isRetryable,
   jsonOrThrow,
   type MediaFile,
   type Metrics,
@@ -337,8 +338,9 @@ export const facebook: Platform = {
           clicks: ins.post_clicks ?? 0,
         }
       } catch (e: any) {
-        // A deleted post only skips that post; a lost login or a rate limit stops the sync.
-        if (stopsSync(e)) throw e
+        // A deleted post only skips that post; a lost login, a rate limit or a passing failure
+        // stops the sync, so no post is marked as just read.
+        if (stopsSync(e) || isRetryable(e)) throw e
         ctx.log('facebook metrics', e)
       }
     }
