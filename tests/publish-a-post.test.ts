@@ -826,11 +826,7 @@ describe('publishing a post', () => {
   })
 
   test('an expired Bluesky sign-in is renewed quietly', async () => {
-    up.fail['com.atproto.repo.createRecord'] = {
-      status: 400,
-      body: { error: 'ExpiredToken', message: 'Token has expired' },
-      times: 1,
-    }
+    up.expireBluesky()
     up.clear()
     const p = await c.ok('posts.save', {
       channels: ['bluesky'],
@@ -1874,11 +1870,7 @@ describe('channels and limits', () => {
 
   test('two posts going out together renew an expired Bluesky sign-in only once', async () => {
     up.clear()
-    up.fail['com.atproto.repo.createRecord'] = {
-      status: 400,
-      body: { error: 'ExpiredToken', message: 'Token has expired' },
-      times: 2,
-    }
+    up.expireBluesky()
     const a = await c.ok('posts.save', { channels: ['bluesky'], text: 'Twin one', action: 'now' })
     const b = await c.ok('posts.save', { channels: ['bluesky'], text: 'Twin two', action: 'now' })
     for (const p of [a, b]) await waitForPost(c, p.id, 'published')
