@@ -448,13 +448,6 @@ export function dropOlderCopies(dataDir: string, kind: string, file: string) {
     if (f.startsWith(`${kind}-`) && join(dir, f) !== file) rmSync(join(dir, f), { force: true })
 }
 
-/** Keeps a copy of the database in backups/ as <kind>-<time>.sqlite, and only the newest of each kind. */
-function safetyCopy(dataDir: string, db: Database, kind: string, t: number) {
-  const file = copyDatabase(dataDir, db, kind, t)
-  dropOlderCopies(dataDir, kind, file)
-  return file
-}
-
 const dbFiles = (file: string) => [file, `${file}-wal`, `${file}-shm`]
 
 /**
@@ -488,7 +481,8 @@ function setAside(dataDir: string, kind: string, t: number): string | null {
   if (existsSync(current)) {
     const db = openDatabase(current)
     try {
-      kept = safetyCopy(dataDir, db, kind, t)
+      kept = copyDatabase(dataDir, db, kind, t)
+      dropOlderCopies(dataDir, kind, kept)
     } finally {
       db.close()
     }

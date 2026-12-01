@@ -30,7 +30,7 @@ const tokenName = (id: string) => `channel:${id}:token`
 const appKeysName = (app: string) => `app:${app}:keys`
 
 /** The channel, or undefined when there is none (removed, or never there). */
-const find = (inst: Instance, id: string) =>
+export const find = (inst: Instance, id: string) =>
   inst.db.select().from(channels).where(eq(channels.id, id)).get()
 
 export const exists = (inst: Instance, id: string) => !!find(inst, id)
@@ -661,10 +661,10 @@ export function setEnabled(inst: Instance, id: string, enabled: boolean) {
 }
 
 /**
- * Saves pasted keys. Empty secret fields keep their stored value. App keys go to the app, so
- * every account on it uses them and is tested again.
+ * Saves pasted keys, and says which changed (for Activity), never their values. Empty secret
+ * fields keep their stored value. App keys go to the app, so every account on it uses them and is
+ * tested again.
  */
-/** Saves the keys sent, and says which changed (for Activity), never their values. */
 export function saveKeys(inst: Instance, id: string, input: Record<string, string>) {
   const r = row(inst, id)
   const p = platform(r.platform)
@@ -672,6 +672,7 @@ export function saveKeys(inst: Instance, id: string, input: Record<string, strin
   const save = (fields: KeyField[], name: string) => {
     const cur = inst.secrets.get<Record<string, string>>(name) ?? {}
     const next: Record<string, string> = { ...cur }
+    const before = changes.length
     let plainChanged = false
     for (const f of fields) {
       const v = input[f.key]?.trim()
@@ -689,7 +690,7 @@ export function saveKeys(inst: Instance, id: string, input: Record<string, strin
           delete next[f.key]
           changes.push(`${f.label} (removed)`)
         }
-    const changed = JSON.stringify(next) !== JSON.stringify(cur)
+    const changed = changes.length > before
     if (changed) inst.secrets.set(name, next)
     return changed
   }
