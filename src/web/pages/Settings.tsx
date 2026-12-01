@@ -82,7 +82,12 @@ const ZONE_OPTIONS = ZONES.map((z) => (
 function General() {
   const { state, canFull } = useApp()
   const [g, setG] = React.useState(state.general)
-  const save = () => act(api.settings.saveGeneral(g), 'Settings saved')
+  // Shows what was saved: a name trimmed, or the default for an empty one.
+  const save = () =>
+    act(api.settings.saveGeneral(g), (r) => {
+      setG(r)
+      return 'Settings saved'
+    })
   return (
     <>
       <section className="card">
@@ -153,6 +158,12 @@ function pushStart(): PushStatus {
   return Notification.permission === 'denied' ? 'denied' : 'off'
 }
 
+/** Tells the server where to send this device's notifications, for this session. */
+function subscribe(sub: PushSubscription) {
+  const j = sub.toJSON() as any
+  return api.push.subscribe({ endpoint: j.endpoint, keys: j.keys })
+}
+
 /** Web Push opt-in: works in Safari 16.4+ once the app is added to the Home Screen, and in other browsers. */
 function Notifications() {
   const [status, setStatus] = React.useState(pushStart)
@@ -160,7 +171,11 @@ function Notifications() {
     if (status !== 'off') return
     ;(async () => {
       const reg = await navigator.serviceWorker.getRegistration()
-      if (await reg?.pushManager.getSubscription()) setStatus('on')
+      const sub = await reg?.pushManager.getSubscription()
+      if (!sub) return
+      // Sent again: a session signed out elsewhere took this device's notifications with it.
+      await subscribe(sub)
+      setStatus('on')
     })().catch(() => {})
   }, [])
   async function turnOn() {
@@ -171,12 +186,9 @@ function Notifications() {
       const raw = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), (c) =>
         c.charCodeAt(0),
       )
-      const sub = await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: raw,
-      })
-      const j = sub.toJSON() as any
-      await api.push.subscribe({ endpoint: j.endpoint, keys: j.keys })
+      await subscribe(
+        await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw }),
+      )
       setStatus('on')
       toast('Notifications are on')
     } catch (e) {
