@@ -1504,3 +1504,52 @@ button.mday-more:hover {
   overflow-x: auto;
   scrollbar-width: none;
 }
+
+/* Composer: an account on a platform with several shows its picture (else its first letter), with
+   the platform in the corner, so the accounts can be told apart without hovering. */
+.chp-acc {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--r);
+  background: var(--sel);
+  color: var(--text);
+  font-weight: 700;
+  font-size: 15px;
+  opacity: 0.32;
+  filter: grayscale(1);
+  transition:
+    opacity 0.12s,
+    filter 0.12s,
+    box-shadow 0.12s;
+}
+.chp-acc img {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+}
+.chp:hover .chp-acc {
+  opacity: 0.7;
+}
+.chp-on .chp-acc {
+  opacity: 1;
+  filter: none;
+  box-shadow:
+    0 0 0 2px var(--panel),
+    0 0 0 4px var(--ac);
+}
+.chp .chp-acc .tile {
+  position: absolute;
+  left: -5px;
+  bottom: -5px;
+  width: 17px;
+  height: 17px;
+  font-size: 8px;
+  opacity: 1;
+  filter: none;
+  box-shadow: 0 0 0 2px var(--panel);
+}
