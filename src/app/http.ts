@@ -5,7 +5,7 @@ import { asc } from 'drizzle-orm'
 import { BRAND } from '../brand'
 import type { Actor } from '../core/auth/provider'
 import { backupTar } from '../core/backup'
-import { errMsg, UserError } from '../core/errors'
+import { errMsg, serverError, UserError } from '../core/errors'
 import type { Instance } from '../core/instance'
 import { allows } from '../core/scopes'
 import type { HttpRoute } from '../core/server'
@@ -63,7 +63,9 @@ const routes: HttpRoute[] = [
         await media.upload(inst, actor, new Response(req.body), name, q.get('alt') ?? ''),
       )
     } catch (e) {
-      return deny(e instanceof UserError ? 400 : 500, errMsg(e))
+      if (e instanceof UserError) return deny(400, e.message)
+      inst.log.error('upload failed', e)
+      return deny(500, serverError(e))
     }
   },
 
