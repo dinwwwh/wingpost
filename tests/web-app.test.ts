@@ -445,6 +445,36 @@ describe('web app', () => {
     }
   }, 30_000)
 
+  test('every screen fits the smallest phone, with nothing cut off at the side', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    const ctx = await browser.newContext({ ...devices['iPhone SE'] })
+    const page = track(await ctx.newPage())
+    await login(page, 'full', 'Small phone')
+    // What sticks out past the screen's edge, unless it is in something that scrolls sideways.
+    const cut = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll('body *')]
+          .filter((e) => {
+            const r = e.getBoundingClientRect()
+            if (!r.width || r.right <= innerWidth + 1) return false
+            for (let p = e.parentElement; p; p = p.parentElement)
+              if (['auto', 'scroll'].includes(getComputedStyle(p).overflowX)) return false
+            return true
+          })
+          .map((e) => `${e.tagName.toLowerCase()}.${e.className}`),
+      )
+    const screens = ['queue', 'media', 'inbox', 'analytics', 'settings/channels', 'settings/mcp']
+    for (const path of ['', ...screens]) {
+      await page.goto(new URL(path, s.base).toString())
+      await see(page.locator('h1'))
+      await page.waitForTimeout(300)
+      expect({ path, cut: await cut() }).toEqual({ path, cut: [] })
+    }
+    await ctx.close()
+  }, 30_000)
+
   test('phone layout uses the bottom tab bar', async () => {
     const ctx = await browser.newContext({ ...devices['iPhone 13'] })
     const page = track(await ctx.newPage())

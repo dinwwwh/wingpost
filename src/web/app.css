@@ -340,8 +340,8 @@ a.ghost {
     grid-template-columns: minmax(0, 1fr) 92px 72px;
   }
   .trow {
-    /* Wide enough for the ENGAGEMENTS heading. */
-    grid-template-columns: 16px minmax(0, 1fr) 100px;
+    /* As wide as the ENGAGEMENTS heading, whatever the font. */
+    grid-template-columns: 16px minmax(0, 1fr) max-content;
     gap: 10px;
   }
   /* Top posts are ranked by engagement, which every platform reports: show that, not views. */
@@ -1489,4 +1489,11 @@ button.mday-more:hover {
   .ed-bar .ghost {
     padding: 0 6px;
   }
+}
+
+/* A row of choices wider than a small phone scrolls sideways instead of pushing the page wider. */
+.seg {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
