@@ -553,6 +553,42 @@ describe('web app', () => {
     await ctx.close()
   }, 30_000)
 
+  test('a screenshot pasted into the composer, or a photo dropped on it, is added to the post', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 860 } }))
+    await login(page, 'full', 'Desk')
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const text = page.locator('#cm-text')
+    await see(text)
+    // What the browser hands over: a paste (Cmd+V after a screenshot), then a drop from Finder.
+    const files = (name: string) =>
+      page.evaluateHandle(
+        ([name, bytes]) => {
+          const dt = new DataTransfer()
+          dt.items.add(new File([new Uint8Array(bytes)], name, { type: 'image/png' }))
+          return dt
+        },
+        [name, [...PNG]] as const,
+      )
+    const pasted = await files('image.png')
+    await text.evaluate(
+      (el, dt) =>
+        el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true })),
+      pasted,
+    )
+    await see(page.locator('.mname'), 'image.png')
+    await page.locator('.editor').dispatchEvent('drop', { dataTransfer: await files('beach.png') })
+    await see(page.locator('.mname', { hasText: 'beach.png' }))
+    // A pasted file adds no text.
+    expect(await text.inputValue()).toBe('')
+    const { items } = await c.ok('media.list')
+    expect(items.map((m: any) => m.name)).toEqual(
+      expect.arrayContaining(['beach.png', 'image.png']),
+    )
+    await page.close()
+  }, 30_000)
+
   test("a post's unsaved words survive closing the composer by accident", async () => {
     const c = await signIn(s, 'full', 'API')
     await c.ok('settings.finishSetup')
