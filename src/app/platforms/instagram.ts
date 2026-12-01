@@ -1,82 +1,27 @@
-import { graphJson, mediaLink, stopsSync } from './meta'
+import { mediaLink, metaApi, type MetaToken, stopsSync } from './meta'
 import {
   ApiError,
-  AuthExpiredError,
-  jsonOrThrow,
   type MediaFile,
   type Metrics,
-  peekJson,
   pickMedia,
   type Platform,
   type PlatformCtx,
   type RemoteReply,
-  SetupError,
 } from './types'
 
 // The Instagram API with Instagram Login: a Business or Creator account, no Facebook Page.
 const GRAPH = 'https://graph.instagram.com'
-const API = `${GRAPH}/v26.0`
-const DAY = 24 * 3600_000
-const EXPIRED = 'The Instagram sign-in expired. Reconnect Instagram.'
-
-/** The long-lived token (60 days, renewed weekly while in use) and who it posts as. */
-type Token = { token: string; userId: string; username: string; at: number }
-
-function tokenOf(ctx: PlatformCtx): Token {
-  const t = ctx.token as Token | undefined
-  if (!t?.token) throw new SetupError('Connect your Instagram account first')
-  return t
-}
-
-/** Renews the token when it is a week old, so it never reaches its 60 days while in use. */
-async function fresh(ctx: PlatformCtx): Promise<Token> {
-  const t = tokenOf(ctx)
-  if (Date.now() - t.at < 7 * DAY) return t
-  const q = new URLSearchParams({ grant_type: 'ig_refresh_token', access_token: t.token })
-  const res = await ctx.fetch(`${GRAPH}/refresh_access_token?${q}`)
-  if (!res.ok) {
-    // Past 60 days it can only be signed in again; anything else waits for the next call.
-    if ((await peekJson(res))?.error?.code === 190) throw new AuthExpiredError(EXPIRED)
-    return t
-  }
-  const next = { ...t, token: (await res.json()).access_token, at: Date.now() }
-  ctx.saveToken(next)
-  return next
-}
-
-/** Calls the Instagram API: GET with `params` in the URL, or POST with them as a form. */
-async function api(
-  ctx: PlatformCtx,
-  path: string,
-  params: Record<string, string | undefined> = {},
-  method: 'GET' | 'POST' = 'GET',
-  what = 'Instagram',
-): Promise<any> {
-  const t = await fresh(ctx)
-  const url = new URL(`${API}/${path}`)
-  const set = Object.entries(params).filter((e): e is [string, string] => e[1] !== undefined)
-  if (method === 'GET') for (const [k, v] of set) url.searchParams.set(k, v)
-  // The token goes in a header, never in the URL, where proxies and logs would keep it.
-  const res = await ctx.fetch(url, {
-    method,
-    body: method === 'POST' ? new URLSearchParams(set) : undefined,
-    headers: { authorization: `Bearer ${t.token}` },
-  })
-  return graphJson(res, what, EXPIRED)
-}
-
-/** Waits until Instagram has fetched and processed a media container (a video takes a while). */
-async function ready(ctx: PlatformCtx, id: string) {
-  // After 1, 2, 4, then every 5 seconds: about 10 minutes in all.
-  for (let n = 0; n < 122; n++) {
-    const c = await api(ctx, id, { fields: 'status_code,status' }, 'GET', 'Instagram upload')
-    if (c.status_code === 'FINISHED' || c.status_code === 'PUBLISHED') return
-    if (c.status_code === 'ERROR' || c.status_code === 'EXPIRED')
-      throw new ApiError(`Instagram could not use the file: ${c.status ?? c.status_code}`, 400)
-    await Bun.sleep(Math.min(1000 * 2 ** n, 5000))
-  }
-  throw new Error('Instagram is still processing the file. Try again later.')
-}
+const { tokenOf, fresh, api, ready, authorize, signIn } = metaApi({
+  name: 'Instagram',
+  graph: GRAPH,
+  api: `${GRAPH}/v26.0`,
+  authorizeUrl: 'https://www.instagram.com/oauth/authorize',
+  tokenUrl: 'https://api.instagram.com/oauth/access_token',
+  exchange: 'ig_exchange_token',
+  refresh: 'ig_refresh_token',
+  statusFields: 'status_code,status',
+  tries: 122, // about 10 minutes
+})
 
 /** A photo's container fields: its JPEG copy, and its alt text. */
 const photo = (m: MediaFile) => ({
@@ -188,54 +133,21 @@ export const instagram: Platform = {
   },
   inboxEvery: 15,
 
-  async authorize(ctx, redirectUri, state) {
-    if (!ctx.keys.appId) throw new SetupError('Add the Instagram App ID first')
-    const u = new URL('https://www.instagram.com/oauth/authorize')
-    u.searchParams.set('client_id', ctx.keys.appId.trim())
-    u.searchParams.set('redirect_uri', redirectUri)
-    u.searchParams.set('scope', ctx.scopes.join(','))
-    u.searchParams.set('response_type', 'code')
-    u.searchParams.set('state', state)
-    return { url: u.toString() }
-  },
+  authorize,
 
   async callback(ctx, params, redirectUri) {
-    if (params.get('error'))
-      throw new Error(params.get('error_description') ?? params.get('error')!)
-    // Instagram adds "#_" to the code.
-    const code = params.get('code')?.replace(/#_$/, '')
-    if (!code) throw new Error('Instagram did not return a code')
-    const secret = ctx.keys.appSecret.trim()
-    const short = await jsonOrThrow(
-      await ctx.fetch('https://api.instagram.com/oauth/access_token', {
-        method: 'POST',
-        body: new URLSearchParams({
-          client_id: ctx.keys.appId.trim(),
-          client_secret: secret,
-          grant_type: 'authorization_code',
-          redirect_uri: redirectUri,
-          code,
-        }),
-      }),
-      'Instagram sign-in',
-    )
-    const q = new URLSearchParams({
-      grant_type: 'ig_exchange_token',
-      client_secret: secret,
-      access_token: (short.data?.[0] ?? short).access_token,
-    })
-    const long = await jsonOrThrow(
-      await ctx.fetch(`${GRAPH}/access_token?${q}`),
-      'Instagram long-lived token',
-    )
-    ctx.saveToken({ token: long.access_token, userId: '', username: '', at: Date.now() })
+    await signIn(ctx, params, redirectUri)
     return this.test(ctx)
   },
 
   async test(ctx) {
     const r = await api(ctx, 'me', { fields: 'user_id,username,name' }, 'GET', 'Instagram sign-in')
     const me = r.data?.[0] ?? r
-    ctx.saveToken({ ...tokenOf(ctx), userId: me.user_id, username: me.username } satisfies Token)
+    ctx.saveToken({
+      ...tokenOf(ctx),
+      userId: me.user_id,
+      username: me.username,
+    } satisfies MetaToken)
     return { id: me.user_id, name: me.name || me.username, handle: `@${me.username}` }
   },
 
