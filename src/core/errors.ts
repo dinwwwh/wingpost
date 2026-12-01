@@ -10,6 +10,14 @@ export class UserError extends Error {
 
 export const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
+/** What the person is told about an error that is not theirs to fix, such as a full disk. */
+export function serverError(e: unknown): string {
+  const code = (e as { code?: unknown } | null)?.code
+  if (code === 'ENOSPC' || code === 'SQLITE_FULL')
+    return "The server's disk is full, so nothing can be saved. Free some space on it, then try again."
+  return 'Something went wrong on the server. Its log says what.'
+}
+
 /** An http(s) URL with no user name or password in it, or null. */
 export function httpUrl(raw: string): URL | null {
   const u = URL.parse(raw.trim())

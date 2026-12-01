@@ -2,7 +2,7 @@ import { ORPCError, os } from '@orpc/server'
 
 import type { Actor } from './auth/provider'
 import type { DB } from './db'
-import { UserError } from './errors'
+import { serverError, UserError } from './errors'
 import type { Instance } from './instance'
 import { allows, type Scope, SCOPE_LABEL } from './scopes'
 
@@ -20,9 +20,22 @@ export type Ctx = {
   resHeaders: Headers
 }
 
-export const pub = os.$context<Ctx>()
+/**
+ * Every procedure. A UserError reaches the person as it is. Anything else is logged, and the
+ * person is told plainly (oRPC would say only "Internal server error").
+ */
+export const pub = os.$context<Ctx>().use(async ({ context, path, next }) => {
+  try {
+    return await next()
+  } catch (e) {
+    if (e instanceof UserError) throw new ORPCError(e.code, { message: e.message })
+    if (e instanceof ORPCError) throw e
+    context.inst.log.error(`${path.join('.')} failed`, e)
+    throw new ORPCError('INTERNAL_SERVER_ERROR', { message: serverError(e), cause: e })
+  }
+})
 
-/** Needs a browser session with at least `need`, and turns a UserError into an oRPC error with the same message. */
+/** Needs a browser session with at least `need`. */
 export const authed = (need: Scope = 'read') =>
   pub.use(async ({ context, next }) => {
     const a = context.actor
@@ -30,12 +43,7 @@ export const authed = (need: Scope = 'read') =>
     if (a?.kind !== 'session') throw new ORPCError('UNAUTHORIZED', { message: 'Sign in first' })
     if (!allows(a.scope, need))
       throw new ORPCError('FORBIDDEN', { message: `This needs ${SCOPE_LABEL[need]} access` })
-    try {
-      return await next({ context: { actor: a as Actor & { kind: 'session' } } })
-    } catch (e) {
-      if (e instanceof UserError) throw new ORPCError(e.code, { message: e.message })
-      throw e
-    }
+    return next({ context: { actor: a as Actor & { kind: 'session' } } })
   })
 
 export { ORPCError }
