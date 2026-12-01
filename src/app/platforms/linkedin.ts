@@ -130,8 +130,8 @@ async function uploadVideo(ctx: PlatformCtx, m: MediaFile): Promise<string> {
     { finalizeUploadRequest: { video, uploadToken: uploadToken ?? '', uploadedPartIds: parts } },
     'LinkedIn upload',
   )
-  // After 1, 2, 4, then every 5 seconds: about 2 minutes in all.
-  for (let n = 0; n < 26; n++) {
+  // After 1, 2, 4, then every 5 seconds: about 10 minutes in all.
+  for (let n = 0; n < 122; n++) {
     const st = (
       await api(ctx, `/rest/videos/${encodeURIComponent(video)}`, undefined, 'LinkedIn upload')
     ).body.status

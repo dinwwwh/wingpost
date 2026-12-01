@@ -70,9 +70,9 @@ async function upload(ctx: PlatformCtx, m: MediaFile): Promise<string> {
   fd.set('file', named(m))
   if (m.alt) fd.set('description', m.alt.slice(0, 1500))
   let media = await api(ctx, '/api/v2/media', { form: fd, what: 'Mastodon upload' })
-  // No url yet means still processing: look again after 1, 2, 4, then every 5 seconds (about 90 s in all).
+  // No url yet means still processing: look again after 1, 2, 4, then every 5 seconds (about 10 minutes in all).
   for (let n = 0; !media.url; n++) {
-    if (n >= 20) throw new Error(`Mastodon is still processing ${m.name}. Try again later.`)
+    if (n >= 122) throw new Error(`Mastodon is still processing ${m.name}. Try again later.`)
     await Bun.sleep(Math.min(1000 * 2 ** n, 5000))
     media = await api(ctx, `/api/v1/media/${media.id}`, { what: 'Mastodon upload' })
   }

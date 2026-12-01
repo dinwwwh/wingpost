@@ -892,9 +892,10 @@ export function startUpstream() {
 
 /**
  * A fake S3-compatible bucket store (path style: /<bucket>/<key>). Checks that requests are
- * signed with the expected access key; `fail` makes the next requests answer with an error.
+ * signed with the expected access key (and region, when given, as AWS does); `fail` makes the
+ * next requests answer with an error.
  */
-export function startS3(accessKeyId = 'AKTEST') {
+export function startS3(accessKeyId = 'AKTEST', region?: string) {
   const objects = new Map<string, Uint8Array>()
   const uploads = new Map<string, Map<number, Uint8Array>>()
   // writes: objects stored, in one request or as a finished multipart upload. slowMs: a slow line.
@@ -915,6 +916,8 @@ export function startS3(accessKeyId = 'AKTEST') {
       const u = new URL(req.url)
       if (!(req.headers.get('authorization') ?? '').includes(`Credential=${accessKeyId}/`))
         return error('InvalidAccessKeyId', 403)
+      if (region && !req.headers.get('authorization')!.includes(`/${region}/s3/`))
+        return error('AuthorizationHeaderMalformed', 400)
       if (state.fail > 0) {
         state.fail--
         return error('InternalError', 500)

@@ -429,6 +429,20 @@ describe('backups', () => {
     void s3.stop()
   })
 
+  test('storage in a region: the wrong region says so, and the right one works', async () => {
+    const s3 = startS3('AKTEST', 'eu-west-1')
+    const s = await startServer()
+    const c = await signIn(s, 'full', 'Owner')
+    const storage = storageOf(s3, { secretAccessKey: 's3-secret-value' })
+    expect(await c.err('backup.saveStorage', { ...storage, region: 'us-east-1' })).toBe(
+      '400 Wrong region. Enter the bucket’s region, such as eu-west-1.',
+    )
+    await c.ok('backup.saveStorage', { ...storage, region: 'eu-west-1' })
+    expect((await c.ok('backup.now')).name).toStartWith('wingpost-')
+    await s.stop()
+    void s3.stop()
+  })
+
   test('storage that stops answering fails the backup, and the next one works', async () => {
     const s3 = startS3()
     const s = await startServer({ env: { WINGPOST_UPSTREAM_TIMEOUT_MS: '400' } })

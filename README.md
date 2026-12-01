@@ -86,7 +86,7 @@ Other commands run the same way: `docker exec -it wingpost wingpost backup`, `ex
 
 ## Back up
 
-Set S3-compatible storage (AWS S3, Cloudflare R2, Backblaze B2, MinIO) in Settings › Backup. Wingpost then backs up on the schedule you pick (every day by default, keeping the last 14) and when you click Back up now. Each backup is a tar of the database and media. Add an optional backup password to encrypt backups before they leave the server ([age](https://age-encryption.org) format, so `age -d` opens them too); without one, they rely on the storage provider's encryption. A failed backup shows in the app, is tried again every hour, and sends a notification.
+Set S3-compatible storage (AWS S3, Cloudflare R2, Backblaze B2, MinIO) in Settings › Backup. Wingpost then backs up on the schedule you pick (every day by default, keeping the last 14) and when you click Back up now. Each backup is a tar of the database and media. Add an optional backup password to encrypt backups before they leave the server ([age](https://age-encryption.org) format, so `age -d` opens them too); without one, they rely on the storage provider's encryption. A failed backup shows in the app, is tried again every hour, and sends a notification. Leave Region empty to have it worked out from the endpoint. A backup cut off halfway can leave its uploaded parts in the bucket, so add a bucket rule that removes incomplete multipart uploads after a day.
 
 Backups hold everything, including saved channel keys and tokens, so a restore works at once on any server with no reconnecting. If that matters, set a backup password.
 
