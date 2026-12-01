@@ -1,6 +1,6 @@
 import { Database } from 'bun:sqlite'
 import { randomBytes } from 'node:crypto'
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { crc32, deflateSync } from 'node:zlib'
@@ -380,6 +380,18 @@ export async function phonePhoto() {
   const exif = [...new TextEncoder().encode('Exif\0\0'), ...tiff, 0, 0, 0, 0]
   const app1 = [0xff, 0xe1, 0, exif.length + 2, ...exif]
   return new Blob([jpg.slice(0, 2), new Uint8Array(app1), jpg.slice(2)], { type: 'image/jpeg' })
+}
+
+/**
+ * Starts watching the server's memory (Linux): the returned function says by how many MB its
+ * peak rose since. The peak is reset first, so earlier work cannot hide a rise.
+ */
+export function memoryRise(s: Server) {
+  const status = () => readFileSync(`/proc/${s.proc.pid}/status`, 'utf8')
+  const mb = (k: string) => Number(new RegExp(`${k}:\\s+(\\d+)`).exec(status())![1]) / 1024
+  writeFileSync(`/proc/${s.proc.pid}/clear_refs`, '5')
+  const base = mb('VmRSS')
+  return () => mb('VmHWM') - base
 }
 
 /** Sends a file to the media library the way the app does: the file as the body. */

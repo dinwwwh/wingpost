@@ -53,6 +53,9 @@ export type MediaFile = {
   publicUrl(): string
 }
 
+/** The file under its own name, for a form: a file on disk would otherwise go under its path. */
+export const named = (m: MediaFile) => new File([m.file], m.name, { type: m.mime })
+
 export type PublishPart = { text: string; media: MediaFile[] }
 
 /** The post's remote id and link; each item's id is reported through `progress.created`. */

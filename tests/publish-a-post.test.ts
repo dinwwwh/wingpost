@@ -1,5 +1,6 @@
 import { Database } from 'bun:sqlite'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 
 import {
@@ -9,6 +10,7 @@ import {
   connectMastodon,
   connectTelegram,
   connectThreads,
+  memoryRise,
   phonePhoto,
   photo,
   PNG,
@@ -16,6 +18,7 @@ import {
   signIn,
   signInOn,
   startServer,
+  tmp,
   until,
   upload as addFile,
   uploadMp4,
@@ -345,6 +348,32 @@ describe('publishing a post', () => {
       'clip.webm: Bluesky takes only MP4 videos.',
     ])
     await c.ok('media.remove', { id: webm.id })
+  })
+
+  test('a large video goes to Facebook and Mastodon without the server holding it in memory', async () => {
+    await connectMastodon(c)
+    // 90 MB, sent from a file. A form used to hold all of it in memory, plus a copy.
+    const file = join(tmp('video'), 'trip.mp4')
+    const head = new TextEncoder().encode('\0\0\0\x18ftypisom')
+    await Bun.write(file, new Blob([head, new Uint8Array(90_000_000 - head.length)]))
+    const r = await c.fetch('api/media?name=trip.mp4', { method: 'POST', body: Bun.file(file) })
+    const video = await r.json()
+    rmSync(file)
+    const rise = memoryRise(s)
+    up.clear()
+    const p = await c.ok('posts.save', {
+      channels: ['facebook', 'mastodon'],
+      text: 'Our trip',
+      media: [{ id: video.id }],
+      action: 'now',
+    })
+    await waitForPost(c, p.id, 'published')
+    expect(rise()).toBeLessThan(50)
+    // Each got the whole file under its name (never its path on the server), with the text.
+    const [fb] = up.find((x) => x.path.endsWith('/555/videos'))
+    expect(fb.body).toEqual({ source: '<file trip.mp4 90000000>', description: 'Our trip' })
+    const [mast] = up.find((x) => x.host === 'social.example' && x.path === '/api/v2/media')
+    expect(mast.body.file).toBe('<file trip.mp4 90000000>')
   })
 
   test('a Threads post with more than five links is refused before anything is sent', async () => {

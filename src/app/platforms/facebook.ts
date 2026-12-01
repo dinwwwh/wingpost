@@ -3,6 +3,7 @@ import {
   jsonOrThrow,
   type MediaFile,
   type Metrics,
+  named,
   type Platform,
   type PlatformCtx,
   type RemoteReply,
@@ -63,7 +64,7 @@ async function graph(
 
 async function uploadPhoto(ctx: PlatformCtx, pageId: string, m: MediaFile): Promise<string> {
   const fd = new FormData()
-  fd.set('source', m.file, m.name)
+  fd.set('source', named(m))
   fd.set('published', 'false')
   if (m.alt) fd.set('alt_text_custom', m.alt)
   return (await graph(ctx, `${pageId}/photos`, { form: fd })).id
@@ -239,7 +240,7 @@ export const facebook: Platform = {
       const video = media.find((m) => m.kind === 'video')
       if (video) {
         const fd = new FormData()
-        fd.set('source', video.file, video.name)
+        fd.set('source', named(video))
         fd.set('description', text)
         progress.sending(0)
         const url = `https://graph-video.facebook.com/${V}/${t.pageId}/videos`

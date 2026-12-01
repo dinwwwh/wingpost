@@ -1,6 +1,7 @@
 import {
   AuthExpiredError,
   jsonOrThrow,
+  named,
   peekJson,
   pickMedia,
   type Platform,
@@ -111,7 +112,7 @@ export const discord: Platform = {
           })),
         }),
       )
-      for (const [n, m] of media.entries()) fd.set(`files[${n}]`, m.file, m.name)
+      for (const [n, m] of media.entries()) fd.set(`files[${n}]`, named(m))
       progress.sending(i)
       const msg = await call(ctx, 'Discord post', fd)
       channel = msg.channel_id ?? channel
