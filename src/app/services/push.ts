@@ -48,8 +48,15 @@ export function subscribe(
     .run()
 }
 
-export function unsubscribe(inst: Instance, endpoint: string) {
-  inst.db.delete(pushSubs).where(eq(pushSubs.endpoint, endpoint)).run()
+/** True when this device was getting notifications. */
+export function unsubscribe(inst: Instance, endpoint: string): boolean {
+  return (
+    inst.db
+      .delete(pushSubs)
+      .where(eq(pushSubs.endpoint, endpoint))
+      .returning({ endpoint: pushSubs.endpoint })
+      .all().length > 0
+  )
 }
 
 /** Signs one VAPID JWT per push service for this send: most devices share one. */

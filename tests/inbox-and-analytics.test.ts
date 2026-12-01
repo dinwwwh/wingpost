@@ -488,6 +488,19 @@ describe('phone notifications', () => {
     await c.ok('push.test')
     expect(up.find((x) => x.path === '/dead')).toHaveLength(0)
     expect(up.find((x) => x.path === '/live')).toHaveLength(1)
+
+    // Turning notifications on and off shows in Activity, under the device that did it.
+    const keys = { p256dh: uaPub.toString('base64url'), auth: auth.toString('base64url') }
+    await c.ok('push.subscribe', { endpoint: 'https://push.example/spare', keys })
+    await c.ok('push.unsubscribe', { endpoint: 'https://push.example/spare' })
+    await c.ok('push.unsubscribe', { endpoint: 'https://push.example/spare' }) // already off
+    const said = (await c.ok<any[]>('audit.list', { action: 'settings.notifications' })).map(
+      (e) => `${e.actor}: ${e.summary}`,
+    )
+    expect(said).toEqual([
+      'Laptop (Full): Turned off notifications',
+      ...Array(3).fill('Laptop (Full): Turned on notifications'),
+    ])
   })
 
   test('a failed post tells your phone', async () => {
