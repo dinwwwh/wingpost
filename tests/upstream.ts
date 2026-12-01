@@ -656,7 +656,18 @@ export function startUpstream() {
           }
           const comments = p.match(/^\/v26\.0\/(\w+)\/(comments|replies)$/)
           if (comments && req.method === 'POST') return json({ id: `igc${++seq}` })
-          if (comments) return json({ data: state.igComments[comments[1]] ?? [] })
+          if (comments) {
+            // Newest first, at most `limit` (50) a page.
+            const all = state.igComments[comments[1]] ?? []
+            const n = Number(u.searchParams.get('limit') ?? 50)
+            const from = Number(u.searchParams.get('after') ?? 0)
+            return json({
+              data: all.slice(from, from + n),
+              ...(from + n < all.length && {
+                paging: { cursors: { after: String(from + n) }, next: 'more' },
+              }),
+            })
+          }
           const ins = p.match(/^\/v26\.0\/(\w+)\/insights$/)
           if (ins)
             return json({

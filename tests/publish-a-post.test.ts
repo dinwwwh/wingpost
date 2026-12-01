@@ -1175,6 +1175,14 @@ describe('publishing a post', () => {
     expect(await problems('bluesky', gif.id)).toEqual([
       'big.gif is larger than 1 MB, the Bluesky limit.',
     ])
+    // Telegram sends a GIF as an animation, up to 50 MB like a video; a photo stops at 10.
+    const moving = await send(
+      'moving.gif',
+      'image/gif',
+      [...new TextEncoder().encode('GIF89a')],
+      12,
+    )
+    expect(await problems('telegram', moving.id)).toEqual([])
     // On X a GIF goes out alone; on Telegram too, since an album would show it still.
     expect(await problems('x', gif.id, photo.id)).toEqual([
       'X takes one GIF on its own, with no other files.',
@@ -1182,7 +1190,7 @@ describe('publishing a post', () => {
     expect(await problems('telegram', photo.id, gif.id)).toEqual([
       'Telegram takes one GIF on its own, with no other files.',
     ])
-    for (const m of [photo, clip, gif, png]) await c.ok('media.remove', { id: m.id })
+    for (const m of [photo, clip, gif, png, moving]) await c.ok('media.remove', { id: m.id })
   })
 
   test('a scheduled post goes out at its time', async () => {

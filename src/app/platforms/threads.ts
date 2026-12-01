@@ -9,7 +9,7 @@ import {
 } from './types'
 
 const GRAPH = 'https://graph.threads.net'
-const { tokenOf, fresh, api, ready, authorize, signIn } = metaApi({
+const { tokenOf, fresh, api, newest, ready, authorize, signIn } = metaApi({
   name: 'Threads',
   graph: GRAPH,
   api: `${GRAPH}/v1.0`,
@@ -228,28 +228,22 @@ export const threads: Platform = {
     const posts = await api(ctx, 'me/threads', { fields: 'id,timestamp', limit: '10' })
     const out: RemoteReply[] = []
     for (const post of posts.data ?? []) {
-      // Newest first, in pages: keep going until a page reaches back past `since`.
-      const replies: any[] = []
-      let after: string | undefined
-      for (let page = 0; page < 10; page++) {
-        const r = await api(ctx, `${post.id}/conversation`, {
-          fields: 'id,text,username,timestamp',
-          after,
-        })
-        const list: any[] = r.data ?? []
-        replies.push(...list)
-        after = r.paging?.next && r.paging.cursors?.after
-        if (!after || !list.length || new Date(list.at(-1).timestamp) < since) break
-      }
+      const replies = await newest(
+        ctx,
+        `${post.id}/conversation`,
+        { fields: 'id,text,username,timestamp' },
+        since,
+      )
       for (const c of replies) {
         const at = new Date(c.timestamp)
         if (at < since || c.username === username) continue
+        // Threads names only public profiles: a private one's reply has no username.
         out.push({
           remoteId: c.id,
-          threadKey: `threads:${c.username}:${post.id}`,
+          threadKey: `threads:${c.username ?? c.id}:${post.id}`,
           postRemoteId: post.id,
-          authorName: c.username,
-          authorHandle: `@${c.username}`,
+          authorName: c.username ?? 'A private profile',
+          authorHandle: c.username && `@${c.username}`,
           text: c.text ?? '',
           createdAt: at,
           replyRef: c.id,

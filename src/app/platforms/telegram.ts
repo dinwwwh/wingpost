@@ -141,14 +141,15 @@ export const telegram: Platform = {
   oauth: false,
   threads: false,
   firstComment: false,
-  // Bots can upload photos up to 10 MB and other files up to 50 MB; a photo's width and height add
-  // up to at most 10000 px, one at most 20 times the other. An album takes no animation, so a GIF
-  // goes alone (as one) or it would show still.
+  // Bots can upload photos up to 10 MB and other files (a GIF, sent as an animation, too) up to
+  // 50 MB; a photo's width and height add up to at most 10000 px, one at most 20 times the other.
+  // An album takes no animation, so a GIF goes alone (as one) or it would show still.
   media: {
     maxImages: 10,
     mixed: true,
     gifAlone: true,
     maxImageBytes: 10_000_000,
+    maxGifBytes: 50_000_000,
     maxSide: 5000,
     aspect: ['1:20', '20:1'],
     maxVideoBytes: 50_000_000,
