@@ -487,6 +487,27 @@ describe('publishing a post', () => {
     await c.ok('posts.remove', { id: p.id })
   })
 
+  test('X out of credits while a photo goes up says to add credits', async () => {
+    const m = await upload('credits.png')
+    // X takes the start of the upload, then refuses the file itself.
+    up.fail['/append'] = {
+      status: 402,
+      body: { title: 'CreditsDepleted' },
+      method: 'POST',
+    }
+    const p = await c.ok('posts.save', {
+      channels: ['x'],
+      text: 'No credits',
+      media: [{ id: m.id }],
+      action: 'now',
+    })
+    const failed = await waitForPost(c, p.id, 'failed')
+    expect(failed.targets[0].error).toBe(
+      'X media upload failed: your X API credits are used up. Add credits in the X developer portal.',
+    )
+    await c.ok('posts.remove', { id: p.id })
+  })
+
   test('LinkedIn gets the post with its images and alt text, the thread and first comment as comments, and no character is lost', async () => {
     await connectLinkedIn(c)
     const a = await upload('one.png')
