@@ -61,7 +61,7 @@ Run it yourself: `bun scripts/footprint.ts dist/wingpost` (memory is RSS from `/
 Wingpost runs as one Docker container:
 
 ```sh
-docker run -d --name wingpost --restart unless-stopped -p 8080:8080 -v wingpost:/data \
+docker run -d --name wingpost --restart unless-stopped --stop-timeout 60 -p 8080:8080 -v wingpost:/data \
   ghcr.io/dinwwwh/wingpost:0.1.0
 docker exec -it wingpost wingpost access-code --scope full   # prints a one-time code, enter it in the browser
 ```
@@ -70,7 +70,7 @@ Or with Compose: `docker compose up -d` with [`compose.yaml`](compose.yaml).
 
 To come back after a crash or a reboot, `--restart unless-stopped` does it, as long as Docker starts on boot (`sudo systemctl enable docker`).
 
-The image has a health check (`wingpost health`) and stops cleanly (posts being sent finish first). The database is written with full sync, so a power cut can't lose a post that was marked as sent.
+The image has a health check (`wingpost health`) and stops cleanly: posts being sent finish first. `--stop-timeout 60` (`stop_grace_period` in Compose) gives them time; Docker's default is 10 seconds. The database is written with full sync, so a power cut can't lose a post that was marked as sent.
 
 After the first sign-in, Wingpost asks you to confirm its public URL (prefilled from the address in your browser). Callback URLs and links are built from it, never from the Host header. Change it later in Settings, or on the server with `docker exec wingpost wingpost url https://post.example.com/wingpost` (sub-paths work; use this when a proxy serves Wingpost under one).
 
@@ -105,7 +105,7 @@ On a new server, put the backup file in the current folder and run `docker run -
 Pin a version tag (like `:0.1.0`, not `:latest`), so you choose when to upgrade and always know which version to go back to. To upgrade, change the tag and start the container again:
 
 - Compose: change `image:` in `compose.yaml`, then `docker compose pull && docker compose up -d`.
-- `docker run`: `docker pull ghcr.io/dinwwwh/wingpost:<new>`, `docker rm -f wingpost`, then your `docker run` with the new tag.
+- `docker run`: `docker pull ghcr.io/dinwwwh/wingpost:<new>`, `docker stop wingpost && docker rm wingpost` (not `rm -f`, which cuts off a post being sent), then your `docker run` with the new tag.
 
 The data volume stays. Before the new version changes the database, it keeps a copy in `backups/`.
 
