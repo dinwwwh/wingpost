@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
-import { useApp } from '../ctx'
+import { useApp, useRoute } from '../ctx'
 import { accountName, ago, api, countFor, initial, isPhone, orpc, queryClient, when } from '../lib'
 import { act, Icon, Tile } from '../ui'
 
@@ -15,6 +15,9 @@ const PAGE = 100
 
 export function Inbox() {
   const { state, tz, canDraft, canWrite } = useApp()
+  const { go } = useRoute()
+  // Only accounts that are connected can get replies.
+  const listening = state.channels.filter((c) => c.enabled && c.replies && c.account)
   const [filter, setFilter] = React.useState<(typeof FILTERS)[number][0]>('all')
   const [channel, setChannel] = React.useState<string | undefined>()
   const [sel, setSel] = React.useState<string | null>(null)
@@ -104,23 +107,20 @@ export function Inbox() {
           </button>
         ))}
         <div className="fsec">Channels</div>
-        {state.channels
-          // Only accounts that are connected can get replies.
-          .filter((c) => c.enabled && c.replies && c.account)
-          .map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              className={channel === c.id ? 'fi fi-on' : 'fi'}
-              aria-pressed={channel === c.id}
-              title={accountName(c)}
-              onClick={() => show('all', c.id)}
-            >
-              <Tile id={c.platform} short={c.short} size="sm" />
-              <span className="one-line">{accountName(c)}</span>
-              <span className="fcount">{counts?.byChannel[c.id] ?? 0}</span>
-            </button>
-          ))}
+        {listening.map((c) => (
+          <button
+            key={c.id}
+            type="button"
+            className={channel === c.id ? 'fi fi-on' : 'fi'}
+            aria-pressed={channel === c.id}
+            title={accountName(c)}
+            onClick={() => show('all', c.id)}
+          >
+            <Tile id={c.platform} short={c.short} size="sm" />
+            <span className="one-line">{accountName(c)}</span>
+            <span className="fcount">{counts?.byChannel[c.id] ?? 0}</span>
+          </button>
+        ))}
         {canDraft && (
           <button type="button" className="fi" onClick={sync}>
             <Icon n="undo" />
@@ -155,7 +155,18 @@ export function Inbox() {
         ))}
         {q.data && !threads.length && (
           <div className="empty">
-            {filter === 'done' ? 'Nothing marked done.' : 'All caught up.'}
+            {filter === 'done' ? (
+              'Nothing marked done.'
+            ) : listening.length ? (
+              'All caught up.'
+            ) : (
+              <>
+                No channel gets replies yet.{' '}
+                <button type="button" className="link" onClick={() => go('settings/channels')}>
+                  Set up channels
+                </button>
+              </>
+            )}
           </div>
         )}
         {q.data?.more && (

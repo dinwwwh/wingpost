@@ -693,6 +693,24 @@ describe('web app', () => {
     }
   }, 30_000)
 
+  test('with no channel set up, the inbox says how to start getting replies', async () => {
+    const fresh = await startServer({ upstream: up.url })
+    const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    try {
+      await (await signIn(fresh, 'full', 'API')).ok('settings.finishSetup')
+      await page.goto(fresh.base)
+      await page.locator('#code-in').fill(await fresh.code('full', 'Laptop'))
+      await page.getByRole('button', { name: 'Unlock workspace' }).click()
+      await page.getByRole('button', { name: /^Inbox/ }).click()
+      await see(page.locator('.empty'), 'No channel gets replies yet.')
+      await page.locator('.empty').getByRole('button', { name: 'Set up channels' }).click()
+      await until(async () => page.url().endsWith('/settings/channels'))
+    } finally {
+      await page.close()
+      await fresh.stop()
+    }
+  }, 30_000)
+
   test('failing backups show a strip to Full sessions only', async () => {
     const s3 = startS3()
     const c = await signIn(s, 'full', 'Backups')
