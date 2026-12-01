@@ -86,12 +86,15 @@ export class Instance {
     this.restart = opts.restart
     const all = allMigrations(opts.app)
     this.migrationIds = all.map((m) => m.id)
-    // A restore asked for in Settings goes in before the database opens.
-    try {
-      applyPendingRestore(this.dataDir, this.migrationIds)
-    } catch (e) {
-      this.log.error('Could not restore the backup asked for in Settings', String(e))
-    }
+    // A restore asked for in Settings goes in before the database opens, and only in the server
+    // (the one with `restart`, which holds the folder's lock): a command run beside a server that
+    // is still stopping must not swap the database under it.
+    if (opts.restart)
+      try {
+        applyPendingRestore(this.dataDir, this.migrationIds)
+      } catch (e) {
+        this.log.error('Could not restore the backup asked for in Settings', String(e))
+      }
     this.sqlite = openDatabase(join(this.dataDir, BRAND.dbFile))
     ownerOnly(join(this.dataDir, BRAND.dbFile), 0o600)
     // Keep a copy of the database before changing its schema, for `rollback`.
