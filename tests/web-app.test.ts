@@ -1079,34 +1079,43 @@ describe('web app', () => {
     await page.close()
   }, 30_000)
 
-  test('after the server is upgraded, the next tab you open loads the new app', async () => {
-    await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')
+  test('after the server restarts (an upgrade, a restore), the next tab you open loads the app again', async () => {
+    const one = await startServer({ upstream: up.url })
     const page = track(await browser.newPage())
-    await login(page, 'full', 'Open tab')
-    const moves = async () => {
-      await page.evaluate(() => ((window as any).still = true))
-      await page
-        .getByRole('button', { name: /^Queue/ })
-        .first()
-        .click()
-      await see(page.getByRole('heading', { name: 'Queue' }))
-      const kept = await page.evaluate(() => (window as any).still === true)
-      await page.getByRole('button', { name: 'Calendar' }).first().click()
-      return kept
+    let two: Server | undefined
+    try {
+      await (await signIn(one, 'full', 'API')).ok('settings.finishSetup')
+      await page.goto(one.base)
+      await page.locator('#code-in').fill(await one.code('full', 'Open tab'))
+      await page.getByRole('button', { name: 'Unlock workspace' }).click()
+      await see(page.getByRole('heading', { name: 'Calendar' }))
+      // Did the page stay as it was (true), or load again (false)?
+      const stays = async () => {
+        await page.evaluate(() => ((window as any).still = true))
+        await page
+          .getByRole('button', { name: /^Queue/ })
+          .first()
+          .click()
+        await see(page.getByRole('heading', { name: 'Queue' }))
+        const kept = await page.evaluate(() => (window as any).still === true)
+        await page.getByRole('button', { name: 'Calendar' }).first().click()
+        await see(page.getByRole('heading', { name: 'Calendar' }))
+        return kept
+      }
+      expect(await stays()).toBe(true)
+      await one.stop()
+      two = await startServer({ upstream: up.url, dataDir: one.dataDir, port: one.port })
+      // Coming back to the tab asks the server again; then a tab loads the page from it.
+      await until(async () => {
+        await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+        return !(await stays())
+      })
+      expect(await stays()).toBe(true)
+    } finally {
+      await page.close()
+      await (two ?? one).stop()
     }
-    // Same version: tabs switch in place.
-    expect(await moves()).toBe(true)
-    // The server now answers as another version (an upgrade while the tab stayed open).
-    await page.route('**/api/rpc/state', async (route) => {
-      const res = await route.fetch()
-      const body = (await res.text()).replace(/"version":"[^"]+"/, '"version":"99.0.0"')
-      await route.fulfill({ response: res, body })
-    })
-    await page.reload()
-    await see(page.getByRole('heading', { name: 'Calendar' }))
-    expect(await moves()).toBe(false)
-    await page.close()
-  })
+  }, 40_000)
 
   test('an action with no connection says the server cannot be reached', async () => {
     await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')

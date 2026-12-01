@@ -28,6 +28,9 @@ const draft = authed('draft')
 const write = authed('write')
 const full = authed('full')
 
+/** New each time the server starts, so an open page can tell it restarted (an upgrade, a restore). */
+const BOOT = crypto.randomUUID()
+
 const appRouter = {
   state: read.handler(({ context: { inst, actor } }) => {
     const c = posts.counts(inst)
@@ -35,6 +38,7 @@ const appRouter = {
     return {
       product: BRAND.name,
       version: BRAND.version,
+      boot: BOOT,
       actor,
       baseUrl: inst.baseUrl.toString(),
       urlSource: inst.urlSource,
