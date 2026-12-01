@@ -159,6 +159,9 @@ async function uploadMedia(ctx: PlatformCtx, m: MediaFile): Promise<string> {
   return id
 }
 
+/** X sends post text with &, < and > as HTML entities. */
+const unescape = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+
 /** X counts every URL as 23 characters. */
 export const x: Platform = {
   id: 'x',
@@ -326,7 +329,7 @@ export const x: Platform = {
           postRemoteId: t.conversation_id,
           authorName: u.name ?? 'Someone',
           authorHandle: u.username ? '@' + u.username : undefined,
-          text: t.text,
+          text: unescape(t.text),
           createdAt: new Date(t.created_at),
           replyRef: t.id,
         })
