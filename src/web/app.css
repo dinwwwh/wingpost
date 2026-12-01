@@ -1643,3 +1643,8 @@ button.mday-more:hover {
     overflow-y: auto;
   }
 }
+
+/* The heat map has a column for each 3 hours of the day. */
+.hm-row {
+  grid-template-columns: 40px repeat(8, minmax(0, 1fr));
+}
