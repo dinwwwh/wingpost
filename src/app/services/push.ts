@@ -120,14 +120,21 @@ type PushMessage = {
   tag?: string
 }
 
-/** Sends to every subscribed device. Dead subscriptions, and those of signed-out sessions, are removed. */
-export async function notify(inst: Instance, msg: PushMessage) {
+/**
+ * Sends to every subscribed device, or only to those of `session`. Dead subscriptions, and those
+ * of signed-out sessions, are removed.
+ */
+export async function notify(inst: Instance, msg: PushMessage, session?: string) {
   const live = inst.db.select({ id: sessions.id }).from(sessions)
   inst.db
     .delete(pushSubs)
     .where(or(isNull(pushSubs.sessionId), notInArray(pushSubs.sessionId, live)))
     .run()
-  const subs = inst.db.select().from(pushSubs).all()
+  const subs = inst.db
+    .select()
+    .from(pushSubs)
+    .where(session ? eq(pushSubs.sessionId, session) : undefined)
+    .all()
   const v = vapid(inst)
   const jwt = vapidSigner(inst, v)
   const data = new TextEncoder().encode(JSON.stringify({ ...msg, url: msg.url ?? inst.url('') }))

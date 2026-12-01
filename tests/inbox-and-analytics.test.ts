@@ -531,6 +531,15 @@ describe('phone notifications', () => {
       'Laptop (Full): Turned off notifications',
       ...Array(3).fill('Laptop (Full): Turned on notifications'),
     ])
+    // A test goes only to the devices of the session that asked, never to someone else's phone.
+    const other = await signIn(s, 'read', 'Colleague phone')
+    await other.ok('push.subscribe', { endpoint: 'https://push.example/colleague', keys })
+    up.clear()
+    await other.ok('push.test')
+    expect(up.find((x) => x.host.includes('push.example')).map((x) => x.path)).toEqual([
+      '/colleague',
+    ])
+    await other.ok('push.unsubscribe', { endpoint: 'https://push.example/colleague' })
   })
 
   test('a failed post tells your phone', async () => {
@@ -629,16 +638,19 @@ describe('phone notifications', () => {
     await phone.ok('push.subscribe', { endpoint: 'https://push.example/phone', keys })
     await phone.ok('push.subscribe', { endpoint: 'https://10.0.0.5/inside', keys })
     up.clear()
-    await c.ok('push.test')
+    await phone.ok('push.test')
     expect(up.find((x) => x.path === '/phone')).toHaveLength(1)
     expect(up.find((x) => x.path === '/inside' || x.addr === '10.0.0.5')).toHaveLength(0)
 
+    // Signed out, the phone hears nothing more: here a failed post, which every device hears.
     const id = (await c.ok<any[]>('access.sessions')).find((x) => x.name === 'Phone').id
     await c.ok('access.revoke', { id })
+    up.fail['api.x.com/2/tweets'] = { status: 403, body: {}, method: 'POST', times: 1 }
     up.clear()
-    await c.ok('push.test')
+    const p = await c.ok('posts.save', { channels: ['x'], text: 'Fails again', action: 'now' })
+    await waitForPost(c, p.id, 'failed')
+    await until(async () => up.find((x) => x.path === '/live').length > 0)
     expect(up.find((x) => x.path === '/phone')).toHaveLength(0)
-    expect(up.find((x) => x.path === '/live')).toHaveLength(1)
 
     // Turning notifications off on a phone stops them there only.
     await c.ok('push.subscribe', { endpoint: 'https://push.example/off', keys })

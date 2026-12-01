@@ -116,7 +116,10 @@ describe('channel groups', () => {
   })
 
   test('an agent can list groups and read only their posts', async () => {
-    const g = await c.ok('groups.save', { name: 'Agents', channels: ['facebook'] })
+    // An account not set up yet can be in a group, but a post can't go there: the agent is not
+    // told to send it there, or the post would be refused.
+    const extra = await c.ok('channels.add', { platform: 'mastodon' })
+    const g = await c.ok('groups.save', { name: 'Agents', channels: ['facebook', extra.id] })
     const m = mcpClient(s.base, (await c.ok('tokens.create', { name: 'Bot', scope: 'read' })).token)
     const call = async (name: string, args: unknown) =>
       (await m('tools/call', { name, arguments: args })).body.result.structuredContent.items
@@ -125,6 +128,7 @@ describe('channel groups', () => {
       name: 'Agents',
       channels: ['facebook'],
     })
+    await c.ok('channels.remove', { id: extra.id })
     expect((await call('list_posts', { group: g.id })).map((p: any) => p.text)).toEqual([
       'Facebook and Bluesky',
     ])

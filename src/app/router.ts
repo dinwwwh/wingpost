@@ -523,7 +523,12 @@ const appRouter = {
       return { ok: true }
     }),
     test: read.handler(async ({ context }) => {
-      await push.notify(context.inst, { title: BRAND.name, body: 'Notifications are on.' })
+      // Only to this session's devices: a test never buzzes someone else's phone.
+      await push.notify(
+        context.inst,
+        { title: BRAND.name, body: 'Notifications are on.' },
+        context.actor.id,
+      )
       return { ok: true }
     }),
   },
