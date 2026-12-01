@@ -1297,6 +1297,51 @@ describe('web app', () => {
     await api.ok('settings.saveGeneral', { timezone })
   }, 30_000)
 
+  test('a post early in the morning or late at night shows at its own hour in the week', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    const { timezone } = await api.ok('settings.saveGeneral', {})
+    await api.ok('settings.saveGeneral', { timezone: 'UTC' })
+    const now = new Date()
+    const at = (h: number, m: number) =>
+      new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), h, m))
+    const ids = []
+    for (const [h, m, text] of [
+      [6, 30, 'Early bird'],
+      [22, 30, 'Night owl'],
+    ] as const)
+      ids.push(
+        (
+          await api.ok('posts.save', {
+            channels: ['bluesky'],
+            text,
+            action: 'draft',
+            scheduledAt: at(h, m),
+          })
+        ).id,
+      )
+    const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    await login(page, 'full', 'Laptop')
+    const today = page.locator('.dcol-today')
+    for (const [text, hour] of [
+      ['Early bird', '6 AM'],
+      ['Night owl', '10 PM'],
+    ]) {
+      const card = page.locator('.ev', { hasText: text })
+      await card.scrollIntoViewIfNeeded()
+      const slot = (await today
+        .getByRole('button', { name: new RegExp(` at ${hour}$`) })
+        .boundingBox())!
+      const box = (await card.boundingBox())!
+      expect(box.y).toBeGreaterThan(slot.y)
+      expect(box.y).toBeLessThan(slot.y + slot.height)
+    }
+    await page.close()
+    for (const id of ids) await api.ok('posts.remove', { id })
+    await api.ok('settings.saveGeneral', { timezone })
+  })
+
   test('a file uploaded on the Media page gets alt text, and can be deleted; an iPhone photo goes as a JPEG', async () => {
     const api = await signIn(s, 'full', 'API')
     await api.ok('settings.finishSetup')

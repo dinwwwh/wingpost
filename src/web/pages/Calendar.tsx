@@ -24,13 +24,17 @@ import {
 } from '../lib'
 import { act, Icon, Seg } from '../ui'
 
+// The week shows 8 AM to 10 PM, and earlier or later hours when a post that week needs them.
 const HSTART = 8,
   HEND = 22,
-  HH = 44
-const topOf = (t: string) => {
+  HH = 44,
+  CARD = 46
+const hoursIn = (t: string) => {
   const [h, m] = t.split(':').map(Number)
-  return Math.max(0, Math.min((h - HSTART + m / 60) * HH, (HEND - HSTART) * HH - 46))
+  return h + m / 60
 }
+const topOf = (t: string, start: number, end: number) =>
+  Math.max(0, Math.min((hoursIn(t) - start) * HH, (end - start) * HH - CARD))
 /**
  * Posts closer together than a card's height go side by side, so none hides another: each gets a
  * lane, and every post in an overlapping group gets the group's number of lanes.
@@ -176,7 +180,11 @@ export function Calendar() {
     },
   })
   const nowZ = zoned(new Date(), tz)
-  const hours = Array.from({ length: HEND - HSTART }, (_, i) => HSTART + i)
+  const weekTimes = days.flatMap((d) => (byDay.get(d) ?? []).map((x) => hoursIn(x.at.time)))
+  const hStart = Math.min(HSTART, ...weekTimes.map(Math.floor)),
+    hEnd = Math.min(24, Math.max(HEND, ...weekTimes.map((h) => Math.ceil(h + CARD / HH))))
+  const hours = Array.from({ length: hEnd - hStart }, (_, i) => hStart + i)
+  const nowH = hoursIn(nowZ.time)
 
   return (
     <>
@@ -254,7 +262,7 @@ export function Calendar() {
                   {days.map((d) => {
                     const p = parts(d)
                     const list = byDay.get(d) ?? []
-                    const tops = list.map((x) => topOf(x.at.time))
+                    const tops = list.map((x) => topOf(x.at.time, hStart, hEnd))
                     const at = lanes(tops)
                     return (
                       <div key={d} className={d === t ? 'dcol dcol-today' : 'dcol'}>
@@ -278,8 +286,8 @@ export function Calendar() {
                             </button>
                           )
                         })}
-                        {d === t && (
-                          <div className="now" style={{ top: topOf(nowZ.time) }}>
+                        {d === t && nowH >= hStart && nowH < hEnd && (
+                          <div className="now" style={{ top: topOf(nowZ.time, hStart, hEnd) }}>
                             <span className="now-dot"></span>
                           </div>
                         )}
