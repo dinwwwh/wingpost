@@ -32,6 +32,14 @@ export class Files {
   remove(key: string) {
     rmSync(this.path(key), { force: true })
   }
+  /** Removes `.part` files a crash left half written (older than a day, so never one being written). */
+  sweep() {
+    for (const f of listFiles(this.root)) {
+      const p = join(this.root, f)
+      if (f.endsWith('.part') && Date.now() - statSync(p).mtimeMs > 86400_000)
+        rmSync(p, { force: true })
+    }
+  }
 }
 
 /** Every file under `dir`, as paths relative to it with / (tar names always use /). */
