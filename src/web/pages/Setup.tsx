@@ -65,11 +65,15 @@ export function PublicUrl({
   const [v, setV] = React.useState(() => (unsaved ? url('./') : state.baseUrl))
   // The server saves it with a trailing slash, so compare the same way.
   const changed = asSaved(v) !== state.baseUrl
+  // The app is served under the saved URL's path, so this page is only reached under the same path.
+  const samePath = URL.parse(asSaved(v))?.pathname === new URL(url('./')).pathname
   const [busy, setBusy] = React.useState(false)
   async function save(value: string, quiet: boolean) {
     setBusy(true)
     try {
       await api.settings.savePublicUrl({ url: value })
+      // Another path: this page is gone from where it is, so go where the app now is.
+      if (!samePath) return location.assign(asSaved(value))
       if (!quiet) toast('Public URL saved')
       await refresh()
     } catch (err) {
@@ -78,12 +82,13 @@ export function PublicUrl({
       setBusy(false)
     }
   }
-  // On Setup, save a moment after typing stops (and the prefilled value right away).
+  // On Setup, save a moment after typing stops (and the prefilled value right away). Not another
+  // path, half typed perhaps: that one waits for Save.
   React.useEffect(() => {
-    if (!setup || locked || !changed || !URL.canParse(v.trim())) return
+    if (!setup || locked || !changed || !samePath || !URL.canParse(v.trim())) return
     const t = setTimeout(() => void save(v, true), unsaved ? 0 : 500)
     return () => clearTimeout(t)
-  }, [setup, locked, v, changed, unsaved])
+  }, [setup, locked, v, changed, unsaved, samePath])
   const help =
     state.urlSource === 'fixed'
       ? 'Set by the server.'
@@ -114,7 +119,7 @@ export function PublicUrl({
             spellCheck={false}
             onChange={(e) => setV(e.target.value)}
           />
-          {!setup && changed && (
+          {(!setup || !samePath) && changed && (
             <button type="submit" className="btn" disabled={busy}>
               Save
             </button>

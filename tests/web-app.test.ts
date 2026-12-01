@@ -1034,7 +1034,7 @@ describe('web app', () => {
     }
   }, 30_000)
 
-  test('Setup saves the public URL once as you type it', async () => {
+  test('Setup saves the public URL once as you type it, and another path only on Save', async () => {
     const fresh = await startServer({ upstream: up.url })
     const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
     try {
@@ -1053,6 +1053,11 @@ describe('web app', () => {
         'Changed the public URL to https://post.example.com/',
         expect.stringContaining('Changed the public URL to http://'),
       ])
+      // Another path would move the app away from this page, maybe half typed: it waits for Save.
+      await page.locator('#public-url').fill('https://post.example.com/w')
+      await see(page.getByRole('button', { name: 'Save' }))
+      await Bun.sleep(1500)
+      expect(await saved()).toHaveLength(2)
     } finally {
       await page.close()
       await fresh.stop()

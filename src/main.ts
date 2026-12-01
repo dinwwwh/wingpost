@@ -196,7 +196,7 @@ async function run(cmd: string, args: string[], flags: Flags) {
         // In the image (see README), the command runs through docker exec.
         const cmd = existsSync('/.dockerenv')
           ? `docker exec -it ${BRAND.bin} ${BRAND.bin} access-code`
-          : `${BRAND.bin} access-code --data ${cfg.dataDir}`
+          : `${BRAND.bin} access-code --data ${cfg.dataDir}${cfg.port === 8080 ? '' : ` --port ${cfg.port}`}`
         inst.log.info(`Sign in: run \`${cmd}\` and enter the code at ${inst.baseUrl}`)
       }
       let stopping = false

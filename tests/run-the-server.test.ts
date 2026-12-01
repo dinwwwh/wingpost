@@ -23,6 +23,8 @@ describe('serving under a sub-path', () => {
 
     const html = await (await fetch(s.base)).text()
     expect(html).toContain('<base href="/wp/"')
+    // Uptime monitors and curl -I ask with HEAD.
+    expect((await fetch(s.base + 'inbox', { method: 'HEAD' })).status).toBe(200)
     expect(html).toContain('manifest.webmanifest')
     expect((await fetch(origin + '/wp')).status).toBe(200)
     expect((await fetch(origin + '/')).status).toBe(404)

@@ -176,7 +176,8 @@ export function createFetchHandler(opts: {
     // Any other page is the app itself, which routes in the browser.
     if (
       opts.web &&
-      req.method === 'GET' &&
+      // HEAD too: uptime monitors and curl -I ask that way.
+      (req.method === 'GET' || req.method === 'HEAD') &&
       !path.startsWith('api/') &&
       !/\.[a-z0-9]{2,5}$/i.test(path)
     ) {
