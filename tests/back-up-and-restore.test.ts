@@ -103,12 +103,19 @@ describe('backups', () => {
       '400 Use a backup password of at least 10 characters, or leave it empty',
     )
     expect((await c.ok('backup.state')).storage).toBe(null)
+    // Test connection checks what is typed, before anything is saved.
+    expect((await c.ok('backup.test', storage)).ok).toBe(true)
+    expect(
+      JSON.stringify((await c.call('backup.test', { ...storage, bucket: 'nope' })).error),
+    ).toContain('bucket does not exist')
+    expect((await c.ok('backup.state')).storage).toBe(null)
     const saved = await c.ok('backup.saveStorage', storage)
     expect(saved.storage.prefix).toBe('wingpost/')
     expect(saved.secretUpdatedAt).not.toBe(null)
     expect(saved.passwordUpdatedAt).toBe(null)
     expect([...s3.objects.keys()]).toEqual([]) // the test file is cleaned up
-    expect((await c.ok('backup.test')).ok).toBe(true)
+    // Once saved, the secret need not be typed again.
+    expect((await c.ok('backup.test', { ...saved.storage })).ok).toBe(true)
 
     // Without a password: a plain tar of the database and media.
     const plain = await c.ok('backup.now')
@@ -233,7 +240,7 @@ describe('backups', () => {
     const bsky = (await c3.ok<any[]>('channels.list')).find((x) => x.id === 'bluesky')
     expect(bsky.fields.find((f: any) => f.key === 'appPassword').set).toBe(true)
     expect((await c3.ok('channels.test', { id: 'bluesky' })).ok).toBe(true)
-    expect((await c3.ok('backup.test')).ok).toBe(true)
+    expect((await c3.ok('backup.test', (await c3.ok('backup.state')).storage)).ok).toBe(true)
     expect(
       JSON.stringify([await c3.ok('channels.list'), await c3.ok('backup.state')]),
     ).not.toContain('s3-secret-value')
