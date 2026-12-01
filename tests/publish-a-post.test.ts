@@ -12,6 +12,7 @@ import {
   connectTelegram,
   connectThreads,
   memoryRise,
+  mp4,
   phonePhoto,
   photo,
   PNG,
@@ -498,6 +499,18 @@ describe('publishing a post', () => {
       'clip.webm: X takes only MP4 or MOV videos.',
     ])
     await c.ok('media.remove', { id: webm.id })
+  })
+
+  test('a video longer than a channel takes is refused before anything is sent', async () => {
+    await connectMastodon(c)
+    const v = await addFile(c, mp4(200), 'long.mp4')
+    expect(v.seconds).toBe(200)
+    const check = { channels: ['x', 'bluesky', 'mastodon'], text: 'Clip', media: [{ id: v.id }] }
+    expect((await c.ok('posts.check', { ...check, action: 'now' })).problems).toEqual([
+      'long.mp4 is 3:20 long; X takes videos up to 2:20.',
+      'long.mp4 is 3:20 long; Bluesky takes videos up to 3:00.',
+    ])
+    await c.ok('media.remove', { id: v.id })
   })
 
   test('a large video goes to Facebook and Mastodon without the server holding it in memory', async () => {

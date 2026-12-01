@@ -228,6 +228,14 @@ function Side({ m, onDeleted }: { m: MediaItem; onDeleted: () => void }) {
             </dd>
           </>
         )}
+        {m.seconds && (
+          <>
+            <dt>Length</dt>
+            <dd>
+              {Math.floor(m.seconds / 60)}:{String(m.seconds % 60).padStart(2, '0')}
+            </dd>
+          </>
+        )}
         <dt>Added</dt>
         <dd>{shortDate(m.createdAt, tz)}</dd>
         <dt>Used in</dt>

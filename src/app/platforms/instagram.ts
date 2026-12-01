@@ -126,6 +126,7 @@ export const instagram: Platform = {
     imageTypes: ['image/jpeg', 'image/png', 'image/webp'],
     videoTypes: ['video/mp4', 'video/quicktime'],
     maxVideoBytes: 300_000_000,
+    maxVideoSeconds: 900,
     byUrl: true,
     jpeg: true,
     needed: true,

@@ -9,6 +9,7 @@ import {
   connectAll,
   connectLinkedIn,
   connectMastodon,
+  mp4,
   PNG,
   type Server,
   signIn,
@@ -1175,6 +1176,11 @@ describe('web app', () => {
     const after = (await api.ok('media.list')).items.map((m: any) => [m.name, m.mime])
     expect(after).toContainEqual(['IMG_7.jpg', 'image/jpeg'])
     expect(after.map((m: any) => m[0])).not.toContain('IMG_8.HEIC')
+    // A video shows how long it is.
+    const clip = { name: 'walk.mp4', mimeType: 'video/mp4', buffer: Buffer.from(mp4(75)) }
+    await file.setInputFiles(clip)
+    await see(side.locator('.med-name'), 'walk.mp4')
+    await see(side.locator('dd', { hasText: '1:15' }))
     await page.close()
   }, 30_000)
 

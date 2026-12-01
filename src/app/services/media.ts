@@ -45,6 +45,7 @@ function dto(m: MediaRow & { used?: number }) {
     size: m.size,
     width: m.width,
     height: m.height,
+    seconds: m.seconds,
     alt: m.alt,
     createdAt: m.createdAt,
     used: m.used ?? 0,
@@ -146,6 +147,7 @@ export async function upload(
     renameSync(part, dest)
     // As the photo shows: a phone photo turned by its EXIF orientation reports its turned size.
     const dims = kind === 'image' ? await new Bun.Image(dest).metadata().catch(() => null) : null
+    const seconds = kind === 'video' ? await videoSeconds(dest).catch(() => null) : null
     try {
       inst.db
         .insert(media)
@@ -157,6 +159,7 @@ export async function upload(
           size,
           width: dims?.width ?? null,
           height: dims?.height ?? null,
+          seconds,
           alt: alt.slice(0, MAX_ALT),
           fileKey: key,
           createdAt: inst.now(),
@@ -172,6 +175,40 @@ export async function upload(
   } finally {
     rmSync(part, { force: true })
   }
+}
+
+/**
+ * A video's length in whole seconds (rounded up), from the header of an MP4 or MOV (the `mvhd` box
+ * inside `moov`), which may sit at either end of the file; null when it cannot be found (WebM).
+ * Reads only box headers, never the video itself.
+ */
+async function videoSeconds(path: string): Promise<number | null> {
+  const f = Bun.file(path)
+  const read = async (at: number, n: number) => {
+    const b = await f.slice(at, at + n).bytes()
+    return { b, v: new DataView(b.buffer, b.byteOffset, b.byteLength) }
+  }
+  // The box of this type between `from` and `to`: where its insides start and end.
+  const find = async (type: string, from: number, to: number) => {
+    for (let at = from, n = 0; at + 8 <= to && n < 1000; n++) {
+      const { b, v } = await read(at, 16)
+      let size = v.getUint32(0)
+      let head = 8
+      if (size === 1 && b.length === 16) [size, head] = [Number(v.getBigUint64(8)), 16]
+      else if (size === 0) size = to - at
+      if (size < head) return null
+      if (String.fromCharCode(...b.subarray(4, 8)) === type) return [at + head, at + size]
+      at += size
+    }
+    return null
+  }
+  const moov = await find('moov', 0, f.size)
+  const mvhd = moov && (await find('mvhd', moov[0], moov[1]))
+  if (!mvhd) return null
+  const { b, v } = await read(mvhd[0], 32)
+  const [scale, length] =
+    b[0] === 1 ? [v.getUint32(20), Number(v.getBigUint64(24))] : [v.getUint32(12), v.getUint32(16)]
+  return scale ? Math.ceil(length / scale) : null
 }
 
 /** Changes a file's alt text for `actor` and logs it. */

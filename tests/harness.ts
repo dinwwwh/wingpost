@@ -122,8 +122,17 @@ export async function startServer(
     noUrl?: boolean
     /** Start again where a stopped server was: same port, so open pages and cookies carry over. */
     port?: number
+    tries?: number
   } = {},
-) {
+): Promise<{
+  base: string
+  port: number
+  dataDir: string
+  proc: Bun.Subprocess<'ignore', 'pipe', 'pipe'>
+  cli: (...args: string[]) => Promise<{ out: string; err: string; code: number }>
+  code: (scope?: Scope, name?: string) => Promise<string>
+  stop: (now?: boolean) => Promise<void>
+}> {
   const port = opts.port ?? freePort()
   const dataDir = opts.dataDir ?? tmp('wp-data')
   const url = `http://127.0.0.1:${port}${opts.path ?? ''}`
@@ -146,7 +155,23 @@ export async function startServer(
   })
   running.add(proc)
   void proc.exited.then(() => running.delete(proc))
+  // Read what it prints, so a full pipe never stalls it, and to know it is this server that listens.
+  let log = ''
+  for (const stream of [proc.stdout, proc.stderr])
+    void (async () => {
+      for await (const text of stream.pipeThrough(new TextDecoderStream()))
+        log = (log + text).slice(-20_000)
+    })()
   const base = url.endsWith('/') ? url : url + '/'
+  if (!opts.cmd) {
+    // The port was free a moment ago, but a server from a test file running alongside may take it
+    // first: then another server would answer here. Start again on another port.
+    const until = Date.now() + 20_000
+    while (!log.includes(' listening on ') && proc.exitCode === null && Date.now() < until)
+      await Bun.sleep(20)
+    if (proc.exitCode !== null && !opts.port && (opts.tries ?? 0) < 3)
+      return startServer({ ...opts, dataDir, tries: (opts.tries ?? 0) + 1 })
+  }
   await waitFor((opts.noUrl ? `http://127.0.0.1:${port}/` : base) + 'manifest.webmanifest')
   const cli = async (...args: string[]) => {
     const p = Bun.spawn([...BIN, ...args, '--data', dataDir], {
@@ -424,6 +449,30 @@ export const uploadPng = (c: Client, name = 'shot.png', alt = 'A tiny test image
 /** Uploads a tiny MP4 (just its header) as clip.mp4. */
 export const uploadMp4 = (c: Client) =>
   upload(c, new Uint8Array([0, 0, 0, 0x18, ...new TextEncoder().encode('ftypmp42')]), 'clip.mp4')
+
+/**
+ * A small MP4 that says it is `seconds` long, with its header (moov) after the video data, as many
+ * cameras write it, and that data in a box with a 64-bit size.
+ */
+export function mp4(seconds: number) {
+  const box = (type: string, ...parts: Uint8Array[]) => {
+    const body = Buffer.concat(parts)
+    const head = Buffer.alloc(8)
+    head.writeUInt32BE(8 + body.length)
+    head.write(type, 4, 'latin1')
+    return Buffer.concat([head, body])
+  }
+  const mvhd = Buffer.alloc(100) // version 0: times, then the time scale and length at 12 and 16
+  mvhd.writeUInt32BE(600, 12)
+  mvhd.writeUInt32BE(seconds * 600, 16)
+  const mdat = Buffer.alloc(16 + 1000)
+  mdat.writeUInt32BE(1)
+  mdat.write('mdat', 4, 'latin1')
+  mdat.writeBigUInt64BE(BigInt(mdat.length), 8)
+  return new Uint8Array(
+    Buffer.concat([box('ftyp', Buffer.from('isom\0\0\0\0')), mdat, box('moov', box('mvhd', mvhd))]),
+  )
+}
 
 /** Calls the MCP endpoint with a bearer token. */
 export function mcpClient(base: string, token: string) {

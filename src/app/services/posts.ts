@@ -334,6 +334,11 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
           : (m.mime === 'image/gif' && takes.maxGifBytes) || takes.maxImageBytes
       if (max && m.size > max && !copy)
         out.push(`${m.name} is larger than ${+(max / 1_000_000).toFixed(1)} MB, the ${name} limit.`)
+      const longest = m.kind === 'video' && takes.maxVideoSeconds
+      if (longest && m.seconds && m.seconds > longest)
+        out.push(
+          `${m.name} is ${clock(m.seconds)} long; ${name} takes videos up to ${clock(longest)}.`,
+        )
       const [narrowest, widest] = takes.aspect ?? []
       const ratio = m.kind === 'image' && m.width && m.height ? m.width / m.height : 1
       if (narrowest && ratio < shape(narrowest) - 0.01)
@@ -348,6 +353,9 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
   }
   return out
 }
+
+/** 130 -> "2:10". */
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 
 /** '4:5' -> 0.8, width over height. */
 const shape = (s: string) => {
@@ -375,6 +383,7 @@ function mediaRows(inst: Instance, refs: { id: string }[]) {
       name: media.name,
       width: media.width,
       height: media.height,
+      seconds: media.seconds,
     })
     .from(media)
     .where(
