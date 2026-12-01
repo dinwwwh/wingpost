@@ -220,6 +220,10 @@ export function counts(inst: Instance, channelIds?: string[]) {
   return c
 }
 
+/** "The reply is 3 characters too long": every length check says by how much. */
+export const tooLong = (what: string, over: number) =>
+  `${what} is ${over} character${over > 1 ? 's' : ''} too long`
+
 /** In SQL over post_targets joined with posts: the text a channel got (its own version, else the post's). */
 export const channelText = sql<string>`COALESCE(${postTargets.textOverride}, ${posts.text})`
 
@@ -283,9 +287,7 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     if (status === 'need') out.push(`${name} is not set up yet. Finish it in Settings › Channels.`)
     const [t] = textFor(p.threads, input.overrides?.[id] ?? input.text, input.thread ?? [])
     if (!t.trim() && !input.media?.length) out.push(`The ${name} version is empty.`)
-    const over = count(t) - limit
-    if (over > 0)
-      out.push(`The ${name} version is ${over} character${over > 1 ? 's' : ''} too long.`)
+    if (count(t) > limit) out.push(`${tooLong(`The ${name} version`, count(t) - limit)}.`)
     // Each part goes out as its own post, so each has its own link limit.
     const links = (what: string, text: string) => {
       const n = linkCount(text)
@@ -296,12 +298,13 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     // Thread posts and the first comment go out as replies or comments, which may be shorter.
     if (p.threads)
       for (const [i, part] of (input.thread ?? []).entries()) {
-        if (count(part) > commentLimit) out.push(`Thread post ${i + 2} is too long for ${name}.`)
+        if (count(part) > commentLimit)
+          out.push(`${tooLong(`Thread post ${i + 2}`, count(part) - commentLimit)} for ${name}.`)
         links(`Thread post ${i + 2}`, part)
       }
     if (p.firstComment && input.firstComment) {
-      if (count(input.firstComment) > commentLimit)
-        out.push(`The first comment is too long for ${name}.`)
+      const over = count(input.firstComment) - commentLimit
+      if (over > 0) out.push(`${tooLong('The first comment', over)} for ${name}.`)
       links('The first comment', input.firstComment)
     }
     if (vids && media.length > 1) out.push(`${name} takes one video on its own, with no images.`)

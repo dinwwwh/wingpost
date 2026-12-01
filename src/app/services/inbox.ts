@@ -10,7 +10,7 @@ import { inbox, posts, postTargets } from '../schema'
 import { auditReply } from './audit'
 import { rest, resting } from './background'
 import * as channels from './channels'
-import { channelText } from './posts'
+import { channelText, tooLong } from './posts'
 import { general } from './settings'
 
 const byThread = (key: string) => eq(inbox.threadKey, key)
@@ -239,8 +239,8 @@ export async function reply(inst: Instance, actor: Actor, key: string, text: str
   if (!p.reply) throw new UserError(`${p.name} replies are not supported yet.`)
   const why = channels.cannot(inst, id, 'inbox')
   if (why) throw new UserError(why)
-  if (countFor(p.id, text) > channels.limitsOf(inst, channels.row(inst, id)).commentLimit)
-    throw new UserError(`The reply is too long for ${name}.`)
+  const over = countFor(p.id, text) - channels.limitsOf(inst, channels.row(inst, id)).commentLimit
+  if (over > 0) throw new UserError(`${tooLong('The reply', over)} for ${name}.`)
   const r = await channels.told(
     p.reply(channels.ctxFor(inst, id), target.replyRef, text).catch((e) => {
       rest(inst, id, e)

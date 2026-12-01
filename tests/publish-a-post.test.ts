@@ -1841,13 +1841,13 @@ describe('channels and limits', () => {
     // Facebook takes 63,206 in the post and 8,000 in a comment.
     expect(await check(['facebook'], ['b'.repeat(8000)])).toEqual([])
     expect(await check(['facebook'], ['b'.repeat(8001)])).toEqual([
-      'Thread post 2 is too long for Facebook.',
+      'Thread post 2 is 1 character too long for Facebook.',
     ])
     // LinkedIn takes 3,000 in the post and 1,250 in a comment.
     expect(await check(['linkedin'], ['b'.repeat(1251)], 'c'.repeat(1251))).toEqual([
       'The LinkedIn version is 1000 characters too long.',
-      'Thread post 2 is too long for LinkedIn.',
-      'The first comment is too long for LinkedIn.',
+      'Thread post 2 is 1 character too long for LinkedIn.',
+      'The first comment is 1 character too long for LinkedIn.',
     ])
     // Telegram has no threads: 4,000 + two line breaks + 100 is 6 over its 4,096 limit.
     expect(await check(['telegram'], ['b'.repeat(100)])).toEqual([

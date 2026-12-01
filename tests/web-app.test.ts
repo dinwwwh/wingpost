@@ -625,7 +625,7 @@ describe('web app', () => {
     await dialog.getByLabel('Thread post 2').fill('b'.repeat(320))
     const alert = dialog.getByRole('alert')
     await see(alert, 'The Bluesky version is 10 characters too long.')
-    await see(alert, 'Thread post 2 is too long for Bluesky.')
+    await see(alert, 'Thread post 2 is 20 characters too long for Bluesky.')
     await ctx.close()
   }, 30_000)
 

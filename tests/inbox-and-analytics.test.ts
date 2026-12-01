@@ -117,11 +117,11 @@ describe('the inbox', () => {
       '400 Write a reply first.',
     )
     expect(await c.err('inbox.reply', { key: ann.key, text: 'a'.repeat(301) })).toBe(
-      '400 The reply is too long for Bluesky.',
+      '400 The reply is 1 character too long for Bluesky.',
     )
     // A Facebook reply is a comment, which is shorter than a post.
     expect(await c.err('inbox.reply', { key: fb.key, text: 'a'.repeat(8001) })).toBe(
-      '400 The reply is too long for Facebook.',
+      '400 The reply is 1 character too long for Facebook.',
     )
     expect(await c.err('inbox.reply', { key: 'gone', text: 'hi' })).toBe(
       '404 Conversation not found',
