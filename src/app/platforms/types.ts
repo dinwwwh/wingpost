@@ -104,7 +104,10 @@ export type Metrics = {
 /** What files a channel takes. Sizes are per file, in bytes. */
 export type Media = {
   maxImages: number
-  /** The only image and video types it takes; any type the library takes when not set. */
+  /**
+   * The only image and video types it takes; any type the library takes when not set. Another
+   * photo type goes as a JPEG copy where one can be sent (`jpeg`, or not `byUrl`).
+   */
   imageTypes?: string[]
   videoTypes?: string[]
   maxImageBytes?: number
@@ -115,11 +118,11 @@ export type Media = {
   maxVideoBytes?: number
   /** The most text that can go with the files in one message (Telegram); more goes on its own. */
   caption?: number
-  /** Takes files by link (Threads), so a photo over maxImageBytes cannot be made smaller first. */
+  /** Takes files by link (Threads), so a photo over maxImageBytes cannot be made smaller first, unless `jpeg`. */
   byUrl?: boolean
   /** Shows a photo's file as sent, EXIF (such as where it was taken) and all (Bluesky). */
   keepsExif?: boolean
-  /** Photos go as JPEG copies, so any size works (Instagram). */
+  /** Photos go as JPEG copies, so any size works (Threads, Instagram). */
   jpeg?: boolean
   /** A post needs a photo or video (Instagram). */
   needed?: boolean

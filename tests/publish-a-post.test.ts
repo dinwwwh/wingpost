@@ -280,7 +280,9 @@ describe('publishing a post', () => {
       const anyone = (q: string) => fetch(new URL(link.pathname.slice(1) + q, s.base))
       const got = await anyone(link.search)
       expect(got.status).toBe(200)
-      expect(new Uint8Array(await got.arrayBuffer())).toEqual(new Uint8Array(PNG))
+      // A JPEG copy, at most 1440 px wide, as Threads shows it.
+      expect(link.searchParams.has('jpeg')).toBe(true)
+      expect(got.headers.get('content-type')).toBe('image/jpeg')
       expect((await anyone('')).status).toBe(401)
       // A signature off by one character is refused.
       const forged = link.search.replace(/sig=(.)/, (_, ch) => `sig=${ch === '0' ? '1' : '0'}`)
@@ -611,17 +613,45 @@ describe('publishing a post', () => {
           action: 'now',
         })
       ).problems
-    expect(await problems(gif.id)).toEqual(['moving.gif: Threads takes only JPEG or PNG images.'])
-    expect(await problems(webp.id)).toEqual([
-      'photo.webp: Threads takes only JPEG or PNG images.',
-      'photo.webp: LinkedIn takes only JPEG, PNG or GIF images.',
-      'photo.webp: Facebook takes only JPEG, PNG or GIF images.',
+    expect(await problems(gif.id)).toEqual([
+      'moving.gif: Threads takes only JPEG, PNG or WebP images.',
     ])
+    // A WebP photo goes as a JPEG copy where the channel takes no WebP.
+    expect(await problems(webp.id)).toEqual([])
     // An iPhone video is a MOV.
     const mov = await send('clip.mov', '\0\0\0\x14ftypqt  ')
     expect(await problems(mov.id)).toEqual(['clip.mov: LinkedIn takes only MP4 videos.'])
     for (const m of [gif, webp, mov]) await c.ok('media.remove', { id: m.id })
     await c.ok('settings.savePublicUrl', { url: s.base })
+  })
+
+  test('a WebP photo goes to LinkedIn and Threads as a JPEG, which they can show', async () => {
+    await connectThreads(c)
+    await connectLinkedIn(c)
+    const webp = await new Bun.Image(photo(40, 30)).webp().blob()
+    const m = await addFile(c, webp, 'photo.webp')
+    await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+    try {
+      up.clear()
+      const p = await c.ok('posts.save', {
+        channels: ['linkedin', 'threads'],
+        text: 'Look',
+        media: [{ id: m.id }],
+        action: 'now',
+      })
+      await waitForPost(c, p.id, 'published')
+      const jpeg = (b: Uint8Array) => Array.from(b.subarray(0, 3))
+      const [put] = up.find((x) => x.path.startsWith('/dms-uploads/') && x.method === 'PUT')
+      expect(jpeg(put.body)).toEqual([0xff, 0xd8, 0xff])
+      const [made] = up.find((x) => x.path === '/v1.0/77/threads').map((x) => x.body)
+      const link = new URL(made.image_url)
+      const got = await fetch(new URL(link.pathname.slice(1) + link.search, s.base))
+      expect(got.headers.get('content-type')).toBe('image/jpeg')
+      expect(jpeg(new Uint8Array(await got.arrayBuffer()))).toEqual([0xff, 0xd8, 0xff])
+    } finally {
+      await c.ok('settings.savePublicUrl', { url: s.base })
+      await c.ok('media.remove', { id: m.id }).catch(() => {})
+    }
   })
 
   test('an X video goes up as a video and the post waits until X has processed it', async () => {

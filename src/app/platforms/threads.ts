@@ -34,7 +34,7 @@ async function mediaContainer(
     `${user}/threads`,
     {
       media_type: kind,
-      [kind === 'VIDEO' ? 'video_url' : 'image_url']: mediaLink(m, 'Threads'),
+      [kind === 'VIDEO' ? 'video_url' : 'image_url']: mediaLink(m, 'Threads', kind === 'IMAGE'),
       alt_text: m.alt ? m.alt.slice(0, 1000) : undefined,
       ...extra,
     },
@@ -161,13 +161,15 @@ export const threads: Platform = {
   oauth: true,
   threads: 'replies',
   firstComment: true,
+  // Photos go as JPEG copies at most 1440 px wide, the widest Threads shows, so any size works.
   media: {
     maxImages: 20,
-    imageTypes: ['image/jpeg', 'image/png'],
+    imageTypes: ['image/jpeg', 'image/png', 'image/webp'],
     videoTypes: ['video/mp4', 'video/quicktime'],
     maxImageBytes: 8_000_000,
     maxVideoBytes: 1_000_000_000,
     byUrl: true,
+    jpeg: true,
   },
   inboxEvery: 15,
 

@@ -86,11 +86,13 @@ export function startUpstream() {
             typeof v === 'string' ? v : `<file ${(v as File).name ?? 'blob'} ${(v as File).size}>`,
           ]),
         )
-      } else if (req.method === 'POST') {
+      } else if (req.method === 'POST' || req.method === 'PUT') {
         const b = new Uint8Array(await req.arrayBuffer())
-        // Pushes and Bluesky photos are kept whole, to read what was sent.
+        // Pushes, Bluesky photos and LinkedIn uploads are kept whole, to read what was sent.
         body =
-          host.includes('push.example') || u.pathname.endsWith('uploadBlob')
+          host.includes('push.example') ||
+          u.pathname.endsWith('uploadBlob') ||
+          u.pathname.startsWith('/dms-uploads/')
             ? b
             : `<${b.byteLength} bytes>`
       }

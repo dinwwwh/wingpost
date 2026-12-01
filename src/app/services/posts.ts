@@ -322,17 +322,17 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     if (media.length - vids > takes.maxImages)
       out.push(`${name} takes at most ${takes.maxImages} images.`)
     for (const m of media) {
+      // A photo that is too big, or of a type the channel does not show, goes out as a JPEG copy,
+      // where the file is sent itself or a JPEG copy is.
+      const copy = m.kind === 'image' && shrinks(m.mime) && (!takes.byUrl || takes.jpeg)
       const types = m.kind === 'video' ? takes.videoTypes : takes.imageTypes
-      if (types && !types.includes(m.mime))
+      if (types && !types.includes(m.mime) && !copy)
         out.push(`${m.name}: ${name} takes only ${orList(types.map(typeName))} ${m.kind}s.`)
       const max =
         m.kind === 'video'
           ? takes.maxVideoBytes
           : (m.mime === 'image/gif' && takes.maxGifBytes) || takes.maxImageBytes
-      // A photo that is too big is made smaller when it goes out, where the file is sent itself
-      // or a JPEG copy is.
-      const smaller = m.kind === 'image' && shrinks(m.mime) && (!takes.byUrl || takes.jpeg)
-      if (max && m.size > max && !smaller)
+      if (max && m.size > max && !copy)
         out.push(`${m.name} is larger than ${+(max / 1_000_000).toFixed(1)} MB, the ${name} limit.`)
       const [narrowest, widest] = takes.aspect ?? []
       const ratio = m.kind === 'image' && m.width && m.height ? m.width / m.height : 1
