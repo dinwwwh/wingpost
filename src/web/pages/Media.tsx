@@ -226,7 +226,7 @@ function Side({ m, onDeleted }: { m: MediaItem; onDeleted: () => void }) {
             </dd>
           </>
         )}
-        {m.seconds && (
+        {!!m.seconds && (
           <>
             <dt>Length</dt>
             <dd>

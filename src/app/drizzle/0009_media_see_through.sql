@@ -1,0 +1,1 @@
+ALTER TABLE `media` ADD `see_through` integer DEFAULT false NOT NULL;

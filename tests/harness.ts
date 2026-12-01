@@ -371,14 +371,22 @@ export async function connectDiscord(c: Client) {
 }
 
 export const PNG = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGM45MgDAALYARBHDarQAAAAAElFTkSuQmCC',
   'base64',
 )
 
-/** A real PNG photo of random noise, w x h: about 3 bytes a pixel, as noise does not compress. */
-export function photo(w: number, h: number) {
-  const rows = randomBytes((w * 3 + 1) * h)
-  for (let y = 0; y < h; y++) rows[y * (w * 3 + 1)] = 0 // no filter
+/**
+ * A real PNG photo of random noise, w x h: about 3 bytes a pixel, as noise does not compress.
+ * `clear` makes its left half see-through.
+ */
+export function photo(w: number, h: number, clear = false) {
+  const bpp = clear ? 4 : 3
+  const rows = randomBytes((w * bpp + 1) * h)
+  for (let y = 0; y < h; y++) {
+    rows[y * (w * bpp + 1)] = 0 // no filter
+    if (clear)
+      for (let x = 0; x < w; x++) rows[y * (w * 4 + 1) + 1 + x * 4 + 3] = x < w / 2 ? 0 : 255
+  }
   const chunk = (type: string, data: Buffer) => {
     const b = Buffer.alloc(12 + data.length)
     b.writeUInt32BE(data.length)
@@ -390,7 +398,7 @@ export function photo(w: number, h: number) {
   const head = Buffer.alloc(13)
   head.writeUInt32BE(w)
   head.writeUInt32BE(h, 4)
-  head.set([8, 2], 8) // 8-bit RGB
+  head.set([8, clear ? 6 : 2], 8) // 8-bit RGB, or RGBA
   return Buffer.concat([
     PNG.subarray(0, 8),
     chunk('IHDR', head),

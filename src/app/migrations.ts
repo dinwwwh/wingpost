@@ -9,6 +9,7 @@ import accounts from './drizzle/0005_accounts_and_apps.sql' with { type: 'text' 
 import groups from './drizzle/0006_channel_groups.sql' with { type: 'text' }
 import videoSeconds from './drizzle/0007_video_seconds.sql' with { type: 'text' }
 import retryAt from './drizzle/0008_target_retry_at.sql' with { type: 'text' }
+import seeThrough from './drizzle/0009_media_see_through.sql' with { type: 'text' }
 
 export const appMigrations: Migration[] = [
   { id: 'app:0000_init', up: init },
@@ -20,4 +21,5 @@ export const appMigrations: Migration[] = [
   { id: 'app:0006_channel_groups', up: groups },
   { id: 'app:0007_video_seconds', up: videoSeconds },
   { id: 'app:0008_target_retry_at', up: retryAt },
+  { id: 'app:0009_media_see_through', up: seeThrough },
 ]
