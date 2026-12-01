@@ -40,12 +40,14 @@ export function Mcp() {
       id: 'claude-desktop',
       label: 'Claude Desktop',
       where: 'claude_desktop_config.json',
+      // The header goes through env: on Windows, a space inside args breaks the command.
       code: JSON.stringify(
         {
           mcpServers: {
             [BRAND.bin]: {
               command: 'npx',
-              args: ['-y', 'mcp-remote', s.url, '--header', `Authorization: Bearer ${tok}`],
+              args: ['-y', 'mcp-remote', s.url, '--header', 'Authorization:${AUTH_HEADER}'],
+              env: { AUTH_HEADER: `Bearer ${tok}` },
             },
           },
         },
