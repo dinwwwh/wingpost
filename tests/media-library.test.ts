@@ -43,6 +43,17 @@ describe('media library', () => {
     // Made once and kept: the next ask gets the same copy, and the copy has no link of its own.
     expect(await (await c.fetch(`${m.path}?thumb`)).bytes()).toEqual(bytes)
     expect((await c.fetch(`${m.path}.thumb.webp`)).status).toBe(404)
+    // A GIF comes whole, so it keeps moving.
+    const gif = new FormData()
+    gif.append(
+      'file',
+      new File([new TextEncoder().encode('GIF89a\x01\0\x01\0\0\0\0;')], 'move.gif'),
+    )
+    const [g] = await (await c.fetch('api/media', { method: 'POST', body: gif })).json()
+    const whole = await c.fetch(`${g.path}?thumb`)
+    expect(whole.headers.get('content-type')).toBe('image/gif')
+    expect((await whole.bytes()).length).toBe(g.size)
+    await c.ok('media.remove', { id: g.id })
     // A copy is only for someone signed in.
     expect((await fetch(`${s.base}${m.path}?thumb`)).status).toBe(401)
     await c.ok('media.remove', { id: m.id })

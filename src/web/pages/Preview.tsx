@@ -236,7 +236,7 @@ function Pic({ m, more, alt }: { m: PvMedia; more?: number; alt: boolean }) {
       ) : m.kind === 'video' ? (
         <video src={src} muted playsInline preload="metadata" aria-label={m.alt || 'Video'} />
       ) : (
-        <img src={src} alt={m.alt} loading="lazy" />
+        <img src={`${src}?thumb`} alt={m.alt} loading="lazy" />
       )}
       {m.kind === 'video' && (
         <span className="pvm-play">
