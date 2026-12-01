@@ -137,6 +137,11 @@ function Editor({
   const [pv, setPv] = React.useState<string | null>(null)
   const [libOpen, setLibOpen] = React.useState(false)
   const [err, setErr] = React.useState('')
+  // A failed save says why where the person can see it, not below the fold.
+  const errBox = React.useRef<HTMLDivElement>(null)
+  React.useEffect(() => {
+    if (err) errBox.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [err])
   const [busy, setBusy] = React.useState(false)
   const fileImg = React.useRef<HTMLInputElement>(null)
   const fileVid = React.useRef<HTMLInputElement>(null)
@@ -694,7 +699,7 @@ function Editor({
             </div>
           )}
           {(err || (problems.length > 0 && !readOnly)) && (
-            <div className="err" role="alert">
+            <div className="err" role="alert" ref={errBox}>
               {err || problems.map((p) => <div key={p}>{p}</div>)}
             </div>
           )}
