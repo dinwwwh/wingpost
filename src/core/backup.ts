@@ -209,7 +209,8 @@ function client(st: Storage, secretAccessKey: string) {
   return new S3Client({
     endpoint: st.endpoint,
     bucket: st.bucket,
-    region: st.region || 'auto',
+    // Without one, Bun works the region out from the endpoint (AWS) or uses 'auto' (R2, MinIO...).
+    ...(st.region && { region: st.region }),
     accessKeyId: st.accessKeyId,
     secretAccessKey,
   })
@@ -227,6 +228,7 @@ const HINTS: Record<string, string> = {
   InvalidAccessKeyId: 'The access key ID is not valid.',
   SignatureDoesNotMatch: 'The secret access key does not match the access key ID.',
   AccessDenied: 'Access denied. Give the key permission to read, write, list and delete.',
+  AuthorizationHeaderMalformed: 'Wrong region. Enter the bucket’s region, such as eu-west-1.',
   ConnectionRefused: 'Could not reach the endpoint.',
 }
 
@@ -346,7 +348,9 @@ async function makeBackup(inst: Instance): Promise<RemoteBackup> {
       size += chunk.length
       await inTime(inst, w.write(chunk))
     }
-    await inTime(inst, w.end())
+    // A failed multipart upload can still end, with nothing stored.
+    if ((await inTime(inst, w.end())) !== size)
+      throw new UserError('The backup storage did not keep the whole backup. Try again later.')
     setStatus(inst, { last: { name, size, at: t }, error: null })
     await inTime(inst, prune(inst, c, name))
     return { name, size, createdAt: t }

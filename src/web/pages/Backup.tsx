@@ -270,7 +270,7 @@ export function Backup() {
 const S3_FIELDS = [
   ['endpoint', 'Endpoint', 'https://…', false],
   ['bucket', 'Bucket', 'my-backups', false],
-  ['region', 'Region', 'auto', true],
+  ['region', 'Region', 'From the endpoint', true],
   ['prefix', 'Folder', 'wingpost/', true],
   ['accessKeyId', 'Access key ID', '', false],
 ] as const
