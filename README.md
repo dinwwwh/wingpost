@@ -35,7 +35,7 @@ Self-hosted social media scheduler. One Docker image, one data folder. Schedule 
 </td>
 <td width="50%" valign="top">
 <h3>Tiny and self-hosted</h3>
-<p>One Docker image (about 36 MB) using about 42 MB of memory. Backups go to your S3 and restore in one click.</p>
+<p>One Docker image (about 36 MB) using about 45 MB of memory. Backups go to your S3 and restore in one click.</p>
 <img src="docs/images/backup.png" alt="Stored backups with a one-click restore">
 </td>
 </tr>
@@ -49,10 +49,10 @@ One file, one data folder, no database server, no Redis. The `--aot` build is th
 
 |                   | `--aot` | `--compile` |
 | ----------------- | ------- | ----------- |
-| Binary            | 69 MB   | 155 MB      |
-| Cold start        | ~35 ms  | ~55 ms      |
-| Memory, idle      | 42 MB   | 53 MB       |
-| Memory, peak load | 49 MB   | 91 MB       |
+| Binary            | 69 MB   | 109 MB      |
+| Cold start        | ~40 ms  | ~55 ms      |
+| Memory, idle      | 45 MB   | 58 MB       |
+| Memory, peak load | 51 MB   | 96 MB       |
 
 Run it yourself: `bun scripts/footprint.ts dist/wingpost` (memory is RSS from `/proc`).
 
