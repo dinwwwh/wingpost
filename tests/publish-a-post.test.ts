@@ -1,6 +1,6 @@
 import { Database } from 'bun:sqlite'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { readFileSync, rmSync } from 'node:fs'
+import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 
 import {
@@ -10,6 +10,7 @@ import {
   connectMastodon,
   connectTelegram,
   connectThreads,
+  memoryRise,
   phonePhoto,
   photo,
   PNG,
@@ -358,9 +359,7 @@ describe('publishing a post', () => {
     const r = await c.fetch('api/media?name=trip.mp4', { method: 'POST', body: Bun.file(file) })
     const video = await r.json()
     rmSync(file)
-    const peak = () =>
-      Number(/VmHWM:\s+(\d+)/.exec(readFileSync(`/proc/${s.proc.pid}/status`, 'utf8'))![1]) / 1024
-    const before = peak()
+    const rise = memoryRise(s)
     up.clear()
     const p = await c.ok('posts.save', {
       channels: ['facebook', 'mastodon'],
@@ -369,7 +368,7 @@ describe('publishing a post', () => {
       action: 'now',
     })
     await waitForPost(c, p.id, 'published')
-    expect(peak() - before).toBeLessThan(50)
+    expect(rise()).toBeLessThan(50)
     // Each got the whole file under its name (never its path on the server), with the text.
     const [fb] = up.find((x) => x.path.endsWith('/555/videos'))
     expect(fb.body).toEqual({ source: '<file trip.mp4 90000000>', description: 'Our trip' })

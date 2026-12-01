@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { readdirSync, readFileSync, rmSync } from 'node:fs'
+import { readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 
 import {
   client,
   connectAll,
+  memoryRise,
   phonePhoto,
   photo,
   sendFile,
@@ -108,13 +109,11 @@ describe('media library', () => {
     const file = join(tmp('video'), 'long.mp4')
     const head = new TextEncoder().encode('\0\0\0\x18ftypisom')
     await Bun.write(file, new Blob([head, new Uint8Array(200 * 1024 * 1024 - head.length)]))
-    const peak = () =>
-      Number(/VmHWM:\s+(\d+)/.exec(readFileSync(`/proc/${s.proc.pid}/status`, 'utf8'))![1]) / 1024
-    const before = peak()
+    const rise = memoryRise(s)
     const r = await c.fetch('api/media?name=long.mp4', { method: 'POST', body: Bun.file(file) })
     expect(await r.json()).toMatchObject({ kind: 'video', size: 200 * 1024 * 1024 })
     // Before, the whole upload was read into memory: about 1.8 times its size.
-    expect(peak() - before).toBeLessThan(100)
+    expect(rise()).toBeLessThan(100)
     rmSync(file)
   })
 
