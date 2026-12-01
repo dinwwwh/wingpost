@@ -342,7 +342,7 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
       if (max && m.size > max && !copy)
         out.push(`${m.name} is larger than ${+(max / 1_000_000).toFixed(1)} MB, the ${name} limit.`)
       const alt = m.alt?.length ?? 0
-      if (takes.maxAlt && alt > takes.maxAlt)
+      if (takes.maxAlt && m.kind === 'image' && alt > takes.maxAlt)
         out.push(
           `${m.name}: its alt text is ${alt.toLocaleString('en-US')} characters; ${name} takes up to ${takes.maxAlt.toLocaleString('en-US')}.`,
         )

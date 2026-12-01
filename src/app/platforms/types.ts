@@ -118,7 +118,8 @@ export type Media = {
   /** An animated GIF goes on its own, with no other files (X). */
   gifAlone?: boolean
   maxVideoBytes?: number
-  /** The longest alt text a file may have, in characters; the rest is cut. */
+  /** The longest alt text a photo may have, in characters; the rest is cut. Photos only: Instagram
+   *  sends none with a video. */
   maxAlt?: number
   /** The longest video, in seconds. */
   maxVideoSeconds?: number
