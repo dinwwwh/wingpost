@@ -188,8 +188,9 @@ export function bytes(n: number) {
   if (n < 1024 ** 3) return `${(n / 1024 ** 2).toFixed(1)} MB`
   return `${(n / 1024 ** 3).toFixed(1)} GB`
 }
+/** 1234 -> 1.2K, 56789 -> 57K, 999600 -> 1.0M (not 1000K). */
 export const fmtN = (n: number) =>
-  n >= 1e6
+  n >= 999_500
     ? (n / 1e6).toFixed(1) + 'M'
     : n >= 1e4
       ? Math.round(n / 1e3) + 'K'

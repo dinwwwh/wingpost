@@ -109,6 +109,8 @@ export function Analytics() {
             Per day, by the day each post went out
             {r.noImpressions.length > 0 &&
               `. ${new Intl.ListFormat('en').format(r.noImpressions)} ${r.noImpressions.length > 1 ? 'do' : 'does'} not report impressions`}
+            {r.noNumbers.length > 0 &&
+              `. ${new Intl.ListFormat('en').format(r.noNumbers)} ${r.noNumbers.length > 1 ? 'do' : 'does'} not report numbers, so ${r.noNumbers.length > 1 ? 'they are' : 'it is'} left out`}
           </span>
         </div>
         <div className="chart">

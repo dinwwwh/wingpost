@@ -70,6 +70,45 @@ afterAll(async () => {
   void up.stop()
 })
 
+/**
+ * Headless Chromium has no push service and blocks notifications: a browser with a stand-in push
+ * service that keeps the subscription (the server key it was made for) in localStorage.
+ */
+async function pushBrowser() {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } })
+  const sub = {
+    endpoint: 'https://push.example/this-browser',
+    keys: {
+      p256dh: createECDH('prime256v1').generateKeys().toString('base64url'),
+      auth: 'YWJjZGVmZ2hpamtsbW5vcA',
+    },
+  }
+  await ctx.addInitScript((j) => {
+    const make = () => {
+      const key = localStorage.getItem('fake-push')
+      return (
+        key && {
+          endpoint: j.endpoint,
+          options: { applicationServerKey: Uint8Array.from(JSON.parse(key)).buffer },
+          toJSON: () => j,
+          unsubscribe: async () => (localStorage.removeItem('fake-push'), true),
+        }
+      )
+    }
+    Object.defineProperty(Notification, 'permission', { get: () => 'granted' })
+    Notification.requestPermission = async () => 'granted'
+    PushManager.prototype.getSubscription = async () => make() as any
+    PushManager.prototype.subscribe = async (o?: PushSubscriptionOptionsInit) => (
+      localStorage.setItem(
+        'fake-push',
+        JSON.stringify([...new Uint8Array(o!.applicationServerKey as ArrayBuffer)]),
+      ),
+      make() as any
+    )
+  }, sub)
+  return { ctx, sub }
+}
+
 describe('web app', () => {
   test('the app page runs only its own scripts and cannot be framed', async () => {
     const csp = (await fetch(s.base)).headers.get('content-security-policy') ?? ''
@@ -352,31 +391,7 @@ describe('web app', () => {
   }, 30_000)
 
   test('notifications on a device follow its sign-in: off after signing out, back on after a sign-out elsewhere', async () => {
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } })
-    // Headless Chromium has no push service and blocks notifications: stand in a push service that
-    // keeps the subscription in localStorage, with notifications allowed.
-    const sub = {
-      endpoint: 'https://push.example/this-browser',
-      keys: {
-        p256dh: createECDH('prime256v1').generateKeys().toString('base64url'),
-        auth: 'YWJjZGVmZ2hpamtsbW5vcA',
-      },
-    }
-    await ctx.addInitScript((j) => {
-      const make = () =>
-        localStorage.getItem('fake-push') && {
-          endpoint: j.endpoint,
-          toJSON: () => j,
-          unsubscribe: async () => (localStorage.removeItem('fake-push'), true),
-        }
-      Object.defineProperty(Notification, 'permission', { get: () => 'granted' })
-      Notification.requestPermission = async () => 'granted'
-      PushManager.prototype.getSubscription = async () => make() as any
-      PushManager.prototype.subscribe = async () => (
-        localStorage.setItem('fake-push', '1'),
-        make() as any
-      )
-    }, sub)
+    const { ctx, sub } = await pushBrowser()
     const c = await signIn(s, 'full', 'Desk')
     await c.ok('settings.finishSetup')
     const page = track(await ctx.newPage())
@@ -420,6 +435,31 @@ describe('web app', () => {
     await see(page.locator('.card-h p'), 'This device gets a notification')
     expect(await pushed()).toBe(1)
     await c.ok('push.unsubscribe', { endpoint: 'https://push.example/desk' })
+    await ctx.close()
+  }, 30_000)
+
+  test('a device subscribed for an old server key (before a restore) is subscribed again, and a test that reaches nothing says so', async () => {
+    const { ctx } = await pushBrowser()
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    const page = track(await ctx.newPage())
+    await login(page, 'full', 'Restored laptop')
+    // This browser holds a subscription made for another key.
+    await page.evaluate(() => localStorage.setItem('fake-push', JSON.stringify([4, 1, 2, 3])))
+    await page.goto(s.base + 'settings/general')
+    await see(page.locator('.card-h p'), 'This device gets a notification')
+    const { key } = await c.ok('push.publicKey')
+    await until(
+      async () =>
+        (await page.evaluate(() => localStorage.getItem('fake-push'))) ===
+        JSON.stringify([...Buffer.from(key, 'base64url')]),
+    )
+    await page.getByRole('button', { name: 'Send a test' }).click()
+    await see(page.locator('.toast'), 'Test sent')
+    // The push service no longer knows this device: the test says it did not arrive.
+    up.fail['push.example/this-browser'] = { status: 410, body: {}, times: 1 }
+    await page.getByRole('button', { name: 'Send a test' }).click()
+    await see(page.locator('.toast'), 'The test did not reach this device.')
     await ctx.close()
   }, 30_000)
 
