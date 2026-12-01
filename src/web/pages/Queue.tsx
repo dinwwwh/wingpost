@@ -337,7 +337,7 @@ function SlotRow({ c }: { c: State['channels'][number] }) {
                 style={{ width: 120, height: 30 }}
                 autoFocus
               />
-              <button className="btn sm primary" type="submit">
+              <button className="btn sm primary" type="submit" disabled={!v}>
                 Add
               </button>
               <button className="btn sm" type="button" onClick={() => setAdding(false)}>

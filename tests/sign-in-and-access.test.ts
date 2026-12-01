@@ -286,8 +286,13 @@ describe('the public URL', () => {
         urlSource: 'saved',
         baseUrl: 'https://post.example.com/',
       })
-      const log = (await c.ok<any[]>('audit.list', {})).map((x) => x.summary)
-      expect(log).toContain('Changed the public URL to https://post.example.com/')
+      const urlLog = async () =>
+        (await c.ok<any[]>('audit.list', { action: 'settings.url' })).map((x) => x.summary)
+      expect(await urlLog()).toContain('Changed the public URL to https://post.example.com/')
+      // Saving the same address again adds nothing to Activity.
+      const n0 = (await urlLog()).length
+      await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+      expect(await urlLog()).toHaveLength(n0)
       // The browser's address still works after the URL changes.
       expect((await post(at.slice(0, -1))).status).toBe(200)
 
