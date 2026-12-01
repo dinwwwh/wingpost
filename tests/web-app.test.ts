@@ -519,6 +519,18 @@ describe('web app', () => {
     await ctx.close()
   }, 30_000)
 
+  test('between a phone and a laptop, the top bar fits, with New post in view', async () => {
+    // A Draft session has the widest bar: its access label as well as New post.
+    const page = track(await browser.newPage({ viewport: { width: 1024, height: 700 } }))
+    await login(page, 'draft', 'Tablet')
+    for (const width of [641, 700, 768, 834, 900, 1000]) {
+      await page.setViewportSize({ width, height: 700 })
+      await see(page.getByRole('button', { name: 'New post', exact: true }))
+      expect({ width, cut: await cutOff(page, width) }).toEqual({ width, cut: [] })
+    }
+    await page.close()
+  })
+
   test('phone layout uses the bottom tab bar', async () => {
     const ctx = await browser.newContext({ ...devices['iPhone 13'] })
     const page = track(await ctx.newPage())
