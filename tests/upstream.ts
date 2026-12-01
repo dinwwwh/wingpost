@@ -707,8 +707,8 @@ export function startUpstream() {
 export function startS3(accessKeyId = 'AKTEST') {
   const objects = new Map<string, Uint8Array>()
   const uploads = new Map<string, Map<number, Uint8Array>>()
-  // writes: objects stored, in one request or as a finished multipart upload.
-  const state = { fail: 0, requests: 0, writes: 0 }
+  // writes: objects stored, in one request or as a finished multipart upload. slowMs: a slow line.
+  const state = { fail: 0, requests: 0, writes: 0, slowMs: 0 }
   const xml = (body: string, status = 200) =>
     new Response(`<?xml version="1.0" encoding="UTF-8"?>${body}`, {
       status,
@@ -721,6 +721,7 @@ export function startS3(accessKeyId = 'AKTEST') {
     port: 0,
     async fetch(req) {
       state.requests++
+      if (state.slowMs) await Bun.sleep(state.slowMs)
       const u = new URL(req.url)
       if (!(req.headers.get('authorization') ?? '').includes(`Credential=${accessKeyId}/`))
         return error('InvalidAccessKeyId', 403)

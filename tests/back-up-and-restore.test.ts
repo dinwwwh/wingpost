@@ -336,6 +336,8 @@ describe('backups', () => {
     const c = await signIn(s, 'full', 'Owner')
     await c.ok('backup.saveStorage', storageOf(s3, { secretAccessKey: 's3-secret-value' }))
     const before = s3.state.writes
+    // On a slow line the second click lands while the first backup is still going up.
+    s3.state.slowMs = 300
     const [a, b] = await Promise.all([c.ok('backup.now'), c.ok('backup.now')])
     expect(b.name).toBe(a.name)
     expect(s3.state.writes - before).toBe(1)
