@@ -588,6 +588,9 @@ describe('connecting a channel', () => {
     const c = await signIn(s)
     let fb = (await c.ok<any[]>('channels.list')).find((x) => x.id === 'facebook')
     const need = (id: string) => fb.permissions.find((p: any) => p.id === id)
+    // Analytics asks Facebook for insights; the inbox's own checks may come at any time.
+    const fbInsights = () =>
+      up.find((x) => x.host.includes('facebook') && !!x.query.fields?.includes('insights'))
     expect(need('pages_manage_posts')).toMatchObject({ need: 'required', granted: true })
     expect(need('read_insights')).toMatchObject({
       need: 'optional',
@@ -617,7 +620,7 @@ describe('connecting a channel', () => {
     )
     up.clear()
     await c.ok('analytics.report', { days: 7 })
-    expect(up.find((x) => x.host.includes('facebook'))).toHaveLength(0)
+    expect(fbInsights()).toHaveLength(0)
     await c.ok('channels.setFeature', { id: 'facebook', feature: 'analytics', on: true })
     // The user unticks a permission in Facebook's dialog: it shows as not granted, and that feature stays off.
     up.state.fbDeclined = ['read_insights']
@@ -626,7 +629,7 @@ describe('connecting a channel', () => {
     expect(fb.permissions.find((p: any) => p.id === 'read_insights').granted).toBe(false)
     up.clear()
     await c.ok('analytics.report', { days: 7 })
-    expect(up.find((x) => x.host.includes('facebook'))).toHaveLength(0)
+    expect(fbInsights()).toHaveLength(0)
     // Bluesky and X say what to leave off.
     const bsky = (await c.ok<any[]>('channels.list')).find((x) => x.id === 'bluesky')
     expect(bsky.permissions.find((p: any) => p.need === 'no').label).toBe(
