@@ -94,7 +94,7 @@ Run with no command in a terminal to pick one from a menu.`,
   program.command('sessions').description('List signed-in sessions').action(go('sessions'))
   program
     .command('reset-access')
-    .description('Sign out every session and revoke every MCP token')
+    .description('Sign out every session, and end every MCP token and unused sign-in code')
     .action(go('reset-access'))
   program
     .command('health')
@@ -262,15 +262,14 @@ async function run(cmd: string, args: string[], flags: Flags) {
       return
     }
     case 'reset-access': {
-      if (ask && !(await confirm('Sign out every session and revoke every MCP token?', false)))
-        return console.log('Nothing changed.')
+      const what = 'every session, MCP token and unused sign-in code'
+      if (ask && !(await confirm(`End ${what}?`, false))) return console.log('Nothing changed.')
       using inst = open()
       inst.auth.revokeSessions()
       inst.auth.revokeApiTokens()
-      inst.audit.add(CLI, 'session.reset', 'Signed out every session and revoked every MCP token')
-      console.log(
-        'Signed out every session and revoked every MCP token. Run access-code to sign in again.',
-      )
+      inst.auth.revokeCodes()
+      inst.audit.add(CLI, 'session.reset', `Ended ${what}`)
+      console.log(`Ended ${what}. Run access-code to sign in again.`)
       return
     }
     case 'migrate': {

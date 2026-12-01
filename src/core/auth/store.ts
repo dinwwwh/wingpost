@@ -1,4 +1,4 @@
-import { desc, eq, getTableColumns, lt, ne } from 'drizzle-orm'
+import { desc, eq, getTableColumns, isNull, lt, ne } from 'drizzle-orm'
 
 import type { DB } from '../db'
 import { accessCodes, apiTokens, sessions } from '../schema'
@@ -150,6 +150,11 @@ export class AuthStore {
 
   revokeApiTokens() {
     this.db.delete(apiTokens).run()
+  }
+
+  /** Ends every sign-in code not used yet. */
+  revokeCodes() {
+    this.db.delete(accessCodes).where(isNull(accessCodes.usedAt)).run()
   }
 }
 const OS: [RegExp, string][] = [

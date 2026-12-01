@@ -229,17 +229,20 @@ describe('signing in with a code from the server', () => {
     expect(r.status).toBe(413)
   })
 
-  test('reset-access signs out every device and revokes every agent token', async () => {
+  test('reset-access signs out every device and ends every agent token and unused code', async () => {
     const a = await signIn(s, 'full')
     const agent = mcpClient(
       s.base,
       (await a.ok('tokens.create', { name: 'Bot', scope: 'read' })).token,
     )
     expect((await agent('ping')).status).toBe(200)
+    const code = await s.code('full', 'Seen over my shoulder')
     const r = await s.cli('reset-access')
     expect(r.code).toBe(0)
     expect((await a.call('state')).status).toBe(401)
     expect((await agent('ping')).status).toBe(401)
+    // A code made before, not used yet, is ended too.
+    expect((await client(s.base).call('auth.redeem', { code })).status).toBe(400)
   })
 
   // Last: it locks sign-in for a minute.

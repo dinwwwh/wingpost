@@ -1351,6 +1351,26 @@ describe('publishing a post', () => {
     await connectLinkedIn(c)
   })
 
+  test("a file's alt text changed in the library after scheduling leaves the post as scheduled", async () => {
+    const img = await uploadPng(c, 'owner.png', 'What the owner wrote')
+    const p = await c.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Owner scheduled this',
+      media: [{ id: img.id }],
+      action: 'schedule',
+      scheduledAt: new Date(Date.now() + 3000),
+    })
+    // A Draft session cannot change the post, nor what it sends.
+    const helper = await signIn(s, 'draft', 'Helper')
+    await helper.ok('media.setAlt', { id: img.id, alt: 'Changed by the helper' })
+    await waitForPost(c, p.id, 'published')
+    const sent = up
+      .find((x) => x.path.endsWith('createRecord'))
+      .map((x) => x.body.record)
+      .find((r) => r.text === 'Owner scheduled this')
+    expect(sent.embed.images[0].alt).toBe('What the owner wrote')
+  })
+
   test('Add to queue picks the next free posting time', async () => {
     expect(await c.err('settings.saveGeneral', { timezone: 'Mars/Olympus' })).toBe(
       '400 Unknown time zone: Mars/Olympus',
@@ -1384,6 +1404,29 @@ describe('publishing a post', () => {
       at: b.scheduledAt,
       reason: null,
     })
+  })
+
+  test("open times show a time another channel's post takes, for the channels still free then", async () => {
+    const was = Object.fromEntries(
+      (await c.ok<any[]>('channels.list')).map((x) => [x.id, x.postingTimes]),
+    )
+    await c.ok('channels.setPostingTimes', { id: 'bluesky', times: ['10:00'] })
+    await c.ok('channels.setPostingTimes', { id: 'x', times: ['10:00'] })
+    const p = await c.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Takes 10:00',
+      action: 'queue',
+    })
+    const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(
+      p.scheduledAt,
+    )
+    const open = (await c.ok('posts.openTimes', { dates: [date] }))[date]
+    expect(open.find((o: any) => o.time === '10:00').channels).toEqual(['x'])
+    // Add to queue for X agrees.
+    expect((await c.ok('posts.nextSlot', { channels: ['x'] })).at).toEqual(p.scheduledAt)
+    await c.ok('posts.remove', { id: p.id })
+    for (const id of ['bluesky', 'x'])
+      await c.ok('channels.setPostingTimes', { id, times: was[id] })
   })
 
   test('when every posting time is taken, Add to queue says why', async () => {
@@ -1542,13 +1585,17 @@ describe('publishing a post', () => {
     for (const x of [p, d]) await c.ok('posts.remove', { id: x.id })
   })
 
-  test('Activity search matches % and _ as typed', async () => {
+  test('Activity search matches % and _ as typed, in any case and language', async () => {
     const d = await c.ok('posts.save', { channels: [], text: '50% off_today', action: 'draft' })
     const found = async (q: string) =>
       (await c.ok<any[]>('audit.list', { q })).map((e) => e.summary)
     expect(await found('50% off_')).toEqual(['Saved a draft: “50% off_today”'])
     expect(await found('5_%')).toEqual([])
     await c.ok('posts.remove', { id: d.id })
+    // Any case, in any language.
+    const v = await c.ok('posts.save', { channels: [], text: 'Ếch ĐỒNG', action: 'draft' })
+    expect(await found('ếch đồng')).toEqual(['Saved a draft: “Ếch ĐỒNG”'])
+    await c.ok('posts.remove', { id: v.id })
   })
 
   test('drafts can be moved anywhere, scheduled posts only later; published posts stay put', async () => {

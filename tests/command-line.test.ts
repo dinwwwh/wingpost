@@ -74,7 +74,7 @@ describe('the command line asks for what it needs in a terminal', () => {
     const admin = client(s.base)
     await admin.ok('auth.redeem', { code: await s.code('full', 'Keeper') })
     const t = pty(['reset-access', '--data', s.dataDir])
-    await t.see('Sign out every session')
+    await t.see('End every session')
     t.send('n')
     await t.see('Nothing changed.')
     expect(await t.exit()).toBe(0)

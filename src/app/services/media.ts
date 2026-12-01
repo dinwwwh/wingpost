@@ -2,7 +2,7 @@ import { timingSafeEqual } from 'node:crypto'
 import { mkdirSync, renameSync, rmSync } from 'node:fs'
 import { dirname } from 'node:path'
 
-import { and, desc, eq, inArray, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
 
 import type { Actor } from '../../core/auth/provider'
 import { newId, newToken } from '../../core/auth/tokens'
@@ -226,10 +226,24 @@ async function videoSeconds(path: string): Promise<number | null> {
   return scale ? Math.ceil(length / scale) : null
 }
 
-/** Changes a file's alt text for `actor` and logs it. */
+// A failed post can be retried: it must go out as it was planned too.
+const DUE = ['scheduled', 'publishing', 'failed'] as const
+
+/**
+ * Changes a file's alt text for `actor` and logs it. A post due to go out keeps the alt text it
+ * was scheduled with, as it keeps the file on remove().
+ */
 export function setAlt(inst: Instance, actor: Actor, id: string, alt: string) {
-  const m = inst.db.update(media).set({ alt }).where(eq(media.id, id)).returning().get()
-  if (!m) throw new UserError('File not found', 'NOT_FOUND')
+  const m = inst.db.transaction((tx) => {
+    const old = tx.select({ alt: media.alt }).from(media).where(eq(media.id, id)).get()
+    if (!old) throw new UserError('File not found', 'NOT_FOUND')
+    const due = tx.select({ id: posts.id }).from(posts).where(inArray(posts.status, DUE))
+    tx.update(postMedia)
+      .set({ alt: old.alt })
+      .where(and(eq(postMedia.mediaId, id), isNull(postMedia.alt), inArray(postMedia.postId, due)))
+      .run()
+    return tx.update(media).set({ alt }).where(eq(media.id, id)).returning().get()
+  })
   inst.audit.add(actor, 'media.alt', `Changed the alt text of ${m.name}`, id)
   return dto(m)
 }
@@ -244,13 +258,7 @@ export function remove(inst: Instance, actor: Actor, id: string) {
     .select({ n: sql<number>`count(*)` })
     .from(postMedia)
     .innerJoin(posts, eq(posts.id, postMedia.postId))
-    .where(
-      and(
-        eq(postMedia.mediaId, id),
-        // A failed post can be retried: it must go out as it was planned too.
-        inArray(posts.status, ['scheduled', 'publishing', 'failed']),
-      ),
-    )
+    .where(and(eq(postMedia.mediaId, id), inArray(posts.status, DUE)))
     .get()!.n
   if (due)
     throw new UserError(

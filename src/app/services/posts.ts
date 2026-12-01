@@ -665,18 +665,21 @@ export function openTimes(inst: Instance, dates: string[], only?: string[]) {
     if (c.enabled && (!only || only.includes(c.id)))
       for (const t of c.postingTimes) byTime.set(t, [...(byTime.get(t) ?? []), c.id])
   const slots = [...byTime].toSorted((a, b) => a[0].localeCompare(b[0]))
-  const usedBy = new Map<string, Set<number>>() // one lookup per set of channels
-  const used = (chs: string[]) => {
-    const k = chs.join()
-    if (!usedBy.has(k)) usedBy.set(k, taken(inst, chs))
-    return usedBy.get(k)!
+  const usedBy = new Map<string, Set<number>>() // one lookup per channel
+  const used = (c: string) => {
+    if (!usedBy.has(c)) usedBy.set(c, taken(inst, [c]))
+    return usedBy.get(c)!
   }
   return Object.fromEntries(
     dates.map((date) => [
       date,
       slots
-        .map(([time, chs]) => ({ time, at: fromZoned(date, time, zone), channels: chs }))
-        .filter((o) => o.at > now && !used(o.channels).has(minute(o.at))),
+        .map(([time, chs]) => {
+          const at = fromZoned(date, time, zone)
+          // Open for the channels free at that minute; another channel's post there takes only its own.
+          return { time, at, channels: chs.filter((c) => !used(c).has(minute(at))) }
+        })
+        .filter((o) => o.at > now && o.channels.length),
     ]),
   )
 }
