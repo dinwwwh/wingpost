@@ -66,7 +66,7 @@ describe('the inbox', () => {
     up.state.xMentions = [
       {
         id: '900',
-        text: '@me nice',
+        text: '@me nice &amp; tidy &lt;3', // X sends &, < and > as HTML entities
         author_id: '7',
         conversation_id: remote('x'),
         created_at: now,
@@ -84,6 +84,7 @@ describe('the inbox', () => {
       unread: 3,
       byChannel: { x: 1, facebook: 1, bluesky: 1 },
     })
+    expect(threads.find((t: any) => t.channelId === 'x').snippet).toBe('@me nice & tidy <3')
     const ann = threads.find((t: any) => t.channelId === 'bluesky')
     expect(ann).toMatchObject({
       author: 'Ann',
