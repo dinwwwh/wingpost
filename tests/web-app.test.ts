@@ -1184,6 +1184,28 @@ describe('web app', () => {
     await page.close()
   }, 30_000)
 
+  test('the queue shows open posting times for each day of the coming week, even days with no posts', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    const before = (await api.ok('state')).channels.find(
+      (c: any) => c.id === 'bluesky',
+    ).postingTimes
+    await api.ok('channels.setPostingTimes', { id: 'bluesky', times: ['15:47'] })
+    const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    await login(page, 'full', 'Laptop')
+    await page.getByRole('button', { name: /^Queue/ }).click()
+    const days = page.locator('.qg', { has: page.locator('.qopen', { hasText: '3:47 PM' }) })
+    await see(days)
+    // Today's time may have passed already.
+    expect(await days.count()).toBeGreaterThanOrEqual(6)
+    // A time opens the composer on that day and time.
+    await days.last().getByRole('button', { name: 'Write a post for 3:47 PM' }).click()
+    expect(await page.getByRole('dialog').getByLabel('Time').inputValue()).toBe('15:47')
+    await page.close()
+    await api.ok('channels.setPostingTimes', { id: 'bluesky', times: before })
+  })
+
   test('a failed platform sign-in says why once, not again after a reload', async () => {
     await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')
     const page = track(await browser.newPage())
