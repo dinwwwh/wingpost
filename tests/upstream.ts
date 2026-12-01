@@ -1,4 +1,4 @@
-// Fake X, Facebook, Threads, LinkedIn, Bluesky, Mastodon, Telegram and Discord APIs for end-to-end tests. The server under test sends every
+// Fake X, Facebook, Instagram, Threads, LinkedIn, Bluesky, Mastodon, Telegram and Discord APIs for end-to-end tests. The server under test sends every
 // outbound request here (WINGPOST_UPSTREAM_OVERRIDE), with the real host in x-upstream-host.
 
 export type Seen = {
@@ -56,6 +56,11 @@ export function startUpstream() {
     thPosts: [] as { id: string; container: string }[], // newest first
     thReplies: {} as Record<string, any[]>,
     thTokens: new Set(['th-long']),
+    // Instagram (sign-in code good-code, app secret ig-secret; account 88, @me.insta)
+    igContainers: {} as Record<string, any>,
+    igPosts: [] as { id: string; container: string }[], // newest first
+    igComments: {} as Record<string, any[]>, // by post id, newest first, each with its replies
+    igTokens: new Set(['ig-long']),
     // LinkedIn (sign-in code good-code, app secret li-secret)
     liVideoChecks: 0,
     // Telegram (bot token 42:tg-secret, channels @mychannel and @second)
@@ -547,6 +552,69 @@ export function startUpstream() {
           }
           if (one && state.thPosts.some((x) => x.id === one[1]))
             return json({ permalink: `https://www.threads.net/@me.threads/post/${one[1]}` })
+        }
+
+        // Instagram
+        if (host === 'api.instagram.com' && p === '/oauth/access_token')
+          return body?.code === 'good-code' && body?.client_secret === 'ig-secret'
+            ? json({ data: [{ access_token: 'ig-short', user_id: '88', permissions: '' }] })
+            : json(
+                {
+                  error_type: 'OAuthException',
+                  code: 400,
+                  error_message: 'Matching code was not found or was already used',
+                },
+                400,
+              )
+        if (host === 'graph.instagram.com') {
+          if (p === '/access_token')
+            return u.searchParams.get('access_token') === 'ig-short'
+              ? json({ access_token: 'ig-long', token_type: 'bearer', expires_in: 5184000 })
+              : json({ error: { message: 'Invalid token', code: 190 } }, 400)
+          if (p === '/refresh_access_token') {
+            if (!state.igTokens.has(u.searchParams.get('access_token') ?? ''))
+              return json({ error: { message: 'Session expired', code: 190 } }, 400)
+            state.igTokens.add(`ig-long${++seq}`)
+            return json({ access_token: `ig-long${seq}`, expires_in: 5184000 })
+          }
+          const auth = (req.headers.get('authorization') ?? '').replace(/^Bearer /, '')
+          if (!state.igTokens.has(auth))
+            return json({ error: { message: 'Invalid OAuth access token', code: 190 } }, 400)
+          if (p === '/v26.0/me')
+            return json({
+              data: [{ user_id: '88', username: 'me.insta', name: 'Me on Instagram' }],
+            })
+          if (p === '/v26.0/88/media' && req.method === 'POST') {
+            const id = `ic${++seq}`
+            state.igContainers[id] = { ...body, checks: 0 }
+            return json({ id })
+          }
+          if (p === '/v26.0/88/media')
+            return json({ data: state.igPosts.map((x) => ({ id: x.id, timestamp: 'x' })) })
+          if (p === '/v26.0/88/media_publish') {
+            const id = `ig${++seq}`
+            state.igPosts.unshift({ id, container: body.creation_id })
+            return json({ id })
+          }
+          const comments = p.match(/^\/v26\.0\/(\w+)\/(comments|replies)$/)
+          if (comments && req.method === 'POST') return json({ id: `igc${++seq}` })
+          if (comments) return json({ data: state.igComments[comments[1]] ?? [] })
+          const ins = p.match(/^\/v26\.0\/(\w+)\/insights$/)
+          if (ins)
+            return json({
+              data: Object.entries({ views: 300, likes: 12, comments: 3, shares: 2 })
+                .filter(([k]) => (u.searchParams.get('metric') ?? '').includes(k))
+                .map(([name, value]) => ({ name, values: [{ value }] })),
+            })
+          const one = p.match(/^\/v26\.0\/(\w+)$/)
+          if (one && state.igContainers[one[1]]) {
+            // Like Instagram: a reel is still processing the first time it is asked about.
+            const c = state.igContainers[one[1]]
+            const busy = c.media_type === 'REELS' && c.checks++ === 0
+            return json({ id: one[1], status_code: busy ? 'IN_PROGRESS' : 'FINISHED' })
+          }
+          if (one && state.igPosts.some((x) => x.id === one[1]))
+            return json({ permalink: `https://www.instagram.com/p/${one[1]}/` })
         }
 
         // LinkedIn

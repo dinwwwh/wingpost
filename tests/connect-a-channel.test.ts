@@ -5,6 +5,7 @@ import { join } from 'node:path'
 
 import {
   connectDiscord,
+  connectInstagram,
   connectLinkedIn,
   connectMastodon,
   connectTelegram,
@@ -280,6 +281,46 @@ describe('connecting a channel', () => {
     await connectMastodon(c)
     expect(await check()).toEqual([])
     await c.ok('media.remove', { id: img.id })
+  })
+
+  test('Instagram connects by signing in there with an Instagram app, and asks only for what is on', async () => {
+    const c = await signIn(s)
+    await c.ok('channels.add', { platform: 'instagram' })
+    expect(await c.err('channels.connect', { id: 'instagram' })).toBe(
+      '400 Add the Instagram keys first',
+    )
+    await c.ok('channels.saveKeys', {
+      id: 'instagram',
+      keys: { appId: '66', appSecret: 'ig-secret' },
+    })
+    const scopes = async () =>
+      new URL((await c.ok('channels.connect', { id: 'instagram' })).url).searchParams.get('scope')
+    expect(await scopes()).toBe(
+      'instagram_business_basic,instagram_business_content_publish,instagram_business_manage_comments,instagram_business_manage_insights',
+    )
+    await c.ok('channels.setFeature', { id: 'instagram', feature: 'analytics', on: false })
+    expect(await scopes()).not.toContain('insights')
+    await c.ok('channels.setFeature', { id: 'instagram', feature: 'analytics', on: true })
+    const { url } = await c.ok('channels.connect', { id: 'instagram' })
+    const auth = new URL(url)
+    expect(auth.host).toBe('www.instagram.com')
+    expect(auth.searchParams.get('client_id')).toBe('66')
+    // A code Instagram turned down says why.
+    const bad = await c.fetch(
+      `oauth/instagram/callback?code=bad-code&state=${auth.searchParams.get('state')}`,
+      { redirect: 'manual' },
+    )
+    expect(decodeURIComponent(bad.headers.get('location')!)).toContain(
+      'Matching code was not found or was already used',
+    )
+    await connectInstagram(c)
+    const ig = (await c.ok<any[]>('channels.list')).find((x) => x.id === 'instagram')
+    expect(ig).toMatchObject({
+      status: 'ok',
+      connected: true,
+      account: { name: 'Me on Instagram', handle: '@me.insta' },
+    })
+    expect(ig.guide.find((g: any) => g.copy)?.copy.value).toBe(`${s.base}oauth/instagram/callback`)
   })
 
   test('Threads connects by signing in there with a Threads app, and asks only for what is on', async () => {

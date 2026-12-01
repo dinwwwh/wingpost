@@ -288,7 +288,8 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     // An expired sign-in may be renewed before the time, so only a channel never set up is refused.
     if (status === 'need') out.push(`${name} is not set up yet. Finish it in Settings › Channels.`)
     const [t] = textFor(p.threads, input.overrides?.[id] ?? input.text, input.thread ?? [])
-    if (!t.trim() && !input.media?.length) out.push(`The ${name} version is empty.`)
+    if (takes.needed && !media.length) out.push(`${name} needs a photo or video.`)
+    else if (!t.trim() && !media.length) out.push(`The ${name} version is empty.`)
     if (count(t) > limit) out.push(`${tooLong(`The ${name} version`, count(t) - limit)}.`)
     // Each part goes out as its own post, so each has its own link limit.
     const links = (what: string, text: string) => {
@@ -297,6 +298,9 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
         out.push(`${what} has ${n} links; ${name} takes at most ${p.maxLinks}.`)
     }
     links(`The ${name} version`, t)
+    const tags = t.match(/#[\p{L}\p{N}_]+/gu)?.length ?? 0
+    if (p.maxHashtags && tags > p.maxHashtags)
+      out.push(`The ${name} version has ${tags} hashtags; ${name} takes at most ${p.maxHashtags}.`)
     // Thread posts and the first comment go out as replies or comments, which may be shorter.
     if (p.threads)
       for (const [i, part] of (input.thread ?? []).entries()) {
@@ -322,10 +326,19 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
         m.kind === 'video'
           ? takes.maxVideoBytes
           : (m.mime === 'image/gif' && takes.maxGifBytes) || takes.maxImageBytes
-      // A photo that is too big is made smaller when it goes out, where the file is sent itself.
-      const smaller = m.kind === 'image' && shrinks(m.mime) && !takes.byUrl
+      // A photo that is too big is made smaller when it goes out, where the file is sent itself
+      // or a JPEG copy is.
+      const smaller = m.kind === 'image' && shrinks(m.mime) && (!takes.byUrl || takes.jpeg)
       if (max && m.size > max && !smaller)
         out.push(`${m.name} is larger than ${+(max / 1_000_000).toFixed(1)} MB, the ${name} limit.`)
+      const [narrowest, widest] = takes.aspect ?? []
+      const ratio = m.kind === 'image' && m.width && m.height ? m.width / m.height : 1
+      if (narrowest && ratio < narrowest - 0.01)
+        out.push(`${m.name} is too tall for ${name}, which takes photos up to 4:5. Crop it first.`)
+      if (widest && ratio > widest + 0.01)
+        out.push(
+          `${m.name} is too wide for ${name}, which takes photos up to 1.91:1. Crop it first.`,
+        )
     }
   }
   return out
@@ -349,6 +362,8 @@ function mediaRows(inst: Instance, refs: { id: string }[]) {
       mime: media.mime,
       size: media.size,
       name: media.name,
+      width: media.width,
+      height: media.height,
     })
     .from(media)
     .where(

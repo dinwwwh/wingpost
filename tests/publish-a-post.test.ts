@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import {
   connectAll,
   connectDiscord,
+  connectInstagram,
   connectLinkedIn,
   connectMastodon,
   connectTelegram,
@@ -294,6 +295,96 @@ describe('publishing a post', () => {
       'The Threads version is 1 character too long.',
     ])
     expect((await check('ế'.repeat(500))).problems).toEqual([])
+  })
+
+  test('Instagram gets the photos as JPEG copies in a carousel with the caption, then the first comment', async () => {
+    await connectInstagram(c)
+    const a = await addFile(c, photo(40, 40), 'one.png', 'A square')
+    const b = await upload('two.png')
+    await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+    try {
+      up.clear()
+      const p = await c.ok('posts.save', {
+        channels: ['instagram'],
+        text: 'Wingpost on Instagram #launch',
+        thread: ['More words'],
+        firstComment: '#selfhosted #scheduler',
+        media: [{ id: a.id }, { id: b.id }],
+        action: 'now',
+      })
+      const done = await waitForPost(c, p.id, 'published')
+      const made = up.find((x) => x.path === '/v26.0/88/media').map((x) => x.body)
+      expect(made.map((x) => x.is_carousel_item ?? x.media_type)).toEqual([
+        'true',
+        'true',
+        'CAROUSEL',
+      ])
+      expect(made[0].alt_text).toBe('A square')
+      // No threads on Instagram: the thread is joined into the caption.
+      expect(made[2].caption).toBe('Wingpost on Instagram #launch\n\nMore words')
+      const comment = up.find((x) => x.path.endsWith('/comments') && x.method === 'POST')[0]
+      expect(comment.path).toBe(`/v26.0/${done.targets[0].remoteId}/comments`)
+      expect(comment.body.message).toBe('#selfhosted #scheduler')
+      expect(done.targets[0].remoteUrl).toBe(
+        `https://www.instagram.com/p/${done.targets[0].remoteId}/`,
+      )
+      // Instagram takes only JPEG: it downloads a JPEG copy of each photo, without signing in.
+      const link = new URL(made[0].image_url)
+      expect(link.origin).toBe('https://post.example.com')
+      expect(link.searchParams.has('jpeg')).toBe(true)
+      const got = await fetch(new URL(link.pathname.slice(1) + link.search, s.base))
+      expect(got.headers.get('content-type')).toBe('image/jpeg')
+      expect([...new Uint8Array(await got.arrayBuffer()).slice(0, 3)]).toEqual([0xff, 0xd8, 0xff])
+    } finally {
+      await c.ok('settings.savePublicUrl', { url: s.base })
+    }
+  })
+
+  test('an Instagram video goes out as a reel once Instagram has processed it', async () => {
+    await connectInstagram(c)
+    await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+    try {
+      const v = await uploadMp4(c)
+      up.clear()
+      const p = await c.ok('posts.save', {
+        channels: ['instagram'],
+        text: 'Clip',
+        media: [{ id: v.id }],
+        action: 'now',
+      })
+      await waitForPost(c, p.id, 'published')
+      const made = up.find((x) => x.path === '/v26.0/88/media')[0].body
+      expect(made).toMatchObject({ media_type: 'REELS', caption: 'Clip' })
+      expect(made.video_url).not.toContain('jpeg')
+      const checks = up.find((x) => /^\/v26\.0\/ic\d+$/.test(x.path))
+      expect(checks).toHaveLength(2)
+      expect(up.find((x) => x.path === '/v26.0/88/media_publish')[0].at).toBeGreaterThanOrEqual(
+        checks[1].at,
+      )
+    } finally {
+      await c.ok('settings.savePublicUrl', { url: s.base })
+    }
+  })
+
+  test('an Instagram post without a photo, with too many hashtags or a photo too tall is refused first', async () => {
+    await connectInstagram(c)
+    const check = async (text: string, media: { id: string }[] = []) =>
+      (await c.ok('posts.check', { channels: ['instagram'], text, media, action: 'now' })).problems
+    expect(await check('Just words')).toEqual(['Instagram needs a photo or video.'])
+    const square = await addFile(c, photo(40, 40), 'square.png')
+    const tags = Array.from({ length: 31 }, (_, i) => `#tag${i}`).join(' ')
+    expect(await check(tags, [square])).toEqual([
+      'The Instagram version has 31 hashtags; Instagram takes at most 30.',
+    ])
+    const tall = await addFile(c, photo(30, 60), 'tall.png')
+    const wide = await addFile(c, photo(60, 20), 'wide.png')
+    expect(await check('Photos', [tall])).toEqual([
+      'tall.png is too tall for Instagram, which takes photos up to 4:5. Crop it first.',
+    ])
+    expect(await check('Photos', [wide])).toEqual([
+      'wide.png is too wide for Instagram, which takes photos up to 1.91:1. Crop it first.',
+    ])
+    expect(await check('Photo', [square])).toEqual([])
   })
 
   test('a Threads video waits until Threads has processed it', async () => {

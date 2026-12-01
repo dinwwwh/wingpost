@@ -32,7 +32,11 @@ export function Preview({
 }) {
   const { tz, canDraft } = useApp()
   const files = pickMedia(media, c.media.maxImages)
-  const link = files.length ? undefined : firstLink(parts[0] ?? '', LINKS_BARE.includes(c.platform))
+  // Instagram links nothing in a caption, so it shows no card either.
+  const link =
+    files.length || c.platform === 'instagram'
+      ? undefined
+      : firstLink(parts[0] ?? '', LINKS_BARE.includes(c.platform))
   // Link cards are read by the server, which needs a Draft session.
   const card = useLinkCard(link, canDraft)
   const p: Look = {
@@ -51,7 +55,11 @@ export function Preview({
       {c.threads === 'replies' && <Feed p={p} parts={all} />}
       {c.threads === 'comments' && <CardPost p={p} parts={all} />}
       {c.threads === 'messages' && <Discord p={p} parts={all} />}
-      {c.threads === false && <Telegram p={p} parts={all} />}
+      {c.platform === 'instagram' ? (
+        <Instagram p={p} parts={all} />
+      ) : (
+        c.threads === false && <Telegram p={p} parts={all} />
+      )}
     </div>
   )
 }
@@ -104,9 +112,11 @@ function Rich({ id, text }: { id: string; text: string }) {
   let last = 0
   const tags = id !== 'discord'
   const names = !['discord', 'facebook', 'linkedin'].includes(id)
+  const links = id !== 'instagram'
   for (const m of text.matchAll(TOKEN)) {
     const [all, lnk, bare, tag, at] = m
-    if ((bare && !LINKS_BARE.includes(id)) || (tag && !tags) || (at && !names)) continue
+    if ((lnk && !links) || (bare && !LINKS_BARE.includes(id)) || (tag && !tags) || (at && !names))
+      continue
     out.push(text.slice(last, m.index))
     out.push(
       <span key={m.index} className="pv-link">
@@ -348,11 +358,12 @@ function Actions({ id }: { id: string }) {
     bluesky: ['comment', 'repost', 'heart', 'more'],
     mastodon: ['reply', 'repost', 'star', 'bookmark', 'more'],
     threads: ['heart', 'comment', 'repost', 'plane'],
+    instagram: ['heart', 'comment', 'repost', 'plane'],
   }
   return (
     <div className={`pv-actions pv-actions-${id}`} aria-hidden="true">
       {(icons[id] ?? []).map((n, i) => (
-        <Icon key={i} n={n} size={id === 'threads' ? 18 : 16} />
+        <Icon key={i} n={n} size={id === 'threads' || id === 'instagram' ? 18 : 16} />
       ))}
     </div>
   )
@@ -534,6 +545,45 @@ function Discord({ p, parts: [text, ...more] }: { p: Look; parts: string[] }) {
           <Clamp key={i} id={p.id} text={t} />
         ))}
       </div>
+    </div>
+  )
+}
+
+/** Instagram: the photo or reel first (a carousel one photo at a time), the caption after the name, the first comment under it. */
+function Instagram({ p, parts: [text, ...comments] }: { p: Look; parts: string[] }) {
+  const user = p.handle.replace(/^@/, '') || p.name
+  const [first, ...rest] = p.files
+  return (
+    <div className="pvi">
+      <div className="pvi-h">
+        <Av name={p.name} size={32} />
+        <span className="pv-name grow">{user}</span>
+        <Icon n="more" />
+      </div>
+      {first ? (
+        <div className="pvm pvm-one">
+          <Pic m={first} alt={false} />
+        </div>
+      ) : (
+        <div className="pvi-none muted small">Instagram needs a photo or video.</div>
+      )}
+      <Actions id="instagram" />
+      {rest.length > 0 && (
+        <div className="pvi-dots" aria-label={`${p.files.length} photos`}>
+          {p.files.map((m, i) => (
+            <span key={m.id} className={i ? '' : 'on'} />
+          ))}
+        </div>
+      )}
+      <div className="pvi-cap">
+        <span className="pv-name">{user}</span> <Rich id={p.id} text={text} />
+      </div>
+      {comments.map((t, i) => (
+        <div key={i} className="pvi-cap pvi-c">
+          <span className="pv-name">{user}</span> <Rich id={p.id} text={t} />
+        </div>
+      ))}
+      <div className="muted pvi-time">{p.stamp}</div>
     </div>
   )
 }

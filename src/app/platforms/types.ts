@@ -49,8 +49,11 @@ export type MediaFile = {
   file: Blob
   width?: number | null
   height?: number | null
-  /** A link the platform can download the file from for a day, for platforms that take media by URL. */
-  publicUrl(): string
+  /**
+   * A link the platform can download the file from for a day, for platforms that take media by URL.
+   * `jpeg`: a JPEG copy of a photo, at most 1440 px wide (Instagram takes no other type).
+   */
+  publicUrl(jpeg?: boolean): string
 }
 
 /** The file under its own name, for a form: a file on disk would otherwise go under its path. */
@@ -116,6 +119,12 @@ export type Media = {
   byUrl?: boolean
   /** Shows a photo's file as sent, EXIF (such as where it was taken) and all (Bluesky). */
   keepsExif?: boolean
+  /** Photos go as JPEG copies, so any size works (Instagram). */
+  jpeg?: boolean
+  /** A post needs a photo or video (Instagram). */
+  needed?: boolean
+  /** The narrowest and widest a photo may be, as width over height (Instagram: 4:5 to 1.91:1). */
+  aspect?: [number, number]
 }
 
 /** The connected account. `limit` and the file sizes are set when its server allows other than the platform's defaults. */
@@ -154,6 +163,8 @@ export interface Platform {
   limit: number
   /** Different links one post may hold (Threads: 5). */
   maxLinks?: number
+  /** Hashtags one post may hold (Instagram: 30). */
+  maxHashtags?: number
   docs: string
   about: string
   hint: string
@@ -287,6 +298,7 @@ export async function jsonOrThrow(res: Response, what: string, waitMs = 0): Prom
     page ||
       (typeof body === 'object'
         ? (body?.error?.message ??
+          body?.error_message ??
           body?.message ??
           body?.detail ??
           body?.title ??

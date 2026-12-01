@@ -1,7 +1,4 @@
-import { isIP } from 'node:net'
-
-import { isPrivateAddress } from '../../core/public-fetch'
-import { graphJson, stopsSync } from './meta'
+import { graphJson, mediaLink, stopsSync } from './meta'
 import {
   ApiError,
   AuthExpiredError,
@@ -67,21 +64,6 @@ async function api(
   return graphJson(res, what, 'The Threads sign-in expired. Reconnect Threads.')
 }
 
-/** A name only this machine or network can reach. */
-const LOCAL_NAME = /^(localhost|.+\.(local|localhost|internal|lan|home))$/i
-
-/** Threads downloads media from a link, so this server must be reachable from the internet. */
-function publicUrl(m: MediaFile): string {
-  const url = m.publicUrl()
-  const host = new URL(url).hostname.replace(/^\[|\]$/g, '')
-  if (isIP(host) ? isPrivateAddress(host) : LOCAL_NAME.test(host) || !host.includes('.'))
-    throw new ApiError(
-      'Threads downloads images and video from this server, so it needs a public address. Set the public URL in Settings, General.',
-      400,
-    )
-  return url
-}
-
 /** Waits until Threads has fetched and processed a media container (video takes a while). */
 async function ready(ctx: PlatformCtx, id: string) {
   // After 1, 2, 4, then every 5 seconds: about 5 minutes in all.
@@ -108,7 +90,7 @@ async function mediaContainer(
     `${user}/threads`,
     {
       media_type: kind,
-      [kind === 'VIDEO' ? 'video_url' : 'image_url']: publicUrl(m),
+      [kind === 'VIDEO' ? 'video_url' : 'image_url']: mediaLink(m, 'Threads'),
       alt_text: m.alt ? m.alt.slice(0, 1000) : undefined,
       ...extra,
     },

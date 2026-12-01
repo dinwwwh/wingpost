@@ -28,7 +28,7 @@ const mediaFiles = (inst: Instance, postId: string): MediaFile[] =>
   mediaOf(inst, [postId]).map(({ postId: _, fileKey, ...m }) => ({
     ...m,
     file: inst.files.file(fileKey),
-    publicUrl: () => media.publicLink(inst, fileKey),
+    publicUrl: (jpeg) => media.publicLink(inst, fileKey, jpeg),
   }))
 
 // Posts being published right now: a safety net so two jobs for one post can never send it twice.

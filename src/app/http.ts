@@ -79,13 +79,20 @@ const routes: HttpRoute[] = [
       const row = media.byKey(inst, key)
       const f = inst.files.file(key)
       if (!row || !f.size) return deny(404, 'Not found')
-      // A small copy for tiles and previews; a GIF comes whole, so it keeps moving.
-      const thumb = q.has('thumb') && media.shrinks(row.mime) ? await media.thumb(inst, key) : null
+      // A small copy for tiles and previews, or a JPEG one for Instagram; a GIF comes whole, so it
+      // keeps moving.
+      const copy = !media.shrinks(row.mime)
+        ? null
+        : q.has('thumb')
+          ? { file: await media.thumb(inst, key), type: 'image/webp' }
+          : q.has('jpeg')
+            ? { file: await media.asJpeg(inst, key), type: 'image/jpeg' }
+            : null
       // Served as its checked type, in a sandbox, so an uploaded file can never run as a page here.
       // A file is never rewritten under its name, so browsers keep it.
-      return new Response(thumb ?? f, {
+      return new Response(copy?.file ?? f, {
         headers: {
-          'content-type': thumb ? 'image/webp' : row.mime,
+          'content-type': copy?.file ? copy.type : row.mime,
           'cache-control': 'private, max-age=31536000, immutable',
           'x-content-type-options': 'nosniff',
           'content-security-policy': "sandbox; default-src 'none'",
