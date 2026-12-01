@@ -1114,6 +1114,20 @@ describe('publishing a post', () => {
     const [log] = await c.ok<any[]>('audit.list', { action: 'post.failed' })
     expect(log.actor).toBe('System')
     expect(log.summary).toStartWith('Could not publish “Same again” on X')
+
+    // X's own words for a refused field, not its generic "One or more parameters" line.
+    up.fail['api.x.com/2/tweets'] = {
+      status: 400,
+      body: {
+        title: 'Invalid Request',
+        detail: 'One or more parameters to your request was invalid.',
+        errors: [{ message: '$.reply_settings: must be one of [following, mentionedUsers]' }],
+      },
+      times: 1,
+    }
+    const q = await c.ok('posts.save', { channels: ['x'], text: 'Odd field', action: 'now' })
+    const bad = await waitForPost(c, q.id, 'failed')
+    expect(bad.failReason).toContain('reply_settings: must be one of')
     delete up.fail['api.x.com/2/tweets']
   })
 

@@ -218,17 +218,32 @@ describe('AI agents over MCP', () => {
       status: 'scheduled',
       scheduled_at: at.toISOString(),
     })
-    // An edit keeps what it does not name, like the text written for one channel.
+    // An edit keeps what it does not name, like the text written for one channel and the
+    // alt text written in the app.
+    const pic = await call(drafter, 'upload_media', {
+      name: 'dot.png',
+      url: 'https://files.example/moved',
+    })
     const d = await call(drafter, 'create_draft', {
       channels: ['x', 'bluesky'],
       text: 'Draft one',
       overrides: { bluesky: 'Draft for Bluesky' },
+      media_ids: [pic.structuredContent.id],
     })
-    const d2 = await call(drafter, 'update_post', { id: d.structuredContent.id, text: 'Draft two' })
+    const did = d.structuredContent.id
+    await c.ok('posts.save', {
+      id: did,
+      channels: ['x', 'bluesky'],
+      text: 'Draft one',
+      overrides: { bluesky: 'Draft for Bluesky' },
+      media: [{ id: pic.structuredContent.id, alt: 'A red dot' }],
+      action: 'draft',
+    })
+    const d2 = await call(drafter, 'update_post', { id: did, text: 'Draft two' })
     expect(d2.structuredContent).toMatchObject({ text: 'Draft two', status: 'draft' })
-    expect((await c.ok('posts.get', { id: d2.structuredContent.id })).overrides).toEqual({
-      bluesky: 'Draft for Bluesky',
-    })
+    const after = await c.ok('posts.get', { id: did })
+    expect(after.overrides).toEqual({ bluesky: 'Draft for Bluesky' })
+    expect(after.media.map((m: any) => m.alt)).toEqual(['A red dot'])
 
     // Draft tokens delete drafts only, as Draft sessions do; published posts stay.
     expect((await call(drafter, 'delete_post', { id })).content[0].text).toBe(

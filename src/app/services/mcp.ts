@@ -234,11 +234,11 @@ const ALL: Tool[] = [
       const cur = posts.changeable(inst, actor.scope, a.id, 'change')
       const action = cur.status === 'draft' ? 'draft' : 'schedule'
       const scheduledAt = timeIn(inst, at) ?? cur.scheduledAt
-      return save(
-        inst,
-        actor,
-        toSave({ ...fromPost(cur), ...a }, action, { id: a.id, scheduledAt }),
-      )
+      const next = { ...fromPost(cur), ...a }
+      // Alt text written for this post stays with its files.
+      const alt = new Map(cur.media.map((m) => [m.id, m.alt]))
+      const media = (next.media_ids ?? []).map((id: string) => ({ id, alt: alt.get(id) }))
+      return save(inst, actor, toSave(next, action, { id: a.id, scheduledAt, media }))
     },
   },
   {

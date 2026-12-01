@@ -315,6 +315,8 @@ export async function jsonOrThrow(res: Response, what: string, waitMs = 0): Prom
           body?.error?.message ??
           body?.error_message ??
           body?.message ??
+          // X v2 puts the useful part in errors[0]; its detail is only "One or more parameters...".
+          body?.errors?.[0]?.message ??
           body?.detail ??
           body?.title ??
           (typeof body?.error === 'string' ? body.error : JSON.stringify(body)))
