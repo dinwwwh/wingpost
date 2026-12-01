@@ -502,21 +502,31 @@ export function restoreBackup(
   note: RestoreNote,
 ): { kept: string | null } {
   const entries = checkBackup(dataDir, file, known)
-  const kept = setAside(dataDir, 'pre-restore', Date.now())
-  rmSync(join(dataDir, 'media'), { recursive: true, force: true })
-  for (const e of entries) {
-    const p = join(dataDir, e.name)
-    mkdirSync(dirname(p), { recursive: true })
-    extractTo(file, e, p, e.name === 'secret.key' ? 0o600 : undefined)
-  }
-  const db = openDatabase(join(dataDir, BRAND.dbFile))
+  // Unpacked inside the data folder first: if that fails (a full disk), nothing here has changed.
+  const stage = join(dataDir, '.restore')
+  rmSync(stage, { recursive: true, force: true })
   try {
-    if (kept) keepAccess(db, kept)
+    for (const e of entries) {
+      const p = join(stage, e.name)
+      mkdirSync(dirname(p), { recursive: true })
+      extractTo(file, e, p, e.name === 'secret.key' ? 0o600 : undefined)
+    }
+    // Then each piece moves into place by a rename.
+    const kept = setAside(dataDir, 'pre-restore', Date.now())
+    rmSync(join(dataDir, 'media'), { recursive: true, force: true })
+    for (const name of ['media', 'secret.key', BRAND.dbFile])
+      if (existsSync(join(stage, name))) renameSync(join(stage, name), join(dataDir, name))
+    const db = openDatabase(join(dataDir, BRAND.dbFile))
+    try {
+      if (kept) keepAccess(db, kept)
+    } finally {
+      db.close()
+    }
+    writeFileSync(join(backupsDir(dataDir), NOTE), JSON.stringify(note))
+    return { kept }
   } finally {
-    db.close()
+    rmSync(stage, { recursive: true, force: true })
   }
-  writeFileSync(join(backupsDir(dataDir), NOTE), JSON.stringify(note))
-  return { kept }
 }
 
 /**
