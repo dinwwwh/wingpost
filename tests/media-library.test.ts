@@ -81,11 +81,16 @@ describe('media library', () => {
       headers: { 'content-type': 'image/png' },
     })
     expect(evil.status).toBe(400)
-    // An iPhone photo (HEIC) starts like an MP4, but is no video: it is refused, with what is taken.
+    // An iPhone photo (HEIC) starts like an MP4, but is no video: it is refused, saying what to do.
     const refused = await sendFile(c, '\0\0\0\x18ftypheic\0\0\0\0mif1heic', 'IMG_0001.HEIC')
     expect(refused.status).toBe(400)
     expect((await refused.json()).error).toBe(
-      'IMG_0001.HEIC: only JPEG, PNG, GIF, WebP, MP4, MOV and WebM files are supported.',
+      'IMG_0001.HEIC is an iPhone photo (HEIC). Save it as JPEG first, or upload it from Safari, which turns it into a JPEG.',
+    )
+    // Any other file is refused with what is taken.
+    const audio = await sendFile(c, '\0\0\0\x18ftypM4A \0\0\0\0', 'song.m4a')
+    expect((await audio.json()).error).toBe(
+      'song.m4a: only JPEG, PNG, GIF, WebP, MP4, MOV and WebM files are supported.',
     )
     // A cut-off image is still taken, just without its size.
     const cut = await upload(

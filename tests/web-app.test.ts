@@ -1095,7 +1095,7 @@ describe('web app', () => {
     await api.ok('settings.saveGeneral', { timezone })
   }, 30_000)
 
-  test('a file uploaded on the Media page gets alt text, and can be deleted', async () => {
+  test('a file uploaded on the Media page gets alt text, and can be deleted; an iPhone photo goes as a JPEG', async () => {
     const api = await signIn(s, 'full', 'API')
     await api.ok('settings.finishSetup')
     const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
@@ -1127,6 +1127,18 @@ describe('web app', () => {
     await side.getByRole('button', { name: 'Click again to delete' }).click()
     await see(page.locator('.toast'), 'Deleted sunrise.png')
     await gone(tile)
+
+    // An iPhone photo (HEIC) goes as a JPEG where the browser can read it (Safari; here a photo
+    // Chromium can read stands in), and the server says what to do where it cannot.
+    const file = page.locator('.med input[type=file]')
+    await file.setInputFiles({ name: 'IMG_7.HEIC', mimeType: 'image/heic', buffer: PNG })
+    await see(page.locator('.toast'), 'Uploaded IMG_7.jpg')
+    const heic = Buffer.from('\0\0\0\x18ftypheic\0\0\0\0mif1heic')
+    await file.setInputFiles({ name: 'IMG_8.HEIC', mimeType: 'image/heic', buffer: heic })
+    await see(page.locator('.toast'), 'IMG_8.HEIC is an iPhone photo (HEIC).')
+    const after = (await api.ok('media.list')).items.map((m: any) => [m.name, m.mime])
+    expect(after).toContainEqual(['IMG_7.jpg', 'image/jpeg'])
+    expect(after.map((m: any) => m[0])).not.toContain('IMG_8.HEIC')
     await page.close()
   }, 30_000)
 

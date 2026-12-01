@@ -100,13 +100,15 @@ function sniff(b: Uint8Array): string | null {
   if (ascii(4, 'ftyp')) {
     // The same box starts iPhone (HEIC) and AVIF photos and M4A audio, which are not video.
     const brand = String.fromCharCode(...b.slice(8, 12))
+    if (HEIC.has(brand)) return 'image/heic'
     if (NOT_VIDEO.has(brand)) return null
     return brand === 'qt  ' ? 'video/quicktime' : 'video/mp4'
   }
   return null
 }
 // prettier-ignore
-const NOT_VIDEO = new Set(['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'mif1', 'msf1', 'avif', 'avis', 'M4A ', 'M4B ', 'M4P '])
+const HEIC = new Set(['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'mif1', 'msf1'])
+const NOT_VIDEO = new Set(['avif', 'avis', 'M4A ', 'M4B ', 'M4P '])
 
 /**
  * Adds a file to the library for `actor` and logs it. The bytes go straight to disk as they
@@ -126,6 +128,11 @@ export async function upload(
     const size = await Bun.write(part, data)
     if (size > MAX_UPLOAD) throw new UserError(`${fileName} is larger than 512 MB.`)
     const mime = sniff(await Bun.file(part).slice(0, 16).bytes())
+    // Reading HEIC needs the codec of the computer it runs on, which a Linux server lacks.
+    if (mime === 'image/heic')
+      throw new UserError(
+        `${fileName} is an iPhone photo (HEIC). Save it as JPEG first, or upload it from Safari, which turns it into a JPEG.`,
+      )
     // sniff() only knows the types in EXT.
     if (!mime)
       throw new UserError(
