@@ -37,7 +37,11 @@ const postInput = z.object({
     'Extra posts that follow as a thread. list_channels says how each channel sends them (threads): as replies, comments or next messages, or joined into the post when false',
   ),
   first_comment: f.firstComment,
-  media_ids: z.array(z.string()).max(posts.MAX_FILES).optional(),
+  media_ids: z
+    .array(z.string())
+    .max(posts.MAX_FILES)
+    .optional()
+    .describe('Files from list_media or upload_media, in order'),
 })
 type PostArgs = z.infer<typeof postInput>
 
@@ -138,7 +142,10 @@ const ALL: Tool[] = [
       status: z.array(z.enum(['draft', 'scheduled', 'published', 'failed'])).optional(),
       from: isoTime.optional(),
       to: isoTime.optional(),
-      group: z.string().optional().describe('Group id: only posts to its channels'),
+      group: z
+        .string()
+        .optional()
+        .describe('Group id from list_groups: only posts to its channels'),
       limit: z.number().int().min(1).max(200).optional(),
     }),
     run: (inst, { group, from, to, ...a }) =>
@@ -203,7 +210,10 @@ const ALL: Tool[] = [
     id: 'reply_to_comment',
     desc: 'Reply to a comment as you',
     scope: 'write',
-    input: z.object({ thread_key: z.string(), text: z.string().max(10000) }),
+    input: z.object({
+      thread_key: z.string().describe('The key of a conversation from read_inbox'),
+      text: z.string().max(10000),
+    }),
     run: (inst, a, actor) => inbox.reply(inst, actor, a.thread_key, a.text),
   },
   {
@@ -211,7 +221,7 @@ const ALL: Tool[] = [
     desc: 'Edit a draft or a scheduled post, or move it to another time',
     scope: 'draft',
     input: postInput.partial().extend({
-      id: z.string(),
+      id: z.string().describe('Post id from list_posts'),
       at: isoTime
         .optional()
         .describe(
@@ -235,7 +245,7 @@ const ALL: Tool[] = [
     // Like the app: Draft access deletes drafts, Write access scheduled posts too.
     desc: 'Delete a draft, or a scheduled post',
     scope: 'draft',
-    input: z.object({ id: z.string() }),
+    input: z.object({ id: z.string().describe('Post id from list_posts') }),
     run: (inst, a, actor) => {
       if (posts.get(inst, a.id).status === 'published')
         throw new UserError('Published posts cannot be deleted from here.', 'CONFLICT')
@@ -258,10 +268,13 @@ const ALL: Tool[] = [
     desc: 'Add an image or video to the library',
     scope: 'draft',
     input: z.object({
-      name: z.string(),
-      data_base64: z.string().optional(),
-      url: z.string().url().optional(),
-      alt: z.string().optional(),
+      name: z.string().describe('File name, like photo.jpg'),
+      data_base64: z.string().optional().describe('The file, base64-encoded. Or pass url'),
+      url: z.string().url().optional().describe('A public link to the file. Or pass data_base64'),
+      alt: z
+        .string()
+        .optional()
+        .describe('Alt text: what the image shows, for people who cannot see it'),
     }),
     run: async (inst, a, actor) => {
       if (!a.data_base64 && !a.url) throw new UserError('Send data_base64 or url')
