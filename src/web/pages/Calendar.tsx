@@ -7,6 +7,7 @@ import {
   addMonths,
   api,
   canChangePost,
+  clock,
   fromZoned,
   hourLabel,
   orpc,
@@ -17,7 +18,6 @@ import {
   postAt,
   postsByDay,
   postText,
-  t12,
   today,
   when,
   zoned,
@@ -313,7 +313,7 @@ export function Calendar() {
                               <span className="ev-top">
                                 <span className="ev-time">
                                   {/* Three or more across: the hour rows say AM or PM. */}
-                                  {of > 2 ? t12(z.time).replace(/ [AP]M$/, '') : t12(z.time)}
+                                  {of > 2 ? clock(z.time).replace(/ [AP]M$/, '') : clock(z.time)}
                                 </span>
                                 <span className="ev-chs">
                                   <Chips ids={x.channels} max={3} />
@@ -361,7 +361,7 @@ export function Calendar() {
                       className={`ag-row ag-${x.status}`}
                       onClick={() => compose({ id: x.id })}
                     >
-                      <span className="ag-time">{t12(x.at.time)}</span>
+                      <span className="ag-time">{clock(x.at.time)}</span>
                       <span className="ag-text">{snippet(x)}</span>
                       <span className="chs">
                         {/* Three and a count, as on the week grid, so the text has room. */}
@@ -420,7 +420,7 @@ export function Calendar() {
                           onClick={() => compose({ id: x.id })}
                           title={postText(x)}
                         >
-                          <span className="mev-time">{t12(x.at.time)}</span>
+                          <span className="mev-time">{clock(x.at.time)}</span>
                           <span className="mev-text">{snippet(x)}</span>
                         </button>
                       ))}

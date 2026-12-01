@@ -7,7 +7,7 @@ import { BARE_LINK, firstLink, graphemes, LINK_RE, shownLink } from '../../app/p
 import type { LinkCard as Card } from '../../app/platforms/link-card'
 import { pickMedia } from '../../app/platforms/types'
 import { useApp } from '../ctx'
-import { accountName, initial, orpc, shortDate, type State, t12, today, url, zoned } from '../lib'
+import { accountName, clock, initial, orpc, shortDate, type State, today, url, zoned } from '../lib'
 import { Icon } from '../ui'
 
 /** Platforms that link an address typed without https:// ("wingpost.app/docs"). */
@@ -95,9 +95,9 @@ function useLinkCard(link: string | undefined, enabled: boolean) {
 function stamp(id: string, at: Date, tz: string) {
   const s = (Date.now() - at.getTime()) / 1000
   const z = zoned(at, tz)
-  const clock = t12(z.time)
-  if (id === 'telegram') return clock
-  if (id === 'discord') return z.date === today(tz) ? `Today at ${clock}` : `${z.date} ${clock}`
+  const time = clock(z.time)
+  if (id === 'telegram') return time
+  if (id === 'discord') return z.date === today(tz) ? `Today at ${time}` : `${z.date} ${time}`
   if (s < 60) return id === 'facebook' ? 'Just now' : 'now'
   if (s < 3600) return `${Math.floor(s / 60)}m`
   if (s < 86_400) return `${Math.floor(s / 3600)}h`
