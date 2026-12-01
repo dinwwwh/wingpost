@@ -1156,12 +1156,11 @@ describe('web app', () => {
       expect(await stays()).toBe(true)
       await one.stop()
       two = await startServer({ upstream: up.url, dataDir: one.dataDir, port: one.port })
-      // Coming back to the tab asks the server again once its answer is 10 s old; then a tab
-      // loads the page from it.
+      // Coming back to the tab asks the server again; then a tab loads the page from it.
       await until(async () => {
         await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
         return !(await stays())
-      }, 25_000)
+      })
       expect(await stays()).toBe(true)
     } finally {
       await page.close()

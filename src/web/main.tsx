@@ -48,7 +48,12 @@ function Root() {
 }
 
 function Signed() {
-  const st = useQuery({ ...orpc.state.queryOptions(), refetchInterval: 30_000 })
+  // Coming back to the tab always asks again, so a restarted server (an upgrade, a restore) is seen.
+  const st = useQuery({
+    ...orpc.state.queryOptions(),
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: 'always',
+  })
   const boot = st.data?.boot
   React.useEffect(() => {
     firstBoot ??= boot
