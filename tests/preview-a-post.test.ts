@@ -226,6 +226,28 @@ describe('preview a post', () => {
     ).toStartWith('403')
   })
 
+  test('two accounts on one platform are told apart by their pictures in the composer', async () => {
+    await c.ok('channels.add', { platform: 'x', app: 'x' })
+    await c.ok('channels.connect', { id: 'x-2' })
+    await c.fetch('oauth/x/callback?oauth_token=rt1&oauth_verifier=v1', { redirect: 'manual' })
+    await page.goto(s.base)
+    await page.getByRole('button', { name: 'New post' }).first().click()
+    const dialog = page.getByRole('dialog')
+    for (const name of ['X (@me_x)', 'X (@second_x)']) {
+      const img = dialog.getByRole('button', { name, exact: true }).locator('.chp-acc img')
+      await img.waitFor()
+      expect(await img.evaluate((e: HTMLImageElement) => e.naturalWidth > 0)).toBe(true)
+    }
+    // One account on a platform keeps the platform's tile.
+    const bluesky = dialog.getByRole('button', { name: 'Bluesky', exact: true })
+    expect([
+      await bluesky.locator('.tile').count(),
+      await bluesky.locator('.chp-acc').count(),
+    ]).toEqual([1, 0])
+    await close()
+    await c.ok('channels.remove', { id: 'x-2' })
+  }, 30_000)
+
   test('no errors in the browser console', () => {
     expect(errors).toEqual([])
   })

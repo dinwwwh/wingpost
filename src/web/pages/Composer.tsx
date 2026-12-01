@@ -13,6 +13,7 @@ import {
   errMsg,
   fromZoned,
   IMAGE_TYPES,
+  initial,
   MAX_ALT,
   MAX_THREAD,
   orpc,
@@ -22,6 +23,7 @@ import {
   textFor,
   today,
   tzLabel,
+  url,
   VIDEO_TYPES,
   when,
   zoned,
@@ -104,6 +106,8 @@ function Editor({
   const { state, tz, scope, canDraft, canWrite, showChannels, compose } = useApp()
   const { go } = useRoute()
   const chans = state.channels.filter((c) => c.enabled)
+  // Two accounts on one platform look alike: those show the account's picture, with the platform's.
+  const shared = new Set(chans.map((c) => c.platform).filter((p, i, a) => a.indexOf(p) !== i))
   const usable = chans.filter(
     (c) => c.status === 'ok' || c.status === 'ready' || c.status === 'expired',
   )
@@ -402,7 +406,18 @@ function Editor({
                       disabled={readOnly}
                       onClick={() => setSel(on ? sel.filter((x) => x !== c.id) : [...sel, c.id])}
                     >
-                      <Tile id={c.platform} short={c.short} />
+                      {shared.has(c.platform) ? (
+                        <span className="chp-acc">
+                          {c.picture ? (
+                            <img src={url(c.picture)} alt="" />
+                          ) : (
+                            initial(accountName(c))
+                          )}
+                          <Tile id={c.platform} short={c.short} size="xs" />
+                        </span>
+                      ) : (
+                        <Tile id={c.platform} short={c.short} />
+                      )}
                       <span className="chp-check">
                         <Icon n="check" />
                       </span>
