@@ -69,6 +69,26 @@ describe('AI agents over MCP', () => {
     // Newest first, as many as asked for.
     const newest = await call(linker, 'list_media', { limit: 1 })
     expect(newest.structuredContent.items.map((m: any) => m.id)).toEqual([gifId])
+    // A file sent inline is held in memory whole: a big one is refused before it is read, and
+    // goes by link instead.
+    const token = (await c.ok('tokens.create', { name: 'Big', scope: 'draft' })).token
+    const res = await fetch(new URL('mcp', s.base), {
+      method: 'POST',
+      headers: { 'authorization': `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: {
+          name: 'upload_media',
+          arguments: { name: 'big.png', data_base64: 'A'.repeat(21 << 20) },
+        },
+      }),
+    })
+    expect(res.status).toBe(413)
+    expect((await res.json()).error.message).toBe(
+      'Too large: at most 20 MB. Send big files by url.',
+    )
     // Nothing private was ever asked for.
     expect(up.find((x) => x.host !== 'files.example').map((x) => x.host)).toEqual([])
     // Each request went to the address that was checked, not a fresh lookup of the name.

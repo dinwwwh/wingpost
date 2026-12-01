@@ -270,7 +270,10 @@ const ALL: Tool[] = [
     scope: 'draft',
     input: z.object({
       name: z.string().describe('File name, like photo.jpg'),
-      data_base64: z.string().optional().describe('The file, base64-encoded. Or pass url'),
+      data_base64: z
+        .string()
+        .optional()
+        .describe('The file, base64-encoded (up to about 15 MB). Or pass url'),
       url: z.string().url().optional().describe('A public link to the file. Or pass data_base64'),
       alt: z
         .string()
@@ -416,7 +419,17 @@ export async function handleMcp(
 
   let body: any
   try {
-    body = await req.json()
+    const text = await readCapped(req, MAX_BODY)
+    if (text === null)
+      return Response.json(
+        rpcErr(
+          null,
+          -32600,
+          `Too large: at most ${MAX_BODY / 1024 / 1024} MB. Send big files by url.`,
+        ),
+        { status: 413 },
+      )
+    body = JSON.parse(text)
   } catch {
     return Response.json(rpcErr(null, -32700, 'Parse error'), { status: 400 })
   }
@@ -428,6 +441,21 @@ export async function handleMcp(
   }
   if (!out.length) return new Response(null, { status: 202 })
   return Response.json(batch ? out : out[0], { headers: { 'mcp-protocol-version': PROTOCOL } })
+}
+
+/** A request is read whole into memory, so it is kept small: big files come by url. */
+const MAX_BODY = 20 * 1024 * 1024
+
+/** The body as text, or null past `max` bytes (stops reading there). */
+async function readCapped(req: Request, max: number): Promise<string | null> {
+  const parts: Uint8Array[] = []
+  let size = 0
+  for await (const part of req.body ?? []) {
+    size += part.byteLength
+    if (size > max) return null
+    parts.push(part)
+  }
+  return Buffer.concat(parts).toString()
 }
 
 const rpcErr = (id: unknown, code: number, message: string) => ({
