@@ -595,7 +595,7 @@ export async function linkCard(inst: Instance, url: string): Promise<LinkCard | 
   return {
     ...card,
     image: pic
-      ? `data:${pic.type.split(';')[0]};base64,${Buffer.from(pic.bytes).toString('base64')}`
+      ? `data:${pic.type.split(';')[0]};base64,${Buffer.from(await pic.bytes()).toString('base64')}`
       : null,
   }
 }

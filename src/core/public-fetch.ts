@@ -61,11 +61,7 @@ export async function fetchPublicOnce(inst: Instance, u: URL, init: RequestInit 
  * Downloads a URL someone gave us (say an agent asking to add an image by link), refusing
  * anything that is not a public http(s) address, at every redirect, and stopping at `maxBytes`.
  */
-export async function fetchPublic(
-  inst: Instance,
-  url: string,
-  maxBytes: number,
-): Promise<{ bytes: Uint8Array<ArrayBuffer>; type: string | null }> {
+export async function fetchPublic(inst: Instance, url: string, maxBytes: number): Promise<Blob> {
   let u = new URL(url)
   for (let hop = 0; ; hop++) {
     const r = await fetchPublicOnce(inst, u)
@@ -78,7 +74,7 @@ export async function fetchPublic(
     if (!r.ok) throw new Error(`Could not download ${url} (${r.status}).`)
     if (Number(r.headers.get('content-length') ?? 0) > maxBytes)
       throw new Error('The file is too large.')
-    const parts: Uint8Array[] = []
+    const parts: Uint8Array<ArrayBuffer>[] = []
     let size = 0
     // Leaving the loop early cancels the download.
     for await (const chunk of r.body ?? []) {
@@ -86,9 +82,7 @@ export async function fetchPublic(
       if (size > maxBytes) throw new Error('The file is too large.')
       parts.push(chunk)
     }
-    return {
-      bytes: Buffer.concat(parts) as unknown as Uint8Array<ArrayBuffer>,
-      type: r.headers.get('content-type'),
-    }
+    // One copy of the file in memory: a Blob joins the parts without another.
+    return new Blob(parts, { type: r.headers.get('content-type') ?? '' })
   }
 }

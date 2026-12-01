@@ -245,7 +245,7 @@ async function linkCard(ctx: PlatformCtx, text: string): Promise<any> {
     const { card, pic } = got
     const thumb = pic
       ? await xrpc(ctx, 'com.atproto.repo.uploadBlob', {
-          raw: new Blob([pic.bytes]),
+          raw: pic,
           mime: pic.type,
         }).then(
           (r: any) => r.blob,

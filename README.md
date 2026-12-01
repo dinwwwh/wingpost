@@ -126,7 +126,7 @@ Then start the old version as usual. An older version that finds a newer databas
 | Path              | What                                                                   |
 | ----------------- | ---------------------------------------------------------------------- |
 | `wingpost.sqlite` | Posts, channels, sessions, settings, job queue, activity log           |
-| `media/`          | Uploaded images and videos                                             |
+| `media/`          | Uploaded images and videos, and small copies of photos for the app     |
 | `backups/`        | The copy of the database made before the last upgrade (for `rollback`) |
 | `logs/`           | Server log (at 10 MB it moves to `wingpost.log.1`)                     |
 | `wingpost.lock`   | Marks the folder as in use, so two servers never share it              |
