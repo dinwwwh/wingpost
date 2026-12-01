@@ -1375,6 +1375,15 @@ select.input:disabled {
   margin-left: auto;
   font-size: 12px;
 }
+/* Replies and the post they answer keep their line breaks, and a long word or link wraps. */
+.bubble,
+.ctx > div:last-child {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.msg > div {
+  min-width: 0;
+}
 
 /* A long inbox lists the newest conversations; older ones load on request. */
 .ib-more {

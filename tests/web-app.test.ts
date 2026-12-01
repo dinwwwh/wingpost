@@ -523,6 +523,34 @@ describe('web app', () => {
       .fill('A long word: ' + 'x'.repeat(80))
     await page.waitForTimeout(300)
     expect({ path: 'composer', cut: await cut() }).toEqual({ path: 'composer', cut: [] })
+    // A published post, and a reply to it, both with a long word, in the queue and the inbox.
+    const word = 'y'.repeat(80)
+    const p = await api.ok('posts.save', { channels: ['x'], text: `Long ${word}`, action: 'now' })
+    const got = await waitForPost(api, p.id, 'published')
+    up.state.xMentions = [
+      {
+        id: '990',
+        text: `Reply ${word}\nOn a second line`,
+        author_id: '7',
+        conversation_id: got.targets[0].remoteId,
+        created_at: new Date().toISOString(),
+      },
+    ]
+    await api.ok('inbox.sync')
+    await page.goto(new URL('queue', s.base).toString())
+    await see(page.locator('h1'))
+    await page.waitForTimeout(300)
+    expect({ path: 'queue with a post', cut: await cut() }).toEqual({
+      path: 'queue with a post',
+      cut: [],
+    })
+    await page.goto(new URL('inbox', s.base).toString())
+    await page.locator('.th', { hasText: 'Reply' }).click()
+    await see(page.locator('.ib-thread'), 'Reply')
+    await page.waitForTimeout(300)
+    expect({ path: 'conversation', cut: await cut() }).toEqual({ path: 'conversation', cut: [] })
+    // A reply keeps its line breaks.
+    expect(await page.locator('.bubble').first().innerText()).toEndWith('\nOn a second line')
     await ctx.close()
   }, 30_000)
 
