@@ -19,7 +19,7 @@ Self-hosted social media scheduler. One Docker image, one data folder. Schedule 
 <td width="50%" valign="top">
 <h3>One inbox</h3>
 <p>Replies from X, Facebook, Instagram, Threads, Bluesky and Mastodon in one list, next to the post they answer.</p>
-<img src="docs/images/inbox.png" alt="Replies from three channels in one inbox">
+<img src="docs/images/inbox.png" alt="Replies from Instagram, X, Mastodon and Bluesky in one inbox">
 </td>
 <td width="50%" valign="top">
 <h3>AI agents, on a short leash</h3>

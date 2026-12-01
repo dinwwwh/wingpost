@@ -9,6 +9,7 @@ import { chromium, type Page } from 'playwright'
 
 import {
   connectAll,
+  connectInstagram,
   connectLinkedIn,
   connectMastodon,
   connectTelegram,
@@ -31,11 +32,15 @@ try {
   await connectAll(c)
   await connectMastodon(c)
   await connectThreads(c)
+  await connectInstagram(c)
   await connectLinkedIn(c)
   await connectTelegram(c)
   await c.ok('settings.finishSetup')
   // Groups of channels, one click in the composer.
-  await c.ok('groups.save', { name: 'Brand', channels: ['x', 'linkedin', 'facebook', 'threads'] })
+  await c.ok('groups.save', {
+    name: 'Brand',
+    channels: ['x', 'linkedin', 'facebook', 'instagram', 'threads'],
+  })
   await c.ok('groups.save', { name: 'Community', channels: ['bluesky', 'mastodon', 'telegram'] })
   await c.ok('settings.saveGeneral', { workspaceName: 'Northwind Studio' })
   await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
@@ -73,7 +78,7 @@ try {
     ['Studio tour, in twelve photos.', studio],
   ] as const) {
     const p = await c.ok('posts.save', {
-      channels: ['x', 'bluesky', 'facebook', 'mastodon', 'threads', 'linkedin'],
+      channels: ['x', 'bluesky', 'facebook', 'instagram', 'mastodon', 'threads', 'linkedin'],
       text,
       media: [{ id: media.id }],
       action: 'now',
@@ -125,6 +130,9 @@ try {
         visibility: 'public',
       },
     },
+  ]
+  up.state.igComments[remote('instagram')] = [
+    { id: 'ic1', text: 'That orange is perfect.', username: 'lena.designs', timestamp: at(8) },
   ]
   await c.ok('inbox.sync')
   await c.ok('analytics.report', { days: 7 }) // looking fetches the numbers
