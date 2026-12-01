@@ -27,7 +27,7 @@ type Tool = {
 }
 
 const f = posts.saveInput.shape
-const postInput = z.object({
+const postInput = z.strictObject({
   channels: f.channels.describe('Channel ids, e.g. ["x", "bluesky"]'),
   text: f.text.describe('Main post text'),
   overrides: z
@@ -153,7 +153,7 @@ const ALL: Tool[] = [
     id: 'list_channels',
     desc: 'See which channels (accounts) are connected; a platform can have several',
     scope: 'read',
-    input: z.object({}),
+    input: z.strictObject({}),
     run: (inst) =>
       channels.summaries(inst).map((c) => ({
         id: c.id,
@@ -171,7 +171,7 @@ const ALL: Tool[] = [
     id: 'list_groups',
     desc: 'See channel groups; post to a group by passing its channels',
     scope: 'read',
-    input: z.object({}),
+    input: z.strictObject({}),
     // Only the channels a post can go to now, as the app's group button picks: one turned off or
     // not set up would get the post refused.
     run: (inst) =>
@@ -186,7 +186,7 @@ const ALL: Tool[] = [
     id: 'list_posts',
     desc: 'Read scheduled, draft and published posts, newest first',
     scope: 'read',
-    input: z.object({
+    input: z.strictObject({
       status: z.array(z.enum(['draft', 'scheduled', 'published', 'failed'])).optional(),
       from: isoTime.optional(),
       to: isoTime.optional(),
@@ -212,7 +212,7 @@ const ALL: Tool[] = [
     id: 'read_inbox',
     desc: 'Read comments and replies, newest conversation first',
     scope: 'read',
-    input: z.object({
+    input: z.strictObject({
       show: z
         .enum(['all', 'unread', 'done'])
         .optional()
@@ -279,7 +279,7 @@ const ALL: Tool[] = [
     id: 'reply_to_comment',
     desc: 'Reply to a comment as you',
     scope: 'write',
-    input: z.object({
+    input: z.strictObject({
       thread_key: z.string().describe('The key of a conversation from read_inbox'),
       text: z.string().max(10000),
     }),
@@ -314,7 +314,7 @@ const ALL: Tool[] = [
     // Like the app: Draft access deletes drafts, Write access scheduled posts too.
     desc: 'Delete a draft, or a scheduled post',
     scope: 'draft',
-    input: z.object({ id: z.string().describe('Post id from list_posts') }),
+    input: z.strictObject({ id: z.string().describe('Post id from list_posts') }),
     run: (inst, a, actor) => {
       if (posts.get(inst, a.id).status === 'published')
         throw new UserError('Published posts cannot be deleted from here.', 'CONFLICT')
@@ -325,7 +325,7 @@ const ALL: Tool[] = [
     id: 'list_media',
     desc: 'See files in the media library, newest first',
     scope: 'read',
-    input: z.object({ limit: z.number().int().min(1).max(200).optional() }),
+    input: z.strictObject({ limit: z.number().int().min(1).max(200).optional() }),
     run: (inst, a) =>
       media
         .list(inst)
@@ -336,7 +336,7 @@ const ALL: Tool[] = [
     id: 'upload_media',
     desc: 'Add an image or video to the library',
     scope: 'draft',
-    input: z.object({
+    input: z.strictObject({
       name: z.string().describe('File name, like photo.jpg'),
       data_base64: z
         .string()
@@ -362,7 +362,7 @@ const ALL: Tool[] = [
     id: 'get_analytics',
     desc: 'Read impressions and engagement per post',
     scope: 'read',
-    input: z.object({
+    input: z.strictObject({
       days: analytics.DAYS.optional().describe('7, 30 or 90; 30 when left out'),
       channel: z.string().optional(),
     }),

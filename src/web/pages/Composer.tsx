@@ -222,6 +222,8 @@ function Editor({
   const rem = limitC ? limitC.limit - used : null
   const frac = limitC ? Math.min(1, used / limitC.limit) : 0
 
+  // Undefined while the Date or Time field is cleared.
+  const when = ((d) => (isNaN(+d) ? undefined : d))(fromZoned(date, time, tz))
   const input = (action: 'draft' | 'schedule' | 'now' | 'queue') => ({
     id: post?.id,
     channels: sel,
@@ -231,7 +233,7 @@ function Editor({
     thread: sentThread,
     firstComment: canFc && fcOn && fc.trim() ? fc : null,
     media: media.map((m) => ({ id: m.id, alt: m.alt })),
-    scheduledAt: fromZoned(date, time, tz),
+    scheduledAt: when,
     updatedAt: opened?.updatedAt,
   })
 
@@ -816,7 +818,7 @@ function Editor({
               parts={pvParts}
               firstComment={pvC.firstComment && fcOn ? fc : null}
               media={media}
-              at={post?.publishedAt ?? fromZoned(date, time, tz)}
+              at={post?.publishedAt ?? when ?? new Date()}
             />
           ) : (
             <div className="pv-empty">Pick a channel to see a preview.</div>

@@ -1694,19 +1694,21 @@ describe('publishing a post', () => {
     await Bun.sleep(2000)
     expect((await c.ok('posts.get', { id: p.id })).status).toBe('scheduled')
     expect((await c.ok('state')).publishingSoon).toBe(false) // nothing to watch while paused
-    // Its time is two hours ago now: fixing a typo keeps that time, as the composer sends it.
+    // Its time is two hours ago now: fixing a typo keeps that time. The composer sends the time
+    // to the minute only.
     const db = serverDb(s)
     db.run('UPDATE posts SET scheduled_at = ? WHERE id = ?', [Date.now() - 2 * 3600_000, p.id])
     db.close()
     const held = await c.ok('posts.get', { id: p.id })
-    await c.ok('posts.save', {
+    const fixed = await c.ok('posts.save', {
       id: p.id,
       channels: ['bluesky'],
       text: 'Held, fixed',
       action: 'schedule',
-      scheduledAt: held.scheduledAt,
+      scheduledAt: new Date(Math.floor(+held.scheduledAt / 60_000) * 60_000),
       updatedAt: held.updatedAt,
     })
+    expect(+fixed.scheduledAt).toBe(+held.scheduledAt)
     // A new time in the past is still refused.
     expect(
       await c.err('posts.save', {

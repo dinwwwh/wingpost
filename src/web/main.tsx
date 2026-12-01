@@ -3,7 +3,7 @@ import * as React from 'react'
 import { createRoot } from 'react-dom/client'
 
 import { type AppCtx, channelsFor, Ctx, RouteCtx, useApp, useRoute } from './ctx'
-import { allows, BASE, orpc, queryClient, SCOPE_LABEL } from './lib'
+import { allows, BASE, errMsg, orpc, queryClient, SCOPE_LABEL } from './lib'
 import { Analytics } from './pages/Analytics'
 import { Calendar } from './pages/Calendar'
 import { type ComposeInit, Composer } from './pages/Composer'
@@ -206,9 +206,33 @@ if (
   navigator.serviceWorker?.register(BASE + 'sw.js', { scope: BASE }).catch(() => {})
 }
 
+/** A screen that fails to draw says so, instead of leaving a blank page. */
+class Broken extends React.Component<{ children: React.ReactNode }, { err?: unknown }> {
+  override state: { err?: unknown } = {}
+  static getDerivedStateFromError(err: unknown) {
+    return { err }
+  }
+  override render() {
+    if (!this.state.err) return this.props.children
+    return (
+      <div className="e-login">
+        <main className="e-lmain">
+          <h1 className="serif e-h1">Something went wrong</h1>
+          <p className="muted e-lead">{errMsg(this.state.err)}</p>
+          <button type="button" className="btn primary" onClick={() => location.reload()}>
+            Reload
+          </button>
+        </main>
+      </div>
+    )
+  }
+}
+
 document.body.classList.add('root')
 createRoot(document.getElementById('root')!).render(
-  <QueryClientProvider client={queryClient}>
-    <Root />
-  </QueryClientProvider>,
+  <Broken>
+    <QueryClientProvider client={queryClient}>
+      <Root />
+    </QueryClientProvider>
+  </Broken>,
 )

@@ -387,6 +387,16 @@ describe('AI agents over MCP', () => {
     expect((await call(writer, 'get_analytics', { days: 14 })).content[0].text).toBe(
       'Invalid arguments. days: Use 7, 30 or 90 days.',
     )
+    // A misnamed argument is refused, not dropped: scheduled_at must not leave the post at the next slot.
+    const misnamed = await call(writer, 'schedule_post', {
+      text: 'Wrong name',
+      channels: ['bluesky'],
+      scheduled_at: '2030-06-07T09:00',
+    })
+    expect([misnamed.isError, misnamed.content[0].text]).toEqual([
+      true,
+      'Invalid arguments. arguments: Unrecognized key: "scheduled_at"',
+    ])
     const odd = await call(writer, 'update_post', { id: 'p', overrides: { 'x\nnext': 1 } })
     expect(odd.content[0].text).toStartWith('Invalid arguments. overrides.x next:')
     const huge = await call(writer, 'update_post', { id: 'p', overrides: { x: 'a'.repeat(70001) } })
