@@ -112,6 +112,7 @@ function General() {
               <input
                 className="input"
                 value={g.workspaceName}
+                maxLength={80}
                 disabled={!canFull}
                 onChange={(e) => setG({ ...g, workspaceName: e.target.value })}
               />

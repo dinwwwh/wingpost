@@ -248,7 +248,7 @@ describe('AI agents over MCP', () => {
     const bad = await call(writer, 'read_inbox', { limit: -1 })
     expect([bad.isError, bad.content[0].text]).toEqual([
       true,
-      'Invalid arguments. limit: Too small: expected number to be >=1',
+      'Invalid arguments. limit: Too small: at least 1.',
     ])
     const odd = await call(writer, 'update_post', { id: 'p', overrides: { 'x\nnext': 1 } })
     expect(odd.content[0].text).toStartWith('Invalid arguments. overrides.x next:')
