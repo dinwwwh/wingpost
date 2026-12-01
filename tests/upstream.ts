@@ -13,6 +13,16 @@ export type Seen = {
   body: any
 }
 
+/** A 1 px PNG. */
+const png = () =>
+  new Response(
+    Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+      'base64',
+    ),
+    { headers: { 'content-type': 'image/png' } },
+  )
+
 export function startUpstream() {
   const seen: Seen[] = []
   // `lost: true` does the real work first, then hangs: the request went through but the answer is lost.
@@ -66,6 +76,8 @@ export function startUpstream() {
     // Telegram (bot token 42:tg-secret, channels @mychannel and @second)
     tgAdmin: true, // the bot can post in the channels
     // Discord (webhook https://discord.com/api/webhooks/111/dc-secret)
+    /** The accounts' profile picture (a 1 px PNG when unset). */
+    avatar: null as Blob | null,
   }
 
   const server = Bun.serve({
@@ -184,7 +196,12 @@ export function startUpstream() {
           })
         }
         if (p.endsWith('app.bsky.actor.getProfile'))
-          return json({ did: 'did:plc:me', handle: 'me.bsky.social', displayName: 'Me on Bluesky' })
+          return json({
+            did: 'did:plc:me',
+            handle: 'me.bsky.social',
+            displayName: 'Me on Bluesky',
+            avatar: 'https://files.example/avatars/bluesky.jpg',
+          })
         if (p.endsWith('com.atproto.identity.resolveHandle'))
           return json({ did: `did:plc:${u.searchParams.get('handle')}` })
         if (p.endsWith('com.atproto.repo.uploadBlob'))
@@ -250,8 +267,11 @@ export function startUpstream() {
                 ...(auth.includes('oauth_token="at2"')
                   ? { id: '43', name: 'Second on X', username: 'second_x' }
                   : { id: '42', name: 'Me on X', username: 'me_x' }),
-                ...(u.searchParams.get('user.fields') === 'subscription_type'
+                ...(u.searchParams.get('user.fields')?.includes('subscription_type')
                   ? { subscription_type: state.xSubscription }
+                  : {}),
+                ...(u.searchParams.get('user.fields')?.includes('profile_image_url')
+                  ? { profile_image_url: 'https://files.example/avatars/x_normal.jpg' }
                   : {}),
               },
             })
@@ -350,7 +370,12 @@ export function startUpstream() {
           if (p.endsWith('/me/accounts'))
             return json({
               data: [
-                { id: '555', name: 'My Page', access_token: 'page-token' },
+                {
+                  id: '555',
+                  name: 'My Page',
+                  access_token: 'page-token',
+                  picture: { data: { url: 'https://files.example/avatars/facebook.jpg' } },
+                },
                 { id: '777', name: 'Side Page', access_token: 'side-token' },
               ],
             })
@@ -366,7 +391,12 @@ export function startUpstream() {
               400,
             )
           if (p.endsWith('/555') && req.method === 'GET')
-            return json({ id: '555', name: 'My Page', username: 'mypage' })
+            return json({
+              id: '555',
+              name: 'My Page',
+              username: 'mypage',
+              picture: { data: { url: 'https://files.example/avatars/facebook.jpg' } },
+            })
           if (p.endsWith('/555/feed') && req.method === 'POST') return json({ id: `555_${++seq}` })
           if (p.endsWith('/555/videos')) return json({ id: `v${++seq}` })
           if (p.endsWith('/555/photos'))
@@ -428,7 +458,13 @@ export function startUpstream() {
             state.mastoScopes.includes(scope.split(':')[0])
           const outside = json({ error: 'This action is outside the authorized scopes' }, 403)
           if (p === '/api/v1/accounts/verify_credentials')
-            return json({ id: '101', username: 'me', acct: 'me', display_name: 'Me on Mastodon' })
+            return json({
+              id: '101',
+              username: 'me',
+              acct: 'me',
+              display_name: 'Me on Mastodon',
+              avatar_static: 'https://files.example/avatars/mastodon.png',
+            })
           if (p === '/api/v2/instance')
             return json({
               configuration: {
@@ -513,7 +549,12 @@ export function startUpstream() {
           if (!state.thTokens.has(auth))
             return json({ error: { message: 'Invalid OAuth access token', code: 190 } }, 400)
           if (p === '/v1.0/me')
-            return json({ id: '77', username: 'me.threads', name: 'Me on Threads' })
+            return json({
+              id: '77',
+              username: 'me.threads',
+              name: 'Me on Threads',
+              threads_profile_picture_url: 'https://files.example/avatars/threads.jpg',
+            })
           if (p === '/v1.0/77/threads' && req.method === 'POST') {
             const id = `tc${++seq}`
             state.thContainers[id] = { ...body, checks: 0 }
@@ -584,7 +625,14 @@ export function startUpstream() {
             return json({ error: { message: 'Invalid OAuth access token', code: 190 } }, 400)
           if (p === '/v26.0/me')
             return json({
-              data: [{ user_id: '88', username: 'me.insta', name: 'Me on Instagram' }],
+              data: [
+                {
+                  user_id: '88',
+                  username: 'me.insta',
+                  name: 'Me on Instagram',
+                  profile_picture_url: 'https://files.example/avatars/instagram.jpg',
+                },
+              ],
             })
           if (p === '/v26.0/88/media' && req.method === 'POST') {
             const id = `ic${++seq}`
@@ -643,7 +691,12 @@ export function startUpstream() {
         if (host === 'api.linkedin.com') {
           if (req.headers.get('authorization') !== 'Bearer li-token')
             return json({ message: 'Invalid access token' }, 401)
-          if (p === '/v2/userinfo') return json({ sub: 'li123', name: 'Me on LinkedIn' })
+          if (p === '/v2/userinfo')
+            return json({
+              sub: 'li123',
+              name: 'Me on LinkedIn',
+              picture: 'https://files.example/avatars/linkedin.jpg',
+            })
           const action = u.searchParams.get('action')
           if (p === '/rest/images' && action === 'initializeUpload') {
             const n = ++seq
@@ -728,21 +781,22 @@ export function startUpstream() {
           if (p !== '/api/webhooks/111/dc-secret')
             return json({ message: 'Invalid Webhook Token', code: 50027 }, 401)
           if (req.method === 'GET')
-            return json({ id: '111', name: 'Wingpost', channel_id: '222', guild_id: '333' })
+            return json({
+              id: '111',
+              name: 'Wingpost',
+              avatar: 'av1',
+              channel_id: '222',
+              guild_id: '333',
+            })
           return json({ id: String(9000 + ++seq), channel_id: '222' })
         }
 
         // A public file host (also as files.example.com, a name typed without https://), with
         // redirects that point inside the network
         if (host === 'files.example' || host === 'files.example.com') {
-          if (p === '/dot.png')
-            return new Response(
-              Buffer.from(
-                'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
-                'base64',
-              ),
-              { headers: { 'content-type': 'image/png' } },
-            )
+          // A picture, and the accounts' profile pictures.
+          if (p.startsWith('/avatars/') && state.avatar) return new Response(state.avatar)
+          if (p === '/dot.png' || p.startsWith('/avatars/')) return png()
           if (p === '/article')
             return new Response(
               `<html><head><title>Fallback</title><meta property="og:title" content="Wingpost &amp; you&#x2014;at home &ndash; it&rsquo;s"><meta name="description" content="Self-hosted posting that's yours"><meta property="og:image" content="/dot.png"></head></html>`,
@@ -756,6 +810,8 @@ export function startUpstream() {
               headers: { location: 'http://169.254.169.254/latest/meta-data/' },
             })
         }
+
+        if (host === 'cdn.discordapp.com' && p === '/avatars/111/av1.png') return png()
 
         // Web push endpoints
         if (host.includes('push.example')) return new Response(null, { status: 201 })

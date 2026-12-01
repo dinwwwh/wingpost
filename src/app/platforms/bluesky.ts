@@ -351,7 +351,12 @@ export const bluesky: Platform = {
     const p = await xrpc(ctx, 'app.bsky.actor.getProfile', { query: { actor: s.did } }).catch(
       () => ({}),
     )
-    return { id: s.did, name: p.displayName || s.handle, handle: '@' + s.handle }
+    return {
+      id: s.did,
+      name: p.displayName || s.handle,
+      handle: '@' + s.handle,
+      picture: p.avatar,
+    }
   },
 
   async publish(ctx, parts, progress) {

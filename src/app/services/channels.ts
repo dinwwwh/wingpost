@@ -122,7 +122,8 @@ function setStatus(inst: Instance, id: string, status: ChannelStatus, extra: Sta
     .run()
 }
 
-function connectedAs(inst: Instance, id: string, acc: Account) {
+async function connectedAs(inst: Instance, id: string, acc: Account) {
+  await savePicture(inst, id, acc.picture)
   if (acc.limit) inst.settings.set(`limit:${id}`, acc.limit)
   else inst.settings.delete(`limit:${id}`)
   const media = Object.fromEntries(Object.entries(acc.media ?? {}).filter(([, v]) => v))
@@ -135,6 +136,35 @@ function connectedAs(inst: Instance, id: string, acc: Account) {
     lastError: null,
     lastTestAt: inst.now(),
   })
+}
+
+/**
+ * A small copy of the account's profile picture, so previews look like the real post. Kept in the
+ * database (a few KB), so backups have it. Never stops a connection.
+ */
+async function savePicture(inst: Instance, id: string, from: string | undefined) {
+  if (!from) return inst.settings.delete(`picture:${id}`)
+  try {
+    const got = await Promise.race([
+      fetchPublic(inst, from, 5_000_000),
+      Bun.sleep(10_000).then(() => Promise.reject(new Error('Timed out.'))),
+    ])
+    const webp = await new Bun.Image(await got.bytes())
+      .resize(96, 96, { fit: 'inside', withoutEnlargement: true })
+      .webp({ quality: 80 })
+      .bytes()
+    const data = Buffer.from(webp).toString('base64')
+    inst.settings.set(`picture:${id}`, { v: Bun.hash(data).toString(36), data })
+  } catch (e) {
+    inst.log.warn(`[${id}] profile picture`, errMsg(e))
+  }
+}
+
+type Picture = { v: string; data: string }
+/** The stored profile picture as WebP bytes, or null. */
+export function picture(inst: Instance, id: string) {
+  const p = inst.settings.get<Picture | null>(`picture:${id}`, null)
+  return p && Buffer.from(p.data, 'base64')
 }
 
 /** Characters per post and per reply or comment, and the files it takes, on this account (its server may differ). */
@@ -227,6 +257,11 @@ export const callbackUrl = (inst: Instance, platformId: string) =>
   inst.url(`oauth/${platformId}/callback`)
 
 /** What every screen needs about a channel. */
+const pictureLink = (inst: Instance, id: string) => {
+  const v = inst.settings.get<Picture | null>(`picture:${id}`, null)?.v
+  return v ? `picture/${encodeURIComponent(id)}?v=${v}` : null
+}
+
 function summary(inst: Instance, r: Row, name: string, status: ChannelStatus) {
   const p = platform(r.platform)
   return {
@@ -242,6 +277,8 @@ function summary(inst: Instance, r: Row, name: string, status: ChannelStatus) {
     /** Replies can come into the Inbox. */
     replies: !!p.fetchReplies,
     account: r.accountName ? { name: r.accountName, handle: r.accountHandle } : null,
+    /** The account's profile picture (a link that changes with it), or null. */
+    picture: pictureLink(inst, r.id),
     postingTimes: r.postingTimes,
   }
 }
@@ -451,6 +488,7 @@ const PER_CHANNEL = [
   'inbox:since',
   'rest',
   'renew:warned',
+  'picture',
 ]
 
 /**
@@ -622,7 +660,7 @@ export async function test(inst: Instance, id: string) {
   const ctx = ctxFor(inst, id)
   try {
     const acc = await p.test(ctx)
-    connectedAs(inst, id, acc)
+    await connectedAs(inst, id, acc)
     return { ok: true as const, account: acc, channel: describe(inst, id) }
   } catch (e) {
     const msg = errMsg(e)
@@ -678,7 +716,7 @@ export async function finishOAuth(inst: Instance, platformId: string, params: UR
     throw new UserError('This sign-in link expired. Start the connection again from Settings.')
   const p = platform(platformId)
   const acc = await p.callback!(ctxOf(inst, r), params, callbackUrl(inst, p.id))
-  connectedAs(inst, r.id, acc)
+  await connectedAs(inst, r.id, acc)
   return { id: r.id, account: acc }
 }
 
@@ -700,7 +738,7 @@ export async function choose(inst: Instance, id: string, accountId: string) {
   if (!p.choose || !p.choices?.(ctx).some((c) => c.id === accountId))
     throw new UserError(`${p.name} has no such account to post as`)
   const acc = await told(p.choose(ctx, accountId))
-  connectedAs(inst, id, acc)
+  await connectedAs(inst, id, acc)
   return describe(inst, id)
 }
 

@@ -228,7 +228,7 @@ export const x: Platform = {
       ctx,
       'X account check',
       'GET',
-      `${API}/users/me?user.fields=subscription_type`,
+      `${API}/users/me?user.fields=subscription_type,profile_image_url`,
     )
     const { request: _, ...t } = tokenOf(ctx)
     ctx.saveToken({ ...t, userId: r.data.id, username: r.data.username } satisfies Token)
@@ -238,6 +238,8 @@ export const x: Platform = {
       id: r.data.id,
       name: r.data.name,
       handle: '@' + r.data.username,
+      // The link is to a 48 px copy; this size is 200 px.
+      picture: r.data.profile_image_url?.replace('_normal.', '_200x200.'),
       limit: paid ? 25_000 : undefined,
     }
   },

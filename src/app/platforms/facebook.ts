@@ -28,7 +28,7 @@ const pagesOf = async (ctx: PlatformCtx, userToken: string): Promise<any[]> =>
   (
     await graph(ctx, 'me/accounts', {
       token: userToken,
-      params: { fields: 'id,name,access_token' },
+      params: { fields: 'id,name,access_token,picture{url}' },
     })
   ).data ?? []
 /** The token fields for posting as Page `p`, and the Pages to choose from. */
@@ -204,7 +204,7 @@ export const facebook: Platform = {
           .map((x: any) => x.permission as string)
       : undefined
     ctx.saveToken({ userToken: long.access_token, ...onPage(p, list), granted } satisfies Token)
-    return { id: p.id, name: p.name }
+    return { id: p.id, name: p.name, picture: p.picture?.data?.url }
   },
 
   choices(ctx) {
@@ -222,13 +222,18 @@ export const facebook: Platform = {
         'This Page is no longer available to your Facebook account. Reconnect Facebook to see your Pages.',
       )
     ctx.saveToken({ ...t, ...onPage(p, list) })
-    return { id: p.id, name: p.name }
+    return { id: p.id, name: p.name, picture: p.picture?.data?.url }
   },
 
   async test(ctx) {
     const t = page(ctx)
-    const r = await graph(ctx, t.pageId, { params: { fields: 'id,name,username' } })
-    return { id: r.id, name: r.name, handle: r.username ? '@' + r.username : undefined }
+    const r = await graph(ctx, t.pageId, { params: { fields: 'id,name,username,picture{url}' } })
+    return {
+      id: r.id,
+      name: r.name,
+      handle: r.username ? '@' + r.username : undefined,
+      picture: r.picture?.data?.url,
+    }
   },
 
   async publish(ctx, parts, progress) {

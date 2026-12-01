@@ -142,14 +142,25 @@ export const instagram: Platform = {
   },
 
   async test(ctx) {
-    const r = await api(ctx, 'me', { fields: 'user_id,username,name' }, 'GET', 'Instagram sign-in')
+    const r = await api(
+      ctx,
+      'me',
+      { fields: 'user_id,username,name,profile_picture_url' },
+      'GET',
+      'Instagram sign-in',
+    )
     const me = r.data?.[0] ?? r
     ctx.saveToken({
       ...tokenOf(ctx),
       userId: me.user_id,
       username: me.username,
     } satisfies MetaToken)
-    return { id: me.user_id, name: me.name || me.username, handle: `@${me.username}` }
+    return {
+      id: me.user_id,
+      name: me.name || me.username,
+      handle: `@${me.username}`,
+      picture: me.profile_picture_url,
+    }
   },
 
   async publish(ctx, parts, progress) {

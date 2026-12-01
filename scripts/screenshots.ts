@@ -28,6 +28,13 @@ const s3 = startS3()
 const s = await startServer({ upstream: up.url })
 const browser = await chromium.launch()
 try {
+  // The studio's logo, as every account's profile picture.
+  const logo = await browser.newPage({ viewport: { width: 96, height: 96 } })
+  await logo.setContent(
+    `<body style="margin:0;height:100vh;display:grid;place-items:center;background:#1c1917;color:#f5efe6;font:700 52px Georgia,serif">N</body>`,
+  )
+  up.state.avatar = new Blob([new Uint8Array(await logo.screenshot())])
+  await logo.close()
   const c = await signIn(s, 'full', 'Demo')
   await connectAll(c)
   await connectMastodon(c)
