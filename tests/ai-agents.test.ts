@@ -1,6 +1,14 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
-import { connectAll, mcpClient, type Server, signIn, startServer, waitForPost } from './harness'
+import {
+  connectAll,
+  mcpClient,
+  PNG,
+  type Server,
+  signIn,
+  startServer,
+  waitForPost,
+} from './harness'
 import { startUpstream } from './upstream'
 
 let s: Server
@@ -349,5 +357,54 @@ describe('AI agents over MCP', () => {
     })
     await call(writer, 'delete_post', { id: local.structuredContent.id })
     await c.ok('settings.saveGeneral', { timezone: 'UTC' })
+  })
+
+  test('an agent is told when a time does not exist, and nothing is saved or moved', async () => {
+    const writer = await agent('write', 'Bad clock')
+    const at = '2030-04-01T09:00Z'
+    const kept = await call(writer, 'schedule_post', { channels: ['bluesky'], text: 'Kept', at })
+    const id = kept.structuredContent.id
+    const before = (await c.ok('posts.list', {})).length
+    for (const bad of ['2030-04-01T09:00:60Z', '2030-04-01T09:00+25:00']) {
+      const made = await call(writer, 'schedule_post', {
+        channels: ['bluesky'],
+        text: 'Bad',
+        at: bad,
+      })
+      expect(made.isError).toBe(true)
+      expect(made.content[0].text).toContain('Use an ISO 8601 date-time')
+      expect((await call(writer, 'update_post', { id, text: 'Moved', at: bad })).isError).toBe(true)
+    }
+    expect((await c.ok('posts.list', {})).length).toBe(before)
+    expect(await c.ok('posts.get', { id })).toMatchObject({
+      text: 'Kept',
+      scheduledAt: new Date('2030-04-01T09:00Z'),
+    })
+    await call(writer, 'delete_post', { id })
+  })
+
+  test('an agent sees the newest posts first, so a long history never hides what is next', async () => {
+    const writer = await agent('write', 'Lister')
+    const next = await call(writer, 'schedule_post', {
+      channels: ['bluesky'],
+      text: 'Coming up',
+      at: '2031-01-01T09:00Z',
+    })
+    const found = await call(writer, 'list_posts', { limit: 1 })
+    expect(found.structuredContent.items.map((p: any) => p.text)).toEqual(['Coming up'])
+    await call(writer, 'delete_post', { id: next.structuredContent.id })
+  })
+
+  test('an agent upload is held to the same rules as the app: a name, and alt text up to 1500 characters', async () => {
+    const drafter = await agent('draft', 'Uploader')
+    const data = Buffer.from(PNG).toString('base64')
+    const noName = await call(drafter, 'upload_media', { name: ' ', data_base64: data })
+    expect(noName.content[0].text).toBe('Give the file a name.')
+    const long = await call(drafter, 'upload_media', {
+      name: 'long.png',
+      data_base64: data,
+      alt: 'a'.repeat(1501),
+    })
+    expect(long.content[0].text).toBe('Alt text takes at most 1500 characters.')
   })
 })

@@ -443,6 +443,8 @@ function store(inst: Instance, raw: SaveInput, createdBy: string): PostDTO {
       'A file in this post was deleted from the media library. Take it off the post.',
     )
 
+  if (input.scheduledAt && Number.isNaN(+input.scheduledAt))
+    throw new UserError('Pick a real date and time.')
   let status: PostStatus = 'draft'
   let at: Date | null = input.scheduledAt ?? existing?.scheduledAt ?? null
   if (input.action !== 'draft') {
