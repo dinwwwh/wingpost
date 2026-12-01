@@ -77,6 +77,12 @@ describe('serving under a sub-path', () => {
       s.base + 'oauth/facebook/callback',
     )
     expect((await authed.ok('mcp.state')).url).toBe(s.base + 'mcp')
+    // Facebook refuses an http callback, unless it is this computer: the account says so.
+    const fb = async () =>
+      (await authed.ok<any[]>('channels.list')).find((x) => x.id === 'facebook')
+    expect((await fb()).callbackNote).toBeNull()
+    await authed.ok('settings.savePublicUrl', { url: 'http://192.168.1.5:8080/wp/' })
+    expect((await fb()).callbackNote).toStartWith('Facebook only takes an https callback URL.')
 
     // Cross-site POSTs are refused.
     const csrf = await authed.fetch('api/rpc/settings/setQueuePaused', {

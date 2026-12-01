@@ -118,6 +118,7 @@ export const instagram: Platform = {
     },
   ],
   oauth: true,
+  httpsCallback: true,
   threads: false,
   firstComment: true,
   // Photos go as JPEG copies Instagram can take. A video alone goes as a reel; with other files, a carousel.

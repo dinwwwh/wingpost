@@ -148,6 +148,7 @@ export const facebook: Platform = {
   ],
   granted: (ctx) => (ctx.token as Token | undefined)?.granted,
   oauth: true,
+  httpsCallback: true,
   threads: 'comments',
   commentLimit: 8000,
   firstComment: true,

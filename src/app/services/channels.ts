@@ -1,5 +1,6 @@
 import { and, count, eq, gte, inArray, ne, sql } from 'drizzle-orm'
 
+import { BRAND } from '../../brand'
 import { newToken } from '../../core/auth/tokens'
 import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
@@ -260,6 +261,15 @@ export const callbackUrl = (inst: Instance, platformId: string) =>
   inst.url(`oauth/${platformId}/callback`)
 
 /** What every screen needs about a channel. */
+/** Why the platform will refuse this server's callback URL, if it will. */
+function callbackNote(inst: Instance, p: Platform): string | null {
+  const u = inst.baseUrl
+  const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname)
+  return p.httpsCallback && u.protocol === 'http:' && !loopback
+    ? `${p.name} only takes an https callback URL. Serve ${BRAND.name} over https and set that address as its public URL in Settings › General.`
+    : null
+}
+
 const pictureLink = (inst: Instance, id: string) => {
   const v = inst.settings.get<Picture | null>(`picture:${id}`, null)?.v
   return v ? `picture/${id}?v=${v}` : null
@@ -305,6 +315,7 @@ export function describe(inst: Instance, id: string, rows = all(inst)) {
     docs: p.docs,
     oauth: p.oauth,
     callbackUrl: p.oauth ? callbackUrl(inst, p.id) : null,
+    callbackNote: callbackNote(inst, p),
     lastError: r.lastError,
     lastTestAt: r.lastTestAt,
     /** Signed in on the platform's page; false when the keys were pasted. */

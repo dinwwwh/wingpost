@@ -159,6 +159,7 @@ export const threads: Platform = {
     },
   ],
   oauth: true,
+  httpsCallback: true,
   threads: 'replies',
   firstComment: true,
   // Photos go as JPEG copies at most 1440 px wide, the widest Threads shows, so any size works.
