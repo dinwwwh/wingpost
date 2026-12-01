@@ -30,14 +30,22 @@ function hook(ctx: PlatformCtx): URL {
 async function call(ctx: PlatformCtx, what: string, body?: FormData): Promise<any> {
   const u = hook(ctx)
   if (body) u.searchParams.set('wait', 'true') // answer with the message, so we know its id
-  const res = await ctx.fetch(u, { method: body ? 'POST' : 'GET', body })
-  if (res.status === 401 || res.status === 404)
-    throw new AuthExpiredError(
-      'Discord says this webhook no longer exists. Paste a new webhook URL.',
-    )
-  // Discord says how long to wait, in seconds.
-  const wait = res.ok ? 0 : ((await peekJson(res)).retry_after ?? 0) * 1000
-  return jsonOrThrow(res, what, wait)
+  for (let n = 0; ; n++) {
+    const res = await ctx.fetch(u, { method: body ? 'POST' : 'GET', body })
+    if (res.status === 401 || res.status === 404)
+      throw new AuthExpiredError(
+        'Discord says this webhook no longer exists. Paste a new webhook URL.',
+      )
+    // Discord says how long to wait, in seconds.
+    const wait = res.ok ? 0 : ((await peekJson(res)).retry_after ?? 0) * 1000
+    // A webhook takes 5 messages every 2 seconds: a long thread waits that out here, rather
+    // than spending one of the post's tries on every 5 messages.
+    if (res.status === 429 && wait <= 10_000 && n < 10) {
+      await Bun.sleep(wait)
+      continue
+    }
+    return jsonOrThrow(res, what, wait)
+  }
 }
 
 export const discord: Platform = {
