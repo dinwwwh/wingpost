@@ -6,7 +6,7 @@ import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { platform } from '../platforms'
 import { countFor } from '../platforms/count'
-import { inbox, posts, postTargets } from '../schema'
+import { channels as channelTable, inbox, posts, postTargets } from '../schema'
 import { auditReply } from './audit'
 import { rest, resting } from './background'
 import * as channels from './channels'
@@ -55,8 +55,7 @@ export async function sync(inst: Instance, opts: { due?: boolean } = {}): Promis
   let added = 0
   for (const r of channels.all(inst)) {
     const id = r.id
-    const p = platform(r.platform)
-    if (!p.fetchReplies || resting(inst, id)) continue
+    if (!platform(r.platform).fetchReplies || resting(inst, id)) continue
     const wait = channels.inboxWait(inst, r)
     if (!wait) continue
     // A minute of slack so a 5-minute setting is not skipped by a tick that comes a little early.
@@ -64,73 +63,96 @@ export async function sync(inst: Instance, opts: { due?: boolean } = {}): Promis
     if (opts.due && now - inst.settings.get(`inbox:last:${id}`, 0) < wait * 60_000 - 60_000)
       continue
     if (channels.cannot(inst, id, 'inbox')) continue
-    inst.settings.set(`inbox:last:${id}`, now)
-    const since = new Date(inst.settings.get(`inbox:since:${id}`, now - 7 * 86400_000))
-    try {
-      const items = await p.fetchReplies(channels.ctxOf(inst, r), since)
-      // Many replies answer the same thing: look each one up once. An answer to a message
-      // already here joins its conversation; else it belongs to our post, if it is one.
-      const found = new Map<string, Parent | null>()
-      const parent = (rid: string) => {
-        if (!found.has(rid)) found.set(rid, earlier(inst, id, rid) ?? postOf(inst, id, rid) ?? null)
-        return found.get(rid)
-      }
-      const touched = new Set<string>()
-      let n = 0
-      // One write to disk for the whole batch.
-      inst.db.transaction(() => {
-        // Oldest first (platforms send newest first), so an answer finds what it answers.
-        for (const it of items.toSorted((a, b) => +a.createdAt - +b.createdAt)) {
-          const post = it.postRemoteId ? parent(it.postRemoteId) : null
-          // Per channel: one message reaching two of your accounts is two conversations.
-          const threadKey = post?.threadKey ?? `${id}:${it.threadKey}`
-          const r = inst.db
-            .insert(inbox)
-            .values({
-              id: newId(),
-              channelId: id,
-              remoteId: it.remoteId,
-              threadKey,
-              postId: post?.postId ?? null,
-              postText: post?.text ?? null,
-              authorName: it.authorName,
-              authorHandle: it.authorHandle ?? null,
-              text: it.text,
-              replyRef: it.replyRef,
-              createdAt: it.createdAt,
-            })
-            .onConflictDoNothing()
-            .returning({ id: inbox.id })
-            .get()
-          if (!r) continue
-          n++
-          touched.add(threadKey)
-          // A reply to this one, later in the batch, joins its conversation.
-          found.set(it.remoteId, {
-            threadKey,
-            postId: post?.postId ?? null,
-            text: post?.text ?? null,
-          })
-        }
-        // A new reply opens a finished conversation again.
-        if (touched.size)
-          inst.db
-            .update(inbox)
-            .set({ done: false })
-            .where(inArray(inbox.threadKey, [...touched]))
-            .run()
-      })
-      added += n
-      inst.settings.set(`inbox:since:${id}`, now - 10 * 60_000)
-      // Checks in a row that found nothing new: see channels.inboxWait.
-      const quiet = inst.settings.get(`inbox:quiet:${id}`, 0)
-      inst.settings.set(`inbox:quiet:${id}`, n ? 0 : Math.min(quiet + 1, 10))
-    } catch (e) {
-      rest(inst, id, e)
-      inst.log.warn(`inbox sync ${id}`, errMsg(e))
+    // A check of this channel already under way (Check now during a background check, or twice
+    // at once) is waited for, not asked again: X charges for every read.
+    let busy = checking.get(inst)
+    if (!busy) checking.set(inst, (busy = new Map()))
+    let run = busy.get(id)
+    if (!run) {
+      run = check(inst, r, now).finally(() => busy.delete(id))
+      busy.set(id, run)
     }
+    added += await run
   }
   return added
+}
+
+const checking = new WeakMap<Instance, Map<string, Promise<number>>>()
+
+/** Asks one channel for replies since its last check and stores the new ones; returns how many. */
+async function check(
+  inst: Instance,
+  r: typeof channelTable.$inferSelect,
+  now: number,
+): Promise<number> {
+  const id = r.id
+  const p = platform(r.platform)
+  inst.settings.set(`inbox:last:${id}`, now)
+  const since = new Date(inst.settings.get(`inbox:since:${id}`, now - 7 * 86400_000))
+  try {
+    const items = await p.fetchReplies!(channels.ctxOf(inst, r), since)
+    // Many replies answer the same thing: look each one up once. An answer to a message
+    // already here joins its conversation; else it belongs to our post, if it is one.
+    const found = new Map<string, Parent | null>()
+    const parent = (rid: string) => {
+      if (!found.has(rid)) found.set(rid, earlier(inst, id, rid) ?? postOf(inst, id, rid) ?? null)
+      return found.get(rid)
+    }
+    const touched = new Set<string>()
+    let n = 0
+    // One write to disk for the whole batch.
+    inst.db.transaction(() => {
+      // Oldest first (platforms send newest first), so an answer finds what it answers.
+      for (const it of items.toSorted((a, b) => +a.createdAt - +b.createdAt)) {
+        const post = it.postRemoteId ? parent(it.postRemoteId) : null
+        // Per channel: one message reaching two of your accounts is two conversations.
+        const threadKey = post?.threadKey ?? `${id}:${it.threadKey}`
+        const r = inst.db
+          .insert(inbox)
+          .values({
+            id: newId(),
+            channelId: id,
+            remoteId: it.remoteId,
+            threadKey,
+            postId: post?.postId ?? null,
+            postText: post?.text ?? null,
+            authorName: it.authorName,
+            authorHandle: it.authorHandle ?? null,
+            text: it.text,
+            replyRef: it.replyRef,
+            createdAt: it.createdAt,
+          })
+          .onConflictDoNothing()
+          .returning({ id: inbox.id })
+          .get()
+        if (!r) continue
+        n++
+        touched.add(threadKey)
+        // A reply to this one, later in the batch, joins its conversation.
+        found.set(it.remoteId, {
+          threadKey,
+          postId: post?.postId ?? null,
+          text: post?.text ?? null,
+        })
+      }
+      // A new reply opens a finished conversation again.
+      if (touched.size)
+        inst.db
+          .update(inbox)
+          .set({ done: false })
+          .where(inArray(inbox.threadKey, [...touched]))
+          .run()
+    })
+    inst.settings.set(`inbox:since:${id}`, now - 10 * 60_000)
+    // Checks in a row that found nothing new: see channels.inboxWait.
+    const quiet = inst.settings.get(`inbox:quiet:${id}`, 0)
+    inst.settings.set(`inbox:quiet:${id}`, n ? 0 : Math.min(quiet + 1, 10))
+    return n
+  } catch (e) {
+    rest(inst, id, e)
+    inst.log.warn(`inbox sync ${id}`, errMsg(e))
+    return 0
+  }
 }
 
 /** A conversation as lists show it, from its messages in time order. */

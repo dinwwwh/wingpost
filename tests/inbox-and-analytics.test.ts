@@ -635,6 +635,16 @@ describe('activity log', () => {
 })
 
 describe('X API credits', () => {
+  test('Check now pressed while a check is still running asks X only once', async () => {
+    up.clear()
+    up.state.xMentions = [] // one page
+    // X takes its time to answer the first ask.
+    up.fail['api.x.com/2/users/42/mentions'] = { status: 200, body: {}, lost: true, hangMs: 800 }
+    const [a, b] = await Promise.all([c.ok('inbox.sync'), c.ok('inbox.sync')])
+    expect(a).toEqual(b)
+    expect(up.find((x) => x.path.startsWith('/2/users/42/mentions'))).toHaveLength(1)
+  })
+
   test('when the X credits run out, background checks leave X alone for a while', async () => {
     up.clear()
     up.fail['api.x.com/2/users/42/mentions'] = {
