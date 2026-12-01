@@ -87,6 +87,8 @@ async function refresh(inst: Instance, since: Date, channel?: string) {
   }
 }
 
+const refreshing = new WeakMap<Instance, Promise<void>>()
+
 const DOWS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 /** The heat map's 3-hour blocks, from 6:00 to midnight. */
 const BLOCKS = [6, 9, 12, 15, 18, 21].map((h) => `${h}–${h + 3}`)
@@ -102,7 +104,14 @@ export async function report(
   const zone = tz(inst)
   const now = inst.now()
   const from = shift(now, -opts.days * 86400_000)
-  await refresh(inst, from, opts.channel)
+  // One fetch at a time: a second look (another tab, an agent) waits, then finds the numbers
+  // fresh instead of paying X for them twice.
+  const ahead = refreshing.get(inst)
+  const mine = (ahead ?? Promise.resolve())
+    .catch(() => {}) // its caller saw its error
+    .then(() => refresh(inst, from, opts.channel))
+  refreshing.set(inst, mine)
+  await mine.finally(() => refreshing.get(inst) === mine && refreshing.delete(inst))
   const prevFrom = shift(from, -opts.days * 86400_000)
   const all = inst.db
     .select({
