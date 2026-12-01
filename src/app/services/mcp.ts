@@ -259,11 +259,11 @@ const ALL: Tool[] = [
     }),
     run: async (inst, a, actor) => {
       if (!a.data_base64 && !a.url) throw new UserError('Send data_base64 or url')
-      const bytes = a.data_base64
+      const data = a.data_base64
         ? Buffer.from(a.data_base64, 'base64')
-        : (await fetchPublic(inst, a.url, media.MAX_UPLOAD)).bytes
+        : await fetchPublic(inst, a.url, media.MAX_UPLOAD)
       // No type is passed on: upload() reads it from the bytes.
-      const m = await media.upload(inst, actor, new File([bytes], a.name), a.alt ?? '')
+      const m = await media.upload(inst, actor, new File([data], a.name), a.alt ?? '')
       return { id: m.id, name: m.name, kind: m.kind, size: m.size }
     },
   },

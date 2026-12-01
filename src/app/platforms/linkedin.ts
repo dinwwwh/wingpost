@@ -84,7 +84,7 @@ async function article(ctx: PlatformCtx, text: string) {
     if (!got?.card.title) return undefined
     const { card, pic } = got
     const thumbnail = pic
-      ? await uploadImage(ctx, new Blob([pic.bytes], { type: pic.type })).catch((e) => {
+      ? await uploadImage(ctx, pic).catch((e) => {
           ctx.log('link card picture', errMsg(e))
           return undefined
         })

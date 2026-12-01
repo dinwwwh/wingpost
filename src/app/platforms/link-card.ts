@@ -8,23 +8,17 @@ export type LinkCard = {
   image: string | null
 }
 
-type Get = (
-  url: string,
-  maxBytes: number,
-) => Promise<{ bytes: Uint8Array<ArrayBuffer>; type: string | null }>
+type Get = (url: string, maxBytes: number) => Promise<Blob>
 
 /**
  * Reads the page a link points to, and its picture when it has one that is an image. Null when the
  * page says nothing about itself. A picture that cannot be read is left out, never the card.
  */
 export async function loadCard(get: Get, url: string) {
-  const card = readCard(new TextDecoder().decode((await get(url, 1_000_000)).bytes), url)
+  const card = readCard(await (await get(url, 1_000_000)).text(), url)
   if (!card) return null
   const pic = card.image ? await get(card.image, 1_000_000).catch(() => null) : null
-  return {
-    card,
-    pic: pic?.type?.startsWith('image/') ? { bytes: pic.bytes, type: pic.type } : null,
-  }
+  return { card, pic: pic?.type.startsWith('image/') ? pic : null }
 }
 
 /** What a page says about itself for a link card: og: tags, else the <title>. Null when it says nothing. */
