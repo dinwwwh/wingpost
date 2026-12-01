@@ -1263,6 +1263,25 @@ describe('web app', () => {
     await api.ok('channels.setPostingTimes', { id: 'bluesky', times: before })
   })
 
+  test('the activity log finds entries by kind and by words, and says when nothing matches', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    const g = await api.ok('groups.save', { name: 'Findable group', channels: ['x'] })
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 800 } }))
+    await login(page, 'full', 'Laptop')
+    await page.goto(new URL('settings/activity', s.base).toString())
+    await page.getByLabel('Kind of activity').selectOption({ label: 'Groups' })
+    await see(page.locator('.drow'), 'Findable group')
+    expect(await page.locator('.drow', { hasNotText: /group/i }).count()).toBe(0)
+    await page.getByLabel('Search activity').fill('no such words here')
+    await see(page.locator('.empty'), 'Nothing matches.')
+    await page.getByLabel('Search activity').fill('Findable')
+    await see(page.locator('.drow'), 'Findable group')
+    await page.close()
+    await api.ok('groups.remove', { id: g.id })
+  })
+
   test('a failed platform sign-in says why once, not again after a reload', async () => {
     await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')
     const page = track(await browser.newPage())
