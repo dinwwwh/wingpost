@@ -117,6 +117,20 @@ describe('media library', () => {
     rmSync(file)
   })
 
+  test('a page of new big photos makes its small copies without running the server out of memory', async () => {
+    // Twelve megapixels each, as PNG (which is opened whole): about 50 MB while one is open.
+    const big = await new Bun.Image(photo(8, 6)).resize(4000, 3000).png().blob()
+    const files = await Promise.all(
+      Array.from({ length: 8 }, (_, i) => upload(c, big, `big-${i}.png`)),
+    )
+    const rise = memoryRise(s)
+    const tiles = await Promise.all(files.map((m) => c.fetch(`${m.path}?thumb`)))
+    expect(tiles.map((r) => r.headers.get('content-type'))).toEqual(Array(8).fill('image/webp'))
+    // Made one at a time; before, all eight were open at once.
+    expect(rise()).toBeLessThan(120)
+    for (const m of files) await c.ok('media.remove', { id: m.id })
+  })
+
   test('alt text can be edited, and a deleted file is gone for good', async () => {
     const m = await uploadPng(c, 'alt.png')
     expect(await c.ok('media.setAlt', { id: m.id, alt: 'A red dot' })).toMatchObject({
