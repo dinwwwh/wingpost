@@ -590,6 +590,47 @@ describe('web app', () => {
     await page.close()
   }, 30_000)
 
+  test('a post can be duplicated into a new post, with its thread, first comment and files', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    const photo = await uploadPng(api, 'evergreen.png')
+    const first = await api.ok('posts.save', {
+      channels: ['x', 'bluesky'],
+      text: 'Our best tip, again',
+      overrides: { bluesky: 'Our best tip, for Bluesky' },
+      thread: ['And one more thing'],
+      firstComment: 'Read more: example.com',
+      media: [{ id: photo.id }],
+      action: 'draft',
+    })
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 860 } }))
+    await login(page, 'full', 'Desk')
+    await page.goto(`${s.base}?post=${first.id}`)
+    const dialog = page.getByRole('dialog')
+    await see(dialog.getByRole('heading', { name: 'Edit draft' }))
+    await dialog.getByRole('button', { name: 'Duplicate' }).click()
+    await see(dialog.getByRole('heading', { name: 'New post' }))
+    await see(page.locator('.toast'), 'A copy of the post, as a new post')
+    expect(await page.locator('#cm-text').inputValue()).toBe('Our best tip, again')
+    await see(dialog.locator('.mname'), 'evergreen.png')
+    await dialog.getByRole('button', { name: 'Save draft' }).click()
+    await gone(dialog)
+    const all = await api.ok('posts.list', {})
+    const copy = all.find((p: any) => p.text === 'Our best tip, again' && p.id !== first.id)
+    expect(copy).toMatchObject({
+      status: 'draft',
+      channels: ['bluesky', 'x'],
+      overrides: { bluesky: 'Our best tip, for Bluesky' },
+      thread: ['And one more thing'],
+      firstComment: 'Read more: example.com',
+      media: [{ id: photo.id }],
+    })
+    // The first post is as it was.
+    expect((await api.ok('posts.get', { id: first.id })).text).toBe('Our best tip, again')
+    await page.close()
+  }, 30_000)
+
   test("a post's unsaved words survive closing the composer by accident", async () => {
     const c = await signIn(s, 'full', 'API')
     await c.ok('settings.finishSetup')

@@ -40,6 +40,8 @@ export type ComposeInit = {
   time?: string
   channels?: string[]
   media?: M[]
+  /** A post to start from, as a new post ("Duplicate"). */
+  copy?: Post
 }
 
 export function Composer({ init, onClose }: { init: ComposeInit; onClose: () => void }) {
@@ -99,7 +101,7 @@ function Editor({
   post: Post | null
   onClose: () => void
 }) {
-  const { state, tz, scope, canDraft, canWrite, showChannels } = useApp()
+  const { state, tz, scope, canDraft, canWrite, showChannels, compose } = useApp()
   const { go } = useRoute()
   const chans = state.channels.filter((c) => c.enabled)
   const usable = chans.filter(
@@ -109,14 +111,17 @@ function Editor({
   const [sel, setSel] = React.useState<string[]>(
     () =>
       post?.channels ??
+      init.copy?.channels ??
       init.channels ??
       // Calendar and Queue show a group or a channel: a new post goes there.
       usable.filter((c) => !showChannels || showChannels.includes(c.id)).map((c) => c.id),
   )
   // The post as opened: a save says which version it changes, and unsent words belong to it.
   const [opened] = React.useState(post)
-  const [restored] = React.useState(() => readUnsent(opened))
-  const start = restored ?? (post ? asSaved(post) : null)
+  // A duplicate starts from its post, not from words left unsent in another new post.
+  const [restored] = React.useState(() => (init.copy ? null : readUnsent(opened)))
+  const from = post ?? init.copy
+  const start = restored ?? (from ? asSaved(from) : null)
   const [text, setText] = React.useState<string>(start?.text ?? '')
   const [ov, setOv] = React.useState<Record<string, string>>(() => start?.ov ?? {})
   const [thread, setThread] = React.useState<string[]>(start?.thread ?? [])
@@ -124,11 +129,12 @@ function Editor({
   const [fc, setFc] = React.useState<string>(start?.fc ?? '')
   React.useEffect(() => {
     if (restored) toast(post ? 'Restored your unsaved changes' : 'Restored your unsent post')
+    if (init.copy) toast('A copy of the post, as a new post')
   }, [])
   React.useEffect(() => {
     writeUnsent(opened, { text, thread, fc, ov })
   }, [opened, text, thread, fc, ov])
-  const [media, setMedia] = React.useState<M[]>(post?.media ?? init.media ?? [])
+  const [media, setMedia] = React.useState<M[]>(post?.media ?? init.copy?.media ?? init.media ?? [])
   // A new post is for today at the default time, or tomorrow once that time has passed.
   const [date, setDate] = React.useState<string>(
     () =>
@@ -777,6 +783,11 @@ function Editor({
         )}
         {post && <span className={`ps ps-${post.status}`}>{PST[post.status]}</span>}
         <span className="grow"></span>
+        {post && canDraft && (
+          <button type="button" className="btn" onClick={() => compose({ copy: post })}>
+            <Icon n="copy" /> Duplicate
+          </button>
+        )}
         {readOnly ? (
           <>
             {!out && <span className="muted small">This session cannot change this post.</span>}
