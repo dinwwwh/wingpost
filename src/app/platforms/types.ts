@@ -297,7 +297,9 @@ export async function jsonOrThrow(res: Response, what: string, waitMs = 0): Prom
   const msg = String(
     page ||
       (typeof body === 'object'
-        ? (body?.error?.message ??
+        ? // Meta says it for people in error_user_msg; its message is often just "Invalid parameter".
+          (body?.error?.error_user_msg ??
+          body?.error?.message ??
           body?.error_message ??
           body?.message ??
           body?.detail ??
