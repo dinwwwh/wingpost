@@ -231,7 +231,9 @@ function Editor({
     enabled: sel.length > 0 && !readOnly,
     placeholderData: (p) => p,
   })
-  const problems = check.data?.problems ?? []
+  // Nothing written yet: a new post does not open on a list of what is missing.
+  const blank = !media.length && ![text, ...thread, ...Object.values(ov)].some((t) => t.trim())
+  const problems = blank ? [] : (check.data?.problems ?? [])
   const lib = useQuery({ ...orpc.media.list.queryOptions(), enabled: libOpen })
 
   async function save(action: 'draft' | 'schedule' | 'now' | 'queue') {
