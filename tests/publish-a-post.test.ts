@@ -1006,6 +1006,7 @@ describe('publishing a post', () => {
       hangMs: 2500,
       times: 1,
     }
+    up.clear()
     const p = await c.ok('posts.save', {
       channels: ['facebook'],
       text: 'Big picture',
@@ -1017,6 +1018,8 @@ describe('publishing a post', () => {
       return ['published', 'failed'].includes(x.status) && x
     }, 15_000)
     expect([done.status, done.failReason]).toEqual(['published', null])
+    // In one try: the first did not time out.
+    expect(up.find((x) => x.path.endsWith('/555/photos'))).toHaveLength(1)
   }, 20_000)
 
   test('a platform that never answers times out and is retried', async () => {
