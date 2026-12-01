@@ -380,7 +380,8 @@ export const bluesky: Platform = {
         record.embed = {
           $type: 'app.bsky.embed.video',
           video: await upload(v),
-          alt: v.alt,
+          // Bluesky takes at most 1000 characters of alt text on a video.
+          alt: v.alt?.slice(0, 1000),
           ...shape(v),
         }
       } else if (media.length) {

@@ -1688,7 +1688,16 @@ describe('web app', () => {
     await page.getByRole('button', { name: 'Posting times' }).click()
     await page.getByRole('switch', { name: 'Queue is running' }).click()
     await see(page.locator('.qpaused'), 'The queue is paused')
-    const held = await api.ok('posts.save', { channels: ['bluesky'], text: 'Held', action: 'now' })
+    // Publish now says it waits for the queue.
+    const held = await api.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Held',
+      action: 'draft',
+    })
+    await page.getByRole('button', { name: /^Drafts/ }).click()
+    await page.locator('.qrow', { hasText: 'Held' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Publish now' }).click()
+    await see(page.locator('.toast'), 'The queue is paused: this post goes out when you resume it')
     await page.locator('.qpaused').getByRole('button', { name: 'Resume' }).click()
     await see(page.locator('.toast, [role="status"]'), '1 post that came due goes out now')
     await gone(page.locator('.qpaused'))

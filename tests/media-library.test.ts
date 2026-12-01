@@ -89,6 +89,10 @@ describe('media library', () => {
     expect((await refused.json()).error).toBe(
       'IMG_0001.HEIC is an iPhone photo (HEIC). Save it as JPEG first, or upload it from Safari, which turns it into a JPEG.',
     )
+    // An empty file (a cloud placeholder not downloaded yet) says so.
+    expect((await (await sendFile(c, '', 'placeholder.jpg')).json()).error).toBe(
+      'placeholder.jpg is empty.',
+    )
     // Any other file is refused with what is taken.
     const audio = await sendFile(c, '\0\0\0\x18ftypM4A \0\0\0\0', 'song.m4a')
     expect((await audio.json()).error).toBe(

@@ -145,6 +145,7 @@ export async function upload(
   try {
     const size = await Bun.write(part, data)
     if (size > MAX_UPLOAD) throw new UserError(`${fileName} is larger than 512 MB.`)
+    if (!size) throw new UserError(`${fileName} is empty.`)
     const head = await Bun.file(part).slice(0, 32).bytes()
     const mime = sniff(head)
     // Reading HEIC needs the codec of the computer it runs on, which a Linux server lacks.

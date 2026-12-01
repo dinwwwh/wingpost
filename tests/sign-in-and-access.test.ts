@@ -248,11 +248,24 @@ describe('signing in with a code from the server', () => {
   })
 
   // Last: it locks sign-in for a minute.
-  test('too many wrong codes make you wait', async () => {
-    const c = client(s.base)
+  test('too many wrong codes make that address wait, while you can still sign in', async () => {
+    // A stranger on the internet, here through a proxy that names them in X-Forwarded-For.
+    const guess = () =>
+      fetch(new URL('api/rpc/auth/redeem', s.base), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.9' },
+        body: JSON.stringify({ json: { code: 'ZZZZZZ' } }),
+      }).then((r) => r.status)
     let last = 0
-    for (let i = 0; i < 12; i++) last = (await c.call('auth.redeem', { code: 'ZZZZZZ' })).status
+    for (let i = 0; i < 12; i++) last = await guess()
     expect(last).toBe(429)
+    // Even their right guess would wait now, but you sign in from your own address.
+    const me = client(s.base)
+    await me.ok('auth.redeem', { code: await s.code('full', 'Me') })
+    let mine = 0
+    for (let i = 0; i < 12; i++)
+      mine = (await client(s.base).call('auth.redeem', { code: 'ZZZZZZ' })).status
+    expect(mine).toBe(429)
   })
 })
 

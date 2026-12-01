@@ -17,6 +17,8 @@ export type Ctx = {
   baseUrl: URL
   actor: Actor | null
   req: Request
+  /** The address asking, for sign-in limits. */
+  client: string
   resHeaders: Headers
 }
 

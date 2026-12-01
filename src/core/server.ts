@@ -6,6 +6,7 @@ import { z } from 'zod'
 
 import type { Actor, AuthProvider } from './auth/provider'
 import type { Instance } from './instance'
+import { isPrivateAddress } from './public-fetch'
 
 // What a refused input says, in plain words (the first problem is shown to the person). A field's
 // own message, where it has one, comes first.
@@ -93,6 +94,15 @@ function compressJson(req: Request, res: Response) {
   })
 }
 
+/**
+ * Who is asking: the address that connected, or, when that is a proxy on this machine or network,
+ * the address it added last to X-Forwarded-For (one from the internet cannot set it).
+ */
+function clientOf(req: Request, ip: string): string {
+  const fwd = req.headers.get('x-forwarded-for')?.split(',').at(-1)?.trim()
+  return fwd && isPrivateAddress(ip) ? fwd : ip
+}
+
 export function createFetchHandler(opts: {
   provider: AuthProvider
   router: AnyRouter
@@ -113,7 +123,10 @@ export function createFetchHandler(opts: {
   })
   const routes = opts.routes ?? []
 
-  return async function handle(req: Request): Promise<Response> {
+  return async function handle(
+    req: Request,
+    server?: { requestIP(r: Request): { address: string } | null },
+  ): Promise<Response> {
     // Outside any sub-path or tenant, for `wingpost health` (the image's HEALTHCHECK).
     if (new URL(req.url).pathname === '/healthz') return new Response('ok')
     const hit = opts.provider.route(req)
@@ -158,6 +171,7 @@ export function createFetchHandler(opts: {
           baseUrl,
           actor,
           req,
+          client: clientOf(req, server?.requestIP(req)?.address ?? ''),
           resHeaders,
         },
       })
