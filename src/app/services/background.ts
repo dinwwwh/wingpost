@@ -1,4 +1,5 @@
 import { BRAND } from '../../brand'
+import { errMsg } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { ApiError, AuthExpiredError, platform } from '../platforms'
 import * as channels from './channels'
@@ -45,7 +46,10 @@ export async function renewSignIns(inst: Instance) {
   for (const r of channels.all(inst)) {
     const p = platform(r.platform)
     if (!p.renew || !r.enabled || r.status === 'expired') continue
-    const ends = await p.renew(channels.ctxOf(inst, r)).catch((e) => rest(inst, r.id, e))
+    const ends = await p.renew(channels.ctxOf(inst, r)).catch((e) => {
+      inst.log.warn(`renew ${r.id} failed`, errMsg(e))
+      rest(inst, r.id, e)
+    })
     if (!ends) continue
     const left = Math.ceil((ends.getTime() - inst.now().getTime()) / DAY)
     const warned = `renew:warned:${r.id}`

@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, lt, lte, ne, sql } from 'drizzle-orm'
 
 import type { DB } from './db'
 import { errMsg } from './errors'
+import type { Logger } from './log'
 import { jobs } from './schema'
 import { shift } from './time'
 
@@ -34,7 +35,8 @@ export class Jobs {
   firstRunMs?: number
   constructor(
     private db: DB,
-    private now: () => Date = () => new Date(),
+    private now: () => Date,
+    private log: Logger,
   ) {}
 
   handle(kind: string, fn: JobHandler) {
@@ -149,7 +151,7 @@ export class Jobs {
         .get()
       if (!claimed) continue
       const run = this.run(job)
-        .catch((e) => console.error('[jobs]', e))
+        .catch((e) => this.log.error(`${job.kind} job could not finish`, e))
         .finally(() => this.inflight.delete(run))
       this.inflight.add(run)
     }
@@ -182,6 +184,7 @@ export class Jobs {
         })
         .where(eq(jobs.id, job.id))
         .run()
+      this.log.warn(`${job.kind} failed${final ? '' : ', will retry'}`, msg)
       if (final) this.onFailed?.({ ...job, attempts, status: 'failed', lastError: msg }, msg)
     }
   }
@@ -209,7 +212,7 @@ export class Jobs {
       try {
         this.tick()
       } catch (e) {
-        console.error('[jobs]', e)
+        this.log.error('Could not start due jobs', e)
       }
     }, intervalMs)
   }

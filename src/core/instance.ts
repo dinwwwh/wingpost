@@ -108,7 +108,7 @@ export class Instance {
     }
     this.secrets = new Secrets(this.db)
     this.files = new Files(this.dataDir)
-    this.jobs = new Jobs(this.db, this.now)
+    this.jobs = new Jobs(this.db, this.now, this.log)
     this.auth = new AuthStore(this.db, this.now)
     this.audit = new Audit(this.db, this.now)
     this.jobs.every('audit.prune', 60 * 60_000, 60_000, async () => this.audit.prune())

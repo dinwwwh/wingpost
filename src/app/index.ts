@@ -50,6 +50,7 @@ export const wingpostApp: AppModule = {
               tag: 'backup-failed',
             })
             .catch(() => {})
+        throw e // so the server log has it
       }
     })
     inst.jobs.onFailed = (job, error) => {
