@@ -58,10 +58,11 @@ export async function fetchPublicOnce(inst: Instance, u: URL, init: RequestInit 
 }
 
 /**
- * Downloads a URL someone gave us (say an agent asking to add an image by link), refusing
- * anything that is not a public http(s) address, at every redirect, and stopping at `maxBytes`.
+ * Opens a URL someone gave us (say an agent asking to add an image by link), refusing anything
+ * that is not a public http(s) address, at every redirect. The body stops with an error past
+ * `maxBytes`, so it can be streamed to disk.
  */
-export async function fetchPublic(inst: Instance, url: string, maxBytes: number): Promise<Blob> {
+export async function openPublic(inst: Instance, url: string, maxBytes: number): Promise<Response> {
   let u = new URL(url)
   for (let hop = 0; ; hop++) {
     const r = await fetchPublicOnce(inst, u)
@@ -74,15 +75,21 @@ export async function fetchPublic(inst: Instance, url: string, maxBytes: number)
     if (!r.ok) throw new Error(`Could not download ${url} (${r.status}).`)
     if (Number(r.headers.get('content-length') ?? 0) > maxBytes)
       throw new Error('The file is too large.')
-    const parts: Uint8Array<ArrayBuffer>[] = []
     let size = 0
-    // Leaving the loop early cancels the download.
-    for await (const chunk of r.body ?? []) {
-      size += chunk.byteLength
-      if (size > maxBytes) throw new Error('The file is too large.')
-      parts.push(chunk)
-    }
-    // One copy of the file in memory: a Blob joins the parts without another.
-    return new Blob(parts, { type: r.headers.get('content-type') ?? '' })
+    const capped = new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, out) {
+        size += chunk.byteLength
+        if (size > maxBytes) throw new Error('The file is too large.')
+        out.enqueue(chunk)
+      },
+    })
+    return new Response(r.body?.pipeThrough(capped), { headers: r.headers })
   }
+}
+
+/** Downloads a small public file (a link preview page, an image for a card) into memory. */
+export async function fetchPublic(inst: Instance, url: string, maxBytes: number): Promise<Blob> {
+  const r = await openPublic(inst, url, maxBytes)
+  // Set by hand: a Blob read from a stream has no type in Bun.
+  return new Blob([await r.arrayBuffer()], { type: r.headers.get('content-type') ?? '' })
 }

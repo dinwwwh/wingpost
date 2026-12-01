@@ -17,6 +17,7 @@ import {
   signInOn,
   startServer,
   until,
+  upload as addFile,
   uploadMp4,
   uploadPng,
   waitForPost,
@@ -338,9 +339,7 @@ describe('publishing a post', () => {
       $type: 'app.bsky.embed.video',
       video: { mimeType: 'video/mp4' },
     })
-    const fd = new FormData()
-    fd.append('file', new File([new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0, 0, 0, 0])], 'clip.webm'))
-    const [webm] = await (await c.fetch('api/media', { method: 'POST', body: fd })).json()
+    const webm = await addFile(c, new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0, 0, 0, 0]), 'clip.webm')
     const check = { channels: ['bluesky', 'mastodon'], text: 'Clip', media: [{ id: webm.id }] }
     expect((await c.ok('posts.check', { ...check, action: 'now' })).problems).toEqual([
       'clip.webm: Bluesky takes only MP4 videos.',
@@ -422,11 +421,7 @@ describe('publishing a post', () => {
   test('a file type a channel cannot show is refused before anything is sent', async () => {
     await connectThreads(c)
     await connectLinkedIn(c)
-    const send = async (name: string, head: string) => {
-      const fd = new FormData()
-      fd.append('file', new File([new TextEncoder().encode(head)], name))
-      return (await (await c.fetch('api/media', { method: 'POST', body: fd })).json())[0]
-    }
+    const send = (name: string, head: string) => addFile(c, head, name)
     const gif = await send('moving.gif', 'GIF89a')
     const webp = await send('photo.webp', 'RIFF\0\0\0\0WEBPVP8 ')
     const problems = async (id: string) =>
@@ -663,9 +658,7 @@ describe('publishing a post', () => {
       ['sendMessage', long],
     ])
     // A GIF on its own keeps moving.
-    const fd = new FormData()
-    fd.append('file', new File([new TextEncoder().encode('GIF89a')], 'moving.gif'))
-    const [gif] = await (await c.fetch('api/media', { method: 'POST', body: fd })).json()
+    const gif = await addFile(c, 'GIF89a', 'moving.gif')
     await send('Look', [{ id: gif.id }])
     expect(sent().map((x) => [x.method, x.body.caption])).toEqual([['sendAnimation', 'Look']])
     await send('Just text', [])
@@ -733,12 +726,10 @@ describe('publishing a post', () => {
   test('a file too big for a channel is refused before anything is sent', async () => {
     await connectDiscord(c)
     await connectTelegram(c)
-    const send = async (name: string, type: string, head: number[], mb: number) => {
-      const fd = new FormData()
+    const send = (name: string, type: string, head: number[], mb: number) => {
       const bytes = new Uint8Array(mb * 1_000_000)
       bytes.set(head)
-      fd.append('file', new File([bytes], name, { type }))
-      return (await (await c.fetch('api/media', { method: 'POST', body: fd })).json())[0]
+      return addFile(c, bytes, name)
     }
     const photo = await send('big.png', 'image/png', [...PNG.subarray(0, 8)], 1.1)
     const clip = await send('big.mp4', 'video/mp4', [0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70], 11)
@@ -979,12 +970,7 @@ describe('publishing a post', () => {
 
   test('a big upload on a slow line gets more time', async () => {
     // A valid PNG with 2 MB of padding after it, on a line where the answer takes 2.5 s.
-    const fd = new FormData()
-    fd.append(
-      'file',
-      new File([PNG, new Uint8Array(2 * 1024 * 1024)], 'big.png', { type: 'image/png' }),
-    )
-    const m = (await (await c.fetch('api/media', { method: 'POST', body: fd })).json())[0]
+    const m = await addFile(c, new Blob([PNG, new Uint8Array(2 * 1024 * 1024)]), 'big.png')
     up.fail['/555/photos'] = {
       status: 200,
       body: { id: 'ph-slow', post_id: '555_slow' },
@@ -1801,9 +1787,7 @@ describe('channels and limits', () => {
     // A photo of noise: 5.4 MB, over X's 5 MB and Bluesky's 1 MB.
     const png = photo(1800, 1000)
     expect(png.length).toBeGreaterThan(5_000_000)
-    const fd = new FormData()
-    fd.append('file', new File([png], 'noise.png', { type: 'image/png' }))
-    const m = (await (await c.fetch('api/media', { method: 'POST', body: fd })).json())[0]
+    const m = await addFile(c, png, 'noise.png')
     up.clear()
     const p = await c.ok('posts.save', {
       channels: ['x', 'bluesky'],
@@ -1894,9 +1878,7 @@ describe('channels and limits', () => {
   })
 
   test('a phone photo reaches Bluesky without its EXIF, such as where it was taken, and upright', async () => {
-    const fd = new FormData()
-    fd.append('file', new File([await phonePhoto()], 'IMG_0003.jpg', { type: 'image/jpeg' }))
-    const m = (await (await c.fetch('api/media', { method: 'POST', body: fd })).json())[0]
+    const m = await addFile(c, await phonePhoto(), 'IMG_0003.jpg')
     up.clear()
     const p = await c.ok('posts.save', {
       channels: ['bluesky', 'x'],

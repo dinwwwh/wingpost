@@ -382,24 +382,26 @@ export async function phonePhoto() {
   return new Blob([jpg.slice(0, 2), new Uint8Array(app1), jpg.slice(2)], { type: 'image/jpeg' })
 }
 
-export async function uploadPng(c: Client, name = 'shot.png', alt = 'A tiny test image') {
-  const fd = new FormData()
-  fd.append('file', new File([PNG], name, { type: 'image/png' }))
-  fd.append('alt', alt)
-  const r = await c.fetch('api/media', { method: 'POST', body: fd })
+/** Sends a file to the media library the way the app does: the file as the body. */
+export const sendFile = (c: Client, data: BlobPart, name: string, alt = '') =>
+  c.fetch(`api/media?name=${encodeURIComponent(name)}&alt=${encodeURIComponent(alt)}`, {
+    method: 'POST',
+    body: new Blob([data]),
+  })
+
+/** Adds a file to the media library and returns it. */
+export async function upload(c: Client, data: BlobPart, name: string, alt = '') {
+  const r = await sendFile(c, data, name, alt)
   if (r.status !== 200) throw new Error(`upload ${r.status} ${await r.text()}`)
-  return (await r.json())[0]
+  return r.json()
 }
 
+export const uploadPng = (c: Client, name = 'shot.png', alt = 'A tiny test image') =>
+  upload(c, PNG, name, alt)
+
 /** Uploads a tiny MP4 (just its header) as clip.mp4. */
-export async function uploadMp4(c: Client) {
-  const fd = new FormData()
-  const mp4 = new Uint8Array([0, 0, 0, 0x18, ...new TextEncoder().encode('ftypmp42')])
-  fd.append('file', new File([mp4], 'clip.mp4', { type: 'video/mp4' }))
-  const r = await c.fetch('api/media', { method: 'POST', body: fd })
-  if (r.status !== 200) throw new Error(`upload ${r.status} ${await r.text()}`)
-  return (await r.json())[0]
-}
+export const uploadMp4 = (c: Client) =>
+  upload(c, new Uint8Array([0, 0, 0, 0x18, ...new TextEncoder().encode('ftypmp42')]), 'clip.mp4')
 
 /** Calls the MCP endpoint with a bearer token. */
 export function mcpClient(base: string, token: string) {

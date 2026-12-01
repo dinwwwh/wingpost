@@ -15,6 +15,7 @@ import {
   connectThreads,
   signIn,
   startServer,
+  upload,
 } from '../tests/harness'
 import { startS3, startUpstream } from '../tests/upstream'
 
@@ -54,13 +55,8 @@ try {
   const art = await browser.newPage({ viewport: { width: 1200, height: 675 } })
   const cover = async (name: string, css: string) => {
     await art.setContent(`<body style="margin:0;height:100vh;background:${css}"></body>`)
-    const fd = new FormData()
-    fd.append(
-      'file',
-      new File([new Uint8Array(await art.screenshot())], name, { type: 'image/png' }),
-    )
-    fd.append('alt', name.replace(/\.png$/, '').replace(/-/g, ' '))
-    return (await (await c.fetch('api/media', { method: 'POST', body: fd })).json())[0]
+    const alt = name.replace(/\.png$/, '').replace(/-/g, ' ')
+    return upload(c, new Uint8Array(await art.screenshot()), name, alt)
   }
   const launch = await cover('launch-cover.png', 'linear-gradient(135deg,#C2410C,#1c1917)')
   const studio = await cover('studio-desk.png', 'linear-gradient(160deg,#f5efe6,#d6c7b0)')

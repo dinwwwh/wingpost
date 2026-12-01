@@ -54,16 +54,14 @@ const routes: HttpRoute[] = [
     if (path !== 'api/media' || req.method !== 'POST') return
     if (!actor || !allows(actor.scope, 'draft'))
       return deny(actor ? 403 : 401, 'Uploading needs draft access')
-    const form = await req.formData().catch(() => null)
-    const files = form?.getAll('file').filter((f): f is File => f instanceof File) ?? []
-    if (!files.length) return deny(400, "Send one or more files as 'file'")
+    // One file per request, as the body: it streams to disk (a form would be held in memory).
+    const q = new URL(req.url).searchParams
+    const name = q.get('name')
+    if (!name || !req.body) return deny(400, 'Send the file as the body and its name as ?name=')
     try {
-      const alt = form?.get('alt')
-      const out = []
-      for (const f of files) {
-        out.push(await media.upload(inst, actor, f, typeof alt === 'string' ? alt : ''))
-      }
-      return Response.json(out)
+      return Response.json(
+        await media.upload(inst, actor, new Response(req.body), name, q.get('alt') ?? ''),
+      )
     } catch (e) {
       return deny(e instanceof UserError ? 400 : 500, errMsg(e))
     }

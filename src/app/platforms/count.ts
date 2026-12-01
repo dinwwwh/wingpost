@@ -120,11 +120,13 @@ export const countFor = (id: string, text: string) => (COUNT[id] ?? graphemes)(t
 const joinThread = (main: string, thread: string[]) =>
   [main, ...thread].filter((s) => s.trim()).join('\n\n')
 
-/** What one channel is sent, part by part: the post and its thread posts, or all of it joined in one. */
 /** Posts a thread may add after the first. */
 export const MAX_THREAD = 25
 /** Characters of alt text a file may have (Mastodon's limit; others cut it to theirs). */
 export const MAX_ALT = 1500
+/** The largest file the media library takes. */
+export const MAX_UPLOAD = 512 * 1024 * 1024
 
+/** What one channel is sent, part by part: the post and its thread posts, or all of it joined in one. */
 export const textFor = (threads: string | false, main: string, thread: string[]) =>
   threads ? [main, ...thread.filter((s) => s.trim())] : [joinThread(main, thread)]

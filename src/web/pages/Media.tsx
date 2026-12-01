@@ -8,6 +8,7 @@ import {
   IMAGE_TYPES,
   isPhone,
   MAX_ALT,
+  MAX_UPLOAD,
   type MediaItem,
   orpc,
   plural,
@@ -17,16 +18,23 @@ import {
 } from '../lib'
 import { act, ConfirmButton, Icon, Seg } from '../ui'
 
-/** Uploads files through the multipart endpoint (oRPC is JSON only). Plain JSON, so only the fields used here (dates would arrive as strings). */
+/** Uploads files one at a time, each as the body (oRPC is JSON only). Plain JSON, so only the fields used here (dates would arrive as strings). */
 export async function uploadFiles(
   files: FileList | File[],
 ): Promise<Pick<MediaItem, 'id' | 'name' | 'kind' | 'alt' | 'path'>[]> {
-  const fd = new FormData()
-  for (const f of files) fd.append('file', f)
-  const r = await fetch(url('api/media'), { method: 'POST', body: fd })
-  if (!r.ok)
-    throw new Error((await r.json().catch(() => null))?.error ?? `Upload failed (${r.status})`)
-  return r.json()
+  const out = []
+  for (const f of files) {
+    // The server stops larger ones before reading them, with no word on why.
+    if (f.size > MAX_UPLOAD) throw new Error(`${f.name} is larger than 512 MB.`)
+    const r = await fetch(url(`api/media?name=${encodeURIComponent(f.name)}`), {
+      method: 'POST',
+      body: f,
+    })
+    if (!r.ok)
+      throw new Error((await r.json().catch(() => null))?.error ?? `Upload failed (${r.status})`)
+    out.push(await r.json())
+  }
+  return out
 }
 
 export function Thumb({
