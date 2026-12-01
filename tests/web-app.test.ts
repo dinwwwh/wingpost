@@ -659,6 +659,14 @@ describe('web app', () => {
       const b = (await side.boundingBox())!
       return b.y > 0 && b.y < page.viewportSize()!.height / 2
     })
+    // An account tapped in Settings › Channels opens under the list, in view.
+    await page.getByRole('button', { name: 'Settings' }).click()
+    await page.locator('.set-nav').getByRole('button', { name: 'Channels' }).click()
+    await page.locator('.prow-main').last().click()
+    await until(async () => {
+      const b = (await page.locator('.cd-title').boundingBox())!
+      return b.y > 0 && b.y < page.viewportSize()!.height / 2
+    })
     await ctx.close()
   }, 30_000)
 

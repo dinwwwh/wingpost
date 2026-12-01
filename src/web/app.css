@@ -1428,7 +1428,8 @@ select.input:disabled {
   }
 }
 .ib-pane,
-.med-side {
+.med-side,
+.chan-detail {
   scroll-margin-top: 76px;
 }
 
