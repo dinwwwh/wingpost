@@ -1271,4 +1271,84 @@ describe('Mastodon', () => {
     expect(msgs.map((m: any) => m.text)).toEqual(['Hi both of you'])
     await c.ok('channels.remove', { id: two.id })
   })
+
+  test('a reply that is too long once the name goes in front says so before it is sent', async () => {
+    const p = await c.ok('posts.save', { channels: ['mastodon'], text: 'Name me', action: 'now' })
+    const id = (await waitForPost(c, p.id, 'published')).targets[0].remoteId
+    const dee = { id: '14', username: 'dee', acct: 'dee@other.example', display_name: 'Dee' }
+    up.state.mastoNotifications = [
+      {
+        id: 'd1',
+        type: 'mention',
+        created_at: new Date().toISOString(),
+        account: dee,
+        status: { id: 'ds1', in_reply_to_id: id, content: '<p>Hi</p>', visibility: 'public' },
+      },
+    ]
+    await c.ok('inbox.sync')
+    const t = (await c.ok('inbox.threads', { channel: 'mastodon' })).threads.find(
+      (x: any) => x.author === 'Dee',
+    )
+    up.clear()
+    // 498 characters fit in 500, but Mastodon gets "@dee " in front of them.
+    expect(await c.err('inbox.reply', { key: t.key, text: 'a'.repeat(498) })).toBe(
+      '400 The reply is 3 characters too long for Mastodon.',
+    )
+    expect(up.find((x) => x.path === '/api/v1/statuses' && x.method === 'POST')).toHaveLength(0)
+  })
 })
+
+test('an account removed while its replies are being fetched leaves nothing behind, and the others are still checked', async () => {
+  const up2 = startUpstream()
+  const s2 = await startServer({ upstream: up2.url })
+  try {
+    const c2 = await signIn(s2, 'full', 'Laptop')
+    await connectMastodon(c2)
+    const b = await c2.ok('channels.add', { platform: 'mastodon' })
+    await c2.ok('channels.saveKeys', {
+      id: b.id,
+      keys: { server: 'social.example', token: 'masto-token' },
+    })
+    await c2.ok('channels.test', { id: b.id })
+    up2.state.mastoNotifications = [
+      {
+        id: 'e1',
+        type: 'mention',
+        created_at: new Date().toISOString(),
+        account: { id: '15', username: 'eve', acct: 'eve@other.example', display_name: 'Eve' },
+        status: { id: 'es1', content: '<p>Hello</p>', visibility: 'public' },
+      },
+    ]
+    const threads = async (channel: string) => (await c2.ok('inbox.threads', { channel })).threads
+    // The first account's check is refused, late; it is removed while that call waits.
+    up2.fail['social.example/api/v1/notifications'] = {
+      status: 401,
+      body: { error: 'The access token was revoked' },
+      hangMs: 1500,
+      times: 1,
+    }
+    let sync = c2.call('inbox.sync')
+    await Bun.sleep(500)
+    await c2.ok('channels.remove', { id: 'mastodon' })
+    expect((await sync).status).toBe(200)
+    expect(await threads(b.id)).toHaveLength(1)
+    // Its replies arrive after it was removed: they are dropped.
+    up2.state.mastoNotifications[0].id = 'e2'
+    up2.fail['social.example/api/v1/notifications'] = {
+      status: 200,
+      body: null,
+      lost: true,
+      hangMs: 1500,
+      times: 1,
+    }
+    sync = c2.call('inbox.sync')
+    await Bun.sleep(500)
+    await c2.ok('channels.remove', { id: b.id })
+    expect((await sync).status).toBe(200)
+    expect(await threads(b.id)).toHaveLength(0)
+    expect((await c2.ok('state')).unread).toBe(0)
+  } finally {
+    await s2.stop()
+    void up2.stop()
+  }
+}, 30_000)

@@ -233,6 +233,8 @@ export interface Platform {
   /** Each check costs money (X): wait longer between checks while no replies come in. */
   inboxBackoff?: boolean
   reply?(ctx: PlatformCtx, replyRef: string, text: string): Promise<{ id: string }>
+  /** The reply as it is sent, when the platform adds to it (Mastodon names the person). Counted for its limit. */
+  replyText?(replyRef: string, text: string): string
   metrics?(ctx: PlatformCtx, remoteIds: string[]): Promise<Record<string, Metrics>>
   /** False when the platform does not count impressions, so Analytics says so. */
   impressions?: boolean

@@ -33,6 +33,8 @@ const appKeysName = (app: string) => `app:${app}:keys`
 const find = (inst: Instance, id: string) =>
   inst.db.select().from(channels).where(eq(channels.id, id)).get()
 
+export const exists = (inst: Instance, id: string) => !!find(inst, id)
+
 export function row(inst: Instance, id: string): Row {
   const r = find(inst, id)
   if (!r) throw new UserError(`Unknown channel: ${id}`, 'NOT_FOUND')
@@ -92,7 +94,10 @@ const pasted = (p: Platform, keys: Record<string, string>) => {
 }
 /** Signed in on the platform's page (OAuth), rather than with pasted keys. */
 const signedIn = (p: Platform, keys: Record<string, string>, token: unknown) =>
-  !!p.oauth && !!token && (p.oauth === true || !pasted(p, keys))
+  !!p.oauth &&
+  !!token &&
+  // A sign-in left halfway (X keeps its request token here until X answers) is not one.
+  (p.oauth === true || (!pasted(p, keys) && !!(token as { token?: string }).token))
 
 function computeStatus(
   inst: Instance,
@@ -691,7 +696,9 @@ export async function test(inst: Instance, id: string) {
 
 /** Marks the login as needing a reconnect. True if it was fine until now. */
 export function markExpired(inst: Instance, id: string, reason: string): boolean {
-  const was = row(inst, id).status
+  // Removed while the call that found out was waiting: nothing to mark.
+  const was = find(inst, id)?.status
+  if (!was) return false
   setStatus(inst, id, 'expired', { lastError: reason })
   return was !== 'expired'
 }
