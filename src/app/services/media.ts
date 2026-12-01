@@ -139,21 +139,27 @@ export async function upload(
     renameSync(part, dest)
     // As the photo shows: a phone photo turned by its EXIF orientation reports its turned size.
     const dims = kind === 'image' ? await new Bun.Image(dest).metadata().catch(() => null) : null
-    inst.db
-      .insert(media)
-      .values({
-        id,
-        name,
-        kind,
-        mime,
-        size,
-        width: dims?.width ?? null,
-        height: dims?.height ?? null,
-        alt: alt.slice(0, MAX_ALT),
-        fileKey: key,
-        createdAt: inst.now(),
-      })
-      .run()
+    try {
+      inst.db
+        .insert(media)
+        .values({
+          id,
+          name,
+          kind,
+          mime,
+          size,
+          width: dims?.width ?? null,
+          height: dims?.height ?? null,
+          alt: alt.slice(0, MAX_ALT),
+          fileKey: key,
+          createdAt: inst.now(),
+        })
+        .run()
+    } catch (e) {
+      // Not in the library (say the disk is full), so not kept on disk either.
+      rmSync(dest, { force: true })
+      throw e
+    }
     inst.audit.add(actor, 'media.upload', `Uploaded ${name}`, id)
     return dto({ ...get(inst, id), used: 0 })
   } finally {
