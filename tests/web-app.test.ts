@@ -486,13 +486,26 @@ describe('web app', () => {
         }
         return out
       }, phone.viewport.width)
-    const screens = ['queue', 'media', 'inbox', 'analytics', 'settings/channels', 'settings/mcp']
+    const screens = ['queue', 'media', 'inbox', 'analytics']
+    screens.push(
+      ...['general', 'channels', 'mcp', 'access', 'activity', 'backup'].map((t) => `settings/${t}`),
+    )
     for (const path of ['', ...screens]) {
       await page.goto(new URL(path, s.base).toString())
       await see(page.locator('h1'))
       await page.waitForTimeout(300)
       expect({ path, cut: await cut() }).toEqual({ path, cut: [] })
     }
+    // The composer, with a long post on many channels.
+    await page.goto(s.base)
+    await page.getByRole('button', { name: 'New post' }).first().click()
+    await page
+      .getByRole('dialog')
+      .locator('textarea')
+      .first()
+      .fill('A long word: ' + 'x'.repeat(80))
+    await page.waitForTimeout(300)
+    expect({ path: 'composer', cut: await cut() }).toEqual({ path: 'composer', cut: [] })
     await ctx.close()
   }, 30_000)
 
