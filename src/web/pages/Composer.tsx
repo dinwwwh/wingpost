@@ -28,7 +28,17 @@ import {
   whenInText,
   zoned,
 } from '../lib'
-import { act, ConfirmButton, Icon, Modal, STATUS_LABEL, Switch, Tile, toast } from '../ui'
+import {
+  act,
+  ConfirmButton,
+  Icon,
+  Modal,
+  STATUS_LABEL,
+  Switch,
+  Tile,
+  toast,
+  toastError,
+} from '../ui'
 import { Thumb, uploadFiles } from './Media'
 import { Preview } from './Preview'
 
@@ -53,6 +63,16 @@ export function Composer({ init, onClose }: { init: ComposeInit; onClose: () => 
     // Always the post as saved now, never an older copy from the cache: a save is checked against it.
     refetchOnMount: 'always',
   })
+  // Deleted meanwhile (in another tab, by an agent) or not reachable: say so, rather than open nothing.
+  const failed = !!init.id && existing.isError
+  React.useEffect(() => {
+    if (!failed) return
+    toastError(
+      (existing.error as any)?.code === 'NOT_FOUND' ? 'This post was deleted.' : existing.error,
+    )
+    void refresh()
+    onClose()
+  }, [failed])
   if (init.id && (!existing.data || !existing.isFetchedAfterMount)) return null
   return (
     <Editor key={init.id ?? 'new'} init={init} post={existing.data ?? null} onClose={onClose} />

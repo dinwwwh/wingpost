@@ -228,7 +228,13 @@ export function ConfirmButton({
     <button
       type="button"
       className={className}
-      onClick={() => (armed ? onConfirm() : setArmed(true))}
+      onClick={(e) => {
+        if (!armed) return setArmed(true)
+        // The second click of a double-click is not a yes: "Click again" is always seen first.
+        if (e.detail > 1) return
+        setArmed(false)
+        onConfirm()
+      }}
       onBlur={() => setArmed(false)}
     >
       {armed ? again : children}
@@ -299,6 +305,27 @@ export const toastError = (e: unknown) => toaster.error(errMsg(e))
  * Wait for a change, then refetch what is on screen. On success it toasts `done` (a message, or a
  * function of the result that returns one); on failure it toasts the error. True when it worked.
  */
+/**
+ * One change at a time from a button or form: a second click while the first is on its way does
+ * nothing (a double-click adds one account, not two). `busy` is for disabling the button.
+ */
+export function useOneAtATime() {
+  const going = React.useRef(false)
+  const [busy, setBusy] = React.useState(false)
+  const run = async (f: () => Promise<unknown>) => {
+    if (going.current) return
+    going.current = true
+    setBusy(true)
+    try {
+      await f()
+    } finally {
+      going.current = false
+      setBusy(false)
+    }
+  }
+  return [busy, run] as const
+}
+
 export async function act<T>(
   p: Promise<T>,
   done?: string | ((r: T) => string | void),
