@@ -361,6 +361,7 @@ export function startUpstream() {
           if (p.endsWith('/555') && req.method === 'GET')
             return json({ id: '555', name: 'My Page', username: 'mypage' })
           if (p.endsWith('/555/feed') && req.method === 'POST') return json({ id: `555_${++seq}` })
+          if (p.endsWith('/555/videos')) return json({ id: `v${++seq}` })
           if (p.endsWith('/555/photos'))
             return json({
               id: `ph${++seq}`,

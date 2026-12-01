@@ -17,6 +17,7 @@ import {
   type PlatformCtx,
   PLATFORMS,
 } from '../platforms'
+import { streamForm } from '../platforms/stream-form'
 import { channels, type ChannelStatus, inbox, metrics, posts, postTargets } from '../schema'
 import { isTime } from '../time'
 
@@ -182,11 +183,20 @@ export function setFeature(inst: Instance, id: string, f: Feature, on: boolean) 
   return describe(inst, id)
 }
 
-/** A network error keeps the address it tried, which can hold a token (Telegram, Discord): drop it. */
+/**
+ * Fetch for platforms. A form streams its files from disk. A network error keeps the address it
+ * tried, which can hold a token (Telegram, Discord): it is dropped.
+ */
 const quiet =
   (f: typeof fetch): typeof fetch =>
   // @ts-expect-error Bun's fetch type also has preconnect(), which platforms never use.
   async (input, init) => {
+    if (init?.body instanceof FormData) {
+      const form = streamForm(init.body)
+      const headers = new Headers(init.headers)
+      for (const [k, v] of Object.entries(form.headers)) headers.set(k, v)
+      init = { ...init, body: form.body, headers }
+    }
     try {
       return await f(input, init)
     } catch (e) {

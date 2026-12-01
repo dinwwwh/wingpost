@@ -2,6 +2,7 @@ import {
   ApiError,
   AuthExpiredError,
   type MediaFile,
+  named,
   pickMedia,
   type Platform,
   type PlatformCtx,
@@ -61,7 +62,7 @@ async function sendMedia(ctx: PlatformCtx, media: MediaFile[], caption?: string)
         : m.mime === 'image/gif'
           ? ['animation', 'sendAnimation']
           : ['photo', 'sendPhoto']
-    fd.set(field, m.file, m.name)
+    fd.set(field, named(m))
     if (caption) fd.set('caption', caption)
     return bot(ctx, method, fd, 'Telegram post')
   }
@@ -75,7 +76,7 @@ async function sendMedia(ctx: PlatformCtx, media: MediaFile[], caption?: string)
       })),
     ),
   )
-  for (const [i, m] of media.entries()) fd.set(`f${i}`, m.file, m.name)
+  for (const [i, m] of media.entries()) fd.set(`f${i}`, named(m))
   return (await bot(ctx, 'sendMediaGroup', fd, 'Telegram post'))[0]
 }
 

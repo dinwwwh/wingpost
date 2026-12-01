@@ -132,7 +132,8 @@ async function uploadMedia(ctx: PlatformCtx, m: MediaFile): Promise<string> {
   for (let i = 0, seg = 0; i < m.size; i += CHUNK, seg++) {
     const fd = new FormData()
     fd.append('segment_index', String(seg))
-    fd.append('media', m.file.slice(i, i + CHUNK), m.name)
+    // Never past the end: Bun reports such a slice of a file on disk at the full chunk size.
+    fd.append('media', m.file.slice(i, Math.min(i + CHUNK, m.size)), m.name)
     await send(ctx, `${API}/media/upload/${id}/append`, fd, 'X media upload')
   }
   let info = (await call(ctx, 'X media upload', 'POST', `${API}/media/upload/${id}/finalize`)).data

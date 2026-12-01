@@ -5,6 +5,7 @@ import {
   jsonOrThrow,
   type MediaFile,
   type Metrics,
+  named,
   peekJson,
   pickMedia,
   type Platform,
@@ -65,7 +66,7 @@ async function api(
 /** Uploads a file with its alt text and waits until Mastodon has processed it (video takes a while). */
 async function upload(ctx: PlatformCtx, m: MediaFile): Promise<string> {
   const fd = new FormData()
-  fd.set('file', m.file, m.name)
+  fd.set('file', named(m))
   if (m.alt) fd.set('description', m.alt.slice(0, 1500))
   let media = await api(ctx, '/api/v2/media', { form: fd, what: 'Mastodon upload' })
   // No url yet means still processing: look again after 1, 2, 4, then every 5 seconds (about 90 s in all).
