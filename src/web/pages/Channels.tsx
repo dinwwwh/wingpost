@@ -25,12 +25,6 @@ export function ChannelsPanel() {
   const params = new URLSearchParams(location.search)
   const [sel, setSel] = React.useState(params.get('ch'))
   const [adding, setAdding] = React.useState(false)
-  // An account picked in the list (or named in the link) comes into view where it sits under it.
-  const [picked, setPicked] = React.useState(params.get('ch') ? 1 : 0)
-  const detail = React.useRef<HTMLDivElement>(null)
-  React.useEffect(() => {
-    if (picked) showDetail(detail.current)
-  }, [picked])
   React.useEffect(() => {
     if (params.get('connected'))
       toast(`${state.channels.find((c) => c.id === params.get('ch'))?.name ?? 'Channel'} connected`)
@@ -40,6 +34,15 @@ export function ChannelsPanel() {
   }, [])
   const list = q.data ?? []
   const cur = list.find((c) => c.id === sel) ?? list[0]
+  // An account picked in the list, just added or named in the link comes into view where it sits
+  // under the list, once it is shown (a new one shows when the list has loaded again).
+  const reveal = React.useRef(params.get('ch'))
+  const detail = React.useRef<HTMLDivElement>(null)
+  React.useEffect(() => {
+    if (!reveal.current || cur?.id !== reveal.current) return
+    reveal.current = null
+    showDetail(detail.current)
+  }, [cur?.id])
   const toggle = async (c: Channel, on: boolean) => {
     const warn = (r: { scheduled: number }) =>
       r.scheduled
@@ -49,6 +52,7 @@ export function ChannelsPanel() {
   }
   const added = (id: string) => {
     setAdding(false)
+    reveal.current = id
     setSel(id)
   }
   if (!q.data) return null
@@ -70,8 +74,9 @@ export function ChannelsPanel() {
               className="prow-main"
               aria-pressed={c.id === cur.id}
               onClick={() => {
+                if (c.id === cur.id) return showDetail(detail.current)
+                reveal.current = c.id
                 setSel(c.id)
-                setPicked((n) => n + 1)
               }}
             >
               <Tile id={c.platform} short={c.short} size="sm" />

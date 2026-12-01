@@ -670,6 +670,27 @@ describe('web app', () => {
     await ctx.close()
   }, 30_000)
 
+  test('on a phone, an account added during setup opens in view, ready for its keys', async () => {
+    const fresh = await startServer({ upstream: up.url })
+    const ctx = await browser.newContext({ ...devices['iPhone SE'] })
+    try {
+      const page = track(await ctx.newPage())
+      await page.goto(fresh.base)
+      await page.locator('#code-in').fill(await fresh.code('full', 'iPhone'))
+      await page.getByRole('button', { name: 'Unlock workspace' }).click()
+      // Discord is last in the list of platforms, far down the page.
+      await page.getByRole('button', { name: 'Discord' }).click()
+      await see(page.locator('.cd-title'), 'Discord')
+      await until(async () => {
+        const b = (await page.locator('.cd-title').boundingBox())!
+        return b.y > 60 && b.y < page.viewportSize()!.height / 2
+      })
+    } finally {
+      await ctx.close()
+      await fresh.stop()
+    }
+  }, 30_000)
+
   test('a screenshot pasted into the composer, or a photo dropped on it, is added to the post', async () => {
     const c = await signIn(s, 'full', 'API')
     await c.ok('settings.finishSetup')
