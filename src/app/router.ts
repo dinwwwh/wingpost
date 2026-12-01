@@ -510,10 +510,12 @@ const appRouter = {
       )
       .handler(({ input, context }) => {
         push.subscribe(context.inst, input, context.actor.id)
+        context.inst.audit.add(context.actor, 'settings.notifications', 'Turned on notifications')
         return { ok: true }
       }),
     unsubscribe: read.input(z.object({ endpoint: z.string() })).handler(({ input, context }) => {
-      push.unsubscribe(context.inst, input.endpoint)
+      if (push.unsubscribe(context.inst, input.endpoint))
+        context.inst.audit.add(context.actor, 'settings.notifications', 'Turned off notifications')
       return { ok: true }
     }),
     test: read.handler(async ({ context }) => {
