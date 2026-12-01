@@ -19,6 +19,7 @@ import {
   openBackup,
   restoreBackup,
   rollback,
+  rollbackCopy,
   storage,
 } from './core/backup'
 import { allMigrations, Instance } from './core/instance'
@@ -327,10 +328,11 @@ async function run(cmd: string, args: string[], flags: Flags) {
     case 'rollback': {
       // Held until the command exits, so a server cannot start while the database is replaced.
       lockData(cfg.dataDir)
+      const { copiedAt } = rollbackCopy(cfg.dataDir, knownMigrations())
       if (
         ask &&
         !(await confirm(
-          `Put back the database from before the last upgrade? Changes made since then are lost. Stop the server first.`,
+          `Put back the database from ${copiedAt.toISOString()}, before the last upgrade? Changes made since then are lost.`,
           false,
         ))
       )

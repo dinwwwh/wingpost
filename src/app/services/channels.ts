@@ -711,6 +711,8 @@ export function saveKeys(inst: Instance, id: string, input: Record<string, strin
   for (const t of touched) {
     // A sign-in belongs to the keys it was made with (Facebook keeps it: its Page token still works).
     if (p.oauth !== true) inst.secrets.delete(tokenName(t.id))
+    // A sign-in kept stays expired: new app keys don't renew it.
+    else if (t.status === 'expired') continue
     setStatus(inst, t.id, 'ready', { lastError: null })
   }
   return { channel: describe(inst, id), changes }

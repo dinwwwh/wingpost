@@ -199,9 +199,9 @@ function AddAccount({ onAdded, first }: { onAdded: (id: string) => void; first?:
   )
 }
 
-/** The form's values: secrets start empty (they are never sent back), other fields keep what was typed. */
-const kept = (c: Channel, v: Record<string, string>) =>
-  Object.fromEntries(c.fields.map((f) => [f.key, f.secret ? '' : (v[f.key] ?? f.value ?? '')]))
+/** The form's values as saved: secrets start empty (they are never sent back). */
+const kept = (c: Channel) =>
+  Object.fromEntries(c.fields.map((f) => [f.key, f.secret ? '' : (f.value ?? '')]))
 /** Off to the platform to approve; it sends the person back to Settings › Channels. */
 async function goConnect(c: Channel) {
   location.href = (await api.channels.connect({ id: c.id })).url
@@ -217,7 +217,7 @@ function Detail({
   box: React.Ref<HTMLDivElement>
 }) {
   const { canFull, tz } = useApp()
-  const [vals, setVals] = React.useState(() => kept(c, {}))
+  const [vals, setVals] = React.useState(() => kept(c))
   const [busy, setBusy] = React.useState(false)
   // What the last test found, as the server keeps it.
   const note =
@@ -245,8 +245,8 @@ function Detail({
 
   async function save() {
     if (dirty) {
-      await api.channels.saveKeys({ id: c.id, keys: vals })
-      setVals((v) => kept(c, v))
+      // The fields as saved (trimmed, say), so nothing looks changed afterwards.
+      setVals(kept(await api.channels.saveKeys({ id: c.id, keys: vals })))
     }
   }
   async function run() {
@@ -300,8 +300,16 @@ function Detail({
             <Icon n="warn" />
             <span>{c.name} needs to be reconnected</span>
           </h3>
-          <p>The sign-in expired, so posts will fail. Your keys are fine.</p>
-          {canFull && (
+          {c.connected ? (
+            <p>The sign-in expired, so posts will fail. Your keys are fine.</p>
+          ) : (
+            // Pasted keys: signing in again cannot help, new keys can.
+            <>
+              {c.lastError && <p>{c.lastError}</p>}
+              <p>Posts will fail until you save new keys below.</p>
+            </>
+          )}
+          {canFull && c.connected && (
             <div className="fail-acts">
               <button type="button" className="btn primary sm" onClick={reconnect}>
                 Reconnect {c.name}
@@ -434,14 +442,20 @@ function Remove({ c }: { c: Channel }) {
       {open ? (
         <div className="bk-restore">
           <span className="fhelp">
-            Removes {c.name} with its keys, replies and stats. Posts not out yet stop going there;
-            published ones stay in your history.
+            Removes {c.name} with its keys, replies and stats. Posts not out yet stop going there,
+            and those with no other channel go back to drafts. Published ones stay in your history.
           </span>
           <div className="row">
             <button
               type="button"
               className="btn sm bk-danger"
-              onClick={() => act(api.channels.remove({ id: c.id }), `Removed ${c.name}`)}
+              onClick={() =>
+                act(api.channels.remove({ id: c.id }), (r) =>
+                  r.drafted
+                    ? `Removed ${c.name}. ${plural(r.drafted, 'post')} with no other channel went back to drafts`
+                    : `Removed ${c.name}`,
+                )
+              }
             >
               Remove {c.name}
             </button>

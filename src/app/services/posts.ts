@@ -497,13 +497,14 @@ function keepLiveParts(inst: Instance, post: PostRow, input: SaveInput) {
       input.thread ?? [],
       input.firstComment,
     )
-    if (before !== after)
-      throw new UserError(
-        n === 1
-          ? `The first part of this post is already live on ${channels.nameOf(inst, ch.id)}: leave it as it is.`
-          : `The first ${n} parts of this post are already live on ${channels.nameOf(inst, ch.id)}: leave them as they are.`,
-        'CONFLICT',
-      )
+    if (before === after) continue
+    const on = channels.nameOf(inst, ch.id)
+    throw new UserError(
+      n === 1
+        ? `The first part of this post is already live on ${on}: leave it as it is.`
+        : `The first ${n} parts of this post are already live on ${on}: leave them as they are.`,
+      'CONFLICT',
+    )
   }
 }
 
