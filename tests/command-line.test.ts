@@ -96,6 +96,14 @@ test('without a command a menu opens, and a new data folder is asked for', async
   expect(existsSync(join(cwd, 'mine', 'wingpost.sqlite'))).toBe(true)
 })
 
+test('health in a terminal checks the server without asking for a data folder', async () => {
+  const s = await startServer()
+  const t = pty(['health', '--port', new URL(s.base).port], { cwd: tmp('wp-cwd') })
+  expect(await t.exit()).toBe(0)
+  expect(t.text).not.toContain('Data folder')
+  await s.stop()
+})
+
 test('restore asks before it replaces the data folder, and no leaves it as it was', async () => {
   const dataDir = tmp('wp-data')
   expect((await runCli(dataDir, 'access-code')).code).toBe(0)

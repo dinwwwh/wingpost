@@ -1078,6 +1078,59 @@ describe('web app', () => {
     }
   }, 30_000)
 
+  test('a thread post fits when it fits every channel, and a post on a channel turned off since can be taken off it', async () => {
+    const c = await signIn(s, 'full', 'API')
+    if (!(await c.ok<any[]>('channels.list')).some((x) => x.id === 'bluesky'))
+      await c.ok('channels.add', { platform: 'bluesky' })
+    await c.ok('channels.saveKeys', {
+      id: 'bluesky',
+      keys: { handle: 'me.bsky.social', appPassword: 'app-pass-1234' },
+    })
+    await c.ok('channels.test', { id: 'bluesky' })
+    await connectMastodon(c)
+    await c.ok('settings.finishSetup')
+    const others = (await c.ok<any[]>('channels.list'))
+      .filter((x) => x.enabled && !['bluesky', 'mastodon'].includes(x.id))
+      .map((x) => x.id as string)
+    for (const id of others) await c.ok('channels.setEnabled', { id, enabled: false })
+    try {
+      const page = track(await browser.newPage({ viewport: { width: 1280, height: 860 } }))
+      await login(page, 'full', 'Desk')
+      await page.getByRole('button', { name: 'New post', exact: true }).click()
+      const dialog = page.getByRole('dialog')
+      await dialog.getByLabel('Post text').fill('Thread start')
+      await dialog.getByRole('button', { name: 'Add to thread' }).click()
+      // Bluesky shows the link as a.co (295 of 300), Mastodon counts it as 23 (314 of 500): 5 left.
+      await dialog.getByLabel('Thread post 2').fill('a'.repeat(290) + ' https://a.co')
+      await see(dialog.locator('.tpart .ring'), /^5$/)
+      await page.keyboard.press('Escape')
+      await gone(dialog)
+
+      // Saved for both, then Bluesky is turned off: its chip stays, so it can be taken off.
+      const d = await c.ok('posts.save', {
+        channels: ['bluesky', 'mastodon'],
+        text: 'Both',
+        action: 'draft',
+      })
+      await c.ok('channels.setEnabled', { id: 'bluesky', enabled: false })
+      await page.goto(`${s.base}?post=${d.id}`)
+      await see(dialog, '2 of 2 selected')
+      expect(await dialog.locator('.chp[aria-pressed=true]').count()).toBe(2)
+      const name = (await c.ok<any[]>('channels.list')).find((x) => x.id === 'bluesky').name
+      await dialog.locator(`.chp[aria-label="${name}"]`).click()
+      await see(dialog, '1 of 2 selected')
+      await dialog.getByRole('button', { name: 'Save draft' }).click()
+      await gone(dialog)
+      expect((await c.ok('posts.get', { id: d.id })).channels).toEqual(['mastodon'])
+      await c.ok('posts.remove', { id: d.id })
+      await page.close()
+    } finally {
+      for (const id of [...others, 'bluesky'])
+        await c.ok('channels.setEnabled', { id, enabled: true })
+      await c.ok('channels.remove', { id: 'mastodon' })
+    }
+  }, 30_000)
+
   test('Setup saves the public URL once as you type it, and another path only on Save', async () => {
     const fresh = await startServer({ upstream: up.url })
     const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))

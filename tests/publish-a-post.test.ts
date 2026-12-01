@@ -1707,7 +1707,7 @@ describe('publishing a post', () => {
     expect(log.some((e) => e.action === 'post.move' && e.summary.startsWith('Moved'))).toBe(true)
   })
 
-  test('X counts like X: Vietnamese letters with marks and emoji weigh 2, links 23', async () => {
+  test('X counts like X: Vietnamese letters with marks and emoji weigh 2, links 23, whatever their domain ending', async () => {
     const at = new Date(Date.now() + 3 * 86400_000)
     const save = (text: string) =>
       c.call('posts.save', { channels: ['x'], text, action: 'schedule', scheduledAt: at })
@@ -1731,6 +1731,14 @@ describe('publishing a post', () => {
     expect(await tooLong('x'.repeat(255) + ' (example.com/a).')).toContain('too long')
     // An email address is text, not a link: 268 + 1 + 11 = 280.
     expect(await tooLong('x'.repeat(268) + ' me@mail.com')).toBe(false)
+    // Any domain ending makes a link, short or long: 265 + 1 + 23 = 289; 256 + 1 + 23 = 280.
+    expect(await tooLong('x'.repeat(265) + ' cbc.ca')).toContain('X version is 9 characters')
+    expect(await tooLong('x'.repeat(256) + ' abc.net.au/news/world')).toBe(false)
+    // Quotes around a link, and brackets that close inside it: 254 + 1 + 1 + 23 + 1 = 280.
+    expect(await tooLong('x'.repeat(254) + ' “https://example.com”')).toBe(false)
+    expect(await tooLong('x'.repeat(256) + ' en.wikipedia.org/wiki/Fork_(software)')).toBe(false)
+    // © is a letter, unless written as an emoji: 279 + 1 = 280.
+    expect(await tooLong('x'.repeat(279) + '©')).toBe(false)
   })
 
   test('Activity says what happened to a post, at the time the app shows', async () => {
