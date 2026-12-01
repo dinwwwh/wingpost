@@ -48,8 +48,16 @@ jobs:
         run: |
           bun run db:generate
           git status --porcelain src/core/drizzle src/app/drizzle | tee /dev/stderr | (! grep .)
-      # Its system packages come from Ubuntu's mirrors, which drop a connection now and then.
-      - run: bunx playwright install --with-deps chromium || (sleep 30 && bunx playwright install --with-deps chromium)
+      # Its system packages come from Ubuntu's mirrors, which go away for minutes now and then: give
+      # up on a dead mirror after 20 s, and try three times, one and two minutes apart.
+      - name: Install the browser
+        run: |
+          printf 'Acquire::http::Timeout "20";\nAcquire::https::Timeout "20";\n' | sudo tee /etc/apt/apt.conf.d/99-timeout
+          for wait in 60 120 0; do
+            bunx playwright install --with-deps chromium && exit 0
+            sleep $wait
+          done
+          exit 1
       - run: bun run test
       # The README screenshots come from this script; it must keep working. Compare with docs/images.
       - run: bun run screenshots
@@ -68,8 +76,16 @@ jobs:
         with:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile
-      # Its system packages come from Ubuntu's mirrors, which drop a connection now and then.
-      - run: bunx playwright install --with-deps chromium || (sleep 30 && bunx playwright install --with-deps chromium)
+      # Its system packages come from Ubuntu's mirrors, which go away for minutes now and then: give
+      # up on a dead mirror after 20 s, and try three times, one and two minutes apart.
+      - name: Install the browser
+        run: |
+          printf 'Acquire::http::Timeout "20";\nAcquire::https::Timeout "20";\n' | sudo tee /etc/apt/apt.conf.d/99-timeout
+          for wait in 60 120 0; do
+            bunx playwright install --with-deps chromium && exit 0
+            sleep $wait
+          done
+          exit 1
       # bun lint and --aot are only in canary builds for now; pin the one we tested with.
       - name: Install Bun canary
         run: |
