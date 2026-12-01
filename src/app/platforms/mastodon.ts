@@ -1,3 +1,4 @@
+import { withMention } from './count'
 import {
   ApiError,
   AuthExpiredError,
@@ -269,23 +270,14 @@ export const mastodon: Platform = {
     return out
   },
 
-  // Mastodon only tells people about a reply that mentions them.
-  // Already named, in any case ("@Ann@other.example," counts; "@annie" does not).
-  replyText(replyRef, text) {
-    const mention = `@${JSON.parse(replyRef).acct}`
-    const named = text
-      .toLowerCase()
-      .split(/\s+/)
-      .some((w) => w.replace(/\W+$/, '') === mention.toLowerCase())
-    return named ? text : `${mention} ${text}`
-  },
+  replyMention: (replyRef) => `@${JSON.parse(replyRef).acct}`,
 
   async reply(ctx, replyRef, text) {
     const ref = JSON.parse(replyRef)
     // As private as theirs.
     const { id } = await api(ctx, '/api/v1/statuses', {
       json: {
-        status: this.replyText!(replyRef, text),
+        status: withMention(this.replyMention!(replyRef), text),
         in_reply_to_id: ref.id,
         visibility: ref.visibility === 'public' ? undefined : ref.visibility,
         // Behind the same content warning, as Mastodon's own app answers.

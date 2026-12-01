@@ -1294,6 +1294,45 @@ describe('web app', () => {
     }
   }, 30_000)
 
+  test('a Mastodon reply counts the name it starts with, so Send is off when that makes it too long', async () => {
+    // Its own server: the tests after this one need Mastodon not set up.
+    const fresh = await startServer({ upstream: up.url })
+    const page = track(await browser.newPage({ ...devices['iPhone 13'] }))
+    try {
+      const c = await signIn(fresh, 'full', 'API')
+      await c.ok('settings.finishSetup')
+      await connectMastodon(c)
+      const p = await c.ok('posts.save', { channels: ['mastodon'], text: 'Name me', action: 'now' })
+      const id = (await waitForPost(c, p.id, 'published')).targets[0].remoteId
+      up.state.mastoNotifications = [
+        {
+          id: 'dee1',
+          type: 'mention',
+          created_at: new Date().toISOString(),
+          account: { id: '14', username: 'dee', acct: 'dee@other.example', display_name: 'Dee' },
+          status: { id: 'dee-s1', in_reply_to_id: id, content: '<p>Hi</p>', visibility: 'public' },
+        },
+      ]
+      await c.ok('inbox.sync')
+      await page.goto(fresh.base)
+      await page.locator('#code-in').fill(await fresh.code('full', 'Phone'))
+      await page.getByRole('button', { name: 'Unlock workspace' }).click()
+      await page.goto(fresh.base + 'inbox')
+      await page.locator('.th', { hasText: 'Dee' }).click()
+      // 498 letters fit Mastodon's 500, but "@dee@other.example " goes first (counted as "@dee ").
+      await page.locator('#reply-in').fill('a'.repeat(498))
+      await see(page.locator('.reply-left'), /^3 over$/)
+      expect(await page.getByRole('button', { name: 'Send' }).isDisabled()).toBe(true)
+      // Naming them yourself counts once.
+      await page.locator('#reply-in').fill(`@dee@other.example ${'a'.repeat(490)}`)
+      await see(page.locator('.reply-left'), /^5 left$/)
+    } finally {
+      up.state.mastoNotifications = []
+      await page.close()
+      await fresh.stop()
+    }
+  }, 30_000)
+
   test('with long lists, what you open is in view: a conversation with its reply box, a file with its details', async () => {
     const fresh = await startServer({ upstream: up.url })
     try {

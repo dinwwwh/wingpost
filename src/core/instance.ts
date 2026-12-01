@@ -1,11 +1,17 @@
 import type { Database } from 'bun:sqlite'
-import { chmodSync, existsSync, mkdirSync, renameSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, renameSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 import { BRAND } from '../brand'
 import { Audit } from './audit'
 import { AuthStore } from './auth/store'
-import { applyPendingRestore, backupsDir, restoreNote, safetyCopy } from './backup'
+import {
+  applyPendingRestore,
+  backupsDir,
+  copyDatabase,
+  dropOlderCopies,
+  restoreNote,
+} from './backup'
 import { type DB, migrate, type Migration, openDatabase, orm } from './db'
 import { httpUrl, UserError } from './errors'
 import { Files } from './files'
@@ -100,10 +106,18 @@ export class Instance {
       }
     this.sqlite = openDatabase(join(this.dataDir, BRAND.dbFile))
     ownerOnly(join(this.dataDir, BRAND.dbFile), 0o600)
-    // Keep a copy of the database before changing its schema, for `rollback`.
-    this.migrated = migrate(this.sqlite, all, () =>
-      safetyCopy(this.dataDir, this.sqlite, 'pre-migrate', this.now().getTime()),
-    )
+    // Keep a copy of the database before changing its schema, for `rollback`. Older copies go only
+    // once the upgrade is done: a failed one changed nothing, so the last copy is still the one.
+    let copy = ''
+    try {
+      this.migrated = migrate(this.sqlite, all, () => {
+        copy = copyDatabase(this.dataDir, this.sqlite, 'pre-migrate', this.now().getTime())
+      })
+    } catch (e) {
+      if (copy) rmSync(copy, { force: true })
+      throw e
+    }
+    if (copy) dropOlderCopies(this.dataDir, 'pre-migrate', copy)
     this.db = orm(this.sqlite)
     this.settings = new Settings(this.db)
     // No longer used since secrets are plain (core:0001). Kept in backups/ so `rollback` to an

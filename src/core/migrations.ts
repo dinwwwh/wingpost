@@ -30,9 +30,11 @@ function unseal(db: Database) {
     .filter((f) => existsSync(f))
     .map((f) => Buffer.from(readFileSync(f, 'utf8').trim(), 'base64'))
   const rows = db
-    .query<{ name: string; value: Uint8Array }, []>('SELECT name, value FROM secrets')
+    .query<{ name: string; value: Uint8Array | string }, []>('SELECT name, value FROM secrets')
     .all()
   for (const { name, value } of rows) {
+    // Already plain: put in by a rollback or restore that kept today's backup storage.
+    if (typeof value === 'string') continue
     let plain: string | null = null
     for (const key of keys) {
       try {

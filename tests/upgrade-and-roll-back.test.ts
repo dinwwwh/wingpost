@@ -14,7 +14,7 @@ import { join, resolve } from 'node:path'
 
 import { version } from '../package.json'
 import { runCli, signIn, startServer, tmp } from './harness'
-import { startUpstream } from './upstream'
+import { startS3, startUpstream } from './upstream'
 
 const ROOT = resolve(import.meta.dir, '..')
 const sql = (f: string) => readFileSync(join(ROOT, f), 'utf8')
@@ -197,6 +197,9 @@ describe('upgrading', () => {
     const rows = before()
     const cols = () => db.query("SELECT name FROM pragma_table_info('post_targets')").all()
     const colsBefore = cols()
+    // The copy an earlier upgrade kept for rollback.
+    mkdirSync(join(dir, 'backups'))
+    writeFileSync(join(dir, 'backups', 'pre-migrate-1.sqlite'), 'the copy from before')
 
     const r = await runCli(dir, 'migrate')
     expect(r.code).toBe(1)
@@ -210,6 +213,39 @@ describe('upgrading', () => {
       value: '0.0.9',
     })
     db.close()
+    // Nothing changed, so rollback still goes to the copy from before the earlier upgrade.
+    expect(readdirSync(join(dir, 'backups'))).toEqual(['pre-migrate-1.sqlite'])
+  })
+
+  test('backup storage keys set up after the upgrade survive a rollback and the next start', async () => {
+    const dir = firstReleaseFolder()
+    const key = randomBytes(32)
+    writeFileSync(join(dir, 'secret.key'), key.toString('base64') + '\n', { mode: 0o600 })
+    const s3 = startS3()
+    let s = await startServer({ dataDir: dir })
+    let c = await signIn(s)
+    await c.ok('backup.saveStorage', {
+      endpoint: s3.endpoint,
+      bucket: s3.bucket,
+      region: '',
+      prefix: '',
+      accessKeyId: s3.accessKeyId,
+      secretAccessKey: 's3-secret-value',
+      password: 'correct horse battery',
+    })
+    await s.stop()
+    expect((await runCli(dir, 'rollback')).code).toBe(0)
+
+    // Upgraded again: the database from before plain secrets gets today's backup setup.
+    s = await startServer({ dataDir: dir })
+    c = await signIn(s)
+    const st = await c.ok('backup.state')
+    expect(st.secretUpdatedAt).toBeTruthy()
+    expect(st.passwordUpdatedAt).toBeTruthy()
+    const made = await c.ok<{ name: string }>('backup.now')
+    expect(made.name).toEndWith('.tar.age')
+    await s.stop()
+    void s3.stop()
   })
 
   test('rollback puts back the database from before the upgrade; who is signed out stays out', async () => {

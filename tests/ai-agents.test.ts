@@ -269,6 +269,19 @@ describe('AI agents over MCP', () => {
     const after = await c.ok('posts.get', { id: did })
     expect(after.overrides).toEqual({ bluesky: 'Draft for Bluesky' })
     expect(after.media.map((m: any) => m.alt)).toEqual(['A red dot'])
+    // Text for one more channel is added to what is there; a typo in a channel id is refused, not
+    // quietly posted with the main text.
+    await call(drafter, 'update_post', { id: did, overrides: { x: 'Draft for X' } })
+    expect((await c.ok('posts.get', { id: did })).overrides).toEqual({
+      x: 'Draft for X',
+      bluesky: 'Draft for Bluesky',
+    })
+    const typo = await call(drafter, 'update_post', { id: did, overrides: { bsky: 'Short' } })
+    expect(typo.isError).toBe(true)
+    expect(typo.content[0].text).toBe(
+      'overrides names bsky, which this post does not go to. Its channels: bluesky, x.',
+    )
+    await call(drafter, 'update_post', { id: did, overrides: { x: null } })
     // A Write token sends that draft as it is: no copy of it is made.
     const sent = await call(writer, 'schedule_post', { id: did, at: at.toISOString() })
     expect(sent.structuredContent).toMatchObject({

@@ -31,9 +31,11 @@ const postInput = z.object({
   channels: f.channels.describe('Channel ids, e.g. ["x", "bluesky"]'),
   text: f.text.describe('Main post text'),
   overrides: z
-    .record(z.string(), f.text)
+    .record(z.string(), f.text.nullable())
     .optional()
-    .describe('Per-channel text, keyed by channel id'),
+    .describe(
+      "Per-channel text, keyed by one of the post's channel ids. An edit keeps the ones it does not name; null goes back to the main text",
+    ),
   thread: f.thread.describe(
     'Extra posts that follow as a thread. list_channels says how each channel sends them (threads): as replies, comments or next messages, or joined into the post when false',
   ),
@@ -76,16 +78,24 @@ const toSave = (
   a: PostArgs,
   action: posts.SaveInput['action'],
   more: Partial<posts.SaveInput> = {},
-): posts.SaveInput => ({
-  channels: a.channels,
-  text: a.text,
-  overrides: a.overrides,
-  thread: a.thread,
-  firstComment: a.first_comment ?? null,
-  media: (a.media_ids ?? []).map((id) => ({ id })),
-  action,
-  ...more,
-})
+): posts.SaveInput => {
+  // A typo here would quietly post the main text there.
+  const stray = Object.keys(a.overrides ?? {}).filter((id) => !a.channels.includes(id))
+  if (stray.length)
+    throw new UserError(
+      `overrides names ${stray.join(', ')}, which this post does not go to. Its channels: ${a.channels.join(', ') || 'none'}.`,
+    )
+  return {
+    channels: a.channels,
+    text: a.text,
+    overrides: a.overrides,
+    thread: a.thread,
+    firstComment: a.first_comment ?? null,
+    media: (a.media_ids ?? []).map((id) => ({ id })),
+    action,
+    ...more,
+  }
+}
 
 const fromPost = (p: posts.PostDTO): PostArgs => ({
   channels: p.channels,
@@ -115,7 +125,14 @@ const save = (inst: Instance, actor: Actor, input: posts.SaveInput) =>
 /** A saved post with what the call names changed: it keeps the rest, and its files' alt text. */
 function edited(inst: Instance, actor: Actor, id: string, a: Partial<PostArgs>) {
   const cur = posts.changeable(inst, actor.scope, id, 'change')
-  const next = { ...fromPost(cur), ...a }
+  const channels = a.channels ?? cur.channels
+  // Per-channel texts it names are added to the ones kept for the channels it still goes to.
+  const kept = Object.entries(cur.overrides).filter(([ch]) => channels.includes(ch))
+  const next = {
+    ...fromPost(cur),
+    ...a,
+    overrides: { ...Object.fromEntries(kept), ...a.overrides },
+  }
   const alt = new Map(cur.media.map((m) => [m.id, m.alt]))
   const media = (next.media_ids ?? []).map((id: string) => ({ id, alt: alt.get(id) }))
   return { cur, next, more: { id, media } }
