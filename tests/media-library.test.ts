@@ -11,6 +11,7 @@ import {
   signIn,
   startServer,
   uploadPng,
+  waitForPost,
 } from './harness'
 import { startUpstream } from './upstream'
 
@@ -161,9 +162,22 @@ describe('media library', () => {
       scheduledAt: new Date(Date.now() + 86400_000),
     })
     expect(await c.err('media.remove', { id: keep.id })).toBe(
-      '409 A scheduled post uses keep.png. Take it off that post first.',
+      '409 A scheduled or failed post uses keep.png. Take it off that post first.',
     )
     await c.ok('posts.remove', { id: soon.id })
+    // So does a failed one, which can still be retried.
+    up.fail['com.atproto.repo.createRecord'] = { status: 400, body: { message: 'Nope' } }
+    const failed = await c.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Fails',
+      media: [{ id: keep.id }],
+      action: 'now',
+    })
+    await waitForPost(c, failed.id, 'failed')
+    expect(await c.err('media.remove', { id: keep.id })).toBe(
+      '409 A scheduled or failed post uses keep.png. Take it off that post first.',
+    )
+    await c.ok('posts.remove', { id: failed.id })
     await c.ok('media.remove', { id: keep.id })
   })
 })
