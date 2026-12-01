@@ -1130,7 +1130,9 @@ function Backup() {
           <span className="fhelp">
             With Compose: change the image tag in <code>compose.yaml</code>, then run this.
           </span>
-          <CmdLine cmd={`docker pull ${BRAND.image}:<new> && docker rm -f ${BRAND.bin}`} />
+          <CmdLine
+            cmd={`docker pull ${BRAND.image}:<new> && docker stop ${BRAND.bin} && docker rm ${BRAND.bin}`}
+          />
           <span className="fhelp">
             With <code>docker run</code>: run this, then your <code>docker run</code> command with
             the new tag. Either way, Wingpost keeps a safety copy in <code>backups/</code> before it
