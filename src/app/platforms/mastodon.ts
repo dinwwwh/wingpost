@@ -198,6 +198,7 @@ export const mastodon: Platform = {
       id: me.id,
       name: me.display_name || me.username,
       handle: `@${me.acct}@${server(ctx).host}`,
+      picture: me.avatar_static,
       limit: n(site?.configuration?.statuses?.max_characters),
       media: {
         maxImageBytes: n(files?.image_size_limit),

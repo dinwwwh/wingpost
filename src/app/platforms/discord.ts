@@ -90,7 +90,11 @@ export const discord: Platform = {
   async test(ctx) {
     const w = await call(ctx, 'Discord webhook')
     ctx.saveToken({ guildId: w.guild_id, channelId: w.channel_id } satisfies Token)
-    return { id: String(w.id), name: w.name ?? 'Discord webhook' }
+    return {
+      id: String(w.id),
+      name: w.name ?? 'Discord webhook',
+      picture: w.avatar ? `https://cdn.discordapp.com/avatars/${w.id}/${w.avatar}.png` : undefined,
+    }
   },
 
   async publish(ctx, parts, progress) {

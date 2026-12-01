@@ -182,9 +182,20 @@ export const threads: Platform = {
   },
 
   async test(ctx) {
-    const me = await api(ctx, 'me', { fields: 'id,username,name' }, 'GET', 'Threads sign-in')
+    const me = await api(
+      ctx,
+      'me',
+      { fields: 'id,username,name,threads_profile_picture_url' },
+      'GET',
+      'Threads sign-in',
+    )
     ctx.saveToken({ ...tokenOf(ctx), userId: me.id, username: me.username } satisfies MetaToken)
-    return { id: me.id, name: me.name || me.username, handle: `@${me.username}` }
+    return {
+      id: me.id,
+      name: me.name || me.username,
+      handle: `@${me.username}`,
+      picture: me.threads_profile_picture_url,
+    }
   },
 
   async publish(ctx, parts, progress) {

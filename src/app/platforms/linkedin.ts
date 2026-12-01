@@ -279,7 +279,11 @@ export const linkedin: Platform = {
   async test(ctx) {
     const me = (await api(ctx, '/v2/userinfo', undefined, 'LinkedIn sign-in')).body
     ctx.saveToken({ ...tokenOf(ctx), sub: me.sub })
-    return { id: me.sub, name: me.name ?? [me.given_name, me.family_name].join(' ') }
+    return {
+      id: me.sub,
+      name: me.name ?? [me.given_name, me.family_name].join(' '),
+      picture: me.picture,
+    }
   },
 
   async publish(ctx, parts, progress) {

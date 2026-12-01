@@ -43,6 +43,7 @@ export function Preview({
     id: c.platform,
     name: accountName(c),
     handle: c.account?.handle ?? '',
+    picture: c.picture,
     stamp: stamp(c.platform, at, tz),
     files,
     card,
@@ -68,6 +69,7 @@ type Look = {
   id: string
   name: string
   handle: string
+  picture: string | null
   stamp: string
   files: PvMedia[]
   card: Card | null | undefined
@@ -169,9 +171,10 @@ function Clamp({
   )
 }
 
-const Av = ({ name, size }: { name: string; size?: 32 | 48 }) => (
+/** The account's profile picture, else its first letter. */
+const Av = ({ p, size }: { p: Look; size?: 32 | 48 }) => (
   <span className={size ? `pv-av pv-av-${size}` : 'pv-av'}>
-    {name.trim() ? initial(name) : 'W'}
+    {p.picture ? <img src={url(p.picture)} alt="" /> : p.name.trim() ? initial(p.name) : 'W'}
   </span>
 )
 
@@ -386,7 +389,7 @@ function Feed({ p, parts }: { p: Look; parts: string[] }) {
           return (
             <div key={i} className="pvf-item pvf-masto">
               <div className="pvf-mh">
-                <Av name={p.name} />
+                <Av p={p} />
                 <div className="grow">
                   <div className="pv-name">{p.name}</div>
                   <div className="muted pv-handle">{p.handle}</div>
@@ -399,7 +402,7 @@ function Feed({ p, parts }: { p: Look; parts: string[] }) {
         return (
           <div key={i} className="pvf-item">
             <div className="pvf-side">
-              <Av name={p.name} />
+              <Av p={p} />
               {i < parts.length - 1 && <span className="pvf-line" />}
             </div>
             <div className="pvf-main">
@@ -434,7 +437,7 @@ function CardPost({ p, parts: [text, ...comments] }: { p: Look; parts: string[] 
   return (
     <div className="pvk">
       <div className="pvk-h">
-        <Av name={p.name} size={fb ? undefined : 48} />
+        <Av p={p} size={fb ? undefined : 48} />
         <div className="grow">
           <div className="pv-name">{p.name}</div>
           <div className="muted small pvk-sub">
@@ -477,7 +480,7 @@ function CardPost({ p, parts: [text, ...comments] }: { p: Look; parts: string[] 
         <div className="pvk-comments">
           {comments.map((t, i) => (
             <div key={i} className="pvk-c">
-              <Av name={p.name} size={32} />
+              <Av p={p} size={32} />
               <div className="grow">
                 <div className="pvk-bubble">
                   <div className="pv-name">{p.name}</div>
@@ -502,7 +505,7 @@ function Telegram({ p, parts: [text] }: { p: Look; parts: string[] }) {
   return (
     <div className="pvt-chat">
       <div className="pvt-top">
-        <Av name={p.name} size={32} />
+        <Av p={p} size={32} />
         <div className="grow">
           <div className="pv-name">{p.name}</div>
           <div className="muted small">{p.handle || 'channel'}</div>
@@ -532,7 +535,7 @@ function Telegram({ p, parts: [text] }: { p: Look; parts: string[] }) {
 function Discord({ p, parts: [text, ...more] }: { p: Look; parts: string[] }) {
   return (
     <div className="pvd">
-      <Av name={p.name} />
+      <Av p={p} />
       <div className="grow pvd-main">
         <div className="pvd-h">
           <span className="pv-name">{p.name}</span>
@@ -556,7 +559,7 @@ function Instagram({ p, parts: [text, ...comments] }: { p: Look; parts: string[]
   return (
     <div className="pvi">
       <div className="pvi-h">
-        <Av name={p.name} size={32} />
+        <Av p={p} size={32} />
         <span className="pv-name grow">{user}</span>
         <Icon n="more" />
       </div>

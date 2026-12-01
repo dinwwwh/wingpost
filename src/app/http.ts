@@ -104,6 +104,22 @@ const routes: HttpRoute[] = [
   },
 
   ({ inst, path, actor }) => {
+    const id = path.match(/^picture\/([^/]+)$/)?.[1]
+    if (!id) return
+    if (!actor) return deny(401, 'Sign in first')
+    const webp = channels.picture(inst, decodeURIComponent(id))
+    if (!webp) return deny(404, 'Not found')
+    // Its link changes with the picture, so browsers keep it.
+    return new Response(webp, {
+      headers: {
+        'content-type': 'image/webp',
+        'cache-control': 'private, max-age=31536000, immutable',
+        'x-content-type-options': 'nosniff',
+      },
+    })
+  },
+
+  ({ inst, path, actor }) => {
     if (path !== 'api/backup') return
     if (!actor || !allows(actor.scope, 'full'))
       return deny(actor ? 403 : 401, 'Downloading a backup needs full access')
