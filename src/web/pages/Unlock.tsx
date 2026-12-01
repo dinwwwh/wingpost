@@ -111,7 +111,6 @@ export function Unlock() {
                 autoFocus
                 className="cinput"
                 value={code}
-                maxLength={8}
                 autoComplete="one-time-code"
                 spellCheck={false}
                 autoCapitalize="characters"

@@ -50,7 +50,9 @@ async function login(page: Page, scope: Scope, name: string) {
       exact: true,
     })
     .click()
-  await page.locator('#code-in').fill(await s.code(scope, name))
+  // As copied from the terminal: the whole line the CLI prints, spaces and all.
+  const code = await s.code(scope, name)
+  await page.locator('#code-in').fill(`  ${code.slice(0, 3)} ${code.slice(3)}  `)
   await page.getByRole('button', { name: 'Unlock workspace' }).click()
   // Signed in once the code screen is gone; a page.goto before then would land signed out.
   await gone(page.locator('#code-in'))
