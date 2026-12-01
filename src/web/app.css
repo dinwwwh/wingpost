@@ -1426,6 +1426,13 @@ select.input:disabled {
   .ib {
     min-height: 0;
   }
+  /* With no conversation open, the last row's line is the only one under the list. */
+  .ib:has(> .ib-list:last-child) {
+    border-bottom: 0;
+  }
+  .ib-list:last-child {
+    border-bottom: 0;
+  }
 }
 .ib-pane,
 .med-side,

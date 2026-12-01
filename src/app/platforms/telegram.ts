@@ -9,7 +9,6 @@ import {
   SetupError,
 } from './types'
 
-/** Calls the Bot API. The token is part of the address; ctx.fetch keeps it out of network errors. */
 /** The channel's picture (160 px). Its file link holds the bot token, so the bot downloads it. */
 async function photo(ctx: PlatformCtx, fileId: string) {
   const f = await bot(ctx, 'getFile', { file_id: fileId })
@@ -19,6 +18,7 @@ async function photo(ctx: PlatformCtx, fileId: string) {
   return res.blob()
 }
 
+/** Calls the Bot API. The token is part of the address; ctx.fetch keeps it out of network errors. */
 async function bot(
   ctx: PlatformCtx,
   method: string,

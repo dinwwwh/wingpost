@@ -100,7 +100,6 @@ export type Metrics = {
   clicks: number
 }
 
-/** `limit`: characters per post on this account's server, when it is not the platform's usual one. */
 /** What files a channel takes. Sizes are per file, in bytes. */
 export type Media = {
   /** The most files in one post: images, or photos and videos together when `mixed`. */
