@@ -1,6 +1,6 @@
 import { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 import { client, freePort, listFiles, startServer, tmp, until, waitFor } from './harness'
@@ -203,9 +203,18 @@ describe('several people on one server', () => {
 })
 
 describe('keeping the data folder small', () => {
-  test('finished background work is forgotten after a week', async () => {
+  test('finished background work is forgotten after a week, and uploads cut off by a crash after a day', async () => {
     const s = await startServer()
     await s.stop()
+    // Half-written files: one a crash left yesterday, one being written now.
+    const media = join(s.dataDir, 'media')
+    writeFileSync(join(media, 'cut.part'), 'x')
+    utimesSync(
+      join(media, 'cut.part'),
+      new Date(Date.now() - 2 * 86400_000),
+      new Date(Date.now() - 2 * 86400_000),
+    )
+    writeFileSync(join(media, 'now.part'), 'x')
     const db = new Database(join(s.dataDir, 'wingpost.sqlite'))
     const old = Date.now() - 8 * 86400_000
     const add = db.prepare(
@@ -228,6 +237,7 @@ describe('keeping the data folder small', () => {
         .all()
     await until(async () => left().length === 1)
     expect(left()).toEqual([{ status: 'done' }])
+    expect(readdirSync(media)).toEqual(['now.part'])
     await s2.stop()
   })
 

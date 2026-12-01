@@ -112,7 +112,10 @@ export class Instance {
     this.auth = new AuthStore(this.db, this.now)
     this.audit = new Audit(this.db, this.now)
     this.jobs.every('audit.prune', 60 * 60_000, 60_000, async () => this.audit.prune())
-    this.jobs.every('jobs.prune', 86400_000, 60_000, async () => this.jobs.prune())
+    this.jobs.every('jobs.prune', 86400_000, 60_000, async () => {
+      this.jobs.prune()
+      this.files.sweep()
+    })
     const restored = restoreNote(this.dataDir)
     if (restored) this.audit.add(null, 'backup.restore', restored)
     opts.app?.setup?.(this)
