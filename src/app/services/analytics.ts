@@ -7,7 +7,7 @@ import type { Instance } from '../../core/instance'
 import { shift } from '../../core/time'
 import { platform } from '../platforms'
 import { metrics, posts, postTargets } from '../schema'
-import { addDays, zoned } from '../time'
+import { addDays, fromZoned, zoned } from '../time'
 import { rest, resting } from './background'
 import * as channels from './channels'
 import { channelText } from './posts'
@@ -103,7 +103,9 @@ export async function report(
 ) {
   const zone = tz(inst)
   const now = inst.now()
-  const from = shift(now, -opts.days * 86400_000)
+  // Whole days in your time zone, today the last: the totals count what the chart shows.
+  const first = addDays(zoned(now, zone).date, 1 - opts.days)
+  const from = fromZoned(first, '00:00', zone)
   // One fetch at a time: a second look (another tab, an agent) waits, then finds the numbers
   // fresh instead of paying X for them twice.
   const ahead = refreshing.get(inst)
@@ -112,7 +114,7 @@ export async function report(
     .then(() => refresh(inst, from, opts.channel))
   refreshing.set(inst, mine)
   await mine.finally(() => refreshing.get(inst) === mine && refreshing.delete(inst))
-  const prevFrom = shift(from, -opts.days * 86400_000)
+  const prevFrom = fromZoned(addDays(first, -opts.days), '00:00', zone)
   const all = inst.db
     .select({
       postId: postTargets.postId,
@@ -160,10 +162,9 @@ export async function report(
   }
   const current = kpi(cur)
 
-  const startDate = zoned(from, zone).date
   const days: { date: string; impressions: number; engagements: number }[] = []
-  for (let i = 1; i <= opts.days; i++)
-    days.push({ date: addDays(startDate, i), impressions: 0, engagements: 0 })
+  for (let i = 0; i < opts.days; i++)
+    days.push({ date: addDays(first, i), impressions: 0, engagements: 0 })
   const dayIdx = new Map(days.map((d, i) => [d.date, i]))
   const heat = DOWS.map(() => BLOCKS.map(() => 0))
   for (const r of cur) {
@@ -189,7 +190,10 @@ export async function report(
   const curBy = Map.groupBy(cur, (r) => r.channelId)
   const byChannel = channels
     .summaries(inst)
-    .filter((c) => (c.enabled && c.account) || curBy.has(c.id))
+    // One channel picked: only that one, not the others at zero.
+    .filter((c) =>
+      opts.channel ? c.id === opts.channel : (c.enabled && c.account) || curBy.has(c.id),
+    )
     .map((c) => ({
       id: c.id,
       platform: c.platform,

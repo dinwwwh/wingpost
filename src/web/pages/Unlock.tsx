@@ -142,3 +142,24 @@ export function Unlock() {
     </div>
   )
 }
+
+/** The server did not answer (offline, down, away from home): signing in again would not help. */
+export function Unreachable({ retry }: { retry: () => void }) {
+  return (
+    <div className="e-login">
+      <header className="e-lhead">
+        <Brand />
+        <span className="e-host mono">{location.host}</span>
+      </header>
+      <main className="e-lmain">
+        <h1 className="serif e-h1">Can’t reach Wingpost</h1>
+        <p className="muted e-lead">
+          Check your connection, or that the server is running. This page tries again by itself.
+        </p>
+        <button type="button" className="btn primary" onClick={retry}>
+          Try again
+        </button>
+      </main>
+    </div>
+  )
+}

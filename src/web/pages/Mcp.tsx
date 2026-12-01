@@ -24,10 +24,12 @@ export function Mcp() {
   const toks = useQuery(orpc.tokens.list.queryOptions())
   const [name, setName] = React.useState('')
   const [scope, setScope] = React.useState<Scope>('draft')
-  const [fresh, setFresh] = React.useState<{ name: string; token: string } | null>(null)
+  const [made, setFresh] = React.useState<{ id: string; name: string; token: string } | null>(null)
   const [client, setClient] = React.useState('claude-code')
   const s = st.data
   if (!s) return null
+  // A revoked token (here or in another tab) is no longer shown.
+  const fresh = made && toks.data?.some((k) => k.id === made.id) ? made : null
   const tok = fresh?.token ?? '<your-token>'
   const CLIENTS = [
     {
@@ -79,7 +81,7 @@ export function Mcp() {
     e.preventDefault()
     if (!name.trim()) return toastError('Give the token a name, like the app it is for.')
     await act(api.tokens.create({ name: name.trim(), scope }), (r) => {
-      setFresh({ name: r.row.name, token: r.token })
+      setFresh({ id: r.row.id, name: r.row.name, token: r.token })
       setName('')
     })
   }
