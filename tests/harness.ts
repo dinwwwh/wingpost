@@ -120,9 +120,11 @@ export async function startServer(
     cmd?: string[]
     /** Leave the public URL unsaved, as on a new server. */
     noUrl?: boolean
+    /** Start again where a stopped server was: same port, so open pages and cookies carry over. */
+    port?: number
   } = {},
 ) {
-  const port = freePort()
+  const port = opts.port ?? freePort()
   const dataDir = opts.dataDir ?? tmp('wp-data')
   const url = `http://127.0.0.1:${port}${opts.path ?? ''}`
   const env = {

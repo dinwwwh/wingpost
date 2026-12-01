@@ -16,6 +16,9 @@ import { Unlock } from './pages/Unlock'
 import { Brand, Icon, Toasts } from './ui'
 
 const SHOW = `${BASE}show`
+/** The server this page came from: once it restarts (an upgrade, a restore), the next move loads the page again. */
+let firstBoot: string | undefined
+let restarted = false
 
 const pathNow = () =>
   location.pathname.startsWith(BASE) ? location.pathname.slice(BASE.length) : ''
@@ -28,6 +31,7 @@ function Root() {
     return () => removeEventListener('popstate', f)
   }, [])
   const go = React.useCallback((p: string) => {
+    if (restarted) return location.assign(BASE + p)
     history.pushState(null, '', BASE + p)
     setPath(p.split('?')[0])
     scrollTo(0, 0)
@@ -45,6 +49,11 @@ function Root() {
 
 function Signed() {
   const st = useQuery({ ...orpc.state.queryOptions(), refetchInterval: 30_000 })
+  const boot = st.data?.boot
+  React.useEffect(() => {
+    firstBoot ??= boot
+    restarted = !!boot && boot !== firstBoot
+  }, [boot])
   const [comp, setComp] = React.useState<ComposeInit | null>(null)
   const [show, setShowState] = React.useState(() => {
     try {
