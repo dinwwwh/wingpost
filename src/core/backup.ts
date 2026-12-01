@@ -122,12 +122,8 @@ type StorageInput = Storage & {
   password?: string
 }
 
-/** Checks the storage works (writes, reads and deletes a small file), then saves it and logs it. An empty secret keeps the saved one. */
-export async function saveStorage(
-  inst: Instance,
-  actor: Actor | null,
-  input: StorageInput,
-): Promise<Storage> {
+/** The storage as typed, tidied and checked for blanks, with its secret (an empty one is the saved one). */
+function readStorage(inst: Instance, input: StorageInput) {
   const endpoint = input.endpoint.trim().replace(/\/+$/, '')
   if (!httpUrl(endpoint))
     throw new UserError('Enter the endpoint as a full URL, like https://s3.us-east-1.amazonaws.com')
@@ -142,6 +138,16 @@ export async function saveStorage(
   if (!st.bucket || !st.accessKeyId) throw new UserError('Enter the bucket and access key ID')
   const secret = input.secretAccessKey?.trim() || inst.secrets.get<string>(SECRET)
   if (!secret) throw new UserError('Enter the secret access key')
+  return { st, secret }
+}
+
+/** Checks the storage works (writes, reads and deletes a small file), then saves it and logs it. An empty secret keeps the saved one. */
+export async function saveStorage(
+  inst: Instance,
+  actor: Actor | null,
+  input: StorageInput,
+): Promise<Storage> {
+  const { st, secret } = readStorage(inst, input)
   if (input.password && input.password.length < 10)
     throw new UserError('Use a backup password of at least 10 characters, or leave it empty')
   await check(client(st, secret), st.prefix)
@@ -234,9 +240,10 @@ async function check(s3: S3Client, prefix: string) {
   }
 }
 
-export async function testStorage(inst: Instance) {
-  const c = connect(inst)
-  await check(c.s3, c.prefix)
+/** Checks the storage as typed, before it is saved. */
+export async function testStorage(inst: Instance, input: StorageInput) {
+  const { st, secret } = readStorage(inst, input)
+  await check(client(st, secret), st.prefix)
 }
 
 // ---- Backing up ----

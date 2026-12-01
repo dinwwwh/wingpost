@@ -31,6 +31,17 @@ const full = authed('full')
 /** New each time the server starts, so an open page can tell it restarted (an upgrade, a restore). */
 const BOOT = crypto.randomUUID()
 
+/** Settings › Backup storage as typed; an empty secret keeps the saved one. */
+const storageInput = z.object({
+  endpoint: z.string().max(500),
+  bucket: z.string().max(255),
+  region: z.string().max(64),
+  prefix: z.string().max(500),
+  accessKeyId: z.string().max(255),
+  secretAccessKey: z.string().max(500).optional(),
+  password: z.string().max(500).optional(),
+})
+
 const appRouter = {
   state: read.handler(({ context: { inst, actor } }) => {
     const c = posts.counts(inst)
@@ -444,24 +455,13 @@ const appRouter = {
         ...list,
       }
     }),
-    saveStorage: full
-      .input(
-        z.object({
-          endpoint: z.string().max(500),
-          bucket: z.string().max(255),
-          region: z.string().max(64),
-          prefix: z.string().max(500),
-          accessKeyId: z.string().max(255),
-          secretAccessKey: z.string().max(500).optional(),
-          password: z.string().max(500).optional(),
-        }),
-      )
-      .handler(async ({ input, context }) => {
-        await backup.saveStorage(context.inst, context.actor, input)
-        return backup.describeStorage(context.inst)
-      }),
-    test: full.handler(async ({ context }) => {
-      await backup.testStorage(context.inst)
+    saveStorage: full.input(storageInput).handler(async ({ input, context }) => {
+      await backup.saveStorage(context.inst, context.actor, input)
+      return backup.describeStorage(context.inst)
+    }),
+    // What is typed, before it is saved.
+    test: full.input(storageInput).handler(async ({ input, context }) => {
+      await backup.testStorage(context.inst, input)
       return { ok: true }
     }),
     removePassword: full.handler(({ context }) => {

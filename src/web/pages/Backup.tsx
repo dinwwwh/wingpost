@@ -294,13 +294,14 @@ function Storage({ b }: { b: BackupState }) {
       b.passwordUpdatedAt,
     ],
   ] as const
+  // What is typed; an empty secret keeps the saved one.
+  const input = () => ({
+    ...v,
+    secretAccessKey: sec.secretAccessKey || undefined,
+    password: sec.password || undefined,
+  })
   const save = async () => {
-    const saved = api.backup.saveStorage({
-      ...v,
-      secretAccessKey: sec.secretAccessKey || undefined,
-      password: sec.password || undefined,
-    })
-    if (!(await act(saved, 'Backup storage saved'))) return
+    if (!(await act(api.backup.saveStorage(input()), 'Backup storage saved'))) return
     setSec({ secretAccessKey: '', password: '' })
     setEdit({ secretAccessKey: false, password: false })
     setTest(null)
@@ -308,7 +309,7 @@ function Storage({ b }: { b: BackupState }) {
   const runTest = async () => {
     setTest('busy')
     try {
-      await api.backup.test()
+      await api.backup.test(input())
       setTest({ ok: true, note: 'Connected. Wingpost can write to this bucket.' })
     } catch (e) {
       setTest({ ok: false, note: errMsg(e) })
@@ -362,7 +363,10 @@ function Storage({ b }: { b: BackupState }) {
                 autoComplete="off"
                 spellCheck={false}
                 disabled={!canFull}
-                onChange={(e) => setV({ ...v, [k]: e.target.value })}
+                onChange={(e) => {
+                  setV({ ...v, [k]: e.target.value })
+                  setTest(null)
+                }}
               />
             </label>
           ))}
@@ -411,7 +415,10 @@ function Storage({ b }: { b: BackupState }) {
                   aria-labelledby={`s3-${k}`}
                   autoComplete="new-password"
                   disabled={!canFull}
-                  onChange={(e) => setSec({ ...sec, [k]: e.target.value })}
+                  onChange={(e) => {
+                    setSec({ ...sec, [k]: e.target.value })
+                    setTest(null)
+                  }}
                 />
               )}
               {help && <span className="fhelp">{help}</span>}
@@ -434,16 +441,14 @@ function Storage({ b }: { b: BackupState }) {
             </ConfirmButton>
           )}
           <span className="grow" />
-          {b.storage && (
-            <button
-              type="button"
-              className="btn sm"
-              disabled={test === 'busy'}
-              onClick={() => void runTest()}
-            >
-              {test === 'busy' ? 'Testing…' : 'Test connection'}
-            </button>
-          )}
+          <button
+            type="button"
+            className="btn sm"
+            disabled={test === 'busy'}
+            onClick={() => void runTest()}
+          >
+            {test === 'busy' ? 'Testing…' : 'Test connection'}
+          </button>
           <button type="button" className="btn primary sm" onClick={() => void save()}>
             Save
           </button>
