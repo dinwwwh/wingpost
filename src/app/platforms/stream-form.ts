@@ -3,7 +3,7 @@ const esc = (s: string) => s.replace(/"/g, '%22').replace(/\r/g, '%0D').replace(
 
 /**
  * A form as a request body that reads its files from disk while it is sent. Bun's own form body
- * holds every file in memory first: a 500 MB video took about 700 MB. The length is known, so it
+ * holds every file in memory first, at about 1.3 times its size. The length is known, so it
  * goes without chunked encoding.
  */
 export function streamForm(fd: FormData) {
