@@ -798,7 +798,7 @@ describe('web app', () => {
     await page.close()
   }, 30_000)
 
-  test('a post can be duplicated into a new post, with its thread, first comment and files', async () => {
+  test('a post can be duplicated into a new post, with its thread, first comment and files, keeping words left in a new post', async () => {
     const api = await signIn(s, 'full', 'API')
     await connectAll(api)
     await api.ok('settings.finishSetup')
@@ -814,6 +814,10 @@ describe('web app', () => {
     })
     const page = track(await browser.newPage({ viewport: { width: 1280, height: 860 } }))
     await login(page, 'full', 'Desk')
+    // Words left in a new post are not lost to the copy.
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    await page.locator('#cm-text').fill('My half-written idea')
+    await page.keyboard.press('Escape')
     await page.goto(`${s.base}?post=${first.id}`)
     const dialog = page.getByRole('dialog')
     await see(dialog.getByRole('heading', { name: 'Edit draft' }))
@@ -836,6 +840,8 @@ describe('web app', () => {
     })
     // The first post is as it was.
     expect((await api.ok('posts.get', { id: first.id })).text).toBe('Our best tip, again')
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    expect(await page.locator('#cm-text').inputValue()).toBe('My half-written idea')
     await page.close()
   }, 30_000)
 
@@ -912,7 +918,7 @@ describe('web app', () => {
     await ctx.close()
   }, 30_000)
 
-  test('the composer opens clean, then lists every problem with a post, not just the first', async () => {
+  test("the composer opens clean, lists every problem with a post, and drops a failed save's reason once it is fixed", async () => {
     const c = await signIn(s, 'full', 'API')
     // The first test set up Bluesky in the browser; on its own this test adds it.
     if (!(await c.ok<any[]>('channels.list')).some((x) => x.id === 'bluesky'))
@@ -937,6 +943,15 @@ describe('web app', () => {
     const alert = dialog.getByRole('alert')
     await see(alert, 'The Bluesky version is 10 characters too long.')
     await see(alert, 'Thread post 2 is 20 characters too long for Bluesky.')
+    // A failed save says why until the post or its time is changed.
+    await dialog.getByLabel('Post text').fill('Short')
+    await dialog.getByLabel('Thread post 2').fill('Fine')
+    await gone(alert)
+    await dialog.getByLabel('Date').fill('2025-01-01')
+    await dialog.getByRole('button', { name: 'Schedule' }).click()
+    await see(alert, 'That time is in the past.')
+    await dialog.getByLabel('Date').fill(`${new Date().getFullYear() + 1}-06-01`)
+    await gone(alert)
     await ctx.close()
   }, 30_000)
 
@@ -969,7 +984,7 @@ describe('web app', () => {
     await page.close()
   }, 30_000)
 
-  test('the main text counts only against the channels it goes to', async () => {
+  test('the main text counts only against the channels it goes to, and taking a channel off keeps what was typed', async () => {
     const c = await signIn(s, 'full', 'API')
     if (!(await c.ok<any[]>('channels.list')).some((x) => x.id === 'bluesky'))
       await c.ok('channels.add', { platform: 'bluesky' })
@@ -1001,6 +1016,17 @@ describe('web app', () => {
       await see(dialog.locator('.ed-bar'), 'Mastodon limit')
       await see(dialog.locator('.ring'), /^100$/)
       await see(dialog.locator('p'), /^Goes to Mastodon\. The others have their own version\.$/)
+      // Taking off the channel whose version is open goes back to the main text: nothing typed is lost.
+      await dialog.locator('.ctab', { hasText: bsky.account.name }).click()
+      await dialog.locator(`.chp[aria-label="${bsky.name}"]`).click()
+      await dialog.getByLabel('Post text').fill('Only for Mastodon')
+      await dialog.getByRole('button', { name: 'Save draft' }).click()
+      await gone(dialog)
+      const saved = (await c.ok<any[]>('posts.list', { status: ['draft'] })).find(
+        (p) => p.text === 'Only for Mastodon',
+      )
+      expect(saved).toMatchObject({ channels: ['mastodon'], overrides: {} })
+      await c.ok('posts.remove', { id: saved.id })
       await page.close()
     } finally {
       for (const id of others) await c.ok('channels.setEnabled', { id, enabled: true })
@@ -1342,7 +1368,7 @@ describe('web app', () => {
     await page.close()
   }, 30_000)
 
-  test('a failed post is reviewed from the strip and retried; a paused queue says so until resumed', async () => {
+  test('a failed post is reviewed from the strip, on the calendar or the queue, and retried; a paused queue says so until resumed', async () => {
     const api = await signIn(s, 'full', 'API')
     await connectAll(api)
     await api.ok('settings.finishSetup')
@@ -1356,7 +1382,13 @@ describe('web app', () => {
     await login(page, 'full', 'Laptop')
     // The strip on the calendar leads to the failed post, which says why.
     await page.getByRole('button', { name: 'Review' }).click()
-    await page.locator('.qrow', { hasText: 'Try me again' }).click()
+    const failed = page.locator('.qrow', { hasText: 'Try me again' })
+    await see(failed)
+    // And on another tab of the queue, it opens the Failed tab.
+    await page.getByRole('button', { name: /^Scheduled/ }).click()
+    await gone(failed)
+    await page.getByRole('button', { name: 'Review' }).click()
+    await failed.click()
     await see(page.locator('.fail-box'), 'duplicate content')
     await page.getByRole('button', { name: 'Retry now' }).click()
     await waitForPost(api, p.id, 'published')
@@ -1758,23 +1790,37 @@ describe('web app', () => {
     for (const id of ids) await api.ok('posts.remove', { id })
   }, 30_000)
 
-  test('a day in another year shows its year', async () => {
+  test('drafts are listed newest first, and a day in another year shows its year', async () => {
     const api = await signIn(s, 'full', 'API')
     await api.ok('settings.finishSetup')
     const year = new Date().getFullYear() + 2
-    const p = await api.ok('posts.save', {
-      channels: [],
-      text: 'Far off',
-      action: 'draft',
-      scheduledAt: new Date(`${year}-03-10T12:00:00Z`),
-    })
+    const draft = async (text: string, at: string) =>
+      (
+        await api.ok('posts.save', {
+          channels: [],
+          text,
+          action: 'draft',
+          scheduledAt: new Date(`${year}-${at}Z`),
+        })
+      ).id
+    const ids = [
+      await draft('Far off, early', '03-10T08:00:00'),
+      await draft('Far off', '03-10T12:00:00'),
+      await draft('Further off', '03-12T12:00:00'),
+    ]
     const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
     await login(page, 'full', 'Far ahead')
     await page.goto(s.base + 'queue?filter=draft')
     const day = page.locator('.qg', { hasText: 'Far off' }).locator('.qg-label')
     await see(day, `Mar 10, ${year}`)
+    const texts = await page.locator('.qrow .qr-text').allInnerTexts()
+    expect(texts.filter((t) => t.includes(' off'))).toEqual([
+      'Further off',
+      'Far off',
+      'Far off, early',
+    ])
     await page.close()
-    await api.ok('posts.remove', { id: p.id })
+    for (const id of ids) await api.ok('posts.remove', { id })
   })
 
   test('every screen passes an accessibility check, on a computer and on a phone', async () => {
