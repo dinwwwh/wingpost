@@ -585,6 +585,20 @@ describe('publishing a post', () => {
     expect(fin.finalizeUploadRequest.uploadedPartIds).toEqual(['etag-v1a', 'etag-v1b'])
     expect(up.find((x) => x.path.startsWith('/rest/videos/'))).toHaveLength(2)
     expect(posted().at(-1).content).toEqual({ media: { id: 'urn:li:video:V1' } })
+    // Signed out while an image goes up: the channel asks to reconnect, as for the post itself.
+    up.fail['www.linkedin.com/dms-uploads/'] = { status: 401, body: {}, method: 'PUT' }
+    const out = await c.ok('posts.save', {
+      channels: ['linkedin'],
+      text: 'Photo',
+      media: [{ id: a.id }],
+      action: 'now',
+    })
+    expect((await waitForPost(c, out.id, 'failed')).targets[0].error).toBe(
+      'LinkedIn signed Wingpost out. Reconnect LinkedIn.',
+    )
+    const li = (await c.ok<any[]>('channels.list')).find((x) => x.id === 'linkedin')
+    expect(li.status).toBe('expired')
+    await connectLinkedIn(c)
   })
 
   test('a LinkedIn post with a link and no image gets a link preview', async () => {

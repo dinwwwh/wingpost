@@ -45,9 +45,14 @@ async function api(
     },
     body: json === undefined ? undefined : JSON.stringify(json),
   })
+  return { body: await answer(res, what), id: res.headers.get('x-restli-id') }
+}
+
+/** LinkedIn's answer, or why it failed: a 401 anywhere means the sign-in is gone. */
+async function answer(res: Response, what: string): Promise<any> {
   if (res.status === 401)
     throw new AuthExpiredError('LinkedIn signed Wingpost out. Reconnect LinkedIn.')
-  return { body: await jsonOrThrow(res, what), id: res.headers.get('x-restli-id') }
+  return jsonOrThrow(res, what)
 }
 
 /** Sends the bytes to an upload URL LinkedIn handed out; returns its ETag. */
@@ -57,7 +62,7 @@ async function put(ctx: PlatformCtx, url: string, body: Blob): Promise<string> {
     headers: { authorization: `Bearer ${tokenOf(ctx).token}` },
     body,
   })
-  await jsonOrThrow(res, 'LinkedIn upload')
+  await answer(res, 'LinkedIn upload')
   return res.headers.get('etag') ?? ''
 }
 
