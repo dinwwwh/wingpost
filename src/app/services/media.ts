@@ -227,15 +227,18 @@ function oneAtATime<T>(work: () => Promise<T>): Promise<T> {
 export async function thumb(inst: Instance, key: string) {
   const small = inst.files.file(`${key}.thumb.webp`)
   if (await small.exists()) return small
-  const out = await oneAtATime(() =>
-    new Bun.Image(inst.files.path(key))
+  return oneAtATime(async () => {
+    // Asked twice at once (the library and the composer): the second finds the first one's copy.
+    if (await small.exists()) return small
+    const out = await new Bun.Image(inst.files.path(key))
       .resize(640, 640, { fit: 'inside', withoutEnlargement: true })
       .webp({ quality: 75 })
-      .blob(),
-  ).catch(() => null)
-  // Not kept (say the disk is full) is fine: it is made again next time.
-  if (out) await inst.files.put(`${key}.thumb.webp`, out).catch(() => {})
-  return out
+      .blob()
+      .catch(() => null)
+    // Not kept (say the disk is full) is fine: it is made again next time.
+    if (out) await inst.files.put(`${key}.thumb.webp`, out).catch(() => {})
+    return out
+  })
 }
 
 /** A JPEG copy of a photo, at most 1440 px wide, as Instagram takes it. Made each time it is asked for. */
