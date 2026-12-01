@@ -1267,6 +1267,8 @@ describe('publishing a post', () => {
       'X version is 1 character too long',
     )
     expect(await tooLong('x'.repeat(255) + ' (example.com/a).')).toContain('too long')
+    // An email address is text, not a link: 268 + 1 + 11 = 280.
+    expect(await tooLong('x'.repeat(268) + ' me@mail.com')).toBe(false)
   })
 
   test('Activity says what happened to a post, at the time the app shows', async () => {
