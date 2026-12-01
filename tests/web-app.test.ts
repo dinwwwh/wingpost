@@ -330,8 +330,7 @@ describe('web app', () => {
       action: 'now',
     })
     const hourAgo = new Date(Date.now() - 61 * 60_000).toISOString()
-    await Bun.sleep(1500)
-    const got = await c.ok('posts.get', { id: p.id })
+    const got = await waitForPost(c, p.id, 'published')
     up.state.xMentions = [
       {
         id: '901',
@@ -473,8 +472,7 @@ describe('web app', () => {
     await c.ok('settings.finishSetup')
     await connectAll(c)
     const p = await c.ok('posts.save', { channels: ['x'], text: 'Two replies', action: 'now' })
-    await Bun.sleep(1500)
-    const conv = (await c.ok('posts.get', { id: p.id })).targets[0].remoteId
+    const conv = (await waitForPost(c, p.id, 'published')).targets[0].remoteId
     const mention = (id: string, author: string, text: string) => ({
       id,
       text,
@@ -510,8 +508,7 @@ describe('web app', () => {
     await c.ok('settings.finishSetup')
     await connectAll(c)
     const p = await c.ok('posts.save', { channels: ['x'], text: 'Phone day', action: 'now' })
-    await Bun.sleep(1500)
-    const got = await c.ok('posts.get', { id: p.id })
+    const got = await waitForPost(c, p.id, 'published')
     up.state.xMentions = [
       {
         id: '950',
