@@ -46,8 +46,10 @@ export function Composer({ init, onClose }: { init: ComposeInit; onClose: () => 
   const existing = useQuery({
     ...orpc.posts.get.queryOptions({ input: { id: init.id ?? '' } }),
     enabled: !!init.id,
+    // Always the post as saved now, never an older copy from the cache: a save is checked against it.
+    refetchOnMount: 'always',
   })
-  if (init.id && !existing.data) return null
+  if (init.id && (!existing.data || !existing.isFetchedAfterMount)) return null
   return (
     <Editor key={init.id ?? 'new'} init={init} post={existing.data ?? null} onClose={onClose} />
   )
@@ -111,7 +113,9 @@ function Editor({
       // Calendar and Queue show a group or a channel: a new post goes there.
       usable.filter((c) => !showChannels || showChannels.includes(c.id)).map((c) => c.id),
   )
-  const [restored] = React.useState(() => readUnsent(post))
+  // The post as opened: a save says which version it changes, and unsent words belong to it.
+  const [opened] = React.useState(post)
+  const [restored] = React.useState(() => readUnsent(opened))
   const start = restored ?? (post ? asSaved(post) : null)
   const [text, setText] = React.useState<string>(start?.text ?? '')
   const [ov, setOv] = React.useState<Record<string, string>>(() => start?.ov ?? {})
@@ -122,8 +126,8 @@ function Editor({
     if (restored) toast(post ? 'Restored your unsaved changes' : 'Restored your unsent post')
   }, [])
   React.useEffect(() => {
-    writeUnsent(post, { text, thread, fc, ov })
-  }, [post, text, thread, fc, ov])
+    writeUnsent(opened, { text, thread, fc, ov })
+  }, [opened, text, thread, fc, ov])
   const [media, setMedia] = React.useState<M[]>(post?.media ?? init.media ?? [])
   // A new post is for today at the default time, or tomorrow once that time has passed.
   const [date, setDate] = React.useState<string>(
@@ -196,6 +200,7 @@ function Editor({
     firstComment: canFc && fcOn && fc.trim() ? fc : null,
     media: media.map((m) => ({ id: m.id, alt: m.alt })),
     scheduledAt: fromZoned(date, time, tz),
+    updatedAt: opened?.updatedAt,
   })
 
   const slot = useQuery({
@@ -228,7 +233,7 @@ function Editor({
     setErr('')
     try {
       const p = await api.posts.save(input(action))
-      writeUnsent(post, null)
+      writeUnsent(opened, null)
       toast(
         action === 'draft'
           ? 'Draft saved'
@@ -245,7 +250,7 @@ function Editor({
   }
   async function del() {
     if (!(await act(api.posts.remove({ id: post!.id }), 'Post deleted'))) return
-    writeUnsent(post, null)
+    writeUnsent(opened, null)
     onClose()
   }
   async function retry() {
