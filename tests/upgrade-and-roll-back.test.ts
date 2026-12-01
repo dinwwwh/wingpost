@@ -1,7 +1,15 @@
 import { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
 import { createCipheriv, randomBytes } from 'node:crypto'
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { join, resolve } from 'node:path'
 
 import { version } from '../package.json'
@@ -231,6 +239,14 @@ describe('upgrading', () => {
     expect(refused.err).toContain(
       `run --rm -v wingpost:/data ghcr.io/dinwwwh/wingpost:${version} rollback`,
     )
+
+    // If the copy cannot be made (here a folder is in its way; a full disk does the same),
+    // the current database stays where it is.
+    const before = readFileSync(file)
+    mkdirSync(`${file}.rollback`)
+    expect((await runCli(dir, 'rollback')).code).not.toBe(0)
+    expect(readFileSync(file).equals(before)).toBe(true)
+    rmSync(`${file}.rollback`, { recursive: true })
 
     const rb = await runCli(dir, 'rollback')
     expect(rb.code).toBe(0)
