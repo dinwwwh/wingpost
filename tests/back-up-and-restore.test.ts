@@ -11,6 +11,7 @@ import {
   mcpClient,
   pty,
   runCli,
+  serverDb,
   signIn,
   startServer,
   tmp,
@@ -337,6 +338,66 @@ describe('backups', () => {
     void s3.stop()
   }, 60_000)
 
+  test('old backups are pruned among this server’s own, never another server’s or the one just made', async () => {
+    const s3 = startS3()
+    const a = await startServer()
+    const b = await startServer()
+    try {
+      const ca = await signIn(a, 'full')
+      const cb = await signIn(b, 'full')
+      for (const c of [ca, cb])
+        await c.ok('backup.saveStorage', storageOf(s3, { secretAccessKey: 'x-secret' }))
+      const a1 = await ca.ok('backup.now')
+      await Bun.sleep(1100) // names carry the second
+      const a2 = await ca.ok('backup.now')
+      // Server B shares the bucket and keeps only its last one.
+      await cb.ok('backup.saveSchedule', { every: 24, keep: 1 })
+      await Bun.sleep(1100)
+      const b1 = await cb.ok('backup.now')
+      await Bun.sleep(1100)
+      const b2 = await cb.ok('backup.now')
+      expect([...s3.objects.keys()].toSorted((x, y) => x.localeCompare(y))).toEqual(
+        [a1.name, a2.name, b2.name].toSorted((x, y) => x.localeCompare(y)),
+      )
+      expect(s3.objects.has(b1.name)).toBe(false)
+      // A backup named while the clock was ahead does not push out the one just made.
+      s3.objects.set('wingpost-20990101-000000.tar', new Uint8Array([1]))
+      await Bun.sleep(1100)
+      const b3 = await cb.ok('backup.now')
+      expect(s3.objects.has(b3.name)).toBe(true)
+      expect(s3.objects.has(b2.name)).toBe(false)
+    } finally {
+      await a.stop()
+      await b.stop()
+      void s3.stop()
+    }
+  }, 60_000)
+
+  test('a last backup dated in the future (the clock was ahead) does not stop automatic backups', async () => {
+    const s3 = startS3()
+    const s = await startServer()
+    const c = await signIn(s, 'full')
+    await c.ok('backup.saveStorage', storageOf(s3, { secretAccessKey: 'x-secret' }))
+    await c.ok('backup.now')
+    await s.stop()
+    const db = serverDb(s)
+    const row = db.query("SELECT value FROM settings WHERE key = 'backupStatus'").get() as any
+    const v = JSON.parse(row.value)
+    v.last.at = Date.now() + 365 * 86400_000
+    db.query("UPDATE settings SET value = ? WHERE key = 'backupStatus'").run(JSON.stringify(v))
+    // The hourly check is due now.
+    db.query("UPDATE jobs SET run_at = 0 WHERE kind = 'backup.auto'").run()
+    db.close()
+    const before = s3.state.writes
+    const s2 = await startServer({ dataDir: s.dataDir })
+    try {
+      await until(async () => s3.state.writes > before, 10_000)
+    } finally {
+      await s2.stop()
+      void s3.stop()
+    }
+  }, 30_000)
+
   test('clicking Back up now twice makes one backup', async () => {
     const s3 = startS3()
     const s = await startServer()
@@ -389,6 +450,30 @@ describe('backups', () => {
       void s3.stop()
     }
   }, 60_000)
+
+  test('a command run while a restore waits for the restart leaves the database alone', async () => {
+    const s3 = startS3()
+    const s = await startServer()
+    const c = await signIn(s, 'full', 'Owner')
+    await c.ok('backup.saveStorage', storageOf(s3, { secretAccessKey: 'x-secret' }))
+    const b = await c.ok('backup.now')
+    // What Restore in Settings leaves for the restart, while the server is still stopping.
+    const file = join(s.dataDir, 'backups', 'restore-pending.tar')
+    await Bun.write(file, s3.objects.get(b.name)!)
+    await Bun.write(`${file}.json`, JSON.stringify({ name: b.name, by: 'Owner' }))
+    const preRestore = () =>
+      readdirSync(join(s.dataDir, 'backups')).some((f) => f.startsWith('pre-restore-'))
+    expect((await s.cli('access-code', '--name', 'Phone')).code).toBe(0)
+    expect(preRestore()).toBe(false)
+    expect(existsSync(file)).toBe(true)
+    // The server puts it in place when it starts again.
+    await s.stop()
+    const s2 = await startServer({ dataDir: s.dataDir })
+    expect(preRestore()).toBe(true)
+    expect(existsSync(file)).toBe(false)
+    await s2.stop()
+    void s3.stop()
+  }, 30_000)
 
   test('restoring from Settings checks the backup, then puts it in place after a restart', async () => {
     const s3 = startS3()

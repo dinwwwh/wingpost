@@ -94,7 +94,8 @@ export function nextAt(inst: Instance): Date | null {
   const { every } = schedule(inst)
   if (!every || !storage(inst)) return null
   const last = status(inst).last
-  return last ? shift(last.at, every * 3600_000) : inst.now()
+  // A last backup in the future (made while the clock was ahead) must not hold the next one off.
+  return last && last.at <= inst.now() ? shift(last.at, every * 3600_000) : inst.now()
 }
 
 function setStatus(inst: Instance, s: BackupStatus) {
@@ -152,6 +153,14 @@ export async function saveStorage(
     throw new UserError('Use a backup password of at least 10 characters, or leave it empty')
   await check(client(st, secret), st.prefix)
   const had = !!savedPassword(inst)
+  const before = storage(inst)
+  // Another bucket or folder: its own backups are counted afresh.
+  if (
+    before?.endpoint !== st.endpoint ||
+    before.bucket !== st.bucket ||
+    before.prefix !== st.prefix
+  )
+    inst.settings.delete('backupsMade')
   inst.settings.set('backupStorage', st)
   if (input.secretAccessKey?.trim()) inst.secrets.set(SECRET, secret)
   if (input.password) inst.secrets.set(PASSWORD, input.password)
@@ -174,6 +183,7 @@ export function removePassword(inst: Instance, actor: Actor | null) {
 
 export function removeStorage(inst: Instance, actor: Actor | null) {
   inst.settings.delete('backupStorage')
+  inst.settings.delete('backupsMade')
   inst.secrets.delete(SECRET)
   inst.secrets.delete(PASSWORD)
   setStatus(inst, { last: null, error: null })
@@ -273,6 +283,17 @@ export async function listRemote(inst: Instance): Promise<RemoteBackup[]> {
   return out.toSorted((a, b) => b.name.localeCompare(a.name))
 }
 
+/**
+ * Deletes all but the newest `keep` backups this server made, in the order it made them. Another
+ * server's backups in the same folder, or one named by a clock that was ahead, are never counted.
+ */
+async function prune(inst: Instance, c: ReturnType<typeof connect>, name: string) {
+  const made = [...inst.settings.get<string[]>('backupsMade', []).filter((n) => n !== name), name]
+  const keep = schedule(inst).keep
+  for (const old of made.slice(0, -keep)) await c.s3.delete(c.prefix + old).catch(() => {})
+  inst.settings.set('backupsMade', made.slice(-keep))
+}
+
 // One backup at a time: Back up now during the automatic one gets that one.
 const running = new WeakMap<Instance, Promise<RemoteBackup>>()
 
@@ -306,10 +327,8 @@ async function makeBackup(inst: Instance): Promise<RemoteBackup> {
       await w.write(chunk)
     }
     await w.end()
-    const keep = schedule(inst).keep
-    for (const old of (await listRemote(inst)).slice(keep))
-      await c.s3.delete(c.prefix + old.name).catch(() => {})
     setStatus(inst, { last: { name, size, at: t }, error: null })
+    await prune(inst, c, name)
     return { name, size, createdAt: t }
   } catch (err) {
     const e = explain(err)
