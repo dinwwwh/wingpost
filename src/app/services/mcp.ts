@@ -434,6 +434,12 @@ export async function handleMcp(
     return Response.json(rpcErr(null, -32700, 'Parse error'), { status: 400 })
   }
   const batch = Array.isArray(body)
+  // Each message may fetch a file by link: a batch is kept to a handful.
+  if (batch && body.length > MAX_BATCH)
+    return Response.json(
+      rpcErr(null, -32600, `Too many messages: send at most ${MAX_BATCH} at once.`),
+      { status: 400 },
+    )
   const out: unknown[] = []
   for (const m of batch ? body : [body]) {
     const r = await handleOne(inst, actor, m)
@@ -445,6 +451,7 @@ export async function handleMcp(
 
 /** A request is read whole into memory, so it is kept small: big files come by url. */
 const MAX_BODY = 20 * 1024 * 1024
+const MAX_BATCH = 20
 
 /** The body as text, or null past `max` bytes (stops reading there). */
 async function readCapped(req: Request, max: number): Promise<string | null> {

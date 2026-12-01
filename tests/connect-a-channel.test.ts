@@ -176,7 +176,11 @@ describe('connecting a channel', () => {
     expect((await c.ok('channels.test', { id: 'mastodon' })).error).toBe(
       'Mastodon rejected the access token. Paste a new one.',
     )
-    await c.ok('channels.saveKeys', { id: 'mastodon', keys: { token: 'masto-token' } })
+    // A full handle names the server too.
+    await c.ok('channels.saveKeys', {
+      id: 'mastodon',
+      keys: { server: '@me@social.example', token: 'masto-token' },
+    })
     const r = await c.ok('channels.test', { id: 'mastodon' })
     expect(r).toMatchObject({
       ok: true,
