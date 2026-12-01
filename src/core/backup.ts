@@ -692,6 +692,12 @@ export function rollback(
   const current = join(dataDir, BRAND.dbFile)
   // Copied beside it first: if that fails (a full disk), the current database stays.
   copyFileSync(file, `${current}.rollback`)
+  // The note goes first: a rollback cut short after the swap is refused on a second try (nothing
+  // left to undo), so the next start must still pause the queue and log it.
+  const note: RestoreNote = {
+    name: `the database from before the upgrade (${copiedAt.toISOString()})`,
+  }
+  writeFileSync(join(dir, NOTE), JSON.stringify(note))
   const kept = setAside(dataDir, 'pre-rollback', Date.now())
   renameSync(`${current}.rollback`, current)
   // Like a restore: ended sign-ins and tokens stay ended, and the next start logs the rollback.
@@ -703,10 +709,6 @@ export function rollback(
       db.close()
     }
   }
-  const note: RestoreNote = {
-    name: `the database from before the upgrade (${copiedAt.toISOString()})`,
-  }
-  writeFileSync(join(dir, NOTE), JSON.stringify(note))
   // Versions before plain secrets need the key that sealed them (kept by the upgrade).
   const key = join(dir, 'secret.key')
   if (existsSync(key) && !existsSync(join(dataDir, 'secret.key')))
