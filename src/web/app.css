@@ -1663,3 +1663,18 @@ button.mday-more:hover {
 .hm-row {
   grid-template-columns: 40px repeat(8, minmax(0, 1fr));
 }
+
+/* Right-to-left posts and replies (Hebrew, Arabic) read their own way, paragraph by paragraph. */
+textarea,
+.pv-text,
+.pvc-body,
+.pvk-text,
+.pvi-cap,
+.pvt-bubble,
+.bubble,
+.qr-text,
+.ev-text,
+.ag-text,
+.mev-text {
+  unicode-bidi: plaintext;
+}
