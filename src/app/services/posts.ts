@@ -312,6 +312,11 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     const tags = t.match(/#[\p{L}\p{N}_]+/gu)?.length ?? 0
     if (p.maxHashtags && tags > p.maxHashtags)
       out.push(`The ${name} version has ${tags} hashtags; ${name} takes at most ${p.maxHashtags}.`)
+    const mentions = t.match(/(?<![\w@])@[\w.]+/g)?.length ?? 0
+    if (p.maxMentions && mentions > p.maxMentions)
+      out.push(
+        `The ${name} version mentions ${mentions} accounts; ${name} takes at most ${p.maxMentions}.`,
+      )
     // Thread posts and the first comment go out as replies or comments, which may be shorter.
     if (p.threads)
       for (const [i, part] of (input.thread ?? []).entries()) {
@@ -352,18 +357,23 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
         out.push(
           `${m.name}: its alt text is ${alt.toLocaleString('en-US')} characters; ${name} takes up to ${takes.maxAlt.toLocaleString('en-US')}.`,
         )
-      const longest = m.kind === 'video' && takes.maxVideoSeconds
+      const longest =
+        m.kind === 'video' &&
+        ((media.length > 1 && takes.maxMixedVideoSeconds) || takes.maxVideoSeconds)
       if (longest && m.seconds && m.seconds > longest)
         out.push(
-          `${m.name} is ${clock(m.seconds)} long; ${name} takes videos up to ${clock(longest)}.`,
+          `${m.name} is ${clock(m.seconds)} long; ${name} takes videos up to ${clock(longest)}${longest === takes.maxMixedVideoSeconds ? ' with other files' : ''}.`,
         )
+      const shortest = m.kind === 'video' && takes.minVideoSeconds
+      if (shortest && m.seconds != null && m.seconds < shortest)
+        out.push(`${m.name} is ${m.seconds} s long; ${name} takes videos of ${shortest} s or more.`)
       const [narrowest, widest] = takes.aspect ?? []
       const ratio = m.kind === 'image' && m.width && m.height ? m.width / m.height : 1
-      if (narrowest && ratio < shape(narrowest) - 0.01)
+      if (narrowest && ratio < shape(narrowest) * 0.99)
         out.push(
           `${m.name} is too tall for ${name}, which takes photos up to ${narrowest}. Crop it first.`,
         )
-      if (widest && ratio > shape(widest) + 0.01)
+      if (widest && ratio > shape(widest) * 1.01)
         out.push(
           `${m.name} is too wide for ${name}, which takes photos up to ${widest}. Crop it first.`,
         )

@@ -404,7 +404,7 @@ describe('publishing a post', () => {
     }
   })
 
-  test('an Instagram post without a photo, with too many hashtags or a photo too tall is refused first', async () => {
+  test('an Instagram post without a photo, with too many hashtags or mentions, a photo too tall or a video too long is refused first', async () => {
     await connectInstagram(c)
     const check = async (text: string, media: { id: string }[] = []) =>
       (await c.ok('posts.check', { channels: ['instagram'], text, media, action: 'now' })).problems
@@ -418,6 +418,21 @@ describe('publishing a post', () => {
     const tags = Array.from({ length: 31 }, (_, i) => `#tag${i}`).join(' ')
     expect(await check(tags, [square])).toEqual([
       'The Instagram version has 31 hashtags; Instagram takes at most 30.',
+    ])
+    // An email address is no mention.
+    const people = Array.from({ length: 21 }, (_, i) => `@friend.${i}`).join(' ')
+    expect(await check(`${people} me@example.com`, [square])).toEqual([
+      'The Instagram version mentions 21 accounts; Instagram takes at most 20.',
+    ])
+    // A video goes alone as a reel of 3 s to 15 min, or in a carousel for up to 60 s.
+    const short = await addFile(c, mp4(2), 'short.mp4')
+    const long = await addFile(c, mp4(120), 'long.mp4')
+    expect(await check('Clip', [short])).toEqual([
+      'short.mp4 is 2 s long; Instagram takes videos of 3 s or more.',
+    ])
+    expect(await check('Clip', [long])).toEqual([])
+    expect(await check('Clip', [long, square])).toEqual([
+      'long.mp4 is 2:00 long; Instagram takes videos up to 1:00 with other files.',
     ])
     const tall = await addFile(c, photo(30, 60), 'tall.png')
     const wide = await addFile(c, photo(60, 20), 'wide.png')
@@ -554,6 +569,18 @@ describe('publishing a post', () => {
     expect(await problems(links(6))).toEqual([
       'The Threads version has 6 links; Threads takes at most 5.',
     ])
+    // Threads takes photos up to 10:1 either way.
+    const strip = await addFile(c, photo(100, 1100), 'strip.png')
+    expect(
+      (
+        await c.ok('posts.check', {
+          channels: ['threads'],
+          text: 'Strip',
+          media: [{ id: strip.id }],
+          action: 'now',
+        })
+      ).problems,
+    ).toContain('strip.png is too tall for Threads, which takes photos up to 1:10. Crop it first.')
     // Thread posts and the first comment are posts of their own, each with the same limit.
     const parts = await c.ok('posts.check', {
       channels: ['threads'],
@@ -865,6 +892,22 @@ describe('publishing a post', () => {
     await connectLinkedIn(c)
   })
 
+  test('a LinkedIn photo over 36 megapixels goes as a smaller copy', async () => {
+    await connectLinkedIn(c)
+    // Any side over 6000 px (6000 x 6000 is just under LinkedIn's limit).
+    const wide = await addFile(c, photo(6100, 40), 'panorama.png')
+    up.clear()
+    const p = await c.ok('posts.save', {
+      channels: ['linkedin'],
+      text: 'Wide',
+      media: [{ id: wide.id }],
+      action: 'now',
+    })
+    await waitForPost(c, p.id, 'published')
+    const put = up.find((x) => x.method === 'PUT' && x.path.startsWith('/dms-uploads/'))[0]
+    expect((await new Bun.Image(put.body).metadata()).width).toBe(2048)
+  })
+
   test('a LinkedIn post with a link and no image gets a link preview', async () => {
     await connectLinkedIn(c)
     up.clear()
@@ -939,6 +982,58 @@ describe('publishing a post', () => {
       c.ok('posts.check', { channels: ['telegram'], text, action: 'now' })
     expect((await check('a'.repeat(4097))).problems).toEqual([
       'The Telegram version is 1 character too long.',
+    ])
+    // A photo at most 20 times as tall as wide; a very long one goes as a smaller copy.
+    const banner = await addFile(c, photo(60, 1300), 'banner.png')
+    const scroll = await addFile(c, photo(300, 5100), 'scroll.png')
+    const withFile = async (m: { id: string }) =>
+      (
+        await c.ok('posts.check', {
+          channels: ['telegram'],
+          text: 'Shot',
+          media: [m],
+          action: 'now',
+        })
+      ).problems
+    expect(await withFile(banner)).toEqual([
+      'banner.png is too tall for Telegram, which takes photos up to 1:20. Crop it first.',
+    ])
+    expect(await withFile(scroll)).toEqual([])
+  })
+
+  test('a Telegram post whose text failed after its photo sends the text, even edited short', async () => {
+    await connectTelegram(c)
+    const img = await upload('first.png')
+    up.fail['api.telegram.org/bot42:tg-secret/sendMessage'] = {
+      status: 403,
+      body: { ok: false, error_code: 403, description: 'Forbidden: bot is not a member' },
+      times: 1,
+    }
+    up.clear()
+    const p = await c.ok('posts.save', {
+      channels: ['telegram'],
+      text: 'a'.repeat(1500),
+      media: [{ id: img.id }],
+      action: 'now',
+    })
+    await waitForPost(c, p.id, 'failed')
+    // The photo is out; the text, now short enough for a caption, still goes on its own.
+    await c.ok('posts.save', {
+      id: p.id,
+      channels: ['telegram'],
+      text: 'Short now',
+      media: [{ id: img.id }],
+      action: 'now',
+    })
+    await waitForPost(c, p.id, 'published')
+    expect(
+      up
+        .find((x) => /\/send\w+$/.test(x.path))
+        .map((x) => [x.path.split('/').at(-1), x.body.caption ?? x.body.text ?? null]),
+    ).toEqual([
+      ['sendPhoto', null],
+      ['sendMessage', 'a'.repeat(1500)],
+      ['sendMessage', 'Short now'],
     ])
   })
 

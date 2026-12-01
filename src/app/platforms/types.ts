@@ -113,6 +113,8 @@ export type Media = {
   imageTypes?: string[]
   videoTypes?: string[]
   maxImageBytes?: number
+  /** The longest side a photo may have, in pixels; a larger one goes as a smaller JPEG copy. */
+  maxSide?: number
   /** Animated GIFs may be larger than other images (X: 15 MB); maxImageBytes when not set. */
   maxGifBytes?: number
   /** An animated GIF goes on its own, with no other files (X). */
@@ -123,6 +125,10 @@ export type Media = {
   maxAlt?: number
   /** The longest video, in seconds. */
   maxVideoSeconds?: number
+  /** The shortest video, in seconds (Instagram: 3). */
+  minVideoSeconds?: number
+  /** The longest video in a post with other files (an Instagram carousel: 60 s). */
+  maxMixedVideoSeconds?: number
   /** The most text that can go with the files in one message (Telegram); more goes on its own. */
   caption?: number
   /** Takes files by link (Threads), so a photo over maxImageBytes cannot be made smaller first, unless `jpeg`. */
@@ -177,6 +183,8 @@ export interface Platform {
   maxLinks?: number
   /** Hashtags one post may hold (Instagram: 30). */
   maxHashtags?: number
+  /** @mentions one post may hold (Instagram: 20). */
+  maxMentions?: number
   docs: string
   about: string
   hint: string
