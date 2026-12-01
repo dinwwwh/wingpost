@@ -7,6 +7,7 @@ import {
   connectMastodon,
   connectTelegram,
   connectThreads,
+  phonePhoto,
   photo,
   PNG,
   type Server,
@@ -1733,7 +1734,7 @@ describe('channels and limits', () => {
 
     const blob = up.find((x) => x.path.endsWith('uploadBlob'))[0]
     expect(blob.headers['content-type']).toBe('image/jpeg')
-    expect(Number(/[0-9]+/.exec(blob.body)![0])).toBeLessThanOrEqual(1_000_000)
+    expect(blob.body.length).toBeLessThanOrEqual(1_000_000)
     const record = up.find((x) => x.path.endsWith('createRecord'))[0].body.record
     expect(record.embed.images[0].aspectRatio).toEqual({ width: 1800, height: 1000 })
     const init = up.find((x) => x.path === '/2/media/upload/initialize')[0].body
@@ -1809,6 +1810,28 @@ describe('channels and limits', () => {
     expect(checks.length).toBe(2)
     // Sent after the second check answered (both can land in the same millisecond).
     expect(post.at).toBeGreaterThanOrEqual(checks[1].at)
+  })
+
+  test('a phone photo reaches Bluesky without its EXIF, such as where it was taken, and upright', async () => {
+    const fd = new FormData()
+    fd.append('file', new File([await phonePhoto()], 'IMG_0003.jpg', { type: 'image/jpeg' }))
+    const m = (await (await c.fetch('api/media', { method: 'POST', body: fd })).json())[0]
+    up.clear()
+    const p = await c.ok('posts.save', {
+      channels: ['bluesky', 'x'],
+      text: 'From my phone',
+      media: [{ id: m.id }],
+      action: 'now',
+    })
+    await waitForPost(c, p.id, 'published')
+    const sent: Uint8Array = up.find((x) => x.path.endsWith('uploadBlob'))[0].body
+    expect([sent[0], sent[1]]).toEqual([0xff, 0xd8])
+    expect(Buffer.from(sent).includes('Exif')).toBe(false)
+    expect(await new Bun.Image(sent).metadata()).toMatchObject({ width: 200, height: 300 })
+    const record = up.find((x) => x.path.endsWith('createRecord'))[0].body.record
+    expect(record.embed.images[0].aspectRatio).toEqual({ width: 200, height: 300 })
+    // X takes EXIF off itself: it gets the file as it is.
+    expect(up.find((x) => x.path === '/2/media/upload/initialize')[0].body.total_bytes).toBe(m.size)
   })
 
   test('two posts going out together renew an expired Bluesky sign-in only once', async () => {

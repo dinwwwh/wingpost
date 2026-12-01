@@ -116,10 +116,8 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
       },
     }
     try {
-      // Photos too big for this channel go out smaller.
-      const fitted = takes.byUrl
-        ? files
-        : await Promise.all(files.map((f) => media.fit(f, takes.maxImageBytes)))
+      // Photos too big for this channel go out smaller, and without EXIF where it would show.
+      const fitted = takes.byUrl ? files : await Promise.all(files.map((f) => media.fit(f, takes)))
       const parts: PublishPart[] = texts.map((text, i) => ({ text, media: i ? [] : fitted }))
       const res = await p.publish(ctx, parts, progress)
       set({
