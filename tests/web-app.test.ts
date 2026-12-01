@@ -449,29 +449,80 @@ describe('web app', () => {
     const api = await signIn(s, 'full', 'API')
     await connectAll(api)
     await api.ok('settings.finishSetup')
-    const ctx = await browser.newContext({ ...devices['iPhone SE'] })
+    const phone = devices['iPhone SE']
+    const ctx = await browser.newContext({ ...phone })
     const page = track(await ctx.newPage())
     await login(page, 'full', 'Small phone')
     // What sticks out past the screen's edge, unless it is in something that scrolls sideways.
+    // Text can run past its own box, so words are measured too, unless something clips them (…).
+    // (Measured against the phone's width: the page grows wider when something sticks out.)
     const cut = () =>
-      page.evaluate(() =>
-        [...document.querySelectorAll('body *')]
+      page.evaluate((width) => {
+        const within = (e: Element | null, overflow: string[]) => {
+          for (let p = e; p; p = p.parentElement)
+            if (overflow.includes(getComputedStyle(p).overflowX)) return true
+          return false
+        }
+        const name = (e: Element) => `${e.tagName.toLowerCase()}.${e.className}`
+        const out = [...document.querySelectorAll('body *')]
           .filter((e) => {
             const r = e.getBoundingClientRect()
-            if (!r.width || r.right <= innerWidth + 1) return false
-            for (let p = e.parentElement; p; p = p.parentElement)
-              if (['auto', 'scroll'].includes(getComputedStyle(p).overflowX)) return false
-            return true
+            return (
+              r.width > 0 && r.right > width + 1 && !within(e.parentElement, ['auto', 'scroll'])
+            )
           })
-          .map((e) => `${e.tagName.toLowerCase()}.${e.className}`),
-      )
-    const screens = ['queue', 'media', 'inbox', 'analytics', 'settings/channels', 'settings/mcp']
+          .map(name)
+        const words = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+        const range = document.createRange()
+        for (let t = words.nextNode(); t; t = words.nextNode()) {
+          range.selectNodeContents(t)
+          const r = range.getBoundingClientRect()
+          if (
+            r.width > 0 &&
+            r.right > width + 1 &&
+            !within(t.parentElement, ['auto', 'scroll', 'hidden', 'clip'])
+          )
+            out.push(`"${t.textContent!.trim().slice(0, 30)}" in ${name(t.parentElement!)}`)
+        }
+        return out
+      }, phone.viewport.width)
+    const screens = ['queue', 'media', 'inbox', 'analytics']
+    screens.push(
+      ...['general', 'channels', 'mcp', 'access', 'activity', 'backup'].map((t) => `settings/${t}`),
+    )
     for (const path of ['', ...screens]) {
       await page.goto(new URL(path, s.base).toString())
       await see(page.locator('h1'))
       await page.waitForTimeout(300)
       expect({ path, cut: await cut() }).toEqual({ path, cut: [] })
     }
+    // Adding an account, and each step of a setup guide (with its long callback URL).
+    await page.goto(new URL('settings/channels', s.base).toString())
+    await page.getByRole('button', { name: 'Add account' }).click()
+    await page.waitForTimeout(300)
+    expect({ path: 'add account', cut: await cut() }).toEqual({ path: 'add account', cut: [] })
+    await page.keyboard.press('Escape')
+    await page.locator('.prow-main', { hasText: 'Facebook' }).click()
+    await page.getByRole('button', { name: 'Step-by-step guide' }).click()
+    const next = page.getByRole('dialog').getByRole('button', { name: /^(Next|Done)$/ })
+    for (let step = 1; await next.isVisible(); step++) {
+      await page.waitForTimeout(300)
+      expect({ path: `guide ${step}`, cut: await cut() }).toEqual({
+        path: `guide ${step}`,
+        cut: [],
+      })
+      await next.click()
+    }
+    // The composer, with a long post on many channels.
+    await page.goto(s.base)
+    await page.getByRole('button', { name: 'New post' }).first().click()
+    await page
+      .getByRole('dialog')
+      .locator('textarea')
+      .first()
+      .fill('A long word: ' + 'x'.repeat(80))
+    await page.waitForTimeout(300)
+    expect({ path: 'composer', cut: await cut() }).toEqual({ path: 'composer', cut: [] })
     await ctx.close()
   }, 30_000)
 
