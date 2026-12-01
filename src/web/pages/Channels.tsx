@@ -321,6 +321,12 @@ function Detail({
                     <code>{c.callbackUrl}</code>
                     <CopyButton text={c.callbackUrl} />
                   </div>
+                  {c.callbackNote && (
+                    <p className="ed-warn">
+                      <Icon n="warn" />
+                      {c.callbackNote}
+                    </p>
+                  )}
                 </div>
               )}
               <div className="cd-acts">
