@@ -2,9 +2,28 @@ import type { AnyRouter } from '@orpc/server'
 import { onError, ORPCError, ValidationError } from '@orpc/server'
 import { RPCHandler } from '@orpc/server/fetch'
 import { RequestLimitHandlerPlugin } from '@orpc/server/plugins'
+import { z } from 'zod'
 
 import type { Actor, AuthProvider } from './auth/provider'
 import type { Instance } from './instance'
+
+// What a refused input says, in plain words (the first problem is shown to the person). A field's
+// own message, where it has one, comes first.
+z.config({
+  customError: (iss) => {
+    if (iss.code === 'too_big') {
+      const n = String(iss.maximum)
+      if (iss.origin === 'string') return `Too long: at most ${n} characters.`
+      return iss.origin === 'array' ? `Too many: at most ${n}.` : `Too big: at most ${n}.`
+    }
+    if (iss.code === 'too_small') {
+      const n = String(iss.minimum)
+      if (iss.origin !== 'string') return `Too small: at least ${n}.`
+      return n === '1' ? 'This cannot be empty.' : `Too short: at least ${n} characters.`
+    }
+    return undefined
+  },
+})
 
 type HttpCtx = { inst: Instance; path: string; req: Request; actor: Actor | null }
 /** App HTTP routes outside oRPC (OAuth callbacks, MCP, media). Return undefined to pass. */

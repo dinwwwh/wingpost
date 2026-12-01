@@ -72,6 +72,13 @@ describe('channel groups', () => {
     expect(await c.err('groups.save', { name: '  ', channels: ['x'] })).toBe(
       '400 Give the group a name.',
     )
+    // A group may hold as many channels as a post may go to; limits read plainly.
+    expect(await c.err('groups.save', { name: 'All', channels: Array(101).fill('x') })).toBe(
+      '400 A group holds at most 100 channels.',
+    )
+    expect(await c.err('groups.save', { name: 'a'.repeat(41), channels: ['x'] })).toBe(
+      '400 Too long: at most 40 characters.',
+    )
     expect(await c.err('groups.save', { name: 'shop', channels: ['x'] })).toBe(
       '409 There is already a group called shop.',
     )

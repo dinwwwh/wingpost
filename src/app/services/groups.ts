@@ -38,7 +38,8 @@ export function channelsOf(inst: Instance, id: string): string[] {
 export const saveInput = z.object({
   id: z.string().optional(),
   name: z.string().max(40),
-  channels: z.array(z.string()).max(20),
+  // As many as a post may go to.
+  channels: z.array(z.string()).max(100, 'A group holds at most 100 channels.'),
 })
 
 const names = (inst: Instance, ids: string[]) => channels.namesOf(inst, ids).join(', ')
