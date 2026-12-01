@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { createECDH, randomBytes } from 'node:crypto'
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 
 import { indexTar, type TarSource, tarStream } from '../src/core/tar'
@@ -516,6 +516,28 @@ describe('backups', () => {
     expect(rn.code).not.toBe(0)
     expect(rn.err).toContain('made by a newer Wingpost')
     expect(readFileSync(join(dir, 'wingpost.sqlite')).equals(before)).toBe(true)
+    // A backup that cannot be unpacked (a file where a folder must go): nothing changes,
+    // the files here included.
+    mkdirSync(join(dir, 'media'), { recursive: true })
+    writeFileSync(join(dir, 'media', 'mine.png'), 'mine')
+    const clash = join(tmp('wp-clash'), 'clash.tar')
+    await Bun.write(
+      clash,
+      writeTar([
+        ...indexTar(real)
+          .filter((e) => e.name === 'wingpost.sqlite')
+          .map((e) => ({
+            name: e.name,
+            data: new Uint8Array(readFileSync(real).subarray(e.offset, e.offset + e.size)),
+          })),
+        { name: 'media/a', data: new Uint8Array([1]) },
+        { name: 'media/a/b', data: new Uint8Array([1]) },
+      ]),
+    )
+    expect((await runCli(dir, 'restore', clash)).code).not.toBe(0)
+    expect(readFileSync(join(dir, 'wingpost.sqlite')).equals(before)).toBe(true)
+    expect(readFileSync(join(dir, 'media', 'mine.png'), 'utf8')).toBe('mine')
+    expect(existsSync(join(dir, '.restore'))).toBe(false)
     const r2 = await runCli(dir, 'restore', tricky)
     expect(r2.code).toBe(0)
     expect(r2.out).toContain('pre-restore-')
