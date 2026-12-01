@@ -6,7 +6,7 @@ import type { Actor } from '../../core/auth/provider'
 import { newId, newToken } from '../../core/auth/tokens'
 import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
-import type { MediaFile } from '../platforms'
+import type { Media, MediaFile } from '../platforms'
 import { media, postMedia, posts } from '../schema'
 
 type MediaRow = typeof media.$inferSelect
@@ -188,11 +188,15 @@ export const thumb = async (f: Blob) =>
     .catch(() => null)
 
 /**
- * A photo over `max` bytes as a smaller JPEG (as Bluesky's own app does for its 1 MB limit):
+ * A photo as `takes` can take it, as Bluesky's own app does: one over maxImageBytes, or a JPEG
+ * whose EXIF (such as where it was taken) would be shown as is, goes as a new JPEG without EXIF,
  * at most 2048 px on its long side, then smaller or lower quality until it fits.
  */
-export async function fit(m: MediaFile, max: number | undefined): Promise<MediaFile> {
-  if (!max || m.size <= max || m.kind !== 'image' || !shrinks(m.mime)) return m
+export async function fit(m: MediaFile, takes: Media): Promise<MediaFile> {
+  const max = takes.maxImageBytes
+  const over = !!max && m.size > max
+  const exif = !!takes.keepsExif && m.mime === 'image/jpeg'
+  if (m.kind !== 'image' || !shrinks(m.mime) || !(over || exif)) return m
   const src = await m.file.bytes()
   for (const [side, quality] of [
     [2048, 85],
@@ -206,7 +210,7 @@ export async function fit(m: MediaFile, max: number | undefined): Promise<MediaF
       .jpeg({ quality })
     const out = await img.blob().catch(() => null)
     if (!out) break // not an image it can read
-    if (out.size <= max)
+    if (!max || out.size <= max)
       return {
         ...m,
         mime: 'image/jpeg',
@@ -216,6 +220,7 @@ export async function fit(m: MediaFile, max: number | undefined): Promise<MediaF
         height: img.height,
       }
   }
+  if (!over) return m // not a JPEG it can read: it goes as it is
   throw new UserError(
     `${m.name} is larger than ${+(max / 1_000_000).toFixed(1)} MB and could not be made smaller.`,
   )

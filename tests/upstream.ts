@@ -80,7 +80,11 @@ export function startUpstream() {
         )
       } else if (req.method === 'POST') {
         const b = new Uint8Array(await req.arrayBuffer())
-        body = host.includes('push.example') ? b : `<${b.byteLength} bytes>`
+        // Pushes and Bluesky photos are kept whole, to read what was sent.
+        body =
+          host.includes('push.example') || u.pathname.endsWith('uploadBlob')
+            ? b
+            : `<${b.byteLength} bytes>`
       }
       const entry: Seen = {
         at: Date.now(),

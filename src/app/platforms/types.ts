@@ -111,6 +111,8 @@ export type Media = {
   caption?: number
   /** Takes files by link (Threads), so a photo over maxImageBytes cannot be made smaller first. */
   byUrl?: boolean
+  /** Shows a photo's file as sent, EXIF (such as where it was taken) and all (Bluesky). */
+  keepsExif?: boolean
 }
 
 /** The connected account. `limit` and the file sizes are set when its server allows other than the platform's defaults. */

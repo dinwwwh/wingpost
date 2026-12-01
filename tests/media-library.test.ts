@@ -1,6 +1,15 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
-import { client, connectAll, photo, type Server, signIn, startServer, uploadPng } from './harness'
+import {
+  client,
+  connectAll,
+  phonePhoto,
+  photo,
+  type Server,
+  signIn,
+  startServer,
+  uploadPng,
+} from './harness'
 import { startUpstream } from './upstream'
 
 let s: Server
@@ -79,15 +88,8 @@ describe('media library', () => {
     expect(cut).toMatchObject({ name: 'cut.png', width: null })
     // A phone photo taken upright is stored on its side with an EXIF note to turn it: its size is
     // the turned one, so Bluesky frames it upright.
-    const jpg = await new Bun.Image(photo(300, 200)).jpeg().blob()
-    const tiff = [0x4d, 0x4d, 0, 0x2a, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0]
-    const exif = [...new TextEncoder().encode('Exif\0\0'), ...tiff, 0, 0, 0, 0]
-    const app1 = [0xff, 0xe1, 0, exif.length + 2, ...exif]
     const upright = new FormData()
-    upright.append(
-      'file',
-      new File([jpg.slice(0, 2), new Uint8Array(app1), jpg.slice(2)], 'IMG_0002.jpg'),
-    )
+    upright.append('file', new File([await phonePhoto()], 'IMG_0002.jpg'))
     const [tall] = await (await c.fetch('api/media', { method: 'POST', body: upright })).json()
     expect(tall).toMatchObject({ width: 200, height: 300 })
     // Missing files and paths outside the media folder are 404, never a server error.

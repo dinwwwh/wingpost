@@ -368,6 +368,18 @@ export function serverDb(s: { dataDir: string }) {
   return db
 }
 
+/**
+ * A JPEG as a phone saves one taken upright: 300 x 200 pixels on their side, with an EXIF note
+ * (orientation 6) to turn it to 200 x 300.
+ */
+export async function phonePhoto() {
+  const jpg = await new Bun.Image(photo(300, 200)).jpeg().blob()
+  const tiff = [0x4d, 0x4d, 0, 0x2a, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0]
+  const exif = [...new TextEncoder().encode('Exif\0\0'), ...tiff, 0, 0, 0, 0]
+  const app1 = [0xff, 0xe1, 0, exif.length + 2, ...exif]
+  return new Blob([jpg.slice(0, 2), new Uint8Array(app1), jpg.slice(2)], { type: 'image/jpeg' })
+}
+
 export async function uploadPng(c: Client, name = 'shot.png', alt = 'A tiny test image') {
   const fd = new FormData()
   fd.append('file', new File([PNG], name, { type: 'image/png' }))
