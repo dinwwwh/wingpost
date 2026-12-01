@@ -293,6 +293,7 @@ describe('web app', () => {
   })
 
   test('Copy says Copied only when it copied, even where the browser has no clipboard API', async () => {
+    await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')
     const ctx = await browser.newContext()
     // As on a plain-http address on a home network: no navigator.clipboard.
     await ctx.addInitScript(() =>
