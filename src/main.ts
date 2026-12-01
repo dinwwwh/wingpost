@@ -9,7 +9,7 @@ import { appRoutes, exportAll } from './app/http'
 import { MAX_UPLOAD } from './app/platforms/count'
 import { router } from './app/router'
 import { BRAND } from './brand'
-import { canPrompt, confirm, password, select, text } from './cli/prompt'
+import { Cancelled, canPrompt, confirm, password, select, text } from './cli/prompt'
 import { DEFAULT_DATA, readConfig } from './config'
 import { sessionActor, SingleUserProvider } from './core/auth/provider'
 import {
@@ -352,6 +352,8 @@ async function run(cmd: string, args: string[], flags: Flags) {
       const saved = () => (hasData ? (inst ??= open()) : null)
       let opened: { file: string; done: () => void } | null = null
       try {
+        // With no backup storage set (a new machine), the backup is a file.
+        if (!from && ask && !(saved() && storage(saved()!))) from = await text('Backup file')
         const local = !!from && existsSync(from)
         if (!local) {
           const here = saved()
@@ -405,11 +407,10 @@ async function run(cmd: string, args: string[], flags: Flags) {
     }
     case 'export': {
       using inst = open()
-      const res = exportAll(inst, CLI)
       // In the data folder by default: in Docker it is the volume, the one place the app can write.
       const file = join(cfg.dataDir, `${BRAND.bin}-export.tar`)
       const out = args[0] ?? (ask ? await text('Save the export as', { initial: file }) : file)
-      await Bun.write(out, res)
+      await Bun.write(out, exportAll(inst, CLI))
       console.log(out)
       return
     }
@@ -473,6 +474,6 @@ if (import.meta.main) {
     .parseAsync(Bun.argv.slice(2), { from: 'user' })
     .catch((e) => {
       console.error(e instanceof Error ? e.message : e)
-      process.exit(1)
+      process.exit(e instanceof Cancelled ? 130 : 1)
     })
 }

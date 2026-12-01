@@ -106,15 +106,16 @@ export async function report(
   // Whole days in your time zone, today the last: the totals count what the chart shows.
   const first = addDays(zoned(now, zone).date, 1 - opts.days)
   const from = fromZoned(first, '00:00', zone)
+  // The period before too, which the report compares with (its posts are old: fetched once a day).
+  const prevFrom = fromZoned(addDays(first, -opts.days), '00:00', zone)
   // One fetch at a time: a second look (another tab, an agent) waits, then finds the numbers
   // fresh instead of paying X for them twice.
   const ahead = refreshing.get(inst)
   const mine = (ahead ?? Promise.resolve())
     .catch(() => {}) // its caller saw its error
-    .then(() => refresh(inst, from, opts.channel))
+    .then(() => refresh(inst, prevFrom, opts.channel))
   refreshing.set(inst, mine)
   await mine.finally(() => refreshing.get(inst) === mine && refreshing.delete(inst))
-  const prevFrom = fromZoned(addDays(first, -opts.days), '00:00', zone)
   const all = inst.db
     .select({
       postId: postTargets.postId,

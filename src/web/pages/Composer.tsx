@@ -104,7 +104,7 @@ function writeUnsent(post: Post | null, u: Unsent | null) {
   try {
     const keep = post
       ? u && JSON.stringify(u) !== JSON.stringify(asSaved(post))
-      : u && (u.text.trim() || u.thread.some((t) => t.trim()) || u.fc.trim())
+      : u && [u.text, u.fc, ...u.thread, ...Object.values(u.ov)].some((t) => t?.trim())
     if (keep)
       localStorage.setItem(
         unsentKey(post),

@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 import { client, KEY, pty, runCli, type Server, signIn, startServer, tmp } from './harness'
+import { startS3 } from './upstream'
 
 const CODE = /\b([A-Z2-9]{3}) ([A-Z2-9]{3})\b/
 
@@ -124,6 +125,53 @@ test('restore asks before it replaces the data folder, and no leaves it as it wa
   expect(await t.exit()).toBe(0)
 })
 
+test('restore from the menu on a new machine asks for the backup file', async () => {
+  const old = tmp('wp-data')
+  expect((await runCli(old, 'access-code')).code).toBe(0)
+  const file = join(tmp('wp-file'), 'b.tar')
+  expect((await runCli(old, 'backup', file)).code).toBe(0)
+  const cwd = tmp('wp-cwd')
+  const t = pty([], { cwd })
+  await t.see('What do you want to do?')
+  for (let i = 0; i < 4; i++) t.send(KEY.down) // Restore a backup
+  t.send(KEY.enter)
+  await t.see('Data folder')
+  t.send(KEY.enter)
+  await t.see('Backup file')
+  t.send(file)
+  t.send(KEY.enter)
+  await t.see('Restored')
+  expect(await t.exit()).toBe(0)
+  expect(existsSync(join(cwd, 'data', 'wingpost.sqlite'))).toBe(true)
+}, 30_000)
+
+test('stopping a restore at its question leaves no opened copy of an encrypted backup', async () => {
+  const s3 = startS3()
+  const s = await startServer()
+  const c = await signIn(s)
+  await c.ok('backup.saveStorage', {
+    endpoint: s3.endpoint,
+    bucket: s3.bucket,
+    region: '',
+    prefix: '',
+    accessKeyId: s3.accessKeyId,
+    secretAccessKey: 's3-secret-value',
+    password: 'correct horse battery',
+  })
+  const made = await c.ok<{ name: string }>('backup.now')
+  const file = join(tmp('wp-file'), made.name)
+  await Bun.write(file, s3.objects.get(made.name)!)
+  await s.stop()
+  void s3.stop()
+  const t = pty(['restore', file, '--data', s.dataDir])
+  await t.see('Replace everything')
+  t.send('\x1b') // Esc
+  await t.see('Nothing changed.')
+  expect(await t.exit()).toBe(130)
+  // The opened (decrypted) backup holds every key: it is removed, not left in the folder.
+  expect(readdirSync(join(s.dataDir, 'backups')).filter((f) => f.startsWith('.open-'))).toEqual([])
+}, 30_000)
+
 test('without a terminal nothing is asked', async () => {
   const dataDir = tmp('wp-data')
   const r = await runCli(dataDir, 'access-code')
@@ -189,6 +237,15 @@ test('export from the command line saves your posts in a file', async () => {
   const plain = await runCli(dir, 'export')
   expect(plain.out.trim()).toBe(join(dir, 'wingpost-export.tar'))
   expect(existsSync(join(dir, 'wingpost-export.tar'))).toBe(true)
+  // Stopped at its question, nothing is exported, and Activity does not say it was.
+  const t = pty(['export', '--data', dir])
+  await t.see('Save the export as')
+  t.send('\x1b') // Esc
+  expect(await t.exit()).toBe(130)
+  const s2 = await startServer({ dataDir: dir })
+  const log = await (await signIn(s2)).ok<{ summary: string }[]>('audit.list', {})
+  expect(log.filter((e) => e.summary.startsWith('Exported'))).toHaveLength(2)
+  await s2.stop()
 })
 
 test('migrate and reset-access work from the command line', async () => {

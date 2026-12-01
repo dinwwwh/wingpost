@@ -6,12 +6,16 @@ import * as p from '@clack/prompts'
 export const canPrompt = (flags: { yes?: unknown } = {}) =>
   process.stdin.isTTY && process.stdout.isTTY && !flags.yes && !process.env.CI
 
+/** Thrown when Ctrl-C or Esc ends a prompt: the command stops, after its clean-up runs. */
+export class Cancelled extends Error {
+  constructor() {
+    super('Nothing changed.')
+  }
+}
+
 /** Ctrl-C or Esc in a prompt ends the command without changing anything. */
 function answer<T>(v: T | symbol): T {
-  if (p.isCancel(v)) {
-    p.cancel('Nothing changed.')
-    process.exit(130)
-  }
+  if (p.isCancel(v)) throw new Cancelled()
   return v as T
 }
 
