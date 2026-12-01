@@ -44,12 +44,14 @@ export function Queue() {
   const listKey = `${filter} ${showChannels?.join() ?? ''}`
   const [shown, setShown] = React.useState({ key: listKey, limit: PAGE })
   const limit = shown.key === listKey ? shown.limit : PAGE
+  // Drafts and published posts are listed newest first, days and posts alike.
+  const newest = filter === 'published' || filter === 'draft'
   const q = useQuery({
     ...orpc.posts.list.queryOptions({
       input: {
         status: filter === 'scheduled' ? ['scheduled', 'publishing'] : [filter],
         channels: showChannels ?? undefined,
-        newest: filter === 'published' || filter === 'draft',
+        newest,
         limit,
       },
     }),
@@ -89,7 +91,7 @@ export function Queue() {
   const counts = shownAll && { ...shownAll, scheduled: shownAll.scheduled + shownAll.publishing }
   // Days with posts, and coming days with only open times.
   const days = [...new Set([...byDay.keys(), ...openDates.filter((d) => open.data?.[d]?.length)])]
-    .toSorted()
+    .toSorted((a, b) => (newest ? b.localeCompare(a) : a.localeCompare(b)))
     .map((d) => [d, byDay.get(d) ?? []] as const)
   const on = state.channels.filter(
     (c) => c.enabled && (!showChannels || showChannels.includes(c.id)),
@@ -140,7 +142,7 @@ export function Queue() {
           onChange={(v) => v === 'week' && go('')}
         />
       </div>
-      {filter !== 'failed' && <FailBar />}
+      {filter !== 'failed' && <FailBar review={() => pick('failed')} />}
       <BackupBar />
       {state.queuePaused && (
         <div className="qpaused" role="status">

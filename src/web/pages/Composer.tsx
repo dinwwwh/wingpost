@@ -122,7 +122,8 @@ function Editor({
   )
   // The post as opened: a save says which version it changes, and unsent words belong to it.
   const [opened] = React.useState(post)
-  // A duplicate starts from its post, not from words left unsent in another new post.
+  // A duplicate keeps no unsent words: it shares the new post's place for them, and those words
+  // cannot be made again, while a copy can.
   const [restored] = React.useState(() => (init.copy ? null : readUnsent(opened)))
   const from = post ?? init.copy
   const start = restored ?? (from ? asSaved(from) : null)
@@ -136,7 +137,7 @@ function Editor({
     if (init.copy) toast('A copy of the post, as a new post')
   }, [])
   React.useEffect(() => {
-    writeUnsent(opened, { text, thread, fc, ov })
+    if (!init.copy) writeUnsent(opened, { text, thread, fc, ov })
   }, [opened, text, thread, fc, ov])
   const [media, setMedia] = React.useState<M[]>(post?.media ?? init.copy?.media ?? init.media ?? [])
   // A new post is for today at the default time, or tomorrow once that time has passed.
@@ -147,15 +148,13 @@ function Editor({
       (zoned(new Date(), tz).time < state.general.defaultTime ? today(tz) : addDays(today(tz), 1)),
   )
   const [time, setTime] = React.useState<string>(z0?.time ?? init.time ?? state.general.defaultTime)
-  const [tab, setTab] = React.useState<string>('all')
+  const [tabPick, setTab] = React.useState<string>('all')
   const [pv, setPv] = React.useState<string | null>(null)
   const [libOpen, setLibOpen] = React.useState(false)
-  const [err, setErr] = React.useState('')
+  // A failed save's reason, shown until the post or its time is changed.
+  const [fail, setFail] = React.useState<{ msg: string; key: string } | null>(null)
   // A failed save says why where the person can see it, not below the fold.
   const errBox = React.useRef<HTMLDivElement>(null)
-  React.useEffect(() => {
-    if (err) errBox.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-  }, [err])
   const [busy, setBusy] = React.useState(false)
   const [uploading, setUploading] = React.useState(false)
   const held = busy || uploading
@@ -165,6 +164,8 @@ function Editor({
   const readOnly = post ? !canChangePost(scope, post.status) : !canDraft
 
   const selC = chans.filter((c) => sel.includes(c.id))
+  // A channel's tab shows only while it is one of several picked: typing goes where it is seen.
+  const tab = selC.length > 1 && sel.includes(tabPick) ? tabPick : 'all'
   const pvId = pv && sel.includes(pv) ? pv : (selC[0]?.id ?? null)
   const pvC = chans.find((c) => c.id === pvId)
   const threadC = selC.filter((c) => c.threads)
@@ -235,13 +236,18 @@ function Editor({
   const blank = !media.length && ![text, ...thread, ...Object.values(ov)].some((t) => t.trim())
   const problems = blank ? [] : (check.data?.problems ?? [])
   const lib = useQuery({ ...orpc.media.list.queryOptions(), enabled: libOpen })
+  const editKey = JSON.stringify(input('draft'))
+  const err = fail?.key === editKey ? fail.msg : ''
+  React.useEffect(() => {
+    if (err) errBox.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [err])
 
   async function save(action: 'draft' | 'schedule' | 'now' | 'queue') {
     setBusy(true)
-    setErr('')
+    setFail(null)
     try {
       const p = await api.posts.save(input(action))
-      writeUnsent(opened, null)
+      if (!init.copy) writeUnsent(opened, null)
       toast(
         action === 'draft'
           ? 'Draft saved'
@@ -252,7 +258,7 @@ function Editor({
       onClose()
       void refresh()
     } catch (e) {
-      setErr(errMsg(e))
+      setFail({ msg: errMsg(e), key: editKey })
       setBusy(false)
     }
   }

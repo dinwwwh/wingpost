@@ -28,27 +28,32 @@ export const Ctx = React.createContext<AppCtx>(null as any)
 export const useApp = () => React.useContext(Ctx)
 
 /** A warning strip at the top of Calendar and Queue, with one button that opens the fix. */
-function Bar({ text, button, to }: { text: string; button: string; to: string }) {
+function Bar({ text, button, to }: { text: string; button: string; to: string | (() => void) }) {
   const { go } = useRoute()
   return (
     <div className="fail-bar" role="status">
       <Icon n="warn" />
       <span className="grow">{text}</span>
-      <button type="button" className="btn sm" onClick={() => go(to)}>
+      <button
+        type="button"
+        className="btn sm"
+        onClick={() => (typeof to === 'string' ? go(to) : to())}
+      >
         {button}
       </button>
     </div>
   )
 }
 
-export function FailBar() {
+/** `review` replaces going to the Queue's Failed tab, for the Queue itself. */
+export function FailBar({ review }: { review?: () => void }) {
   const n = useApp().state.counts.failed
   if (!n) return null
   return (
     <Bar
       text={`${plural(n, 'post')} failed to publish. Open it to see why and try again.`}
       button="Review"
-      to="queue?filter=failed"
+      to={review ?? 'queue?filter=failed'}
     />
   )
 }
