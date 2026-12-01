@@ -1,3 +1,4 @@
+import { withMention } from './count'
 import { mediaLink, metaApi, type MetaToken, stopsSync } from './meta'
 import {
   ApiError,
@@ -11,7 +12,11 @@ import {
 
 // The Instagram API with Instagram Login: a Business or Creator account, no Facebook Page.
 const GRAPH = 'https://graph.instagram.com'
-const { tokenOf, fresh, api, ready, authorize, signIn } = metaApi({
+/** Where an answer goes and who it names. Conversations kept before it named anyone hold only the id. */
+const replyTo = (ref: string): { id: string; user?: string } =>
+  ref.startsWith('{') ? JSON.parse(ref) : { id: ref }
+
+const { tokenOf, fresh, api, newest, ready, authorize, signIn } = metaApi({
   name: 'Instagram',
   graph: GRAPH,
   api: `${GRAPH}/v26.0`,
@@ -246,11 +251,14 @@ export const instagram: Platform = {
     const out: RemoteReply[] = []
     for (const post of posts.data ?? []) {
       if (!post.comments_count) continue
-      const r = await api(ctx, `${post.id}/comments`, {
-        fields: `${fields},replies{${fields}}`,
-        limit: '50',
-      })
-      for (const top of r.data ?? []) {
+      // At most 50 comments a page, newest first: a busy post has more pages.
+      const comments = await newest(
+        ctx,
+        `${post.id}/comments`,
+        { fields: `${fields},replies{${fields}}`, limit: '50' },
+        since,
+      )
+      for (const top of comments) {
         for (const c of [top, ...(top.replies?.data ?? [])]) {
           const at = new Date(c.timestamp)
           if (at < since || c.username === username) continue
@@ -262,8 +270,12 @@ export const instagram: Platform = {
             authorHandle: `@${c.username}`,
             text: c.text ?? '',
             createdAt: at,
-            // Instagram threads one level deep: an answer to a reply goes under its comment.
-            replyRef: top.id,
+            // Instagram threads one level deep: an answer to a reply goes under its comment, and
+            // names who wrote the reply when that is not who wrote the comment.
+            replyRef: JSON.stringify({
+              id: top.id,
+              user: c.username === top.username ? undefined : c.username,
+            }),
           })
         }
       }
@@ -271,8 +283,20 @@ export const instagram: Platform = {
     return out
   },
 
+  replyMention(replyRef) {
+    const { user } = replyTo(replyRef)
+    return user && `@${user}`
+  },
+
   async reply(ctx, replyRef, text) {
-    const r = await api(ctx, `${replyRef}/replies`, { message: text }, 'POST', 'Instagram reply')
+    const message = withMention(this.replyMention!(replyRef), text)
+    const r = await api(
+      ctx,
+      `${replyTo(replyRef).id}/replies`,
+      { message },
+      'POST',
+      'Instagram reply',
+    )
     return { id: r.id }
   },
 

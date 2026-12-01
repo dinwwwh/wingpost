@@ -130,6 +130,25 @@ export function metaApi(o: {
     return graphJson(res, what, expired)
   }
 
+  /** A list that comes newest first, in pages: up to 10 pages, until one reaches back past `since`. */
+  async function newest(
+    ctx: PlatformCtx,
+    path: string,
+    params: Record<string, string>,
+    since: Date,
+  ): Promise<any[]> {
+    const out: any[] = []
+    let after: string | undefined
+    for (let page = 0; page < 10; page++) {
+      const r = await api(ctx, path, { ...params, after })
+      const list: any[] = r.data ?? []
+      out.push(...list)
+      after = r.paging?.next && r.paging.cursors?.after
+      if (!after || !list.length || new Date(list.at(-1).timestamp) < since) break
+    }
+    return out
+  }
+
   /** Waits until Meta has fetched and processed a media container (a video takes a while). */
   async function ready(ctx: PlatformCtx, id: string) {
     for (let n = 0; n < o.tries; n++) {
@@ -192,5 +211,5 @@ export function metaApi(o: {
     ctx.saveToken({ token: long.access_token, userId: '', username: '', at: Date.now() })
   }
 
-  return { tokenOf, fresh, api, ready, authorize, signIn }
+  return { tokenOf, fresh, api, newest, ready, authorize, signIn }
 }

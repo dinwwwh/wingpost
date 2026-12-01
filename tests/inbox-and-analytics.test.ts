@@ -1000,12 +1000,47 @@ describe('Instagram', () => {
     // Instagram threads one level deep: the answer goes under the first comment.
     const sent = up.find((x) => x.path.endsWith('/replies') && x.method === 'POST')
     expect(sent.map((x) => [x.path, x.body.message])).toEqual([['/v26.0/c1/replies', 'In Da Lat!']])
+    // Ann answers under Bea's comment: the answer to Ann goes there too, and names her, or
+    // Instagram would tell Bea instead.
+    up.state.igComments[id][0].replies.data.push({
+      id: 'c4',
+      text: 'Is it far?',
+      username: 'ann',
+      timestamp: new Date().toISOString(),
+    })
+    expect(await c.ok('inbox.sync')).toEqual({ added: 1 })
+    const ann = (await c.ok('inbox.threads', { channel: 'instagram' })).threads.find(
+      (x: any) => x.author === 'ann',
+    )
+    up.clear()
+    await c.ok('inbox.reply', { key: ann.key, text: 'Two hours' })
+    expect(
+      up
+        .find((x) => x.path.endsWith('/replies') && x.method === 'POST')
+        .map((x) => [x.path, x.body.message]),
+    ).toEqual([['/v26.0/c1/replies', '@ann Two hours']])
 
     const r = await c.ok('analytics.report', { days: 7, channel: 'instagram' })
     expect(r.byChannel.find((x: any) => x.id === 'instagram')).toMatchObject({
       impressions: 300,
       engagements: 17,
     })
+  })
+
+  test('new comments on a busy Instagram post all arrive', async () => {
+    const id = up.state.igPosts[0].id
+    const now = new Date().toISOString()
+    // 60 new comments: more than one page of 50.
+    up.state.igComments[id] = [
+      ...Array.from({ length: 60 }, (_, i) => ({
+        id: `busy${i}`,
+        text: `Wow ${i}`,
+        username: `fan${i}`,
+        timestamp: now,
+      })),
+      ...up.state.igComments[id],
+    ]
+    expect(await c.ok('inbox.sync')).toEqual({ added: 60 })
   })
 })
 
@@ -1040,6 +1075,27 @@ describe('Threads', () => {
     expect(r.byChannel.find((x: any) => x.id === 'threads')).toMatchObject({
       impressions: 120,
       engagements: 10,
+    })
+  })
+
+  test('a reply from a private Threads profile arrives with the others', async () => {
+    const p = await c.ok('posts.save', { channels: ['threads'], text: 'Quiet one', action: 'now' })
+    const id = (await waitForPost(c, p.id, 'published')).targets[0].remoteId
+    const at = new Date().toISOString()
+    // Threads names only public profiles.
+    up.state.thReplies[id] = [
+      { id: 'pub1', text: 'Nice', username: 'cam', timestamp: at },
+      { id: 'priv1', text: 'From a private profile', timestamp: at },
+    ]
+    expect(await c.ok('inbox.sync')).toEqual({ added: 2 })
+    const t = (await c.ok('inbox.threads', { channel: 'threads' })).threads.find(
+      (x: any) => x.snippet === 'From a private profile',
+    )
+    expect(t).toMatchObject({ author: 'A private profile' })
+    up.clear()
+    await c.ok('inbox.reply', { key: t.key, text: 'Thank you' })
+    expect(up.find((x) => x.path === '/v1.0/77/threads')[0].body).toMatchObject({
+      reply_to_id: 'priv1',
     })
   })
 
