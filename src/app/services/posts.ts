@@ -275,7 +275,11 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
   const input = once(raw)
   const out: string[] = []
   if (!input.channels.length) out.push('Pick at least one channel.')
-  const media = mediaRows(inst, input.media ?? [])
+  // Each file with the alt text written for this post, else its own.
+  const media = mediaRows(inst, input.media ?? []).map((m) => ({
+    ...m,
+    alt: input.media?.find((r) => r.id === m.id)?.alt ?? m.alt,
+  }))
   const vids = media.filter((m) => m.kind === 'video').length
   const names = channels.namesOf(inst, input.channels)
   for (const [n, id] of input.channels.entries()) {
@@ -337,6 +341,11 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
           : (m.mime === 'image/gif' && takes.maxGifBytes) || takes.maxImageBytes
       if (max && m.size > max && !copy)
         out.push(`${m.name} is larger than ${+(max / 1_000_000).toFixed(1)} MB, the ${name} limit.`)
+      const alt = m.alt?.length ?? 0
+      if (takes.maxAlt && alt > takes.maxAlt)
+        out.push(
+          `${m.name}: its alt text is ${alt.toLocaleString('en-US')} characters; ${name} takes up to ${takes.maxAlt.toLocaleString('en-US')}.`,
+        )
       const longest = m.kind === 'video' && takes.maxVideoSeconds
       if (longest && m.seconds && m.seconds > longest)
         out.push(
@@ -387,6 +396,7 @@ function mediaRows(inst: Instance, refs: { id: string }[]) {
       width: media.width,
       height: media.height,
       seconds: media.seconds,
+      alt: media.alt,
     })
     .from(media)
     .where(

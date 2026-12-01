@@ -218,6 +218,7 @@ export const x: Platform = {
   firstComment: true,
   // X takes MP4 and MOV video, not WebM.
   media: {
+    maxAlt: 1000,
     maxImages: 4,
     maxImageBytes: 5_000_000,
     maxGifBytes: 15_000_000,

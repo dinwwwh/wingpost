@@ -85,7 +85,12 @@ export const discord: Platform = {
   threads: 'messages',
   firstComment: false,
   // Webhooks take files up to 10 MB, videos included.
-  media: { maxImages: 10, maxImageBytes: 10_000_000, maxVideoBytes: 10_000_000 },
+  media: {
+    maxImages: 10,
+    maxImageBytes: 10_000_000,
+    maxVideoBytes: 10_000_000,
+    maxAlt: 1024,
+  },
 
   async test(ctx) {
     const w = await call(ctx, 'Discord webhook')

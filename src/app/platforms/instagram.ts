@@ -123,6 +123,7 @@ export const instagram: Platform = {
   firstComment: true,
   // Photos go as JPEG copies Instagram can take. A video alone goes as a reel; with other files, a carousel.
   media: {
+    maxAlt: 1000,
     maxImages: 20,
     mixed: true,
     imageTypes: ['image/jpeg', 'image/png', 'image/webp'],

@@ -118,6 +118,8 @@ export type Media = {
   /** An animated GIF goes on its own, with no other files (X). */
   gifAlone?: boolean
   maxVideoBytes?: number
+  /** The longest alt text a file may have, in characters; the rest is cut. */
+  maxAlt?: number
   /** The longest video, in seconds. */
   maxVideoSeconds?: number
   /** The most text that can go with the files in one message (Telegram); more goes on its own. */
