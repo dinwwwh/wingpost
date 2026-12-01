@@ -89,6 +89,16 @@ describe('AI agents over MCP', () => {
     expect((await res.json()).error.message).toBe(
       'Too large: at most 20 MB. Send big files by url.',
     )
+    // So is a batch of more messages than an agent needs at once.
+    const many = await fetch(new URL('mcp', s.base), {
+      method: 'POST',
+      headers: { 'authorization': `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify(
+        Array.from({ length: 21 }, (_, id) => ({ jsonrpc: '2.0', id, method: 'ping' })),
+      ),
+    })
+    expect(many.status).toBe(400)
+    expect((await many.json()).error.message).toBe('Too many messages: send at most 20 at once.')
     // Nothing private was ever asked for.
     expect(up.find((x) => x.host !== 'files.example').map((x) => x.host)).toEqual([])
     // Each request went to the address that was checked, not a fresh lookup of the name.
