@@ -212,7 +212,7 @@ describe('upgrading', () => {
     db.close()
   })
 
-  test('rollback puts back the database from before the upgrade', async () => {
+  test('rollback puts back the database from before the upgrade; who is signed out stays out', async () => {
     const dir = firstReleaseFolder()
     const s = await startServer({ dataDir: dir })
     const c = await signIn(s)
@@ -222,6 +222,8 @@ describe('upgrading', () => {
       action: 'draft',
     })
     await s.stop()
+    // The old laptop is lost after the upgrade: everyone is signed out.
+    expect((await runCli(dir, 'reset-access', '--yes')).code).toBe(0)
     // The upgrade kept one copy of the old database.
     expect(
       readdirSync(join(dir, 'backups')).filter((f) => f.startsWith('pre-migrate-')).length,
@@ -253,11 +255,19 @@ describe('upgrading', () => {
     expect(rb.out).toContain('Put back the database from')
     expect(rb.out).toContain('pre-rollback-')
     expect(readdirSync(join(dir, 'backups')).some((f) => f.startsWith('pre-rollback-'))).toBe(true)
+    // The copy still had the laptop signed in; it is not signed in again.
+    const back = new Database(file)
+    expect(back.query("SELECT id FROM sessions WHERE id = 's1'").all()).toEqual([])
+    back.close()
     // It opens again: the old data is there, what was written after the upgrade is not.
     const s2 = await startServer({ dataDir: dir })
     const c2 = await signIn(s2)
     expect((await c2.ok('posts.get', { id: 'p1' })).text).toBe('Old post')
     expect((await c2.call('posts.get', { id: later.id })).status).toBe(404)
+    const log = await c2.ok<{ summary: string }[]>('audit.list', {})
+    expect(log.map((e) => e.summary).join('\n')).toContain(
+      'Restored the database from before the upgrade',
+    )
     await s2.stop()
   })
 

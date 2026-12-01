@@ -113,7 +113,7 @@ If the upgrade of the database fails, nothing is changed and the server stops wi
 
 ## Roll back
 
-If the new version upgraded the database but you want the old one back, stop the server and run `rollback` with the old version. It puts back the copy made before the upgrade (changes made since then are lost) and keeps the replaced database in `backups/`:
+If the new version upgraded the database but you want the old one back, stop the server and run `rollback` with the old version. It puts back the copy made before the upgrade (changes made since then are lost) and keeps the replaced database in `backups/`. Who can sign in stays as it is now, so a session or token ended since stays ended:
 
 ```sh
 docker stop wingpost && docker run --rm -it -v wingpost:/data ghcr.io/dinwwwh/wingpost:<old> rollback

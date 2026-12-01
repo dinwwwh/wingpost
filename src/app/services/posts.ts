@@ -269,9 +269,22 @@ const once = (input: SaveInput): SaveInput => ({
   media: input.media?.filter((m, i, all) => all.findIndex((x) => x.id === m.id) === i),
 })
 
+/** Channels a saved post is already out on: kept as they are, never checked or sent again. */
+function outOn(inst: Instance, id: string | undefined): Set<string> {
+  if (!id) return new Set()
+  const rows = inst.db
+    .select({ id: postTargets.channelId })
+    .from(postTargets)
+    .where(and(eq(postTargets.postId, id), eq(postTargets.status, 'published')))
+    .all()
+  return new Set(rows.map((r) => r.id))
+}
+
 /** Checks a post can go out on its channels; returns human-readable problems. */
 export function problems(inst: Instance, raw: SaveInput): string[] {
   const input = once(raw)
+  const done = outOn(inst, input.id)
+  const due = input.channels.filter((c) => !done.has(c))
   const out: string[] = []
   if (!input.channels.length) out.push('Pick at least one channel.')
   // Each file with the alt text written for this post, else its own.
@@ -280,7 +293,7 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     alt: input.media?.find((r) => r.id === m.id)?.alt ?? m.alt,
   }))
   const vids = media.filter((m) => m.kind === 'video').length
-  const names = channels.namesOf(inst, input.channels)
+  const names = channels.namesOf(inst, due)
   // Nothing written for any channel: say it once, not once per channel.
   const blank =
     !media.length &&
@@ -288,7 +301,7 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
       t?.trim(),
     )
   if (blank && input.channels.length) out.push('Write the post first.')
-  for (const [n, id] of input.channels.entries()) {
+  for (const [n, id] of due.entries()) {
     const r = channels.row(inst, id)
     const p = platform(r.platform)
     const name = names[n]
@@ -455,7 +468,10 @@ function store(inst: Instance, raw: SaveInput, createdBy: string): PostDTO {
       'This post changed since you opened it. Copy your text, then close it and open it again.',
       'CONFLICT',
     )
-  for (const id of input.channels) channels.row(inst, id)
+  // A channel the post is already out on may since be removed or turned off: that part is done.
+  const done = outOn(inst, existing?.id)
+  const due = input.channels.filter((c) => !done.has(c))
+  for (const id of due) channels.row(inst, id)
   if (mediaRows(inst, input.media ?? []).length !== (input.media?.length ?? 0))
     throw new UserError(
       'A file in this post was deleted from the media library. Take it off the post.',
@@ -470,7 +486,7 @@ function store(inst: Instance, raw: SaveInput, createdBy: string): PostDTO {
     if (errs.length) throw new UserError(errs.join(' '))
     status = 'scheduled'
     if (input.action === 'now') at = t
-    else if (input.action === 'queue') at = nextSlot(inst, input.channels, t, input.id)
+    else if (input.action === 'queue') at = nextSlot(inst, due, t, input.id)
     else {
       if (!at) throw new UserError('Pick a date and time.')
       if (inPast(inst, at))
