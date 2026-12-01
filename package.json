@@ -9,7 +9,7 @@
     "format": "bun fmt",
     "format:check": "bun fmt --check",
     "dev": "WINGPOST_DEV=1 bun --watch src/main.ts serve --data ./.data",
-    "test": "bun test --timeout 60000",
+    "test": "bun test --timeout 60000 --parallel=4",
     "test:bin": "bun scripts/build.ts && WINGPOST_BIN=dist/wingpost bun run test",
     "screenshots": "bun scripts/screenshots.ts",
     "typecheck": "tsc --noEmit",
