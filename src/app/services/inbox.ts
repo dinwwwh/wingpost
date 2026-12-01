@@ -240,7 +240,7 @@ export function thread(inst: Instance, key: string) {
   if (!msgs.length) throw new UserError('Conversation not found', 'NOT_FOUND')
   // Who a reply here names first, so the page counts the reply as sent.
   const to = msgs.findLast((m) => !m.mine && m.replyRef)
-  const ch = inst.db.select().from(channelTable).where(eq(channelTable.id, msgs[0].channelId)).get()
+  const ch = channels.find(inst, msgs[0].channelId)
   const mention = (to && ch && platform(ch.platform).replyMention?.(to.replyRef!)) || null
   return { ...summary(key, msgs), messages: messages(msgs), mention }
 }

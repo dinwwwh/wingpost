@@ -277,7 +277,7 @@ export const mastodon: Platform = {
     // As private as theirs.
     const { id } = await api(ctx, '/api/v1/statuses', {
       json: {
-        status: withMention(this.replyMention!(replyRef), text),
+        status: withMention(`@${ref.acct}`, text),
         in_reply_to_id: ref.id,
         visibility: ref.visibility === 'public' ? undefined : ref.visibility,
         // Behind the same content warning, as Mastodon's own app answers.

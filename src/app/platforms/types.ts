@@ -247,7 +247,7 @@ export interface Platform {
   /** Each check costs money (X): wait longer between checks while no replies come in. */
   inboxBackoff?: boolean
   reply?(ctx: PlatformCtx, replyRef: string, text: string): Promise<{ id: string }>
-  /** Who a reply must name to reach them (Mastodon: @name@server); `withMention` adds it. */
+  /** Who a reply must name to reach them (Mastodon: @name@server; Instagram: who replied under someone else's comment); `withMention` adds it. */
   replyMention?(replyRef: string): string | undefined
   metrics?(ctx: PlatformCtx, remoteIds: string[]): Promise<Record<string, Metrics>>
   /** False when the platform does not count impressions, so Analytics says so. */

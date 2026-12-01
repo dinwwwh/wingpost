@@ -102,7 +102,7 @@ export function Inbox() {
   }
   // Characters left in the reply, shown once it gets close to the channel's limit.
   const replyC = th ? chan(th.channelId) : undefined
-  // Counted as sent: Mastodon names the person first.
+  // Counted as sent: some platforms name the person first.
   const left = replyC
     ? replyC.commentLimit - countFor(replyC.platform, withMention(th?.mention, reply))
     : Infinity

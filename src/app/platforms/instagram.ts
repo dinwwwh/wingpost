@@ -289,14 +289,9 @@ export const instagram: Platform = {
   },
 
   async reply(ctx, replyRef, text) {
-    const message = withMention(this.replyMention!(replyRef), text)
-    const r = await api(
-      ctx,
-      `${replyTo(replyRef).id}/replies`,
-      { message },
-      'POST',
-      'Instagram reply',
-    )
+    const { id, user } = replyTo(replyRef)
+    const message = withMention(user && `@${user}`, text)
+    const r = await api(ctx, `${id}/replies`, { message }, 'POST', 'Instagram reply')
     return { id: r.id }
   },
 
