@@ -4,7 +4,7 @@ import * as React from 'react'
 
 import { type Feature, FEATURES } from '../../app/platforms/types'
 import { useApp } from '../ctx'
-import { api, type Channel, orpc, plural, when } from '../lib'
+import { api, type Channel, orpc, plural, showDetail, when } from '../lib'
 import {
   act,
   ConfirmButton,
@@ -25,6 +25,12 @@ export function ChannelsPanel() {
   const params = new URLSearchParams(location.search)
   const [sel, setSel] = React.useState(params.get('ch'))
   const [adding, setAdding] = React.useState(false)
+  // An account picked in the list (or named in the link) comes into view where it sits under it.
+  const [picked, setPicked] = React.useState(params.get('ch') ? 1 : 0)
+  const detail = React.useRef<HTMLDivElement>(null)
+  React.useEffect(() => {
+    if (picked) showDetail(detail.current)
+  }, [picked])
   React.useEffect(() => {
     if (params.get('connected'))
       toast(`${state.channels.find((c) => c.id === params.get('ch'))?.name ?? 'Channel'} connected`)
@@ -63,7 +69,10 @@ export function ChannelsPanel() {
               type="button"
               className="prow-main"
               aria-pressed={c.id === cur.id}
-              onClick={() => setSel(c.id)}
+              onClick={() => {
+                setSel(c.id)
+                setPicked((n) => n + 1)
+              }}
             >
               <Tile id={c.platform} short={c.short} size="sm" />
               <span className="prow-name">
@@ -88,7 +97,7 @@ export function ChannelsPanel() {
           </button>
         )}
       </div>
-      <Detail key={cur.id} c={cur} onToggle={(v) => toggle(cur, v)} />
+      <Detail key={cur.id} c={cur} onToggle={(v) => toggle(cur, v)} box={detail} />
       {adding && (
         <Modal onClose={() => setAdding(false)} className="cm-dialog gd">
           <div className="gd-head">
@@ -189,7 +198,15 @@ async function goConnect(c: Channel) {
   location.href = (await api.channels.connect({ id: c.id })).url
 }
 
-function Detail({ c, onToggle }: { c: Channel; onToggle: (v: boolean) => void }) {
+function Detail({
+  c,
+  onToggle,
+  box,
+}: {
+  c: Channel
+  onToggle: (v: boolean) => void
+  box: React.Ref<HTMLDivElement>
+}) {
   const { canFull, tz } = useApp()
   const [vals, setVals] = React.useState(() => kept(c, {}))
   const [busy, setBusy] = React.useState(false)
@@ -249,7 +266,7 @@ function Detail({ c, onToggle }: { c: Channel; onToggle: (v: boolean) => void })
         ? 'Save and test'
         : 'Test connection'
   return (
-    <div className="chan-detail">
+    <div className="chan-detail" ref={box}>
       <div className="cd-head">
         <Tile id={c.platform} short={c.short} />
         <div className="grow">
