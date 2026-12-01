@@ -163,11 +163,17 @@ export function remove(inst: Instance, actor: Actor, id: string) {
     .select({ n: sql<number>`count(*)` })
     .from(postMedia)
     .innerJoin(posts, eq(posts.id, postMedia.postId))
-    .where(and(eq(postMedia.mediaId, id), inArray(posts.status, ['scheduled', 'publishing'])))
+    .where(
+      and(
+        eq(postMedia.mediaId, id),
+        // A failed post can be retried: it must go out as it was planned too.
+        inArray(posts.status, ['scheduled', 'publishing', 'failed']),
+      ),
+    )
     .get()!.n
   if (due)
     throw new UserError(
-      `${due === 1 ? 'A scheduled post uses' : `${due} scheduled posts use`} ${m.name}. Take it off ${due === 1 ? 'that post' : 'them'} first.`,
+      `${due === 1 ? 'A scheduled or failed post uses' : `${due} scheduled or failed posts use`} ${m.name}. Take it off ${due === 1 ? 'that post' : 'them'} first.`,
       'CONFLICT',
     )
   inst.db.delete(media).where(eq(media.id, id)).run()
