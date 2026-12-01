@@ -48,8 +48,9 @@ jobs:
         run: |
           bun run db:generate
           git status --porcelain src/core/drizzle src/app/drizzle | tee /dev/stderr | (! grep .)
-      # Its system packages come from Ubuntu's mirrors, which drop a connection now and then.
-      - run: bunx playwright install --with-deps chromium || (sleep 30 && bunx playwright install --with-deps chromium)
+      # The browser only: the runner image already has the libraries it needs (it ships Chrome).
+      # --with-deps also fetched fonts from security.ubuntu.com, which was down for over 30 minutes.
+      - run: bunx playwright install chromium
       - run: bun run test
       # The README screenshots come from this script; it must keep working. Compare with docs/images.
       - run: bun run screenshots
@@ -68,8 +69,9 @@ jobs:
         with:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile
-      # Its system packages come from Ubuntu's mirrors, which drop a connection now and then.
-      - run: bunx playwright install --with-deps chromium || (sleep 30 && bunx playwright install --with-deps chromium)
+      # The browser only: the runner image already has the libraries it needs (it ships Chrome).
+      # --with-deps also fetched fonts from security.ubuntu.com, which was down for over 30 minutes.
+      - run: bunx playwright install chromium
       # bun lint and --aot are only in canary builds for now; pin the one we tested with.
       - name: Install Bun canary
         run: |
