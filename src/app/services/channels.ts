@@ -566,7 +566,6 @@ export function remove(inst: Instance, id: string) {
       'CONFLICT',
     )
   const ids = pending.map((x) => x.postId)
-  // Posts that were to go out and now have no channel left: they go back to drafts.
   let drafted = 0
   // All or nothing: a crash part way never leaves a scheduled post with no channel.
   inst.db.transaction(() => {
@@ -600,7 +599,7 @@ export function remove(inst: Instance, id: string) {
       )
       const orphans = ids.filter((x) => !left.has(x))
       for (const postId of orphans) inst.jobs.cancel(`post:${postId}`)
-      drafted = pending.filter((x) => orphans.includes(x.postId) && x.status !== 'draft').length
+      drafted = pending.filter((x) => !left.has(x.postId) && x.status !== 'draft').length
       if (orphans.length)
         inst.db
           .update(posts)

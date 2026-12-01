@@ -299,7 +299,9 @@ async function prune(inst: Instance, c: ReturnType<typeof connect>, name: string
  * forever (Bun's S3 writer has no timeout). Each step may take five times the usual wait: a part
  * is 8 MB, which a slow line takes a while to send.
  */
-function inTime<T>(inst: Instance, step: T | Promise<T>): Promise<T> {
+function inTime<T>(inst: Instance, step: T | Promise<T>): T | Promise<T> {
+  // Most writes only buffer and answer at once; only a pending one needs a timer.
+  if (!(step instanceof Promise)) return step
   let timer: Timer | undefined
   const stalled = new Promise<never>((_, fail) => {
     timer = setTimeout(

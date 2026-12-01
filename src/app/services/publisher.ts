@@ -71,21 +71,19 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
       inst,
       going.map((tg) => tg.channelId),
     )
-    const notes = going.map((tg, n) => {
+    const lines = [
+      `Missed its time (${when(inst, job.runAt)}) while ${BRAND.name} was off. Use Retry to post it now, or pick a new time.`,
+    ]
+    for (const [n, tg] of going.entries()) {
       const msg = unsure(names[n], tg.sending!, tg.remoteParts?.length ?? 0)
       inst.db
         .update(postTargets)
         .set({ status: 'failed', error: msg })
         .where(and(eq(postTargets.postId, postId), eq(postTargets.channelId, tg.channelId)))
         .run()
-      return `${names[n]}: ${msg}`
-    })
-    throw new PermanentError(
-      [
-        `Missed its time (${when(inst, job.runAt)}) while ${BRAND.name} was off. Use Retry to post it now, or pick a new time.`,
-        ...notes,
-      ].join('\n'),
-    )
+      lines.push(`${names[n]}: ${msg}`)
+    }
+    throw new PermanentError(lines.join('\n'))
   }
   const t = inst.now()
   inst.db

@@ -84,13 +84,14 @@ export function shortLink(url: string): string {
   }
 }
 
-/** Bluesky counts the text as posted, with links shortened. */
-const countBluesky = (text: string) => graphemes(text.replace(LINK_RE, shortLink))
+/** Bluesky posts links shortened, and counts the text as posted. */
+const asBluesky = (text: string) => text.replace(LINK_RE, shortLink)
+const countBluesky = (text: string) => graphemes(asBluesky(text))
 
 const utf8 = new TextEncoder()
 /** Bytes of the text as posted (Bluesky also takes at most 3000, which many emoji reach first). */
 export const bytesFor = (id: string, text: string) =>
-  utf8.encode(id === 'bluesky' ? text.replace(LINK_RE, shortLink) : text).length
+  utf8.encode(id === 'bluesky' ? asBluesky(text) : text).length
 
 /** Mastodon counts each link as 23 characters, and @name@server as @name. */
 const countMastodon = (text: string) =>
