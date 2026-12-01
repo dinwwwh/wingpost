@@ -666,9 +666,9 @@ export function startUpstream() {
             })
           const one = p.match(/^\/v26\.0\/(\w+)$/)
           if (one && state.igContainers[one[1]]) {
-            // Like Instagram: a reel is still processing the first time it is asked about.
+            // Like Instagram: a video is still processing the first time it is asked about.
             const c = state.igContainers[one[1]]
-            const busy = c.media_type === 'REELS' && c.checks++ === 0
+            const busy = !!c.video_url && c.checks++ === 0
             return json({ id: one[1], status_code: busy ? 'IN_PROGRESS' : 'FINISHED' })
           }
           if (one && state.igPosts.some((x) => x.id === one[1]))

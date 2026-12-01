@@ -298,7 +298,7 @@ export const x: Platform = {
       if (ids[i]) continue // already live from an earlier try
       const body: any = { text: part.text }
       if (part.media.length) {
-        const media = pickMedia(part.media, this.media.maxImages)
+        const media = pickMedia(part.media, this.media)
         body.media = { media_ids: await Promise.all(media.map((m) => uploadMedia(ctx, m))) }
       }
       if (i > 0) body.reply = { in_reply_to_tweet_id: ids[i - 1] }

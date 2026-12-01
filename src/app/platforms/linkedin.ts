@@ -291,7 +291,7 @@ export const linkedin: Platform = {
     // Item 0 is the post; each thread post, then the first comment, is a comment under it.
     let urn = progress.done[0]
     if (!urn) {
-      const files = pickMedia(media, this.media.maxImages)
+      const files = pickMedia(media, this.media)
       const video = files[0]?.kind === 'video'
       const ids = video
         ? [await uploadVideo(ctx, files[0])]

@@ -164,6 +164,7 @@ export const threads: Platform = {
   // Photos go as JPEG copies at most 1440 px wide, the widest Threads shows, so any size works.
   media: {
     maxImages: 20,
+    mixed: true,
     imageTypes: ['image/jpeg', 'image/png', 'image/webp'],
     videoTypes: ['video/mp4', 'video/quicktime'],
     maxImageBytes: 8_000_000,
@@ -204,7 +205,7 @@ export const threads: Platform = {
     const ids = [...progress.done]
     for (const [i, part] of parts.entries()) {
       if (ids[i]) continue // already live from an earlier try
-      const media = pickMedia(part.media, this.media.maxImages)
+      const media = pickMedia(part.media, this.media)
       const c = await container(ctx, userId, part.text, media, ids[i - 1])
       progress.sending(i)
       ids[i] = await publish(ctx, userId, c)

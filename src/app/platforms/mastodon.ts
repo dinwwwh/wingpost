@@ -211,7 +211,7 @@ export const mastodon: Platform = {
     const ids = [...progress.done]
     for (const [i, part] of parts.entries()) {
       if (ids[i]) continue // already live from an earlier try
-      const media = pickMedia(part.media, this.media.maxImages)
+      const media = pickMedia(part.media, this.media)
       const mediaIds = await Promise.all(media.map((m) => upload(ctx, m)))
       progress.sending(i)
       const { id } = await api(ctx, '/api/v1/statuses', {

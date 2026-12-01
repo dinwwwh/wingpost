@@ -316,11 +316,14 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     }
     // Found out now, not when the post is due.
     if (takes.byUrl && media.length && !reachable(inst.baseUrl)) out.push(needsPublicUrl(name))
-    if (vids && media.length > 1) out.push(`${name} takes one video on its own, with no images.`)
+    if (vids && media.length > 1 && !takes.mixed)
+      out.push(`${name} takes one video on its own, with no images.`)
     else if (takes.gifAlone && media.length > 1 && media.some((m) => m.mime === 'image/gif'))
-      out.push(`${name} takes one GIF on its own, with no other images.`)
-    if (media.length - vids > takes.maxImages)
-      out.push(`${name} takes at most ${takes.maxImages} images.`)
+      out.push(`${name} takes one GIF on its own, with no other files.`)
+    if (takes.mixed ? media.length > takes.maxImages : media.length - vids > takes.maxImages)
+      out.push(
+        `${name} takes at most ${takes.maxImages} ${takes.mixed ? 'photos and videos' : 'images'}.`,
+      )
     for (const m of media) {
       // A photo that is too big, or of a type the channel does not show, goes out as a JPEG copy,
       // where the file is sent itself or a JPEG copy is.

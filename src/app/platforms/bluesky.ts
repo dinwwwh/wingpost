@@ -367,7 +367,7 @@ export const bluesky: Platform = {
     for (const [i, part] of parts.entries()) {
       if (refs[i]) continue
       const record = await newPost(ctx, part.text)
-      const media = pickMedia(part.media, this.media.maxImages)
+      const media = pickMedia(part.media, this.media)
       // Without its shape bsky.app shows the file in a square frame, cropped.
       const shape = (m: (typeof media)[number]) =>
         m.width && m.height ? { aspectRatio: { width: m.width, height: m.height } } : {}

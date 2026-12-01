@@ -980,10 +980,10 @@ describe('publishing a post', () => {
     ])
     // On X a GIF goes out alone; on Telegram too, since an album would show it still.
     expect(await problems('x', gif.id, photo.id)).toEqual([
-      'X takes one GIF on its own, with no other images.',
+      'X takes one GIF on its own, with no other files.',
     ])
     expect(await problems('telegram', photo.id, gif.id)).toEqual([
-      'Telegram takes one GIF on its own, with no other images.',
+      'Telegram takes one GIF on its own, with no other files.',
     ])
     for (const m of [photo, clip, gif, png]) await c.ok('media.remove', { id: m.id })
   })
@@ -2085,6 +2085,54 @@ describe('channels and limits', () => {
       action: 'now',
     })
     expect(alone.problems).toEqual([])
+  })
+
+  test('Instagram, Threads and Telegram take photos and a video together in one post', async () => {
+    await connectInstagram(c)
+    await connectThreads(c)
+    await connectTelegram(c)
+    const v = await uploadMp4(c)
+    const img = await uploadPng(c)
+    await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+    try {
+      up.clear()
+      const p = await c.ok('posts.save', {
+        channels: ['instagram', 'threads', 'telegram'],
+        text: 'Clip and photo',
+        media: [{ id: img.id }, { id: v.id }],
+        action: 'now',
+      })
+      await waitForPost(c, p.id, 'published')
+      // One carousel each, the video in it, published once every item has been processed.
+      const kinds = (path: string) =>
+        up
+          .find((x) => x.path === path && x.method === 'POST')
+          .map((x) => (x.body.video_url ? 'video' : x.body.image_url ? 'photo' : x.body.media_type))
+      expect(kinds('/v26.0/88/media')).toEqual(['photo', 'video', 'CAROUSEL'])
+      expect(kinds('/v1.0/77/threads')).toEqual(['photo', 'video', 'CAROUSEL'])
+      const igChecks = up.find((x) => /^\/v26\.0\/ic\d+$/.test(x.path))
+      expect(up.find((x) => x.path === '/v26.0/88/media_publish')[0].at).toBeGreaterThanOrEqual(
+        igChecks.at(-1)!.at,
+      )
+      const album = up.find((x) => x.path.endsWith('/sendMediaGroup'))[0].body
+      expect(JSON.parse(album.media).map((m: any) => m.type)).toEqual(['photo', 'video'])
+      // The video counts toward the files a post takes: up to 10 on Telegram, 20 on Instagram.
+      const imgs = [img]
+      while (imgs.length < 10) imgs.push(await uploadPng(c))
+      const check = async (n: number) =>
+        (
+          await c.ok('posts.check', {
+            channels: ['instagram', 'telegram'],
+            text: 'Many',
+            media: [v, ...imgs].slice(0, n).map((m) => ({ id: m.id })),
+            action: 'now',
+          })
+        ).problems
+      expect(await check(10)).toEqual([])
+      expect(await check(11)).toEqual(['Telegram takes at most 10 photos and videos.'])
+    } finally {
+      await c.ok('settings.savePublicUrl', { url: s.base })
+    }
   })
 
   test('a Mastodon video waits until the server has processed it', async () => {
