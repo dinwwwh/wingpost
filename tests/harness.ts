@@ -122,8 +122,17 @@ export async function startServer(
     noUrl?: boolean
     /** Start again where a stopped server was: same port, so open pages and cookies carry over. */
     port?: number
+    tries?: number
   } = {},
-) {
+): Promise<{
+  base: string
+  port: number
+  dataDir: string
+  proc: Bun.Subprocess<'ignore', 'pipe', 'pipe'>
+  cli: (...args: string[]) => Promise<{ out: string; err: string; code: number }>
+  code: (scope?: Scope, name?: string) => Promise<string>
+  stop: (now?: boolean) => Promise<void>
+}> {
   const port = opts.port ?? freePort()
   const dataDir = opts.dataDir ?? tmp('wp-data')
   const url = `http://127.0.0.1:${port}${opts.path ?? ''}`
@@ -146,7 +155,23 @@ export async function startServer(
   })
   running.add(proc)
   void proc.exited.then(() => running.delete(proc))
+  // Read what it prints, so a full pipe never stalls it, and to know it is this server that listens.
+  let log = ''
+  for (const stream of [proc.stdout, proc.stderr])
+    void (async () => {
+      for await (const text of stream.pipeThrough(new TextDecoderStream()))
+        log = (log + text).slice(-20_000)
+    })()
   const base = url.endsWith('/') ? url : url + '/'
+  if (!opts.cmd) {
+    // The port was free a moment ago, but a server from a test file running alongside may take it
+    // first: then another server would answer here. Start again on another port.
+    const until = Date.now() + 20_000
+    while (!log.includes(' listening on ') && proc.exitCode === null && Date.now() < until)
+      await Bun.sleep(20)
+    if (proc.exitCode !== null && !opts.port && (opts.tries ?? 0) < 3)
+      return startServer({ ...opts, dataDir, tries: (opts.tries ?? 0) + 1 })
+  }
   await waitFor((opts.noUrl ? `http://127.0.0.1:${port}/` : base) + 'manifest.webmanifest')
   const cli = async (...args: string[]) => {
     const p = Bun.spawn([...BIN, ...args, '--data', dataDir], {
