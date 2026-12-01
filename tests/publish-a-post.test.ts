@@ -2602,11 +2602,14 @@ describe('channels and limits', () => {
         action: 'now',
       })
       await waitForPost(c, p.id, 'published')
-      // One carousel each, the video in it, published once every item has been processed.
-      const kinds = (path: string) =>
-        up
+      // One carousel each, the video in it, published once every item has been processed. The
+      // items are made side by side, so in either order.
+      const kinds = (path: string) => {
+        const k = up
           .find((x) => x.path === path && x.method === 'POST')
           .map((x) => (x.body.video_url ? 'video' : x.body.image_url ? 'photo' : x.body.media_type))
+        return [...k.slice(0, -1).toSorted(), k.at(-1)]
+      }
       expect(kinds('/v26.0/88/media')).toEqual(['photo', 'video', 'CAROUSEL'])
       expect(kinds('/v1.0/77/threads')).toEqual(['photo', 'video', 'CAROUSEL'])
       const igChecks = up.find((x) => /^\/v26\.0\/ic\d+$/.test(x.path))
