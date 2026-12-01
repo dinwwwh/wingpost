@@ -47,6 +47,9 @@ export { allows, type Scope, SCOPE_LABEL, SCOPES } from '../core/scopes'
 
 /** Signs this browser out and reloads, so nothing from the session stays in memory. */
 export async function signOut() {
+  // This device stops getting notifications too, so they show as off after signing in again.
+  const reg = await navigator.serviceWorker?.getRegistration().catch(() => undefined)
+  await (await reg?.pushManager?.getSubscription())?.unsubscribe().catch(() => {})
   await api.auth.signOut().catch(() => {})
   location.href = url('./')
 }

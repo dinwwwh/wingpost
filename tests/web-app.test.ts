@@ -1,6 +1,7 @@
 // Browser end-to-end tests: the real server and the built web app, driven in Chromium.
 // Set SHOTS=<dir> to save screenshots of each screen (desktop and phone).
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { createECDH } from 'node:crypto'
 
 import { type Browser, chromium, devices, type Locator, type Page } from 'playwright'
 
@@ -303,6 +304,70 @@ describe('web app', () => {
     await see(desk.locator('#code-in'))
     await desk.close()
     await page.close()
+  }, 30_000)
+
+  test('notifications on a device follow its sign-in: off after signing out, back on after a sign-out elsewhere', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } })
+    // Headless Chromium has no push service and blocks notifications: stand in a push service that
+    // keeps the subscription in localStorage, with notifications allowed.
+    const sub = {
+      endpoint: 'https://push.example/this-browser',
+      keys: {
+        p256dh: createECDH('prime256v1').generateKeys().toString('base64url'),
+        auth: 'YWJjZGVmZ2hpamtsbW5vcA',
+      },
+    }
+    await ctx.addInitScript((j) => {
+      const make = () =>
+        localStorage.getItem('fake-push') && {
+          endpoint: j.endpoint,
+          toJSON: () => j,
+          unsubscribe: async () => (localStorage.removeItem('fake-push'), true),
+        }
+      Object.defineProperty(Notification, 'permission', { get: () => 'granted' })
+      Notification.requestPermission = async () => 'granted'
+      PushManager.prototype.getSubscription = async () => make() as any
+      PushManager.prototype.subscribe = async () => (
+        localStorage.setItem('fake-push', '1'),
+        make() as any
+      )
+    }, sub)
+    const c = await signIn(s, 'full', 'Desk')
+    await c.ok('settings.finishSetup')
+    const page = track(await ctx.newPage())
+    const sw = page.getByRole('switch', { name: 'Notifications on this device' })
+    const pushed = async () => {
+      up.clear()
+      await c.ok('push.test')
+      return up.find((x) => x.path === '/this-browser').length
+    }
+    await login(page, 'full', 'Push laptop')
+    await page.goto(s.base + 'settings/general')
+    await sw.click()
+    await see(page.locator('.card-h p'), 'This device gets a notification')
+    expect(await pushed()).toBe(1)
+
+    // Signing out here turns them off on this device, and they show as off after signing in again.
+    await page.goto(s.base + 'settings/access')
+    await page.getByRole('button', { name: 'Sign out here' }).click()
+    await see(page.locator('#code-in'))
+    expect(await pushed()).toBe(0)
+    await login(page, 'full', 'Push laptop')
+    await page.goto(s.base + 'settings/general')
+    await see(page.locator('.card-h p'), 'Get a notification when someone replies')
+    expect(await sw.getAttribute('aria-checked')).toBe('false')
+
+    // Signed out from another device: once signed in again, the device that shows On gets them.
+    await sw.click()
+    await see(page.locator('.card-h p'), 'This device gets a notification')
+    const id = (await c.ok<any[]>('access.sessions')).find((x) => x.name === 'Push laptop')?.id
+    await c.ok('access.revoke', { id })
+    expect(await pushed()).toBe(0)
+    await login(page, 'full', 'Push laptop')
+    await page.goto(s.base + 'settings/general')
+    await see(page.locator('.card-h p'), 'This device gets a notification')
+    expect(await pushed()).toBe(1)
+    await ctx.close()
   }, 30_000)
 
   test('a draft session can open a scheduled post but not change it', async () => {
@@ -1428,16 +1493,18 @@ describe('web app', () => {
     await api.ok('settings.finishSetup')
     const { timezone } = await api.ok('settings.saveGeneral', {})
     await api.ok('settings.saveGeneral', { timezone: 'UTC' })
+    // Away from the hour now, where posts from other tests sit too.
     const now = new Date()
+    const base = now.getUTCHours() < 12 ? 15 : 8
     const at = (h: number) =>
-      new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), h))
+      new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), base + h))
     const ids = []
     for (const [h, text] of [
-      [9, 'Busy 9'],
-      [10, 'Busy 10'],
-      [11, 'Busy 11'],
-      [12, 'Busy 12'],
-      [12, 'Also at 12'],
+      [0, 'Busy A'],
+      [1, 'Busy B'],
+      [2, 'Busy C'],
+      [3, 'Busy D'],
+      [3, 'Also with D'],
     ] as const)
       ids.push(
         (
@@ -1463,10 +1530,10 @@ describe('web app', () => {
       .locator('.mday-today')
       .getByRole('button', { name: /^\+\d+ more$/ })
       .click()
-    await see(page.locator('.ev', { hasText: 'Busy 12' }))
+    await see(page.locator('.ev', { hasText: 'Busy D' }))
     // Two posts at the same time sit side by side, so neither hides the other.
     const [a, b] = await Promise.all(
-      ['Busy 12', 'Also at 12'].map(
+      ['Busy D', 'Also with D'].map(
         async (t) => (await page.locator('.ev', { hasText: t }).boundingBox())!,
       ),
     )
@@ -1481,7 +1548,7 @@ describe('web app', () => {
       .locator('.mday-today')
       .getByRole('button', { name: /posts\. Show its week$/ })
       .click()
-    await see(phone.locator('.ag-row', { hasText: 'Busy 12' }))
+    await see(phone.locator('.ag-row', { hasText: 'Busy D' }))
     await ctx.close()
     for (const id of ids) await api.ok('posts.remove', { id })
     await api.ok('settings.saveGeneral', { timezone })

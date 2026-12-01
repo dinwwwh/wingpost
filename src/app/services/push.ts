@@ -33,19 +33,22 @@ function vapid(inst: Instance): Vapid {
 
 export const publicKey = (inst: Instance) => vapid(inst).publicKey
 
+/** True when this device was not getting notifications for this session before. */
 export function subscribe(
   inst: Instance,
   sub: { endpoint: string; keys: { p256dh: string; auth: string } },
   sessionId: string,
-) {
+): boolean {
   const u = new URL(sub.endpoint)
   if (u.protocol !== 'https:') throw new UserError('Push endpoint must be https')
   const keys = { p256dh: sub.keys.p256dh, auth: sub.keys.auth, sessionId }
+  const had = inst.db.select().from(pushSubs).where(eq(pushSubs.endpoint, sub.endpoint)).get()
   inst.db
     .insert(pushSubs)
     .values({ endpoint: sub.endpoint, ...keys, createdAt: inst.now() })
     .onConflictDoUpdate({ target: pushSubs.endpoint, set: keys })
     .run()
+  return had?.sessionId !== sessionId
 }
 
 /** True when this device was getting notifications. */
