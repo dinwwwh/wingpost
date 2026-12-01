@@ -122,10 +122,9 @@ export async function upload(inst: Instance, actor: Actor, file: File, alt = '')
   const key = `${inst.now().toISOString().slice(0, 7)}/${id}.${ext}`
   // Written straight from the upload, never copied into memory; the size is read from the header.
   await inst.files.put(key, file)
+  // As the photo shows: a phone photo turned by its EXIF orientation reports its turned size.
   const dims =
-    kind === 'image'
-      ? imageSize(new Uint8Array(await file.slice(0, 512 * 1024).arrayBuffer()))
-      : null
+    kind === 'image' ? await new Bun.Image(inst.files.path(key)).metadata().catch(() => null) : null
   inst.db
     .insert(media)
     .values({
@@ -134,8 +133,8 @@ export async function upload(inst: Instance, actor: Actor, file: File, alt = '')
       kind,
       mime,
       size: file.size,
-      width: dims?.w ?? null,
-      height: dims?.h ?? null,
+      width: dims?.width ?? null,
+      height: dims?.height ?? null,
       alt: alt.slice(0, 1500),
       fileKey: key,
       createdAt: inst.now(),
@@ -174,45 +173,6 @@ export function remove(inst: Instance, actor: Actor, id: string) {
   inst.files.remove(m.fileKey)
   inst.audit.add(actor, 'media.delete', `Deleted the file ${m.name}`, id)
   return { ok: true }
-}
-
-/** Width and height from PNG, GIF, JPEG or WebP headers. */
-function imageSize(b: Uint8Array): { w: number; h: number } | null {
-  // Every header below fits in 30 bytes; a shorter file is cut off.
-  if (b.length < 30) return null
-  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength)
-  if (b[0] === 0x89 && b[1] === 0x50) return { w: dv.getUint32(16), h: dv.getUint32(20) }
-  if (b[0] === 0x47 && b[1] === 0x49) return { w: dv.getUint16(6, true), h: dv.getUint16(8, true) }
-  if (b[0] === 0xff && b[1] === 0xd8) {
-    let o = 2
-    while (o + 9 < b.length) {
-      if (b[o] !== 0xff) {
-        o++
-        continue
-      }
-      const marker = b[o + 1]
-      const len = dv.getUint16(o + 2)
-      if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc)
-        return { h: dv.getUint16(o + 5), w: dv.getUint16(o + 7) }
-      o += 2 + len
-    }
-    return null
-  }
-  if (b[0] === 0x52 && b[1] === 0x49 && b[8] === 0x57) {
-    const fmt = String.fromCharCode(b[12], b[13], b[14], b[15])
-    if (fmt === 'VP8X')
-      return {
-        w: 1 + (b[24] | (b[25] << 8) | (b[26] << 16)),
-        h: 1 + (b[27] | (b[28] << 8) | (b[29] << 16)),
-      }
-    if (fmt === 'VP8 ')
-      return { w: dv.getUint16(26, true) & 0x3fff, h: dv.getUint16(28, true) & 0x3fff }
-    if (fmt === 'VP8L') {
-      const v = dv.getUint32(21, true)
-      return { w: (v & 0x3fff) + 1, h: ((v >> 14) & 0x3fff) + 1 }
-    }
-  }
-  return null
 }
 
 /** Photos that can be made smaller to fit a channel's limit (not GIFs: they would stop moving). */

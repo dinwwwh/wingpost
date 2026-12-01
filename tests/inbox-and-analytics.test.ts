@@ -10,6 +10,7 @@ import {
   connectMastodon,
   connectThreads,
   type Server,
+  serverDb,
   signIn,
   startServer,
   until,
@@ -507,7 +508,7 @@ describe('phone notifications', () => {
 
   test('your phone hears a week before LinkedIn signs you out, once', async () => {
     await connectLinkedIn(c)
-    const db = new Database(join(s.dataDir, 'wingpost.sqlite'))
+    const db = serverDb(s)
     const q = "SELECT value FROM secrets WHERE name = 'channel:linkedin:token'"
     const t = JSON.parse((db.query(q).get() as any).value)
     db.query("UPDATE secrets SET value = ? WHERE name = 'channel:linkedin:token'").run(
@@ -918,7 +919,7 @@ describe('Threads', () => {
   })
 
   test('a Threads sign-in is renewed when it is a week old, even with nothing posted, and an expired one asks to reconnect', async () => {
-    const db = new Database(join(s.dataDir, 'wingpost.sqlite'))
+    const db = serverDb(s)
     const age = (days: number) => {
       const row: any = db
         .query("SELECT value FROM secrets WHERE name = 'channel:threads:token'")
