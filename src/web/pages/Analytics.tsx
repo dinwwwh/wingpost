@@ -2,7 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import { Chips, useApp } from '../ctx'
-import { accountName, fmtN, orpc, parts, shortDate, when } from '../lib'
+import { accountName, fmtN, orpc, parts, shortDate, whenInText } from '../lib'
 import { Seg, Tile } from '../ui'
 
 export function Analytics() {
@@ -88,7 +88,7 @@ export function Analytics() {
           className="muted small"
           title="Numbers are fetched when you open this page: at most every 15 minutes, or once a day for posts older than two days."
         >
-          {r.fetchedAt ? `Numbers from ${when(r.fetchedAt, tz)}` : 'No numbers yet'}
+          {r.fetchedAt ? `Numbers from ${whenInText(r.fetchedAt, tz)}` : 'No numbers yet'}
         </span>
       </div>
       <div className="kpis">

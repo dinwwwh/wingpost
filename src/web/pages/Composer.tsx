@@ -25,7 +25,7 @@ import {
   tzLabel,
   url,
   VIDEO_TYPES,
-  when,
+  whenInText,
   zoned,
 } from '../lib'
 import { act, ConfirmButton, Icon, Modal, STATUS_LABEL, Switch, Tile, toast } from '../ui'
@@ -245,7 +245,7 @@ function Editor({
           ? 'Draft saved'
           : action === 'now'
             ? 'Publishing now'
-            : `Scheduled for ${when(p.scheduledAt!, tz)}`,
+            : `Scheduled for ${whenInText(p.scheduledAt!, tz)}`,
       )
       onClose()
       void refresh()
@@ -310,7 +310,7 @@ function Editor({
                 <span>
                   {post.attempts} {post.attempts === 1 ? 'try' : 'tries'}
                 </span>
-                {post.lastTryAt && <span>Last try: {when(post.lastTryAt, tz)}</span>}
+                {post.lastTryAt && <span>Last try: {whenInText(post.lastTryAt, tz)}</span>}
               </div>
               <div className="fail-acts">
                 {/* The channel needs a fix in Settings first: a new login, or its keys. */}
@@ -336,7 +336,7 @@ function Editor({
           )}
           {out && (
             <div className="nochs">
-              This post went out {post.publishedAt ? when(post.publishedAt, tz) : 'already'}.{' '}
+              This post went out {post.publishedAt ? whenInText(post.publishedAt, tz) : 'already'}.{' '}
               {post.targets
                 .filter((t) => t.remoteUrl)
                 .map((t) => (
@@ -822,7 +822,7 @@ function Editor({
                   disabled={held || !slot.data?.at}
                   title={
                     slot.data?.at
-                      ? `Next free slot: ${when(slot.data.at, tz)}`
+                      ? `Next free slot: ${whenInText(slot.data.at, tz)}`
                       : (slot.data?.reason ?? undefined)
                   }
                   onClick={() => save('queue')}

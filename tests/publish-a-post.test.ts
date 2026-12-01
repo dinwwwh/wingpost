@@ -571,6 +571,27 @@ describe('publishing a post', () => {
     ).toBe('400 The Threads version has 6 links; Threads takes at most 5.')
   })
 
+  test('an empty post asks once to be written, not once per channel', async () => {
+    const check = async (post: object) =>
+      (
+        await c.ok('posts.check', {
+          channels: ['x', 'bluesky', 'instagram'],
+          text: '',
+          action: 'now',
+          ...post,
+        })
+      ).problems
+    expect(await check({ text: '  ' })).toEqual([
+      'Write the post first.',
+      'Instagram needs a photo or video.',
+    ])
+    // Written for one channel only: the others are named.
+    expect(await check({ overrides: { bluesky: 'Only on Bluesky' } })).toEqual([
+      'The X version is empty.',
+      'Instagram needs a photo or video.',
+    ])
+  })
+
   test('a post says plainly when it holds more than Wingpost takes', async () => {
     // A channel group may hold up to 100 channels, and a post can go to all of them.
     expect(

@@ -19,7 +19,7 @@ import {
   postsByDay,
   postText,
   today,
-  when,
+  whenInText,
   zoned,
 } from '../lib'
 import { act, Icon, Seg } from '../ui'
@@ -155,7 +155,7 @@ export function Calendar() {
     if (!p) return
     const old = zoned(postAt(p), tz)
     const at = fromZoned(date, time ?? old.time, tz)
-    await act(api.posts.move({ id: p.id, at }), `Moved to ${when(at, tz)}`)
+    await act(api.posts.move({ id: p.id, at }), `Moved to ${whenInText(at, tz)}`)
   }
   const dragProps = (p: Post) => ({
     draggable: canChangePost(scope, p.status),

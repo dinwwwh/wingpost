@@ -5,7 +5,7 @@ import type { PostDTO } from './posts'
 import { tz } from './settings'
 
 const on = (inst: Instance, ids: string[]) =>
-  ids.length ? ` on ${namesOf(inst, ids).join(', ')}` : ''
+  ids.length ? ` on ${new Intl.ListFormat('en').format(namesOf(inst, ids))}` : ''
 const snip = (t: string) => {
   const s = t.replace(/\s+/g, ' ').trim()
   return s.length > 60 ? s.slice(0, 57) + '…' : s || '(no text)'

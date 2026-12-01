@@ -4,7 +4,7 @@ import * as React from 'react'
 
 import { type Feature, FEATURES } from '../../app/platforms/types'
 import { useApp } from '../ctx'
-import { api, type Channel, orpc, plural, showDetail, when } from '../lib'
+import { api, type Channel, orpc, plural, showDetail, whenInText } from '../lib'
 import {
   act,
   ConfirmButton,
@@ -374,7 +374,7 @@ function Detail({
               {c.keysUpdatedAt && (
                 <p className="muted small">
                   Saved secrets can't be viewed again, only replaced. Last replaced{' '}
-                  {when(c.keysUpdatedAt, tz)}.
+                  {whenInText(c.keysUpdatedAt, tz)}.
                 </p>
               )}
             </div>
@@ -677,7 +677,9 @@ function InboxEvery({ c }: { c: Channel }) {
       {c.inbox!.note && (
         <p className="muted small">{c.inbox!.note} You can always check now from the inbox.</p>
       )}
-      {c.inbox!.nextAt && <p className="muted small">Next check: {when(c.inbox!.nextAt, tz)}</p>}
+      {c.inbox!.nextAt && (
+        <p className="muted small">Next check: {whenInText(c.inbox!.nextAt, tz)}</p>
+      )}
     </div>
   )
 }

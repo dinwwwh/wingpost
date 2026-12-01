@@ -282,6 +282,13 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
   }))
   const vids = media.filter((m) => m.kind === 'video').length
   const names = channels.namesOf(inst, input.channels)
+  // Nothing written for any channel: say it once, not once per channel.
+  const blank =
+    !media.length &&
+    ![input.text, ...(input.thread ?? []), ...Object.values(input.overrides ?? {})].some((t) =>
+      t?.trim(),
+    )
+  if (blank && input.channels.length) out.push('Write the post first.')
   for (const [n, id] of input.channels.entries()) {
     const r = channels.row(inst, id)
     const p = platform(r.platform)
@@ -294,7 +301,7 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     if (status === 'need') out.push(`${name} is not set up yet. Finish it in Settings › Channels.`)
     const [t] = textFor(p.threads, input.overrides?.[id] ?? input.text, input.thread ?? [])
     if (takes.needed && !media.length) out.push(`${name} needs a photo or video.`)
-    else if (!t.trim() && !media.length) out.push(`The ${name} version is empty.`)
+    else if (!blank && !t.trim() && !media.length) out.push(`The ${name} version is empty.`)
     if (count(t) > limit) out.push(`${tooLong(`The ${name} version`, count(t) - limit)}.`)
     // Each part goes out as its own post, so each has its own link limit.
     const links = (what: string, text: string) => {
