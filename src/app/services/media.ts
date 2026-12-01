@@ -332,7 +332,8 @@ export async function fit(m: MediaFile, takes: Media): Promise<MediaFile> {
   const over = !!max && m.size > max
   const exif = !!takes.keepsExif && m.mime === 'image/jpeg'
   const type = !!takes.imageTypes && !takes.imageTypes.includes(m.mime)
-  if (m.kind !== 'image' || !shrinks(m.mime) || !(over || exif || type)) return m
+  const big = !!takes.maxSide && Math.max(m.width ?? 0, m.height ?? 0) > takes.maxSide
+  if (m.kind !== 'image' || !shrinks(m.mime) || !(over || exif || type || big)) return m
   const src = await m.file.bytes()
   for (const [side, quality] of [
     [2048, 85],

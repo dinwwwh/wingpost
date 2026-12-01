@@ -222,9 +222,10 @@ export const linkedin: Platform = {
   threads: 'comments',
   commentLimit: 1250,
   firstComment: true,
-  // LinkedIn takes MP4 video up to 500 MB.
+  // LinkedIn takes MP4 video up to 500 MB, and photos under 36 megapixels (6000 x 6000 is just under).
   media: {
     maxImages: 20,
+    maxSide: 6000,
     imageTypes: ['image/jpeg', 'image/png', 'image/gif'],
     videoTypes: ['video/mp4'],
     maxVideoBytes: 500_000_000,

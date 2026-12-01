@@ -141,13 +141,16 @@ export const telegram: Platform = {
   oauth: false,
   threads: false,
   firstComment: false,
-  // Bots can upload photos up to 10 MB and other files up to 50 MB. An album takes no animation,
-  // so a GIF goes alone (as one) or it would show still.
+  // Bots can upload photos up to 10 MB and other files up to 50 MB; a photo's width and height add
+  // up to at most 10000 px, one at most 20 times the other. An album takes no animation, so a GIF
+  // goes alone (as one) or it would show still.
   media: {
     maxImages: 10,
     mixed: true,
     gifAlone: true,
     maxImageBytes: 10_000_000,
+    maxSide: 5000,
+    aspect: ['1:20', '20:1'],
     maxVideoBytes: 50_000_000,
     caption: 1024,
   },
@@ -188,7 +191,9 @@ export const telegram: Platform = {
       ids[0] = String(first.message_id)
       progress.created(0, ids[0])
     }
-    if (media.length && !caption && text && !ids[1]) {
+    // Once the files are out without the text (an earlier try), the text goes on its own, even if
+    // an edit since made it short enough for a caption.
+    if (media.length && text && (!first || !caption) && !ids[1]) {
       progress.sending(1)
       const m = await bot(ctx, 'sendMessage', { chat_id: chat(ctx), text }, 'Telegram post')
       first ??= m

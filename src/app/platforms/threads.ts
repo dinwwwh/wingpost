@@ -174,6 +174,7 @@ export const threads: Platform = {
     maxVideoSeconds: 300,
     byUrl: true,
     jpeg: true,
+    aspect: ['1:10', '10:1'],
   },
   inboxEvery: 15,
 
