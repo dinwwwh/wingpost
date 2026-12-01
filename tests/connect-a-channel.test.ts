@@ -590,7 +590,7 @@ describe('connecting a channel', () => {
     const need = (id: string) => fb.permissions.find((p: any) => p.id === id)
     // Analytics asks Facebook for insights; the inbox's own checks may come at any time.
     const fbInsights = () =>
-      up.find((x) => x.host.includes('facebook') && !!x.query.fields?.includes('insights'))
+      up.find((x) => x.host.includes('facebook') && x.query.fields?.includes('insights'))
     expect(need('pages_manage_posts')).toMatchObject({ need: 'required', granted: true })
     expect(need('read_insights')).toMatchObject({
       need: 'optional',
