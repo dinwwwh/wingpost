@@ -197,9 +197,10 @@ describe('preview a post', () => {
   test('each account shows its own profile picture, or its first letter when it has none', async () => {
     const chans = await c.ok('channels.list')
     const pic = (id: string) => chans.find((x: any) => x.id === id).picture
-    for (const id of ['x', 'bluesky', 'facebook', 'linkedin', 'discord'])
+    for (const id of ['x', 'bluesky', 'facebook', 'linkedin', 'telegram'])
       expect(pic(id)).toStartWith(`picture/${id}?v=`)
-    expect(pic('telegram')).toBeNull()
+    // A Discord webhook left on Discord's default picture has none of its own.
+    expect(pic('discord')).toBeNull()
     // X links a 48 px copy: the 200 px one is kept, as a small WebP that only a signed-in browser gets.
     expect(up.find((x) => x.path === '/avatars/x_200x200.jpg').length).toBeGreaterThan(0)
     const res = await c.fetch(pic('x'))
@@ -207,12 +208,12 @@ describe('preview a post', () => {
     expect((await res.bytes()).length).toBeLessThan(10_000)
     expect((await fetch(new URL(pic('x'), s.base))).status).toBe(401)
 
-    let pv = await preview({ channels: ['x', 'telegram'], text: 'Hello' }, 'X')
+    let pv = await preview({ channels: ['x', 'discord'], text: 'Hello' }, 'X')
     const img = pv.locator('.pv-av img').first()
     await img.waitFor()
     expect(await img.evaluate((e: HTMLImageElement) => e.complete && e.naturalWidth > 0)).toBe(true)
     await close()
-    pv = await preview({ channels: ['x', 'telegram'], text: 'Hello' }, 'Telegram')
+    pv = await preview({ channels: ['x', 'discord'], text: 'Hello' }, 'Discord')
     await see(pv.locator('.pv-av'))
     expect(await pv.locator('.pv-av img').count()).toBe(0)
     await close()

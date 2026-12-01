@@ -742,18 +742,26 @@ export function startUpstream() {
 
         // Telegram
         if (host === 'api.telegram.org') {
+          if (p === '/file/bot42:tg-secret/photos/mychannel.jpg') return png()
           const m = p.match(/^\/bot([^/]+)\/(\w+)$/)
           const ok = (result: any) => json({ ok: true, result })
           if (!m || m[1] !== '42:tg-secret')
             return json({ ok: false, error_code: 401, description: 'Unauthorized' }, 401)
           const chats: Record<string, any> = {
-            '@mychannel': { id: -1001234, title: 'My channel', username: 'mychannel' },
+            '@mychannel': {
+              id: -1001234,
+              title: 'My channel',
+              username: 'mychannel',
+              photo: { small_file_id: 'f-small', big_file_id: 'f-big' },
+            },
             '@second': { id: -1005678, title: 'Second channel', username: 'second' },
           }
           const chat =
             chats[String(body?.chat_id)] ??
             Object.values(chats).find((x) => String(x.id) === String(body?.chat_id))
           if (m[2] === 'getMe') return ok({ id: 42, is_bot: true, username: 'wingpost_bot' })
+          if (m[2] === 'getFile' && body?.file_id === 'f-small')
+            return ok({ file_id: 'f-small', file_path: 'photos/mychannel.jpg' })
           if (!chat)
             return json(
               { ok: false, error_code: 400, description: 'Bad Request: chat not found' },
@@ -784,7 +792,7 @@ export function startUpstream() {
             return json({
               id: '111',
               name: 'Wingpost',
-              avatar: 'av1',
+              avatar: null, // Discord's default picture
               channel_id: '222',
               guild_id: '333',
             })
@@ -810,8 +818,6 @@ export function startUpstream() {
               headers: { location: 'http://169.254.169.254/latest/meta-data/' },
             })
         }
-
-        if (host === 'cdn.discordapp.com' && p === '/avatars/111/av1.png') return png()
 
         // Web push endpoints
         if (host.includes('push.example')) return new Response(null, { status: 201 })

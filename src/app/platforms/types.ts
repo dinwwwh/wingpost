@@ -137,8 +137,8 @@ export type Account = {
   id: string
   name: string
   handle?: string
-  /** A public link to its profile picture, shown in previews. */
-  picture?: string
+  /** Its profile picture, shown in previews: a public link, or the file itself when its link is secret. */
+  picture?: string | Blob
   limit?: number
   media?: Pick<Media, 'maxImageBytes' | 'maxVideoBytes'>
 }

@@ -10,6 +10,15 @@ import {
 } from './types'
 
 /** Calls the Bot API. The token is part of the address; ctx.fetch keeps it out of network errors. */
+/** The channel's picture (160 px). Its file link holds the bot token, so the bot downloads it. */
+async function photo(ctx: PlatformCtx, fileId: string) {
+  const f = await bot(ctx, 'getFile', { file_id: fileId })
+  const token = ctx.keys.botToken.trim()
+  const res = await ctx.fetch(`https://api.telegram.org/file/bot${token}/${f.file_path}`)
+  if (!res.ok) throw new Error(`Telegram picture failed (${res.status})`)
+  return res.blob()
+}
+
 async function bot(
   ctx: PlatformCtx,
   method: string,
@@ -154,7 +163,12 @@ export const telegram: Platform = {
         `@${me.username} is not an admin that can post in ${c.title}. Add it under Administrators with Post messages on.`,
         403,
       )
-    return { id: String(c.id), name: c.title, handle: c.username ? `@${c.username}` : undefined }
+    return {
+      id: String(c.id),
+      name: c.title,
+      handle: c.username ? `@${c.username}` : undefined,
+      picture: c.photo ? await photo(ctx, c.photo.small_file_id).catch(() => undefined) : undefined,
+    }
   },
 
   async publish(ctx, parts, progress) {
