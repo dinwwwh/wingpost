@@ -100,8 +100,9 @@ async function check(
     }
     const touched = new Set<string>()
     let n = 0
-    // One write to disk for the whole batch.
-    inst.db.transaction(() => {
+    // One write to disk for the whole batch, unless the channel was removed while this waited.
+    const gone = inst.db.transaction(() => {
+      if (!channels.exists(inst, id)) return true
       // Oldest first (platforms send newest first), so an answer finds what it answers.
       for (const it of items.toSorted((a, b) => +a.createdAt - +b.createdAt)) {
         const post = it.postRemoteId ? parent(it.postRemoteId) : null
@@ -143,7 +144,9 @@ async function check(
           .set({ done: false })
           .where(inArray(inbox.threadKey, [...touched]))
           .run()
+      return false
     })
+    if (gone) return 0
     inst.settings.set(`inbox:since:${id}`, now - 10 * 60_000)
     // Checks in a row that found nothing new: see channels.inboxWait.
     const quiet = inst.settings.get(`inbox:quiet:${id}`, 0)
@@ -262,7 +265,9 @@ export async function reply(inst: Instance, actor: Actor, key: string, text: str
   if (!p.reply) throw new UserError(`${p.name} replies are not supported yet.`)
   const why = channels.cannot(inst, id, 'inbox')
   if (why) throw new UserError(why)
-  const over = countFor(p.id, text) - channels.limitsOf(inst, channels.row(inst, id)).commentLimit
+  const over =
+    countFor(p.id, p.replyText?.(target.replyRef, text) ?? text) -
+    channels.limitsOf(inst, channels.row(inst, id)).commentLimit
   if (over > 0) throw new UserError(`${tooLong('The reply', over)} for ${name}.`)
   const r = await channels.told(
     p.reply(channels.ctxFor(inst, id), target.replyRef, text).catch((e) => {

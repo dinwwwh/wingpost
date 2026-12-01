@@ -269,19 +269,23 @@ export const mastodon: Platform = {
     return out
   },
 
-  async reply(ctx, replyRef, text) {
-    const ref = JSON.parse(replyRef)
-    // Mastodon only tells people about a reply that mentions them, and keeps it as private as theirs.
-    // Already named, in any case ("@Ann@other.example," counts; "@annie" does not).
-    const mention = `@${ref.acct}`
+  // Mastodon only tells people about a reply that mentions them.
+  // Already named, in any case ("@Ann@other.example," counts; "@annie" does not).
+  replyText(replyRef, text) {
+    const mention = `@${JSON.parse(replyRef).acct}`
     const named = text
       .toLowerCase()
       .split(/\s+/)
       .some((w) => w.replace(/\W+$/, '') === mention.toLowerCase())
-    const status = named ? text : `${mention} ${text}`
+    return named ? text : `${mention} ${text}`
+  },
+
+  async reply(ctx, replyRef, text) {
+    const ref = JSON.parse(replyRef)
+    // As private as theirs.
     const { id } = await api(ctx, '/api/v1/statuses', {
       json: {
-        status,
+        status: this.replyText!(replyRef, text),
         in_reply_to_id: ref.id,
         visibility: ref.visibility === 'public' ? undefined : ref.visibility,
         // Behind the same content warning, as Mastodon's own app answers.

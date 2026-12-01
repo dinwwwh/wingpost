@@ -679,6 +679,16 @@ describe('connecting a channel', () => {
     expect(await c.err('channels.connect', { id: 'x-2' })).toBe(
       "400 X sign-in failed: X refused the API key. Check the key and secret, and that the callback URL is in the app's User authentication settings.",
     )
+    // Cancelled on X's page, or the tab closed: the account is still not set up.
+    await c.ok('channels.connect', { id: 'x-2' })
+    await c.fetch('oauth/x/callback?denied=rt1', { redirect: 'manual' })
+    expect((await c.ok<any[]>('channels.list')).find((x) => x.id === 'x-2')).toMatchObject({
+      status: 'need',
+      connected: false,
+    })
+    expect(await c.err('posts.save', { channels: ['x-2'], text: 'Hi', action: 'now' })).toContain(
+      'is not set up yet',
+    )
     const { url } = await c.ok('channels.connect', { id: 'x-2' })
     expect(url).toBe('https://api.x.com/oauth/authorize?oauth_token=rt1')
     const asked = up.find((x) => x.path === '/oauth/request_token').at(-1)!
