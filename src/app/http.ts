@@ -107,7 +107,7 @@ const routes: HttpRoute[] = [
     const id = path.match(/^picture\/([^/]+)$/)?.[1]
     if (!id) return
     if (!actor) return deny(401, 'Sign in first')
-    const webp = channels.picture(inst, decodeURIComponent(id))
+    const webp = channels.picture(inst, id)
     if (!webp) return deny(404, 'Not found')
     // Its link changes with the picture, so browsers keep it.
     return new Response(webp, {
