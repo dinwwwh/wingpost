@@ -1,22 +1,23 @@
 import { mediaLink, metaApi, type MetaToken, stopsSync } from './meta'
 import {
   ApiError,
-  jsonOrThrow,
   type MediaFile,
   type Metrics,
   pickMedia,
   type Platform,
   type PlatformCtx,
   type RemoteReply,
-  SetupError,
 } from './types'
 
 // The Instagram API with Instagram Login: a Business or Creator account, no Facebook Page.
 const GRAPH = 'https://graph.instagram.com'
-const { tokenOf, fresh, api, ready } = metaApi({
+const { tokenOf, fresh, api, ready, authorize, signIn } = metaApi({
   name: 'Instagram',
   graph: GRAPH,
   api: `${GRAPH}/v26.0`,
+  authorizeUrl: 'https://www.instagram.com/oauth/authorize',
+  tokenUrl: 'https://api.instagram.com/oauth/access_token',
+  exchange: 'ig_exchange_token',
   refresh: 'ig_refresh_token',
   statusFields: 'status_code,status',
   tries: 122, // about 10 minutes
@@ -132,47 +133,10 @@ export const instagram: Platform = {
   },
   inboxEvery: 15,
 
-  async authorize(ctx, redirectUri, state) {
-    if (!ctx.keys.appId) throw new SetupError('Add the Instagram App ID first')
-    const u = new URL('https://www.instagram.com/oauth/authorize')
-    u.searchParams.set('client_id', ctx.keys.appId.trim())
-    u.searchParams.set('redirect_uri', redirectUri)
-    u.searchParams.set('scope', ctx.scopes.join(','))
-    u.searchParams.set('response_type', 'code')
-    u.searchParams.set('state', state)
-    return { url: u.toString() }
-  },
+  authorize,
 
   async callback(ctx, params, redirectUri) {
-    if (params.get('error'))
-      throw new Error(params.get('error_description') ?? params.get('error')!)
-    // Instagram adds "#_" to the code.
-    const code = params.get('code')?.replace(/#_$/, '')
-    if (!code) throw new Error('Instagram did not return a code')
-    const secret = ctx.keys.appSecret.trim()
-    const short = await jsonOrThrow(
-      await ctx.fetch('https://api.instagram.com/oauth/access_token', {
-        method: 'POST',
-        body: new URLSearchParams({
-          client_id: ctx.keys.appId.trim(),
-          client_secret: secret,
-          grant_type: 'authorization_code',
-          redirect_uri: redirectUri,
-          code,
-        }),
-      }),
-      'Instagram sign-in',
-    )
-    const q = new URLSearchParams({
-      grant_type: 'ig_exchange_token',
-      client_secret: secret,
-      access_token: (short.data?.[0] ?? short).access_token,
-    })
-    const long = await jsonOrThrow(
-      await ctx.fetch(`${GRAPH}/access_token?${q}`),
-      'Instagram long-lived token',
-    )
-    ctx.saveToken({ token: long.access_token, userId: '', username: '', at: Date.now() })
+    await signIn(ctx, params, redirectUri)
     return this.test(ctx)
   },
 

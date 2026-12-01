@@ -68,14 +68,17 @@ export type MetaToken = { token: string; userId: string; username: string; at: n
 const DAY = 24 * 3600_000
 
 /**
- * Calls for Threads and Instagram, which work the same way: a 60-day token renewed weekly with
- * `refresh` (its grant type), Bearer calls to `api`, and media containers that Meta fetches by
- * link and that must be ready before they are posted.
+ * Sign-in and calls for Threads and Instagram, which work the same way: an OAuth code traded at
+ * `tokenUrl`, then for a 60-day token (`exchange`) renewed weekly (`refresh`), Bearer calls to
+ * `api`, and media containers that Meta fetches by link and that must be ready before posting.
  */
 export function metaApi(o: {
   name: string
   graph: string
   api: string
+  authorizeUrl: string
+  tokenUrl: string
+  exchange: string
   refresh: string
   /** The fields that say how a container is doing (Threads and Instagram name them differently). */
   statusFields: string
@@ -143,5 +146,51 @@ export function metaApi(o: {
     throw new Error(`${o.name} is still processing the file. Try again later.`)
   }
 
-  return { tokenOf, fresh, api, ready }
+  /** Where the person signs in, asking for `ctx.scopes`. */
+  async function authorize(ctx: PlatformCtx, redirectUri: string, state: string) {
+    if (!ctx.keys.appId) throw new SetupError(`Add the ${o.name} App ID first`)
+    const u = new URL(o.authorizeUrl)
+    u.searchParams.set('client_id', ctx.keys.appId.trim())
+    u.searchParams.set('redirect_uri', redirectUri)
+    u.searchParams.set('scope', ctx.scopes.join(','))
+    u.searchParams.set('response_type', 'code')
+    u.searchParams.set('state', state)
+    return { url: u.toString() }
+  }
+
+  /** Trades the code from the sign-in for a 60-day token, and keeps it. */
+  async function signIn(ctx: PlatformCtx, params: URLSearchParams, redirectUri: string) {
+    if (params.get('error'))
+      throw new Error(params.get('error_description') ?? params.get('error')!)
+    // Instagram adds "#_" to the code.
+    const code = params.get('code')?.replace(/#_$/, '')
+    if (!code) throw new Error(`${o.name} did not return a code`)
+    const secret = ctx.keys.appSecret.trim()
+    const short = await jsonOrThrow(
+      await ctx.fetch(o.tokenUrl, {
+        method: 'POST',
+        body: new URLSearchParams({
+          client_id: ctx.keys.appId.trim(),
+          client_secret: secret,
+          grant_type: 'authorization_code',
+          redirect_uri: redirectUri,
+          code,
+        }),
+      }),
+      `${o.name} sign-in`,
+    )
+    // Instagram may wrap its answer in `data`.
+    const q = new URLSearchParams({
+      grant_type: o.exchange,
+      client_secret: secret,
+      access_token: (short.data?.[0] ?? short).access_token,
+    })
+    const long = await jsonOrThrow(
+      await ctx.fetch(`${o.graph}/access_token?${q}`),
+      `${o.name} long-lived token`,
+    )
+    ctx.saveToken({ token: long.access_token, userId: '', username: '', at: Date.now() })
+  }
+
+  return { tokenOf, fresh, api, ready, authorize, signIn }
 }

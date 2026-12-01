@@ -1,20 +1,21 @@
 import { mediaLink, metaApi, type MetaToken, stopsSync } from './meta'
 import {
-  jsonOrThrow,
   type MediaFile,
   type Metrics,
   pickMedia,
   type Platform,
   type PlatformCtx,
   type RemoteReply,
-  SetupError,
 } from './types'
 
 const GRAPH = 'https://graph.threads.net'
-const { tokenOf, fresh, api, ready } = metaApi({
+const { tokenOf, fresh, api, ready, authorize, signIn } = metaApi({
   name: 'Threads',
   graph: GRAPH,
   api: `${GRAPH}/v1.0`,
+  authorizeUrl: 'https://threads.net/oauth/authorize',
+  tokenUrl: `${GRAPH}/oauth/access_token`,
+  exchange: 'th_exchange_token',
   refresh: 'th_refresh_token',
   statusFields: 'status,error_message',
   tries: 62, // about 5 minutes
@@ -170,46 +171,10 @@ export const threads: Platform = {
   },
   inboxEvery: 15,
 
-  async authorize(ctx, redirectUri, state) {
-    if (!ctx.keys.appId) throw new SetupError('Add the Threads App ID first')
-    const u = new URL('https://threads.net/oauth/authorize')
-    u.searchParams.set('client_id', ctx.keys.appId.trim())
-    u.searchParams.set('redirect_uri', redirectUri)
-    u.searchParams.set('scope', ctx.scopes.join(','))
-    u.searchParams.set('response_type', 'code')
-    u.searchParams.set('state', state)
-    return { url: u.toString() }
-  },
+  authorize,
 
   async callback(ctx, params, redirectUri) {
-    if (params.get('error'))
-      throw new Error(params.get('error_description') ?? params.get('error')!)
-    const code = params.get('code')
-    if (!code) throw new Error('Threads did not return a code')
-    const secret = ctx.keys.appSecret.trim()
-    const short = await jsonOrThrow(
-      await ctx.fetch(`${GRAPH}/oauth/access_token`, {
-        method: 'POST',
-        body: new URLSearchParams({
-          client_id: ctx.keys.appId.trim(),
-          client_secret: secret,
-          grant_type: 'authorization_code',
-          redirect_uri: redirectUri,
-          code,
-        }),
-      }),
-      'Threads sign-in',
-    )
-    const q = new URLSearchParams({
-      grant_type: 'th_exchange_token',
-      client_secret: secret,
-      access_token: short.access_token,
-    })
-    const long = await jsonOrThrow(
-      await ctx.fetch(`${GRAPH}/access_token?${q}`),
-      'Threads long-lived token',
-    )
-    ctx.saveToken({ token: long.access_token, userId: '', username: '', at: Date.now() })
+    await signIn(ctx, params, redirectUri)
     return this.test(ctx)
   },
 
