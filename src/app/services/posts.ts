@@ -484,6 +484,7 @@ function keepLiveParts(inst: Instance, post: PostRow, input: SaveInput) {
     const ch = channels.find(inst, tg.channelId)
     if (!ch) continue
     const p = platform(ch.platform)
+    const on = channels.nameOf(inst, ch.id)
     // One text only (Telegram): the adapter itself splits it, and sends what is left after an edit.
     if (!p.threads && !p.firstComment) continue
     const parts = (text: string, thread: string[], comment: string | null | undefined) => {
@@ -500,8 +501,8 @@ function keepLiveParts(inst: Instance, post: PostRow, input: SaveInput) {
     if (before !== after)
       throw new UserError(
         n === 1
-          ? `The first part of this post is already live on ${channels.nameOf(inst, ch.id)}: leave it as it is.`
-          : `The first ${n} parts of this post are already live on ${channels.nameOf(inst, ch.id)}: leave them as they are.`,
+          ? `The first part of this post is already live on ${on}: leave it as it is.`
+          : `The first ${n} parts of this post are already live on ${on}: leave them as they are.`,
         'CONFLICT',
       )
   }

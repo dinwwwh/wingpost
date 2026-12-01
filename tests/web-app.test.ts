@@ -1359,6 +1359,52 @@ describe('web app', () => {
     }
   }, 30_000)
 
+  test('a Mastodon account saved with a stray space stays saved; a revoked token asks for a new one; removing it says where its posts went', async () => {
+    const fresh = await startServer({ upstream: up.url })
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    try {
+      const c = await signIn(fresh, 'full', 'API')
+      await c.ok('settings.finishSetup')
+      await c.ok('channels.add', { platform: 'mastodon' })
+      await page.goto(`${fresh.base}settings/channels?ch=mastodon`)
+      await page.locator('#code-in').fill(await fresh.code('full', 'Laptop'))
+      await page.getByRole('button', { name: 'Unlock workspace' }).click()
+      await page.getByLabel('Server').fill('social.example ')
+      await page.getByLabel('Access token').fill('masto-token')
+      await page.getByRole('button', { name: 'Save and test' }).click()
+      await see(page.locator('.tnote-ok'), 'Connected as')
+      // Saved as typed, less the space: nothing asks for the token again.
+      await see(page.getByRole('button', { name: 'Test connection' }))
+      expect(await page.getByLabel('Access token').getAttribute('placeholder')).not.toBe(
+        'Paste it again',
+      )
+
+      // The token is revoked: no sign-in can fix that, a new token can.
+      up.fail['social.example/api/v1/statuses'] = {
+        status: 401,
+        method: 'POST',
+        body: { error: 'The access token was revoked' },
+        times: 1,
+      }
+      const p = await c.ok('posts.save', { channels: ['mastodon'], text: 'Hi', action: 'now' })
+      await waitForPost(c, p.id, 'failed')
+      await page.reload()
+      await see(page.locator('.fail-box'), 'Mastodon rejected the access token. Paste a new one.')
+      await see(page.locator('.fail-box'), 'Posts will fail until you save new keys below.')
+      expect(await page.locator('.fail-box').getByRole('button').count()).toBe(0)
+
+      await page.getByRole('button', { name: 'Remove account' }).click()
+      await page.getByRole('button', { name: 'Remove Mastodon' }).click()
+      await see(
+        page.locator('.toast'),
+        'Removed Mastodon. 1 post with no other channel went back to drafts',
+      )
+    } finally {
+      await page.close()
+      await fresh.stop()
+    }
+  }, 30_000)
+
   test('with no channel set up, the inbox says how to start getting replies', async () => {
     const fresh = await startServer({ upstream: up.url })
     const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))

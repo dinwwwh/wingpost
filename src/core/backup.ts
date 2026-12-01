@@ -649,14 +649,10 @@ export function restoreNote(dataDir: string): string | null {
 const COPY = /^pre-migrate-(\d+)\.sqlite$/
 
 /**
- * Puts back the copy of the database made before the last upgrade, so an older version can run
- * again. Run it with the older version, while the server is stopped. The database it replaces is
- * kept as backups/pre-rollback-<time>.sqlite. Sign-ins and agent tokens stay as they are now.
+ * The copy `rollback` would put back, and when it was made. Throws, saying what to do instead,
+ * when there is none, it is damaged, or there is nothing to undo.
  */
-export function rollback(
-  dataDir: string,
-  known: string[],
-): { copiedAt: Date; kept: string | null } {
+export function rollbackCopy(dataDir: string, known: string[]): { file: string; copiedAt: Date } {
   const dir = backupsDir(dataDir)
   const copy = readdirSync(dir)
     .filter((f) => COPY.test(f))
@@ -666,13 +662,33 @@ export function rollback(
     throw new Error(
       `There is no copy from before an upgrade in ${dir}. Restore a backup instead: ${BRAND.bin} restore`,
     )
+  // A version that opens the folder as it is has no upgrade to undo: the copy may be months old.
+  const now = inspect(join(dataDir, BRAND.dbFile), known, true)
+  if (now.sound && !now.newer.length)
+    throw new Error(
+      `${BRAND.name} ${BRAND.version} already opens this data folder: there is no upgrade to undo. Run rollback with the older version you want to go back to.`,
+    )
   const file = join(dir, copy)
   const { sound, newer } = inspect(file, known, true)
   if (!sound) throw new Error(`${file} is damaged. Restore a backup instead: ${BRAND.bin} restore`)
   if (newer.length)
     throw new Error(
-      `The copy from before the last upgrade needs a newer ${BRAND.name} too (${newer.join(', ')}). Run rollback with that version first.`,
+      `The copy from before the last upgrade needs a newer ${BRAND.name} too (${newer.join(', ')}). Roll back with that version instead, or restore a backup: ${BRAND.bin} restore`,
     )
+  return { file, copiedAt: new Date(Number(copy.match(COPY)![1])) }
+}
+
+/**
+ * Puts back the copy of the database made before the last upgrade, so an older version can run
+ * again. Run it with the older version, while the server is stopped. The database it replaces is
+ * kept as backups/pre-rollback-<time>.sqlite. Sign-ins and agent tokens stay as they are now.
+ */
+export function rollback(
+  dataDir: string,
+  known: string[],
+): { copiedAt: Date; kept: string | null } {
+  const dir = backupsDir(dataDir)
+  const { file, copiedAt } = rollbackCopy(dataDir, known)
   const current = join(dataDir, BRAND.dbFile)
   // Copied beside it first: if that fails (a full disk), the current database stays.
   copyFileSync(file, `${current}.rollback`)
@@ -687,7 +703,6 @@ export function rollback(
       db.close()
     }
   }
-  const copiedAt = new Date(Number(copy.match(COPY)![1]))
   const note: RestoreNote = {
     name: `the database from before the upgrade (${copiedAt.toISOString()})`,
   }

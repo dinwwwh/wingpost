@@ -20,6 +20,14 @@ const ROOT = resolve(import.meta.dir, '..')
 const sql = (f: string) => readFileSync(join(ROOT, f), 'utf8')
 
 /** A data folder as the first release left it: only the first core and app migrations. */
+/** Rollback runs with the older version: here this one stands in, with the folder made newer. */
+function rollbackFromNewer(dir: string) {
+  const db = new Database(join(dir, 'wingpost.sqlite'))
+  db.exec("INSERT INTO _migrations VALUES ('app:9999_future', 1)")
+  db.close()
+  return runCli(dir, 'rollback')
+}
+
 function firstReleaseFolder() {
   const dir = tmp('wp-old')
   const db = new Database(join(dir, 'wingpost.sqlite'))
@@ -90,7 +98,7 @@ describe('upgrading', () => {
     expect(statSync(join(dir, 'wingpost.sqlite')).mode & 0o777).toBe(0o600)
 
     // Rolling back to a version that seals secrets puts the key back next to the old database.
-    expect((await runCli(dir, 'rollback')).code).toBe(0)
+    expect((await rollbackFromNewer(dir)).code).toBe(0)
     expect(readFileSync(join(dir, 'secret.key'), 'utf8').trim()).toBe(key.toString('base64'))
   })
 
@@ -234,7 +242,7 @@ describe('upgrading', () => {
       password: 'correct horse battery',
     })
     await s.stop()
-    expect((await runCli(dir, 'rollback')).code).toBe(0)
+    expect((await rollbackFromNewer(dir)).code).toBe(0)
 
     // Upgraded again: the database from before plain secrets gets today's backup setup.
     s = await startServer({ dataDir: dir })
@@ -264,6 +272,11 @@ describe('upgrading', () => {
     expect(
       readdirSync(join(dir, 'backups')).filter((f) => f.startsWith('pre-migrate-')).length,
     ).toBe(1)
+
+    // This version opens the folder as it is: there is nothing to undo, and the old copy stays.
+    const none = await runCli(dir, 'rollback', '--yes')
+    expect(none.code).not.toBe(0)
+    expect(none.err).toContain('already opens this data folder: there is no upgrade to undo.')
 
     // Pretend this version is older than the folder: a newer one upgraded it.
     const file = join(dir, 'wingpost.sqlite')

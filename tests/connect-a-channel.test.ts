@@ -429,6 +429,9 @@ describe('connecting a channel', () => {
     expect((await c.ok('channels.test', { id: 'linkedin' })).error).toBe(
       'The LinkedIn sign-in expired after 60 days. Reconnect LinkedIn.',
     )
+    // New app keys don't renew the sign-in: it still asks to reconnect.
+    await c.ok('channels.saveKeys', { id: 'linkedin', keys: { clientSecret: 'li-secret-new' } })
+    expect(await status()).toBe('expired')
     await connectLinkedIn(c)
   })
 
