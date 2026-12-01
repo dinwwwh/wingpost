@@ -3,7 +3,7 @@
 import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
-import { graphemes, LINK_RE, shownLink } from '../../app/platforms/count'
+import { BARE_LINK, graphemes, LINK_RE, shownLink } from '../../app/platforms/count'
 import type { LinkCard as Card } from '../../app/platforms/link-card'
 import { pickMedia } from '../../app/platforms/types'
 import { useApp } from '../ctx'
@@ -93,21 +93,23 @@ function stamp(id: string, at: Date, tz: string) {
 
 // Text: links, #tags and @names stand out where the platform links them.
 const TOKEN = new RegExp(
-  `(${LINK_RE.source})|((?:^|(?<=\\s))#[\\p{L}\\p{N}_]+)|((?:^|(?<=\\s))@[\\w.]+(?:@[\\w.-]+\\.[a-z]{2,})?)`,
+  `(${LINK_RE.source})|(${BARE_LINK.source})|((?:^|(?<=\\s))#[\\p{L}\\p{N}_]+)|((?:^|(?<=\\s))@[\\w.]+(?:@[\\w.-]+\\.[a-z]{2,})?)`,
   'giu',
 )
+/** Platforms that link an address typed without https:// ("wingpost.app/docs"). */
+const LINKS_BARE = ['x', 'bluesky', 'threads', 'facebook', 'telegram']
 function Rich({ id, text }: { id: string; text: string }) {
   const out: React.ReactNode[] = []
   let last = 0
   const tags = id !== 'discord'
   const names = !['discord', 'facebook', 'linkedin'].includes(id)
   for (const m of text.matchAll(TOKEN)) {
-    const [all, lnk, tag, at] = m
-    if ((tag && !tags) || (at && !names)) continue
+    const [all, lnk, bare, tag, at] = m
+    if ((bare && !LINKS_BARE.includes(id)) || (tag && !tags) || (at && !names)) continue
     out.push(text.slice(last, m.index))
     out.push(
       <span key={m.index} className="pv-link">
-        {lnk ? shownLink(id, all) : all}
+        {lnk || bare ? shownLink(id, all) : all}
       </span>,
     )
     last = m.index + all.length
