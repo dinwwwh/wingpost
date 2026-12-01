@@ -1426,10 +1426,10 @@ select.input:disabled {
   .ib {
     min-height: 0;
   }
-  .ib-pane,
-  .med-side {
-    scroll-margin-top: 76px;
-  }
+}
+.ib-pane,
+.med-side {
+  scroll-margin-top: 76px;
 }
 
 /* A month day's "+N more" and its phone dots are buttons that open the day's week. */
@@ -1632,6 +1632,13 @@ button.mday-more:hover {
   .ib-list {
     position: relative;
     max-height: max(400px, calc(100dvh - 200px));
+    overflow-y: auto;
+  }
+  /* A file's details stay in view beside a long list of files. */
+  .med-side {
+    position: sticky;
+    top: 77px;
+    max-height: calc(100dvh - 93px);
     overflow-y: auto;
   }
 }

@@ -151,6 +151,15 @@ export const VIDEO_TYPES = 'video/mp4,video/quicktime,video/webm'
 /** Phone width, where a list's detail sits under the list instead of beside it. */
 export const isPhone = () => matchMedia('(max-width: 640px)').matches
 
+/**
+ * Brings a list's detail (an opened conversation or file) into view: always on a phone, where it
+ * sits under the list; elsewhere only when it is out of view or low in the window, as when it wraps under the list.
+ */
+export function showDetail(el: HTMLElement | null) {
+  const top = el?.getBoundingClientRect().top ?? 0
+  if (el && (isPhone() || top < 0 || top > innerHeight / 2)) el.scrollIntoView({ block: 'start' })
+}
+
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 export function bytes(n: number) {
   if (n < 1024) return `${n} B`

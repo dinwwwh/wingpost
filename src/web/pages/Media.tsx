@@ -13,6 +13,7 @@ import {
   orpc,
   plural,
   shortDate,
+  showDetail,
   url,
   VIDEO_TYPES,
 } from '../lib'
@@ -198,11 +199,8 @@ function Side({ m, onDeleted }: { m: MediaItem; onDeleted: () => void }) {
   const del = async () => {
     if (await act(api.media.remove({ id: m.id }), `Deleted ${m.name}`)) onDeleted()
   }
-  // On a phone the details sit under the files: bring them into view.
   const side = React.useRef<HTMLElement>(null)
-  React.useEffect(() => {
-    if (isPhone()) side.current?.scrollIntoView({ block: 'start' })
-  }, [])
+  React.useEffect(() => showDetail(side.current), [])
   return (
     <aside className="med-side" aria-label="File details" ref={side}>
       <div className="med-prev">
