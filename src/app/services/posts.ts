@@ -339,6 +339,11 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
       out.push(
         `${name} takes at most ${takes.maxImages} ${takes.mixed ? 'photos and videos' : 'images'}.`,
       )
+    const total = media.reduce((n, m) => n + m.size, 0)
+    if (takes.maxTotalBytes && total > takes.maxTotalBytes)
+      out.push(
+        `These files are ${mb(total)} MB together; ${name} takes ${mb(takes.maxTotalBytes)} MB in one post.`,
+      )
     for (const m of media) {
       // A photo that is too big, or of a type the channel does not show, goes out as a JPEG copy,
       // where the file is sent itself or a JPEG copy is.
@@ -351,7 +356,7 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
           ? takes.maxVideoBytes
           : (m.mime === 'image/gif' && takes.maxGifBytes) || takes.maxImageBytes
       if (max && m.size > max && !copy)
-        out.push(`${m.name} is larger than ${+(max / 1_000_000).toFixed(1)} MB, the ${name} limit.`)
+        out.push(`${m.name} is larger than ${mb(max)} MB, the ${name} limit.`)
       const alt = m.alt?.length ?? 0
       if (takes.maxAlt && m.kind === 'image' && alt > takes.maxAlt)
         out.push(
@@ -381,6 +386,9 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
   }
   return out
 }
+
+/** 10_000_000 -> 10, in MB with at most one decimal. */
+const mb = (bytes: number) => +(bytes / 1_000_000).toFixed(1)
 
 /** 130 -> "2:10". */
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
@@ -699,7 +707,7 @@ export function openTimes(inst: Instance, dates: string[], only?: string[]) {
  * (the browser cannot be sent to any address a post names).
  */
 export async function linkCard(inst: Instance, url: string): Promise<LinkCard | null> {
-  const got = await loadCard((u, max) => fetchPublic(inst, u, max), url).catch(() => null)
+  const got = await loadCard((u, max, cut) => fetchPublic(inst, u, max, cut), url).catch(() => null)
   if (!got) return null
   const { card, pic } = got
   return {

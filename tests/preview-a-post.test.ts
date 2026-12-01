@@ -221,8 +221,23 @@ describe('preview a post', () => {
     await close()
   }, 30_000)
 
+  test('a link card follows short links, and reads big pages and older ones', async () => {
+    const card = (path: string) => c.ok('posts.linkCard', { url: `https://files.example${path}` })
+    // The picture's link is read from the page the short link leads to.
+    expect(await card('/short')).toMatchObject({
+      title: 'The real article',
+      image: expect.stringMatching(/^data:image\/png;base64,/),
+    })
+    expect((await card('/big')).title).toBe('Big page')
+    expect((await card('/latin')).title).toBe('Café crème brûlée')
+    expect((await card('/unquoted')).title).toBe('Unquoted')
+  })
+
   test('a link card is never read from a private address, nor by a Read session', async () => {
     expect(await c.ok('posts.linkCard', { url: 'https://files.example/to-metadata' })).toBeNull()
+    up.clear()
+    expect(await c.ok('posts.linkCard', { url: 'https://files.example/to-nat64' })).toBeNull()
+    expect(up.find((x) => x.addr.includes('64:ff9b'))).toEqual([])
     const reader = await signIn(s, 'read', 'Reader')
     expect(
       await reader.err('posts.linkCard', { url: 'https://files.example/article' }),

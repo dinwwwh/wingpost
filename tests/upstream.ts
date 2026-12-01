@@ -817,6 +817,42 @@ export function startUpstream() {
               status: 302,
               headers: { location: 'http://169.254.169.254/latest/meta-data/' },
             })
+          // The same, through NAT64 (64:ff9b::/96 holds the IPv4 address).
+          if (p === '/to-nat64')
+            return new Response(null, {
+              status: 302,
+              headers: { location: 'http://[64:ff9b::a9fe:a9fe]/latest/meta-data/' },
+            })
+          // A short link to an article on another site, whose picture's link is relative.
+          if (p === '/short')
+            return new Response(null, {
+              status: 301,
+              headers: { location: 'https://news.example/2026/post' },
+            })
+          const page = (body: BodyInit, type = 'text/html') =>
+            new Response(body, { headers: { 'content-type': type } })
+          // Over 1 MB: its tags are in the head, then a big body.
+          if (p === '/big')
+            return page(
+              `<html><head><meta property="og:title" content="Big page"></head><body>${'x'.repeat(1_500_000)}</body></html>`,
+            )
+          // An older site, in Windows-1252.
+          if (p === '/latin')
+            return page(
+              Buffer.from('<title>Caf\xe9 cr\xe8me br\xfbl\xe9e</title>', 'latin1'),
+              'text/html; charset=windows-1252',
+            )
+          // Minified: no quotes.
+          if (p === '/unquoted')
+            return page('<title>Fallback</title><meta property=og:title content=Unquoted>')
+        }
+        if (host === 'news.example') {
+          if (p === '/2026/post')
+            return new Response(
+              '<meta property="og:title" content="The real article"><meta property="og:image" content="/cover.png">',
+              { headers: { 'content-type': 'text/html' } },
+            )
+          if (p === '/cover.png') return png()
         }
 
         // Web push endpoints

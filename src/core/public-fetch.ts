@@ -20,6 +20,14 @@ export function isPrivateAddress(ip: string): boolean {
     )
   }
   const x = ip.toLowerCase()
+  // NAT64 (64:ff9b::/96) reaches the IPv4 address in its last 32 bits: judge that one.
+  const nat = /^64:ff9b::(?:([\d.]+)|([\da-f]{1,4}):([\da-f]{1,4}))$/.exec(x)
+  if (nat) {
+    const n = nat[1] ? 0 : (parseInt(nat[2], 16) << 16) + parseInt(nat[3], 16)
+    return isPrivateAddress(
+      nat[1] ?? [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join('.'),
+    )
+  }
   return (
     x === '::' ||
     x === '::1' ||
@@ -60,9 +68,15 @@ export async function fetchPublicOnce(inst: Instance, u: URL, init: RequestInit 
 /**
  * Opens a URL someone gave us (say an agent asking to add an image by link), refusing anything
  * that is not a public http(s) address, at every redirect. The body stops with an error past
- * `maxBytes`, so it can be streamed to disk.
+ * `maxBytes`, so it can be streamed to disk; with `cut`, it just ends there (a page's head is
+ * enough for its link card).
  */
-export async function openPublic(inst: Instance, url: string, maxBytes: number): Promise<Response> {
+export async function openPublic(inst: Instance, url: string, maxBytes: number, cut = false) {
+  return (await openFinal(inst, url, maxBytes, cut)).res
+}
+
+/** openPublic, with the URL it ended at after redirects. */
+async function openFinal(inst: Instance, url: string, maxBytes: number, cut: boolean) {
   let u = new URL(url)
   for (let hop = 0; ; hop++) {
     const r = await fetchPublicOnce(inst, u)
@@ -73,23 +87,34 @@ export async function openPublic(inst: Instance, url: string, maxBytes: number):
       continue
     }
     if (!r.ok) throw new Error(`Could not download ${url} (${r.status}).`)
-    if (Number(r.headers.get('content-length') ?? 0) > maxBytes)
+    if (!cut && Number(r.headers.get('content-length') ?? 0) > maxBytes)
       throw new Error('The file is too large.')
     let size = 0
     const capped = new TransformStream<Uint8Array, Uint8Array>({
       transform(chunk, out) {
         size += chunk.byteLength
-        if (size > maxBytes) throw new Error('The file is too large.')
-        out.enqueue(chunk)
+        if (size <= maxBytes) return out.enqueue(chunk)
+        if (!cut) throw new Error('The file is too large.')
+        out.enqueue(chunk.subarray(0, chunk.byteLength - (size - maxBytes)))
+        out.terminate()
       },
     })
-    return new Response(r.body?.pipeThrough(capped), { headers: r.headers })
+    return { res: new Response(r.body?.pipeThrough(capped), { headers: r.headers }), url: u.href }
   }
 }
 
+/** A downloaded file, and the URL it came from after redirects. */
+export type PublicFile = Blob & { url: string }
+
 /** Downloads a small public file (a link preview page, an image for a card) into memory. */
-export async function fetchPublic(inst: Instance, url: string, maxBytes: number): Promise<Blob> {
-  const r = await openPublic(inst, url, maxBytes)
+export async function fetchPublic(
+  inst: Instance,
+  url: string,
+  maxBytes: number,
+  cut = false,
+): Promise<PublicFile> {
+  const { res, url: at } = await openFinal(inst, url, maxBytes, cut)
   // Set by hand: a Blob read from a stream has no type in Bun.
-  return new Blob([await r.arrayBuffer()], { type: r.headers.get('content-type') ?? '' })
+  const blob = new Blob([await res.arrayBuffer()], { type: res.headers.get('content-type') ?? '' })
+  return Object.assign(blob, { url: at })
 }

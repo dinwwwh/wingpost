@@ -254,7 +254,7 @@ export function ctxOf(inst: Instance, r: Row): PlatformCtx {
       inst.secrets.set(tokenName(r.id), t)
     },
     fetch: quiet(inst.fetch),
-    fetchPublic: (url, max) => fetchPublic(inst, url, max),
+    fetchPublic: (url, max, cut) => fetchPublic(inst, url, max, cut),
     log: (m, e) => inst.log.warn(`[${r.id}] ${m}`, e),
   }
   return ctx

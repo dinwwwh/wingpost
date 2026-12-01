@@ -748,7 +748,7 @@ describe('an expired login', () => {
 })
 
 describe('Facebook asking to slow down', () => {
-  test('Facebook is left alone for a while; a deleted post only skips itself', async () => {
+  test('Facebook is left alone for a while; a deleted post only skips itself, a passing failure is asked again', async () => {
     const up2 = startUpstream()
     const s2 = await startServer({ upstream: up2.url })
     const c2 = await signIn(s2)
@@ -776,6 +776,21 @@ describe('Facebook asking to slow down', () => {
     up2.clear()
     await c2.ok('analytics.report', { days: 7 })
     expect(metricCalls()).toHaveLength(0)
+    // Facebook failing for a moment marks no post as read: the next look asks again.
+    const now = await c2.ok('posts.save', { channels: ['facebook'], text: 'Now', action: 'now' })
+    ids.push((await waitForPost(c2, now.id, 'published')).targets[0].remoteId)
+    up2.fail[`graph.facebook.com/v25.0/${ids[2]}`] = {
+      status: 500,
+      body: {
+        error: { message: 'An unexpected error has occurred.', code: 2, is_transient: true },
+      },
+      method: 'GET',
+      times: 1,
+    }
+    await c2.ok('analytics.report', { days: 7 })
+    up2.clear()
+    await c2.ok('analytics.report', { days: 7 })
+    expect(metricCalls().map((x) => x.path.split('/').at(-1))).toEqual([ids[2]])
     // A rate limit stops the sync at once, and the next syncs skip Facebook.
     const three = await c2.ok('posts.save', {
       channels: ['facebook'],
@@ -783,7 +798,7 @@ describe('Facebook asking to slow down', () => {
       action: 'now',
     })
     ids.push((await waitForPost(c2, three.id, 'published')).targets[0].remoteId)
-    up2.fail[`graph.facebook.com/v25.0/${ids[2]}`] = {
+    up2.fail[`graph.facebook.com/v25.0/${ids[3]}`] = {
       status: 400,
       body: {
         error: { message: 'Application request limit reached', type: 'OAuthException', code: 4 },
