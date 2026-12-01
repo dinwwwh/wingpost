@@ -341,6 +341,7 @@ export const bluesky: Platform = {
     maxImageBytes: 1_000_000,
     keepsExif: true,
     maxVideoBytes: 100_000_000,
+    maxVideoSeconds: 180,
   },
   impressions: false,
 

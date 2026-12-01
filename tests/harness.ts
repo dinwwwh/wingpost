@@ -425,6 +425,30 @@ export const uploadPng = (c: Client, name = 'shot.png', alt = 'A tiny test image
 export const uploadMp4 = (c: Client) =>
   upload(c, new Uint8Array([0, 0, 0, 0x18, ...new TextEncoder().encode('ftypmp42')]), 'clip.mp4')
 
+/**
+ * A small MP4 that says it is `seconds` long, with its header (moov) after the video data, as many
+ * cameras write it, and that data in a box with a 64-bit size.
+ */
+export function mp4(seconds: number) {
+  const box = (type: string, ...parts: Uint8Array[]) => {
+    const body = Buffer.concat(parts)
+    const head = Buffer.alloc(8)
+    head.writeUInt32BE(8 + body.length)
+    head.write(type, 4, 'latin1')
+    return Buffer.concat([head, body])
+  }
+  const mvhd = Buffer.alloc(100) // version 0: times, then the time scale and length at 12 and 16
+  mvhd.writeUInt32BE(600, 12)
+  mvhd.writeUInt32BE(seconds * 600, 16)
+  const mdat = Buffer.alloc(16 + 1000)
+  mdat.writeUInt32BE(1)
+  mdat.write('mdat', 4, 'latin1')
+  mdat.writeBigUInt64BE(BigInt(mdat.length), 8)
+  return new Uint8Array(
+    Buffer.concat([box('ftyp', Buffer.from('isom\0\0\0\0')), mdat, box('moov', box('mvhd', mvhd))]),
+  )
+}
+
 /** Calls the MCP endpoint with a bearer token. */
 export function mcpClient(base: string, token: string) {
   let id = 0

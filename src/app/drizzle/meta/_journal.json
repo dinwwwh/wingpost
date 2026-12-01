@@ -50,6 +50,13 @@
       "when": 1795824459513,
       "tag": "0006_channel_groups",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796113762609,
+      "tag": "0007_video_seconds",
+      "breakpoints": true
     }
   ]
 }

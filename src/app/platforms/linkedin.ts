@@ -228,6 +228,7 @@ export const linkedin: Platform = {
     imageTypes: ['image/jpeg', 'image/png', 'image/gif'],
     videoTypes: ['video/mp4'],
     maxVideoBytes: 500_000_000,
+    maxVideoSeconds: 1800,
   },
   impressions: false,
 

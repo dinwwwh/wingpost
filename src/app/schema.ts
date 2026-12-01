@@ -80,6 +80,8 @@ export const media = sqliteTable(
     size: integer().notNull(),
     width: integer(),
     height: integer(),
+    /** A video's length in seconds, when its header says. */
+    seconds: integer(),
     alt: text().notNull().default(''),
     fileKey: text().notNull(),
     createdAt: integer({ mode: 'timestamp_ms' }).notNull(),

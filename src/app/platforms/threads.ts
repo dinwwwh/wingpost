@@ -168,6 +168,7 @@ export const threads: Platform = {
     videoTypes: ['video/mp4', 'video/quicktime'],
     maxImageBytes: 8_000_000,
     maxVideoBytes: 1_000_000_000,
+    maxVideoSeconds: 300,
     byUrl: true,
     jpeg: true,
   },

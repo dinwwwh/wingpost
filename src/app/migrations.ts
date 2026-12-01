@@ -7,6 +7,7 @@ import mediaIndexes from './drizzle/0003_media_indexes.sql' with { type: 'text' 
 import dropStatsJobs from './drizzle/0004_drop_stats_jobs.sql' with { type: 'text' }
 import accounts from './drizzle/0005_accounts_and_apps.sql' with { type: 'text' }
 import groups from './drizzle/0006_channel_groups.sql' with { type: 'text' }
+import videoSeconds from './drizzle/0007_video_seconds.sql' with { type: 'text' }
 
 export const appMigrations: Migration[] = [
   { id: 'app:0000_init', up: init },
@@ -16,4 +17,5 @@ export const appMigrations: Migration[] = [
   { id: 'app:0004_drop_stats_jobs', up: dropStatsJobs },
   { id: 'app:0005_accounts_and_apps', up: accounts },
   { id: 'app:0006_channel_groups', up: groups },
+  { id: 'app:0007_video_seconds', up: videoSeconds },
 ]

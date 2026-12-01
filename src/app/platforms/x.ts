@@ -220,6 +220,7 @@ export const x: Platform = {
     maxGifBytes: 15_000_000,
     gifAlone: true,
     videoTypes: ['video/mp4', 'video/quicktime'],
+    maxVideoSeconds: 140,
   },
 
   async test(ctx) {
