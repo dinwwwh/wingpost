@@ -198,7 +198,15 @@ describe('backups', () => {
     const exFile = join(tmp('wp-ex'), 'export.tar')
     await Bun.write(exFile, ex)
     const json = tarCat(exFile, 'export.json')
-    expect(JSON.parse(json).posts.map((p: any) => p.text)).toContain('Kept across restore')
+    const data = JSON.parse(json)
+    expect(data.posts.map((p: any) => p.text)).toContain('Kept across restore')
+    // Says which account each channel id in posts, replies and analytics is.
+    expect(data.channels.find((x: any) => x.id === 'bluesky')).toEqual({
+      id: 'bluesky',
+      platform: 'bluesky',
+      name: 'Bluesky',
+      account: expect.objectContaining({ handle: expect.any(String) }),
+    })
     for (const secret of ['app-pass-1234', 'page-token', 'ats', 'wps_', 'wpt_', 's3-secret-value'])
       expect(json).not.toContain(secret)
     // Both files hold your data, so taking one is in Activity.

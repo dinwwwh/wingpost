@@ -775,7 +775,7 @@ describe('connecting a channel', () => {
     expect(names).toEqual(['Bluesky (@me.bsky.social)', 'Bluesky (@work.bsky.social)'])
   })
 
-  test('removing an account takes it off posts not out yet; published ones keep it', async () => {
+  test('removing an account takes it off posts not out yet; what went out there stays', async () => {
     const c = await signIn(s)
     const sent = await c.ok('posts.save', {
       channels: ['bluesky-2'],
@@ -791,6 +791,28 @@ describe('connecting a channel', () => {
       action: 'now',
     })
     await waitForPost(c, half.id, 'failed')
+    // Out on this account, failed on X: it can still be fixed and sent to X once the account is gone.
+    up.fail['api.x.com/2/tweets'] = { status: 400, body: { title: 'Nope' }, times: 1 }
+    const other = await c.ok('posts.save', {
+      channels: ['x', 'bluesky-2'],
+      text: 'Other half out',
+      action: 'now',
+    })
+    await waitForPost(c, other.id, 'failed')
+    // A thread with its first part out on this account and the second refused.
+    up.fail['com.atproto.repo.createRecord'] = {
+      status: 400,
+      body: { error: 'Nope' },
+      times: 1,
+      after: 1,
+    }
+    const thread = await c.ok('posts.save', {
+      channels: ['bluesky-2'],
+      text: 'Part one',
+      thread: ['Part two'],
+      action: 'now',
+    })
+    await waitForPost(c, thread.id, 'failed')
     const at = new Date(Date.now() + 86400_000)
     const only = await c.ok('posts.save', {
       channels: ['bluesky-2'],
@@ -823,6 +845,23 @@ describe('connecting a channel', () => {
       channels: ['x'],
       failReason: null,
     })
+    // Part one is live there: the thread is not a draft again, and nothing more goes there.
+    expect(await c.ok('posts.get', { id: thread.id })).toMatchObject({
+      status: 'published',
+      channels: ['bluesky-2'],
+    })
+    // The composer sends the post's channels as they are; the gone account is not checked again.
+    const left = await c.ok('posts.get', { id: other.id })
+    expect(left.channels).toEqual(['bluesky-2', 'x'])
+    const fixed = await c.ok('posts.save', {
+      id: other.id,
+      channels: left.channels,
+      text: 'Other half out, fixed',
+      action: 'now',
+      updatedAt: left.updatedAt,
+    })
+    const done = await waitForPost(c, fixed.id, 'published')
+    expect(done.targets.find((t: any) => t.channelId === 'x').status).toBe('published')
     expect((await c.ok<any[]>('audit.list', { q: 'Removed' }))[0].summary).toBe(
       'Removed Bluesky (@work.bsky.social)',
     )

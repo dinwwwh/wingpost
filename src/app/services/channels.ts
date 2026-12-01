@@ -567,6 +567,18 @@ export function remove(inst: Instance, id: string) {
   const ids = pending.map((x) => x.postId)
   // All or nothing: a crash part way never leaves a scheduled post with no channel.
   inst.db.transaction(() => {
+    // Part of a thread is out here: what is out stays in the post's history, nothing more goes.
+    inst.db
+      .update(postTargets)
+      .set({ status: 'published', sending: null, error: null, publishedAt: inst.now() })
+      .where(
+        and(
+          eq(postTargets.channelId, id),
+          ne(postTargets.status, 'published'),
+          sql`json_array_length(${postTargets.remoteParts}) > 0`,
+        ),
+      )
+      .run()
     inst.db
       .delete(postTargets)
       .where(and(eq(postTargets.channelId, id), ne(postTargets.status, 'published')))

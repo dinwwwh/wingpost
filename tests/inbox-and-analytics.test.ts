@@ -1,7 +1,7 @@
 import { Database } from 'bun:sqlite'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { createDecipheriv, createECDH, hkdfSync, randomBytes } from 'node:crypto'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 import {
   client,
@@ -14,6 +14,7 @@ import {
   serverDb,
   signIn,
   startServer,
+  tmp,
   until,
   uploadPng,
   waitForPost,
@@ -94,6 +95,16 @@ describe('the inbox', () => {
       unread: true,
     })
     expect((await c.ok('state')).unread).toBe(3)
+    // The export says which post each reply answers.
+    const file = join(tmp('wp-ex'), 'export.tar')
+    await Bun.write(file, await c.fetch('api/export'))
+    const tar = Bun.spawnSync(['tar', '-xOf', 'export.tar', 'export.json'], { cwd: dirname(file) })
+    const exported = JSON.parse(tar.stdout.toString())
+    expect(exported.inbox.find((m: any) => m.text === 'Congrats!')).toMatchObject({
+      channelId: 'bluesky',
+      postText: 'Launch day',
+      postId: expect.any(String),
+    })
 
     // A read-only session can read but not reply or mark done.
     const r = await signIn(s, 'read', 'Phone')

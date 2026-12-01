@@ -190,10 +190,19 @@ export function exportAll(inst: Instance, actor: Actor) {
     product: BRAND.name,
     version: BRAND.version,
     settings: general(inst),
+    // Who each channel id in posts, replies and analytics is (no keys or sign-ins).
+    channels: channels.summaries(inst).map((c) => ({
+      id: c.id,
+      platform: c.platform,
+      name: c.name,
+      account: c.account,
+    })),
     posts: posts.list(inst, { limit: 'all' }),
     inbox: inst.db
       .select({
         channelId: inbox.channelId,
+        postId: inbox.postId,
+        postText: inbox.postText,
         threadKey: inbox.threadKey,
         authorName: inbox.authorName,
         authorHandle: inbox.authorHandle,

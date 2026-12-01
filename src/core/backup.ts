@@ -607,7 +607,7 @@ const COPY = /^pre-migrate-(\d+)\.sqlite$/
 /**
  * Puts back the copy of the database made before the last upgrade, so an older version can run
  * again. Run it with the older version, while the server is stopped. The database it replaces is
- * kept as backups/pre-rollback-<time>.sqlite.
+ * kept as backups/pre-rollback-<time>.sqlite. Sign-ins and agent tokens stay as they are now.
  */
 export function rollback(
   dataDir: string,
@@ -634,12 +634,26 @@ export function rollback(
   copyFileSync(file, `${current}.rollback`)
   const kept = setAside(dataDir, 'pre-rollback', Date.now())
   renameSync(`${current}.rollback`, current)
+  // Like a restore: ended sign-ins and tokens stay ended, and the next start logs the rollback.
+  if (kept) {
+    const db = openDatabase(current)
+    try {
+      keepAccess(db, kept)
+    } finally {
+      db.close()
+    }
+  }
+  const copiedAt = new Date(Number(copy.match(COPY)![1]))
+  const note: RestoreNote = {
+    name: `the database from before the upgrade (${copiedAt.toISOString()})`,
+  }
+  writeFileSync(join(dir, NOTE), JSON.stringify(note))
   // Versions before plain secrets need the key that sealed them (kept by the upgrade).
   const key = join(dir, 'secret.key')
   if (existsSync(key) && !existsSync(join(dataDir, 'secret.key')))
     copyFileSync(key, join(dataDir, 'secret.key'))
   rmSync(file)
-  return { copiedAt: new Date(Number(copy.match(COPY)![1])), kept }
+  return { copiedAt, kept }
 }
 
 const PENDING = 'restore-pending.tar'
