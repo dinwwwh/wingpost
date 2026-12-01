@@ -944,7 +944,13 @@ describe('Instagram', () => {
         },
       },
     ]
+    // A post nobody commented on is not asked for its comments.
+    up.state.igPosts.push({ id: 'ig-quiet', container: '' })
+    up.clear()
     expect(await c.ok('inbox.sync')).toEqual({ added: 2 })
+    expect(up.find((x) => x.path.endsWith('/comments')).map((x) => x.path)).toEqual([
+      `/v26.0/${id}/comments`,
+    ])
     const t = (await c.ok('inbox.threads', { channel: 'instagram' })).threads[0]
     expect(t).toMatchObject({ author: 'bea', handle: '@bea', postText: 'Hi Instagram' })
     up.clear()

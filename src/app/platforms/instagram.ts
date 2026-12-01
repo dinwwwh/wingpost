@@ -303,11 +303,12 @@ export const instagram: Platform = {
 
   async fetchReplies(ctx, since) {
     const { userId, username } = tokenOf(ctx)
-    // Comments come per post: look at the 10 newest posts, with each comment's replies.
-    const posts = await api(ctx, `${userId}/media`, { fields: 'id,timestamp', limit: '10' })
+    // Comments come per post: look at the 10 newest posts that have any, with each comment's replies.
+    const posts = await api(ctx, `${userId}/media`, { fields: 'id,comments_count', limit: '10' })
     const fields = 'id,text,timestamp,username'
     const out: RemoteReply[] = []
     for (const post of posts.data ?? []) {
+      if (!post.comments_count) continue
       const r = await api(ctx, `${post.id}/comments`, {
         fields: `${fields},replies{${fields}}`,
         limit: '50',

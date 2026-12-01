@@ -590,7 +590,15 @@ export function startUpstream() {
             return json({ id })
           }
           if (p === '/v26.0/88/media')
-            return json({ data: state.igPosts.map((x) => ({ id: x.id, timestamp: 'x' })) })
+            return json({
+              data: state.igPosts.map((x) => ({
+                id: x.id,
+                comments_count: (state.igComments[x.id] ?? []).reduce(
+                  (n, c) => n + 1 + (c.replies?.data.length ?? 0),
+                  0,
+                ),
+              })),
+            })
           if (p === '/v26.0/88/media_publish') {
             const id = `ig${++seq}`
             state.igPosts.unshift({ id, container: body.creation_id })
