@@ -196,6 +196,25 @@ describe('the inbox', () => {
     expect(await c.ok('inbox.sync')).toEqual({ added: 1 })
     const back = (await c.ok('inbox.threads', {})).threads.find((x: any) => x.key === ann.key)
     expect(back).toMatchObject({ done: false, unread: true, snippet: 'One more thing' })
+
+    // A photo with no words says so, not an empty line.
+    const third = new Date().toISOString()
+    up.state.bskyNotifications = [
+      {
+        ...first,
+        uri: 'at://did:plc:ann/app.bsky.feed.post/r3',
+        cid: 'rc3',
+        indexedAt: third,
+        record: {
+          text: '',
+          createdAt: third,
+          reply: { root: first.record.reply.root, parent: { uri: first.uri, cid: first.cid } },
+        },
+      },
+    ]
+    expect(await c.ok('inbox.sync')).toEqual({ added: 1 })
+    const photo = (await c.ok('inbox.threads', {})).threads.find((x: any) => x.key === ann.key)
+    expect(photo.snippet).toBe('(No text, only media)')
   })
 
   test('on Facebook, an answer under your reply joins the conversation and is answered there', async () => {

@@ -118,7 +118,8 @@ async function check(
             postText: post?.text ?? null,
             authorName: it.authorName,
             authorHandle: it.authorHandle ?? null,
-            text: it.text,
+            // A photo or video alone still shows as something.
+            text: it.text.trim() || '(No text, only media)',
             replyRef: it.replyRef,
             createdAt: it.createdAt,
           })
