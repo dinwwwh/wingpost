@@ -567,7 +567,9 @@ function Activity() {
                 </span>
               </div>
             ))}
-            {q.data && !rows.length && <div className="empty">Nothing yet.</div>}
+            {q.data && !rows.length && (
+              <div className="empty">{action || search ? 'Nothing matches.' : 'Nothing yet.'}</div>
+            )}
           </div>
         </div>
         {q.hasNextPage && (
