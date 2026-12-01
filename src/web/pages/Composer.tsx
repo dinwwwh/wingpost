@@ -381,7 +381,7 @@ function Editor({
                       onClick={() => setSel(ids)}
                     >
                       <Icon n="grid" size={14} />
-                      {g.name}
+                      <span className="one-line">{g.name}</span>
                     </button>
                   )
                 })}

@@ -462,10 +462,13 @@ describe('web app', () => {
       scheduledAt: new Date(Date.now() + 3600_000),
     })
     await uploadPng(api, `${word}.png`, '')
+    // Names people type, as one long word: a group, a token and this session.
+    const group = await api.ok('groups.save', { name: 'g'.repeat(40), channels: ['x', 'bluesky'] })
+    await api.ok('tokens.create', { name: 't'.repeat(80), scope: 'draft' })
     const phone = devices['iPhone SE']
     const ctx = await browser.newContext({ ...phone })
     const page = track(await ctx.newPage())
-    await login(page, 'full', 'Small phone')
+    await login(page, 'full', 's'.repeat(80))
     const cut = () => cutOff(page, phone.viewport.width)
     const screens = ['queue', 'media', 'inbox', 'analytics']
     screens.push(
@@ -517,6 +520,7 @@ describe('web app', () => {
     // A reply keeps its line breaks.
     expect(await page.locator('.bubble').first().innerText()).toEndWith('\nOn a second line')
     await ctx.close()
+    await api.ok('groups.remove', { id: group.id })
   }, 30_000)
 
   test('between a phone and a laptop, the top bar fits, with New post in view', async () => {

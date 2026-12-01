@@ -591,6 +591,10 @@ select.input:disabled {
   font-weight: 500;
   cursor: pointer;
 }
+/* A long group name is cut short with "…"; its title says it in full. */
+.grp-btn {
+  max-width: 100%;
+}
 .grp-btn:hover:not(:disabled) {
   border-color: var(--line3);
   color: var(--text);
@@ -1600,4 +1604,12 @@ button.mday-more:hover {
   .e-nav .nav-n {
     display: none;
   }
+}
+
+/* Names people type (a group, a token, a session) wrap when they are one long word. */
+.tok-name,
+.th-author,
+.drow > strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
