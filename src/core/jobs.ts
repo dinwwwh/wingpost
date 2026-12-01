@@ -28,6 +28,8 @@ export class Jobs {
   private inflight = new Set<Promise<void>>()
   /** Called once a job has failed for good. */
   onFailed?: (job: JobRow, error: string) => void
+  /** Runs when the server starts taking jobs, after a crash's running jobs are put back. */
+  onStart?: () => void
 
   /** First retry delay; doubles each attempt. */
   retryBaseMs = 30_000
@@ -206,6 +208,7 @@ export class Jobs {
     if (this.timer) return
     // Jobs left "running" by a crash become pending again.
     this.db.update(jobs).set({ status: 'pending' }).where(eq(jobs.status, 'running')).run()
+    this.onStart?.()
     for (const r of this.recurring)
       if (!this.open(r.kind)) this.queueRun(r.kind, this.firstRunMs ?? r.firstMs)
     this.timer = setInterval(() => {

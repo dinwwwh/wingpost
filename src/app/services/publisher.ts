@@ -1,4 +1,4 @@
-import { and, eq, ne } from 'drizzle-orm'
+import { and, eq, isNotNull, ne } from 'drizzle-orm'
 
 import { BRAND } from '../../brand'
 import { errMsg } from '../../core/errors'
@@ -59,10 +59,34 @@ function missed(inst: Instance, job: JobRow) {
 async function publishOnce(inst: Instance, postId: string, job: JobRow) {
   const post = postRow(inst, postId)
   if (!post || (post.status !== 'scheduled' && post.status !== 'publishing')) return
-  if (missed(inst, job))
-    throw new PermanentError(
-      `Missed its time (${when(inst, job.runAt)}) while ${BRAND.name} was off. Use Retry to post it now, or pick a new time.`,
+  if (missed(inst, job)) {
+    // A channel it was going out on when the server stopped may have it already: say so there,
+    // so Retry is not taken as safe to send again.
+    const going = inst.db
+      .select()
+      .from(postTargets)
+      .where(and(eq(postTargets.postId, postId), isNotNull(postTargets.sending)))
+      .all()
+    const names = channels.namesOf(
+      inst,
+      going.map((tg) => tg.channelId),
     )
+    const notes = going.map((tg, n) => {
+      const msg = unsure(names[n], tg.sending!, tg.remoteParts?.length ?? 0)
+      inst.db
+        .update(postTargets)
+        .set({ status: 'failed', error: msg })
+        .where(and(eq(postTargets.postId, postId), eq(postTargets.channelId, tg.channelId)))
+        .run()
+      return `${names[n]}: ${msg}`
+    })
+    throw new PermanentError(
+      [
+        `Missed its time (${when(inst, job.runAt)}) while ${BRAND.name} was off. Use Retry to post it now, or pick a new time.`,
+        ...notes,
+      ].join('\n'),
+    )
+  }
   const t = inst.now()
   inst.db
     .update(posts)
@@ -242,6 +266,18 @@ function answered(e: unknown): boolean {
 function unsure(name: string, item: number, parts: number) {
   const what = item === 0 ? 'the post' : `part ${item + 1}`
   return `Not sure ${name} got ${what}: the answer never came. Check your ${name} account, then use Retry to send ${parts > 0 || item > 0 ? 'what is missing' : 'it'}.`
+}
+
+/**
+ * A post that was going out when the server stopped waits again as scheduled, so while the queue
+ * is paused it can still be edited or deleted. Its next try checks what may already be out.
+ */
+export function putBackPublishing(inst: Instance) {
+  inst.db
+    .update(posts)
+    .set({ status: 'scheduled', updatedAt: inst.now() })
+    .where(eq(posts.status, 'publishing'))
+    .run()
 }
 
 /** Called when the job gives up: the post shows as failed with the reason. */

@@ -4,6 +4,7 @@ import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 
 import {
+  type Client,
   connectAll,
   connectDiscord,
   connectInstagram,
@@ -1997,7 +1998,8 @@ describe('a post is never sent twice', () => {
     expect(made).toHaveLength(1)
   }, 30_000)
 
-  test('a crash in the middle of sending does not send the post again', async () => {
+  /** A post on X, and the power going out while X is answering it. `before` runs just before. */
+  async function crashWhileSending(text: string, before?: (c: Client) => Promise<unknown>) {
     const up2 = startUpstream()
     const env = { WINGPOST_UPSTREAM_TIMEOUT_MS: '60000' }
     const a = await startServer({ upstream: up2.url, env })
@@ -2011,13 +2013,57 @@ describe('a post is never sent twice', () => {
       hangMs: 60_000,
       times: 1,
     }
-    const p = await c2.ok('posts.save', { channels: ['x'], text: 'Crash test', action: 'now' })
+    const p = await c2.ok('posts.save', { channels: ['x'], text, action: 'now' })
     await until(
       async () => up2.find((x) => x.path === '/2/tweets' && x.method === 'POST').length > 0,
     )
-    a.proc.kill(9) // the power goes out while X is answering
+    await before?.(c2)
+    a.proc.kill(9)
     await a.proc.exited
-    const b = await startServer({ upstream: up2.url, dataDir: a.dataDir, env })
+    const sent = () => up2.find((x) => x.path === '/2/tweets' && x.method === 'POST').length
+    return { up2, env, dataDir: a.dataDir, p, sent }
+  }
+
+  test('a post going out when the power went, with the queue paused, can still be changed', async () => {
+    const { up2, env, dataDir, p } = await crashWhileSending('Paused crash', (c2) =>
+      c2.ok('settings.setQueuePaused', { paused: true }),
+    )
+    const b = await startServer({ upstream: up2.url, dataDir, env })
+    try {
+      const c3 = await signIn(b, 'full', 'Laptop')
+      // Waiting again, not "Publishing" until the queue is resumed.
+      await until(async () => (await c3.ok('posts.get', { id: p.id })).status === 'scheduled')
+      await c3.ok('posts.remove', { id: p.id })
+    } finally {
+      await b.stop()
+      void up2.stop()
+    }
+  }, 60_000)
+
+  test('a post going out when the power went, then off for days, says it may be out already', async () => {
+    const { up2, env, dataDir, p, sent } = await crashWhileSending('Long outage')
+    const db = new Database(join(dataDir, 'wingpost.sqlite'))
+    const t = Date.now() - 2 * 86400_000
+    db.run(`UPDATE jobs SET run_at = ? WHERE kind = 'post.publish'`, [t])
+    db.run('UPDATE posts SET scheduled_at = ? WHERE id = ?', [t, p.id])
+    db.close()
+    const b = await startServer({ upstream: up2.url, dataDir, env })
+    try {
+      const c3 = await signIn(b, 'full', 'Laptop')
+      const failed = await waitForPost(c3, p.id, 'failed', 15_000)
+      expect(failed.failReason).toStartWith('Missed its time')
+      expect(failed.failReason).toContain('Not sure X got the post')
+      expect(failed.targets[0].error).toContain('Not sure X got the post')
+      expect(sent()).toBe(1)
+    } finally {
+      await b.stop()
+      void up2.stop()
+    }
+  }, 60_000)
+
+  test('a crash in the middle of sending does not send the post again', async () => {
+    const { up2, env, dataDir, p } = await crashWhileSending('Crash test')
+    const b = await startServer({ upstream: up2.url, dataDir, env })
     try {
       const c3 = await signIn(b, 'full', 'Laptop')
       const failed = await waitForPost(c3, p.id, 'failed', 15_000)
