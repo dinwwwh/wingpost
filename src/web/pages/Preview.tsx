@@ -106,7 +106,7 @@ function stamp(id: string, at: Date, tz: string) {
 
 // Text: links, #tags and @names stand out where the platform links them.
 const TOKEN = new RegExp(
-  `(${LINK_RE.source})|(${BARE_LINK.source})|((?:^|(?<=\\s))#[\\p{L}\\p{N}_]+)|((?:^|(?<=\\s))@[\\w.]+(?:@[\\w.-]+\\.[a-z]{2,})?)`,
+  `(${LINK_RE.source})|(${BARE_LINK.source})|((?:^|(?<=\\s))#[\\p{L}\\p{M}\\p{N}_]+)|((?:^|(?<=\\s))@[\\w.]+(?:@[\\w.-]+\\.[a-z]{2,})?)`,
   'giu',
 )
 function Rich({ id, text }: { id: string; text: string }) {

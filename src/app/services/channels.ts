@@ -550,7 +550,7 @@ function forget(inst: Instance, id: string) {
 
 /**
  * Removes an account: its keys, sign-in, replies and stats. Posts not out yet lose this channel
- * (one left with no channel goes back to drafts); published posts keep it in their history.
+ * (one left with no channel goes back to drafts, counted in `drafted`); published posts keep it in their history.
  */
 export function remove(inst: Instance, id: string) {
   const r = row(inst, id)
@@ -566,6 +566,8 @@ export function remove(inst: Instance, id: string) {
       'CONFLICT',
     )
   const ids = pending.map((x) => x.postId)
+  // Posts that were to go out and now have no channel left: they go back to drafts.
+  let drafted = 0
   // All or nothing: a crash part way never leaves a scheduled post with no channel.
   inst.db.transaction(() => {
     // Part of a thread is out here: what is out stays in the post's history, nothing more goes.
@@ -598,6 +600,7 @@ export function remove(inst: Instance, id: string) {
       )
       const orphans = ids.filter((x) => !left.has(x))
       for (const postId of orphans) inst.jobs.cancel(`post:${postId}`)
+      drafted = pending.filter((x) => orphans.includes(x.postId) && x.status !== 'draft').length
       if (orphans.length)
         inst.db
           .update(posts)
@@ -630,7 +633,7 @@ export function remove(inst: Instance, id: string) {
     if (r.appId && !all(inst).some((x) => x.appId === r.appId))
       inst.secrets.delete(appKeysName(r.appId))
   })
-  return { ok: true }
+  return { ok: true, drafted }
 }
 
 export function setEnabled(inst: Instance, id: string, enabled: boolean) {

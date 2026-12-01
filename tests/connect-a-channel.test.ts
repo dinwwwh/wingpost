@@ -863,7 +863,7 @@ describe('connecting a channel', () => {
     const done = await waitForPost(c, fixed.id, 'published')
     expect(done.targets.find((t: any) => t.channelId === 'x').status).toBe('published')
     expect((await c.ok<any[]>('audit.list', { q: 'Removed' }))[0].summary).toBe(
-      'Removed Bluesky (@work.bsky.social)',
+      'Removed Bluesky (@work.bsky.social). 1 post not out yet had no other channel and went back to drafts',
     )
     // Its id is not used again, so the old post never shows another account.
     expect((await c.ok('channels.add', { platform: 'bluesky' })).id).toBe('bluesky-3')

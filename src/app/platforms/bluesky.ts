@@ -194,7 +194,7 @@ async function richText(
   }
   // As bsky.app: trailing punctuation is not part of a tag, a tag has something besides digits and
   // punctuation ("#1" is not one), and it is at most 64 long.
-  for (const m of text.matchAll(/(^|\s)[#＃](\S+)/gu)) {
+  for (const m of text.matchAll(/(^|\s)[#＃](?!\uFE0F)(\S+)/gu)) {
     const tag = m[2].replace(/\p{P}+$/u, '')
     if (!/[^\d\p{P}]/u.test(tag) || graphemes(tag) > 64) continue
     const start = m.index + m[1].length
@@ -287,6 +287,7 @@ export const bluesky: Platform = {
   name: 'Bluesky',
   short: 'bs',
   limit: 300,
+  maxBytes: 3000,
   docs: 'https://bsky.app/settings/app-passwords',
   about: 'Post to Bluesky with an app password.',
   hint: 'No developer app needed. Create an app password in your Bluesky settings.',

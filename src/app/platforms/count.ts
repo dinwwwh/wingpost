@@ -64,8 +64,8 @@ function countX(text: string): number {
 export const linkCount = (text: string) =>
   new Set(text.match(LINK)?.map((l) => l.replace(/^https?:\/\//i, ''))).size
 
-/** Links in post text, without trailing punctuation. */
-export const LINK_RE = /https?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)\]]/g
+/** Links in post text, without trailing punctuation or quotes (brackets only when opened inside). */
+export const LINK_RE = new RegExp(`https?://[^\\s<>"']*${END}`, 'gu')
 
 /** The first link in the text, as a full address; with `bare`, also one typed without https://. */
 export function firstLink(text: string, bare = false): string | undefined {
@@ -87,13 +87,17 @@ export function shortLink(url: string): string {
 /** Bluesky counts the text as posted, with links shortened. */
 const countBluesky = (text: string) => graphemes(text.replace(LINK_RE, shortLink))
 
+const utf8 = new TextEncoder()
+/** Bytes of the text as posted (Bluesky also takes at most 3000, which many emoji reach first). */
+export const bytesFor = (id: string, text: string) =>
+  utf8.encode(id === 'bluesky' ? text.replace(LINK_RE, shortLink) : text).length
+
 /** Mastodon counts each link as 23 characters, and @name@server as @name. */
 const countMastodon = (text: string) =>
   graphemes(
     text.replace(LINK_RE, 'x'.repeat(23)).replace(/(^|[^\w@])(@\w+)@[\w.-]+\.[a-z]{2,}/gi, '$1$2'),
   )
 
-const utf8 = new TextEncoder()
 /** Threads counts characters, but each emoji as its UTF-8 bytes (usually 4). */
 function countThreads(text: string): number {
   let n = 0
