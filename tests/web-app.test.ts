@@ -626,6 +626,35 @@ describe('web app', () => {
     await ctx.close()
   }, 30_000)
 
+  test('a post waits for its video to finish uploading before it can be saved', async () => {
+    await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 860 } }))
+    await login(page, 'full', 'Slow uplink')
+    // A slow connection: the 2 MB video takes about two seconds to send.
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Network.emulateNetworkConditions', {
+      offline: false,
+      latency: 0,
+      downloadThroughput: -1,
+      uploadThroughput: 1_000_000,
+    })
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Post text').fill('Our trip')
+    const mp4 = new Uint8Array(2_000_000)
+    mp4.set([0, 0, 0, 0x18, ...new TextEncoder().encode('ftypisom')])
+    await dialog
+      .locator('input[type=file][accept^="video"]')
+      .setInputFiles({ name: 'trip.mp4', mimeType: 'video/mp4', buffer: Buffer.from(mp4) })
+    await see(dialog, 'Uploading…')
+    for (const name of ['Save draft', 'Publish now', 'Schedule', 'Video'])
+      expect([name, await dialog.getByRole('button', { name }).isDisabled()]).toEqual([name, true])
+    await gone(dialog.getByText('Uploading…'))
+    expect(await dialog.getByRole('button', { name: 'Save draft' }).isEnabled()).toBe(true)
+    await see(dialog, 'trip.mp4')
+    await page.close()
+  }, 30_000)
+
   test('the main text counts only against the channels it goes to', async () => {
     const c = await signIn(s, 'full', 'API')
     if (!(await c.ok<any[]>('channels.list')).some((x) => x.id === 'bluesky'))

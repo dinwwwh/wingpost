@@ -143,6 +143,8 @@ function Editor({
     if (err) errBox.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }, [err])
   const [busy, setBusy] = React.useState(false)
+  const [uploading, setUploading] = React.useState(false)
+  const held = busy || uploading
   const fileImg = React.useRef<HTMLInputElement>(null)
   const fileVid = React.useRef<HTMLInputElement>(null)
   const out = post?.status === 'published' || post?.status === 'publishing'
@@ -251,7 +253,11 @@ function Editor({
   }
   async function onFiles(e: React.ChangeEvent<HTMLInputElement>) {
     const list = e.target.files
-    if (list?.length) await act(uploadFiles(list), (r) => setMedia((m) => [...m, ...r]))
+    if (!list?.length) return
+    // Saving waits for the upload: a post saved now would go out without the file.
+    setUploading(true)
+    await act(uploadFiles(list), (r) => setMedia((m) => [...m, ...r]))
+    setUploading(false)
     e.target.value = ''
   }
   const setCur = (v: string) => (tab === 'all' ? setText(v) : setOv({ ...ov, [tab]: v }))
@@ -532,7 +538,12 @@ function Editor({
                     hidden
                     onChange={(e) => void onFiles(e)}
                   />
-                  <button type="button" className="ghost" onClick={() => fileImg.current?.click()}>
+                  <button
+                    type="button"
+                    className="ghost"
+                    disabled={uploading}
+                    onClick={() => fileImg.current?.click()}
+                  >
                     <Icon n="image" /> Image
                   </button>
                   <button
@@ -543,9 +554,15 @@ function Editor({
                   >
                     <Icon n="grid" /> Library
                   </button>
-                  <button type="button" className="ghost" onClick={() => fileVid.current?.click()}>
+                  <button
+                    type="button"
+                    className="ghost"
+                    disabled={uploading}
+                    onClick={() => fileVid.current?.click()}
+                  >
                     <Icon n="video" /> Video
                   </button>
+                  {uploading && <span className="muted small">Uploading…</span>}
                   {tab !== 'all' && ov[tab] !== undefined && (
                     <button
                       type="button"
@@ -754,18 +771,18 @@ function Editor({
           </>
         ) : (
           <>
-            <button type="button" className="btn" disabled={busy} onClick={() => save('draft')}>
+            <button type="button" className="btn" disabled={held} onClick={() => save('draft')}>
               Save draft
             </button>
             {canWrite ? (
               <>
-                <button type="button" className="btn" disabled={busy} onClick={() => save('now')}>
+                <button type="button" className="btn" disabled={held} onClick={() => save('now')}>
                   Publish now
                 </button>
                 <button
                   type="button"
                   className="btn"
-                  disabled={busy || !slot.data?.at}
+                  disabled={held || !slot.data?.at}
                   title={
                     slot.data?.at
                       ? `Next free slot: ${when(slot.data.at, tz)}`
@@ -778,7 +795,7 @@ function Editor({
                 <button
                   type="button"
                   className="btn primary"
-                  disabled={busy}
+                  disabled={held}
                   onClick={() => save('schedule')}
                 >
                   <Icon n="clock" /> Schedule

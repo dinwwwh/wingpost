@@ -66,16 +66,19 @@ export function Media() {
   const items = q.data?.items ?? []
   const [f, setF] = React.useState<Filter>('all')
   const [sel, setSel] = React.useState<string | null>(null)
+  const [uploading, setUploading] = React.useState(false)
   const input = React.useRef<HTMLInputElement>(null)
   const shown = items.filter(matches(f))
   const cur = items.find((m) => m.id === sel) ?? null
 
   async function onFiles(list: FileList | null) {
     if (!list?.length) return
+    setUploading(true)
     await act(uploadFiles(list), (r) => {
       setSel(r[0]?.id ?? null)
       return r.length === 1 ? `Uploaded ${r[0].name}` : `Uploaded ${r.length} files`
     })
+    setUploading(false)
     if (input.current) input.current.value = ''
   }
   return (
@@ -118,9 +121,10 @@ export function Media() {
               <button
                 type="button"
                 className="btn primary sm"
+                disabled={uploading}
                 onClick={() => input.current?.click()}
               >
-                <Icon n="upload" /> Upload
+                <Icon n="upload" /> {uploading ? 'Uploading…' : 'Upload'}
               </button>
             </>
           )}
