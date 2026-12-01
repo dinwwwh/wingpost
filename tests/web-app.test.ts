@@ -496,6 +496,23 @@ describe('web app', () => {
       await page.waitForTimeout(300)
       expect({ path, cut: await cut() }).toEqual({ path, cut: [] })
     }
+    // Adding an account, and each step of a setup guide (with its long callback URL).
+    await page.goto(new URL('settings/channels', s.base).toString())
+    await page.getByRole('button', { name: 'Add account' }).click()
+    await page.waitForTimeout(300)
+    expect({ path: 'add account', cut: await cut() }).toEqual({ path: 'add account', cut: [] })
+    await page.keyboard.press('Escape')
+    await page.locator('.prow-main', { hasText: 'Facebook' }).click()
+    await page.getByRole('button', { name: 'Step-by-step guide' }).click()
+    const next = page.getByRole('dialog').getByRole('button', { name: /^(Next|Done)$/ })
+    for (let step = 1; await next.isVisible(); step++) {
+      await page.waitForTimeout(300)
+      expect({ path: `guide ${step}`, cut: await cut() }).toEqual({
+        path: `guide ${step}`,
+        cut: [],
+      })
+      await next.click()
+    }
     // The composer, with a long post on many channels.
     await page.goto(s.base)
     await page.getByRole('button', { name: 'New post' }).first().click()
