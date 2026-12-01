@@ -108,6 +108,12 @@ describe('AI agents over MCP', () => {
     expect(await names(draftT)).toContain('create_draft')
     expect(await names(draftT)).not.toContain('publish_now')
     expect(await names(fullT)).toHaveLength(13)
+    // Every id an agent passes says which tool it comes from.
+    const tools = (await fullT('tools/list')).body.result.tools
+    for (const tool of tools)
+      for (const [key, prop] of Object.entries<any>(tool.inputSchema.properties ?? {}))
+        if (/^(id|thread_key|group|media_ids)$/.test(key))
+          expect(`${tool.name}.${key}: ${prop.description}`).toMatch(/from (list|read|upload)_/)
     // Settings › MCP shows when each token was last used.
     const used = (await c.ok<any[]>('tokens.list')).find((t) => t.name === 'Reader')
     expect(used.lastUsedAt).toBeInstanceOf(Date)
