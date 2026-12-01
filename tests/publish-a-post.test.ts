@@ -777,9 +777,15 @@ describe('publishing a post', () => {
   }, 30_000)
 
   test('a failed post dragged to a later time goes out then', async () => {
-    up.fail['api.x.com/2/tweets'] = { status: 400, body: { detail: 'Try later' }, times: 1 }
+    // A web page from a firewall in front of X shows as its title, not as HTML.
+    up.fail['api.x.com/2/tweets'] = {
+      status: 400,
+      body: '<!DOCTYPE html>\n<html><head><title>Blocked &amp; logged</title></head><body><h1>No</h1></body></html>',
+      times: 1,
+    }
     const p = await c.ok('posts.save', { channels: ['x'], text: 'Moved on', action: 'now' })
-    await waitForPost(c, p.id, 'failed')
+    const failed = await waitForPost(c, p.id, 'failed')
+    expect(failed.targets[0].error).toBe('X post failed (400): Blocked & logged')
     expect(await c.err('posts.move', { id: p.id, at: new Date(Date.now() - 86400_000) })).toBe(
       '400 That time is in the past.',
     )
