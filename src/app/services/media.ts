@@ -171,6 +171,7 @@ export function remove(inst: Instance, actor: Actor, id: string) {
     )
   inst.db.delete(media).where(eq(media.id, id)).run()
   inst.files.remove(m.fileKey)
+  inst.files.remove(`${m.fileKey}.thumb.webp`)
   inst.audit.add(actor, 'media.delete', `Deleted the file ${m.name}`, id)
   return { ok: true }
 }
@@ -179,13 +180,21 @@ export function remove(inst: Instance, actor: Actor, id: string) {
 export const shrinks = (mime: string) =>
   mime === 'image/jpeg' || mime === 'image/png' || mime === 'image/webp'
 
-/** A photo at most 640 px on its long side, for small previews; null if it cannot be read. */
-export const thumb = async (f: Blob) =>
-  new Bun.Image(await f.bytes())
+/**
+ * A copy of a photo at most 640 px on its long side, for library tiles and the composer, so a phone
+ * does not fetch an 8 MB photo. Made on first ask and kept next to the photo; null if unreadable.
+ */
+export async function thumb(inst: Instance, key: string) {
+  const small = inst.files.file(`${key}.thumb.webp`)
+  if (await small.exists()) return small
+  const out = await new Bun.Image(inst.files.path(key))
     .resize(640, 640, { fit: 'inside', withoutEnlargement: true })
     .webp({ quality: 75 })
     .blob()
     .catch(() => null)
+  if (out) await inst.files.put(`${key}.thumb.webp`, out)
+  return out
+}
 
 /**
  * A photo as `takes` can take it, as Bluesky's own app does: one over maxImageBytes, or a JPEG
