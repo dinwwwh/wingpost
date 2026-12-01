@@ -5,7 +5,7 @@ import { newId } from '../../core/auth/tokens'
 import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { platform } from '../platforms'
-import { countFor } from '../platforms/count'
+import { countFor, withMention } from '../platforms/count'
 import { channels as channelTable, inbox, posts, postTargets } from '../schema'
 import { auditReply } from './audit'
 import { rest, resting } from './background'
@@ -238,7 +238,11 @@ export function threads(
 export function thread(inst: Instance, key: string) {
   const msgs = inst.db.select().from(inbox).where(byThread(key)).orderBy(asc(inbox.createdAt)).all()
   if (!msgs.length) throw new UserError('Conversation not found', 'NOT_FOUND')
-  return { ...summary(key, msgs), messages: messages(msgs) }
+  // Who a reply here names first, so the page counts the reply as sent.
+  const to = msgs.findLast((m) => !m.mine && m.replyRef)
+  const ch = inst.db.select().from(channelTable).where(eq(channelTable.id, msgs[0].channelId)).get()
+  const mention = (to && ch && platform(ch.platform).replyMention?.(to.replyRef!)) || null
+  return { ...summary(key, msgs), messages: messages(msgs), mention }
 }
 
 export function markRead(inst: Instance, key: string) {
@@ -296,7 +300,7 @@ async function send(inst: Instance, actor: Actor, key: string, text: string) {
   const why = channels.cannot(inst, id, 'inbox')
   if (why) throw new UserError(why)
   const over =
-    countFor(p.id, p.replyText?.(target.replyRef, text) ?? text) -
+    countFor(p.id, withMention(p.replyMention?.(target.replyRef), text)) -
     channels.limitsOf(inst, channels.row(inst, id)).commentLimit
   if (over > 0) throw new UserError(`${tooLong('The reply', over)} for ${name}.`)
   const r = await channels.told(

@@ -222,4 +222,11 @@ export function addMonths(iso: string, n: number) {
   return new Date(Date.UTC(p.year, p.month + n, 1)).toISOString().slice(0, 10)
 }
 
-export { countFor, MAX_ALT, MAX_THREAD, MAX_UPLOAD, textFor } from '../app/platforms/count'
+export {
+  countFor,
+  MAX_ALT,
+  MAX_THREAD,
+  MAX_UPLOAD,
+  textFor,
+  withMention,
+} from '../app/platforms/count'

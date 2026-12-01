@@ -13,6 +13,7 @@ import {
   queryClient,
   showDetail,
   when,
+  withMention,
 } from '../lib'
 import { act, Icon, Tile } from '../ui'
 
@@ -101,7 +102,10 @@ export function Inbox() {
   }
   // Characters left in the reply, shown once it gets close to the channel's limit.
   const replyC = th ? chan(th.channelId) : undefined
-  const left = replyC ? replyC.commentLimit - countFor(replyC.platform, reply) : Infinity
+  // Counted as sent: Mastodon names the person first.
+  const left = replyC
+    ? replyC.commentLimit - countFor(replyC.platform, withMention(th?.mention, reply))
+    : Infinity
   const sync = () =>
     act(api.inbox.sync(), (r) =>
       r.added ? `${r.added} new ${r.added === 1 ? 'reply' : 'replies'}` : 'No new replies',

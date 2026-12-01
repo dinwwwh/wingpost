@@ -432,14 +432,25 @@ export function backupsDir(dataDir: string) {
   return dir
 }
 
-/** Keeps a copy of the database in backups/ as <kind>-<time>.sqlite, and only the newest of each kind. */
-export function safetyCopy(dataDir: string, db: Database, kind: string, t: number) {
+/** Keeps a copy of the database in backups/ as <kind>-<time>.sqlite. */
+export function copyDatabase(dataDir: string, db: Database, kind: string, t: number) {
+  const file = join(backupsDir(dataDir), `${kind}-${t}.sqlite`)
+  db.query('VACUUM INTO ?').run(file)
+  return file
+}
+
+/** Removes the copies of a kind older than `file`. */
+export function dropOlderCopies(dataDir: string, kind: string, file: string) {
   const dir = backupsDir(dataDir)
-  const name = `${kind}-${t}.sqlite`
-  db.query('VACUUM INTO ?').run(join(dir, name))
   for (const f of readdirSync(dir))
-    if (f.startsWith(`${kind}-`) && f !== name) rmSync(join(dir, f), { force: true })
-  return join(dir, name)
+    if (f.startsWith(`${kind}-`) && join(dir, f) !== file) rmSync(join(dir, f), { force: true })
+}
+
+/** Keeps a copy of the database in backups/ as <kind>-<time>.sqlite, and only the newest of each kind. */
+function safetyCopy(dataDir: string, db: Database, kind: string, t: number) {
+  const file = copyDatabase(dataDir, db, kind, t)
+  dropOlderCopies(dataDir, kind, file)
+  return file
 }
 
 const dbFiles = (file: string) => [file, `${file}-wal`, `${file}-shm`]

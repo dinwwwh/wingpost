@@ -93,6 +93,20 @@ const utf8 = new TextEncoder()
 export const bytesFor = (id: string, text: string) =>
   utf8.encode(id === 'bluesky' ? asBluesky(text) : text).length
 
+/**
+ * A reply as sent to someone it must name (Mastodon only tells people about a reply that mentions
+ * them): `mention` goes first unless the text names them already, in any case ("@Ann@other.example,"
+ * counts; "@annie" does not).
+ */
+export function withMention(mention: string | null | undefined, text: string) {
+  if (!mention) return text
+  const named = text
+    .toLowerCase()
+    .split(/\s+/)
+    .some((w) => w.replace(/\W+$/, '') === mention.toLowerCase())
+  return named ? text : `${mention} ${text}`
+}
+
 /** Mastodon counts each link as 23 characters, and @name@server as @name. */
 const countMastodon = (text: string) =>
   graphemes(
