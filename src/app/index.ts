@@ -29,7 +29,7 @@ export const wingpostApp: AppModule = {
     // While the queue is paused, posts wait; they go out as soon as it is resumed.
     inst.jobs.hold('post.publish', () => queuePaused(inst))
     inst.jobs.every('inbox.sync', 5 * MINUTE, 10_000, async () => {
-      const added = await inbox.sync(inst, { due: true })
+      const { added } = await inbox.sync(inst, { due: true })
       // Each one replaces the last on the phone, so it says how many wait in all.
       const unread = added ? inbox.unreadCount(inst) : 0
       if (unread)

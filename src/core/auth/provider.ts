@@ -37,6 +37,10 @@ export const sessionActor = (s: { id: string; name: string; scope: Scope }): Act
   scope: s.scope,
 })
 
+/** The session token a browser sent, if any. */
+export const sessionToken = (req: Request) =>
+  new Bun.CookieMap(req.headers.get('cookie') ?? '').get(SESSION_COOKIE)
+
 /** Resolves a browser session cookie or an `Authorization: Bearer` API token. */
 export function actorFromRequest(inst: Instance, req: Request): Actor | null {
   const bearer = req.headers.get('authorization')?.match(/^Bearer\s+(.+)$/i)?.[1]
@@ -44,7 +48,7 @@ export function actorFromRequest(inst: Instance, req: Request): Actor | null {
     const t = inst.auth.apiTokenByToken(bearer.trim())
     return t ? { kind: 'token', id: t.id, name: t.name, scope: t.scope } : null
   }
-  const cookie = new Bun.CookieMap(req.headers.get('cookie') ?? '').get(SESSION_COOKIE)
+  const cookie = sessionToken(req)
   const s = cookie ? inst.auth.sessionByToken(cookie) : null
   return s ? sessionActor(s) : null
 }

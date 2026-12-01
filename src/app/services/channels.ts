@@ -314,6 +314,8 @@ function summary(inst: Instance, r: Row, name: string, status: ChannelStatus) {
     firstComment: p.firstComment,
     /** Replies can come into the Inbox. */
     replies: !!p.fetchReplies,
+    /** Why the last check for replies failed, until one works. */
+    inboxError: inst.settings.get<string | null>(`inbox:error:${r.id}`, null),
     account: r.accountName ? { name: r.accountName, handle: r.accountHandle } : null,
     /** The account's profile picture (a link that changes with it), or null. */
     picture: pictureLink(inst, r.id),
@@ -525,6 +527,7 @@ const PER_CHANNEL = [
   'inbox:quiet',
   'inbox:last',
   'inbox:since',
+  'inbox:error',
   'rest',
   'renew:warned',
   'picture',

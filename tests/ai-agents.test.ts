@@ -361,7 +361,7 @@ describe('AI agents over MCP', () => {
       message: 'Nice',
       created_time: new Date().toISOString(),
     })
-    expect(await c.ok('inbox.sync')).toEqual({ added: 1 })
+    expect(await c.ok('inbox.sync')).toEqual({ added: 1, failed: [] })
     expect((await call(writer, 'read_inbox', { limit: 1 })).structuredContent).toMatchObject({
       items: [{ author: 'Hal' }],
       more: true,
@@ -384,6 +384,9 @@ describe('AI agents over MCP', () => {
       true,
       'Invalid arguments. limit: Too small: at least 1.',
     ])
+    expect((await call(writer, 'get_analytics', { days: 14 })).content[0].text).toBe(
+      'Invalid arguments. days: Use 7, 30 or 90 days.',
+    )
     const odd = await call(writer, 'update_post', { id: 'p', overrides: { 'x\nnext': 1 } })
     expect(odd.content[0].text).toStartWith('Invalid arguments. overrides.x next:')
     const huge = await call(writer, 'update_post', { id: 'p', overrides: { x: 'a'.repeat(70001) } })

@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { z } from 'zod'
 
 import { BRAND } from '../brand'
+import { sessionCookie, sessionToken } from '../core/auth/provider'
 import * as backup from '../core/backup'
 import { UserError } from '../core/errors'
 import { dirSize } from '../core/files'
@@ -100,6 +101,10 @@ const appRouter = {
         // Logged when it changes, or is confirmed for the first time.
         const before = context.inst.urlSource === 'default' ? '' : context.inst.baseUrl.href
         const u = context.inst.setPublicUrl(input.url)
+        // At another path the browser would not send its cookie: this device stays signed in.
+        const token = sessionToken(context.req)
+        if (token && u.pathname !== context.baseUrl.pathname)
+          context.resHeaders.append('set-cookie', sessionCookie(u, context.req, token))
         if (u.href !== before)
           context.inst.audit.add(context.actor, 'settings.url', `Changed the public URL to ${u}`)
         return { baseUrl: u.toString() }
@@ -393,7 +398,7 @@ const appRouter = {
       .handler(({ input, context }) =>
         inbox.reply(context.inst, context.actor, input.key, input.text),
       ),
-    sync: draft.handler(async ({ context }) => ({ added: await inbox.sync(context.inst) })),
+    sync: draft.handler(({ context }) => inbox.sync(context.inst)),
   },
 
   analytics: {
