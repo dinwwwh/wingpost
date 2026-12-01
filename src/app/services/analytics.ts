@@ -90,8 +90,8 @@ async function refresh(inst: Instance, since: Date, channel?: string) {
 const refreshing = new WeakMap<Instance, Promise<void>>()
 
 const DOWS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
-/** The heat map's 3-hour blocks, from 6:00 to midnight. */
-const BLOCKS = [6, 9, 12, 15, 18, 21].map((h) => `${h}–${h + 3}`)
+/** The heat map's 3-hour blocks, the whole day: night posts count too (an audience far away). */
+const BLOCKS = [0, 3, 6, 9, 12, 15, 18, 21].map((h) => `${h}–${h + 3}`)
 const n = (c: SQLiteColumn) => sql<number>`COALESCE(${c}, 0)`
 
 /** The periods a report covers, in days. */
@@ -173,8 +173,7 @@ export async function report(
       days[i].impressions += r.impressions
       days[i].engagements += eng(r)
     }
-    const b = Math.floor((z.hour - 6) / 3)
-    if (b >= 0) heat[DOWS.indexOf(z.weekday)][b] += eng(r)
+    heat[DOWS.indexOf(z.weekday)][Math.floor(z.hour / 3)] += eng(r)
   }
 
   // The day and time block with the most engagement, or null before there is any.

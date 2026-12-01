@@ -406,9 +406,12 @@ describe('checking for replies', () => {
 
 describe('analytics', () => {
   test('shows views and engagement per channel', async () => {
-    // The heat map covers 6:00 to midnight: pick a timezone where the post went out in that time.
-    const h = new Date().getUTCHours()
-    await c.ok('settings.saveGeneral', { timezone: h >= 6 ? 'UTC' : 'Asia/Tokyo' })
+    // The heat map covers the whole day: pick a time zone where the post went out at about 4 AM.
+    let offset = (4 - new Date().getUTCHours() + 24) % 24
+    if (offset > 14) offset -= 24
+    await c.ok('settings.saveGeneral', {
+      timezone: offset === 0 ? 'UTC' : `Etc/GMT${offset > 0 ? '-' : '+'}${Math.abs(offset)}`,
+    })
     up.clear()
     // Two looks at once (another tab, an agent) ask X once.
     const [r] = await Promise.all([
@@ -433,6 +436,7 @@ describe('analytics', () => {
     expect(cells[dows.indexOf(best.dow)][blocks.indexOf(best.block)]).toBe(
       Math.max(...cells.flat()),
     )
+    expect(best.block).toBe('3–6')
     const reads = up.find((x) => x.path === '/2/tweets' && x.method === 'GET').length
     expect(reads).toBe(1)
     // Looking again within 15 minutes shows the same numbers without asking X again.
