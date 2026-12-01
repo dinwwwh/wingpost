@@ -1,4 +1,6 @@
 import { timingSafeEqual } from 'node:crypto'
+import { mkdirSync, renameSync, rmSync } from 'node:fs'
+import { dirname } from 'node:path'
 
 import { and, desc, eq, inArray, sql } from 'drizzle-orm'
 
@@ -7,7 +9,7 @@ import { newId, newToken } from '../../core/auth/tokens'
 import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import type { Media, MediaFile } from '../platforms'
-import { MAX_ALT } from '../platforms/count'
+import { MAX_ALT, MAX_UPLOAD } from '../platforms/count'
 import { media, postMedia, posts } from '../schema'
 
 type MediaRow = typeof media.$inferSelect
@@ -23,7 +25,6 @@ const EXT: Record<string, string> = {
   'video/quicktime': 'mov',
   'video/webm': 'webm',
 }
-export const MAX_UPLOAD = 512 * 1024 * 1024
 
 export function list(inst: Instance) {
   const used = sql<number>`(SELECT COUNT(*) FROM ${postMedia} WHERE ${postMedia.mediaId} = ${media.id})`
@@ -107,42 +108,57 @@ function sniff(b: Uint8Array): string | null {
 // prettier-ignore
 const NOT_VIDEO = new Set(['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'mif1', 'msf1', 'avif', 'avis', 'M4A ', 'M4B ', 'M4P '])
 
-/** Adds a file to the library for `actor` and logs it. */
-export async function upload(inst: Instance, actor: Actor, file: File, alt = '') {
-  if (file.size > MAX_UPLOAD) throw new UserError(`${file.name} is larger than 512 MB.`)
-  const mime = sniff(new Uint8Array(await file.slice(0, 16).arrayBuffer()))
-  // sniff() only knows the types in EXT.
-  if (!mime)
-    throw new UserError(
-      `${file.name}: only JPEG, PNG, GIF, WebP, MP4, MOV and WebM files are supported.`,
-    )
-  const kind = mime.startsWith('image/') ? 'image' : 'video'
-  const name = file.name.slice(0, 200)
+/**
+ * Adds a file to the library for `actor` and logs it. The bytes go straight to disk as they
+ * arrive, so a large video never sits in memory; the type comes from the bytes, never the name.
+ */
+export async function upload(
+  inst: Instance,
+  actor: Actor,
+  data: Response,
+  fileName: string,
+  alt = '',
+) {
   const id = newId()
-  const ext = EXT[mime]
-  const key = `${inst.now().toISOString().slice(0, 7)}/${id}.${ext}`
-  // Written straight from the upload, never copied into memory; the size is read from the header.
-  await inst.files.put(key, file)
-  // As the photo shows: a phone photo turned by its EXIF orientation reports its turned size.
-  const dims =
-    kind === 'image' ? await new Bun.Image(inst.files.path(key)).metadata().catch(() => null) : null
-  inst.db
-    .insert(media)
-    .values({
-      id,
-      name,
-      kind,
-      mime,
-      size: file.size,
-      width: dims?.width ?? null,
-      height: dims?.height ?? null,
-      alt: alt.slice(0, MAX_ALT),
-      fileKey: key,
-      createdAt: inst.now(),
-    })
-    .run()
-  inst.audit.add(actor, 'media.upload', `Uploaded ${name}`, id)
-  return dto({ ...get(inst, id), used: 0 })
+  // A .part file is left out of backups, and gone whatever happens here.
+  const part = inst.files.path(`${id}.part`)
+  try {
+    const size = await Bun.write(part, data)
+    if (size > MAX_UPLOAD) throw new UserError(`${fileName} is larger than 512 MB.`)
+    const mime = sniff(await Bun.file(part).slice(0, 16).bytes())
+    // sniff() only knows the types in EXT.
+    if (!mime)
+      throw new UserError(
+        `${fileName}: only JPEG, PNG, GIF, WebP, MP4, MOV and WebM files are supported.`,
+      )
+    const kind = mime.startsWith('image/') ? 'image' : 'video'
+    const name = fileName.slice(0, 200)
+    const key = `${inst.now().toISOString().slice(0, 7)}/${id}.${EXT[mime]}`
+    const dest = inst.files.path(key)
+    mkdirSync(dirname(dest), { recursive: true })
+    renameSync(part, dest)
+    // As the photo shows: a phone photo turned by its EXIF orientation reports its turned size.
+    const dims = kind === 'image' ? await new Bun.Image(dest).metadata().catch(() => null) : null
+    inst.db
+      .insert(media)
+      .values({
+        id,
+        name,
+        kind,
+        mime,
+        size,
+        width: dims?.width ?? null,
+        height: dims?.height ?? null,
+        alt: alt.slice(0, MAX_ALT),
+        fileKey: key,
+        createdAt: inst.now(),
+      })
+      .run()
+    inst.audit.add(actor, 'media.upload', `Uploaded ${name}`, id)
+    return dto({ ...get(inst, id), used: 0 })
+  } finally {
+    rmSync(part, { force: true })
+  }
 }
 
 /** Changes a file's alt text for `actor` and logs it. */

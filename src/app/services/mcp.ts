@@ -5,8 +5,9 @@ import { BRAND } from '../../brand'
 import type { Actor } from '../../core/auth/provider'
 import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
-import { fetchPublic } from '../../core/public-fetch'
+import { openPublic } from '../../core/public-fetch'
 import { allows, type Scope, SCOPE_LABEL, SCOPES } from '../../core/scopes'
+import { MAX_UPLOAD } from '../platforms/count'
 import { mcpLog } from '../schema'
 import { fromZoned, isDate, isTime } from '../time'
 import * as analytics from './analytics'
@@ -279,10 +280,10 @@ const ALL: Tool[] = [
     run: async (inst, a, actor) => {
       if (!a.data_base64 && !a.url) throw new UserError('Send data_base64 or url')
       const data = a.data_base64
-        ? Buffer.from(a.data_base64, 'base64')
-        : await fetchPublic(inst, a.url, media.MAX_UPLOAD)
-      // No type is passed on: upload() reads it from the bytes.
-      const m = await media.upload(inst, actor, new File([data], a.name), a.alt ?? '')
+        ? new Response(Buffer.from(a.data_base64, 'base64'))
+        : await openPublic(inst, a.url, MAX_UPLOAD)
+      // upload() reads the type from the bytes.
+      const m = await media.upload(inst, actor, data, a.name, a.alt ?? '')
       return { id: m.id, name: m.name, kind: m.kind, size: m.size }
     },
   },

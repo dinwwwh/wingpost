@@ -6,8 +6,8 @@ import { Command, InvalidArgumentError, Option } from 'commander'
 
 import { wingpostApp } from './app'
 import { appRoutes, exportAll } from './app/http'
+import { MAX_UPLOAD } from './app/platforms/count'
 import { router } from './app/router'
-import { MAX_UPLOAD } from './app/services/media'
 import { BRAND } from './brand'
 import { canPrompt, confirm, password, select, text } from './cli/prompt'
 import { DEFAULT_DATA, readConfig } from './config'
@@ -178,8 +178,8 @@ async function run(cmd: string, args: string[], flags: Flags) {
       const server = Bun.serve({
         port: cfg.port,
         hostname: cfg.host,
-        // Room for the largest upload plus the form around it.
-        maxRequestBodySize: MAX_UPLOAD + 88 * 1024 * 1024,
+        // The largest upload.
+        maxRequestBodySize: MAX_UPLOAD,
         fetch: handle,
         idleTimeout: 120,
       })

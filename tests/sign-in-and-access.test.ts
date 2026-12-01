@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
-import { client, mcpClient, type Server, signIn, startServer } from './harness'
+import { client, mcpClient, sendFile, type Server, signIn, startServer } from './harness'
 
 let s: Server
 beforeAll(async () => {
@@ -39,9 +39,7 @@ describe('signing in with a code from the server', () => {
     expect(
       (await reader.call('posts.save', { channels: [], text: 'hi', action: 'draft' })).status,
     ).toBe(403)
-    const form = new FormData()
-    form.append('file', new File(['x'], 'a.txt'))
-    const upload = await reader.fetch('api/media', { method: 'POST', body: form })
+    const upload = await sendFile(reader, 'x', 'a.txt')
     expect([upload.status, await upload.json()]).toEqual([
       403,
       { error: 'Uploading needs draft access' },
@@ -187,11 +185,14 @@ describe('signing in with a code from the server', () => {
     expect((await t.call('tokens.create', { name: 'Child', scope: 'full' })).status).toBe(401)
     const auth = { authorization: `Bearer ${token}` }
     expect((await fetch(new URL('api/export', s.base), { headers: auth })).status).toBe(401)
-    const form = new FormData()
-    form.append('file', new File(['x'], 'a.txt'))
     expect(
-      (await fetch(new URL('api/media', s.base), { method: 'POST', headers: auth, body: form }))
-        .status,
+      (
+        await fetch(new URL('api/media?name=a.txt', s.base), {
+          method: 'POST',
+          headers: auth,
+          body: 'x',
+        })
+      ).status,
     ).toBe(401)
     // MCP still works, from any origin.
     const mcp = await fetch(new URL('mcp', s.base), {

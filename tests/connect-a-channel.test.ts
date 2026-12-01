@@ -17,6 +17,7 @@ import {
   startServer,
   tmp,
   until,
+  upload,
   waitForPost,
 } from './harness'
 import { startUpstream } from './upstream'
@@ -259,11 +260,9 @@ describe('connecting a channel', () => {
 
   test('a Mastodon server with its own file size limit gets it', async () => {
     const c = await signIn(s)
-    const fd = new FormData()
     const big = new Uint8Array(3_000_000)
     big.set(new TextEncoder().encode('GIF89a'))
-    fd.append('file', new File([big], 'big.gif', { type: 'image/gif' }))
-    const [img] = await (await c.fetch('api/media', { method: 'POST', body: fd })).json()
+    const img = await upload(c, big, 'big.gif')
     const check = async () =>
       (
         await c.ok('posts.check', {

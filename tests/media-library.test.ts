@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { readdirSync } from 'node:fs'
+import { readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 
 import {
@@ -7,9 +7,12 @@ import {
   connectAll,
   phonePhoto,
   photo,
+  sendFile,
   type Server,
   signIn,
   startServer,
+  tmp,
+  upload,
   uploadPng,
   waitForPost,
 } from './harness'
@@ -31,9 +34,7 @@ afterAll(async () => {
 
 describe('media library', () => {
   test('tiles show a small copy of a photo, and the file itself stays whole', async () => {
-    const fd = new FormData()
-    fd.append('file', new File([photo(1500, 1000)], 'wide.png', { type: 'image/png' }))
-    const [m] = await (await c.fetch('api/media', { method: 'POST', body: fd })).json()
+    const m = await upload(c, photo(1500, 1000), 'wide.png')
     const small = await c.fetch(`${m.path}?thumb`)
     expect(small.headers.get('content-type')).toBe('image/webp')
     expect(small.headers.get('content-security-policy')).toContain('sandbox')
@@ -45,12 +46,7 @@ describe('media library', () => {
     expect(await (await c.fetch(`${m.path}?thumb`)).bytes()).toEqual(bytes)
     expect((await c.fetch(`${m.path}.thumb.webp`)).status).toBe(404)
     // A GIF comes whole, so it keeps moving.
-    const gif = new FormData()
-    gif.append(
-      'file',
-      new File([new TextEncoder().encode('GIF89a\x01\0\x01\0\0\0\0;')], 'move.gif'),
-    )
-    const [g] = await (await c.fetch('api/media', { method: 'POST', body: gif })).json()
+    const g = await upload(c, 'GIF89a\x01\0\x01\0\0\0\0;', 'move.gif')
     const whole = await c.fetch(`${g.path}?thumb`)
     expect(whole.headers.get('content-type')).toBe('image/gif')
     expect((await whole.bytes()).length).toBe(g.size)
@@ -77,45 +73,49 @@ describe('media library', () => {
     expect(new Uint8Array(await part.arrayBuffer())).toEqual(
       new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     )
-    // Bun reads a part's type from its file name, so an HTML name never passes as an image.
-    const b = '----wpboundary'
-    const body = `--${b}\r\nContent-Disposition: form-data; name="file"; filename="evil.html"\r\nContent-Type: image/png\r\n\r\n<script></script>\r\n--${b}--\r\n`
-    expect(
-      (
-        await c.fetch('api/media', {
-          method: 'POST',
-          body,
-          headers: { 'content-type': `multipart/form-data; boundary=${b}` },
-        })
-      ).status,
-    ).toBe(400)
+    // The type comes from the bytes: a page sent as an image, with an image's name and type, is refused.
+    const evil = await c.fetch('api/media?name=evil.png', {
+      method: 'POST',
+      body: '<script></script>',
+      headers: { 'content-type': 'image/png' },
+    })
+    expect(evil.status).toBe(400)
     // An iPhone photo (HEIC) starts like an MP4, but is no video: it is refused, with what is taken.
-    const heic = new FormData()
-    const head = new TextEncoder().encode('\0\0\0\x18ftypheic\0\0\0\0mif1heic')
-    heic.append('file', new File([head], 'IMG_0001.HEIC'))
-    const refused = await c.fetch('api/media', { method: 'POST', body: heic })
+    const refused = await sendFile(c, '\0\0\0\x18ftypheic\0\0\0\0mif1heic', 'IMG_0001.HEIC')
     expect(refused.status).toBe(400)
     expect((await refused.json()).error).toBe(
       'IMG_0001.HEIC: only JPEG, PNG, GIF, WebP, MP4, MOV and WebM files are supported.',
     )
     // A cut-off image is still taken, just without its size.
-    const fd = new FormData()
-    fd.append(
-      'file',
-      new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0])], 'cut.png'),
+    const cut = await upload(
+      c,
+      new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]),
+      'cut.png',
     )
-    const [cut] = await (await c.fetch('api/media', { method: 'POST', body: fd })).json()
     expect(cut).toMatchObject({ name: 'cut.png', width: null })
     // A phone photo taken upright is stored on its side with an EXIF note to turn it: its size is
     // the turned one, so Bluesky frames it upright.
-    const upright = new FormData()
-    upright.append('file', new File([await phonePhoto()], 'IMG_0002.jpg'))
-    const [tall] = await (await c.fetch('api/media', { method: 'POST', body: upright })).json()
+    const tall = await upload(c, await phonePhoto(), 'IMG_0002.jpg')
     expect(tall).toMatchObject({ width: 200, height: 300 })
     // Missing files and paths outside the media folder are 404, never a server error.
     expect((await c.fetch('media/2020-01/nothing.png')).status).toBe(404)
     expect((await c.fetch('media/..%2Fsecret.key')).status).toBe(404)
     expect((await client(s.base).fetch(m.path)).status).toBe(401)
+  })
+
+  test('a large video uploads without the server holding it in memory', async () => {
+    // 200 MB, sent from a file.
+    const file = join(tmp('video'), 'long.mp4')
+    const head = new TextEncoder().encode('\0\0\0\x18ftypisom')
+    await Bun.write(file, new Blob([head, new Uint8Array(200 * 1024 * 1024 - head.length)]))
+    const peak = () =>
+      Number(/VmHWM:\s+(\d+)/.exec(readFileSync(`/proc/${s.proc.pid}/status`, 'utf8'))![1]) / 1024
+    const before = peak()
+    const r = await c.fetch('api/media?name=long.mp4', { method: 'POST', body: Bun.file(file) })
+    expect(await r.json()).toMatchObject({ kind: 'video', size: 200 * 1024 * 1024 })
+    // Before, the whole upload was read into memory: about 1.8 times its size.
+    expect(peak() - before).toBeLessThan(100)
+    rmSync(file)
   })
 
   test('alt text can be edited, and a deleted file is gone for good', async () => {
