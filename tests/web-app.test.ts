@@ -1140,7 +1140,8 @@ describe('web app', () => {
       await page.locator('#code-in').fill(await one.code('full', 'Open tab'))
       await page.getByRole('button', { name: 'Unlock workspace' }).click()
       await see(page.getByRole('heading', { name: 'Calendar' }))
-      // Did the page stay as it was (true), or load again (false)?
+      // Did the page stay as it was through two moves (true), or load again (false)? Either move
+      // may be the one that loads it, depending on when the server's answer arrives.
       const stays = async () => {
         await page.evaluate(() => ((window as any).still = true))
         await page
@@ -1148,10 +1149,9 @@ describe('web app', () => {
           .first()
           .click()
         await see(page.getByRole('heading', { name: 'Queue' }))
-        const kept = await page.evaluate(() => (window as any).still === true)
         await page.getByRole('button', { name: 'Calendar' }).first().click()
         await see(page.getByRole('heading', { name: 'Calendar' }))
-        return kept
+        return page.evaluate(() => (window as any).still === true)
       }
       expect(await stays()).toBe(true)
       await one.stop()
