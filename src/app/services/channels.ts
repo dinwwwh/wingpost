@@ -142,13 +142,16 @@ async function connectedAs(inst: Instance, id: string, acc: Account) {
  * A small copy of the account's profile picture, so previews look like the real post. Kept in the
  * database (a few KB), so backups have it. Never stops a connection.
  */
-async function savePicture(inst: Instance, id: string, from: string | undefined) {
+async function savePicture(inst: Instance, id: string, from: Account['picture']) {
   if (!from) return inst.settings.delete(`picture:${id}`)
   try {
-    const got = await Promise.race([
-      fetchPublic(inst, from, 5_000_000),
-      Bun.sleep(10_000).then(() => Promise.reject(new Error('Timed out.'))),
-    ])
+    const got =
+      typeof from !== 'string'
+        ? from
+        : await Promise.race([
+            fetchPublic(inst, from, 5_000_000),
+            Bun.sleep(10_000).then(() => Promise.reject(new Error('Timed out.'))),
+          ])
     const webp = await new Bun.Image(await got.bytes())
       .resize(96, 96, { fit: 'inside', withoutEnlargement: true })
       .webp({ quality: 80 })
@@ -661,7 +664,8 @@ export async function test(inst: Instance, id: string) {
   try {
     const acc = await p.test(ctx)
     await connectedAs(inst, id, acc)
-    return { ok: true as const, account: acc, channel: describe(inst, id) }
+    const { picture: _, ...account } = acc // a file, at times: the channel has its link
+    return { ok: true as const, account, channel: describe(inst, id) }
   } catch (e) {
     const msg = errMsg(e)
     setStatus(
