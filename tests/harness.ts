@@ -305,6 +305,16 @@ export async function connectThreads(c: Client) {
   await signInOn(c, 'threads')
 }
 
+/** Connects the mock Instagram account: its app's keys, then signing in on Instagram. */
+export async function connectInstagram(c: Client) {
+  await have(c, 'instagram')
+  await c.ok('channels.saveKeys', {
+    id: 'instagram',
+    keys: { appId: '66', appSecret: 'ig-secret' },
+  })
+  await signInOn(c, 'instagram')
+}
+
 /** Connects the mock LinkedIn profile: its app's keys, then signing in on LinkedIn. */
 export async function connectLinkedIn(c: Client) {
   await have(c, 'linkedin')

@@ -2,6 +2,7 @@ import { UserError } from '../../core/errors'
 import { bluesky } from './bluesky'
 import { discord } from './discord'
 import { facebook } from './facebook'
+import { instagram } from './instagram'
 import { linkedin } from './linkedin'
 import { mastodon } from './mastodon'
 import { telegram } from './telegram'
@@ -10,12 +11,13 @@ import type { Platform } from './types'
 import { x } from './x'
 
 /**
- * Supported platforms, in display order. To add one (Instagram, YouTube...),
+ * Supported platforms, in display order. To add one (YouTube, TikTok...),
  * write a module that implements `Platform` and add it here. Nothing else needs to change.
  */
 export const PLATFORMS: Platform[] = [
   x,
   facebook,
+  instagram,
   threads,
   linkedin,
   bluesky,

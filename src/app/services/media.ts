@@ -68,9 +68,9 @@ const sign = (inst: Instance, key: string, exp: number) =>
  * A link that downloads a file without signing in, for a day. For platforms that fetch media from
  * a URL instead of taking an upload (Threads).
  */
-export function publicLink(inst: Instance, key: string): string {
+export function publicLink(inst: Instance, key: string, jpeg = false): string {
   const exp = inst.now().getTime() + 24 * 3600_000
-  return inst.url(`media/${key}?exp=${exp}&sig=${sign(inst, key, exp)}`)
+  return inst.url(`media/${key}?exp=${exp}&sig=${sign(inst, key, exp)}${jpeg ? '&jpeg' : ''}`)
 }
 
 /** Whether a link from publicLink() is genuine and not out of date. */
@@ -225,6 +225,13 @@ export async function thumb(inst: Instance, key: string) {
   if (out) await inst.files.put(`${key}.thumb.webp`, out).catch(() => {})
   return out
 }
+
+/** A JPEG copy of a photo, at most 1440 px wide, as Instagram takes it. Made each time it is asked for. */
+export const asJpeg = (inst: Instance, key: string) =>
+  new Bun.Image(inst.files.path(key))
+    .resize(1440, 4096, { fit: 'inside', withoutEnlargement: true })
+    .jpeg({ quality: 90 })
+    .blob()
 
 /**
  * A photo as `takes` can take it, as Bluesky's own app does: one over maxImageBytes, or a JPEG

@@ -1425,3 +1425,58 @@ button.mday-more:hover {
     align-items: flex-start;
   }
 }
+/* Instagram */
+.pvi-h {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  color: var(--muted);
+}
+.pvi-h .pv-name {
+  color: var(--text);
+}
+.pvi .pvm {
+  border: 0;
+  border-radius: 0;
+}
+.pvi-none {
+  padding: 48px 12px;
+  text-align: center;
+  background: var(--ph-bg);
+}
+.pvi .pv-actions {
+  justify-content: flex-start;
+  gap: 16px;
+  padding: 10px 12px 4px;
+}
+.pvi-dots {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  margin-top: -18px;
+  padding-bottom: 8px;
+}
+.pvi-dots span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--line);
+}
+.pvi-dots .on {
+  background: var(--link);
+}
+.pvi-cap {
+  padding: 2px 12px;
+  font-size: 14px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.pvi-c {
+  color: var(--text2);
+}
+.pvi-time {
+  padding: 4px 12px 12px;
+  font-size: 12px;
+}

@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import {
   client,
   connectAll,
+  connectInstagram,
   connectLinkedIn,
   connectMastodon,
   connectThreads,
@@ -14,6 +15,7 @@ import {
   signIn,
   startServer,
   until,
+  uploadPng,
   waitForPost,
 } from './harness'
 import { startUpstream } from './upstream'
@@ -908,6 +910,55 @@ describe('saving X credits on older posts', () => {
     await s4.stop()
     void up2.stop()
   }, 30_000)
+})
+
+describe('Instagram', () => {
+  test('comments and their replies arrive with their post, an answer goes under the comment, and analytics shows views', async () => {
+    await connectInstagram(c)
+    const img = await uploadPng(c)
+    await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+    let id: string
+    try {
+      const p = await c.ok('posts.save', {
+        channels: ['instagram'],
+        text: 'Hi Instagram',
+        media: [{ id: img.id }],
+        action: 'now',
+      })
+      id = (await waitForPost(c, p.id, 'published')).targets[0].remoteId
+    } finally {
+      await c.ok('settings.savePublicUrl', { url: s.base })
+    }
+    const at = new Date().toISOString()
+    up.state.igComments[id] = [
+      {
+        id: 'c1',
+        text: 'Lovely shot',
+        username: 'bea',
+        timestamp: at,
+        replies: {
+          data: [
+            { id: 'c2', text: 'Thanks Bea', username: 'me.insta', timestamp: at },
+            { id: 'c3', text: 'Where is this?', username: 'bea', timestamp: at },
+          ],
+        },
+      },
+    ]
+    expect(await c.ok('inbox.sync')).toEqual({ added: 2 })
+    const t = (await c.ok('inbox.threads', { channel: 'instagram' })).threads[0]
+    expect(t).toMatchObject({ author: 'bea', handle: '@bea', postText: 'Hi Instagram' })
+    up.clear()
+    await c.ok('inbox.reply', { key: t.key, text: 'In Da Lat!' })
+    // Instagram threads one level deep: the answer goes under the first comment.
+    const sent = up.find((x) => x.path.endsWith('/replies') && x.method === 'POST')
+    expect(sent.map((x) => [x.path, x.body.message])).toEqual([['/v26.0/c1/replies', 'In Da Lat!']])
+
+    const r = await c.ok('analytics.report', { days: 7, channel: 'instagram' })
+    expect(r.byChannel.find((x: any) => x.id === 'instagram')).toMatchObject({
+      impressions: 300,
+      engagements: 17,
+    })
+  })
 })
 
 describe('Threads', () => {

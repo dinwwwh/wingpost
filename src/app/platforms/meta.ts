@@ -1,4 +1,14 @@
-import { ApiError, AuthExpiredError, jsonOrThrow, peekJson, SetupError } from './types'
+import { isIP } from 'node:net'
+
+import { isPrivateAddress } from '../../core/public-fetch'
+import {
+  ApiError,
+  AuthExpiredError,
+  jsonOrThrow,
+  type MediaFile,
+  peekJson,
+  SetupError,
+} from './types'
 
 /**
  * The JSON answer of Meta's Graph API (Facebook, Threads), or the error to throw. Its error codes:
@@ -27,3 +37,21 @@ export async function graphJson(res: Response, what: string, expired: string): P
 /** A stats error that stops the whole sync (a setup problem, a rate limit), not just one post. */
 export const stopsSync = (e: unknown) =>
   e instanceof SetupError || (e instanceof ApiError && e.status === 429)
+
+/** A name only this machine or network can reach. */
+const LOCAL_NAME = /^(localhost|.+\.(local|localhost|internal|lan|home))$/i
+
+/**
+ * The link Meta downloads a file from (Threads, Instagram), so this server must be reachable from
+ * the internet. `jpeg`: a JPEG copy of the photo.
+ */
+export function mediaLink(m: MediaFile, platform: string, jpeg = false): string {
+  const url = m.publicUrl(jpeg)
+  const host = new URL(url).hostname.replace(/^\[|\]$/g, '')
+  if (isIP(host) ? isPrivateAddress(host) : LOCAL_NAME.test(host) || !host.includes('.'))
+    throw new ApiError(
+      `${platform} downloads images and video from this server, so it needs a public address. Set the public URL in Settings, General.`,
+      400,
+    )
+  return url
+}
