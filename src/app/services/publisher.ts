@@ -173,6 +173,13 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
       if (!channels.row(inst, id).enabled) return off()
       const ctx = channels.ctxOf(inst, r)
       const done = [...(tg.remoteParts ?? [])]
+      // Part of a thread went out from the account the channel had before: the rest never goes
+      // out from this one (as replies to another account's post). What is out stays, like a removed
+      // channel's.
+      if (done.length && tg.publishedAt && channels.accountSince(inst, id) > tg.publishedAt) {
+        set({ status: 'published', sending: null, error: null, retryAt: null })
+        return
+      }
       const key = (i: number) => `${post.createdAt.getTime()}|${postId}.${id}|${i}`
 
       if (tg.sending != null) {
@@ -211,7 +218,13 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
           sent = true
           inflight = null
           done[i] = id
-          set({ sending: null, remoteParts: done, remoteId: done[0] })
+          // When the first part went out: from the account the channel has now.
+          set({
+            sending: null,
+            remoteParts: done,
+            remoteId: done[0],
+            ...(i === 0 && { publishedAt: inst.now() }),
+          })
         },
       }
       try {
@@ -240,7 +253,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
         const settleLater = lost && !!p.findByKey
         if (lost && !settleLater) msg = `${msg}. ${unsure(name, inflight!, done.length)}`
         if (!lost && inflight !== null) set({ sending: null })
-        if (e instanceof AuthExpiredError) channels.markExpired(inst, id, msg)
+        if (e instanceof AuthExpiredError) channels.markExpired(inst, ctx, msg)
         // A thread that stops partway says which part, and that the parts before it are out.
         // (Telegram sends a caption too long for its files as a message of its own: one part more.)
         const at = done.length

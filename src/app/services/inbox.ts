@@ -105,8 +105,9 @@ async function check(
   // clock was ahead): replies already here are not added twice.
   const kept = inst.settings.get(`inbox:since:${id}`, 0)
   const since = new Date(kept && kept <= now ? kept : now - 7 * 86400_000)
+  const ctx = channels.ctxOf(inst, r)
   try {
-    const items = await p.fetchReplies!(channels.ctxOf(inst, r), since)
+    const items = await p.fetchReplies!(ctx, since)
     // Many replies answer the same thing: look each one up once. An answer to a message
     // already here joins its conversation; else it belongs to our post, if it is one.
     const found = new Map<string, Parent | null>()
@@ -170,7 +171,7 @@ async function check(
     inst.settings.set(`inbox:quiet:${id}`, n ? 0 : Math.min(quiet + 1, 10))
     return n
   } catch (e) {
-    rest(inst, id, e)
+    rest(inst, ctx, e)
     inst.log.warn(`inbox sync ${id}`, errMsg(e))
     inst.settings.set(`inbox:error:${id}`, errMsg(e))
     return null
@@ -353,9 +354,10 @@ async function send(inst: Instance, actor: Actor, key: string, text: string) {
     throw new UserError(
       `The reply is ${bytes} bytes; ${name} takes at most ${p.maxBytes}. Use fewer emoji.`,
     )
+  const ctx = channels.ctxFor(inst, id)
   const r = await channels.told(
-    p.reply(channels.ctxFor(inst, id), target.replyRef, text).catch((e) => {
-      rest(inst, id, e)
+    p.reply(ctx, target.replyRef, text).catch((e) => {
+      rest(inst, ctx, e)
       // It may be out: sent again, it would be there twice.
       if (!channels.answered(e))
         throw new UserError(
