@@ -118,30 +118,70 @@ describe('signing in with a code from the server', () => {
 
   test('a Full session can sign out another device', async () => {
     const admin = await signIn(s, 'full', 'Laptop')
-    const phone = await signIn(s, 'read', 'Old phone')
+    const phone = await signIn(s, 'draft', 'Old phone')
+    // The agent token it made goes with it; the laptop's own stays.
+    const its = mcpClient(
+      s.base,
+      (await phone.ok('tokens.create', { name: 'P', scope: 'draft' })).token,
+    )
+    const mine = mcpClient(
+      s.base,
+      (await admin.ok('tokens.create', { name: 'L', scope: 'draft' })).token,
+    )
     const list = await admin.ok<any[]>('access.sessions')
     const target = list.find((x) => x.name === 'Old phone')
     await admin.ok('access.revoke', { id: target.id })
     expect((await phone.call('state')).status).toBe(401)
+    expect((await its('ping')).status).toBe(401)
+    expect((await mine('ping')).status).toBe(200)
     // It is gone: a second click finds nothing to sign out, and Activity says it once.
     expect(await admin.err('access.revoke', { id: target.id })).toBe('404 Session not found')
     const log = await admin.ok<any[]>('audit.list', { q: 'Old phone' })
-    expect(log.filter((x) => x.summary === 'Revoked the session “Old phone”')).toHaveLength(1)
+    expect(
+      log.filter(
+        (x) => x.summary === 'Revoked the session “Old phone” and the 1 MCP token it made',
+      ),
+    ).toHaveLength(1)
   })
 
   test('after losing a phone, signing out every other device leaves only this one', async () => {
     const me = await signIn(s, 'full', 'Desk')
-    const lost = await signIn(s, 'read', 'Lost phone')
+    const lost = await signIn(s, 'write', 'Lost phone')
+    // Whoever has the phone made an agent token with it: it ends too, so it cannot post.
+    const { token } = await lost.ok('tokens.create', { name: 'Phone bot', scope: 'write' })
     await me.ok('access.revokeOthers')
     expect((await lost.call('state')).status).toBe(401)
+    expect((await mcpClient(s.base, token)('ping')).status).toBe(401)
     expect((await me.ok<any[]>('access.sessions')).map((x) => x.name)).toEqual(['Desk'])
+    expect((await me.ok<any[]>('tokens.list')).map((x) => x.name)).not.toContain('Phone bot')
     const log = await me.ok<any[]>('audit.list', { q: 'every other device' })
-    expect(log[0]).toMatchObject({ summary: 'Signed out every other device', actor: 'Desk (Full)' })
+    expect(log[0]).toMatchObject({
+      summary: expect.stringMatching(
+        /^Signed out every other device and ended the \d+ MCP tokens? they made$/,
+      ),
+      actor: 'Desk (Full)',
+    })
+  })
+
+  test('a device used every day stays signed in: the app renews its sign-in cookie', async () => {
+    const phone = await signIn(s, 'read', 'Daily phone')
+    const r = await phone.fetch('api/rpc/state', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+    })
+    expect(r.status).toBe(200)
+    expect(r.headers.get('set-cookie')).toStartWith(`${phone.cookie}; Path=/; Max-Age=34560000;`)
   })
 
   test('signing out ends only this device', async () => {
-    const tab = await signIn(s, 'read', 'Tablet')
+    const tab = await signIn(s, 'draft', 'Tablet')
     const other = await signIn(s, 'read', 'Other tab')
+    // Your agents keep working when you sign out here.
+    const agent = mcpClient(
+      s.base,
+      (await tab.ok('tokens.create', { name: 'T', scope: 'draft' })).token,
+    )
     const r = await tab.fetch('api/rpc/auth/signOut', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -152,6 +192,7 @@ describe('signing in with a code from the server', () => {
     expect((await tab.call('state')).status).toBe(401)
     expect((await other.call('state')).status).toBe(200)
     expect((await other.ok<any[]>('access.sessions')).map((x) => x.name)).not.toContain('Tablet')
+    expect((await agent('ping')).status).toBe(200)
   })
 
   test('other websites cannot make changes for you', async () => {
@@ -373,4 +414,28 @@ describe('the public URL', () => {
       await again.stop()
     }
   })
+})
+
+test('hundreds of wrong codes from many networks end every unused code, so guessing never wins', async () => {
+  const own = await startServer()
+  try {
+    const code = await own.code('full', 'Waiting')
+    const redeem = (c: string, from: string) =>
+      fetch(new URL('api/rpc/auth/redeem', own.base), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-forwarded-for': from },
+        body: JSON.stringify({ json: { code: c } }),
+      }).then((r) => r.status)
+    // Each guess from another network, as a proxy that passes the header on would let anyone do.
+    for (let i = 0; i < 200; i++) await redeem('ZZZZZZ', `2001:db8:${i.toString(16)}::1`)
+    expect(await redeem(code, '192.0.2.7')).toBe(400)
+    // A new code works as before, and Activity says what happened.
+    expect(await redeem(await own.code('full', 'Me'), '192.0.2.7')).toBe(200)
+    const me = await signIn(own, 'full')
+    expect((await me.ok<any[]>('audit.list', { action: 'session.reset' }))[0].summary).toBe(
+      'Ended every unused sign-in code after hundreds of wrong ones. Make a new code to sign in.',
+    )
+  } finally {
+    await own.stop()
+  }
 })

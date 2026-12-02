@@ -1,4 +1,4 @@
-import { desc, eq, getTableColumns, isNull, lt, ne } from 'drizzle-orm'
+import { and, desc, eq, getTableColumns, inArray, isNull, lt, ne } from 'drizzle-orm'
 
 import type { DB } from '../db'
 import { accessCodes, apiTokens, sessions } from '../schema'
@@ -39,13 +39,26 @@ export class AuthStore {
    */
   tooManyAttempts(client: string): boolean {
     const t = this.now().getTime()
-    this.failures = this.failures.filter((x) => t - x.at < 60_000)
-    const mine = this.failures.filter((x) => x.client === network(client)).length
-    return mine >= (this.failures.length >= 100 ? 1 : 10)
+    this.failures = this.failures.filter((x) => t - x.at < 600_000)
+    const minute = this.failures.filter((x) => t - x.at < 60_000)
+    const mine = minute.filter((x) => x.client === network(client)).length
+    return mine >= (minute.length >= 100 ? 1 : 10)
   }
-  private fail(client: string) {
-    this.failures.push({ at: this.now().getTime(), client: network(client) })
+  /**
+   * A wrong code. 200 in 10 minutes is someone guessing from more networks than any limit per
+   * network can stop: every unused code ends, so no guess can win, and true is returned. A new
+   * code works as before.
+   */
+  private fail(client: string): boolean {
+    const t = this.now().getTime()
+    this.failures.push({ at: t, client: network(client) })
+    if (this.failures.filter((x) => t - x.at < 600_000).length < 200) return false
+    this.failures = []
+    this.revokeCodes()
+    return true
   }
+  /** Set when wrong codes ended every unused code, until read. */
+  guessed = false
 
   createCode(scope: Scope, name?: string): { code: string; expiresAt: Date } {
     if (!isScope(scope)) throw new Error(`Unknown scope: ${String(scope)}`)
@@ -80,7 +93,7 @@ export class AuthStore {
     return this.db.transaction((tx) => {
       const row = tx.select().from(accessCodes).where(eq(accessCodes.codeHash, hash)).get()
       if (!row || row.usedAt || row.expiresAt < t) {
-        this.fail(client)
+        if (this.fail(client)) this.guessed = true
         return null
       }
       tx.update(accessCodes).set({ usedAt: t }).where(eq(accessCodes.codeHash, hash)).run()
@@ -123,23 +136,54 @@ export class AuthStore {
     return this.db.select(sessionCols).from(sessions).orderBy(desc(sessions.lastSeenAt)).all()
   }
 
-  // Signing out deletes the session: nothing reads it after that.
+  // Signing out deletes the session: nothing reads it after that. Your own sign-out keeps the MCP
+  // tokens it made, for your agents.
   revokeSession(id: string) {
     this.db.delete(sessions).where(eq(sessions.id, id)).run()
   }
-  /** Signs out every session, or every one but `keepId`. */
-  revokeSessions(keepId?: string) {
-    this.db
-      .delete(sessions)
-      .where(keepId ? ne(sessions.id, keepId) : undefined)
-      .run()
+  /**
+   * Signs out every session, or every one but `keepId`, or just `id`, and ends the MCP tokens
+   * they made: a lost phone's agents go with it. Returns how many tokens ended.
+   */
+  revokeSessions(opts: { keepId?: string; id?: string } = {}): number {
+    return this.db.transaction((tx) => {
+      const ids = tx
+        .select({ id: sessions.id })
+        .from(sessions)
+        .where(
+          and(
+            opts.keepId ? ne(sessions.id, opts.keepId) : undefined,
+            opts.id ? eq(sessions.id, opts.id) : undefined,
+          ),
+        )
+        .all()
+        .map((s) => s.id)
+      if (!ids.length) return 0
+      tx.delete(sessions).where(inArray(sessions.id, ids)).run()
+      return tx
+        .delete(apiTokens)
+        .where(inArray(apiTokens.sessionId, ids))
+        .returning({ id: apiTokens.id })
+        .all().length
+    })
   }
 
-  createApiToken(name: string, scope: Scope): { token: string; row: ApiTokenRow } {
+  createApiToken(
+    name: string,
+    scope: Scope,
+    sessionId?: string,
+  ): { token: string; row: ApiTokenRow } {
     const token = newToken('wpt_')
     const row = this.db
       .insert(apiTokens)
-      .values({ id: newId(), tokenHash: sha256(token), name, scope, createdAt: this.now() })
+      .values({
+        id: newId(),
+        tokenHash: sha256(token),
+        name,
+        scope,
+        sessionId: sessionId ?? null,
+        createdAt: this.now(),
+      })
       .returning(tokenCols)
       .get()
     return { token, row }

@@ -29,6 +29,13 @@
       "when": 1796054262583,
       "tag": "0003_delete_signed_out",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796192325169,
+      "tag": "0004_token_session",
+      "breakpoints": true
     }
   ]
 }

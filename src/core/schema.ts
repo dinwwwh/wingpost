@@ -34,6 +34,8 @@ export const apiTokens = sqliteTable('api_tokens', {
   tokenHash: text().notNull().unique(),
   name: text().notNull(),
   scope: text({ enum: SCOPES }).notNull(),
+  /** The session that made it: revoking that session (a lost phone) ends it too. */
+  sessionId: text(),
   createdAt: integer({ mode: 'timestamp_ms' }).notNull(),
   lastUsedAt: integer({ mode: 'timestamp_ms' }),
 })
