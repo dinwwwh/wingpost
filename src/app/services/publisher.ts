@@ -182,8 +182,13 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
       const done = [...(tg.remoteParts ?? [])]
       // Part of a thread went out from the account the channel had before: the rest never goes
       // out from this one (as replies to another account's post). What is out stays, like a removed
-      // channel's.
-      if (done.length && tg.publishedAt && channels.accountSince(inst, id) > tg.publishedAt) {
+      // channel's. Parts sent as messages of their own (a new Discord webhook) reply to nothing.
+      if (
+        p.threads !== 'messages' &&
+        done.length &&
+        tg.publishedAt &&
+        channels.accountSince(inst, id) > tg.publishedAt
+      ) {
         set({ status: 'published', sending: null, error: null, retryAt: null })
         return
       }
@@ -259,7 +264,8 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
           remoteParts: done,
           error: null,
           retryAt: null,
-          publishedAt: inst.now(),
+          // When its first part went out (on an earlier try, for a thread finished by Retry).
+          publishedAt: tg.publishedAt ?? from,
         })
         if (sent) channels.worked(inst, id)
       } catch (e) {

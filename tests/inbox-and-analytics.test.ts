@@ -2185,3 +2185,101 @@ test('changing the public URL says in the activity log that phones turn notifica
     void up2.stop()
   }
 })
+
+describe('analytics numbers stay right', () => {
+  test('X numbers held back after X said wait during a reply check say why on Analytics', async () => {
+    const up = startUpstream()
+    const s = await startServer({ upstream: up.url })
+    try {
+      const c = await signIn(s)
+      await connectAll(c)
+      const p = await c.ok('posts.save', { channels: ['x'], text: 'On X', action: 'now' })
+      await waitForPost(c, p.id, 'published')
+      up.fail['api.x.com/2/users/42/mentions'] = {
+        status: 402,
+        body: { title: 'CreditsDepleted', detail: 'Your account has no credits' },
+        times: 1,
+      }
+      await c.ok('inbox.sync')
+      const r = await c.ok('analytics.report', { days: 7 })
+      // X was not asked (it rests), so its post shows 0 impressions...
+      expect(up.find((x) => x.path === '/2/tweets' && x.method === 'GET')).toHaveLength(0)
+      expect(r.byChannel.find((x: any) => x.id === 'x').impressions).toBe(0)
+      // ...and the page should say why, like Check for replies does.
+      expect(r.failed.map((f: any) => f.name)).toEqual(['X'])
+    } finally {
+      await s.stop()
+      void up.stop()
+    }
+  }, 30_000)
+
+  test('a channel removed while its numbers load leaves no numbers behind, in the export either', async () => {
+    const up = startUpstream()
+    const s = await startServer({ upstream: up.url })
+    try {
+      const c = await signIn(s)
+      await connectAll(c)
+      const p = await c.ok('posts.save', { channels: ['bluesky'], text: 'Bye', action: 'now' })
+      await waitForPost(c, p.id, 'published')
+      up.fail['app.bsky.feed.getPosts'] = { status: 200, body: null, lost: true, hangMs: 1500 }
+      const report = c.ok('analytics.report', { days: 7 })
+      await Bun.sleep(500)
+      await c.ok('channels.remove', { id: 'bluesky' })
+      await report
+      const db = serverDb(s)
+      const left = db.query("SELECT * FROM metrics WHERE channel_id = 'bluesky'").all()
+      db.close()
+      const file = join(tmp('wp-ex'), 'export.tar')
+      await Bun.write(file, await c.fetch('api/export'))
+      const json = Bun.spawnSync(['tar', '-xOf', file, 'export.json']).stdout.toString()
+      const ex = JSON.parse(json)
+      expect(ex.channels.map((x: any) => x.id)).not.toContain('bluesky')
+      expect(ex.metrics.filter((m: any) => m.channelId === 'bluesky')).toEqual([])
+      expect(left).toEqual([])
+    } finally {
+      await s.stop()
+      void up.stop()
+    }
+  }, 30_000)
+
+  test('a thread finished by Retry days later counts on the day its first post went out', async () => {
+    const up = startUpstream()
+    const s = await startServer({ upstream: up.url })
+    try {
+      const c = await signIn(s)
+      await connectAll(c)
+      // The first post goes out, the reply under it is refused.
+      up.fail['api.x.com/2/tweets'] = {
+        status: 400,
+        body: { detail: 'Nope' },
+        method: 'POST',
+        after: 1,
+        times: 1,
+      }
+      const p = await c.ok('posts.save', {
+        channels: ['x'],
+        text: 'Thread start',
+        thread: ['Part two'],
+        action: 'now',
+      })
+      const failed = await waitForPost(c, p.id, 'failed')
+      const t = failed.targets[0]
+      expect(t.remoteId).toBeTruthy()
+      // That first post went out three days ago (as if the retry came days later).
+      const threeDaysAgo = Date.now() - 3 * 86400_000
+      const db = serverDb(s)
+      db.run('UPDATE post_targets SET published_at = ? WHERE post_id = ?', [threeDaysAgo, p.id])
+      db.close()
+      await c.ok('posts.retry', { id: p.id })
+      const done = await waitForPost(c, p.id, 'published')
+      const r = await c.ok('analytics.report', { days: 7 })
+      const day = new Date(threeDaysAgo).toISOString().slice(0, 10)
+      const busy = r.days.filter((d: any) => d.impressions).map((d: any) => d.date)
+      expect(busy).toEqual([day])
+      expect(+new Date(done.targets[0].publishedAt)).toBe(threeDaysAgo)
+    } finally {
+      await s.stop()
+      void up.stop()
+    }
+  }, 30_000)
+})
