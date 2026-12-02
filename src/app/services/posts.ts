@@ -834,7 +834,7 @@ export function nextSlot(inst: Instance, ids: string[], after: Date, exceptPost?
 
 /**
  * Free posting times on each of these days, for "Open times" in the queue: the turned-on
- * channels, or only `only` of them ("Show posts for").
+ * channels that are set up, or only `only` of them ("Show posts for").
  */
 export function openTimes(inst: Instance, dates: string[], only?: string[]) {
   const zone = tz(inst)
@@ -842,8 +842,13 @@ export function openTimes(inst: Instance, dates: string[], only?: string[]) {
   const byTime = new Map<string, string[]>()
   // A channel with no posting times of its own uses the default time, as "Add to queue" does.
   const fallback = [general(inst).defaultTime]
+  // Only channels a post can be scheduled for: not one still waiting for its keys or sign-in.
   for (const c of channels.all(inst))
-    if (c.enabled && (!only || only.includes(c.id)))
+    if (
+      c.enabled &&
+      (!only || only.includes(c.id)) &&
+      ['ok', 'ready', 'expired'].includes(channels.statusOf(inst, c))
+    )
       for (const t of c.postingTimes.length ? c.postingTimes : fallback)
         byTime.set(t, [...(byTime.get(t) ?? []), c.id])
   const slots = [...byTime].toSorted((a, b) => a[0].localeCompare(b[0]))

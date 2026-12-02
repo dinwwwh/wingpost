@@ -84,8 +84,10 @@ export function Composer({ init, onClose }: { init: ComposeInit; onClose: () => 
 }
 
 // Unsent words survive closing the composer by accident (Escape, a tap outside, a reload): a new
-// post's, and the changes to a saved one (kept only while nobody else has changed that post).
+// post's, in this tab only (another tab writing a new post has its own), and the changes to a
+// saved one (kept only while nobody else has changed that post).
 const UNSENT = `${BASE}unsent`
+const storeFor = (post: Post | null) => (post ? localStorage : sessionStorage)
 type Unsent = { text: string; thread: string[]; fc: string; ov: Record<string, string>; media: M[] }
 const unsentKey = (post: Post | null) => (post ? `${UNSENT}:${post.id}` : UNSENT)
 /** The files as kept with unsent words: what the composer shows of them. */
@@ -100,7 +102,7 @@ const asSaved = (post: Post): Unsent => ({
 })
 function readUnsent(post: Post | null): Unsent | null {
   try {
-    const u = JSON.parse(localStorage.getItem(unsentKey(post)) ?? 'null')
+    const u = JSON.parse(storeFor(post).getItem(unsentKey(post)) ?? 'null')
     if (!u || !post || u.at === new Date(post.updatedAt).getTime()) return u
     localStorage.removeItem(unsentKey(post)) // the post was changed since: as saved, it wins
     return null
@@ -116,11 +118,11 @@ function writeUnsent(post: Post | null, u: Unsent | null) {
         (u.media.length > 0 ||
           [u.text, u.fc, ...u.thread, ...Object.values(u.ov)].some((t) => t?.trim()))
     if (keep)
-      localStorage.setItem(
+      storeFor(post).setItem(
         unsentKey(post),
         JSON.stringify({ ...u, at: post && new Date(post.updatedAt).getTime() }),
       )
-    else localStorage.removeItem(unsentKey(post))
+    else storeFor(post).removeItem(unsentKey(post))
   } catch {}
 }
 
@@ -148,7 +150,7 @@ function Editor({
       post?.channels ??
       // A copy goes only where a post can go now: not to a channel removed or turned off since.
       init.copy?.channels.filter((id) => usable.some((c) => c.id === id)) ??
-      init.channels ??
+      init.channels?.filter((id) => usable.some((c) => c.id === id)) ??
       // Calendar and Queue show a group or a channel: a new post goes there.
       usable.filter((c) => !showChannels || showChannels.includes(c.id)).map((c) => c.id),
   )
@@ -341,7 +343,14 @@ function Editor({
     writeUnsent(opened, null)
     onClose()
   }
+  // Changed since it failed: Retry sends the post as it is now, not the version that failed.
+  const edited =
+    !!opened &&
+    (JSON.stringify({ text, thread, fc: fcOn ? fc : '', ov, media: files(media) }) !==
+      JSON.stringify(asSaved(opened)) ||
+      JSON.stringify(sel) !== JSON.stringify(opened.channels))
   async function retry() {
+    if (edited) return save('now')
     if (await act(api.posts.retry({ id: post!.id }), paused ?? 'Trying again')) onClose()
   }
   /** Files picked, pasted (a screenshot) or dropped on the editor. */
@@ -424,7 +433,7 @@ function Editor({
                   </button>
                 )}
                 {canWrite && (
-                  <button type="button" className="btn primary sm" onClick={retry}>
+                  <button type="button" className="btn primary sm" disabled={held} onClick={retry}>
                     Retry now
                   </button>
                 )}

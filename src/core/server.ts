@@ -136,8 +136,10 @@ export function createFetchHandler(opts: {
     if (!hit) {
       // The public URL moved to a sub-path: a bookmark or an installed app at the old one follows.
       const home = ['GET', 'HEAD'].includes(req.method) ? opts.provider.home?.(req) : null
+      // A path, not an address made from the Host header: behind a proxy that would be plain
+      // http or an inside name.
       return home
-        ? Response.redirect(new URL(home, req.url), 302)
+        ? new Response(null, { status: 302, headers: { location: home } })
         : new Response('Not found', { status: 404 })
     }
     const { inst, path } = hit

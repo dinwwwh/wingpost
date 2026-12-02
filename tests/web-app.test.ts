@@ -1210,6 +1210,37 @@ describe('web app', () => {
     await page.close()
   }, 30_000)
 
+  test('a new post written in one tab stays there: another tab starts empty and cannot overwrite it', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await connectAll(c)
+    await c.ok('settings.finishSetup')
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } })
+    try {
+      const a = track(await ctx.newPage())
+      await login(a, 'full', 'Desk')
+      const b = track(await ctx.newPage())
+      await b.goto(s.base)
+      const open = async (page: Page) => {
+        await page.getByRole('button', { name: 'New post', exact: true }).click()
+        await see(page.locator('#cm-text'))
+      }
+      await open(a)
+      await a.locator('#cm-text').fill('Long careful announcement written in tab A')
+      await open(b)
+      expect(await b.locator('#cm-text').inputValue()).toBe('')
+      await b.locator('#cm-text').fill('Quick note from tab B')
+      // Tab A's composer closed by accident comes back with tab A's words.
+      await a.keyboard.press('Escape')
+      await gone(a.getByRole('dialog'))
+      await open(a)
+      expect(await a.locator('#cm-text').inputValue()).toBe(
+        'Long careful announcement written in tab A',
+      )
+    } finally {
+      await ctx.close()
+    }
+  }, 30_000)
+
   test('a right-to-left post reads right to left in the preview', async () => {
     const c = await signIn(s, 'full', 'API')
     await connectAll(c)
@@ -2461,8 +2492,12 @@ describe('web app', () => {
     await page.getByRole('button', { name: 'Review' }).click()
     await failed.click()
     await see(page.locator('.fail-box'), 'duplicate content')
+    // Reworded so X takes it: Retry sends the new words, not the ones X refused.
+    await page.locator('#cm-text').fill('Try me again, reworded')
     await page.getByRole('button', { name: 'Retry now' }).click()
     await waitForPost(api, p.id, 'published')
+    const sent = up.find((x) => x.path === '/2/tweets' && x.method === 'POST').at(-1)!
+    expect(sent.body.text).toBe('Try me again, reworded')
     await gone(page.locator('.qrow', { hasText: 'Try me again' }))
 
     // Pausing from Posting times shows a strip; Resume says what goes out now.
