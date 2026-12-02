@@ -5,6 +5,7 @@ import {
   eq,
   gte,
   inArray,
+  isNotNull,
   lt,
   ne,
   notInArray,
@@ -150,7 +151,7 @@ export function list(
     status?: PostStatus[]
     channels?: string[]
     newest?: boolean
-    /** Default 1000. 'all' is for the export, which must hold every post. */
+    /** Default 1000, or no cap for a from-to range (the calendar's). 'all' is for the export. */
     limit?: number | 'all'
   } = {},
 ): PostDTO[] {
@@ -164,7 +165,8 @@ export function list(
     .from(posts)
     .where(and(...where))
     .orderBy(opts.newest ? desc(when) : asc(when))
-  return load(inst, (opts.limit === 'all' ? q : q.limit(opts.limit ?? 1000)).all())
+  const limit = opts.limit ?? (opts.from && opts.to ? 'all' : 1000)
+  return load(inst, (limit === 'all' ? q : q.limit(limit)).all())
 }
 
 /** The post's next try is by `at`: not one waiting out a backoff or a rate limit. */
@@ -285,6 +287,19 @@ function outOn(inst: Instance, id: string | undefined): Set<string> {
     .all()
   return new Set(rows.map((r) => r.id))
 }
+
+/** True once any part of the post is out on any channel. */
+const someOut = (inst: Instance, id: string) =>
+  !!inst.db
+    .select({ id: postTargets.channelId })
+    .from(postTargets)
+    .where(
+      and(
+        eq(postTargets.postId, id),
+        or(eq(postTargets.status, 'published'), isNotNull(postTargets.remoteId)),
+      ),
+    )
+    .get()
 
 /** Checks a post can go out on its channels; returns human-readable problems. */
 export function problems(inst: Instance, raw: SaveInput): string[] {
@@ -522,6 +537,11 @@ function store(inst: Instance, raw: SaveInput, createdBy: string): PostDTO {
       'CONFLICT',
     )
   if (existing) keepLiveParts(inst, existing, input)
+  if (input.action === 'draft' && existing && someOut(inst, existing.id))
+    throw new UserError(
+      'This post is out on some channels already, so it cannot be a draft again. Schedule it instead.',
+      'CONFLICT',
+    )
   // A channel the post is already out on may since be removed or turned off: that part is done.
   const done = outOn(inst, existing?.id)
   const due = input.channels.filter((c) => !done.has(c))
@@ -582,8 +602,9 @@ function store(inst: Instance, raw: SaveInput, createdBy: string): PostDTO {
         (r) =>
           r.status === 'published' ||
           !!r.remoteParts?.length ||
-          // A send still to be settled stays only on a channel the post still goes to.
-          (r.sending != null && picked(r.channelId)),
+          // A send still to be settled, or a wait for a rate limit, stays only on a channel the
+          // post still goes to.
+          (picked(r.channelId) && (r.sending != null || (!!r.retryAt && r.retryAt > t))),
       )
     const live = rows.map((r) => r.channelId)
     tx.delete(postTargets)

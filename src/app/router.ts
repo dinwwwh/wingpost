@@ -291,7 +291,7 @@ const appRouter = {
           /** Only posts to any of these channels (Show posts for: a group or one channel). */
           channels: z.array(z.string()).max(100).optional(),
           newest: z.boolean().optional(),
-          /** Default 1000. */
+          /** Default 1000, or no cap with both from and to. */
           limit: z.number().int().min(1).optional(),
         }),
       )

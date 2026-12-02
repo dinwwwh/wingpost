@@ -52,7 +52,7 @@ export class Jobs {
     this.held.set(kind, when)
   }
 
-  private recurring: { kind: string; firstMs: number }[] = []
+  private recurring: { kind: string; everyMs: number; firstMs: number }[] = []
 
   /**
    * Runs `fn` every `everyMs`, the first time `firstMs` after `start()` (so only a running server
@@ -66,7 +66,7 @@ export class Jobs {
         this.queueRun(kind, everyMs)
       }
     })
-    this.recurring.push({ kind, firstMs })
+    this.recurring.push({ kind, everyMs, firstMs })
   }
 
   /** The next run of a recurring job, `ms` from now. */
@@ -114,12 +114,13 @@ export class Jobs {
   }
 
   /** Number of jobs of a kind that are waiting or running. */
-  private open(kind: string) {
+  /** When the next run of `kind` is due, if one is queued. */
+  private nextRun(kind: string) {
     return this.db
-      .select({ n: sql<number>`count(*)` })
+      .select({ at: sql<number | null>`min(${jobs.runAt})` })
       .from(jobs)
       .where(and(eq(jobs.kind, kind), inArray(jobs.status, ['pending', 'running'])))
-      .get()!.n
+      .get()?.at
   }
 
   /** Jobs that may run at once, so one slow job (a hung platform, a big backup) never holds up a scheduled post. */
@@ -209,8 +210,12 @@ export class Jobs {
     // Jobs left "running" by a crash become pending again.
     this.db.update(jobs).set({ status: 'pending' }).where(eq(jobs.status, 'running')).run()
     this.onStart?.()
-    for (const r of this.recurring)
-      if (!this.open(r.kind)) this.queueRun(r.kind, this.firstRunMs ?? r.firstMs)
+    // A run queued further off than one interval was set while the clock ran ahead: run it soon.
+    for (const r of this.recurring) {
+      const at = this.nextRun(r.kind)
+      if (at == null || at > +this.now() + r.everyMs)
+        this.queueRun(r.kind, this.firstRunMs ?? r.firstMs)
+    }
     this.timer = setInterval(() => {
       try {
         this.tick()

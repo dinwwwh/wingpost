@@ -182,6 +182,8 @@ function Editor({
   const [uploading, setUploading] = React.useState(false)
   const held = busy || uploading
   const out = post?.status === 'published' || post?.status === 'publishing'
+  // Out on some channel already: it can be changed and scheduled, but not be a draft again.
+  const partOut = post?.targets.some((t) => t.status === 'published' || t.remoteId)
   // While a save is under way the composer stays open, so its answer (or its error) lands here.
   const close = () => {
     if (!busy) onClose()
@@ -872,9 +874,11 @@ function Editor({
           </>
         ) : (
           <>
-            <button type="button" className="btn" disabled={held} onClick={() => save('draft')}>
-              Save draft
-            </button>
+            {!partOut && (
+              <button type="button" className="btn" disabled={held} onClick={() => save('draft')}>
+                Save draft
+              </button>
+            )}
             {canWrite ? (
               <>
                 <button type="button" className="btn" disabled={held} onClick={() => save('now')}>

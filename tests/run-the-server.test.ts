@@ -249,6 +249,27 @@ describe('keeping the data folder small', () => {
     await s2.stop()
   })
 
+  test('background work set a month ahead by a wrong clock runs soon after the clock is right and the server restarts', async () => {
+    const env = { WINGPOST_FIRST_RUN_MS: '1000' }
+    const s = await startServer({ env })
+    await s.stop()
+    // What runs leave behind while the clock reads a month ahead: every next run a month out.
+    const db = new Database(join(s.dataDir, 'wingpost.sqlite'))
+    const farOff = `SELECT count(*) n FROM jobs WHERE status = 'pending' AND dedupe_key = kind AND run_at > ?`
+    db.run(`UPDATE jobs SET run_at = ? WHERE status = 'pending' AND dedupe_key = kind`, [
+      Date.now() + 30 * 86400_000,
+    ])
+    expect((db.query(farOff).get(Date.now() + 2 * 86400_000) as { n: number }).n).toBeGreaterThan(3)
+    db.close()
+    const s2 = await startServer({ dataDir: s.dataDir, env })
+    const left = () =>
+      new Database(join(s.dataDir, 'wingpost.sqlite'), { readonly: true })
+        .query(farOff)
+        .get(Date.now() + 2 * 86400_000)
+    await until(async () => (left() as { n: number }).n === 0)
+    await s2.stop()
+  })
+
   test('the server log never grows past 10 MB, and keeps the full one before as .1', async () => {
     const s = await startServer()
     await s.stop()
