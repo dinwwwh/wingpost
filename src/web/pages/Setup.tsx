@@ -66,15 +66,25 @@ export function PublicUrl({
   const { state, canFull } = useApp()
   const unsaved = state.urlSource === 'default'
   const locked = state.urlSource === 'fixed' || !canFull
-  const [v, setV] = React.useState(() => (unsaved ? url('./') : state.baseUrl))
-  // The server saves it with a trailing slash, so compare the same way.
-  const changed = asSaved(v) !== state.baseUrl
+  // What the person typed; until then the saved URL, or the browser's address before one is saved.
+  const [typed, setTyped] = React.useState<string | null>(null)
+  const v = typed ?? (unsaved ? url('./') : state.baseUrl)
+  // What this field saved last. A URL saved elsewhere (another device, the command line) replaces
+  // what was typed here, so it is not saved back over.
+  const mine = React.useRef<string | null>(null)
+  React.useEffect(() => {
+    if (state.baseUrl !== mine.current) setTyped(null)
+  }, [state.baseUrl])
+  // The server saves it with a trailing slash, so compare the same way. The default address is
+  // only assumed until someone saves it.
+  const changed = unsaved || asSaved(v) !== state.baseUrl
   // The app is served under the saved URL's path, so this page is only reached under the same path.
   const samePath = URL.parse(asSaved(v))?.pathname === new URL(url('./')).pathname
   const [busy, setBusy] = React.useState(false)
   async function save(value: string, quiet: boolean) {
     setBusy(true)
     try {
+      mine.current = asSaved(value)
       await api.settings.savePublicUrl({ url: value })
       // Another path: this page is gone from where it is, so go where the app now is.
       if (!samePath) return location.assign(asSaved(value))
@@ -123,7 +133,7 @@ export function PublicUrl({
             className="input mono"
             value={v}
             spellCheck={false}
-            onChange={(e) => setV(e.target.value)}
+            onChange={(e) => setTyped(e.target.value)}
           />
           {(!setup || !samePath) && changed && (
             <button type="submit" className="btn" disabled={busy}>

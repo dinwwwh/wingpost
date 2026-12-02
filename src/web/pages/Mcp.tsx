@@ -17,6 +17,12 @@ import {
 } from '../lib'
 import { act, ConfirmButton, CopyButton, Icon, Seg, Switch, toastError, useOneAtATime } from '../ui'
 
+/** A plain-http address that is not this computer: mcp-remote refuses it unless told. */
+const plainHttp = (u: string) => {
+  const x = URL.parse(u)
+  return x?.protocol === 'http:' && !['localhost', '127.0.0.1'].includes(x.hostname)
+}
+
 /** Settings › MCP: the server switch, its tools and the tokens agents use. */
 export function Mcp() {
   const { canFull, canDraft, scope: my, tz } = useApp()
@@ -49,7 +55,15 @@ export function Mcp() {
           mcpServers: {
             [BRAND.bin]: {
               command: 'npx',
-              args: ['-y', 'mcp-remote', s.url, '--header', 'Authorization:${AUTH_HEADER}'],
+              // mcp-remote refuses plain http, except on this computer, unless told.
+              args: [
+                '-y',
+                'mcp-remote',
+                s.url,
+                ...(plainHttp(s.url) ? ['--allow-http'] : []),
+                '--header',
+                'Authorization:${AUTH_HEADER}',
+              ],
               env: { AUTH_HEADER: `Bearer ${tok}` },
             },
           },

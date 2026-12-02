@@ -130,7 +130,13 @@ export function createFetchHandler(opts: {
     // Outside any sub-path or tenant, for `wingpost health` (the image's HEALTHCHECK).
     if (new URL(req.url).pathname === '/healthz') return new Response('ok')
     const hit = opts.provider.route(req)
-    if (!hit) return new Response('Not found', { status: 404 })
+    if (!hit) {
+      // The public URL moved to a sub-path: a bookmark or an installed app at the old one follows.
+      const home = ['GET', 'HEAD'].includes(req.method) ? opts.provider.home?.(req) : null
+      return home
+        ? Response.redirect(new URL(home, req.url), 302)
+        : new Response('Not found', { status: 404 })
+    }
     const { inst, path } = hit
     // Also under the sub-path, for a page waiting on a restart behind a proxy that passes only it.
     if (path === 'healthz') return new Response('ok')

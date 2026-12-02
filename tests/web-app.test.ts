@@ -1707,6 +1707,33 @@ describe('web app', () => {
     }
   }, 30_000)
 
+  test('Setup at the address the server assumes saves it, and a URL saved elsewhere meanwhile stays', async () => {
+    const fresh = await startServer({ upstream: up.url, noUrl: true })
+    const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    try {
+      // The Docker default: the browser is at http://localhost:8080, as the server assumes.
+      await page.goto(`http://localhost:${fresh.port}/`)
+      await page.locator('#code-in').fill(await fresh.code('full', 'Laptop'))
+      await page.getByRole('button', { name: 'Unlock workspace' }).click()
+      await see(page.getByRole('heading', { name: 'Where do you post?' }))
+      const c = await signIn(fresh, 'full', 'Other device')
+      await until(async () => (await c.ok('state')).urlSource === 'saved')
+      // Saved on another device (or with `wingpost url`) while Setup is still open here.
+      await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+      // As when you come back to the tab.
+      await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+      await until(
+        async () =>
+          (await page.locator('#public-url').inputValue()) === 'https://post.example.com/',
+      )
+      await Bun.sleep(1500)
+      expect((await c.ok('state')).baseUrl).toBe('https://post.example.com/')
+    } finally {
+      await page.close()
+      await fresh.stop()
+    }
+  }, 30_000)
+
   test('moving the app from a sub-path to the root keeps this device signed in', async () => {
     const fresh = await startServer({ upstream: up.url })
     const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
