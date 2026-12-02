@@ -1,8 +1,19 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  truncateSync,
+  writeFileSync,
+} from 'node:fs'
 import { dirname, join } from 'node:path'
 
+import { Encrypter } from 'age-encryption'
+
 import {
+  BIN,
   client,
   freePort,
   KEY,
@@ -334,4 +345,65 @@ test('a data folder it cannot write to says so, and how to fix it', async () => 
     expect(r.code).not.toBe(0)
     expect(r.err).toContain('Cannot write to the data folder /sys/wingpost-data. Give user ')
   }
+})
+
+test('serve in a terminal on a new, empty data folder starts at once (docker run -it)', async () => {
+  // As in the image: working directory /, an empty /data volume.
+  const root = tmp('wp-root')
+  mkdirSync(join(root, 'data'))
+  const port = freePort()
+  const t = pty(['serve', '--port', String(port)], { cwd: root })
+  try {
+    await t.see('listening on')
+    expect((await fetch(`http://127.0.0.1:${port}/healthz`)).status).toBe(200)
+    expect(t.text).not.toContain('Data folder ./data')
+  } finally {
+    t.proc.kill()
+    await t.proc.exited
+  }
+})
+
+test('a backup over an older one keeps the older one until the new one is whole', async () => {
+  const dir = tmp('wp-keep')
+  expect((await runCli(dir, 'access-code')).code).toBe(0)
+  const file = join(tmp('wp-dest'), 'wingpost.tar')
+  expect((await runCli(dir, 'backup', file)).code).toBe(0)
+  const good = readFileSync(file)
+  // A large library, so the next backup takes a while (sparse: it takes no space here).
+  mkdirSync(join(dir, 'media'), { recursive: true })
+  writeFileSync(join(dir, 'media', 'big.bin'), '')
+  truncateSync(join(dir, 'media', 'big.bin'), 4 * 1024 ** 3)
+  // Stopped halfway (Ctrl-C, a reboot, a full disk), as soon as it starts writing.
+  const p = Bun.spawn([...BIN, 'backup', file, '--yes', '--data', dir], {
+    stdout: 'ignore',
+    stderr: 'ignore',
+  })
+  const end = Date.now() + 20_000
+  while (Date.now() < end && !existsSync(`${file}.part`) && statSync(file).size === good.length)
+    await Bun.sleep(1)
+  p.kill(9)
+  await p.exited
+  expect(readFileSync(file).equals(good)).toBe(true)
+})
+
+test('an encrypted backup cut short says so, and changes nothing', async () => {
+  const src = tmp('wp-src')
+  expect((await runCli(src, 'access-code')).code).toBe(0)
+  const plain = join(tmp('wp-plain'), 'b.tar')
+  expect((await runCli(src, 'backup', plain)).code).toBe(0)
+  const e = new Encrypter()
+  e.setPassphrase('correct horse battery')
+  e.setScryptWorkFactor(12)
+  const enc = await e.encrypt(readFileSync(plain))
+  const cut = join(tmp('wp-cut'), 'cut.tar.age')
+  writeFileSync(cut, enc.subarray(0, Math.floor(enc.length * 0.6)))
+  const dir = tmp('wp-dst')
+  expect((await runCli(dir, 'access-code')).code).toBe(0)
+  const t = pty(['restore', cut, '--data', dir])
+  await t.see('password')
+  t.send('correct horse battery\r')
+  await t.see('The backup is cut short or damaged. Nothing was changed.')
+  expect(await t.exit()).toBe(1)
+  // The database here was not set aside for the backup's.
+  expect(readdirSync(join(dir, 'backups')).filter((f) => f.startsWith('pre-restore-'))).toEqual([])
 })

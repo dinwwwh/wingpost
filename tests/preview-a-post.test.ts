@@ -13,6 +13,7 @@ import {
   type Server,
   signIn,
   startServer,
+  until,
   uploadMp4,
   uploadPng,
 } from './harness'
@@ -254,7 +255,8 @@ describe('preview a post', () => {
     for (const name of ['X (@me_x)', 'X (@second_x)']) {
       const img = dialog.getByRole('button', { name, exact: true }).locator('.chp-acc img')
       await img.waitFor()
-      expect(await img.evaluate((e: HTMLImageElement) => e.naturalWidth > 0)).toBe(true)
+      // Shown before it has loaded: wait for the picture itself.
+      await until(() => img.evaluate((e: HTMLImageElement) => e.complete && e.naturalWidth > 0))
     }
     // One account on a platform keeps the platform's tile.
     const bluesky = dialog.getByRole('button', { name: 'Bluesky', exact: true })

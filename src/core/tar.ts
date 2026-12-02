@@ -83,9 +83,14 @@ export function indexTar(file: string): TarIndexEntry[] {
     const out: TarIndexEntry[] = []
     const h = new Uint8Array(512)
     let o = 0
+    // Every archive ends with blocks of zeros: one without them was cut short (between files).
+    let ended = false
     while (o + 512 <= total) {
       readSync(fd, h, 0, 512, o)
-      if (h.every((b) => b === 0)) break
+      if (h.every((b) => b === 0)) {
+        ended = true
+        break
+      }
       const str = (a: number, l: number) => dec.decode(h.subarray(a, a + l)).replace(/\0.*$/s, '')
       const name = [str(345, 155), str(0, 100)].filter(Boolean).join('/')
       const size = parseInt(str(124, 12).trim() || '0', 8)
@@ -94,6 +99,7 @@ export function indexTar(file: string): TarIndexEntry[] {
       if (h[156] === 48 || h[156] === 0) out.push({ name, offset: o + 512, size })
       o += 512 + Math.ceil(size / 512) * 512
     }
+    if (!ended) throw new Error('The archive is cut short or damaged')
     return out
   } finally {
     closeSync(fd)

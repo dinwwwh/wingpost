@@ -554,6 +554,25 @@ describe('backups', () => {
     void s3.stop()
   }, 30_000)
 
+  test('a restore from Settings that fails at the restart says so in Activity', async () => {
+    const s = await startServer()
+    const c = await signIn(s, 'full', 'Owner')
+    // What Restore in Settings leaves for the restart, but damaged on the way (a bad disk).
+    const file = join(s.dataDir, 'backups', 'restore-pending.tar')
+    await Bun.write(file, 'not a backup at all')
+    await Bun.write(`${file}.json`, JSON.stringify({ name: 'wingpost-1.tar', by: 'Owner' }))
+    await s.stop()
+    const s2 = await startServer({ dataDir: s.dataDir })
+    const c2 = client(s2.base, { cookie: c.cookie })
+    const [last] = await c2.ok<any[]>('audit.list', { action: 'backup.restore' })
+    expect(last.summary).toStartWith('Could not restore wingpost-1.tar: ')
+    expect(last.summary).toContain('is not a Wingpost backup or is damaged')
+    // Nothing was restored, so the queue goes on.
+    expect((await c2.ok('state')).queuePaused).toBe(false)
+    expect(existsSync(file)).toBe(false)
+    await s2.stop()
+  }, 30_000)
+
   test('restoring from Settings checks the backup, then puts it in place after a restart, keeping the backup setup', async () => {
     const s3 = startS3()
     const s = await startServer({})
@@ -730,6 +749,17 @@ describe('backups', () => {
     const r0 = await runCli(dir, 'restore', cut)
     expect(r0.code).not.toBe(0)
     expect(r0.err).toContain('Nothing was changed')
+    expect(readFileSync(join(dir, 'wingpost.sqlite')).equals(before)).toBe(true)
+    // Cut just after a whole file, so the files that came after it are missing: refused too.
+    const last = indexTar(real).at(-1)!
+    const between = join(tmp('wp-between'), 'between.tar')
+    await Bun.write(
+      between,
+      readFileSync(real).subarray(0, last.offset + Math.ceil(last.size / 512) * 512),
+    )
+    const rb = await runCli(dir, 'restore', between)
+    expect(rb.code).not.toBe(0)
+    expect(rb.err).toContain('Nothing was changed')
     expect(readFileSync(join(dir, 'wingpost.sqlite')).equals(before)).toBe(true)
     // A backup from a newer Wingpost: refused here too, not only in Settings.
     const future = join(tmp('wp-future'), 'wingpost.sqlite')

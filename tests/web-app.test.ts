@@ -477,6 +477,27 @@ describe('web app', () => {
     await ctx.close()
   }, 30_000)
 
+  test('notifications on an iPad in Safari say to add the app to the Home Screen first', async () => {
+    await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')
+    // Safari on an iPad says it is a Mac (with a touch screen), and a tab has no Push API.
+    const ctx = await browser.newContext({
+      userAgent:
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15',
+      viewport: { width: 820, height: 1180 },
+      hasTouch: true,
+    })
+    await ctx.addInitScript(() => {
+      delete (window as any).PushManager
+      delete (window as any).Notification
+      Object.defineProperty(Navigator.prototype, 'maxTouchPoints', { get: () => 5 })
+    })
+    const page = track(await ctx.newPage())
+    await login(page, 'full', 'iPad')
+    await page.goto(s.base + 'settings/general')
+    await see(page.getByText('add Wingpost to your Home Screen', { exact: false }))
+    await ctx.close()
+  }, 30_000)
+
   test('a draft session can open a scheduled post but not change it', async () => {
     const c = await signIn(s, 'full', 'Scheduler')
     await connectAll(c)
@@ -849,6 +870,41 @@ describe('web app', () => {
     await see(page.locator('.ib-pane .bubble'), 'First to reply')
     await see(page.locator('.ib-head').getByRole('button', { name: 'Done' }))
     await page.close()
+  }, 30_000)
+
+  test('on a phone, Return in a reply starts a new line, and Send sends it', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    await connectAll(c)
+    const p = await c.ok('posts.save', { channels: ['x'], text: 'Where to buy', action: 'now' })
+    const conv = (await waitForPost(c, p.id, 'published')).targets[0].remoteId
+    up.state.xMentions = [
+      {
+        id: '962',
+        text: 'Where can I buy it?',
+        author_id: '7',
+        conversation_id: conv,
+        created_at: new Date().toISOString(),
+      },
+    ]
+    await c.ok('inbox.sync')
+    const ctx = await browser.newContext({ ...devices['iPhone 13'], deviceScaleFactor: 1 })
+    const page = track(await ctx.newPage())
+    await login(page, 'full', 'Phone')
+    await page.goto(s.base + 'inbox')
+    await page.locator('.th', { hasText: 'Where can I buy it?' }).click()
+    const box = page.locator('#reply-in')
+    await box.tap()
+    await box.pressSequentially('Two ways:')
+    await page.keyboard.press('Enter')
+    await box.pressSequentially('the shop or the site.')
+    const sent = () => up.seen.filter((x) => JSON.stringify(x.body ?? '').includes('Two ways'))
+    expect(sent()).toHaveLength(0)
+    expect(await box.inputValue()).toBe('Two ways:\nthe shop or the site.')
+    await page.getByRole('button', { name: 'Send', exact: true }).tap()
+    await see(page.locator('.toast'), 'Reply sent')
+    expect(JSON.stringify(sent()[0].body)).toContain('Two ways:\\nthe shop or the site.')
+    await ctx.close()
   }, 30_000)
 
   test('a new reply in the open conversation shows there, and a channel that could not be checked says why', async () => {
@@ -1315,6 +1371,8 @@ describe('web app', () => {
     await see(page.getByText('Restored your unsaved changes'))
     await page.getByRole('dialog').getByRole('button', { name: 'Save draft' }).click()
     await gone(page.getByRole('dialog'))
+    // Toasts wait while the pointer is on them.
+    await page.mouse.move(0, 0)
     await gone(page.getByText('Restored your unsaved changes'))
     await page.locator('.qrow', { hasText: 'A whole thought' }).click()
     await see(page.locator('#cm-text'))
@@ -1349,6 +1407,57 @@ describe('web app', () => {
     expect((await c.ok('posts.get', { id: d.id })).text).toBe('Launch notes, agent version')
     await ctx.close()
   }, 30_000)
+
+  test('a post saved again after its answer was lost on a bad connection is saved once', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    await connectAll(c)
+    const ctx = await browser.newContext({ ...devices['iPhone 13'], deviceScaleFactor: 1 })
+    const page = track(await ctx.newPage())
+    await login(page, 'full', 'Phone')
+    // Each first save reaches the server, then the line drops before its answer comes back.
+    let lose = true
+    await page.route('**/api/rpc/posts/save', async (r) => {
+      if (!lose) return r.continue()
+      lose = false
+      await r.fetch()
+      await r.abort('internetdisconnected')
+    })
+    const dialog = page.getByRole('dialog')
+    const tryAgain = async (button: string, done: string) => {
+      await dialog.getByRole('button', { name: button }).click()
+      await see(dialog.getByRole('alert'), "Can't reach Wingpost")
+      await dialog.getByRole('button', { name: button }).click()
+      await see(page.locator('.toast'), done)
+    }
+    const mine = async (text: string) =>
+      (await c.ok<{ text: string; status: string }[]>('posts.list', {})).filter(
+        (p) => p.text === text,
+      )
+    // A new post published again goes out once.
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    await dialog.getByLabel('Post text').fill('Big news, once')
+    await tryAgain('Publish now', 'Publishing now')
+    await until(async () => {
+      const l = await mine('Big news, once')
+      return l.length > 0 && l.every((x) => x.status === 'published')
+    })
+    expect(await mine('Big news, once')).toHaveLength(1)
+    // A draft edited and saved again is saved, not refused as changed by someone else.
+    const d = await c.ok('posts.save', { channels: ['x'], text: 'Plan A', action: 'draft' })
+    lose = true
+    await page
+      .getByRole('button', { name: /^Queue/ })
+      .first()
+      .click()
+    await page.getByRole('button', { name: /^Drafts/ }).click()
+    await page.locator('.qrow', { hasText: 'Plan A' }).click()
+    await dialog.getByLabel('Post text').fill('Plan B')
+    await tryAgain('Save draft', 'Draft saved')
+    expect((await c.ok('posts.get', { id: d.id })).text).toBe('Plan B')
+    expect(await mine('Plan B')).toHaveLength(1)
+    await ctx.close()
+  }, 45_000)
 
   test("the composer opens clean, lists every problem with a post, and drops a failed save's reason once it is fixed", async () => {
     const c = await signIn(s, 'full', 'API')
@@ -2615,6 +2724,77 @@ describe('web app', () => {
     await page.context().setOffline(false)
     await page.close()
   })
+
+  test('on a phone, toasts show their whole message one above the other, above the tab bar, and an error has no check mark', async () => {
+    await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')
+    const ctx = await browser.newContext({
+      ...devices['iPhone 13'],
+      viewport: { width: 375, height: 812 },
+      deviceScaleFactor: 1,
+    })
+    const page = track(await ctx.newPage())
+    // An iPhone with a home bar.
+    const cdp = await ctx.newCDPSession(page)
+    await cdp.send('Emulation.setSafeAreaInsetsOverride' as any, { insets: { bottom: 34 } })
+    await login(page, 'full', 'Phone')
+    await page.goto(s.base + 'settings/general')
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    const ok = page.locator('.toast', { hasText: 'Settings saved' })
+    await see(ok)
+    await ctx.setOffline(true)
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    const err = page.locator('.toast', { hasText: "Can't reach Wingpost" })
+    await see(err)
+    await page.waitForTimeout(300)
+    const a = (await ok.boundingBox())!
+    const b = (await err.boundingBox())!
+    const bar = (await page.locator('.e-nav').boundingBox())!
+    // Wrapped, not cut off.
+    expect(await err.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true)
+    expect(b.x).toBeGreaterThanOrEqual(0)
+    expect(b.x + b.width).toBeLessThanOrEqual(375)
+    // One above the other.
+    expect(a.y + a.height <= b.y || b.y + b.height <= a.y).toBe(true)
+    // Above the tab bar.
+    expect(Math.max(a.y + a.height, b.y + b.height)).toBeLessThanOrEqual(bar.y)
+    // The error has its own mark.
+    expect(await err.locator('svg').innerHTML()).not.toBe(await ok.locator('svg').innerHTML())
+    await ctx.setOffline(false)
+    await ctx.close()
+  }, 30_000)
+
+  test('with no connection, a page that cannot load says so instead of looking empty', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    await uploadPng(c, 'offline.png')
+    const ctx = await browser.newContext({ ...devices['iPhone 13'], deviceScaleFactor: 1 })
+    const page = track(await ctx.newPage())
+    await login(page, 'full', 'Phone')
+    const strip = page.locator('.fail-bar', { hasText: "Can't reach Wingpost" })
+    await see(page.locator('.e-pt', { hasText: 'Calendar' }))
+    expect(await strip.count()).toBe(0)
+    // The phone knows it is offline.
+    await ctx.setOffline(true)
+    await page
+      .getByRole('button', { name: /^Media/ })
+      .first()
+      .click()
+    await see(strip)
+    await ctx.setOffline(false)
+    await see(page.locator('.mtile-name', { hasText: 'offline.png' }))
+    await gone(strip)
+    // The phone thinks it is online, but the server does not answer.
+    await page.route('**/api/rpc/inbox/**', (r) => r.abort('internetdisconnected'))
+    await page
+      .getByRole('button', { name: /^Inbox/ })
+      .first()
+      .click()
+    await see(strip)
+    await page.unroute('**/api/rpc/inbox/**')
+    await strip.getByRole('button', { name: 'Try again' }).click()
+    await gone(strip)
+    await ctx.close()
+  }, 30_000)
 
   test('a long list in the queue shows 100 posts, and more on request', async () => {
     const api = await signIn(s, 'full', 'API')

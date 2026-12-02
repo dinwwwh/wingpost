@@ -152,6 +152,12 @@ function Editor({
   const sel = chosen.filter((id) => state.channels.some((c) => c.id === id))
   // The post as opened: a save says which version it changes, and unsent words belong to it.
   const [opened] = React.useState(post)
+  // Sent with each save: a save sent again after a lost answer changes the post it made.
+  const [saveKey] = React.useState(() =>
+    Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
+      b.toString(16).padStart(2, '0'),
+    ).join(''),
+  )
   // A duplicate keeps no unsent words: it shares the new post's place for them, and those words
   // cannot be made again, while a copy can.
   const [restored] = React.useState(() => (init.copy ? null : readUnsent(opened)))
@@ -308,7 +314,7 @@ function Editor({
     setBusy(true)
     setFail(null)
     try {
-      const p = await api.posts.save(input(action))
+      const p = await api.posts.save({ ...input(action), key: saveKey })
       if (!init.copy) writeUnsent(opened, null)
       toast(
         action === 'draft'
