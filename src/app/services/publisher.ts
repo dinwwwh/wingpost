@@ -21,11 +21,11 @@ import { zoned } from '../time'
 import { auditPost } from './audit'
 import * as channels from './channels'
 import * as media from './media'
-import { get as getPost, mediaOf, row as postRow } from './posts'
+import { get as getPost, mediaOf, missingFile, row as postRow } from './posts'
 import { tz } from './settings'
 
-const mediaFiles = (inst: Instance, postId: string): MediaFile[] =>
-  mediaOf(inst, [postId]).map(({ postId: _, fileKey, ...m }) => ({
+const mediaFiles = (inst: Instance, rows: ReturnType<typeof mediaOf>): MediaFile[] =>
+  rows.map(({ postId: _, fileKey, ...m }) => ({
     ...m,
     file: inst.files.file(fileKey),
     publicUrl: (jpeg) => media.publicLink(inst, fileKey, jpeg),
@@ -105,7 +105,12 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
     .run()
 
   const targets = inst.db.select().from(postTargets).where(eq(postTargets.postId, postId)).all()
-  const files = mediaFiles(inst, postId)
+  const rows = mediaOf(inst, [postId])
+  const files = mediaFiles(inst, rows)
+  const gone = rows
+    .map((m) => missingFile(inst, m))
+    .filter(Boolean)
+    .join(' ')
   // How long each channel that can pass with time should wait (0: the usual backoff).
   const waits = new Map<string, number>()
   // A long wait (a daily limit) says when the next try is, in the person's time zone.
@@ -136,6 +141,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
     }
     // Turned off since the post was scheduled: nothing goes out there.
     if (!r.enabled) return fail(`${name} is turned off. Turn it on in Settings, then use Retry.`)
+    if (gone) return fail(gone)
     // Still waiting out a rate limit here: the other channels go on without it.
     if (tg.retryAt && tg.retryAt > t) {
       const ms = +tg.retryAt - +t

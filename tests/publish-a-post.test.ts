@@ -552,7 +552,11 @@ describe('publishing a post', () => {
       video: { mimeType: 'video/mp4' },
       alt: 'a'.repeat(1500),
     })
-    const webm = await addFile(c, new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0, 0, 0, 0]), 'clip.webm')
+    const webm = await addFile(
+      c,
+      new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0x87, 0x42, 0x82, 0x84, 0x77, 0x65, 0x62, 0x6d]),
+      'clip.webm',
+    )
     const check = { channels: ['bluesky', 'mastodon', 'x'], text: 'Clip', media: [{ id: webm.id }] }
     expect((await c.ok('posts.check', { ...check, action: 'now' })).problems).toEqual([
       'clip.webm: Bluesky takes only MP4 videos.',
@@ -1199,7 +1203,20 @@ describe('publishing a post', () => {
         })
       ).problems,
     ).toContain('These files are 27 MB together; Discord takes 25 MB in one post.')
-    for (const m of clips) await c.ok('media.remove', { id: m.id })
+    // A big photo goes out shrunk under 10 MB, so it counts as that.
+    const big = await addFile(c, photo(2400, 2300), 'big.png')
+    expect(big.size).toBeGreaterThan(16_000_000)
+    expect(
+      (
+        await c.ok('posts.check', {
+          channels: ['discord'],
+          text: 'Big photo and a clip',
+          media: [big, clips[0]].map((m) => ({ id: m.id })),
+          action: 'now',
+        })
+      ).problems,
+    ).toEqual([])
+    for (const m of [...clips, big]) await c.ok('media.remove', { id: m.id })
   })
 
   test('a Discord webhook in a forum channel opens a forum post, and the thread goes in it', async () => {
@@ -2026,6 +2043,35 @@ describe('publishing a post', () => {
     await helper.ok('posts.remove', { id: d.id })
     expect((await c.call('posts.get', { id: d.id })).status).toBe(404)
     await c.ok('posts.remove', { id: sched.id })
+  })
+
+  test('a file gone from the data folder is named: refused on save, and the post waiting with it fails saying so', async () => {
+    const m = await addFile(c, photo(20, 20), 'gone.png')
+    await c.ok('settings.setQueuePaused', { paused: true })
+    const p = await c.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'With a photo',
+      media: [{ id: m.id }],
+      action: 'schedule',
+      scheduledAt: new Date(Date.now() + 1000),
+    })
+    rmSync(join(s.dataDir, m.path))
+    const why = 'gone.png is missing from the media library. Take it off the post and add it again.'
+    expect(
+      await c.err('posts.save', {
+        channels: ['bluesky'],
+        text: 'Another',
+        media: [{ id: m.id }],
+        action: 'now',
+      }),
+    ).toBe(`400 ${why}`)
+    // Due while the queue is paused, then sent on resume.
+    await Bun.sleep(1000)
+    await c.ok('settings.setQueuePaused', { paused: false })
+    const failed = await waitForPost(c, p.id, 'failed')
+    expect(failed.failReason).toBe(`Bluesky: ${why}`)
+    await c.ok('posts.remove', { id: p.id })
+    await c.ok('media.remove', { id: m.id })
   })
 })
 
@@ -3038,4 +3084,26 @@ describe('when Wingpost was off', () => {
       void up2.stop()
     }
   }, 60_000)
+})
+
+describe('when a platform cannot be reached', () => {
+  test('a post waits and tries again, saying why, even where a lost answer could not be checked', async () => {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url })
+    try {
+      const c2 = await signIn(s2, 'full', 'Laptop')
+      await connectTelegram(c2)
+      await up2.stop()
+      const p = await c2.ok('posts.save', { channels: ['telegram'], text: 'Hello', action: 'now' })
+      const t = await until(async () => {
+        const got = (await c2.ok('posts.get', { id: p.id })).targets[0]
+        return got.error && got
+      })
+      // Nothing left the server, so it is safe to send again (Telegram cannot be asked what it got).
+      expect(t.status).toBe('pending')
+      expect(t.error).toMatch(/^ECONNREFUSED/)
+    } finally {
+      await s2.stop()
+    }
+  }, 30_000)
 })
