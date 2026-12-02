@@ -1449,6 +1449,31 @@ describe('publishing a post', () => {
     expect((await c.ok('state')).publishingSoon).toBe(false)
     await c.ok('settings.setQueuePaused', { paused: true })
     expect((await c.ok('settings.setQueuePaused', { paused: false })).due).toBe(0)
+    // Fixing the X version and pressing Publish now keeps the wait: X is not asked again yet.
+    const fix = await c.ok('posts.get', { id: q.id })
+    await c.ok('posts.save', {
+      id: q.id,
+      channels: ['x', 'bluesky'],
+      text: 'Daily cap',
+      overrides: { x: 'Daily cap, fixed' },
+      action: 'now',
+      updatedAt: fix.updatedAt,
+    })
+    await Bun.sleep(1500)
+    expect(up.find((x) => x.path === '/2/tweets' && x.method === 'POST')).toHaveLength(1)
+    const after = await c.ok('posts.get', { id: q.id })
+    expect(after.status).toBe('scheduled')
+    expect(after.failReason).toMatch(/^X: .*Trying again at/)
+    // Live on Bluesky already, so it cannot go back to being a draft.
+    const draft = await c.call('posts.save', {
+      id: q.id,
+      channels: ['x', 'bluesky'],
+      text: 'Daily cap',
+      action: 'draft',
+      updatedAt: after.updatedAt,
+    })
+    expect(draft.status).toBe(409)
+    expect(draft.error.message).toContain('cannot be a draft again')
     await c.ok('posts.remove', { id: q.id })
   }, 30_000)
 
@@ -1890,6 +1915,33 @@ describe('publishing a post', () => {
     await helper.ok('posts.remove', { id: d.id })
     expect((await c.call('posts.get', { id: d.id })).status).toBe(404)
     await c.ok('posts.remove', { id: sched.id })
+  })
+})
+
+describe('a busy month', () => {
+  test('the calendar shows every post in it, past the first 1,000', async () => {
+    const s2 = await startServer()
+    try {
+      const c2 = await signIn(s2, 'full', 'Laptop')
+      // 1,200 posts in March 2030, two an hour.
+      const from = new Date(Date.UTC(2030, 2, 1))
+      const db = serverDb(s2)
+      const add = db.prepare(
+        `INSERT INTO posts (id, status, text, thread, scheduled_at, created_at, updated_at) VALUES (?, 'scheduled', ?, '[]', ?, ?, ?)`,
+      )
+      db.transaction(() => {
+        for (let i = 0; i < 1200; i++) add.run(`busy${i}`, `Post ${i}`, +from + i * 1800_000, 0, 0)
+      })()
+      db.close()
+      const month = await c2.ok<any[]>('posts.list', {
+        from,
+        to: new Date(+from + 42 * 86400_000),
+      })
+      expect(month).toHaveLength(1200)
+      expect(month.at(-1).text).toBe('Post 1199')
+    } finally {
+      await s2.stop()
+    }
   })
 })
 
