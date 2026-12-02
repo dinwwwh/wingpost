@@ -266,6 +266,21 @@ describe('signing in with a code from the server', () => {
     for (let i = 0; i < 12; i++)
       mine = (await client(s.base).call('auth.redeem', { code: 'ZZZZZZ' })).status
     expect(mine).toBe(429)
+
+    const redeem = (code: string, from: string) =>
+      fetch(new URL('api/rpc/auth/redeem', s.base), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-forwarded-for': from },
+        body: JSON.stringify({ json: { code } }),
+      }).then((r) => r.status)
+    // One home network counts as one address: an IPv6 line's /64 shares its ten tries.
+    for (let i = 0; i < 5; i++) await redeem('ZZZZZZ', '2001:db8:1:2::a')
+    for (let i = 0; i < 5; i++) await redeem('ZZZZZZ', '2001:DB8:1:2:0:0:0:b')
+    expect(await redeem('ZZZZZZ', '2001:db8:1:2::c')).toBe(429)
+    // Guessing from many addresses cannot lock you out: the right code from yours still works.
+    for (let n = 0; n < 10; n++)
+      for (let i = 0; i < 10; i++) await redeem('ZZZZZZ', `198.51.100.${n}`)
+    expect(await redeem(await s.code('full', 'Me again'), '192.0.2.7')).toBe(200)
   })
 })
 
@@ -293,6 +308,19 @@ describe('the public URL', () => {
         })
       expect((await post(at.slice(0, -1))).status).toBe(200)
       expect((await post('https://evil.example')).status).toBe(403)
+      // Behind a proxy that renames the host, the browser's own Sec-Fetch-Site says it is this app.
+      const viaProxy = (site: string) =>
+        c.fetch('api/rpc/state', {
+          method: 'POST',
+          headers: {
+            'origin': 'https://post.example.org',
+            'sec-fetch-site': site,
+            'content-type': 'application/json',
+          },
+          body: '{}',
+        })
+      expect((await viaProxy('same-origin')).status).toBe(200)
+      expect((await viaProxy('cross-site')).status).toBe(403)
 
       const d = await signIn(n, 'write')
       expect(

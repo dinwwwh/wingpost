@@ -151,10 +151,14 @@ export function createFetchHandler(opts: {
 
     // Reject cross-site writes. Browsers always send Origin on POST. It must be the public URL or
     // the address the browser used (so the app works before its URL is saved, and after a typo).
+    // A proxy may rename the host (nginx without `proxy_set_header Host`): then the browser's own
+    // Sec-Fetch-Site, which a page cannot set, says the request comes from this app.
     // Only a valid API token skips this, since a browser never adds one by itself.
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       const origin = req.headers.get('origin')
-      const same = (o: string) => URL.parse(o)?.host === new URL(req.url).host
+      const same = (o: string) =>
+        URL.parse(o)?.host === new URL(req.url).host ||
+        req.headers.get('sec-fetch-site') === 'same-origin'
       if (origin && origin !== baseUrl.origin && !same(origin) && actor?.kind !== 'token') {
         return new Response('Cross-site request blocked', { status: 403 })
       }

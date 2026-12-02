@@ -14,6 +14,16 @@ const { tokenHash: _t, ...tokenCols } = getTableColumns(apiTokens)
 type SessionRow = Omit<typeof sessions.$inferSelect, 'tokenHash'>
 type ApiTokenRow = Omit<typeof apiTokens.$inferSelect, 'tokenHash'>
 
+/** One home or office network: an IPv6 address's /64 (one line gets a whole /64), else the address. */
+function network(ip: string): string {
+  if (!ip.includes(':') || ip.includes('.')) return ip
+  const [head, tail] = ip.split('::')
+  const a = head ? head.split(':') : []
+  const b = tail ? tail.split(':') : []
+  const all = tail === undefined ? a : [...a, ...Array(8 - a.length - b.length).fill('0'), ...b]
+  return `${all.slice(0, 4).join(':').toLowerCase()}::/64`
+}
+
 /** Access codes, browser sessions and API (MCP) tokens for one instance. */
 export class AuthStore {
   private failures: { at: number; client: string }[] = []
@@ -23,18 +33,18 @@ export class AuthStore {
   ) {}
 
   /**
-   * At most 10 wrong codes a minute from one address, so a stranger guessing cannot lock you out,
-   * and 100 from all of them together.
+   * At most 10 wrong codes a minute from one network, so a stranger guessing cannot lock you out.
+   * Over 100 a minute from all of them, someone is guessing from many: each network then gets one
+   * try a minute, and you still sign in with the right code from yours.
    */
   tooManyAttempts(client: string): boolean {
     const t = this.now().getTime()
     this.failures = this.failures.filter((x) => t - x.at < 60_000)
-    return (
-      this.failures.length >= 100 || this.failures.filter((x) => x.client === client).length >= 10
-    )
+    const mine = this.failures.filter((x) => x.client === network(client)).length
+    return mine >= (this.failures.length >= 100 ? 1 : 10)
   }
   private fail(client: string) {
-    this.failures.push({ at: this.now().getTime(), client })
+    this.failures.push({ at: this.now().getTime(), client: network(client) })
   }
 
   createCode(scope: Scope, name?: string): { code: string; expiresAt: Date } {
