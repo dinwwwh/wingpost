@@ -4,7 +4,7 @@ import { RPCHandler } from '@orpc/server/fetch'
 import { RequestLimitHandlerPlugin } from '@orpc/server/plugins'
 import { z } from 'zod'
 
-import type { Actor, AuthProvider } from './auth/provider'
+import { type Actor, type AuthProvider, sessionCookie, sessionToken } from './auth/provider'
 import type { Instance } from './instance'
 import { isPrivateAddress } from './public-fetch'
 
@@ -185,6 +185,11 @@ export function createFetchHandler(opts: {
           resHeaders,
         },
       })
+      // The app asks for its state while open: the sign-in cookie is renewed then, so a device used
+      // every day is never signed out by the cookie's 400 days running out.
+      const token = sessionToken(req)
+      if (matched && actor?.kind === 'session' && path === 'api/rpc/state' && token)
+        resHeaders.append('set-cookie', sessionCookie(baseUrl, req, token))
       if (matched) {
         resHeaders.forEach((v, k) => response.headers.append(k, v))
         return compressJson(req, response)

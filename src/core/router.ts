@@ -5,6 +5,9 @@ import { sessionActor, sessionCookie } from './auth/provider'
 import { authed, ORPCError, pub } from './rpc'
 import { allows, SCOPE_LABEL, SCOPES } from './scopes'
 
+/** "1 MCP token", "2 MCP tokens". */
+const tokens = (n: number) => `${n} MCP token${n === 1 ? '' : 's'}`
+
 const scopeSchema = z.enum(SCOPES)
 
 /** Core procedures: sign-in, sessions, API tokens. */
@@ -30,6 +33,15 @@ export const coreRouter = {
           context.client,
           req.headers.get('user-agent') ?? undefined,
         )
+        if (inst.auth.guessed) {
+          inst.auth.guessed = false
+          inst.log.warn('auth', 'Hundreds of wrong sign-in codes: every unused code was ended')
+          inst.audit.add(
+            null,
+            'session.reset',
+            'Ended every unused sign-in code after hundreds of wrong ones. Make a new code to sign in.',
+          )
+        }
         if (!r)
           throw new ORPCError('BAD_REQUEST', {
             message: 'That code is wrong or has expired. Run the command again for a new one.',
@@ -65,18 +77,22 @@ export const coreRouter = {
       .handler(({ input, context }) => {
         const s = context.inst.auth.session(input.id)
         if (!s) throw new ORPCError('NOT_FOUND', { message: 'Session not found' })
-        context.inst.auth.revokeSession(input.id)
+        const n = context.inst.auth.revokeSessions({ id: input.id })
         context.inst.audit.add(
           context.actor,
           'session.revoke',
-          `Revoked the session “${s.name}”`,
+          `Revoked the session “${s.name}”${n ? ` and the ${tokens(n)} it made` : ''}`,
           input.id,
         )
         return { ok: true }
       }),
     revokeOthers: authed('full').handler(({ context }) => {
-      context.inst.auth.revokeSessions(context.actor.id)
-      context.inst.audit.add(context.actor, 'session.revoke', 'Signed out every other device')
+      const n = context.inst.auth.revokeSessions({ keepId: context.actor.id })
+      context.inst.audit.add(
+        context.actor,
+        'session.revoke',
+        `Signed out every other device${n ? ` and ended the ${tokens(n)} they made` : ''}`,
+      )
       return { ok: true }
     }),
   },
@@ -103,7 +119,11 @@ export const coreRouter = {
           throw new ORPCError('FORBIDDEN', {
             message: `Making a ${SCOPE_LABEL[input.scope]} token needs a ${SCOPE_LABEL[input.scope]} session.`,
           })
-        const { token, row } = context.inst.auth.createApiToken(input.name, input.scope)
+        const { token, row } = context.inst.auth.createApiToken(
+          input.name,
+          input.scope,
+          context.actor.kind === 'session' ? context.actor.id : undefined,
+        )
         context.inst.audit.add(
           context.actor,
           'token.create',
