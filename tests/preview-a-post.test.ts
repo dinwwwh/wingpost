@@ -270,6 +270,11 @@ describe('preview a post', () => {
     expect((await card('/big')).title).toBe('Big page')
     expect((await card('/latin')).title).toBe('Café crème brûlée')
     expect((await card('/unquoted')).title).toBe('Unquoted')
+    // A page of tags that never close is read quickly, so the server never stalls on it.
+    up.fail['files.example/hostile'] = { status: 200, body: '<meta '.repeat(50_000) }
+    const t = performance.now()
+    expect(await card('/hostile')).toBeNull()
+    expect(performance.now() - t).toBeLessThan(1500)
   })
 
   test('a link card is never read from a private address, nor by a Read session', async () => {

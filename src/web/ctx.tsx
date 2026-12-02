@@ -81,7 +81,7 @@ export function FailBar({ review }: { review?: () => void }) {
   if (!n) return null
   return (
     <Bar
-      text={`${plural(n, 'post')} failed to publish. Open it to see why and try again.`}
+      text={`${plural(n, 'post')} failed to publish. Open ${n === 1 ? 'it' : 'each one'} to see why and try again.`}
       button="Review"
       to={() => {
         // The count is for every channel: show them all, or the failed post may not be listed.

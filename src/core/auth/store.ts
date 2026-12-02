@@ -265,14 +265,16 @@ const OS: [RegExp, string][] = [
   [/iPhone/, 'iPhone'],
   [/iPad/, 'iPad'],
   [/Android/, 'Android'],
+  [/CrOS/, 'ChromeOS'],
   [/Mac OS X/, 'Mac'],
   [/Windows/, 'Windows'],
   [/Linux/, 'Linux'],
 ]
 const BROWSER: [RegExp, string][] = [
-  [/Edg\//, 'Edge'],
-  [/Firefox\//, 'Firefox'],
-  [/Chrome\//, 'Chrome'],
+  // On an iPhone every browser is Safari underneath, with its own name added.
+  [/Edg\/|EdgiOS\//, 'Edge'],
+  [/Firefox\/|FxiOS\//, 'Firefox'],
+  [/Chrome\/|CriOS\//, 'Chrome'],
   [/Safari\//, 'Safari'],
 ]
 

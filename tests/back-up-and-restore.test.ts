@@ -5,6 +5,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -445,8 +446,21 @@ describe('backups', () => {
       s3.state.slowMs = 0
       await c.ok('backup.saveStorage', storageOf(s3, { prefix: 'new/', secretAccessKey: '' }))
       await going
-      const st = await c.ok('backup.state')
-      expect([st.last, st.error]).toEqual([null, null])
+      expect([(await c.ok('backup.state')).last, (await c.ok('backup.state')).error]).toEqual([
+        null,
+        null,
+      ])
+      // Back up now then goes to the new storage, not the backup still going to the old one.
+      s3.state.slowMs = 1500
+      const sent = s3.state.requests
+      const old = c.call('backup.now')
+      await until(async () => s3.state.requests > sent, 5_000)
+      s3.state.slowMs = 0
+      await c.ok('backup.saveStorage', storageOf(s3, { prefix: 'newer/', secretAccessKey: '' }))
+      const made = await c.ok('backup.now')
+      await old
+      expect([...s3.objects.keys()]).toContain(`newer/${made.name}`)
+      expect((await c.ok('backup.state')).last?.name).toBe(made.name)
     } finally {
       await s.stop()
       void s3.stop()
@@ -507,6 +521,8 @@ describe('backups', () => {
     const [a, b] = await Promise.all([c.ok('backup.now'), c.ok('backup.now')])
     expect(b.name).toBe(a.name)
     expect(s3.state.writes - before).toBe(1)
+    // And Activity says so once.
+    expect((await c.ok<any[]>('audit.list', { q: a.name })).length).toBe(1)
     await s.stop()
     void s3.stop()
   })
@@ -605,6 +621,29 @@ describe('backups', () => {
     await s2.stop()
     void s3.stop()
   }, 30_000)
+
+  test('a backup restored from the command line wins over a restore from Settings still waiting for the start', async () => {
+    const s3 = startS3()
+    const s = await startServer()
+    const c = await signIn(s, 'full', 'Owner')
+    await c.ok('backup.saveStorage', storageOf(s3, { secretAccessKey: 'x-secret' }))
+    await c.ok('settings.saveGeneral', { workspaceName: 'Old one' })
+    const b = await c.ok('backup.now')
+    await c.ok('settings.saveGeneral', { workspaceName: 'Wanted' })
+    const file = join(tmp('wp-file'), 'wanted.tar')
+    expect((await s.cli('backup', file)).code).toBe(0)
+    // Restore in Settings stops the server; with no restart policy it stays down.
+    await c.ok('backup.restore', { name: b.name })
+    await s.proc.exited
+    expect((await runCli(s.dataDir, 'restore', file, '--yes')).code).toBe(0)
+    const s2 = await startServer({ dataDir: s.dataDir })
+    try {
+      expect((await (await signIn(s2)).ok('state')).general.workspaceName).toBe('Wanted')
+    } finally {
+      await s2.stop()
+      void s3.stop()
+    }
+  }, 60_000)
 
   test('a restore from Settings that fails at the restart says so in Activity', async () => {
     const s = await startServer()
@@ -772,13 +811,15 @@ describe('backups', () => {
     }
   }, 30_000)
 
-  test('restoring an older backup keeps the MCP server off and a blocked tool blocked', async () => {
-    const dir = tmp('wp-mcp-off')
+  test('restoring an older backup keeps the MCP server off and a blocked tool blocked, and the owner signed in, also after a wrong backup first and a move of the folder', async () => {
+    let dir = tmp('wp-mcp-off')
     let s = await startServer({ dataDir: dir })
     const { cookie } = await signIn(s, 'full', 'Owner')
     await s.stop()
     const file = join(tmp('wp-file'), 'b.tar')
     expect((await runCli(dir, 'backup', file)).code).toBe(0)
+    const wrong = join(tmp('wp-file'), 'wrong.tar')
+    expect((await runCli(dir, 'backup', wrong)).code).toBe(0)
     // An agent misbehaves: the owner blocks publish_now and turns the MCP server off.
     s = await startServer({ dataDir: dir })
     const c = client(s.base, { cookie })
@@ -786,9 +827,15 @@ describe('backups', () => {
     await c.ok('mcp.setTool', { id: 'publish_now', on: false })
     await c.ok('mcp.setEnabled', { enabled: false })
     await s.stop()
+    // The wrong backup first, then the right one, before the start.
+    expect((await runCli(dir, 'restore', wrong, '--yes')).code).toBe(0)
     expect((await runCli(dir, 'restore', file, '--yes')).code).toBe(0)
+    // Then the folder moves (mounted into Docker, say).
+    renameSync(dir, `${dir}-moved`)
+    dir = `${dir}-moved`
     s = await startServer({ dataDir: dir })
     try {
+      expect((await client(s.base, { cookie }).call('state')).status).toBe(200)
       expect((await mcpClient(s.base, token)('ping')).status).toBe(503)
       const st = await client(s.base, { cookie }).ok('mcp.state')
       expect(st.enabled).toBe(false)

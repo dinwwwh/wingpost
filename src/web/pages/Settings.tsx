@@ -185,10 +185,12 @@ function General() {
   )
 }
 
-type PushStatus = 'unsupported' | 'needs-install' | 'off' | 'on' | 'denied'
+type PushStatus = 'insecure' | 'unsupported' | 'needs-install' | 'off' | 'on' | 'denied'
 
 /** What the browser allows, known before asking it about a subscription. */
 function pushStart(): PushStatus {
+  // Browsers hide notifications from a plain-http address (localhost aside).
+  if (!isSecureContext) return 'insecure'
   if (!('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window)) {
     const standalone =
       matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone
@@ -254,6 +256,7 @@ function Notifications() {
         <p>
           {
             {
+              'insecure': 'Notifications need this server’s https address.',
               'unsupported': 'This browser cannot show notifications from Wingpost.',
               'needs-install':
                 'On iPhone and iPad, add Wingpost to your Home Screen first (Share › Add to Home Screen), then open it from there to turn on notifications.',
@@ -531,7 +534,7 @@ function Access() {
               Sign out other devices
             </ConfirmButton>
           )}
-          <button type="button" className="btn sm" onClick={signOut}>
+          <button type="button" className="btn sm" onClick={() => void signOut().catch(toastError)}>
             Sign out here
           </button>
         </div>

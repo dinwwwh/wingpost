@@ -233,6 +233,8 @@ export interface Platform {
   oauth: boolean | 'optional'
   /** Takes only an https callback URL (a loopback address aside), as Meta does. */
   httpsCallback?: boolean
+  /** Refuses `localhost` in a callback URL, though it takes 127.0.0.1, as X does. */
+  noLocalhost?: boolean
   /**
    * How a thread goes out: as replies to the post (X), as comments under it (Facebook), as the
    * next messages (Discord), or `false`: joined into one post.

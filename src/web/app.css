@@ -1725,3 +1725,40 @@ textarea,
     display: inline;
   }
 }
+
+/* Safari on iPhone zooms in on a field under 16px when it is tapped, and stays zoomed. */
+@media (max-width: 640px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+/* Analytics: a week's dates do not fit side by side on the smallest phones (320px). */
+@media (max-width: 359px) {
+  .xax-7 span:nth-last-child(even) {
+    visibility: hidden;
+  }
+}
+
+/* Text that reads at 4.5:1 on its background. */
+.mday-out .mday-num {
+  color: var(--muted);
+}
+.prow-on .st-need {
+  color: #8a5100;
+}
+
+/* Busy but still focusable (aria-disabled): looks off, so focus is not lost to the page top. */
+.ghost[aria-disabled='true'],
+.btn[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.tnote-live {
+  display: contents;
+}
+.gd-t:focus {
+  outline: none;
+}

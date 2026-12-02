@@ -87,12 +87,15 @@ export function pushAgain(who: string) {
 
 /** Signs this browser out and reloads, so nothing from the session stays in memory. */
 export async function signOut() {
+  // With no answer the device would stay signed in: say so instead.
+  await api.auth.signOut().catch((e) => {
+    if (unreachable(e)) throw e
+  })
   // This device stops getting notifications too, so they show as off after signing in again.
   try {
     const reg = await navigator.serviceWorker?.getRegistration()
     await (await reg?.pushManager?.getSubscription())?.unsubscribe()
   } catch {}
-  await api.auth.signOut().catch(() => {})
   location.href = url('./')
 }
 

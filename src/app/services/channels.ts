@@ -350,6 +350,11 @@ export const callbackUrl = (inst: Instance, platformId: string) =>
 function callbackNote(inst: Instance, p: Platform): string | null {
   const u = inst.baseUrl
   const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname)
+  if (p.noLocalhost && u.hostname === 'localhost') {
+    const at = new URL(u)
+    at.hostname = '127.0.0.1'
+    return `${p.name} does not take localhost in a callback URL. Open ${BRAND.name} at ${at.href} and set that address as its public URL in Settings › General.`
+  }
   return p.httpsCallback && u.protocol === 'http:' && !loopback
     ? `${p.name} only takes an https callback URL. Serve ${BRAND.name} over https and set that address as its public URL in Settings › General.`
     : null
@@ -781,7 +786,7 @@ export function saveKeys(inst: Instance, id: string, input: Record<string, strin
     // secret not sent again.
     if (plainChanged)
       for (const f of fields)
-        if (f.secret && !input[f.key] && next[f.key]) {
+        if (f.secret && !input[f.key]?.trim() && next[f.key]) {
           delete next[f.key]
           changes.push(`${f.label} (removed)`)
         }
@@ -958,6 +963,8 @@ export function setPostingTimes(
   change: { times?: string[]; add?: string; remove?: string },
 ) {
   const now = row(inst, id).postingTimes
+  const bad = [...(change.times ?? []), change.add].find((t) => t && !isTime(t))
+  if (bad) throw new UserError(`${bad} is not a time. Use HH:MM, like 09:30.`)
   const times = [...(change.times ?? now), ...(change.add ? [change.add] : [])].filter(
     (t) => t !== change.remove,
   )

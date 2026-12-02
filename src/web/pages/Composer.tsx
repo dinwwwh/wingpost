@@ -42,6 +42,10 @@ import { Thumb, uploadFiles } from './Media'
 import { Preview } from './Preview'
 
 type M = { id: string; name: string; kind: string; alt: string; path?: string }
+/** What a new post starts from: a post as shown. */
+type Copy = Pick<Post, 'text' | 'thread' | 'firstComment' | 'overrides' | 'channels'> & {
+  media: M[]
+}
 const ring = (r: number | null) =>
   r === null || r > 20 ? 'ring' : r < 0 ? 'ring ring-over' : 'ring ring-warn'
 const circ = 2 * Math.PI * 8
@@ -52,7 +56,7 @@ export type ComposeInit = {
   channels?: string[]
   media?: M[]
   /** A post to start from, as a new post ("Duplicate"). */
-  copy?: Post
+  copy?: Copy
 }
 
 export function Composer({ init, onClose }: { init: ComposeInit; onClose: () => void }) {
@@ -96,7 +100,7 @@ const unsentKey = (post: Post | null) => (post ? `${UNSENT}:${post.id}` : UNSENT
 /** The files as kept with unsent words: what the composer shows of them. */
 const files = (ms: M[]) =>
   ms.map(({ id, name, kind, alt, path }) => ({ id, name, kind, alt, path }))
-const asSaved = (post: Post): Unsent => ({
+const asSaved = (post: Copy): Unsent => ({
   text: post.text,
   thread: post.thread,
   fc: post.firstComment ?? '',
@@ -172,7 +176,10 @@ function Editor({
   )
   // A duplicate keeps no unsent words: it shares the new post's place for them, and those words
   // cannot be made again, while a copy can.
-  const [restored] = React.useState(() => (init.copy ? null : readUnsent(opened)))
+  // A post that can no longer be changed (it went out meanwhile) shows as it is.
+  const [restored] = React.useState(() =>
+    init.copy || (post && !canChangePost(scope, post.status)) ? null : readUnsent(opened),
+  )
   const from = post ?? init.copy
   const start = restored ?? (from ? asSaved(from) : null)
   const [text, setText] = React.useState<string>(start?.text ?? '')
@@ -212,6 +219,19 @@ function Editor({
   const [tabPick, setTab] = React.useState<string>('all')
   const [pv, setPv] = React.useState<string | null>(null)
   const [libOpen, setLibOpen] = React.useState(false)
+  // Said once files are in: the newest, whose alt text is next.
+  const [added, setAdded] = React.useState<M[]>([])
+  const add = (ms: M[]) => {
+    setMedia((m) => [...m, ...ms])
+    setAdded(ms)
+  }
+  // A control used went away (a library file picked, a file removed): carry on where it led, not
+  // at the top of the page.
+  React.useEffect(() => {
+    if (document.activeElement !== document.body) return
+    const alt = added[0] && document.getElementById(`alt-${added[0].id}`)
+    ;(alt || document.getElementById('cm-text'))?.focus()
+  }, [media])
   // A failed save's reason, shown until the post or its time is changed.
   const [fail, setFail] = React.useState<{ msg: string; key: string } | null>(null)
   // A failed save says why where the person can see it, not below the fold.
@@ -224,9 +244,9 @@ function Editor({
   const out = post?.status === 'published' || post?.status === 'publishing'
   // Out on some channel already: it can be changed and scheduled, but not be a draft again.
   const partOut = post?.targets.some((t) => t.status === 'published' || t.remoteId)
-  // While a save is under way the composer stays open, so its answer (or its error) lands here.
+  // While a save or an upload is under way the composer stays open, so its answer lands here.
   const close = () => {
-    if (!busy) onClose()
+    if (!held) onClose()
   }
   const fileImg = React.useRef<HTMLInputElement>(null)
   const fileVid = React.useRef<HTMLInputElement>(null)
@@ -370,7 +390,7 @@ function Editor({
     if (!list?.length || readOnly) return
     // Saving waits for the upload: a post saved now would go out without the file.
     setUploads((n) => n + 1)
-    await act(uploadFiles([...list]), (r) => setMedia((m) => [...m, ...r]))
+    await act(uploadFiles([...list]), add)
     setUploads((n) => n - 1)
   }
   const picked = (e: React.ChangeEvent<HTMLInputElement>) =>
@@ -617,7 +637,8 @@ function Editor({
                 readOnly={readOnly}
                 onChange={(e) => setCur(e.target.value)}
                 onPaste={(e) => {
-                  if (!e.clipboardData.files.length) return
+                  // Words copied from a spreadsheet or Word bring a picture of them too: words win.
+                  if (!e.clipboardData.files.length || e.clipboardData.getData('text/plain')) return
                   e.preventDefault()
                   void onFiles(e.clipboardData.files)
                 }}
@@ -644,6 +665,7 @@ function Editor({
                       <label className={m.alt?.trim() ? 'malt' : 'malt malt-miss'}>
                         <span className="sr">Alt text for {m.name}</span>
                         <input
+                          id={`alt-${m.id}`}
                           className="input"
                           type="text"
                           value={m.alt ?? ''}
@@ -671,7 +693,7 @@ function Editor({
                         type="button"
                         className="lib-item"
                         title={l.name}
-                        onClick={() => setMedia([...media, l])}
+                        onClick={() => add([l])}
                       >
                         <Icon n={l.kind === 'video' ? 'video' : 'image'} />
                         <span>{l.name}</span>
@@ -693,11 +715,12 @@ function Editor({
                     onChange={picked}
                   />
                   <input ref={fileVid} type="file" accept={VIDEO_TYPES} hidden onChange={picked} />
+                  {/* Not disabled while a file goes up: focus would drop to the top of the page. */}
                   <button
                     type="button"
                     className="ghost"
-                    disabled={uploading}
-                    onClick={() => fileImg.current?.click()}
+                    aria-disabled={uploading}
+                    onClick={() => uploading || fileImg.current?.click()}
                   >
                     <Icon n="image" /> Image
                   </button>
@@ -712,12 +735,18 @@ function Editor({
                   <button
                     type="button"
                     className="ghost"
-                    disabled={uploading}
-                    onClick={() => fileVid.current?.click()}
+                    aria-disabled={uploading}
+                    onClick={() => uploading || fileVid.current?.click()}
                   >
                     <Icon n="video" /> Video
                   </button>
-                  {uploading && <span className="muted small ed-up">Uploading…</span>}
+                  <span role="status" className="muted small ed-up">
+                    {uploading ? (
+                      'Uploading…'
+                    ) : added.length ? (
+                      <span className="sr">Added {added.map((m) => m.name).join(', ')}</span>
+                    ) : null}
+                  </span>
                   {tab !== 'all' && ov[tab] !== undefined && (
                     <button
                       type="button"
@@ -773,7 +802,7 @@ function Editor({
                         {/* Numbered as sent: empty parts are left out. */}
                         <span className="tnum">
                           {thread.slice(0, i).filter((x) => x.trim()).length + 2}/
-                          {sentThread.length + 1}
+                          {sentThread.length + (t.trim() ? 1 : 2)}
                         </span>
                         <span className="grow"></span>
                         {r !== null && (
@@ -928,7 +957,23 @@ function Editor({
           </ConfirmButton>
         )}
         {post && canDraft && (
-          <button type="button" className="ghost" onClick={() => compose({ copy: post })}>
+          <button
+            type="button"
+            className="ghost"
+            onClick={() =>
+              compose({
+                // The post as shown, with changes not saved yet.
+                copy: {
+                  text,
+                  thread,
+                  firstComment: fcOn ? fc : null,
+                  overrides: ov,
+                  media,
+                  channels: sel,
+                },
+              })
+            }
+          >
             <Icon n="copy" /> Duplicate
           </button>
         )}

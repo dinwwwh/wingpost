@@ -36,7 +36,7 @@ export function Setup() {
         <PublicUrl setup className="e-url" />
         <ChannelsPanel />
         <div className="e-actions">
-          <button type="button" className="btn" onClick={signOut}>
+          <button type="button" className="btn" onClick={() => void signOut().catch(toastError)}>
             <Icon n="back" /> Sign out
           </button>
           <span className="grow"></span>

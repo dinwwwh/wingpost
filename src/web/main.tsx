@@ -16,8 +16,11 @@ import { Unlock, Unreachable } from './pages/Unlock'
 import { Brand, Icon, Toasts } from './ui'
 
 const SHOW = `${BASE}show`
-/** The server this page came from: once it restarts (an upgrade, a restore), the next move loads the page again. */
-let firstBoot: string | undefined
+/**
+ * The server this page came from: once it restarts (an upgrade, a restore), the next move loads the
+ * page again. A page kept for offline use came from the server that served it then.
+ */
+let firstBoot = document.querySelector<HTMLMetaElement>('meta[name=boot]')?.content
 let restarted = false
 
 const pathNow = () =>
@@ -43,6 +46,8 @@ function Root() {
   const me = useQuery({
     ...orpc.auth.me.queryOptions(),
     staleTime: Infinity,
+    // The sign-in screen asks again on coming back: a sign-in in another tab opens the app.
+    refetchOnWindowFocus: (q) => (q.state.data?.signedIn ? false : 'always'),
     refetchInterval: (q) => (q.state.status === 'error' ? 5000 : false),
   })
   if (me.isLoading) return null

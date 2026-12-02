@@ -363,7 +363,7 @@ function SlotRow({ c }: { c: State['channels'][number] }) {
                 onChange={(e) => setV(e.target.value)}
                 aria-label={`New time for ${name}`}
                 onKeyDown={(e) => e.key === 'Escape' && setAdding(false)}
-                style={{ width: 120, height: 30 }}
+                style={{ height: 30 }}
                 autoFocus
               />
               <button className="btn sm primary" type="submit" disabled={!v}>

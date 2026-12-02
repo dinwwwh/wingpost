@@ -100,12 +100,12 @@ export const discord: Platform = {
   oauth: false,
   threads: 'messages',
   firstComment: false,
-  // Webhooks take up to 10 files of any kind, each up to 10 MB, and 25 MiB in one message.
+  // Webhooks take up to 10 files of any kind, each up to 20 MiB (since 2026), and 25 MiB in one message.
   media: {
     maxImages: 10,
     mixed: true,
-    maxImageBytes: 10_000_000,
-    maxVideoBytes: 10_000_000,
+    maxImageBytes: 20_000_000,
+    maxVideoBytes: 20_000_000,
     maxTotalBytes: 25_000_000,
     maxAlt: 1024,
   },
