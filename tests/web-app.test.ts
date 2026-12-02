@@ -1725,6 +1725,28 @@ describe('web app', () => {
     await ctx.close()
   }, 30_000)
 
+  test('the time zone can be UTC, and Enter saves General', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    const before = (await c.ok('state')).general
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'full', 'Laptop')
+    await page.goto(s.base + 'settings/general')
+    await page.getByLabel('Time zone').selectOption('UTC')
+    await page.getByLabel('Workspace name').fill('Night shift')
+    await page.getByLabel('Workspace name').press('Enter')
+    await see(page.locator('.toast'), 'Settings saved')
+    expect((await c.ok('state')).general).toMatchObject({
+      workspaceName: 'Night shift',
+      timezone: 'UTC',
+    })
+    await c.ok('settings.saveGeneral', {
+      workspaceName: before.workspaceName,
+      timezone: before.timezone,
+    })
+    await page.close()
+  })
+
   test('a channel removed elsewhere while the composer is open drops out, and the post still saves', async () => {
     const c = await signIn(s, 'full', 'API')
     await connectAll(c)
@@ -2327,6 +2349,8 @@ describe('web app', () => {
     await page.locator('.qrow', { hasText: 'Held' }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Publish now' }).click()
     await see(page.locator('.toast'), 'The queue is paused: this post goes out when you resume it')
+    // The Calendar says so too, and resumes it.
+    await page.getByRole('button', { name: /^Calendar/ }).click()
     await page.locator('.qpaused').getByRole('button', { name: 'Resume' }).click()
     await see(page.locator('.toast, [role="status"]'), '1 post that came due goes out now')
     await gone(page.locator('.qpaused'))
@@ -2365,6 +2389,49 @@ describe('web app', () => {
     await vi.close()
     await api.ok('channels.setPostingTimes', { id: 'bluesky', times: before })
   })
+
+  test('posting times changed quickly on a slow connection keep every change, and a channel with none says it uses the default time', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    const was = Object.fromEntries(
+      (await api.ok<any[]>('channels.list')).map((x) => [x.id, x.postingTimes]),
+    )
+    await api.ok('channels.setPostingTimes', { id: 'x', times: ['07:30', '12:00', '18:00'] })
+    await api.ok('channels.setPostingTimes', { id: 'bluesky', times: [] })
+    const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    await login(page, 'full', 'Laptop')
+    await page.getByRole('button', { name: /^Queue/ }).click()
+    await page.getByRole('button', { name: 'Posting times' }).click()
+    const bs = page.locator('.qs-row', { hasText: 'Bluesky' })
+    await see(bs, 'Default time: 9:00 AM')
+    // A server a few hundred milliseconds away.
+    await page.route('**/api/rpc/**', async (r) => {
+      await new Promise((res) => setTimeout(res, 300))
+      await r.continue()
+    })
+    await page.getByRole('button', { name: /^Remove 7:30 AM/ }).click()
+    await page.getByRole('button', { name: /^Remove 6:00 PM/ }).click()
+    for (const t of ['08:00', '20:00']) {
+      await bs.getByRole('button', { name: 'Add time' }).click()
+      await bs.locator('input[type=time]').fill(t)
+      await bs.locator('input[type=time]').press('Enter')
+    }
+    // Escape closes the form without adding.
+    await bs.getByRole('button', { name: 'Add time' }).click()
+    await bs.locator('input[type=time]').press('Escape')
+    await see(bs.getByRole('button', { name: 'Add time' }))
+    await until(async () => {
+      const ch = await api.ok<any[]>('channels.list')
+      const times = (id: string) => ch.find((c) => c.id === id).postingTimes.join()
+      return times('x') === '12:00' && times('bluesky') === '08:00,20:00'
+    })
+    await see(bs, '8:00 AM')
+    expect(await bs.innerText()).not.toContain('Default time')
+    await page.close()
+    for (const id of ['x', 'bluesky'])
+      await api.ok('channels.setPostingTimes', { id, times: was[id] })
+  }, 30_000)
 
   test('the activity log finds entries by kind and by words, and says when nothing matches', async () => {
     const api = await signIn(s, 'full', 'API')

@@ -1,9 +1,9 @@
 import * as React from 'react'
 
 import { BRAND } from '../brand'
-import { plural, queryClient, type Scope, type State, unreachable, whenInText } from './lib'
+import { api, plural, queryClient, type Scope, type State, unreachable, whenInText } from './lib'
 import type { ComposeInit } from './pages/Composer'
-import { Icon, Tile } from './ui'
+import { act, Icon, Tile } from './ui'
 
 export const RouteCtx = React.createContext<{ path: string; go: (p: string) => void }>({
   path: '',
@@ -102,6 +102,35 @@ export function BackupBar() {
     ? `The last good one is from ${whenInText(new Date(f.lastAt), tz)}.`
     : 'None has worked yet.'
   return <Bar text={`Backups are failing. ${last}`} button="Open Backups" to="settings/backup" />
+}
+
+/** Pauses or resumes publishing. On resume, says how many posts that came due go out now. */
+export const setQueuePaused = (paused: boolean) =>
+  act(api.settings.setQueuePaused({ paused }), (r) =>
+    r.paused
+      ? 'Queue paused'
+      : r.due
+        ? `Queue resumed: ${plural(r.due, 'post')} that came due ${r.due === 1 ? 'goes' : 'go'} out now`
+        : 'Queue resumed',
+  )
+
+/** Shown on Calendar and Queue while the queue is paused, so nobody waits for posts that won't go. */
+export function PausedBar() {
+  const { state, canFull } = useApp()
+  if (!state.queuePaused) return null
+  return (
+    <div className="qpaused" role="status">
+      <Icon n="pause" />
+      <span className="grow">
+        The queue is paused. Nothing will be published until you resume it.
+      </span>
+      {canFull && (
+        <button type="button" className="btn sm" onClick={() => void setQueuePaused(false)}>
+          Resume
+        </button>
+      )}
+    </div>
+  )
 }
 
 /** "Show posts for": every channel, a group, or one channel. */
