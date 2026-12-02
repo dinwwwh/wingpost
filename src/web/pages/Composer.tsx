@@ -133,7 +133,7 @@ function Editor({
     (c) => c.status === 'ok' || c.status === 'ready' || c.status === 'expired',
   )
   const z0 = post?.scheduledAt ? zoned(post.scheduledAt, tz) : null
-  const [sel, setSel] = React.useState<string[]>(
+  const [chosen, setSel] = React.useState<string[]>(
     () =>
       post?.channels ??
       // A copy goes only where a post can go now: not to a channel removed or turned off since.
@@ -142,6 +142,8 @@ function Editor({
       // Calendar and Queue show a group or a channel: a new post goes there.
       usable.filter((c) => !showChannels || showChannels.includes(c.id)).map((c) => c.id),
   )
+  // A channel removed meanwhile (in another tab, by an agent) drops out, so saving still works.
+  const sel = chosen.filter((id) => state.channels.some((c) => c.id === id))
   // The post as opened: a save says which version it changes, and unsent words belong to it.
   const [opened] = React.useState(post)
   // A duplicate keeps no unsent words: it shares the new post's place for them, and those words
@@ -409,7 +411,7 @@ function Editor({
                     target="_blank"
                     rel="noreferrer"
                   >
-                    Open on {chan(t.channelId)?.name}
+                    Open on {chan(t.channelId)?.name ?? new URL(t.remoteUrl!).hostname}
                   </a>
                 ))}
             </div>

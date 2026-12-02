@@ -355,7 +355,9 @@ function GroupRow({
   const { state, canFull } = useApp()
   const fresh = g.id === 'new'
   const [name, setName] = React.useState(g.name)
-  const [sel, setSel] = React.useState(g.channels)
+  const [picked, setSel] = React.useState(g.channels)
+  // A channel removed meanwhile drops out, so saving still works.
+  const sel = picked.filter((id) => state.channels.some((c) => c.id === id))
   const [saving, one] = useOneAtATime()
   async function done(e: React.FormEvent) {
     e.preventDefault()
