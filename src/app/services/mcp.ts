@@ -292,6 +292,7 @@ const ALL: Tool[] = [
         .describe('Open conversations (all, the default), unread ones, or those marked done'),
       channel: z.string().optional().describe('Only this channel id'),
       limit: z.number().int().min(1).max(200).optional(),
+      offset: z.number().int().min(0).optional().describe('Skip this many, to read older ones'),
     }),
     run: (inst, a) => {
       const limit = a.limit ?? 50
@@ -301,8 +302,9 @@ const ALL: Tool[] = [
         channel: a.channel,
         withMessages: true,
         limit,
+        offset: a.offset,
       })
-      // `more`: there are older conversations; ask with a higher limit.
+      // `more`: there are older conversations; ask again with a higher offset.
       return { items: r.threads, more: r.more }
     },
   },

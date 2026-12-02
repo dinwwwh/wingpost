@@ -61,8 +61,9 @@ export async function sync(inst: Instance, opts: { due?: boolean } = {}) {
     if (!wait) continue
     // A minute of slack so a 5-minute setting is not skipped by a tick that comes a little early.
     const now = inst.now().getTime()
-    if (opts.due && now - inst.settings.get(`inbox:last:${id}`, 0) < wait * 60_000 - 60_000)
-      continue
+    // A last check dated later than now (the clock was ahead) does not hold the next one back.
+    const last = Math.min(inst.settings.get(`inbox:last:${id}`, 0), now)
+    if (opts.due && now - last < wait * 60_000 - 60_000) continue
     if (channels.cannot(inst, id, 'inbox')) continue
     // A check of this channel already under way (Check now during a background check, or twice
     // at once) is waited for, not asked again: X charges for every read.
@@ -94,7 +95,10 @@ async function check(
   const id = r.id
   const p = platform(r.platform)
   inst.settings.set(`inbox:last:${id}`, now)
-  const since = new Date(inst.settings.get(`inbox:since:${id}`, now - 7 * 86400_000))
+  // From the last check, or the last week when there was none or it is dated later than now (the
+  // clock was ahead): replies already here are not added twice.
+  const kept = inst.settings.get(`inbox:since:${id}`, 0)
+  const since = new Date(kept && kept <= now ? kept : now - 7 * 86400_000)
   try {
     const items = await p.fetchReplies!(channels.ctxOf(inst, r), since)
     // Many replies answer the same thing: look each one up once. An answer to a message
@@ -198,6 +202,7 @@ export function threads(
     channel?: string
     withMessages?: boolean
     limit?: number
+    offset?: number
   } = {},
 ) {
   // One row per conversation, worked out in SQL: the inbox only grows, and this runs every minute.
@@ -226,7 +231,10 @@ export function threads(
     (t) => (f !== 'unread' || t.unread) && (!opts.channel || t.channelId === opts.channel),
   )
   // Messages only for the conversations listed.
-  const page = shown.slice(0, opts.limit).map((t) => t.key)
+  const from = opts.offset ?? 0
+  const page = shown
+    .slice(from, opts.limit === undefined ? undefined : from + opts.limit)
+    .map((t) => t.key)
   const rows = page.length
     ? inst.db
         .select()
@@ -240,7 +248,7 @@ export function threads(
     ...summary(key, byKey.get(key)!),
     messages: opts.withMessages ? messages(byKey.get(key)!) : undefined,
   }))
-  return { threads: list, counts, more: shown.length > list.length }
+  return { threads: list, counts, more: shown.length > from + list.length }
 }
 
 export function thread(inst: Instance, key: string) {

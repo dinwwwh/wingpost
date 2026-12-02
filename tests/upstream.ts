@@ -339,15 +339,19 @@ export function startUpstream() {
             if (state.xMedia[body?.id]) state.xMedia[body.id].alt = body.metadata?.alt_text?.text
             return json({ data: { id: body?.id } })
           }
-          if (p.startsWith('/2/users/42/mentions')) {
+          // The two accounts the mock signs in: @me_x (42) and @second_x (43).
+          if (/^\/2\/users\/4[23]\/mentions/.test(p)) {
             // Newest first, in pages, like the real API.
             const from = Number(u.searchParams.get('pagination_token') ?? 0),
               n = Number(u.searchParams.get('max_results') ?? 10)
-            const page = state.xMentions.slice(from, from + n)
+            // Only those made since start_time, like the real API.
+            const start = u.searchParams.get('start_time') ?? ''
+            const since = state.xMentions.filter((t: any) => !t.created_at || t.created_at >= start)
+            const page = since.slice(from, from + n)
             return json({
               data: page.length ? page : undefined,
               includes: { users: [{ id: '7', name: 'Xavier', username: 'xav' }] },
-              meta: from + n < state.xMentions.length ? { next_token: String(from + n) } : {},
+              meta: from + n < since.length ? { next_token: String(from + n) } : {},
             })
           }
           if (p === '/2/tweets' && req.method === 'GET')

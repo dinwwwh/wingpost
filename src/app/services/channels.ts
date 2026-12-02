@@ -194,7 +194,8 @@ async function connectedAs(inst: Instance, id: string, acc: Account) {
   if (was && was !== acc.id) {
     inst.db.delete(inbox).where(eq(inbox.channelId, id)).run()
     inst.db.delete(metrics).where(eq(metrics.channelId, id)).run()
-    for (const k of ['inbox:last', 'inbox:since', 'memo']) inst.settings.delete(`${k}:${id}`)
+    for (const k of ['inbox:last', 'inbox:since', 'inbox:quiet', 'memo'])
+      inst.settings.delete(`${k}:${id}`)
     inst.settings.set(`account:since:${id}`, +inst.now())
   }
   // Signed in again: an old failure no longer says anything.
@@ -503,7 +504,7 @@ export function inboxWait(inst: Instance, r: Row): number {
  * or never asked). A channel resting after "out of credits" waits until the rest ends.
  */
 function inboxNextAt(inst: Instance, r: Row): Date | null {
-  const last = inst.settings.get<number>(`inbox:last:${r.id}`, 0)
+  const last = Math.min(inst.settings.get<number>(`inbox:last:${r.id}`, 0), +inst.now())
   const wait = inboxWait(inst, r)
   if (!last || !wait || cannot(inst, r.id, 'inbox')) return null
   return new Date(Math.max(last + wait * 60_000, inst.settings.get(`rest:${r.id}`, 0)))
@@ -849,11 +850,14 @@ export function markExpired(inst: Instance, id: string, reason: string): boolean
 export const accountSince = (inst: Instance, id: string) =>
   new Date(inst.settings.get(`account:since:${id}`, 0))
 
-/** The platform answered (even with an error), or the request never left: either way nothing went out unseen. */
+/**
+ * The platform answered (even with an error), or the request never left: either way nothing went
+ * out unseen. A gateway's 502 or 504 is no answer: the platform may have done it all the same.
+ */
 export function answered(e: unknown): boolean {
   const code = String((e as any)?.code ?? '')
   return (
-    e instanceof ApiError ||
+    (e instanceof ApiError && e.status !== 502 && e.status !== 504) ||
     // A setup problem or a refused sign-in is an answer too: nothing was posted.
     e instanceof SetupError ||
     ['ConnectionRefused', 'ECONNREFUSED', 'ENOTFOUND', 'FailedToOpenSocket'].includes(code)

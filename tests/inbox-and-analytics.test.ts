@@ -1104,6 +1104,69 @@ describe('saving X credits', () => {
     }
   }, 30_000)
 
+  test('an X channel moved to another account is checked as often as set, not as rarely as the old one was', async () => {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url })
+    try {
+      const c2 = await signIn(s2)
+      await connectAll(c2)
+      const gap = async () => {
+        const ch = (await c2.ok<any[]>('channels.list')).find((x) => x.id === 'x')
+        return Math.round((ch.inbox.nextAt.getTime() - Date.now()) / 60_000)
+      }
+      for (let i = 0; i < 3; i++) await c2.ok('inbox.sync')
+      expect(await gap()).toBe(240)
+      // Signed in to X as @second_x: a new account, with no quiet run behind it.
+      await c2.ok('channels.connect', { id: 'x' })
+      await c2.fetch('oauth/x/callback?oauth_token=rt1&oauth_verifier=v1', { redirect: 'manual' })
+      const now = (await c2.ok<any[]>('channels.list')).find((x) => x.id === 'x')
+      expect(now.account.handle).toBe('@second_x')
+      await c2.ok('inbox.sync')
+      expect(await gap()).toBe(60)
+    } finally {
+      await s2.stop(true)
+      void up2.stop()
+    }
+  }, 30_000)
+
+  test('after the server clock ran ahead and was put right, replies are checked and none are missed', async () => {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url })
+    try {
+      const c2 = await signIn(s2)
+      await connectAll(c2)
+      await c2.ok('inbox.sync')
+      await s2.stop()
+      // The last check was stored two days ahead.
+      const db = serverDb(s2)
+      const ahead = JSON.stringify(Date.now() + 2 * 86400_000)
+      for (const k of ['inbox:last:x', 'inbox:since:x'])
+        db.query('UPDATE settings SET value = ? WHERE key = ?').run(ahead, k)
+      db.close()
+      const s3 = await startServer({ upstream: up2.url, dataDir: s2.dataDir })
+      try {
+        const c3 = await signIn(s3)
+        const ch = (await c3.ok<any[]>('channels.list')).find((x) => x.id === 'x')
+        expect(ch.inbox.nextAt.getTime()).toBeLessThan(Date.now() + 3600_000)
+        // A reply from an hour ago arrives with the next check.
+        up2.state.xMentions = [
+          {
+            id: '902',
+            text: '@me_x seen this?',
+            author_id: '7',
+            conversation_id: '123',
+            created_at: new Date(Date.now() - 3600_000).toISOString(),
+          },
+        ]
+        expect(await c3.ok('inbox.sync')).toEqual({ added: 1, failed: [] })
+      } finally {
+        await s3.stop(true)
+      }
+    } finally {
+      void up2.stop()
+    }
+  }, 30_000)
+
   test('numbers are fetched only when someone looks, never in the background', async () => {
     const up2 = startUpstream()
     // Background checks start 4 s after the server instead of a minute.

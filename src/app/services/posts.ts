@@ -411,13 +411,15 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     for (const m of media) {
       const copy = copies(m)
       const types = m.kind === 'video' ? takes.videoTypes : takes.imageTypes
-      if (types && !types.includes(m.mime) && !copy)
+      const wrongType = !!types && !types.includes(m.mime) && !copy
+      if (wrongType)
         out.push(`${m.name}: ${name} takes only ${orList(types.map(typeName))} ${m.kind}s.`)
       const max =
         m.kind === 'video'
           ? takes.maxVideoBytes
           : (m.mime === 'image/gif' && takes.maxGifBytes) || takes.maxImageBytes
-      if (max && m.size > max && !copy)
+      // A file that cannot go at all is not also too big.
+      if (max && m.size > max && !copy && !wrongType)
         out.push(`${m.name} is larger than ${mb(max)} MB, the ${name} limit.`)
       // A JPEG copy has no see-through parts: they would show black.
       const big = !!takes.maxSide && Math.max(m.width ?? 0, m.height ?? 0) > takes.maxSide

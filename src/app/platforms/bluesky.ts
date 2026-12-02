@@ -339,9 +339,11 @@ export const bluesky: Platform = {
   oauth: false,
   threads: 'replies',
   firstComment: true,
-  // bsky.app plays only MP4: up to 300 MB and 10 minutes; photos up to 2 MB (the lexicons).
+  // bsky.app plays only MP4: up to 300 MB and 10 minutes; photos up to 2 MB (the lexicons). A GIF
+  // would show as a still photo, so it is refused (save it as an MP4).
   media: {
     maxImages: 4,
+    imageTypes: ['image/jpeg', 'image/png', 'image/webp'],
     videoTypes: ['video/mp4'],
     maxImageBytes: 2_000_000,
     keepsExif: true,

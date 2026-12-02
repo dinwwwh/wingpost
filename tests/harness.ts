@@ -475,9 +475,10 @@ export const uploadMp4 = (c: Client) =>
 
 /**
  * A small MP4 that says it is `seconds` long, with its header (moov) after the video data, as many
- * cameras write it, and that data in a box with a 64-bit size.
+ * cameras write it, and that data in a box with a 64-bit size. With `size`, a sound track and then
+ * a picture track of that size (`turned`: stored sideways, as phones film upright video).
  */
-export function mp4(seconds: number) {
+export function mp4(seconds: number, size?: { width: number; height: number; turned?: boolean }) {
   const box = (type: string, ...parts: Uint8Array[]) => {
     const body = Buffer.concat(parts)
     const head = Buffer.alloc(8)
@@ -492,8 +493,24 @@ export function mp4(seconds: number) {
   mdat.writeUInt32BE(1)
   mdat.write('mdat', 4, 'latin1')
   mdat.writeBigUInt64BE(BigInt(mdat.length), 8)
+  // A track header (version 0): its matrix at 40, then width and height at 76 and 80 (16.16).
+  const track = (w: number, h: number, turned = false) => {
+    const tkhd = Buffer.alloc(84)
+    tkhd.writeInt32BE(turned ? 0 : 0x10000, 40)
+    tkhd.writeInt32BE(turned ? 0x10000 : 0, 44)
+    tkhd.writeInt32BE(turned ? -0x10000 : 0, 52)
+    tkhd.writeInt32BE(turned ? 0 : 0x10000, 56)
+    tkhd.writeUInt32BE(w * 65536, 76)
+    tkhd.writeUInt32BE(h * 65536, 80)
+    return box('trak', box('tkhd', tkhd))
+  }
+  const tracks = size ? [track(0, 0), track(size.width, size.height, size.turned)] : []
   return new Uint8Array(
-    Buffer.concat([box('ftyp', Buffer.from('isom\0\0\0\0')), mdat, box('moov', box('mvhd', mvhd))]),
+    Buffer.concat([
+      box('ftyp', Buffer.from('isom\0\0\0\0')),
+      mdat,
+      box('moov', box('mvhd', mvhd), ...tracks),
+    ]),
   )
 }
 
