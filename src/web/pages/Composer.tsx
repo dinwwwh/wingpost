@@ -219,6 +219,19 @@ function Editor({
   const [tabPick, setTab] = React.useState<string>('all')
   const [pv, setPv] = React.useState<string | null>(null)
   const [libOpen, setLibOpen] = React.useState(false)
+  // Said once files are in: the newest, whose alt text is next.
+  const [added, setAdded] = React.useState<M[]>([])
+  const add = (ms: M[]) => {
+    setMedia((m) => [...m, ...ms])
+    setAdded(ms)
+  }
+  // A control used went away (a library file picked, a file removed): carry on where it led, not
+  // at the top of the page.
+  React.useEffect(() => {
+    if (document.activeElement !== document.body) return
+    const alt = added[0] && document.getElementById(`alt-${added[0].id}`)
+    ;(alt || document.getElementById('cm-text'))?.focus()
+  }, [media])
   // A failed save's reason, shown until the post or its time is changed.
   const [fail, setFail] = React.useState<{ msg: string; key: string } | null>(null)
   // A failed save says why where the person can see it, not below the fold.
@@ -377,7 +390,7 @@ function Editor({
     if (!list?.length || readOnly) return
     // Saving waits for the upload: a post saved now would go out without the file.
     setUploads((n) => n + 1)
-    await act(uploadFiles([...list]), (r) => setMedia((m) => [...m, ...r]))
+    await act(uploadFiles([...list]), add)
     setUploads((n) => n - 1)
   }
   const picked = (e: React.ChangeEvent<HTMLInputElement>) =>
@@ -652,6 +665,7 @@ function Editor({
                       <label className={m.alt?.trim() ? 'malt' : 'malt malt-miss'}>
                         <span className="sr">Alt text for {m.name}</span>
                         <input
+                          id={`alt-${m.id}`}
                           className="input"
                           type="text"
                           value={m.alt ?? ''}
@@ -679,7 +693,7 @@ function Editor({
                         type="button"
                         className="lib-item"
                         title={l.name}
-                        onClick={() => setMedia([...media, l])}
+                        onClick={() => add([l])}
                       >
                         <Icon n={l.kind === 'video' ? 'video' : 'image'} />
                         <span>{l.name}</span>
@@ -701,11 +715,12 @@ function Editor({
                     onChange={picked}
                   />
                   <input ref={fileVid} type="file" accept={VIDEO_TYPES} hidden onChange={picked} />
+                  {/* Not disabled while a file goes up: focus would drop to the top of the page. */}
                   <button
                     type="button"
                     className="ghost"
-                    disabled={uploading}
-                    onClick={() => fileImg.current?.click()}
+                    aria-disabled={uploading}
+                    onClick={() => uploading || fileImg.current?.click()}
                   >
                     <Icon n="image" /> Image
                   </button>
@@ -720,12 +735,18 @@ function Editor({
                   <button
                     type="button"
                     className="ghost"
-                    disabled={uploading}
-                    onClick={() => fileVid.current?.click()}
+                    aria-disabled={uploading}
+                    onClick={() => uploading || fileVid.current?.click()}
                   >
                     <Icon n="video" /> Video
                   </button>
-                  {uploading && <span className="muted small ed-up">Uploading…</span>}
+                  <span role="status" className="muted small ed-up">
+                    {uploading ? (
+                      'Uploading…'
+                    ) : added.length ? (
+                      <span className="sr">Added {added.map((m) => m.name).join(', ')}</span>
+                    ) : null}
+                  </span>
                   {tab !== 'all' && ov[tab] !== undefined && (
                     <button
                       type="button"

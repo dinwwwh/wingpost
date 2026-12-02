@@ -257,6 +257,7 @@ function Detail({
     }
   }
   async function run() {
+    if (busy) return
     setBusy(true)
     await act(saveAndTest())
     setBusy(false)
@@ -410,18 +411,23 @@ function Detail({
                 <button
                   type="button"
                   className={!missing && c.status !== 'ok' ? 'btn primary' : 'btn'}
-                  disabled={!canFull || missing || busy}
+                  // Not disabled while busy: focus would drop to the top of the page.
+                  disabled={!canFull || missing}
+                  aria-disabled={busy}
                   aria-busy={busy}
                   onClick={run}
                 >
                   {label}
                 </button>
-                {note && !busy && (
-                  <span className={note.ok ? 'tnote tnote-ok' : 'tnote tnote-err'}>
-                    {note.ok && <Icon n="check" />}
-                    {note.text}
-                  </span>
-                )}
+                {/* Said as it changes, for a screen reader. */}
+                <span role="status" className="tnote-live">
+                  {note && !busy && (
+                    <span className={note.ok ? 'tnote tnote-ok' : 'tnote tnote-err'}>
+                      {note.ok && <Icon n="check" />}
+                      {note.text}
+                    </span>
+                  )}
+                </span>
                 {c.connected && canFull && (
                   <ConfirmButton
                     className="ghost danger"
@@ -523,6 +529,12 @@ function PostAs({ c }: { c: Channel }) {
 /** Step-by-step popup, one step at a time, with this server's callback URL and scopes filled in. */
 function Guide({ c }: { c: Channel }) {
   const [i, setI] = React.useState(-1)
+  const stepTitle = React.useRef<HTMLHeadingElement>(null)
+  const was = React.useRef(i)
+  React.useEffect(() => {
+    if (was.current >= 0 && i >= 0) stepTitle.current?.focus()
+    was.current = i
+  }, [i])
   const steps = c.guide
   const g = steps[i] // none while closed (-1)
   const last = i === steps.length - 1
@@ -556,7 +568,10 @@ function Guide({ c }: { c: Channel }) {
             ))}
           </div>
           <div className="gd-body">
-            <h3 className="gd-t">{g.title}</h3>
+            {/* Focused on Next and Back, so the new step is read out. */}
+            <h3 className="gd-t" tabIndex={-1} ref={stepTitle}>
+              {g.title}
+            </h3>
             <p className="gd-b">{g.text}</p>
             {g.link && (
               <a className="btn sm gd-link" href={g.link.href} target="_blank" rel="noreferrer">

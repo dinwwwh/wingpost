@@ -1741,3 +1741,24 @@ textarea,
     visibility: hidden;
   }
 }
+
+/* Text that reads at 4.5:1 on its background. */
+.mday-out .mday-num {
+  color: var(--muted);
+}
+.prow-on .st-need {
+  color: #8a5100;
+}
+
+/* Busy but still focusable (aria-disabled): looks off, so focus is not lost to the page top. */
+.ghost[aria-disabled='true'],
+.btn[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.tnote-live {
+  display: contents;
+}
+.gd-t:focus {
+  outline: none;
+}

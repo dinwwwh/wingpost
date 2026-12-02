@@ -18,6 +18,7 @@ import {
   postAt,
   postsByDay,
   postText,
+  PST,
   today,
   whenInText,
   zoned,
@@ -296,6 +297,9 @@ export function Calendar() {
                               type="button"
                               className={over === key ? 'slot slot-over' : 'slot'}
                               aria-label={`New post on ${p.dow} ${p.num} at ${hourLabel(h)}`}
+                              // A mouse shortcut: the keyboard reaches the posts, and New post, without
+                              // a hundred hours in between.
+                              tabIndex={-1}
                               onClick={() => compose({ date: d, time })}
                               {...dropZone(key, d, time)}
                             >
@@ -339,6 +343,10 @@ export function Calendar() {
                                 </span>
                               </span>
                               <span className="ev-text">{snippet(x)}</span>
+                              {/* Said, not seen: the colour shows it. */}
+                              <span className="sr">
+                                {PST[x.status]}, {p.dow} {p.num}
+                              </span>
                             </button>
                           )
                         })}
@@ -382,6 +390,7 @@ export function Calendar() {
                     >
                       <span className="ag-time">{clock(x.at.time)}</span>
                       <span className="ag-text">{snippet(x)}</span>
+                      <span className="sr">{PST[x.status]}</span>
                       <span className="chs">
                         {/* Three and a count, as on the week grid, so the text has room. */}
                         <Chips ids={x.channels} max={3} />
@@ -441,6 +450,7 @@ export function Calendar() {
                         >
                           <span className="mev-time">{clock(x.at.time)}</span>
                           <span className="mev-text">{snippet(x)}</span>
+                          <span className="sr">{PST[x.status]}</span>
                         </button>
                       ))}
                       {list.length > 3 && (

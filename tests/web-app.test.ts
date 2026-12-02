@@ -3508,12 +3508,90 @@ describe('web app', () => {
     for (const id of ids) await api.ok('posts.remove', { id })
   })
 
+  test('with a keyboard and a screen reader: posts say their status, focus stays in place, and results are said', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    const { timezone } = await api.ok('settings.saveGeneral', {})
+    await api.ok('settings.saveGeneral', { timezone: 'UTC' })
+    const now = new Date()
+    const ahead = (8 - now.getUTCDay()) % 7 || 7
+    // Sunday next week: the last day, behind every hour of the week before it.
+    const sunday = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + ahead + 6, 18),
+    )
+    const p = await api.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Say my status',
+      action: 'schedule',
+      scheduledAt: sunday,
+    })
+    await uploadPng(api, 'keyboard.png')
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 860 } }))
+    await login(page, 'full', 'Keyboard')
+    const lost = () => page.evaluate(() => document.activeElement === document.body)
+    await page.getByRole('button', { name: 'Next week' }).click()
+    // A card says what the colour shows, and its day.
+    await see(
+      page.getByRole('button', {
+        name: new RegExp(`Say my status Scheduled, Sun ${sunday.getUTCDate()}$`),
+      }),
+    )
+    // Tab reaches it without stopping at every empty hour of the week.
+    await page.getByRole('button', { name: 'Today' }).focus()
+    let tabs = 0
+    while (tabs < 40) {
+      await page.keyboard.press('Tab')
+      tabs++
+      if (await page.evaluate(() => document.activeElement?.textContent?.includes('Say my status')))
+        break
+    }
+    expect(tabs).toBeLessThan(40)
+
+    // The composer: a file picked from the library leaves focus on its alt text; a file removed,
+    // on the text.
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: 'Library' }).click()
+    const lib = dialog.getByRole('group', { name: 'Media library' })
+    await lib.locator('.lib-item', { hasText: 'keyboard.png' }).first().press('Enter')
+    await see(dialog.getByLabel('Alt text for keyboard.png'))
+    await until(async () => !(await lost()))
+    expect(await page.evaluate(() => document.activeElement?.id)).toStartWith('alt-')
+    await dialog.getByRole('button', { name: 'Remove keyboard.png' }).press('Enter')
+    await gone(dialog.getByLabel('Alt text for keyboard.png'))
+    await until(async () => (await page.evaluate(() => document.activeElement?.id)) === 'cm-text')
+    await page.keyboard.press('Escape')
+    await gone(dialog)
+
+    // Testing a channel keeps focus on the button, and says how it went.
+    await page.goto(s.base + 'settings/channels?ch=bluesky')
+    const testIt = page.getByRole('button', { name: 'Test connection' })
+    await testIt.press('Enter')
+    await see(page.getByRole('status').filter({ hasText: 'Connected as' }))
+    expect(await lost()).toBe(false)
+    // Each step of a guide is read out: focus moves to its title, also going Back.
+    await page.getByRole('button', { name: 'Step-by-step guide' }).click()
+    const guide = page.getByRole('dialog')
+    await guide.getByRole('button', { name: 'Next' }).press('Enter')
+    await until(async () => page.evaluate(() => document.activeElement?.classList.contains('gd-t')))
+    await guide.getByRole('button', { name: 'Back' }).press('Enter')
+    await until(async () => page.evaluate(() => document.activeElement?.classList.contains('gd-t')))
+    await page.keyboard.press('Escape')
+    await api.ok('posts.remove', { id: p.id })
+    await api.ok('settings.saveGeneral', { timezone })
+    await page.close()
+  }, 40_000)
+
   test('every screen passes an accessibility check, on a computer and on a phone', async () => {
     const c = await signIn(s, 'full', 'API')
     await c.ok('settings.finishSetup')
     await connectAll(c)
     const axe = await Bun.file(require.resolve('axe-core/axe.min.js')).text()
-    const screens = ['', 'queue', 'inbox', 'analytics', 'media']
+    // A channel still waiting for its keys, picked: its chip sits on the picked row's colour.
+    const fresh = await c.ok('channels.add', { platform: 'discord' })
+    const screens = ['', 'queue', 'inbox', 'analytics', 'media', `settings/channels?ch=${fresh.id}`]
     for (const tab of ['general', 'channels', 'mcp', 'access', 'activity', 'backup'])
       screens.push(`settings/${tab}`)
     const found: string[] = []
@@ -3524,8 +3602,15 @@ describe('web app', () => {
       // The app lets only its own scripts run, so the checker needs that lifted.
       const page = track(await browser.newPage({ viewport, bypassCSP: true }))
       await login(page, 'full', 'Checker')
-      for (const screen of [...screens, 'new post']) {
-        if (screen === 'new post') {
+      for (const screen of [...screens, 'month', 'new post']) {
+        if (screen === 'month') {
+          await page.goto(s.base)
+          await page
+            .getByRole('group', { name: 'Calendar view' })
+            .getByRole('button', { name: 'Month' })
+            .click()
+          await see(page.locator('.mday-out'))
+        } else if (screen === 'new post') {
           await page.goto(s.base + 'queue')
           await page
             .getByRole('button', { name: /New post/ })
@@ -3552,6 +3637,7 @@ describe('web app', () => {
       }
       await page.close()
     }
+    await c.ok('channels.remove', { id: fresh.id })
     expect(found).toEqual([])
   }, 60_000)
 
