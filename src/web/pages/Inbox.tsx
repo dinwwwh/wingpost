@@ -109,7 +109,13 @@ export function Inbox() {
   async function done() {
     if (!th) return
     const msg = th.done ? 'Moved back to the inbox' : 'Marked as done'
-    if (!(await act(api.inbox.setDone({ key: th.key, done: !th.done }), msg))) return
+    if (
+      !(await act(
+        api.inbox.setDone({ key: th.key, done: !th.done, seen: th.messages.at(-1)?.id }),
+        msg,
+      ))
+    )
+      return
     // The list without it first: else the one just moved would open again.
     await q.refetch()
     setSel(null)

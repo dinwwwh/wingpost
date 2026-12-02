@@ -393,9 +393,10 @@ const appRouter = {
       return inbox.thread(context.inst, input.key)
     }),
     setDone: draft
-      .input(z.object({ key: z.string(), done: z.boolean() }))
+      // `seen`: the newest message on screen, so one that came in meanwhile is not finished unseen.
+      .input(z.object({ key: z.string(), done: z.boolean(), seen: z.string().optional() }))
       .handler(({ input, context }) => {
-        inbox.setDone(context.inst, input.key, input.done)
+        inbox.setDone(context.inst, input.key, input.done, input.seen)
         const t = inbox.thread(context.inst, input.key)
         const who = `the conversation with ${t.author} on ${channels.nameOf(context.inst, t.channelId)}`
         context.inst.audit.add(

@@ -5,7 +5,7 @@ import { newId } from '../../core/auth/tokens'
 import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { platform } from '../platforms'
-import { bytesFor, countFor, withMention } from '../platforms/count'
+import { bytesFor, countFor, cut, withMention } from '../platforms/count'
 import { channels as channelTable, inbox, posts, postTargets } from '../schema'
 import { auditReply } from './audit'
 import { rest, resting } from './background'
@@ -56,7 +56,7 @@ export async function sync(inst: Instance, opts: { due?: boolean } = {}) {
   const failed: string[] = []
   for (const r of channels.all(inst)) {
     const id = r.id
-    if (!platform(r.platform).fetchReplies || resting(inst, id)) continue
+    if (!platform(r.platform).fetchReplies) continue
     const wait = channels.inboxWait(inst, r)
     if (!wait) continue
     // A minute of slack so a 5-minute setting is not skipped by a tick that comes a little early.
@@ -65,6 +65,12 @@ export async function sync(inst: Instance, opts: { due?: boolean } = {}) {
     const last = Math.min(inst.settings.get(`inbox:last:${id}`, 0), now)
     if (opts.due && now - last < wait * 60_000 - 60_000) continue
     if (channels.cannot(inst, id, 'inbox')) continue
+    // Resting after the platform asked to slow down (a limit hit by another feature too): a check
+    // asked for now says it could not, rather than "no new replies".
+    if (resting(inst, id)) {
+      if (!opts.due) failed.push(channels.nameOf(inst, id))
+      continue
+    }
     // A check of this channel already under way (Check now during a background check, or twice
     // at once) is waited for, not asked again: X charges for every read.
     let busy = checking.get(inst)
@@ -181,7 +187,8 @@ function summary(key: string, msgs: Row[]) {
     channelId: first.channelId,
     author: first.authorName,
     handle: first.authorHandle,
-    snippet: last.text.slice(0, 140),
+    // Whole characters: an emoji is never cut in half.
+    snippet: cut(last.text, 140),
     at: last.createdAt,
     unread: theirs.some((m) => !m.read),
     done: msgs.every((m) => m.done),
@@ -266,8 +273,24 @@ export function thread(inst: Instance, key: string) {
 export function markRead(inst: Instance, key: string) {
   inst.db.update(inbox).set({ read: true }).where(byThread(key)).run()
 }
-export function setDone(inst: Instance, key: string, done: boolean) {
-  inst.db.update(inbox).set({ done, read: true }).where(byThread(key)).run()
+/**
+ * Finishes a conversation, or opens it again. `seen` is the newest message on screen: one that came
+ * in after it was not seen, so it stays unread and keeps the conversation open.
+ */
+export function setDone(inst: Instance, key: string, done: boolean, seen?: string) {
+  const upTo =
+    done && seen
+      ? inst.db
+          .select({ n: sql<number>`rowid` })
+          .from(inbox)
+          .where(and(byThread(key), eq(inbox.id, seen)))
+          .get()?.n
+      : undefined
+  inst.db
+    .update(inbox)
+    .set({ done, read: true })
+    .where(and(byThread(key), upTo === undefined ? undefined : sql`rowid <= ${upTo}`))
+    .run()
 }
 
 /** Conversations with a reply on its way, per server. */

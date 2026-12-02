@@ -476,6 +476,35 @@ describe('checking for replies', () => {
     expect(await errorOn('x')).toBeNull()
     await c.ok('channels.setInboxEvery', { id: 'x', minutes: 30 })
   })
+
+  test('Check for replies says X was not checked while X asks to slow down, and the next check is never shown in the past', async () => {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url })
+    try {
+      const c2 = await signIn(s2, 'full', 'Laptop')
+      await connectAll(c2)
+      // Analytics hits X's limit: X is left alone for a while, the inbox too.
+      const p = await c2.ok('posts.save', { channels: ['x'], text: 'Numbers', action: 'now' })
+      await waitForPost(c2, p.id, 'published')
+      up2.fail['api.x.com/2/tweets'] = { status: 429, body: {}, times: 1, method: 'GET' }
+      await c2.ok('analytics.report', { days: 7 })
+      expect((await c2.ok('inbox.sync')).failed).toContain('X')
+      // Bluesky last checked 3 hours ago, once a day; then every 15 minutes: the next check is now.
+      await c2.ok('channels.setInboxEvery', { id: 'bluesky', minutes: 1440 })
+      const db = serverDb(s2)
+      db.run('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', [
+        'inbox:last:bluesky',
+        JSON.stringify(Date.now() - 3 * 3600_000),
+      ])
+      db.close()
+      await c2.ok('channels.setInboxEvery', { id: 'bluesky', minutes: 15 })
+      const bsky = (await c2.ok<any[]>('channels.list')).find((x) => x.id === 'bluesky')
+      expect(+new Date(bsky.inbox.nextAt)).toBeGreaterThan(Date.now() - 60_000)
+    } finally {
+      await s2.stop()
+      void up2.stop()
+    }
+  })
 })
 
 describe('analytics', () => {
@@ -942,12 +971,15 @@ describe('X API credits', () => {
       times: 1,
     }
     await c.ok('inbox.sync')
-    await c.ok('inbox.sync')
+    // Check for replies says X was not checked, rather than "No new replies".
+    expect((await c.ok('inbox.sync')).failed).toEqual(['X'])
     await c.ok('analytics.report', { days: 7 })
     expect(up.find((x) => x.path.startsWith('/2/users/42/mentions'))).toHaveLength(1)
     expect(up.find((x) => x.path === '/2/tweets' && x.method === 'GET')).toHaveLength(0)
     // Other channels carry on.
     expect(up.find((x) => x.path.endsWith('listNotifications')).length).toBeGreaterThanOrEqual(2)
+    // X's checks off, so the tests below are not told X was left out.
+    await c.ok('channels.setInboxEvery', { id: 'x', minutes: 0 })
   })
 
   test('a Draft session cannot make the server check for replies (X charges for each check)', async () => {
@@ -1659,6 +1691,35 @@ describe('Mastodon', () => {
     up.clear()
     await c.ok('inbox.reply', { key: t.key, text: 'See you, @Ann@other.example.' })
     expect(up.find((x) => x.path === '/api/v1/statuses' && x.method === 'POST')).toHaveLength(1)
+  })
+
+  test('someone on your own server is named once, also when the reply names them in full; a long reply lists whole characters', async () => {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url })
+    try {
+      const c2 = await signIn(s2)
+      await connectMastodon(c2)
+      up2.state.mastoNotifications = [
+        {
+          id: 'n1',
+          type: 'mention',
+          created_at: new Date().toISOString(),
+          account: { id: '21', username: 'lou', acct: 'lou', display_name: 'Lou' },
+          // The 140th character, where the list cuts it, is an emoji.
+          status: { id: 's1', content: `<p>${'a'.repeat(139)}😀 tail</p>`, visibility: 'public' },
+        },
+      ]
+      await c2.ok('inbox.sync')
+      const t = (await c2.ok('inbox.threads', {})).threads[0]
+      expect(t.snippet).toBe(`${'a'.repeat(139)}😀`)
+      up2.clear()
+      await c2.ok('inbox.reply', { key: t.key, text: '@lou@social.example thanks' })
+      const sent = up2.find((x) => x.path === '/api/v1/statuses' && x.method === 'POST')[0].body
+      expect(sent.status).toBe('@lou@social.example thanks')
+    } finally {
+      await s2.stop()
+      void up2.stop()
+    }
   })
 
   test('a reply whose answer never came says to check first, so it is not sent twice', async () => {

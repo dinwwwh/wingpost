@@ -32,8 +32,10 @@ export class Jobs {
   private handlers = new Map<string, JobHandler>()
   private timer: ReturnType<typeof setInterval> | null = null
   private inflight = new Set<Promise<void>>()
-  /** Running jobs only waiting their turn (see `aside`): they take no slot. */
-  private waiting = 0
+  /** Running jobs only waiting their turn (see `aside`), by id, with how many waits: they take no slot. */
+  private waiting = new Map<number, number>()
+  /** Set once a shutdown began: a job whose turn comes now should wait for the next start. */
+  draining = false
   /** The clock at the last tick, to see it jump back. */
   private lastTick = 0
   /** Called once a job has failed for good. */
@@ -135,13 +137,15 @@ export class Jobs {
   /** Jobs that may run at once, so one slow job (a hung platform, a big backup) never holds up a scheduled post. */
   concurrency = 4
 
-  /** A running job waiting on `p` (its turn on a channel) frees its slot meanwhile. */
-  async aside<T>(p: Promise<T>): Promise<T> {
-    this.waiting++
+  /** A running job waiting on `p` (its turn on a channel) frees its slot meanwhile, once however many it waits on. */
+  async aside<T>(jobId: number, p: Promise<T>): Promise<T> {
+    this.waiting.set(jobId, (this.waiting.get(jobId) ?? 0) + 1)
     try {
       return await p
     } finally {
-      this.waiting--
+      const n = this.waiting.get(jobId)! - 1
+      if (n) this.waiting.set(jobId, n)
+      else this.waiting.delete(jobId)
     }
   }
 
@@ -151,7 +155,7 @@ export class Jobs {
     // The clock was set back (NTP after it ran ahead): runs queued by the old time come sooner.
     if (+t < this.lastTick - 60_000) this.catchUp()
     this.lastTick = +t
-    const free = this.concurrency - (this.inflight.size - this.waiting)
+    const free = this.concurrency - (this.inflight.size - this.waiting.size)
     if (free <= 0) return
     const kinds = [...this.handlers.keys()].filter((k) => !this.held.get(k)?.())
     if (!kinds.length) return
@@ -276,6 +280,7 @@ export class Jobs {
 
   /** Stops taking new jobs and waits (up to `ms`) for the ones running now, so a shutdown never cuts a publish in half. */
   async drain(ms = 30_000) {
+    this.draining = true
     this.stop()
     await Promise.race([Promise.allSettled(this.inflight), Bun.sleep(ms)])
   }

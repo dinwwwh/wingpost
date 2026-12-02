@@ -507,7 +507,8 @@ function inboxNextAt(inst: Instance, r: Row): Date | null {
   const last = Math.min(inst.settings.get<number>(`inbox:last:${r.id}`, 0), +inst.now())
   const wait = inboxWait(inst, r)
   if (!last || !wait || cannot(inst, r.id, 'inbox')) return null
-  return new Date(Math.max(last + wait * 60_000, inst.settings.get(`rest:${r.id}`, 0)))
+  // Never in the past (the setting was just made shorter, or the server was off): then it is now.
+  return new Date(Math.max(last + wait * 60_000, inst.settings.get(`rest:${r.id}`, 0), +inst.now()))
 }
 
 /** How often a channel can check for replies, in minutes; 0 is off. */
