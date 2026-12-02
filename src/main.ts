@@ -441,7 +441,7 @@ async function run(cmd: string, args: string[], flags: Flags) {
         ))
       )
         return console.log('Nothing changed.')
-      const r = rollback(cfg.dataDir, knownMigrations())
+      const r = rollback(cfg.dataDir, knownMigrations(), wingpostApp.keep)
       console.log(
         `Put back the database from ${r.copiedAt.toISOString()}. Start ${BRAND.name} ${BRAND.version} again.`,
       )

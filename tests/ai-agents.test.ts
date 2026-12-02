@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
 import {
+  client,
   connectAll,
   connectDiscord,
   mcpClient,
@@ -219,6 +220,22 @@ describe('AI agents over MCP', () => {
     expect((await readT('ping')).status).toBe(503)
     await c.ok('mcp.setEnabled', { enabled: true })
     expect((await readT('ping')).status).toBe(200)
+  })
+
+  test('a token turned away is not shown as used, and Activity lists only switches that changed', async () => {
+    const c = await signIn(s, 'full', 'Laptop')
+    const { token, row } = await c.ok('tokens.create', { name: 'Idle', scope: 'read' })
+    await c.ok('mcp.setEnabled', { enabled: false })
+    expect((await mcpClient(s.base, token)('tools/list')).status).toBe(503)
+    // The app's own API does not take tokens either.
+    expect((await client(s.base, { bearer: token }).call('state')).status).toBe(401)
+    await c.ok('mcp.setEnabled', { enabled: true })
+    expect((await c.ok<any[]>('tokens.list')).find((t) => t.id === row.id).lastUsedAt).toBeNull()
+    // Already on, already allowed (another tab, an agent asking twice): nothing is logged.
+    const before = (await c.ok<any[]>('audit.list', {})).length
+    await c.ok('mcp.setEnabled', { enabled: true })
+    await c.ok('mcp.setTool', { id: 'list_posts', on: true })
+    expect((await c.ok<any[]>('audit.list', {})).length).toBe(before)
   })
 
   test('agents can schedule, edit and delete posts and answer comments', async () => {

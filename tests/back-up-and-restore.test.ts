@@ -772,6 +772,32 @@ describe('backups', () => {
     }
   }, 30_000)
 
+  test('restoring an older backup keeps the MCP server off and a blocked tool blocked', async () => {
+    const dir = tmp('wp-mcp-off')
+    let s = await startServer({ dataDir: dir })
+    const { cookie } = await signIn(s, 'full', 'Owner')
+    await s.stop()
+    const file = join(tmp('wp-file'), 'b.tar')
+    expect((await runCli(dir, 'backup', file)).code).toBe(0)
+    // An agent misbehaves: the owner blocks publish_now and turns the MCP server off.
+    s = await startServer({ dataDir: dir })
+    const c = client(s.base, { cookie })
+    const { token } = await c.ok('tokens.create', { name: 'Agent', scope: 'write' })
+    await c.ok('mcp.setTool', { id: 'publish_now', on: false })
+    await c.ok('mcp.setEnabled', { enabled: false })
+    await s.stop()
+    expect((await runCli(dir, 'restore', file, '--yes')).code).toBe(0)
+    s = await startServer({ dataDir: dir })
+    try {
+      expect((await mcpClient(s.base, token)('ping')).status).toBe(503)
+      const st = await client(s.base, { cookie }).ok('mcp.state')
+      expect(st.enabled).toBe(false)
+      expect(st.tools.find((t: any) => t.id === 'publish_now').on).toBe(false)
+    } finally {
+      await s.stop()
+    }
+  }, 30_000)
+
   test('a file deleted from Media while an export downloads is left out, and the rest arrives whole', async () => {
     const s = await startServer()
     try {

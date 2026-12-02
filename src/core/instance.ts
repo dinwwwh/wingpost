@@ -28,6 +28,8 @@ import { Settings } from './settings'
 export type AppModule = {
   migrations: Migration[]
   setup?: (inst: Instance) => void
+  /** Settings that stay as they are now when a backup or rollback is put back, like sign-ins. */
+  keep?: string[]
 }
 
 type InstanceOptions = {
@@ -121,7 +123,7 @@ export class Instance {
       throw e
     }
     if (copy) dropOlderCopies(this.dataDir, 'pre-migrate', copy)
-    const restored = restoreNote(this.dataDir, this.sqlite)
+    const restored = restoreNote(this.dataDir, this.sqlite, opts.app?.keep)
     this.db = orm(this.sqlite)
     this.settings = new Settings(this.db)
     // No longer used since secrets are plain (core:0001). Kept in backups/ so `rollback` to an

@@ -10,7 +10,6 @@ import {
   orpc,
   type Scope,
   SCOPE_CLS,
-  SCOPE_HELP,
   SCOPE_LABEL,
   SCOPES,
   shortDate,
@@ -21,6 +20,15 @@ import { act, ConfirmButton, CopyButton, Icon, Seg, Switch, toastError, useOneAt
 const plainHttp = (u: string) => {
   const x = URL.parse(u)
   return x?.protocol === 'http:' && !['localhost', '127.0.0.1'].includes(x.hostname)
+}
+
+/** What an agent with each token can do: only the tools below, so Full adds nothing to Write. */
+const TOKEN_HELP: Record<Scope, string> = {
+  read: 'Agents can look at channels, posts, the inbox, media and analytics. They cannot change anything.',
+  draft:
+    'Agents can also write, change and delete drafts and upload media. They cannot publish, schedule or reply.',
+  write: 'Agents can also schedule, publish, reply, and change or delete scheduled posts.',
+  full: 'The same tools as Write: no tool changes settings, channels, access or backups.',
 }
 
 /** Settings › MCP: the server switch, its tools and the tokens agents use. */
@@ -191,7 +199,7 @@ export function Mcp() {
                   <Icon n="plus" /> Create token
                 </button>
               </form>
-              <p className="muted small">{SCOPE_HELP[scope]}</p>
+              <p className="muted small">{TOKEN_HELP[scope]}</p>
             </>
           )}
           {fresh && (

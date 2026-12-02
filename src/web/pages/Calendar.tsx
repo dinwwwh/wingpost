@@ -131,7 +131,9 @@ export function Calendar() {
   const label =
     view === 'month'
       ? `${MONTHS[pa.month]} ${pa.year}`
-      : `${a.mon} ${a.num} – ${a.mon === b.mon ? '' : `${b.mon} `}${b.num}, ${b.year}`
+      : a.year !== b.year
+        ? `${a.mon} ${a.num}, ${a.year} – ${b.mon} ${b.num}, ${b.year}`
+        : `${a.mon} ${a.num} – ${a.mon === b.mon ? '' : `${b.mon} `}${b.num}, ${b.year}`
   // The month's own days only: the grid also shows the ends of the months around it.
   const counts: Record<string, number> = {}
   for (const [d, list] of byDay)

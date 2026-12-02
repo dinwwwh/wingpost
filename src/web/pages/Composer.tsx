@@ -21,7 +21,6 @@ import {
   PST,
   refresh,
   textFor,
-  today,
   tzLabel,
   url,
   VIDEO_TYPES,
@@ -139,7 +138,10 @@ function Editor({
   post: Post | null
   onClose: () => void
 }) {
-  const { state, tz, scope, canDraft, canWrite, showChannels, compose } = useApp()
+  const { state, tz: liveTz, scope, canDraft, canWrite, showChannels, compose } = useApp()
+  // The date and time are read in the zone they were filled in: a time zone changed meanwhile (in
+  // Settings, another tab) never moves the post.
+  const [tz] = React.useState(liveTz)
   const { go } = useRoute()
   // A channel turned off since the post was saved still shows, so it can be taken off the post.
   const chans = state.channels.filter((c) => c.enabled || post?.channels.includes(c.id))
@@ -193,14 +195,20 @@ function Editor({
     if (!init.copy)
       writeUnsent(opened, { text, thread, fc: fcOn ? fc : '', ov, media: files(media) })
   }, [opened, text, thread, fc, fcOn, ov, media])
-  // A new post is for today at the default time, or tomorrow once that time has passed.
-  const [date, setDate] = React.useState<string>(
-    () =>
-      z0?.date ??
-      init.date ??
-      (zoned(new Date(), tz).time < state.general.defaultTime ? today(tz) : addDays(today(tz), 1)),
-  )
-  const [time, setTime] = React.useState<string>(z0?.time ?? init.time ?? state.general.defaultTime)
+  // A new post is at the default time: today, or tomorrow once that time has passed. Today picked in
+  // the Calendar after the default time is the next full hour.
+  const [first] = React.useState((): [string, string] => {
+    if (z0) return [z0.date, z0.time]
+    const now = zoned(new Date(), tz)
+    const def = state.general.defaultTime
+    const day = init.date ?? now.date
+    if (init.time) return [day, init.time]
+    if (day !== now.date || now.time < def) return [day, def]
+    if (init.date && now.hour < 23) return [day, `${String(now.hour + 1).padStart(2, '0')}:00`]
+    return [addDays(now.date, 1), def]
+  })
+  const [date, setDate] = React.useState(first[0])
+  const [time, setTime] = React.useState(first[1])
   const [tabPick, setTab] = React.useState<string>('all')
   const [pv, setPv] = React.useState<string | null>(null)
   const [libOpen, setLibOpen] = React.useState(false)
