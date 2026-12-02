@@ -300,14 +300,19 @@ function SlotRow({ c }: { c: State['channels'][number] }) {
   const [mine, setMine] = React.useState<string[] | null>(null)
   const saving = React.useRef({ last: Promise.resolve(), left: 0 })
   const times = mine ?? postingTimes
-  const save = (next: string[]) => {
-    setMine(next)
+  // One time added or removed: a change made meanwhile on another device stays.
+  const save = (change: { add: string } | { remove: string }) => {
+    setMine(
+      'add' in change
+        ? [...times, change.add].toSorted()
+        : times.filter((x) => x !== change.remove),
+    )
     const q = saving.current
     const before = q.last
     q.left++
     q.last = (async () => {
       await before
-      await act(api.channels.setPostingTimes({ id, times: next }))
+      await act(api.channels.setPostingTimes({ id, ...change }))
       if (--q.left) return
       await refresh()
       setMine(null)
@@ -330,7 +335,7 @@ function SlotRow({ c }: { c: State['channels'][number] }) {
                 type="button"
                 className="ghost icon"
                 aria-label={`Remove ${clock(t)} for ${name}`}
-                onClick={() => save(times.filter((x) => x !== t))}
+                onClick={() => save({ remove: t })}
               >
                 <Icon n="x" size={12} />
               </button>
@@ -348,7 +353,7 @@ function SlotRow({ c }: { c: State['channels'][number] }) {
               onSubmit={(e) => {
                 e.preventDefault()
                 setAdding(false)
-                if (!times.includes(v)) save([...times, v].toSorted())
+                if (!times.includes(v)) save({ add: v })
               }}
             >
               <input

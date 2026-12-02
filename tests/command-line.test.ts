@@ -393,7 +393,7 @@ test('a data folder it cannot write to says so, and how to fix it', async () => 
   for (const cmd of ['serve', 'migrate']) {
     const r = await runCli('/sys/wingpost-data', cmd)
     expect(r.code).not.toBe(0)
-    expect(r.err).toContain('Cannot write to the data folder /sys/wingpost-data. Give user ')
+    expect(r.err).toContain('Cannot use the data folder /sys/wingpost-data. Give user ')
   }
 })
 

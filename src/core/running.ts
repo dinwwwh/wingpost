@@ -58,7 +58,7 @@ export function makeDataDir(dataDir: string) {
     const host =
       uid === 65532 ? ' (a folder from the host: sudo chown -R 65532:65532 <that folder>)' : ''
     throw new Error(
-      `Cannot write to the data folder ${dataDir}. Give ${who} write access to it${host}.`,
+      `Cannot use the data folder ${dataDir}. Give ${who} read and write access to it${host}.`,
       { cause: e },
     )
   }

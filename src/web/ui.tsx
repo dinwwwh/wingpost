@@ -351,7 +351,8 @@ export async function act<T>(
     toastError(e)
     return false
   } finally {
-    void refresh()
+    // What is on screen is fresh by the time the caller goes on.
+    await refresh().catch(() => {})
   }
 }
 

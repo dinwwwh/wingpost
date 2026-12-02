@@ -126,12 +126,15 @@ const appRouter = {
         return { ok: true }
       }),
     setQueuePaused: full.input(z.object({ paused: z.boolean() })).handler(({ input, context }) => {
-      settings.setQueuePaused(context.inst, input.paused)
-      context.inst.audit.add(
-        context.actor,
-        'queue.pause',
-        input.paused ? 'Paused the queue' : 'Resumed the queue',
-      )
+      // Already so (another device did it): nothing changes, nothing is logged.
+      if (settings.queuePaused(context.inst) !== input.paused) {
+        settings.setQueuePaused(context.inst, input.paused)
+        context.inst.audit.add(
+          context.actor,
+          'queue.pause',
+          input.paused ? 'Paused the queue' : 'Resumed the queue',
+        )
+      }
       // Posts that came due while paused go out at once: say how many.
       return { paused: input.paused, due: input.paused ? 0 : posts.overdue(context.inst) }
     }),
@@ -254,10 +257,19 @@ const appRouter = {
         return ch
       }),
     setPostingTimes: full
-      .input(z.object({ id: z.string(), times: z.array(z.string()).max(48) }))
+      // All times at once, or one time added or removed: a device that has not seen a change made
+      // elsewhere does not undo it.
+      .input(
+        z.object({
+          id: z.string(),
+          times: z.array(z.string()).max(48).optional(),
+          add: z.string().optional(),
+          remove: z.string().optional(),
+        }),
+      )
       .handler(({ input, context }) => {
         const before = channels.row(context.inst, input.id).postingTimes.join()
-        const t = channels.setPostingTimes(context.inst, input.id, input.times)
+        const t = channels.setPostingTimes(context.inst, input.id, input)
         if (t.join() !== before)
           context.inst.audit.add(
             context.actor,

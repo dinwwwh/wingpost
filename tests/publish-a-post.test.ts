@@ -2010,6 +2010,9 @@ describe('publishing a post', () => {
     expect((await waitForPost(c, p.id, 'published', 3000)).text).toBe('Held, fixed')
     const log = (await c.ok<any[]>('audit.list', { q: 'the queue' })).map((e) => e.summary)
     expect(log.slice(0, 2)).toEqual(['Resumed the queue', 'Paused the queue'])
+    // Resumed again on a device that still showed it paused: nothing changes or is logged.
+    await c.ok('settings.setQueuePaused', { paused: false })
+    expect(await c.ok<any[]>('audit.list', { q: 'the queue' })).toHaveLength(log.length)
   })
 
   test('a post moved later while the queue is paused keeps its new time', async () => {

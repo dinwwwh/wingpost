@@ -45,6 +45,9 @@ describe('channel groups', () => {
     // Rename and change channels.
     const g2 = await c.ok('groups.save', { id: g.id, name: 'Clients A', channels: ['bluesky'] })
     expect(g2).toMatchObject({ id: g.id, name: 'Clients A', channels: ['bluesky'] })
+    // A form left open on another device sends only what it changed: the rest stays.
+    expect(await c.ok('groups.save', { id: g.id, name: 'Clients A' })).toEqual(g2)
+    expect(await c.ok('groups.save', { id: g.id, channels: ['bluesky'] })).toEqual(g2)
     expect(await texts(g2.channels)).toEqual(['Facebook and Bluesky', 'Only on Bluesky'])
 
     const log = (await c.ok<any[]>('audit.list', { q: 'group' })).map((e) => e.summary)

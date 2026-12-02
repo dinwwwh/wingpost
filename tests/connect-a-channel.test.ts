@@ -1055,6 +1055,17 @@ describe('connecting a channel', () => {
     const n = await logged()
     await c.ok('channels.setPostingTimes', { id: 'x', times: ['09:00', '18:30', ''] })
     expect(await logged()).toBe(n)
+    // A phone that still shows only 09:00 and 18:30 removes 09:00 after a laptop added 12:00:
+    // 12:00 stays.
+    expect(await c.ok('channels.setPostingTimes', { id: 'x', add: '12:00' })).toEqual([
+      '09:00',
+      '12:00',
+      '18:30',
+    ])
+    expect(await c.ok('channels.setPostingTimes', { id: 'x', remove: '09:00' })).toEqual([
+      '12:00',
+      '18:30',
+    ])
   })
 })
 
