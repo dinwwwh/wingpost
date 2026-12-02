@@ -919,6 +919,14 @@ describe('X API credits', () => {
     // Other channels carry on.
     expect(up.find((x) => x.path.endsWith('listNotifications')).length).toBeGreaterThanOrEqual(2)
   })
+
+  test('a Draft session cannot make the server check for replies (X charges for each check)', async () => {
+    const drafter = await signIn(s, 'draft', 'Helper')
+    up.clear()
+    expect(await drafter.err('inbox.sync')).toStartWith('403')
+    expect(up.find((x) => x.host.includes('x.com'))).toHaveLength(0)
+    await (await signIn(s, 'write', 'Writer')).ok('inbox.sync')
+  })
 })
 
 describe('an expired login', () => {

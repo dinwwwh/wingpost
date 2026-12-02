@@ -395,7 +395,7 @@ const appRouter = {
       .handler(({ input, context }) =>
         inbox.reply(context.inst, context.actor, input.key, input.text),
       ),
-    sync: draft.handler(({ context }) => inbox.sync(context.inst)),
+    sync: write.handler(({ context }) => inbox.sync(context.inst)),
   },
 
   analytics: {

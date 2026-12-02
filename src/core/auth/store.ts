@@ -1,4 +1,15 @@
-import { and, desc, eq, getTableColumns, inArray, isNull, lt, ne } from 'drizzle-orm'
+import {
+  and,
+  desc,
+  eq,
+  getTableColumns,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  ne,
+  notInArray,
+} from 'drizzle-orm'
 
 import type { DB } from '../db'
 import { accessCodes, apiTokens, sessions } from '../schema'
@@ -158,11 +169,21 @@ export class AuthStore {
         )
         .all()
         .map((s) => s.id)
-      if (!ids.length) return 0
+      if (!ids.length && opts.id) return 0
       tx.delete(sessions).where(inArray(sessions.id, ids)).run()
       return tx
         .delete(apiTokens)
-        .where(inArray(apiTokens.sessionId, ids))
+        .where(
+          opts.id
+            ? eq(apiTokens.sessionId, opts.id)
+            : // Every device signed out, so every token a device made, including those of devices
+              // that signed themselves out: a stolen phone could make one, sign out and keep it
+              // otherwise. Tokens made on the command line have no session and stay.
+              and(
+                isNotNull(apiTokens.sessionId),
+                notInArray(apiTokens.sessionId, tx.select({ id: sessions.id }).from(sessions)),
+              ),
+        )
         .returning({ id: apiTokens.id })
         .all().length
     })

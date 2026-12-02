@@ -154,6 +154,13 @@ describe('signing in with a code from the server', () => {
     expect((await mcpClient(s.base, token)('ping')).status).toBe(401)
     expect((await me.ok<any[]>('access.sessions')).map((x) => x.name)).toEqual(['Desk'])
     expect((await me.ok<any[]>('tokens.list')).map((x) => x.name)).not.toContain('Phone bot')
+    // Even one made before the phone signed itself out, to keep it past this.
+    const thief = await signIn(s, 'write', 'Lost phone')
+    const kept = (await thief.ok('tokens.create', { name: 'Helper', scope: 'write' })).token
+    await thief.ok('auth.signOut')
+    expect((await mcpClient(s.base, kept)('ping')).status).toBe(200)
+    await me.ok('access.revokeOthers')
+    expect((await mcpClient(s.base, kept)('ping')).status).toBe(401)
     const log = await me.ok<any[]>('audit.list', { q: 'every other device' })
     expect(log[0]).toMatchObject({
       summary: expect.stringMatching(

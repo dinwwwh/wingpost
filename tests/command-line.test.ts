@@ -323,6 +323,12 @@ test('a mistyped data folder is refused, not made into a new empty workspace', a
     )
   }
   expect(readdirSync(other)).toEqual(['notes.txt'])
+  // A file called backups is a file of yours too, not what a failed restore left.
+  const files = tmp('wp-cli-other')
+  writeFileSync(join(files, 'backups'), 'mine')
+  expect((await runCli(files, 'migrate')).err).toContain(
+    `${files} is not a Wingpost data folder, and has other files in it.`,
+  )
   // A backup into a folder that is not there, or a folder given as the backup, says so plainly.
   expect((await runCli(src, 'backup', join(other, 'nope', 'x.tar'))).err).toContain(
     `There is no folder at ${join(other, 'nope')}.`,
@@ -425,4 +431,20 @@ test('an encrypted backup cut short says so, and changes nothing', async () => {
   expect(await t.exit()).toBe(1)
   // The database here was not set aside for the backup's.
   expect(readdirSync(join(dir, 'backups')).filter((f) => f.startsWith('pre-restore-'))).toEqual([])
+})
+
+test('the commands the server prints work as pasted, even from a folder with a space in its name', async () => {
+  const dir = join(tmp('wp-cli'), "Ann's posts")
+  const s = await startServer({ dataDir: dir, noUrl: true })
+  try {
+    const log = readFileSync(join(dir, 'logs', 'wingpost.log'), 'utf8')
+    const quoted = `'${dir.replace("'", `'\\''`)}'`
+    expect(log).toContain(`wingpost access-code --data ${quoted} --port ${s.port}\``)
+    expect(log).toContain(`wingpost url https://your.domain --data ${quoted} --port ${s.port}\``)
+    // Pasted into a shell, the folder is one argument.
+    const pasted = Bun.spawnSync(['sh', '-c', `printf '%s\\n' ${quoted}`]).stdout.toString()
+    expect(pasted.trim()).toBe(dir)
+  } finally {
+    await s.stop()
+  }
 })
