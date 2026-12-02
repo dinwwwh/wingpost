@@ -85,12 +85,15 @@ async function call(
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   })
-  return answer(res, what, method)
+  return answer(ctx, res, what, method)
 }
 
 /** X's answer to any call: what to fix for a refused key, a read-only token or no credits. */
-async function answer(res: Response, what: string, method: string): Promise<any> {
-  if (res.status === 401) throw new AuthExpiredError(REJECTED)
+async function answer(ctx: PlatformCtx, res: Response, what: string, method: string): Promise<any> {
+  if (res.status === 401)
+    throw new AuthExpiredError(
+      tokenOf(ctx).token ? 'X refused the sign-in. Reconnect X.' : REJECTED,
+    )
   if (res.status === 403 && method !== 'GET') {
     const body = await peekJson(res)
     if (String(body?.type ?? '').includes('oauth1-permissions')) {
@@ -116,7 +119,7 @@ async function send(ctx: PlatformCtx, url: string, body: FormData, what: string)
     headers: { authorization: oauth1Header('POST', url, keysOf(ctx)) },
     body,
   })
-  return answer(res, what, 'POST')
+  return answer(ctx, res, what, 'POST')
 }
 
 const categoryOf = (m: MediaFile) =>
