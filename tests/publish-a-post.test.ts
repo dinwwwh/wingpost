@@ -1281,6 +1281,11 @@ describe('publishing a post', () => {
     expect(
       (await c.call('posts.check', { channels: ['x'], text: bare, action: 'now' })).data.problems,
     ).toEqual(['The X version is 8 characters too long.'])
+    // Digits of other scripts are text there, not a link: 270 + 5.
+    const digits = 'a'.repeat(270) + ' ١.fr'
+    expect(
+      (await c.call('posts.check', { channels: ['x'], text: digits, action: 'now' })).data.problems,
+    ).toEqual([])
   })
 
   test('a failed post is tried again, then shows why it failed, and Retry works', async () => {

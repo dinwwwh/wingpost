@@ -185,10 +185,13 @@ export function Tile({
 export function Modal({
   onClose,
   className,
+  initialFocus,
   children,
 }: {
   onClose: () => void
   className: string
+  /** A selector inside the dialog to focus first (by default, its first control). */
+  initialFocus?: string
   children: React.ReactNode
 }) {
   return (
@@ -199,7 +202,7 @@ export function Modal({
       }}
     >
       <DialogBackdrop className="cm-backdrop" />
-      <DialogContent className={className} aria-describedby={undefined}>
+      <DialogContent className={className} aria-describedby={undefined} initialFocus={initialFocus}>
         {children}
       </DialogContent>
     </Dialog>

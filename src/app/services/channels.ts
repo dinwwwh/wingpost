@@ -343,6 +343,8 @@ function summary(
     ...limitsOf(inst, r),
     threads: p.threads,
     firstComment: p.firstComment,
+    /** The platform reports numbers for Analytics (Telegram and Discord do not). */
+    metrics: !!p.metrics,
     /** Replies can come into the Inbox: the platform has them and the Inbox is on and granted. */
     replies: !!p.fetchReplies && featureOn(inst, r, 'inbox'),
     /** Why the last check for replies failed, until one works. */

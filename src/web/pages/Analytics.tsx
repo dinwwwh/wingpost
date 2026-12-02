@@ -8,15 +8,17 @@ import { Seg, Tile } from '../ui'
 export function Analytics() {
   const { state, tz } = useApp()
   const [days, setDays] = React.useState<7 | 30 | 90>(30)
-  const [ch, setCh] = React.useState<string | undefined>()
+  const [pick, setCh] = React.useState<string | undefined>()
+  // Accounts never connected, and platforms with no numbers, have nothing to show.
+  const chans = state.channels.filter((c) => c.enabled && c.account && c.metrics)
+  // A channel removed or turned off meanwhile leaves All channels.
+  const ch = chans.some((c) => c.id === pick) ? pick : undefined
   // The last report stays on screen while another range or channel loads, so the page never blanks.
   const q = useQuery({
     ...orpc.analytics.report.queryOptions({ input: { days, channel: ch } }),
     placeholderData: keepPreviousData,
   })
   const r = q.data
-  // Accounts never connected have nothing to show.
-  const chans = state.channels.filter((c) => c.enabled && c.account)
   if (!r) return null
   const k = r.kpis.current
   const p = r.kpis.previous

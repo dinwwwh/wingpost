@@ -351,7 +351,8 @@ function Editor({
             : null
 
   return (
-    <Modal onClose={close} className="cm cm-dialog">
+    // A new post starts in its text; closing gives focus back to what opened it.
+    <Modal onClose={close} className="cm cm-dialog" initialFocus={post ? undefined : '#cm-text'}>
       <div className="cm-head">
         <DialogTitle id="cm-title">{title}</DialogTitle>
         <button type="button" className="ghost icon" aria-label="Close" onClick={close}>
@@ -565,7 +566,6 @@ function Editor({
                   void onFiles(e.clipboardData.files)
                 }}
                 placeholder="What would you like to share?"
-                autoFocus={!post}
               />
               {media.length > 0 && (
                 <div className="media">
