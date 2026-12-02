@@ -2690,3 +2690,150 @@ describe('web app', () => {
     expect(errors).toEqual([])
   })
 })
+
+describe('the calendar and queue over time', () => {
+  let s2: Server
+  let up2: ReturnType<typeof startUpstream>
+  beforeAll(async () => {
+    up2 = startUpstream()
+    s2 = await startServer({ upstream: up2.url })
+  })
+  afterAll(async () => {
+    await s2.stop()
+    void up2.stop()
+  })
+  /** A signed-in page in a new browser, its clock faked from `time` on. */
+  async function open(time?: Date) {
+    const page = await (
+      await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: 'UTC' })
+    ).newPage()
+    await page.clock.install(time ? { time } : {})
+    await page.goto(s2.base)
+    await page.getByRole('button', { name: SCOPE_LABEL.full, exact: true }).click()
+    await page.locator('#code-in').fill(await s2.code('full', 'Laptop'))
+    await page.getByRole('button', { name: 'Unlock workspace' }).click()
+    await gone(page.locator('#code-in'))
+    return page
+  }
+  async function setUp(timezone: string) {
+    const api = await signIn(s2, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    await api.ok('settings.saveGeneral', { timezone })
+    return api
+  }
+
+  test('a calendar left open past midnight moves on to the new day, and Today shows this week', async () => {
+    await setUp('UTC')
+    const page = await open(new Date('2026-12-06T23:57:00Z'))
+    await see(page.locator('.cal-range'), 'Nov 30 – Dec 6, 2026')
+    await page.clock.fastForward('05:00')
+    await page.getByRole('button', { name: 'Today', exact: true }).click()
+    await see(page.locator('.cal-range'), 'Dec 7 – 13, 2026')
+    await page.context().close()
+  }, 30_000)
+
+  test('a post moved by someone else while you drag it ends the drag, and other posts still open', async () => {
+    const api = await setUp('UTC')
+    const now = new Date()
+    const ahead = (8 - now.getUTCDay()) % 7 || 7 // next Monday
+    const day = (n: number, hour: number) =>
+      new Date(
+        Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + ahead + n, hour),
+      )
+    const p = await api.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Drag me',
+      action: 'schedule',
+      scheduledAt: day(1, 10),
+    })
+    await api.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Other post',
+      action: 'schedule',
+      scheduledAt: day(3, 11),
+    })
+    const page = await open()
+    await page.getByRole('button', { name: 'Next week' }).click()
+    const card = page.locator('.ev', { hasText: 'Drag me' })
+    const b = (await card.boundingBox())!
+    await page.mouse.move(b.x + 10, b.y + 10)
+    await page.mouse.down()
+    await page.mouse.move(b.x + 30, b.y + 30, { steps: 5 })
+    // An agent moves it two weeks on; the calendar hears of it on its next refresh.
+    await api.ok('posts.move', { id: p.id, at: day(15, 10) })
+    await page.clock.fastForward('00:31')
+    await card.waitFor({ state: 'detached' })
+    await page.mouse.move(5, 5, { steps: 10 })
+    await page.mouse.up()
+    await page.locator('.ev', { hasText: 'Other post' }).click()
+    expect(await page.locator('#cm-text').inputValue()).toBe('Other post')
+    await page.context().close()
+  }, 30_000)
+
+  test('an open time in the queue taken meanwhile is offered no more', async () => {
+    const api = await setUp('UTC')
+    for (const id of ['bluesky', 'x', 'facebook'])
+      await api.ok('channels.setPostingTimes', { id, times: ['15:47'] })
+    const page = await open()
+    await page.getByRole('button', { name: /^Queue/ }).click()
+    const tomorrow = page.locator('.qg', { hasText: 'Tomorrow' })
+    await see(tomorrow.locator('.qopen'))
+    const d = new Date()
+    await api.ok('posts.save', {
+      channels: ['bluesky', 'x', 'facebook'],
+      text: 'Agent took it',
+      action: 'schedule',
+      scheduledAt: new Date(
+        Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1, 15, 47),
+      ),
+    })
+    await page.clock.fastForward('00:31')
+    await see(tomorrow.locator('.qrow', { hasText: 'Agent took it' }))
+    await gone(tomorrow.locator('.qopen'))
+    for (const id of ['bluesky', 'x', 'facebook'])
+      await api.ok('channels.setPostingTimes', { id, times: [] })
+    await page.context().close()
+  }, 30_000)
+
+  test('editing the words of a post at the second 1:30 AM, the night clocks go back, keeps its time', async () => {
+    const api = await setUp('America/New_York')
+    const at = new Date('2027-11-07T06:30:00Z') // 1:30 AM EST, after 1:30 AM EDT
+    const p = await api.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Second half hour',
+      action: 'schedule',
+      scheduledAt: at,
+    })
+    const page = await open()
+    await page.goto(s2.base + `?post=${p.id}`)
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Post text').fill('Second half hour, typo fixed')
+    await dialog.getByRole('button', { name: 'Schedule' }).click()
+    await gone(dialog)
+    expect(new Date((await api.ok('posts.get', { id: p.id })).scheduledAt)).toEqual(at)
+    await api.ok('posts.remove', { id: p.id })
+    await page.context().close()
+  }, 30_000)
+
+  test('a scheduled post with its date cleared asks for a date instead of keeping the old one', async () => {
+    const api = await setUp('UTC')
+    const at = new Date(Date.now() + 3 * 86400_000)
+    at.setUTCHours(10, 0, 0, 0)
+    const p = await api.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Clear my date',
+      action: 'schedule',
+      scheduledAt: at,
+    })
+    const page = await open()
+    await page.goto(s2.base + `?post=${p.id}`)
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Date', { exact: true }).click()
+    await page.keyboard.press('Backspace')
+    await dialog.getByRole('button', { name: 'Schedule' }).click()
+    await see(dialog.getByText('Pick a date and time.'))
+    await api.ok('posts.remove', { id: p.id })
+    await page.context().close()
+  }, 30_000)
+})

@@ -246,9 +246,15 @@ function Editor({
   const rem = limitC ? limitC.limit - used : null
   const frac = limitC ? Math.min(1, used / limitC.limit) : 0
 
-  // Undefined while the Date or Time field is cleared.
+  // Undefined while the Date or Time field is cleared. A time left as it was is sent as it was:
+  // the night clocks go back, 1:30 happens twice, and the fields cannot say which.
   const at = fromZoned(date, time, tz)
-  const when = isNaN(+at) ? undefined : at
+  const when =
+    post?.scheduledAt && z0 && date === z0.date && time === z0.time
+      ? post.scheduledAt
+      : isNaN(+at)
+        ? undefined
+        : at
   const input = (action: 'draft' | 'schedule' | 'now' | 'queue') => ({
     id: post?.id,
     channels: sel,
@@ -258,7 +264,8 @@ function Editor({
     thread: sentThread,
     firstComment: canFc && fcOn && fc.trim() ? fc : null,
     media: media.map((m) => ({ id: m.id, alt: m.alt })),
-    scheduledAt: when,
+    // Null when cleared, so Schedule asks for a time rather than keeping the old one.
+    scheduledAt: when ?? null,
     updatedAt: opened?.updatedAt,
   })
 

@@ -19,7 +19,7 @@ import {
   today,
   tzLabel,
 } from '../lib'
-import { act, Icon, Seg, Switch, Tile } from '../ui'
+import { act, Icon, Seg, Switch, Tile, useMinute } from '../ui'
 
 type OpenTime = { time: string; channels: string[] }
 type F = 'scheduled' | 'draft' | 'published' | 'failed'
@@ -35,6 +35,7 @@ const FILTERS: [F, string][] = [
 export function Queue() {
   const { state, tz, compose, canFull, canDraft, showChannels } = useApp()
   const { go } = useRoute()
+  useMinute()
   const [filter, setFilter] = React.useState<F>(() => {
     const f = new URLSearchParams(location.search).get('filter')
     return FILTERS.find(([k]) => k === f)?.[0] ?? 'scheduled'
@@ -80,6 +81,8 @@ export function Queue() {
       input: { dates: openDates.slice(0, 100), channels: showChannels ?? undefined },
     }),
     enabled: openDates.length > 0,
+    // A time taken meanwhile (by an agent, in another tab) or passed is offered no more.
+    refetchInterval: pollPosts(state),
   })
   const shownCounts = useQuery({
     ...orpc.posts.counts.queryOptions({ input: { channels: showChannels ?? [] } }),

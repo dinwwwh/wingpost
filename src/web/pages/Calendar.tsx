@@ -22,7 +22,7 @@ import {
   whenInText,
   zoned,
 } from '../lib'
-import { act, Icon, Seg } from '../ui'
+import { act, Icon, Seg, toast, useMinute } from '../ui'
 
 // The week shows 8 AM to 10 PM, and earlier or later hours when a post that week needs them.
 const HSTART = 8,
@@ -83,6 +83,7 @@ const MONTHS = [
 export function Calendar() {
   const { state, tz, compose, scope, canDraft, showChannels } = useApp()
   const { go } = useRoute()
+  useMinute()
   const t = today(tz)
   const [view, setView] = React.useState<'week' | 'month'>(() => {
     try {
@@ -99,6 +100,8 @@ export function Calendar() {
   }
   const [anchor, setAnchor] = React.useState(t)
   const [dragId, setDragId] = React.useState<string | null>(null)
+  // When the dragged post was set when the drag started.
+  const dragFrom = React.useRef(0)
   const [over, setOver] = React.useState<string | null>(null)
 
   // The month grid starts on the Monday of the week with the 1st (addMonths(x, 0) is the 1st).
@@ -151,11 +154,18 @@ export function Calendar() {
     setDragId(null)
     setOver(null)
   }
+  // Moved or deleted meanwhile (by an agent, in another tab): its card may be gone, and with it
+  // the end of the drag, which would leave every other card clicking through to its hour.
+  React.useEffect(() => {
+    if (!dragId) return
+    const p = q.data?.find((x) => x.id === dragId)
+    if (!p || +postAt(p) !== dragFrom.current) endDrag()
+  }, [dragId, q.data])
   async function drop(date: string, time?: string) {
     const id = dragId
     endDrag()
     const p = posts.find((x) => x.id === id)
-    if (!p) return
+    if (!p) return toast('This post was moved or deleted meanwhile.')
     const old = zoned(postAt(p), tz)
     const at = fromZoned(date, time ?? old.time, tz)
     await act(api.posts.move({ id: p.id, at }), `Moved to ${whenInText(at, tz)}`)
@@ -165,6 +175,7 @@ export function Calendar() {
     onDragStart: (e: React.DragEvent) => {
       e.dataTransfer.effectAllowed = 'move'
       e.dataTransfer.setData('text/plain', p.id)
+      dragFrom.current = +postAt(p)
       setDragId(p.id)
     },
     onDragEnd: endDrag,
@@ -201,7 +212,7 @@ export function Calendar() {
           >
             <Icon n="back" />
           </button>
-          <button type="button" className="btn sm" onClick={() => setAnchor(t)}>
+          <button type="button" className="btn sm" onClick={() => setAnchor(today(tz))}>
             Today
           </button>
           <button
