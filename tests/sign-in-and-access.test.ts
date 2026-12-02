@@ -330,10 +330,11 @@ describe('the public URL', () => {
     const n = await startServer({ noUrl: true })
     try {
       const at = `http://127.0.0.1:${n.port}/`
-      // The server says how to sign in, with its own port so the code's address is right.
-      expect(readFileSync(join(n.dataDir, 'logs', 'wingpost.log'), 'utf8')).toContain(
-        `access-code --data ${n.dataDir} --port ${n.port}\``,
-      )
+      // The server says how to sign in and set the URL, with its own folder and port, so the
+      // commands work as printed.
+      const log = readFileSync(join(n.dataDir, 'logs', 'wingpost.log'), 'utf8')
+      expect(log).toContain(`access-code --data ${n.dataDir} --port ${n.port}\``)
+      expect(log).toContain(`url https://your.domain --data ${n.dataDir} --port ${n.port}\``)
       const c = await signIn(n, 'full')
       // Not saved yet: a placeholder, and the app asks to confirm it.
       expect(await c.ok('state')).toMatchObject({
