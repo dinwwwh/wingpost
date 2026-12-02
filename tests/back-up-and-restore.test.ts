@@ -432,6 +432,34 @@ describe('backups', () => {
     }
   }, 30_000)
 
+  test('a backup from the command line made while the server prunes old ones is pruned later too', async () => {
+    const s3 = startS3()
+    const s = await startServer()
+    try {
+      const c = await signIn(s, 'full')
+      await c.ok('backup.saveStorage', storageOf(s3, { secretAccessKey: 'x-secret' }))
+      await c.ok('backup.saveSchedule', { every: 24, keep: 1 })
+      await c.ok('backup.now')
+      // The storage is slow to delete: a backup from the command line (a cron job) is made while
+      // the server's is still pruning.
+      s3.state.deleteMs = 3000
+      await Bun.sleep(1100) // names carry the second
+      const fromServer = c.ok('backup.now')
+      await Bun.sleep(1100)
+      expect((await s.cli('backup')).code).toBe(0)
+      await fromServer
+      s3.state.deleteMs = 0
+      await Bun.sleep(1100)
+      await c.ok('backup.now')
+      await Bun.sleep(1100)
+      const last = await c.ok('backup.now')
+      expect([...s3.objects.keys()]).toEqual([last.name])
+    } finally {
+      await s.stop()
+      void s3.stop()
+    }
+  }, 60_000)
+
   test('a backup still going up when the storage changes says nothing about the new storage', async () => {
     const s3 = startS3()
     const s = await startServer()
@@ -551,8 +579,17 @@ describe('backups', () => {
     expect(await c.err('backup.now')).toBe(
       '400 The backup storage stopped answering. Try again later.',
     )
-    expect((await c.ok('backup.state')).error.message).toContain('stopped answering')
+    const st = await c.ok('backup.state')
+    expect(st.error.message).toContain('stopped answering')
     expect((await c.ok('state')).backupFailing).toBeTruthy()
+    // The Backup page still opens, so the storage can be fixed or removed, and Test and Restore
+    // say so too rather than wait on it.
+    expect(st.listError).toBe('The backup storage stopped answering. Try again later.')
+    const stopped = '400 The backup storage stopped answering. Try again later.'
+    expect(await c.err('backup.test', storageOf(s3, { secretAccessKey: 's3-secret-value' }))).toBe(
+      stopped,
+    )
+    expect(await c.err('backup.restore', { name: 'wingpost-20300101-000000.tar' })).toBe(stopped)
     // Once it answers again, Back up now works instead of waiting on the stuck one.
     s3.state.slowMs = 0
     expect((await c.ok('backup.now')).name).toStartWith('wingpost-')

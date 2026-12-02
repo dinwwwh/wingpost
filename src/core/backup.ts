@@ -155,7 +155,7 @@ export async function saveStorage(
   const { st, secret } = readStorage(inst, input)
   if (input.password && input.password.length < 10)
     throw new UserError('Use a backup password of at least 10 characters, or leave it empty')
-  await check(client(st, secret), st.prefix)
+  await check(inst, client(st, secret), st.prefix)
   const had = !!savedPassword(inst)
   const before = storage(inst)
   // Another bucket or folder: its own backups are counted afresh, and the first is made soon.
@@ -246,13 +246,14 @@ function explain(e: unknown): UserError {
   return err
 }
 
-async function check(s3: S3Client, prefix: string) {
+async function check(inst: Instance, s3: S3Client, prefix: string) {
   const key = `${prefix}.${BRAND.bin}-test`
   try {
-    await s3.write(key, 'ok')
-    if ((await s3.file(key).text()) !== 'ok') throw new Error('The storage gave back other data')
-    await s3.list({ prefix, maxKeys: 1 })
-    await s3.delete(key)
+    await inTime(inst, s3.write(key, 'ok'))
+    if ((await inTime(inst, s3.file(key).text())) !== 'ok')
+      throw new Error('The storage gave back other data')
+    await inTime(inst, s3.list({ prefix, maxKeys: 1 }))
+    await inTime(inst, s3.delete(key))
   } catch (e) {
     throw explain(e)
   }
@@ -261,7 +262,7 @@ async function check(s3: S3Client, prefix: string) {
 /** Checks the storage as typed, before it is saved. */
 export async function testStorage(inst: Instance, input: StorageInput) {
   const { st, secret } = readStorage(inst, input)
-  await check(client(st, secret), st.prefix)
+  await check(inst, client(st, secret), st.prefix)
 }
 
 // ---- Backing up ----
@@ -272,7 +273,7 @@ export async function listRemote(inst: Instance): Promise<RemoteBackup[]> {
   try {
     let token: string | undefined
     do {
-      const r = await c.s3.list({ prefix: c.prefix, continuationToken: token })
+      const r = await inTime(inst, c.s3.list({ prefix: c.prefix, continuationToken: token }))
       for (const o of r.contents ?? []) {
         const name = o.key.slice(c.prefix.length)
         if (NAME.test(name))
@@ -298,11 +299,15 @@ export async function listRemote(inst: Instance): Promise<RemoteBackup[]> {
 async function prune(inst: Instance, c: ReturnType<typeof connect>, name: string) {
   const made = [...inst.settings.get<string[]>('backupsMade', []).filter((n) => n !== name), name]
   const keep = schedule(inst).keep
+  // Saved before the deletes, which take a while: a backup made meanwhile (from the command line,
+  // or the next one here) adds itself to this list, and is not lost when this one is saved.
+  inst.settings.set('backupsMade', made.slice(-keep))
   // One the storage would not delete (busy for a moment) is tried again next time.
   const left: string[] = []
   for (const old of made.slice(0, -keep))
     await c.s3.delete(c.prefix + old).catch(() => left.push(old))
-  inst.settings.set('backupsMade', [...left, ...made.slice(-keep)])
+  if (left.length)
+    inst.settings.set('backupsMade', [...left, ...inst.settings.get<string[]>('backupsMade', [])])
 }
 
 /**
@@ -403,7 +408,7 @@ async function remote(inst: Instance, name: string) {
   if (!NAME.test(name)) throw new UserError(`${name} is not a ${BRAND.name} backup name`)
   const c = connect(inst)
   const f = c.s3.file(c.prefix + name)
-  if (!(await f.exists().catch((e) => Promise.reject(explain(e)))))
+  if (!(await Promise.resolve(inTime(inst, f.exists())).catch((e) => Promise.reject(explain(e)))))
     throw new UserError(`${name} is not in the backup storage`)
   return f
 }

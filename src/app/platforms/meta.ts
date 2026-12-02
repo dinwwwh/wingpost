@@ -188,15 +188,18 @@ export function metaApi(o: {
     return out
   }
 
-  /** Waits until Meta has fetched and processed a media container (a video takes a while). */
-  async function ready(ctx: PlatformCtx, id: string) {
+  /**
+   * Waits until Meta has fetched and processed a media container (a video takes a while). `file`
+   * names it in the error, so the one to replace in a carousel is known.
+   */
+  async function ready(ctx: PlatformCtx, id: string, file = 'the file') {
     for (let n = 0; n < o.tries; n++) {
       const c = await api(ctx, id, { fields: o.statusFields }, 'GET', `${o.name} upload`)
       const code = c.status_code ?? c.status
       if (code === 'FINISHED' || code === 'PUBLISHED') return
       if (code === 'ERROR' || code === 'EXPIRED')
         throw new ApiError(
-          `${o.name} could not use the file: ${c.error_message ?? c.status ?? code}`,
+          `${o.name} could not use ${file}: ${c.error_message ?? c.status ?? code}`,
           400,
         )
       await pollWait(n)
