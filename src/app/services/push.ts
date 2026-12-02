@@ -51,6 +51,14 @@ export function subscribe(
   return had?.sessionId !== sessionId
 }
 
+/**
+ * Forgets every device: their notifications came through the app at its old address, which the
+ * browser keeps running beside the new one, so each would get every notification twice.
+ */
+export function forgetAll(inst: Instance) {
+  inst.db.delete(pushSubs).run()
+}
+
 /** True when this device was getting notifications. */
 export function unsubscribe(inst: Instance, endpoint: string): boolean {
   return (

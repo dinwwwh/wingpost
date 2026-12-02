@@ -14,23 +14,45 @@ import {
 } from './types'
 
 /**
- * The JSON answer of Meta's Graph API (Facebook, Threads), or the error to throw. Its error codes:
- * 190 is a lost sign-in (`expired` says what to do). 4, 17, 32, 613 and 80000-80099 (per Page or
- * Instagram account) are rate limits, sent as 400 or 403 and treated as a 429, so background work rests instead of trying every few minutes.
- * 368 ("temporarily blocked from posting") and 1390008 ("posting too fast") pass with time.
+ * The JSON answer of Meta's Graph API (Facebook, Instagram, Threads), or the error to throw. Its
+ * error codes:
+ * - 190 is a lost sign-in (`expired` says what to do).
+ * - 4, 17, 32, 341, 613 and 80000-80099 (per Page or Instagram account) are rate limits, sent as
+ *   400 or 403 and treated as a 429, so background work rests instead of trying every few minutes.
+ *   Not Instagram's 4/2207051: that publish looks like spam, and sending it again makes it worse.
+ * - 368 ("temporarily blocked from posting") and 1390008 ("posting too fast") pass with time.
+ * - Instagram's 2207042 is its 24-hour publishing limit: tried again some hours later.
+ * - Instagram's "try again" errors (Meta slow to fetch the file, a container not made) are tried
+ *   again, except on a `publish` call, which may have gone out all the same.
  */
-export async function graphJson(res: Response, what: string, expired: string): Promise<any> {
+export async function graphJson(
+  res: Response,
+  what: string,
+  expired: string,
+  publish = false,
+): Promise<any> {
   if (!res.ok) {
     const err = (await peekJson(res))?.error ?? {}
+    const sub = err.error_subcode
     if (err.code === 190 || (err.type === 'OAuthException' && res.status === 401))
       throw new AuthExpiredError(expired)
-    const limited = [4, 17, 32, 613].includes(err.code) || (err.code >= 80000 && err.code < 80100)
-    const blocked = [368, 1390008].includes(err.code) || [368, 1390008].includes(err.error_subcode)
-    if (limited || blocked) {
+    const limited =
+      sub !== 2207051 &&
+      ([4, 17, 32, 341, 613].includes(err.code) || (err.code >= 80000 && err.code < 80100))
+    const wait = limited
+      ? 15
+      : [368, 1390008].includes(err.code) || [368, 1390008].includes(sub)
+        ? 10
+        : sub === 2207042
+          ? 180
+          : !publish && [2207001, 2207003, 2207008, 2207032, 2207053].includes(sub)
+            ? 10
+            : 0
+    if (wait) {
       const e: ApiError = await jsonOrThrow(res, what).catch((x) => x)
       if (limited) e.status = 429
       e.retryable = true
-      e.retryAfterMs = Math.max(e.retryAfterMs ?? 0, (limited ? 15 : 10) * 60_000)
+      e.retryAfterMs = Math.max(e.retryAfterMs ?? 0, wait * 60_000)
       throw e
     }
   }
@@ -137,7 +159,7 @@ export function metaApi(o: {
       body: method === 'POST' ? new URLSearchParams(set) : undefined,
       headers: { authorization: `Bearer ${t.token}` },
     })
-    return graphJson(res, what, expired)
+    return graphJson(res, what, expired, path.endsWith('_publish'))
   }
 
   /** A list that comes newest first, in pages: until one reaches back past `since`. */

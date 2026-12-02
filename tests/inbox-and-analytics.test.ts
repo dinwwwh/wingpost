@@ -839,6 +839,22 @@ describe('phone notifications', () => {
     }
   }, 60_000)
 
+  test('moving the app to another address turns phone notifications off there, so none arrive twice', async () => {
+    const s2 = await startServer({ path: '/wp' })
+    try {
+      const c2 = await signIn(s2)
+      const { keys } = phoneKeys()
+      await c2.ok('push.subscribe', { endpoint: 'https://push.example/old-address', keys })
+      // The browser keeps the app at /wp/ running beside the one at /, with this subscription.
+      await c2.ok('settings.savePublicUrl', { url: s2.base.replace(/wp\/$/, '') })
+      const db = serverDb(s2)
+      expect(db.query('SELECT endpoint FROM push_subs').all()).toEqual([])
+      db.close()
+    } finally {
+      await s2.stop()
+    }
+  })
+
   test('notifications go only to public addresses, and stop when a device is signed out or turns them off', async () => {
     const keys = {
       p256dh: createECDH('prime256v1').generateKeys().toString('base64url'),
