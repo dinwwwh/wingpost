@@ -1,10 +1,10 @@
-import { and, asc, eq, inArray, lt, lte, ne, sql } from 'drizzle-orm'
+import { and, asc, eq, gt, inArray, lt, lte, ne, sql } from 'drizzle-orm'
 
 import type { DB } from './db'
 import { errMsg } from './errors'
 import type { Logger } from './log'
 import { jobs } from './schema'
-import { shift } from './time'
+import { LONGEST_WAIT_MS, shift } from './time'
 
 export type JobRow = typeof jobs.$inferSelect
 type JobHandler = (payload: any, job: JobRow) => Promise<void>
@@ -249,8 +249,22 @@ export class Jobs {
       .run()
   }
 
-  /** A run queued further off than one interval was set while the clock ran ahead: run it soon. */
+  /**
+   * A run queued further off than one interval, or a retry further off than any wait, was set
+   * while the clock ran ahead: run it soon.
+   */
   private catchUp() {
+    this.db
+      .update(jobs)
+      .set({ runAt: this.now() })
+      .where(
+        and(
+          eq(jobs.status, 'pending'),
+          gt(jobs.attempts, 0),
+          gt(jobs.runAt, shift(this.now(), LONGEST_WAIT_MS)),
+        ),
+      )
+      .run()
     for (const r of this.recurring) {
       const at = this.nextRun(r.kind)
       if (at == null || at > +this.now() + r.everyMs)

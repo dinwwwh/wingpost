@@ -4104,3 +4104,189 @@ describe('the calendar and queue over time', () => {
     await page.context().close()
   }, 60_000)
 })
+
+describe('the composer keeps what was written and picked', () => {
+  let c: Awaited<ReturnType<typeof signIn>>
+  beforeAll(async () => {
+    c = await signIn(s, 'full', 'API')
+    await connectAll(c)
+    await c.ok('settings.finishSetup')
+  })
+  const open = async (name = 'Desk') => {
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'full', name)
+    return { page, dialog: page.getByRole('dialog') }
+  }
+  /** Only X picked in a new post. */
+  const onlyX = async (dialog: Locator) => {
+    for (const b of await dialog.locator('.chp').all())
+      if (
+        (await b.getAttribute('aria-label')) !== 'X' &&
+        (await b.getAttribute('aria-pressed')) === 'true'
+      )
+        await b.click()
+  }
+  const picked = (dialog: Locator) =>
+    dialog
+      .locator('.chp[aria-pressed=true]')
+      .evaluateAll((bs) => bs.map((b) => b.getAttribute('aria-label')))
+
+  test('a new post closed by accident comes back with its channels, date and time', async () => {
+    const { page, dialog } = await open()
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    await see(page.locator('#cm-text'))
+    await onlyX(dialog)
+    const day = `${new Date().getFullYear() + 1}-03-14`
+    await dialog.getByLabel('Date').fill(day)
+    await dialog.getByLabel('Time').fill('15:45')
+    await page.locator('#cm-text').fill('Pi day, for X followers')
+    await page.keyboard.press('Escape')
+    await gone(dialog)
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    await see(page.locator('.toast'), 'Restored your unsent post')
+    expect(await page.locator('#cm-text').inputValue()).toBe('Pi day, for X followers')
+    expect(await picked(dialog)).toEqual(['X'])
+    expect([
+      await dialog.getByLabel('Date').inputValue(),
+      await dialog.getByLabel('Time').inputValue(),
+    ]).toEqual([day, '15:45'])
+    await page.close()
+  }, 30_000)
+
+  test('a post that went out, though its answer was lost, is not sent twice', async () => {
+    const { page, dialog } = await open('Train wifi')
+    let lose = true
+    await page.route('**/api/rpc/posts/save', async (r) => {
+      if (!lose) return r.continue()
+      lose = false
+      await r.fetch()
+      await r.abort('internetdisconnected')
+    })
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    await see(page.locator('#cm-text'))
+    await onlyX(dialog)
+    await page.locator('#cm-text').fill('Sale starts now, once')
+    await dialog.getByRole('button', { name: 'Publish now' }).click()
+    await see(dialog.getByRole('alert'), "Can't reach Wingpost")
+    await page.keyboard.press('Escape')
+    await gone(dialog)
+    // Later: offered back as unsent, and sent again.
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    await see(page.locator('.toast'), 'Restored your unsent post')
+    await dialog.getByRole('button', { name: 'Publish now' }).click()
+    await gone(dialog)
+    const same = (await c.ok<any[]>('posts.list', {})).filter(
+      (p) => p.text === 'Sale starts now, once',
+    )
+    expect(same).toHaveLength(1)
+    await page.close()
+  }, 30_000)
+
+  test('a post that goes out while it is open shows the words that went out', async () => {
+    const soon = await c.ok('posts.save', {
+      channels: ['x'],
+      text: 'What went out',
+      action: 'schedule',
+      scheduledAt: new Date(Date.now() + 6000),
+    })
+    const { page, dialog } = await open()
+    await page.goto(`${s.base}?post=${soon.id}`)
+    await see(dialog.getByRole('heading', { name: 'Edit post' }))
+    await page.locator('#cm-text').fill('Words I never sent')
+    await waitForPost(c, soon.id, 'published', 20_000)
+    await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+    await see(dialog.getByRole('heading', { name: 'Published post' }))
+    expect(await page.locator('#cm-text').inputValue()).toBe('What went out')
+    await page.close()
+  }, 40_000)
+
+  test('unsaved words come back after the post was only moved on the calendar', async () => {
+    const at = new Date(Date.now() + 3 * 86400_000)
+    const p = await c.ok('posts.save', {
+      channels: ['x'],
+      text: 'Launch',
+      action: 'schedule',
+      scheduledAt: at,
+    })
+    const { page, dialog } = await open()
+    await page.goto(`${s.base}?post=${p.id}`)
+    await see(dialog.getByRole('heading', { name: 'Edit post' }))
+    await page.locator('#cm-text').fill('Launch, with the long text I wrote')
+    await page.keyboard.press('Escape')
+    await gone(dialog)
+    await c.ok('posts.move', { id: p.id, at: new Date(+at + 3600_000) })
+    await page.goto(`${s.base}?post=${p.id}`)
+    await see(page.locator('.toast'), 'Restored your unsaved changes')
+    expect(await page.locator('#cm-text').inputValue()).toBe('Launch, with the long text I wrote')
+    await c.ok('posts.remove', { id: p.id })
+    await page.close()
+  }, 30_000)
+
+  test('words being typed into a post someone deletes are kept in New post', async () => {
+    const p = await c.ok('posts.save', { channels: ['x'], text: 'Team plan', action: 'draft' })
+    const { page, dialog } = await open()
+    await page.goto(`${s.base}?post=${p.id}`)
+    await see(dialog.getByRole('heading', { name: 'Edit draft' }))
+    const mine = 'Team plan, with my three long paragraphs of careful edits'
+    await page.locator('#cm-text').fill(mine)
+    await c.ok('posts.remove', { id: p.id })
+    await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+    await see(page.locator('.toast'), 'This post was deleted. Your words are in New post.')
+    await gone(dialog)
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    await see(page.locator('#cm-text'))
+    expect(await page.locator('#cm-text').inputValue()).toBe(mine)
+    await page.close()
+  }, 30_000)
+
+  test('a double-click on Retry now tries again once, with no error', async () => {
+    up.fail['api.x.com/2/tweets'] = { status: 403, body: { detail: 'Nope, not now.' }, times: 4 }
+    const p = await c.ok('posts.save', { channels: ['x'], text: 'Retry me twice', action: 'now' })
+    await waitForPost(c, p.id, 'failed', 20_000)
+    delete up.fail['api.x.com/2/tweets']
+    await c.ok('settings.setQueuePaused', { paused: true })
+    const { page, dialog } = await open()
+    try {
+      // A slow line: the second click lands before the first answer.
+      await page.route('**/api/rpc/posts/retry', async (r) => {
+        await Bun.sleep(800)
+        await r.continue()
+      })
+      await page.goto(`${s.base}?post=${p.id}`)
+      await see(dialog.getByRole('heading', { name: 'Failed post' }))
+      await dialog.getByRole('button', { name: 'Retry now' }).dblclick()
+      await see(page.locator('.toast'), 'The queue is paused')
+      await page.waitForTimeout(1500)
+      expect((await page.locator('.toast').allTextContents()).join()).not.toMatch(/failed posts/i)
+    } finally {
+      await c.ok('settings.setQueuePaused', { paused: false })
+      await page.close()
+    }
+  }, 40_000)
+
+  test('Duplicate waits for a photo still uploading and for a save on its way', async () => {
+    const p = await c.ok('posts.save', { channels: ['x'], text: 'Evergreen tip', action: 'draft' })
+    const { page, dialog } = await open()
+    await page.route(
+      (u) => u.pathname.endsWith('/api/media') || u.pathname.endsWith('/api/rpc/posts/save'),
+      async (r) => {
+        await Bun.sleep(1500)
+        await r.continue()
+      },
+    )
+    await page.goto(`${s.base}?post=${p.id}`)
+    await see(dialog.getByRole('heading', { name: 'Edit draft' }))
+    const dup = dialog.getByRole('button', { name: 'Duplicate' })
+    await dialog
+      .locator('input[type=file][multiple]')
+      .setInputFiles({ name: 'tip.png', mimeType: 'image/png', buffer: PNG })
+    await see(dialog.getByText('Uploading…', { exact: true }))
+    expect(await dup.isDisabled()).toBe(true)
+    await see(dialog.locator('.mname'), 'tip.png')
+    await dialog.getByRole('button', { name: 'Save draft' }).click()
+    expect(await dup.isDisabled()).toBe(true)
+    await gone(dialog)
+    await c.ok('posts.remove', { id: p.id })
+    await page.close()
+  }, 30_000)
+})

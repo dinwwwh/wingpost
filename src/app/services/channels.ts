@@ -6,7 +6,7 @@ import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { fetchPublic } from '../../core/public-fetch'
 import { settings as settingsTable } from '../../core/schema'
-import { shift } from '../../core/time'
+import { LONGEST_WAIT_MS, shift } from '../../core/time'
 import {
   type Account,
   ApiError,
@@ -540,7 +540,13 @@ function inboxNextAt(inst: Instance, r: Row): Date | null {
   const wait = inboxWait(inst, r)
   if (!last || !wait || cannot(inst, r.id, 'inbox')) return null
   // Never in the past (the setting was just made shorter, or the server was off): then it is now.
-  return new Date(Math.max(last + wait * 60_000, inst.settings.get(`rest:${r.id}`, 0), +inst.now()))
+  return new Date(Math.max(last + wait * 60_000, restEnds(inst, r.id), +inst.now()))
+}
+
+/** When background reads of a channel may start again after the platform asked them to rest. */
+export function restEnds(inst: Instance, id: string): number {
+  const at = inst.settings.get(`rest:${id}`, 0)
+  return at > +inst.now() + LONGEST_WAIT_MS ? 0 : at
 }
 
 /** How often a channel can check for replies, in minutes; 0 is off. */

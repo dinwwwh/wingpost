@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm'
+import { and, eq, gt, gte, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm'
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core'
 import { z } from 'zod'
 
@@ -60,6 +60,8 @@ async function refresh(inst: Instance, since: Date, channel?: string) {
         channel ? eq(postTargets.channelId, channel) : undefined,
         or(
           isNull(metrics.fetchedAt),
+          // Fetched while the clock ran ahead: not fresh.
+          gt(metrics.fetchedAt, now),
           lt(metrics.fetchedAt, shift(now, -OLD_FRESH_MS)),
           and(
             gte(postTargets.publishedAt, shift(now, -OLD_POST_MS)),
