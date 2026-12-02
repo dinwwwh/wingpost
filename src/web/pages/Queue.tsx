@@ -1,7 +1,16 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
-import { BackupBar, Chips, FailBar, ShowFor, useApp, useRoute } from '../ctx'
+import {
+  BackupBar,
+  Chips,
+  FailBar,
+  PausedBar,
+  setQueuePaused,
+  ShowFor,
+  useApp,
+  useRoute,
+} from '../ctx'
 import {
   accountName,
   addDays,
@@ -15,6 +24,7 @@ import {
   postsByDay,
   postText,
   PST,
+  refresh,
   type State,
   today,
   tzLabel,
@@ -103,14 +113,6 @@ export function Queue() {
     setFilter(f)
     history.replaceState(null, '', location.pathname + (f === 'scheduled' ? '' : `?filter=${f}`))
   }
-  const togglePause = () =>
-    act(api.settings.setQueuePaused({ paused: !state.queuePaused }), (r) =>
-      r.paused
-        ? 'Queue paused'
-        : r.due
-          ? `Queue resumed: ${plural(r.due, 'post')} that came due ${r.due === 1 ? 'goes' : 'go'} out now`
-          : 'Queue resumed',
-    )
   return (
     <div className="queue">
       <div className="qtool">
@@ -147,19 +149,7 @@ export function Queue() {
       </div>
       {filter !== 'failed' && <FailBar review={() => pick('failed')} />}
       <BackupBar />
-      {state.queuePaused && (
-        <div className="qpaused" role="status">
-          <Icon n="pause" />
-          <span className="grow">
-            The queue is paused. Nothing will be published until you resume it.
-          </span>
-          {canFull && (
-            <button type="button" className="btn sm" onClick={togglePause}>
-              Resume
-            </button>
-          )}
-        </div>
-      )}
+      <PausedBar />
       {slotsOpen && (
         <section className="qslots" aria-label="Posting times">
           <div className="qs-head">
@@ -171,7 +161,7 @@ export function Queue() {
             <span className="muted small">{state.queuePaused ? 'Paused' : 'Running'}</span>
             <Switch
               on={!state.queuePaused}
-              onChange={togglePause}
+              onChange={() => void setQueuePaused(!state.queuePaused)}
               label="Queue is running"
               disabled={!canFull}
             />
@@ -293,12 +283,29 @@ function OpenTimes({ date, times }: { date: string; times?: OpenTime[] }) {
 }
 
 function SlotRow({ c }: { c: State['channels'][number] }) {
-  const { id, platform, short, postingTimes: times } = c
+  const { id, platform, short, postingTimes } = c
   const name = accountName(c)
-  const { canFull } = useApp()
+  const { state, canFull } = useApp()
   const [adding, setAdding] = React.useState(false)
   const [v, setV] = React.useState('09:00')
-  const save = (next: string[]) => act(api.channels.setPostingTimes({ id, times: next }))
+  // Quick edits show at once and are saved one after another, so a later one never undoes an
+  // earlier one. The saved times show again once the last one is saved.
+  const [mine, setMine] = React.useState<string[] | null>(null)
+  const saving = React.useRef({ last: Promise.resolve(), left: 0 })
+  const times = mine ?? postingTimes
+  const save = (next: string[]) => {
+    setMine(next)
+    const q = saving.current
+    const before = q.last
+    q.left++
+    q.last = (async () => {
+      await before
+      await act(api.channels.setPostingTimes({ id, times: next }))
+      if (--q.left) return
+      await refresh()
+      setMine(null)
+    })()
+  }
   return (
     <div className="qs-row">
       <span className="qs-ch">
@@ -323,6 +330,9 @@ function SlotRow({ c }: { c: State['channels'][number] }) {
             )}
           </span>
         ))}
+        {!times.length && (
+          <span className="muted small">Default time: {clock(state.general.defaultTime)}</span>
+        )}
         {canFull &&
           (adding ? (
             <form
@@ -331,7 +341,7 @@ function SlotRow({ c }: { c: State['channels'][number] }) {
               onSubmit={(e) => {
                 e.preventDefault()
                 setAdding(false)
-                if (!times.includes(v)) void save([...times, v].toSorted())
+                if (!times.includes(v)) save([...times, v].toSorted())
               }}
             >
               <input
@@ -340,6 +350,7 @@ function SlotRow({ c }: { c: State['channels'][number] }) {
                 value={v}
                 onChange={(e) => setV(e.target.value)}
                 aria-label={`New time for ${name}`}
+                onKeyDown={(e) => e.key === 'Escape' && setAdding(false)}
                 style={{ width: 120, height: 30 }}
                 autoFocus
               />

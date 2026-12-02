@@ -755,11 +755,15 @@ function reschedule(inst: Instance, id: string, at: Date) {
   queuePublish(inst, id, at)
 }
 
-/** Posting times for each channel, falling back to the default time. */
+/** The posting times of these channels together; a channel with none uses the default time. */
 function timesFor(inst: Instance, ids: string[]): string[] {
   const set = new Set<string>()
-  for (const id of ids) for (const t of channels.row(inst, id).postingTimes) set.add(t)
-  if (!set.size) set.add(general(inst).defaultTime)
+  const fallback = general(inst).defaultTime
+  for (const id of ids) {
+    const own = channels.row(inst, id).postingTimes
+    for (const t of own.length ? own : [fallback]) set.add(t)
+  }
+  if (!set.size) set.add(fallback)
   return [...set].toSorted()
 }
 

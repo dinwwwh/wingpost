@@ -1749,6 +1749,18 @@ describe('publishing a post', () => {
     )
     const slots = (await c.ok('posts.openTimes', { dates: [later], channels: [plain.id] }))[later]
     expect(slots).toMatchObject([{ time: '09:00', channels: [plain.id] }])
+    // With a channel that has its own times, it still goes at the default time when that comes first.
+    const hm = (ms: number) =>
+      new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Asia/Ho_Chi_Minh',
+        hour: '2-digit',
+        minute: '2-digit',
+      }).format(ms)
+    await c.ok('settings.saveGeneral', { defaultTime: hm(Date.now() + 61 * 60_000) })
+    await c.ok('channels.setPostingTimes', { id: 'x', times: [hm(Date.now() + 121 * 60_000)] })
+    const both = await c.ok('posts.nextSlot', { channels: ['x', plain.id] })
+    expect(both.at).toEqual((await c.ok('posts.nextSlot', { channels: [plain.id] })).at)
+    await c.ok('settings.saveGeneral', { defaultTime: '09:00' })
     await c.ok('posts.remove', { id: p.id })
     for (const id of ['bluesky', 'x'])
       await c.ok('channels.setPostingTimes', { id, times: was[id] })

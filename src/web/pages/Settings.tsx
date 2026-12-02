@@ -76,9 +76,10 @@ export function Settings() {
   )
 }
 
+// Chrome's list leaves out UTC, so it is put first.
 const ZONES: string[] = (() => {
   try {
-    return Intl.supportedValuesOf('timeZone')
+    return ['UTC', ...Intl.supportedValuesOf('timeZone').filter((z) => z !== 'UTC')]
   } catch {
     return ['UTC']
   }
@@ -121,6 +122,7 @@ function General() {
                 value={g.workspaceName}
                 maxLength={80}
                 disabled={!canFull}
+                form="general"
                 onChange={(e) => setG({ ...g, workspaceName: e.target.value })}
               />
             </label>
@@ -150,17 +152,26 @@ function General() {
                 type="time"
                 value={g.defaultTime}
                 disabled={!canFull}
+                form="general"
                 onChange={(e) => setG({ ...g, defaultTime: e.target.value })}
               />
             </label>
           </div>
         </div>
         {canFull && (
-          <div className="card-f">
-            <button type="button" className="btn primary sm" onClick={save}>
+          // The fields sit around the Public URL's own form, so they join this one by id: Enter saves.
+          <form
+            id="general"
+            className="card-f"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void save()
+            }}
+          >
+            <button type="submit" className="btn primary sm">
               Save changes
             </button>
-          </div>
+          </form>
         )}
       </section>
       <Notifications />
