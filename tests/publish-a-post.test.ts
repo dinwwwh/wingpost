@@ -1292,9 +1292,9 @@ describe('publishing a post', () => {
     expect((await check('a'.repeat(2001))).problems).toEqual([
       'The Discord version is 1 character too long.',
     ])
-    // Each file up to 10 MB, and 25 MB in one message.
-    const clip = () => {
-      const b = new Uint8Array(9_000_000)
+    // Each file up to 20 MB, and 25 MB in one message.
+    const clip = (size = 9_000_000) => {
+      const b = new Uint8Array(size)
       b.set([0, 0, 0, 0x18, ...new TextEncoder().encode('ftypmp42')])
       return addFile(c, b, 'clip.mp4')
     }
@@ -1320,20 +1320,21 @@ describe('publishing a post', () => {
         })
       ).problems,
     ).toContain('These files are 27 MB together; Discord takes 25 MB in one post.')
-    // A big photo goes out shrunk under 10 MB, so it counts as that.
-    const big = await addFile(c, photo(2400, 2300), 'big.png')
-    expect(big.size).toBeGreaterThan(16_000_000)
+    // A big photo goes out shrunk under 20 MB, so it counts as that.
+    const big = await addFile(c, photo(2800, 2600), 'big.png')
+    expect(big.size).toBeGreaterThan(21_000_000)
+    const small = await clip(4_000_000)
     expect(
       (
         await c.ok('posts.check', {
           channels: ['discord'],
           text: 'Big photo and a clip',
-          media: [big, clips[0]].map((m) => ({ id: m.id })),
+          media: [big, small].map((m) => ({ id: m.id })),
           action: 'now',
         })
       ).problems,
     ).toEqual([])
-    for (const m of [...clips, big]) await c.ok('media.remove', { id: m.id })
+    for (const m of [...clips, big, small]) await c.ok('media.remove', { id: m.id })
   })
 
   test('a Discord webhook in a forum channel opens a forum post, and the thread goes in it', async () => {
@@ -1403,7 +1404,7 @@ describe('publishing a post', () => {
       return addFile(c, bytes, name)
     }
     const photo = await send('big.png', PNG, 1.1)
-    const clip = await send('big.mp4', [0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70], 11)
+    const clip = await send('big.mp4', [0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70], 21)
     const problems = async (channel: string, ...ids: string[]) =>
       (
         await c.ok('posts.check', {
@@ -1416,7 +1417,7 @@ describe('publishing a post', () => {
     // A photo is made smaller when it goes out; a GIF cannot be, or it would stop moving.
     expect(await problems('bluesky', photo.id)).toEqual([])
     expect(await problems('discord', clip.id)).toEqual([
-      'big.mp4 is larger than 10 MB, the Discord limit.',
+      'big.mp4 is larger than 20 MB, the Discord limit.',
     ])
     expect(await problems('telegram', clip.id)).toEqual([])
     // X takes animated GIFs up to 15 MB, other images up to 5.
@@ -3395,10 +3396,10 @@ describe('channels and limits', () => {
       )
       const album = up.find((x) => x.path.endsWith('/sendMediaGroup'))[0].body
       expect(JSON.parse(album.media).map((m: any) => m.type)).toEqual(['photo', 'video'])
-      // The video counts toward the files a post takes: up to 20 in an Instagram carousel (as many
-      // as a post takes), 10 in a Telegram album.
+      // The video counts toward the files a post takes: up to 10 in an Instagram carousel (the API
+      // takes no more, though the app takes 20) and in a Telegram album.
       const imgs = [img]
-      while (imgs.length < 19) imgs.push(await uploadPng(c))
+      while (imgs.length < 10) imgs.push(await uploadPng(c))
       const check = async (n: number) =>
         (
           await c.ok('posts.check', {
@@ -3409,7 +3410,10 @@ describe('channels and limits', () => {
           })
         ).problems
       expect(await check(10)).toEqual([])
-      expect(await check(20)).toEqual(['Telegram takes at most 10 photos and videos.'])
+      expect(await check(11)).toEqual([
+        'Instagram takes at most 10 photos and videos.',
+        'Telegram takes at most 10 photos and videos.',
+      ])
     } finally {
       await c.ok('settings.savePublicUrl', { url: s.base })
     }

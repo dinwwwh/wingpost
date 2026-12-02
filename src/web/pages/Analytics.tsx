@@ -161,7 +161,8 @@ export function Analytics() {
             </div>
           </div>
           <div></div>
-          <div className="xax">
+          {/* A week's dates on the smallest phones: every other one, so none run together. */}
+          <div className={days === 7 ? 'xax xax-7' : 'xax'}>
             {r.days.map((d, i) => {
               const pd = parts(d.date)
               // Counted back from the newest day, so the last day always has its date.

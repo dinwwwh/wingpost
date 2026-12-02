@@ -169,6 +169,8 @@ export function Calendar() {
     const p = posts.find((x) => x.id === id)
     if (!p) return toast('This post was moved or deleted meanwhile.')
     const old = zoned(postAt(p), tz)
+    // Let go where it was: nothing moved.
+    if (date === old.date && (time ?? old.time) === old.time) return
     const at = fromZoned(date, time ?? old.time, tz)
     await act(api.posts.move({ id: p.id, at }), `Moved to ${whenInText(at, tz)}`)
   }

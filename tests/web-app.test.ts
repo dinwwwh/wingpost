@@ -870,6 +870,49 @@ describe('web app', () => {
     await api.ok('groups.remove', { id: group.id })
   }, 30_000)
 
+  test('on a phone, a posting time being added shows whole, and a week of dates in Analytics never run together', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    const ctx = await browser.newContext({ ...devices['iPhone SE'], locale: 'en-US' })
+    const page = track(await ctx.newPage())
+    await login(page, 'full', 'Small phone')
+    // 11:45 shows as 11:45 AM, not cut to "1:45 AM": the field is as wide as what it holds.
+    await page.goto(new URL('queue', s.base).toString())
+    await page.getByRole('button', { name: 'Posting times' }).click()
+    await page.getByRole('button', { name: 'Add time' }).first().click()
+    const field = page.getByLabel(/^New time for/)
+    await field.fill('11:45')
+    const short = await field.evaluate((e: HTMLInputElement) => {
+      const c = e.cloneNode() as HTMLInputElement
+      c.style.width = ''
+      c.value = e.value
+      e.after(c)
+      const need = c.offsetWidth - e.offsetWidth
+      c.remove()
+      return need
+    })
+    expect(short).toBeLessThanOrEqual(0)
+    await page.keyboard.press('Escape')
+    // Each date shown under the week's chart ends before the next one starts.
+    await page.goto(new URL('analytics', s.base).toString())
+    await page.getByRole('button', { name: '7 days' }).click()
+    await see(page.locator('.xax span'))
+    const overlaps = await page.evaluate(() => {
+      const r = document.createRange()
+      const boxes = [...document.querySelectorAll('.xax span')]
+        .filter((e) => e.textContent.trim() && getComputedStyle(e).visibility !== 'hidden')
+        .map((e) => {
+          r.selectNodeContents(e)
+          const b = r.getBoundingClientRect()
+          return { t: e.textContent, left: b.left, right: b.right }
+        })
+      return boxes.filter((b, i) => i && boxes[i - 1].right + 2 > b.left).map((b) => b.t)
+    })
+    expect(overlaps).toEqual([])
+    await ctx.close()
+  }, 30_000)
+
   test('between a phone and a laptop, the top bar fits, with New post in view', async () => {
     // A Draft session has the widest bar: its access label as well as New post.
     const page = track(await browser.newPage({ viewport: { width: 1024, height: 700 } }))
@@ -2778,11 +2821,16 @@ describe('web app', () => {
     up.fail['api.x.com/2/tweets'] = {
       status: 403,
       body: { detail: 'You are not allowed to create a Tweet with duplicate content.' },
+      times: 2,
     }
     const p = await api.ok('posts.save', { channels: ['x'], text: 'Try me again', action: 'now' })
     await waitForPost(api, p.id, 'failed')
+    const p2 = await api.ok('posts.save', { channels: ['x'], text: 'Try me too', action: 'now' })
+    await waitForPost(api, p2.id, 'failed')
     const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
     await login(page, 'full', 'Laptop')
+    await see(page.locator('.fail-bar'), 'posts failed to publish. Open each one to see why')
+    await api.ok('posts.remove', { id: p2.id })
     // The strip on the calendar leads to the failed post, which says why: even while showing
     // another channel's posts, since it counts them all.
     await page.getByLabel('Show posts for').selectOption({ label: 'Bluesky' })
@@ -3000,6 +3048,19 @@ describe('web app', () => {
       }),
     )
     await movedTo(thu)
+    // Let go on its own day: nothing moves, and Activity says nothing.
+    await page.mouse.move(0, 0)
+    await gone(page.locator('.toast'))
+    const moves = async () => (await api.ok<any[]>('audit.list', { action: 'post.move' })).length
+    const before = await moves()
+    const card = page.locator('.mev', { hasText: 'Drag me' })
+    await card.dragTo(page.locator('.mday', { has: card }), { targetPosition: { x: 10, y: 60 } })
+    await page.waitForTimeout(500)
+    expect(await page.locator('.toast').count()).toBe(0)
+    expect(await moves()).toBe(before)
+    // Nor when asked for the time it has already.
+    await api.ok('posts.move', { id: p.id, at: thu })
+    expect(await moves()).toBe(before)
 
     await page
       .getByRole('group', { name: 'Calendar view' })

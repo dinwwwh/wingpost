@@ -958,6 +958,8 @@ export function setPostingTimes(
   change: { times?: string[]; add?: string; remove?: string },
 ) {
   const now = row(inst, id).postingTimes
+  const bad = [...(change.times ?? []), change.add].find((t) => t && !isTime(t))
+  if (bad) throw new UserError(`${bad} is not a time. Use HH:MM, like 09:30.`)
   const times = [...(change.times ?? now), ...(change.add ? [change.add] : [])].filter(
     (t) => t !== change.remove,
   )

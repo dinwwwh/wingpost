@@ -1734,3 +1734,10 @@ textarea,
     font-size: 16px !important;
   }
 }
+
+/* Analytics: a week's dates do not fit side by side on the smallest phones (320px). */
+@media (max-width: 359px) {
+  .xax-7 span:nth-last-child(even) {
+    visibility: hidden;
+  }
+}

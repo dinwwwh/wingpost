@@ -747,6 +747,7 @@ export function remove(inst: Instance, actor: Actor, id: string) {
 export function move(inst: Instance, actor: Actor, id: string, at: Date) {
   const p = changeable(inst, actor.scope, id, 'move')
   if (isOut(p.status)) throw new UserError('Published posts stay where they are.', 'CONFLICT')
+  if (p.scheduledAt && +p.scheduledAt === +at) return p
   if (p.status !== 'draft' && inPast(inst, at)) throw new UserError('That time is in the past.')
   if (p.status === 'failed') reschedule(inst, id, at)
   else

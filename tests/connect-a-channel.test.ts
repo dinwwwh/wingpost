@@ -1121,11 +1121,12 @@ describe('connecting a channel', () => {
 
   test('posting times are saved per channel', async () => {
     const c = await signIn(s)
+    // A time that cannot be read is refused, never dropped without a word.
+    expect(await c.err('channels.setPostingTimes', { id: 'x', add: '9:00' })).toBe(
+      '400 9:00 is not a time. Use HH:MM, like 09:30.',
+    )
     expect(
-      await c.ok('channels.setPostingTimes', {
-        id: 'x',
-        times: ['18:30', '09:00', 'bad', '09:00'],
-      }),
+      await c.ok('channels.setPostingTimes', { id: 'x', times: ['18:30', '09:00', '09:00'] }),
     ).toEqual(['09:00', '18:30'])
     // Saving the same times again, or a blank one, leaves Activity as it was.
     const logged = async () => (await c.ok<any[]>('audit.list', { action: 'channel.times' })).length
