@@ -1287,8 +1287,10 @@ describe('publishing a post', () => {
     // Bluesky was not posted twice.
     expect(up.find((x) => x.path.endsWith('createRecord')).length).toBe(before)
     expect(await c.err('posts.retry', { id: p.id })).toBe('409 Only failed posts can be retried.')
-    const log = await c.ok<any[]>('audit.list', { q: 'Flaky' })
-    expect(log.some((e) => e.summary.startsWith('Retried “Flaky”'))).toBe(true)
+    // Activity names only X, where it failed and was tried again: Bluesky had it already.
+    const log = (await c.ok<any[]>('audit.list', { q: 'Flaky' })).map((e) => e.summary)
+    expect(log).toContain('Retried “Flaky” on X')
+    expect(log.some((e) => e.startsWith('Could not publish “Flaky” on X.'))).toBe(true)
   }, 30_000)
 
   test('a failed post dragged to a later time goes out then', async () => {
