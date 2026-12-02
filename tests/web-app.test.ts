@@ -968,6 +968,15 @@ describe('web app', () => {
     await page.clock.fastForward(61_000)
     await see(page.locator('.ib-pane'), 'Second question')
     await gone(page.locator('.th .udot'))
+    // Done just as a third comes in, not yet on screen: that one keeps it open, and it shows.
+    up.state.xMentions = [mention('972', 'Third question'), ...up.state.xMentions]
+    await c.ok('inbox.sync')
+    await page.locator('.ib-head').getByRole('button', { name: 'Done' }).click()
+    await see(page.locator('.toast'), 'Marked as done')
+    await see(page.locator('.ib-pane .bubble'), 'Third question')
+    expect((await c.ok('inbox.threads', {})).threads.map((t: any) => t.snippet)).toContain(
+      'Third question',
+    )
 
     // A check that fails says so, and why, until one works.
     up.fail['api.x.com/2/users/42/mentions'] = {

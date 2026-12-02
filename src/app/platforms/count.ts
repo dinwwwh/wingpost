@@ -7,6 +7,15 @@ export const graphemes = (s: string) => {
   for (const _ of seg.segment(s)) n++
   return n
 }
+/** The first `n` characters as people see them: an emoji is never cut in half. */
+export function cut(s: string, n: number) {
+  let out = ''
+  for (const { segment } of seg.segment(s)) {
+    if (n-- <= 0) break
+    out += segment
+  }
+  return out
+}
 
 // twitter-text v3: these ranges weigh 1, everything else 2 (so CJK, Vietnamese letters like ế or ộ,
 // and most symbols count double). Each emoji counts 2 whatever its length; each link counts 23.
@@ -114,14 +123,17 @@ export const bytesFor = (id: string, text: string) =>
 /**
  * A reply as sent to someone it must name (Mastodon only tells people about a reply that mentions
  * them): `mention` goes first unless the text names them already, in any case ("@Ann@other.example,"
- * counts; "@annie" does not).
+ * counts; "@annie" does not). Someone on your own server ("@lou") is named by "@lou@server" too.
  */
 export function withMention(mention: string | null | undefined, text: string) {
   if (!mention) return text
+  const m = mention.toLowerCase()
+  const local = !m.slice(1).includes('@')
   const named = text
     .toLowerCase()
     .split(/\s+/)
-    .some((w) => w.replace(/\W+$/, '') === mention.toLowerCase())
+    .map((w) => w.replace(/\W+$/, ''))
+    .some((w) => w === m || (local && w.startsWith(`${m}@`)))
   return named ? text : `${mention} ${text}`
 }
 

@@ -37,9 +37,14 @@ const busy = new WeakMap<Instance, Set<string>>()
 // their jobs started, so posts caught up after downtime keep their order (a smaller one never jumps ahead).
 // A post waiting its turn takes no job slot, so other channels go on meanwhile.
 const lanes = new WeakMap<Instance, Map<string, Promise<unknown>>>()
-function inLane<T>(inst: Instance, channelId: string, fn: () => Promise<T>): Promise<T> {
+function inLane<T>(
+  inst: Instance,
+  job: JobRow,
+  channelId: string,
+  fn: () => Promise<T>,
+): Promise<T> {
   const m = lanes.get(inst) ?? lanes.set(inst, new Map()).get(inst)!
-  const run = inst.jobs.aside(m.get(channelId) ?? Promise.resolve()).then(fn)
+  const run = inst.jobs.aside(job.id, m.get(channelId) ?? Promise.resolve()).then(fn)
   const tail = run.catch(() => {})
   m.set(channelId, tail)
   void tail.then(() => m.get(channelId) === tail && m.delete(channelId))
@@ -84,7 +89,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
       going.map((tg) => tg.channelId),
     )
     const lines = [
-      `Missed its time (${when(inst, job.runAt)}) while ${BRAND.name} was off. Use Retry to post it now, or pick a new time.`,
+      `Missed its time (${when(inst, post.scheduledAt ?? job.runAt)}) while ${BRAND.name} was off. Use Retry to post it now, or pick a new time.`,
     ]
     for (const [n, tg] of going.entries()) {
       const msg = unsure(names[n], tg.sending!, tg.remoteParts?.length ?? 0)
@@ -141,18 +146,27 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
       set({ status: 'failed', error: msg })
       return `${name}: ${msg}`
     }
+    // Stopped before it is sent. One whose answer was lost on the last try may be out already: say
+    // so, so Retry is not taken as safe to send again.
+    const stop = (msg: string) =>
+      fail(
+        tg.sending == null
+          ? msg
+          : `${unsure(name, tg.sending, tg.remoteParts?.length ?? 0)} ${msg}`,
+      )
     // Turned off since the post was scheduled (or while it waited its turn): nothing goes out there.
-    const off = () => fail(`${name} is turned off. Turn it on in Settings, then use Retry.`)
+    const off = () => stop(`${name} is turned off. Turn it on in Settings, then use Retry.`)
     if (!r.enabled) return off()
-    if (gone) return fail(gone)
+    if (gone) return stop(gone)
     // Still waiting out a rate limit here: the other channels go on without it.
     if (tg.retryAt && tg.retryAt > t) {
       const ms = +tg.retryAt - +t
       waits.set(id, ms)
       return `${name}: ${next(tg.error ?? 'Waiting for its limit to reset.', ms)}`
     }
-    return inLane(inst, id, async () => {
-      if (queuePaused(inst)) {
+    return inLane(inst, job, id, async () => {
+      // Paused, or the server is stopping: nothing new starts, it waits as scheduled.
+      if (queuePaused(inst) || inst.jobs.draining) {
         held.add(id)
         return
       }

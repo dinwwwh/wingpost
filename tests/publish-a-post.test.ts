@@ -2589,6 +2589,116 @@ describe('a post is never sent twice', () => {
     return { up2, env, dataDir: a.dataDir, p, sent }
   }
 
+  test('a post whose answer was lost, on a channel turned off meanwhile, still says it may be out', async () => {
+    // The person turns X off while the post is going out; then the power goes.
+    const { up2, env, dataDir, p } = await crashWhileSending('Lost then off', (c2) =>
+      c2.ok('channels.setEnabled', { id: 'x', enabled: false }),
+    )
+    const b = await startServer({ upstream: up2.url, dataDir, env })
+    try {
+      const c3 = await signIn(b, 'full', 'Laptop')
+      const failed = await waitForPost(c3, p.id, 'failed', 15_000)
+      expect(failed.failReason).toContain('Not sure X got the post')
+      expect(failed.failReason).toContain('X is turned off')
+    } finally {
+      await b.stop()
+      void up2.stop()
+    }
+  }, 60_000)
+
+  test('stopping the server starts no new send: posts still waiting their turn wait for the next start', async () => {
+    const up2 = startUpstream()
+    const env = { WINGPOST_UPSTREAM_TIMEOUT_MS: '60000' }
+    const s1 = await startServer({ upstream: up2.url, env })
+    try {
+      const c1 = await signIn(s1, 'full', 'Laptop')
+      await connectAll(c1)
+      // Each X post takes 2 s to answer.
+      up2.fail['api.x.com/2/tweets'] = {
+        status: 0,
+        body: null,
+        method: 'POST',
+        lost: true,
+        hangMs: 2000,
+        times: 3,
+      }
+      const ids: string[] = []
+      for (const text of ['One', 'Two', 'Three'])
+        ids.push((await c1.ok('posts.save', { channels: ['x'], text, action: 'now' })).id)
+      const tweets = () => up2.find((x) => x.path === '/2/tweets' && x.method === 'POST')
+      await until(async () => tweets().length > 0)
+      const stopAt = Date.now()
+      await s1.stop()
+      expect(tweets().filter((x) => x.at > stopAt)).toHaveLength(0)
+      // The next start sends the rest, each once.
+      delete up2.fail['api.x.com/2/tweets']
+      const s2 = await startServer({ upstream: up2.url, dataDir: s1.dataDir, env })
+      try {
+        const c2 = await signIn(s2, 'full', 'Laptop')
+        for (const id of ids.slice(1)) await waitForPost(c2, id, 'published', 15_000)
+        expect(tweets()).toHaveLength(3)
+      } finally {
+        await s2.stop()
+      }
+    } finally {
+      void up2.stop()
+    }
+  }, 60_000)
+
+  test('a post waiting on two busy channels takes one job slot back, not two', async () => {
+    const up = startUpstream()
+    const s = await startServer({
+      upstream: up.url,
+      env: { WINGPOST_UPSTREAM_TIMEOUT_MS: '60000' },
+    })
+    try {
+      const c = await signIn(s, 'full', 'Laptop')
+      await connectAll(c)
+      await connectMastodon(c)
+      await connectTelegram(c)
+      await connectDiscord(c)
+      // Every send takes 3 s.
+      const slow = { status: 0, body: null, method: 'POST', lost: true, hangMs: 3000, times: 2 }
+      for (const k of [
+        'api.x.com/2/tweets',
+        'com.atproto.repo.createRecord',
+        'graph.facebook.com/v25.0/555/feed',
+        'social.example/api/v1/statuses',
+        'api.telegram.org/bot42:tg-secret/sendMessage',
+        'discord.com/api/webhooks/111/dc-secret',
+      ])
+        up.fail[k] = { ...slow }
+      up.clear()
+      const starts = () =>
+        up.seen
+          .filter(
+            (x) =>
+              x.method === 'POST' &&
+              /\/2\/tweets$|createRecord$|\/555\/feed$|\/api\/v1\/statuses$|sendMessage$|webhooks\/111\/dc-secret/.test(
+                x.path,
+              ),
+          )
+          .map((x) => x.at)
+      await c.ok('posts.save', { channels: ['x'], text: 'H1', action: 'now' })
+      await c.ok('posts.save', { channels: ['bluesky'], text: 'H2', action: 'now' })
+      await until(async () => starts().length >= 2)
+      // Waits on both busy channels, then four posts elsewhere.
+      const ids = [
+        (await c.ok('posts.save', { channels: ['x', 'bluesky'], text: 'M', action: 'now' })).id,
+      ]
+      for (const ch of ['facebook', 'mastodon', 'telegram', 'discord'])
+        ids.push((await c.ok('posts.save', { channels: [ch], text: `P ${ch}`, action: 'now' })).id)
+      for (const id of ids) await waitForPost(c, id, 'published', 30_000)
+      // At most 4 sends at once (the job limit).
+      const at = starts()
+      const peak = Math.max(...at.map((t0) => at.filter((t) => t <= t0 && t > t0 - 2800).length))
+      expect(peak).toBeLessThanOrEqual(4)
+    } finally {
+      await s.stop()
+      void up.stop()
+    }
+  }, 60_000)
+
   test('a post going out when the power went, with the queue paused, can still be changed', async () => {
     const { up2, env, dataDir, p } = await crashWhileSending('Paused crash', (c2) =>
       c2.ok('settings.setQueuePaused', { paused: true }),
@@ -2608,15 +2718,27 @@ describe('a post is never sent twice', () => {
   test('a post going out when the power went, then off for days, says it may be out already', async () => {
     const { up2, env, dataDir, p, sent } = await crashWhileSending('Long outage')
     const db = new Database(join(dataDir, 'wingpost.sqlite'))
-    const t = Date.now() - 2 * 86400_000
-    db.run(`UPDATE jobs SET run_at = ? WHERE kind = 'post.publish'`, [t])
+    // Its time was three days ago; it was then waiting to try again until two days ago.
+    const t = Math.floor((Date.now() - 3 * 86400_000) / 60_000) * 60_000
+    db.run(`UPDATE jobs SET run_at = ? WHERE kind = 'post.publish'`, [t + 86400_000 + 5 * 3600_000])
     db.run('UPDATE posts SET scheduled_at = ? WHERE id = ?', [t, p.id])
     db.close()
     const b = await startServer({ upstream: up2.url, dataDir, env })
     try {
       const c3 = await signIn(b, 'full', 'Laptop')
       const failed = await waitForPost(c3, p.id, 'failed', 15_000)
-      expect(failed.failReason).toStartWith('Missed its time')
+      // It names the post's own time, not the time it would have tried again.
+      const timeZone = (await c3.ok('state')).general.timezone
+      const at = new Date(t)
+        .toLocaleString('en-US', {
+          timeZone,
+          hour: 'numeric',
+          minute: '2-digit',
+          month: 'short',
+          day: 'numeric',
+        })
+        .replace(/\s/g, ' ')
+      expect(failed.failReason).toStartWith(`Missed its time (${at})`)
       expect(failed.failReason).toContain('Not sure X got the post')
       expect(failed.targets[0].error).toContain('Not sure X got the post')
       expect(sent()).toBe(1)
