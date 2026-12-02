@@ -113,7 +113,6 @@ export class Jobs {
       .run()
   }
 
-  /** Number of jobs of a kind that are waiting or running. */
   /** When the next run of `kind` is due, if one is queued. */
   private nextRun(kind: string) {
     return this.db

@@ -344,7 +344,7 @@ function Editor({
         ? `This post went out ${post.publishedAt ? whenInText(post.publishedAt, tz) : 'already'}.`
         : post.status === 'scheduled' && post.failReason
           ? post.failReason
-          : post.targets.some((t) => t.remoteUrl)
+          : partOut
             ? 'This post is out on some channels already.'
             : null
 
