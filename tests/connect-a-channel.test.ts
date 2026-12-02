@@ -1210,6 +1210,10 @@ describe('a sign-in that stops working', () => {
     }
     await c.ok('inbox.sync')
     expect(await statusOf(c, 'x')).toBe('expired')
+    // A Test refused again keeps it so, with keys pasted too.
+    up.fail['api.x.com/2/users/me'] = { status: 401, body: { title: 'Unauthorized' }, times: 1 }
+    await c.ok('channels.test', { id: 'x' })
+    expect(await statusOf(c, 'x')).toBe('expired')
     const p = await c.ok('posts.save', { channels: ['x'], text: 'Still works', action: 'now' })
     await waitForPost(c, p.id, 'published')
     expect(await statusOf(c, 'x')).toBe('ok')
@@ -1244,10 +1248,20 @@ describe('a sign-in that stops working', () => {
     up.clear()
     await c.ok('inbox.sync')
     expect(renewals()).toBe(1)
+    // A carousel sends its photos at once: they share one renewal too. (Threads fetches them from
+    // the server's public address.)
+    await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+    const photos = [await upload(c, PNG, 'a.png'), await upload(c, PNG, 'b.png')]
     up.clear()
-    const p = await c.ok('posts.save', { channels: ['threads'], text: 'Four', action: 'now' })
+    const p = await c.ok('posts.save', {
+      channels: ['threads'],
+      text: 'Four',
+      media: photos.map((m) => ({ id: m.id })),
+      action: 'now',
+    })
     await waitForPost(c, p.id, 'published')
     expect(renewals()).toBe(1)
     delete up.fail['graph.threads.net/refresh_access_token']
+    await c.ok('settings.savePublicUrl', { url: s.base })
   }, 30_000)
 })

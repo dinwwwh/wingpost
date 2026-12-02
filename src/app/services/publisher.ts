@@ -170,6 +170,8 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
       if (comment) texts.push(post.firstComment!)
       const { media: takes } = channels.limitsOf(inst, r)
       let inflight: number | null = null
+      // Something was sent with the sign-in in this run (not only parts saved before a restart).
+      let sent = false
       const progress: Progress = {
         done,
         key,
@@ -178,6 +180,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
           set({ sending: i })
         },
         created(i, id) {
+          sent = true
           inflight = null
           done[i] = id
           set({ sending: null, remoteParts: done, remoteId: done[0] })
@@ -200,7 +203,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
           retryAt: null,
           publishedAt: inst.now(),
         })
-        channels.worked(inst, id)
+        if (sent) channels.worked(inst, id)
       } catch (e) {
         let msg = errMsg(e)
         // No answer to a create request: it may have gone through. A platform that can look it up
