@@ -1969,6 +1969,19 @@ describe('publishing a post', () => {
     expect(sent.embed.images[0].alt).toBe('What the owner wrote')
   })
 
+  test("a sent post keeps the alt text it went out with when the file's alt text changes later", async () => {
+    const img = await uploadPng(c, 'dog.png', 'A dog')
+    const p = await c.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Look at this dog',
+      media: [{ id: img.id }],
+      action: 'now',
+    })
+    await waitForPost(c, p.id, 'published')
+    await c.ok('media.setAlt', { id: img.id, alt: 'A brown dog on a beach' })
+    expect((await c.ok('posts.get', { id: p.id })).media[0].alt).toBe('A dog')
+  })
+
   test('alt text written in Media later reaches a draft that uses the file, unless the draft has its own', async () => {
     const img = await uploadPng(c, 'chart.png', '')
     // As the composer saves it: with the alt text it shows, the file's own.

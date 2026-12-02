@@ -138,10 +138,11 @@ export function createFetchHandler(opts: {
     const hit = opts.provider.route(req)
     if (!hit) {
       // The public URL moved to a sub-path: a bookmark or an installed app at the old one follows.
-      const home = ['GET', 'HEAD'].includes(req.method) ? opts.provider.home?.(req) : null
       // A path, not an address made from the Host header: behind a proxy that would be plain
       // http or an inside name.
-      return home
+      const home = opts.provider.home?.(req)
+      if (home && new URL(req.url).pathname.includes('/api/rpc/')) return moved(home)
+      return home && ['GET', 'HEAD'].includes(req.method)
         ? new Response(null, { status: 302, headers: { location: home } })
         : new Response('Not found', { status: 404 })
     }
@@ -236,6 +237,25 @@ export function createFetchHandler(opts: {
       }
       return send(req, html, headers, () => Bun.gzipSync(html))
     }
+    // An app still open at a sub-path the public URL moved away from.
+    if (path.includes('api/rpc/')) return moved(baseUrl.pathname)
     return new Response('Not found', { status: 404 })
   }
 }
+
+/**
+ * The answer to an app still open at an address the public URL moved away from (another device or
+ * `wingpost url` changed it): an API error that names where the app is now, so it goes there.
+ */
+const moved = (home: string) =>
+  Response.json(
+    {
+      json: {
+        defined: false,
+        code: 'MOVED',
+        message: `Wingpost moved to ${home}. Open it there.`,
+        data: { home },
+      },
+    },
+    { status: 404 },
+  )

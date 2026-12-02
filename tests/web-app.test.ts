@@ -12,6 +12,7 @@ import {
   connectMastodon,
   connectTelegram,
   cutOff,
+  freePort,
   mp4,
   PNG,
   type Server,
@@ -151,6 +152,84 @@ describe('web app', () => {
     await see(page.getByRole('heading', { name: 'Where do you post?' }))
     await ctx.close()
   }, 30_000)
+
+  describe('offline, with more than one address on a domain', () => {
+    async function openHere(page: Page, server: Server, at: string) {
+      await page.goto(at)
+      await page.locator('#code-in').fill(await server.code('full', 'Laptop'))
+      await page.getByRole('button', { name: 'Unlock workspace' }).click()
+      await see(page.getByRole('heading', { name: 'Calendar' }))
+      await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined))
+      await Bun.sleep(500)
+    }
+    const away = (page: Page) => see(page.getByRole('heading', { name: 'Can’t reach Wingpost' }))
+
+    test('two Wingposts behind one proxy, at /a/ and /b/: each still opens offline', async () => {
+      const port = freePort()
+      const at = `http://127.0.0.1:${port}`
+      const a = await startServer()
+      const b = await startServer()
+      await a.cli('url', `${at}/a/`)
+      await b.cli('url', `${at}/b/`)
+      const proxy = Bun.serve({
+        port,
+        hostname: '127.0.0.1',
+        async fetch(req) {
+          const u = new URL(req.url)
+          const to = u.pathname.startsWith('/b') ? b.port : a.port
+          const headers = new Headers(req.headers)
+          headers.set('accept-encoding', 'identity')
+          const r = await fetch(`http://127.0.0.1:${to}${u.pathname}${u.search}`, {
+            method: req.method,
+            headers,
+            body: req.body,
+            redirect: 'manual',
+          })
+          return new Response(r.body, { status: r.status, headers: r.headers })
+        },
+      })
+      const ctx = await browser.newContext()
+      try {
+        await (await signIn({ ...a, base: `${at}/a/` })).ok('settings.finishSetup')
+        await (await signIn({ ...b, base: `${at}/b/` })).ok('settings.finishSetup')
+        const page = track(await ctx.newPage())
+        await openHere(page, a, `${at}/a/`)
+        await openHere(page, b, `${at}/b/`)
+        await (await ctx.newCDPSession(page)).send('Network.clearBrowserCache')
+        await ctx.setOffline(true)
+        await page.goto(`${at}/a/`).catch(() => {})
+        await away(page)
+      } finally {
+        await ctx.close()
+        void proxy.stop(true)
+        await a.stop()
+        await b.stop()
+      }
+    }, 60_000)
+
+    test('the old address of an app moved to a sub-path says it cannot reach Wingpost when offline', async () => {
+      const fresh = await startServer()
+      const ctx = await browser.newContext()
+      try {
+        const c = await signIn(fresh)
+        await c.ok('settings.finishSetup')
+        const page = track(await ctx.newPage())
+        await openHere(page, fresh, fresh.base)
+        await c.ok('settings.savePublicUrl', { url: fresh.base + 'wp/' })
+        // The home-screen icon still opens the old address; online it goes on to /wp/.
+        await page.goto(fresh.base)
+        await see(page.getByRole('heading', { name: 'Calendar' }))
+        await Bun.sleep(1000)
+        await (await ctx.newCDPSession(page)).send('Network.clearBrowserCache')
+        await ctx.setOffline(true)
+        await page.goto(fresh.base).catch(() => {})
+        await away(page)
+      } finally {
+        await ctx.close()
+        await fresh.stop()
+      }
+    }, 60_000)
+  })
 
   test('sign in, set up Bluesky, write and schedule a post, see it on the calendar', async () => {
     const page = track(
@@ -2164,6 +2243,25 @@ describe('web app', () => {
     await page.close()
   }, 30_000)
 
+  test('when the app cannot load just after signing in, it says it cannot reach Wingpost, then opens by itself', async () => {
+    const page = track(await browser.newPage())
+    try {
+      await page.goto(s.base)
+      // The small "who am I" answer gets through; the app's own data does not (the connection drops).
+      let down = true
+      await page.route('**/api/rpc/state', (r) =>
+        down ? r.abort('internetdisconnected') : r.continue(),
+      )
+      await page.locator('#code-in').fill(await s.code('full', 'Patchy phone'))
+      await page.getByRole('button', { name: 'Unlock workspace' }).click()
+      await see(page.getByRole('heading', { name: 'Can’t reach Wingpost' }))
+      down = false
+      await gone(page.getByRole('heading', { name: 'Can’t reach Wingpost' }))
+    } finally {
+      await page.close()
+    }
+  }, 30_000)
+
   test('Setup saves the public URL once as you type it, and another path only on Save', async () => {
     const fresh = await startServer({ upstream: up.url })
     const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
@@ -2194,6 +2292,29 @@ describe('web app', () => {
     }
   }, 30_000)
 
+  test('a public URL typed on Setup while offline offers Save, and is saved once back online', async () => {
+    const fresh = await startServer({ upstream: up.url })
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+    try {
+      const page = track(await ctx.newPage())
+      await page.goto(fresh.base)
+      await page.locator('#code-in').fill(await fresh.code('full', 'Laptop'))
+      await page.getByRole('button', { name: 'Unlock workspace' }).click()
+      await see(page.getByRole('heading', { name: 'Where do you post?' }))
+      const c = await signIn(fresh, 'full', 'Check')
+      await until(async () => (await c.ok('state')).urlSource === 'saved')
+      await ctx.setOffline(true)
+      await page.locator('#public-url').fill('https://post.example.com')
+      await see(page.getByRole('button', { name: 'Save' }))
+      await ctx.setOffline(false)
+      await until(async () => (await c.ok('state')).baseUrl === 'https://post.example.com/')
+      await gone(page.getByRole('button', { name: 'Save' }))
+    } finally {
+      await ctx.close()
+      await fresh.stop()
+    }
+  }, 30_000)
+
   test('Setup at the address the server assumes saves it, and a URL saved elsewhere meanwhile stays', async () => {
     const fresh = await startServer({ upstream: up.url, noUrl: true })
     const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
@@ -2220,6 +2341,45 @@ describe('web app', () => {
       await fresh.stop()
     }
   }, 30_000)
+
+  test('an app or sign-in screen left open while the public URL moves elsewhere goes to the new address', async () => {
+    const fresh = await startServer({ upstream: up.url })
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+    try {
+      await (await signIn(fresh)).ok('settings.finishSetup')
+      const app = track(await ctx.newPage())
+      await app.goto(fresh.base + 'settings/general')
+      await app.locator('#code-in').fill(await fresh.code('full', 'Phone'))
+      await app.getByRole('button', { name: 'Unlock workspace' }).click()
+      await see(app.getByRole('button', { name: 'Save changes' }))
+      const signing = track(await browser.newPage())
+      await signing.goto(fresh.base)
+      await see(signing.locator('#code-in'))
+      // As behind a proxy at a sub-path: docker exec wingpost wingpost url …/wp
+      expect((await fresh.cli('url', fresh.base + 'wp')).code).toBe(0)
+      await app.getByRole('button', { name: 'Save changes' }).click()
+      await app.waitForURL(`${fresh.base}wp/`)
+      await see(app.getByRole('heading', { name: 'Calendar' }))
+      await signing.locator('#code-in').fill(await fresh.code('full', 'Tablet'))
+      await signing.getByRole('button', { name: 'Unlock workspace' }).click()
+      await signing.waitForURL(`${fresh.base}wp/`)
+      await signing.locator('#code-in').fill(await fresh.code('full', 'Tablet'))
+      await signing.getByRole('button', { name: 'Unlock workspace' }).click()
+      await see(signing.getByRole('heading', { name: 'Calendar' }))
+      await signing.close()
+      // And back to the root: the app open at /wp/ follows too.
+      expect((await fresh.cli('url', fresh.base)).code).toBe(0)
+      await app
+        .getByRole('button', { name: /^Queue/ })
+        .first()
+        .click()
+      await app.waitForURL(fresh.base)
+      await see(app.getByRole('heading', { name: 'Calendar' }))
+    } finally {
+      await ctx.close()
+      await fresh.stop()
+    }
+  }, 45_000)
 
   test('moving the app from a sub-path to the root keeps this device signed in', async () => {
     const fresh = await startServer({ upstream: up.url })

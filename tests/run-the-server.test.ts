@@ -36,7 +36,12 @@ describe('serving under a sub-path', () => {
       })
       expect([r.status, r.headers.get('location')]).toEqual([302, '/wp/'])
     }
-    expect((await fetch(origin + '/api/rpc/state', { method: 'POST' })).status).toBe(404)
+    // An app still open at the old address is told where the app is now.
+    const call = await fetch(origin + '/api/rpc/state', { method: 'POST' })
+    expect([call.status, await call.json()]).toEqual([
+      404,
+      { json: expect.objectContaining({ code: 'MOVED', data: { home: '/wp/' } }) },
+    ])
 
     const man = await (await fetch(s.base + 'manifest.webmanifest')).json()
     expect(man).toMatchObject({
