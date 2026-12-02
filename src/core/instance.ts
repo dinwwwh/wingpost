@@ -205,33 +205,67 @@ function bodySize(b: unknown): number {
 /** Slow uplinks: an upload gets one more second for every 256 KB it carries. */
 const UPLOAD_BYTES_PER_SEC = 256 * 1024
 
-/** A stuck platform API must not hold the job queue forever. */
+/**
+ * A stuck platform API must not hold the job queue forever. The answer must start in time; its
+ * body (a big download) may take longer, as long as it keeps coming.
+ */
 function withTimeout(f: typeof fetch, base: number): typeof fetch {
   return (async (input: RequestInfo | URL, init: RequestInit = {}) => {
     // A streamed body (a form with files) says its size in content-length.
     const size = Number(new Headers(init.headers).get('content-length')) || bodySize(init.body)
     const ms = base + Math.ceil(size / UPLOAD_BYTES_PER_SEC) * 1000
-    const timeout = AbortSignal.timeout(ms)
+    const host =
+      URL.parse(input instanceof Request ? input.url : String(input))?.host ?? 'the server'
+    const stop = new AbortController()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const giveUpIn = (t: number, why: string) => {
+      clearTimeout(timer)
+      timer = setTimeout(() => stop.abort(new Error(why)), t)
+    }
     // Race as well as abort, in case the underlying fetch ignores the signal.
     const gaveUp = new Promise<never>((_, reject) =>
-      timeout.addEventListener('abort', () => reject(timeout.reason as Error), { once: true }),
+      stop.signal.addEventListener('abort', () => reject(stop.signal.reason as Error), {
+        once: true,
+      }),
     )
+    giveUpIn(ms, `No answer from ${host} after ${Math.round(ms / 1000)} s`)
+    let res: Response
     try {
-      return await Promise.race([
+      res = await Promise.race([
         f(input, {
           ...init,
-          signal: init.signal ? AbortSignal.any([init.signal, timeout]) : timeout,
+          signal: init.signal ? AbortSignal.any([init.signal, stop.signal]) : stop.signal,
         }),
         gaveUp,
       ])
     } catch (e) {
-      if (timeout.aborted) {
-        const host =
-          URL.parse(input instanceof Request ? input.url : String(input))?.host ?? 'the server'
-        throw new Error(`No answer from ${host} after ${Math.round(ms / 1000)} s`, { cause: e })
-      }
+      clearTimeout(timer)
+      if (stop.signal.aborted) throw new Error((stop.signal.reason as Error).message, { cause: e })
       throw e
     }
+    if (!res.body) {
+      clearTimeout(timer)
+      return res
+    }
+    const stalled = `${host} stopped sending for ${Math.round(base / 1000)} s`
+    giveUpIn(base, stalled)
+    const body = res.body.pipeThrough(
+      new TransformStream<Uint8Array, Uint8Array>({
+        start(c) {
+          stop.signal.addEventListener('abort', () => c.error(stop.signal.reason), { once: true })
+        },
+        transform(chunk, c) {
+          giveUpIn(base, stalled)
+          c.enqueue(chunk)
+        },
+        flush: () => clearTimeout(timer),
+      }),
+    )
+    return new Response(body, {
+      status: res.status,
+      statusText: res.statusText,
+      headers: res.headers,
+    })
   }) as typeof fetch
 }
 
