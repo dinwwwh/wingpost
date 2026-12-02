@@ -202,7 +202,7 @@ export const instagram: Platform = {
             }),
           ),
         )
-        await Promise.all(items.map((x) => ready(ctx, x)))
+        await Promise.all(items.map((x, i) => ready(ctx, x, media[i].name)))
         id = await container(ctx, userId, {
           media_type: 'CAROUSEL',
           children: items.join(','),
@@ -215,7 +215,7 @@ export const instagram: Platform = {
           video_url: mediaLink(one, 'Instagram'),
           caption,
         })
-      await ready(ctx, id)
+      await ready(ctx, id, media.length > 1 ? undefined : one.name)
       progress.sending(0)
       const r = await api(
         ctx,

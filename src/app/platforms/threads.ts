@@ -61,13 +61,13 @@ async function container(
   }
   if (media.length === 1) {
     const id = await mediaContainer(ctx, user, media[0], base)
-    await ready(ctx, id)
+    await ready(ctx, id, media[0].name)
     return id
   }
   const items = await Promise.all(
     media.map((m) => mediaContainer(ctx, user, m, { is_carousel_item: 'true' })),
   )
-  await Promise.all(items.map((id) => ready(ctx, id)))
+  await Promise.all(items.map((id, i) => ready(ctx, id, media[i].name)))
   const { id } = await api(
     ctx,
     `${user}/threads`,

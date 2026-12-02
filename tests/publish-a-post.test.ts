@@ -3787,3 +3787,121 @@ describe('changing a post as it goes out', () => {
     await waitForPost(c2, p.id, 'failed')
   })
 })
+
+describe('a failed Instagram, Threads or LinkedIn post says what failed', () => {
+  let s2: Server
+  let c2: Awaited<ReturnType<typeof signIn>>
+  beforeAll(async () => {
+    s2 = await startServer({ upstream: up.url, env: { WINGPOST_UPSTREAM_TIMEOUT_MS: '1000' } })
+    c2 = await signIn(s2, 'full', 'Laptop')
+    await connectInstagram(c2)
+    await connectThreads(c2)
+    await connectLinkedIn(c2)
+    await c2.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+  })
+  afterAll(() => s2.stop())
+  const failed = (id: string) =>
+    until(async () => {
+      const x = await c2.ok('posts.get', { id })
+      return x.status === 'failed' && x
+    }, 20_000)
+  // Each test sets one failure on the mock and takes it off after.
+  const failing = async (key: string, f: (typeof up.fail)[string], run: () => Promise<void>) => {
+    up.fail[key] = f
+    try {
+      await run()
+    } finally {
+      delete up.fail[key]
+    }
+  }
+
+  test('a thread refused partway counts its parts without the first comment', async () => {
+    // Part 1's container and publish go through; part 2's container is refused.
+    await failing(
+      'graph.threads.net/v1.0/77/threads',
+      {
+        status: 400,
+        method: 'POST',
+        body: { error: { message: 'Bad part', code: 100 } },
+        after: 2,
+        times: 1,
+      },
+      async () => {
+        const p = await c2.ok('posts.save', {
+          channels: ['threads'],
+          text: 'One',
+          thread: ['Two', 'Three'],
+          firstComment: 'Links below',
+          action: 'now',
+        })
+        expect((await failed(p.id)).targets[0].error).toStartWith(
+          'Part 2 of 3 failed (part 1 is out)',
+        )
+      },
+    )
+  }, 30_000)
+
+  test('a first comment whose answer was lost is called the first comment', async () => {
+    const a = await addFile(c2, photo(40, 40), 'a.png', 'A')
+    await failing(
+      'graph.instagram.com/v26.0/ig',
+      { status: 0, method: 'POST', body: null, lost: true, hangMs: 3000, times: 1 },
+      async () => {
+        const p = await c2.ok('posts.save', {
+          channels: ['instagram'],
+          text: 'Photo',
+          firstComment: '#tags',
+          media: [{ id: a.id }],
+          action: 'now',
+        })
+        expect((await failed(p.id)).targets[0].error).toContain(
+          'Not sure Instagram got the first comment',
+        )
+      },
+    )
+    await failing(
+      'api.linkedin.com/rest/socialActions',
+      { status: 0, method: 'POST', body: null, lost: true, hangMs: 3000, after: 2, times: 1 },
+      async () => {
+        const p = await c2.ok('posts.save', {
+          channels: ['linkedin'],
+          text: 'One',
+          thread: ['Two', 'Three'],
+          firstComment: 'Comment',
+          action: 'now',
+        })
+        expect((await failed(p.id)).targets[0].error).toContain(
+          'Not sure LinkedIn got the first comment',
+        )
+      },
+    )
+  }, 45_000)
+
+  test('a carousel file Instagram cannot use is named', async () => {
+    const a = await addFile(c2, photo(40, 40), 'beach.png', 'A')
+    const b = await addFile(c2, photo(40, 40), 'sunset.png', 'B')
+    await failing(
+      'graph.instagram.com/v26.0/ic',
+      {
+        status: 200,
+        method: 'GET',
+        body: {
+          status_code: 'ERROR',
+          status: 'Error: Media upload has failed with error code 2207026',
+        },
+        times: 1,
+      },
+      async () => {
+        const p = await c2.ok('posts.save', {
+          channels: ['instagram'],
+          text: 'Two photos',
+          media: [{ id: a.id }, { id: b.id }],
+          action: 'now',
+        })
+        expect((await failed(p.id)).targets[0].error).toMatch(
+          /^Instagram could not use (beach|sunset)\.png: /,
+        )
+      },
+    )
+  }, 30_000)
+})
