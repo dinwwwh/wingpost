@@ -520,15 +520,17 @@ function mediaRows(inst: Instance, refs: { id: string }[]) {
     .all()
 }
 
+/** The post a save with this key made, if any. */
+export const byKey = (inst: Instance, key: string | undefined) =>
+  key ? inst.db.select().from(posts).where(eq(posts.saveKey, key)).get() : undefined
+
 /** Saves a post for `actor` and logs it. Draft access keeps to drafts. */
 export function save(inst: Instance, actor: Actor, input: SaveInput): PostDTO {
   if (input.action !== 'draft' && !allows(actor.scope, 'write'))
     throw new UserError('This session can save drafts only.', 'FORBIDDEN')
   // Sent again after its answer was lost: it changes what the first one saved, and a post that
   // went out meanwhile is left as it is.
-  const again = input.key
-    ? inst.db.select().from(posts).where(eq(posts.saveKey, input.key)).get()
-    : undefined
+  const again = byKey(inst, input.key)
   if (again && (input.id ?? again.id) === again.id) {
     if (again.status === 'publishing' || again.status === 'published' || someOut(inst, again.id))
       return get(inst, again.id)

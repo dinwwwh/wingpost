@@ -2370,6 +2370,35 @@ describe('web app', () => {
     await shot(page, '06a-settings-groups')
     await page.getByRole('button', { name: 'Edit' }).click()
     await gone(form)
+    // Saving here sends only what was changed here: a change made on another device while the
+    // editor was open stays.
+    const id = (await api.ok('state')).groups[0].id
+    const elsewhere = async (change: object, shows: Locator) => {
+      await page.getByRole('button', { name: 'Edit' }).click()
+      await api.ok('groups.save', { id, ...change })
+      await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+      await shows.waitFor({ timeout: T })
+    }
+    const group = async () => (await api.ok('state')).groups[0]
+    await elsewhere(
+      { channels: ['x', 'bluesky', 'mastodon', 'facebook'] },
+      page.locator('.grp-tiles [title="Facebook"]'),
+    )
+    await form.getByLabel('Name').fill('Customers')
+    await form.getByRole('button', { name: 'Done' }).click()
+    await gone(form)
+    expect(await group()).toMatchObject({
+      name: 'Customers',
+      channels: ['x', 'facebook', 'bluesky', 'mastodon'],
+    })
+    await elsewhere(
+      { name: 'Clients' },
+      page.locator('.grp-card .drow strong', { hasText: /^Clients$/ }),
+    )
+    await form.getByLabel('Facebook', { exact: true }).uncheck()
+    await form.getByRole('button', { name: 'Done' }).click()
+    await gone(form)
+    expect(await group()).toMatchObject({ name: 'Clients', channels: ['x', 'bluesky', 'mastodon'] })
 
     // One click picks the group's channels.
     await page.getByRole('button', { name: 'New post' }).click()

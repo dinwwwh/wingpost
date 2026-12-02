@@ -151,8 +151,14 @@ const slim = (p: posts.PostDTO) => ({
   updated_at: p.updatedAt,
 })
 
-const save = (inst: Instance, actor: Actor, input: posts.SaveInput) =>
-  slim(posts.save(inst, actor, input))
+/**
+ * A new post sent again with its key gets the post it made, as it is now: a repeat of the call
+ * never changes it (update_post does, when it is on).
+ */
+const save = (inst: Instance, actor: Actor, input: posts.SaveInput) => {
+  const made = !input.id && posts.byKey(inst, input.key)
+  return slim(made ? posts.get(inst, made.id) : posts.save(inst, actor, input))
+}
 
 /** Saves a post to go out, saying so when the queue is paused: it waits until resumed. */
 const send = (inst: Instance, actor: Actor, input: posts.SaveInput) => {
@@ -613,6 +619,8 @@ export async function handleMcp(
     return Response.json(rpcErr(null, -32700, 'Parse error'), { status: 400 })
   }
   const batch = Array.isArray(body)
+  if (batch && !body.length)
+    return Response.json(rpcErr(null, -32600, 'Invalid request: an empty batch'), { status: 400 })
   // Each message may fetch a file by link: a batch is kept to a handful.
   if (batch && body.length > MAX_BATCH)
     return Response.json(
@@ -651,8 +659,11 @@ const rpcErr = (id: unknown, code: number, message: string) => ({
 })
 
 async function handleOne(inst: Instance, actor: Actor, m: any): Promise<unknown> {
-  if (m?.id === undefined) return null // a notification gets no answer
+  if (!m || typeof m !== 'object' || Array.isArray(m))
+    return rpcErr(null, -32600, 'Invalid request: send a JSON-RPC message')
+  if (m.id === undefined) return null // a notification gets no answer
   const { id } = m
+  if (typeof m.method !== 'string') return rpcErr(id, -32600, 'Invalid request: no method')
   const reply = (result: unknown) => ({ jsonrpc: '2.0', id, result })
   switch (m.method) {
     case 'initialize':

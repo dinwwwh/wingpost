@@ -354,6 +354,8 @@ function GroupRow({
 }) {
   const { state, canFull } = useApp()
   const fresh = g.id === 'new'
+  // The group as the form opened, so only what was changed here is sent.
+  const [opened] = React.useState(g)
   const [name, setName] = React.useState(g.name)
   const [picked, setSel] = React.useState(g.channels)
   // A channel removed meanwhile drops out, so saving still works.
@@ -362,12 +364,12 @@ function GroupRow({
   async function done(e: React.FormEvent) {
     e.preventDefault()
     // Only what was changed here, so a change made elsewhere meanwhile stays.
-    const had = g.channels.filter((id) => state.channels.some((c) => c.id === id))
+    const had = opened.channels.filter((id) => state.channels.some((c) => c.id === id))
     const input = fresh
       ? { name, channels: sel }
       : {
           id: g.id,
-          name: name !== g.name ? name : undefined,
+          name: name !== opened.name ? name : undefined,
           channels: sel.join() !== had.join() ? sel : undefined,
         }
     await one(async () => {

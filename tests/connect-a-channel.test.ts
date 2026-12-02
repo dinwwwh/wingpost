@@ -430,6 +430,18 @@ describe('connecting a channel', () => {
     })
     // The guide fills in this server's callback URL.
     expect(th.guide.find((g: any) => g.copy)?.copy.value).toBe(`${s.base}oauth/threads/callback`)
+
+    // Replies turned on after signing in without them: it says so, and the inbox waits for
+    // Reconnect instead of checking with a sign-in that cannot read them.
+    await c.ok('channels.setFeature', { id: 'threads', feature: 'inbox', on: false })
+    await signInOn(c, 'threads')
+    const on = await c.ok('channels.setFeature', { id: 'threads', feature: 'inbox', on: true })
+    expect(on.permissions.find((p: any) => p.id === 'threads_read_replies').granted).toBe(false)
+    expect(on.inbox).toBeNull()
+    await signInOn(c, 'threads')
+    const back = (await c.ok<any[]>('channels.list')).find((x) => x.id === 'threads')
+    expect(back.permissions.find((p: any) => p.id === 'threads_read_replies').granted).toBe(true)
+    expect(back.inbox).not.toBeNull()
   })
 
   test('LinkedIn connects by signing in there, and asks again after 60 days', async () => {
@@ -664,11 +676,17 @@ describe('connecting a channel', () => {
     expect(up.find((x) => x.path.endsWith('/777/feed'))[0].headers.authorization).toBe(
       'Bearer side-token',
     )
-    // Signing in again keeps the chosen Page.
+    // Signing in again keeps the chosen Page, after Disconnect too.
     await signInOn(c, 'facebook')
     expect((await c.ok<any[]>('channels.list')).find((x) => x.id === 'facebook').account.name).toBe(
       'Side Page',
     )
+    await c.ok('channels.disconnect', { id: 'facebook' })
+    await signInOn(c, 'facebook')
+    expect((await c.ok<any[]>('channels.list')).find((x) => x.id === 'facebook')).toMatchObject({
+      status: 'ok',
+      account: { name: 'Side Page' },
+    })
     await c.ok('channels.choose', { id: 'facebook', accountId: '555' })
     // A second Facebook account on the same app, signed in as the same person: it takes the Page
     // not connected yet.

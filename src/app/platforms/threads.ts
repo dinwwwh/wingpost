@@ -181,6 +181,7 @@ export const threads: Platform = {
   inboxEvery: 15,
 
   authorize,
+  granted: (ctx) => (ctx.token as MetaToken | undefined)?.scopes,
 
   async callback(ctx, params, redirectUri) {
     await signIn(ctx, params, redirectUri)
