@@ -1593,6 +1593,38 @@ describe('web app', () => {
     await ctx.close()
   }, 30_000)
 
+  test('a channel removed elsewhere while the composer is open drops out, and the post still saves', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await connectAll(c)
+    await c.ok('settings.finishSetup')
+    const b2 = await c.ok('channels.add', { platform: 'bluesky' })
+    await c.ok('channels.saveKeys', {
+      id: b2.id,
+      keys: { handle: 'work.bsky.social', appPassword: 'app-pass-1234' },
+    })
+    await c.ok('channels.test', { id: b2.id })
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'full', 'Open composer')
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    const chip = dialog.locator('.chps').getByRole('button', { name: /work\.bsky\.social/ })
+    await see(chip)
+    expect(await chip.getAttribute('aria-pressed')).toBe('true')
+    await dialog.getByLabel('Post text').fill('Saved anyway')
+    // Removed in another tab or by an agent; the app hears of it on its next refresh.
+    await c.ok('channels.remove', { id: b2.id })
+    await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+    await gone(chip)
+    await dialog.getByRole('button', { name: 'Save draft' }).click()
+    await gone(dialog)
+    const saved = (await c.ok<any[]>('posts.list', { status: ['draft'] })).find(
+      (x: any) => x.text === 'Saved anyway',
+    )
+    expect(saved.channels).not.toContain(b2.id)
+    expect(saved.channels.length).toBeGreaterThan(0)
+    await page.close()
+  }, 30_000)
+
   test('a post deleted elsewhere says so when opened, and leaves the list', async () => {
     const c = await signIn(s, 'full', 'API')
     await c.ok('settings.finishSetup')

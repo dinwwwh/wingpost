@@ -1,4 +1,4 @@
-import { and, count, eq, gte, inArray, ne, sql } from 'drizzle-orm'
+import { and, count, eq, gte, inArray, isNotNull, ne, sql } from 'drizzle-orm'
 
 import { BRAND } from '../../brand'
 import { newToken } from '../../core/auth/tokens'
@@ -88,13 +88,22 @@ function labels(rows: Row[]): Map<string, string> {
 /** The account names shown beside a platform tile, numbered where two are the same. */
 const accountNames = (rows: Row[]) => numbered(rows, (r) => r.accountName)
 
-/** How people see a channel in lists and the activity log. A removed one shows its id. */
-export const nameOf = (inst: Instance, id: string) => labels(all(inst)).get(id) ?? id
+/** A removed channel, by its platform: "X (removed)". */
+function removedName(id: string) {
+  try {
+    return `${platform(id.replace(/-\d+$/, '')).name} (removed)`
+  } catch {
+    return id
+  }
+}
+
+/** How people see a channel in lists and the activity log. */
+export const nameOf = (inst: Instance, id: string) => namesOf(inst, [id])[0]
 
 /** nameOf for several channels, reading them once. */
 export function namesOf(inst: Instance, ids: string[]): string[] {
   const names = labels(all(inst))
-  return ids.map((id) => names.get(id) ?? id)
+  return ids.map((id) => names.get(id) ?? removedName(id))
 }
 
 const isApp = (r: Row, f: KeyField) => !!f.app && !!r.appId
@@ -149,7 +158,7 @@ function setStatus(inst: Instance, id: string, status: ChannelStatus, extra: Sta
     .run()
 }
 
-/** Another channel of this platform already connected as `accountId`. */
+/** Another channel of this platform connected as `accountId` (a disconnected one keeps its id but is free). */
 const twinOf = (inst: Instance, id: string, accountId: string | undefined) =>
   accountId
     ? inst.db
@@ -159,6 +168,7 @@ const twinOf = (inst: Instance, id: string, accountId: string | undefined) =>
           and(
             eq(channels.platform, row(inst, id).platform),
             eq(channels.accountId, accountId),
+            isNotNull(channels.accountName),
             ne(channels.id, id),
           ),
         )
@@ -173,6 +183,14 @@ async function connectedAs(inst: Instance, id: string, acc: Account) {
     throw new UserError(
       `${nameOf(inst, twin.id)} is already connected as ${acc.handle ?? acc.name}. To add another account, sign out of it on ${platformOf(inst, id).name} first.`,
     )
+  // Now another account: what the old one was sent and said is not this one's to answer.
+  const was = row(inst, id).accountId
+  if (was && was !== acc.id) {
+    inst.db.delete(inbox).where(eq(inbox.channelId, id)).run()
+    inst.db.delete(metrics).where(eq(metrics.channelId, id)).run()
+    for (const k of ['inbox:last', 'inbox:since', 'inbox:error', 'memo'])
+      inst.settings.delete(`${k}:${id}`)
+  }
   await savePicture(inst, id, acc.picture)
   if (acc.limit) inst.settings.set(`limit:${id}`, acc.limit)
   else inst.settings.delete(`limit:${id}`)
@@ -834,20 +852,33 @@ export async function finishOAuth(inst: Instance, platformId: string, params: UR
   if (!saved || !r || r.platform !== platformId || saved.exp < inst.now().getTime())
     throw new UserError('This sign-in link expired. Start the connection again from Settings.')
   const p = platform(platformId)
-  let acc = await p.callback!(ctxOf(inst, r), params, callbackUrl(inst, p.id))
-  // A login with several Pages picks the first: when that one is connected already, take one
-  // that is not (adding a second Facebook Page).
-  if (twinOf(inst, r.id, acc.id) && p.choose) {
-    const free = p.choices?.(ctxFor(inst, r.id)).find((c) => !twinOf(inst, r.id, c.id))
-    if (free) acc = await p.choose(ctxFor(inst, r.id), free.id)
-  }
-  try {
+  const account = await keepingSignIn(inst, r.id, async () => {
+    let acc = await p.callback!(ctxOf(inst, r), params, callbackUrl(inst, p.id))
+    // A login with several Pages picks the first: when that one is connected already, take one
+    // that is not (adding a second Facebook Page).
+    if (twinOf(inst, r.id, acc.id) && p.choose) {
+      const free = p.choices?.(ctxFor(inst, r.id)).find((c) => !twinOf(inst, r.id, c.id))
+      if (free) acc = await p.choose(ctxFor(inst, r.id), free.id)
+    }
     await connectedAs(inst, r.id, acc)
+    return acc
+  })
+  return { id: r.id, account }
+}
+
+/**
+ * Runs a sign-in step, which saves the channel's token as it goes. When it fails (the account is
+ * connected on another channel already), the channel keeps the sign-in it had.
+ */
+async function keepingSignIn<T>(inst: Instance, id: string, fn: () => Promise<T>): Promise<T> {
+  const was = tokenOf(inst, id)
+  try {
+    return await fn()
   } catch (e) {
-    inst.secrets.delete(tokenName(r.id)) // the sign-in of the account already connected
+    if (was) inst.secrets.set(tokenName(id), was)
+    else inst.secrets.delete(tokenName(id))
     throw e
   }
-  return { id: r.id, account: acc }
 }
 
 export function setPostingTimes(inst: Instance, id: string, times: string[]) {
@@ -867,14 +898,16 @@ export async function choose(inst: Instance, id: string, accountId: string) {
   const ctx = ctxFor(inst, id)
   if (!p.choose || !p.choices?.(ctx).some((c) => c.id === accountId))
     throw new UserError(`${p.name} has no such account to post as`)
-  const acc = await told(p.choose(ctx, accountId))
-  await connectedAs(inst, id, acc)
+  await keepingSignIn(inst, id, async () =>
+    connectedAs(inst, id, await told(p.choose!(ctx, accountId))),
+  )
   return describe(inst, id)
 }
 
 export function disconnect(inst: Instance, id: string) {
   row(inst, id)
   inst.secrets.delete(tokenName(id))
-  setStatus(inst, id, 'ready', { accountName: null, accountHandle: null, accountId: null })
+  // The account id stays, so connecting another account here later is seen as a change.
+  setStatus(inst, id, 'ready', { accountName: null, accountHandle: null })
   return describe(inst, id)
 }

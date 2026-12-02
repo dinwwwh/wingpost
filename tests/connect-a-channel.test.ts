@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import {
+  connectAll,
   connectDiscord,
   connectInstagram,
   connectLinkedIn,
@@ -938,7 +939,7 @@ describe('connecting a channel', () => {
     })
     const done = await waitForPost(c, fixed.id, 'published')
     expect(done.targets.find((t: any) => t.channelId === 'x').status).toBe('published')
-    expect((await c.ok<any[]>('audit.list', { q: 'Removed' }))[0].summary).toBe(
+    expect((await c.ok<any[]>('audit.list', { action: 'channel.remove' }))[0].summary).toBe(
       'Removed Bluesky (@work.bsky.social). 1 post not out yet had no other channel and went back to drafts',
     )
     // Its id is not used again, so the old post never shows another account.
@@ -1005,5 +1006,108 @@ describe('connecting a channel', () => {
     const n = await logged()
     await c.ok('channels.setPostingTimes', { id: 'x', times: ['09:00', '18:30', ''] })
     expect(await logged()).toBe(n)
+  })
+})
+
+describe('switching accounts on a channel', () => {
+  let s2: Server
+  let up2: ReturnType<typeof startUpstream>
+  beforeAll(async () => {
+    up2 = startUpstream()
+    s2 = await startServer({ upstream: up2.url })
+  })
+  afterAll(async () => {
+    await s2.stop()
+    void up2.stop()
+  })
+  const xSignIn = async (c: any, id: string) => {
+    await c.ok('channels.connect', { id })
+    const r = await c.fetch('oauth/x/callback?oauth_token=rt1&oauth_verifier=v1', {
+      redirect: 'manual',
+    })
+    return decodeURIComponent(r.headers.get('location') ?? '')
+  }
+
+  test('picking an account another channel has, or signing in as one, changes nothing', async () => {
+    const c = await signIn(s2)
+    await connectAll(c)
+    // A second Facebook channel takes Side Page; Post as Side Page on the first is refused.
+    const fb2 = await c.ok('channels.add', { platform: 'facebook', app: 'facebook' })
+    await signInOn(c, fb2.id, 'facebook')
+    expect(await c.err('channels.choose', { id: 'facebook', accountId: '777' })).toContain(
+      'is already connected as Side Page',
+    )
+    up2.clear()
+    const p = await c.ok('posts.save', { channels: ['facebook'], text: 'Mine', action: 'now' })
+    await waitForPost(c, p.id, 'published')
+    expect(up2.find((x) => x.path.endsWith('/feed') && x.method === 'POST')).toMatchObject([
+      { path: expect.stringContaining('/555/feed') },
+    ])
+    // x-2 is @third_x, x-3 is @second_x. Reconnecting x-2 while X is signed in as @second_x is
+    // refused, and x-2 keeps its sign-in.
+    await c.ok('channels.add', { platform: 'x', app: 'x' })
+    up2.fail['api.x.com/2/users/me'] = {
+      status: 200,
+      body: { data: { id: '44', name: 'Third', username: 'third_x' } },
+      times: 1,
+    }
+    await xSignIn(c, 'x-2')
+    await c.ok('channels.add', { platform: 'x', app: 'x' })
+    await xSignIn(c, 'x-3')
+    expect(await xSignIn(c, 'x-2')).toContain('is already connected as @second_x')
+    expect((await c.ok<any[]>('channels.list')).find((x) => x.id === 'x-2')).toMatchObject({
+      name: 'X (@third_x)',
+      status: 'ok',
+      connected: true,
+    })
+    // Disconnecting it says which account it was, and so does a removed one later.
+    await c.ok('channels.disconnect', { id: 'x-2' })
+    const q = await c.ok('posts.save', { channels: ['x', 'x-3'], text: 'Twice', action: 'now' })
+    await waitForPost(c, q.id, 'published')
+    await c.ok('channels.remove', { id: 'x-3' })
+    await c.ok('posts.remove', { id: q.id })
+    const log = (await c.ok<any[]>('audit.list')).map((e: any) => e.summary)
+    expect(log).toContain('Disconnected X (@third_x)')
+    expect(log[0]).toBe(
+      'Deleted the post “Twice” on X (@me_x) and X (removed) from Wingpost. It stays live on X (@me_x) and X (removed)',
+    )
+  })
+
+  test('a channel signed in as another account starts a fresh inbox; the same account keeps it', async () => {
+    const c = await signIn(s2)
+    await connectAll(c)
+    const p = await c.ok('posts.save', { channels: ['bluesky'], text: 'Launch', action: 'now' })
+    const remote = (await waitForPost(c, p.id, 'published')).targets[0].remoteId
+    const now = new Date().toISOString()
+    up2.state.bskyNotifications = [
+      {
+        uri: 'at://did:plc:ann/app.bsky.feed.post/r1',
+        cid: 'rc1',
+        reason: 'reply',
+        indexedAt: now,
+        author: { did: 'did:plc:ann', handle: 'ann.bsky.social', displayName: 'Ann' },
+        record: {
+          text: 'Congrats!',
+          createdAt: now,
+          reply: { root: { uri: remote, cid: 'cid1' }, parent: { uri: remote, cid: 'cid1' } },
+        },
+      },
+    ]
+    await c.ok('inbox.sync')
+    const mine = async () =>
+      (await c.ok('inbox.threads', {})).threads.filter((t: any) => t.channelId === 'bluesky')
+    expect(await mine()).toHaveLength(1)
+    // Disconnected and connected again as the same account: the conversation stays.
+    await c.ok('channels.disconnect', { id: 'bluesky' })
+    await c.ok('channels.test', { id: 'bluesky' })
+    expect(await mine()).toHaveLength(1)
+    // Now as another account: Ann wrote to the old one, so this one cannot answer her.
+    up2.state.bskyNotifications = []
+    await c.ok('channels.saveKeys', {
+      id: 'bluesky',
+      keys: { handle: 'work.bsky.social', appPassword: BSKY_SECRET },
+    })
+    expect((await c.ok('channels.test', { id: 'bluesky' })).ok).toBe(true)
+    expect(await mine()).toHaveLength(0)
   })
 })

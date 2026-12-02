@@ -233,13 +233,10 @@ const appRouter = {
         return ch
       }),
     disconnect: full.input(z.object({ id: z.string() })).handler(({ input, context }) => {
+      // Named before, while the name still says which account it was.
+      const name = channels.nameOf(context.inst, input.id)
       const ch = channels.disconnect(context.inst, input.id)
-      context.inst.audit.add(
-        context.actor,
-        'channel.disconnect',
-        `Disconnected ${ch.name}`,
-        input.id,
-      )
+      context.inst.audit.add(context.actor, 'channel.disconnect', `Disconnected ${name}`, input.id)
       return { ...ch, scheduled: posts.scheduledOn(context.inst, input.id) }
     }),
     setInboxEvery: full
