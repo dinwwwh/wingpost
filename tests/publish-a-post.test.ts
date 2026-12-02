@@ -1429,6 +1429,46 @@ describe('publishing a post', () => {
     await waitForPost(c, p.id, 'published')
   })
 
+  test('a post waiting out a limit, dragged to another time, tries a channel that failed again', async () => {
+    // X refuses it, and Bluesky asks to wait 3 hours: the post waits, saying both.
+    up.fail['api.x.com/2/tweets'] = {
+      status: 403,
+      body: { title: 'Forbidden', detail: 'Not allowed' },
+      method: 'POST',
+      times: 1,
+    }
+    up.fail['com.atproto.repo.createRecord'] = {
+      status: 429,
+      body: { error: 'RateLimitExceeded', message: 'Rate Limit Exceeded' },
+      headers: { 'ratelimit-reset': String(Math.ceil((Date.now() + 3 * 3600_000) / 1000)) },
+      times: 1,
+    }
+    up.clear()
+    const p = await c.ok('posts.save', {
+      channels: ['x', 'bluesky'],
+      text: 'Dragged on',
+      action: 'now',
+    })
+    const held = await until(async () => {
+      const r = await c.ok('posts.get', { id: p.id })
+      return r.failReason?.includes('Trying again at') && r
+    })
+    expect(held.status).toBe('scheduled')
+    expect(held.targets.find((t: any) => t.channelId === 'x').status).toBe('failed')
+    // Dragged: the old reason goes, and X is asked again at the new time.
+    const moved = await c.ok('posts.move', { id: p.id, at: new Date(Date.now() + 1000) })
+    expect(moved.failReason).toBeNull()
+    expect(moved.targets.map((t: any) => t.status)).toEqual(['pending', 'pending'])
+    const after = await until(async () => {
+      const r = await c.ok('posts.get', { id: p.id })
+      return r.targets.find((t: any) => t.channelId === 'x').status === 'published' && r
+    })
+    expect(up.find((x) => x.path === '/2/tweets' && x.method === 'POST')).toHaveLength(2)
+    // Bluesky still waits for its limit, and says so again.
+    expect(after.status).toBe('scheduled')
+    await c.ok('posts.remove', { id: p.id })
+  })
+
   test('an expired Bluesky sign-in is renewed quietly', async () => {
     up.expireBluesky()
     up.clear()

@@ -595,9 +595,11 @@ export function restoreBackup(
       mkdirSync(dirname(p), { recursive: true })
       extractTo(file, e, p, e.name === 'secret.key' ? 0o600 : undefined)
     }
-    // Then each piece moves into place by a rename.
+    // Then each piece moves into place by a rename. The old media goes with the stage after: a
+    // large library takes a while to delete, and a restore stopped then would leave no database.
     const kept = setAside(dataDir, 'pre-restore', Date.now())
-    rmSync(join(dataDir, 'media'), { recursive: true, force: true })
+    const media = join(dataDir, 'media')
+    if (existsSync(media)) renameSync(media, join(stage, '.old-media'))
     for (const name of ['media', 'secret.key', BRAND.dbFile])
       if (existsSync(join(stage, name))) renameSync(join(stage, name), join(dataDir, name))
     const db = openDatabase(join(dataDir, BRAND.dbFile))

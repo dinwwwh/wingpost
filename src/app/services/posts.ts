@@ -736,14 +736,20 @@ export function move(inst: Instance, actor: Actor, id: string, at: Date) {
   if (isOut(p.status)) throw new UserError('Published posts stay where they are.', 'CONFLICT')
   if (p.status !== 'draft' && inPast(inst, at)) throw new UserError('That time is in the past.')
   if (p.status === 'failed') reschedule(inst, id, at)
-  else {
-    inst.db
-      .update(posts)
-      .set({ scheduledAt: at, updatedAt: inst.now() })
-      .where(eq(posts.id, id))
-      .run()
-    if (p.status === 'scheduled') queuePublish(inst, id, at)
-  }
+  else
+    inst.db.transaction((tx) => {
+      // A new time is a fresh go-ahead, as an edit is: a channel that failed is tried again, and
+      // an old "Trying again at …" no longer applies.
+      tx.update(posts)
+        .set({ scheduledAt: at, failReason: null, updatedAt: inst.now() })
+        .where(eq(posts.id, id))
+        .run()
+      tx.update(postTargets)
+        .set({ status: 'pending', error: null, sending: null })
+        .where(and(eq(postTargets.postId, id), eq(postTargets.status, 'failed')))
+        .run()
+    })
+  if (p.status === 'scheduled') queuePublish(inst, id, at)
   const moved = get(inst, id)
   auditPost(inst, actor, 'post.move', moved)
   return moved

@@ -11,7 +11,18 @@ import { BRAND } from '../brand'
  */
 export function lockData(dataDir: string): () => void {
   makeDataDir(dataDir)
-  const db = new Database(join(dataDir, `${BRAND.bin}.lock`))
+  const file = join(dataDir, `${BRAND.bin}.lock`)
+  // SQLite opens a file it cannot write read-only, and takes no lock on it then.
+  if (existsSync(file)) {
+    try {
+      accessSync(file, constants.W_OK)
+    } catch (e) {
+      throw new Error(`Cannot write to ${file}. Give this user write access to it, or delete it.`, {
+        cause: e,
+      })
+    }
+  }
+  const db = new Database(file)
   try {
     db.run('PRAGMA busy_timeout = 0')
     db.query('PRAGMA journal_mode = MEMORY').get() // no -journal file beside it
@@ -38,7 +49,7 @@ export function makeDataDir(dataDir: string) {
     throw new Error(`The data folder ${dataDir} is a file. Point --data at a folder.`)
   try {
     mkdirSync(dataDir, { recursive: true })
-    accessSync(dataDir, constants.W_OK)
+    accessSync(dataDir, constants.R_OK | constants.W_OK | constants.X_OK)
   } catch (e: any) {
     if (e?.code !== 'EACCES' && e?.code !== 'EPERM' && e?.code !== 'EROFS') throw e
     const uid = process.getuid?.()

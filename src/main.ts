@@ -30,8 +30,9 @@ import {
   rollbackCopy,
   storage,
 } from './core/backup'
+import { errMsg } from './core/errors'
 import { allMigrations, Instance } from './core/instance'
-import { lockData } from './core/running'
+import { lockData, makeDataDir } from './core/running'
 import { type Scope, SCOPE_LABEL, SCOPES } from './core/scopes'
 import { createFetchHandler } from './core/server'
 import { loadWebAssets } from './web/assets'
@@ -180,12 +181,19 @@ async function run(cmd: string, args: string[], flags: Flags) {
     const d = cfg.dataDir
     // Made when missing; a file there is refused when it is made.
     if (fresh && (!existsSync(d) || !statSync(d).isDirectory())) return
-    // A new disk's lost+found, or what a restore that failed here left (its lock, an empty
-    // backups folder), is not data.
+    // One this user cannot open says so plainly (the image's user and a folder from the host).
+    if (existsSync(d) && statSync(d).isDirectory()) makeDataDir(d)
+    // A new disk's lost+found, or what a restore that failed or was stopped here left (its lock,
+    // its unpacked files, a backups folder with only its working files), is not data.
     const other = (f: string) =>
       f !== 'lost+found' &&
       f !== `${BRAND.bin}.lock` &&
-      !(f === 'backups' && statSync(join(d, f)).isDirectory() && !readdirSync(join(d, f)).length)
+      f !== '.restore' &&
+      !(
+        f === 'backups' &&
+        statSync(join(d, f)).isDirectory() &&
+        readdirSync(join(d, f)).every((x) => x.startsWith('.'))
+      )
     if (
       !existsSync(d) ||
       !statSync(d).isDirectory() ||
@@ -448,10 +456,13 @@ async function run(cmd: string, args: string[], flags: Flags) {
       // Opened only when needed: for the storage and password saved in this data folder.
       let inst = null as Instance | null
       // A damaged database has nothing to give: the backup is restored over it all the same.
+      // Why it could not be opened is said when the backup was to come from its storage.
+      let unopened = ''
       const saved = () => {
         try {
           return hasData ? (inst ??= open()) : null
-        } catch {
+        } catch (e) {
+          unopened = errMsg(e)
           return null
         }
       }
@@ -466,6 +477,7 @@ async function run(cmd: string, args: string[], flags: Flags) {
           )
         if (!local) {
           const here = saved()
+          if (!here && unopened) throw new Error(unopened)
           if (!here || !storage(here))
             throw new Error(
               from
