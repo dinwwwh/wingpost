@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite'
-import { accessSync, constants, existsSync, mkdirSync, statSync } from 'node:fs'
+import { accessSync, constants, existsSync, mkdirSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { BRAND } from '../brand'
@@ -9,7 +9,7 @@ import { BRAND } from '../brand'
  * The lock is an exclusive SQLite lock on a small file, held until `release()` or until the process
  * ends, so a crash or `kill -9` frees it too. Throws when another of those commands holds it.
  */
-export function lockData(dataDir: string): () => void {
+export function lockData(dataDir: string, again = true): () => void {
   makeDataDir(dataDir)
   const file = join(dataDir, `${BRAND.bin}.lock`)
   // SQLite opens a file it cannot write read-only, and takes no lock on it then.
@@ -30,10 +30,18 @@ export function lockData(dataDir: string): () => void {
     db.run('PRAGMA locking_mode = EXCLUSIVE')
     db.run('BEGIN EXCLUSIVE')
     db.run('COMMIT')
-  } catch {
+  } catch (e: any) {
     db.close()
+    // A lock file a power cut left damaged holds nothing: a held one is always a whole database.
+    if (again && (e?.code === 'SQLITE_NOTADB' || e?.code === 'SQLITE_CORRUPT')) {
+      rmSync(file, { force: true })
+      return lockData(dataDir, false)
+    }
+    if (e?.code !== 'SQLITE_BUSY')
+      throw new Error(`Cannot lock ${file}: ${e?.message}`, { cause: e })
     throw new Error(
       `${BRAND.name} is already running on ${dataDir}, or a restore or rollback is. Stop it first (docker stop ${BRAND.bin}), then run this again.`,
+      { cause: e },
     )
   }
   held.add(db)
@@ -52,16 +60,20 @@ export function makeDataDir(dataDir: string) {
     accessSync(dataDir, constants.R_OK | constants.W_OK | constants.X_OK)
   } catch (e: any) {
     if (e?.code !== 'EACCES' && e?.code !== 'EPERM' && e?.code !== 'EROFS') throw e
-    const uid = process.getuid?.()
-    const who = uid === undefined ? 'this user' : `user ${uid}`
-    // The Docker image runs as 65532: a folder from the host belongs to someone else.
-    const host =
-      uid === 65532 ? ' (a folder from the host: sudo chown -R 65532:65532 <that folder>)' : ''
-    throw new Error(
-      `Cannot use the data folder ${dataDir}. Give ${who} read and write access to it${host}.`,
-      { cause: e },
-    )
+    throw noAccess(`the data folder ${dataDir}`, e)
   }
+}
+
+/** Says plainly that this process cannot read and write `what`, and how to fix it. */
+export function noAccess(what: string, cause: unknown) {
+  const uid = process.getuid?.()
+  const who = uid === undefined ? 'this user' : `user ${uid}`
+  // The Docker image runs as 65532: a folder from the host belongs to someone else.
+  const host =
+    uid === 65532 ? ' (a folder from the host: sudo chown -R 65532:65532 <that folder>)' : ''
+  return new Error(`Cannot use ${what}. Give ${who} read and write access to it${host}.`, {
+    cause,
+  })
 }
 
 /** Keeps each open lock referenced, so the connection (and its lock) is never collected early. */

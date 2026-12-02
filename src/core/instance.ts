@@ -18,7 +18,7 @@ import { Files } from './files'
 import { Jobs } from './jobs'
 import { createLogger, type Logger } from './log'
 import { coreMigrations } from './migrations'
-import { makeDataDir } from './running'
+import { makeDataDir, noAccess } from './running'
 import { Secrets } from './secrets'
 import { Settings } from './settings'
 
@@ -111,19 +111,20 @@ export class Instance {
       } catch (e) {
         this.log.error('Could not restore the backup asked for in Settings', String(e))
       }
-    this.sqlite = openDatabase(join(this.dataDir, BRAND.dbFile))
-    ownerOnly(join(this.dataDir, BRAND.dbFile), 0o600)
+    const file = join(this.dataDir, BRAND.dbFile)
     // Keep a copy of the database before changing its schema, for `rollback`. Older copies go only
     // once the upgrade is done: a failed one changed nothing, so the last copy is still the one.
     let copy = ''
     try {
+      this.sqlite = openDatabase(file)
+      ownerOnly(file, 0o600)
       this.migrated = migrate(this.sqlite, all, () => {
         opts.beforeUpgrade?.()
         copy = copyDatabase(this.dataDir, this.sqlite, 'pre-migrate', this.now().getTime())
       })
-    } catch (e) {
+    } catch (e: any) {
       if (copy) rmSync(copy, { force: true })
-      throw e
+      throw plainDbError(file, e)
     }
     if (copy) dropOlderCopies(this.dataDir, 'pre-migrate', copy)
     const restored = restoreNote(this.dataDir, this.sqlite, opts.app?.keep)
@@ -278,4 +279,17 @@ function ownerOnly(path: string, mode: number) {
   try {
     chmodSync(path, mode)
   } catch {}
+}
+
+/** SQLite's own words for a database this user cannot open, or a damaged one, made plain. */
+function plainDbError(file: string, e: any) {
+  const code = String(e?.code ?? '')
+  if (code.startsWith('SQLITE_CANTOPEN') || code.startsWith('SQLITE_READONLY'))
+    return noAccess(file, e)
+  if (code.startsWith('SQLITE_CORRUPT') || code.startsWith('SQLITE_NOTADB'))
+    return new Error(
+      `The database ${file} is damaged (${e.message}). Restore a backup: ${BRAND.bin} restore <backup name | file>.`,
+      { cause: e },
+    )
+  return e
 }

@@ -1,6 +1,8 @@
 import { Database } from 'bun:sqlite'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import {
+  chmodSync,
+  copyFileSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -203,6 +205,36 @@ test('stopping a restore at its question leaves no opened copy of an encrypted b
   expect(readdirSync(join(s.dataDir, 'backups')).filter((f) => f.startsWith('.open-'))).toEqual([])
 }, 30_000)
 
+test('restore --yes in a terminal with an encrypted backup says to leave out --yes', async () => {
+  const src = tmp('wp-src')
+  expect((await runCli(src, 'access-code')).code).toBe(0)
+  const plain = join(tmp('wp-plain'), 'b.tar')
+  expect((await runCli(src, 'backup', plain)).code).toBe(0)
+  const e = new Encrypter()
+  e.setPassphrase('correct horse battery')
+  e.setScryptWorkFactor(12)
+  const enc = join(tmp('wp-enc'), 'b.tar.age')
+  writeFileSync(enc, await e.encrypt(readFileSync(plain)))
+  const dir = tmp('wp-dst')
+  expect((await runCli(dir, 'access-code')).code).toBe(0)
+  // In a terminal (docker run -it), skipping the "Replace everything?" question.
+  const t = pty(['restore', enc, '--yes', '--data', dir])
+  expect(await t.exit()).toBe(1)
+  expect(t.text).toContain(
+    'b.tar.age is encrypted. Run it without --yes to enter the backup password.',
+  )
+})
+
+test('a mistyped data folder is refused before any question', async () => {
+  const dir = join(tmp('wp-cli'), 'dta')
+  for (const cmd of ['access-code', 'reset-access']) {
+    const t = pty([cmd, '--data', dir])
+    expect(await t.exit()).toBe(1)
+    expect(t.text).toContain(`There is no Wingpost data folder at ${dir}.`)
+    expect(t.text).not.toMatch(/What can this session do|End every session/)
+  }
+})
+
 test('without a terminal nothing is asked', async () => {
   const dataDir = tmp('wp-data')
   const r = await runCli(dataDir, 'access-code')
@@ -393,6 +425,63 @@ test('migrate refuses while the server runs on the same folder', async () => {
   expect(r.err).toContain('Wingpost is already running on')
   await s.stop()
   expect((await runCli(s.dataDir, 'migrate')).code).toBe(0)
+})
+
+test('a lock file a power cut left damaged does not make the folder look in use', async () => {
+  const dir = tmp('wp-lock')
+  expect((await runCli(dir, 'migrate')).code).toBe(0)
+  // As XFS leaves a file being written: zeros. Nothing runs on the folder.
+  writeFileSync(join(dir, 'wingpost.lock'), new Uint8Array(4096))
+  const r = await runCli(dir, 'migrate')
+  expect([r.code, r.err]).toEqual([0, ''])
+  const s = await startServer({ dataDir: dir })
+  await s.stop()
+})
+
+test('a damaged database, or one this user cannot open, says which file and what to do', async () => {
+  const data = tmp('wp-dmg')
+  expect((await runCli(data, 'migrate')).code).toBe(0)
+  const db = join(data, 'wingpost.sqlite')
+  truncateSync(db, Math.floor(statSync(db).size / 2))
+  const r = await runCli(data, 'access-code')
+  expect(r.code).not.toBe(0)
+  expect(r.err).toContain(`The database ${db} is damaged`)
+  expect(r.err).toContain('Restore a backup: wingpost restore')
+
+  // A folder from the host opened up with chmod 777 instead of chown: its database is still not
+  // this user's. Root can open anything, so there it runs as the image's user.
+  const home = tmp('wp-home')
+  const other = join(home, 'data')
+  mkdirSync(other)
+  expect((await runCli(other, 'migrate')).code).toBe(0)
+  chmodSync(other, 0o777)
+  let err: string
+  if (process.getuid?.() === 0) {
+    const bun = join(home, 'bun')
+    copyFileSync(process.execPath, bun)
+    chmodSync(bun, 0o755)
+    chmodSync(home, 0o755)
+    const main = join(import.meta.dir, '..', 'src/main.ts')
+    const p = Bun.spawnSync(
+      [
+        'setpriv',
+        '--reuid=65532',
+        '--regid=65532',
+        '--clear-groups',
+        bun,
+        main,
+        'access-code',
+        '--data',
+        other,
+      ],
+      { env: { ...process.env, HOME: home }, cwd: '/' },
+    )
+    err = p.stderr.toString()
+  } else {
+    chmodSync(join(other, 'wingpost.sqlite'), 0)
+    err = (await runCli(other, 'access-code')).err
+  }
+  expect(err).toContain(`Cannot use ${join(other, 'wingpost.sqlite')}. Give user `)
 })
 
 test('a command from a newer version never upgrades the database under a running server', async () => {

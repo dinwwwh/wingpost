@@ -339,6 +339,8 @@ async function run(cmd: string, args: string[], flags: Flags) {
       return
     }
     case 'access-code': {
+      // Before any question: a wrong --data or a newer folder says so first.
+      using inst = open()
       const hint: Record<Scope, string> = {
         read: 'look, change nothing',
         draft: 'also drafts',
@@ -361,7 +363,6 @@ async function run(cmd: string, args: string[], flags: Flags) {
             ? (await text('Name this device (optional)', { placeholder: 'e.g. iPhone' })) ||
               undefined
             : undefined
-      using inst = open()
       const { code, expiresAt } = inst.auth.createCode(scope, name)
       inst.audit.add(
         CLI,
@@ -387,8 +388,8 @@ async function run(cmd: string, args: string[], flags: Flags) {
     }
     case 'reset-access': {
       const what = 'every session, MCP token and unused sign-in code'
-      if (ask && !(await confirm(`End ${what}?`, false))) return console.log('Nothing changed.')
       using inst = open()
+      if (ask && !(await confirm(`End ${what}?`, false))) return console.log('Nothing changed.')
       inst.auth.revokeSessions()
       inst.auth.revokeApiTokens()
       inst.auth.revokeCodes()
@@ -528,7 +529,8 @@ async function run(cmd: string, args: string[], flags: Flags) {
         opened = await openBackup(cfg.dataDir, local ? { file: from } : { name: from }, {
           here: saved,
           ask: ask ? () => password('Backup password') : undefined,
-          locked: `${from} is encrypted. Run it in a terminal (docker run -it ...) to enter the backup password.`,
+          // --yes asks nothing, even in a terminal.
+          locked: `${from} is encrypted. ${process.stdin.isTTY && process.stdout.isTTY ? 'Run it without --yes' : 'Run it in a terminal (docker run -it ...)'} to enter the backup password.`,
         })
         inst?.close()
         inst = null
