@@ -202,6 +202,8 @@ describe('connecting a channel', () => {
       ok: true,
       account: { name: 'Me on Mastodon', handle: '@me@social.example' },
     })
+    // An account id is unique only on its own server.
+    expect(r.channel.accountId).toBe('101@social.example')
     const token = r.channel.fields.find((f: any) => f.key === 'token')
     expect(token).toMatchObject({ set: true, value: null })
     expect(JSON.stringify(await c.ok('channels.list'))).not.toContain('masto-token')
@@ -499,6 +501,19 @@ describe('connecting a channel', () => {
     const r = await connectDiscord(c)
     expect(r).toMatchObject({ ok: true, account: { name: 'Wingpost' } })
     expect(r.channel.fields[0]).toMatchObject({ key: 'webhook', set: true, value: null })
+    // A second webhook with the same name: the two are told apart everywhere.
+    await c.ok('channels.add', { platform: 'discord' })
+    await c.ok('channels.saveKeys', {
+      id: 'discord-2',
+      keys: { webhook: 'https://discord.com/api/webhooks/112/dc-secret' },
+    })
+    expect((await c.ok('channels.test', { id: 'discord-2' })).ok).toBe(true)
+    const hooks = (await c.ok('state')).channels.filter((x: any) => x.platform === 'discord')
+    expect(hooks.map((x: any) => [x.name, x.account.name])).toEqual([
+      ['Discord (Wingpost 1)', 'Wingpost 1'],
+      ['Discord (Wingpost 2)', 'Wingpost 2'],
+    ])
+    await c.ok('channels.remove', { id: 'discord-2' })
   })
 
   test('Facebook connects by signing in there, picks the Page, and can be disconnected', async () => {
@@ -605,6 +620,15 @@ describe('connecting a channel', () => {
       'Side Page',
     )
     await c.ok('channels.choose', { id: 'facebook', accountId: '555' })
+    // A second Facebook account on the same app, signed in as the same person: it takes the Page
+    // not connected yet.
+    const two = await c.ok('channels.add', { platform: 'facebook', app: 'facebook' })
+    await signInOn(c, two.id, 'facebook')
+    expect((await c.ok<any[]>('channels.list')).find((x) => x.id === two.id)).toMatchObject({
+      accountId: '777',
+      account: { name: 'Side Page' },
+    })
+    await c.ok('channels.remove', { id: two.id })
   })
 
   test('setup says which permissions are required or optional, and asks only for what is turned on', async () => {

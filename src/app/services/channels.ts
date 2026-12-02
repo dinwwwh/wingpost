@@ -55,17 +55,38 @@ export function all(inst: Instance): Row[] {
     .toSorted((a, b) => order(a) - order(b))
 }
 
+/**
+ * `pick` of each account, numbered when another account of the same platform has the same one:
+ * two Discord webhooks both named "Wingpost" are "Wingpost 1" and "Wingpost 2".
+ */
+function numbered(rows: Row[], pick: (r: Row) => string | null): Map<string, string | null> {
+  const out = new Map<string, string | null>()
+  for (const r of rows) {
+    const same = rows.filter((x) => x.platform === r.platform)
+    const v = pick(r)
+    const twin = v !== null && same.some((x) => x !== r && pick(x) === v)
+    out.set(r.id, twin ? `${v} ${same.indexOf(r) + 1}` : v)
+  }
+  return out
+}
+
 /** "X" while it is the only X account, else "X (@handle)". */
 function labels(rows: Row[]): Map<string, string> {
+  const who = numbered(rows, (r) => r.accountHandle ?? r.accountName)
   const out = new Map<string, string>()
   for (const r of rows) {
     const name = platform(r.platform).name
     const same = rows.filter((x) => x.platform === r.platform)
-    const who = r.accountHandle ?? r.accountName ?? `account ${same.indexOf(r) + 1}`
-    out.set(r.id, same.length === 1 ? name : `${name} (${who})`)
+    out.set(
+      r.id,
+      same.length === 1 ? name : `${name} (${who.get(r.id) ?? `account ${same.indexOf(r) + 1}`})`,
+    )
   }
   return out
 }
+
+/** The account names shown beside a platform tile, numbered where two are the same. */
+const accountNames = (rows: Row[]) => numbered(rows, (r) => r.accountName)
 
 /** How people see a channel in lists and the activity log. A removed one shows its id. */
 export const nameOf = (inst: Instance, id: string) => labels(all(inst)).get(id) ?? id
@@ -128,22 +149,26 @@ function setStatus(inst: Instance, id: string, status: ChannelStatus, extra: Sta
     .run()
 }
 
+/** Another channel of this platform already connected as `accountId`. */
+const twinOf = (inst: Instance, id: string, accountId: string | undefined) =>
+  accountId
+    ? inst.db
+        .select({ id: channels.id })
+        .from(channels)
+        .where(
+          and(
+            eq(channels.platform, row(inst, id).platform),
+            eq(channels.accountId, accountId),
+            ne(channels.id, id),
+          ),
+        )
+        .get()
+    : undefined
+
 async function connectedAs(inst: Instance, id: string, acc: Account) {
   // The same account twice would get every post twice. The platform's page often is still signed
   // in as the first one.
-  const twin =
-    acc.id &&
-    inst.db
-      .select({ id: channels.id })
-      .from(channels)
-      .where(
-        and(
-          eq(channels.platform, row(inst, id).platform),
-          eq(channels.accountId, acc.id),
-          ne(channels.id, id),
-        ),
-      )
-      .get()
+  const twin = twinOf(inst, id, acc.id)
   if (twin)
     throw new UserError(
       `${nameOf(inst, twin.id)} is already connected as ${acc.handle ?? acc.name}. To add another account, sign out of it on ${platformOf(inst, id).name} first.`,
@@ -300,7 +325,13 @@ const pictureLink = (inst: Instance, id: string) => {
   return v ? `picture/${id}?v=${v}` : null
 }
 
-function summary(inst: Instance, r: Row, name: string, status: ChannelStatus) {
+function summary(
+  inst: Instance,
+  r: Row,
+  name: string,
+  accountName: string | null,
+  status: ChannelStatus,
+) {
   const p = platform(r.platform)
   return {
     id: r.id,
@@ -316,7 +347,7 @@ function summary(inst: Instance, r: Row, name: string, status: ChannelStatus) {
     replies: !!p.fetchReplies,
     /** Why the last check for replies failed, until one works. */
     inboxError: inst.settings.get<string | null>(`inbox:error:${r.id}`, null),
-    account: r.accountName ? { name: r.accountName, handle: r.accountHandle } : null,
+    account: accountName ? { name: accountName, handle: r.accountHandle } : null,
     /** The account's profile picture (a link that changes with it), or null. */
     picture: pictureLink(inst, r.id),
     postingTimes: r.postingTimes,
@@ -335,7 +366,13 @@ export function describe(inst: Instance, id: string, rows = all(inst)) {
   // What the platform says was granted (undefined when it does not say).
   const granted = token ? p.granted?.(ctx) : undefined
   return {
-    ...summary(inst, r, names.get(r.id) ?? p.name, computeStatus(inst, p, r, keys, token)),
+    ...summary(
+      inst,
+      r,
+      names.get(r.id) ?? p.name,
+      accountNames(rows).get(r.id) ?? r.accountName,
+      computeStatus(inst, p, r, keys, token),
+    ),
     platformName: p.name,
     about: p.about,
     hint: p.hint,
@@ -423,11 +460,15 @@ export function inboxWait(inst: Instance, r: Row): number {
   return posted ? every : Math.min(every * 2 ** quiet, Math.max(every, QUIET_MAX))
 }
 
-/** When the background check next asks this channel for replies, or null (off, or never asked). */
+/**
+ * When the background check next asks this channel for replies, or null (off, Inbox switched off,
+ * or never asked). A channel resting after "out of credits" waits until the rest ends.
+ */
 function inboxNextAt(inst: Instance, r: Row): Date | null {
   const last = inst.settings.get<number>(`inbox:last:${r.id}`, 0)
   const wait = inboxWait(inst, r)
-  return last && wait ? new Date(last + wait * 60_000) : null
+  if (!last || !wait || cannot(inst, r.id, 'inbox')) return null
+  return new Date(Math.max(last + wait * 60_000, inst.settings.get(`rest:${r.id}`, 0)))
 }
 
 /** How often a channel can check for replies, in minutes; 0 is off. */
@@ -460,7 +501,10 @@ export const list = (inst: Instance) => {
 export const summaries = (inst: Instance) => {
   const rows = all(inst)
   const names = labels(rows)
-  return rows.map((r) => summary(inst, r, names.get(r.id)!, statusOf(inst, r)))
+  const accounts = accountNames(rows)
+  return rows.map((r) =>
+    summary(inst, r, names.get(r.id)!, accounts.get(r.id) ?? null, statusOf(inst, r)),
+  )
 }
 
 /**
@@ -781,7 +825,13 @@ export async function finishOAuth(inst: Instance, platformId: string, params: UR
   if (!saved || !r || r.platform !== platformId || saved.exp < inst.now().getTime())
     throw new UserError('This sign-in link expired. Start the connection again from Settings.')
   const p = platform(platformId)
-  const acc = await p.callback!(ctxOf(inst, r), params, callbackUrl(inst, p.id))
+  let acc = await p.callback!(ctxOf(inst, r), params, callbackUrl(inst, p.id))
+  // A login with several Pages picks the first: when that one is connected already, take one
+  // that is not (adding a second Facebook Page).
+  if (twinOf(inst, r.id, acc.id) && p.choose) {
+    const free = p.choices?.(ctxFor(inst, r.id)).find((c) => !twinOf(inst, r.id, c.id))
+    if (free) acc = await p.choose(ctxFor(inst, r.id), free.id)
+  }
   try {
     await connectedAs(inst, r.id, acc)
   } catch (e) {

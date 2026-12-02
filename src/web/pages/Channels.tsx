@@ -693,7 +693,10 @@ function InboxEvery({ c }: { c: Channel }) {
         </select>
       </label>
       {c.inbox!.note && (
-        <p className="muted small">{c.inbox!.note} You can always check now from the inbox.</p>
+        <p className="muted small">
+          {c.inbox!.note}
+          {c.inbox!.every > 0 && ' You can always check now from the inbox.'}
+        </p>
       )}
       {c.inbox!.nextAt && (
         <p className="muted small">Next check: {whenInText(c.inbox!.nextAt, tz)}</p>

@@ -199,7 +199,8 @@ export const mastodon: Platform = {
     ctx.saveToken({ id: me.id, acct: me.acct, scopes } satisfies Token)
     // Your own account's acct is the bare name: add the server.
     return {
-      id: me.id,
+      // An id is only unique on its own server.
+      id: `${me.id}@${server(ctx).host}`,
       name: me.display_name || me.username,
       handle: `@${me.acct}@${server(ctx).host}`,
       picture: me.avatar_static,

@@ -798,11 +798,12 @@ export function startUpstream() {
 
         // Discord
         if (host === 'discord.com' && p.startsWith('/api/webhooks/')) {
-          if (p !== '/api/webhooks/111/dc-secret')
-            return json({ message: 'Invalid Webhook Token', code: 50027 }, 401)
+          // A second webhook (112) has the same name, as webhooks named after the app do.
+          const hook = /^\/api\/webhooks\/(111|112)\/dc-secret$/.exec(p)?.[1]
+          if (!hook) return json({ message: 'Invalid Webhook Token', code: 50027 }, 401)
           if (req.method === 'GET')
             return json({
-              id: '111',
+              id: hook,
               name: 'Wingpost',
               avatar: null, // Discord's default picture
               channel_id: '222',
