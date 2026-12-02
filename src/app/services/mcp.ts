@@ -69,6 +69,10 @@ const isoTime = z
   .describe(
     "ISO 8601 date-time. Without Z or an offset like +07:00 it is in the workspace's time zone",
   )
+/** A date-time with its time of day: a post at midnight because the time was left out is a mistake. */
+const isoAt = isoTime.refine((s) => !!ISO.exec(s)?.[2], {
+  message: 'Add a time of day, like 2026-12-09T09:00',
+})
 /** The instant an `isoTime` names. */
 function timeIn(inst: Instance, s: string | undefined): Date | undefined {
   if (!s) return undefined
@@ -118,6 +122,9 @@ const slim = (p: posts.PostDTO) => ({
   published_at: p.publishedAt,
   fail_reason: p.failReason,
   thread: p.thread,
+  /** Text written for one channel instead of the main text, by channel id. */
+  overrides: p.overrides,
+  first_comment: p.firstComment,
   media: p.media.map((m) => m.id),
 })
 
@@ -137,7 +144,9 @@ function toSend(inst: Instance, actor: Actor, id: string, a: Partial<PostArgs>) 
   const e = edited(inst, actor, id, a)
   if (e.cur.status !== 'draft' && e.cur.status !== 'failed')
     throw new UserError(
-      `This post is ${e.cur.status === 'published' ? 'published' : 'scheduled'} already. Change it with update_post.`,
+      e.cur.status === 'scheduled'
+        ? 'This post is scheduled already. Change it with update_post.'
+        : `This post is ${e.cur.status === 'published' ? 'published' : 'being published right now'}: it cannot be sent again.`,
       'CONFLICT',
     )
   return e
@@ -218,17 +227,19 @@ const ALL: Tool[] = [
         .describe('Group id from list_groups: only posts to its channels'),
       limit: z.number().int().min(1).max(200).optional(),
     }),
-    run: (inst, { group, from, to, ...a }) =>
-      posts
-        .list(inst, {
-          ...a,
-          from: timeIn(inst, from),
-          to: timeIn(inst, to && isDate(to) ? addDays(to, 1) : to),
-          channels: group ? groups.channelsOf(inst, group) : undefined,
-          limit: a.limit ?? 50,
-          newest: true,
-        })
-        .map(slim),
+    run: (inst, { group, from, to, ...a }) => {
+      const limit = a.limit ?? 50
+      const list = posts.list(inst, {
+        ...a,
+        from: timeIn(inst, from),
+        to: timeIn(inst, to && isDate(to) ? addDays(to, 1) : to),
+        channels: group ? groups.channelsOf(inst, group) : undefined,
+        limit: limit + 1,
+        newest: true,
+      })
+      // `more`: older posts were left out; ask with a higher limit or a shorter range.
+      return { items: list.slice(0, limit).map(slim), more: list.length > limit }
+    },
   },
   {
     id: 'read_inbox',
@@ -268,18 +279,28 @@ const ALL: Tool[] = [
     scope: 'write',
     input: postInput.partial().extend({
       id: postId,
-      at: isoTime
+      at: isoAt
         .optional()
         .describe(
-          "When to post: an ISO 8601 date-time (without Z or an offset like +07:00 it is in the workspace's time zone). Omit to use the next free queue time",
+          "When to post: an ISO 8601 date-time (without Z or an offset like +07:00 it is in the workspace's time zone). Omit to use the time a draft was given with update_post, else the next free queue time",
         ),
     }),
     run: (inst, { id, at, ...a }, actor) => {
       const action = at ? 'schedule' : 'queue'
       const scheduledAt = timeIn(inst, at)
       if (id) {
-        const { next, more } = toSend(inst, actor, id, a)
-        return send(inst, actor, toSave(next, action, { ...more, scheduledAt }))
+        const { cur, next, more } = toSend(inst, actor, id, a)
+        // A draft planned for a time goes then, as Schedule in the app does.
+        const planned =
+          !at && cur.scheduledAt && +cur.scheduledAt > +inst.now() ? cur.scheduledAt : undefined
+        return send(
+          inst,
+          actor,
+          toSave(next, planned ? 'schedule' : action, {
+            ...more,
+            scheduledAt: scheduledAt ?? planned,
+          }),
+        )
       }
       return send(inst, actor, toSave(newPost(a), action, { scheduledAt }))
     },
@@ -313,7 +334,7 @@ const ALL: Tool[] = [
     scope: 'draft',
     input: postInput.partial().extend({
       id: z.string().describe('Post id from list_posts'),
-      at: isoTime
+      at: isoAt
         .optional()
         .describe(
           "A new time for the post: an ISO 8601 date-time (without Z or an offset like +07:00 it is in the workspace's time zone). A failed post given a time is tried again then",
@@ -338,9 +359,18 @@ const ALL: Tool[] = [
     scope: 'draft',
     input: z.strictObject({ id: z.string().describe('Post id from list_posts') }),
     run: (inst, a, actor) => {
-      if (posts.get(inst, a.id).status === 'published')
+      const p = posts.get(inst, a.id)
+      if (p.status === 'published')
         throw new UserError('Published posts cannot be deleted from here.', 'CONFLICT')
-      return posts.remove(inst, actor, a.id)
+      // Out on some channels already: deleting it here does not take it down there.
+      const live = p.targets.filter((t) => t.status === 'published' || t.remoteId)
+      const r = posts.remove(inst, actor, a.id)
+      return live.length
+        ? {
+            ...r,
+            note: `Deleted from ${BRAND.name} only: it stays live on ${live.map((t) => channels.nameOf(inst, t.channelId)).join(', ')}.`,
+          }
+        : r
     },
   },
   {
@@ -373,7 +403,8 @@ const ALL: Tool[] = [
     run: async (inst, a, actor) => {
       if (!a.data_base64 && !a.url) throw new UserError('Send data_base64 or url')
       const data = a.data_base64
-        ? new Response(Buffer.from(a.data_base64, 'base64'))
+        ? // Agents often send a data URL: its "data:image/png;base64," start is not the file.
+          new Response(Buffer.from(a.data_base64.replace(/^data:[^,]*,/, ''), 'base64'))
         : await openPublic(inst, a.url, MAX_UPLOAD)
       // upload() reads the type from the bytes.
       const m = await media.upload(inst, actor, data, a.name, a.alt ?? '')
@@ -382,7 +413,7 @@ const ALL: Tool[] = [
   },
   {
     id: 'get_analytics',
-    desc: 'Read impressions and engagement per post',
+    desc: 'Read impressions and engagement: totals against the period before, by channel, by time of week, and the top posts',
     scope: 'read',
     input: z.strictObject({
       days: analytics.DAYS.optional().describe('7, 30 or 90; 30 when left out'),

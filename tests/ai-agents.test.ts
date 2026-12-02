@@ -549,3 +549,81 @@ test('an agent is told when its first comment cannot go out, and nothing is post
   })
   expect(ok.isError).toBeFalsy()
 })
+
+test('an agent sends a draft at the time it planned, and a date without a time of day is refused', async () => {
+  const drafter = await agent('draft', 'Planner')
+  const writer = await agent('write', 'Sender')
+  const d = await call(drafter, 'create_draft', { channels: ['bluesky'], text: 'Friday post' })
+  const id = d.structuredContent.id
+  await call(drafter, 'update_post', { id, at: '2031-02-07T09:00Z' })
+  const sent = await call(writer, 'schedule_post', { id })
+  expect(sent.structuredContent.status).toBe('scheduled')
+  expect(sent.structuredContent.scheduled_at).toBe('2031-02-07T09:00:00.000Z')
+  // Midnight is rarely meant: say so rather than post then.
+  for (const [tool, args] of [
+    ['schedule_post', { channels: ['bluesky'], text: 'Some day', at: '2031-02-09' }],
+    ['update_post', { id, at: '2031-02-09' }],
+  ] as const) {
+    const r = await call(writer, tool, args)
+    expect(r.isError).toBe(true)
+    expect(r.content[0].text).toContain('Add a time of day, like 2026-12-09T09:00')
+  }
+  expect((await c.ok('posts.get', { id })).scheduledAt.toISOString()).toBe(
+    '2031-02-07T09:00:00.000Z',
+  )
+  await call(writer, 'delete_post', { id })
+})
+
+test('an agent sees the text written for each channel and the first comment, and is told when there are more posts than it asked for', async () => {
+  const w = await agent('write', 'Editor')
+  const p = await call(w, 'schedule_post', {
+    channels: ['x', 'bluesky'],
+    text: 'Our sale strats Monday',
+    overrides: { x: 'Our sale strats Monday #sale' },
+    first_comment: 'Details: strats at 9',
+    at: '2031-03-03T09:00Z',
+  })
+  const id = p.structuredContent.id
+  const ids = [id]
+  for (let i = 4; i <= 7; i++)
+    ids.push(
+      (
+        await call(w, 'schedule_post', {
+          channels: ['bluesky'],
+          text: `Day ${i}`,
+          at: `2031-03-0${i}T09:00Z`,
+        })
+      ).structuredContent.id,
+    )
+  const week = { from: '2031-03-03', to: '2031-03-09' }
+  const some = (await call(w, 'list_posts', { ...week, limit: 3 })).structuredContent
+  expect(some.items).toHaveLength(3)
+  expect(some.more).toBe(true)
+  const all = (await call(w, 'list_posts', week)).structuredContent
+  expect(all.more).toBe(false)
+  const sale = all.items.find((x: any) => x.id === id)
+  expect(sale.overrides).toEqual({ x: 'Our sale strats Monday #sale' })
+  expect(sale.first_comment).toBe('Details: strats at 9')
+  for (const x of ids) await call(w, 'delete_post', { id: x })
+})
+
+test('deleting a post out on some channels tells the agent where it stays live, and a file sent as a data URL is added', async () => {
+  const w = await agent('write', 'Cleaner')
+  up.fail['api.x.com/2/tweets'] = {
+    status: 403,
+    body: { title: 'Forbidden', detail: 'You are not allowed' },
+    times: 10,
+    method: 'POST',
+  }
+  const p = await call(w, 'publish_now', { channels: ['x', 'bluesky'], text: 'Half out' })
+  await waitForPost(c, p.structuredContent.id, 'failed', 30_000)
+  delete up.fail['api.x.com/2/tweets']
+  const r = await call(w, 'delete_post', { id: p.structuredContent.id })
+  expect(r.structuredContent.note).toBe('Deleted from Wingpost only: it stays live on Bluesky.')
+  const pic = await call(w, 'upload_media', {
+    name: 'dot.png',
+    data_base64: `data:image/png;base64,${PNG.toString('base64')}`,
+  })
+  expect(pic.isError).toBeFalsy()
+  expect(pic.structuredContent.kind).toBe('image')
+})

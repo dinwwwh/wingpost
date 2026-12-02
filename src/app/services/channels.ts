@@ -808,9 +808,8 @@ export async function test(inst: Instance, id: string) {
     // A refused sign-in needs one again; a test that fails another way (the platform is down)
     // leaves a sign-in known to be dead as it is.
     const expired =
-      e instanceof AuthExpiredError
-        ? signedIn(p, ctx.keys, ctx.token)
-        : find(inst, id)?.status === 'expired'
+      find(inst, id)?.status === 'expired' ||
+      (e instanceof AuthExpiredError && signedIn(p, ctx.keys, ctx.token))
     setStatus(inst, id, expired ? 'expired' : 'ready', { lastError: msg, lastTestAt: inst.now() })
     return { ok: false as const, error: msg, channel: describe(inst, id) }
   }
