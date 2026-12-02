@@ -2085,6 +2085,16 @@ describe('publishing a post', () => {
     expect(await tooLong('x'.repeat(256) + ' en.wikipedia.org/wiki/Fork_(software)')).toBe(false)
     // © is a letter, unless written as an emoji: 279 + 1 = 280.
     expect(await tooLong('x'.repeat(279) + '©')).toBe(false)
+    // A link ends where a character a link can't hold starts, like Japanese brackets or a dash:
+    // 238 + 12 + 23 + 8 = 281, and 238 + 9 + 23 + 11 = 281.
+    expect(
+      await tooLong('x'.repeat(238) + '新しい記事：https://example.com/post/1（無料）'),
+    ).toContain('X version is 1 character too long')
+    expect(await tooLong('x'.repeat(238) + 'Read it: https://example.com/a—it is good')).toContain(
+      'X version is 1 character too long',
+    )
+    // A name without a real domain ending is text: 22 + 258 = 280.
+    expect(await tooLong('https://wingpost.home/' + 'x'.repeat(258))).toBe(false)
   })
 
   test('Activity says what happened to a post, at the time the app shows', async () => {

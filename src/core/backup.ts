@@ -297,8 +297,11 @@ export async function listRemote(inst: Instance): Promise<RemoteBackup[]> {
 async function prune(inst: Instance, c: ReturnType<typeof connect>, name: string) {
   const made = [...inst.settings.get<string[]>('backupsMade', []).filter((n) => n !== name), name]
   const keep = schedule(inst).keep
-  for (const old of made.slice(0, -keep)) await c.s3.delete(c.prefix + old).catch(() => {})
-  inst.settings.set('backupsMade', made.slice(-keep))
+  // One the storage would not delete (busy for a moment) is tried again next time.
+  const left: string[] = []
+  for (const old of made.slice(0, -keep))
+    await c.s3.delete(c.prefix + old).catch(() => left.push(old))
+  inst.settings.set('backupsMade', [...left, ...made.slice(-keep)])
 }
 
 /**
@@ -334,6 +337,14 @@ export function backUp(inst: Instance): Promise<RemoteBackup> {
 
 async function makeBackup(inst: Instance): Promise<RemoteBackup> {
   const t = inst.now()
+  // Storage moved to another bucket or folder meanwhile: this backup says nothing about it.
+  const was = storage(inst)
+  const here = () => {
+    const now = storage(inst)
+    return (
+      now?.endpoint === was?.endpoint && now?.bucket === was?.bucket && now?.prefix === was?.prefix
+    )
+  }
   try {
     const c = connect(inst)
     const name = `${BRAND.bin}-${stamp(t)}.tar${c.password ? '.age' : ''}`
@@ -362,12 +373,15 @@ async function makeBackup(inst: Instance): Promise<RemoteBackup> {
     // A failed multipart upload can still end, with nothing stored.
     if ((await inTime(inst, w.end())) !== size)
       throw new UserError('The backup storage did not keep the whole backup. Try again later.')
-    setStatus(inst, { last: { name, size, at: t }, error: null })
-    await inTime(inst, prune(inst, c, name))
+    if (here()) {
+      setStatus(inst, { last: { name, size, at: t }, error: null })
+      // The backup is stored: storage slow to delete old ones does not make it a failure.
+      await Promise.resolve(inTime(inst, prune(inst, c, name))).catch(() => {})
+    }
     return { name, size, createdAt: t }
   } catch (err) {
     const e = explain(err)
-    setStatus(inst, { ...status(inst), error: { message: e.message, at: t } })
+    if (here()) setStatus(inst, { ...status(inst), error: { message: e.message, at: t } })
     throw e
   }
 }

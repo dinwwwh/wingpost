@@ -443,6 +443,12 @@ describe('connecting a channel', () => {
     expect(auth.origin + auth.pathname).toBe('https://www.linkedin.com/oauth/v2/authorization')
     expect(auth.searchParams.get('scope')).toBe('openid profile w_member_social')
     expect(auth.searchParams.get('redirect_uri')).toBe(`${s.base}oauth/linkedin/callback`)
+    // A refused sign-in says why, in LinkedIn's words.
+    const bad = await c.fetch(
+      `oauth/linkedin/callback?code=bad-code&state=${auth.searchParams.get('state')}`,
+      { redirect: 'manual' },
+    )
+    expect(decodeURIComponent(bad.headers.get('location')!)).toContain('Invalid code')
     await connectLinkedIn(c)
     const list = await c.ok<any[]>('channels.list')
     const li = list.find((x) => x.id === 'linkedin')

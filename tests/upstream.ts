@@ -986,7 +986,8 @@ export function startS3(accessKeyId = 'AKTEST', region?: string) {
   const objects = new Map<string, Uint8Array>()
   const uploads = new Map<string, Map<number, Uint8Array>>()
   // writes: objects stored, in one request or as a finished multipart upload. slowMs: a slow line.
-  const state = { fail: 0, requests: 0, writes: 0, slowMs: 0 }
+  // failDeletes: deletes refused next; deleteMs: how long a delete takes.
+  const state = { fail: 0, requests: 0, writes: 0, slowMs: 0, failDeletes: 0, deleteMs: 0 }
   const xml = (body: string, status = 200) =>
     new Response(`<?xml version="1.0" encoding="UTF-8"?>${body}`, {
       status,
@@ -1060,6 +1061,11 @@ export function startS3(accessKeyId = 'AKTEST', region?: string) {
       }
       const obj = objects.get(key)
       if (req.method === 'DELETE') {
+        await Bun.sleep(state.deleteMs)
+        if (state.failDeletes > 0) {
+          state.failDeletes--
+          return error('InternalError', 500)
+        }
         objects.delete(key)
         return new Response(null, { status: 204 })
       }
