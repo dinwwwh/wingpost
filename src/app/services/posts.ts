@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs'
+
 import {
   and,
   asc,
@@ -307,6 +309,12 @@ const someOut = (inst: Instance, id: string) =>
     .get()
 
 /** Checks a post can go out on its channels; returns human-readable problems. */
+/** A file gone from the data folder (a backup made while it was being deleted, a change by hand). */
+export const missingFile = (inst: Instance, m: { name: string; fileKey: string }) =>
+  existsSync(inst.files.path(m.fileKey))
+    ? null
+    : `${m.name} is missing from the media library. Take it off the post and add it again.`
+
 export function problems(inst: Instance, raw: SaveInput): string[] {
   const input = once(raw)
   const done = outOn(inst, input.id)
@@ -318,6 +326,10 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     ...m,
     alt: input.media?.find((r) => r.id === m.id)?.alt ?? m.alt,
   }))
+  for (const m of media) {
+    const gone = missingFile(inst, m)
+    if (gone) out.push(gone)
+  }
   const vids = media.filter((m) => m.kind === 'video').length
   const names = channels.namesOf(inst, due)
   // Nothing written for any channel: say it once, not once per channel.
@@ -382,15 +394,22 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
       out.push(
         `${name} takes at most ${takes.maxImages} ${takes.mixed ? 'photos and videos' : 'images'}.`,
       )
-    const total = media.reduce((n, m) => n + m.size, 0)
+    // A photo that is too big, or of a type the channel does not show, goes out as a JPEG copy,
+    // where the file is sent itself or a JPEG copy is.
+    const copies = (m: (typeof media)[number]) =>
+      m.kind === 'image' && shrinks(m.mime) && (!takes.byUrl || !!takes.jpeg)
+    // A photo that goes out smaller counts at its smaller size.
+    const total = media.reduce(
+      (n, m) =>
+        n + (copies(m) && takes.maxImageBytes ? Math.min(m.size, takes.maxImageBytes) : m.size),
+      0,
+    )
     if (takes.maxTotalBytes && total > takes.maxTotalBytes)
       out.push(
         `These files are ${mb(total)} MB together; ${name} takes ${mb(takes.maxTotalBytes)} MB in one post.`,
       )
     for (const m of media) {
-      // A photo that is too big, or of a type the channel does not show, goes out as a JPEG copy,
-      // where the file is sent itself or a JPEG copy is.
-      const copy = m.kind === 'image' && shrinks(m.mime) && (!takes.byUrl || takes.jpeg)
+      const copy = copies(m)
       const types = m.kind === 'video' ? takes.videoTypes : takes.imageTypes
       if (types && !types.includes(m.mime) && !copy)
         out.push(`${m.name}: ${name} takes only ${orList(types.map(typeName))} ${m.kind}s.`)
@@ -487,6 +506,7 @@ function mediaRows(inst: Instance, refs: { id: string }[]) {
       seconds: media.seconds,
       seeThrough: media.seeThrough,
       alt: media.alt,
+      fileKey: media.fileKey,
     })
     .from(media)
     .where(

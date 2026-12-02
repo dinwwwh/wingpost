@@ -99,7 +99,10 @@ function sniff(b: Uint8Array): string | null {
   if (at(0, 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return 'image/png'
   if (ascii(0, 'GIF87a') || ascii(0, 'GIF89a')) return 'image/gif'
   if (ascii(0, 'RIFF') && ascii(8, 'WEBP')) return 'image/webp'
-  if (at(0, 0x1a, 0x45, 0xdf, 0xa3)) return 'video/webm'
+  // Matroska (.mkv, as OBS records) starts the same way; only its WebM kind is taken. Its kind
+  // (DocType) sits in the header, within the first 64 bytes.
+  if (at(0, 0x1a, 0x45, 0xdf, 0xa3))
+    return new TextDecoder().decode(b.subarray(0, 64)).includes('webm') ? 'video/webm' : null
   if (ascii(4, 'ftyp')) {
     // The same box starts iPhone (HEIC) and AVIF photos and M4A audio, which are not video.
     const brand = String.fromCharCode(...b.slice(8, 12))
@@ -146,7 +149,7 @@ export async function upload(
     const size = await Bun.write(part, data)
     if (size > MAX_UPLOAD) throw new UserError(`${fileName} is larger than 512 MB.`)
     if (!size) throw new UserError(`${fileName} is empty.`)
-    const head = await Bun.file(part).slice(0, 32).bytes()
+    const head = await Bun.file(part).slice(0, 64).bytes()
     const mime = sniff(head)
     // Reading HEIC needs the codec of the computer it runs on, which a Linux server lacks.
     if (mime === 'image/heic')

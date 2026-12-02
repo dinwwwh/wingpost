@@ -112,6 +112,28 @@ describe('media library', () => {
     expect((await raw.json()).error).toBe(
       'IMG_0001.CR3: only JPEG, PNG, GIF, WebP, MP4, MOV and WebM files are supported.',
     )
+    // An MKV (as OBS records) starts like a WebM, and only says it is Matroska a few bytes in.
+    const ebml = (kind: string) =>
+      new Uint8Array([
+        0x1a,
+        0x45,
+        0xdf,
+        0xa3,
+        0x8f,
+        0x42,
+        0x86,
+        0x81,
+        0x01,
+        0x42,
+        0x82,
+        0x80 | kind.length,
+        ...new TextEncoder().encode(kind),
+      ])
+    const mkv = await sendFile(c, ebml('matroska'), 'Recording.mkv')
+    expect((await mkv.json()).error).toBe(
+      'Recording.mkv: only JPEG, PNG, GIF, WebP, MP4, MOV and WebM files are supported.',
+    )
+    expect((await (await sendFile(c, ebml('webm'), 'clip.webm')).json()).mime).toBe('video/webm')
     // A phone photo taken upright is stored on its side with an EXIF note to turn it: its size is
     // the turned one, so Bluesky frames it upright.
     const tall = await upload(c, await phonePhoto(), 'IMG_0002.jpg')

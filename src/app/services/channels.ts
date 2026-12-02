@@ -305,7 +305,10 @@ const quiet =
     try {
       return await f(input, init)
     } catch (e) {
-      if (e && typeof e === 'object') delete (e as { path?: string }).path
+      // A network error keeps the address it tried, which can hold a key (Telegram's bot token).
+      // Bun makes some of these fixed in place: clear them, so the real error (and its code) stays.
+      if (e && typeof e === 'object' && !Reflect.deleteProperty(e, 'path'))
+        Reflect.set(e, 'path', undefined)
       throw e
     }
   }
