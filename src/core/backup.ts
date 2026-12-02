@@ -344,9 +344,16 @@ async function makeBackup(inst: Instance): Promise<RemoteBackup> {
     // A multipart upload, so a large media library never has to fit in memory.
     const w = c.s3.file(c.prefix + name).writer({ partSize: 8 * 1024 * 1024, retry: 3 })
     let size = 0
+    let held = 0
     for await (const chunk of body) {
       size += chunk.length
+      held += chunk.length
       await inTime(inst, w.write(chunk))
+      // write() only buffers: wait for the parts to go out before reading more.
+      if (held >= 16 * 1024 * 1024) {
+        await inTime(inst, w.flush())
+        held = 0
+      }
     }
     // A failed multipart upload can still end, with nothing stored.
     if ((await inTime(inst, w.end())) !== size)

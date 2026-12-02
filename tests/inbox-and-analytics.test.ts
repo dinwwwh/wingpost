@@ -596,6 +596,37 @@ describe('analytics', () => {
     void up2.stop()
   })
 
+  test('numbers for many posts come in a few seconds, not one post at a time', async () => {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url })
+    const c2 = await signIn(s2)
+    await connectAll(c2)
+    for (let i = 0; i < 20; i++) {
+      const p = await c2.ok('posts.save', {
+        channels: ['facebook'],
+        text: `Post ${i}`,
+        action: 'now',
+      })
+      await waitForPost(c2, p.id, 'published')
+    }
+    // Facebook takes half a second to answer each post's numbers.
+    up2.fail['graph.facebook.com/v25.0/555_'] = {
+      status: 200,
+      body: null,
+      lost: true,
+      hangMs: 500,
+      times: 20,
+      method: 'GET',
+    }
+    const t = Date.now()
+    const r = await c2.ok('analytics.report', { days: 7 })
+    expect(Date.now() - t).toBeLessThan(3000) // one by one: 10 s
+    expect(r.byChannel.find((x: any) => x.id === 'facebook').posts).toBe(20)
+    expect(r.failed).toEqual([])
+    await s2.stop()
+    void up2.stop()
+  }, 30_000)
+
   test('a channel with analytics turned off is left out, and the page says so', async () => {
     const up2 = startUpstream()
     const s2 = await startServer({ upstream: up2.url })

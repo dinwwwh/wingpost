@@ -18,6 +18,7 @@ import {
   freePort,
   listFiles,
   mcpClient,
+  memoryRise,
   photo,
   pty,
   runCli,
@@ -424,6 +425,24 @@ describe('backups', () => {
       void s3.stop()
     }
   }, 30_000)
+
+  test('a large media library goes up to the storage without filling the server memory', async () => {
+    const s3 = startS3()
+    const s = await startServer()
+    const c = await signIn(s, 'full', 'Owner')
+    await c.ok('backup.saveStorage', storageOf(s3, { secretAccessKey: 's3-secret-value' }))
+    // 300 MB of video in the library.
+    const dir = join(s.dataDir, 'media', '2026-11')
+    mkdirSync(dir, { recursive: true })
+    const clip = randomBytes(30 * 1024 * 1024)
+    for (let i = 0; i < 10; i++) writeFileSync(join(dir, `clip${i}.mp4`), clip)
+    const rise = memoryRise(s)
+    const b = await c.ok('backup.now')
+    expect(b.size).toBeGreaterThan(300 * 1024 * 1024)
+    expect(rise()).toBeLessThan(150)
+    await s.stop()
+    void s3.stop()
+  }, 60_000)
 
   test('clicking Back up now twice makes one backup', async () => {
     const s3 = startS3()

@@ -2,6 +2,7 @@ import { withMention } from './count'
 import { mediaLink, metaApi, type MetaToken, stopsSync } from './meta'
 import {
   ApiError,
+  fewAtATime,
   type MediaFile,
   type Metrics,
   pickMedia,
@@ -312,7 +313,8 @@ export const instagram: Platform = {
 
   async metrics(ctx, ids) {
     const out: Record<string, Metrics> = {}
-    for (const id of ids) {
+    // A few at a time: one by one, a few hundred posts take minutes.
+    await fewAtATime(ids, async (id) => {
       try {
         const r = await api(ctx, `${id}/insights`, { metric: 'views,likes,comments,shares' })
         const n = (name: string) => {
@@ -331,7 +333,7 @@ export const instagram: Platform = {
         if (stopsSync(e)) throw e
         ctx.log('instagram metrics', e)
       }
-    }
+    })
     return out
   },
 }

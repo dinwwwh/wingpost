@@ -1,5 +1,6 @@
 import { graphJson, stopsSync } from './meta'
 import {
+  fewAtATime,
   isRetryable,
   jsonOrThrow,
   type MediaFile,
@@ -334,7 +335,8 @@ export const facebook: Platform = {
 
   async metrics(ctx, ids) {
     const out: Record<string, Metrics> = {}
-    for (const id of ids) {
+    // A few at a time: one by one, a few hundred posts take minutes.
+    await fewAtATime(ids, async (id) => {
       try {
         const r = await graph(ctx, id, {
           params: {
@@ -359,7 +361,7 @@ export const facebook: Platform = {
         if (stopsSync(e) || isRetryable(e)) throw e
         ctx.log('facebook metrics', e)
       }
-    }
+    })
     return out
   },
 }

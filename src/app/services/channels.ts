@@ -1,10 +1,11 @@
-import { and, count, eq, gte, inArray, isNotNull, ne, sql } from 'drizzle-orm'
+import { and, count, eq, gte, inArray, isNotNull, like, ne, sql } from 'drizzle-orm'
 
 import { BRAND } from '../../brand'
 import { newToken } from '../../core/auth/tokens'
 import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { fetchPublic } from '../../core/public-fetch'
+import { settings as settingsTable } from '../../core/schema'
 import { shift } from '../../core/time'
 import {
   type Account,
@@ -839,7 +840,18 @@ export async function startOAuth(inst: Instance, id: string): Promise<string> {
   if (!hasKeys(p, ctx.keys)) throw new UserError(`Add the ${p.name} keys first`)
   const state = newToken()
   const { url, key } = await told(p.authorize(ctx, callbackUrl(inst, p.id), state))
-  inst.settings.set(`oauth:${key ?? state}`, { id, exp: inst.now().getTime() + 15 * 60_000 })
+  const now = inst.now().getTime()
+  // Sign-ins started and never finished: gone once expired, not kept forever.
+  inst.db
+    .delete(settingsTable)
+    .where(
+      and(
+        like(settingsTable.key, 'oauth:%'),
+        sql`json_extract(${settingsTable.value}, '$.exp') < ${now}`,
+      ),
+    )
+    .run()
+  inst.settings.set(`oauth:${key ?? state}`, { id, exp: now + 15 * 60_000 })
   return url
 }
 

@@ -11,6 +11,7 @@ import videoSeconds from './drizzle/0007_video_seconds.sql' with { type: 'text' 
 import retryAt from './drizzle/0008_target_retry_at.sql' with { type: 'text' }
 import seeThrough from './drizzle/0009_media_see_through.sql' with { type: 'text' }
 import exactSeconds from './drizzle/0010_video_exact_seconds.sql' with { type: 'text' }
+import inboxUnread from './drizzle/0011_inbox_unread_index.sql' with { type: 'text' }
 
 export const appMigrations: Migration[] = [
   { id: 'app:0000_init', up: init },
@@ -24,4 +25,5 @@ export const appMigrations: Migration[] = [
   { id: 'app:0008_target_retry_at', up: retryAt },
   { id: 'app:0009_media_see_through', up: seeThrough },
   { id: 'app:0010_video_exact_seconds', up: exactSeconds },
+  { id: 'app:0011_inbox_unread_index', up: inboxUnread },
 ]
