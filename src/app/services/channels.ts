@@ -781,7 +781,7 @@ export function saveKeys(inst: Instance, id: string, input: Record<string, strin
     // secret not sent again.
     if (plainChanged)
       for (const f of fields)
-        if (f.secret && !input[f.key] && next[f.key]) {
+        if (f.secret && !input[f.key]?.trim() && next[f.key]) {
           delete next[f.key]
           changes.push(`${f.label} (removed)`)
         }

@@ -41,8 +41,10 @@ async function text(page: Blob) {
 
 /** What a page says about itself for a link card: og: tags, else the <title>. Null when it says nothing. */
 function readCard(page: string, url: string, base = url): LinkCard | null {
+  // A tag ends at the next "<" too: a page of unclosed tags is read in one pass, not one per tag.
+  const tags = page.match(/<meta\b[^<>]*>/gi) ?? []
   const meta = (name: string) => {
-    for (const tag of page.match(/<meta\b[^>]*>/gi) ?? []) {
+    for (const tag of tags) {
       // A value ends at its own quote ("Don't miss" keeps its apostrophe), or unquoted at a space.
       const attr = (a: string) => {
         const m = tag.match(new RegExp(`\\b${a}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, 'i'))
@@ -54,7 +56,7 @@ function readCard(page: string, url: string, base = url): LinkCard | null {
     return ''
   }
   const title =
-    meta('og:title') || decode(page.match(/<title[^>]*>([^<]*)<\/title>/i)?.[1] ?? '').trim()
+    meta('og:title') || decode(page.match(/<title[^<>]*>([^<]*)<\/title>/i)?.[1] ?? '').trim()
   const description = meta('og:description') || meta('description')
   if (!title && !description) return null
   let image: string | null = null

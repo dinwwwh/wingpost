@@ -131,9 +131,10 @@ describe('connecting a channel', () => {
     const c = await signIn(s)
     await c.ok('channels.saveKeys', { id: 'bluesky', keys: { appPassword: BSKY_SECRET } })
     up.clear()
+    // A password of only spaces is none: the saved one is dropped all the same.
     const ch = await c.ok('channels.saveKeys', {
       id: 'bluesky',
-      keys: { pds: 'https://evil.example', appPassword: '' },
+      keys: { pds: 'https://evil.example', appPassword: ' ' },
     })
     expect(ch.fields.find((f: any) => f.key === 'appPassword').set).toBe(false)
     // Activity says what changed: the server, and the app password it dropped.
