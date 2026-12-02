@@ -62,6 +62,8 @@ export function Composer({ init, onClose }: { init: ComposeInit; onClose: () => 
     enabled: !!init.id,
     // Always the post as saved now, never an older copy from the cache: a save is checked against it.
     refetchOnMount: 'always',
+    // Offline, it fails at once and says so, rather than wait and open by itself later.
+    networkMode: 'always',
   })
   // Deleted meanwhile (in another tab, by an agent) or not reachable: say so, rather than open nothing.
   // A failed check in the background while it is open keeps it open: only a deleted post closes it.
@@ -650,7 +652,7 @@ function Editor({
                 </div>
               )}
               {libOpen && (
-                <div className="lib" aria-label="Media library">
+                <div className="lib" role="group" aria-label="Media library">
                   {(lib.data?.items ?? [])
                     .filter((l) => !media.some((m) => m.id === l.id))
                     .map((l) => (
@@ -705,7 +707,7 @@ function Editor({
                   >
                     <Icon n="video" /> Video
                   </button>
-                  {uploading && <span className="muted small">Uploading…</span>}
+                  {uploading && <span className="muted small ed-up">Uploading…</span>}
                   {tab !== 'all' && ov[tab] !== undefined && (
                     <button
                       type="button"

@@ -132,6 +132,8 @@ export function PublicUrl({
             id="public-url"
             className="input mono"
             value={v}
+            autoCapitalize="off"
+            autoCorrect="off"
             spellCheck={false}
             onChange={(e) => setTyped(e.target.value)}
           />

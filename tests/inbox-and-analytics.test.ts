@@ -849,6 +849,13 @@ describe('phone notifications', () => {
       await c2.ok('settings.savePublicUrl', { url: s2.base.replace(/wp\/$/, '') })
       const db = serverDb(s2)
       expect(db.query('SELECT endpoint FROM push_subs').all()).toEqual([])
+      // Another host at the same path is another app to the browser too.
+      const root = client(s2.base.replace(/wp\/$/, ''), { cookie: c2.cookie })
+      await root.ok('push.subscribe', { endpoint: 'https://push.example/old-host', keys })
+      await root.ok('settings.savePublicUrl', {
+        url: s2.base.replace(/wp\/$/, '').replace('127.0.0.1', 'localhost'),
+      })
+      expect(db.query('SELECT endpoint FROM push_subs').all()).toEqual([])
       db.close()
     } finally {
       await s2.stop()

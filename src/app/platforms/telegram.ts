@@ -36,6 +36,9 @@ async function bot(
   })
   const r: any = await res.json().catch(() => ({}))
   if (r.ok) return r.result
+  // A success whose answer was cut short may have gone out: not an answer, so nothing is sent again
+  // on a guess.
+  if (res.ok) throw new Error(`${what}: the answer from Telegram could not be read`)
   if (res.status === 401)
     throw new AuthExpiredError('Telegram rejected the bot token. Paste it again from @BotFather.')
   const msg = String(r.description ?? res.statusText).replace(/^(Bad Request|Forbidden): /, '')

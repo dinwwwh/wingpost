@@ -1396,7 +1396,9 @@ describe('web app', () => {
     await page.locator('#cm-text').fill('Half a thought about release notes')
     // A file from the library comes back with the words.
     await page.getByRole('dialog').getByRole('button', { name: 'Library' }).click()
-    await page.getByRole('dialog').locator('.lib-item', { hasText: 'kept.png' }).first().click()
+    // Named for a screen reader.
+    const lib = page.getByRole('dialog').getByRole('group', { name: 'Media library' })
+    await lib.locator('.lib-item', { hasText: 'kept.png' }).first().click()
     await see(page.locator('.mname'), 'kept.png')
     await page.keyboard.press('Escape')
     await gone(page.getByRole('dialog'))
@@ -1568,9 +1570,14 @@ describe('web app', () => {
     await ctx.close()
   }, 30_000)
 
-  test('a post waits for its video to finish uploading before it can be saved', async () => {
+  test('a post waits for its video to finish uploading before it can be saved, and says so on a phone too', async () => {
     await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')
-    const page = track(await browser.newPage({ viewport: { width: 1280, height: 860 } }))
+    for (const viewport of [{ width: 1280, height: 860 }, devices['iPhone 13'].viewport])
+      await uploadSlowly(viewport)
+  }, 40_000)
+
+  async function uploadSlowly(viewport: { width: number; height: number }) {
+    const page = track(await browser.newPage({ viewport }))
     await login(page, 'full', 'Slow uplink')
     // A slow connection: the 2 MB video takes about two seconds to send.
     const cdp = await page.context().newCDPSession(page)
@@ -1595,7 +1602,7 @@ describe('web app', () => {
     expect(await dialog.getByRole('button', { name: 'Save draft' }).isEnabled()).toBe(true)
     await see(dialog, 'trip.mp4')
     await page.close()
-  }, 30_000)
+  }
 
   test('the main text counts only against the channels it goes to, and taking a channel off keeps what was typed', async () => {
     const c = await signIn(s, 'full', 'API')
@@ -3199,6 +3206,52 @@ describe('web app', () => {
     await strip.getByRole('button', { name: 'Try again' }).click()
     await gone(strip)
     await ctx.close()
+  }, 30_000)
+
+  test('on a phone, a post tapped offline says so, a server down behind a proxy shows the strip, and tapping the open tab again adds no Back step', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    const draft = await c.ok('posts.save', {
+      channels: [],
+      text: 'Tapped offline',
+      action: 'draft',
+    })
+    const ctx = await browser.newContext({ ...devices['iPhone 13'], deviceScaleFactor: 1 })
+    const page = track(await ctx.newPage())
+    try {
+      await login(page, 'full', 'Phone')
+      await page.goto(s.base + 'queue?filter=draft')
+      const row = page.locator('.qrow', { hasText: 'Tapped offline' })
+      await see(row)
+      await ctx.setOffline(true)
+      await row.click()
+      await see(page.locator('.toast'), "Can't reach Wingpost")
+      await ctx.setOffline(false)
+      await Bun.sleep(1000)
+      // It does not open by itself later.
+      expect(await page.getByRole('dialog').count()).toBe(0)
+      // The server is down behind a proxy, which answers for it.
+      await page.route('**/api/rpc/**', (r) =>
+        r.fulfill({ status: 502, contentType: 'text/html', body: '<html>Bad Gateway</html>' }),
+      )
+      await page
+        .getByRole('button', { name: /^Media/ })
+        .first()
+        .click()
+      await see(page.locator('.fail-bar', { hasText: "Can't reach Wingpost" }))
+      await page.unroute('**/api/rpc/**')
+      // Tapping Queue again and again: one Back leaves it.
+      for (let i = 0; i < 3; i++)
+        await page
+          .getByRole('button', { name: /^Queue/ })
+          .first()
+          .click()
+      await page.goBack()
+      await until(async () => !page.url().includes('/queue'))
+    } finally {
+      await c.ok('posts.remove', { id: draft.id })
+      await ctx.close()
+    }
   }, 30_000)
 
   test('a long list in the queue shows 100 posts, and more on request', async () => {

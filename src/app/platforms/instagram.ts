@@ -133,8 +133,8 @@ export const instagram: Platform = {
   // Photos go as JPEG copies Instagram can take. A video alone goes as a reel; with other files, a carousel.
   media: {
     maxAlt: 1000,
-    // The app takes 20 in a carousel, the API 10.
-    maxImages: 10,
+    // A carousel takes 20.
+    maxImages: 20,
     mixed: true,
     imageTypes: ['image/jpeg', 'image/png', 'image/webp'],
     videoTypes: ['video/mp4', 'video/quicktime'],
