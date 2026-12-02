@@ -664,7 +664,7 @@ describe('web app', () => {
     await connectAll(api)
     await api.ok('settings.finishSetup')
     const long = await api.ok('posts.save', {
-      channels: ['x'],
+      channels: ['x', 'bluesky'],
       text: 'A long thread',
       thread: ['Two', 'Three', 'Four', 'Five'],
       action: 'draft',
@@ -695,10 +695,14 @@ describe('web app', () => {
       expect(
         await visible(dialog.getByRole('button', { name: 'Save draft' }), viewport.height),
       ).toBe(true)
-      // The file buttons and the character count fit on their line.
-      expect(await dialog.locator('.ed-bar').evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(
-        true,
-      )
+      // The file buttons and the character count fit on their line, also with a channel's own
+      // version (and its Use main text).
+      const fits = () => dialog.locator('.ed-bar').evaluate((e) => e.scrollWidth <= e.clientWidth)
+      expect(await fits()).toBe(true)
+      await dialog.locator('.ctabs .ctab').nth(1).click()
+      await page.locator('#cm-text').fill('Only on X')
+      await see(dialog.getByRole('button', { name: 'Use main text' }))
+      expect(await fits()).toBe(true)
       await ctx.close()
     }
   }, 30_000)
@@ -1503,6 +1507,12 @@ describe('web app', () => {
     await see(alert, 'That time is in the past.')
     await dialog.getByLabel('Date').fill(`${new Date().getFullYear() + 1}-06-01`)
     await gone(alert)
+    // An empty part is left out, so the parts are numbered as they will go out.
+    await dialog.getByRole('button', { name: 'Add to thread' }).click()
+    await dialog.getByLabel('Thread post 2').fill('')
+    await dialog.getByLabel('Thread post 3').fill('b'.repeat(320))
+    await see(alert, 'Thread post 2 is 20 characters too long for Bluesky.')
+    expect(await dialog.locator('.tnum').last().textContent()).toBe('2/2')
     await ctx.close()
   }, 30_000)
 
@@ -1807,18 +1817,52 @@ describe('web app', () => {
     await page.close()
   }, 30_000)
 
+  test('an open post stays open when a check in the background fails', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    const p = await c.ok('posts.save', { channels: [], text: 'Kept open', action: 'draft' })
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await page.clock.install()
+    await login(page, 'full', 'Flaky wifi')
+    await page.goto(`${s.base}?post=${p.id}`)
+    const dialog = page.getByRole('dialog')
+    await page.locator('#cm-text').fill('Kept open, edited')
+    let fails = 0
+    await page.route('**/api/rpc/posts/get', (r) => {
+      fails++
+      return r.fulfill({ status: 502, body: 'Bad Gateway' })
+    })
+    await page.clock.fastForward(30_000)
+    await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+    // The check and its two tries again all fail.
+    await until(async () => {
+      await page.clock.fastForward(5_000)
+      return fails >= 3
+    })
+    await page.waitForTimeout(500)
+    await see(dialog)
+    expect(await page.locator('#cm-text').inputValue()).toBe('Kept open, edited')
+    await page.close()
+  }, 30_000)
+
   test('alt text typed in Media goes with the file into a new post', async () => {
     const c = await signIn(s, 'full', 'API')
     await c.ok('settings.finishSetup')
     await uploadPng(c, 'square.png', '')
     const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
     await login(page, 'full', 'Alt writer')
+    // A new post left unsent: the file picked next joins it.
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    await page.locator('#cm-text').fill('Half an idea')
+    await page.keyboard.press('Escape')
+    await gone(page.getByRole('dialog'))
     await page.goto(s.base + 'media')
     await page.locator('.mtile', { hasText: 'square.png' }).click()
     await page.locator('.med-alt').fill('A red square')
     await page.getByRole('button', { name: 'Use in new post' }).click()
     const dialog = page.getByRole('dialog')
     expect(await dialog.getByLabel('Alt text for square.png').inputValue()).toBe('A red square')
+    expect(await page.locator('#cm-text').inputValue()).toBe('Half an idea')
     await page.close()
   }, 30_000)
 
