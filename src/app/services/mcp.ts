@@ -50,14 +50,34 @@ const postInput = z.strictObject({
 })
 type PostArgs = z.infer<typeof postInput>
 
+/** The post as last read: an edit is refused when it changed since (in the app, by another agent). */
+const updatedAtInput = z
+  .string()
+  .optional()
+  .describe(
+    'updated_at of the post from list_posts or your last call. Give it, so a newer change (made in the app meanwhile) is not written over',
+  )
+/** Sent again after its answer was lost: the post is made once. */
+const keyInput = z
+  .string()
+  .min(16)
+  .max(64)
+  .optional()
+  .describe(
+    'Any unique string (16-64 characters). Send the same one when you try this call again after losing its answer: the post is made only once',
+  )
+/** Keys are per token, so one agent's key never finds another's post. */
+const saveKey = (actor: Actor, key: string | undefined) =>
+  key && new Bun.CryptoHasher('sha256').update(`${actor.id}:${key}`).digest('hex').slice(0, 40)
+
 /** An ISO 8601 date-time; without an offset it is wall time in the workspace's time zone. */
 const ISO =
-  /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2})(?::[0-5]\d(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})?)?$/i
+  /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2})(?::([0-5]\d)(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})?)?$/i
 const isoTime = z
   .string()
   .refine(
     (s) => {
-      const [, date, time, offset] = ISO.exec(s) ?? []
+      const [, date, time, , offset] = ISO.exec(s) ?? []
       // An offset like +25:00 matches the pattern but names no instant.
       const real = !offset || !Number.isNaN(Date.parse(s.replace(' ', 'T')))
       return !!date && isDate(date) && (!time || isTime(time)) && real
@@ -76,8 +96,10 @@ const isoAt = isoTime.refine((s) => !!ISO.exec(s)?.[2], {
 /** The instant an `isoTime` names. */
 function timeIn(inst: Instance, s: string | undefined): Date | undefined {
   if (!s) return undefined
-  const [, date, time, offset] = ISO.exec(s)!
-  return offset ? new Date(s.replace(' ', 'T')) : fromZoned(date, time ?? '00:00', tz(inst))
+  const [, date, time, sec, offset] = ISO.exec(s)!
+  if (offset) return new Date(s.replace(' ', 'T'))
+  // Seconds count the same with an offset or without one.
+  return new Date(+fromZoned(date, time ?? '00:00', tz(inst)) + Number(sec ?? 0) * 1000)
 }
 
 const toSave = (
@@ -126,6 +148,7 @@ const slim = (p: posts.PostDTO) => ({
   overrides: p.overrides,
   first_comment: p.firstComment,
   media: p.media.map((m) => m.id),
+  updated_at: p.updatedAt,
 })
 
 const save = (inst: Instance, actor: Actor, input: posts.SaveInput) =>
@@ -140,8 +163,14 @@ const send = (inst: Instance, actor: Actor, input: posts.SaveInput) => {
 }
 
 /** A post schedule_post or publish_now sends by its id: a draft or a failed one, as they say. */
-function toSend(inst: Instance, actor: Actor, id: string, a: Partial<PostArgs>) {
-  const e = edited(inst, actor, id, a)
+function toSend(
+  inst: Instance,
+  actor: Actor,
+  id: string,
+  a: Partial<PostArgs>,
+  since: string | undefined,
+) {
+  const e = edited(inst, actor, id, a, since)
   if (e.cur.status !== 'draft' && e.cur.status !== 'failed')
     throw new UserError(
       e.cur.status === 'scheduled'
@@ -153,8 +182,19 @@ function toSend(inst: Instance, actor: Actor, id: string, a: Partial<PostArgs>) 
 }
 
 /** A saved post with what the call names changed: it keeps the rest, and its files' alt text. */
-function edited(inst: Instance, actor: Actor, id: string, a: Partial<PostArgs>) {
+function edited(
+  inst: Instance,
+  actor: Actor,
+  id: string,
+  a: Partial<PostArgs>,
+  since: string | undefined,
+) {
   const cur = posts.changeable(inst, actor.scope, id, 'change')
+  if (since && +new Date(since) !== +cur.updatedAt)
+    throw new UserError(
+      'This post changed since you read it. Read it again with list_posts, then make your change.',
+      'CONFLICT',
+    )
   const channels = a.channels ?? cur.channels
   // Per-channel texts it names are added to the ones kept for the channels it still goes to.
   const kept = Object.entries(cur.overrides).filter(([ch]) => channels.includes(ch))
@@ -165,7 +205,7 @@ function edited(inst: Instance, actor: Actor, id: string, a: Partial<PostArgs>) 
   }
   const alt = new Map(cur.media.map((m) => [m.id, m.alt]))
   const media = (next.media_ids ?? []).map((id: string) => ({ id, alt: alt.get(id) }))
-  return { cur, next, more: { id, media } }
+  return { cur, next, more: { id, media, updatedAt: since ? cur.updatedAt : undefined } }
 }
 /** A new post from a call that may leave fields out: the save says what is missing. */
 const newPost = (a: Partial<PostArgs>): PostArgs => ({
@@ -270,8 +310,9 @@ const ALL: Tool[] = [
     id: 'create_draft',
     desc: 'Write a draft for you to review',
     scope: 'draft',
-    input: postInput,
-    run: (inst, a, actor) => save(inst, actor, toSave(a, 'draft')),
+    input: postInput.extend({ key: keyInput }),
+    run: (inst, { key, ...a }, actor) =>
+      save(inst, actor, toSave(a, 'draft', { key: saveKey(actor, key) })),
   },
   {
     id: 'schedule_post',
@@ -284,12 +325,14 @@ const ALL: Tool[] = [
         .describe(
           "When to post: an ISO 8601 date-time (without Z or an offset like +07:00 it is in the workspace's time zone). Omit to use the time a draft was given with update_post, else the next free queue time",
         ),
+      updated_at: updatedAtInput,
+      key: keyInput,
     }),
-    run: (inst, { id, at, ...a }, actor) => {
+    run: (inst, { id, at, updated_at, key, ...a }, actor) => {
       const action = at ? 'schedule' : 'queue'
       const scheduledAt = timeIn(inst, at)
       if (id) {
-        const { cur, next, more } = toSend(inst, actor, id, a)
+        const { cur, next, more } = toSend(inst, actor, id, a, updated_at)
         // A draft planned for a time goes then, as Schedule in the app does.
         const planned =
           !at && cur.scheduledAt && +cur.scheduledAt > +inst.now() ? cur.scheduledAt : undefined
@@ -302,20 +345,24 @@ const ALL: Tool[] = [
           }),
         )
       }
-      return send(inst, actor, toSave(newPost(a), action, { scheduledAt }))
+      return send(
+        inst,
+        actor,
+        toSave(newPost(a), action, { scheduledAt, key: saveKey(actor, key) }),
+      )
     },
   },
   {
     id: 'publish_now',
     desc: 'Publish a post right away',
     scope: 'write',
-    input: postInput.partial().extend({ id: postId }),
-    run: (inst, { id, ...a }, actor) => {
+    input: postInput.partial().extend({ id: postId, updated_at: updatedAtInput, key: keyInput }),
+    run: (inst, { id, updated_at, key, ...a }, actor) => {
       if (id) {
-        const { next, more } = toSend(inst, actor, id, a)
+        const { next, more } = toSend(inst, actor, id, a, updated_at)
         return send(inst, actor, toSave(next, 'now', more))
       }
-      return send(inst, actor, toSave(newPost(a), 'now'))
+      return send(inst, actor, toSave(newPost(a), 'now', { key: saveKey(actor, key) }))
     },
   },
   {
@@ -339,10 +386,11 @@ const ALL: Tool[] = [
         .describe(
           "A new time for the post: an ISO 8601 date-time (without Z or an offset like +07:00 it is in the workspace's time zone). A failed post given a time is tried again then",
         ),
+      updated_at: updatedAtInput,
     }),
-    run: (inst, { id, at, ...a }, actor) => {
+    run: (inst, { id, at, updated_at, ...a }, actor) => {
       // An edit keeps what it does not name, and the post's status and time.
-      const { cur, next, more } = edited(inst, actor, id, a)
+      const { cur, next, more } = edited(inst, actor, id, a, updated_at)
       if (cur.status === 'failed' && !at)
         throw new UserError(
           'This post failed. Give it a new time with at, or send it with publish_now and its id.',
@@ -393,7 +441,7 @@ const ALL: Tool[] = [
       data_base64: z
         .string()
         .optional()
-        .describe('The file, base64-encoded (up to about 15 MB). Or pass url'),
+        .describe('The file, base64-encoded (up to about 14 MB). Or pass url'),
       url: z.string().url().optional().describe('A public link to the file. Or pass data_base64'),
       alt: z
         .string()

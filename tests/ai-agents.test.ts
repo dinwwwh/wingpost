@@ -432,6 +432,56 @@ describe('AI agents over MCP', () => {
     expect(await blueskyPosts()).toBe(before + 1)
   })
 
+  test("an agent's edit is refused when the post changed in the app since it read it, and a call sent again makes one post", async () => {
+    const writer = await agent('write', 'Careful')
+    const d = (await call(writer, 'create_draft', { channels: ['bluesky'], text: 'v1 agent' }))
+      .structuredContent
+    // You rewrite it in the app.
+    const mine = await c.ok('posts.save', {
+      id: d.id,
+      channels: ['bluesky'],
+      text: 'v2 written by you',
+      action: 'draft',
+      updatedAt: new Date(d.updated_at),
+    })
+    for (const [tool, args] of [
+      ['update_post', { text: 'v1 agent (typo fixed)' }],
+      ['publish_now', { text: 'v1 agent' }],
+      ['schedule_post', { at: '2031-02-01T09:00Z' }],
+    ] as const) {
+      const r = await call(writer, tool, { id: d.id, updated_at: d.updated_at, ...args })
+      expect(r.content[0].text).toBe(
+        'This post changed since you read it. Read it again with list_posts, then make your change.',
+      )
+    }
+    expect((await c.ok('posts.get', { id: d.id })).text).toBe('v2 written by you')
+    // Read again, the change goes in.
+    const ok = await call(writer, 'update_post', {
+      id: d.id,
+      updated_at: mine.updatedAt,
+      text: 'v3 agent',
+    })
+    expect(ok.structuredContent.text).toBe('v3 agent')
+    await call(writer, 'delete_post', { id: d.id })
+
+    // The answer was lost and the call is sent again: one post.
+    const key = 'retry-key-0123456789'
+    const send = () =>
+      call(writer, 'schedule_post', {
+        channels: ['bluesky'],
+        text: 'Once',
+        at: '2031-02-01T09:00Z',
+        key,
+      })
+    const [a, b] = [(await send()).structuredContent, (await send()).structuredContent]
+    expect(b.id).toBe(a.id)
+    // Another agent's same key is its own.
+    const other = await agent('write', 'Other')
+    const o = await call(other, 'create_draft', { channels: ['bluesky'], text: 'Mine', key })
+    expect(o.structuredContent.id).not.toBe(a.id)
+    for (const id of [a.id, o.structuredContent.id]) await call(writer, 'delete_post', { id })
+  })
+
   test('a token needs a name, not just spaces', async () => {
     expect(await c.err('tokens.create', { name: '   ', scope: 'read' })).toMatch(/^400 /)
   })
@@ -473,6 +523,14 @@ describe('AI agents over MCP', () => {
       status: 'scheduled',
       scheduled_at: '2030-03-02T03:30:00.000Z',
     })
+    // Seconds count the same with a zone or without one.
+    for (const [at, utc] of [
+      ['2030-03-02T10:31:45', '2030-03-02T03:31:45.000Z'],
+      ['2030-03-02T03:32:45Z', '2030-03-02T03:32:45.000Z'],
+    ]) {
+      const r = await call(writer, 'update_post', { id: local.structuredContent.id, at })
+      expect(r.structuredContent.scheduled_at).toBe(utc)
+    }
     await call(writer, 'delete_post', { id: local.structuredContent.id })
     await c.ok('settings.saveGeneral', { timezone: 'UTC' })
   })
