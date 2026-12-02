@@ -10,7 +10,8 @@ const on = (inst: Instance, ids: string[]) =>
   ids.length ? ` on ${new Intl.ListFormat('en').format(namesOf(inst, ids))}` : ''
 const snip = (t: string) => {
   const s = t.replace(/\s+/g, ' ').trim()
-  return s.length > 60 ? s.slice(0, 57) + '…' : s || '(no text)'
+  // Whole characters: an emoji is never cut in half.
+  return s === cut(s, 60) ? s || '(no text)' : cut(s, 57) + '…'
 }
 /** In the workspace's time zone, as the app shows times: "Nov 29, 2026, 9:00 AM (Asia/Saigon)". */
 function when(inst: Instance, d: Date | null) {
@@ -28,11 +29,10 @@ export function auditPost(
   p: PostDTO,
   extra = '',
 ) {
-  // A failure or a retry concerns only the channels the post has not gone out on.
+  // Sending it again (now, later, retry) or a failure concerns only the channels it is not out on.
+  const left = p.targets.filter((t) => t.status !== 'published').map((t) => t.channelId)
   const ids =
-    action === 'post.failed' || action === 'post.retry'
-      ? p.targets.filter((t) => t.status !== 'published').map((t) => t.channelId)
-      : p.channels
+    action === 'post.published' || action === 'post.delete' || !left.length ? p.channels : left
   const what = `“${snip(p.text)}”${on(inst, ids)}`
   // Deleting a post here never takes it down where it is out already.
   const live = p.targets
@@ -69,6 +69,6 @@ export const auditReply = (
   inst.audit.add(
     actor,
     'inbox.reply',
-    `Replied to ${r.author} on ${nameOf(inst, r.channelId)}: “${cut(text, 60)}”`,
+    `Replied to ${r.author} on ${nameOf(inst, r.channelId)}: “${snip(text)}”`,
     key,
   )

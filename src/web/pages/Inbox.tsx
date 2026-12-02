@@ -108,12 +108,17 @@ export function Inbox() {
   }
   async function done() {
     if (!th) return
-    const msg = th.done ? 'Moved back to the inbox' : 'Marked as done'
-    if (!(await act(api.inbox.setDone({ key: th.key, done: !th.done, seen: th.latest }), msg)))
-      return
+    const want = !th.done
+    let moved = false
+    const ok = await act(api.inbox.setDone({ key: th.key, done: want, seen: th.latest }), (r) => {
+      moved = r.done === want
+      if (!moved) return 'A new message came in, so it stays open'
+      return want ? 'Marked as done' : 'Moved back to the inbox'
+    })
+    if (!ok) return
     // The list without it first: else the one just moved would open again.
     await q.refetch()
-    setSel(null)
+    if (moved) setSel(null)
   }
   // Characters left in the reply, shown once it gets close to the channel's limit.
   const replyC = th ? chan(th.channelId) : undefined

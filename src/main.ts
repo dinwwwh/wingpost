@@ -17,6 +17,7 @@ import { wingpostApp } from './app'
 import { appRoutes, exportAll } from './app/http'
 import { MAX_UPLOAD } from './app/platforms/count'
 import { router } from './app/router'
+import { setPublicUrl } from './app/services/settings'
 import { BRAND } from './brand'
 import { Cancelled, canPrompt, confirm, password, select, text } from './cli/prompt'
 import { DEFAULT_DATA, readConfig } from './config'
@@ -420,12 +421,7 @@ async function run(cmd: string, args: string[], flags: Flags) {
     }
     case 'url': {
       using inst = open()
-      if (args[0])
-        inst.audit.add(
-          CLI,
-          'settings.url',
-          `Changed the public URL to ${inst.setPublicUrl(args[0])}`,
-        )
+      if (args[0]) setPublicUrl(inst, CLI, args[0])
       console.log(
         inst.urlSource === 'default' ? `${inst.baseUrl} (not saved yet)` : String(inst.baseUrl),
       )

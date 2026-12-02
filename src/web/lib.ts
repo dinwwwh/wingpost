@@ -32,6 +32,8 @@ const link = new RPCLink({
       if (e?.json?.code === 'MOVED' && e.json.data?.home && !moving) {
         moving = true
         location.assign(e.json.data.home)
+        // Stopped (the person pressed Stop): a later call may send it again.
+        setTimeout(() => (moving = false), 5000)
       }
     }
     return r

@@ -1149,7 +1149,7 @@ describe('web app', () => {
     up.state.xMentions = [mention('972', 'Third question'), ...up.state.xMentions]
     await c.ok('inbox.sync')
     await page.locator('.ib-head').getByRole('button', { name: 'Done' }).click()
-    await see(page.locator('.toast'), 'Marked as done')
+    await see(page.locator('.toast'), 'A new message came in, so it stays open')
     await see(page.locator('.ib-pane .bubble'), 'Third question')
     expect((await c.ok('inbox.threads', {})).threads.map((t: any) => t.snippet)).toContain(
       'Third question',

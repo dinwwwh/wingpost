@@ -96,23 +96,11 @@ const appRouter = {
     savePublicUrl: full
       .input(z.object({ url: z.string().max(500) }))
       .handler(({ input, context }) => {
-        // Logged when it changes, or is confirmed for the first time.
-        const before = context.inst.urlSource === 'default' ? '' : context.inst.baseUrl.href
-        const u = context.inst.setPublicUrl(input.url)
+        const u = settings.setPublicUrl(context.inst, context.actor, input.url)
         // At another path the browser would not send its cookie: this device stays signed in.
         const token = sessionToken(context.req)
         if (u.pathname !== context.baseUrl.pathname && token)
           context.resHeaders.append('set-cookie', sessionCookie(u, context.req, token))
-        // Phones turn notifications on again at the new address (another host or path is another
-        // app to the browser).
-        const moved = u.origin + u.pathname !== context.baseUrl.origin + context.baseUrl.pathname
-        const off = moved ? push.forgetAll(context.inst) : 0
-        if (u.href !== before || off)
-          context.inst.audit.add(
-            context.actor,
-            'settings.url',
-            `Changed the public URL to ${u}${off ? `. ${off === 1 ? 'One device turns' : `${off} devices turn`} notifications on again there.` : ''}`,
-          )
         return { baseUrl: u.toString() }
       }),
     /** `timezone` is the browser's, kept unless one was already picked (the server's is often UTC). */
@@ -223,13 +211,16 @@ const appRouter = {
         }),
       )
       .handler(({ input, context }) => {
+        const was = channels.describe(context.inst, input.id).features[input.feature]
         const ch = channels.setFeature(context.inst, input.id, input.feature, input.on)
-        context.inst.audit.add(
-          context.actor,
-          'channel.feature',
-          `${input.on ? 'Turned on' : 'Turned off'} ${FEATURES[input.feature].name} for ${ch.name}`,
-          input.id,
-        )
+        // Already so (a double-click, another tab): nothing is logged.
+        if (was !== input.on)
+          context.inst.audit.add(
+            context.actor,
+            'channel.feature',
+            `${input.on ? 'Turned on' : 'Turned off'} ${FEATURES[input.feature].name} for ${ch.name}`,
+            input.id,
+          )
         return ch
       }),
     choose: full
@@ -256,15 +247,17 @@ const appRouter = {
     setInboxEvery: full
       .input(z.object({ id: z.string(), minutes: z.number().int() }))
       .handler(({ input, context }) => {
+        const was = channels.describe(context.inst, input.id).inbox?.every
         const ch = channels.setInboxEvery(context.inst, input.id, input.minutes)
-        context.inst.audit.add(
-          context.actor,
-          'channel.inbox',
-          input.minutes
-            ? `Set ${ch.name} to check for replies ${channels.INBOX_CHOICES.find((x) => x.minutes === input.minutes)!.label.toLowerCase()}`
-            : `Turned off reply checks for ${ch.name}`,
-          input.id,
-        )
+        if (was !== input.minutes)
+          context.inst.audit.add(
+            context.actor,
+            'channel.inbox',
+            input.minutes
+              ? `Set ${ch.name} to check for replies ${channels.INBOX_CHOICES.find((x) => x.minutes === input.minutes)!.label.toLowerCase()}`
+              : `Turned off reply checks for ${ch.name}`,
+            input.id,
+          )
         return ch
       }),
     setPostingTimes: full
@@ -403,16 +396,19 @@ const appRouter = {
       // `seen`: the thread's `latest` on screen, so one that came in meanwhile is not finished unseen.
       .input(z.object({ key: z.string(), done: z.boolean(), seen: z.string().optional() }))
       .handler(({ input, context }) => {
+        const was = inbox.thread(context.inst, input.key).done
         inbox.setDone(context.inst, input.key, input.done, input.seen)
         const t = inbox.thread(context.inst, input.key)
         const who = `the conversation with ${t.author} on ${channels.nameOf(context.inst, t.channelId)}`
-        context.inst.audit.add(
-          context.actor,
-          input.done ? 'inbox.done' : 'inbox.reopen',
-          input.done ? `Marked ${who} as done` : `Reopened ${who}`,
-          input.key,
-        )
-        return { ok: true }
+        // Logged only when it changed: a message that came in unseen keeps it open.
+        if (t.done !== was)
+          context.inst.audit.add(
+            context.actor,
+            t.done ? 'inbox.done' : 'inbox.reopen',
+            t.done ? `Marked ${who} as done` : `Reopened ${who}`,
+            input.key,
+          )
+        return { ok: true, done: t.done }
       }),
     reply: write
       // `seen`: as for setDone, so a message that came in while you wrote is not the one answered.
