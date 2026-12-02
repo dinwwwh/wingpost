@@ -1934,6 +1934,11 @@ describe('publishing a post', () => {
     )
     const slots = (await c.ok('posts.openTimes', { dates: [later], channels: [plain.id] }))[later]
     expect(slots).toMatchObject([{ time: '09:00', channels: [plain.id] }])
+    // A channel still waiting for its keys has no open times: a post could not be scheduled there.
+    const waiting = await c.ok('channels.add', { platform: 'bluesky' })
+    const all = (await c.ok('posts.openTimes', { dates: [later] }))[later]
+    expect(all.flatMap((o: any) => o.channels)).not.toContain(waiting.id)
+    await c.ok('channels.remove', { id: waiting.id })
     // With a channel that has its own times, it still goes at the default time when that comes first.
     const hm = (ms: number) =>
       new Intl.DateTimeFormat('en-GB', {
@@ -2426,6 +2431,44 @@ describe('a post is never sent twice', () => {
     expect(sent[0].headers['idempotency-key']).toBe(sent[1].headers['idempotency-key'])
     const made = [...up.state.mastoStatuses.values()].filter((x) => x.status === 'Lost on Mastodon')
     expect(made).toHaveLength(1)
+  }, 30_000)
+
+  test('stopping the server (docker stop) while an Instagram post goes out lets Instagram still fetch its photo', async () => {
+    const up2 = startUpstream()
+    const a = await startServer({ upstream: up2.url })
+    try {
+      const c2 = await signIn(a, 'full', 'Laptop')
+      await connectInstagram(c2)
+      await c2.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+      const m = await uploadPng(c2, 'shot.png')
+      // Instagram takes a moment to make the post, and reads the photo from this server meanwhile.
+      up2.fail['graph.instagram.com/v26.0/88/media'] = {
+        status: 0,
+        body: null,
+        method: 'POST',
+        lost: true,
+        hangMs: 3000,
+        times: 1,
+      }
+      await c2.ok('posts.save', {
+        channels: ['instagram'],
+        text: 'Last one',
+        media: [{ id: m.id }],
+        action: 'now',
+      })
+      const asked = () => up2.find((x) => x.path === '/v26.0/88/media' && x.method === 'POST')
+      await until(async () => asked().length > 0)
+      a.proc.kill() // as docker stop does
+      await Bun.sleep(300)
+      // Instagram asks the public address; the proxy in front passes it to this server.
+      const link = new URL(asked()[0].body.image_url)
+      const photo = await fetch(new URL(link.pathname.slice(1) + link.search, a.base))
+      expect(photo.status).toBe(200)
+      expect(await a.proc.exited).toBe(0)
+    } finally {
+      await a.stop()
+      void up2.stop()
+    }
   }, 30_000)
 
   /** A post on X, and the power going out while X is answering it. `before` runs just before. */

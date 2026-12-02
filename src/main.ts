@@ -309,10 +309,9 @@ async function run(cmd: string, args: string[], flags: Flags) {
         inst.log.info('Shutting down')
         // Requests in progress (a reply on its way, Back up now) and jobs finish first, for just
         // under the 60 seconds Docker is told to wait (README, compose.yaml).
-        await Promise.race([
-          Promise.all([server.stop(), inst.jobs.drain(55_000)]),
-          Bun.sleep(55_000),
-        ])
+        // The server stays open until the jobs are done: Instagram and Threads fetch a post's
+        // files from it while the post goes out.
+        await Promise.race([inst.jobs.drain(55_000).then(() => server.stop()), Bun.sleep(55_000)])
         inst.close()
         unlock()
         process.exit(0)
@@ -390,6 +389,8 @@ async function run(cmd: string, args: string[], flags: Flags) {
       return
     }
     case 'health': {
+      // Straight to this server, never through a proxy set for reaching the platforms.
+      process.env.NO_PROXY = process.env.no_proxy = '127.0.0.1'
       const ok = await fetch(`http://127.0.0.1:${cfg.port}/healthz`, {
         signal: AbortSignal.timeout(4000),
       })

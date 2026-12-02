@@ -126,6 +126,12 @@ test('health in a terminal checks the server without asking for a data folder', 
   const t = pty(['health', '--port', new URL(s.base).port], { cwd: tmp('wp-cwd') })
   expect(await t.exit()).toBe(0)
   expect(t.text).not.toContain('Data folder')
+  // A proxy set for reaching the platforms is not used to reach this server.
+  const proxy = 'http://127.0.0.1:9'
+  const behind = pty(['health', '--port', new URL(s.base).port], {
+    env: { HTTP_PROXY: proxy, http_proxy: proxy, NO_PROXY: undefined, no_proxy: undefined },
+  })
+  expect(await behind.exit()).toBe(0)
   await s.stop()
 })
 
