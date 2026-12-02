@@ -23,10 +23,13 @@ const TLD = TLDS.filter((t) => /^[a-z]+$/.test(t)).join('|')
 // around it; a closing bracket ends the link only when it opens inside it (Foo_(bar)). A name
 // without https:// is no link right after @, $, # or a slash (so an email address is text, as on X).
 const END = `(?:[^\\s.,;:!?()\\[\\]'"“”‘’«»]|\\)(?<=/\\S*\\([^\\s()]*\\)))`
-const BARE = `(?<![\\w@＠$#＃/.-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+(?:${TLD})\\b(?:/(?:\\S*${END})?)?`
-const LINK = new RegExp(`(?:https?://\\S*${END})|(?:${BARE})`, 'giu')
-/** A link typed without https:// ("wingpost.app/docs"), which X and bsky.app link too. */
-export const BARE_LINK = new RegExp(BARE, 'giu')
+const bare = (ch: string) =>
+  `(?<![${ch}_@＠$#＃/.-])(?:[${ch}](?:[${ch}-]*[${ch}])?\\.)+(?:${TLD})\\b(?:/(?:\\S*${END})?)?`
+// X links a name with accented letters too (café.fr); bsky.app only plain ones. Not other
+// scripts: Japanese right before example.com is text.
+const LINK = new RegExp(`(?:https?://\\S*${END})|(?:${bare('\\p{Script=Latin}\\p{N}')})`, 'giu')
+/** A link typed without https:// ("wingpost.app/docs"), which bsky.app links too. */
+export const BARE_LINK = new RegExp(bare('a-z0-9'), 'giu')
 // An emoji shown as one (so © and ® are letters unless followed by the emoji sign U+FE0F).
 const EMOJI =
   /\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F|\p{Regional_Indicator}|\u20E3/u
