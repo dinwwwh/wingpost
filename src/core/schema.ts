@@ -49,6 +49,8 @@ export const jobs = sqliteTable(
     payload: text({ mode: 'json' }).notNull(),
     runAt: integer({ mode: 'timestamp_ms' }).notNull(),
     attempts: integer().notNull().default(0),
+    /** Runs that only waited out a known reset (RetryLater): they are not tries. */
+    waits: integer().notNull().default(0),
     maxAttempts: integer().notNull().default(5),
     status: text({ enum: JOB_STATUSES }).notNull().default('pending'),
     lastError: text(),

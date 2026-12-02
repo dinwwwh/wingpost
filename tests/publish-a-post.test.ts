@@ -1644,6 +1644,25 @@ describe('publishing a post', () => {
     expect(again[1].at - again[0].at).toBeGreaterThanOrEqual(1900)
   })
 
+  test('waiting out a rate limit is not a try: a blip after a few waits is still tried again', async () => {
+    const key = 'com.atproto.repo.createRecord'
+    const busy = {
+      status: 429,
+      body: { error: 'RateLimitExceeded' },
+      headers: { 'retry-after': '1' },
+    }
+    up.fail[key] = { ...busy, times: 3 }
+    up.clear()
+    const calls = () => up.seen.filter((x) => x.path.endsWith('createRecord')).length
+    const p = await c.ok('posts.save', { channels: ['bluesky'], text: 'Waited', action: 'now' })
+    await until(async () => calls() === 3)
+    up.fail[key] = { status: 503, body: { error: 'Down' }, times: 1 }
+    const done = await waitForPost(c, p.id, 'published', 20_000)
+    expect(calls()).toBe(5)
+    // Two tries: the blip and the one that went out.
+    expect(done.attempts).toBe(2)
+  }, 30_000)
+
   test("a Mastodon limit waits for the server's reset time", async () => {
     up.fail['social.example/api/v1/statuses'] = {
       status: 429,
@@ -3021,6 +3040,57 @@ describe('channels and limits', () => {
     } finally {
       await c.ok('channels.setEnabled', { id: 'bluesky', enabled: true })
     }
+  })
+
+  test('a channel turned off while a post waits its turn there gets nothing', async () => {
+    up.clear()
+    up.fail['com.atproto.repo.createRecord'] = {
+      status: 200,
+      body: { uri: 'at://did:plc:me/app.bsky.feed.post/slow', cid: 'c1' },
+      hangMs: 900, // the answer limit here is 1 s
+      times: 1,
+    }
+    const first = await c.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Slow first',
+      action: 'now',
+    })
+    await until(async () => up.seen.some((x) => x.path.endsWith('createRecord')))
+    const behind = await c.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Behind it',
+      action: 'now',
+    })
+    await waitForPost(c, behind.id, 'publishing')
+    await c.ok('channels.setEnabled', { id: 'bluesky', enabled: false })
+    try {
+      await waitForPost(c, first.id, 'published')
+      expect((await waitForPost(c, behind.id, 'failed')).failReason).toContain(
+        'Bluesky is turned off',
+      )
+      expect(up.seen.filter((x) => x.path.endsWith('createRecord'))).toHaveLength(1)
+    } finally {
+      await c.ok('channels.setEnabled', { id: 'bluesky', enabled: true })
+    }
+  })
+
+  test('a post waiting to try again can be edited: its tries do not count as changes', async () => {
+    up.fail['com.atproto.repo.createRecord'] = { status: 503, body: { error: 'Down' }, times: 2 }
+    up.clear()
+    const p = await c.ok('posts.save', { channels: ['bluesky'], text: 'Typo', action: 'now' })
+    await until(async () => (await c.ok('posts.get', { id: p.id })).failReason)
+    const opened = await c.ok('posts.get', { id: p.id })
+    // Another try runs while it is open.
+    await until(async () => up.seen.filter((x) => x.path.endsWith('createRecord')).length === 2)
+    const fixed = await c.ok('posts.save', {
+      id: p.id,
+      updatedAt: opened.updatedAt,
+      channels: ['bluesky'],
+      text: 'Fixed',
+      action: 'now',
+    })
+    expect(fixed.text).toBe('Fixed')
+    expect((await waitForPost(c, p.id, 'published')).text).toBe('Fixed')
   })
 
   test('an account disconnected after scheduling fails at once and says to connect it', async () => {

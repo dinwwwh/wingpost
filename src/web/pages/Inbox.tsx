@@ -63,14 +63,22 @@ export function Inbox() {
   const pane = React.useRef<HTMLDivElement>(null)
   const list = React.useRef<HTMLDivElement>(null)
   const box = React.useRef<HTMLFormElement>(null)
+  // Only one the person picked brings the page to it: on a tablet the conversation sits under the
+  // list, and the newest one opening by itself would scroll the list away.
+  const tapped = React.useRef(false)
   React.useEffect(() => {
-    if (sel) showDetail(pane.current)
+    if (sel && tapped.current) showDetail(pane.current)
     // A long conversation opens at its newest message, with the reply box in view.
     const el = list.current
-    if (!el) return
-    if (!phone) el.scrollTop = el.scrollHeight
-    else if (sel) (box.current ?? el.lastElementChild)?.scrollIntoView({ block: 'nearest' })
+    if (el && phone && sel)
+      (box.current ?? el.lastElementChild)?.scrollIntoView({ block: 'nearest' })
   }, [sel, th?.key])
+  // Side by side, the conversation scrolls in its own pane: to the newest message, also when one is
+  // sent or comes in.
+  React.useEffect(() => {
+    const el = list.current
+    if (el && !phone) el.scrollTop = el.scrollHeight
+  }, [th?.key, th?.messages.length])
   const chan = (id: string) => state.channels.find((c) => c.id === id)
   const chName = (id: string) => chan(id)?.name ?? id
   const chTile = (id: string) => {
@@ -183,7 +191,10 @@ export function Inbox() {
             type="button"
             className={x.key === cur ? 'th th-on' : 'th'}
             aria-pressed={x.key === cur}
-            onClick={() => setSel(x.key)}
+            onClick={() => {
+              tapped.current = true
+              setSel(x.key)
+            }}
           >
             {chTile(x.channelId)}
             <span className="th-meta">

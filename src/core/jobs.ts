@@ -205,12 +205,17 @@ export class Jobs {
 
   private failed(job: JobRow, attempts: number, e: unknown) {
     const msg = errMsg(e)
+    // Waiting is not trying: a blip after a few rate-limit waits still gets every try. The waits
+    // have their own cap.
+    const wait = e instanceof RetryLater
+    const tries = attempts - job.waits
     const final =
-      e instanceof PermanentError || attempts >= job.maxAttempts * (e instanceof RetryLater ? 2 : 1)
+      e instanceof PermanentError ||
+      (wait ? attempts >= job.maxAttempts * 2 : tries >= job.maxAttempts)
     // A rate limit that says when to come back wins over the usual backoff.
     const backoff = Math.max(
-      Math.min(60 * 60_000, this.retryBaseMs * 2 ** (attempts - 1)),
-      e instanceof RetryLater ? e.ms : 0,
+      Math.min(60 * 60_000, this.retryBaseMs * 2 ** (tries - 1)),
+      wait ? e.ms : 0,
     )
     this.db
       .update(jobs)
@@ -218,6 +223,7 @@ export class Jobs {
         status: final ? 'failed' : 'pending',
         lastError: msg,
         runAt: shift(this.now(), backoff),
+        waits: wait ? job.waits + 1 : job.waits,
         updatedAt: this.now(),
       })
       .where(eq(jobs.id, job.id))

@@ -67,18 +67,21 @@ export async function subscribe(reg: ServiceWorkerRegistration) {
   return api.push.subscribe({ endpoint: j.endpoint, keys: j.keys })
 }
 
-let again: Promise<void> | undefined
+let again: { who: string; done: Promise<void> } | undefined
 /**
- * Sends this device's notifications to the server again, once per page load: a session signed out
- * elsewhere (or one that expired) took them with it, and the browser's subscription is still there.
+ * Sends this device's notifications to the server again, once per sign-in (`who`, the session):
+ * a session signed out elsewhere (or one that expired) took them with it, and the browser's
+ * subscription is still there.
  */
-export function pushAgain() {
-  again ??= (async () => {
+export function pushAgain(who: string) {
+  if (again?.who === who) return again.done
+  const done = (async () => {
     if (!('serviceWorker' in navigator) || Notification.permission !== 'granted') return
     const reg = await navigator.serviceWorker.getRegistration()
     if (reg && (await reg.pushManager.getSubscription())) await subscribe(reg)
   })().catch(() => {})
-  return again
+  again = { who, done }
+  return done
 }
 
 /** Signs this browser out and reloads, so nothing from the session stays in memory. */

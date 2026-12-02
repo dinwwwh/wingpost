@@ -54,6 +54,7 @@ export const posts = sqliteTable(
     /** The composer's key for its last save: the same save sent again changes this post, never makes another. */
     saveKey: text().unique(),
     createdAt: integer({ mode: 'timestamp_ms' }).notNull(),
+    /** The last edit (by a person or an agent): a publish run leaves it, so an edit is not refused as changed. */
     updatedAt: integer({ mode: 'timestamp_ms' }).notNull(),
   },
   (t) => [index('posts_sched').on(t.status, t.scheduledAt)],

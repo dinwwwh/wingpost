@@ -203,11 +203,12 @@ function pushStart(): PushStatus {
 
 /** Web Push opt-in: works in Safari 16.4+ once the app is added to the Home Screen, and in other browsers. */
 function Notifications() {
+  const { state } = useApp()
   const [status, setStatus] = React.useState(pushStart)
   React.useEffect(() => {
     if (status !== 'off') return
     ;(async () => {
-      await pushAgain()
+      await pushAgain(state.actor.id)
       const reg = await navigator.serviceWorker.getRegistration()
       if (await reg?.pushManager.getSubscription()) setStatus('on')
     })().catch(() => {})

@@ -71,7 +71,8 @@ function Signed() {
     restarted = !!boot && boot !== firstBoot
   }, [boot])
   const [comp, setComp] = React.useState<ComposeInit | null>(null)
-  React.useEffect(() => void pushAgain(), [])
+  const who = st.data?.actor.id
+  React.useEffect(() => void (who && pushAgain(who)), [who])
   const [show, setShowState] = React.useState(() => {
     try {
       return localStorage.getItem(SHOW) ?? 'all'
