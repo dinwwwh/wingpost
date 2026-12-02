@@ -433,7 +433,7 @@ function Editor({
                   </button>
                 )}
                 {canWrite && (
-                  <button type="button" className="btn primary sm" onClick={retry}>
+                  <button type="button" className="btn primary sm" disabled={held} onClick={retry}>
                     Retry now
                   </button>
                 )}
