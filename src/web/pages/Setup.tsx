@@ -1,20 +1,24 @@
 import * as React from 'react'
 
-import { useApp } from '../ctx'
+import { useApp, useRoute } from '../ctx'
 import { api, refresh, signOut, url } from '../lib'
 import { act, Brand, Icon, toast, toastError } from '../ui'
 import { ChannelsPanel } from './Channels'
 
 export function Setup() {
   const { state } = useApp()
+  const { go } = useRoute()
   const on = state.channels.filter((c) => c.enabled)
   const ok = on.filter((c) => c.status === 'ok')
   React.useEffect(() => {
     document.title = 'Set up · Wingpost'
   }, [])
   // The browser's time zone, so posts are not scheduled in the server's (often UTC).
-  const finish = () =>
-    act(api.settings.finishSetup({ timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }))
+  // Then the calendar, also when a channel's sign-in brought the browser back to Settings.
+  const finish = async () => {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
+    if (await act(api.settings.finishSetup({ timezone: tz }))) go('')
+  }
   return (
     <div className="e-page">
       <header className="e-top">
@@ -39,7 +43,7 @@ export function Setup() {
           <span className="muted small">
             {on.length ? `${ok.length} of ${on.length} on and connected` : 'No channels on yet'}
           </span>
-          <button type="button" className="btn primary" onClick={finish}>
+          <button type="button" className="btn primary" onClick={() => void finish()}>
             {ok.length ? 'Open the calendar' : 'Skip for now'} <Icon n="arrow" />
           </button>
         </div>

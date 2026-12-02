@@ -343,8 +343,8 @@ function summary(
     ...limitsOf(inst, r),
     threads: p.threads,
     firstComment: p.firstComment,
-    /** Replies can come into the Inbox. */
-    replies: !!p.fetchReplies,
+    /** Replies can come into the Inbox: the platform has them and the Inbox is on and granted. */
+    replies: !!p.fetchReplies && featureOn(inst, r, 'inbox'),
     /** Why the last check for replies failed, until one works. */
     inboxError: inst.settings.get<string | null>(`inbox:error:${r.id}`, null),
     account: accountName ? { name: accountName, handle: r.accountHandle } : null,
@@ -405,14 +405,16 @@ export function describe(inst: Instance, id: string, rows = all(inst)) {
       value: f.secret ? null : (keys[f.key] ?? ''),
     })),
     keysUpdatedAt: updated.length ? new Date(Math.max(...updated.map((d) => d.getTime()))) : null,
-    inbox: p.fetchReplies
-      ? {
-          every: inboxEvery(inst, r),
-          note: p.inboxNote ?? null,
-          choices: INBOX_CHOICES,
-          nextAt: inboxNextAt(inst, r),
-        }
-      : null,
+    // How often to check for replies: only while the Inbox is on and granted.
+    inbox:
+      p.fetchReplies && featureOn(inst, r, 'inbox')
+        ? {
+            every: inboxEvery(inst, r),
+            note: p.inboxNote ?? null,
+            choices: INBOX_CHOICES,
+            nextAt: inboxNextAt(inst, r),
+          }
+        : null,
     permissions: p.permissions.map((x) => ({
       ...x,
       feature: x.feature ?? null,

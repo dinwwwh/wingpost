@@ -1678,3 +1678,8 @@ textarea,
 .mev-text {
   unicode-bidi: plaintext;
 }
+
+/* While a post is dragged, the other posts let it drop on the hour under them. */
+.cal-dragging .ev:not(.ev-dragging) {
+  pointer-events: none;
+}

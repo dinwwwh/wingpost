@@ -215,7 +215,14 @@ describe('connecting a channel', () => {
     )
     const off = await c.ok('channels.setFeature', { id: 'mastodon', feature: 'inbox', on: false })
     expect(step(off)).not.toContain('read:notifications')
-    await c.ok('channels.setFeature', { id: 'mastodon', feature: 'inbox', on: true })
+    // With the inbox off there is no reply check to set, and the Inbox does not wait for replies.
+    const replies = async () =>
+      (await c.ok('state')).channels.find((x: any) => x.id === 'mastodon').replies
+    expect(off.inbox).toBeNull()
+    expect(await replies()).toBe(false)
+    const on = await c.ok('channels.setFeature', { id: 'mastodon', feature: 'inbox', on: true })
+    expect(on.inbox).not.toBeNull()
+    expect(await replies()).toBe(true)
     // Moving to another server drops the token, which belongs to the old one.
     const moved = await c.ok('channels.saveKeys', {
       id: 'mastodon',
@@ -238,6 +245,8 @@ describe('connecting a channel', () => {
       'read:statuses': false,
       'broad': null,
     })
+    // The inbox was not granted: no reply check to set.
+    expect(r.channel.inbox).toBeNull()
     // With the inbox off, Wingpost does not ask for its scope, so it is not shown as missing.
     await c.ok('channels.setFeature', { id: 'mastodon', feature: 'inbox', on: false })
     const off = await c.ok('channels.test', { id: 'mastodon' })
