@@ -1269,7 +1269,7 @@ describe('publishing a post', () => {
     expect(twice.channels).toEqual(['x'])
     await c.ok('posts.remove', { id: twice.id })
     expect(await save({ media: [{ id: 'gone' }], action: 'draft' })).toBe(
-      '400 A file in this post was deleted from the media library. Take it off the post.',
+      '400 A file in this post is not in the media library: it was deleted, or its id is wrong. Take it off the post.',
     )
     // X counts every link as 23 characters.
     const url = 'https://example.com/' + 'a'.repeat(300)
@@ -1663,6 +1663,15 @@ describe('publishing a post', () => {
     expect(open.find((o: any) => o.time === '10:00').channels).toEqual(['x'])
     // Add to queue for X agrees.
     expect((await c.ok('posts.nextSlot', { channels: ['x'] })).at).toEqual(p.scheduledAt)
+    // A channel with no posting times of its own is open at the default time, as Add to queue uses.
+    const plain = (await c.ok<any[]>('channels.list')).find(
+      (x) => x.enabled && !x.postingTimes.length,
+    )
+    const later = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(
+      p.scheduledAt.getTime() + 86_400_000,
+    )
+    const slots = (await c.ok('posts.openTimes', { dates: [later], channels: [plain.id] }))[later]
+    expect(slots).toMatchObject([{ time: '09:00', channels: [plain.id] }])
     await c.ok('posts.remove', { id: p.id })
     for (const id of ['bluesky', 'x'])
       await c.ok('channels.setPostingTimes', { id, times: was[id] })

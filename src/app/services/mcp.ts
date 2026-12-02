@@ -9,14 +9,14 @@ import { openPublic } from '../../core/public-fetch'
 import { allows, type Scope, SCOPE_LABEL, SCOPES } from '../../core/scopes'
 import { MAX_UPLOAD } from '../platforms/count'
 import { mcpLog } from '../schema'
-import { fromZoned, isDate, isTime } from '../time'
+import { addDays, fromZoned, isDate, isTime } from '../time'
 import * as analytics from './analytics'
 import * as channels from './channels'
 import * as groups from './groups'
 import * as inbox from './inbox'
 import * as media from './media'
 import * as posts from './posts'
-import { tz } from './settings'
+import { queuePaused, tz } from './settings'
 
 type Tool = {
   id: string
@@ -122,6 +122,25 @@ const slim = (p: posts.PostDTO) => ({
 const save = (inst: Instance, actor: Actor, input: posts.SaveInput) =>
   slim(posts.save(inst, actor, input))
 
+/** Saves a post to go out, saying so when the queue is paused: it waits until resumed. */
+const send = (inst: Instance, actor: Actor, input: posts.SaveInput) => {
+  const r = save(inst, actor, input)
+  return queuePaused(inst)
+    ? { ...r, note: 'The queue is paused: this post goes out when it is resumed in the app.' }
+    : r
+}
+
+/** A post schedule_post or publish_now sends by its id: a draft or a failed one, as they say. */
+function toSend(inst: Instance, actor: Actor, id: string, a: Partial<PostArgs>) {
+  const e = edited(inst, actor, id, a)
+  if (e.cur.status !== 'draft' && e.cur.status !== 'failed')
+    throw new UserError(
+      `This post is ${e.cur.status === 'published' ? 'published' : 'scheduled'} already. Change it with update_post.`,
+      'CONFLICT',
+    )
+  return e
+}
+
 /** A saved post with what the call names changed: it keeps the rest, and its files' alt text. */
 function edited(inst: Instance, actor: Actor, id: string, a: Partial<PostArgs>) {
   const cur = posts.changeable(inst, actor.scope, id, 'change')
@@ -189,7 +208,7 @@ const ALL: Tool[] = [
     input: z.strictObject({
       status: z.array(z.enum(['draft', 'scheduled', 'published', 'failed'])).optional(),
       from: isoTime.optional(),
-      to: isoTime.optional(),
+      to: isoTime.optional().describe('Up to this time; a date alone includes that whole day'),
       group: z
         .string()
         .optional()
@@ -201,7 +220,7 @@ const ALL: Tool[] = [
         .list(inst, {
           ...a,
           from: timeIn(inst, from),
-          to: timeIn(inst, to),
+          to: timeIn(inst, to && isDate(to) ? addDays(to, 1) : to),
           channels: group ? groups.channelsOf(inst, group) : undefined,
           limit: a.limit ?? 50,
           newest: true,
@@ -256,10 +275,10 @@ const ALL: Tool[] = [
       const action = at ? 'schedule' : 'queue'
       const scheduledAt = timeIn(inst, at)
       if (id) {
-        const { next, more } = edited(inst, actor, id, a)
-        return save(inst, actor, toSave(next, action, { ...more, scheduledAt }))
+        const { next, more } = toSend(inst, actor, id, a)
+        return send(inst, actor, toSave(next, action, { ...more, scheduledAt }))
       }
-      return save(inst, actor, toSave(newPost(a), action, { scheduledAt }))
+      return send(inst, actor, toSave(newPost(a), action, { scheduledAt }))
     },
   },
   {
@@ -269,10 +288,10 @@ const ALL: Tool[] = [
     input: postInput.partial().extend({ id: postId }),
     run: (inst, { id, ...a }, actor) => {
       if (id) {
-        const { next, more } = edited(inst, actor, id, a)
-        return save(inst, actor, toSave(next, 'now', more))
+        const { next, more } = toSend(inst, actor, id, a)
+        return send(inst, actor, toSave(next, 'now', more))
       }
-      return save(inst, actor, toSave(newPost(a), 'now'))
+      return send(inst, actor, toSave(newPost(a), 'now'))
     },
   },
   {
@@ -602,7 +621,8 @@ async function handleOne(inst: Instance, actor: Actor, m: any): Promise<unknown>
 }
 
 function summarize(a: any): string {
-  if (a?.text) return `${a.channels?.join(', ') ?? ''}: ${String(a.text).slice(0, 80)}`
+  if (a?.text)
+    return `${a.channels ? `${a.channels.join(', ')}: ` : ''}${String(a.text).slice(0, 80)}`
   if (a?.id) return `post ${a.id}`
   return 'ok'
 }
