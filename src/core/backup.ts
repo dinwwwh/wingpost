@@ -60,6 +60,9 @@ const SCRYPT_LOG_N = 16
 
 const stamp = (t: Date) => t.toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-')
 
+/** The size of each piece of an upload to the backup storage. */
+const PART = 8 * 1024 * 1024
+
 /** The database (a consistent copy taken now) and media, as a tar stream. */
 export function backupTar(inst: Instance): ReadableStream<Uint8Array> {
   const entries: TarSource[] = [{ name: BRAND.dbFile, data: inst.sqlite.serialize() }]
@@ -342,15 +345,16 @@ async function makeBackup(inst: Instance): Promise<RemoteBackup> {
       body = await e.encrypt(body)
     }
     // A multipart upload, so a large media library never has to fit in memory.
-    const w = c.s3.file(c.prefix + name).writer({ partSize: 8 * 1024 * 1024, retry: 3 })
+    const w = c.s3.file(c.prefix + name).writer({ partSize: PART, retry: 3 })
     let size = 0
     let held = 0
     for await (const chunk of body) {
       size += chunk.length
       held += chunk.length
       await inTime(inst, w.write(chunk))
-      // write() only buffers: wait for the parts to go out before reading more.
-      if (held >= 16 * 1024 * 1024) {
+      // write() only buffers: wait for each part to go out before reading more (two parts held
+      // at once doubled the memory a backup takes).
+      if (held >= PART) {
         await inTime(inst, w.flush())
         held = 0
       }
