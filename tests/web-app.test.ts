@@ -1061,6 +1061,47 @@ describe('web app', () => {
     await page.close()
   }, 30_000)
 
+  test('the composer stays open until a slow save answers, and says when a post is going out or waiting to try again', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await connectAll(c)
+    await c.ok('settings.finishSetup')
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'full', 'Desk')
+    // A save that takes 2 s, as on a poor phone line: Escape does not close the composer meanwhile.
+    await page.route('**/api/rpc/posts/save', async (r) => {
+      await Bun.sleep(2000)
+      await r.continue()
+    })
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Post text').fill('Slow line draft')
+    await dialog.getByRole('button', { name: 'Save draft' }).click()
+    await page.waitForTimeout(300)
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(300)
+    expect(await dialog.isVisible()).toBe(true)
+    await see(page.locator('.toast'), 'Draft saved')
+    await gone(dialog)
+    await page.unroute('**/api/rpc/posts/save')
+    // A post still going out says so, not that it went out.
+    up.fail['com.atproto.repo.createRecord'] = { status: 503, body: {}, hangMs: 4000, times: 1 }
+    const p = await c.ok('posts.save', { channels: ['bluesky'], text: 'On its way', action: 'now' })
+    await waitForPost(c, p.id, 'publishing', 5000)
+    await page.goto(`${s.base}?post=${p.id}`)
+    await see(dialog.getByRole('heading', { name: 'Publishing post' }))
+    await see(dialog, 'This post is going out now.')
+    // Held to try again later: the composer and the queue say why.
+    await waitForPost(c, p.id, 'scheduled', 15_000)
+    const held = await c.ok('posts.get', { id: p.id })
+    expect(held.failReason).toBeTruthy()
+    await page.goto(`${s.base}?post=${p.id}`)
+    await see(dialog.locator('.nochs'), held.failReason)
+    await page.goto(s.base + 'queue')
+    await see(page.locator('.qrow', { hasText: 'On its way' }), held.failReason)
+    await waitForPost(c, p.id, 'published', 15_000)
+    await page.close()
+  }, 40_000)
+
   test('a post can be duplicated into a new post, with its thread, first comment and files, keeping words left in a new post', async () => {
     const api = await signIn(s, 'full', 'API')
     await connectAll(api)

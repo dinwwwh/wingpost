@@ -181,9 +181,13 @@ function Editor({
   const [busy, setBusy] = React.useState(false)
   const [uploading, setUploading] = React.useState(false)
   const held = busy || uploading
+  const out = post?.status === 'published' || post?.status === 'publishing'
+  // While a save is under way the composer stays open, so its answer (or its error) lands here.
+  const close = () => {
+    if (!busy) onClose()
+  }
   const fileImg = React.useRef<HTMLInputElement>(null)
   const fileVid = React.useRef<HTMLInputElement>(null)
-  const out = post?.status === 'published' || post?.status === 'publishing'
   const readOnly = post ? !canChangePost(scope, post.status) : !canDraft
 
   const selC = chans.filter((c) => sel.includes(c.id))
@@ -315,24 +319,38 @@ function Editor({
 
   const title = !post
     ? 'New post'
-    : out
-      ? 'Published post'
-      : post.status === 'draft'
-        ? 'Edit draft'
-        : post.status === 'failed'
-          ? 'Failed post'
-          : 'Edit post'
+    : post.status === 'publishing'
+      ? 'Publishing post'
+      : out
+        ? 'Published post'
+        : post.status === 'draft'
+          ? 'Edit draft'
+          : post.status === 'failed'
+            ? 'Failed post'
+            : 'Edit post'
   // What the previewed channel is sent: the post, then its thread posts (or all in one).
   const pvParts = pvC ? textFor(pvC.threads, ov[pvC.id] ?? text, sentThread) : []
   const failCh = post?.targets?.find((t) => t.status === 'failed')
   const chan = (id?: string) => state.channels.find((c) => c.id === id)
   const failC = chan(failCh?.channelId)
+  // Where the post stands, with links to where it is out already.
+  const note = !post
+    ? null
+    : post.status === 'publishing'
+      ? 'This post is going out now.'
+      : post.status === 'published'
+        ? `This post went out ${post.publishedAt ? whenInText(post.publishedAt, tz) : 'already'}.`
+        : post.status === 'scheduled' && post.failReason
+          ? post.failReason
+          : post.targets.some((t) => t.remoteUrl)
+            ? 'This post is out on some channels already.'
+            : null
 
   return (
-    <Modal onClose={onClose} className="cm cm-dialog">
+    <Modal onClose={close} className="cm cm-dialog">
       <div className="cm-head">
         <DialogTitle id="cm-title">{title}</DialogTitle>
-        <button type="button" className="ghost icon" aria-label="Close" onClick={onClose}>
+        <button type="button" className="ghost icon" aria-label="Close" onClick={close}>
           <Icon n="x" />
         </button>
       </div>
@@ -373,10 +391,10 @@ function Editor({
               </div>
             </div>
           )}
-          {out && (
+          {note && (
             <div className="nochs">
-              This post went out {post.publishedAt ? whenInText(post.publishedAt, tz) : 'already'}.{' '}
-              {post.targets
+              {note}{' '}
+              {post!.targets
                 .filter((t) => t.remoteUrl)
                 .map((t) => (
                   <a

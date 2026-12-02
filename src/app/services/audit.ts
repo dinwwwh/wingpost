@@ -26,7 +26,12 @@ export function auditPost(
   p: PostDTO,
   extra = '',
 ) {
-  const what = `“${snip(p.text)}”${on(inst, p.channels)}`
+  // A failure or a retry concerns only the channels the post has not gone out on.
+  const ids =
+    action === 'post.failed' || action === 'post.retry'
+      ? p.targets.filter((t) => t.status !== 'published').map((t) => t.channelId)
+      : p.channels
+  const what = `“${snip(p.text)}”${on(inst, ids)}`
   const verbs: Record<string, string> = {
     'post.draft': `Saved a draft: ${what}`,
     'post.schedule': `Scheduled ${what} for ${when(inst, p.scheduledAt)}`,

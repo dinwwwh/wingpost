@@ -226,7 +226,8 @@ export function Queue() {
                           <Icon n="image" /> {mediaLabel(p.media)}
                         </span>
                       )}
-                      {p.status === 'failed' && p.failReason && (
+                      {/* Failed, or held to try again later ("Trying again at 3:22 AM"). */}
+                      {(p.status === 'failed' || p.status === 'scheduled') && p.failReason && (
                         <span className="muted small">{p.failReason}</span>
                       )}
                     </span>
