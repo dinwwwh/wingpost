@@ -2,7 +2,7 @@ import { QueryClientProvider, useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 import { createRoot } from 'react-dom/client'
 
-import { type AppCtx, channelsFor, Ctx, RouteCtx, useApp, useRoute } from './ctx'
+import { type AppCtx, channelsFor, Ctx, OfflineBar, RouteCtx, useApp, useRoute } from './ctx'
 import { allows, BASE, errMsg, orpc, queryClient, SCOPE_LABEL } from './lib'
 import { Analytics } from './pages/Analytics'
 import { Calendar } from './pages/Calendar'
@@ -198,6 +198,7 @@ function Shell() {
       </header>
       <main className="e-wrap">
         <h1 className="serif e-pt">{cur[1]}</h1>
+        <OfflineBar />
         <Page />
       </main>
     </div>

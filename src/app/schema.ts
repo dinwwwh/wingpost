@@ -51,6 +51,8 @@ export const posts = sqliteTable(
     attempts: integer().notNull().default(0),
     lastTryAt: integer({ mode: 'timestamp_ms' }),
     createdBy: text(),
+    /** The composer's key for its last save: the same save sent again changes this post, never makes another. */
+    saveKey: text().unique(),
     createdAt: integer({ mode: 'timestamp_ms' }).notNull(),
     updatedAt: integer({ mode: 'timestamp_ms' }).notNull(),
   },

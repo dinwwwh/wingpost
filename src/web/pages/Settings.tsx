@@ -175,7 +175,11 @@ function pushStart(): PushStatus {
   if (!('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window)) {
     const standalone =
       matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone
-    return /iPhone|iPad/.test(navigator.userAgent) && !standalone ? 'needs-install' : 'unsupported'
+    // Safari on an iPad says it is a Mac: a Mac with a touch screen is an iPad.
+    const ios =
+      /iPhone|iPad/.test(navigator.userAgent) ||
+      (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
+    return ios && !standalone ? 'needs-install' : 'unsupported'
   }
   return Notification.permission === 'denied' ? 'denied' : 'off'
 }

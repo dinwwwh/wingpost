@@ -281,9 +281,15 @@ export function Inbox() {
                     rows={1}
                     value={reply}
                     onChange={(e) => setReply(e.target.value)}
-                    // Enter sends, Shift+Enter starts a new line.
+                    // Enter sends, Shift+Enter starts a new line. A touch keyboard has no Shift+Enter:
+                    // there Return starts a new line and the Send button sends.
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                      if (
+                        e.key === 'Enter' &&
+                        !e.shiftKey &&
+                        !e.nativeEvent.isComposing &&
+                        !matchMedia('(pointer: coarse)').matches
+                      ) {
                         e.preventDefault()
                         e.currentTarget.form?.requestSubmit()
                       }

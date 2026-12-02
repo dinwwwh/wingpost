@@ -47,7 +47,7 @@ function toDTO(
   targets: TargetRow[],
   media: { id: string; name: string; kind: string; alt: string; path: string }[],
 ) {
-  const { createdBy: _, ...rest } = p
+  const { createdBy: _, saveKey: _k, ...rest } = p
   return {
     ...rest,
     channels: targets.map((t) => t.channelId),
@@ -267,6 +267,11 @@ export const saveInput = z.object({
   scheduledAt: z.date().nullable().optional(),
   /** The post's updatedAt when it was opened: if it changed since, the save is refused. */
   updatedAt: z.date().optional(),
+  /**
+   * One key per opened composer, sent with each save. A save sent again because its answer was
+   * lost (a bad connection) changes the post the first one made, instead of making a second.
+   */
+  key: z.string().min(16).max(64).optional(),
 })
 export type SaveInput = z.infer<typeof saveInput>
 
@@ -497,6 +502,16 @@ function mediaRows(inst: Instance, refs: { id: string }[]) {
 export function save(inst: Instance, actor: Actor, input: SaveInput): PostDTO {
   if (input.action !== 'draft' && !allows(actor.scope, 'write'))
     throw new UserError('This session can save drafts only.', 'FORBIDDEN')
+  // Sent again after its answer was lost: it changes what the first one saved, and a post that
+  // went out meanwhile is left as it is.
+  const again = input.key
+    ? inst.db.select().from(posts).where(eq(posts.saveKey, input.key)).get()
+    : undefined
+  if (again && (input.id ?? again.id) === again.id) {
+    if (again.status === 'publishing' || again.status === 'published' || someOut(inst, again.id))
+      return get(inst, again.id)
+    input = { ...input, id: again.id, updatedAt: undefined }
+  }
   if (input.id) changeable(inst, actor.scope, input.id, 'change')
   const p = store(inst, input, actor.name)
   auditPost(inst, actor, `post.${input.action}`, p)
@@ -594,6 +609,7 @@ function store(inst: Instance, raw: SaveInput, createdBy: string): PostDTO {
     thread: input.thread ?? [],
     firstComment: input.firstComment?.trim() ? input.firstComment : null,
     scheduledAt: at,
+    saveKey: input.key ?? null,
     updatedAt: t,
   }
   inst.db.transaction((tx) => {

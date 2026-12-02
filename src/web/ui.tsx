@@ -357,10 +357,10 @@ export async function act<T>(
 
 export function Toasts() {
   return (
-    <ToastRegion toaster={toaster}>
-      {() => (
+    <ToastRegion toaster={toaster} align="center">
+      {(t) => (
         <Toast className="toast">
-          <Icon n="check" /> <ToastTitle />
+          <Icon n={t.type === 'error' ? 'warn' : 'check'} /> <ToastTitle />
         </Toast>
       )}
     </ToastRegion>

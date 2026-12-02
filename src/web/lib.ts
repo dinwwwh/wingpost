@@ -83,8 +83,10 @@ export const PST: Record<string, string> = {
  * What went wrong, in words. A request that never reached the server is a TypeError whose
  * message each browser words its own way ("Failed to fetch", "Load failed"), so say it plainly.
  */
-export const errMsg = (e: unknown) =>
+export const unreachable = (e: unknown) =>
   e instanceof TypeError && /fetch|load failed|network/i.test(e.message)
+export const errMsg = (e: unknown) =>
+  unreachable(e)
     ? `Can't reach ${BRAND.name}. Check your connection, then try again.`
     : coreErrMsg(e)
 

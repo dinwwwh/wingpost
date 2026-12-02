@@ -1,6 +1,7 @@
 import * as React from 'react'
 
-import { plural, type Scope, type State, whenInText } from './lib'
+import { BRAND } from '../brand'
+import { plural, queryClient, type Scope, type State, unreachable, whenInText } from './lib'
 import type { ComposeInit } from './pages/Composer'
 import { Icon, Tile } from './ui'
 
@@ -42,6 +43,33 @@ function Bar({ text, button, to }: { text: string; button: string; to: string | 
         {button}
       </button>
     </div>
+  )
+}
+
+/**
+ * Shown while something on screen could not be loaded because the server can't be reached, so
+ * an empty list or a zero is not taken for the real thing.
+ */
+export function OfflineBar() {
+  const cache = queryClient.getQueryCache()
+  const off = React.useSyncExternalStore(
+    (f) => cache.subscribe(f),
+    () =>
+      cache.getAll().some(
+        (q) =>
+          q.getObserversCount() > 0 &&
+          // Paused: the browser knows it is offline, so it waits to ask.
+          (q.state.fetchStatus === 'paused' ||
+            (q.state.status === 'error' && unreachable(q.state.error))),
+      ),
+  )
+  if (!off) return null
+  return (
+    <Bar
+      text={`Can't reach ${BRAND.name}, so this page may be empty or out of date. Check your connection.`}
+      button="Try again"
+      to={() => void queryClient.refetchQueries({ type: 'active' })}
+    />
   )
 }
 

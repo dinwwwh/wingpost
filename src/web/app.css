@@ -1683,3 +1683,30 @@ textarea,
 .cal-dragging .ev:not(.ev-dragging) {
   pointer-events: none;
 }
+
+/* Toasts sit one above the other in their region and wrap a long message, above the phone tab bar. */
+[data-slot='toast-region'] {
+  bottom: calc(24px + var(--keyboard-inset, 0px) + env(safe-area-inset-bottom, 0px));
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  align-items: center;
+  gap: 8px;
+}
+.toast {
+  position: static;
+  transform: none;
+  max-width: 100%;
+  white-space: normal;
+  animation-name: tup;
+}
+@keyframes tup {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@media (max-width: 640px) {
+  [data-slot='toast-region'] {
+    bottom: calc(80px + var(--keyboard-inset, 0px) + env(safe-area-inset-bottom, 0px));
+  }
+}
