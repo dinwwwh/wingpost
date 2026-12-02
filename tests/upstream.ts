@@ -883,6 +883,12 @@ export function startUpstream() {
               `<html><head><title>Fallback</title><meta property="og:title" content="Wingpost &amp; you&#x2014;at home &ndash; it&rsquo;s"><meta name="description" content="Self-hosted posting that's yours"><meta property="og:image" content="/dot.png"></head></html>`,
               { headers: { 'content-type': 'text/html' } },
             )
+          // A page with a description and no title.
+          if (p === '/described')
+            return new Response(
+              `<html><head><meta name="description" content="Only a description"></head></html>`,
+              { headers: { 'content-type': 'text/html' } },
+            )
           if (p === '/moved')
             return new Response(null, { status: 302, headers: { location: '/dot.png' } })
           if (p === '/to-metadata')

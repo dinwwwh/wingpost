@@ -160,6 +160,44 @@ describe('preview a post', () => {
     await close()
   }, 30_000)
 
+  test('each thread post shows its own link card, and a card shows beside files where the platform shows one', async () => {
+    const pv = await preview(
+      {
+        channels: ['bluesky'],
+        text: 'First part, no link',
+        thread: ['Second part https://files.example/article'],
+      },
+      'Bluesky',
+    )
+    await see(pv.locator('.pvc'), 'Wingpost & you')
+    expect(await pv.locator('.pvc').count()).toBe(1)
+    await close()
+    // Discord shows the card beside the photo; Telegram under text too long for a caption.
+    const dot = await uploadPng(c, 'beside.png', 'A dot')
+    const pv2 = await preview(
+      {
+        channels: ['discord', 'telegram'],
+        text: `Read https://files.example/article ${'word '.repeat(250)}`,
+        media: [{ id: dot.id }],
+      },
+      'Discord',
+    )
+    await see(pv2.locator('.pvc'))
+    await page.getByRole('dialog').getByRole('button', { name: 'Preview on Telegram' }).click()
+    await see(pv2.locator('.pvc'))
+    await close()
+    // A page without a title: LinkedIn posts no card for it, so its preview shows none.
+    const pv3 = await preview(
+      { channels: ['x', 'linkedin'], text: 'See https://files.example/described' },
+      'X',
+    )
+    await see(pv3.locator('.pvc'), 'files.example')
+    await page.getByRole('dialog').getByRole('button', { name: 'Preview on LinkedIn' }).click()
+    await see(page.getByRole('dialog').locator('.pv-p-linkedin'))
+    expect(await pv3.locator('.pvc').count()).toBe(0)
+    await close()
+  }, 30_000)
+
   test('photos are laid out as each platform does, and push out the link card', async () => {
     const files = []
     for (let i = 0; i < 6; i++) files.push(await uploadPng(c, `p${i}.png`, `Photo ${i}`))

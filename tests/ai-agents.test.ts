@@ -78,6 +78,12 @@ describe('AI agents over MCP', () => {
     // Newest first, as many as asked for.
     const newest = await call(linker, 'list_media', { limit: 1 })
     expect(newest.structuredContent.items.map((m: any) => m.id)).toEqual([gifId])
+    // Older files are reached by skipping ahead, or found by part of their name.
+    const all = files.structuredContent.items.map((m: any) => m.id)
+    const next = await call(linker, 'list_media', { limit: 1, offset: 1 })
+    expect(next.structuredContent.items.map((m: any) => m.id)).toEqual([all[1]])
+    const named = await call(linker, 'list_media', { name: 'DOT.MP4' })
+    expect(named.structuredContent.items.map((m: any) => m.id)).toEqual([gifId])
     // A file sent inline is held in memory whole: a big one is refused before it is read, and
     // goes by link instead.
     const token = (await c.ok('tokens.create', { name: 'Big', scope: 'draft' })).token
