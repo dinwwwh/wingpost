@@ -414,6 +414,17 @@ async function decrypt(src: ReadableStream<Uint8Array>, password: string, dest: 
 }
 
 /**
+ * Removes copies of backups opened by a restore that was cut off (Ctrl-C, a crash): each holds
+ * every key and token in plain. Only for one holding the folder's lock, so none is in use.
+ */
+export function dropOpened(dataDir: string) {
+  const dir = join(dataDir, 'backups')
+  if (!existsSync(dir)) return
+  for (const f of readdirSync(dir))
+    if (f.startsWith('.open-')) rmSync(join(dir, f), { force: true })
+}
+
+/**
  * A backup as a plain tar file, ready to check and restore: a local file, or one fetched from
  * storage by name. An encrypted one opens with the password saved in `here` (opened only when
  * needed), else with `ask`; with neither, `locked` says what to do. Call `done()` after to remove

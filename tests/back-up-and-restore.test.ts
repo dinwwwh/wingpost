@@ -948,6 +948,46 @@ describe('backups', () => {
   )
 
   test.skipIf(process.platform === 'win32')(
+    'Ctrl-C twice stops the server at once, and a decrypted copy left by a cut-off restore is gone at the next start',
+    async () => {
+      const s3 = startS3()
+      const s = await startServer()
+      const c = await signIn(s)
+      await c.ok('backup.saveStorage', {
+        endpoint: s3.endpoint,
+        bucket: s3.bucket,
+        region: '',
+        prefix: '',
+        accessKeyId: s3.accessKeyId,
+        secretAccessKey: 's3-secret-value',
+      })
+      // A backup going up to slow storage: the first Ctrl-C waits for it.
+      s3.state.slowMs = 50_000
+      void c.call('backup.now').catch(() => {})
+      await Bun.sleep(500)
+      s.proc.kill('SIGINT')
+      await Bun.sleep(300)
+      s.proc.kill('SIGINT')
+      const how = await Promise.race([
+        s.proc.exited.then(() => 'stopped'),
+        Bun.sleep(8000).then(() => 'still running'),
+      ])
+      await s.stop(true)
+      void s3.stop()
+      expect(how).toBe('stopped')
+      // A restore cut off (Ctrl-C, a crash) while it opened an encrypted backup left it in plain.
+      mkdirSync(join(s.dataDir, 'backups'), { recursive: true })
+      writeFileSync(join(s.dataDir, 'backups', '.open-1.tar'), 'every key and token')
+      const s2 = await startServer({ dataDir: s.dataDir })
+      await s2.stop()
+      expect(readdirSync(join(s.dataDir, 'backups')).filter((f) => f.startsWith('.open-'))).toEqual(
+        [],
+      )
+    },
+    30_000,
+  )
+
+  test.skipIf(process.platform === 'win32')(
     'stopping the server lets a reply on its way finish, so it shows in the conversation',
     async () => {
       const up = startUpstream()

@@ -168,7 +168,8 @@ test('restore from the menu on a new machine asks for the backup file', async ()
   await t.see('Data folder')
   t.send(KEY.enter)
   await t.see('Backup file')
-  t.send(file)
+  // Dropped into the terminal: a space after it.
+  t.send(`${file} `)
   t.send(KEY.enter)
   await t.see('Restored')
   expect(await t.exit()).toBe(0)
@@ -393,6 +394,42 @@ test('migrate refuses while the server runs on the same folder', async () => {
   await s.stop()
   expect((await runCli(s.dataDir, 'migrate')).code).toBe(0)
 })
+
+test('a command from a newer version never upgrades the database under a running server', async () => {
+  const s = await startServer()
+  // The running server is a version behind: its database lacks the newest change.
+  const db = new Database(join(s.dataDir, 'wingpost.sqlite'))
+  db.exec(
+    "DROP INDEX posts_saveKey_unique; ALTER TABLE posts DROP COLUMN save_key; DELETE FROM _migrations WHERE id = 'app:0012_post_save_key'",
+  )
+  db.close()
+  const r = await runCli(s.dataDir, 'sessions')
+  expect(r.code).not.toBe(0)
+  expect(r.err).toContain('Wingpost is already running on')
+  const after = new Database(join(s.dataDir, 'wingpost.sqlite'))
+  const ids = after.query<{ id: string }, []>('SELECT id FROM _migrations').all()
+  after.close()
+  await s.stop()
+  expect(ids.map((x) => x.id)).not.toContain('app:0012_post_save_key')
+  // Once it stopped, the same command upgrades it.
+  expect((await runCli(s.dataDir, 'sessions')).code).toBe(0)
+})
+
+test('a data folder typed as ~/name at the prompt is in the home folder', async () => {
+  const home = tmp('wp-home')
+  const cwd = tmp('wp-cwd')
+  const t = pty(['--port', String(freePort())], { cwd, env: { HOME: home } })
+  await t.see('What do you want to do?')
+  t.send(KEY.enter) // Start the server
+  await t.see('Data folder')
+  t.send('~/wingpost-data')
+  t.send(KEY.enter)
+  await t.see('listening on')
+  t.proc.kill()
+  await t.proc.exited
+  expect(existsSync(join(cwd, '~'))).toBe(false)
+  expect(existsSync(join(home, 'wingpost-data', 'wingpost.sqlite'))).toBe(true)
+}, 30_000)
 
 test('a data folder it cannot write to says so, and how to fix it', async () => {
   // /sys refuses new folders, even to root.

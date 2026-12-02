@@ -8,6 +8,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs'
+import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 
 import { Command, InvalidArgumentError, Option } from 'commander'
@@ -23,6 +24,7 @@ import { sessionActor, SingleUserProvider } from './core/auth/provider'
 import {
   backUp,
   backupTar,
+  dropOpened,
   listRemote,
   openBackup,
   restoreBackup,
@@ -36,6 +38,14 @@ import { lockData, makeDataDir } from './core/running'
 import { type Scope, SCOPE_LABEL, SCOPES } from './core/scopes'
 import { createFetchHandler } from './core/server'
 import { loadWebAssets } from './web/assets'
+
+/** A path typed at a prompt, as a shell would read it: no spaces around it or quotes (a file dropped
+ * into the terminal), and ~ for the home folder. */
+const asPath = (v: string) =>
+  v
+    .trim()
+    .replace(/^(['"])(.*)\1$/, '$2')
+    .replace(/^~(?=$|\/)/, homedir())
 
 const COMMANDS = [
   { value: 'serve', label: 'Start the server' },
@@ -163,10 +173,12 @@ async function run(cmd: string, args: string[], flags: Flags) {
     flags.data === undefined &&
     !existsSync(resolve(DEFAULT_DATA, BRAND.dbFile))
   if (askData) {
-    flags.data = await text('Data folder', {
-      initial: DEFAULT_DATA,
-      validate: (v) => (v.trim() ? null : 'Enter a folder path'),
-    })
+    flags.data = asPath(
+      await text('Data folder', {
+        initial: DEFAULT_DATA,
+        validate: (v) => (v.trim() ? null : 'Enter a folder path'),
+      }),
+    )
   }
   const cfg = readConfig(flags as Record<string, string | boolean>)
   // Tuning knobs, mostly for end-to-end tests.
@@ -237,6 +249,10 @@ async function run(cmd: string, args: string[], flags: Flags) {
     needData(['serve', 'migrate'].includes(cmd))
     return new Instance({
       restart,
+      // A newer version's command never upgrades the database under a running server.
+      beforeUpgrade: ['serve', 'migrate', 'restore', 'rollback'].includes(cmd)
+        ? undefined
+        : () => lockData(cfg.dataDir),
       dataDir: cfg.dataDir,
       defaultUrl: `http://localhost:${cfg.port}`,
       app: wingpostApp,
@@ -252,6 +268,7 @@ async function run(cmd: string, args: string[], flags: Flags) {
       needData(true)
       // Before the database opens, so restore and rollback can never run beside it.
       const unlock = lockData(cfg.dataDir)
+      dropOpened(cfg.dataDir)
       // Restore from Settings stops the server; Docker's restart policy starts it again.
       const inst = open(false, () => process.kill(process.pid, 'SIGTERM'))
       const provider = new SingleUserProvider(inst)
@@ -316,7 +333,8 @@ async function run(cmd: string, args: string[], flags: Flags) {
         unlock()
         process.exit(0)
       }
-      process.on('SIGINT', () => void stop())
+      // Ctrl-C again while it waits for work in progress: stop now.
+      process.on('SIGINT', () => (stopping ? process.exit(130) : void stop()))
       process.on('SIGTERM', () => void stop())
       return
     }
@@ -452,6 +470,12 @@ async function run(cmd: string, args: string[], flags: Flags) {
       needData(true)
       // Held until the command exits, so a server cannot start while the database is replaced.
       lockData(cfg.dataDir)
+      // Ctrl-C while a backup is opened (decrypted, downloaded) leaves no plain copy behind.
+      dropOpened(cfg.dataDir)
+      process.once('SIGINT', () => {
+        dropOpened(cfg.dataDir)
+        process.exit(130)
+      })
       let from = args[0]
       const hasData = existsSync(join(cfg.dataDir, BRAND.dbFile))
       // Opened only when needed: for the storage and password saved in this data folder.
@@ -470,7 +494,8 @@ async function run(cmd: string, args: string[], flags: Flags) {
       let opened: { file: string; done: () => void } | null = null
       try {
         // With no backup storage set (a new machine), the backup is a file.
-        if (!from && ask && !(saved() && storage(saved()!))) from = await text('Backup file')
+        if (!from && ask && !(saved() && storage(saved()!)))
+          from = asPath(await text('Backup file'))
         const local = !!from && existsSync(from)
         if (local && statSync(from).isDirectory())
           throw new Error(
@@ -531,7 +556,8 @@ async function run(cmd: string, args: string[], flags: Flags) {
       using inst = open()
       // In the data folder by default: in Docker it is the volume, the one place the app can write.
       const file = join(cfg.dataDir, `${BRAND.bin}-export.tar`)
-      const out = args[0] ?? (ask ? await text('Save the export as', { initial: file }) : file)
+      const out =
+        args[0] ?? (ask ? asPath(await text('Save the export as', { initial: file })) : file)
       await saveTo(out, () => exportAll(inst, CLI))
       console.log(out)
       return

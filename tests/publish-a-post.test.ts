@@ -3175,6 +3175,11 @@ describe('channels and limits', () => {
     // Turning it off says that scheduled posts will fail there.
     const off = await c.ok('channels.setEnabled', { id: 'bluesky', enabled: false })
     expect(off.scheduled).toBeGreaterThanOrEqual(1)
+    // Turned off again (a double-click, another tab): Activity says it once.
+    await c.ok('channels.setEnabled', { id: 'bluesky', enabled: false })
+    const log = await c.ok<any[]>('audit.list', { action: 'channel.enable' })
+    expect(log[0].summary).toBe('Turned off Bluesky')
+    expect(log[1]?.summary).not.toBe('Turned off Bluesky')
     try {
       const failed = await waitForPost(c, p.id, 'failed')
       expect(failed.failReason).toContain('Bluesky is turned off')

@@ -173,13 +173,16 @@ const appRouter = {
     setEnabled: full
       .input(z.object({ id: z.string(), enabled: z.boolean() }))
       .handler(({ input, context }) => {
+        // Already so (a double-click, another tab): nothing changes, so nothing is logged.
+        const was = channels.row(context.inst, input.id).enabled
         const ch = channels.setEnabled(context.inst, input.id, input.enabled)
-        context.inst.audit.add(
-          context.actor,
-          'channel.enable',
-          `${input.enabled ? 'Turned on' : 'Turned off'} ${ch.name}`,
-          input.id,
-        )
+        if (was !== input.enabled)
+          context.inst.audit.add(
+            context.actor,
+            'channel.enable',
+            `${input.enabled ? 'Turned on' : 'Turned off'} ${ch.name}`,
+            input.id,
+          )
         // Turned off, its scheduled posts won't go out there: say how many.
         return { ...ch, scheduled: input.enabled ? 0 : posts.scheduledOn(context.inst, input.id) }
       }),
@@ -230,11 +233,13 @@ const appRouter = {
     choose: full
       .input(z.object({ id: z.string(), accountId: z.string() }))
       .handler(async ({ input, context }) => {
+        // Named before: after, the name says the new account.
+        const name = channels.nameOf(context.inst, input.id)
         const ch = await channels.choose(context.inst, input.id, input.accountId)
         context.inst.audit.add(
           context.actor,
           'channel.choose',
-          `Set ${ch.name} to post as ${ch.account?.name}`,
+          `Set ${name} to post as ${ch.account?.name}`,
           input.id,
         )
         return ch

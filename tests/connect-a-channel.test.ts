@@ -696,6 +696,31 @@ describe('connecting a channel', () => {
       accountId: '777',
       account: { name: 'Side Page' },
     })
+    // Two Pages: their names stay the same whether signed in, picked or tested.
+    const fbs = async () =>
+      (await c.ok<any[]>('channels.list')).filter((x) => x.platform === 'facebook')
+    const names = (await fbs()).map((x) => x.name)
+    await c.ok('channels.test', { id: 'facebook' })
+    expect((await fbs()).map((x) => x.name)).toEqual(names)
+    // Post as offers only Pages no other channel posts as, and says which one has it.
+    const mine = (await fbs()).find((x) => x.id === 'facebook')
+    expect(mine.choices).toEqual([{ id: '555', name: 'My Page' }])
+    const other = (await fbs()).find((x) => x.id === two.id).name
+    expect(await c.err('channels.choose', { id: 'facebook', accountId: '777' })).toBe(
+      `400 ${other} already posts as Side Page.`,
+    )
+    // Activity names the channel as it was before it moved to another Page.
+    up.state.fbMorePages = true
+    try {
+      await signInOn(c, 'facebook')
+      await c.ok('channels.choose', { id: 'facebook', accountId: '1003' })
+      expect((await c.ok<any[]>('audit.list', { action: 'channel.choose' }))[0].summary).toBe(
+        `Set ${mine.name} to post as Client 3`,
+      )
+      await c.ok('channels.choose', { id: 'facebook', accountId: '555' })
+    } finally {
+      up.state.fbMorePages = false
+    }
     await c.ok('channels.remove', { id: two.id })
   })
 
@@ -1147,7 +1172,7 @@ describe('switching accounts on a channel', () => {
     const fb2 = await c.ok('channels.add', { platform: 'facebook', app: 'facebook' })
     await signInOn(c, fb2.id, 'facebook')
     expect(await c.err('channels.choose', { id: 'facebook', accountId: '777' })).toContain(
-      'is already connected as Side Page',
+      'already posts as Side Page.',
     )
     up2.clear()
     const p = await c.ok('posts.save', { channels: ['facebook'], text: 'Mine', action: 'now' })

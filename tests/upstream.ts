@@ -406,10 +406,11 @@ export function startUpstream() {
               {
                 id: '555',
                 name: 'My Page',
+                username: 'mypage',
                 access_token: 'page-token',
                 picture: { data: { url: 'https://files.example/avatars/facebook.jpg' } },
               },
-              { id: '777', name: 'Side Page', access_token: 'side-token' },
+              { id: '777', name: 'Side Page', username: 'sidepage', access_token: 'side-token' },
             ]
             const more = Array.from({ length: 25 }, (_, i) => ({
               id: String(1000 + i),
