@@ -1187,6 +1187,26 @@ describe('publishing a post', () => {
     expect(tries[1].at - tries[0].at).toBeGreaterThanOrEqual(1900)
   })
 
+  test('a Telegram answer cut short is not taken as a refusal: the message may be out, so it is not sent again', async () => {
+    await connectTelegram(c)
+    const key = 'api.telegram.org/bot42:tg-secret/sendMessage'
+    up.fail[key] = { status: 200, body: '', times: 1 }
+    up.clear()
+    try {
+      const p = await c.ok('posts.save', {
+        channels: ['telegram'],
+        text: 'Cut short',
+        action: 'now',
+      })
+      const done = await waitForPost(c, p.id, 'failed')
+      expect(done.targets[0].error).toContain('Not sure Telegram got the post')
+      await Bun.sleep(500) // time for any try
+      expect(up.seen.filter((x) => x.path.endsWith('/sendMessage'))).toHaveLength(1)
+    } finally {
+      delete up.fail[key]
+    }
+  })
+
   test("a long Discord thread waits out Discord's limit of 5 messages in 2 seconds, in one try", async () => {
     await connectDiscord(c)
     up.fail['discord.com/api/webhooks/111/dc-secret'] = {
@@ -3226,10 +3246,10 @@ describe('channels and limits', () => {
       )
       const album = up.find((x) => x.path.endsWith('/sendMediaGroup'))[0].body
       expect(JSON.parse(album.media).map((m: any) => m.type)).toEqual(['photo', 'video'])
-      // The video counts toward the files a post takes: up to 10 on both (the Instagram app takes
-      // 20 in a carousel, its API 10).
+      // The video counts toward the files a post takes: up to 20 in an Instagram carousel (as many
+      // as a post takes), 10 in a Telegram album.
       const imgs = [img]
-      while (imgs.length < 10) imgs.push(await uploadPng(c))
+      while (imgs.length < 19) imgs.push(await uploadPng(c))
       const check = async (n: number) =>
         (
           await c.ok('posts.check', {
@@ -3240,10 +3260,7 @@ describe('channels and limits', () => {
           })
         ).problems
       expect(await check(10)).toEqual([])
-      expect(await check(11)).toEqual([
-        'Instagram takes at most 10 photos and videos.',
-        'Telegram takes at most 10 photos and videos.',
-      ])
+      expect(await check(20)).toEqual(['Telegram takes at most 10 photos and videos.'])
     } finally {
       await c.ok('settings.savePublicUrl', { url: s.base })
     }

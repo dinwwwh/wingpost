@@ -375,6 +375,8 @@ function Detail({
                       className="input mono"
                       type={f.secret ? 'password' : 'text'}
                       autoComplete="off"
+                      autoCapitalize="off"
+                      autoCorrect="off"
                       spellCheck={false}
                       disabled={!canFull}
                       value={vals[f.key] ?? ''}

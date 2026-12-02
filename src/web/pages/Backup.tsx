@@ -369,6 +369,8 @@ function Storage({ b }: { b: BackupState }) {
                 value={v[k]}
                 placeholder={ph}
                 autoComplete="off"
+                autoCapitalize="off"
+                autoCorrect="off"
                 spellCheck={false}
                 disabled={!canFull}
                 onChange={(e) => {

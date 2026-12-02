@@ -1718,3 +1718,10 @@ textarea,
     bottom: calc(80px + var(--keyboard-inset, 0px) + env(safe-area-inset-bottom, 0px));
   }
 }
+
+/* On a phone the bar hides its notes, but not why every save waits: a file still going up. */
+@media (max-width: 640px) {
+  .ed-bar > .ed-up {
+    display: inline;
+  }
+}

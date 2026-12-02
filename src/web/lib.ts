@@ -32,8 +32,9 @@ export const queryClient = new QueryClient({
     queries: {
       staleTime: 10_000,
       refetchOnWindowFocus: true,
-      // Asking again only helps when the server could not be reached or failed.
-      retry: (n, e: any) => n < 2 && !['UNAUTHORIZED', 'FORBIDDEN', 'NOT_FOUND'].includes(e?.code),
+      // Asking again only helps when the server could not be reached or failed, and not offline.
+      retry: (n, e: any) =>
+        navigator.onLine && n < 2 && !['UNAUTHORIZED', 'FORBIDDEN', 'NOT_FOUND'].includes(e?.code),
     },
   },
 })
@@ -121,8 +122,10 @@ export const PST: Record<string, string> = {
  * What went wrong, in words. A request that never reached the server is a TypeError whose
  * message each browser words its own way ("Failed to fetch", "Load failed"), so say it plainly.
  */
+/** No answer: offline, or the server down behind a proxy that answers for it (502, 503, 504). */
 export const unreachable = (e: unknown) =>
-  e instanceof TypeError && /fetch|load failed|network/i.test(e.message)
+  (e instanceof TypeError && /fetch|load failed|network/i.test(e.message)) ||
+  [502, 503, 504].includes((e as any)?.response?.status)
 export const errMsg = (e: unknown) =>
   unreachable(e)
     ? `Can't reach ${BRAND.name}. Check your connection, then try again.`
