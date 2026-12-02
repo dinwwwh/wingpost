@@ -1809,7 +1809,10 @@ describe('publishing a post', () => {
 
   test('posting times survive clock changes', async () => {
     await c.ok('settings.saveGeneral', { timezone: 'America/New_York' })
-    await c.ok('channels.setPostingTimes', { id: 'bluesky', times: ['01:30', '02:30', '09:00'] })
+    await c.ok('channels.setPostingTimes', {
+      id: 'bluesky',
+      times: ['01:30', '02:30', '03:30', '09:00'],
+    })
     const open = async (date: string, channels?: string[]): Promise<any[]> =>
       (await c.ok('posts.openTimes', { dates: [date], channels }))[date]
     const iso = async (date: string) =>
@@ -1818,12 +1821,14 @@ describe('publishing a post', () => {
           .filter((t) => t.channels.includes('bluesky'))
           .map((t) => [t.time, new Date(t.at).toISOString()]),
       )
-    // 2027-03-14: clocks jump from 02:00 to 03:00, so 02:30 becomes 03:30 EDT, never 01:30.
+    // 2027-03-14: clocks jump from 02:00 to 03:00, so 02:30 becomes 03:30 EDT, never 01:30. It is
+    // offered once, as the 3:30 it is.
     expect(await iso('2027-03-14')).toEqual({
       '01:30': '2027-03-14T06:30:00.000Z',
-      '02:30': '2027-03-14T07:30:00.000Z',
+      '03:30': '2027-03-14T07:30:00.000Z',
       '09:00': '2027-03-14T13:00:00.000Z',
     })
+    expect((await open('2027-03-14')).filter((t) => t.time === '03:30')).toHaveLength(1)
     // 2027-11-07: 01:30 happens twice; the first one (EDT) is used.
     expect((await iso('2027-11-07'))['01:30']).toBe('2027-11-07T05:30:00.000Z')
     expect((await iso('2027-11-07'))['09:00']).toBe('2027-11-07T14:00:00.000Z')

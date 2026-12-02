@@ -302,7 +302,7 @@ export function Calendar() {
                           )
                         })}
                         {d === t && nowH >= hStart && nowH < hEnd && (
-                          <div className="now" style={{ top: topOf(nowZ.time, hStart, hEnd) }}>
+                          <div className="now" style={{ top: (hoursIn(nowZ.time) - hStart) * HH }}>
                             <span className="now-dot"></span>
                           </div>
                         )}

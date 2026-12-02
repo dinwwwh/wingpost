@@ -144,7 +144,14 @@ export function Queue() {
             ['week', 'Week'],
             ['list', 'List'],
           ]}
-          onChange={(v) => v === 'week' && go('')}
+          onChange={(v) => {
+            if (v !== 'week') return
+            // The Calendar opens in the view it had last: Week asks for the week.
+            try {
+              localStorage.setItem('cal:view', 'week')
+            } catch {}
+            go('')
+          }}
         />
       </div>
       {filter !== 'failed' && <FailBar review={() => pick('failed')} />}

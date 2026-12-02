@@ -845,16 +845,23 @@ export function openTimes(inst: Instance, dates: string[], only?: string[]) {
     return usedBy.get(c)!
   }
   return Object.fromEntries(
-    dates.map((date) => [
-      date,
-      slots
-        .map(([time, chs]) => {
-          const at = fromZoned(date, time, zone)
-          // Open for the channels free at that minute; another channel's post there takes only its own.
-          return { time, at, channels: chs.filter((c) => !used(c).has(minute(at))) }
-        })
-        .filter((o) => o.at > now && o.channels.length),
-    ]),
+    dates.map((date) => {
+      // A time the clocks skip that day (02:30 when they jump to 03:00) shows as the time it
+      // becomes, together with any posting time already there.
+      const byAt = new Map<number, { time: string; at: Date; channels: string[] }>()
+      for (const [time, chs] of slots) {
+        const at = fromZoned(date, time, zone)
+        const o = byAt.get(+at) ?? { time: zoned(at, zone).time, at, channels: [] }
+        o.channels = [...new Set([...o.channels, ...chs])]
+        byAt.set(+at, o)
+      }
+      const open = [...byAt.values()]
+        .toSorted((a, b) => +a.at - +b.at)
+        // Open for the channels free at that minute; another channel's post there takes only its own.
+        .map((o) => ({ ...o, channels: o.channels.filter((c) => !used(c).has(minute(o.at))) }))
+        .filter((o) => o.at > now && o.channels.length)
+      return [date, open]
+    }),
   )
 }
 
