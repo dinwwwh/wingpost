@@ -478,11 +478,21 @@ function inspect(file: string, known: string[], readonly = false) {
   }
 }
 
-/** Keeps the current database as backups/<kind>-<t>.sqlite and removes it from the data folder. */
+/**
+ * Keeps the current database as backups/<kind>-<t>.sqlite and removes it from the data folder. A
+ * damaged one cannot be copied: it moves to backups/damaged-<t>.sqlite as it is, and null is
+ * returned (nothing in it can be kept).
+ */
 function setAside(dataDir: string, kind: string, t: number): string | null {
   const current = join(dataDir, BRAND.dbFile)
   let kept: string | null = null
   if (existsSync(current)) {
+    if (!inspect(current, [], true).sound) {
+      const to = join(backupsDir(dataDir), `damaged-${t}.sqlite`)
+      for (const [i, f] of dbFiles(current).entries())
+        if (existsSync(f)) renameSync(f, dbFiles(to)[i])
+      return null
+    }
     const db = openDatabase(current)
     try {
       kept = copyDatabase(dataDir, db, kind, t)

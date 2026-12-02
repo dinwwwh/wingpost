@@ -1,12 +1,21 @@
 import { describe, expect, test } from 'bun:test'
 import { createECDH, randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 
 import { indexTar, type TarSource, tarStream } from '../src/core/tar'
 import {
   client,
   connectAll,
+  freePort,
   listFiles,
   mcpClient,
   pty,
@@ -610,7 +619,7 @@ describe('backups', () => {
     const s = await startServer({})
     const file = join(tmp('wp-run'), 'b.tar')
     expect((await runCli(s.dataDir, 'backup', file)).code).toBe(0)
-    for (const cmd of [['restore', file], ['rollback'], ['serve', '--port', '0']]) {
+    for (const cmd of [['restore', file], ['rollback'], ['serve', '--port', String(freePort())]]) {
       const r = await runCli(s.dataDir, ...cmd)
       expect(r.code).not.toBe(0)
       expect(r.err).toContain('Wingpost is already running on')
@@ -619,6 +628,27 @@ describe('backups', () => {
     await s.stop()
     expect((await runCli(s.dataDir, 'restore', file)).code).toBe(0)
   }, 30_000)
+
+  test('a backup saved from the command line is for its owner only, and restores over a damaged database', async () => {
+    const dir = tmp('wp-damaged')
+    expect((await runCli(dir, 'access-code', '--name', 'Before')).code).toBe(0)
+    const file = join(tmp('wp-file'), 'b.tar')
+    expect((await runCli(dir, 'backup', file)).code).toBe(0)
+    // It holds every saved key, like the database.
+    expect(statSync(file).mode & 0o077).toBe(0)
+    // A bad disk or a copy cut short: the first pages are overwritten.
+    const db = join(dir, 'wingpost.sqlite')
+    const bytes = readFileSync(db)
+    bytes.fill(7, 0, 8192)
+    writeFileSync(db, bytes)
+    for (const f of [`${db}-wal`, `${db}-shm`]) rmSync(f, { force: true })
+    const r = await runCli(dir, 'restore', file, '--yes')
+    expect(r.err).toBe('')
+    expect(r.code).toBe(0)
+    expect((await runCli(dir, 'migrate')).out).toContain('Database is up to date.')
+    // The damaged file is kept, as it was.
+    expect(readdirSync(join(dir, 'backups')).some((f) => f.startsWith('damaged-'))).toBe(true)
+  })
 
   test('restore checks the backup first and only puts back data', async () => {
     const dir = tmp('wp-restore')

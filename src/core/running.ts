@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite'
-import { accessSync, constants, mkdirSync } from 'node:fs'
+import { accessSync, constants, existsSync, mkdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { BRAND } from '../brand'
@@ -34,6 +34,8 @@ export function lockData(dataDir: string): () => void {
 
 /** Makes the data folder if needed, and says plainly when this process cannot write to it. */
 export function makeDataDir(dataDir: string) {
+  if (existsSync(dataDir) && !statSync(dataDir).isDirectory())
+    throw new Error(`The data folder ${dataDir} is a file. Point --data at a folder.`)
   try {
     mkdirSync(dataDir, { recursive: true })
     accessSync(dataDir, constants.W_OK)
