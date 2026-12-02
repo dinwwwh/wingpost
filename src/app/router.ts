@@ -103,8 +103,11 @@ const appRouter = {
         const u = context.inst.setPublicUrl(input.url)
         // At another path the browser would not send its cookie: this device stays signed in.
         const token = sessionToken(context.req)
-        if (token && u.pathname !== context.baseUrl.pathname)
-          context.resHeaders.append('set-cookie', sessionCookie(u, context.req, token))
+        if (u.pathname !== context.baseUrl.pathname) {
+          if (token) context.resHeaders.append('set-cookie', sessionCookie(u, context.req, token))
+          // Phones turn notifications on again at the new address.
+          push.forgetAll(context.inst)
+        }
         if (u.href !== before)
           context.inst.audit.add(context.actor, 'settings.url', `Changed the public URL to ${u}`)
         return { baseUrl: u.toString() }

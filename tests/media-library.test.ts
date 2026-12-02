@@ -12,6 +12,7 @@ import {
   photo,
   sendFile,
   type Server,
+  serverDb,
   signIn,
   startServer,
   tmp,
@@ -163,6 +164,10 @@ describe('media library', () => {
     // A video whose header does not give its length (a fragmented MP4, as screen recorders
     // write) has no length, rather than 0 seconds.
     expect((await upload(c, mp4(0), 'recording.mp4')).seconds).toBeNull()
+    // Sound only (a voice memo saved as .m4a): no picture to post.
+    expect(
+      (await (await sendFile(c, mp4(30, { width: 0, height: 0 }), 'Voice 001.m4a')).json()).error,
+    ).toBe('Voice 001.m4a has sound only, no picture. Pick a video or a photo.')
     // A photo with see-through parts is marked, one without is not.
     expect((await upload(c, photo(40, 40, true), 'logo.png')).seeThrough).toBe(true)
     expect((await upload(c, photo(40, 40), 'flat.png')).seeThrough).toBe(false)
@@ -171,6 +176,40 @@ describe('media library', () => {
     expect((await c.fetch('media/..%2Fsecret.key')).status).toBe(404)
     expect((await client(s.base).fetch(m.path)).status).toBe(401)
   })
+
+  test('after an upgrade, older files are measured even when one video cannot be read', async () => {
+    const s2 = await startServer()
+    try {
+      const c2 = await signIn(s2)
+      // A video whose header is cut short, then a logo with see-through parts.
+      const head = (type: string, size: number) => {
+        const b = Buffer.alloc(8)
+        b.writeUInt32BE(size)
+        b.write(type, 4, 'latin1')
+        return b
+      }
+      const ftyp = Buffer.concat([head('ftyp', 16), Buffer.from('isom\0\0\0\0')])
+      const cut = Buffer.concat([ftyp, head('moov', 116), head('mvhd', 108), Buffer.alloc(4)])
+      await upload(c2, cut, 'cut.mp4')
+      const logo = await upload(c2, photo(40, 40, true), 'logo.png')
+      await s2.stop()
+      // As uploaded before see-through parts were looked for.
+      const db = serverDb(s2)
+      db.query('UPDATE media SET see_through = 0').run()
+      db.query("DELETE FROM settings WHERE key = 'mediaMeasured'").run()
+      db.close()
+      const s3 = await startServer({ dataDir: s2.dataDir })
+      try {
+        const c3 = await signIn(s3)
+        const { items } = await c3.ok('media.list')
+        expect(items.find((m: any) => m.id === logo.id).seeThrough).toBe(true)
+      } finally {
+        await s3.stop()
+      }
+    } finally {
+      await s2.stop()
+    }
+  }, 30_000)
 
   test('a large video uploads without the server holding it in memory', async () => {
     // 200 MB, sent from a file.

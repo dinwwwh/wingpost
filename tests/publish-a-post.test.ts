@@ -434,6 +434,59 @@ describe('publishing a post', () => {
     }
   })
 
+  test("Instagram's daily limit waits some hours, a post Instagram calls spam is not sent again, and Facebook's app limit waits", async () => {
+    await connectInstagram(c)
+    await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+    const publish = 'graph.instagram.com/v26.0/88/media_publish'
+    const refuse = (key: string, code: number, sub: number | undefined, message: string) => {
+      up.fail[key] = {
+        status: 400,
+        method: 'POST',
+        body: { error: { message, code, error_subcode: sub } },
+      }
+    }
+    const held = (id: string) =>
+      until(async () => {
+        const r = await c.ok('posts.get', { id })
+        return r.failReason?.includes('Trying again at') && r
+      })
+    try {
+      const img = await uploadPng(c)
+      const post = (channels: string[], text: string) =>
+        c.ok('posts.save', { channels, text, media: [{ id: img.id }], action: 'now' })
+      // 25 posts in 24 hours: tried again in a few hours, not failed.
+      refuse(publish, 9, 2207042, 'You reached maximum number of posts.')
+      const a = await post(['instagram'], 'Daily limit')
+      const waits = await held(a.id)
+      expect(waits.status).toBe('scheduled')
+      const db = serverDb(s)
+      const row = db.query('SELECT retry_at FROM post_targets WHERE post_id = ?').get(a.id) as any
+      db.close()
+      expect(row.retry_at - Date.now()).toBeGreaterThan(2.5 * 3600_000)
+      await c.ok('posts.remove', { id: a.id })
+      // Looks like spam to Instagram: said, and not sent again on its own.
+      refuse(publish, 4, 2207051, 'We restrict certain activity to protect our community.')
+      const b = await post(['instagram'], 'Flagged')
+      const failed = await waitForPost(c, b.id, 'failed')
+      expect(failed.targets[0].error).toContain('We restrict certain activity')
+      await c.ok('posts.remove', { id: b.id })
+      // Facebook's app limit passes with time.
+      refuse(
+        'graph.facebook.com/v25.0/555/photos',
+        341,
+        undefined,
+        '(#341) Feed action request limit reached',
+      )
+      const f = await post(['facebook'], 'App limit')
+      expect((await held(f.id)).status).toBe('scheduled')
+      await c.ok('posts.remove', { id: f.id })
+    } finally {
+      delete up.fail[publish]
+      delete up.fail['graph.facebook.com/v25.0/555/photos']
+      await c.ok('settings.savePublicUrl', { url: s.base })
+    }
+  })
+
   test('an Instagram post without a photo, with too many hashtags or mentions, a photo too tall, see-through or a video too long is refused first', async () => {
     await connectInstagram(c)
     const check = async (text: string, media: { id: string }[] = []) =>

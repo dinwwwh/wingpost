@@ -190,6 +190,11 @@ export async function upload(
       )
     }
     const video = kind === 'video' ? await videoInfo(dest).catch(() => null) : null
+    // Tracks, none with a picture: a voice memo or podcast clip saved as .mp4 or .m4a.
+    if (video?.tracks && !video.width) {
+      rmSync(dest, { force: true })
+      throw new UserError(`${fileName} has sound only, no picture. Pick a video or a photo.`)
+    }
     const clear = mime === 'image/png' || mime === 'image/webp'
     const see = clear && (await oneAtATime(() => seeThrough(dest)).catch(() => false))
     try {
@@ -243,7 +248,9 @@ export async function measureOld(inst: Instance) {
     const path = inst.files.path(m.fileKey)
     const set =
       m.kind === 'video'
-        ? await videoInfo(path).catch(() => ({}))
+        ? await videoInfo(path)
+            .then(({ seconds, width, height }) => ({ seconds, width, height }))
+            .catch(() => ({ seconds: null }))
         : { seeThrough: await oneAtATime(() => seeThrough(path)).catch(() => false) }
     inst.db.update(media).set(set).where(eq(media.id, m.id)).run()
   }
@@ -260,6 +267,7 @@ async function videoInfo(path: string) {
     seconds: null as number | null,
     width: null as number | null,
     height: null as number | null,
+    tracks: 0,
   }
   const f = Bun.file(path)
   const read = async (at: number, n: number) => {
@@ -298,6 +306,7 @@ async function videoInfo(path: string) {
   for (let at = moov[0], n = 0; n < 20; n++) {
     const trak = await find('trak', at, moov[1])
     if (!trak) break
+    info.tracks++
     const tkhd = await find('tkhd', trak[0], trak[1])
     if (tkhd) {
       const { b, v } = await read(tkhd[0], 96)
