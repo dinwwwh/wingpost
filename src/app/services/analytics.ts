@@ -21,6 +21,16 @@ const FRESH_MS = 15 * 60_000
 const OLD_POST_MS = 2 * 86400_000
 const OLD_FRESH_MS = 86400_000
 
+/** Leaves out posts from before a channel moved to another account: they were the old one's. */
+function ownedNow(inst: Instance) {
+  const since = new Map<string, Date>()
+  return (r: { channelId: string; publishedAt: Date | null }) => {
+    let d = since.get(r.channelId)
+    if (!d) since.set(r.channelId, (d = channels.accountSince(inst, r.channelId)))
+    return !!r.publishedAt && r.publishedAt >= d
+  }
+}
+
 /**
  * Numbers are fetched only when someone looks at them (Analytics, an agent), never in the
  * background: X charges for every read. Fetches the posts published since `since` whose numbers
@@ -58,6 +68,7 @@ async function refresh(inst: Instance, since: Date, channel?: string) {
       ),
     )
     .all()
+    .filter(ownedNow(inst))
   // Channels at the same time: each platform answers at its own pace.
   const one = async (ch: string, list: typeof rows) => {
     if (channels.cannot(inst, ch, 'analytics') || resting(inst, ch)) return
@@ -176,7 +187,7 @@ export async function report(
   // nobody reacted to.
   const summaries = channels.summaries(inst)
   const counted = new Set(summaries.filter((c) => c.metrics).map((c) => c.id))
-  const all = rows.filter((r) => counted.has(r.channelId))
+  const all = rows.filter((r) => counted.has(r.channelId)).filter(ownedNow(inst))
   type Row = (typeof all)[number]
   const cur = all.filter((r) => r.publishedAt >= from)
   const prev = all.filter((r) => r.publishedAt < from)

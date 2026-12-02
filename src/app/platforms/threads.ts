@@ -1,6 +1,7 @@
 import { mediaLink, metaApi, type MetaToken, stopsSync } from './meta'
 import {
   fewAtATime,
+  isRetryable,
   type MediaFile,
   type Metrics,
   pickMedia,
@@ -281,7 +282,7 @@ export const threads: Platform = {
         }
       } catch (e) {
         // A deleted post only skips that post; a lost login or a rate limit stops the sync.
-        if (stopsSync(e)) throw e
+        if (stopsSync(e) || isRetryable(e)) throw e
         ctx.log('threads metrics', e)
       }
     })

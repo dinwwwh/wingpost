@@ -48,7 +48,8 @@ export function Inbox() {
   // Side by side, the newest conversation opens at once. On a phone the conversation sits under
   // the list, so it opens only when tapped (opening one marks it read).
   const phone = isPhone()
-  const cur = sel ?? (phone ? null : (threads[0]?.key ?? null))
+  // While another filter's list loads, the old list's first one is not opened (that marks it read).
+  const cur = sel ?? (phone || q.isPlaceholderData ? null : (threads[0]?.key ?? null))
   // The one opened by itself stays open when a newer conversation comes in.
   if (!sel && cur && !q.isPlaceholderData) setSel(cur)
   const reply = (cur && drafts[cur]) || ''

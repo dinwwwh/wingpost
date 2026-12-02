@@ -270,11 +270,13 @@ const SAME_REPLY_MS = 10 * 60_000
 /** Sends a reply for `actor` and logs it. */
 export async function reply(inst: Instance, actor: Actor, key: string, text: string) {
   if (!text.trim()) throw new UserError('Write a reply first.')
+  // The last one stored: a message of theirs that came in after the reply ends the retry window,
+  // even when it was written a little before.
   const last = inst.db
     .select()
     .from(inbox)
     .where(byThread(key))
-    .orderBy(desc(inbox.createdAt))
+    .orderBy(desc(sql`rowid`))
     .limit(1)
     .get()
   if (last?.mine && last.text === text && +inst.now() - +last.createdAt < SAME_REPLY_MS)
@@ -323,6 +325,11 @@ async function send(inst: Instance, actor: Actor, key: string, text: string) {
   const r = await channels.told(
     p.reply(channels.ctxFor(inst, id), target.replyRef, text).catch((e) => {
       rest(inst, id, e)
+      // It may be out: sent again, it would be there twice.
+      if (!channels.answered(e))
+        throw new UserError(
+          `Not sure ${name} got the reply: the answer never came. Check ${name} before you send it again.`,
+        )
       throw e
     }),
   )

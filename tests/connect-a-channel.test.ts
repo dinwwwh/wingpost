@@ -1102,7 +1102,7 @@ describe('switching accounts on a channel', () => {
     )
   })
 
-  test('a channel signed in as another account starts a fresh inbox; the same account keeps it', async () => {
+  test('a channel signed in as another account starts a fresh inbox and analytics; the same account keeps them', async () => {
     const c = await signIn(s2)
     await connectAll(c)
     const p = await c.ok('posts.save', { channels: ['bluesky'], text: 'Launch', action: 'now' })
@@ -1130,6 +1130,8 @@ describe('switching accounts on a channel', () => {
     await c.ok('channels.disconnect', { id: 'bluesky' })
     await c.ok('channels.test', { id: 'bluesky' })
     expect(await mine()).toHaveLength(1)
+    const counted = await c.ok('analytics.report', { days: 7, channel: 'bluesky' })
+    expect(counted.byChannel.find((x: any) => x.id === 'bluesky').posts).toBe(1)
     // Now as another account: Ann wrote to the old one, so this one cannot answer her.
     up2.state.bskyNotifications = []
     await c.ok('channels.saveKeys', {
@@ -1138,6 +1140,12 @@ describe('switching accounts on a channel', () => {
     })
     expect((await c.ok('channels.test', { id: 'bluesky' })).ok).toBe(true)
     expect(await mine()).toHaveLength(0)
+    // The old account's posts are not this one's: not counted, and their numbers not fetched.
+    up2.clear()
+    const r = await c.ok('analytics.report', { days: 7, channel: 'bluesky' })
+    expect(r.byChannel.find((x: any) => x.id === 'bluesky').posts).toBe(0)
+    expect(r.top).toEqual([])
+    expect(up2.find((x) => x.path.endsWith('getPosts'))).toHaveLength(0)
   })
 })
 

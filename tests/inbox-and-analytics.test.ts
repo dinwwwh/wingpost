@@ -1342,6 +1342,15 @@ describe('Threads', () => {
     })
     expect(up.find((x) => x.path === '/v1.0/77/threads_publish')).toHaveLength(1)
 
+    // A passing failure is not shown as 0 views: the report says so, and the next look asks again.
+    up.fail[`graph.threads.net/v1.0/${id}/insights`] = {
+      status: 500,
+      body: { error: { message: 'Please retry' } },
+      times: 1,
+      method: 'GET',
+    }
+    const down = await c.ok('analytics.report', { days: 7, channel: 'threads' })
+    expect(down.failed.map((x: any) => x.name)).toEqual(['Threads'])
     const r = await c.ok('analytics.report', { days: 7, channel: 'threads' })
     expect(r.byChannel.find((x: any) => x.id === 'threads')).toMatchObject({
       impressions: 120,
@@ -1491,6 +1500,52 @@ describe('Mastodon', () => {
     await c.ok('inbox.reply', { key: t.key, text: 'See you, @Ann@other.example.' })
     const named = up.find((x) => x.path === '/api/v1/statuses' && x.method === 'POST')[0].body
     expect(named.status).toBe('See you, @Ann@other.example.')
+    // Ann wrote just before that reply, and it came in after: the same words again are sent.
+    const sentAt = (await c.ok('inbox.thread', { key: t.key })).messages.at(-1).at
+    up.state.mastoNotifications = [
+      { ...mention(3, ours, '<p>Wait</p>'), created_at: new Date(+new Date(sentAt) - 20_000) },
+      ...up.state.mastoNotifications,
+    ]
+    expect(await c.ok('inbox.sync')).toEqual({ added: 1, failed: [] })
+    up.clear()
+    await c.ok('inbox.reply', { key: t.key, text: 'See you, @Ann@other.example.' })
+    expect(up.find((x) => x.path === '/api/v1/statuses' && x.method === 'POST')).toHaveLength(1)
+  })
+
+  test('a reply whose answer never came says to check first, so it is not sent twice', async () => {
+    const up2 = startUpstream()
+    const s2 = await startServer({
+      upstream: up2.url,
+      env: { WINGPOST_UPSTREAM_TIMEOUT_MS: '1000' },
+    })
+    try {
+      const c2 = await signIn(s2)
+      await connectMastodon(c2)
+      up2.state.mastoNotifications = [
+        {
+          id: 'n1',
+          type: 'mention',
+          created_at: new Date().toISOString(),
+          account: { id: '9', username: 'ann', acct: 'ann@other.example', display_name: 'Ann' },
+          status: { id: 's1', content: '<p>Hi</p>', visibility: 'public' },
+        },
+      ]
+      await c2.ok('inbox.sync')
+      const key = (await c2.ok('inbox.threads', {})).threads[0].key
+      up2.fail['social.example/api/v1/statuses'] = {
+        status: 200,
+        body: null,
+        lost: true,
+        hangMs: 2500,
+        method: 'POST',
+      }
+      expect(await c2.err('inbox.reply', { key, text: 'Hello' })).toBe(
+        '400 Not sure Mastodon got the reply: the answer never came. Check Mastodon before you send it again.',
+      )
+    } finally {
+      await s2.stop()
+      void up2.stop()
+    }
   })
 
   test('analytics counts likes, boosts and replies, and says Mastodon has no impressions', async () => {
