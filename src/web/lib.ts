@@ -16,7 +16,22 @@ export { addDays, fromZoned, zoned }
 export const BASE = new URL(document.baseURI).pathname
 export const url = (p: string) => new URL(p, document.baseURI).toString()
 
-const link = new RPCLink({ origin: location.origin, url: BASE + 'api/rpc' } as any)
+const link = new RPCLink({
+  origin: location.origin,
+  url: BASE + 'api/rpc',
+  // The public URL moved to another path since this page opened: open the app there.
+  fetch: async (to: string, init: RequestInit) => {
+    const r = await fetch(to, init)
+    if (r.status === 404) {
+      const e = (await r
+        .clone()
+        .json()
+        .catch(() => null)) as { json?: { code?: string; data?: { home?: string } } } | null
+      if (e?.json?.code === 'MOVED' && e.json.data?.home) location.assign(e.json.data.home)
+    }
+    return r
+  },
+} as any)
 export const api: RouterClient<AppRouter> = createORPCClient(link)
 export const orpc = createTanstackQueryUtils(api)
 export const queryClient = new QueryClient({

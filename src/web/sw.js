@@ -1,7 +1,11 @@
 // Wingpost service worker. Scope is the server's base path (the folder this file is served from).
 const VERSION = '__VERSION__'
-const SHELL = `shell-${VERSION}`
 const BASE = new URL('./', self.location).pathname
+// Its own cache: another Wingpost on this domain (at another path) keeps its own. A path never has
+// a bare space, so one path's name never starts another's.
+const SHELL = `shell ${BASE} ${VERSION}`
+// This app's own page, not the one at the new path after a move (a redirect).
+const mine = (html) => html.includes(`<base href="${BASE}">`)
 
 // Cache the page and the scripts and styles it loads, so the app opens offline from the first visit.
 self.addEventListener('install', (e) => {
@@ -13,7 +17,7 @@ self.addEventListener('install', (e) => {
       const assets = [...html.matchAll(/(?:src|href)="\.?\/?(assets\/[^"]+)"/g)].map(
         (m) => BASE + m[1],
       )
-      await c.put(BASE, page)
+      if (mine(html)) await c.put(BASE, page)
       await c.addAll([...new Set(assets), `${BASE}manifest.webmanifest`, `${BASE}favicon.svg`])
       await self.skipWaiting()
     })(),
@@ -24,7 +28,16 @@ self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== SHELL).map((k) => caches.delete(k))))
+      .then((keys) =>
+        Promise.all(
+          keys
+            // Older copies of this one, and those named before caches had the path.
+            .filter(
+              (k) => k !== SHELL && (k.startsWith(`shell ${BASE} `) || k.startsWith('shell-')),
+            )
+            .map((k) => caches.delete(k)),
+        ),
+      )
       .then(() => self.clients.claim()),
   )
 })
@@ -54,7 +67,8 @@ self.addEventListener('fetch', (e) => {
   // Pages: network first, fall back to the cached shell when offline, or when a proxy in front
   // answers for a server that is down (502-504): the app then says so and comes back by itself.
   if (req.mode === 'navigate') {
-    const shell = async (r) => (await caches.match(BASE)) ?? r ?? Response.error()
+    const shell = async (r) =>
+      (await (await caches.open(SHELL)).match(BASE)) ?? r ?? Response.error()
     e.respondWith(
       fetch(req)
         .then((r) => {
@@ -62,7 +76,10 @@ self.addEventListener('fetch', (e) => {
           // Clone now: the browser starts reading the body as soon as this returns.
           if (r.ok && r.headers.get('content-type')?.includes('text/html')) {
             const copy = r.clone()
-            void caches.open(SHELL).then((c) => c.put(BASE, copy))
+            void (async () => {
+              const html = await copy.text()
+              if (mine(html)) await (await caches.open(SHELL)).put(BASE, new Response(html, copy))
+            })()
           }
           return r
         })

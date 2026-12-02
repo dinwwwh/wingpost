@@ -70,7 +70,9 @@ function Signed() {
   const st = useQuery({
     ...orpc.state.queryOptions(),
     // As often as the post lists, so counts, badges and the failed bar match them.
-    refetchInterval: (q) => (q.state.data ? pollPosts(q.state.data) : 30_000),
+    // Not loaded yet because it failed: ask again soon, as for `me`.
+    refetchInterval: (q) =>
+      q.state.data ? pollPosts(q.state.data) : q.state.status === 'error' ? 5000 : 30_000,
     refetchOnWindowFocus: 'always',
   })
   // The counts changed (a post went out or failed, or another device changed one): the lists
@@ -104,7 +106,12 @@ function Signed() {
       localStorage.setItem(SHOW, v)
     } catch {}
   }, [])
-  if (!st.data) return null
+  // The first load failed (a bad connection, a restarting server): say so, not a blank page.
+  if (!st.data)
+    // Kept while it asks again: a query with no data has no error during a retry.
+    return st.errorUpdateCount > 0 || st.isPaused ? (
+      <Unreachable retry={() => void st.refetch()} />
+    ) : null
   const s = st.data
   const scope = s.actor.scope
   const showChannels = channelsFor(s, show)

@@ -3,7 +3,7 @@ import { mkdirSync, renameSync, rmSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { inflateSync } from 'node:zlib'
 
-import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm'
 
 import type { Actor } from '../../core/auth/provider'
 import { newId, newToken } from '../../core/auth/tokens'
@@ -375,17 +375,17 @@ async function seeThrough(path: string): Promise<boolean> {
 const DUE = ['scheduled', 'publishing', 'failed'] as const
 
 /**
- * Changes a file's alt text for `actor` and logs it. A post due to go out keeps the alt text it
- * was scheduled with, as it keeps the file on remove().
+ * Changes a file's alt text for `actor` and logs it. Only drafts follow the change: a post that is
+ * due or already sent keeps the alt text it was scheduled or sent with.
  */
 export function setAlt(inst: Instance, actor: Actor, id: string, alt: string) {
   const m = inst.db.transaction((tx) => {
     const old = tx.select({ alt: media.alt }).from(media).where(eq(media.id, id)).get()
     if (!old) throw new UserError('File not found', 'NOT_FOUND')
-    const due = tx.select({ id: posts.id }).from(posts).where(inArray(posts.status, DUE))
+    const kept = tx.select({ id: posts.id }).from(posts).where(ne(posts.status, 'draft'))
     tx.update(postMedia)
       .set({ alt: old.alt })
-      .where(and(eq(postMedia.mediaId, id), isNull(postMedia.alt), inArray(postMedia.postId, due)))
+      .where(and(eq(postMedia.mediaId, id), isNull(postMedia.alt), inArray(postMedia.postId, kept)))
       .run()
     return tx.update(media).set({ alt }).where(eq(media.id, id)).returning().get()
   })
