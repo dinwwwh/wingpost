@@ -9,6 +9,7 @@ import { settings as settingsTable } from '../../core/schema'
 import { shift } from '../../core/time'
 import {
   type Account,
+  ApiError,
   AuthExpiredError,
   type Feature,
   FEATURES,
@@ -18,6 +19,7 @@ import {
   platform,
   type PlatformCtx,
   PLATFORMS,
+  SetupError,
 } from '../platforms'
 import { streamForm } from '../platforms/stream-form'
 import { channels, type ChannelStatus, inbox, metrics, posts, postTargets } from '../schema'
@@ -190,6 +192,7 @@ async function connectedAs(inst: Instance, id: string, acc: Account) {
     inst.db.delete(inbox).where(eq(inbox.channelId, id)).run()
     inst.db.delete(metrics).where(eq(metrics.channelId, id)).run()
     for (const k of ['inbox:last', 'inbox:since', 'memo']) inst.settings.delete(`${k}:${id}`)
+    inst.settings.set(`account:since:${id}`, +inst.now())
   }
   // Signed in again: an old failure no longer says anything.
   inst.settings.delete(`inbox:error:${id}`)
@@ -611,6 +614,7 @@ const PER_CHANNEL = [
   'renew:warned',
   'picture',
   'memo',
+  'account:since',
 ]
 
 /**
@@ -833,6 +837,21 @@ export function markExpired(inst: Instance, id: string, reason: string): boolean
 }
 
 /** A platform call someone waits on: whatever goes wrong is shown to them as the platform said it. */
+/** When the channel last switched to another account: posts before it were the old account's. */
+export const accountSince = (inst: Instance, id: string) =>
+  new Date(inst.settings.get(`account:since:${id}`, 0))
+
+/** The platform answered (even with an error), or the request never left: either way nothing went out unseen. */
+export function answered(e: unknown): boolean {
+  const code = String((e as any)?.code ?? '')
+  return (
+    e instanceof ApiError ||
+    // A setup problem or a refused sign-in is an answer too: nothing was posted.
+    e instanceof SetupError ||
+    ['ConnectionRefused', 'ECONNREFUSED', 'ENOTFOUND', 'FailedToOpenSocket'].includes(code)
+  )
+}
+
 export async function told<T>(run: Promise<T>): Promise<T> {
   try {
     return await run

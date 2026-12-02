@@ -3,6 +3,7 @@ import { mediaLink, metaApi, type MetaToken, stopsSync } from './meta'
 import {
   ApiError,
   fewAtATime,
+  isRetryable,
   type MediaFile,
   type Metrics,
   pickMedia,
@@ -330,7 +331,7 @@ export const instagram: Platform = {
         }
       } catch (e) {
         // A deleted post only skips that post; a lost login or a rate limit stops the sync.
-        if (stopsSync(e)) throw e
+        if (stopsSync(e) || isRetryable(e)) throw e
         ctx.log('instagram metrics', e)
       }
     })

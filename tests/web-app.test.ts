@@ -857,6 +857,16 @@ describe('web app', () => {
     await see(page.locator('.th').first(), 'Second to reply')
     await see(page.locator('.ib-pane'), 'First to reply')
     expect(await box.inputValue()).toBe('Thanks, first!')
+    // Another filter: the newer conversation, never opened, stays unread.
+    await page.locator('.ib-filters .fi', { hasText: 'Bluesky' }).click()
+    await gone(page.locator('.th', { hasText: 'Second to reply' }))
+    await page.waitForLoadState('networkidle')
+    const second = (await c.ok('inbox.threads', {})).threads.find(
+      (t: any) => t.snippet === 'Second to reply',
+    )
+    expect(second.unread).toBe(true)
+    await page.locator('.ib-filters .fi').first().click()
+    await see(page.locator('.th').first(), 'Second to reply')
     // Each conversation keeps its own unsent reply.
     await page.locator('.th', { hasText: 'Second to reply' }).click()
     await see(page.locator('.ib-pane'), 'Second to reply')

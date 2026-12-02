@@ -13,7 +13,6 @@ import {
   platform,
   type Progress,
   type PublishPart,
-  SetupError,
 } from '../platforms'
 import { textFor } from '../platforms/count'
 import { posts, postTargets } from '../schema'
@@ -214,7 +213,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
         let msg = errMsg(e)
         // No answer to a create request: it may have gone through. A platform that can look it up
         // settles it on the next try; anywhere else it is never sent again on a guess.
-        const lost = inflight !== null && !answered(e)
+        const lost = inflight !== null && !channels.answered(e)
         const settleLater = lost && !!p.findByKey
         if (lost && !settleLater) msg = `${msg}. ${unsure(name, inflight!, done.length)}`
         if (!lost && inflight !== null) set({ sending: null })
@@ -296,17 +295,6 @@ function when(inst: Instance, at: Date) {
       ...(today ? {} : { month: 'short', day: 'numeric' }),
     })
     .replace(/\s/g, ' ')
-}
-
-/** The platform answered (even with an error), or the request never left: either way nothing went out unseen. */
-function answered(e: unknown): boolean {
-  const code = String((e as any)?.code ?? '')
-  return (
-    e instanceof ApiError ||
-    // A setup problem or a refused sign-in is an answer too: nothing was posted.
-    e instanceof SetupError ||
-    ['ConnectionRefused', 'ECONNREFUSED', 'ENOTFOUND', 'FailedToOpenSocket'].includes(code)
-  )
 }
 
 function unsure(name: string, item: number, parts: number) {
