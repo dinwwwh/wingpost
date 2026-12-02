@@ -66,6 +66,8 @@ docker run -d --name wingpost --restart unless-stopped --stop-timeout 60 -p 8080
 docker exec -it wingpost wingpost access-code --scope full   # prints a one-time code, enter it in the browser
 ```
 
+The image is always `ghcr.io/dinwwwh/wingpost` (GitHub's registry, not Docker Hub). A plain `wingpost` in these commands is the container or the volume, and in `docker exec … wingpost wingpost …` the second one is the command inside the container.
+
 Or with Compose: `docker compose up -d` with [`compose.yaml`](compose.yaml).
 
 To come back after a crash or a reboot, `--restart unless-stopped` does it, as long as Docker starts on boot (`sudo systemctl enable docker`).
@@ -74,9 +76,9 @@ The image has a health check (`wingpost health`) and stops cleanly: posts being 
 
 After the first sign-in, Wingpost asks you to confirm its public URL (prefilled from the address in your browser). Callback URLs and links are built from it, never from the Host header. Change it later in Settings, or on the server with `docker exec wingpost wingpost url https://post.example.com/wingpost` (sub-paths work; use this when a proxy serves Wingpost under one). Facebook, Instagram and Threads sign in only through an https callback URL (`localhost` aside), so serve Wingpost over https for them. Threads and Instagram download photos and videos from this URL, so for them it must be reachable from the internet. Wingpost refuses such a post when the URL is clearly private (a local address or a name like `localhost`), but it cannot see a firewall: check that yourself.
 
-The image (`Dockerfile`) holds only the `--aot` binary and the C library it links: no shell, no package manager, runs as a non-root user, about 36 MB to download. Everything lives in the `/data` volume: copy it and you have copied Wingpost. Each GitHub release publishes `ghcr.io/dinwwwh/wingpost:<version>` and `:latest` for `linux/amd64` and `linux/arm64` (`.github/workflows/release.yml`). While the repository is private, run `docker login ghcr.io` first.
+The image (`Dockerfile`) holds only the `--aot` binary and the C library it links: no shell, no package manager, runs as a non-root user, about 36 MB to download. Everything lives in the `/data` volume: copy it and you have copied Wingpost. Each GitHub release publishes `ghcr.io/dinwwwh/wingpost:<version>` and `:latest` for `linux/amd64` and `linux/arm64` (`.github/workflows/release.yml`). While the image is private, run `docker login ghcr.io` first.
 
-To build the image yourself, from a clone: `bun install`, then `bun run build --target=bun-linux-x64` (`bun-linux-arm64` on ARM, such as a Mac) and `docker build -t wingpost .`. Use `wingpost` as the image name in the commands here. Releases use the `--aot` build (`bun run build:aot`, Bun canary for now), which starts faster and uses less memory.
+To build the image yourself, from a clone: `bun install`, then `bun run build --target=bun-linux-x64` (`bun-linux-arm64` on ARM, such as a Mac) and `docker build -t wingpost:dev .`. Then use `wingpost:dev` in place of `ghcr.io/dinwwwh/wingpost:<version>` in the commands here. Releases use the `--aot` build (`bun run build:aot`, Bun canary for now), which starts faster and uses less memory.
 
 There are no settings to pass: no environment variables, and no flags beyond `--data`, `--port` and `--host` for running from source.
 
