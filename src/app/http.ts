@@ -90,6 +90,8 @@ const routes: HttpRoute[] = [
           : q.has('jpeg')
             ? { file: await media.asJpeg(inst, key), type: 'image/jpeg' }
             : null
+      // A link for the JPEG copy never gets the original, even when the copy cannot be made.
+      if (!actor && copy && !copy.file) return deny(404, 'Not found')
       // Served as its checked type, in a sandbox with no scripts, so an uploaded file can never run
       // as a page here; a photo or video opened in a tab of its own still shows.
       // A file is never rewritten under its name, so browsers keep it.

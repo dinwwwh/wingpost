@@ -4355,6 +4355,33 @@ describe('settings saved from a page left open', () => {
     }
   }, 30_000)
 
+  test('backup storage removed and typed in again the same saves', async () => {
+    const s3 = startS3()
+    const c = await signIn(s8, 'full', 'API')
+    try {
+      const page = await open('settings/backup')
+      const fill = async () => {
+        await page.getByLabel('Endpoint').fill(s3.endpoint)
+        await page.getByLabel('Bucket').fill(s3.bucket)
+        await page.getByLabel('Access key ID').fill(s3.accessKeyId)
+        await page.locator('[aria-labelledby=s3-secretAccessKey]').fill('s3-secret-value')
+        await page.getByRole('button', { name: 'Save', exact: true }).click()
+        await see(page.locator('.toast'), 'Backup storage saved')
+      }
+      await fill()
+      await page.getByRole('button', { name: 'Remove storage' }).click()
+      await page.getByRole('button', { name: 'Click again to remove' }).click()
+      await see(page.locator('.toast'), 'Storage removed')
+      await page.locator('.toast').first().waitFor({ state: 'detached', timeout: 15_000 })
+      await fill()
+      expect((await c.ok('backup.state')).storage.bucket).toBe(s3.bucket)
+      await page.close()
+    } finally {
+      await c.ok('backup.removeStorage')
+      void s3.stop()
+    }
+  }, 40_000)
+
   test('a key being pasted for one account stays when another account is turned on', async () => {
     const c = await signIn(s8, 'full', 'API')
     await connectAll(c)

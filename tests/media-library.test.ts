@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { readdirSync, rmSync } from 'node:fs'
+import { readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { crc32 } from 'node:zlib'
 
@@ -342,6 +342,9 @@ describe('a link a platform downloads a photo from', () => {
       expect(Buffer.from(await copy.arrayBuffer()).includes('Exif')).toBe(false)
       // The same link without "&jpeg", as anyone who sees it can try.
       expect((await anyone(link.search.replace('&jpeg', ''))).status).toBe(401)
+      // A copy that cannot be made (the file was damaged on disk) never falls back to the original.
+      writeFileSync(join(s.dataDir, m.path), Buffer.alloc(4096, 7))
+      expect((await anyone(link.search)).status).toBe(404)
     } finally {
       await c.ok('settings.savePublicUrl', { url: s.base })
     }

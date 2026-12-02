@@ -338,6 +338,7 @@ function Storage({ b }: { b: BackupState }) {
     )
       return
     setV(blank)
+    setWas(blank)
     setTest(null)
   }
   const [cls, label] = !b.storage
