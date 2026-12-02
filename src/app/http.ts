@@ -189,7 +189,7 @@ export const appRoutes: HttpRoute[] = [
 ]
 
 /** Rows per page of the export: the app answers other requests between pages. */
-const PAGE = 1000
+const PAGE = 250
 
 /** Every post, reply, analytics number and media file as one tar. Used by the web app and `wingpost export`. */
 export async function exportAll(inst: Instance, actor: Actor) {
@@ -238,7 +238,8 @@ export async function exportAll(inst: Instance, actor: Actor) {
         createdAt: inbox.createdAt,
       })
       .from(inbox)
-      .orderBy(asc(inbox.createdAt), asc(inbox.id))
+      // A conversation at a time (its index keeps each page quick), oldest first.
+      .orderBy(asc(inbox.threadKey), asc(inbox.createdAt), asc(inbox.id))
       .limit(PAGE)
       .offset(offset)
       .all(),
