@@ -548,7 +548,7 @@ function store(inst: Instance, raw: SaveInput, createdBy: string): PostDTO {
   for (const id of due) channels.row(inst, id)
   if (mediaRows(inst, input.media ?? []).length !== (input.media?.length ?? 0))
     throw new UserError(
-      'A file in this post was deleted from the media library. Take it off the post.',
+      'A file in this post is not in the media library: it was deleted, or its id is wrong. Take it off the post.',
     )
 
   if (input.scheduledAt && Number.isNaN(+input.scheduledAt))
@@ -777,9 +777,12 @@ export function openTimes(inst: Instance, dates: string[], only?: string[]) {
   const zone = tz(inst)
   const now = inst.now()
   const byTime = new Map<string, string[]>()
+  // A channel with no posting times of its own uses the default time, as "Add to queue" does.
+  const fallback = [general(inst).defaultTime]
   for (const c of channels.all(inst))
     if (c.enabled && (!only || only.includes(c.id)))
-      for (const t of c.postingTimes) byTime.set(t, [...(byTime.get(t) ?? []), c.id])
+      for (const t of c.postingTimes.length ? c.postingTimes : fallback)
+        byTime.set(t, [...(byTime.get(t) ?? []), c.id])
   const slots = [...byTime].toSorted((a, b) => a[0].localeCompare(b[0]))
   const usedBy = new Map<string, Set<number>>() // one lookup per channel
   const used = (c: string) => {

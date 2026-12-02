@@ -243,6 +243,20 @@ describe('AI agents over MCP', () => {
       status: 'scheduled',
       scheduled_at: at.toISOString(),
     })
+    // schedule_post and publish_now send drafts and failed posts only: a scheduled post changes
+    // through update_post, so switching that tool off keeps it as it is.
+    for (const tool of ['schedule_post', 'publish_now']) {
+      const again = await call(writer, tool, { id, text: 'Rewritten' })
+      expect(again.content[0].text).toBe(
+        'This post is scheduled already. Change it with update_post.',
+      )
+    }
+    expect((await c.ok('posts.get', { id })).text).toBe('Agent edited')
+    // A day's posts: a date alone as `to` includes that whole day.
+    const { timezone } = (await c.ok('state')).general
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(at)
+    const thatDay = await call(drafter, 'list_posts', { from: day, to: day })
+    expect(thatDay.structuredContent.items.map((x: any) => x.id)).toContain(id)
     // An edit keeps what it does not name, like the text written for one channel and the
     // alt text written in the app.
     const pic = await call(drafter, 'upload_media', {
@@ -414,6 +428,22 @@ describe('AI agents over MCP', () => {
     const live = await call(writer, 'publish_now', { channels: ['bluesky'], text: 'Agent live' })
     expect((await waitForPost(c, live.structuredContent.id, 'published')).text).toBe('Agent live')
     expect(await blueskyPosts()).toBe(before + 1)
+  })
+
+  test('a token needs a name, not just spaces', async () => {
+    expect(await c.err('tokens.create', { name: '   ', scope: 'read' })).toMatch(/^400 /)
+  })
+
+  test('an agent that posts while the queue is paused is told the post waits', async () => {
+    const writer = await agent('write', 'Paused writer')
+    await c.ok('settings.setQueuePaused', { paused: true })
+    const waits = await call(writer, 'publish_now', { channels: ['bluesky'], text: 'Paused' })
+    expect(waits.structuredContent).toMatchObject({
+      status: 'scheduled',
+      note: 'The queue is paused: this post goes out when it is resumed in the app.',
+    })
+    await c.ok('posts.remove', { id: waits.structuredContent.id })
+    await c.ok('settings.setQueuePaused', { paused: false })
   })
 
   test("an agent's time without a zone is in your time zone, and an agent can move a post", async () => {

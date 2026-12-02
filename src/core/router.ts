@@ -97,7 +97,7 @@ export const coreRouter = {
     list: authed('read').handler(({ context }) => context.inst.auth.listApiTokens()),
     // A session can only make or revoke tokens with no more access than its own.
     create: authed('draft')
-      .input(z.object({ name: z.string().min(1).max(80), scope: scopeSchema }))
+      .input(z.object({ name: z.string().trim().min(1).max(80), scope: scopeSchema }))
       .handler(({ input, context }) => {
         if (!allows(context.actor.scope, input.scope))
           throw new ORPCError('FORBIDDEN', {
