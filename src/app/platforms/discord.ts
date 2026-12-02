@@ -1,4 +1,5 @@
 import {
+  ApiError,
   AuthExpiredError,
   fileName,
   jsonOrThrow,
@@ -27,10 +28,16 @@ function hook(ctx: PlatformCtx): URL {
   return u
 }
 
-/** Calls the webhook: a GET reads it, a POST with `body` posts a message. */
-async function call(ctx: PlatformCtx, what: string, body?: FormData): Promise<any> {
+/** Calls the webhook: a GET reads it, a POST with `body` posts a message (in `thread`, if set). */
+async function call(
+  ctx: PlatformCtx,
+  what: string,
+  body?: FormData,
+  thread?: string,
+): Promise<any> {
   const u = hook(ctx)
   if (body) u.searchParams.set('wait', 'true') // answer with the message, so we know its id
+  if (thread) u.searchParams.set('thread_id', thread)
   for (let n = 0; ; n++) {
     const res = await ctx.fetch(u, { method: body ? 'POST' : 'GET', body })
     if (res.status === 401 || res.status === 404)
@@ -116,25 +123,46 @@ export const discord: Platform = {
   async publish(ctx, parts, progress) {
     const ids = [...progress.done]
     let channel = (ctx.token as Token | undefined)?.channelId
+    // In a forum channel the post opens a forum thread of its own, and the rest goes in it.
+    let thread: string | undefined
     // Each thread post is the next message.
     for (const [i, part] of parts.entries()) {
       if (ids[i]) continue
       const media = pickMedia(part.media, this.media)
-      const fd = new FormData()
-      fd.set(
-        'payload_json',
-        JSON.stringify({
-          content: part.text,
-          attachments: media.map((m, n) => ({
-            id: n,
-            filename: fileName(m),
-            description: m.alt ? m.alt.slice(0, 1024) : undefined,
-          })),
-        }),
-      )
-      for (const [n, m] of media.entries()) fd.set(`files[${n}]`, named(m))
+      const form = (title?: string) => {
+        const fd = new FormData()
+        fd.set(
+          'payload_json',
+          JSON.stringify({
+            content: part.text,
+            thread_name: title,
+            attachments: media.map((m, n) => ({
+              id: n,
+              filename: fileName(m),
+              description: m.alt ? m.alt.slice(0, 1024) : undefined,
+            })),
+          }),
+        )
+        for (const [n, m] of media.entries()) fd.set(`files[${n}]`, named(m))
+        return fd
+      }
       progress.sending(i)
-      const msg = await call(ctx, 'Discord post', fd)
+      let msg
+      try {
+        msg = await call(ctx, 'Discord post', form(), thread)
+      } catch (e) {
+        // A webhook in a forum channel needs a title for the new forum post: its first line.
+        if (i || !(e instanceof ApiError) || e.status !== 400 || !/thread_name/.test(e.message))
+          throw e
+        const title =
+          part.text
+            .split('\n')[0]
+            .trim()
+            .slice(0, 100)
+            .replace(/[\uD800-\uDBFF]$/, '') || 'New post'
+        msg = await call(ctx, 'Discord post', form(title))
+        thread = msg.channel_id
+      }
       channel = msg.channel_id ?? channel
       ids[i] = String(msg.id)
       progress.created(i, ids[i])

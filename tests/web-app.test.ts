@@ -1497,6 +1497,10 @@ describe('web app', () => {
       await login(page, 'full', 'Desk')
       await page.getByRole('button', { name: 'New post', exact: true }).click()
       const dialog = page.getByRole('dialog')
+      // Mastodon counts each link as 23, Bluesky as a.co: with many links Mastodon, with the
+      // higher limit, is the one over.
+      await dialog.getByLabel('Post text').fill('x'.repeat(150) + ' https://a.co'.repeat(15))
+      await see(dialog.getByText('Mastodon limit'))
       await dialog.getByLabel('Post text').fill('Thread start')
       await dialog.getByRole('button', { name: 'Add to thread' }).click()
       // Bluesky shows the link as a.co (295 of 300), Mastodon counts it as 23 (314 of 500): 5 left.

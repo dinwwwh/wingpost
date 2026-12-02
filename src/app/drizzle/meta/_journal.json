@@ -71,6 +71,13 @@
       "when": 1796148471616,
       "tag": "0009_media_see_through",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1796190922970,
+      "tag": "0010_video_exact_seconds",
+      "breakpoints": true
     }
   ]
 }

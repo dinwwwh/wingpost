@@ -210,12 +210,14 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
         if (!lost && inflight !== null) set({ sending: null })
         if (e instanceof AuthExpiredError) channels.markExpired(inst, id, msg)
         // A thread that stops partway says which part, and that the parts before it are out.
+        // (Telegram sends a caption too long for its files as a message of its own: one part more.)
         const at = done.length
+        const of = Math.max(texts.length, at + 1)
         if (at > 0)
           msg = `${
             comment && at === texts.length - 1
               ? 'The first comment failed (the post is out)'
-              : `Part ${at + 1} of ${texts.length} failed (${at === 1 ? 'part 1 is' : `parts 1-${at} are`} out)`
+              : `Part ${at + 1} of ${of} failed (${at === 1 ? 'part 1 is' : `parts 1-${at} are`} out)`
           }: ${msg}`
         // Each channel decides for itself: one that can pass with time stays pending, the rest fail.
         const again = (!lost || settleLater) && isRetryable(e)

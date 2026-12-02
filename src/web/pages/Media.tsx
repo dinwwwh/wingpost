@@ -247,7 +247,8 @@ function Side({ m, onDeleted }: { m: MediaItem; onDeleted: () => void }) {
           <>
             <dt>Length</dt>
             <dd>
-              {Math.floor(m.seconds / 60)}:{String(m.seconds % 60).padStart(2, '0')}
+              {Math.floor(Math.round(m.seconds) / 60)}:
+              {String(Math.round(m.seconds) % 60).padStart(2, '0')}
             </dd>
           </>
         )}

@@ -238,11 +238,13 @@ function Editor({
   const tabC = chans.find((c) => c.id === tab)
   // The main text goes only to channels without their own version, so only their limits count.
   const mainC = selC.filter((c) => ov[c.id] === undefined)
-  const limitC = tab === 'all' ? mainC.toSorted((a, b) => a.limit - b.limit)[0] : tabC
   // A channel without threads gets the thread joined to the post, so count it all.
-  const used = limitC
-    ? countFor(limitC.platform, textFor(limitC.threads, curText, sentThread)[0])
-    : 0
+  const usedOn = (c: (typeof chans)[number]) =>
+    countFor(c.platform, textFor(c.threads, curText, sentThread)[0])
+  // Platforms count differently (links, emoji), so the counter shows the one with the least room.
+  const limitC =
+    tab === 'all' ? mainC.toSorted((a, b) => a.limit - usedOn(a) - (b.limit - usedOn(b)))[0] : tabC
+  const used = limitC ? usedOn(limitC) : 0
   const rem = limitC ? limitC.limit - used : null
   const frac = limitC ? Math.min(1, used / limitC.limit) : 0
 

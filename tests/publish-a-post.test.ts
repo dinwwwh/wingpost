@@ -460,6 +460,11 @@ describe('publishing a post', () => {
     expect(await check('Clip', [short])).toEqual([
       'short.mp4 is 2 s long; Instagram takes videos of 3 s or more.',
     ])
+    // Just short of it is short, though its length shows as 0:03 in the library.
+    const nearly = await addFile(c, mp4(2.9), 'nearly.mp4')
+    expect(await check('Clip', [nearly])).toEqual([
+      'nearly.mp4 is 2.9 s long; Instagram takes videos of 3 s or more.',
+    ])
     expect(await check('Clip', [long])).toEqual([])
     expect(await check('Clip', [long, square])).toEqual([
       'long.mp4 is 2:00 long; Instagram takes videos up to 1:00 with other files.',
@@ -1060,7 +1065,8 @@ describe('publishing a post', () => {
       media: [{ id: img.id }],
       action: 'now',
     })
-    await waitForPost(c, p.id, 'failed')
+    const failed = await waitForPost(c, p.id, 'failed')
+    expect(failed.targets[0].error).toStartWith('Part 2 of 2 failed (part 1 is out): ')
     // The photo is out; the text, now short enough for a caption, still goes on its own.
     await c.ok('posts.save', {
       id: p.id,
@@ -1194,6 +1200,36 @@ describe('publishing a post', () => {
       ).problems,
     ).toContain('These files are 27 MB together; Discord takes 25 MB in one post.')
     for (const m of clips) await c.ok('media.remove', { id: m.id })
+  })
+
+  test('a Discord webhook in a forum channel opens a forum post, and the thread goes in it', async () => {
+    await connectDiscord(c)
+    up.state.dcForum = true
+    up.clear()
+    try {
+      const p = await c.ok('posts.save', {
+        channels: ['discord'],
+        text: 'Release notes\nAll the details',
+        thread: ['More below'],
+        action: 'now',
+      })
+      const t = (await waitForPost(c, p.id, 'published')).targets[0]
+      const sent = up
+        .find((x) => x.host === 'discord.com' && x.method === 'POST')
+        .map((x) => [
+          JSON.parse(x.body.payload_json).thread_name ?? null,
+          x.query.thread_id ?? null,
+        ])
+      // Refused without a title, then a forum post titled with its first line.
+      expect(sent).toEqual([
+        [null, null],
+        ['Release notes', null],
+        [null, '4444'],
+      ])
+      expect(t.remoteUrl).toBe(`https://discord.com/channels/333/4444/${t.remoteId}`)
+    } finally {
+      up.state.dcForum = false
+    }
   })
 
   test('a file too big for a channel is refused before anything is sent', async () => {

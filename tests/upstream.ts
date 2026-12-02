@@ -99,6 +99,7 @@ export function startUpstream() {
     // Telegram (bot token 42:tg-secret, channels @mychannel and @second)
     tgAdmin: true, // the bot can post in the channels
     // Discord (webhook https://discord.com/api/webhooks/111/dc-secret)
+    dcForum: false, // the webhook is in a forum channel: a message needs a thread
     /** The accounts' profile picture (a 1 px PNG when unset). */
     avatar: null as Blob | null,
   }
@@ -848,6 +849,20 @@ export function startUpstream() {
               channel_id: '222',
               guild_id: '333',
             })
+          if (state.dcForum) {
+            const payload = JSON.parse(String(body?.payload_json ?? '{}'))
+            const thread = u.searchParams.get('thread_id')
+            if (payload.thread_name) return json({ id: String(9000 + ++seq), channel_id: '4444' })
+            if (!thread)
+              return json(
+                {
+                  message: 'Webhooks posted to forum channels must have a thread_name or thread_id',
+                  code: 220001,
+                },
+                400,
+              )
+            return json({ id: String(9000 + ++seq), channel_id: thread })
+          }
           return json({ id: String(9000 + ++seq), channel_id: '222' })
         }
 

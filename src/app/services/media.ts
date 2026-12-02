@@ -247,7 +247,7 @@ export async function measureOld(inst: Instance) {
 }
 
 /**
- * A video's length in whole seconds (rounded up), from the header of an MP4 or MOV (the `mvhd` box
+ * A video's length in seconds, to the millisecond, from the header of an MP4 or MOV (the `mvhd` box
  * inside `moov`), which may sit at either end of the file; null when it cannot be found (WebM).
  * Reads only box headers, never the video itself.
  */
@@ -279,7 +279,7 @@ async function videoSeconds(path: string): Promise<number | null> {
     b[0] === 1 ? [v.getUint32(20), Number(v.getBigUint64(24))] : [v.getUint32(12), v.getUint32(16)]
   // 0 or all ones: not known (a fragmented MP4, as screen recorders and browsers write).
   const unknown = !length || length === 0xffffffff || length >= 2 ** 64 - 1
-  return scale && !unknown ? Math.ceil(length / scale) : null
+  return scale && !unknown ? Math.round((length / scale) * 1000) / 1000 : null
 }
 
 /**
