@@ -554,7 +554,9 @@ function store(inst: Instance, raw: SaveInput, createdBy: string): PostDTO {
   if (input.scheduledAt && Number.isNaN(+input.scheduledAt))
     throw new UserError('Pick a real date and time.')
   let status: PostStatus = 'draft'
-  let at: Date | null = input.scheduledAt ?? existing?.scheduledAt ?? null
+  // Left out: as it was. Null: cleared.
+  let at: Date | null =
+    input.scheduledAt === undefined ? (existing?.scheduledAt ?? null) : input.scheduledAt
   if (input.action !== 'draft') {
     const errs = problems(inst, input)
     if (errs.length) throw new UserError(errs.join(' '))

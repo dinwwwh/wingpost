@@ -301,6 +301,15 @@ export function Seg<T extends string | number>({
 }
 
 const toaster = createToaster()
+/** Draws again every minute, so "today" and the time of day follow the clock in a tab left open. */
+export function useMinute() {
+  const [, tick] = React.useReducer((n: number) => n + 1, 0)
+  React.useEffect(() => {
+    const i = setInterval(tick, 60_000)
+    return () => clearInterval(i)
+  }, [])
+}
+
 export const toast = (msg: string) => toaster(msg)
 export const toastError = (e: unknown) => toaster.error(errMsg(e))
 
