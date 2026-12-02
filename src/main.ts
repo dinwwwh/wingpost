@@ -1,5 +1,13 @@
 #!/usr/bin/env bun
-import { chmodSync, existsSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 
 import { Command, InvalidArgumentError, Option } from 'commander'
@@ -133,6 +141,7 @@ Run with no command in a terminal to pick one from a menu.`,
 
 async function run(cmd: string, args: string[], flags: Flags) {
   const ask = canPrompt(flags)
+  const picked = !cmd
   if (!cmd)
     cmd = ask
       ? await select(
@@ -144,9 +153,12 @@ async function run(cmd: string, args: string[], flags: Flags) {
 
   // Data folder: ask only when none was given and the default folder has no Wingpost in it yet
   // (health asks the running server, so it needs none). A folder typed here may be a new one.
+  // `serve` typed out starts at once: a container run with a terminal (docker run -it) has no one
+  // to answer.
   const askData =
     ask &&
     cmd !== 'health' &&
+    (picked || cmd !== 'serve') &&
     flags.data === undefined &&
     !existsSync(resolve(DEFAULT_DATA, BRAND.dbFile))
   if (askData) {
@@ -183,10 +195,18 @@ async function run(cmd: string, args: string[], flags: Flags) {
       throw new Error(
         `${file} is there already. Pick another name${ask ? '' : ', or pass --yes to replace it'}.`,
       )
+    // Written beside it first: if that fails (a full disk, Ctrl-C), the file there stays as it was.
     // It holds every secret, so only the owner may read it, as with the database.
-    writeFileSync(file, '', { mode: 0o600 })
-    chmodSync(file, 0o600)
-    await Bun.write(file, make())
+    const part = `${file}.part`
+    try {
+      writeFileSync(part, '', { mode: 0o600 })
+      chmodSync(part, 0o600)
+      await Bun.write(part, make())
+      renameSync(part, file)
+    } catch (e) {
+      rmSync(part, { force: true })
+      throw e
+    }
   }
   const open = (quiet = true, restart?: () => void) => {
     // serve and migrate make the folder; the other commands need one with data in it, even one
@@ -226,6 +246,11 @@ async function run(cmd: string, args: string[], flags: Flags) {
         } catch (e: any) {
           // Bun says "Is port 8080 in use?" itself; a bad --host is a bare ENOENT.
           if (e?.code === 'EADDRINUSE') throw e
+          if (e?.code === 'EACCES')
+            throw new Error(
+              `No permission to listen on port ${cfg.port}. Use a port above 1023, like --port 8080.`,
+              { cause: e },
+            )
           throw new Error(`Cannot listen on ${cfg.host}, port ${cfg.port}. Check --host.`, {
             cause: e,
           })

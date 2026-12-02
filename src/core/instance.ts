@@ -140,8 +140,8 @@ export class Instance {
       this.files.sweep()
     })
     const restored = restoreNote(this.dataDir)
-    this.restored = !!restored
-    if (restored) this.audit.add(null, 'backup.restore', restored)
+    this.restored = !!restored?.restored
+    if (restored) this.audit.add(null, 'backup.restore', restored.text)
     opts.app?.setup?.(this)
   }
 

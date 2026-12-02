@@ -390,7 +390,7 @@ async function decrypt(src: ReadableStream<Uint8Array>, password: string, dest: 
   } catch (e) {
     rmSync(dest, { force: true })
     if (errMsg(e).includes('no identity matched')) return false
-    throw e
+    throw new UserError('The backup is cut short or damaged. Nothing was changed.')
   }
 }
 
@@ -448,7 +448,13 @@ export function backupsDir(dataDir: string) {
 /** Keeps a copy of the database in backups/ as <kind>-<time>.sqlite. */
 export function copyDatabase(dataDir: string, db: Database, kind: string, t: number) {
   const file = join(backupsDir(dataDir), `${kind}-${t}.sqlite`)
-  db.query('VACUUM INTO ?').run(file)
+  try {
+    db.query('VACUUM INTO ?').run(file)
+  } catch (e) {
+    // Half a copy (a full disk) is no copy.
+    rmSync(file, { force: true })
+    throw e
+  }
   return file
 }
 
@@ -478,7 +484,9 @@ function inspect(file: string, known: string[], readonly = false) {
     if (!ok) return { sound: false, newer: [] }
     const ids = db.query<{ id: string }, []>('SELECT id FROM _migrations').all()
     return { sound: true, newer: ids.map((r) => r.id).filter((id) => !known.includes(id)) }
-  } catch {
+  } catch (e: any) {
+    // A full disk or a file that cannot be read is not damage: say so rather than set it aside.
+    if (!/^SQLITE_(CORRUPT|NOTADB)/.test(e?.code ?? '')) throw e
     return { sound: false, newer: [] }
   } finally {
     db?.close()
@@ -558,7 +566,7 @@ function checkBackup(dataDir: string, file: string, known: string[]) {
 }
 
 const NOTE = 'restored.json'
-type RestoreNote = { name: string; by?: string }
+type RestoreNote = { name: string; by?: string; failed?: string }
 
 /**
  * Replaces the data folder contents with a backup tar. Run only while the server is stopped.
@@ -650,15 +658,24 @@ function keepAccess(db: Database, from: string) {
   }
 }
 
-/** The Activity line for the last restore, once (the restored database has no record of it). */
-export function restoreNote(dataDir: string): string | null {
+/**
+ * The Activity line for the last restore, once (the restored database has no record of it), and
+ * whether it was restored.
+ */
+export function restoreNote(dataDir: string): { text: string; restored: boolean } | null {
   const f = join(dataDir, 'backups', NOTE)
   if (!existsSync(f)) return null
   try {
     const n: RestoreNote = JSON.parse(readFileSync(f, 'utf8'))
-    return n.by
+    if (n.failed)
+      return {
+        text: `Could not restore ${n.name}: ${n.failed.replace(/\.$/, '')}.`,
+        restored: false,
+      }
+    const text = n.by
       ? `Restored ${n.name}, asked by ${n.by}.`
       : `Restored ${n.name} from the command line.`
+    return { text, restored: true }
   } catch {
     return null
   } finally {
@@ -684,7 +701,8 @@ export function rollbackCopy(dataDir: string, known: string[]): { file: string; 
       `There is no copy from before an upgrade in ${dir}. Restore a backup instead: ${BRAND.bin} restore`,
     )
   // A version that opens the folder as it is has no upgrade to undo: the copy may be months old.
-  const now = inspect(join(dataDir, BRAND.dbFile), known, true)
+  const current = join(dataDir, BRAND.dbFile)
+  const now = existsSync(current) ? inspect(current, known, true) : { sound: false, newer: [] }
   if (now.sound && !now.newer.length)
     throw new Error(
       `${BRAND.name} ${BRAND.version} already opens this data folder: there is no upgrade to undo. Run rollback with the older version you want to go back to.`,
@@ -776,6 +794,12 @@ export function applyPendingRestore(dataDir: string, known: string[]) {
   } catch {}
   try {
     restoreBackup(dataDir, file, known, note)
+  } catch (e) {
+    // Said in Activity at this start, else the page reloads to the old data without a word.
+    try {
+      writeFileSync(join(dataDir, 'backups', NOTE), JSON.stringify({ ...note, failed: errMsg(e) }))
+    } catch {}
+    throw e
   } finally {
     rmSync(file, { force: true })
     rmSync(meta, { force: true })
