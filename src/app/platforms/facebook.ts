@@ -26,14 +26,25 @@ type Token = {
   granted?: string[]
 }
 
-/** The Pages this login manages, with their tokens. */
-const pagesOf = async (ctx: PlatformCtx, userToken: string): Promise<any[]> =>
-  (
-    await graph(ctx, 'me/accounts', {
+/** The Pages this login manages, with their tokens: every one, past Facebook's first page of 25. */
+async function pagesOf(ctx: PlatformCtx, userToken: string): Promise<any[]> {
+  const all: any[] = []
+  let after: string | undefined
+  for (let i = 0; i < 20; i++) {
+    const r = await graph(ctx, 'me/accounts', {
       token: userToken,
-      params: { fields: 'id,name,access_token,picture{url}' },
+      params: {
+        fields: 'id,name,access_token,picture{url}',
+        limit: '100',
+        ...(after && { after }),
+      },
     })
-  ).data ?? []
+    all.push(...(r.data ?? []))
+    after = r.paging?.next ? r.paging?.cursors?.after : undefined
+    if (!after) break
+  }
+  return all
+}
 /** The token fields for posting as Page `p`, and the Pages to choose from. */
 const onPage = (p: any, list: any[]) => ({
   pageId: p.id as string,
@@ -196,9 +207,13 @@ export const facebook: Platform = {
       throw new Error(
         'This Facebook account does not manage any Pages, or you did not grant access to one.',
       )
-    // Keep the Page chosen before, when signing in again.
-    const want = (ctx.token as Token | undefined)?.pageId
-    const p = list.find((x: any) => x.id === want) ?? list[0]
+    // Keep the Page chosen before, when signing in again: never post as another one unasked.
+    const was = ctx.token as Token | undefined
+    const p = was?.pageId ? list.find((x: any) => x.id === was.pageId) : list[0]
+    if (!p)
+      throw new Error(
+        `This Facebook sign-in does not include the Page ${was!.pageName ?? was!.pageId}. Connect again and tick it.`,
+      )
     // What the user actually allowed: the dialog lets them untick permissions.
     const perms = await graph(ctx, 'me/permissions', { token: long.access_token }).catch(() => null)
     const granted = perms?.data

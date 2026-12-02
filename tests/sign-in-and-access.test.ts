@@ -435,10 +435,14 @@ test('hundreds of wrong codes from many networks end every unused code, so guess
         body: JSON.stringify({ json: { code: c } }),
       }).then((r) => r.status)
     // Each guess from another network, as a proxy that passes the header on would let anyone do.
-    for (let i = 0; i < 200; i++) await redeem('ZZZZZZ', `2001:db8:${i.toString(16)}::1`)
+    // One network uses its 10 tries first.
+    for (let i = 0; i < 10; i++) await redeem('ZZZZZZ', '2001:db9:aa::1')
+    for (let i = 0; i < 190; i++) await redeem('ZZZZZZ', `2001:db8:${i.toString(16)}::1`)
     expect(await redeem(code, '192.0.2.7')).toBe(400)
+    // Ending the codes gives no network its tries back.
+    expect(await redeem('ZZZZZZ', '2001:db9:aa::1')).toBe(429)
     // A new code works as before, and Activity says what happened.
-    expect(await redeem(await own.code('full', 'Me'), '192.0.2.7')).toBe(200)
+    expect(await redeem(await own.code('full', 'Me'), '192.0.2.8')).toBe(200)
     const me = await signIn(own, 'full')
     expect((await me.ok<any[]>('audit.list', { action: 'session.reset' }))[0].summary).toBe(
       'Ended every unused sign-in code after hundreds of wrong ones. Make a new code to sign in.',

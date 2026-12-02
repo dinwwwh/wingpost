@@ -690,6 +690,36 @@ describe('backups', () => {
     expect(readdirSync(join(dir, 'backups')).some((f) => f.startsWith('damaged-'))).toBe(true)
   })
 
+  test('a restore over a damaged database signs everyone out, so a revoked token stays revoked', async () => {
+    const dir = tmp('wp-revoked')
+    let s = await startServer({ dataDir: dir })
+    const made = await (
+      await signIn(s, 'full', 'Owner')
+    ).ok('tokens.create', {
+      name: 'Leaked',
+      scope: 'full',
+    })
+    await s.stop()
+    const file = join(tmp('wp-file'), 'b.tar')
+    expect((await runCli(dir, 'backup', file)).code).toBe(0)
+    // The token leaks and is revoked; later the disk damages the database.
+    s = await startServer({ dataDir: dir })
+    await (await signIn(s, 'full', 'Owner again')).ok('tokens.revoke', { id: made.row.id })
+    await s.stop()
+    const db = join(dir, 'wingpost.sqlite')
+    const bytes = readFileSync(db)
+    bytes.fill(7, 0, 8192)
+    writeFileSync(db, bytes)
+    for (const f of [`${db}-wal`, `${db}-shm`]) rmSync(f, { force: true })
+    expect((await runCli(dir, 'restore', file, '--yes')).code).toBe(0)
+    s = await startServer({ dataDir: dir })
+    try {
+      expect((await mcpClient(s.base, made.token)('ping')).status).toBe(401)
+    } finally {
+      await s.stop()
+    }
+  }, 30_000)
+
   test('a file deleted from Media while an export downloads is left out, and the rest arrives whole', async () => {
     const s = await startServer()
     try {

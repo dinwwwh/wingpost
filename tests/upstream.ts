@@ -100,6 +100,10 @@ export function startUpstream() {
     tgAdmin: true, // the bot can post in the channels
     // Discord (webhook https://discord.com/api/webhooks/111/dc-secret)
     dcForum: false, // the webhook is in a forum channel: a message needs a thread
+    // Facebook: 25 more Pages listed before ours (so they come on a second page of the list),
+    // and Pages left unticked in the sign-in dialog.
+    fbMorePages: false,
+    fbUnticked: [] as string[],
     /** The accounts' profile picture (a 1 px PNG when unset). */
     avatar: null as Blob | null,
   }
@@ -393,18 +397,34 @@ export function startUpstream() {
               })),
             })
           }
-          if (p.endsWith('/me/accounts'))
+          if (p.endsWith('/me/accounts')) {
+            const ours = [
+              {
+                id: '555',
+                name: 'My Page',
+                access_token: 'page-token',
+                picture: { data: { url: 'https://files.example/avatars/facebook.jpg' } },
+              },
+              { id: '777', name: 'Side Page', access_token: 'side-token' },
+            ]
+            const more = Array.from({ length: 25 }, (_, i) => ({
+              id: String(1000 + i),
+              name: `Client ${i}`,
+              access_token: `client-${i}`,
+            }))
+            const all = [...(state.fbMorePages ? more : []), ...ours].filter(
+              (x) => !state.fbUnticked.includes(x.id),
+            )
+            // At most 25 at a time, as Graph gives by default.
+            const from = Number(u.searchParams.get('after') ?? 0)
+            const to = from + Math.min(Number(u.searchParams.get('limit') ?? 25), 25)
             return json({
-              data: [
-                {
-                  id: '555',
-                  name: 'My Page',
-                  access_token: 'page-token',
-                  picture: { data: { url: 'https://files.example/avatars/facebook.jpg' } },
-                },
-                { id: '777', name: 'Side Page', access_token: 'side-token' },
-              ],
+              data: all.slice(from, to),
+              ...(to < all.length && {
+                paging: { cursors: { after: String(to) }, next: `${u.origin}${p}?after=${to}` },
+              }),
             })
+          }
           if (token === 'side-token' && p.endsWith('/777') && req.method === 'GET')
             return json({ id: '777', name: 'Side Page', username: 'sidepage' })
           if (token === 'side-token' && p.endsWith('/777/feed') && req.method === 'POST')

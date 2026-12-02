@@ -38,6 +38,8 @@ function network(ip: string): string {
 /** Access codes, browser sessions and API (MCP) tokens for one instance. */
 export class AuthStore {
   private failures: { at: number; client: string }[] = []
+  /** When wrong codes last ended every unused code: only later ones count toward the next time. */
+  private wipedAt = 0
   constructor(
     private db: DB,
     private now: () => Date = () => new Date(),
@@ -63,8 +65,10 @@ export class AuthStore {
   private fail(client: string): boolean {
     const t = this.now().getTime()
     this.failures.push({ at: t, client: network(client) })
-    if (this.failures.filter((x) => t - x.at < 600_000).length < 200) return false
-    this.failures = []
+    // Each network's count stays: ending the codes must not give it its tries back.
+    if (this.failures.filter((x) => t - x.at < 600_000 && x.at > this.wipedAt).length < 200)
+      return false
+    this.wipedAt = t
     this.revokeCodes()
     return true
   }
