@@ -87,7 +87,7 @@ export function ChannelsPanel() {
                   {c.account?.handle ?? c.account?.name ?? 'Not connected'}
                 </span>
               </span>
-              <StatusChip st={c.status} />
+              <StatusChip st={c.status} failed={!!c.lastError} />
             </button>
             <Switch
               on={c.enabled}
@@ -282,7 +282,7 @@ function Detail({
           <h2 className="cd-title">{c.name}</h2>
           <p className="muted small">{c.about}</p>
         </div>
-        <StatusChip st={c.status} />
+        <StatusChip st={c.status} failed={!!c.lastError} />
       </div>
       {!c.enabled && (
         <div className="cd-off">

@@ -12,9 +12,12 @@ export function Setup() {
   React.useEffect(() => {
     document.title = 'Set up · Wingpost'
   }, [])
-  // The browser's time zone, so posts are not scheduled in the server's (often UTC).
-  const finish = () =>
-    act(api.settings.finishSetup({ timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }))
+  // The browser's time zone, so posts are not scheduled in the server's (often UTC). The
+  // calendar then opens at the top, not as far down as this page was scrolled.
+  const finish = async () => {
+    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
+    if (await act(api.settings.finishSetup({ timezone }))) scrollTo(0, 0)
+  }
   return (
     <div className="e-page">
       <header className="e-top">
