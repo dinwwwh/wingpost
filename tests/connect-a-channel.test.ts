@@ -675,6 +675,34 @@ describe('connecting a channel', () => {
     await c.ok('channels.remove', { id: two.id })
   })
 
+  test('a Facebook login with many Pages lists them all, and signing in again never switches the Page', async () => {
+    const c = await signIn(s)
+    up.state.fbMorePages = true
+    try {
+      await c.ok('channels.choose', { id: 'facebook', accountId: '777' })
+      await signInOn(c, 'facebook')
+      const fb = (await c.ok<any[]>('channels.list')).find((x) => x.id === 'facebook')
+      expect([fb.accountId, fb.choices.length]).toEqual(['777', 27])
+      // The Page left unticked in Facebook's dialog: it says so, and the channel stays as it was.
+      up.state.fbUnticked = ['777']
+      const back = new URL((await c.ok('channels.connect', { id: 'facebook' })).url as string)
+      const r = await c.fetch(
+        `oauth/facebook/callback?code=good-code&state=${back.searchParams.get('state')}`,
+        { redirect: 'manual' },
+      )
+      expect(decodeURIComponent(r.headers.get('location') ?? '')).toContain(
+        'This Facebook sign-in does not include the Page Side Page. Connect again and tick it.',
+      )
+      expect((await c.ok<any[]>('channels.list')).find((x) => x.id === 'facebook').accountId).toBe(
+        '777',
+      )
+    } finally {
+      up.state.fbMorePages = false
+      up.state.fbUnticked = []
+      await c.ok('channels.choose', { id: 'facebook', accountId: '555' })
+    }
+  })
+
   test('setup says which permissions are required or optional, and asks only for what is turned on', async () => {
     const c = await signIn(s)
     let fb = (await c.ok<any[]>('channels.list')).find((x) => x.id === 'facebook')

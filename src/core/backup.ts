@@ -597,6 +597,7 @@ export function restoreBackup(
     }
     // Then each piece moves into place by a rename. The old media goes with the stage after: a
     // large library takes a while to delete, and a restore stopped then would leave no database.
+    const had = existsSync(join(dataDir, BRAND.dbFile))
     const kept = setAside(dataDir, 'pre-restore', Date.now())
     const media = join(dataDir, 'media')
     if (existsSync(media)) renameSync(media, join(stage, '.old-media'))
@@ -604,7 +605,7 @@ export function restoreBackup(
       if (existsSync(join(stage, name))) renameSync(join(stage, name), join(dataDir, name))
     const db = openDatabase(join(dataDir, BRAND.dbFile))
     try {
-      if (kept) keepAccess(db, kept)
+      if (had) keepAccess(db, kept)
     } finally {
       db.close()
     }
@@ -618,13 +619,16 @@ export function restoreBackup(
 /**
  * Who can sign in is not part of a restore: sign-ins, agent tokens and sign-in codes stay as they
  * are now, so a revoked one stays revoked and the person restoring stays signed in. Only columns
- * both databases have are copied; if that fails, everyone is signed out (never the backup's).
+ * both databases have are copied; if that fails, or the database here was damaged, everyone is
+ * signed out (never the backup's: a revoked one would work again). Only a restore into an empty
+ * folder takes the backup's.
  * Nor is the backup setup, once there is one: its storage, keys, password and schedule stay as
  * they are now, so restoring an older backup never turns encryption off or brings back an old key.
  */
-function keepAccess(db: Database, from: string) {
+function keepAccess(db: Database, from: string | null) {
   const tables = ['sessions', 'api_tokens', 'access_codes']
   const clear = () => tables.forEach((t) => db.run(`DELETE FROM main."${t}"`))
+  if (!from) return clear()
   db.run('ATTACH ? AS now', [from])
   try {
     db.transaction(() => {
@@ -743,10 +747,11 @@ export function rollback(
     name: `the database from before the upgrade (${copiedAt.toISOString()})`,
   }
   writeFileSync(join(dir, NOTE), JSON.stringify(note))
+  const had = existsSync(current)
   const kept = setAside(dataDir, 'pre-rollback', Date.now())
   renameSync(`${current}.rollback`, current)
   // Like a restore: ended sign-ins and tokens stay ended, and the next start logs the rollback.
-  if (kept) {
+  if (had) {
     const db = openDatabase(current)
     try {
       keepAccess(db, kept)
