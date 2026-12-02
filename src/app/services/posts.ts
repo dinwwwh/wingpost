@@ -380,12 +380,13 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
       )
     // Thread posts and the first comment go out as replies or comments, which may be shorter.
     if (p.threads)
-      for (const [i, part] of (input.thread ?? []).entries()) {
+      // Blank parts are left out when sent, so they are neither checked nor counted.
+      for (const [i, part] of (input.thread ?? []).filter((x) => x.trim()).entries()) {
         if (count(part) > commentLimit)
           out.push(`${tooLong(`Thread post ${i + 2}`, count(part) - commentLimit)} for ${name}.`)
         perPart(`Thread post ${i + 2}`, part)
       }
-    if (p.firstComment && input.firstComment) {
+    if (p.firstComment && input.firstComment?.trim()) {
       const over = count(input.firstComment) - commentLimit
       if (over > 0) out.push(`${tooLong('The first comment', over)} for ${name}.`)
       perPart('The first comment', input.firstComment)
@@ -850,6 +851,9 @@ const minute = (d: Date) => Math.floor(d.getTime() / 60_000)
 
 /** The next posting time for these channels that no scheduled post uses yet. */
 export function nextSlot(inst: Instance, ids: string[], after: Date, exceptPost?: string): Date {
+  // A post already out on a channel goes again only to the rest, so only their times count.
+  const out = outOn(inst, exceptPost)
+  ids = ids.filter((c) => !out.has(c))
   const zone = tz(inst)
   const times = timesFor(inst, ids)
   const used = taken(inst, ids, exceptPost)

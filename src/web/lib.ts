@@ -16,6 +16,7 @@ export { addDays, fromZoned, zoned }
 export const BASE = new URL(document.baseURI).pathname
 export const url = (p: string) => new URL(p, document.baseURI).toString()
 
+let moving = false
 const link = new RPCLink({
   origin: location.origin,
   url: BASE + 'api/rpc',
@@ -27,7 +28,11 @@ const link = new RPCLink({
         .clone()
         .json()
         .catch(() => null)) as { json?: { code?: string; data?: { home?: string } } } | null
-      if (e?.json?.code === 'MOVED' && e.json.data?.home) location.assign(e.json.data.home)
+      // Once: several calls fail together, and a second assign would cancel the first.
+      if (e?.json?.code === 'MOVED' && e.json.data?.home && !moving) {
+        moving = true
+        location.assign(e.json.data.home)
+      }
     }
     return r
   },

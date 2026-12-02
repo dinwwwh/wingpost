@@ -13,6 +13,7 @@ import {
   connectTelegram,
   connectThreads,
   GIF,
+  mcpClient,
   memoryRise,
   mp4,
   phonePhoto,
@@ -3993,5 +3994,114 @@ describe('a thread or text left out after a change on Telegram or Discord', () =
     expect(done.targets[0].remoteUrl).toBe(
       `https://discord.com/channels/333/222/${done.targets[0].remoteId}`,
     )
+  })
+})
+
+describe('what the composer says matches what is sent', () => {
+  let s4: Server
+  let c4: Awaited<ReturnType<typeof signIn>>
+  // Its own platforms: tests above leave the shared ones in odd states (an expired Bluesky session).
+  const up4 = startUpstream()
+  beforeAll(async () => {
+    s4 = await startServer({ upstream: up4.url })
+    c4 = await signIn(s4, 'full', 'Laptop')
+    await connectAll(c4)
+    await connectMastodon(c4)
+  })
+  afterAll(async () => {
+    await s4.stop()
+    void up4.stop()
+  })
+  const check = async (input: any) =>
+    (await c4.ok('posts.check', { action: 'now', ...input })).problems
+  // A phone keyboard starts a sentence with a capital: "Https://...".
+  const long = `example.com/guides/${'very-long-slug-'.repeat(20)}end`
+
+  test('a link typed as Https:// is linked and shortened on Bluesky, and counted as a link', async () => {
+    const p = await c4.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'New guide. Https://example.com/guides/very-long-slug',
+      action: 'now',
+    })
+    await waitForPost(c4, p.id, 'published')
+    const rec = up4.find((x) => x.path.endsWith('createRecord'))[0].body.record
+    expect(rec.text).toBe('New guide. example.com/guides/very-...')
+    expect(rec.facets.map((f: any) => f.features[0].uri)).toEqual([
+      'https://example.com/guides/very-long-slug',
+    ])
+    expect(await check({ channels: ['bluesky'], text: `New guide. Https://${long}` })).toEqual([])
+    const text = `${'a'.repeat(470)} Https://${long}`
+    expect(await check({ channels: ['mastodon'], text })).toEqual([])
+  })
+
+  test('Mastodon counts @jane-doe@blog.example and @first.last@pixelfed.example by name only', async () => {
+    for (const [mention, name] of [
+      ['@jane-doe@blog.example.com', '@jane-doe'],
+      ['@first.last@pixelfed.social', '@first.last'],
+    ]) {
+      const text = `${mention} ${'a'.repeat(500 - name.length - 1)}`
+      expect(await check({ channels: ['mastodon'], text })).toEqual([])
+    }
+  })
+
+  test("an agent's blank thread posts and first comment are not checked, and posts are numbered as sent", async () => {
+    expect(await check({ channels: ['x'], text: 'Hello', thread: ['', 'b'.repeat(281)] })).toEqual([
+      'Thread post 2 is 1 character too long for X.',
+    ])
+    expect(await check({ channels: ['x'], text: 'Hello', thread: [' '.repeat(300)] })).toEqual([])
+    expect(await check({ channels: ['x'], text: 'Hello', firstComment: ' '.repeat(300) })).toEqual(
+      [],
+    )
+    const agent = mcpClient(
+      s4.base,
+      (await c4.ok('tokens.create', { name: 'A', scope: 'full' })).token,
+    )
+    const r = await agent('tools/call', {
+      name: 'publish_now',
+      arguments: { channels: ['x'], text: 'Hello', thread: ['', 'b'.repeat(281)] },
+    })
+    expect(r.body.result.content[0].text).toContain('Thread post 2 ')
+  })
+
+  test('Add to queue on a post out on one channel goes at the time the button said', async () => {
+    await c4.ok('settings.saveGeneral', { timezone: 'UTC' })
+    const hm = (ms: number) => new Date(ms).toISOString().slice(11, 16)
+    const a = hm(Date.now() + 2 * 3600_000)
+    const b = hm(Date.now() + 4 * 3600_000)
+    await c4.ok('channels.setPostingTimes', { id: 'x', times: [a] })
+    await c4.ok('channels.setPostingTimes', { id: 'bluesky', times: [b] })
+    const p = await c4.ok('posts.save', {
+      channels: ['x', 'bluesky'],
+      text: 'Partly out',
+      action: 'schedule',
+      scheduledAt: new Date(Date.now() + 30 * 3600_000),
+    })
+    // Out on X, failed on Bluesky.
+    const db = serverDb(s4)
+    db.run(
+      "UPDATE post_targets SET status = 'published', published_at = ? WHERE post_id = ? AND channel_id = 'x'",
+      [Date.now(), p.id],
+    )
+    db.run(
+      "UPDATE post_targets SET status = 'failed', error = 'boom' WHERE post_id = ? AND channel_id = 'bluesky'",
+      [p.id],
+    )
+    db.run("UPDATE posts SET status = 'failed', scheduled_at = ? WHERE id = ?", [
+      Date.now() - 600_000,
+      p.id,
+    ])
+    db.run("DELETE FROM jobs WHERE dedupe_key = 'post:' || ?", [p.id])
+    db.close()
+    // The button's hint ("Next free slot") is Bluesky's time, the only channel still to go.
+    const hint = await c4.ok('posts.nextSlot', { channels: ['x', 'bluesky'], exceptPost: p.id })
+    expect(hm(+hint.at)).toBe(b)
+    const saved = await c4.ok('posts.save', {
+      id: p.id,
+      channels: ['x', 'bluesky'],
+      text: 'Partly out',
+      action: 'queue',
+      updatedAt: (await c4.ok('posts.get', { id: p.id })).updatedAt,
+    })
+    expect(saved.scheduledAt).toEqual(hint.at)
   })
 })
