@@ -148,7 +148,10 @@ async function xrpc(
         continue
       }
     }
-    return jsonOrThrow(res, `Bluesky ${method}`)
+    // A limit says when it resets, in epoch seconds.
+    const reset = Number(res.headers.get('ratelimit-reset'))
+    const wait = res.status === 429 && reset ? reset * 1000 - Date.now() : 0
+    return jsonOrThrow(res, `Bluesky ${method}`, wait)
   }
 }
 

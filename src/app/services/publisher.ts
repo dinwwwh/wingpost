@@ -1,4 +1,4 @@
-import { and, eq, isNotNull, ne } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, ne } from 'drizzle-orm'
 
 import { BRAND } from '../../brand'
 import { errMsg } from '../../core/errors'
@@ -33,6 +33,18 @@ const mediaFiles = (inst: Instance, postId: string): MediaFile[] =>
 
 // Posts being published right now: a safety net so two jobs for one post can never send it twice.
 const busy = new WeakMap<Instance, Set<string>>()
+
+// What is being sent to each channel. Sends to one channel go one after another, in the order
+// their jobs started, so posts caught up after downtime keep their order (a smaller one never jumps ahead).
+const lanes = new WeakMap<Instance, Map<string, Promise<unknown>>>()
+function inLane<T>(inst: Instance, channelId: string, fn: () => Promise<T>): Promise<T> {
+  const m = lanes.get(inst) ?? lanes.set(inst, new Map()).get(inst)!
+  const run = (m.get(channelId) ?? Promise.resolve()).then(fn)
+  const tail = run.catch(() => {})
+  m.set(channelId, tail)
+  void tail.then(() => m.get(channelId) === tail && m.delete(channelId))
+  return run
+}
 
 /** Job handler for "post.publish". Publishes to every target that is not done yet. */
 export async function publishPost(inst: Instance, postId: string, job: JobRow) {
@@ -95,12 +107,12 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
   const targets = inst.db.select().from(postTargets).where(eq(postTargets.postId, postId)).all()
   const files = mediaFiles(inst, postId)
   // How long each channel that can pass with time should wait (0: the usual backoff).
-  const waits: number[] = []
+  const waits = new Map<string, number>()
   // A long wait (a daily limit) says when the next try is, in the person's time zone.
-  const later = (ms: number) =>
-    ms >= 10 * 60_000 && job.attempts < job.maxAttempts
-      ? ` Trying again at ${when(inst, shift(t, ms))}.`
-      : ''
+  const next = (msg: string, ms: number) =>
+    ms >= 10 * 60_000 && job.attempts < 2 * job.maxAttempts
+      ? `${/[.!?]$/.test(msg) ? msg : `${msg}.`} Trying again at ${when(inst, shift(t, ms))}.`
+      : msg
 
   const names = channels.namesOf(
     inst,
@@ -127,84 +139,97 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
     // Still waiting out a rate limit here: the other channels go on without it.
     if (tg.retryAt && tg.retryAt > t) {
       const ms = +tg.retryAt - +t
-      waits.push(ms)
-      return `${name}: ${tg.error ?? 'Waiting for its limit to reset.'}${later(ms)}`
+      waits.set(id, ms)
+      return `${name}: ${next(tg.error ?? 'Waiting for its limit to reset.', ms)}`
     }
-    const ctx = channels.ctxOf(inst, r)
-    const done = [...(tg.remoteParts ?? [])]
-    const key = (i: number) => `${post.createdAt.getTime()}|${postId}.${id}|${i}`
+    return inLane(inst, id, async () => {
+      const ctx = channels.ctxOf(inst, r)
+      const done = [...(tg.remoteParts ?? [])]
+      const key = (i: number) => `${post.createdAt.getTime()}|${postId}.${id}|${i}`
 
-    if (tg.sending != null) {
-      // The last try sent this item and never heard back (a timeout or a crash): it may be live.
-      let found: string | null | undefined
-      try {
-        found = await p.findByKey?.(ctx, key(tg.sending))
-      } catch (e) {
-        // The lookup itself failed: look again on the next try.
-        waits.push(0)
-        set({ error: errMsg(e) })
-        return `${name}: ${errMsg(e)}`
+      if (tg.sending != null) {
+        // The last try sent this item and never heard back (a timeout or a crash): it may be live.
+        let found: string | null | undefined
+        try {
+          found = await p.findByKey?.(ctx, key(tg.sending))
+        } catch (e) {
+          // The lookup itself failed: look again on the next try.
+          waits.set(id, 0)
+          set({ error: errMsg(e) })
+          return `${name}: ${errMsg(e)}`
+        }
+        // Never resend on a guess; Retry is the person's call.
+        if (found === undefined) return fail(unsure(name, tg.sending, done.length))
+        if (found) done[tg.sending] = found
+        set({ sending: null, remoteParts: done, remoteId: done[0] ?? null })
       }
-      // Never resend on a guess; Retry is the person's call.
-      if (found === undefined) return fail(unsure(name, tg.sending, done.length))
-      if (found) done[tg.sending] = found
-      set({ sending: null, remoteParts: done, remoteId: done[0] ?? null })
-    }
 
-    const main = tg.textOverride ?? post.text
-    const texts = textFor(p.threads, main, post.thread)
-    if (p.firstComment && post.firstComment?.trim()) texts.push(post.firstComment)
-    const { media: takes } = channels.limitsOf(inst, r)
-    let inflight: number | null = null
-    const progress: Progress = {
-      done,
-      key,
-      sending(i) {
-        inflight = i
-        set({ sending: i })
-      },
-      created(i, id) {
-        inflight = null
-        done[i] = id
-        set({ sending: null, remoteParts: done, remoteId: done[0] })
-      },
-    }
-    try {
-      // Photos too big for this channel go out smaller, and without EXIF where it would show.
-      const fitted = takes.byUrl ? files : await Promise.all(files.map((f) => media.fit(f, takes)))
-      const parts: PublishPart[] = texts.map((text, i) => ({ text, media: i ? [] : fitted }))
-      const res = await p.publish(ctx, parts, progress)
-      set({
-        status: 'published',
-        sending: null,
-        remoteId: res.id,
-        remoteUrl: res.url ?? null,
-        remoteParts: done,
-        error: null,
-        retryAt: null,
-        publishedAt: inst.now(),
-      })
-    } catch (e) {
-      let msg = errMsg(e)
-      // No answer to a create request: it may have gone through. A platform that can look it up
-      // settles it on the next try; anywhere else it is never sent again on a guess.
-      const lost = inflight !== null && !answered(e)
-      const settleLater = lost && !!p.findByKey
-      if (lost && !settleLater) msg = `${msg}. ${unsure(name, inflight!, done.length)}`
-      if (!lost && inflight !== null) set({ sending: null })
-      if (e instanceof AuthExpiredError) channels.markExpired(inst, id, msg)
-      // Each channel decides for itself: one that can pass with time stays pending, the rest fail.
-      const again = (!lost || settleLater) && isRetryable(e)
-      const ms = again && e instanceof ApiError ? (e.retryAfterMs ?? 0) : 0
-      set({
-        status: again ? 'pending' : 'failed',
-        error: msg,
-        retryAt: ms ? shift(inst.now(), ms) : null,
-      })
-      if (again) waits.push(ms)
-      inst.log.warn(`publish ${postId} to ${id} failed`, msg)
-      return `${name}: ${msg}${later(ms)}`
-    }
+      const main = tg.textOverride ?? post.text
+      const texts = textFor(p.threads, main, post.thread)
+      const comment = !!(p.firstComment && post.firstComment?.trim())
+      if (comment) texts.push(post.firstComment!)
+      const { media: takes } = channels.limitsOf(inst, r)
+      let inflight: number | null = null
+      const progress: Progress = {
+        done,
+        key,
+        sending(i) {
+          inflight = i
+          set({ sending: i })
+        },
+        created(i, id) {
+          inflight = null
+          done[i] = id
+          set({ sending: null, remoteParts: done, remoteId: done[0] })
+        },
+      }
+      try {
+        // Photos too big for this channel go out smaller, and without EXIF where it would show.
+        const fitted = takes.byUrl
+          ? files
+          : await Promise.all(files.map((f) => media.fit(f, takes)))
+        const parts: PublishPart[] = texts.map((text, i) => ({ text, media: i ? [] : fitted }))
+        const res = await p.publish(ctx, parts, progress)
+        set({
+          status: 'published',
+          sending: null,
+          remoteId: res.id,
+          remoteUrl: res.url ?? null,
+          remoteParts: done,
+          error: null,
+          retryAt: null,
+          publishedAt: inst.now(),
+        })
+      } catch (e) {
+        let msg = errMsg(e)
+        // No answer to a create request: it may have gone through. A platform that can look it up
+        // settles it on the next try; anywhere else it is never sent again on a guess.
+        const lost = inflight !== null && !answered(e)
+        const settleLater = lost && !!p.findByKey
+        if (lost && !settleLater) msg = `${msg}. ${unsure(name, inflight!, done.length)}`
+        if (!lost && inflight !== null) set({ sending: null })
+        if (e instanceof AuthExpiredError) channels.markExpired(inst, id, msg)
+        // A thread that stops partway says which part, and that the parts before it are out.
+        const at = done.length
+        if (at > 0)
+          msg = `${
+            comment && at === texts.length - 1
+              ? 'The first comment failed (the post is out)'
+              : `Part ${at + 1} of ${texts.length} failed (${at === 1 ? 'part 1 is' : `parts 1-${at} are`} out)`
+          }: ${msg}`
+        // Each channel decides for itself: one that can pass with time stays pending, the rest fail.
+        const again = (!lost || settleLater) && isRetryable(e)
+        const ms = again && e instanceof ApiError ? (e.retryAfterMs ?? 0) : 0
+        set({
+          status: again ? 'pending' : 'failed',
+          error: msg,
+          retryAt: ms ? shift(inst.now(), ms) : null,
+        })
+        if (again) waits.set(id, ms)
+        inst.log.warn(`publish ${postId} to ${id} failed`, msg)
+        return `${name}: ${next(msg, ms)}`
+      }
+    })
   }
   const errors = (await Promise.all(targets.map((t, n) => one(t, n)))).filter(
     (e) => e !== undefined,
@@ -221,6 +246,17 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
     return
   }
   const msg = errors.join('\n')
+  // On the last try a channel that only had a blip is done; one waiting out a known reset (a rate
+  // limit) waits on, so a quick retry elsewhere never uses up its tries.
+  if (job.attempts >= job.maxAttempts && [...waits.values()].some(Boolean)) {
+    const blips = [...waits].filter(([, ms]) => !ms).map(([id]) => id)
+    for (const id of blips) waits.delete(id)
+    inst.db
+      .update(postTargets)
+      .set({ status: 'failed' })
+      .where(and(eq(postTargets.postId, postId), inArray(postTargets.channelId, blips)))
+      .run()
+  }
   inst.db
     .update(posts)
     .set({ status: 'scheduled', failReason: msg, updatedAt: inst.now() })
@@ -228,8 +264,8 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
     .run()
   // Retrying only helps when some target failed for a reason that can pass; the next try is
   // when the first of them may go.
-  const soonest = Math.min(...waits)
-  throw !waits.length
+  const soonest = Math.min(...waits.values())
+  throw !waits.size
     ? new PermanentError(msg)
     : soonest
       ? new RetryLater(msg, soonest)

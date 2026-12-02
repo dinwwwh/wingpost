@@ -860,7 +860,12 @@ function Editor({
       </div>
       <div className="cm-foot">
         {post && !readOnly && (
-          <ConfirmButton className="ghost danger" onConfirm={() => void del()}>
+          <ConfirmButton
+            className="ghost danger"
+            // Deleting here takes nothing down where it is out already.
+            again={partOut ? 'Click again: it stays live where it is out' : undefined}
+            onConfirm={() => void del()}
+          >
             <Icon n="trash" /> Delete
           </ConfirmButton>
         )}
