@@ -478,7 +478,7 @@ export function mp4(seconds: number) {
   }
   const mvhd = Buffer.alloc(100) // version 0: times, then the time scale and length at 12 and 16
   mvhd.writeUInt32BE(600, 12)
-  mvhd.writeUInt32BE(seconds * 600, 16)
+  mvhd.writeUInt32BE(Math.round(seconds * 600), 16)
   const mdat = Buffer.alloc(16 + 1000)
   mdat.writeUInt32BE(1)
   mdat.write('mdat', 4, 'latin1')

@@ -1,7 +1,15 @@
 // Wingpost's tables. snake_case in SQLite, camelCase in code (drizzle `casing`).
 // JSON columns use mode 'json' and fixed values use `enum`, so code never encodes them by hand.
 // Change a table here, then run `bun run db:generate` to write the migration.
-import { index, integer, primaryKey, sqliteTable, text, unique } from 'drizzle-orm/sqlite-core'
+import {
+  index,
+  integer,
+  primaryKey,
+  real,
+  sqliteTable,
+  text,
+  unique,
+} from 'drizzle-orm/sqlite-core'
 
 const CHANNEL_STATUSES = ['off', 'need', 'ready', 'ok', 'expired'] as const
 export type ChannelStatus = (typeof CHANNEL_STATUSES)[number]
@@ -82,8 +90,8 @@ export const media = sqliteTable(
     size: integer().notNull(),
     width: integer(),
     height: integer(),
-    /** A video's length in seconds, when its header says. */
-    seconds: integer(),
+    /** A video's length in seconds (to the millisecond), when its header says. */
+    seconds: real(),
     /** A PNG or WebP with see-through parts, which a JPEG copy turns black. */
     seeThrough: integer({ mode: 'boolean' }).notNull().default(false),
     alt: text().notNull().default(''),

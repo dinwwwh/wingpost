@@ -418,7 +418,9 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
         )
       const shortest = m.kind === 'video' && takes.minVideoSeconds
       if (shortest && m.seconds != null && m.seconds < shortest)
-        out.push(`${m.name} is ${m.seconds} s long; ${name} takes videos of ${shortest} s or more.`)
+        out.push(
+          `${m.name} is ${Math.floor(m.seconds * 10) / 10} s long; ${name} takes videos of ${shortest} s or more.`,
+        )
       const [narrowest, widest] = takes.aspect ?? []
       const ratio = m.kind === 'image' && m.width && m.height ? m.width / m.height : 1
       if (narrowest && ratio < shape(narrowest) * 0.99)
@@ -447,7 +449,9 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
 const mb = (bytes: number) => +(bytes / 1_000_000).toFixed(1)
 
 /** 130 -> "2:10". */
-const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+/** A length as m:ss, rounded up: a limit is passed as soon as it is passed. */
+const clock = (s: number) =>
+  `${Math.floor(Math.ceil(s) / 60)}:${String(Math.ceil(s) % 60).padStart(2, '0')}`
 
 /** '4:5' -> 0.8, width over height. */
 const shape = (s: string) => {
