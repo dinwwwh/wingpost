@@ -234,9 +234,12 @@ async function run(cmd: string, args: string[], flags: Flags) {
         if (stopping) return
         stopping = true
         inst.log.info('Shutting down')
-        void server.stop()
-        // Just under the 60 seconds Docker is told to wait (README, compose.yaml).
-        await inst.jobs.drain(55_000)
+        // Requests in progress (a reply on its way, Back up now) and jobs finish first, for just
+        // under the 60 seconds Docker is told to wait (README, compose.yaml).
+        await Promise.race([
+          Promise.all([server.stop(), inst.jobs.drain(55_000)]),
+          Bun.sleep(55_000),
+        ])
         inst.close()
         unlock()
         process.exit(0)

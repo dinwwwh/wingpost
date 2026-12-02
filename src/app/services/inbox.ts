@@ -344,6 +344,8 @@ async function send(inst: Instance, actor: Actor, key: string, text: string) {
       mine: true,
       createdAt: inst.now(),
       read: true,
+      // Answering a finished conversation keeps it finished.
+      done: target.done,
     })
     .run()
   markRead(inst, key)

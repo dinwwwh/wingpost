@@ -301,6 +301,10 @@ export function ctxOf(inst: Instance, r: Row): PlatformCtx {
     fetch: quiet(inst.fetch),
     fetchPublic: (url, max, cut) => fetchPublic(inst, url, max, cut),
     log: (m, e) => inst.log.warn(`[${r.id}] ${m}`, e),
+    memo: {
+      get: <T>() => inst.settings.get<T | undefined>(`memo:${r.id}`, undefined),
+      set: (v) => inst.settings.set(`memo:${r.id}`, v),
+    },
   }
   return ctx
 }
@@ -579,6 +583,7 @@ const PER_CHANNEL = [
   'rest',
   'renew:warned',
   'picture',
+  'memo',
 ]
 
 /**

@@ -179,6 +179,8 @@ export type PlatformCtx = {
   /** Downloads a link from post text (link cards): public addresses only, at most `maxBytes`. */
   fetchPublic(url: string, maxBytes: number, cut?: boolean): Promise<PublicFile>
   log: (msg: string, extra?: unknown) => void
+  /** The platform's own notes on this channel, kept between checks (Instagram: comments per post). */
+  memo: { get<T>(): T | undefined; set(v: unknown): void }
 }
 
 /** Something missing or mistyped in the channel's setup. Nothing was sent, and trying again won't help. */
