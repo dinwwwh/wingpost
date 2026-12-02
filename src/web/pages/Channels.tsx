@@ -446,6 +446,8 @@ function Detail({
 /** Removes the account, after saying what goes with it. */
 function Remove({ c }: { c: Channel }) {
   const [open, setOpen] = React.useState(false)
+  // A double-click removes it once, with no "Unknown channel" for the second click.
+  const [busy, one] = useOneAtATime()
   return (
     <div className="cd-remove">
       {open ? (
@@ -458,11 +460,14 @@ function Remove({ c }: { c: Channel }) {
             <button
               type="button"
               className="btn sm bk-danger"
+              disabled={busy}
               onClick={() =>
-                act(api.channels.remove({ id: c.id }), (r) =>
-                  r.drafted
-                    ? `Removed ${c.name}. ${plural(r.drafted, 'post')} with no other channel went back to drafts`
-                    : `Removed ${c.name}`,
+                one(() =>
+                  act(api.channels.remove({ id: c.id }), (r) =>
+                    r.drafted
+                      ? `Removed ${c.name}. ${plural(r.drafted, 'post')} with no other channel went back to drafts`
+                      : `Removed ${c.name}`,
+                  ),
                 )
               }
             >

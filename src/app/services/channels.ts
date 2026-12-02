@@ -465,7 +465,10 @@ export function describe(inst: Instance, id: string, rows = all(inst)) {
       scopes: ctx.scopes,
     }),
     /** Accounts this login can post as, when there is more than one (Facebook Pages). */
-    choices: p.choices?.(ctx) ?? [],
+    // Not one another channel posts as already.
+    choices: (p.choices?.(ctx) ?? []).filter(
+      (c) => c.id === r.accountId || !twinOf(inst, id, c.id),
+    ),
     accountId: r.accountId,
   }
 }
@@ -972,8 +975,10 @@ export function setPostingTimes(
 export async function choose(inst: Instance, id: string, accountId: string) {
   const p = platformOf(inst, id)
   const ctx = ctxFor(inst, id)
-  if (!p.choose || !p.choices?.(ctx).some((c) => c.id === accountId))
-    throw new UserError(`${p.name} has no such account to post as`)
+  const pick = p.choose && p.choices?.(ctx).find((c) => c.id === accountId)
+  if (!pick) throw new UserError(`${p.name} has no such account to post as`)
+  const twin = twinOf(inst, id, accountId)
+  if (twin) throw new UserError(`${nameOf(inst, twin.id)} already posts as ${pick.name}.`)
   await keepingSignIn(inst, id, async () =>
     connectedAs(inst, id, await told(p.choose!(ctx, accountId))),
   )

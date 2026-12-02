@@ -48,6 +48,8 @@ type InstanceOptions = {
   lookup?: (host: string) => Promise<string[]>
   /** Stops the server so its supervisor (Docker's restart policy) starts it again. Only `serve` sets it. */
   restart?: () => void
+  /** Runs before the database is upgraded, e.g. to make sure no server runs on it. */
+  beforeUpgrade?: () => void
 }
 
 /** Every migration this version knows: a backup or copy with others was made by a newer one. */
@@ -116,6 +118,7 @@ export class Instance {
     let copy = ''
     try {
       this.migrated = migrate(this.sqlite, all, () => {
+        opts.beforeUpgrade?.()
         copy = copyDatabase(this.dataDir, this.sqlite, 'pre-migrate', this.now().getTime())
       })
     } catch (e) {

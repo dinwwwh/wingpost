@@ -2498,9 +2498,12 @@ describe('web app', () => {
     for (const n of await names.all()) expect((await n.boundingBox())!.height).toBeLessThan(24)
     await inbox.close()
     await page.getByRole('button', { name: 'Remove account' }).click()
-    await page.getByRole('button', { name: 'Remove X (account 2)' }).click()
+    // A double-click removes it once, with no error for the second click.
+    await page.getByRole('button', { name: 'Remove X (account 2)' }).dblclick()
     await see(page.locator('.toast, [role=status]'), 'Removed X (account 2)')
     await see(page.locator('.cd-title'), /^X$/)
+    await page.waitForTimeout(500)
+    expect(await page.locator('.toast', { hasText: 'Unknown channel' }).count()).toBe(0)
     await page.close()
   }, 30_000)
 
