@@ -546,7 +546,7 @@ function store(inst: Instance, raw: SaveInput, createdBy: string): PostDTO {
       // A scheduled post held past its time (a paused queue, a rate limit) keeps it when edited.
       // The composer shows minutes only, so the same minute counts.
       const old = existing?.status === 'scheduled' ? existing.scheduledAt : null
-      if (old && Math.floor(+at / 60_000) === Math.floor(+old / 60_000)) at = old
+      if (old && minute(at) === minute(old)) at = old
       else if (inPast(inst, at))
         throw new UserError('That time is in the past. Pick a later time or use Publish now.')
     }
@@ -736,12 +736,13 @@ export function nextSlot(inst: Instance, ids: string[], after: Date, exceptPost?
   const times = timesFor(inst, ids)
   const used = taken(inst, ids, exceptPost)
   const start = zoned(after, zone).date
+  const soonest = shift(after, 60_000)
   for (let d = 0; d < 120; d++) {
     const date = addDays(start, d)
     // In time order: on a clock-change day a skipped time (02:30) lands after a later one (03:00).
     const ats = times.map((time) => fromZoned(date, time, zone)).toSorted((a, b) => +a - +b)
     for (const at of ats) {
-      if (at > shift(after, 60_000) && !used.has(minute(at))) return at
+      if (at > soonest && !used.has(minute(at))) return at
     }
   }
   throw new UserError('No free posting time in the next 120 days. Add more posting times.')

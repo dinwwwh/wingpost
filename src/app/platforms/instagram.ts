@@ -7,6 +7,7 @@ import {
   pickMedia,
   type Platform,
   type PlatformCtx,
+  POLLS_10_MIN,
   type RemoteReply,
 } from './types'
 
@@ -25,7 +26,7 @@ const { tokenOf, fresh, api, newest, ready, authorize, signIn } = metaApi({
   exchange: 'ig_exchange_token',
   refresh: 'ig_refresh_token',
   statusFields: 'status_code,status',
-  tries: 122, // about 10 minutes
+  tries: POLLS_10_MIN,
 })
 
 /** A photo's container fields: its JPEG copy, and its alt text. */

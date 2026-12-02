@@ -8,6 +8,7 @@ import {
   type MediaFile,
   peekJson,
   type PlatformCtx,
+  pollWait,
   SetupError,
 } from './types'
 
@@ -160,7 +161,7 @@ export function metaApi(o: {
           `${o.name} could not use the file: ${c.error_message ?? c.status ?? code}`,
           400,
         )
-      await Bun.sleep(Math.min(1000 * 2 ** n, 5000))
+      await pollWait(n)
     }
     throw new Error(`${o.name} is still processing the file. Try again later.`)
   }

@@ -241,10 +241,10 @@ export async function report(
       .map((c) => c.name),
     /** Channels with posts in this period whose platform reports no numbers, so left out. */
     noNumbers: summaries
-      .filter((c) =>
-        rows.some(
-          (r) => r.channelId === c.id && r.publishedAt >= from && !platform(c.platform).metrics,
-        ),
+      .filter(
+        (c) =>
+          !platform(c.platform).metrics &&
+          rows.some((r) => r.channelId === c.id && r.publishedAt >= from),
       )
       .map((c) => c.name),
   }

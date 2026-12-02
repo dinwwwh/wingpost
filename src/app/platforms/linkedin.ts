@@ -9,6 +9,8 @@ import {
   pickMedia,
   type Platform,
   type PlatformCtx,
+  POLLS_10_MIN,
+  pollWait,
   SetupError,
 } from './types'
 
@@ -130,14 +132,13 @@ async function uploadVideo(ctx: PlatformCtx, m: MediaFile): Promise<string> {
     { finalizeUploadRequest: { video, uploadToken: uploadToken ?? '', uploadedPartIds: parts } },
     'LinkedIn upload',
   )
-  // After 1, 2, 4, then every 5 seconds: about 10 minutes in all.
-  for (let n = 0; n < 122; n++) {
+  for (let n = 0; n < POLLS_10_MIN; n++) {
     const st = (
       await api(ctx, `/rest/videos/${encodeURIComponent(video)}`, undefined, 'LinkedIn upload')
     ).body.status
     if (st === 'AVAILABLE') return video
     if (st === 'PROCESSING_FAILED') throw new ApiError(`LinkedIn could not process ${m.name}`, 400)
-    await Bun.sleep(Math.min(1000 * 2 ** n, 5000))
+    await pollWait(n)
   }
   throw new Error(`LinkedIn is still processing ${m.name}. Try again later.`)
 }
