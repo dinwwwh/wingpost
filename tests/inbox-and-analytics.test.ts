@@ -901,6 +901,14 @@ describe('saving X credits', () => {
       const p = await c2.ok('posts.save', { channels: ['x'], text: 'Hello', action: 'now' })
       await waitForPost(c2, p.id, 'published')
       expect(await gap('x')).toBe(30)
+      // Out of credits: the next check waits until X has rested 6 hours.
+      up2.fail['api.x.com/2/users/42/mentions'] = { status: 402, body: {}, times: 1 }
+      await c2.ok('inbox.sync')
+      expect(await gap('x')).toBe(360)
+      // With the Inbox switched off, no next check is shown: none is made.
+      await c2.ok('channels.setFeature', { id: 'facebook', feature: 'inbox', on: false })
+      const fb = (await c2.ok<any[]>('channels.list')).find((x) => x.id === 'facebook')
+      expect(fb.inbox.nextAt).toBe(null)
     } finally {
       await s2.stop(true)
       void up2.stop()
