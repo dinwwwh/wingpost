@@ -3905,3 +3905,93 @@ describe('a failed Instagram, Threads or LinkedIn post says what failed', () => 
     )
   }, 30_000)
 })
+
+describe('a thread or text left out after a change on Telegram or Discord', () => {
+  let s3: Server
+  let c3: Awaited<ReturnType<typeof signIn>>
+  beforeAll(async () => {
+    s3 = await startServer({ upstream: up.url, env: { WINGPOST_UPSTREAM_TIMEOUT_MS: '1000' } })
+    c3 = await signIn(s3, 'full', 'Laptop')
+    await connectTelegram(c3)
+    await connectDiscord(c3)
+  })
+  afterAll(() => s3.stop())
+
+  test('a Telegram post whose text failed after its photo sends the text when the photo is taken off', async () => {
+    const img = await uploadPng(c3, 'first.png')
+    up.fail['api.telegram.org/bot42:tg-secret/sendMessage'] = {
+      status: 403,
+      body: { ok: false, error_code: 403, description: 'Forbidden: bot is not a member' },
+      times: 1,
+    }
+    up.clear()
+    const long = 'a'.repeat(1500)
+    const p = await c3.ok('posts.save', {
+      channels: ['telegram'],
+      text: long,
+      media: [{ id: img.id }],
+      action: 'now',
+    })
+    const failed = await waitForPost(c3, p.id, 'failed')
+    expect(failed.targets[0].error).toStartWith('Part 2 of 2 failed (part 1 is out): ')
+    // The photo is out, so the person takes it off the post and sends the rest.
+    await c3.ok('posts.save', {
+      id: p.id,
+      channels: ['telegram'],
+      text: long,
+      media: [],
+      action: 'now',
+    })
+    await waitForPost(c3, p.id, 'published')
+    const sent = up
+      .find((x) => /\/send\w+$/.test(x.path))
+      .map((x) => [x.path.split('/').at(-1), x.body.caption ?? x.body.text ?? null])
+    // The text must go out: the post says published.
+    expect(sent).toEqual([
+      ['sendPhoto', null],
+      ['sendMessage', long],
+      ['sendMessage', long],
+    ])
+  })
+
+  test('a Discord thread whose webhook was deleted partway sends the rest once a new webhook is pasted', async () => {
+    up.fail['discord.com/api/webhooks/111/dc-secret'] = {
+      status: 404,
+      body: { message: 'Unknown Webhook', code: 10015 },
+      method: 'POST',
+      after: 1,
+      times: 1,
+    }
+    up.clear()
+    const p = await c3.ok('posts.save', {
+      channels: ['discord'],
+      text: 'Part one',
+      thread: ['Part two', 'Part three'],
+      action: 'now',
+    })
+    const failed = await waitForPost(c3, p.id, 'failed')
+    expect(failed.targets[0].error).toBe(
+      'Part 2 of 3 failed (part 1 is out): Discord says this webhook no longer exists. Paste a new webhook URL.',
+    )
+    // As told: a new webhook (in the same channel), then Retry.
+    await c3.ok('channels.saveKeys', {
+      id: 'discord',
+      keys: { webhook: 'https://discord.com/api/webhooks/112/dc-secret' },
+    })
+    await c3.ok('channels.test', { id: 'discord' })
+    await c3.ok('posts.retry', { id: p.id })
+    const done = await waitForPost(c3, p.id, 'published')
+    const posted = up
+      .find((x) => x.host === 'discord.com' && x.method === 'POST')
+      .map((x) => [x.path.split('/')[3], JSON.parse(x.body.payload_json).content])
+    expect(posted).toEqual([
+      ['111', 'Part one'],
+      ['111', 'Part two'],
+      ['112', 'Part two'],
+      ['112', 'Part three'],
+    ])
+    expect(done.targets[0].remoteUrl).toBe(
+      `https://discord.com/channels/333/222/${done.targets[0].remoteId}`,
+    )
+  })
+})

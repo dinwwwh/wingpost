@@ -196,8 +196,8 @@ export const telegram: Platform = {
       progress.created(0, ids[0])
     }
     // Once the files are out without the text (an earlier try), the text goes on its own, even if
-    // an edit since made it short enough for a caption.
-    if (media.length && text && (!first || !caption) && !ids[1]) {
+    // an edit since made it short enough for a caption, or took the files off.
+    if (text && !ids[1] && (!first || (media.length && !caption))) {
       progress.sending(1)
       const m = await bot(ctx, 'sendMessage', { chat_id: chat(ctx), text }, 'Telegram post')
       first ??= m

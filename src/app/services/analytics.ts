@@ -72,9 +72,21 @@ async function refresh(inst: Instance, since: Date, channel?: string) {
     .filter(ownedNow(inst))
   // Channels at the same time: each platform answers at its own pace.
   const one = async (ch: string, list: typeof rows) => {
-    if (channels.cannot(inst, ch, 'analytics') || resting(inst, ch)) return
+    if (channels.cannot(inst, ch, 'analytics')) return
     const p = channels.platformOf(inst, ch)
     if (!p.metrics) return
+    // The platform asked to wait (a reply check ran out of credits or went too fast): numbers that
+    // are due say why they are missing, unless an earlier failure already does.
+    if (resting(inst, ch)) {
+      if (!inst.settings.get(`analytics:error:${ch}`, null))
+        inst.settings.set(
+          `analytics:error:${ch}`,
+          `${p.name} asked to wait (too many requests, or no credits left). Numbers come once it allows.`,
+        )
+      return
+    }
+    // Numbers that arrive after the channel was removed or moved to another account are not kept.
+    const account = channels.find(inst, ch)?.accountId
     // Your own thread parts and first comment are not replies from others: on X a thread's next
     // part is one reply to the first, on Facebook every part is a comment on the post.
     const own = (parts: string[] | null) => {
@@ -86,6 +98,7 @@ async function refresh(inst: Instance, since: Date, channel?: string) {
     const save = (list: typeof rows, m: Record<string, Metrics>) =>
       // One write to disk for the whole batch.
       inst.db.transaction(() => {
+        if (channels.find(inst, ch)?.accountId !== account) return
         // A post removed while the numbers were on their way has nowhere to keep them.
         const ids = list.map((r) => r.postId)
         const live = new Set(
