@@ -158,7 +158,7 @@ export function Inbox() {
             <span className="fcount">{counts?.byChannel[c.id] ?? 0}</span>
           </button>
         ))}
-        {canDraft && (
+        {canWrite && (
           <button type="button" className="fi" onClick={sync}>
             <Icon n="undo" />
             <span>Check for replies</span>

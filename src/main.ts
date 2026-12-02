@@ -185,7 +185,7 @@ async function run(cmd: string, args: string[], flags: Flags) {
     const other = (f: string) =>
       f !== 'lost+found' &&
       f !== `${BRAND.bin}.lock` &&
-      !(f === 'backups' && !readdirSync(join(d, f)).length)
+      !(f === 'backups' && statSync(join(d, f)).isDirectory() && !readdirSync(join(d, f)).length)
     if (
       !existsSync(d) ||
       !statSync(d).isDirectory() ||
@@ -277,11 +277,15 @@ async function run(cmd: string, args: string[], flags: Flags) {
       inst.jobs.start(n('JOB_INTERVAL_MS') ?? 5000)
       inst.log.info(`${BRAND.name} ${BRAND.version} listening on ${server.url} as ${inst.baseUrl}`)
       inst.log.info(`Data folder: ${inst.dataDir}`)
-      // A command to run against this server. In the image (see README), it runs through docker exec.
+      // A command to run against this server. In the image (see README), it runs through docker
+      // exec. A folder with a space or a quote is quoted, so it stays one argument when pasted.
+      const dir = /^[\w./~-]+$/.test(cfg.dataDir)
+        ? cfg.dataDir
+        : `'${cfg.dataDir.replaceAll("'", `'\\''`)}'`
       const command = (what: string) =>
         existsSync('/.dockerenv')
           ? `docker exec -it ${BRAND.bin} ${BRAND.bin} ${what}`
-          : `${BRAND.bin} ${what} --data ${cfg.dataDir}${cfg.port === 8080 ? '' : ` --port ${cfg.port}`}`
+          : `${BRAND.bin} ${what} --data ${dir}${cfg.port === 8080 ? '' : ` --port ${cfg.port}`}`
       if (inst.urlSource === 'default')
         inst.log.warn(
           `No public URL saved yet. Sign in and confirm it in the app, or run \`${command('url https://your.domain')}\`.`,
