@@ -261,7 +261,7 @@ const ALL: Tool[] = [
   },
   {
     id: 'list_posts',
-    desc: 'Read scheduled, draft and published posts, newest first',
+    desc: 'Read posts: those still to come first, soonest first, then the rest newest first',
     scope: 'read',
     input: z.strictObject({
       status: z.array(z.enum(['draft', 'scheduled', 'published', 'failed'])).optional(),
@@ -281,9 +281,9 @@ const ALL: Tool[] = [
         to: timeIn(inst, to && isDate(to) ? addDays(to, 1) : to),
         channels: group ? groups.channelsOf(inst, group) : undefined,
         limit: limit + 1,
-        newest: true,
+        order: 'next',
       })
-      // `more`: older posts were left out; ask with a higher limit or a shorter range.
+      // `more`: posts were left out; ask with a higher limit or a shorter range.
       return { items: list.slice(0, limit).map(slim), more: list.length > limit }
     },
   },
@@ -438,12 +438,20 @@ const ALL: Tool[] = [
       offset: z.number().int().min(0).optional(),
       name: z.string().optional().describe('Part of the file name, in any case'),
     }),
-    run: (inst, a) =>
-      media
+    run: (inst, a) => {
+      const from = a.offset ?? 0
+      const to = from + (a.limit ?? 50)
+      const found = media
         .list(inst)
         .filter((m) => !a.name || m.name.toLowerCase().includes(a.name.toLowerCase()))
-        .slice(a.offset ?? 0, (a.offset ?? 0) + (a.limit ?? 50))
-        .map(({ id, name, kind, size, alt, used }) => ({ id, name, kind, size, alt, used })),
+      // `more`: there are more files past these; ask again with a higher offset.
+      return {
+        items: found
+          .slice(from, to)
+          .map(({ id, name, kind, size, alt, used }) => ({ id, name, kind, size, alt, used })),
+        more: found.length > to,
+      }
+    },
   },
   {
     id: 'upload_media',

@@ -320,26 +320,50 @@ const quiet =
     }
   }
 
-export function ctxOf(inst: Instance, r: Row): PlatformCtx {
+/** The sign-in each context started with: when the channel's token and keys were saved. */
+const started = new WeakMap<PlatformCtx, { id: string; signIn: string }>()
+const signInOf = (inst: Instance, id: string) => {
+  const r = find(inst, id)
+  const names = [tokenName(id), keysName(id), ...(r?.appId ? [appKeysName(r.appId)] : [])]
+  return r ? names.map((n) => +(inst.secrets.updatedAt(n) ?? 0)).join() : ''
+}
+/** Since `ctx` was made, the channel was signed in again, got other keys, or was removed. */
+const replaced = (inst: Instance, ctx: PlatformCtx) => {
+  const s = started.get(ctx)!
+  return signInOf(inst, s.id) !== s.signIn
+}
+
+/**
+ * What a platform call needs. `signIn`: the call signs the channel in (Test, Connect), so its token
+ * is kept whatever happened meanwhile; any other call never writes over a sign-in made meanwhile.
+ */
+export function ctxOf(inst: Instance, r: Row, signIn = false): PlatformCtx {
   const ctx: PlatformCtx = {
     keys: keysOf(inst, r),
     token: tokenOf(inst, r.id),
     scopes: scopesFor(inst, r),
     saveToken: (t) => {
       ctx.token = t
+      if (!signIn && replaced(inst, ctx)) return
       inst.secrets.set(tokenName(r.id), t)
+      started.set(ctx, { id: r.id, signIn: signInOf(inst, r.id) })
     },
     fetch: quiet(inst.fetch),
     fetchPublic: (url, max, cut) => fetchPublic(inst, url, max, cut),
     log: (m, e) => inst.log.warn(`[${r.id}] ${m}`, e),
     memo: {
       get: <T>() => inst.settings.get<T | undefined>(`memo:${r.id}`, undefined),
-      set: (v) => inst.settings.set(`memo:${r.id}`, v),
+      // Notes on the account it started with are not another account's.
+      set: (v) => !replaced(inst, ctx) && inst.settings.set(`memo:${r.id}`, v),
     },
   }
+  started.set(ctx, { id: r.id, signIn: signInOf(inst, r.id) })
   return ctx
 }
-export const ctxFor = (inst: Instance, id: string) => ctxOf(inst, row(inst, id))
+export const ctxFor = (inst: Instance, id: string, signIn = false) =>
+  ctxOf(inst, row(inst, id), signIn)
+/** The channel a context is for. */
+export const channelOf = (ctx: PlatformCtx) => started.get(ctx)!.id
 
 /** One per platform: every app and account of that platform signs in through it. */
 export const callbackUrl = (inst: Instance, platformId: string) =>
@@ -817,7 +841,7 @@ export function saveKeys(inst: Instance, id: string, input: Record<string, strin
 
 export async function test(inst: Instance, id: string) {
   const p = platformOf(inst, id)
-  const ctx = ctxFor(inst, id)
+  const ctx = ctxFor(inst, id, true)
   try {
     const acc = await p.test(ctx)
     await connectedAs(inst, id, acc)
@@ -846,15 +870,15 @@ export function worked(inst: Instance, id: string) {
 }
 
 /** Marks the login as needing a reconnect. True if it was fine until now. */
-export function markExpired(inst: Instance, id: string, reason: string): boolean {
-  // Removed while the call that found out was waiting: nothing to mark.
+export function markExpired(inst: Instance, ctx: PlatformCtx, reason: string): boolean {
+  // Removed, or signed in again, while the call that found out was waiting: nothing to mark.
+  const id = channelOf(ctx)
   const was = find(inst, id)?.status
-  if (!was) return false
+  if (!was || replaced(inst, ctx)) return false
   setStatus(inst, id, 'expired', { lastError: reason })
   return was !== 'expired'
 }
 
-/** A platform call someone waits on: whatever goes wrong is shown to them as the platform said it. */
 /** When the channel last switched to another account: posts before it were the old account's. */
 export const accountSince = (inst: Instance, id: string) =>
   new Date(inst.settings.get(`account:since:${id}`, 0))
@@ -873,6 +897,7 @@ export function answered(e: unknown): boolean {
   )
 }
 
+/** A platform call someone waits on: whatever goes wrong is shown to them as the platform said it. */
 export async function told<T>(run: Promise<T>): Promise<T> {
   try {
     return await run
@@ -884,7 +909,7 @@ export async function told<T>(run: Promise<T>): Promise<T> {
 export async function startOAuth(inst: Instance, id: string): Promise<string> {
   const p = platformOf(inst, id)
   if (!p.oauth || !p.authorize) throw new UserError(`${p.name} does not use OAuth`)
-  const ctx = ctxFor(inst, id)
+  const ctx = ctxFor(inst, id, true)
   if (!hasKeys(p, ctx.keys)) throw new UserError(`Add the ${p.name} keys first`)
   const state = newToken()
   const { url, key } = await told(p.authorize(ctx, callbackUrl(inst, p.id), state))
@@ -918,7 +943,7 @@ export async function finishOAuth(inst: Instance, platformId: string, params: UR
     throw new UserError('This sign-in link expired. Start the connection again from Settings.')
   const p = platform(platformId)
   const account = await keepingSignIn(inst, r.id, async () => {
-    let acc = await p.callback!(ctxOf(inst, r), params, callbackUrl(inst, p.id))
+    let acc = await p.callback!(ctxOf(inst, r, true), params, callbackUrl(inst, p.id))
     // After Disconnect the token is gone, so the login's first Page comes back: keep the one this
     // channel posted as when the login still has it.
     if (
@@ -928,12 +953,12 @@ export async function finishOAuth(inst: Instance, platformId: string, params: UR
       !twinOf(inst, r.id, r.accountId) &&
       p.choices?.(ctxFor(inst, r.id)).some((c) => c.id === r.accountId)
     )
-      acc = await p.choose(ctxFor(inst, r.id), r.accountId)
+      acc = await p.choose(ctxFor(inst, r.id, true), r.accountId)
     // A login with several Pages picks the first: when that one is connected already, take one
     // that is not (adding a second Facebook Page).
     if (twinOf(inst, r.id, acc.id) && p.choose) {
       const free = p.choices?.(ctxFor(inst, r.id)).find((c) => !twinOf(inst, r.id, c.id))
-      if (free) acc = await p.choose(ctxFor(inst, r.id), free.id)
+      if (free) acc = await p.choose(ctxFor(inst, r.id, true), free.id)
     }
     await connectedAs(inst, r.id, acc)
     return acc
@@ -981,7 +1006,7 @@ export function setPostingTimes(
 /** Posts as another account of the same login, such as another Facebook Page. */
 export async function choose(inst: Instance, id: string, accountId: string) {
   const p = platformOf(inst, id)
-  const ctx = ctxFor(inst, id)
+  const ctx = ctxFor(inst, id, true)
   const pick = p.choose && p.choices?.(ctx).find((c) => c.id === accountId)
   if (!pick) throw new UserError(`${p.name} has no such account to post as`)
   const twin = twinOf(inst, id, accountId)

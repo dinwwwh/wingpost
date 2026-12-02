@@ -111,20 +111,21 @@ async function refresh(inst: Instance, since: Date, channel?: string) {
             .run()
         }
       })
+    const ctx = channels.ctxFor(inst, ch)
     try {
       for (let i = 0; i < list.length; i += 100) {
         const part = list.slice(i, i + 100)
         save(
           part,
           await p.metrics(
-            channels.ctxFor(inst, ch),
+            ctx,
             part.map((r) => r.remoteId!),
           ),
         )
       }
       inst.settings.delete(`analytics:error:${ch}`)
     } catch (e) {
-      rest(inst, ch, e)
+      rest(inst, ctx, e)
       inst.log.warn(`metrics ${ch}`, errMsg(e))
       inst.settings.set(`analytics:error:${ch}`, errMsg(e))
     }

@@ -3633,3 +3633,61 @@ describe('when a platform cannot be reached', () => {
     }
   }, 30_000)
 })
+
+test('"Trying again at" names the minute the post is tried again, also after a slow answer', async () => {
+  const up2 = startUpstream()
+  const s2 = await startServer({ upstream: up2.url })
+  try {
+    const c2 = await signIn(s2)
+    await connectAll(c2)
+    await c2.ok('settings.finishSetup')
+    await c2.ok('settings.saveGeneral', { timezone: 'UTC' })
+    // Bluesky takes 5 s to answer (a slow line, a long upload), then says its limit resets 2 s past
+    // a minute, about two hours from now.
+    const reset = Math.ceil((Date.now() + 2 * 3600_000) / 60_000) * 60_000 + 2_000
+    up2.fail['com.atproto.repo.createRecord'] = {
+      status: 429,
+      body: { error: 'RateLimitExceeded', message: 'Rate Limit Exceeded' },
+      headers: { 'ratelimit-reset': String(reset / 1000) },
+      hangMs: 5_000,
+    }
+    const p = await c2.ok('posts.save', { channels: ['bluesky'], text: 'Slow', action: 'now' })
+    const held = await until(async () => {
+      const r = await c2.ok('posts.get', { id: p.id })
+      return r.failReason?.includes('Trying again at') && r
+    }, 15_000)
+    const said = new Date(reset).toLocaleTimeString('en-US', {
+      timeZone: 'UTC',
+      hour: 'numeric',
+      minute: '2-digit',
+    })
+    expect(held.failReason.replace(/\s/g, ' ')).toEndWith(
+      `Trying again at ${said}.`.replace(/\s/g, ' '),
+    )
+  } finally {
+    await s2.stop()
+    void up2.stop()
+  }
+}, 30_000)
+
+test('in Greenland, a queue time the clocks skip past midnight is not offered on the day before', async () => {
+  const up2 = startUpstream()
+  const s2 = await startServer({ upstream: up2.url })
+  try {
+    const c2 = await signIn(s2)
+    await connectAll(c2)
+    await c2.ok('settings.finishSetup')
+    await c2.ok('settings.saveGeneral', { timezone: 'America/Nuuk' })
+    // On 2027-03-27 at 23:00 the clocks in Nuuk jump to 00:00 on the 28th.
+    await c2.ok('channels.setPostingTimes', { id: 'bluesky', times: ['23:30'] })
+    const open = await c2.ok('posts.openTimes', {
+      dates: ['2027-03-27', '2027-03-28'],
+      channels: ['bluesky'],
+    })
+    expect(open['2027-03-27']).toEqual([])
+    expect(open['2027-03-28'].map((o: any) => o.time)).toEqual(['23:30'])
+  } finally {
+    await s2.stop()
+    void up2.stop()
+  }
+})

@@ -79,6 +79,7 @@ describe('AI agents over MCP', () => {
     // Newest first, as many as asked for.
     const newest = await call(linker, 'list_media', { limit: 1 })
     expect(newest.structuredContent.items.map((m: any) => m.id)).toEqual([gifId])
+    expect(newest.structuredContent.more).toBe(true) // told there are more past these
     // Older files are reached by skipping ahead, or found by part of their name.
     const all = files.structuredContent.items.map((m: any) => m.id)
     const next = await call(linker, 'list_media', { limit: 1, offset: 1 })
@@ -616,16 +617,38 @@ describe('AI agents over MCP', () => {
     await call(writer, 'delete_post', { id })
   })
 
-  test('an agent sees the newest posts first, so a long history never hides what is next', async () => {
+  test('an agent sees what is coming up first, soonest first, so a long history never hides what is next', async () => {
     const writer = await agent('write', 'Lister')
-    const next = await call(writer, 'schedule_post', {
-      channels: ['bluesky'],
-      text: 'Coming up',
-      at: '2031-01-01T09:00Z',
-    })
-    const found = await call(writer, 'list_posts', { limit: 1 })
-    expect(found.structuredContent.items.map((p: any) => p.text)).toEqual(['Coming up'])
-    await call(writer, 'delete_post', { id: next.structuredContent.id })
+    const ids: string[] = []
+    for (const at of ['2031-01-03T09:00Z', '2031-01-01T09:00Z', '2031-01-02T09:00Z'])
+      ids.push(
+        (await call(writer, 'schedule_post', { channels: ['bluesky'], text: at, at }))
+          .structuredContent.id,
+      )
+    const found = (await call(writer, 'list_posts', { from: '2031-01-01', limit: 2 }))
+      .structuredContent
+    expect(found.items.map((p: any) => p.text)).toEqual(['2031-01-01T09:00Z', '2031-01-02T09:00Z'])
+    expect(found.more).toBe(true)
+    // Then what is past, newest first.
+    const past = (await call(writer, 'list_posts', { status: ['published'], limit: 1 }))
+      .structuredContent.items
+    expect(past.map((p: any) => p.id)).toEqual([
+      (await c.ok('posts.list', { status: ['published'], order: 'newest', limit: 1 }))[0].id,
+    ])
+    for (const id of ids) await call(writer, 'delete_post', { id })
+  })
+
+  test('a call sent again with its key makes one post, also after the post was edited meanwhile', async () => {
+    const writer = await agent('write', 'Key')
+    const key = 'retry-key-abcdef0123'
+    const a = (await call(writer, 'create_draft', { channels: ['bluesky'], text: 'Once', key }))
+      .structuredContent
+    // A typo is fixed in the app before the lost call is sent again.
+    await c.ok('posts.save', { id: a.id, channels: ['bluesky'], text: 'Once!', action: 'draft' })
+    const b = (await call(writer, 'create_draft', { channels: ['bluesky'], text: 'Once', key }))
+      .structuredContent
+    expect(b.id).toBe(a.id)
+    await call(writer, 'delete_post', { id: a.id })
   })
 
   test('an agent upload is held to the same rules as the app: a name, and alt text up to 1500 characters', async () => {

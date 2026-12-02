@@ -36,12 +36,27 @@ const postOf = (inst: Instance, channelId: string, remoteId: string) =>
     )
     .get()
 
-/** What a reply answers: our post, or (with its conversation) a message already here. */
-type Parent = { threadKey?: string; postId: string | null; text: string | null }
+/**
+ * What a reply answers: our post, or (with its conversation, and `who` it is with) a message
+ * already here.
+ */
+type Parent = {
+  threadKey?: string
+  who?: string | null
+  postId: string | null
+  text: string | null
+}
 
 const earlier = (inst: Instance, channelId: string, remoteId: string) =>
   inst.db
-    .select({ threadKey: inbox.threadKey, postId: inbox.postId, text: inbox.postText })
+    .select({
+      threadKey: inbox.threadKey,
+      who: sql<
+        string | null
+      >`(select o.author_handle from inbox as o where o.thread_key = inbox.thread_key and o.mine = 0 order by o.created_at limit 1)`,
+      postId: inbox.postId,
+      text: inbox.postText,
+    })
     .from(inbox)
     .where(and(eq(inbox.channelId, channelId), eq(inbox.remoteId, remoteId)))
     .get()
@@ -105,8 +120,9 @@ async function check(
   // clock was ahead): replies already here are not added twice.
   const kept = inst.settings.get(`inbox:since:${id}`, 0)
   const since = new Date(kept && kept <= now ? kept : now - 7 * 86400_000)
+  const ctx = channels.ctxOf(inst, r)
   try {
-    const items = await p.fetchReplies!(channels.ctxOf(inst, r), since)
+    const items = await p.fetchReplies!(ctx, since)
     // Many replies answer the same thing: look each one up once. An answer to a message
     // already here joins its conversation; else it belongs to our post, if it is one.
     const found = new Map<string, Parent | null>()
@@ -116,14 +132,17 @@ async function check(
     }
     const touched = new Set<string>()
     let n = 0
-    // One write to disk for the whole batch, unless the channel was removed while this waited.
+    // One write to disk for the whole batch, unless the channel was removed (or moved to another
+    // account, whose inbox starts afresh) while this waited.
     const gone = inst.db.transaction(() => {
-      if (!channels.exists(inst, id)) return true
+      if (channels.find(inst, id)?.accountId !== r.accountId) return true
       // Oldest first (platforms send newest first), so an answer finds what it answers.
       for (const it of items.toSorted((a, b) => +a.createdAt - +b.createdAt)) {
         const post = it.postRemoteId ? parent(it.postRemoteId) : null
-        // Per channel: one message reaching two of your accounts is two conversations.
-        const threadKey = post?.threadKey ?? `${id}:${it.threadKey}`
+        // Per channel: one message reaching two of your accounts is two conversations. Someone
+        // answering another person's message starts a conversation of their own.
+        const joins = post?.threadKey && post.who === (it.authorHandle ?? null)
+        const threadKey = joins ? post.threadKey! : `${id}:${it.threadKey}`
         const r = inst.db
           .insert(inbox)
           .values({
@@ -149,6 +168,7 @@ async function check(
         // A reply to this one, later in the batch, joins its conversation.
         found.set(it.remoteId, {
           threadKey,
+          who: it.authorHandle ?? null,
           postId: post?.postId ?? null,
           text: post?.text ?? null,
         })
@@ -170,7 +190,7 @@ async function check(
     inst.settings.set(`inbox:quiet:${id}`, n ? 0 : Math.min(quiet + 1, 10))
     return n
   } catch (e) {
-    rest(inst, id, e)
+    rest(inst, ctx, e)
     inst.log.warn(`inbox sync ${id}`, errMsg(e))
     inst.settings.set(`inbox:error:${id}`, errMsg(e))
     return null
@@ -259,37 +279,53 @@ export function threads(
 }
 
 export function thread(inst: Instance, key: string) {
-  const msgs = inst.db.select().from(inbox).where(byThread(key)).orderBy(asc(inbox.createdAt)).all()
-  if (!msgs.length) throw new UserError('Conversation not found', 'NOT_FOUND')
+  const rows = inst.db
+    .select({ m: inbox, n: sql<number>`rowid` })
+    .from(inbox)
+    .where(byThread(key))
+    .orderBy(asc(inbox.createdAt))
+    .all()
+  if (!rows.length) throw new UserError('Conversation not found', 'NOT_FOUND')
+  const msgs = rows.map((r) => r.m)
+  // The message that came in last (a late one can be dated earlier): what Done sends as `seen`.
+  const latest = rows.reduce((a, b) => (b.n > a.n ? b : a)).m.id
   // Who a reply here names first, so the page counts the reply as sent.
   const to = msgs.findLast((m) => !m.mine && m.replyRef)
   const ch = channels.find(inst, msgs[0].channelId)
   const p = ch && platform(ch.platform)
   const mention = (to && p?.replyMention?.(to.replyRef!)) || null
   const warning = (to && p?.replyWarning?.(to.replyRef!)) || null
-  return { ...summary(key, msgs), messages: messages(msgs), mention, warning }
+  return { ...summary(key, msgs), messages: messages(msgs), mention, warning, latest }
 }
 
-export function markRead(inst: Instance, key: string) {
-  inst.db.update(inbox).set({ read: true }).where(byThread(key)).run()
-}
 /**
- * Finishes a conversation, or opens it again. `seen` is the newest message on screen: one that came
- * in after it was not seen, so it stays unread and keeps the conversation open.
+ * The messages on screen, when `seen` is the thread's `latest` there: a message of theirs that came
+ * in after it was not seen. Your own replies (from another device or an agent) count as seen.
  */
-export function setDone(inst: Instance, key: string, done: boolean, seen?: string) {
+function onScreen(inst: Instance, key: string, seen: string | undefined) {
   const upTo =
-    done && seen
-      ? inst.db
-          .select({ n: sql<number>`rowid` })
-          .from(inbox)
-          .where(and(byThread(key), eq(inbox.id, seen)))
-          .get()?.n
-      : undefined
+    seen &&
+    inst.db
+      .select({ n: sql<number>`rowid` })
+      .from(inbox)
+      .where(and(byThread(key), eq(inbox.id, seen)))
+      .get()?.n
+  return upTo ? sql`(rowid <= ${upTo} or ${inbox.mine} = 1)` : undefined
+}
+
+export function markRead(inst: Instance, key: string, seen?: string) {
+  inst.db
+    .update(inbox)
+    .set({ read: true })
+    .where(and(byThread(key), onScreen(inst, key, seen)))
+    .run()
+}
+/** Finishes a conversation, or opens it again. One not seen yet stays unread and keeps it open. */
+export function setDone(inst: Instance, key: string, done: boolean, seen?: string) {
   inst.db
     .update(inbox)
     .set({ done, read: true })
-    .where(and(byThread(key), upTo === undefined ? undefined : sql`rowid <= ${upTo}`))
+    .where(and(byThread(key), done ? onScreen(inst, key, seen) : undefined))
     .run()
 }
 
@@ -299,7 +335,14 @@ const replying = new WeakMap<Instance, Set<string>>()
 const SAME_REPLY_MS = 10 * 60_000
 
 /** Sends a reply for `actor` and logs it. */
-export async function reply(inst: Instance, actor: Actor, key: string, text: string) {
+/** Answers their newest message on screen (`seen`, as for Done), or their newest one. */
+export async function reply(
+  inst: Instance,
+  actor: Actor,
+  key: string,
+  text: string,
+  seen?: string,
+) {
   if (!text.trim()) throw new UserError('Write a reply first.')
   // The last one stored: a message of theirs that came in after the reply ends the retry window,
   // even when it was written a little before.
@@ -321,17 +364,17 @@ export async function reply(inst: Instance, actor: Actor, key: string, text: str
     )
   busy.add(key)
   try {
-    return await send(inst, actor, key, text)
+    return await send(inst, actor, key, text, seen)
   } finally {
     busy.delete(key)
   }
 }
 
-async function send(inst: Instance, actor: Actor, key: string, text: string) {
+async function send(inst: Instance, actor: Actor, key: string, text: string, seen?: string) {
   const target = inst.db
     .select()
     .from(inbox)
-    .where(and(byThread(key), eq(inbox.mine, false)))
+    .where(and(byThread(key), eq(inbox.mine, false), onScreen(inst, key, seen)))
     .orderBy(desc(inbox.createdAt))
     .limit(1)
     .get()
@@ -353,9 +396,10 @@ async function send(inst: Instance, actor: Actor, key: string, text: string) {
     throw new UserError(
       `The reply is ${bytes} bytes; ${name} takes at most ${p.maxBytes}. Use fewer emoji.`,
     )
+  const ctx = channels.ctxFor(inst, id)
   const r = await channels.told(
-    p.reply(channels.ctxFor(inst, id), target.replyRef, text).catch((e) => {
-      rest(inst, id, e)
+    p.reply(ctx, target.replyRef, text).catch((e) => {
+      rest(inst, ctx, e)
       // It may be out: sent again, it would be there twice.
       if (!channels.answered(e))
         throw new UserError(
@@ -386,9 +430,9 @@ async function send(inst: Instance, actor: Actor, key: string, text: string) {
       done: target.done,
     })
     .run()
-  markRead(inst, key)
+  markRead(inst, key, seen)
   const t = thread(inst, key)
-  auditReply(inst, actor, key, t, text)
+  auditReply(inst, actor, key, { ...t, author: target.authorName }, text)
   return t
 }
 

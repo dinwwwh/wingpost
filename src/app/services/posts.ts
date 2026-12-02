@@ -152,11 +152,13 @@ export function list(
     to?: Date
     status?: PostStatus[]
     channels?: string[]
-    newest?: boolean
+    /** Oldest first by default. 'next': posts still to come, soonest first, then the rest newest first. */
+    order?: 'newest' | 'next'
     /** Default 1000, or no cap for a from-to range (the calendar's). 'all' is for the export. */
     limit?: number | 'all'
   } = {},
 ): PostDTO[] {
+  const t = inst.now()
   const where: (SQL | undefined)[] = []
   if (opts.channels) where.push(onChannels(inst, opts.channels))
   if (opts.from !== undefined) where.push(gte(when, opts.from.getTime()))
@@ -166,7 +168,11 @@ export function list(
     .select()
     .from(posts)
     .where(and(...where))
-    .orderBy(opts.newest ? desc(when) : asc(when))
+    .orderBy(
+      ...(opts.order === 'next'
+        ? [sql`${when} < ${+t}`, sql`case when ${when} >= ${+t} then ${when} end`, desc(when)]
+        : [opts.order === 'newest' ? desc(when) : asc(when)]),
+    )
   const limit = opts.limit ?? (opts.from && opts.to ? 'all' : 1000)
   return load(inst, (limit === 'all' ? q : q.limit(limit)).all())
 }
@@ -633,7 +639,7 @@ function store(inst: Instance, raw: SaveInput, createdBy: string): PostDTO {
     thread: input.thread ?? [],
     firstComment: input.firstComment?.trim() ? input.firstComment : null,
     scheduledAt: at,
-    saveKey: input.key ?? null,
+    saveKey: input.key ?? existing?.saveKey ?? null, // an edit keeps it, so a retried call still finds the post
     updatedAt: t,
   }
   inst.db.transaction((tx) => {
@@ -884,7 +890,8 @@ export function openTimes(inst: Instance, dates: string[], only?: string[]) {
         .toSorted((a, b) => +a.at - +b.at)
         // Open for the channels free at that minute; another channel's post there takes only its own.
         .map((o) => ({ ...o, channels: o.channels.filter((c) => !used(c).has(minute(o.at))) }))
-        .filter((o) => o.at > now && o.channels.length)
+        // One the clocks skip past midnight (Greenland) is the next day's: not offered on this one.
+        .filter((o) => o.at > now && o.channels.length && zoned(o.at, zone).date === date)
       return [date, open]
     }),
   )

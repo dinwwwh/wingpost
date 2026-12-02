@@ -62,7 +62,7 @@ export function Queue() {
       input: {
         status: filter === 'scheduled' ? ['scheduled', 'publishing'] : [filter],
         channels: showChannels ?? undefined,
-        newest,
+        order: newest ? 'newest' : undefined,
         limit,
       },
     }),

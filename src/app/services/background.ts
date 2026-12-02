@@ -1,7 +1,7 @@
 import { BRAND } from '../../brand'
 import { errMsg } from '../../core/errors'
 import type { Instance } from '../../core/instance'
-import { ApiError, AuthExpiredError, platform } from '../platforms'
+import { ApiError, AuthExpiredError, platform, type PlatformCtx } from '../platforms'
 import * as channels from './channels'
 import { notify } from './push'
 
@@ -15,10 +15,12 @@ const key = (ch: string) => `rest:${ch}`
 export const resting = (inst: Instance, ch: string) =>
   inst.settings.get(key(ch), 0) > inst.now().getTime()
 
-export function rest(inst: Instance, ch: string, e: unknown) {
+/** After a background call with `ctx` failed with `e`. */
+export function rest(inst: Instance, ctx: PlatformCtx, e: unknown) {
+  const ch = channels.channelOf(ctx)
   if (e instanceof AuthExpiredError) {
     // Say so once, before a scheduled post finds out the hard way.
-    if (channels.markExpired(inst, ch, e.message)) {
+    if (channels.markExpired(inst, ctx, e.message)) {
       const name = channels.nameOf(inst, ch)
       notify(inst, {
         title: `Reconnect ${name}`,
@@ -46,9 +48,10 @@ export async function renewSignIns(inst: Instance) {
   for (const r of channels.all(inst)) {
     const p = platform(r.platform)
     if (!p.renew || !r.enabled || r.status === 'expired') continue
-    const ends = await p.renew(channels.ctxOf(inst, r)).catch((e) => {
+    const ctx = channels.ctxOf(inst, r)
+    const ends = await p.renew(ctx).catch((e) => {
       inst.log.warn(`renew ${r.id} failed`, errMsg(e))
-      rest(inst, r.id, e)
+      rest(inst, ctx, e)
     })
     if (!ends) continue
     const left = Math.ceil((ends.getTime() - inst.now().getTime()) / DAY)

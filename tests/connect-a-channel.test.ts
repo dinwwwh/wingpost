@@ -1257,6 +1257,73 @@ describe('switching accounts on a channel', () => {
     expect(r.top).toEqual([])
     expect(up2.find((x) => x.path.endsWith('getPosts'))).toHaveLength(0)
   })
+
+  test('a Bluesky channel switched to another account while a post signs in posts as the new account after', async () => {
+    const c = await signIn(s2)
+    await connectAll(c)
+    // No saved session, so the next post signs in again, slowly.
+    await c.ok('channels.disconnect', { id: 'bluesky' })
+    up2.clear()
+    up2.fail['com.atproto.server.createSession'] = {
+      status: 200,
+      body: {},
+      lost: true,
+      hangMs: 1500,
+    }
+    const first = await c.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Old one',
+      action: 'now',
+    })
+    await until(async () => up2.find((x) => x.path.endsWith('createSession')).length > 0)
+    // Meanwhile the channel is switched to the work account.
+    await c.ok('channels.saveKeys', {
+      id: 'bluesky',
+      keys: { handle: 'work.bsky.social', appPassword: BSKY_SECRET },
+    })
+    expect((await c.ok('channels.test', { id: 'bluesky' })).account.handle).toBe(
+      '@work.bsky.social',
+    )
+    await waitForPost(c, first.id, 'published')
+    const next = await c.ok('posts.save', { channels: ['bluesky'], text: 'New one', action: 'now' })
+    await waitForPost(c, next.id, 'published')
+    const made = up2
+      .find((x) => x.path.endsWith('createRecord'))
+      .find((x: any) => x.body.record.text === 'New one') as any
+    expect(made.body.repo).toBe('did:plc:work')
+  }, 30_000)
+
+  test('a thread half out from one X account is not carried on from another', async () => {
+    const c = await signIn(s2)
+    await connectAll(c)
+    const mine = () => up2.find((x) => x.path === '/2/tweets' && x.method === 'POST')
+    const fromSecond = () =>
+      mine().filter((x: any) => x.headers.authorization?.includes('oauth_token="at2"'))
+    up2.clear()
+    up2.fail['api.x.com/2/tweets'] = {
+      status: 503,
+      body: { title: 'Service Unavailable' },
+      method: 'POST',
+      after: 1,
+      hangMs: 1000,
+    }
+    const p = await c.ok('posts.save', {
+      channels: ['x'],
+      text: 'Part one',
+      thread: ['Part two'],
+      action: 'now',
+    })
+    // While part two is on its way (and then fails), the channel is switched to the other account.
+    await until(async () => mine().some((x: any) => x.body.text === 'Part two'))
+    await c.ok('channels.saveKeys', { id: 'x', keys: { accessToken: 'at2', accessSecret: 'ats2' } })
+    expect((await c.ok('channels.test', { id: 'x' })).account.handle).toBe('@second_x')
+    const done = await waitForPost(c, p.id, 'published', 20_000)
+    // What went out stays; part two never goes out from the other account as a reply.
+    expect(done.targets[0].remoteId).toBeTruthy()
+    expect(fromSecond()).toHaveLength(0)
+    await c.ok('channels.saveKeys', { id: 'x', keys: { accessToken: 'at', accessSecret: 'ats' } })
+    await c.ok('channels.test', { id: 'x' })
+  }, 30_000)
 })
 
 describe('a sign-in that stops working', () => {
@@ -1381,5 +1448,28 @@ describe('a sign-in that stops working', () => {
     expect(renewals()).toBe(1)
     delete up.fail['graph.threads.net/refresh_access_token']
     await c.ok('settings.savePublicUrl', { url: s.base })
+  }, 30_000)
+
+  test('reconnecting Facebook while a post with the old sign-in is refused keeps the new sign-in', async () => {
+    const c = await signIn(s)
+    await connectAll(c)
+    delete up.fail['graph.facebook.com/v25.0/555'] // used up, but it would match first
+    up.fail['graph.facebook.com/v25.0/555/feed'] = {
+      status: 400,
+      body: { error: { message: 'Session has expired', type: 'OAuthException', code: 190 } },
+      method: 'POST',
+      hangMs: 1500,
+    }
+    up.clear()
+    const p = await c.ok('posts.save', {
+      channels: ['facebook'],
+      text: 'Old sign-in',
+      action: 'now',
+    })
+    await until(async () => up.find((x) => x.path === '/v25.0/555/feed').length > 0)
+    await signInOn(c, 'facebook') // meanwhile
+    expect(await statusOf(c, 'facebook')).toBe('ok')
+    await waitForPost(c, p.id, 'failed')
+    expect(await statusOf(c, 'facebook')).toBe('ok')
   }, 30_000)
 })

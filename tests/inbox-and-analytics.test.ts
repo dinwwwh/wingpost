@@ -1672,7 +1672,7 @@ describe('Mastodon', () => {
       visibility: 'unlisted',
     })
     // Ann answers our reply: it joins the same conversation, on the same post.
-    const ours = [...up.state.mastoStatuses.values()].find((x) => x.status.endsWith('Thanks!')).id
+    const ours = [...up.state.mastoStatuses.values()].findLast((x) => x.in_reply_to_id === 's1').id
     up.state.mastoNotifications = [
       mention(2, ours, '<p>You too</p>'),
       ...up.state.mastoNotifications,
@@ -2018,3 +2018,147 @@ test('an account removed while its replies are being fetched leaves nothing behi
     void up2.stop()
   }
 }, 30_000)
+
+describe('answering who is on screen', () => {
+  let s: Server
+  let up: ReturnType<typeof startUpstream>
+  let c: Awaited<ReturnType<typeof signIn>>
+  beforeAll(async () => {
+    up = startUpstream()
+    s = await startServer({ upstream: up.url })
+    c = await signIn(s, 'full', 'Laptop')
+    await connectMastodon(c)
+  })
+  afterAll(async () => {
+    await s.stop()
+    void up.stop()
+  })
+  const posted = async (text: string) => {
+    const p = await c.ok('posts.save', { channels: ['mastodon'], text, action: 'now' })
+    return (await waitForPost(c, p.id, 'published')).targets[0].remoteId as string
+  }
+  const person = (id: string, name: string) => ({
+    id,
+    username: name.toLowerCase(),
+    acct: `${name.toLowerCase()}@other.example`,
+    display_name: name,
+  })
+  const mention = (n: string, who: any, to: string, text: string, ago = 0) => ({
+    id: `n-${n}`,
+    type: 'mention',
+    created_at: new Date(Date.now() - ago).toISOString(),
+    account: who,
+    status: { id: n, in_reply_to_id: to, content: `<p>${text}</p>`, visibility: 'public' },
+  })
+  const keyOf = async (author: string) =>
+    (await c.ok('inbox.threads', { channel: 'mastodon' })).threads.find(
+      (x: any) => x.author === author,
+    ).key
+  const sentReply = () =>
+    up.find((x) => x.path === '/api/v1/statuses' && x.method === 'POST')[0].body
+
+  test('Done works when their last message came in late, or you answered from another device', async () => {
+    const id = await posted('Hello')
+    const ann = person('9', 'Ann')
+    up.state.mastoNotifications = [mention('a1', ann, id, 'Nice', 5 * 60_000)]
+    await c.ok('inbox.sync')
+    const key = await keyOf('Ann')
+    // You answer; Ann had written again a few seconds before, and that comes in with the next check.
+    await c.ok('inbox.reply', { key, text: 'Thanks!' })
+    up.state.mastoNotifications.unshift(mention('a2', ann, id, 'And one more', 20_000))
+    expect((await c.ok('inbox.sync')).added).toBe(1)
+    const t = await c.ok('inbox.thread', { key })
+    expect(t.messages.map((x: any) => x.text)).toEqual(['Nice', 'And one more', 'Thanks!'])
+    // Your phone answers again while the laptop shows these three; then Done on the laptop.
+    const phone = await signIn(s, 'full', 'Phone')
+    await phone.ok('inbox.reply', { key, text: 'See you' })
+    await c.ok('inbox.setDone', { key, done: true, seen: t.latest })
+    expect((await c.ok('inbox.thread', { key })).done).toBe(true)
+  })
+
+  test('someone answering another person’s reply is a conversation of its own', async () => {
+    const id = await posted('Out soon')
+    up.state.mastoNotifications = [mention('b1', person('12', 'Bo'), id, 'When is it out?', 60_000)]
+    await c.ok('inbox.sync')
+    // Cy answers Bo; Mastodon names everyone in the thread, so you get it too.
+    up.state.mastoNotifications.unshift(
+      mention('c1', person('13', 'Cy'), 'b1', 'It is out already'),
+    )
+    await c.ok('inbox.sync')
+    up.clear()
+    await c.ok('inbox.reply', { key: await keyOf('Bo'), text: 'Next week!' })
+    expect(sentReply()).toMatchObject({
+      in_reply_to_id: 'b1',
+      status: '@bo@other.example Next week!',
+    })
+    up.clear()
+    await c.ok('inbox.reply', { key: await keyOf('Cy'), text: 'Yes it is' })
+    expect(sentReply()).toMatchObject({
+      in_reply_to_id: 'c1',
+      status: '@cy@other.example Yes it is',
+    })
+    const log = (await c.ok('audit.list', { action: 'inbox.*' }))[0].summary
+    expect(log).toBe('Replied to Cy on Mastodon: “Yes it is”')
+  })
+
+  test('a reply answers the message on screen; one that came in while you wrote stays unread', async () => {
+    const id = await posted('Cake')
+    const di = person('14', 'Di')
+    up.state.mastoNotifications = [mention('d1', di, id, 'Is it vegan?', 60_000)]
+    await c.ok('inbox.sync')
+    const key = await keyOf('Di')
+    const onScreen = await c.ok('inbox.thread', { key })
+    // While you type "Yes", the background check brings Di's next question.
+    up.state.mastoNotifications.unshift(mention('d2', di, id, 'And gluten free?'))
+    await c.ok('inbox.sync')
+    up.clear()
+    await c.ok('inbox.reply', { key, text: 'Yes', seen: onScreen.latest })
+    expect(sentReply().in_reply_to_id).toBe('d1')
+    const after = (await c.ok('inbox.threads', { channel: 'mastodon' })).threads.find(
+      (x: any) => x.key === key,
+    )
+    expect(after.unread).toBe(true)
+  })
+
+  test('replies to the old account, fetched while the channel moves to another, do not land in the new one', async () => {
+    up.state.mastoNotifications = [
+      {
+        id: 'e1',
+        type: 'mention',
+        created_at: new Date().toISOString(),
+        account: person('15', 'Eve'),
+        status: { id: 'es1', content: '<p>Hello old account</p>', visibility: 'public' },
+      },
+    ]
+    // The check for the old account is slow to answer; meanwhile the channel signs in as another.
+    up.fail['social.example/api/v1/notifications'] = {
+      status: 200,
+      body: null,
+      lost: true,
+      hangMs: 1500,
+    }
+    const sync = c.call('inbox.sync')
+    await until(async () => up.find((x) => x.path === '/api/v1/notifications').length > 0)
+    await c.ok('channels.saveKeys', {
+      id: 'mastodon',
+      keys: { server: 'social.example', token: 'masto-token-2' },
+    })
+    expect((await c.ok('channels.test', { id: 'mastodon' })).account.handle).toContain('work')
+    expect((await sync).status).toBe(200)
+    // A reply the new account got an hour ago arrives with its first check.
+    up.state.mastoNotifications = [
+      {
+        id: 'f1',
+        type: 'mention',
+        created_at: new Date(Date.now() - 3600_000).toISOString(),
+        account: person('16', 'Fay'),
+        status: { id: 'fs1', content: '<p>Hi work account</p>', visibility: 'public' },
+      },
+    ]
+    await c.ok('inbox.sync')
+    const authors = (await c.ok('inbox.threads', { channel: 'mastodon' })).threads.map(
+      (t: any) => t.author,
+    )
+    expect(authors).toEqual(['Fay'])
+  }, 30_000)
+})
