@@ -1,6 +1,6 @@
 # The Wingpost image: the --aot binary and the C library it links, nothing else (no shell, no
 # package manager, no system time zones or certificates: Bun carries its own). Runs as non-root.
-# Build the binary first (bun run build:aot), then: docker build -t wingpost .
+# Build the binary first (bun run build:aot), then: docker build -t wingpost:dev .
 
 # The target platform's C library. Only copied from, never run.
 FROM gcr.io/distroless/base-nossl-debian12:nonroot@sha256:be40c00dfabd86576d92666e87e406714d5618342de1a0c213ad232de255172e AS libc
