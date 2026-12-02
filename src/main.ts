@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { existsSync } from 'node:fs'
+import { existsSync, readdirSync, statSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 
 import { Command, InvalidArgumentError, Option } from 'commander'
@@ -161,11 +161,29 @@ async function run(cmd: string, args: string[], flags: Flags) {
     const v = env(k)
     return v ? Number(v) : undefined
   }
+  // A mistyped --data would otherwise make a new workspace in any folder and act on it. An empty
+  // folder is fine: a new Docker volume.
+  const needData = () => {
+    const d = cfg.dataDir
+    if (!existsSync(d) || (!existsSync(join(d, BRAND.dbFile)) && readdirSync(d).length))
+      throw new Error(`There is no ${BRAND.name} data folder at ${d}. Check --data.`)
+  }
+  // Saves to `file`, asking before replacing one (or refusing without a terminal, unless --yes).
+  const saveTo = async (file: string, make: () => Response) => {
+    const there = existsSync(file)
+    if (there && statSync(file).isDirectory())
+      throw new Error(
+        `${file} is a folder. Give a file name, like ${join(file, `${BRAND.bin}.tar`)}.`,
+      )
+    if (there && !flags.yes && !(ask && (await confirm(`Replace ${file}?`, false))))
+      throw new Error(
+        `${file} is there already. Pick another name${ask ? '' : ', or pass --yes to replace it'}.`,
+      )
+    await Bun.write(file, make())
+  }
   const open = (quiet = true, restart?: () => void) => {
-    // A mistyped --data would otherwise make a new, empty workspace and act on it. serve and
-    // migrate make the folder; the other commands need one that is there.
-    if (!askData && !['serve', 'migrate'].includes(cmd) && !existsSync(cfg.dataDir))
-      throw new Error(`There is no data folder at ${cfg.dataDir}. Check --data.`)
+    // serve and migrate make the folder; the other commands need one with data in it.
+    if (!askData && !['serve', 'migrate'].includes(cmd)) needData()
     return new Instance({
       restart,
       dataDir: cfg.dataDir,
@@ -317,7 +335,7 @@ async function run(cmd: string, args: string[], flags: Flags) {
     case 'backup': {
       using inst = open()
       if (args[0]) {
-        await Bun.write(args[0], new Response(backupTar(inst)))
+        await saveTo(args[0], () => new Response(backupTar(inst)))
         inst.audit.add(CLI, 'backup.download', `Saved a backup to ${args[0]}`)
         return console.log(args[0])
       }
@@ -331,6 +349,7 @@ async function run(cmd: string, args: string[], flags: Flags) {
       return
     }
     case 'rollback': {
+      needData()
       // Held until the command exits, so a server cannot start while the database is replaced.
       lockData(cfg.dataDir)
       const { copiedAt } = rollbackCopy(cfg.dataDir, knownMigrations())
@@ -417,7 +436,7 @@ async function run(cmd: string, args: string[], flags: Flags) {
       // In the data folder by default: in Docker it is the volume, the one place the app can write.
       const file = join(cfg.dataDir, `${BRAND.bin}-export.tar`)
       const out = args[0] ?? (ask ? await text('Save the export as', { initial: file }) : file)
-      await Bun.write(out, exportAll(inst, CLI))
+      await saveTo(out, () => exportAll(inst, CLI))
       console.log(out)
       return
     }
