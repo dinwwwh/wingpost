@@ -251,15 +251,27 @@ export const instagram: Platform = {
     const posts = await api(ctx, `${userId}/media`, { fields: 'id,comments_count', limit: '10' })
     const fields = 'id,text,timestamp,username'
     const out: RemoteReply[] = []
+    // How many comments each post had at the last check.
+    const seen = ctx.memo.get<Record<string, number>>() ?? {}
+    const counts: Record<string, number> = {}
     for (const post of posts.data ?? []) {
+      counts[post.id] = post.comments_count
       if (!post.comments_count) continue
       // At most 50 comments a page, newest first: a busy post has more pages.
-      const comments = await newest(
-        ctx,
-        `${post.id}/comments`,
-        { fields: `${fields},replies{${fields}}`, limit: '50' },
-        since,
-      )
+      const read = (until: Date) =>
+        newest(
+          ctx,
+          `${post.id}/comments`,
+          { fields: `${fields},replies{${fields}}`, limit: '50' },
+          until,
+        )
+      let comments = await read(since)
+      // An answer sits under its comment, so one under an older comment further down is not on
+      // the pages read: the post's count says so, and then every page is read.
+      const found = comments
+        .flatMap((top) => [top, ...(top.replies?.data ?? [])])
+        .filter((c) => new Date(c.timestamp) >= since).length
+      if (post.comments_count - (seen[post.id] ?? 0) > found) comments = await read(new Date(0))
       for (const top of comments) {
         for (const c of [top, ...(top.replies?.data ?? [])]) {
           const at = new Date(c.timestamp)
@@ -282,6 +294,7 @@ export const instagram: Platform = {
         }
       }
     }
+    ctx.memo.set(counts)
     return out
   },
 

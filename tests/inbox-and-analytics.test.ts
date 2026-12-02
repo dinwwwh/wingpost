@@ -217,6 +217,11 @@ describe('the inbox', () => {
     expect((await c.ok('audit.list', { action: 'inbox.*' })).map((e: any) => e.summary)).toContain(
       'Replied to Ann on Bluesky: “Thank you!”',
     )
+    // Answering a finished conversation keeps it finished.
+    await c.ok('inbox.reply', { key: ann.key, text: 'One last note' })
+    expect(
+      (await c.ok('inbox.threads', { filter: 'done' })).threads.map((x: any) => x.key),
+    ).toEqual([ann.key])
 
     // Ann writes again: the conversation marked done comes back, unread.
     const again = new Date().toISOString()
@@ -1143,6 +1148,27 @@ describe('Instagram', () => {
       ...up.state.igComments[id],
     ]
     expect(await c.ok('inbox.sync')).toEqual({ added: 60, failed: [] })
+  })
+
+  test('an answer under an older comment on a busy Instagram post arrives, and a quiet post is read one page at a time', async () => {
+    const id = up.state.igPosts[0].id
+    // Days later: every comment is old, and the oldest is on the second page.
+    const days = new Date(Date.now() - 2 * 86400_000).toISOString()
+    for (const x of up.state.igComments[id]) x.timestamp = days
+    await c.ok('inbox.sync')
+    const old = up.state.igComments[id].at(-1)
+    old.replies ??= { data: [] }
+    old.replies.data.push({
+      id: 'late1',
+      text: 'Any news?',
+      username: 'bea',
+      timestamp: new Date().toISOString(),
+    })
+    expect(await c.ok('inbox.sync')).toEqual({ added: 1, failed: [] })
+    // Nothing new: only the first page is read.
+    up.clear()
+    expect(await c.ok('inbox.sync')).toEqual({ added: 0, failed: [] })
+    expect(up.find((x) => x.path === `/v26.0/${id}/comments`)).toHaveLength(1)
   })
 })
 

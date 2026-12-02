@@ -738,4 +738,42 @@ describe('backups', () => {
     // Two server starts plus 2.5 s of waiting: the default 5 s is too tight on a busy runner.
     20_000,
   )
+
+  test.skipIf(process.platform === 'win32')(
+    'stopping the server lets a reply on its way finish, so it shows in the conversation',
+    async () => {
+      const up = startUpstream()
+      const s = await startServer({ upstream: up.url })
+      const c = await signIn(s)
+      await connectAll(c)
+      up.state.fbComments = [
+        {
+          id: '555_1_g1',
+          from: { id: '79', name: 'Gia' },
+          message: 'Hello?',
+          created_time: new Date(Date.now() - 60_000).toISOString(),
+        },
+      ]
+      await c.ok('inbox.sync')
+      const key = (await c.ok('inbox.threads', {})).threads[0].key
+      up.fail['555_1_g1/comments'] = {
+        status: 200,
+        body: { id: 'c-late' },
+        hangMs: 1500,
+        method: 'POST',
+        times: 1,
+      }
+      const sent = c.call('inbox.reply', { key, text: 'Hi Gia' })
+      await until(async () => up.seen.some((x) => x.path.endsWith('555_1_g1/comments')))
+      await s.stop() // SIGTERM while Facebook is still answering
+      expect((await sent).status).toBe(200)
+      const s2 = await startServer({ upstream: up.url, dataDir: s.dataDir })
+      const c2 = await signIn(s2)
+      const t = await c2.ok('inbox.thread', { key })
+      expect(t.messages.map((m: any) => m.text)).toEqual(['Hello?', 'Hi Gia'])
+      await s2.stop()
+      void up.stop()
+    },
+    20_000,
+  )
 })
