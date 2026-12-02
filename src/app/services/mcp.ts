@@ -423,13 +423,18 @@ const ALL: Tool[] = [
   },
   {
     id: 'list_media',
-    desc: 'See files in the media library, newest first',
+    desc: 'See files in the media library, newest first. Skip ahead with offset; find one by name',
     scope: 'read',
-    input: z.strictObject({ limit: z.number().int().min(1).max(200).optional() }),
+    input: z.strictObject({
+      limit: z.number().int().min(1).max(200).optional(),
+      offset: z.number().int().min(0).optional(),
+      name: z.string().optional().describe('Part of the file name, in any case'),
+    }),
     run: (inst, a) =>
       media
         .list(inst)
-        .slice(0, a.limit ?? 50)
+        .filter((m) => !a.name || m.name.toLowerCase().includes(a.name.toLowerCase()))
+        .slice(a.offset ?? 0, (a.offset ?? 0) + (a.limit ?? 50))
         .map(({ id, name, kind, size, alt, used }) => ({ id, name, kind, size, alt, used })),
   },
   {

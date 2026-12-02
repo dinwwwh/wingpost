@@ -291,7 +291,8 @@ function Side({ m, onDeleted }: { m: MediaItem; onDeleted: () => void }) {
       </div>
       {m.used > 0 && (
         <p className="muted small">
-          Deleting it takes it off drafts. A scheduled post keeps it: take it off that post first.
+          Deleting it takes it off drafts, and off sent posts here (it stays where it went out). A
+          scheduled post keeps it: take it off that post first.
         </p>
       )}
     </aside>

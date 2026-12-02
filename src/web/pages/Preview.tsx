@@ -32,14 +32,23 @@ export function Preview({
 }) {
   const { tz, canDraft } = useApp()
   const files = pickMedia(media, c.media)
-  // Instagram links nothing in a caption, so it shows no card either.
+  const bare = LINKS_BARE.includes(c.platform)
+  // A card shows where there are no files, and also beside them on Discord, and under Telegram
+  // text too long for a caption (sent as its own message). Instagram links nothing in a caption.
+  const own =
+    c.platform === 'discord' ||
+    (c.platform === 'telegram' && (parts[0] ?? '').length > (c.media.caption ?? Infinity))
   const link =
-    files.length || c.platform === 'instagram'
+    (files.length && !own) || c.platform === 'instagram'
       ? undefined
-      : firstLink(parts[0] ?? '', LINKS_BARE.includes(c.platform))
+      : firstLink(parts[0] ?? '', bare)
   // Link cards are read by the server, which needs a Draft session.
-  const card = useLinkCard(link, canDraft)
+  const read = useLinkCard(link, canDraft)
+  // LinkedIn shows a link card only with a title.
+  const card = c.platform === 'linkedin' && read && !read.title ? null : read
   const p: Look = {
+    bare,
+    cards: canDraft,
     id: c.platform,
     name: accountName(c),
     handle: c.account?.handle ?? '',
@@ -67,6 +76,10 @@ export function Preview({
 
 type Look = {
   id: string
+  /** Links typed without https:// count. */
+  bare: boolean
+  /** Link cards can be read (a Draft session). */
+  cards: boolean
   name: string
   handle: string
   picture: string | null
@@ -185,6 +198,12 @@ const Attached = ({ p }: { p: Look }) => (
     {p.card && <LinkCard id={p.id} card={p.card} />}
   </>
 )
+
+/** A thread post's own link card: each one gets its own, as on the platform. */
+function PartCard({ p, text }: { p: Look; text: string }) {
+  const card = useLinkCard(firstLink(text, p.bare), p.cards)
+  return card ? <LinkCard id={p.id} card={card} /> : null
+}
 
 // Photo grids. Rows top to bottom; `cols` lays columns side by side instead (one tall, two stacked).
 /** `ratio` names the grid's shape: r169 is 16:9, r2 is 2:1, r15 is 3:2, r1 square, r075 is 3:4. */
@@ -380,7 +399,7 @@ function Feed({ p, parts }: { p: Look; parts: string[] }) {
         const body = (
           <>
             <Clamp id={p.id} text={t} main={i === 0} />
-            {i === 0 && <Attached p={p} />}
+            {i === 0 ? <Attached p={p} /> : <PartCard p={p} text={t} />}
             <Actions id={p.id} />
           </>
         )
@@ -545,7 +564,10 @@ function Discord({ p, parts: [text, ...more] }: { p: Look; parts: string[] }) {
         <Clamp id={p.id} text={text} main />
         <Attached p={p} />
         {more.map((t, i) => (
-          <Clamp key={i} id={p.id} text={t} />
+          <React.Fragment key={i}>
+            <Clamp id={p.id} text={t} />
+            <PartCard p={p} text={t} />
+          </React.Fragment>
         ))}
       </div>
     </div>
