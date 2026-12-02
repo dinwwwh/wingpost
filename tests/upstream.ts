@@ -488,7 +488,9 @@ export function startUpstream() {
 
         // Mastodon
         if (host === 'social.example') {
-          if (req.headers.get('authorization') !== 'Bearer masto-token')
+          // masto-token-2 is a second account on the same server.
+          const auth = req.headers.get('authorization')
+          if (auth !== 'Bearer masto-token' && auth !== 'Bearer masto-token-2')
             return json({ error: 'The access token is invalid' }, 401)
           const has = (scope: string) =>
             !state.mastoScopes ||
@@ -497,9 +499,9 @@ export function startUpstream() {
           const outside = json({ error: 'This action is outside the authorized scopes' }, 403)
           if (p === '/api/v1/accounts/verify_credentials')
             return json({
-              id: '101',
-              username: 'me',
-              acct: 'me',
+              ...(auth === 'Bearer masto-token-2'
+                ? { id: '102', username: 'work', acct: 'work' }
+                : { id: '101', username: 'me', acct: 'me' }),
               display_name: 'Me on Mastodon',
               avatar_static: 'https://files.example/avatars/mastodon.png',
             })

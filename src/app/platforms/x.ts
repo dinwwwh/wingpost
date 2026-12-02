@@ -48,12 +48,19 @@ const keysOf = (ctx: PlatformCtx): OAuth1Keys => {
 /** OAuth 1 sign-in calls answer with form fields. */
 async function formOrThrow(res: Response, what: string) {
   const text = await res.text()
-  if (!res.ok)
+  if (!res.ok) {
+    let msg = text
+    try {
+      msg = JSON.parse(text)?.errors?.[0]?.message ?? text
+    } catch {}
     throw new Error(
       res.status === 401
         ? `${what} failed: X refused the API key. Check the key and secret, and that the callback URL is in the app's User authentication settings.`
-        : `${what} failed (${res.status}): ${text.slice(0, 300)}`,
+        : /callback/i.test(msg)
+          ? `${what} failed: X does not know this callback URL. Add it to the app's User authentication settings.`
+          : `${what} failed (${res.status}): ${msg.slice(0, 300)}`,
     )
+  }
   return new URLSearchParams(text)
 }
 
