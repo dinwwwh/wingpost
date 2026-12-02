@@ -396,7 +396,7 @@ const appRouter = {
       return inbox.thread(context.inst, input.key)
     }),
     setDone: draft
-      // `seen`: the newest message on screen, so one that came in meanwhile is not finished unseen.
+      // `seen`: the thread's `latest` on screen, so one that came in meanwhile is not finished unseen.
       .input(z.object({ key: z.string(), done: z.boolean(), seen: z.string().optional() }))
       .handler(({ input, context }) => {
         inbox.setDone(context.inst, input.key, input.done, input.seen)
@@ -411,9 +411,12 @@ const appRouter = {
         return { ok: true }
       }),
     reply: write
-      .input(z.object({ key: z.string(), text: z.string().max(10000) }))
+      // `seen`: as for setDone, so a message that came in while you wrote is not the one answered.
+      .input(
+        z.object({ key: z.string(), text: z.string().max(10000), seen: z.string().optional() }),
+      )
       .handler(({ input, context }) =>
-        inbox.reply(context.inst, context.actor, input.key, input.text),
+        inbox.reply(context.inst, context.actor, input.key, input.text, input.seen),
       ),
     sync: write.handler(({ context }) => inbox.sync(context.inst)),
   },

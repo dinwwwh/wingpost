@@ -102,19 +102,14 @@ export function Inbox() {
     if (!cur || !reply.trim() || busy || left < 0) return
     setBusy(true)
     const key = cur
-    if (await act(api.inbox.reply({ key, text: reply }), 'Reply sent'))
+    if (await act(api.inbox.reply({ key, text: reply, seen: th?.latest }), 'Reply sent'))
       setDrafts(({ [key]: _, ...rest }) => rest)
     setBusy(false)
   }
   async function done() {
     if (!th) return
     const msg = th.done ? 'Moved back to the inbox' : 'Marked as done'
-    if (
-      !(await act(
-        api.inbox.setDone({ key: th.key, done: !th.done, seen: th.messages.at(-1)?.id }),
-        msg,
-      ))
-    )
+    if (!(await act(api.inbox.setDone({ key: th.key, done: !th.done, seen: th.latest }), msg)))
       return
     // The list without it first: else the one just moved would open again.
     await q.refetch()

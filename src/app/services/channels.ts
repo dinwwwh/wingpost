@@ -353,7 +353,8 @@ export function ctxOf(inst: Instance, r: Row, signIn = false): PlatformCtx {
     log: (m, e) => inst.log.warn(`[${r.id}] ${m}`, e),
     memo: {
       get: <T>() => inst.settings.get<T | undefined>(`memo:${r.id}`, undefined),
-      set: (v) => inst.settings.set(`memo:${r.id}`, v),
+      // Notes on the account it started with are not another account's.
+      set: (v) => !replaced(inst, ctx) && inst.settings.set(`memo:${r.id}`, v),
     },
   }
   started.set(ctx, { id: r.id, signIn: signInOf(inst, r.id) })

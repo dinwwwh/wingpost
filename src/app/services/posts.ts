@@ -890,7 +890,8 @@ export function openTimes(inst: Instance, dates: string[], only?: string[]) {
         .toSorted((a, b) => +a.at - +b.at)
         // Open for the channels free at that minute; another channel's post there takes only its own.
         .map((o) => ({ ...o, channels: o.channels.filter((c) => !used(c).has(minute(o.at))) }))
-        .filter((o) => o.at > now && o.channels.length)
+        // One the clocks skip past midnight (Greenland) is the next day's: not offered on this one.
+        .filter((o) => o.at > now && o.channels.length && zoned(o.at, zone).date === date)
       return [date, open]
     }),
   )

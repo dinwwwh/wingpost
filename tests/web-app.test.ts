@@ -1075,6 +1075,23 @@ describe('web app', () => {
     expect((await c.ok('inbox.threads', {})).threads.map((t: any) => t.snippet)).toContain(
       'Third question',
     )
+    // Answered from another device, and a message written just before that comes in late: both
+    // show here, so Done finishes it.
+    const key = (await c.ok('inbox.threads', {})).threads.find(
+      (t: any) => t.snippet === 'Third question',
+    ).key
+    await c.ok('inbox.reply', { key, text: 'Answering all' })
+    up.state.xMentions = [
+      { ...mention('973', 'Late one'), created_at: new Date(Date.now() - 30_000).toISOString() },
+      ...up.state.xMentions,
+    ]
+    await c.ok('inbox.sync')
+    await page.clock.fastForward(61_000)
+    await see(page.locator('.ib-pane'), 'Late one')
+    await see(page.locator('.ib-pane'), 'Answering all')
+    await page.locator('.ib-head').getByRole('button', { name: 'Done' }).click()
+    await see(page.locator('.toast'), 'Marked as done')
+    await until(async () => (await c.ok('inbox.thread', { key })).done)
 
     // A check that fails says so, and why, until one works.
     up.fail['api.x.com/2/users/42/mentions'] = {

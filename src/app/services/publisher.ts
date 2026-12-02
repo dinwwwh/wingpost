@@ -120,10 +120,10 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
   const waits = new Map<string, number>()
   // Channels whose turn came after the queue was paused: nothing went out there.
   const held = new Set<string>()
-  // A long wait (a daily limit) says when the next try is, in the person's time zone.
-  const next = (msg: string, ms: number) =>
+  // A long wait (a daily limit) says when the next try is (`at`), in the person's time zone.
+  const next = (msg: string, ms: number, at = shift(t, ms)) =>
     ms >= 10 * 60_000 && job.attempts < 2 * job.maxAttempts
-      ? `${/[.!?]$/.test(msg) ? msg : `${msg}.`} Trying again at ${when(inst, shift(t, ms))}.`
+      ? `${/[.!?]$/.test(msg) ? msg : `${msg}.`} Trying again at ${when(inst, at)}.`
       : msg
 
   const names = channels.namesOf(
@@ -172,6 +172,9 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
       }
       if (!channels.row(inst, id).enabled) return off()
       const ctx = channels.ctxOf(inst, r)
+      // What is sent with ctx goes out from the account the channel has now: one it moves to
+      // later starts after this.
+      const from = inst.now()
       const done = [...(tg.remoteParts ?? [])]
       // Part of a thread went out from the account the channel had before: the rest never goes
       // out from this one (as replies to another account's post). What is out stays, like a removed
@@ -196,7 +199,13 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
         // Never resend on a guess; Retry is the person's call.
         if (found === undefined) return fail(unsure(name, tg.sending, done.length))
         if (found) done[tg.sending] = found
-        set({ sending: null, remoteParts: done, remoteId: done[0] ?? null })
+        set({
+          sending: null,
+          remoteParts: done,
+          remoteId: done[0] ?? null,
+          // Found with this account: the first part is this account's.
+          ...(found && tg.sending === 0 && { publishedAt: from }),
+        })
       }
 
       const main = tg.textOverride ?? post.text
@@ -218,12 +227,11 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
           sent = true
           inflight = null
           done[i] = id
-          // When the first part went out: from the account the channel has now.
           set({
             sending: null,
             remoteParts: done,
             remoteId: done[0],
-            ...(i === 0 && { publishedAt: inst.now() }),
+            ...(i === 0 && { publishedAt: from }),
           })
         },
       }
@@ -267,14 +275,12 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
         // Each channel decides for itself: one that can pass with time stays pending, the rest fail.
         const again = (!lost || settleLater) && isRetryable(e)
         const ms = again && e instanceof ApiError ? (e.retryAfterMs ?? 0) : 0
-        set({
-          status: again ? 'pending' : 'failed',
-          error: msg,
-          retryAt: ms ? shift(inst.now(), ms) : null,
-        })
+        // From now, when the platform answered: the run may have started long before.
+        const retryAt = shift(inst.now(), ms)
+        set({ status: again ? 'pending' : 'failed', error: msg, retryAt: ms ? retryAt : null })
         if (again) waits.set(id, ms)
         inst.log.warn(`publish ${postId} to ${id} failed`, msg)
-        return `${name}: ${next(msg, ms)}`
+        return `${name}: ${next(msg, ms, retryAt)}`
       }
     })
   }
