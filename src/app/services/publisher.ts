@@ -4,7 +4,7 @@ import { BRAND } from '../../brand'
 import { errMsg } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { type JobRow, NotNow, PermanentError, RetryLater } from '../../core/jobs'
-import { shift } from '../../core/time'
+import { LONGEST_WAIT_MS, shift } from '../../core/time'
 import {
   ApiError,
   AuthExpiredError,
@@ -70,7 +70,10 @@ export async function publishPost(inst: Instance, postId: string, job: JobRow) {
 const MISSED_MS = 24 * 3600_000
 function missed(inst: Instance, job: JobRow) {
   const due = job.runAt.getTime()
-  return inst.now().getTime() - due > MISSED_MS && inst.settings.get('queueResumedAt', 0) < due
+  const now = inst.now().getTime()
+  // A resume saved while the clock ran ahead is not one.
+  const resumed = inst.settings.get('queueResumedAt', 0)
+  return now - due > MISSED_MS && !(resumed >= due && resumed <= now)
 }
 
 async function publishOnce(inst: Instance, postId: string, job: JobRow) {
@@ -163,7 +166,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
     if (!r.enabled) return off()
     if (gone) return stop(gone)
     // Still waiting out a rate limit here: the other channels go on without it.
-    if (tg.retryAt && tg.retryAt > t) {
+    if (tg.retryAt && tg.retryAt > t && +tg.retryAt - +t <= LONGEST_WAIT_MS) {
       const ms = +tg.retryAt - +t
       waits.set(id, ms)
       return `${name}: ${next(tg.error ?? 'Waiting for its limit to reset.', ms)}`

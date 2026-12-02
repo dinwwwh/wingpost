@@ -3,7 +3,20 @@ import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
-import { client, freePort, listFiles, startServer, tmp, until, waitFor } from './harness'
+import {
+  client,
+  connectAll,
+  freePort,
+  listFiles,
+  serverDb,
+  signIn,
+  startServer,
+  tmp,
+  until,
+  waitFor,
+  waitForPost,
+} from './harness'
+import { startUpstream } from './upstream'
 
 // Everything the server writes stays in these few names at the top of a data folder.
 const DATA_TOP = new Set([
@@ -302,4 +315,133 @@ describe('keeping the data folder small', () => {
     expect(statSync(log + '.1').size).toBe(10_000_000)
     await s2.stop()
   })
+})
+
+describe('after the clock ran ahead and was put right', () => {
+  const MONTH = 30 * 86400_000
+
+  test('X is checked for replies again, not left alone for a month', async () => {
+    const up = startUpstream()
+    const s = await startServer({ upstream: up.url })
+    try {
+      const c = await signIn(s)
+      await connectAll(c)
+      await c.ok('inbox.sync')
+      // X asked to slow down (15 minutes) while the clock read a month ahead.
+      const db = serverDb(s)
+      db.query('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').run(
+        'rest:x',
+        JSON.stringify(Date.now() + MONTH + 15 * 60_000),
+      )
+      db.close()
+      const ch = (await c.ok<any[]>('channels.list')).find((x) => x.id === 'x')
+      // "Next check" is not a month away.
+      expect(ch.inbox.nextAt.getTime()).toBeLessThan(Date.now() + 86400_000)
+      up.clear()
+      expect((await c.ok('inbox.sync')).failed).toEqual([])
+    } finally {
+      await s.stop()
+      void up.stop()
+    }
+  }, 30_000)
+
+  test('Analytics asks for new numbers again', async () => {
+    const up = startUpstream()
+    const s = await startServer({ upstream: up.url })
+    try {
+      const c = await signIn(s)
+      await connectAll(c)
+      const p = await c.ok('posts.save', { channels: ['x'], text: 'Numbers', action: 'now' })
+      const remote = (await waitForPost(c, p.id, 'published')).targets[0].remoteId
+      await c.ok('analytics.report', { days: 7 })
+      // Those numbers were fetched while the clock read a month ahead.
+      const db = serverDb(s)
+      db.run('UPDATE metrics SET fetched_at = ?', [Date.now() + MONTH])
+      db.close()
+      up.clear()
+      await c.ok('analytics.report', { days: 7 })
+      const asked = up
+        .find((x) => x.method === 'GET' && x.path === '/2/tweets')
+        .flatMap((x) => x.query.ids.split(','))
+      expect(asked).toEqual([remote])
+    } finally {
+      await s.stop()
+      void up.stop()
+    }
+  }, 30_000)
+
+  test('a post whose next try was set then goes out soon after a restart', async () => {
+    const up = startUpstream()
+    const env = { WINGPOST_RETRY_BASE_MS: '600000' }
+    let s = await startServer({ upstream: up.url, env })
+    try {
+      let c = await signIn(s)
+      await connectAll(c)
+      // X is down for a moment: the post waits to try again (30 s on a right clock).
+      up.fail['api.x.com/2/tweets'] = {
+        status: 503,
+        body: { title: 'Service Unavailable' },
+        method: 'POST',
+      }
+      const p = await c.ok('posts.save', {
+        channels: ['x'],
+        text: 'Late by a month?',
+        action: 'now',
+      })
+      await until(async () => (await c.ok('posts.get', { id: p.id })).targets[0].error)
+      await s.stop()
+      delete up.fail['api.x.com/2/tweets']
+      // The clock read a month ahead then: the next try was stored a month out.
+      const db = serverDb(s)
+      db.run(
+        `UPDATE jobs SET run_at = ? WHERE kind = 'post.publish' AND status IN ('pending', 'running')`,
+        [Date.now() + MONTH],
+      )
+      db.close()
+      s = await startServer({ upstream: up.url, dataDir: s.dataDir })
+      c = await signIn(s)
+      await waitForPost(c, p.id, 'published', 20_000)
+    } finally {
+      await s.stop()
+      void up.stop()
+    }
+  }, 60_000)
+
+  test('a post more than a day late after a restart still waits for you, though the queue was resumed then', async () => {
+    const up = startUpstream()
+    let s = await startServer({ upstream: up.url })
+    try {
+      let c = await signIn(s)
+      await connectAll(c)
+      const p = await c.ok('posts.save', {
+        channels: ['bluesky'],
+        text: 'Sale ends today',
+        action: 'schedule',
+        scheduledAt: new Date(Date.now() + 3600_000),
+      })
+      await s.stop()
+      const db = serverDb(s)
+      // Resumed while the clock read a month ahead.
+      db.query('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').run(
+        'queueResumedAt',
+        JSON.stringify(Date.now() + MONTH),
+      )
+      // Off for two days past its time.
+      const t = Date.now() - 2 * 86400_000
+      db.run('UPDATE posts SET scheduled_at = ? WHERE id = ?', [t, p.id])
+      db.run(`UPDATE jobs SET run_at = ? WHERE kind = 'post.publish' AND status = 'pending'`, [t])
+      db.close()
+      s = await startServer({ upstream: up.url, dataDir: s.dataDir })
+      c = await signIn(s)
+      const done = await until(async () => {
+        const r = await c.ok('posts.get', { id: p.id })
+        return (r.status === 'failed' || r.status === 'published') && r
+      }, 20_000)
+      expect(done.status).toBe('failed')
+      expect(up.find((x) => x.body?.record?.text === 'Sale ends today')).toHaveLength(0)
+    } finally {
+      await s.stop()
+      void up.stop()
+    }
+  }, 60_000)
 })

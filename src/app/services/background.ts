@@ -13,7 +13,7 @@ import { notify } from './push'
 const key = (ch: string) => `rest:${ch}`
 
 export const resting = (inst: Instance, ch: string) =>
-  inst.settings.get(key(ch), 0) > inst.now().getTime()
+  channels.restEnds(inst, ch) > inst.now().getTime()
 
 /** After a background call with `ctx` failed with `e`. */
 export function rest(inst: Instance, ctx: PlatformCtx, e: unknown) {

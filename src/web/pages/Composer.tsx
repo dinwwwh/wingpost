@@ -76,18 +76,25 @@ export function Composer({ init, onClose }: { init: ComposeInit; onClose: () => 
   // A failed check in the background while it is open keeps it open: only a deleted post closes it.
   const failed =
     !!init.id && existing.isError && (!opened || (existing.error as any)?.code === 'NOT_FOUND')
+  const { scope } = useApp()
   React.useEffect(() => {
     if (!failed) return
+    const gone = (existing.error as any)?.code === 'NOT_FOUND'
     toastError(
-      (existing.error as any)?.code === 'NOT_FOUND' ? 'This post was deleted.' : existing.error,
+      gone
+        ? keepAsNew(init.id!)
+          ? 'This post was deleted. Your words are in New post.'
+          : 'This post was deleted.'
+        : existing.error,
     )
     void refresh()
     onClose()
   }, [failed])
   if (init.id && !opened) return null
-  return (
-    <Editor key={init.id ?? 'new'} init={init} post={existing.data ?? null} onClose={onClose} />
-  )
+  const post = existing.data ?? null
+  // Gone out meanwhile: it opens again as it went out, not with words that were never sent.
+  const fixed = !!post && !canChangePost(scope, post.status)
+  return <Editor key={`${init.id ?? 'new'}:${fixed}`} init={init} post={post} onClose={onClose} />
 }
 
 // Unsent words survive closing the composer by accident (Escape, a tap outside, a reload): a new
@@ -95,7 +102,18 @@ export function Composer({ init, onClose }: { init: ComposeInit; onClose: () => 
 // saved one (kept only while nobody else has changed that post).
 const UNSENT = `${BASE}unsent`
 const storeFor = (post: Post | null) => (post ? localStorage : sessionStorage)
-type Unsent = { text: string; thread: string[]; fc: string; ov: Record<string, string>; media: M[] }
+type Unsent = {
+  text: string
+  thread: string[]
+  fc: string
+  ov: Record<string, string>
+  media: M[]
+  // A new post's channels, time and save key: sent again, it is the post it may have made already.
+  channels?: string[]
+  date?: string
+  time?: string
+  key?: string
+}
 const unsentKey = (post: Post | null) => (post ? `${UNSENT}:${post.id}` : UNSENT)
 /** The files as kept with unsent words: what the composer shows of them. */
 const files = (ms: M[]) =>
@@ -111,10 +129,24 @@ function readUnsent(post: Post | null): Unsent | null {
   try {
     const u = JSON.parse(storeFor(post).getItem(unsentKey(post)) ?? 'null')
     if (!u || !post || u.at === new Date(post.updatedAt).getTime()) return u
-    localStorage.removeItem(unsentKey(post)) // the post was changed since: as saved, it wins
+    // Changed since only in other ways (moved on the calendar, retried): the words still hold.
+    if (JSON.stringify(u.saved) === JSON.stringify(asSaved(post))) return u
+    localStorage.removeItem(unsentKey(post)) // its words were changed since: as saved, they win
     return null
   } catch {
     return null
+  }
+}
+/** A deleted post's unsent words go to New post (when that has none of its own): true if moved. */
+function keepAsNew(id: string) {
+  try {
+    const kept = localStorage.getItem(`${UNSENT}:${id}`)
+    localStorage.removeItem(`${UNSENT}:${id}`)
+    if (!kept || sessionStorage.getItem(UNSENT)) return false
+    sessionStorage.setItem(UNSENT, kept)
+    return true
+  } catch {
+    return false
   }
 }
 function writeUnsent(post: Post | null, u: Unsent | null) {
@@ -127,7 +159,11 @@ function writeUnsent(post: Post | null, u: Unsent | null) {
     if (keep)
       storeFor(post).setItem(
         unsentKey(post),
-        JSON.stringify({ ...u, at: post && new Date(post.updatedAt).getTime() }),
+        JSON.stringify({
+          ...u,
+          at: post && new Date(post.updatedAt).getTime(),
+          saved: post && asSaved(post),
+        }),
       )
     else storeFor(post).removeItem(unsentKey(post))
   } catch {}
@@ -155,9 +191,16 @@ function Editor({
     (c) => c.status === 'ok' || c.status === 'ready' || c.status === 'expired',
   )
   const z0 = post?.scheduledAt ? zoned(post.scheduledAt, tz) : null
+  // A duplicate keeps no unsent words: it shares the new post's place for them, and those words
+  // cannot be made again, while a copy can.
+  // A post that can no longer be changed (it went out meanwhile) shows as it is.
+  const [restored] = React.useState(() =>
+    init.copy || (post && !canChangePost(scope, post.status)) ? null : readUnsent(post),
+  )
   const [chosen, setSel] = React.useState<string[]>(
     () =>
       post?.channels ??
+      restored?.channels?.filter((id) => usable.some((c) => c.id === id)) ??
       // A copy goes only where a post can go now: not to a channel removed or turned off since.
       init.copy?.channels.filter((id) => usable.some((c) => c.id === id)) ??
       init.channels?.filter((id) => usable.some((c) => c.id === id)) ??
@@ -169,16 +212,12 @@ function Editor({
   // The post as opened: a save says which version it changes, and unsent words belong to it.
   const [opened] = React.useState(post)
   // Sent with each save: a save sent again after a lost answer changes the post it made.
-  const [saveKey] = React.useState(() =>
-    Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
-      b.toString(16).padStart(2, '0'),
-    ).join(''),
-  )
-  // A duplicate keeps no unsent words: it shares the new post's place for them, and those words
-  // cannot be made again, while a copy can.
-  // A post that can no longer be changed (it went out meanwhile) shows as it is.
-  const [restored] = React.useState(() =>
-    init.copy || (post && !canChangePost(scope, post.status)) ? null : readUnsent(opened),
+  const [saveKey] = React.useState(
+    () =>
+      restored?.key ??
+      Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
+        b.toString(16).padStart(2, '0'),
+      ).join(''),
   )
   const from = post ?? init.copy
   const start = restored ?? (from ? asSaved(from) : null)
@@ -197,15 +236,13 @@ function Editor({
     const kept = restored?.media ?? post?.media ?? init.copy?.media ?? []
     return [...kept, ...(init.media ?? []).filter((m) => !kept.some((k) => k.id === m.id))]
   })
-  React.useEffect(() => {
-    // A first comment switched off is not kept, so it never comes back on.
-    if (!init.copy)
-      writeUnsent(opened, { text, thread, fc: fcOn ? fc : '', ov, media: files(media) })
-  }, [opened, text, thread, fc, fcOn, ov, media])
   // A new post is at the default time: today, or tomorrow once that time has passed. Today picked in
   // the Calendar after the default time is the next full hour.
   const [first] = React.useState((): [string, string] => {
     if (z0) return [z0.date, z0.time]
+    // Back as it was picked, unless opened at a time picked now (in the Calendar).
+    if (restored?.date && restored.time && !init.date && !init.time)
+      return [restored.date, restored.time]
     const now = zoned(new Date(), tz)
     const def = state.general.defaultTime
     const day = init.date ?? now.date
@@ -216,6 +253,12 @@ function Editor({
   })
   const [date, setDate] = React.useState(first[0])
   const [time, setTime] = React.useState(first[1])
+  React.useEffect(() => {
+    if (init.copy) return
+    // A first comment switched off is not kept, so it never comes back on.
+    const words = { text, thread, fc: fcOn ? fc : '', ov, media: files(media) }
+    writeUnsent(opened, opened ? words : { ...words, channels: chosen, date, time, key: saveKey })
+  }, [opened, text, thread, fc, fcOn, ov, media, chosen, date, time])
   const [tabPick, setTab] = React.useState<string>('all')
   const [pv, setPv] = React.useState<string | null>(null)
   const [libOpen, setLibOpen] = React.useState(false)
@@ -383,7 +426,10 @@ function Editor({
       JSON.stringify(sel) !== JSON.stringify(opened.channels))
   async function retry() {
     if (edited) return save('now')
+    // Once: a double-click would ask again for a post no longer failed.
+    setBusy(true)
     if (await act(api.posts.retry({ id: post!.id }), paused ?? 'Trying again')) onClose()
+    else setBusy(false)
   }
   /** Files picked, pasted (a screenshot) or dropped on the editor. */
   async function onFiles(list: FileList | null | undefined) {
@@ -964,6 +1010,8 @@ function Editor({
           <button
             type="button"
             className="ghost"
+            // After a save or an upload: else the copy misses the file, or that save closes it.
+            disabled={held}
             onClick={() =>
               compose({
                 // The post as shown, with changes not saved yet.
