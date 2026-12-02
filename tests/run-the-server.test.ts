@@ -93,6 +93,15 @@ describe('serving under a sub-path', () => {
     expect((await fb()).callbackNote).toBeNull()
     await authed.ok('settings.savePublicUrl', { url: 'http://192.168.1.5:8080/wp/' })
     expect((await fb()).callbackNote).toStartWith('Facebook only takes an https callback URL.')
+    // X takes 127.0.0.1 but not localhost.
+    await authed.ok('channels.add', { platform: 'x' })
+    const x = async () => (await authed.ok<any[]>('channels.list')).find((c) => c.id === 'x')
+    expect((await x()).callbackNote).toBeNull()
+    await authed.ok('settings.savePublicUrl', { url: 'http://localhost:8080/wp/' })
+    expect((await x()).callbackNote).toBe(
+      'X does not take localhost in a callback URL. Open Wingpost at http://127.0.0.1:8080/wp/ and set that address as its public URL in Settings › General.',
+    )
+    expect((await fb()).callbackNote).toBeNull()
 
     // Cross-site POSTs are refused.
     const csrf = await authed.fetch('api/rpc/settings/setQueuePaused', {

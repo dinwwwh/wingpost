@@ -350,6 +350,11 @@ export const callbackUrl = (inst: Instance, platformId: string) =>
 function callbackNote(inst: Instance, p: Platform): string | null {
   const u = inst.baseUrl
   const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname)
+  if (p.noLocalhost && u.hostname === 'localhost') {
+    const at = new URL(u)
+    at.hostname = '127.0.0.1'
+    return `${p.name} does not take localhost in a callback URL. Open ${BRAND.name} at ${at.href} and set that address as its public URL in Settings › General.`
+  }
   return p.httpsCallback && u.protocol === 'http:' && !loopback
     ? `${p.name} only takes an https callback URL. Serve ${BRAND.name} over https and set that address as its public URL in Settings › General.`
     : null

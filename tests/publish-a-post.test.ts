@@ -648,10 +648,14 @@ describe('publishing a post', () => {
     expect(v.seconds).toBe(620)
     const check = { channels: ['x', 'bluesky', 'mastodon'], text: 'Clip', media: [{ id: v.id }] }
     expect((await c.ok('posts.check', { ...check, action: 'now' })).problems).toEqual([
-      'long.mp4 is 10:20 long; X takes videos up to 2:20.',
       'long.mp4 is 10:20 long; Bluesky takes videos up to 10:00.',
     ])
-    await c.ok('media.remove', { id: v.id })
+    // X takes 20 minutes.
+    const talk = await addFile(c, mp4(1300), 'talk.mp4')
+    expect(
+      (await c.ok('posts.check', { ...check, media: [{ id: talk.id }], action: 'now' })).problems,
+    ).toContain('talk.mp4 is 21:40 long; X takes videos up to 20:00.')
+    for (const m of [v, talk]) await c.ok('media.remove', { id: m.id })
   })
 
   test('a large video goes to Facebook and Mastodon without the server holding it in memory', async () => {

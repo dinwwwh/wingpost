@@ -225,6 +225,7 @@ export const x: Platform = {
     },
   ],
   oauth: 'optional',
+  noLocalhost: true,
   threads: 'replies',
   firstComment: true,
   // X takes MP4 and MOV video, not WebM.
@@ -235,7 +236,8 @@ export const x: Platform = {
     maxGifBytes: 15_000_000,
     gifAlone: true,
     videoTypes: ['video/mp4', 'video/quicktime'],
-    maxVideoSeconds: 140,
+    // 20 minutes for any account since September 2026 (125 with Premium); 2:20 is now for DMs only.
+    maxVideoSeconds: 1200,
   },
 
   async test(ctx) {
@@ -325,7 +327,7 @@ export const x: Platform = {
 
   async fetchReplies(ctx, since) {
     const uid = tokenOf(ctx).userId ?? (await this.test(ctx)).id
-    const base = `${API}/users/${uid}/mentions?max_results=100&tweet.fields=created_at,conversation_id,in_reply_to_user_id,referenced_tweets&expansions=author_id&user.fields=name,username&start_time=${new Date(Math.max(since.getTime(), Date.now() - 6 * 86400_000)).toISOString()}`
+    const base = `${API}/users/${uid}/mentions?max_results=100&tweet.fields=created_at,conversation_id,in_reply_to_user_id,referenced_tweets,note_tweet&expansions=author_id&user.fields=name,username&start_time=${new Date(Math.max(since.getTime(), Date.now() - 6 * 86400_000)).toISOString()}`
     const out: RemoteReply[] = []
     // Newest first, in pages: follow them so a busy day is not cut off at the first page.
     let token: string | undefined
@@ -341,7 +343,8 @@ export const x: Platform = {
           postRemoteId: t.conversation_id,
           authorName: u.name ?? 'Someone',
           authorHandle: u.username ? '@' + u.username : undefined,
-          text: unescape(t.text),
+          // A reply over 280 characters comes cut off, with its whole text in note_tweet.
+          text: unescape(t.note_tweet?.text ?? t.text),
           createdAt: new Date(t.created_at),
           replyRef: t.id,
         })

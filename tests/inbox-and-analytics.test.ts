@@ -95,7 +95,10 @@ describe('the inbox', () => {
     up.state.xMentions = [
       {
         id: '900',
-        text: '@me nice &amp; tidy &lt;3', // X sends &, < and > as HTML entities
+        // X sends &, < and > as HTML entities, and a reply over 280 characters (Premium) cut
+        // off, with its whole text apart.
+        text: '@me nice &amp; tidy &lt;3, and…',
+        note_tweet: { text: '@me nice &amp; tidy &lt;3, and more' },
         author_id: '7',
         conversation_id: remote('x'),
         created_at: now,
@@ -113,7 +116,13 @@ describe('the inbox', () => {
       unread: 3,
       byChannel: { x: 1, facebook: 1, bluesky: 1 },
     })
-    expect(threads.find((t: any) => t.channelId === 'x').snippet).toBe('@me nice & tidy <3')
+    expect(threads.find((t: any) => t.channelId === 'x').snippet).toBe(
+      '@me nice & tidy <3, and more',
+    )
+    // X sends that whole text only when asked for it.
+    expect(up.find((x) => x.path.endsWith('/mentions')).at(-1)!.query['tweet.fields']).toContain(
+      'note_tweet',
+    )
     const ann = threads.find((t: any) => t.channelId === 'bluesky')
     expect(ann).toMatchObject({
       author: 'Ann',
