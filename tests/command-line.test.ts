@@ -1,3 +1,4 @@
+import { Database } from 'bun:sqlite'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import {
   existsSync,
@@ -336,6 +337,30 @@ test('a mistyped data folder is refused, not made into a new empty workspace', a
   expect((await runCli(src, 'restore', dirname(backup))).err).toContain(
     `${dirname(backup)} is a folder. Give the backup file in it, like ${backup}.`,
   )
+})
+
+test('a restore stopped part way can be run again; one by name says why the folder cannot be opened', async () => {
+  const src = tmp('wp-cli')
+  await runCli(src, 'migrate')
+  const backup = join(tmp('wp-cli-out'), 'wingpost.tar')
+  await runCli(src, 'backup', backup)
+  // Stopped while unpacking into a new volume: what it left is not data, so it runs again.
+  const dir = tmp('wp-cli-stopped')
+  mkdirSync(join(dir, '.restore', 'media'), { recursive: true })
+  mkdirSync(join(dir, 'backups'))
+  writeFileSync(join(dir, 'backups', '.open-1.tar'), 'part')
+  writeFileSync(join(dir, 'wingpost.lock'), '')
+  const again = await runCli(dir, 'restore', backup, '--yes')
+  expect([again.code, again.err]).toEqual([0, ''])
+  expect(existsSync(join(dir, '.restore'))).toBe(false)
+  expect((await runCli(dir, 'migrate')).out).toContain('Database is up to date.')
+  // A folder a newer version upgraded: that is said, not "no backup storage is set".
+  const db = new Database(join(src, 'wingpost.sqlite'))
+  db.exec("INSERT INTO _migrations VALUES ('app:9999_future', 1)")
+  db.close()
+  const r = await runCli(src, 'restore', 'wingpost-20261127-030000.tar', '--yes')
+  expect(r.code).not.toBe(0)
+  expect(r.err).toContain('This data folder was upgraded by')
 })
 
 test('a file given as the data folder, a bad --host or port 0 says so in plain words', async () => {
