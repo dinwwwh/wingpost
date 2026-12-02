@@ -193,8 +193,10 @@ function Editor({
   const readOnly = post ? !canChangePost(scope, post.status) : !canDraft
 
   const selC = chans.filter((c) => sel.includes(c.id))
-  // A channel's tab shows only while it is one of several picked: typing goes where it is seen.
-  const tab = selC.length > 1 && sel.includes(tabPick) ? tabPick : 'all'
+  // Channel tabs show while several are picked, or one has its own version: typing goes where it
+  // is seen, and a version is never out of reach.
+  const tabs = selC.length > 1 || selC.some((c) => ov[c.id] !== undefined)
+  const tab = tabs && sel.includes(tabPick) ? tabPick : 'all'
   const pvId = pv && sel.includes(pv) ? pv : (selC[0]?.id ?? null)
   const pvC = chans.find((c) => c.id === pvId)
   const threadC = selC.filter((c) => c.threads)
@@ -461,7 +463,11 @@ function Editor({
                             : `${accountName(c)} (${STATUS_LABEL[c.status]})`
                       }
                       disabled={readOnly}
-                      onClick={() => setSel(on ? sel.filter((x) => x !== c.id) : [...sel, c.id])}
+                      onClick={() => {
+                        // A channel taken off leaves its tab: put back, it does not take typing again.
+                        if (on && tabPick === c.id) setTab('all')
+                        setSel(on ? sel.filter((x) => x !== c.id) : [...sel, c.id])
+                      }}
                     >
                       {shared.has(c.platform) ? (
                         <span className="chp-acc">
@@ -510,7 +516,7 @@ function Editor({
                 void onFiles(e.dataTransfer.files)
               }}
             >
-              {selC.length > 1 && (
+              {tabs && (
                 <div className="ctabs">
                   <button
                     type="button"

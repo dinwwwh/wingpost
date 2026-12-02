@@ -201,6 +201,8 @@ describe('web app', () => {
       60,
     )
     await shot(page, '02-setup')
+    // Back from a platform's sign-in page, the address is Settings: Setup still ends on the calendar.
+    await page.goto(s.base + 'settings/channels?ch=bluesky&connected=1')
     await page.getByRole('button', { name: 'Open the calendar' }).click()
     // Posts are planned in the browser's time zone, not the server's.
     await until(async () => (await api.ok('state')).general.timezone === 'Asia/Saigon')
@@ -1358,6 +1360,17 @@ describe('web app', () => {
       await dialog.locator('.ctab', { hasText: bsky.account.name }).click()
       await dialog.locator(`.chp[aria-label="${bsky.name}"]`).click()
       await dialog.getByLabel('Post text').fill('Only for Mastodon')
+      // Put back, it does not take the typing again: All channels stays open.
+      await dialog.locator(`.chp[aria-label="${bsky.name}"]`).click()
+      await see(dialog.locator('.ctab-on'), 'All channels')
+      expect(await dialog.getByLabel('Post text').inputValue()).toBe('Only for Mastodon')
+      // With only Bluesky left, its own version is still in reach on its tab.
+      const mast = (await c.ok<any[]>('channels.list')).find((x) => x.id === 'mastodon')
+      await dialog.locator(`.chp[aria-label="${mast.name}"]`).click()
+      await dialog.locator('.ctab', { hasText: bsky.account.name }).click()
+      expect(await dialog.getByLabel('Post text').inputValue()).toBe('Short for Bluesky')
+      await dialog.locator(`.chp[aria-label="${mast.name}"]`).click()
+      await dialog.locator(`.chp[aria-label="${bsky.name}"]`).click()
       await dialog.getByRole('button', { name: 'Save draft' }).click()
       await gone(dialog)
       const saved = (await c.ok<any[]>('posts.list', { status: ['draft'] })).find(
@@ -2136,16 +2149,25 @@ describe('web app', () => {
           new Date((await api.ok('posts.get', { id: p.id })).scheduledAt).getTime() === d.getTime(),
       )
 
+    // Another post already sits at Tuesday 2 PM, over that hour.
+    const tue = day(1, 14)
+    const there = await api.ok('posts.save', {
+      channels: ['linkedin'],
+      text: 'Already there',
+      action: 'schedule',
+      scheduledAt: tue,
+    })
+
     const page = track(await browser.newPage())
     await login(page, 'full', 'Laptop')
     await page.getByRole('button', { name: 'Next week' }).click()
-    // Week view: drop it on Tuesday at 2 PM.
-    const tue = day(1, 14)
+    // Week view: drop it on Tuesday at 2 PM, onto the other post (force: no check of what is on top).
     await page.locator('.ev', { hasText: 'Drag me' }).dragTo(
       page.getByRole('button', {
         name: `New post on Tue ${tue.getUTCDate()} at 2 PM`,
         exact: true,
       }),
+      { force: true },
     )
     await see(page.locator('.toast'), 'Moved to')
     await movedTo(tue)
@@ -2172,6 +2194,7 @@ describe('web app', () => {
       .getByRole('button', { name: 'Week' })
       .click()
     await api.ok('posts.remove', { id: p.id })
+    await api.ok('posts.remove', { id: there.id })
     await api.ok('channels.remove', { id: 'linkedin' })
     await api.ok('settings.saveGeneral', { timezone })
     await page.close()

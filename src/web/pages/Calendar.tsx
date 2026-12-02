@@ -254,7 +254,7 @@ export function Calendar() {
                     )
                   })}
                 </div>
-                <div className="cal-body">
+                <div className={dragId ? 'cal-body cal-dragging' : 'cal-body'}>
                   <div className="hours">
                     {hours.map((h) => (
                       <div key={h} className="hl">
