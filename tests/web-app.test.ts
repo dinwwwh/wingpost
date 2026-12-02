@@ -404,7 +404,7 @@ describe('web app', () => {
     await page.close()
   }, 30_000)
 
-  test('notifications on a device follow its sign-in: off after signing out, back on after a sign-out elsewhere', async () => {
+  test('notifications on a device follow its sign-in: off after signing out, back on after a sign-out elsewhere, and a subscription the browser replaces follows', async () => {
     const { ctx, sub } = await pushBrowser()
     const c = await signIn(s, 'full', 'Desk')
     await c.ok('settings.finishSetup')
@@ -444,10 +444,28 @@ describe('web app', () => {
     const id = (await c.ok<any[]>('access.sessions')).find((x) => x.name === 'Push laptop')?.id
     await c.ok('access.revoke', { id })
     expect(await pushed()).toBe(0)
+    // Signing in again is enough: Settings need not be opened.
     await login(page, 'full', 'Push laptop')
+    await page.waitForLoadState('networkidle')
+    expect(await pushed()).toBe(1)
     await page.goto(s.base + 'settings/general')
     await see(page.locator('.card-h p'), 'This device gets a notification')
-    expect(await pushed()).toBe(1)
+
+    // The browser replaces the subscription (a new key): the server sends to the new one.
+    const worker = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent('serviceworker'))
+    await worker.evaluate(async (keys) => {
+      const fake = (endpoint: string) => ({ endpoint, toJSON: () => ({ endpoint, keys }) })
+      const e: any = new (self as any).ExtendableEvent('pushsubscriptionchange')
+      let done: Promise<unknown> = Promise.resolve()
+      e.waitUntil = (p: Promise<unknown>) => (done = p)
+      e.oldSubscription = fake('https://push.example/this-browser')
+      e.newSubscription = fake('https://push.example/renewed')
+      self.dispatchEvent(e)
+      await done
+    }, sub.keys)
+    expect(await pushed()).toBe(0)
+    expect(up.find((x) => x.path === '/renewed')).toHaveLength(1)
+    await c.ok('push.unsubscribe', { endpoint: 'https://push.example/renewed' })
     await c.ok('push.unsubscribe', { endpoint: 'https://push.example/desk' })
     await ctx.close()
   }, 30_000)
@@ -1815,6 +1833,31 @@ describe('web app', () => {
     await gone(row)
     expect(await page.getByRole('dialog').count()).toBe(0)
     await page.close()
+  }, 30_000)
+
+  test('on a phone, Settings stays where you scrolled when something changes', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    await connectAll(c)
+    const before = (await c.ok('state')).general
+    const ctx = await browser.newContext({ ...devices['iPhone 13'] })
+    const page = track(await ctx.newPage())
+    await login(page, 'full', 'Phone settings')
+    await page.goto(s.base + 'settings/channels?ch=facebook')
+    await until(async () => (await page.evaluate(() => scrollY)) > 0)
+    const y = await page.evaluate(() => scrollY)
+    // Renamed on another device: the next look brings it, and the page does not jump.
+    const fresh = page.waitForResponse('**/api/rpc/state')
+    await c.ok('settings.saveGeneral', { workspaceName: 'Moved', timezone: before.timezone })
+    await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+    await fresh
+    await page.waitForTimeout(300)
+    expect(await page.evaluate(() => scrollY)).toBe(y)
+    await c.ok('settings.saveGeneral', {
+      workspaceName: before.workspaceName,
+      timezone: before.timezone,
+    })
+    await ctx.close()
   }, 30_000)
 
   test('an open post stays open when a check in the background fails', async () => {
