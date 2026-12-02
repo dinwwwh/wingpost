@@ -59,6 +59,11 @@ export type MediaFile = {
 }
 
 /** The file under its own name, for a form: a file on disk would otherwise go under its path. */
+/** Waits before look `n` at an upload still processing: 1, 2, 4, then every 5 seconds. */
+export const pollWait = (n: number) => Bun.sleep(Math.min(1000 * 2 ** n, 5000))
+/** Looks at that pace in about 10 minutes. */
+export const POLLS_10_MIN = 122
+
 export const named = (m: MediaFile) => new File([m.file], m.name, { type: m.mime })
 
 export type PublishPart = { text: string; media: MediaFile[] }

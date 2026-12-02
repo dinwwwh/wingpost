@@ -202,12 +202,12 @@ function Editor({
   const asOne = plainC.length
     ? `${names(plainC)} get${plainC.length === 1 ? 's' : ''} one post with all parts`
     : ''
+  const ways = Object.entries(HOW)
+    .map(([k, how]) => [threadC.filter((c) => c.threads === k), how] as const)
+    .filter(([cs]) => cs.length)
+    .map(([cs, how]) => `${names(cs)} ${how}`)
   const threadNote = canThread
-    ? `The thread goes to ${Object.entries(HOW)
-        .map(([k, how]) => [threadC.filter((c) => c.threads === k), how] as const)
-        .filter(([cs]) => cs.length)
-        .map(([cs, how]) => `${names(cs)} ${how}`)
-        .join('; ')}${asOne ? `; ${asOne}` : ''}.`
+    ? `The thread goes to ${[...ways, asOne].filter(Boolean).join('; ')}.`
     : thread.length && asOne
       ? `${asOne}.`
       : ''
@@ -225,7 +225,8 @@ function Editor({
   const frac = limitC ? Math.min(1, used / limitC.limit) : 0
 
   // Undefined while the Date or Time field is cleared.
-  const when = ((d) => (isNaN(+d) ? undefined : d))(fromZoned(date, time, tz))
+  const at = fromZoned(date, time, tz)
+  const when = isNaN(+at) ? undefined : at
   const input = (action: 'draft' | 'schedule' | 'now' | 'queue') => ({
     id: post?.id,
     channels: sel,
