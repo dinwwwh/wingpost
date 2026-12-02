@@ -3,7 +3,7 @@ import { and, eq, inArray, isNotNull, ne } from 'drizzle-orm'
 import { BRAND } from '../../brand'
 import { errMsg } from '../../core/errors'
 import type { Instance } from '../../core/instance'
-import { type JobRow, PermanentError, RetryLater } from '../../core/jobs'
+import { type JobRow, NotNow, PermanentError, RetryLater } from '../../core/jobs'
 import { shift } from '../../core/time'
 import {
   ApiError,
@@ -21,7 +21,7 @@ import { auditPost } from './audit'
 import * as channels from './channels'
 import * as media from './media'
 import { get as getPost, mediaOf, missingFile, row as postRow } from './posts'
-import { tz } from './settings'
+import { queuePaused, tz } from './settings'
 
 const mediaFiles = (inst: Instance, rows: ReturnType<typeof mediaOf>): MediaFile[] =>
   rows.map(({ postId: _, fileKey, ...m }) => ({
@@ -35,10 +35,11 @@ const busy = new WeakMap<Instance, Set<string>>()
 
 // What is being sent to each channel. Sends to one channel go one after another, in the order
 // their jobs started, so posts caught up after downtime keep their order (a smaller one never jumps ahead).
+// A post waiting its turn takes no job slot, so other channels go on meanwhile.
 const lanes = new WeakMap<Instance, Map<string, Promise<unknown>>>()
 function inLane<T>(inst: Instance, channelId: string, fn: () => Promise<T>): Promise<T> {
   const m = lanes.get(inst) ?? lanes.set(inst, new Map()).get(inst)!
-  const run = (m.get(channelId) ?? Promise.resolve()).then(fn)
+  const run = inst.jobs.aside(m.get(channelId) ?? Promise.resolve()).then(fn)
   const tail = run.catch(() => {})
   m.set(channelId, tail)
   void tail.then(() => m.get(channelId) === tail && m.delete(channelId))
@@ -112,6 +113,8 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
     .join(' ')
   // How long each channel that can pass with time should wait (0: the usual backoff).
   const waits = new Map<string, number>()
+  // Channels whose turn came after the queue was paused: nothing went out there.
+  const held = new Set<string>()
   // A long wait (a daily limit) says when the next try is, in the person's time zone.
   const next = (msg: string, ms: number) =>
     ms >= 10 * 60_000 && job.attempts < 2 * job.maxAttempts
@@ -148,6 +151,10 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
       return `${name}: ${next(tg.error ?? 'Waiting for its limit to reset.', ms)}`
     }
     return inLane(inst, id, async () => {
+      if (queuePaused(inst)) {
+        held.add(id)
+        return
+      }
       const ctx = channels.ctxOf(inst, r)
       const done = [...(tg.remoteParts ?? [])]
       const key = (i: number) => `${post.createdAt.getTime()}|${postId}.${id}|${i}`
@@ -245,6 +252,15 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
   const errors = (await Promise.all(targets.map((t, n) => one(t, n)))).filter(
     (e) => e !== undefined,
   )
+  // Paused while it waited its turn: it waits as scheduled (it can be edited), and goes on resume.
+  if (held.size) {
+    inst.db
+      .update(posts)
+      .set({ status: 'scheduled', failReason: errors.join('\n') || null, updatedAt: inst.now() })
+      .where(eq(posts.id, postId))
+      .run()
+    throw new NotNow('The queue is paused.')
+  }
 
   if (!errors.length) {
     const now = inst.now()

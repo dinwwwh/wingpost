@@ -24,11 +24,18 @@ export class RetryLater extends Error {
   }
 }
 
+/** Throw from a handler to hand the job back untried (a paused queue): it runs again once it may. */
+export class NotNow extends Error {}
+
 /** SQLite-backed job queue: scheduled runs, retries with backoff, dedupe keys. */
 export class Jobs {
   private handlers = new Map<string, JobHandler>()
   private timer: ReturnType<typeof setInterval> | null = null
   private inflight = new Set<Promise<void>>()
+  /** Running jobs only waiting their turn (see `aside`): they take no slot. */
+  private waiting = 0
+  /** The clock at the last tick, to see it jump back. */
+  private lastTick = 0
   /** Called once a job has failed for good. */
   onFailed?: (job: JobRow, error: string) => void
   /** Runs when the server starts taking jobs, after a crash's running jobs are put back. */
@@ -128,11 +135,24 @@ export class Jobs {
   /** Jobs that may run at once, so one slow job (a hung platform, a big backup) never holds up a scheduled post. */
   concurrency = 4
 
+  /** A running job waiting on `p` (its turn on a channel) frees its slot meanwhile. */
+  async aside<T>(p: Promise<T>): Promise<T> {
+    this.waiting++
+    try {
+      return await p
+    } finally {
+      this.waiting--
+    }
+  }
+
   /** Claims due jobs into free slots and starts them. */
   tick() {
-    const free = this.concurrency - this.inflight.size
-    if (free <= 0) return
     const t = this.now()
+    // The clock was set back (NTP after it ran ahead): runs queued by the old time come sooner.
+    if (+t < this.lastTick - 60_000) this.catchUp()
+    this.lastTick = +t
+    const free = this.concurrency - (this.inflight.size - this.waiting)
+    if (free <= 0) return
     const kinds = [...this.handlers.keys()].filter((k) => !this.held.get(k)?.())
     if (!kinds.length) return
     const due = this.db
@@ -166,34 +186,44 @@ export class Jobs {
     const attempts = job.attempts + 1
     try {
       await this.handlers.get(job.kind)!(job.payload, { ...job, attempts })
-      this.db
-        .update(jobs)
-        .set({ status: 'done', lastError: null, updatedAt: this.now() })
-        .where(eq(jobs.id, job.id))
-        .run()
     } catch (e) {
-      const msg = errMsg(e)
-      const final =
-        e instanceof PermanentError ||
-        attempts >= job.maxAttempts * (e instanceof RetryLater ? 2 : 1)
-      // A rate limit that says when to come back wins over the usual backoff.
-      const backoff = Math.max(
-        Math.min(60 * 60_000, this.retryBaseMs * 2 ** (attempts - 1)),
-        e instanceof RetryLater ? e.ms : 0,
-      )
+      if (!(e instanceof NotNow)) return this.failed(job, attempts, e)
+      // Handed back untried: this run does not count.
       this.db
         .update(jobs)
-        .set({
-          status: final ? 'failed' : 'pending',
-          lastError: msg,
-          runAt: shift(this.now(), backoff),
-          updatedAt: this.now(),
-        })
+        .set({ status: 'pending', attempts: job.attempts, updatedAt: this.now() })
         .where(eq(jobs.id, job.id))
         .run()
-      this.log.warn(`${job.kind} failed${final ? '' : ', will retry'}`, msg)
-      if (final) this.onFailed?.({ ...job, attempts, status: 'failed', lastError: msg }, msg)
+      return
     }
+    this.db
+      .update(jobs)
+      .set({ status: 'done', lastError: null, updatedAt: this.now() })
+      .where(eq(jobs.id, job.id))
+      .run()
+  }
+
+  private failed(job: JobRow, attempts: number, e: unknown) {
+    const msg = errMsg(e)
+    const final =
+      e instanceof PermanentError || attempts >= job.maxAttempts * (e instanceof RetryLater ? 2 : 1)
+    // A rate limit that says when to come back wins over the usual backoff.
+    const backoff = Math.max(
+      Math.min(60 * 60_000, this.retryBaseMs * 2 ** (attempts - 1)),
+      e instanceof RetryLater ? e.ms : 0,
+    )
+    this.db
+      .update(jobs)
+      .set({
+        status: final ? 'failed' : 'pending',
+        lastError: msg,
+        runAt: shift(this.now(), backoff),
+        updatedAt: this.now(),
+      })
+      .where(eq(jobs.id, job.id))
+      .run()
+    this.log.warn(`${job.kind} failed${final ? '' : ', will retry'}`, msg)
+    if (final) this.onFailed?.({ ...job, attempts, status: 'failed', lastError: msg }, msg)
   }
 
   /** Removes finished jobs older than a week: nothing reads them, and every backup copies them. */
@@ -209,17 +239,21 @@ export class Jobs {
       .run()
   }
 
-  start(intervalMs = 5000) {
-    if (this.timer) return
-    // Jobs left "running" by a crash become pending again.
-    this.db.update(jobs).set({ status: 'pending' }).where(eq(jobs.status, 'running')).run()
-    this.onStart?.()
-    // A run queued further off than one interval was set while the clock ran ahead: run it soon.
+  /** A run queued further off than one interval was set while the clock ran ahead: run it soon. */
+  private catchUp() {
     for (const r of this.recurring) {
       const at = this.nextRun(r.kind)
       if (at == null || at > +this.now() + r.everyMs)
         this.queueRun(r.kind, this.firstRunMs ?? r.firstMs)
     }
+  }
+
+  start(intervalMs = 5000) {
+    if (this.timer) return
+    // Jobs left "running" by a crash become pending again.
+    this.db.update(jobs).set({ status: 'pending' }).where(eq(jobs.status, 'running')).run()
+    this.onStart?.()
+    this.catchUp()
     this.timer = setInterval(() => {
       try {
         this.tick()

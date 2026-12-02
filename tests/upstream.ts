@@ -854,7 +854,11 @@ export function startUpstream() {
           if (state.dcForum) {
             const payload = JSON.parse(String(body?.payload_json ?? '{}'))
             const thread = u.searchParams.get('thread_id')
-            if (payload.thread_name) return json({ id: String(9000 + ++seq), channel_id: '4444' })
+            // A forum post opens a thread whose id is its first message's.
+            if (payload.thread_name) {
+              const id = String(9000 + ++seq)
+              return json({ id, channel_id: id })
+            }
             if (!thread)
               return json(
                 {
