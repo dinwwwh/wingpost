@@ -100,7 +100,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
   const t = inst.now()
   inst.db
     .update(posts)
-    .set({ status: 'publishing', attempts: job.attempts, lastTryAt: t, updatedAt: t })
+    .set({ status: 'publishing', attempts: job.attempts - job.waits, lastTryAt: t })
     .where(eq(posts.id, postId))
     .run()
 
@@ -141,8 +141,9 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
       set({ status: 'failed', error: msg })
       return `${name}: ${msg}`
     }
-    // Turned off since the post was scheduled: nothing goes out there.
-    if (!r.enabled) return fail(`${name} is turned off. Turn it on in Settings, then use Retry.`)
+    // Turned off since the post was scheduled (or while it waited its turn): nothing goes out there.
+    const off = () => fail(`${name} is turned off. Turn it on in Settings, then use Retry.`)
+    if (!r.enabled) return off()
     if (gone) return fail(gone)
     // Still waiting out a rate limit here: the other channels go on without it.
     if (tg.retryAt && tg.retryAt > t) {
@@ -155,6 +156,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
         held.add(id)
         return
       }
+      if (!channels.row(inst, id).enabled) return off()
       const ctx = channels.ctxOf(inst, r)
       const done = [...(tg.remoteParts ?? [])]
       const key = (i: number) => `${post.createdAt.getTime()}|${postId}.${id}|${i}`
@@ -256,7 +258,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
   if (held.size) {
     inst.db
       .update(posts)
-      .set({ status: 'scheduled', failReason: errors.join('\n') || null, updatedAt: inst.now() })
+      .set({ status: 'scheduled', failReason: errors.join('\n') || null })
       .where(eq(posts.id, postId))
       .run()
     throw new NotNow('The queue is paused.')
@@ -266,7 +268,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
     const now = inst.now()
     inst.db
       .update(posts)
-      .set({ status: 'published', publishedAt: now, failReason: null, updatedAt: now })
+      .set({ status: 'published', publishedAt: now, failReason: null })
       .where(eq(posts.id, postId))
       .run()
     auditPost(inst, null, 'post.published', getPost(inst, postId))
@@ -275,7 +277,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
   const msg = errors.join('\n')
   // On the last try a channel that only had a blip is done; one waiting out a known reset (a rate
   // limit) waits on, so a quick retry elsewhere never uses up its tries.
-  if (job.attempts >= job.maxAttempts && [...waits.values()].some(Boolean)) {
+  if (job.attempts - job.waits >= job.maxAttempts && [...waits.values()].some(Boolean)) {
     const blips = [...waits].filter(([, ms]) => !ms).map(([id]) => id)
     for (const id of blips) waits.delete(id)
     inst.db
@@ -286,7 +288,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
   }
   inst.db
     .update(posts)
-    .set({ status: 'scheduled', failReason: msg, updatedAt: inst.now() })
+    .set({ status: 'scheduled', failReason: msg })
     .where(eq(posts.id, postId))
     .run()
   // Retrying only helps when some target failed for a reason that can pass; the next try is
@@ -323,11 +325,7 @@ function unsure(name: string, item: number, parts: number) {
  * is paused it can still be edited or deleted. Its next try checks what may already be out.
  */
 export function putBackPublishing(inst: Instance) {
-  inst.db
-    .update(posts)
-    .set({ status: 'scheduled', updatedAt: inst.now() })
-    .where(eq(posts.status, 'publishing'))
-    .run()
+  inst.db.update(posts).set({ status: 'scheduled' }).where(eq(posts.status, 'publishing')).run()
 }
 
 /** Called when the job gives up: the post shows as failed with the reason. */
@@ -339,7 +337,7 @@ export function markFailed(inst: Instance, postId: string, reason: string) {
       .run()
     return tx
       .update(posts)
-      .set({ status: 'failed', failReason: reason, updatedAt: inst.now() })
+      .set({ status: 'failed', failReason: reason })
       .where(and(eq(posts.id, postId), ne(posts.status, 'published')))
       .returning({ id: posts.id })
       .get()

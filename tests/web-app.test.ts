@@ -444,10 +444,13 @@ describe('web app', () => {
     const id = (await c.ok<any[]>('access.sessions')).find((x) => x.name === 'Push laptop')?.id
     await c.ok('access.revoke', { id })
     expect(await pushed()).toBe(0)
-    // Signing in again is enough: Settings need not be opened.
-    await login(page, 'full', 'Push laptop')
-    await page.waitForLoadState('networkidle')
-    expect(await pushed()).toBe(1)
+    // Signing in again is enough, on the page that went to the sign-in screen: Settings need not
+    // be opened, nor the page reloaded.
+    await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+    await page.locator('#code-in').fill(await s.code('full', 'Push laptop'))
+    await page.getByRole('button', { name: 'Unlock workspace' }).click()
+    await gone(page.locator('#code-in'))
+    await until(async () => (await pushed()) === 1)
     await page.goto(s.base + 'settings/general')
     await see(page.locator('.card-h p'), 'This device gets a notification')
 
@@ -2051,6 +2054,36 @@ describe('web app', () => {
     }
   }, 30_000)
 
+  test('a key pasted here leaves a channel changed on another device meanwhile as it is', async () => {
+    const fresh = await startServer({ upstream: up.url })
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    try {
+      const c = await signIn(fresh, 'full', 'API')
+      await c.ok('settings.finishSetup')
+      await connectTelegram(c)
+      await page.goto(`${fresh.base}settings/channels?ch=telegram`)
+      await page.locator('#code-in').fill(await fresh.code('full', 'Laptop'))
+      await page.getByRole('button', { name: 'Unlock workspace' }).click()
+      await see(page.getByLabel('Channel'))
+      expect(await page.getByLabel('Channel').inputValue()).toBe('@mychannel')
+      // Another device moves the channel; here a new bot token is pasted.
+      await c.ok('channels.saveKeys', {
+        id: 'telegram',
+        keys: { chat: '@second', botToken: '42:tg-secret' },
+      })
+      await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+      await page.getByLabel('Bot token').fill('42:tg-secret')
+      await page.getByRole('button', { name: 'Save and test' }).click()
+      await see(page.locator('.tnote-ok'), 'Connected as')
+      const tg = (await c.ok<any[]>('channels.list')).find((x) => x.id === 'telegram')
+      expect(tg.fields.find((f: any) => f.key === 'chat').value).toBe('@second')
+      expect(await page.getByLabel('Channel').inputValue()).toBe('@second')
+    } finally {
+      await page.close()
+      await fresh.stop()
+    }
+  }, 30_000)
+
   test('a Mastodon account saved with a stray space stays saved; a revoked token asks for a new one; removing it says where its posts went', async () => {
     const fresh = await startServer({ upstream: up.url })
     const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
@@ -2093,6 +2126,65 @@ describe('web app', () => {
       )
     } finally {
       await page.close()
+      await fresh.stop()
+    }
+  }, 30_000)
+
+  test('on a tablet the inbox opens at the top of its list, and a long conversation keeps its newest message in view', async () => {
+    const fresh = await startServer({ upstream: up.url })
+    const at = (min: number) => new Date(Date.now() - min * 60_000).toISOString()
+    const mention = (id: string, text: string, convo: string, min: number) => ({
+      id,
+      text,
+      author_id: '7',
+      conversation_id: convo,
+      created_at: at(min),
+    })
+    try {
+      const c = await signIn(fresh, 'full', 'API')
+      await c.ok('settings.finishSetup')
+      await connectAll(c)
+      // The newest conversation is a long one; 30 more people wrote before it.
+      up.state.xMentions = [
+        ...Array.from({ length: 30 }, (_, i) =>
+          mention(`long${i}`, `Message ${i}`, 'long', 30 - i),
+        ),
+        ...Array.from({ length: 30 }, (_, i) => mention(`m${i}`, `hi ${i}`, `c${i}`, 40 + i)),
+      ]
+      await c.ok('inbox.sync')
+      const open = async (viewport: { width: number; height: number }) => {
+        const page = track(await browser.newPage({ viewport }))
+        await page.goto(`${fresh.base}inbox`)
+        await page.locator('#code-in').fill(await fresh.code('full', 'Laptop'))
+        await page.getByRole('button', { name: 'Unlock workspace' }).click()
+        await see(page.locator('.bubble'), 'Message 29')
+        return page
+      }
+      // On a tablet the conversation sits under the list: the one opened by itself leaves the
+      // page where it is.
+      const tablet = await open({ width: 820, height: 1180 })
+      await Bun.sleep(300)
+      expect(await tablet.evaluate(() => scrollY)).toBe(0)
+      await tablet.close()
+      // Side by side, a reply sent and one that comes in both show at the bottom of the pane.
+      const page = await open({ width: 1280, height: 800 })
+      const inView = async (text: string) => {
+        const pane = (await page.locator('.ib-thread').boundingBox())!
+        const b = (await page.locator('.bubble', { hasText: text }).boundingBox())!
+        return b.y + b.height <= pane.y + pane.height + 1
+      }
+      expect(await inView('Message 29')).toBe(true)
+      await page.getByLabel('Reply').fill('Thanks, all')
+      await page.getByRole('button', { name: 'Send' }).click()
+      await see(page.locator('.bubble'), 'Thanks, all')
+      await until(() => inView('Thanks, all'))
+      up.state.xMentions.push(mention('long30', 'One more', 'long', 0))
+      await page.getByRole('button', { name: 'Check for replies' }).click()
+      await see(page.locator('.bubble'), 'One more')
+      await until(() => inView('One more'))
+      await page.close()
+    } finally {
+      up.state.xMentions = []
       await fresh.stop()
     }
   }, 30_000)
@@ -2262,6 +2354,58 @@ describe('web app', () => {
     await c.ok('backup.removeStorage')
     void s3.stop()
   }, 30_000)
+
+  test('after Restore the page waits for the restarted server, however long the old one takes to finish', async () => {
+    const s3 = startS3()
+    const fresh = await startServer({ upstream: up.url })
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    let back: Awaited<ReturnType<typeof startServer>> | null = null
+    try {
+      const c = await signIn(fresh, 'full', 'API')
+      await c.ok('settings.finishSetup')
+      await connectAll(c)
+      await c.ok('backup.saveStorage', {
+        endpoint: s3.endpoint,
+        bucket: s3.bucket,
+        region: '',
+        prefix: '',
+        accessKeyId: s3.accessKeyId,
+        secretAccessKey: 's3-secret-value',
+      })
+      const b = await c.ok('backup.now')
+      await page.goto(`${fresh.base}settings/backup`)
+      await page.locator('#code-in').fill(await fresh.code('full', 'Laptop'))
+      await page.getByRole('button', { name: 'Unlock workspace' }).click()
+      // A post is going out and Bluesky is slow to answer: the server finishes it before stopping.
+      up.fail['com.atproto.repo.createRecord'] = {
+        status: 200,
+        body: { uri: 'at://did:plc:me/app.bsky.feed.post/slow', cid: 'c1' },
+        hangMs: 18_000,
+        times: 1,
+      }
+      await c.ok('posts.save', { channels: ['bluesky'], text: 'Slow', action: 'now' })
+      await until(async () => up.seen.some((x) => x.path.endsWith('createRecord')))
+      let loads = 0
+      page.on('load', () => loads++)
+      await page
+        .locator('.bk-list .drow', { hasText: b.name })
+        .getByRole('button', { name: 'Restore' })
+        .click()
+      await page.getByRole('button', { name: 'Restore this backup' }).click()
+      await see(page.getByRole('status'), 'Restoring…')
+      expect(await fresh.proc.exited).toBe(0)
+      // The old server answered all along: the page did not reload onto it.
+      expect(loads).toBe(0)
+      back = await startServer({ upstream: up.url, dataDir: fresh.dataDir, port: fresh.port })
+      await until(async () => loads > 0)
+      await gone(page.getByRole('status').filter({ hasText: 'Restoring…' }))
+    } finally {
+      delete up.fail['com.atproto.repo.createRecord']
+      await page.close()
+      await (back ?? fresh).stop()
+      void s3.stop()
+    }
+  }, 60_000)
 
   test('failing backups show a strip to Full sessions only', async () => {
     const s3 = startS3()

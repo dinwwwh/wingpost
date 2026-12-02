@@ -217,7 +217,10 @@ function Detail({
   box: React.Ref<HTMLDivElement>
 }) {
   const { canFull, tz } = useApp()
-  const [vals, setVals] = React.useState(() => kept(c))
+  // The fields as opened or last saved here: only what was changed since is sent, so a change
+  // made on another device meanwhile stays.
+  const [base, setBase] = React.useState(() => kept(c))
+  const [vals, setVals] = React.useState(base)
   const [busy, setBusy] = React.useState(false)
   // What the last test found, as the server keeps it.
   const note =
@@ -232,11 +235,12 @@ function Detail({
   // Changing a plain field clears saved secrets on the server (of the app, or of the account),
   // so they must be pasted again.
   const reenter = (app: boolean) =>
-    c.fields.some((f) => f.app === app && !f.secret && vals[f.key] !== (f.value ?? ''))
+    c.fields.some((f) => f.app === app && !f.secret && vals[f.key] !== base[f.key])
   const saved = (f: Channel['fields'][number]) => f.set && !(f.secret && reenter(f.app))
   const filled = (f: Channel['fields'][number]) => saved(f) || !!vals[f.key]?.trim()
   const missing = c.fields.some((f) => !f.optional && !filled(f))
-  const dirty = c.fields.some((f) => (f.secret ? !!vals[f.key] : vals[f.key] !== (f.value ?? '')))
+  const changed = c.fields.filter((f) => vals[f.key] !== base[f.key])
+  const dirty = changed.length > 0
   const own = c.fields.filter((f) => !f.app)
   // X: the app owner pastes the access token; any other account signs in.
   const needsOAuth =
@@ -246,7 +250,10 @@ function Detail({
   async function save() {
     if (dirty) {
       // The fields as saved (trimmed, say), so nothing looks changed afterwards.
-      setVals(kept(await api.channels.saveKeys({ id: c.id, keys: vals })))
+      const keys = Object.fromEntries(changed.map((f) => [f.key, vals[f.key]]))
+      const now = kept(await api.channels.saveKeys({ id: c.id, keys }))
+      setBase(now)
+      setVals(now)
     }
   }
   async function run() {

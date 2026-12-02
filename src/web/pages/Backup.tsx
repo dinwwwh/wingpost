@@ -32,7 +32,9 @@ export function Backup() {
   const [backingUp, setBackingUp] = React.useState(false)
   React.useEffect(() => {
     if (!restoring) return
-    // The server restarts with the backup in place: reload once it answers again.
+    // The server restarts with the backup in place: reload once the new one answers. The old one
+    // keeps answering while running jobs finish, so it is told apart by its boot id.
+    const was = state.boot
     let down = false
     const start = Date.now()
     const check = async () => {
@@ -41,8 +43,14 @@ export function Backup() {
         () => false,
       )
       if (!ok) down = true
-      // Back up after going down (or a quick restart that was never seen down).
-      else if (down || Date.now() - start > 15_000) location.reload()
+      else if (
+        down ||
+        (await api.state().then(
+          (s) => s.boot,
+          () => null,
+        )) !== was
+      )
+        location.reload()
       if (Date.now() - start > 30_000) setRestoring('slow')
     }
     const t = setInterval(() => void check(), 1000)
