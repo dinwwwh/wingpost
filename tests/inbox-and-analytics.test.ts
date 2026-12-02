@@ -1207,6 +1207,62 @@ describe('saving X credits', () => {
 })
 
 describe('saving X credits on older posts', () => {
+  test('a failed X read keeps the numbers X already gave, and the next look asks only for the rest', async () => {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url })
+    try {
+      const c2 = await signIn(s2)
+      await connectAll(c2)
+      const p = await c2.ok('posts.save', { channels: ['x'], text: 'First', action: 'now' })
+      await waitForPost(c2, p.id, 'published')
+      // 120 more posts on X this week; one is a photo with no text.
+      const db = new Database(join(s2.dataDir, 'wingpost.sqlite'))
+      const now = Date.now()
+      for (let i = 0; i < 120; i++) {
+        db.run(
+          "INSERT INTO posts (id, status, text, created_at, updated_at) VALUES (?, 'published', ?, ?, ?)",
+          [`many${i}`, i ? `Post ${i}` : '', now, now],
+        )
+        db.run(
+          "INSERT INTO post_targets (post_id, channel_id, status, remote_id, published_at) VALUES (?, 'x', 'published', ?, ?)",
+          [`many${i}`, `t${i}`, now],
+        )
+      }
+      // X answers the first 100 and fails on the rest.
+      up2.fail['api.x.com/2/tweets'] = {
+        status: 503,
+        body: { detail: 'down' },
+        method: 'GET',
+        after: 1,
+      }
+      const asked = () =>
+        up2
+          .find((x) => x.method === 'GET' && x.path === '/2/tweets')
+          .flatMap((x) => x.query.ids.split(','))
+      expect((await c2.ok('analytics.report', { days: 7 })).failed).toHaveLength(1)
+      expect(asked()).toHaveLength(121)
+      const kept = () =>
+        db
+          .query<{ n: number }, []>("SELECT count(*) AS n FROM metrics WHERE channel_id = 'x'")
+          .get()!.n
+      expect(kept()).toBe(100)
+      up2.clear()
+      expect((await c2.ok('analytics.report', { days: 7 })).failed).toEqual([])
+      expect(asked()).toHaveLength(21)
+      expect(kept()).toBe(121)
+      // A post with no text says so in Top posts.
+      db.run("UPDATE metrics SET likes = 1000 WHERE post_id = 'many0'")
+      expect((await c2.ok('analytics.report', { days: 7 })).top[0]).toMatchObject({
+        postId: 'many0',
+        text: '(no text)',
+      })
+      db.close()
+    } finally {
+      await s2.stop()
+      void up2.stop()
+    }
+  }, 30_000)
+
   test('numbers on posts older than two days are asked for at most once a day, and last week is there to compare', async () => {
     const up2 = startUpstream()
     const s2 = await startServer({ upstream: up2.url })

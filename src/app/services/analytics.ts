@@ -6,6 +6,7 @@ import { errMsg } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { shift } from '../../core/time'
 import { platform } from '../platforms'
+import type { Metrics } from '../platforms/types'
 import { channels as channelRows, metrics, posts, postTargets } from '../schema'
 import { addDays, fromZoned, zoned } from '../time'
 import { rest, resting } from './background'
@@ -80,11 +81,9 @@ async function refresh(inst: Instance, since: Date, channel?: string) {
       const n = Math.max((parts?.length ?? 1) - 1, 0)
       return p.threads === 'replies' ? Math.min(n, 1) : n
     }
-    try {
-      const m = await p.metrics(
-        channels.ctxFor(inst, ch),
-        list.map((r) => r.remoteId!),
-      )
+    // 100 at a time, each kept as it comes: a later failure never throws away numbers already
+    // paid for (on X every read costs money).
+    const save = (list: typeof rows, m: Record<string, Metrics>) =>
       // One write to disk for the whole batch.
       inst.db.transaction(() => {
         // A post removed while the numbers were on their way has nowhere to keep them.
@@ -112,6 +111,17 @@ async function refresh(inst: Instance, since: Date, channel?: string) {
             .run()
         }
       })
+    try {
+      for (let i = 0; i < list.length; i += 100) {
+        const part = list.slice(i, i + 100)
+        save(
+          part,
+          await p.metrics(
+            channels.ctxFor(inst, ch),
+            part.map((r) => r.remoteId!),
+          ),
+        )
+      }
       inst.settings.delete(`analytics:error:${ch}`)
     } catch (e) {
       rest(inst, ch, e)
@@ -256,7 +266,7 @@ export async function report(
     .map((r) => ({
       postId: r.postId,
       channelId: r.channelId,
-      text: r.text,
+      text: r.text.trim() || '(no text)',
       at: r.publishedAt,
       impressions: r.impressions,
       engagements: eng(r),

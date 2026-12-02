@@ -1,5 +1,6 @@
 import { Database } from 'bun:sqlite'
 import {
+  chmodSync,
   copyFileSync,
   existsSync,
   mkdirSync,
@@ -459,7 +460,8 @@ export async function openBackup(
 /** backups/ in the data folder, made when missing. */
 export function backupsDir(dataDir: string) {
   const dir = join(dataDir, 'backups')
-  mkdirSync(dir, { recursive: true })
+  // Copies of the database hold every saved key.
+  mkdirSync(dir, { recursive: true, mode: 0o700 })
   return dir
 }
 
@@ -468,6 +470,7 @@ export function copyDatabase(dataDir: string, db: Database, kind: string, t: num
   const file = join(backupsDir(dataDir), `${kind}-${t}.sqlite`)
   try {
     db.query('VACUUM INTO ?').run(file)
+    chmodSync(file, 0o600)
   } catch (e) {
     // Half a copy (a full disk) is no copy.
     rmSync(file, { force: true })
@@ -584,14 +587,16 @@ function checkBackup(dataDir: string, file: string, known: string[]) {
 }
 
 const NOTE = 'restored.json'
-type RestoreNote = { name: string; by?: string; failed?: string }
+/** `access`: the database replaced, whose sign-ins stay (null: sign everyone out). */
+type RestoreNote = { name: string; by?: string; failed?: string; access?: string | null }
 
 /**
  * Replaces the data folder contents with a backup tar. Run only while the server is stopped.
  * The backup's database is checked before anything is touched, and the current database is
  * kept as backups/pre-restore-<time>.sqlite. A backup from before plain secrets may hold
  * secret.key; the next start opens its secrets with it. Sign-ins and agent tokens stay as they
- * are (`keepAccess`). `note` is logged at the next start.
+ * are (`keepAccess`, at the next start: once an older backup is upgraded, every column lines up).
+ * `note` is logged then.
  */
 export function restoreBackup(
   dataDir: string,
@@ -607,7 +612,7 @@ export function restoreBackup(
     for (const e of entries) {
       const p = join(stage, e.name)
       mkdirSync(dirname(p), { recursive: true })
-      extractTo(file, e, p, e.name === 'secret.key' ? 0o600 : undefined)
+      extractTo(file, e, p, e.name === 'secret.key' || e.name === BRAND.dbFile ? 0o600 : undefined)
     }
     // Then each piece moves into place by a rename. The old media goes with the stage after: a
     // large library takes a while to delete, and a restore stopped then would leave no database.
@@ -617,13 +622,19 @@ export function restoreBackup(
     if (existsSync(media)) renameSync(media, join(stage, '.old-media'))
     for (const name of ['media', 'secret.key', BRAND.dbFile])
       if (existsSync(join(stage, name))) renameSync(join(stage, name), join(dataDir, name))
-    const db = openDatabase(join(dataDir, BRAND.dbFile))
-    try {
-      if (had) keepAccess(db, kept)
-    } finally {
-      db.close()
+    // Until then, nobody signs in with the backup's sign-ins.
+    if (had) {
+      const db = openDatabase(join(dataDir, BRAND.dbFile))
+      try {
+        keepAccess(db, null)
+      } finally {
+        db.close()
+      }
     }
-    writeFileSync(join(backupsDir(dataDir), NOTE), JSON.stringify(note))
+    writeFileSync(
+      join(backupsDir(dataDir), NOTE),
+      JSON.stringify(had ? { ...note, access: kept } : note),
+    )
     return { kept }
   } finally {
     rmSync(stage, { recursive: true, force: true })
@@ -684,13 +695,17 @@ function keepAccess(db: Database, from: string | null) {
 
 /**
  * The Activity line for the last restore, once (the restored database has no record of it), and
- * whether it was restored.
+ * whether it was restored. Run after migrations: it puts back who could sign in before.
  */
-export function restoreNote(dataDir: string): { text: string; restored: boolean } | null {
+export function restoreNote(
+  dataDir: string,
+  db: Database,
+): { text: string; restored: boolean } | null {
   const f = join(dataDir, 'backups', NOTE)
   if (!existsSync(f)) return null
   try {
     const n: RestoreNote = JSON.parse(readFileSync(f, 'utf8'))
+    if (n.access !== undefined) keepAccess(db, n.access && existsSync(n.access) ? n.access : null)
     if (n.failed)
       return {
         text: `Could not restore ${n.name}: ${n.failed.replace(/\.$/, '')}.`,
