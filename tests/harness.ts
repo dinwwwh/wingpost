@@ -1,6 +1,6 @@
 import { Database } from 'bun:sqlite'
 import { randomBytes } from 'node:crypto'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { crc32, deflateSync } from 'node:zlib'
@@ -17,7 +17,13 @@ export const BIN = process.env.WINGPOST_BIN
   ? [resolve(ROOT, process.env.WINGPOST_BIN)]
   : ['bun', join(ROOT, 'src/main.ts')]
 
-export const tmp = (name = 'wp') => mkdtempSync(join(tmpdir(), `${name}-`))
+// Every temp folder made here, removed when the tests are done.
+const made = new Set<string>()
+export const tmp = (name = 'wp') => {
+  const dir = mkdtempSync(join(tmpdir(), `${name}-`))
+  made.add(dir)
+  return dir
+}
 
 export function freePort(): number {
   const s = Bun.serve({ port: 0, fetch: () => new Response() })
@@ -109,6 +115,9 @@ const running = new Set<Bun.Subprocess>()
 /** Stops every server left running (tests/preload.ts calls it once all tests are done). */
 export function stopAll() {
   for (const p of running) p.kill(9)
+  // A run leaves nothing in the temp folder: some tests fill gigabytes.
+  for (const dir of made) rmSync(dir, { recursive: true, force: true })
+  made.clear()
 }
 
 /** Starts the real server as a child process on a temp data folder. */

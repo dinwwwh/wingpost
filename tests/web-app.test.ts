@@ -3011,6 +3011,26 @@ describe('the calendar and queue over time', () => {
     await page.context().close()
   }, 30_000)
 
+  test('late in the evening the now line still moves with the clock, and Week in the queue opens the week', async () => {
+    await setUp('UTC')
+    const page = await open(new Date('2026-12-02T21:45:00Z'))
+    const today = page.locator('.dcol-today')
+    await see(today.locator('.now'))
+    const nine = (await today.getByRole('button', { name: / at 9 PM$/ }).boundingBox())!
+    const line = (await today.locator('.now').boundingBox())!
+    // 9:45 PM is three quarters down the 9 PM row.
+    expect(line.y).toBeGreaterThan(nine.y + nine.height / 2)
+    // The Calendar opens in the view it had last, but Week in the queue asks for the week.
+    const views = page.getByRole('group', { name: 'Calendar view' })
+    await views.getByRole('button', { name: 'Month' }).click()
+    await see(page.locator('.calm'))
+    await views.getByRole('button', { name: 'List' }).click()
+    await see(page.locator('.queue'))
+    await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Week' }).click()
+    await see(page.locator('.calw'))
+    await page.context().close()
+  }, 30_000)
+
   test('a post moved by someone else while you drag it ends the drag, and other posts still open', async () => {
     const api = await setUp('UTC')
     const now = new Date()
