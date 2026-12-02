@@ -121,6 +121,7 @@ export class Instance {
       throw e
     }
     if (copy) dropOlderCopies(this.dataDir, 'pre-migrate', copy)
+    const restored = restoreNote(this.dataDir, this.sqlite)
     this.db = orm(this.sqlite)
     this.settings = new Settings(this.db)
     // No longer used since secrets are plain (core:0001). Kept in backups/ so `rollback` to an
@@ -139,7 +140,6 @@ export class Instance {
       this.jobs.prune()
       this.files.sweep()
     })
-    const restored = restoreNote(this.dataDir)
     this.restored = !!restored?.restored
     if (restored) this.audit.add(null, 'backup.restore', restored.text)
     opts.app?.setup?.(this)

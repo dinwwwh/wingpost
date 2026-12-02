@@ -13,7 +13,7 @@ import {
 import { join, resolve } from 'node:path'
 
 import { version } from '../package.json'
-import { mp4, photo, runCli, signIn, startServer, tmp, until } from './harness'
+import { mcpClient, mp4, photo, runCli, signIn, startServer, tmp, until } from './harness'
 import { startS3, startUpstream } from './upstream'
 
 const ROOT = resolve(import.meta.dir, '..')
@@ -255,6 +255,36 @@ describe('upgrading', () => {
     await s.stop()
     void s3.stop()
   })
+
+  test('restoring a first-release backup keeps which device made each agent token, so signing that device out still ends them', async () => {
+    const old = firstReleaseFolder()
+    Bun.spawnSync(['tar', '-cf', 'old.tar', 'wingpost.sqlite'], { cwd: old })
+    const dir = tmp('wp-now')
+    let s = await startServer({ dataDir: dir })
+    const phone = await signIn(s, 'write', 'Phone')
+    const { token } = await phone.ok('tokens.create', { name: 'On the phone', scope: 'write' })
+    await s.stop()
+    expect((await runCli(dir, 'restore', join(old, 'old.tar'), '--yes')).code).toBe(0)
+    // Copies of the database hold every saved key: for the owner only.
+    const backups = join(dir, 'backups')
+    for (const f of [
+      backups,
+      join(dir, 'wingpost.sqlite'),
+      ...readdirSync(backups)
+        .filter((f) => f.endsWith('.sqlite'))
+        .map((f) => join(backups, f)),
+    ])
+      expect([f, statSync(f).mode & 0o077]).toEqual([f, 0])
+    s = await startServer({ dataDir: dir })
+    try {
+      expect((await mcpClient(s.base, token)('ping')).status).toBe(200)
+      // The phone is lost.
+      await (await signIn(s, 'full', 'Desk')).ok('access.revokeOthers')
+      expect((await mcpClient(s.base, token)('ping')).status).toBe(401)
+    } finally {
+      await s.stop()
+    }
+  }, 30_000)
 
   test('rollback puts back the database from before the upgrade; who is signed out stays out', async () => {
     const dir = firstReleaseFolder()
