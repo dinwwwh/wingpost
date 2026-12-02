@@ -1,8 +1,11 @@
 // Wingpost service worker. Scope is the server's base path (the folder this file is served from).
 const VERSION = '__VERSION__'
 const BASE = new URL('./', self.location).pathname
-// Its own cache: another Wingpost on this domain (at another path) keeps its own.
-const SHELL = `shell-${BASE}-${VERSION}`
+// Its own cache: another Wingpost on this domain (at another path) keeps its own. A path never has
+// a bare space, so one path's name never starts another's.
+const SHELL = `shell ${BASE} ${VERSION}`
+// This app's own page, not the one at the new path after a move (a redirect).
+const mine = (html) => html.includes(`<base href="${BASE}">`)
 
 // Cache the page and the scripts and styles it loads, so the app opens offline from the first visit.
 self.addEventListener('install', (e) => {
@@ -14,7 +17,7 @@ self.addEventListener('install', (e) => {
       const assets = [...html.matchAll(/(?:src|href)="\.?\/?(assets\/[^"]+)"/g)].map(
         (m) => BASE + m[1],
       )
-      await c.put(BASE, page)
+      if (mine(html)) await c.put(BASE, page)
       await c.addAll([...new Set(assets), `${BASE}manifest.webmanifest`, `${BASE}favicon.svg`])
       await self.skipWaiting()
     })(),
@@ -29,7 +32,9 @@ self.addEventListener('activate', (e) => {
         Promise.all(
           keys
             // Older copies of this one, and those named before caches had the path.
-            .filter((k) => k !== SHELL && (k.startsWith(`shell-${BASE}-`) || /^shell-[^/]/.test(k)))
+            .filter(
+              (k) => k !== SHELL && (k.startsWith(`shell ${BASE} `) || k.startsWith('shell-')),
+            )
             .map((k) => caches.delete(k)),
         ),
       )
@@ -68,14 +73,12 @@ self.addEventListener('fetch', (e) => {
       fetch(req)
         .then((r) => {
           if (r.status >= 502 && r.status <= 504) return shell(r)
-          // Clone now: the browser starts reading the body as soon as this returns. Kept only when
-          // it is this app's page, not the one at the new path after a move (a redirect).
+          // Clone now: the browser starts reading the body as soon as this returns.
           if (r.ok && r.headers.get('content-type')?.includes('text/html')) {
             const copy = r.clone()
             void (async () => {
               const html = await copy.text()
-              if (html.includes(`<base href="${BASE}">`))
-                await (await caches.open(SHELL)).put(BASE, new Response(html, copy))
+              if (mine(html)) await (await caches.open(SHELL)).put(BASE, new Response(html, copy))
             })()
           }
           return r

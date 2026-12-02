@@ -501,7 +501,11 @@ function Editor({
               <div className="grp-row" role="group" aria-label="Groups">
                 {state.groups.map((g) => {
                   const ids = usable.filter((c) => g.channels.includes(c.id)).map((c) => c.id)
-                  const on = ids.length === sel.length && ids.every((id) => sel.includes(id))
+                  // A group none of whose channels can post is never chosen, even with nothing picked.
+                  const on =
+                    ids.length > 0 &&
+                    ids.length === sel.length &&
+                    ids.every((id) => sel.includes(id))
                   return (
                     <button
                       key={g.id}

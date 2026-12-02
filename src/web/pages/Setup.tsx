@@ -81,7 +81,7 @@ export function PublicUrl({
   // The app is served under the saved URL's path, so this page is only reached under the same path.
   const samePath = URL.parse(asSaved(v))?.pathname === new URL(url('./')).pathname
   const [busy, setBusy] = React.useState(false)
-  // A quiet save that did not get through: Save shows, and it is tried again once back online.
+  // A save that did not get through: Save shows, and on Setup it is tried again once back online.
   const [failed, setFailed] = React.useState(false)
   async function save(value: string, quiet: boolean) {
     setBusy(true)
@@ -94,8 +94,8 @@ export function PublicUrl({
       if (!quiet) toast('Public URL saved')
       await refresh()
     } catch (err) {
-      if (quiet) setFailed(true)
-      else toastError(err)
+      setFailed(true)
+      if (!quiet) toastError(err)
     } finally {
       setBusy(false)
     }
@@ -108,11 +108,12 @@ export function PublicUrl({
     return () => clearTimeout(t)
   }, [setup, locked, v, changed, unsaved, samePath])
   React.useEffect(() => {
-    if (!failed) return
+    // As the quiet save above: never another path without Save.
+    if (!failed || !setup || locked || !samePath) return
     const again = () => void save(v, true)
     addEventListener('online', again)
     return () => removeEventListener('online', again)
-  }, [failed, v])
+  }, [failed, setup, locked, samePath, v])
   const help =
     state.urlSource === 'fixed'
       ? 'Set by the server.'

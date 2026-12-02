@@ -179,7 +179,7 @@ export function createFetchHandler(opts: {
       }
     }
 
-    if (path.startsWith('api/rpc')) {
+    if (path.startsWith('api/rpc/')) {
       // A backup made or restored on request can take minutes with nothing sent meanwhile: the
       // connection is not cut as idle.
       if (path === 'api/rpc/backup/now' || path === 'api/rpc/backup/restore')

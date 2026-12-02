@@ -108,7 +108,10 @@ function Signed() {
   }, [])
   // The first load failed (a bad connection, a restarting server): say so, not a blank page.
   if (!st.data)
-    return st.isError || st.isPaused ? <Unreachable retry={() => void st.refetch()} /> : null
+    // Kept while it asks again: a query with no data has no error during a retry.
+    return st.errorUpdateCount > 0 || st.isPaused ? (
+      <Unreachable retry={() => void st.refetch()} />
+    ) : null
   const s = st.data
   const scope = s.actor.scope
   const showChannels = channelsFor(s, show)

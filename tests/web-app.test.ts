@@ -2292,7 +2292,7 @@ describe('web app', () => {
     }
   }, 30_000)
 
-  test('a public URL typed on Setup while offline offers Save, and is saved once back online', async () => {
+  test('a public URL typed or saved on Setup while offline offers Save, and is saved once back online', async () => {
     const fresh = await startServer({ upstream: up.url })
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
     try {
@@ -2305,6 +2305,10 @@ describe('web app', () => {
       await until(async () => (await c.ok('state')).urlSource === 'saved')
       await ctx.setOffline(true)
       await page.locator('#public-url').fill('https://post.example.com')
+      await see(page.getByRole('button', { name: 'Save' }))
+      // Save pressed while still offline says so, and keeps Save and the retry.
+      await page.getByRole('button', { name: 'Save' }).click()
+      await see(page.locator('.toast'), "Can't reach Wingpost")
       await see(page.getByRole('button', { name: 'Save' }))
       await ctx.setOffline(false)
       await until(async () => (await c.ok('state')).baseUrl === 'https://post.example.com/')
@@ -2834,6 +2838,37 @@ describe('web app', () => {
     await page.waitForTimeout(500)
     expect(await page.locator('.toast', { hasText: 'Unknown channel' }).count()).toBe(0)
     await page.close()
+  }, 30_000)
+
+  test('a group none of whose channels can post is never shown as chosen in the composer', async () => {
+    const fresh = await startServer({ upstream: up.url })
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } })
+    try {
+      const c = await signIn(fresh, 'full', 'API')
+      await c.ok('settings.finishSetup')
+      await connectAll(c)
+      await c.ok('groups.save', { name: 'Clients', channels: ['x', 'facebook'] })
+      await c.ok('groups.save', { name: 'Bluesky only', channels: ['bluesky'] })
+      await c.ok('channels.setEnabled', { id: 'bluesky', enabled: false })
+      const page = track(await ctx.newPage())
+      await page.goto(fresh.base)
+      await page.locator('#code-in').fill(await fresh.code('full', 'Laptop'))
+      await page.getByRole('button', { name: 'Unlock workspace' }).click()
+      // A new post started while the calendar shows that group starts with none of its channels.
+      await page.locator('.showfor select').selectOption({ label: 'Bluesky only' })
+      await page.getByRole('button', { name: 'New post' }).first().click()
+      const groups = page.getByRole('group', { name: 'Groups' })
+      await see(groups)
+      const off = groups.getByRole('button', { name: 'Bluesky only' })
+      expect(await off.isDisabled()).toBe(true)
+      expect(await off.getAttribute('aria-pressed')).toBe('false')
+      expect(
+        await groups.getByRole('button', { name: 'Clients' }).getAttribute('aria-pressed'),
+      ).toBe('false')
+    } finally {
+      await ctx.close()
+      await fresh.stop()
+    }
   }, 30_000)
 
   test('a group is made in Settings, picked in the composer, and filters the queue', async () => {
