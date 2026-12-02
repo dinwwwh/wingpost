@@ -805,14 +805,20 @@ export async function test(inst: Instance, id: string) {
     return { ok: true as const, account, channel: describe(inst, id) }
   } catch (e) {
     const msg = errMsg(e)
-    setStatus(
-      inst,
-      id,
-      e instanceof AuthExpiredError && ctx.token && p.oauth === true ? 'expired' : 'ready',
-      { lastError: msg, lastTestAt: inst.now() },
-    )
+    // A refused sign-in needs one again; a test that fails another way (the platform is down)
+    // leaves a sign-in known to be dead as it is.
+    const expired =
+      e instanceof AuthExpiredError
+        ? signedIn(p, ctx.keys, ctx.token)
+        : find(inst, id)?.status === 'expired'
+    setStatus(inst, id, expired ? 'expired' : 'ready', { lastError: msg, lastTestAt: inst.now() })
     return { ok: false as const, error: msg, channel: describe(inst, id) }
   }
+}
+
+/** A post went out: a sign-in marked as needing a reconnect (a refusal during an outage) works. */
+export function worked(inst: Instance, id: string) {
+  if (find(inst, id)?.status === 'expired') setStatus(inst, id, 'ok', { lastError: null })
 }
 
 /** Marks the login as needing a reconnect. True if it was fine until now. */

@@ -88,6 +88,8 @@ export function metaApi(o: {
   tries: number
 }) {
   const expired = `The ${o.name} sign-in expired. Reconnect ${o.name}.`
+  // A run (a publish, an inbox check) whose renewal failed: it does not ask again.
+  const triedNow = new WeakSet<PlatformCtx>()
 
   function tokenOf(ctx: PlatformCtx): MetaToken {
     const t = ctx.token as MetaToken | undefined
@@ -98,12 +100,14 @@ export function metaApi(o: {
   /** Renews the token when it is a week old, so it never reaches its 60 days while in use. */
   async function fresh(ctx: PlatformCtx): Promise<MetaToken> {
     const t = tokenOf(ctx)
-    if (Date.now() - t.at < 7 * DAY) return t
+    if (Date.now() - t.at < 7 * DAY || triedNow.has(ctx)) return t
     const q = new URLSearchParams({ grant_type: o.refresh, access_token: t.token })
     const res = await ctx.fetch(`${o.graph}/refresh_access_token?${q}`)
     if (!res.ok) {
-      // Past 60 days it can only be signed in again; anything else waits for the next call.
+      // Past 60 days it can only be signed in again; anything else waits for the next run (not
+      // the next call of this one: a busy inbox check would ask before each call).
       if ((await peekJson(res))?.error?.code === 190) throw new AuthExpiredError(expired)
+      triedNow.add(ctx)
       return t
     }
     const next = { ...t, token: (await res.json()).access_token, at: Date.now() }

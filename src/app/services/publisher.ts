@@ -200,6 +200,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
           retryAt: null,
           publishedAt: inst.now(),
         })
+        channels.worked(inst, id)
       } catch (e) {
         let msg = errMsg(e)
         // No answer to a create request: it may have gone through. A platform that can look it up

@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import {
+  type Client,
   connectAll,
   connectDiscord,
   connectInstagram,
@@ -1138,4 +1139,115 @@ describe('switching accounts on a channel', () => {
     expect((await c.ok('channels.test', { id: 'bluesky' })).ok).toBe(true)
     expect(await mine()).toHaveLength(0)
   })
+})
+
+describe('a sign-in that stops working', () => {
+  let s: Server
+  let up: ReturnType<typeof startUpstream>
+  beforeAll(async () => {
+    up = startUpstream()
+    s = await startServer({ upstream: up.url })
+  })
+  afterAll(async () => {
+    await s.stop()
+    void up.stop()
+  })
+  const statusOf = async (c: Client, id: string) =>
+    (await c.ok<{ id: string; status: string }[]>('channels.list')).find((ch) => ch.id === id)!
+      .status
+
+  test('a failed Test leaves Reconnect in place, and a signed-in X account is told to sign in again', async () => {
+    const c = await signIn(s)
+    await connectAll(c)
+    await c.ok('channels.add', { platform: 'x', app: 'x' })
+    up.fail['api.x.com/2/users/me'] = {
+      status: 200,
+      body: { data: { id: '44', name: 'Third', username: 'third_x' } },
+      times: 1,
+    }
+    await c.ok('channels.connect', { id: 'x-2' })
+    await c.fetch('oauth/x/callback?oauth_token=rt1&oauth_verifier=v1', { redirect: 'manual' })
+    // The account took its permission back on X: the reply check is refused.
+    up.fail['api.x.com/2/users/44/mentions'] = {
+      status: 401,
+      body: { title: 'Unauthorized' },
+      times: 5,
+    }
+    await c.ok('inbox.sync')
+    expect(await statusOf(c, 'x-2')).toBe('expired')
+    up.fail['api.x.com/2/users/me'] = { status: 401, body: { title: 'Unauthorized' }, times: 1 }
+    const t = await c.ok('channels.test', { id: 'x-2' })
+    expect(t.error).toBe('X refused the sign-in. Reconnect X.')
+    expect(await statusOf(c, 'x-2')).toBe('expired')
+    delete up.fail['api.x.com/2/users/44/mentions']
+    // Facebook needs signing in again; a Test while Facebook is down does not hide that.
+    up.fail['graph.facebook.com/v25.0/555'] = {
+      status: 400,
+      body: {
+        error: { message: 'Error validating access token', type: 'OAuthException', code: 190 },
+      },
+      times: 1,
+    }
+    await c.ok('channels.test', { id: 'facebook' })
+    expect(await statusOf(c, 'facebook')).toBe('expired')
+    up.fail['graph.facebook.com/v25.0/555'] = {
+      status: 500,
+      body: { error: { message: 'Service unavailable', code: 2 } },
+      times: 1,
+    }
+    await c.ok('channels.test', { id: 'facebook' })
+    expect(await statusOf(c, 'facebook')).toBe('expired')
+  }, 30_000)
+
+  test('a post that goes out clears Reconnect, and replies are checked again', async () => {
+    const c = await signIn(s)
+    await connectAll(c)
+    // One refused call during an X outage.
+    up.fail['api.x.com/2/users/42/mentions'] = {
+      status: 401,
+      body: { title: 'Unauthorized' },
+      times: 1,
+    }
+    await c.ok('inbox.sync')
+    expect(await statusOf(c, 'x')).toBe('expired')
+    const p = await c.ok('posts.save', { channels: ['x'], text: 'Still works', action: 'now' })
+    await waitForPost(c, p.id, 'published')
+    expect(await statusOf(c, 'x')).toBe('ok')
+    up.clear()
+    await c.ok('inbox.sync')
+    expect(up.find((r) => r.path === '/2/users/42/mentions')).toHaveLength(1)
+  }, 30_000)
+
+  test('a week-old Threads sign-in that cannot be renewed now is asked to renew once a run, not before every call', async () => {
+    const c = await signIn(s)
+    await connectThreads(c)
+    for (const text of ['One', 'Two', 'Three']) {
+      const p = await c.ok('posts.save', { channels: ['threads'], text, action: 'now' })
+      await waitForPost(c, p.id, 'published')
+    }
+    const db = serverDb(s)
+    const row = db
+      .query<{ value: string }, []>(
+        "SELECT value FROM secrets WHERE name = 'channel:threads:token'",
+      )
+      .get()!
+    db.query("UPDATE secrets SET value = ? WHERE name = 'channel:threads:token'").run(
+      JSON.stringify({ ...JSON.parse(row.value), at: Date.now() - 8 * 86_400_000 }),
+    )
+    db.close()
+    up.fail['graph.threads.net/refresh_access_token'] = {
+      status: 500,
+      body: { error: { message: 'oops', code: 2 } },
+      times: 1000,
+    }
+    const renewals = () => up.find((r) => r.path === '/refresh_access_token').length
+    up.clear()
+    await c.ok('inbox.sync')
+    expect(renewals()).toBe(1)
+    up.clear()
+    const p = await c.ok('posts.save', { channels: ['threads'], text: 'Four', action: 'now' })
+    await waitForPost(c, p.id, 'published')
+    expect(renewals()).toBe(1)
+    delete up.fail['graph.threads.net/refresh_access_token']
+  }, 30_000)
 })
