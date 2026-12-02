@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
 import {
   connectAll,
+  connectDiscord,
   mcpClient,
   PNG,
   type Server,
@@ -232,6 +233,7 @@ describe('AI agents over MCP', () => {
     expect(chans.find((x: any) => x.id === 'facebook')).toMatchObject({
       threads: 'comments',
       comment_limit: 8000,
+      first_comment: true,
     })
 
     // Draft tokens edit drafts only; Write tokens also edit scheduled posts and keep their time.
@@ -523,4 +525,27 @@ describe('AI agents over MCP', () => {
     })
     expect(long.content[0].text).toBe('Alt text takes at most 1500 characters.')
   })
+})
+
+test('an agent is told when its first comment cannot go out, and nothing is posted', async () => {
+  await connectDiscord(c)
+  const writer = await agent('write', 'Discord agent')
+  const chans = (await call(writer, 'list_channels', {})).structuredContent.items
+  expect(chans.find((x: any) => x.id === 'discord').first_comment).toBe(false)
+  up.clear()
+  const r = await call(writer, 'publish_now', {
+    channels: ['discord'],
+    text: 'New release',
+    first_comment: 'Notes: https://example.com',
+  })
+  expect(r.isError).toBe(true)
+  expect(r.content[0].text).toContain('Discord takes no first comment. Leave it empty.')
+  expect(up.find((x) => x.host === 'discord.com')).toHaveLength(0)
+  // With a channel that takes one, it goes there.
+  const ok = await call(writer, 'publish_now', {
+    channels: ['discord', 'x'],
+    text: 'New release',
+    first_comment: 'Notes: https://example.com',
+  })
+  expect(ok.isError).toBeFalsy()
 })

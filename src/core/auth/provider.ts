@@ -14,6 +14,8 @@ export interface AuthProvider {
   route(req: Request): { inst: Instance; path: string } | null
   /** Identifies the caller within that instance. */
   actor(inst: Instance, req: Request): Actor | null
+  /** Where the app is now for a page outside every instance (its path moved), if anywhere. */
+  home?(req: Request): string | null
 }
 
 /**
@@ -65,5 +67,8 @@ export class SingleUserProvider implements AuthProvider {
   }
   actor(inst: Instance, req: Request) {
     return actorFromRequest(inst, req)
+  }
+  home() {
+    return this.inst.basePath
   }
 }

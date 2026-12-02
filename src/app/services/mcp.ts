@@ -39,7 +39,9 @@ const postInput = z.strictObject({
   thread: f.thread.describe(
     'Extra posts that follow as a thread. list_channels says how each channel sends them (threads): as replies, comments or next messages, or joined into the post when false',
   ),
-  first_comment: f.firstComment,
+  first_comment: f.firstComment.describe(
+    'A comment posted under the post, on channels whose first_comment is true in list_channels',
+  ),
   media_ids: z
     .array(z.string())
     .max(posts.MAX_FILES)
@@ -184,6 +186,7 @@ const ALL: Tool[] = [
         limit: c.limit,
         threads: c.threads,
         comment_limit: c.commentLimit,
+        first_comment: c.firstComment,
       })),
   },
   {

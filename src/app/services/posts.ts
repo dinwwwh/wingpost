@@ -431,6 +431,15 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
         )
     }
   }
+  // The app hides the field then; an agent would see its comment quietly left out.
+  if (
+    input.firstComment?.trim() &&
+    due.length &&
+    !due.some((id) => platform(channels.row(inst, id).platform).firstComment)
+  )
+    out.push(
+      `${new Intl.ListFormat('en').format(names)} ${names.length > 1 ? 'take' : 'takes'} no first comment. Leave it empty.`,
+    )
   return out
 }
 

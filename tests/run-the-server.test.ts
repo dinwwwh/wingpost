@@ -27,7 +27,11 @@ describe('serving under a sub-path', () => {
     expect((await fetch(s.base + 'inbox', { method: 'HEAD' })).status).toBe(200)
     expect(html).toContain('manifest.webmanifest')
     expect((await fetch(origin + '/wp')).status).toBe(200)
-    expect((await fetch(origin + '/')).status).toBe(404)
+    // A page at the old address (a bookmark, an app installed before the move) goes to the app.
+    for (const old of ['/', '/settings']) {
+      const r = await fetch(origin + old, { redirect: 'manual' })
+      expect([r.status, r.headers.get('location')]).toEqual([302, `${origin}/wp/`])
+    }
     expect((await fetch(origin + '/api/rpc/state', { method: 'POST' })).status).toBe(404)
 
     const man = await (await fetch(s.base + 'manifest.webmanifest')).json()
