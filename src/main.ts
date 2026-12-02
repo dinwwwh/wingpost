@@ -219,7 +219,7 @@ async function run(cmd: string, args: string[], flags: Flags) {
       )
   }
   // Saves to `file`, asking before replacing one (or refusing without a terminal, unless --yes).
-  const saveTo = async (file: string, make: () => Response) => {
+  const saveTo = async (file: string, make: () => Response | Promise<Response>) => {
     const there = existsSync(file)
     if (there && statSync(file).isDirectory())
       throw new Error(
@@ -237,7 +237,7 @@ async function run(cmd: string, args: string[], flags: Flags) {
     try {
       writeFileSync(part, '', { mode: 0o600 })
       chmodSync(part, 0o600)
-      await Bun.write(part, make())
+      await Bun.write(part, await make())
       renameSync(part, file)
     } catch (e) {
       rmSync(part, { force: true })

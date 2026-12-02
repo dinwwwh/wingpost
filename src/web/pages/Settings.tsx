@@ -454,6 +454,10 @@ function GroupRow({
   )
 }
 
+/** " and ended the 2 MCP tokens they made", when signing out ended any. */
+const ended = (n: number, who: 'it' | 'they') =>
+  n ? ` and ended the ${n} MCP token${n === 1 ? '' : 's'} ${who} made` : ''
+
 function Access() {
   const { canFull, scope: myScope, tz } = useApp()
   const q = useQuery(orpc.access.sessions.queryOptions())
@@ -511,9 +515,12 @@ function Access() {
                   canFull && (
                     <ConfirmButton
                       className="btn sm"
-                      again="Click again to sign it out"
+                      again="Click again to sign it out and end its MCP tokens"
                       onConfirm={() =>
-                        void act(api.access.revoke({ id: x.id }), `Signed out ${x.name}`)
+                        void act(
+                          api.access.revoke({ id: x.id }),
+                          (r) => `Signed out ${x.name}${ended(r.tokens, 'it')}`,
+                        )
                       }
                     >
                       Revoke
@@ -528,8 +535,13 @@ function Access() {
           {canFull && (
             <ConfirmButton
               className="btn sm"
-              again="Click again to sign them out"
-              onConfirm={() => void act(api.access.revokeOthers(), 'Signed out every other device')}
+              again="Click again to sign them out and end their MCP tokens"
+              onConfirm={() =>
+                void act(
+                  api.access.revokeOthers(),
+                  (r) => `Signed out every other device${ended(r.tokens, 'they')}`,
+                )
+              }
             >
               Sign out other devices
             </ConfirmButton>

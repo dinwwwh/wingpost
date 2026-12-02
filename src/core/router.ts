@@ -89,7 +89,7 @@ export const coreRouter = {
           `Revoked the session “${s.name}”${n ? ` and the ${tokens(n)} it made` : ''}`,
           input.id,
         )
-        return { ok: true }
+        return { ok: true, tokens: n }
       }),
     revokeOthers: authed('full').handler(({ context }) => {
       const n = context.inst.auth.revokeSessions({ keepId: context.actor.id })
@@ -98,7 +98,7 @@ export const coreRouter = {
         'session.revoke',
         `Signed out every other device${n ? ` and ended the ${tokens(n)} they made` : ''}`,
       )
-      return { ok: true }
+      return { ok: true, tokens: n }
     }),
   },
   audit: {

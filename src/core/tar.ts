@@ -32,16 +32,18 @@ function header(name: string, size: number): Uint8Array {
   return h
 }
 
-/** An entry for streaming: bytes in memory, or a file read only when its turn comes. */
-export type TarSource = { name: string; data: Uint8Array } | { name: string; file: string }
+/** An entry for streaming: bytes in memory (in pieces, or one), or a file read only when its turn comes. */
+export type TarSource =
+  { name: string; data: Uint8Array | Uint8Array[] } | { name: string; file: string }
 
 async function* chunks(entries: TarSource[]): AsyncGenerator<Uint8Array> {
   for (const e of entries) {
     let size: number
     if ('data' in e) {
-      size = e.data.length
+      const pieces = Array.isArray(e.data) ? e.data : [e.data]
+      size = pieces.reduce((n, p) => n + p.length, 0)
       yield header(e.name, size)
-      yield e.data
+      yield* pieces
     } else {
       const f = Bun.file(e.file)
       // Deleted since the list was made (a file removed from Media meanwhile): left out.

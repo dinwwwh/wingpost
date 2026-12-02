@@ -2640,7 +2640,7 @@ describe('a post is never sent twice', () => {
       const c3 = await signIn(b, 'full', 'Laptop')
       const failed = await waitForPost(c3, p.id, 'failed', 15_000)
       expect(failed.failReason).toContain('Not sure X got the post')
-      expect(failed.failReason).toContain('X is turned off')
+      expect(failed.failReason).toContain('Turned off. Turn it on in Settings › Channels')
     } finally {
       await b.stop()
       void up2.stop()
@@ -3223,7 +3223,10 @@ describe('channels and limits', () => {
     expect(log[1]?.summary).not.toBe('Turned off Bluesky')
     try {
       const failed = await waitForPost(c, p.id, 'failed')
-      expect(failed.failReason).toContain('Bluesky is turned off')
+      // Named once, and what to do.
+      expect(failed.failReason).toBe(
+        'Bluesky: Turned off. Turn it on in Settings › Channels, then use Retry.',
+      )
       expect(up.find((x) => x.path.endsWith('createRecord'))).toHaveLength(0)
     } finally {
       await c.ok('channels.setEnabled', { id: 'bluesky', enabled: true })
@@ -3254,7 +3257,7 @@ describe('channels and limits', () => {
     try {
       await waitForPost(c, first.id, 'published')
       expect((await waitForPost(c, behind.id, 'failed')).failReason).toContain(
-        'Bluesky is turned off',
+        'Bluesky: Turned off.',
       )
       expect(up.seen.filter((x) => x.path.endsWith('createRecord'))).toHaveLength(1)
     } finally {
@@ -3289,7 +3292,7 @@ describe('channels and limits', () => {
       action: 'schedule',
       scheduledAt: new Date(Date.now() + 1500),
     })
-    // Disconnecting says that scheduled posts won't go out there.
+    // Disconnecting says that scheduled posts there will fail.
     expect(
       (await c.ok('channels.disconnect', { id: 'linkedin' })).scheduled,
     ).toBeGreaterThanOrEqual(1)

@@ -158,7 +158,8 @@ describe('signing in with a code from the server', () => {
     )
     const list = await admin.ok<any[]>('access.sessions')
     const target = list.find((x) => x.name === 'Old phone')
-    await admin.ok('access.revoke', { id: target.id })
+    // The page says the token ended too (Activity is not the only place that does).
+    expect(await admin.ok('access.revoke', { id: target.id })).toEqual({ ok: true, tokens: 1 })
     expect((await phone.call('state')).status).toBe(401)
     expect((await its('ping')).status).toBe(401)
     expect((await mine('ping')).status).toBe(200)
@@ -177,7 +178,7 @@ describe('signing in with a code from the server', () => {
     const lost = await signIn(s, 'write', 'Lost phone')
     // Whoever has the phone made an agent token with it: it ends too, so it cannot post.
     const { token } = await lost.ok('tokens.create', { name: 'Phone bot', scope: 'write' })
-    await me.ok('access.revokeOthers')
+    expect((await me.ok('access.revokeOthers')).tokens).toBeGreaterThanOrEqual(1)
     expect((await lost.call('state')).status).toBe(401)
     expect((await mcpClient(s.base, token)('ping')).status).toBe(401)
     expect((await me.ok<any[]>('access.sessions')).map((x) => x.name)).toEqual(['Desk'])

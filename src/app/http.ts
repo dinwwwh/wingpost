@@ -188,10 +188,14 @@ export const appRoutes: HttpRoute[] = [
   ),
 ]
 
+/** Rows per page of the export: the app answers other requests between pages. */
+const PAGE = 250
+
 /** Every post, reply, analytics number and media file as one tar. Used by the web app and `wingpost export`. */
-export function exportAll(inst: Instance, actor: Actor) {
+export async function exportAll(inst: Instance, actor: Actor) {
   inst.audit.add(actor, 'data.export', 'Exported posts, replies, analytics and media')
-  const data = {
+  const files = media.list(inst)
+  const head = {
     exportedAt: inst.now().toISOString(),
     product: BRAND.name,
     version: BRAND.version,
@@ -203,8 +207,25 @@ export function exportAll(inst: Instance, actor: Actor) {
       name: c.name,
       account: c.account,
     })),
-    posts: posts.list(inst, { limit: 'all' }),
-    inbox: inst.db
+  }
+  // Written a page at a time, one line per item, never as one big string: a large workspace
+  // would hold up every other request and take most of the server's memory.
+  const enc = new TextEncoder()
+  const parts = [enc.encode(JSON.stringify(head, null, 2).slice(0, -2))]
+  const list = async (key: string, page: (offset: number) => unknown[]) => {
+    parts.push(enc.encode(`,\n  ${JSON.stringify(key)}: [`))
+    for (let at = 0; ; at += PAGE) {
+      const rows = page(at)
+      const lines = rows.map((r) => `\n    ${JSON.stringify(r)}`).join(',')
+      if (lines) parts.push(enc.encode((at ? ',' : '') + lines))
+      if (rows.length < PAGE) break
+      await Bun.sleep(0)
+    }
+    parts.push(enc.encode('\n  ]'))
+  }
+  await list('posts', (offset) => posts.list(inst, { limit: PAGE, offset }))
+  await list('inbox', (offset) =>
+    inst.db
       .select({
         channelId: inbox.channelId,
         postId: inbox.postId,
@@ -217,15 +238,25 @@ export function exportAll(inst: Instance, actor: Actor) {
         createdAt: inbox.createdAt,
       })
       .from(inbox)
-      .orderBy(asc(inbox.createdAt))
+      // A conversation at a time (its index keeps each page quick), oldest first.
+      .orderBy(asc(inbox.threadKey), asc(inbox.createdAt), asc(inbox.id))
+      .limit(PAGE)
+      .offset(offset)
       .all(),
-    metrics: inst.db.select().from(metrics).all(),
-    media: media.list(inst),
-  }
-  const entries: TarSource[] = [
-    { name: 'export.json', data: new TextEncoder().encode(JSON.stringify(data, null, 2)) },
-  ]
-  for (const m of data.media) {
+  )
+  await list('metrics', (offset) =>
+    inst.db
+      .select()
+      .from(metrics)
+      .orderBy(asc(metrics.postId), asc(metrics.channelId))
+      .limit(PAGE)
+      .offset(offset)
+      .all(),
+  )
+  await list('media', (offset) => files.slice(offset, offset + PAGE))
+  parts.push(enc.encode('\n}\n'))
+  const entries: TarSource[] = [{ name: 'export.json', data: parts }]
+  for (const m of files) {
     try {
       const file = inst.files.path(m.path.slice(6))
       if (existsSync(file)) entries.push({ name: m.path, file })

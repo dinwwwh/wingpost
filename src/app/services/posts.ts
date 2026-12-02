@@ -85,7 +85,7 @@ export const mediaOf = (inst: Instance, ids: string[]) =>
 
 function load(inst: Instance, rows: PostRow[]): PostDTO[] {
   if (!rows.length) return []
-  // SQLite takes at most 32766 values in one query: the export loads every post, in batches.
+  // SQLite takes at most 32766 values in one query: a long calendar range loads in batches.
   if (rows.length > 1000)
     return Array.from({ length: Math.ceil(rows.length / 1000) }, (_, i) =>
       load(inst, rows.slice(i * 1000, (i + 1) * 1000)),
@@ -154,8 +154,10 @@ export function list(
     channels?: string[]
     /** Oldest first by default. 'next': posts still to come, soonest first, then the rest newest first. */
     order?: 'newest' | 'next'
-    /** Default 1000, or no cap for a from-to range (the calendar's). 'all' is for the export. */
+    /** Default 1000, or no cap for a from-to range (the calendar's). */
     limit?: number | 'all'
+    /** Leaves out this many first: the export goes a page at a time. */
+    offset?: number
   } = {},
 ): PostDTO[] {
   const t = inst.now()
@@ -172,9 +174,11 @@ export function list(
       ...(opts.order === 'next'
         ? [sql`${when} < ${+t}`, sql`case when ${when} >= ${+t} then ${when} end`, desc(when)]
         : [opts.order === 'newest' ? desc(when) : asc(when)]),
+      // Posts at the same time always in the same order, so pages never overlap.
+      asc(posts.id),
     )
   const limit = opts.limit ?? (opts.from && opts.to ? 'all' : 1000)
-  return load(inst, (limit === 'all' ? q : q.limit(limit)).all())
+  return load(inst, (limit === 'all' ? q : q.limit(limit).offset(opts.offset ?? 0)).all())
 }
 
 /** The post's next try is by `at`: not one waiting out a backoff or a rate limit. */
