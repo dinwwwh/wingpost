@@ -656,6 +656,8 @@ describe('connecting a channel', () => {
     expect(fb.features.analytics).toBe(false)
     expect(await scopes()).not.toContain('read_insights')
     expect(await scopes()).toContain('pages_manage_posts')
+    // Thread parts and first comments are comments, so this is asked for even without the inbox.
+    expect(await scopes()).toContain('pages_manage_engagement')
     // The guide fills in this server's callback URL and only the permissions still asked for.
     const guide = fb.guide.map((g: any) => g.text + (g.copy?.value ?? '')).join('\n')
     expect(guide).toContain(`${s.base}oauth/facebook/callback`)

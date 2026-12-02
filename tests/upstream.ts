@@ -636,6 +636,9 @@ export function startUpstream() {
               ],
             })
           if (p === '/v26.0/88/media' && req.method === 'POST') {
+            // As the real API: a carousel holds at most 10 items.
+            if (String(body.children ?? '').split(',').length > 10)
+              return json({ error: { message: 'Invalid parameter', code: 100 } }, 400)
             const id = `ic${++seq}`
             state.igContainers[id] = { ...body, checks: 0 }
             return json({ id })

@@ -747,7 +747,12 @@ describe('publishing a post', () => {
     // An iPhone video is a MOV.
     const mov = await addFile(c, '\0\0\0\x14ftypqt  ', 'clip.mov')
     expect(await problems(mov.id)).toEqual(['clip.mov: LinkedIn takes only MP4 videos.'])
-    for (const m of [gif, webp, mov]) await c.ok('media.remove', { id: m.id })
+    // LinkedIn takes videos of 3 s or more.
+    const blink = await addFile(c, mp4(2), 'blink.mp4')
+    expect(await problems(blink.id)).toEqual([
+      'blink.mp4 is 2 s long; LinkedIn takes videos of 3 s or more.',
+    ])
+    for (const m of [gif, webp, mov, blink]) await c.ok('media.remove', { id: m.id })
     await c.ok('settings.savePublicUrl', { url: s.base })
   })
 
@@ -1153,6 +1158,17 @@ describe('publishing a post', () => {
       return addFile(c, b, 'clip.mp4')
     }
     const clips = [await clip(), await clip(), await clip()]
+    // Videos and photos go together, as Discord takes any files.
+    expect(
+      (
+        await c.ok('posts.check', {
+          channels: ['discord'],
+          text: 'Mixed',
+          media: [clips[0], clips[1], a].map((m) => ({ id: m.id })),
+          action: 'now',
+        })
+      ).problems,
+    ).toEqual([])
     expect(
       (
         await c.ok('posts.check', {
@@ -2711,7 +2727,8 @@ describe('channels and limits', () => {
       )
       const album = up.find((x) => x.path.endsWith('/sendMediaGroup'))[0].body
       expect(JSON.parse(album.media).map((m: any) => m.type)).toEqual(['photo', 'video'])
-      // The video counts toward the files a post takes: up to 10 on Telegram, 20 on Instagram.
+      // The video counts toward the files a post takes: up to 10 on both (the Instagram app takes
+      // 20 in a carousel, its API 10).
       const imgs = [img]
       while (imgs.length < 10) imgs.push(await uploadPng(c))
       const check = async (n: number) =>
@@ -2724,7 +2741,10 @@ describe('channels and limits', () => {
           })
         ).problems
       expect(await check(10)).toEqual([])
-      expect(await check(11)).toEqual(['Telegram takes at most 10 photos and videos.'])
+      expect(await check(11)).toEqual([
+        'Instagram takes at most 10 photos and videos.',
+        'Telegram takes at most 10 photos and videos.',
+      ])
     } finally {
       await c.ok('settings.savePublicUrl', { url: s.base })
     }
