@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { existsSync, readdirSync, statSync } from 'node:fs'
+import { chmodSync, existsSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 
 import { Command, InvalidArgumentError, Option } from 'commander'
@@ -165,7 +165,11 @@ async function run(cmd: string, args: string[], flags: Flags) {
   // folder is fine: a new Docker volume.
   const needData = () => {
     const d = cfg.dataDir
-    if (!existsSync(d) || (!existsSync(join(d, BRAND.dbFile)) && readdirSync(d).length))
+    if (
+      !existsSync(d) ||
+      !statSync(d).isDirectory() ||
+      (!existsSync(join(d, BRAND.dbFile)) && readdirSync(d).length)
+    )
       throw new Error(`There is no ${BRAND.name} data folder at ${d}. Check --data.`)
   }
   // Saves to `file`, asking before replacing one (or refusing without a terminal, unless --yes).
@@ -179,11 +183,15 @@ async function run(cmd: string, args: string[], flags: Flags) {
       throw new Error(
         `${file} is there already. Pick another name${ask ? '' : ', or pass --yes to replace it'}.`,
       )
+    // It holds every secret, so only the owner may read it, as with the database.
+    writeFileSync(file, '', { mode: 0o600 })
+    chmodSync(file, 0o600)
     await Bun.write(file, make())
   }
   const open = (quiet = true, restart?: () => void) => {
-    // serve and migrate make the folder; the other commands need one with data in it.
-    if (!askData && !['serve', 'migrate'].includes(cmd)) needData()
+    // serve and migrate make the folder; the other commands need one with data in it, even one
+    // typed at the prompt (a new folder there would get a code no running server knows).
+    if (!['serve', 'migrate'].includes(cmd)) needData()
     return new Instance({
       restart,
       dataDir: cfg.dataDir,
@@ -205,14 +213,24 @@ async function run(cmd: string, args: string[], flags: Flags) {
       const provider = new SingleUserProvider(inst)
       const web = await loadWebAssets()
       const handle = createFetchHandler({ provider, router, routes: appRoutes, web })
-      const server = Bun.serve({
-        port: cfg.port,
-        hostname: cfg.host,
-        // The largest upload.
-        maxRequestBodySize: MAX_UPLOAD,
-        fetch: handle,
-        idleTimeout: 120,
-      })
+      const server = (() => {
+        try {
+          return Bun.serve({
+            port: cfg.port,
+            hostname: cfg.host,
+            // The largest upload.
+            maxRequestBodySize: MAX_UPLOAD,
+            fetch: handle,
+            idleTimeout: 120,
+          })
+        } catch (e: any) {
+          // Bun says "Is port 8080 in use?" itself; a bad --host is a bare ENOENT.
+          if (e?.code === 'EADDRINUSE') throw e
+          throw new Error(`Cannot listen on ${cfg.host}, port ${cfg.port}. Check --host.`, {
+            cause: e,
+          })
+        }
+      })()
       inst.jobs.retryBaseMs = n('RETRY_BASE_MS') ?? inst.jobs.retryBaseMs
       inst.jobs.firstRunMs = n('FIRST_RUN_MS')
       inst.jobs.start(n('JOB_INTERVAL_MS') ?? 5000)
@@ -307,6 +325,8 @@ async function run(cmd: string, args: string[], flags: Flags) {
       return
     }
     case 'migrate': {
+      // Never under a running server: it would go on with a database changed beneath it.
+      lockData(cfg.dataDir)
       using inst = open()
       console.log(
         inst.migrated.length ? `Applied: ${inst.migrated.join(', ')}` : 'Database is up to date.',
@@ -368,7 +388,7 @@ async function run(cmd: string, args: string[], flags: Flags) {
       console.log(
         `Put back the database from ${r.copiedAt.toISOString()}. Start ${BRAND.name} ${BRAND.version} again.`,
       )
-      console.log(`The database it replaced is kept at ${r.kept}.`)
+      if (r.kept) console.log(`The database it replaced is kept at ${r.kept}.`)
       return
     }
     case 'restore': {
@@ -378,7 +398,14 @@ async function run(cmd: string, args: string[], flags: Flags) {
       const hasData = existsSync(join(cfg.dataDir, BRAND.dbFile))
       // Opened only when needed: for the storage and password saved in this data folder.
       let inst = null as Instance | null
-      const saved = () => (hasData ? (inst ??= open()) : null)
+      // A damaged database has nothing to give: the backup is restored over it all the same.
+      const saved = () => {
+        try {
+          return hasData ? (inst ??= open()) : null
+        } catch {
+          return null
+        }
+      }
       let opened: { file: string; done: () => void } | null = null
       try {
         // With no backup storage set (a new machine), the backup is a file.
@@ -451,8 +478,8 @@ const CLI = sessionActor({ id: 'cli', name: 'Command line', scope: 'full' })
 
 function port(v: string) {
   const n = Number(v)
-  if (!Number.isInteger(n) || n < 0 || n > 65535)
-    throw new InvalidArgumentError('Use a port number from 0 to 65535.')
+  if (!Number.isInteger(n) || n < 1 || n > 65535)
+    throw new InvalidArgumentError('Use a port number from 1 to 65535.')
   return v
 }
 
@@ -503,6 +530,6 @@ if (import.meta.main) {
     .parseAsync(Bun.argv.slice(2), { from: 'user' })
     .catch((e) => {
       console.error(e instanceof Error ? e.message : e)
-      process.exit(e instanceof Cancelled ? 130 : 1)
+      process.exit(e instanceof Cancelled || e?.cause instanceof Cancelled ? 130 : 1)
     })
 }

@@ -2,7 +2,17 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
-import { client, KEY, pty, runCli, type Server, signIn, startServer, tmp } from './harness'
+import {
+  client,
+  freePort,
+  KEY,
+  pty,
+  runCli,
+  type Server,
+  signIn,
+  startServer,
+  tmp,
+} from './harness'
 import { startS3 } from './upstream'
 
 const CODE = /\b([A-Z2-9]{3}) ([A-Z2-9]{3})\b/
@@ -83,7 +93,7 @@ describe('the command line asks for what it needs in a terminal', () => {
   })
 })
 
-test('without a command a menu opens, and a new data folder is asked for', async () => {
+test('without a command a menu opens and asks for the data folder; one with no Wingpost in it is refused', async () => {
   const cwd = tmp('wp-cwd')
   const t = pty([], { cwd })
   await t.see('What do you want to do?')
@@ -93,8 +103,10 @@ test('without a command a menu opens, and a new data folder is asked for', async
   await t.see('Data folder')
   t.send('mine')
   t.send(KEY.enter)
-  expect(await t.exit()).toBe(0)
-  expect(existsSync(join(cwd, 'mine', 'wingpost.sqlite'))).toBe(true)
+  await t.see('There is no Wingpost data folder at')
+  expect(await t.exit()).toBe(1)
+  // Run away from the server's folder, access-code would make a code no running server knows.
+  expect(existsSync(join(cwd, 'mine'))).toBe(false)
 })
 
 test('health in a terminal checks the server without asking for a data folder', async () => {
@@ -288,6 +300,31 @@ test('a mistyped data folder is refused, not made into a new empty workspace', a
   const r = await runCli(other, 'access-code')
   expect(r.err).toContain(`There is no Wingpost data folder at ${other}. Check --data.`)
   expect(readdirSync(other)).toEqual(['notes.txt'])
+})
+
+test('a file given as the data folder, a bad --host or port 0 says so in plain words', async () => {
+  const file = join(tmp('wp-cli'), 'notes.txt')
+  writeFileSync(file, 'mine')
+  for (const cmd of ['serve', 'access-code', 'migrate']) {
+    const r = await runCli(file, cmd)
+    expect(r.code).not.toBe(0)
+    expect(r.err).not.toMatch(/EEXIST|ENOTDIR/)
+    expect(r.err).toMatch(/is a file|There is no Wingpost data folder/)
+  }
+  const dir = tmp('wp-cli')
+  const host = await runCli(dir, 'serve', '--port', String(freePort()), '--host', 'bogus.invalid')
+  expect(host.err).toContain('Cannot listen on bogus.invalid')
+  const zero = await runCli(dir, 'serve', '--port', '0')
+  expect(zero.err).toContain('Use a port number from 1 to 65535.')
+})
+
+test('migrate refuses while the server runs on the same folder', async () => {
+  const s = await startServer()
+  const r = await runCli(s.dataDir, 'migrate')
+  expect(r.code).not.toBe(0)
+  expect(r.err).toContain('Wingpost is already running on')
+  await s.stop()
+  expect((await runCli(s.dataDir, 'migrate')).code).toBe(0)
 })
 
 test('a data folder it cannot write to says so, and how to fix it', async () => {
