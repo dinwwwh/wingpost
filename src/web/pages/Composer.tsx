@@ -82,13 +82,17 @@ export function Composer({ init, onClose }: { init: ComposeInit; onClose: () => 
 // Unsent words survive closing the composer by accident (Escape, a tap outside, a reload): a new
 // post's, and the changes to a saved one (kept only while nobody else has changed that post).
 const UNSENT = `${BASE}unsent`
-type Unsent = { text: string; thread: string[]; fc: string; ov: Record<string, string> }
+type Unsent = { text: string; thread: string[]; fc: string; ov: Record<string, string>; media: M[] }
 const unsentKey = (post: Post | null) => (post ? `${UNSENT}:${post.id}` : UNSENT)
+/** The files as kept with unsent words: what the composer shows of them. */
+const files = (ms: M[]) =>
+  ms.map(({ id, name, kind, alt, path }) => ({ id, name, kind, alt, path }))
 const asSaved = (post: Post): Unsent => ({
   text: post.text,
   thread: post.thread,
   fc: post.firstComment ?? '',
   ov: post.overrides,
+  media: files(post.media),
 })
 function readUnsent(post: Post | null): Unsent | null {
   try {
@@ -104,7 +108,9 @@ function writeUnsent(post: Post | null, u: Unsent | null) {
   try {
     const keep = post
       ? u && JSON.stringify(u) !== JSON.stringify(asSaved(post))
-      : u && [u.text, u.fc, ...u.thread, ...Object.values(u.ov)].some((t) => t?.trim())
+      : u &&
+        (u.media.length > 0 ||
+          [u.text, u.fc, ...u.thread, ...Object.values(u.ov)].some((t) => t?.trim()))
     if (keep)
       localStorage.setItem(
         unsentKey(post),
@@ -160,11 +166,15 @@ function Editor({
     if (restored) toast(post ? 'Restored your unsaved changes' : 'Restored your unsent post')
     if (init.copy) toast('A copy of the post, as a new post')
   }, [])
+  // Files kept with unsent words come back too (a copy kept before files were kept has none).
+  const [media, setMedia] = React.useState<M[]>(
+    restored?.media ?? post?.media ?? init.copy?.media ?? init.media ?? [],
+  )
   React.useEffect(() => {
     // A first comment switched off is not kept, so it never comes back on.
-    if (!init.copy) writeUnsent(opened, { text, thread, fc: fcOn ? fc : '', ov })
-  }, [opened, text, thread, fc, fcOn, ov])
-  const [media, setMedia] = React.useState<M[]>(post?.media ?? init.copy?.media ?? init.media ?? [])
+    if (!init.copy)
+      writeUnsent(opened, { text, thread, fc: fcOn ? fc : '', ov, media: files(media) })
+  }, [opened, text, thread, fc, fcOn, ov, media])
   // A new post is for today at the default time, or tomorrow once that time has passed.
   const [date, setDate] = React.useState<string>(
     () =>
@@ -181,7 +191,9 @@ function Editor({
   // A failed save says why where the person can see it, not below the fold.
   const errBox = React.useRef<HTMLDivElement>(null)
   const [busy, setBusy] = React.useState(false)
-  const [uploading, setUploading] = React.useState(false)
+  // Uploads on their way: a file pasted or dropped while another uploads is added too.
+  const [uploads, setUploads] = React.useState(0)
+  const uploading = uploads > 0
   const held = busy || uploading
   const out = post?.status === 'published' || post?.status === 'publishing'
   // Out on some channel already: it can be changed and scheduled, but not be a draft again.
@@ -313,11 +325,11 @@ function Editor({
   }
   /** Files picked, pasted (a screenshot) or dropped on the editor. */
   async function onFiles(list: FileList | null | undefined) {
-    if (!list?.length || readOnly || uploading) return
+    if (!list?.length || readOnly) return
     // Saving waits for the upload: a post saved now would go out without the file.
-    setUploading(true)
+    setUploads((n) => n + 1)
     await act(uploadFiles([...list]), (r) => setMedia((m) => [...m, ...r]))
-    setUploading(false)
+    setUploads((n) => n - 1)
   }
   const picked = (e: React.ChangeEvent<HTMLInputElement>) =>
     void onFiles(e.target.files).then(() => (e.target.value = ''))

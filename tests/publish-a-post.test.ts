@@ -1146,6 +1146,20 @@ describe('publishing a post', () => {
     expect(first['files[0]']).toStartWith('<file one.png')
     expect(second.payload.attachments).toEqual([])
     expect(t.remoteUrl).toBe(`https://discord.com/channels/333/222/${t.remoteId}`)
+    // A file named without its type (an agent's file from a link) goes as what it is, so Discord
+    // shows it as a photo.
+    const bare = await upload('photo')
+    up.clear()
+    const q = await c.ok('posts.save', {
+      channels: ['discord'],
+      text: 'Bare name',
+      media: [{ id: bare.id }],
+      action: 'now',
+    })
+    await waitForPost(c, q.id, 'published')
+    const named = up.find((x) => x.host === 'discord.com' && x.method === 'POST')[0]
+    expect(JSON.parse(named.body.payload_json).attachments[0].filename).toBe('photo.png')
+    expect(named.body['files[0]']).toStartWith('<file photo.png')
     const check = (text: string) =>
       c.ok('posts.check', { channels: ['discord'], text, action: 'now' })
     expect((await check('a'.repeat(2001))).problems).toEqual([

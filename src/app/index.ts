@@ -4,6 +4,7 @@ import type { AppModule } from '../core/instance'
 import { appMigrations } from './migrations'
 import { renewSignIns } from './services/background'
 import * as inbox from './services/inbox'
+import * as media from './services/media'
 import { markFailed, publishPost, putBackPublishing } from './services/publisher'
 import * as push from './services/push'
 import { queuePaused, setQueuePaused } from './services/settings'
@@ -64,7 +65,10 @@ export const wingpostApp: AppModule = {
         throw e // so the server log has it
       }
     })
-    inst.jobs.onStart = () => putBackPublishing(inst)
+    inst.jobs.onStart = () => {
+      putBackPublishing(inst)
+      void media.measureOld(inst).catch((e) => inst.log.error('Could not measure older files', e))
+    }
     inst.jobs.onFailed = (job, error) => {
       if (job.kind !== 'post.publish') return
       const { postId } = job.payload as { postId: string }

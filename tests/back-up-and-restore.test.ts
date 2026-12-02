@@ -18,6 +18,7 @@ import {
   freePort,
   listFiles,
   mcpClient,
+  photo,
   pty,
   runCli,
   serverDb,
@@ -25,6 +26,7 @@ import {
   startServer,
   tmp,
   until,
+  upload,
   uploadPng,
 } from './harness'
 import { startS3, startUpstream } from './upstream'
@@ -648,6 +650,25 @@ describe('backups', () => {
     expect((await runCli(dir, 'migrate')).out).toContain('Database is up to date.')
     // The damaged file is kept, as it was.
     expect(readdirSync(join(dir, 'backups')).some((f) => f.startsWith('damaged-'))).toBe(true)
+  })
+
+  test('a file deleted from Media while an export downloads is left out, and the rest arrives whole', async () => {
+    const s = await startServer()
+    try {
+      const c = await signIn(s)
+      const files = []
+      for (let i = 0; i < 4; i++) files.push(await upload(c, photo(1500, 1500), `p${i}.png`))
+      const r = await c.fetch('api/export')
+      const reader = r.body!.getReader()
+      const parts = [(await reader.read()).value!]
+      for (const f of files) await c.ok('media.remove', { id: f.id })
+      for (let x = await reader.read(); !x.done; x = await reader.read()) parts.push(x.value)
+      // A whole tar ends with two empty blocks.
+      const tar = Buffer.concat(parts)
+      expect(tar.subarray(-1024).every((b) => b === 0)).toBe(true)
+    } finally {
+      await s.stop()
+    }
   })
 
   test('restore checks the backup first and only puts back data', async () => {

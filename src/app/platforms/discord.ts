@@ -1,5 +1,6 @@
 import {
   AuthExpiredError,
+  fileName,
   jsonOrThrow,
   named,
   peekJson,
@@ -126,7 +127,7 @@ export const discord: Platform = {
           content: part.text,
           attachments: media.map((m, n) => ({
             id: n,
-            filename: m.name,
+            filename: fileName(m),
             description: m.alt ? m.alt.slice(0, 1024) : undefined,
           })),
         }),
