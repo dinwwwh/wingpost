@@ -514,8 +514,9 @@ const appRouter = {
         return s
       }),
     now: full.handler(async ({ context }) => {
-      const b = await backup.backUp(context.inst)
-      context.inst.audit.add(context.actor, 'backup.create', `Backed up to S3: ${b.name}`)
+      const { joined, ...b } = await backup.backUp(context.inst)
+      if (!joined)
+        context.inst.audit.add(context.actor, 'backup.create', `Backed up to S3: ${b.name}`)
       return b
     }),
     // Restore from Settings: checked now, put in place when the server starts again (see stageRestore).

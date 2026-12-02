@@ -53,7 +53,7 @@ export const wingpostApp: AppModule = {
       const { error } = backup.status(inst)
       try {
         const b = await backup.backUp(inst)
-        inst.audit.add(null, 'backup.create', `Made the automatic backup: ${b.name}`)
+        if (!b.joined) inst.audit.add(null, 'backup.create', `Made the automatic backup: ${b.name}`)
       } catch (e) {
         if (!error)
           await push

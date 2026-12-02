@@ -10,7 +10,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 
 import { Decrypter, Encrypter } from 'age-encryption'
 import { S3Client } from 'bun'
@@ -323,17 +323,28 @@ function inTime<T>(inst: Instance, step: T | Promise<T>): T | Promise<T> {
   return Promise.race([step, stalled]).finally(() => clearTimeout(timer))
 }
 
-// One backup at a time: Back up now during the automatic one gets that one.
-const running = new WeakMap<Instance, Promise<RemoteBackup>>()
+// One backup at a time: Back up now during the automatic one gets that one, if it goes to the
+// same storage; storage changed meanwhile gets a backup of its own after it.
+const running = new WeakMap<Instance, { at: string; p: Promise<RemoteBackup> }>()
+const placeOf = (inst: Instance) => {
+  const s = storage(inst)
+  return JSON.stringify([s?.endpoint, s?.bucket, s?.prefix])
+}
 
-/** Streams a fresh backup (encrypted on the fly when a password is set) into storage, then deletes all but the newest `keep`. */
-export function backUp(inst: Instance): Promise<RemoteBackup> {
-  let p = running.get(inst)
-  if (!p) {
-    p = makeBackup(inst).finally(() => running.delete(inst))
-    running.set(inst, p)
+/**
+ * Streams a fresh backup (encrypted on the fly when a password is set) into storage, then deletes
+ * all but the newest `keep`. `joined`: it is the backup already going there, logged by its caller.
+ */
+export async function backUp(inst: Instance): Promise<RemoteBackup & { joined: boolean }> {
+  for (;;) {
+    const r = running.get(inst)
+    if (!r) break
+    if (r.at === placeOf(inst)) return { ...(await r.p), joined: true }
+    await r.p.catch(() => {})
   }
-  return p
+  const p = makeBackup(inst).finally(() => running.delete(inst))
+  running.set(inst, { at: placeOf(inst), p })
+  return { ...(await p), joined: false }
 }
 
 async function makeBackup(inst: Instance): Promise<RemoteBackup> {
@@ -602,6 +613,31 @@ const NOTE = 'restored.json'
 type RestoreNote = { name: string; by?: string; failed?: string; access?: string | null }
 
 /**
+ * A restore put in place but not started yet: the database here is that backup's, with nobody
+ * signed in, and who could sign in before is in the copy its note names. A second restore or a
+ * rollback keeps that copy, not this one. Also drops a restore staged from Settings: the newer one
+ * asked for wins.
+ */
+function waiting(dataDir: string): { access: string | null } | null {
+  rmSync(join(backupsDir(dataDir), PENDING), { force: true })
+  rmSync(join(backupsDir(dataDir), `${PENDING}.json`), { force: true })
+  try {
+    const n: RestoreNote = JSON.parse(readFileSync(join(backupsDir(dataDir), NOTE), 'utf8'))
+    return n.failed || n.access === undefined ? null : { access: accessFile(dataDir, n.access) }
+  } catch {
+    return null
+  }
+}
+/** Removes the database here (a backup's, never opened), giving back the copy kept before it. */
+function dropDatabase(dataDir: string, kept: string | null) {
+  for (const f of dbFiles(join(dataDir, BRAND.dbFile))) rmSync(f, { force: true })
+  return kept
+}
+/** Kept as a name in backups/, so the folder can move (into Docker, say) before the start. */
+const accessFile = (dataDir: string, access: string | null) =>
+  access && join(backupsDir(dataDir), basename(access))
+
+/**
  * Replaces the data folder contents with a backup tar. Run only while the server is stopped.
  * The backup's database is checked before anything is touched, and the current database is
  * kept as backups/pre-restore-<time>.sqlite. A backup from before plain secrets may hold
@@ -628,7 +664,10 @@ export function restoreBackup(
     // Then each piece moves into place by a rename. The old media goes with the stage after: a
     // large library takes a while to delete, and a restore stopped then would leave no database.
     const had = existsSync(join(dataDir, BRAND.dbFile))
-    const kept = setAside(dataDir, 'pre-restore', Date.now())
+    const before = file === join(backupsDir(dataDir), PENDING) ? null : waiting(dataDir)
+    const kept = before
+      ? dropDatabase(dataDir, before.access)
+      : setAside(dataDir, 'pre-restore', Date.now())
     const media = join(dataDir, 'media')
     if (existsSync(media)) renameSync(media, join(stage, '.old-media'))
     for (const name of ['media', 'secret.key', BRAND.dbFile])
@@ -644,7 +683,7 @@ export function restoreBackup(
     }
     writeFileSync(
       join(backupsDir(dataDir), NOTE),
-      JSON.stringify(had ? { ...note, access: kept } : note),
+      JSON.stringify(had ? { ...note, access: kept && basename(kept) } : note),
     )
     return { kept }
   } finally {
@@ -730,8 +769,10 @@ export function restoreNote(
   if (!existsSync(f)) return null
   try {
     const n: RestoreNote = JSON.parse(readFileSync(f, 'utf8'))
-    if (n.access !== undefined)
-      keepAccess(db, n.access && existsSync(n.access) ? n.access : null, keep)
+    if (n.access !== undefined) {
+      const access = accessFile(dataDir, n.access)
+      keepAccess(db, access && existsSync(access) ? access : null, keep)
+    }
     if (n.failed)
       return {
         text: `Could not restore ${n.name}: ${n.failed.replace(/\.$/, '')}.`,
@@ -802,9 +843,12 @@ export function rollback(
   const note: RestoreNote = {
     name: `the database from before the upgrade (${copiedAt.toISOString()})`,
   }
+  const before = waiting(dataDir)
   writeFileSync(join(dir, NOTE), JSON.stringify(note))
   const had = existsSync(current)
-  const kept = setAside(dataDir, 'pre-rollback', Date.now())
+  const kept = before
+    ? dropDatabase(dataDir, before.access)
+    : setAside(dataDir, 'pre-rollback', Date.now())
   renameSync(`${current}.rollback`, current)
   // Like a restore: ended sign-ins and tokens stay ended, and the next start logs the rollback.
   if (had) {
