@@ -1521,6 +1521,14 @@ button.mday-more:hover {
   font-size: 12px;
 }
 
+/* On a phone, a channel's own version adds "Use main text": the bar wraps, so the count stays in view. */
+@media (max-width: 640px) {
+  .ed-bar {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+}
+
 /* The smallest phones (320 px wide): the file buttons and the count stay on one line. */
 @media (max-width: 360px) {
   .ed-bar {

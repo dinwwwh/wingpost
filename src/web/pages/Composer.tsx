@@ -64,7 +64,11 @@ export function Composer({ init, onClose }: { init: ComposeInit; onClose: () => 
     refetchOnMount: 'always',
   })
   // Deleted meanwhile (in another tab, by an agent) or not reachable: say so, rather than open nothing.
-  const failed = !!init.id && existing.isError
+  // A failed check in the background while it is open keeps it open: only a deleted post closes it.
+  const failed =
+    !!init.id &&
+    existing.isError &&
+    (!existing.data || (existing.error as any)?.code === 'NOT_FOUND')
   React.useEffect(() => {
     if (!failed) return
     toastError(
@@ -172,10 +176,12 @@ function Editor({
     if (restored) toast(post ? 'Restored your unsaved changes' : 'Restored your unsent post')
     if (init.copy) toast('A copy of the post, as a new post')
   }, [])
-  // Files kept with unsent words come back too (a copy kept before files were kept has none).
-  const [media, setMedia] = React.useState<M[]>(
-    restored?.media ?? post?.media ?? init.copy?.media ?? init.media ?? [],
-  )
+  // Files kept with unsent words come back too (a copy kept before files were kept has none), with
+  // the files picked to start it (Media › Use in new post).
+  const [media, setMedia] = React.useState<M[]>(() => {
+    const kept = restored?.media ?? post?.media ?? init.copy?.media ?? []
+    return [...kept, ...(init.media ?? []).filter((m) => !kept.some((k) => k.id === m.id))]
+  })
   React.useEffect(() => {
     // A first comment switched off is not kept, so it never comes back on.
     if (!init.copy)
@@ -743,8 +749,10 @@ function Editor({
                   return (
                     <div key={i} className="tpart">
                       <div className="tpart-h">
+                        {/* Numbered as sent: empty parts are left out. */}
                         <span className="tnum">
-                          {i + 2}/{thread.length + 1}
+                          {thread.slice(0, i).filter((x) => x.trim()).length + 2}/
+                          {sentThread.length + 1}
                         </span>
                         <span className="grow"></span>
                         {r !== null && (
