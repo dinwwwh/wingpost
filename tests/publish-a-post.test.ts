@@ -552,6 +552,24 @@ describe('publishing a post', () => {
       video: { mimeType: 'video/mp4' },
       alt: 'a'.repeat(1500),
     })
+    expect(embed.aspectRatio).toBeUndefined() // its size is not known
+    // A phone clip filmed upright (stored sideways) shows upright, not cropped to a square.
+    const upright = await addFile(
+      c,
+      mp4(12, { width: 1920, height: 1080, turned: true }),
+      'phone.mp4',
+    )
+    expect([upright.width, upright.height]).toEqual([1080, 1920])
+    up.clear()
+    const q = await c.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Upright',
+      media: [{ id: upright.id }],
+      action: 'now',
+    })
+    await waitForPost(c, q.id, 'published')
+    const sent = up.find((x) => x.path.endsWith('createRecord'))[0].body.record.embed
+    expect(sent.aspectRatio).toEqual({ width: 1080, height: 1920 })
     const webm = await addFile(
       c,
       new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0x87, 0x42, 0x82, 0x84, 0x77, 0x65, 0x62, 0x6d]),
@@ -562,7 +580,13 @@ describe('publishing a post', () => {
       'clip.webm: Bluesky takes only MP4 videos.',
       'clip.webm: X takes only MP4 or MOV videos.',
     ])
-    await c.ok('media.remove', { id: webm.id })
+    // A GIF would show as a still photo on Bluesky.
+    const gif = await addFile(c, GIF, 'dance.gif')
+    const still = { channels: ['bluesky'], text: 'Dance', media: [{ id: gif.id }], action: 'now' }
+    expect((await c.ok('posts.check', still)).problems).toEqual([
+      'dance.gif: Bluesky takes only JPEG, PNG or WebP images.',
+    ])
+    for (const m of [webm, gif, upright]) await c.ok('media.remove', { id: m.id })
   })
 
   test('a video longer than a channel takes is refused before anything is sent', async () => {
@@ -1132,6 +1156,26 @@ describe('publishing a post', () => {
     expect(sent[1].at - sent[0].at).toBeGreaterThanOrEqual(250)
   })
 
+  test('a gateway error in front of Discord is not sent again on a guess: Discord may have posted it', async () => {
+    await connectDiscord(c)
+    up.fail['discord.com/api/webhooks/111/dc-secret'] = {
+      status: 504,
+      body: '<html><head><title>504 Gateway Time-out</title></head></html>',
+      method: 'POST',
+      times: 1,
+    }
+    up.clear()
+    try {
+      const p = await c.ok('posts.save', { channels: ['discord'], text: 'Once', action: 'now' })
+      const done = await waitForPost(c, p.id, 'failed')
+      expect(done.targets[0].error).toContain('Not sure Discord got the post')
+      await Bun.sleep(500) // time for any try
+      expect(up.find((x) => x.host === 'discord.com' && x.method === 'POST')).toHaveLength(1)
+    } finally {
+      delete up.fail['discord.com/api/webhooks/111/dc-secret']
+    }
+  })
+
   test('Discord gets each thread post as its own message, with the images and their alt text, up to 25 MB', async () => {
     await connectDiscord(c)
     const a = await upload('one.png')
@@ -1307,8 +1351,9 @@ describe('publishing a post', () => {
     const png = await send('six.png', PNG, 6)
     expect(await problems('x', gif.id)).toEqual([])
     expect(await problems('x', png.id)).toEqual([])
+    // Bluesky would show a GIF still, so it says that, not that the file is too big.
     expect(await problems('bluesky', gif.id)).toEqual([
-      'big.gif is larger than 2 MB, the Bluesky limit.',
+      'big.gif: Bluesky takes only JPEG, PNG or WebP images.',
     ])
     // Telegram sends a GIF as an animation, up to 50 MB like a video; a photo stops at 10.
     const moving = await send('moving.gif', GIF, 12)

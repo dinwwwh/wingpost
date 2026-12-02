@@ -388,6 +388,13 @@ describe('AI agents over MCP', () => {
       items: [{ author: 'Hal' }],
       more: true,
     })
+    // Older ones are read by skipping the newer.
+    expect(
+      (await call(writer, 'read_inbox', { limit: 1, offset: 1 })).structuredContent,
+    ).toMatchObject({
+      items: [{ key: gus.key }],
+      more: false,
+    })
     // Conversations marked done stay within reach, and one channel can be asked for.
     await c.ok('inbox.setDone', { key: gus.key, done: true })
     const done = await call(writer, 'read_inbox', { show: 'done' })

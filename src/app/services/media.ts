@@ -189,7 +189,7 @@ export async function upload(
         `${fileName} is ${dims.width} × ${dims.height} pixels; the most is ${MAX_PIXELS / 1_000_000} megapixels. Save a smaller copy first.`,
       )
     }
-    const seconds = kind === 'video' ? await videoSeconds(dest).catch(() => null) : null
+    const video = kind === 'video' ? await videoInfo(dest).catch(() => null) : null
     const clear = mime === 'image/png' || mime === 'image/webp'
     const see = clear && (await oneAtATime(() => seeThrough(dest)).catch(() => false))
     try {
@@ -201,9 +201,9 @@ export async function upload(
           kind,
           mime,
           size,
-          width: dims?.width ?? null,
-          height: dims?.height ?? null,
-          seconds,
+          width: dims?.width ?? video?.width ?? null,
+          height: dims?.height ?? video?.height ?? null,
+          seconds: video?.seconds ?? null,
           seeThrough: see,
           alt,
           fileKey: key,
@@ -227,13 +227,14 @@ export async function upload(
  * once, at the first start after the upgrade, so their posts get the same checks as new ones.
  */
 export async function measureOld(inst: Instance) {
-  if (inst.settings.get('mediaMeasured', false)) return
+  // Bumped when a new measure is added (video sizes: 2).
+  if (inst.settings.get('mediaMeasured', 0) >= 2) return
   const rows = inst.db
     .select()
     .from(media)
     .where(
       or(
-        and(eq(media.kind, 'video'), isNull(media.seconds)),
+        and(eq(media.kind, 'video'), or(isNull(media.seconds), isNull(media.width))),
         and(inArray(media.mime, ['image/png', 'image/webp']), eq(media.seeThrough, false)),
       ),
     )
@@ -242,19 +243,24 @@ export async function measureOld(inst: Instance) {
     const path = inst.files.path(m.fileKey)
     const set =
       m.kind === 'video'
-        ? { seconds: await videoSeconds(path).catch(() => null) }
+        ? await videoInfo(path).catch(() => ({}))
         : { seeThrough: await oneAtATime(() => seeThrough(path)).catch(() => false) }
     inst.db.update(media).set(set).where(eq(media.id, m.id)).run()
   }
-  inst.settings.set('mediaMeasured', true)
+  inst.settings.set('mediaMeasured', 2)
 }
 
 /**
- * A video's length in seconds, to the millisecond, from the header of an MP4 or MOV (the `mvhd` box
- * inside `moov`), which may sit at either end of the file; null when it cannot be found (WebM).
- * Reads only box headers, never the video itself.
+ * A video's length in seconds (to the millisecond) and its size as shown, from the header of an MP4
+ * or MOV (the `mvhd` and track `tkhd` boxes inside `moov`), which may sit at either end of the file.
+ * Each is null when it cannot be found (WebM). Reads only box headers, never the video itself.
  */
-async function videoSeconds(path: string): Promise<number | null> {
+async function videoInfo(path: string) {
+  const info = {
+    seconds: null as number | null,
+    width: null as number | null,
+    height: null as number | null,
+  }
   const f = Bun.file(path)
   const read = async (at: number, n: number) => {
     const b = await f.slice(at, at + n).bytes()
@@ -275,14 +281,39 @@ async function videoSeconds(path: string): Promise<number | null> {
     return null
   }
   const moov = await find('moov', 0, f.size)
-  const mvhd = moov && (await find('mvhd', moov[0], moov[1]))
-  if (!mvhd) return null
-  const { b, v } = await read(mvhd[0], 32)
-  const [scale, length] =
-    b[0] === 1 ? [v.getUint32(20), Number(v.getBigUint64(24))] : [v.getUint32(12), v.getUint32(16)]
-  // 0 or all ones: not known (a fragmented MP4, as screen recorders and browsers write).
-  const unknown = !length || length === 0xffffffff || length >= 2 ** 64 - 1
-  return scale && !unknown ? Math.round((length / scale) * 1000) / 1000 : null
+  if (!moov) return info
+  const mvhd = await find('mvhd', moov[0], moov[1])
+  if (mvhd) {
+    const { b, v } = await read(mvhd[0], 32)
+    const [scale, length] =
+      b[0] === 1
+        ? [v.getUint32(20), Number(v.getBigUint64(24))]
+        : [v.getUint32(12), v.getUint32(16)]
+    // 0 or all ones: not known (a fragmented MP4, as screen recorders and browsers write).
+    const unknown = !length || length === 0xffffffff || length >= 2 ** 64 - 1
+    if (scale && !unknown) info.seconds = Math.round((length / scale) * 1000) / 1000
+  }
+  // The first track with a size is the picture (sound tracks have none). A phone video filmed
+  // upright is stored sideways and turned by the track's matrix: its size is the turned one.
+  for (let at = moov[0], n = 0; n < 20; n++) {
+    const trak = await find('trak', at, moov[1])
+    if (!trak) break
+    const tkhd = await find('tkhd', trak[0], trak[1])
+    if (tkhd) {
+      const { b, v } = await read(tkhd[0], 96)
+      const m = b[0] === 1 ? 52 : 40 // the matrix; width and height follow it
+      if (b.length >= m + 44) {
+        const [w, h] = [v.getUint32(m + 36) / 65536, v.getUint32(m + 40) / 65536].map(Math.round)
+        if (w && h) {
+          const turned = v.getInt32(m) === 0 // a = cos(angle): 0 when turned a quarter
+          ;[info.width, info.height] = turned ? [h, w] : [w, h]
+          break
+        }
+      }
+    }
+    at = trak[1]
+  }
+  return info
 }
 
 /**
