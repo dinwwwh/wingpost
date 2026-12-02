@@ -1,4 +1,4 @@
-import { and, eq, gte, isNotNull, isNull, lt, or, sql } from 'drizzle-orm'
+import { and, eq, gte, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm'
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core'
 import { z } from 'zod'
 
@@ -68,7 +68,18 @@ async function refresh(inst: Instance, since: Date, channel?: string) {
       )
       // One write to disk for the whole batch.
       inst.db.transaction(() => {
+        // A post removed while the numbers were on their way has nowhere to keep them.
+        const ids = list.map((r) => r.postId)
+        const live = new Set(
+          inst.db
+            .select({ id: posts.id })
+            .from(posts)
+            .where(inArray(posts.id, ids))
+            .all()
+            .map((r) => r.id),
+        )
         for (const r of list) {
+          if (!live.has(r.postId)) continue
           const v = m[r.remoteId!]
           // A post the platform no longer shows keeps its last numbers, but is not asked again
           // until they are old: on X every ask costs money.

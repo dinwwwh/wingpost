@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 import { client, KEY, pty, runCli, type Server, signIn, startServer, tmp } from './harness'
@@ -233,6 +233,16 @@ test('export from the command line saves your posts in a file', async () => {
   expect(JSON.parse(json.stdout.toString()).posts.map((p: any) => p.text)).toEqual([
     'Exported from the terminal',
   ])
+  // A file that is there already is not replaced unasked; a folder is not a file.
+  const again = await runCli(dir, 'export', out)
+  expect(again.code).not.toBe(0)
+  expect(again.err).toContain(
+    `${out} is there already. Pick another name, or pass --yes to replace it.`,
+  )
+  expect((await runCli(dir, 'export', out, '--yes')).code).toBe(0)
+  expect((await runCli(dir, 'export', dirname(out))).err).toContain(
+    `${dirname(out)} is a folder. Give a file name, like ${join(dirname(out), 'wingpost.tar')}.`,
+  )
   // Without a file it goes in the data folder: in Docker, the volume.
   const plain = await runCli(dir, 'export')
   expect(plain.out.trim()).toBe(join(dir, 'wingpost-export.tar'))
@@ -244,7 +254,7 @@ test('export from the command line saves your posts in a file', async () => {
   expect(await t.exit()).toBe(130)
   const s2 = await startServer({ dataDir: dir })
   const log = await (await signIn(s2)).ok<{ summary: string }[]>('audit.list', {})
-  expect(log.filter((e) => e.summary.startsWith('Exported'))).toHaveLength(2)
+  expect(log.filter((e) => e.summary.startsWith('Exported'))).toHaveLength(3)
   await s2.stop()
 })
 
@@ -266,12 +276,18 @@ test('migrate and reset-access work from the command line', async () => {
 
 test('a mistyped data folder is refused, not made into a new empty workspace', async () => {
   const dir = join(tmp('wp-cli'), 'dta')
-  for (const cmd of ['access-code', 'sessions', 'export', 'url']) {
+  for (const cmd of ['access-code', 'sessions', 'export', 'url', 'rollback']) {
     const r = await runCli(dir, cmd)
     expect(r.code).not.toBe(0)
-    expect(r.err).toContain(`There is no data folder at ${dir}. Check --data.`)
+    expect(r.err).toContain(`There is no Wingpost data folder at ${dir}. Check --data.`)
   }
   expect(existsSync(dir)).toBe(false)
+  // A folder that is there but holds something else is left as it was.
+  const other = tmp('wp-cli-other')
+  writeFileSync(join(other, 'notes.txt'), 'mine')
+  const r = await runCli(other, 'access-code')
+  expect(r.err).toContain(`There is no Wingpost data folder at ${other}. Check --data.`)
+  expect(readdirSync(other)).toEqual(['notes.txt'])
 })
 
 test('a data folder it cannot write to says so, and how to fix it', async () => {

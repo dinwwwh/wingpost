@@ -473,6 +473,33 @@ describe('analytics', () => {
     void up2.stop()
   })
 
+  test('a post removed while the numbers load leaves the other posts their numbers', async () => {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url })
+    const c2 = await signIn(s2)
+    await connectAll(c2)
+    const posted = async (text: string) => {
+      const p = await c2.ok('posts.save', { channels: ['bluesky'], text, action: 'now' })
+      return waitForPost(c2, p.id, 'published')
+    }
+    const a = await posted('Post A')
+    await posted('Post B')
+    // Bluesky answers slowly, and Post A is removed meanwhile.
+    up2.fail['app.bsky.feed.getPosts'] = { status: 200, body: null, lost: true, hangMs: 1500 }
+    const report = c2.ok('analytics.report', { days: 7 })
+    await Bun.sleep(500)
+    await c2.ok('posts.remove', { id: a.id })
+    expect((await report).top.map((t: any) => t.text)).toEqual(['Post B'])
+    // Kept, so looking again does not ask Bluesky again.
+    const asked = up2.find((x) => x.path.endsWith('getPosts')).length
+    expect((await c2.ok('analytics.report', { days: 7 })).top.map((t: any) => t.text)).toEqual([
+      'Post B',
+    ])
+    expect(up2.find((x) => x.path.endsWith('getPosts'))).toHaveLength(asked)
+    await s2.stop()
+    void up2.stop()
+  })
+
   test('shows views and engagement per channel', async () => {
     // The heat map covers the whole day: pick a time zone where the post went out at about 4 AM.
     let offset = (4 - new Date().getUTCHours() + 24) % 24
