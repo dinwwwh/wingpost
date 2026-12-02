@@ -112,9 +112,8 @@ export const facebook: Platform = {
     {
       id: 'pages_manage_engagement',
       label: 'pages_manage_engagement',
-      why: 'Reply to comments from the inbox.',
-      need: 'optional',
-      feature: 'inbox',
+      why: 'Post thread parts and the first comment, and answer comments.',
+      need: 'required',
     },
     {
       id: 'read_insights',
