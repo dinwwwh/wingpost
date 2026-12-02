@@ -151,9 +151,18 @@ export const discord: Platform = {
       try {
         msg = await call(ctx, 'Discord post', form(), thread)
       } catch (e) {
+        if (!(e instanceof ApiError) || e.status !== 400 || !/thread_name/.test(e.message)) throw e
+        if (i) {
+          // A forum post picked up again after its first part went out: a forum thread's id is
+          // its first message's.
+          thread = ids[0]
+          msg = await call(ctx, 'Discord post', form(), thread)
+          channel = msg.channel_id ?? thread
+          ids[i] = String(msg.id)
+          progress.created(i, ids[i])
+          continue
+        }
         // A webhook in a forum channel needs a title for the new forum post: its first line.
-        if (i || !(e instanceof ApiError) || e.status !== 400 || !/thread_name/.test(e.message))
-          throw e
         const title =
           part.text
             .split('\n')[0]

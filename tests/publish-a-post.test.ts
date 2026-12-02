@@ -1231,21 +1231,48 @@ describe('publishing a post', () => {
         action: 'now',
       })
       const t = (await waitForPost(c, p.id, 'published')).targets[0]
-      const sent = up
-        .find((x) => x.host === 'discord.com' && x.method === 'POST')
-        .map((x) => [
-          JSON.parse(x.body.payload_json).thread_name ?? null,
-          x.query.thread_id ?? null,
-        ])
+      const sent = () =>
+        up
+          .find((x) => x.host === 'discord.com' && x.method === 'POST')
+          .map((x) => [
+            JSON.parse(x.body.payload_json).thread_name ?? null,
+            x.query.thread_id ?? null,
+          ])
       // Refused without a title, then a forum post titled with its first line.
-      expect(sent).toEqual([
+      expect(sent()).toEqual([
         [null, null],
         ['Release notes', null],
-        [null, '4444'],
+        [null, t.remoteId],
       ])
-      expect(t.remoteUrl).toBe(`https://discord.com/channels/333/4444/${t.remoteId}`)
+      expect(t.remoteUrl).toBe(`https://discord.com/channels/333/${t.remoteId}/${t.remoteId}`)
+
+      // Stopped after the forum post opened: the next try puts the rest in it.
+      up.clear()
+      up.fail['discord.com/api/webhooks/111/dc-secret'] = {
+        status: 503,
+        body: { message: 'Busy' },
+        method: 'POST',
+        after: 2,
+        times: 1,
+      }
+      const q = await c.ok('posts.save', {
+        channels: ['discord'],
+        text: 'Second notes\nMore',
+        thread: ['And more'],
+        action: 'now',
+      })
+      const t2 = (await waitForPost(c, q.id, 'published')).targets[0]
+      expect(sent()).toEqual([
+        [null, null],
+        ['Second notes', null],
+        [null, t2.remoteId],
+        [null, null],
+        [null, t2.remoteId],
+      ])
+      expect(t2.remoteUrl).toBe(`https://discord.com/channels/333/${t2.remoteId}/${t2.remoteId}`)
     } finally {
       up.state.dcForum = false
+      delete up.fail['discord.com/api/webhooks/111/dc-secret']
     }
   })
 
@@ -1643,6 +1670,62 @@ describe('publishing a post', () => {
     expect(mid.targets.find((t: any) => t.channelId === 'bluesky').status).not.toBe('published')
     await waitForPost(c, p.id, 'published')
   })
+
+  test('posts waiting their turn on a slow channel do not hold up other channels', async () => {
+    // Six Bluesky posts, each answered after 0.7 s, go out one after another.
+    up.fail['com.atproto.repo.createRecord'] = {
+      status: 200,
+      body: {},
+      lost: true,
+      hangMs: 700,
+      times: 6,
+    }
+    up.clear()
+    const slow = []
+    for (let i = 1; i <= 6; i++)
+      slow.push(
+        await c.ok('posts.save', { channels: ['bluesky'], text: `Slow ${i}`, action: 'now' }),
+      )
+    await until(async () => up.find((x) => x.path.endsWith('createRecord')).length > 0)
+    // An X post made now goes out at once, not after the Bluesky ones.
+    const x = await c.ok('posts.save', { channels: ['x'], text: 'Quick', action: 'now' })
+    await waitForPost(c, x.id, 'published', 1500)
+    expect((await c.ok('posts.get', { id: slow[5].id })).status).not.toBe('published')
+    for (const p of slow) await waitForPost(c, p.id, 'published', 8000)
+  }, 20_000)
+
+  test('pausing the queue stops posts still waiting their turn on a channel', async () => {
+    up.fail['com.atproto.repo.createRecord'] = {
+      status: 200,
+      body: {},
+      lost: true,
+      hangMs: 900,
+      times: 3,
+    }
+    up.clear()
+    const ps = []
+    for (let i = 1; i <= 3; i++)
+      ps.push(
+        await c.ok('posts.save', { channels: ['bluesky'], text: `Lined up ${i}`, action: 'now' }),
+      )
+    // Paused while the first is on its way: it goes out, the two behind it wait.
+    await until(async () => up.find((x) => x.path.endsWith('createRecord')).length > 0)
+    await c.ok('settings.setQueuePaused', { paused: true })
+    await waitForPost(c, ps[0].id, 'published', 3000)
+    await Bun.sleep(1500)
+    for (const p of ps.slice(1)) {
+      const r = await c.ok('posts.get', { id: p.id })
+      expect([r.status, r.failReason]).toEqual(['scheduled', null])
+    }
+    expect(up.find((x) => x.path.endsWith('createRecord'))).toHaveLength(1)
+    // On resume they go out, in order.
+    expect((await c.ok('settings.setQueuePaused', { paused: false })).due).toBe(2)
+    for (const p of ps.slice(1)) await waitForPost(c, p.id, 'published', 5000)
+    const texts = up
+      .find((x) => x.path.endsWith('createRecord'))
+      .map((x: any) => x.body.record.text)
+    expect(texts).toEqual(['Lined up 1', 'Lined up 2', 'Lined up 3'])
+  }, 20_000)
 
   test('an expired sign-in fails at once, says to reconnect, and marks the channel', async () => {
     up.fail['graph.facebook.com/v25.0/555/feed'] = {
