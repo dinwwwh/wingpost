@@ -530,7 +530,7 @@ describe('publishing a post', () => {
     ])
   })
 
-  test('a Bluesky video goes out as a video, its alt text cut to what Bluesky takes; a WebM is refused first where it cannot go', async () => {
+  test('a Bluesky video goes out as a video with all its alt text; a WebM is refused first where it cannot go', async () => {
     await connectMastodon(c)
     const v = await uploadMp4(c)
     up.clear()
@@ -545,7 +545,7 @@ describe('publishing a post', () => {
     expect(embed).toMatchObject({
       $type: 'app.bsky.embed.video',
       video: { mimeType: 'video/mp4' },
-      alt: 'a'.repeat(1000),
+      alt: 'a'.repeat(1500),
     })
     const webm = await addFile(c, new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0, 0, 0, 0]), 'clip.webm')
     const check = { channels: ['bluesky', 'mastodon', 'x'], text: 'Clip', media: [{ id: webm.id }] }
@@ -558,12 +558,12 @@ describe('publishing a post', () => {
 
   test('a video longer than a channel takes is refused before anything is sent', async () => {
     await connectMastodon(c)
-    const v = await addFile(c, mp4(200), 'long.mp4')
-    expect(v.seconds).toBe(200)
+    const v = await addFile(c, mp4(620), 'long.mp4')
+    expect(v.seconds).toBe(620)
     const check = { channels: ['x', 'bluesky', 'mastodon'], text: 'Clip', media: [{ id: v.id }] }
     expect((await c.ok('posts.check', { ...check, action: 'now' })).problems).toEqual([
-      'long.mp4 is 3:20 long; X takes videos up to 2:20.',
-      'long.mp4 is 3:20 long; Bluesky takes videos up to 3:00.',
+      'long.mp4 is 10:20 long; X takes videos up to 2:20.',
+      'long.mp4 is 10:20 long; Bluesky takes videos up to 10:00.',
     ])
     await c.ok('media.remove', { id: v.id })
   })
@@ -1214,7 +1214,7 @@ describe('publishing a post', () => {
     expect(await problems('x', gif.id)).toEqual([])
     expect(await problems('x', png.id)).toEqual([])
     expect(await problems('bluesky', gif.id)).toEqual([
-      'big.gif is larger than 1 MB, the Bluesky limit.',
+      'big.gif is larger than 2 MB, the Bluesky limit.',
     ])
     // Telegram sends a GIF as an animation, up to 50 MB like a video; a photo stops at 10.
     const moving = await send('moving.gif', GIF, 12)
@@ -1276,6 +1276,11 @@ describe('publishing a post', () => {
     expect(
       (await c.call('posts.check', { channels: ['x'], text: url, action: 'now' })).data.problems,
     ).toEqual([])
+    // A name typed without https:// is a link there too, accented letters and all: 260 + 5 + 23.
+    const bare = 'a'.repeat(260) + ' see café.fr/menu'
+    expect(
+      (await c.call('posts.check', { channels: ['x'], text: bare, action: 'now' })).data.problems,
+    ).toEqual(['The X version is 8 characters too long.'])
   })
 
   test('a failed post is tried again, then shows why it failed, and Retry works', async () => {
@@ -2628,7 +2633,7 @@ describe('channels and limits', () => {
   })
 
   test('a photo too big for X and Bluesky goes out smaller there, and the library keeps it whole', async () => {
-    // A photo of noise: 5.4 MB, over X's 5 MB and Bluesky's 1 MB.
+    // A photo of noise: 5.4 MB, over X's 5 MB and Bluesky's 2 MB.
     const png = photo(1800, 1000)
     expect(png.length).toBeGreaterThan(5_000_000)
     const m = await addFile(c, png, 'noise.png')
@@ -2643,7 +2648,7 @@ describe('channels and limits', () => {
 
     const blob = up.find((x) => x.path.endsWith('uploadBlob'))[0]
     expect(blob.headers['content-type']).toBe('image/jpeg')
-    expect(blob.body.length).toBeLessThanOrEqual(1_000_000)
+    expect(blob.body.length).toBeLessThanOrEqual(2_000_000)
     const record = up.find((x) => x.path.endsWith('createRecord'))[0].body.record
     expect(record.embed.images[0].aspectRatio).toEqual({ width: 1800, height: 1000 })
     const init = up.find((x) => x.path === '/2/media/upload/initialize')[0].body

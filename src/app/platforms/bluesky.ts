@@ -336,14 +336,14 @@ export const bluesky: Platform = {
   oauth: false,
   threads: 'replies',
   firstComment: true,
-  // bsky.app plays only MP4, up to 100 MB.
+  // bsky.app plays only MP4: up to 300 MB and 10 minutes; photos up to 2 MB (the lexicons).
   media: {
     maxImages: 4,
     videoTypes: ['video/mp4'],
-    maxImageBytes: 1_000_000,
+    maxImageBytes: 2_000_000,
     keepsExif: true,
-    maxVideoBytes: 100_000_000,
-    maxVideoSeconds: 180,
+    maxVideoBytes: 300_000_000,
+    maxVideoSeconds: 600,
   },
   impressions: false,
 
@@ -381,8 +381,7 @@ export const bluesky: Platform = {
         record.embed = {
           $type: 'app.bsky.embed.video',
           video: await upload(v),
-          // Bluesky takes at most 1000 characters of alt text on a video.
-          alt: v.alt?.slice(0, 1000),
+          alt: v.alt,
           ...shape(v),
         }
       } else if (media.length) {
@@ -400,13 +399,14 @@ export const bluesky: Platform = {
       }
       if (i > 0) record.reply = { root: refs[0], parent: refs[i - 1] }
       progress.sending(i)
-      // A fixed record key makes the create safe to repeat: Bluesky refuses a second one, and the
-      // post that is already there counts.
+      // A fixed record key makes the create safe to repeat: Bluesky refuses a second one (a 500
+      // from the server, or a gateway error when the first went through), and the post that is
+      // already there counts.
       const rkey = rkeyFor(progress.key(i))
       const r = await xrpc(ctx, 'com.atproto.repo.createRecord', {
         body: { repo: s.did, collection: POST, rkey, record },
       }).catch(async (e) => {
-        if (!(e instanceof ApiError && e.status === 400)) throw e
+        if (!(e instanceof ApiError && (e.status === 400 || e.status >= 500))) throw e
         return getRecord(ctx, `at://${s.did}/${POST}/${rkey}`).catch(() => Promise.reject(e))
       })
       refs[i] = { uri: r.uri, cid: r.cid }

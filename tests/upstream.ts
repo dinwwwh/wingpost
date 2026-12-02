@@ -212,8 +212,9 @@ export function startUpstream() {
         if (p.endsWith('com.atproto.repo.createRecord')) {
           const n = ++seq,
             rkey = body?.rkey ?? `p${n}`
+          // As a real server: a key in use fails inside it, as an internal error.
           if (records.has(rkey))
-            return json({ error: 'InvalidRequest', message: 'Record already exists' }, 400)
+            return json({ error: 'InternalServerError', message: 'Internal Server Error' }, 500)
           const ref = { uri: `at://did:plc:me/app.bsky.feed.post/${rkey}`, cid: `cid${n}` }
           records.set(rkey, ref)
           return json(ref)
