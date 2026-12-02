@@ -148,6 +148,12 @@ export class AuthStore {
     return s
   }
 
+  /** The sign-in or token is still there (not revoked while a long request ran). */
+  active(actor: { kind: 'session' | 'token'; id: string }): boolean {
+    const table = actor.kind === 'session' ? sessions : apiTokens
+    return !!this.db.select({ id: table.id }).from(table).where(eq(table.id, actor.id)).get()
+  }
+
   listSessions(): SessionRow[] {
     return this.db.select(sessionCols).from(sessions).orderBy(desc(sessions.lastSeenAt)).all()
   }

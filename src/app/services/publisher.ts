@@ -227,6 +227,10 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
           sent = true
           inflight = null
           done[i] = id
+          // Out here now: a composer opened before is told the post changed, not let to save an
+          // edit that this channel never gets.
+          if (i === 0)
+            inst.db.update(posts).set({ updatedAt: inst.now() }).where(eq(posts.id, postId)).run()
           set({
             sending: null,
             remoteParts: done,

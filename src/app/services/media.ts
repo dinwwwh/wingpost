@@ -197,6 +197,11 @@ export async function upload(
     }
     const clear = mime === 'image/png' || mime === 'image/webp'
     const see = clear && (await oneAtATime(() => seeThrough(dest)).catch(() => false))
+    // Signed out (or its token revoked) while the file came in: nothing changes after that.
+    if (!inst.auth.active(actor)) {
+      rmSync(dest, { force: true })
+      throw new UserError('This sign-in was ended, so the file was not added.', 'FORBIDDEN')
+    }
     try {
       inst.db
         .insert(media)

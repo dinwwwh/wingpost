@@ -752,6 +752,7 @@ export function remove(inst: Instance, actor: Actor, id: string) {
 /** Moves a post to another time for `actor` (drag and drop on the calendar) and logs it. A failed post moved later is tried again then. */
 export function move(inst: Instance, actor: Actor, id: string, at: Date) {
   const p = changeable(inst, actor.scope, id, 'move')
+  if (p.status === 'publishing') throw busy()
   if (isOut(p.status)) throw new UserError('Published posts stay where they are.', 'CONFLICT')
   if (p.scheduledAt && +p.scheduledAt === +at) return p
   if (p.status !== 'draft' && inPast(inst, at)) throw new UserError('That time is in the past.')
@@ -787,6 +788,21 @@ export function retry(inst: Instance, actor: Actor, id: string) {
 
 /** Schedules a failed post again at `at`: what did not go out is sent then. */
 function reschedule(inst: Instance, id: string, at: Date) {
+  // A channel turned off would only fail again: said now, as Publish now does.
+  const due = inst.db
+    .select({ id: postTargets.channelId })
+    .from(postTargets)
+    .where(and(eq(postTargets.postId, id), ne(postTargets.status, 'published')))
+    .all()
+    .map((t) => t.id)
+  const off = due.filter((c) => !channels.row(inst, c).enabled)
+  if (off.length)
+    throw new UserError(
+      channels
+        .namesOf(inst, off)
+        .map((n) => `${n} is turned off.`)
+        .join(' '),
+    )
   inst.db.transaction((tx) => {
     // The person's go-ahead, also for a part whose answer was lost.
     tx.update(postTargets)

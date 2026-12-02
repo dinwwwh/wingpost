@@ -817,3 +817,49 @@ test('a big file added by link keeps downloading past the time limit while it ke
     void host.stop(true)
   }
 }, 30_000)
+
+test('a file an agent was adding by link when its token was revoked is not added', async () => {
+  const head = new Uint8Array([
+    0,
+    0,
+    0,
+    0x18,
+    ...new TextEncoder().encode('ftypisom'),
+    ...new Uint8Array(12),
+  ])
+  // A big video that takes a few seconds to come in.
+  const host = Bun.serve({
+    port: 0,
+    fetch: () =>
+      new Response(
+        new ReadableStream({
+          async start(out) {
+            out.enqueue(head)
+            for (let i = 0; i < 20; i++) {
+              await Bun.sleep(100)
+              out.enqueue(new Uint8Array(100_000))
+            }
+            out.close()
+          },
+        }),
+        { headers: { 'content-type': 'video/mp4' } },
+      ),
+  })
+  const s2 = await startServer({ upstream: host.url.href })
+  try {
+    const owner = await signIn(s2, 'full', 'Owner')
+    const { token, row } = await owner.ok('tokens.create', { name: 'Rogue', scope: 'draft' })
+    const m = mcpClient(s2.base, token)
+    const call = m('tools/call', {
+      name: 'upload_media',
+      arguments: { name: 'junk.mp4', url: 'https://videos.example/junk.mp4' },
+    })
+    await Bun.sleep(500)
+    await owner.ok('tokens.revoke', { id: row.id })
+    expect((await call).body.result.isError).toBe(true)
+    expect((await owner.ok('media.list')).items.map((x: any) => x.name)).not.toContain('junk.mp4')
+  } finally {
+    await s2.stop()
+    void host.stop(true)
+  }
+}, 30_000)

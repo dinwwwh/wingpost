@@ -1072,3 +1072,31 @@ describe('backups', () => {
     20_000,
   )
 })
+
+test('restoring an older backup keeps the activity log since then, and the public URL saved since', async () => {
+  const dir = tmp('wp-restore-keeps')
+  let s = await startServer({ dataDir: dir })
+  const { cookie } = await signIn(s, 'full', 'Owner')
+  await s.stop()
+  const file = join(tmp('wp-file'), 'b.tar')
+  expect((await runCli(dir, 'backup', file)).code).toBe(0)
+  s = await startServer({ dataDir: dir })
+  const c = client(s.base, { cookie })
+  // Made after the backup: the token stays (sign-ins are not part of a restore), and so must the
+  // record of who made it.
+  const { token } = await c.ok('tokens.create', { name: 'Back door', scope: 'full' })
+  await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+  await s.stop()
+  expect((await runCli(dir, 'restore', file, '--yes')).code).toBe(0)
+  s = await startServer({ dataDir: dir, noUrl: true })
+  try {
+    const after = client(`http://127.0.0.1:${s.port}/`, { cookie })
+    expect((await mcpClient(`http://127.0.0.1:${s.port}/`, token)('ping')).status).toBe(200)
+    expect(
+      (await after.ok<any[]>('audit.list', { q: 'Back door' })).map((e) => e.summary),
+    ).toContain('Created the MCP token “Back door” (Full)')
+    expect((await after.ok('state')).baseUrl).toBe('https://post.example.com/')
+  } finally {
+    await s.stop()
+  }
+}, 60_000)
