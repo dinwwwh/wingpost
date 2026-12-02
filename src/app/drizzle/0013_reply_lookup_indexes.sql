@@ -1,0 +1,2 @@
+CREATE INDEX `post_targets_remote` ON `post_targets` (`channel_id`,`remote_id`);--> statement-breakpoint
+CREATE INDEX `post_targets_threads` ON `post_targets` (`channel_id`) WHERE json_array_length("post_targets"."remote_parts") > 1;

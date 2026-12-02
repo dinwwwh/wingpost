@@ -82,7 +82,7 @@ To build the image yourself, from a clone: `bun install`, then `bun run build --
 
 There are no settings to pass: no environment variables, and no flags beyond `--data`, `--port` and `--host` for running from source.
 
-There are no passwords. `access-code` makes a 6-character code that works once for 10 minutes and signs in one session with the access you pick: `read` (look only), `draft` (also write drafts), `write` (also schedule, publish and reply) or `full` (also settings, channels, sessions and backups). MCP tokens use the same levels, and no session can make a token above its own. Manage sessions in Settings › Access, or `docker exec -it wingpost wingpost sessions` / `reset-access`.
+There are no passwords. `access-code` makes a 6-character code that works once for 10 minutes and signs in one session with the access you pick: `read` (look only), `draft` (also write drafts), `write` (also schedule, publish and reply) or `full` (also channels, sessions, backups and the other settings). MCP tokens use the same levels: a session can make tokens and turn MCP tools on or off up to its own level, never above it. Manage sessions in Settings › Access, or `docker exec -it wingpost wingpost sessions` / `reset-access`.
 
 Other commands run the same way: `docker exec -it wingpost wingpost backup`, `export [file.tar]`, `version`, `help`.
 

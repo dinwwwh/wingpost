@@ -209,6 +209,9 @@ describe('AI agents over MCP', () => {
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }),
     })
     expect(viaCookie.status).toBe(401)
+    expect((await viaCookie.json()).error).toBe(
+      'Send an access token as Authorization: Bearer <token>',
+    )
     // A client that then looks for a way to sign in (OAuth) is told there is none, not sent the app page.
     for (const path of [
       '.well-known/oauth-protected-resource',
@@ -413,7 +416,7 @@ describe('AI agents over MCP', () => {
       message: 'Nice',
       created_time: new Date().toISOString(),
     })
-    expect(await c.ok('inbox.sync')).toEqual({ added: 1, failed: [] })
+    expect(await c.ok('inbox.sync')).toEqual({ added: 1, failed: [], off: [] })
     expect((await call(writer, 'read_inbox', { limit: 1 })).structuredContent).toMatchObject({
       items: [{ author: 'Hal' }],
       more: true,
@@ -818,7 +821,7 @@ test('a big file added by link keeps downloading past the time limit while it ke
   }
 }, 30_000)
 
-test('a file an agent was adding by link when its token was revoked is not added', async () => {
+test('a file an agent was adding by link when its token was revoked is not added, and the agent is told why', async () => {
   const head = new Uint8Array([
     0,
     0,
@@ -858,6 +861,11 @@ test('a file an agent was adding by link when its token was revoked is not added
     await owner.ok('tokens.revoke', { id: row.id })
     expect((await call).body.result.isError).toBe(true)
     expect((await owner.ok('media.list')).items.map((x: any) => x.name)).not.toContain('junk.mp4')
+    // The agent is told its token no longer works, not to send one.
+    expect(await m('tools/list')).toEqual({
+      status: 401,
+      body: { error: 'This token is wrong or was revoked. Make a new one in Settings › MCP.' },
+    })
   } finally {
     await s2.stop()
     void host.stop(true)

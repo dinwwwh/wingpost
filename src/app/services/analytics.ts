@@ -16,11 +16,13 @@ import { tz } from './settings'
 
 /**
  * How long fetched numbers are shown as they are, so looking again soon costs nothing. Posts
- * older than two days barely change, so their numbers are kept for a day.
+ * older than two days barely change, so their numbers are kept for a day; once a post is a month
+ * old its numbers are fetched one last time and then kept.
  */
 const FRESH_MS = 15 * 60_000
 const OLD_POST_MS = 2 * 86400_000
 const OLD_FRESH_MS = 86400_000
+const SETTLED_MS = 30 * 86400_000
 
 /** Leaves out posts from before a channel moved to another account: they were the old one's. */
 function ownedNow(inst: Instance) {
@@ -62,7 +64,10 @@ async function refresh(inst: Instance, since: Date, channel?: string) {
           isNull(metrics.fetchedAt),
           // Fetched while the clock ran ahead: not fresh.
           gt(metrics.fetchedAt, now),
-          lt(metrics.fetchedAt, shift(now, -OLD_FRESH_MS)),
+          and(
+            lt(metrics.fetchedAt, shift(now, -OLD_FRESH_MS)),
+            sql`${metrics.fetchedAt} < ${postTargets.publishedAt} + ${SETTLED_MS}`,
+          ),
           and(
             gte(postTargets.publishedAt, shift(now, -OLD_POST_MS)),
             lt(metrics.fetchedAt, shift(now, -FRESH_MS)),
@@ -169,7 +174,7 @@ export async function report(
   // Whole days in your time zone, today the last: the totals count what the chart shows.
   const first = addDays(zoned(now, zone).date, 1 - opts.days)
   const from = fromZoned(first, '00:00', zone)
-  // The period before too, which the report compares with (its posts are old: fetched once a day).
+  // The period before too, which the report compares with (its posts are old: fetched seldom).
   const prevFrom = fromZoned(addDays(first, -opts.days), '00:00', zone)
   // One fetch at a time: a second look (another tab, an agent) waits, then finds the numbers
   // fresh instead of paying X for them twice.

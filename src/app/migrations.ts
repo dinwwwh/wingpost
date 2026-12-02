@@ -13,6 +13,7 @@ import seeThrough from './drizzle/0009_media_see_through.sql' with { type: 'text
 import exactSeconds from './drizzle/0010_video_exact_seconds.sql' with { type: 'text' }
 import inboxUnread from './drizzle/0011_inbox_unread_index.sql' with { type: 'text' }
 import postSaveKey from './drizzle/0012_post_save_key.sql' with { type: 'text' }
+import replyLookup from './drizzle/0013_reply_lookup_indexes.sql' with { type: 'text' }
 
 export const appMigrations: Migration[] = [
   { id: 'app:0000_init', up: init },
@@ -28,4 +29,5 @@ export const appMigrations: Migration[] = [
   { id: 'app:0010_video_exact_seconds', up: exactSeconds },
   { id: 'app:0011_inbox_unread_index', up: inboxUnread },
   { id: 'app:0012_post_save_key', up: postSaveKey },
+  { id: 'app:0013_reply_lookup_indexes', up: replyLookup },
 ]

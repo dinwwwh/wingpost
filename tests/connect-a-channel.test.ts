@@ -1535,7 +1535,7 @@ describe('switching accounts and starting over', () => {
     expect((await c.ok('channels.test', { id: 'x' })).ok).toBe(true)
     up.clear()
     // Check now should ask X now, not say it failed for the next 6 hours.
-    expect(await c.ok('inbox.sync')).toEqual({ added: 0, failed: [] })
+    expect(await c.ok('inbox.sync')).toEqual({ added: 0, failed: [], off: [] })
     expect(up.find((x) => x.path.endsWith('/mentions')).length).toBe(1)
   })
 

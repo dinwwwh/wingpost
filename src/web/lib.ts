@@ -125,9 +125,11 @@ export const codeCmd = `docker exec -it ${BRAND.bin} ${BRAND.bin} access-code`
 
 export const SCOPE_HELP: Record<Scope, string> = {
   read: 'Can look at the calendar, queue, inbox and analytics. Cannot change anything.',
-  draft: 'Can also write drafts. Cannot publish, schedule, reply or change settings.',
-  write: 'Can also schedule, publish and reply. Cannot change settings.',
-  full: 'Can do everything, including channels, access, backups and MCP tokens.',
+  draft:
+    'Can also write drafts, and manage MCP tokens and tools up to Draft. Cannot publish, schedule, reply or change other settings.',
+  write:
+    'Can also schedule, publish and reply, and manage MCP tokens and tools up to Write. Cannot change other settings.',
+  full: 'Can do everything, including channels, access, backups and every MCP token.',
 }
 export const SCOPE_CLS: Record<Scope, string> = {
   read: 'ps ps-draft',

@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray, or, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, inArray, type SQL, sql } from 'drizzle-orm'
 
 import type { Actor } from '../../core/auth/provider'
 import { newId } from '../../core/auth/tokens'
@@ -17,24 +17,22 @@ const byThread = (key: string) => eq(inbox.threadKey, key)
 type Row = typeof inbox.$inferSelect
 
 /** The post a reply is on: its first part, or any part of a thread. */
-const postOf = (inst: Instance, channelId: string, remoteId: string) =>
-  inst.db
-    .select({
-      postId: postTargets.postId,
-      text: channelText,
-    })
-    .from(postTargets)
-    .innerJoin(posts, eq(posts.id, postTargets.postId))
-    .where(
-      and(
-        eq(postTargets.channelId, channelId),
-        or(
-          eq(postTargets.remoteId, remoteId),
-          sql`EXISTS (SELECT 1 FROM json_each(${postTargets.remoteParts}) WHERE value = ${remoteId})`,
-        ),
-      ),
+function postOf(inst: Instance, channelId: string, remoteId: string) {
+  const find = (where: SQL) =>
+    inst.db
+      .select({ postId: postTargets.postId, text: channelText })
+      .from(postTargets)
+      .innerJoin(posts, eq(posts.id, postTargets.postId))
+      .where(and(eq(postTargets.channelId, channelId), where))
+      .get()
+  return (
+    find(eq(postTargets.remoteId, remoteId)) ??
+    // Threads only (the index holds just those): a reply to someone else's post looks fast.
+    find(
+      sql`json_array_length(${postTargets.remoteParts}) > 1 AND EXISTS (SELECT 1 FROM json_each(${postTargets.remoteParts}) WHERE value = ${remoteId})`,
     )
-    .get()
+  )
+}
 
 /**
  * What a reply answers: our post, or (with its conversation, and `who` it is with) a message
@@ -69,11 +67,16 @@ const earlier = (inst: Instance, channelId: string, remoteId: string) =>
 export async function sync(inst: Instance, opts: { due?: boolean } = {}) {
   let added = 0
   const failed: string[] = []
+  // Named when asked for now, so "no new replies" is not taken to cover them.
+  const off: string[] = []
   for (const r of channels.all(inst)) {
     const id = r.id
     if (!platform(r.platform).fetchReplies) continue
     const wait = channels.inboxWait(inst, r)
-    if (!wait) continue
+    if (!wait) {
+      if (!opts.due && !channels.cannot(inst, id, 'inbox')) off.push(channels.nameOf(inst, id))
+      continue
+    }
     // A minute of slack so a 5-minute setting is not skipped by a tick that comes a little early.
     const now = inst.now().getTime()
     // A last check dated later than now (the clock was ahead) does not hold the next one back.
@@ -99,7 +102,7 @@ export async function sync(inst: Instance, opts: { due?: boolean } = {}) {
     if (n === null) failed.push(channels.nameOf(inst, id))
     else added += n
   }
-  return { added, failed }
+  return { added, failed, off }
 }
 
 const checking = new WeakMap<Instance, Map<string, Promise<number | null>>>()

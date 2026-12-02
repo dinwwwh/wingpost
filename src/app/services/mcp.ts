@@ -609,7 +609,11 @@ export async function handleMcp(
     return Response.json({ error: 'The MCP server is turned off' }, { status: 503 })
   if (!actor || actor.kind !== 'token')
     return Response.json(
-      { error: 'Send an access token as Authorization: Bearer <token>' },
+      {
+        error: /^Bearer\s+\S/i.test(req.headers.get('authorization') ?? '')
+          ? 'This token is wrong or was revoked. Make a new one in Settings › MCP.'
+          : 'Send an access token as Authorization: Bearer <token>',
+      },
       { status: 401, headers: { 'www-authenticate': 'Bearer' } },
     )
   inst.auth.touchApiToken(actor.id)

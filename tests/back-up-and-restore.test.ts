@@ -293,6 +293,72 @@ describe('backups', () => {
     await s.stop()
   }, 60_000)
 
+  test('exporting years of posts, replies and numbers keeps the app answering', async () => {
+    const s = await startServer({})
+    try {
+      const c = await signIn(s, 'full', 'Owner')
+      // 20,000 posts on 5 channels each, their numbers, and 50,000 replies.
+      const db = serverDb(s)
+      const now = Date.now()
+      db.transaction(() => {
+        for (let i = 0; i < 20_000; i++) {
+          const at = now - (20_000 - i) * 3600_000
+          db.run(
+            `INSERT INTO posts (id, status, text, thread, scheduled_at, published_at, attempts, created_at, updated_at)
+             VALUES (?, 'published', ?, '[]', ?, ?, 0, ?, ?)`,
+            [`p${i}`, `Post number ${i} about something`, at, at, at, at],
+          )
+          for (const ch of ['x', 'facebook', 'bluesky', 'mastodon', 'threads']) {
+            db.run(
+              `INSERT INTO post_targets (post_id, channel_id, status, remote_id, remote_parts, published_at)
+               VALUES (?, ?, 'published', ?, ?, ?)`,
+              [`p${i}`, ch, `r${i}`, JSON.stringify([`r${i}`]), at],
+            )
+            db.run(
+              `INSERT INTO metrics (post_id, channel_id, impressions, likes, reposts, replies, clicks, fetched_at)
+               VALUES (?, ?, 100, 5, 1, 2, 0, ?)`,
+              [`p${i}`, ch, now],
+            )
+          }
+        }
+        for (let i = 0; i < 50_000; i++)
+          db.run(
+            `INSERT INTO inbox (id, channel_id, remote_id, thread_key, post_id, post_text, author_name,
+               author_handle, text, mine, reply_ref, created_at, read, done)
+             VALUES (?, 'x', ?, ?, ?, 'Post text', 'Ann', 'ann', 'A reply with some words in it', 0, ?, ?, 1, 1)`,
+            [`i${i}`, `m${i}`, `x:t${i % 12_000}`, `p${i % 20_000}`, `ref${i}`, now - i * 60_000],
+          )
+      })()
+      db.close()
+      // Another tab asks the server something over and over while the export is made.
+      let worst = 0
+      const done = new AbortController()
+      const other = (async () => {
+        while (!done.signal.aborted) {
+          const t = performance.now()
+          await c.ok('state')
+          worst = Math.max(worst, performance.now() - t)
+          await Bun.sleep(5)
+        }
+      })()
+      const rise = memoryRise(s)
+      const file = join(tmp('wp-ex'), 'export.tar')
+      await Bun.write(file, await c.fetch('api/export'))
+      done.abort()
+      await other
+      expect(worst).toBeLessThan(300)
+      expect(rise()).toBeLessThan(200)
+      const out = JSON.parse(tarCat(file, 'export.json'))
+      expect([out.posts.length, out.inbox.length, out.metrics.length]).toEqual([
+        20_000, 50_000, 100_000,
+      ])
+      expect(out.posts.at(-1)).toMatchObject({ text: 'Post number 19999 about something' })
+      expect(out.channels).toEqual([])
+    } finally {
+      await s.stop()
+    }
+  }, 60_000)
+
   test('a wrong password restores nothing; removing the password or the storage leaves no secret', async () => {
     const s3 = startS3()
     const s = await startServer()

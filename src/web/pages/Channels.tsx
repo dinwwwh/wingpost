@@ -47,7 +47,7 @@ export function ChannelsPanel() {
   const toggle = async (c: Channel, on: boolean) => {
     const warn = (r: { scheduled: number }) =>
       r.scheduled
-        ? `${plural(r.scheduled, 'scheduled post')} won’t go out on ${c.name} while it is off`
+        ? `${plural(r.scheduled, 'scheduled post')} on ${c.name} will fail if they come due while it is off`
         : undefined
     // The open account stays open: keys being typed there are kept.
     await act(api.channels.setEnabled({ id: c.id, enabled: on }), warn)
@@ -272,7 +272,7 @@ function Detail({
   const disconnect = () =>
     act(api.channels.disconnect({ id: c.id }), (r) =>
       r.scheduled
-        ? `${c.name} disconnected. ${plural(r.scheduled, 'scheduled post')} won’t go out there until you connect it again`
+        ? `${c.name} disconnected. ${plural(r.scheduled, 'scheduled post')} there will fail unless you connect it again before they are due`
         : `${c.name} disconnected`,
     )
 

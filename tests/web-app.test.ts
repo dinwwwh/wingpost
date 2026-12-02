@@ -471,7 +471,10 @@ describe('web app', () => {
     await desk.goto(s.base + 'settings/access')
     const row = desk.locator('.sess-row', { hasText: 'Old phone' })
     await row.getByRole('button', { name: 'Revoke' }).click()
-    await row.getByRole('button', { name: 'Click again to sign it out' }).click()
+    // Its MCP tokens end with it, and the button says so.
+    await row
+      .getByRole('button', { name: 'Click again to sign it out and end its MCP tokens' })
+      .click()
     await see(desk.locator('.toast, [role=status]'), 'Signed out Old phone')
     await page.getByRole('button', { name: /^Queue/ }).click()
     await see(page.locator('#code-in'))
@@ -1120,7 +1123,7 @@ describe('web app', () => {
     await ctx.close()
   }, 30_000)
 
-  test('a new reply in the open conversation shows there, and a channel that could not be checked says why', async () => {
+  test('a new reply in the open conversation shows there, and a channel that could not be checked or was left out says so', async () => {
     const c = await signIn(s, 'full', 'API')
     await c.ok('settings.finishSetup')
     await connectAll(c)
@@ -1184,6 +1187,11 @@ describe('web app', () => {
     await see(page.locator('.ib-list .qpaused'), 'Replies on X could not be checked:')
     await page.getByRole('button', { name: 'Check for replies' }).click()
     await gone(page.locator('.ib-list .qpaused'))
+    // Reply checks on X turned off: checking now says X was left out.
+    await c.ok('channels.setInboxEvery', { id: 'x', minutes: 0 })
+    await page.getByRole('button', { name: 'Check for replies' }).click()
+    await see(page.locator('.toast'), /\. X was not checked: its reply checks are off\.$/)
+    await c.ok('channels.setInboxEvery', { id: 'x', minutes: 30 })
     await page.close()
   }, 30_000)
 

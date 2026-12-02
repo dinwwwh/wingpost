@@ -88,7 +88,7 @@ export function Analytics() {
         <span className="grow"></span>
         <span
           className="muted small"
-          title="Numbers are fetched when you open this page: at most every 15 minutes, or once a day for posts older than two days."
+          title="Numbers are fetched when you open this page: at most every 15 minutes, once a day for posts older than two days, and one last time once a post is a month old."
         >
           {r.fetchedAt ? `Numbers from ${whenInText(r.fetchedAt, tz)}` : 'No numbers yet'}
         </span>

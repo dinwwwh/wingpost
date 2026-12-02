@@ -162,7 +162,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
           : `${unsure(name, itemName(inst, post, tg, tg.sending), tg.remoteParts?.length ?? 0)} ${msg}`,
       )
     // Turned off since the post was scheduled (or while it waited its turn): nothing goes out there.
-    const off = () => stop(`${name} is turned off. Turn it on in Settings, then use Retry.`)
+    const off = () => stop('Turned off. Turn it on in Settings › Channels, then use Retry.')
     if (!r.enabled) return off()
     if (gone) return stop(gone)
     // Still waiting out a rate limit here: the other channels go on without it.

@@ -81,7 +81,15 @@ export const postTargets = sqliteTable(
     /** A rate limit said to wait until then: the post's other channels go on without it. */
     retryAt: integer({ mode: 'timestamp_ms' }),
   },
-  (t) => [primaryKey({ columns: [t.postId, t.channelId] })],
+  (t) => [
+    primaryKey({ columns: [t.postId, t.channelId] }),
+    // A reply is matched to its post by the post's id on the platform.
+    index('post_targets_remote').on(t.channelId, t.remoteId),
+    // ...or to a later part of a thread: only threads are searched for that.
+    index('post_targets_threads')
+      .on(t.channelId)
+      .where(sql`json_array_length(${t.remoteParts}) > 1`),
+  ],
 )
 
 export const media = sqliteTable(

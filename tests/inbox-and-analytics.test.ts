@@ -108,8 +108,8 @@ describe('the inbox', () => {
       { id: '555_1_c1', from: { id: '77', name: 'Fiona' }, message: 'Love it', created_time: now },
     ]
 
-    expect(await c.ok('inbox.sync')).toEqual({ added: 3, failed: [] })
-    expect(await c.ok('inbox.sync')).toEqual({ added: 0, failed: [] }) // no duplicates
+    expect(await c.ok('inbox.sync')).toEqual({ added: 3, failed: [], off: [] })
+    expect(await c.ok('inbox.sync')).toEqual({ added: 0, failed: [], off: [] }) // no duplicates
     const { threads, counts } = await c.ok('inbox.threads', {})
     expect(counts).toMatchObject({
       all: 3,
@@ -249,7 +249,7 @@ describe('the inbox', () => {
         },
       },
     ]
-    expect(await c.ok('inbox.sync')).toEqual({ added: 1, failed: [] })
+    expect(await c.ok('inbox.sync')).toEqual({ added: 1, failed: [], off: [] })
     const back = (await c.ok('inbox.threads', {})).threads.find((x: any) => x.key === ann.key)
     expect(back).toMatchObject({ done: false, unread: true, snippet: 'One more thing' })
 
@@ -268,7 +268,7 @@ describe('the inbox', () => {
         },
       },
     ]
-    expect(await c.ok('inbox.sync')).toEqual({ added: 1, failed: [] })
+    expect(await c.ok('inbox.sync')).toEqual({ added: 1, failed: [], off: [] })
     const photo = (await c.ok('inbox.threads', {})).threads.find((x: any) => x.key === ann.key)
     expect(photo.snippet).toBe('(No text, only media)')
   })
@@ -301,7 +301,7 @@ describe('the inbox', () => {
         parent: { id: '555_1_g1' },
       },
     )
-    expect(await c.ok('inbox.sync')).toEqual({ added: 1, failed: [] })
+    expect(await c.ok('inbox.sync')).toEqual({ added: 1, failed: [], off: [] })
     const t = await c.ok('inbox.thread', { key })
     expect(t.messages.map((m: any) => m.text)).toEqual([
       'When is it out?',
@@ -371,8 +371,8 @@ describe('the inbox', () => {
       created_time: at(150 - i),
     }))
 
-    expect(await c.ok('inbox.sync')).toEqual({ added: 390, failed: [] })
-    expect(await c.ok('inbox.sync')).toEqual({ added: 0, failed: [] })
+    expect(await c.ok('inbox.sync')).toEqual({ added: 390, failed: [], off: [] })
+    expect(await c.ok('inbox.sync')).toEqual({ added: 0, failed: [], off: [] })
     const gus = (await c.ok('inbox.threads', {})).threads.find((t: any) => t.author === 'Gus')
     expect(gus.snippet).toBe('f 149') // the newest comment made it in
     // 150 family emoji fit Bluesky's 300 characters, but not its 3,000 bytes: said before sending.
@@ -447,7 +447,8 @@ describe('checking for replies', () => {
 
     await c.ok('channels.setInboxEvery', { id: 'x', minutes: 0 })
     up.clear()
-    await c.ok('inbox.sync')
+    // Check now says X was left out, so "no new replies" is not taken to cover it.
+    expect((await c.ok('inbox.sync')).off).toEqual(['X'])
     expect(up.find((x) => x.path.startsWith('/2/users/42/mentions'))).toHaveLength(0)
     expect(up.find((x) => x.path.endsWith('listNotifications')).length).toBeGreaterThan(0)
     expect((await c.ok('audit.list', { action: 'channel.inbox' }))[0].summary).toBe(
@@ -462,6 +463,62 @@ describe('checking for replies', () => {
     await c.ok('inbox.sync') // "Check now" still asks X when it is on
     expect(up.find((x) => x.path.startsWith('/2/users/42/mentions')).length).toBeGreaterThan(0)
   })
+
+  test('checking for replies stays quick with years of posts', async () => {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url })
+    try {
+      const c2 = await signIn(s2)
+      await connectAll(c2)
+      // Three years of Bluesky posts, one an hour, and replies to the newest 150 of them.
+      const db = serverDb(s2)
+      const now = Date.now()
+      const uri = (i: number) => `at://did:plc:me/app.bsky.feed.post/s${i}`
+      db.transaction(() => {
+        for (let i = 0; i < 26_000; i++) {
+          const at = now - (26_000 - i) * 3600_000
+          db.run(
+            `INSERT INTO posts (id, status, text, thread, scheduled_at, published_at, attempts, created_at, updated_at)
+             VALUES (?, 'published', ?, '[]', ?, ?, 0, ?, ?)`,
+            [`p${i}`, `Post ${i}`, at, at, at, at],
+          )
+          db.run(
+            `INSERT INTO post_targets (post_id, channel_id, status, remote_id, remote_parts, published_at)
+             VALUES (?, 'bluesky', 'published', ?, ?, ?)`,
+            [`p${i}`, uri(i), JSON.stringify([uri(i)]), at],
+          )
+        }
+      })()
+      db.close()
+      const iso = new Date().toISOString()
+      up2.state.bskyNotifications = Array.from({ length: 300 }, (_, k) => ({
+        uri: `at://did:plc:u${k}/app.bsky.feed.post/r${k}`,
+        cid: `c${k}`,
+        reason: 'reply',
+        indexedAt: iso,
+        author: { did: `did:plc:u${k}`, handle: `u${k}.bsky.social`, displayName: `U ${k}` },
+        record: {
+          text: 'Nice one',
+          createdAt: iso,
+          reply: {
+            root: { uri: uri(25_999 - (k % 150)), cid: 'x' },
+            parent: { uri: uri(25_999 - (k % 150)), cid: 'x' },
+          },
+        },
+      }))
+      // The app answers other requests meanwhile (the server does one thing at a time).
+      const t = performance.now()
+      expect(await c2.ok('inbox.sync')).toMatchObject({ added: 300, failed: [] })
+      expect(performance.now() - t).toBeLessThan(300)
+      // Each is shown with the post it answers.
+      const { threads } = await c2.ok('inbox.threads', { limit: 300 })
+      expect(new Set(threads.map((x: any) => x.postText)).size).toBe(150)
+      expect(threads.map((x: any) => x.postText)).toContain('Post 25999')
+    } finally {
+      await s2.stop()
+      void up2.stop()
+    }
+  }, 30_000)
 
   test('a failed check stops showing once the channel is reconnected, or its checks are off', async () => {
     const errorOn = async (id: string) =>
@@ -1226,7 +1283,7 @@ describe('saving X credits', () => {
             created_at: new Date(Date.now() - 3600_000).toISOString(),
           },
         ]
-        expect(await c3.ok('inbox.sync')).toEqual({ added: 1, failed: [] })
+        expect(await c3.ok('inbox.sync')).toEqual({ added: 1, failed: [], off: [] })
       } finally {
         await s3.stop(true)
       }
@@ -1378,6 +1435,49 @@ describe('saving X credits on older posts', () => {
     void up2.stop()
   }, 30_000)
 
+  test('numbers on a post over a month old are asked for one last time, then kept', async () => {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url })
+    try {
+      const c2 = await signIn(s2)
+      await connectAll(c2)
+      const ids: string[] = []
+      for (const text of ['Looked at when settled', 'Looked at when young']) {
+        const p = await c2.ok('posts.save', { channels: ['x'], text, action: 'now' })
+        ids.push((await waitForPost(c2, p.id, 'published')).targets[0].remoteId)
+      }
+      await c2.ok('analytics.report', { days: 90 })
+      // Both 40 days old: the first was last looked at two days ago (38 days old), the second
+      // two weeks ago (26 days old, when its numbers still moved).
+      const day = 86400_000
+      const db = new Database(join(s2.dataDir, 'wingpost.sqlite'))
+      db.run('UPDATE post_targets SET published_at = ?', [Date.now() - 40 * day])
+      const fetched = (at: number, id: string) =>
+        db.run(
+          'UPDATE metrics SET fetched_at = ? WHERE post_id = (SELECT post_id FROM post_targets WHERE remote_id = ?)',
+          [at, id],
+        )
+      fetched(Date.now() - 2 * day, ids[0])
+      fetched(Date.now() - 14 * day, ids[1])
+      const asked = () =>
+        up2
+          .find((x) => x.method === 'GET' && x.path === '/2/tweets')
+          .flatMap((x) => x.query.ids.split(','))
+      up2.clear()
+      await c2.ok('analytics.report', { days: 90 })
+      expect(asked()).toEqual([ids[1]])
+      // Days later, neither is asked for again: X charges for every read.
+      db.run('UPDATE metrics SET fetched_at = ?', [Date.now() - 3 * day])
+      db.close()
+      up2.clear()
+      expect((await c2.ok('analytics.report', { days: 90 })).kpis.current.posts).toBe(2)
+      expect(asked()).toEqual([])
+    } finally {
+      await s2.stop()
+      void up2.stop()
+    }
+  }, 30_000)
+
   test('the week before is compared with its own numbers, even when Analytics was never opened then', async () => {
     const up2 = startUpstream()
     const s2 = await startServer({ upstream: up2.url })
@@ -1433,7 +1533,7 @@ describe('Instagram', () => {
     // A post nobody commented on is not asked for its comments.
     up.state.igPosts.push({ id: 'ig-quiet', container: '' })
     up.clear()
-    expect(await c.ok('inbox.sync')).toEqual({ added: 2, failed: [] })
+    expect(await c.ok('inbox.sync')).toMatchObject({ added: 2, failed: [] })
     expect(up.find((x) => x.path.endsWith('/comments')).map((x) => x.path)).toEqual([
       `/v26.0/${id}/comments`,
     ])
@@ -1452,7 +1552,7 @@ describe('Instagram', () => {
       username: 'ann',
       timestamp: new Date().toISOString(),
     })
-    expect(await c.ok('inbox.sync')).toEqual({ added: 1, failed: [] })
+    expect(await c.ok('inbox.sync')).toMatchObject({ added: 1, failed: [] })
     const ann = (await c.ok('inbox.threads', { channel: 'instagram' })).threads.find(
       (x: any) => x.author === 'ann',
     )
@@ -1484,7 +1584,7 @@ describe('Instagram', () => {
       })),
       ...up.state.igComments[id],
     ]
-    expect(await c.ok('inbox.sync')).toEqual({ added: 60, failed: [] })
+    expect(await c.ok('inbox.sync')).toMatchObject({ added: 60, failed: [] })
   })
 
   test('an answer under an older comment on a busy Instagram post arrives, and a quiet post is read one page at a time', async () => {
@@ -1501,10 +1601,10 @@ describe('Instagram', () => {
       username: 'bea',
       timestamp: new Date().toISOString(),
     })
-    expect(await c.ok('inbox.sync')).toEqual({ added: 1, failed: [] })
+    expect(await c.ok('inbox.sync')).toMatchObject({ added: 1, failed: [] })
     // Nothing new: only the first page is read.
     up.clear()
-    expect(await c.ok('inbox.sync')).toEqual({ added: 0, failed: [] })
+    expect(await c.ok('inbox.sync')).toMatchObject({ added: 0, failed: [] })
     expect(up.find((x) => x.path === `/v26.0/${id}/comments`)).toHaveLength(1)
   })
 })
@@ -1519,7 +1619,7 @@ describe('Threads', () => {
       { id: 'r1', text: 'Love it', username: 'ann', timestamp: at },
       { id: 'r2', text: 'Our own answer', username: 'me.threads', timestamp: at },
     ]
-    expect(await c.ok('inbox.sync')).toEqual({ added: 1, failed: [] })
+    expect(await c.ok('inbox.sync')).toMatchObject({ added: 1, failed: [] })
     const t = (await c.ok('inbox.threads', { channel: 'threads' })).threads[0]
     expect(t).toMatchObject({
       author: 'ann',
@@ -1561,7 +1661,7 @@ describe('Threads', () => {
       { id: 'pub1', text: 'Nice', username: 'cam', timestamp: at },
       { id: 'priv1', text: 'From a private profile', timestamp: at },
     ]
-    expect(await c.ok('inbox.sync')).toEqual({ added: 2, failed: [] })
+    expect(await c.ok('inbox.sync')).toMatchObject({ added: 2, failed: [] })
     const t = (await c.ok('inbox.threads', { channel: 'threads' })).threads.find(
       (x: any) => x.snippet === 'From a private profile',
     )
@@ -1593,7 +1693,7 @@ describe('Threads', () => {
         username: `late.fan${i}`,
         timestamp: now,
       })
-    expect(await c.ok('inbox.sync')).toEqual({ added: 30, failed: [] })
+    expect(await c.ok('inbox.sync')).toMatchObject({ added: 30, failed: [] })
   })
 
   test('a Threads sign-in is renewed when it is a week old, even with nothing posted, and an expired one asks to reconnect', async () => {
@@ -1658,7 +1758,7 @@ describe('Mastodon', () => {
         'unlisted',
       ),
     ]
-    expect(await c.ok('inbox.sync')).toEqual({ added: 1, failed: [] })
+    expect(await c.ok('inbox.sync')).toMatchObject({ added: 1, failed: [] })
     const t = (await c.ok('inbox.threads', { channel: 'mastodon' })).threads[0]
     expect(t).toMatchObject({
       author: 'Ann',
@@ -1681,7 +1781,7 @@ describe('Mastodon', () => {
       mention(2, ours, '<p>You too</p>'),
       ...up.state.mastoNotifications,
     ]
-    expect(await c.ok('inbox.sync')).toEqual({ added: 1, failed: [] })
+    expect(await c.ok('inbox.sync')).toMatchObject({ added: 1, failed: [] })
     const again = await c.ok('inbox.threads', { channel: 'mastodon' })
     expect(again.threads).toHaveLength(1)
     expect((await c.ok('inbox.thread', { key: t.key })).messages.map((m: any) => m.text)).toEqual([
@@ -1700,7 +1800,7 @@ describe('Mastodon', () => {
       { ...mention(3, ours, '<p>Wait</p>'), created_at: new Date(+new Date(sentAt) - 20_000) },
       ...up.state.mastoNotifications,
     ]
-    expect(await c.ok('inbox.sync')).toEqual({ added: 1, failed: [] })
+    expect(await c.ok('inbox.sync')).toMatchObject({ added: 1, failed: [] })
     up.clear()
     await c.ok('inbox.reply', { key: t.key, text: 'See you, @Ann@other.example.' })
     expect(up.find((x) => x.path === '/api/v1/statuses' && x.method === 'POST')).toHaveLength(1)
