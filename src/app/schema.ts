@@ -1,6 +1,7 @@
 // Wingpost's tables. snake_case in SQLite, camelCase in code (drizzle `casing`).
 // JSON columns use mode 'json' and fixed values use `enum`, so code never encodes them by hand.
 // Change a table here, then run `bun run db:generate` to write the migration.
+import { sql } from 'drizzle-orm'
 import {
   index,
   integer,
@@ -136,7 +137,14 @@ export const inbox = sqliteTable(
     read: integer({ mode: 'boolean' }).notNull().default(false),
     done: integer({ mode: 'boolean' }).notNull().default(false),
   },
-  (t) => [unique().on(t.channelId, t.remoteId), index('inbox_thread').on(t.threadKey, t.createdAt)],
+  (t) => [
+    unique().on(t.channelId, t.remoteId),
+    index('inbox_thread').on(t.threadKey, t.createdAt),
+    // The few unread replies, so the badge never reads the whole history.
+    index('inbox_unread')
+      .on(t.threadKey)
+      .where(sql`${t.mine} = 0 AND ${t.read} = 0`),
+  ],
 )
 
 export const metrics = sqliteTable(

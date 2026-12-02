@@ -1,0 +1,1 @@
+CREATE INDEX `inbox_unread` ON `inbox` (`thread_key`) WHERE "inbox"."mine" = 0 AND "inbox"."read" = 0;

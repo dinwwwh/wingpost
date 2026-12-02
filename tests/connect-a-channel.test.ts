@@ -356,6 +356,34 @@ describe('connecting a channel', () => {
     expect(ig.guide.find((g: any) => g.copy)?.copy.value).toBe(`${s.base}oauth/instagram/callback`)
   })
 
+  test('a sign-in started and never finished is forgotten once it expires', async () => {
+    const own = await startServer()
+    try {
+      const c = await signIn(own)
+      await c.ok('channels.add', { platform: 'threads' })
+      await c.ok('channels.saveKeys', { id: 'threads', keys: { appId: '55', appSecret: 'th-s' } })
+      await c.ok('channels.connect', { id: 'threads' })
+      const states = () => {
+        const db = serverDb(own)
+        const n = db.query("SELECT key, value FROM settings WHERE key LIKE 'oauth:%'").all()
+        db.close()
+        return n as { key: string; value: string }[]
+      }
+      expect(states()).toHaveLength(1)
+      // Its 15 minutes pass; the next Connect click clears it away.
+      const db = serverDb(own)
+      db.query(
+        "UPDATE settings SET value = json_set(value, '$.exp', 0) WHERE key LIKE 'oauth:%'",
+      ).run()
+      db.close()
+      await c.ok('channels.connect', { id: 'threads' })
+      expect(states()).toHaveLength(1)
+      expect(JSON.parse(states()[0].value).exp).toBeGreaterThan(Date.now())
+    } finally {
+      await own.stop()
+    }
+  })
+
   test('Threads connects by signing in there with a Threads app, and asks only for what is on', async () => {
     const c = await signIn(s)
     await c.ok('channels.add', { platform: 'threads' })

@@ -68,6 +68,11 @@ export const POLLS_10_MIN = 122
  */
 export const REPLY_PAGES = 50
 
+/** Runs `fn` on each item, 10 at a time: one request per post, one by one, takes minutes. */
+export async function fewAtATime<T>(items: T[], fn: (x: T) => Promise<void>) {
+  for (let i = 0; i < items.length; i += 10) await Promise.all(items.slice(i, i + 10).map(fn))
+}
+
 const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'video/quicktime': 'mov' }
 /**
  * The file's name with the extension of what it is now (a photo sent smaller is a JPEG, and a

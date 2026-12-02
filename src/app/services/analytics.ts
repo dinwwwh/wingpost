@@ -58,10 +58,11 @@ async function refresh(inst: Instance, since: Date, channel?: string) {
       ),
     )
     .all()
-  for (const [ch, list] of Map.groupBy(rows, (r) => r.channelId)) {
-    if (channels.cannot(inst, ch, 'analytics') || resting(inst, ch)) continue
+  // Channels at the same time: each platform answers at its own pace.
+  const one = async (ch: string, list: typeof rows) => {
+    if (channels.cannot(inst, ch, 'analytics') || resting(inst, ch)) return
     const p = channels.platformOf(inst, ch)
-    if (!p.metrics) continue
+    if (!p.metrics) return
     // Your own thread parts and first comment are not replies from others: on X a thread's next
     // part is one reply to the first, on Facebook every part is a comment on the post.
     const own = (parts: string[] | null) => {
@@ -107,6 +108,7 @@ async function refresh(inst: Instance, since: Date, channel?: string) {
       inst.settings.set(`analytics:error:${ch}`, errMsg(e))
     }
   }
+  await Promise.all([...Map.groupBy(rows, (r) => r.channelId)].map(([ch, list]) => one(ch, list)))
 }
 
 const refreshing = new WeakMap<Instance, Promise<void>>()

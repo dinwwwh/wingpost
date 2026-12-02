@@ -356,13 +356,17 @@ async function send(inst: Instance, actor: Actor, key: string, text: string) {
 
 /** Open conversations with an unread reply, for the badge. Counted in SQL: `state` asks on every refresh. */
 export function unreadCount(inst: Instance): number {
-  const unread = sql`MAX(${inbox.mine} = 0 AND ${inbox.read} = 0) = 1`
-  const open = sql`MIN(${inbox.done}) = 0`
+  // Only conversations with an unread reply are read (an index keeps them), not the whole inbox.
+  const unread = inst.db
+    .select({ key: inbox.threadKey })
+    .from(inbox)
+    .where(sql`${inbox.mine} = 0 AND ${inbox.read} = 0`)
   const threads = inst.db
     .select({ key: inbox.threadKey })
     .from(inbox)
+    .where(inArray(inbox.threadKey, unread))
     .groupBy(inbox.threadKey)
-    .having(and(unread, open))
+    .having(sql`MIN(${inbox.done}) = 0`)
     .as('t')
   return inst.db.select({ n: count() }).from(threads).get()!.n
 }
