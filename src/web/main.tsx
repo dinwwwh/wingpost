@@ -3,7 +3,7 @@ import * as React from 'react'
 import { createRoot } from 'react-dom/client'
 
 import { type AppCtx, channelsFor, Ctx, OfflineBar, RouteCtx, useApp, useRoute } from './ctx'
-import { allows, BASE, errMsg, orpc, queryClient, SCOPE_LABEL } from './lib'
+import { allows, BASE, errMsg, orpc, pushAgain, queryClient, SCOPE_LABEL } from './lib'
 import { Analytics } from './pages/Analytics'
 import { Calendar } from './pages/Calendar'
 import { type ComposeInit, Composer } from './pages/Composer'
@@ -71,6 +71,7 @@ function Signed() {
     restarted = !!boot && boot !== firstBoot
   }, [boot])
   const [comp, setComp] = React.useState<ComposeInit | null>(null)
+  React.useEffect(() => void pushAgain(), [])
   const [show, setShowState] = React.useState(() => {
     try {
       return localStorage.getItem(SHOW) ?? 'all'

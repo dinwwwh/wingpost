@@ -46,6 +46,41 @@ export type Channel = Awaited<ReturnType<typeof api.channels.list>>[number]
 export type MediaItem = Awaited<ReturnType<typeof api.media.list>>['items'][number]
 export { allows, type Scope, SCOPE_LABEL, SCOPES } from '../core/scopes'
 
+/**
+ * Subscribes this device for the server's current key, and tells the server where to send its
+ * notifications, for this session. A subscription made for another key (before a restore, or for
+ * another server) gets nothing, so it is made again.
+ */
+export async function subscribe(reg: ServiceWorkerRegistration) {
+  const { key } = await api.push.publicKey()
+  const raw = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), (c) =>
+    c.charCodeAt(0),
+  )
+  let sub = await reg.pushManager.getSubscription()
+  const had = sub?.options.applicationServerKey
+  if (sub && !(had && new Uint8Array(had).every((b, i) => b === raw[i]))) {
+    await sub.unsubscribe()
+    sub = null
+  }
+  sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw })
+  const j = sub.toJSON() as any
+  return api.push.subscribe({ endpoint: j.endpoint, keys: j.keys })
+}
+
+let again: Promise<void> | undefined
+/**
+ * Sends this device's notifications to the server again, once per page load: a session signed out
+ * elsewhere (or one that expired) took them with it, and the browser's subscription is still there.
+ */
+export function pushAgain() {
+  again ??= (async () => {
+    if (!('serviceWorker' in navigator) || Notification.permission !== 'granted') return
+    const reg = await navigator.serviceWorker.getRegistration()
+    if (reg && (await reg.pushManager.getSubscription())) await subscribe(reg)
+  })().catch(() => {})
+  return again
+}
+
 /** Signs this browser out and reloads, so nothing from the session stays in memory. */
 export async function signOut() {
   // This device stops getting notifications too, so they show as off after signing in again.

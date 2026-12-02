@@ -9,6 +9,7 @@ import {
   codeCmd,
   initial,
   orpc,
+  pushAgain,
   type Scope,
   SCOPE_HELP,
   SCOPE_LABEL,
@@ -16,6 +17,7 @@ import {
   shortDate,
   signOut,
   type State,
+  subscribe,
   tzLabel,
   when,
 } from '../lib'
@@ -48,21 +50,26 @@ export function Settings() {
   const { path, go } = useRoute()
   // An unknown tab, such as one from an old link, opens General.
   const [tab, , Body] = TABS.find(([id]) => id === path.split('/')[1]) ?? TABS[0]
+  // On a phone the tabs scroll sideways: the open one is brought into view, only sideways (the
+  // page itself stays where it is), and only when another tab opens.
+  const nav = React.useRef<HTMLElement>(null)
+  React.useEffect(() => {
+    const n = nav.current
+    const on = n?.querySelector('.snav-on')
+    if (!n || !on) return
+    const a = on.getBoundingClientRect()
+    const b = n.getBoundingClientRect()
+    n.scrollLeft += a.left - b.left - (b.width - a.width) / 2
+  }, [tab])
   return (
     <div className="set">
-      <nav className="set-nav" aria-label="Settings">
+      <nav className="set-nav" aria-label="Settings" ref={nav}>
         {TABS.map(([id, l]) => (
           <button
             key={id}
             type="button"
             className={tab === id ? 'snav snav-on' : 'snav'}
             aria-current={tab === id ? 'page' : undefined}
-            // On a phone the tabs scroll sideways: keep the open one in view.
-            ref={
-              tab === id
-                ? (el) => el?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-                : undefined
-            }
             onClick={() => go(`settings/${id}`)}
           >
             {l}
@@ -195,38 +202,15 @@ function pushStart(): PushStatus {
   return Notification.permission === 'denied' ? 'denied' : 'off'
 }
 
-/**
- * Subscribes this device for the server's current key, and tells the server where to send its
- * notifications, for this session. A subscription made for another key (before a restore, or for
- * another server) gets nothing, so it is made again.
- */
-async function subscribe(reg: ServiceWorkerRegistration) {
-  const { key } = await api.push.publicKey()
-  const raw = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), (c) =>
-    c.charCodeAt(0),
-  )
-  let sub = await reg.pushManager.getSubscription()
-  const had = sub?.options.applicationServerKey
-  if (sub && !(had && new Uint8Array(had).every((b, i) => b === raw[i]))) {
-    await sub.unsubscribe()
-    sub = null
-  }
-  sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw })
-  const j = sub.toJSON() as any
-  return api.push.subscribe({ endpoint: j.endpoint, keys: j.keys })
-}
-
 /** Web Push opt-in: works in Safari 16.4+ once the app is added to the Home Screen, and in other browsers. */
 function Notifications() {
   const [status, setStatus] = React.useState(pushStart)
   React.useEffect(() => {
     if (status !== 'off') return
     ;(async () => {
+      await pushAgain()
       const reg = await navigator.serviceWorker.getRegistration()
-      if (!reg || !(await reg.pushManager.getSubscription())) return
-      // Sent again: a session signed out elsewhere took this device's notifications with it.
-      await subscribe(reg)
-      setStatus('on')
+      if (await reg?.pushManager.getSubscription()) setStatus('on')
     })().catch(() => {})
   }, [])
   async function turnOn() {

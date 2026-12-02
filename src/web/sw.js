@@ -82,6 +82,8 @@ self.addEventListener('push', (e) => {
     self.registration.showNotification(d.title || 'Wingpost', {
       body: d.body || '',
       tag: d.tag,
+      // A newer one under the same tag (more replies, a post that failed again) alerts again.
+      renotify: !!d.tag,
       data: { url: d.url || BASE },
       icon: `${BASE}icon-192.png`,
       badge: `${BASE}icon-192.png`,
@@ -90,6 +92,30 @@ self.addEventListener('push', (e) => {
   if (typeof d.badge === 'number' && self.navigator.setAppBadge)
     tasks.push(d.badge > 0 ? self.navigator.setAppBadge(d.badge) : self.navigator.clearAppBadge())
   e.waitUntil(Promise.all(tasks))
+})
+
+// The browser replaced this device's subscription (a new key, an expired one): the server is told,
+// or its notifications stop. Safari never sends this; opening the app sends the subscription again.
+self.addEventListener('pushsubscriptionchange', (e) => {
+  const rpc = (p, json) =>
+    fetch(`${BASE}api/rpc/push/${p}`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ json }),
+    })
+  e.waitUntil(
+    (async () => {
+      const old = e.oldSubscription
+      const sub =
+        e.newSubscription ?? (old && (await self.registration.pushManager.subscribe(old.options)))
+      if (old) await rpc('unsubscribe', { endpoint: old.endpoint })
+      if (sub) {
+        const j = sub.toJSON()
+        await rpc('subscribe', { endpoint: j.endpoint, keys: j.keys })
+      }
+    })().catch(() => {}),
+  )
 })
 
 self.addEventListener('notificationclick', (e) => {
