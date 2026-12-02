@@ -627,3 +627,55 @@ test('deleting a post out on some channels tells the agent where it stays live, 
   expect(pic.isError).toBeFalsy()
   expect(pic.structuredContent.kind).toBe('image')
 })
+
+test('a big file added by link keeps downloading past the time limit while it keeps coming, and stops when it stalls', async () => {
+  // A file host that sends a 3 MB video over 3 seconds, or stops after its first bytes.
+  const head = new Uint8Array([
+    0,
+    0,
+    0,
+    0x18,
+    ...new TextEncoder().encode('ftypisom'),
+    ...new Uint8Array(12),
+  ])
+  const host = Bun.serve({
+    port: 0,
+    fetch: (req) =>
+      new Response(
+        new ReadableStream({
+          async start(out) {
+            out.enqueue(head)
+            if (req.url.includes('stuck')) return await Bun.sleep(5000)
+            for (let i = 0; i < 30; i++) {
+              await Bun.sleep(100)
+              out.enqueue(new Uint8Array(100_000))
+            }
+            out.close()
+          },
+        }),
+        { headers: { 'content-type': 'video/mp4' } },
+      ),
+  })
+  // Answers that take over 1.5 s are given up on.
+  const s2 = await startServer({
+    upstream: host.url.href,
+    env: { WINGPOST_UPSTREAM_TIMEOUT_MS: '1500' },
+  })
+  try {
+    const c2 = await signIn(s2, 'full')
+    const { token } = await c2.ok('tokens.create', { name: 'Agent', scope: 'draft' })
+    const m = mcpClient(s2.base, token)
+    const add = async (url: string) =>
+      (await m('tools/call', { name: 'upload_media', arguments: { name: 'launch.mp4', url } })).body
+        .result
+    const ok = await add('https://videos.example/launch.mp4')
+    expect(ok.isError).toBeFalsy()
+    expect(ok.structuredContent.size).toBe(3_000_024)
+    const stuck = await add('https://videos.example/stuck.mp4')
+    expect(stuck.isError).toBe(true)
+    expect(stuck.content[0].text).toContain('stopped sending for 2 s')
+  } finally {
+    await s2.stop()
+    void host.stop(true)
+  }
+}, 30_000)
