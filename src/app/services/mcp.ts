@@ -287,7 +287,7 @@ const ALL: Tool[] = [
   },
   {
     id: 'update_post',
-    desc: 'Edit a draft or a scheduled post, or move it to another time. To send a draft, use schedule_post or publish_now with its id',
+    desc: 'Edit a draft (with Write access, also a scheduled or failed post), or move it to another time. To send a draft, use schedule_post or publish_now with its id',
     scope: 'draft',
     input: postInput.partial().extend({
       id: z.string().describe('Post id from list_posts'),
@@ -311,8 +311,8 @@ const ALL: Tool[] = [
   },
   {
     id: 'delete_post',
-    // Like the app: Draft access deletes drafts, Write access scheduled posts too.
-    desc: 'Delete a draft, or a scheduled post',
+    // Like the app: Draft access deletes drafts, Write access scheduled and failed posts too.
+    desc: 'Delete a draft (with Write access, also a scheduled or failed post)',
     scope: 'draft',
     input: z.strictObject({ id: z.string().describe('Post id from list_posts') }),
     run: (inst, a, actor) => {

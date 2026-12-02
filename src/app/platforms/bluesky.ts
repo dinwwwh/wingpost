@@ -12,6 +12,7 @@ import {
   type Platform,
   type PlatformCtx,
   type RemoteReply,
+  REPLY_PAGES,
   SetupError,
 } from './types'
 
@@ -431,7 +432,7 @@ export const bluesky: Platform = {
     const out: RemoteReply[] = []
     // Newest first, in pages: keep going until a page reaches back past `since`.
     let cursor: string | undefined
-    for (let page = 0; page < 10; page++) {
+    for (let page = 0; page < REPLY_PAGES; page++) {
       const r = await xrpc(ctx, 'app.bsky.notification.listNotifications', {
         query: {
           limit: '100',

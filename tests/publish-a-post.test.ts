@@ -12,6 +12,7 @@ import {
   connectMastodon,
   connectTelegram,
   connectThreads,
+  GIF,
   memoryRise,
   mp4,
   phonePhoto,
@@ -28,6 +29,7 @@ import {
   uploadMp4,
   uploadPng,
   waitForPost,
+  WEBP,
 } from './harness'
 import { startUpstream } from './upstream'
 
@@ -725,9 +727,8 @@ describe('publishing a post', () => {
   test('a file type a channel cannot show is refused before anything is sent', async () => {
     await connectThreads(c)
     await connectLinkedIn(c)
-    const send = (name: string, head: string) => addFile(c, head, name)
-    const gif = await send('moving.gif', 'GIF89a')
-    const webp = await send('photo.webp', 'RIFF\0\0\0\0WEBPVP8 ')
+    const gif = await addFile(c, GIF, 'moving.gif')
+    const webp = await addFile(c, WEBP, 'photo.webp')
     await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' }) // Threads downloads files
     const problems = async (id: string) =>
       (
@@ -744,7 +745,7 @@ describe('publishing a post', () => {
     // A WebP photo goes as a JPEG copy where the channel takes no WebP.
     expect(await problems(webp.id)).toEqual([])
     // An iPhone video is a MOV.
-    const mov = await send('clip.mov', '\0\0\0\x14ftypqt  ')
+    const mov = await addFile(c, '\0\0\0\x14ftypqt  ', 'clip.mov')
     expect(await problems(mov.id)).toEqual(['clip.mov: LinkedIn takes only MP4 videos.'])
     for (const m of [gif, webp, mov]) await c.ok('media.remove', { id: m.id })
     await c.ok('settings.savePublicUrl', { url: s.base })
@@ -1008,7 +1009,7 @@ describe('publishing a post', () => {
       ['sendMessage', long],
     ])
     // A GIF on its own keeps moving.
-    const gif = await addFile(c, 'GIF89a', 'moving.gif')
+    const gif = await addFile(c, GIF, 'moving.gif')
     await send('Look', [{ id: gif.id }])
     expect(sent().map((x) => [x.method, x.body.caption])).toEqual([['sendAnimation', 'Look']])
     await send('Just text', [])
@@ -1168,13 +1169,14 @@ describe('publishing a post', () => {
   test('a file too big for a channel is refused before anything is sent', async () => {
     await connectDiscord(c)
     await connectTelegram(c)
-    const send = (name: string, type: string, head: number[], mb: number) => {
+    // A small file padded out to `mb`.
+    const send = (name: string, head: ArrayLike<number>, mb: number) => {
       const bytes = new Uint8Array(mb * 1_000_000)
       bytes.set(head)
       return addFile(c, bytes, name)
     }
-    const photo = await send('big.png', 'image/png', [...PNG.subarray(0, 8)], 1.1)
-    const clip = await send('big.mp4', 'video/mp4', [0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70], 11)
+    const photo = await send('big.png', PNG, 1.1)
+    const clip = await send('big.mp4', [0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70], 11)
     const problems = async (channel: string, ...ids: string[]) =>
       (
         await c.ok('posts.check', {
@@ -1191,20 +1193,15 @@ describe('publishing a post', () => {
     ])
     expect(await problems('telegram', clip.id)).toEqual([])
     // X takes animated GIFs up to 15 MB, other images up to 5.
-    const gif = await send('big.gif', 'image/gif', [...new TextEncoder().encode('GIF89a')], 6)
-    const png = await send('six.png', 'image/png', [...PNG.subarray(0, 8)], 6)
+    const gif = await send('big.gif', GIF, 6)
+    const png = await send('six.png', PNG, 6)
     expect(await problems('x', gif.id)).toEqual([])
     expect(await problems('x', png.id)).toEqual([])
     expect(await problems('bluesky', gif.id)).toEqual([
       'big.gif is larger than 1 MB, the Bluesky limit.',
     ])
     // Telegram sends a GIF as an animation, up to 50 MB like a video; a photo stops at 10.
-    const moving = await send(
-      'moving.gif',
-      'image/gif',
-      [...new TextEncoder().encode('GIF89a')],
-      12,
-    )
+    const moving = await send('moving.gif', GIF, 12)
     expect(await problems('telegram', moving.id)).toEqual([])
     // On X a GIF goes out alone; on Telegram too, since an album would show it still.
     expect(await problems('x', gif.id, photo.id)).toEqual([

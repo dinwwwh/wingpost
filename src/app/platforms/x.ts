@@ -11,6 +11,7 @@ import {
   type Platform,
   type PlatformCtx,
   type RemoteReply,
+  REPLY_PAGES,
   SetupError,
 } from './types'
 
@@ -318,7 +319,7 @@ export const x: Platform = {
     const out: RemoteReply[] = []
     // Newest first, in pages: follow them so a busy day is not cut off at the first page.
     let token: string | undefined
-    for (let page = 0; page < 10; page++) {
+    for (let page = 0; page < REPLY_PAGES; page++) {
       const url = token ? `${base}&pagination_token=${encodeURIComponent(token)}` : base
       const r = await call(ctx, 'X mentions', 'GET', url)
       const users = new Map<string, any>((r.includes?.users ?? []).map((u: any) => [u.id, u]))

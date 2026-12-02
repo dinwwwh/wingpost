@@ -5,7 +5,7 @@ import { newId } from '../../core/auth/tokens'
 import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { platform } from '../platforms'
-import { countFor, withMention } from '../platforms/count'
+import { bytesFor, countFor, withMention } from '../platforms/count'
 import { channels as channelTable, inbox, posts, postTargets } from '../schema'
 import { auditReply } from './audit'
 import { rest, resting } from './background'
@@ -249,8 +249,10 @@ export function thread(inst: Instance, key: string) {
   // Who a reply here names first, so the page counts the reply as sent.
   const to = msgs.findLast((m) => !m.mine && m.replyRef)
   const ch = channels.find(inst, msgs[0].channelId)
-  const mention = (to && ch && platform(ch.platform).replyMention?.(to.replyRef!)) || null
-  return { ...summary(key, msgs), messages: messages(msgs), mention }
+  const p = ch && platform(ch.platform)
+  const mention = (to && p?.replyMention?.(to.replyRef!)) || null
+  const warning = (to && p?.replyWarning?.(to.replyRef!)) || null
+  return { ...summary(key, msgs), messages: messages(msgs), mention, warning }
 }
 
 export function markRead(inst: Instance, key: string) {
@@ -307,16 +309,26 @@ async function send(inst: Instance, actor: Actor, key: string, text: string) {
   if (!p.reply) throw new UserError(`${p.name} replies are not supported yet.`)
   const why = channels.cannot(inst, id, 'inbox')
   if (why) throw new UserError(why)
+  const sent = withMention(p.replyMention?.(target.replyRef), text)
   const over =
-    countFor(p.id, withMention(p.replyMention?.(target.replyRef), text)) -
+    countFor(p.id, sent) +
+    countFor(p.id, p.replyWarning?.(target.replyRef) ?? '') -
     channels.limitsOf(inst, channels.row(inst, id)).commentLimit
   if (over > 0) throw new UserError(`${tooLong('The reply', over)} for ${name}.`)
+  const bytes = p.maxBytes ? bytesFor(p.id, sent) : 0
+  if (p.maxBytes && bytes > p.maxBytes)
+    throw new UserError(
+      `The reply is ${bytes} bytes; ${name} takes at most ${p.maxBytes}. Use fewer emoji.`,
+    )
   const r = await channels.told(
     p.reply(channels.ctxFor(inst, id), target.replyRef, text).catch((e) => {
       rest(inst, id, e)
       throw e
     }),
   )
+  // The account was removed while the reply went out: it is out, but there is nowhere to keep it.
+  const ch = channels.find(inst, id)
+  if (!ch) throw new UserError(`The reply went out, but ${name} was removed meanwhile.`, 'CONFLICT')
   inst.db
     .insert(inbox)
     .values({
@@ -327,7 +339,7 @@ async function send(inst: Instance, actor: Actor, key: string, text: string) {
       postId: target.postId,
       postText: target.postText,
       // Sent from the connected account, so it carries the account's name.
-      authorName: channels.row(inst, id).accountName ?? general(inst).workspaceName,
+      authorName: ch.accountName ?? general(inst).workspaceName,
       text,
       mine: true,
       createdAt: inst.now(),

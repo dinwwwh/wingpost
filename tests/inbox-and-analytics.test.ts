@@ -360,6 +360,13 @@ describe('the inbox', () => {
     expect(await c.ok('inbox.sync')).toEqual({ added: 0, failed: [] })
     const gus = (await c.ok('inbox.threads', {})).threads.find((t: any) => t.author === 'Gus')
     expect(gus.snippet).toBe('f 79') // the newest comment made it in
+    // 150 family emoji fit Bluesky's 300 characters, but not its 3,000 bytes: said before sending.
+    const bob = (await c.ok('inbox.threads', {})).threads.find((t: any) => t.author === 'Bob')
+    up.clear()
+    expect(await c.err('inbox.reply', { key: bob.key, text: '👨‍👩‍👧‍👦'.repeat(150) })).toBe(
+      '400 The reply is 3750 bytes; Bluesky takes at most 3000. Use fewer emoji.',
+    )
+    expect(up.find((x) => x.path.endsWith('createRecord'))).toHaveLength(0)
   })
 
   test('a long inbox lists the newest 100 conversations, and older ones on request', async () => {
@@ -1357,6 +1364,34 @@ describe('Mastodon', () => {
       in_reply_to_id: 'cs1',
       spoiler_text: 'Film spoilers',
     })
+    // Mastodon counts the warning with the reply: "@cy " (4) + 484 + "Film spoilers" (13) is 501.
+    expect((await c.ok('inbox.thread', { key: t.key })).warning).toBe('Film spoilers')
+    expect(await c.err('inbox.reply', { key: t.key, text: 'a'.repeat(484) })).toBe(
+      '400 The reply is 1 character too long for Mastodon.',
+    )
+  })
+
+  test('on a busy day every mention arrives, past ten pages of them', async () => {
+    const p = await c.ok('posts.save', {
+      channels: ['mastodon'],
+      text: 'Gone viral',
+      action: 'now',
+    })
+    const id = (await waitForPost(c, p.id, 'published')).targets[0].remoteId
+    up.state.mastoNotifications = Array.from({ length: 450 }, (_, i) => ({
+      id: `v${i}`,
+      type: 'mention',
+      created_at: new Date(Date.now() - i * 1000).toISOString(),
+      account: {
+        id: `${1000 + i}`,
+        username: `u${i}`,
+        acct: `u${i}@other.example`,
+        display_name: `U${i}`,
+      },
+      status: { id: `vs${i}`, in_reply_to_id: id, content: `<p>hi ${i}</p>`, visibility: 'public' },
+    }))
+    expect((await c.ok('inbox.sync')).added).toBe(450)
+    up.state.mastoNotifications = []
   })
 
   test('a reply and its follow-up that arrive in one check are one conversation', async () => {

@@ -375,6 +375,11 @@ export const PNG = Buffer.from(
   'base64',
 )
 
+/** The smallest GIF: one pixel. */
+export const GIF = Buffer.from('GIF89a\x01\0\x01\0\0\0\0;', 'latin1')
+/** The PNG as a WebP. */
+export const WEBP = await new Bun.Image(PNG).webp().blob()
+
 /**
  * A real PNG photo of random noise, w x h: about 3 bytes a pixel, as noise does not compress.
  * `clear` makes its left half see-through.

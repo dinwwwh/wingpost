@@ -93,6 +93,15 @@ describe('media library', () => {
     expect((await (await sendFile(c, '', 'placeholder.jpg')).json()).error).toBe(
       'placeholder.jpg is empty.',
     )
+    // A damaged photo (only its first bytes) is refused now, not when a post with it is due.
+    for (const [bytes, name] of [
+      [new Uint8Array([0xff, 0xd8, 0xff]), 'cut.jpg'],
+      [new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]), 'cut.png'],
+      ['GIF89a', 'cut.gif'],
+    ] as const)
+      expect((await (await sendFile(c, bytes, name)).json()).error).toBe(
+        `${name} cannot be read as a photo. It may be damaged: save it again.`,
+      )
     // Any other file is refused with what is taken.
     const audio = await sendFile(c, '\0\0\0\x18ftypM4A \0\0\0\0', 'song.m4a')
     expect((await audio.json()).error).toBe(
@@ -103,13 +112,6 @@ describe('media library', () => {
     expect((await raw.json()).error).toBe(
       'IMG_0001.CR3: only JPEG, PNG, GIF, WebP, MP4, MOV and WebM files are supported.',
     )
-    // A cut-off image is still taken, just without its size.
-    const cut = await upload(
-      c,
-      new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]),
-      'cut.png',
-    )
-    expect(cut).toMatchObject({ name: 'cut.png', width: null })
     // A phone photo taken upright is stored on its side with an EXIF note to turn it: its size is
     // the turned one, so Bluesky frames it upright.
     const tall = await upload(c, await phonePhoto(), 'IMG_0002.jpg')

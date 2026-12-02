@@ -173,6 +173,12 @@ export async function upload(
     renameSync(part, dest)
     // As the photo shows: a phone photo turned by its EXIF orientation reports its turned size.
     const dims = kind === 'image' ? await new Bun.Image(dest).metadata().catch(() => null) : null
+    if (kind === 'image' && !dims) {
+      rmSync(dest, { force: true })
+      throw new UserError(
+        `${fileName} cannot be read as a photo. It may be damaged: save it again.`,
+      )
+    }
     if (dims && dims.width * dims.height > MAX_PIXELS) {
       rmSync(dest, { force: true })
       throw new UserError(

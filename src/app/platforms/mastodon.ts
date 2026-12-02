@@ -14,6 +14,7 @@ import {
   POLLS_10_MIN,
   pollWait,
   type RemoteReply,
+  REPLY_PAGES,
   SetupError,
 } from './types'
 
@@ -241,7 +242,7 @@ export const mastodon: Platform = {
     const out: RemoteReply[] = []
     // Newest first, in pages: keep going until a page reaches back past `since`.
     let maxId: string | undefined
-    for (let page = 0; page < 10; page++) {
+    for (let page = 0; page < REPLY_PAGES; page++) {
       const q = new URLSearchParams({ 'types[]': 'mention', 'limit': '40' })
       if (maxId) q.set('max_id', maxId)
       const list: any[] = await api(ctx, `/api/v1/notifications?${q}`, {
@@ -275,6 +276,7 @@ export const mastodon: Platform = {
   },
 
   replyMention: (replyRef) => `@${JSON.parse(replyRef).acct}`,
+  replyWarning: (replyRef) => JSON.parse(replyRef).cw,
 
   async reply(ctx, replyRef, text) {
     const ref = JSON.parse(replyRef)
