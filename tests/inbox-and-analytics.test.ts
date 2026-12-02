@@ -2162,3 +2162,26 @@ describe('answering who is on screen', () => {
     expect(authors).toEqual(['Fay'])
   }, 30_000)
 })
+
+test('changing the public URL says in the activity log that phones turn notifications on again', async () => {
+  const up2 = startUpstream()
+  const s2 = await startServer({ upstream: up2.url })
+  try {
+    const phone = await signIn(s2, 'read', 'Colleague phone')
+    await phone.ok('push.subscribe', {
+      endpoint: 'https://push.example/colleague',
+      keys: phoneKeys().keys,
+    })
+    const owner = await signIn(s2, 'full', 'Owner')
+    await owner.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+    expect(await phone.err('push.test')).toBe(
+      '400 The test did not reach this device. Turn notifications off and on again.',
+    )
+    expect((await owner.ok<any[]>('audit.list', { action: 'settings.url' }))[0].summary).toBe(
+      'Changed the public URL to https://post.example.com/. One device turns notifications on again there.',
+    )
+  } finally {
+    await s2.stop()
+    void up2.stop()
+  }
+})

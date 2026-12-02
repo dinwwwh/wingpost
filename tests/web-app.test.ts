@@ -3674,12 +3674,12 @@ describe('the calendar and queue over time', () => {
     await s2.stop()
     void up2.stop()
   })
-  /** A signed-in page in a new browser, its clock faked from `time` on. */
-  async function open(time?: Date) {
+  /** A signed-in page in a new browser, its clock faked from `time` on (null: the real clock). */
+  async function open(time?: Date | null) {
     const page = await (
       await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: 'UTC' })
     ).newPage()
-    await page.clock.install(time ? { time } : {})
+    if (time !== null) await page.clock.install(time ? { time } : {})
     await page.goto(s2.base)
     await page.getByRole('button', { name: SCOPE_LABEL.full, exact: true }).click()
     await page.locator('#code-in').fill(await s2.code('full', 'Laptop'))
@@ -3864,4 +3864,48 @@ describe('the calendar and queue over time', () => {
     await api.ok('posts.remove', { id: p.id })
     await page.context().close()
   }, 30_000)
+  test('the queue counts and badge follow a post as it goes out, and another tab never shows this one’s posts', async () => {
+    const api = await setUp('UTC')
+    const soon = await api.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Going out soon',
+      action: 'schedule',
+      scheduledAt: new Date(Date.now() + 8_000),
+    })
+    const page = await open(null)
+    await page.goto(s2.base + 'queue')
+    const tabs = page.getByRole('group', { name: 'Filter posts' })
+    const tab = async (name: string) =>
+      (await tabs.getByRole('button', { name: new RegExp(`^${name}`) }).innerText()).replace(
+        /\s+/g,
+        ' ',
+      )
+    await see(page.locator('.qrow'), 'Going out soon')
+    const scheduled = Number((await tab('Scheduled')).split(' ')[1])
+    // It goes out: the count and the badge drop with the list, not half a minute later.
+    await waitForPost(api, soon.id, 'published', 20_000)
+    await page
+      .locator('.qrow', { hasText: 'Going out soon' })
+      .waitFor({ state: 'hidden', timeout: 8_000 })
+    await until(async () => (await tab('Scheduled')) === `Scheduled ${scheduled - 1}`, 6_000)
+    await api.ok('posts.remove', { id: soon.id })
+    // On a slow line, the Failed tab starts empty while it loads, not with the scheduled posts.
+    const later = await api.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Next week',
+      action: 'schedule',
+      scheduledAt: new Date(Date.now() + 7 * 86400_000),
+    })
+    await page.reload()
+    await see(page.locator('.qrow'), 'Next week')
+    await page.route('**/api/rpc/posts/list', async (r) => {
+      await new Promise((ok) => setTimeout(ok, 2000))
+      await r.continue()
+    })
+    await tabs.getByRole('button', { name: /^Failed/ }).click()
+    await page.waitForTimeout(500)
+    expect(await page.locator('.qrow').count()).toBe(0)
+    await api.ok('posts.remove', { id: later.id })
+    await page.context().close()
+  }, 60_000)
 })

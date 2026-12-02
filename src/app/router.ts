@@ -105,10 +105,14 @@ const appRouter = {
           context.resHeaders.append('set-cookie', sessionCookie(u, context.req, token))
         // Phones turn notifications on again at the new address (another host or path is another
         // app to the browser).
-        if (u.origin + u.pathname !== context.baseUrl.origin + context.baseUrl.pathname)
-          push.forgetAll(context.inst)
-        if (u.href !== before)
-          context.inst.audit.add(context.actor, 'settings.url', `Changed the public URL to ${u}`)
+        const moved = u.origin + u.pathname !== context.baseUrl.origin + context.baseUrl.pathname
+        const off = moved ? push.forgetAll(context.inst) : 0
+        if (u.href !== before || off)
+          context.inst.audit.add(
+            context.actor,
+            'settings.url',
+            `Changed the public URL to ${u}${off ? `. ${off === 1 ? 'One device turns' : `${off} devices turn`} notifications on again there.` : ''}`,
+          )
         return { baseUrl: u.toString() }
       }),
     /** `timezone` is the browser's, kept unless one was already picked (the server's is often UTC). */

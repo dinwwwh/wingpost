@@ -3691,3 +3691,86 @@ test('in Greenland, a queue time the clocks skip past midnight is not offered on
     void up2.stop()
   }
 })
+
+describe('changing a post as it goes out', () => {
+  let s2: Server
+  let up2: ReturnType<typeof startUpstream>
+  let c2: Awaited<ReturnType<typeof signIn>>
+  beforeAll(async () => {
+    up2 = startUpstream()
+    s2 = await startServer({ upstream: up2.url })
+    c2 = await signIn(s2)
+    await connectAll(c2)
+  })
+  afterAll(async () => {
+    await s2.stop()
+    void up2.stop()
+  })
+
+  test('a fix saved from a composer opened before the post went out on one channel is refused, not lost there', async () => {
+    // Bluesky asks to wait 3 hours: the post goes out on X and waits for Bluesky.
+    up2.fail['com.atproto.repo.createRecord'] = {
+      status: 429,
+      body: { error: 'RateLimitExceeded', message: 'Rate Limit Exceeded' },
+      headers: { 'ratelimit-reset': String(Math.ceil((Date.now() + 3 * 3600_000) / 1000)) },
+    }
+    const opened = await c2.ok('posts.save', {
+      channels: ['x', 'bluesky'],
+      text: 'Big nwes',
+      action: 'schedule',
+      scheduledAt: new Date(Date.now() + 3000),
+    })
+    await until(async () => {
+      const r = await c2.ok('posts.get', { id: opened.id })
+      return r.failReason?.includes('Trying again at') && r
+    })
+    const said = await c2.err('posts.save', {
+      id: opened.id,
+      channels: ['x', 'bluesky'],
+      text: 'Big news',
+      action: 'schedule',
+      scheduledAt: opened.scheduledAt,
+      updatedAt: opened.updatedAt,
+    })
+    expect(said).toStartWith('409 This post changed since you opened it.')
+    await c2.ok('posts.remove', { id: opened.id })
+  })
+
+  test('Retry on a post whose channel was turned off says to turn it on, and changes nothing', async () => {
+    up2.fail['api.x.com/2/tweets'] = {
+      status: 403,
+      body: { title: 'Forbidden', detail: 'Nope' },
+      method: 'POST',
+    }
+    const p = await c2.ok('posts.save', {
+      channels: ['x', 'bluesky'],
+      text: 'Half out',
+      action: 'now',
+    })
+    const failed = await waitForPost(c2, p.id, 'failed')
+    await c2.ok('channels.setEnabled', { id: 'x', enabled: false })
+    expect(await c2.err('posts.retry', { id: p.id })).toBe('400 X is turned off.')
+    // Moving it to a later time on the calendar is refused the same way.
+    expect(await c2.err('posts.move', { id: p.id, at: new Date(Date.now() + 3600_000) })).toBe(
+      '400 X is turned off.',
+    )
+    expect((await c2.ok('posts.get', { id: p.id })).scheduledAt).toEqual(failed.scheduledAt)
+    await c2.ok('channels.setEnabled', { id: 'x', enabled: true })
+    await c2.ok('posts.remove', { id: p.id })
+  })
+
+  test('a post dragged on the calendar while it goes out says it is going out, not that it is published', async () => {
+    up2.fail['com.atproto.repo.createRecord'] = {
+      status: 400,
+      body: { error: 'InvalidRequest', message: 'Bad record' },
+      hangMs: 2000,
+    }
+    up2.clear()
+    const p = await c2.ok('posts.save', { channels: ['bluesky'], text: 'Slow one', action: 'now' })
+    await until(async () => up2.find((x) => x.path.endsWith('createRecord')).length > 0)
+    expect(await c2.err('posts.move', { id: p.id, at: new Date(Date.now() + 3600_000) })).toBe(
+      '409 This post is being published right now.',
+    )
+    await waitForPost(c2, p.id, 'failed')
+  })
+})

@@ -68,8 +68,8 @@ export function Queue() {
     }),
     // Publishing never changes a draft, so the Drafts tab need not look more often.
     refetchInterval: filter === 'draft' ? 30_000 : pollPosts(state),
-    // The list stays while more of it loads.
-    placeholderData: keepPreviousData,
+    // The list stays while more of it loads; another tab or channel starts empty.
+    placeholderData: limit > PAGE ? keepPreviousData : undefined,
   })
   const byDay = postsByDay(q.data ?? [], tz)
   const t = today(tz)

@@ -3,7 +3,7 @@ import * as React from 'react'
 import { createRoot } from 'react-dom/client'
 
 import { type AppCtx, channelsFor, Ctx, OfflineBar, RouteCtx, useApp, useRoute } from './ctx'
-import { allows, BASE, errMsg, orpc, pushAgain, queryClient, SCOPE_LABEL } from './lib'
+import { allows, BASE, errMsg, orpc, pollPosts, pushAgain, queryClient, SCOPE_LABEL } from './lib'
 import { Analytics } from './pages/Analytics'
 import { Calendar } from './pages/Calendar'
 import { type ComposeInit, Composer } from './pages/Composer'
@@ -69,9 +69,20 @@ function Signed() {
   // Coming back to the tab always asks again, so a restarted server (an upgrade, a restore) is seen.
   const st = useQuery({
     ...orpc.state.queryOptions(),
-    refetchInterval: 30_000,
+    // As often as the post lists, so counts, badges and the failed bar match them.
+    refetchInterval: (q) => (q.state.data ? pollPosts(q.state.data) : 30_000),
     refetchOnWindowFocus: 'always',
   })
+  // The counts changed (a post went out or failed, or another device changed one): the lists
+  // look again now, not at their next poll, which may already be the slow one.
+  const counts = JSON.stringify(st.data?.counts)
+  const seenCounts = React.useRef(counts)
+  React.useEffect(() => {
+    if (seenCounts.current === counts) return
+    const first = seenCounts.current === undefined || seenCounts.current === 'undefined'
+    seenCounts.current = counts
+    if (!first) void queryClient.invalidateQueries({ queryKey: orpc.posts.key() })
+  }, [counts])
   const boot = st.data?.boot
   React.useEffect(() => {
     firstBoot ??= boot

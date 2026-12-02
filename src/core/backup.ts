@@ -706,23 +706,36 @@ function keepAccess(db: Database, from: string | null, keep: string[] = []) {
   const clear = () => tables.forEach((t) => db.run(`DELETE FROM main."${t}"`))
   if (!from) return clear()
   db.run('ATTACH ? AS now', [from])
+  /** Copies table `t` over from the replaced database, in the columns both have. */
+  const carry = (t: string) => {
+    const cols = db
+      .query<{ name: string }, [string]>(
+        "SELECT name FROM pragma_table_info(?1) WHERE name IN (SELECT name FROM pragma_table_info(?1, 'now'))",
+      )
+      .all(t)
+      .map((c) => `"${c.name}"`)
+      .join(', ')
+    if (cols) db.run(`INSERT INTO main."${t}" (${cols}) SELECT ${cols} FROM now."${t}"`)
+  }
   try {
     db.transaction(() => {
       clear()
-      for (const t of tables) {
-        const cols = db
-          .query<{ name: string }, [string]>(
-            "SELECT name FROM pragma_table_info(?1) WHERE name IN (SELECT name FROM pragma_table_info(?1, 'now'))",
-          )
-          .all(t)
-          .map((c) => `"${c.name}"`)
-          .join(', ')
-        if (cols) db.run(`INSERT INTO main."${t}" (${cols}) SELECT ${cols} FROM now."${t}"`)
-      }
+      tables.forEach(carry)
     })()
   } catch {
     clear() // the two don't line up: sign in again with a new code
   }
+  // The activity log goes on: a restore never takes back the record of what happened since.
+  try {
+    db.transaction(() => {
+      db.run('DELETE FROM main.audit')
+      carry('audit')
+    })()
+  } catch {
+    // A replaced database without a log keeps the backup's.
+  }
+  // The address the server is at now, not the one it had then.
+  keep = [...keep, 'publicUrl']
   try {
     const keys = keep.map(() => '?').join(', ')
     db.transaction(() => {
