@@ -310,7 +310,26 @@ test('a mistyped data folder is refused, not made into a new empty workspace', a
   writeFileSync(join(other, 'notes.txt'), 'mine')
   const r = await runCli(other, 'access-code')
   expect(r.err).toContain(`There is no Wingpost data folder at ${other}. Check --data.`)
+  // Nor is it made into one, or replaced by a backup.
+  const backup = join(tmp('wp-cli-out'), 'wingpost.tar')
+  const src = tmp('wp-cli')
+  await runCli(src, 'migrate')
+  await runCli(src, 'backup', backup)
+  for (const args of [['serve', '--port', String(freePort())], ['migrate'], ['restore', backup]]) {
+    const r = await runCli(other, ...args)
+    expect(r.code).not.toBe(0)
+    expect(r.err).toContain(
+      `${other} is not a Wingpost data folder, and has other files in it. Use a new or empty folder, or check --data.`,
+    )
+  }
   expect(readdirSync(other)).toEqual(['notes.txt'])
+  // A backup into a folder that is not there, or a folder given as the backup, says so plainly.
+  expect((await runCli(src, 'backup', join(other, 'nope', 'x.tar'))).err).toContain(
+    `There is no folder at ${join(other, 'nope')}.`,
+  )
+  expect((await runCli(src, 'restore', dirname(backup))).err).toContain(
+    `${dirname(backup)} is a folder. Give the backup file in it, like ${backup}.`,
+  )
 })
 
 test('a file given as the data folder, a bad --host or port 0 says so in plain words', async () => {

@@ -8,7 +8,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs'
-import { basename, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 
 import { Command, InvalidArgumentError, Option } from 'commander'
 
@@ -173,16 +173,29 @@ async function run(cmd: string, args: string[], flags: Flags) {
     const v = env(k)
     return v ? Number(v) : undefined
   }
-  // A mistyped --data would otherwise make a new workspace in any folder and act on it. An empty
-  // folder is fine: a new Docker volume.
-  const needData = () => {
+  // A mistyped --data would otherwise make a new workspace in any folder and act on it, or (for
+  // restore) replace what is there. An empty folder is fine: a new Docker volume. `fresh`: the
+  // command makes the folder when it is missing (serve, migrate, restore).
+  const needData = (fresh = false) => {
     const d = cfg.dataDir
+    // Made when missing; a file there is refused when it is made.
+    if (fresh && (!existsSync(d) || !statSync(d).isDirectory())) return
+    // A new disk's lost+found, or what a restore that failed here left (its lock, an empty
+    // backups folder), is not data.
+    const other = (f: string) =>
+      f !== 'lost+found' &&
+      f !== `${BRAND.bin}.lock` &&
+      !(f === 'backups' && !readdirSync(join(d, f)).length)
     if (
       !existsSync(d) ||
       !statSync(d).isDirectory() ||
-      (!existsSync(join(d, BRAND.dbFile)) && readdirSync(d).length)
+      (!existsSync(join(d, BRAND.dbFile)) && readdirSync(d).some(other))
     )
-      throw new Error(`There is no ${BRAND.name} data folder at ${d}. Check --data.`)
+      throw new Error(
+        fresh
+          ? `${d} is not a ${BRAND.name} data folder, and has other files in it. Use a new or empty folder, or check --data.`
+          : `There is no ${BRAND.name} data folder at ${d}. Check --data.`,
+      )
   }
   // Saves to `file`, asking before replacing one (or refusing without a terminal, unless --yes).
   const saveTo = async (file: string, make: () => Response) => {
@@ -191,6 +204,8 @@ async function run(cmd: string, args: string[], flags: Flags) {
       throw new Error(
         `${file} is a folder. Give a file name, like ${join(file, `${BRAND.bin}.tar`)}.`,
       )
+    if (!existsSync(dirname(resolve(file))))
+      throw new Error(`There is no folder at ${dirname(file)}.`)
     if (there && !flags.yes && !(ask && (await confirm(`Replace ${file}?`, false))))
       throw new Error(
         `${file} is there already. Pick another name${ask ? '' : ', or pass --yes to replace it'}.`,
@@ -211,7 +226,7 @@ async function run(cmd: string, args: string[], flags: Flags) {
   const open = (quiet = true, restart?: () => void) => {
     // serve and migrate make the folder; the other commands need one with data in it, even one
     // typed at the prompt (a new folder there would get a code no running server knows).
-    if (!['serve', 'migrate'].includes(cmd)) needData()
+    needData(['serve', 'migrate'].includes(cmd))
     return new Instance({
       restart,
       dataDir: cfg.dataDir,
@@ -226,6 +241,7 @@ async function run(cmd: string, args: string[], flags: Flags) {
 
   switch (cmd) {
     case 'serve': {
+      needData(true)
       // Before the database opens, so restore and rollback can never run beside it.
       const unlock = lockData(cfg.dataDir)
       // Restore from Settings stops the server; Docker's restart policy starts it again.
@@ -261,17 +277,19 @@ async function run(cmd: string, args: string[], flags: Flags) {
       inst.jobs.start(n('JOB_INTERVAL_MS') ?? 5000)
       inst.log.info(`${BRAND.name} ${BRAND.version} listening on ${server.url} as ${inst.baseUrl}`)
       inst.log.info(`Data folder: ${inst.dataDir}`)
+      // A command to run against this server. In the image (see README), it runs through docker exec.
+      const command = (what: string) =>
+        existsSync('/.dockerenv')
+          ? `docker exec -it ${BRAND.bin} ${BRAND.bin} ${what}`
+          : `${BRAND.bin} ${what} --data ${cfg.dataDir}${cfg.port === 8080 ? '' : ` --port ${cfg.port}`}`
       if (inst.urlSource === 'default')
         inst.log.warn(
-          `No public URL saved yet. Sign in and confirm it in the app, or run \`${BRAND.bin} url https://your.domain\`.`,
+          `No public URL saved yet. Sign in and confirm it in the app, or run \`${command('url https://your.domain')}\`.`,
         )
-      if (!inst.auth.listSessions().length) {
-        // In the image (see README), the command runs through docker exec.
-        const cmd = existsSync('/.dockerenv')
-          ? `docker exec -it ${BRAND.bin} ${BRAND.bin} access-code`
-          : `${BRAND.bin} access-code --data ${cfg.dataDir}${cfg.port === 8080 ? '' : ` --port ${cfg.port}`}`
-        inst.log.info(`Sign in: run \`${cmd}\` and enter the code at ${inst.baseUrl}`)
-      }
+      if (!inst.auth.listSessions().length)
+        inst.log.info(
+          `Sign in: run \`${command('access-code')}\` and enter the code at ${inst.baseUrl}`,
+        )
       let stopping = false
       const stop = async () => {
         if (stopping) return
@@ -350,6 +368,7 @@ async function run(cmd: string, args: string[], flags: Flags) {
       return
     }
     case 'migrate': {
+      needData(true)
       // Never under a running server: it would go on with a database changed beneath it.
       lockData(cfg.dataDir)
       using inst = open()
@@ -417,6 +436,7 @@ async function run(cmd: string, args: string[], flags: Flags) {
       return
     }
     case 'restore': {
+      needData(true)
       // Held until the command exits, so a server cannot start while the database is replaced.
       lockData(cfg.dataDir)
       let from = args[0]
@@ -436,6 +456,10 @@ async function run(cmd: string, args: string[], flags: Flags) {
         // With no backup storage set (a new machine), the backup is a file.
         if (!from && ask && !(saved() && storage(saved()!))) from = await text('Backup file')
         const local = !!from && existsSync(from)
+        if (local && statSync(from).isDirectory())
+          throw new Error(
+            `${from} is a folder. Give the backup file in it, like ${join(from, `${BRAND.bin}.tar`)}.`,
+          )
         if (!local) {
           const here = saved()
           if (!here || !storage(here))
