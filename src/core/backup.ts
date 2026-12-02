@@ -201,12 +201,14 @@ export function removeStorage(inst: Instance, actor: Actor | null) {
 }
 
 export function saveSchedule(inst: Instance, actor: Actor | null, s: Schedule) {
+  const was = schedule(inst)
   inst.settings.set('backupSchedule', s)
-  inst.audit.add(
-    actor,
-    'backup.schedule',
-    `Set backups to run ${EVERY[s.every]}, keeping the last ${s.keep}`,
-  )
+  if (was.every !== s.every || was.keep !== s.keep)
+    inst.audit.add(
+      actor,
+      'backup.schedule',
+      `Set backups to run ${EVERY[s.every]}, keeping the last ${s.keep}`,
+    )
 }
 
 function client(st: Storage, secretAccessKey: string) {

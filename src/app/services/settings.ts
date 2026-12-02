@@ -1,6 +1,8 @@
+import type { Actor } from '../../core/auth/provider'
 import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { isTime, validTimeZone } from '../time'
+import { forgetAll } from './push'
 
 // The server's own zone, the default until one is picked. Worked out once.
 const HOST_TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
@@ -35,3 +37,21 @@ export function setQueuePaused(inst: Instance, v: boolean) {
   if (!v) inst.settings.set('queueResumedAt', inst.now().getTime())
 }
 export const setupDone = (inst: Instance) => inst.settings.get('setupDone', false)
+
+/**
+ * Saves the public URL and logs it when it changes (or is confirmed for the first time). At another
+ * host or path phones turn notifications on again: to the browser it is another app.
+ */
+export function setPublicUrl(inst: Instance, actor: Actor | null, raw: string): URL {
+  const was = inst.baseUrl
+  const before = inst.urlSource === 'default' ? '' : was.href
+  const u = inst.setPublicUrl(raw)
+  const off = u.origin + u.pathname !== was.origin + was.pathname ? forgetAll(inst) : 0
+  if (u.href !== before || off)
+    inst.audit.add(
+      actor,
+      'settings.url',
+      `Changed the public URL to ${u}${off ? `. ${off === 1 ? 'One device turns' : `${off} devices turn`} notifications on again there.` : ''}`,
+    )
+  return u
+}

@@ -194,13 +194,13 @@ async function connectedAs(inst: Instance, id: string, acc: Account) {
   if (was && was !== acc.id) {
     inst.db.delete(inbox).where(eq(inbox.channelId, id)).run()
     inst.db.delete(metrics).where(eq(metrics.channelId, id)).run()
-    for (const k of ['inbox:last', 'inbox:since', 'inbox:quiet', 'memo'])
+    // The picture too: the new one may not download, and the old face must not stay.
+    for (const k of ['inbox:last', 'inbox:since', 'inbox:quiet', 'memo', 'picture'])
       inst.settings.delete(`${k}:${id}`)
     inst.settings.set(`account:since:${id}`, +inst.now())
   }
-  // Signed in again: an old failure no longer says anything.
-  inst.settings.delete(`inbox:error:${id}`)
-  inst.settings.delete(`analytics:error:${id}`)
+  // Signed in again: an old failure, or a wait it asked for (X credits used up), no longer holds.
+  for (const k of ['inbox:error', 'analytics:error', 'rest']) inst.settings.delete(`${k}:${id}`)
   await savePicture(inst, id, acc.picture)
   if (acc.limit) inst.settings.set(`limit:${id}`, acc.limit)
   else inst.settings.delete(`limit:${id}`)
@@ -687,6 +687,16 @@ export function add(inst: Instance, platformId: string, appId?: string | null) {
 /** Clears what an account id leaves behind: its own settings, keys and sign-in. */
 function forget(inst: Instance, id: string) {
   for (const k of PER_CHANNEL) inst.settings.delete(`${k}:${id}`)
+  // A sign-in page left open for it must not land on an account added later with this id.
+  inst.db
+    .delete(settingsTable)
+    .where(
+      and(
+        like(settingsTable.key, 'oauth:%'),
+        sql`json_extract(${settingsTable.value}, '$.id') = ${id}`,
+      ),
+    )
+    .run()
   inst.secrets.delete(keysName(id))
   inst.secrets.delete(tokenName(id))
 }
@@ -859,7 +869,12 @@ export async function test(inst: Instance, id: string) {
     const expired =
       find(inst, id)?.status === 'expired' ||
       (e instanceof AuthExpiredError && signedIn(p, ctx.keys, ctx.token))
-    setStatus(inst, id, expired ? 'expired' : 'ready', { lastError: msg, lastTestAt: inst.now() })
+    setStatus(inst, id, expired ? 'expired' : 'ready', {
+      lastError: msg,
+      lastTestAt: inst.now(),
+      // Not connected as that account any more (as after Disconnect): it can connect elsewhere.
+      ...(e instanceof TwinError && { accountName: null, accountHandle: null }),
+    })
     return { ok: false as const, error: msg, channel: describe(inst, id) }
   }
 }
@@ -924,7 +939,8 @@ export async function startOAuth(inst: Instance, id: string): Promise<string> {
       ),
     )
     .run()
-  inst.settings.set(`oauth:${key ?? state}`, { id, exp: now + 15 * 60_000 })
+  // What was asked for: a feature turned on meanwhile was not, so it is not granted.
+  inst.settings.set(`oauth:${key ?? state}`, { id, exp: now + 15 * 60_000, scopes: ctx.scopes })
   return url
 }
 
@@ -937,13 +953,17 @@ export const oauthChannel = (inst: Instance, params: URLSearchParams) =>
   inst.settings.get<{ id: string } | null>(`oauth:${oauthKey(params)}`, null)?.id
 
 export async function finishOAuth(inst: Instance, platformId: string, params: URLSearchParams) {
-  const saved = inst.settings.take<{ id: string; exp: number }>(`oauth:${oauthKey(params)}`)
+  const saved = inst.settings.take<{ id: string; exp: number; scopes?: string[] }>(
+    `oauth:${oauthKey(params)}`,
+  )
   const r = saved && find(inst, saved.id)
   if (!saved || !r || r.platform !== platformId || saved.exp < inst.now().getTime())
     throw new UserError('This sign-in link expired. Start the connection again from Settings.')
   const p = platform(platformId)
   const account = await keepingSignIn(inst, r.id, async () => {
-    let acc = await p.callback!(ctxOf(inst, r, true), params, callbackUrl(inst, p.id))
+    const ctx = ctxOf(inst, r, true)
+    if (saved.scopes) ctx.scopes = saved.scopes
+    let acc = await p.callback!(ctx, params, callbackUrl(inst, p.id))
     // After Disconnect the token is gone, so the login's first Page comes back: keep the one this
     // channel posted as when the login still has it.
     if (

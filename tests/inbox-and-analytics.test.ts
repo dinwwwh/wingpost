@@ -894,6 +894,10 @@ describe('phone notifications', () => {
         url: s2.base.replace(/wp\/$/, '').replace('127.0.0.1', 'localhost'),
       })
       expect(db.query('SELECT endpoint FROM push_subs').all()).toEqual([])
+      // The same from the command line: docker exec wingpost wingpost url …
+      await root.ok('push.subscribe', { endpoint: 'https://push.example/old-cli', keys })
+      expect((await s2.cli('url', s2.base)).code).toBe(0)
+      expect(db.query('SELECT endpoint FROM push_subs').all()).toEqual([])
       db.close()
     } finally {
       await s2.stop()
@@ -2282,4 +2286,105 @@ describe('analytics numbers stay right', () => {
       void up.stop()
     }
   }, 30_000)
+})
+
+describe('the activity log says only what changed', () => {
+  let s5: Server
+  let c5: Awaited<ReturnType<typeof signIn>>
+  let sent: string
+  const up5 = startUpstream()
+  beforeAll(async () => {
+    s5 = await startServer({ upstream: up5.url })
+    c5 = await signIn(s5, 'full', 'Laptop')
+    await connectMastodon(c5)
+    await connectDiscord(c5)
+  })
+  afterAll(async () => {
+    await s5.stop()
+    void up5.stop()
+  })
+  const log = async (action: string) =>
+    (await c5.ok<any[]>('audit.list', { action })).map((e) => e.summary as string)
+  const failOnDiscord = async (text: string) => {
+    up5.fail['discord.com/api/webhooks/'] = { status: 400, body: {}, method: 'POST', times: 1 }
+    const p = await c5.ok('posts.save', { channels: ['mastodon', 'discord'], text, action: 'now' })
+    await waitForPost(c5, p.id, 'failed')
+    return p
+  }
+
+  test('sending a failed post again, or moving it, names only the channels it still goes to', async () => {
+    const p = await failOnDiscord('Half out')
+    await c5.ok('posts.save', {
+      id: p.id,
+      channels: ['mastodon', 'discord'],
+      text: 'Half out',
+      action: 'now',
+    })
+    await waitForPost(c5, p.id, 'published')
+    expect((await log('post.now'))[0]).toBe('Sent “Half out” on Discord to publish now')
+    const q = await failOnDiscord('Moved later')
+    await c5.ok('posts.move', { id: q.id, at: new Date(Date.now() + 3 * 86400_000) })
+    expect((await log('post.move'))[0]).toStartWith('Moved “Moved later” on Discord to ')
+  })
+
+  test('a post with emoji and a long reply show whole characters, cut with “…”', async () => {
+    await c5.ok('posts.save', {
+      channels: ['mastodon'],
+      text: 'a'.repeat(56) + '🎉🎉🎉🎉 party',
+      action: 'draft',
+    })
+    expect((await log('post.draft'))[0]).toBe(`Saved a draft: “${'a'.repeat(56)}🎉…” on Mastodon`)
+    const p = await c5.ok('posts.save', { channels: ['mastodon'], text: 'Hi', action: 'now' })
+    sent = (await waitForPost(c5, p.id, 'published')).targets[0].remoteId
+    up5.state.mastoNotifications = [mention('b1', 'Question', 60_000, sent)]
+    await c5.ok('inbox.sync')
+    const key = (await c5.ok('inbox.threads', {})).threads[0].key
+    await c5.ok('inbox.reply', {
+      key,
+      text: 'Thanks for asking, the next one is out on Friday morning, and the one after that later.',
+    })
+    expect((await log('inbox.reply'))[0]).toEndWith('Friday morning,…”')
+  })
+
+  test('Done on a conversation with a new message not yet seen leaves it open, and does not say done', async () => {
+    const key = (await c5.ok('inbox.threads', { filter: 'all' })).threads[0].key
+    const onScreen = await c5.ok('inbox.thread', { key })
+    up5.state.mastoNotifications.unshift(mention('b2', 'Hello?', 1_000, sent))
+    await c5.ok('inbox.sync')
+    const before = (await log('inbox.*')).length
+    const r = await c5.ok('inbox.setDone', { key, done: true, seen: onScreen.latest })
+    expect(r.done).toBe(false)
+    expect((await log('inbox.*')).length).toBe(before)
+    // Done again (a double-click, another tab) is logged once.
+    await c5.ok('inbox.setDone', { key, done: true })
+    await c5.ok('inbox.setDone', { key, done: true })
+    expect((await log('inbox.done')).length).toBe(1)
+  })
+
+  test('saving a setting to what it already is adds nothing to Activity', async () => {
+    const twice = async (action: string, call: () => Promise<unknown>) => {
+      await call()
+      const once = (await log(action)).length
+      await call()
+      expect((await log(action)).length).toBe(once)
+    }
+    await twice('channel.inbox', () =>
+      c5.ok('channels.setInboxEvery', { id: 'mastodon', minutes: 15 }),
+    )
+    await twice('channel.feature', () =>
+      c5.ok('channels.setFeature', { id: 'mastodon', feature: 'inbox', on: true }),
+    )
+    await twice('backup.schedule', () => c5.ok('backup.saveSchedule', { every: 24, keep: 7 }))
+    const m = await uploadPng(c5, 'dot.png')
+    await twice('media.alt', () => c5.ok('media.setAlt', { id: m.id, alt: 'A dot' }))
+    await twice('settings.url', () => s5.cli('url', s5.base))
+  })
+})
+
+const mention = (n: string, text: string, ago: number, replyTo: string) => ({
+  id: `n-${n}`,
+  type: 'mention',
+  created_at: new Date(Date.now() - ago).toISOString(),
+  account: { id: '12', username: 'bo', acct: 'bo@other.example', display_name: 'Bo' },
+  status: { id: n, in_reply_to_id: replyTo, content: `<p>${text}</p>`, visibility: 'public' },
 })

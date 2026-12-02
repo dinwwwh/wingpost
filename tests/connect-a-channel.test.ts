@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite'
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -1472,4 +1472,137 @@ describe('a sign-in that stops working', () => {
     await waitForPost(c, p.id, 'failed')
     expect(await statusOf(c, 'facebook')).toBe('ok')
   }, 30_000)
+})
+
+describe('switching accounts and starting over', () => {
+  const BSKY = 'app-pass-1234'
+  let s6: Server | undefined
+  let up6: ReturnType<typeof startUpstream> | undefined
+  async function fresh() {
+    up6 = startUpstream()
+    s6 = await startServer({ upstream: up6.url })
+    return { up: up6, c: await signIn(s6) }
+  }
+  afterEach(async () => {
+    await s6?.stop()
+    void up6?.stop()
+    s6 = up6 = undefined
+  })
+
+  test('an account refused as already connected elsewhere leaves the channel free, not still holding its old account', async () => {
+    const { c } = await fresh()
+    await connectAll(c) // bluesky is @me.bsky.social
+    // A second Bluesky channel, connected as the work account.
+    const b2 = await c.ok('channels.add', { platform: 'bluesky' })
+    await c.ok('channels.saveKeys', {
+      id: b2.id,
+      keys: { handle: 'work.bsky.social', appPassword: BSKY },
+    })
+    expect((await c.ok('channels.test', { id: b2.id })).ok).toBe(true)
+    // The person switches it to @me by mistake: refused, its keys are dropped.
+    await c.ok('channels.saveKeys', {
+      id: b2.id,
+      keys: { handle: 'me.bsky.social', appPassword: BSKY },
+    })
+    const r = await c.ok('channels.test', { id: b2.id })
+    expect(r.ok).toBe(false)
+    expect(r.channel.status).toBe('need')
+    // It is connected to nothing now, so the work account can be connected on another channel...
+    const b3 = await c.ok('channels.add', { platform: 'bluesky' })
+    await c.ok('channels.saveKeys', {
+      id: b3.id,
+      keys: { handle: 'work.bsky.social', appPassword: BSKY },
+    })
+    const t3 = await c.ok('channels.test', { id: b3.id })
+    expect(t3.error).toBeUndefined()
+    expect(t3.ok).toBe(true)
+    // ...and the emptied channel no longer shows itself as the work account.
+    const left = (await c.ok<any[]>('channels.list')).find((x) => x.id === b2.id)
+    expect(left.account).toBeNull()
+  })
+
+  test('after X credits run out and a Test works again, Check now asks X for replies', async () => {
+    const { c, up } = await fresh()
+    await connectAll(c)
+    // A reply check finds the X credits used up: background checks of X rest for 6 hours.
+    up.fail['api.x.com/2/users/42/mentions'] = {
+      status: 402,
+      body: { title: 'CreditsDepleted' },
+      times: 1,
+    }
+    expect((await c.ok('inbox.sync')).failed).toEqual(['X'])
+    // The person adds credits, and Test shows X answers again.
+    expect((await c.ok('channels.test', { id: 'x' })).ok).toBe(true)
+    up.clear()
+    // Check now should ask X now, not say it failed for the next 6 hours.
+    expect(await c.ok('inbox.sync')).toEqual({ added: 0, failed: [] })
+    expect(up.find((x) => x.path.endsWith('/mentions')).length).toBe(1)
+  })
+
+  test("a channel switched to another account never keeps the old account's profile picture", async () => {
+    const { c, up } = await fresh()
+    await connectAll(c)
+    const old = (await c.ok<any[]>('channels.list')).find((x) => x.id === 'bluesky').picture
+    expect(old).toStartWith('picture/bluesky?v=')
+    // The new account's picture cannot be downloaded right now.
+    up.fail['files.example/avatars'] = { status: 500, body: {}, times: 5 }
+    await c.ok('channels.saveKeys', {
+      id: 'bluesky',
+      keys: { handle: 'work.bsky.social', appPassword: BSKY },
+    })
+    const r = await c.ok('channels.test', { id: 'bluesky' })
+    expect(r.ok).toBe(true)
+    expect(r.channel.account.handle).toBe('@work.bsky.social')
+    // Previews of @work must not show @me's face.
+    expect(r.channel.picture).not.toBe(old)
+    expect(r.channel.picture).toBeNull()
+  })
+
+  test('analytics turned on while the Threads sign-in page is open is not shown as granted', async () => {
+    const { c } = await fresh()
+    await c.ok('channels.add', { platform: 'threads' })
+    await c.ok('channels.saveKeys', {
+      id: 'threads',
+      keys: { appId: '55', appSecret: 'th-secret' },
+    })
+    await c.ok('channels.setFeature', { id: 'threads', feature: 'analytics', on: false })
+    // Connect: Threads is asked without the insights permission.
+    const { url } = await c.ok('channels.connect', { id: 'threads' })
+    expect(new URL(url).searchParams.get('scope')).not.toContain('threads_manage_insights')
+    // Meanwhile (another tab) analytics is turned on, then the sign-in comes back.
+    await c.ok('channels.setFeature', { id: 'threads', feature: 'analytics', on: true })
+    await c.fetch(
+      `oauth/threads/callback?code=good-code&state=${new URL(url).searchParams.get('state')}`,
+      { redirect: 'manual' },
+    )
+    const th = (await c.ok<any[]>('channels.list')).find((x) => x.id === 'threads')
+    expect(th.status).toBe('ok')
+    // It was never asked for, so it is not granted: Settings should ask to reconnect.
+    expect(th.permissions.find((p: any) => p.id === 'threads_manage_insights').granted).toBe(false)
+    expect(th.metrics).toBe(false)
+  })
+
+  test('a sign-in left open for a removed account does not land on a new account added after it', async () => {
+    const { c } = await fresh()
+    await c.ok('channels.add', { platform: 'threads' })
+    await c.ok('channels.saveKeys', {
+      id: 'threads',
+      keys: { appId: '55', appSecret: 'th-secret' },
+    })
+    const { url } = await c.ok('channels.connect', { id: 'threads' })
+    // The person removes that account and adds a new Threads account (with no keys yet).
+    await c.ok('channels.remove', { id: 'threads' })
+    const fresh2 = await c.ok('channels.add', { platform: 'threads' })
+    // The Threads page sends the browser back to the old sign-in.
+    const res = await c.fetch(
+      `oauth/threads/callback?code=good-code&state=${new URL(url).searchParams.get('state')}`,
+      { redirect: 'manual' },
+    )
+    const back = new URL(res.headers.get('location')!)
+    // It was for the removed account: said plainly, and not tied to the new one.
+    expect(back.searchParams.get('error')).toBe(
+      'This sign-in link expired. Start the connection again from Settings.',
+    )
+    expect(back.searchParams.get('ch')).not.toBe(fresh2.id)
+  })
 })

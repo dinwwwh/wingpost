@@ -3675,8 +3675,9 @@ test('"Trying again at" names the minute the post is tried again, also after a s
       hour: 'numeric',
       minute: '2-digit',
     })
-    expect(held.failReason.replace(/\s/g, ' ')).toEndWith(
-      `Trying again at ${said}.`.replace(/\s/g, ' '),
+    // With the date first when that is another day (near midnight).
+    expect(held.failReason.replace(/\s/g, ' ')).toMatch(
+      new RegExp(`Trying again at ([A-Z][a-z]{2} \\d+, )?${said.replace(/\s/g, ' ')}\\.$`),
     )
   } finally {
     await s2.stop()

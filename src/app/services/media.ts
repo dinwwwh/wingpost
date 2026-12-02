@@ -382,6 +382,7 @@ export function setAlt(inst: Instance, actor: Actor, id: string, alt: string) {
   const m = inst.db.transaction((tx) => {
     const old = tx.select({ alt: media.alt }).from(media).where(eq(media.id, id)).get()
     if (!old) throw new UserError('File not found', 'NOT_FOUND')
+    if (old.alt === alt) return null
     const kept = tx.select({ id: posts.id }).from(posts).where(ne(posts.status, 'draft'))
     tx.update(postMedia)
       .set({ alt: old.alt })
@@ -389,6 +390,7 @@ export function setAlt(inst: Instance, actor: Actor, id: string, alt: string) {
       .run()
     return tx.update(media).set({ alt }).where(eq(media.id, id)).returning().get()
   })
+  if (!m) return dto(get(inst, id))
   inst.audit.add(actor, 'media.alt', `Changed the alt text of ${m.name}`, id)
   return dto(m)
 }
