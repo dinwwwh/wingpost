@@ -109,11 +109,10 @@ function General() {
         Object.entries(next).filter(([k, v]) => v !== state.general[k as keyof typeof g]),
       ),
     )
-  const save = () =>
-    act(api.settings.saveGeneral(edits), () => {
-      setEdits({})
-      return 'Settings saved'
-    })
+  // Kept until the saved values are on screen, so the old ones never show in between.
+  const save = async () => {
+    if (await act(api.settings.saveGeneral(edits), 'Settings saved')) setEdits({})
+  }
   return (
     <>
       <section className="card">
@@ -215,7 +214,9 @@ function Notifications() {
   }, [])
   async function turnOn() {
     try {
-      if ((await Notification.requestPermission()) !== 'granted') return setStatus('denied')
+      // Closing the browser's question blocks nothing: the switch stays.
+      const p = await Notification.requestPermission()
+      if (p !== 'granted') return setStatus(p === 'denied' ? 'denied' : 'off')
       await subscribe(await navigator.serviceWorker.ready)
       setStatus('on')
       toast('Notifications are on')
@@ -360,7 +361,15 @@ function GroupRow({
   const [saving, one] = useOneAtATime()
   async function done(e: React.FormEvent) {
     e.preventDefault()
-    const input = { id: fresh ? undefined : g.id, name, channels: sel }
+    // Only what was changed here, so a change made elsewhere meanwhile stays.
+    const had = g.channels.filter((id) => state.channels.some((c) => c.id === id))
+    const input = fresh
+      ? { name, channels: sel }
+      : {
+          id: g.id,
+          name: name !== g.name ? name : undefined,
+          channels: sel.join() !== had.join() ? sel : undefined,
+        }
     await one(async () => {
       if (await act(api.groups.save(input), `Saved ${name.trim()}`)) onClose()
     })
@@ -597,6 +606,7 @@ function Activity() {
           className="input grow"
           value={qs}
           onChange={(e) => setQs(e.target.value)}
+          maxLength={100}
           placeholder="Search by name or words, like “Laptop” or “Bluesky”"
           aria-label="Search activity"
         />

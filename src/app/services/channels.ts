@@ -933,9 +933,18 @@ async function keepingSignIn<T>(inst: Instance, id: string, fn: () => Promise<T>
   }
 }
 
-export function setPostingTimes(inst: Instance, id: string, times: string[]) {
-  row(inst, id)
+/** Sets a channel's posting times, or adds or removes one of the times it has now. */
+export function setPostingTimes(
+  inst: Instance,
+  id: string,
+  change: { times?: string[]; add?: string; remove?: string },
+) {
+  const now = row(inst, id).postingTimes
+  const times = [...(change.times ?? now), ...(change.add ? [change.add] : [])].filter(
+    (t) => t !== change.remove,
+  )
   const clean = [...new Set(times.filter(isTime))].toSorted()
+  if (clean.length > 48) throw new UserError('A channel takes at most 48 posting times.')
   inst.db
     .update(channels)
     .set({ postingTimes: clean, updatedAt: inst.now() })

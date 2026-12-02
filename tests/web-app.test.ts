@@ -1763,6 +1763,39 @@ describe('web app', () => {
     await ctx.close()
   }, 30_000)
 
+  test('saved General values stay on screen on a slow line, and closing the notification question keeps its switch', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    const before = (await c.ok('state')).general
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } })
+    // The person closes the browser's question without answering.
+    await ctx.addInitScript(() => {
+      Object.defineProperty(Notification, 'permission', { get: () => 'default' })
+      Notification.requestPermission = async () => 'default'
+    })
+    const page = track(await ctx.newPage())
+    await login(page, 'full', 'Slow line')
+    await page.goto(s.base + 'settings/general')
+    const sw = page.getByRole('switch', { name: 'Notifications on this device' })
+    await sw.click()
+    await Bun.sleep(300)
+    expect(await sw.count()).toBe(1)
+    expect(await page.getByText('Notifications are blocked').count()).toBe(0)
+    // The app state comes back slowly: the new name shows all along, not the old one in between.
+    await page.route('**/api/rpc/state', async (r) => {
+      await Bun.sleep(1500)
+      await r.continue()
+    })
+    await page.getByLabel('Workspace name').fill('Brand new name')
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    await see(page.locator('.toast'), 'Settings saved')
+    expect(await page.getByLabel('Workspace name').inputValue()).toBe('Brand new name')
+    await Bun.sleep(2000)
+    expect(await page.getByLabel('Workspace name').inputValue()).toBe('Brand new name')
+    await c.ok('settings.saveGeneral', { workspaceName: before.workspaceName })
+    await ctx.close()
+  }, 30_000)
+
   test('the time zone can be UTC, and Enter saves General', async () => {
     const c = await signIn(s, 'full', 'API')
     await c.ok('settings.finishSetup')

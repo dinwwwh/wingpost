@@ -37,23 +37,24 @@ export function channelsOf(inst: Instance, id: string): string[] {
 
 export const saveInput = z.object({
   id: z.string().optional(),
-  name: z.string().max(40),
+  // Left out on a change: kept as they are now, so a form open elsewhere never puts back an old one.
+  name: z.string().max(40).optional(),
   // As many as a post may go to.
-  channels: z.array(z.string()).max(100, 'A group holds at most 100 channels.'),
+  channels: z.array(z.string()).max(100, 'A group holds at most 100 channels.').optional(),
 })
 
 const names = (inst: Instance, ids: string[]) => channels.namesOf(inst, ids).join(', ')
 
 /** Creates a group, or renames it and sets its channels. */
 export function save(inst: Instance, actor: Actor, input: z.infer<typeof saveInput>): Group {
-  const name = input.name.trim()
-  if (!name) throw new UserError('Give the group a name.')
   const all = list(inst)
   const old = input.id ? all.find((g) => g.id === input.id) : undefined
   if (input.id && !old) throw new UserError('Group not found', 'NOT_FOUND')
+  const name = (input.name ?? old?.name ?? '').trim()
+  if (!name) throw new UserError('Give the group a name.')
   if (all.some((g) => g.id !== input.id && g.name.toLowerCase() === name.toLowerCase()))
     throw new UserError(`There is already a group called ${name}.`, 'CONFLICT')
-  const ids = [...new Set(input.channels)]
+  const ids = [...new Set(input.channels ?? old?.channels ?? [])]
   if (!ids.length) throw new UserError('Pick at least one channel.')
   const known = new Set(
     inst.db

@@ -168,6 +168,7 @@ export function Mcp() {
                     className="input"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
+                    maxLength={80}
                     placeholder="For example: Claude Desktop"
                   />
                 </label>
