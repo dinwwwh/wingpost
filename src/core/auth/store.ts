@@ -172,8 +172,10 @@ export class AuthStore {
     name: string,
     scope: Scope,
     sessionId?: string,
-  ): { token: string; row: ApiTokenRow } {
+  ): { token: string; row: ApiTokenRow } | null {
     const token = newToken('wpt_')
+    // Its session revoked while this request was on its way: no token that revoking missed.
+    if (sessionId && !this.session(sessionId)) return null
     const row = this.db
       .insert(apiTokens)
       .values({
