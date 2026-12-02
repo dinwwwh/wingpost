@@ -23,11 +23,26 @@ const TLD = TLDS.filter((t) => /^[a-z]+$/.test(t)).join('|')
 // around it; a closing bracket ends the link only when it opens inside it (Foo_(bar)). A name
 // without https:// is no link right after @, $, # or a slash (so an email address is text, as on X).
 const END = `(?:[^\\s.,;:!?()\\[\\]'"“”‘’«»]|\\)(?<=/\\S*\\([^\\s()]*\\)))`
-const bare = (ch: string) =>
-  `(?<![${ch}_@＠$#＃/.-])(?:[${ch}](?:[${ch}-]*[${ch}])?\\.)+(?:${TLD})\\b(?:/(?:\\S*${END})?)?`
+const bareHost = (ch: string) =>
+  `(?<![${ch}_@＠$#＃/.-])(?:[${ch}](?:[${ch}-]*[${ch}])?\\.)+(?:${TLD})\\b`
+const bare = (ch: string) => `${bareHost(ch)}(?:/(?:\\S*${END})?)?`
 // X links a name with accented letters too (café.fr); bsky.app only plain ones. Not other
 // scripts or digits: Japanese right before example.com is text, and so is ١.fr.
 const LINK = new RegExp(`(?:https?://\\S*${END})|(?:${bare('\\p{Script=Latin}0-9')})`, 'giu')
+// How X reads a link (twitter-text): the domain ending must be real, and the path stops at a
+// character a link can't hold, so 東京 or （無料） right after it is text. A path ends on a letter,
+// digit or one of = _ # / + -, and takes brackets only in pairs. Without https://, a query
+// (?q=1) needs a path before it.
+const X_CH = `[\\p{Script=Latin}\\p{Script=Cyrillic}\\u0300-\\u036f0-9!*';:=+,.$/%#\\[\\]\\-–_~&|@]`
+const X_END = `[\\p{Script=Latin}\\p{Script=Cyrillic}\\u0300-\\u036f0-9=_#/+\\-]`
+const X_PARENS = `\\((?:${X_CH}|\\(${X_CH}*\\))*\\)`
+const X_PATH = `/(?:(?:${X_CH}|${X_PARENS})*(?:${X_END}|${X_PARENS}))?`
+const X_QUERY = `(?:\\?[a-z0-9!?*'@();:&=+$/%#\\[\\]\\-_.,~|]*[a-z0-9\\-_&=#/])?`
+const X_HOST = `(?:[\\p{L}\\p{N}](?:[\\p{L}\\p{N}-]*[\\p{L}\\p{N}])?\\.)+(?:${TLD})(?![a-z0-9@+-])`
+const X_LINK = new RegExp(
+  `https?://${X_HOST}(?::\\d+)?(?:${X_PATH})?${X_QUERY}|${bareHost('\\p{Script=Latin}0-9')}(?![a-z0-9@+-])(?:${X_PATH}${X_QUERY})?`,
+  'giu',
+)
 /** A link typed without https:// ("wingpost.app/docs"), which bsky.app links too. */
 export const BARE_LINK = new RegExp(bare('a-z0-9'), 'giu')
 // An emoji shown as one (so © and ® are letters unless followed by the emoji sign U+FE0F).
@@ -53,7 +68,7 @@ function countX(text: string): number {
   const t = text.normalize('NFC')
   let n = 0,
     last = 0
-  for (const m of t.matchAll(LINK)) {
+  for (const m of t.matchAll(X_LINK)) {
     n += weigh(t.slice(last, m.index)) + 23
     last = m.index + m[0].length
   }

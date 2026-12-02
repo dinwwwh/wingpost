@@ -401,6 +401,58 @@ describe('backups', () => {
     }
   }, 60_000)
 
+  test('a backup is kept even when old ones are slow to delete, and a refused delete is tried again', async () => {
+    const s3 = startS3()
+    const s = await startServer({ env: { WINGPOST_UPSTREAM_TIMEOUT_MS: '400' } })
+    try {
+      const c = await signIn(s, 'full')
+      await c.ok('backup.saveStorage', storageOf(s3, { secretAccessKey: 'x-secret' }))
+      await c.ok('backup.saveSchedule', { every: 24, keep: 1 })
+      const b1 = await c.ok('backup.now')
+      // The storage refuses to delete the old one for a moment: the next backup deletes it.
+      s3.state.failDeletes = 1
+      await Bun.sleep(1100) // names carry the second
+      const b2 = await c.ok('backup.now')
+      expect(s3.objects.has(b1.name)).toBe(true)
+      await Bun.sleep(1100)
+      const b3 = await c.ok('backup.now')
+      expect([...s3.objects.keys()]).toEqual([b3.name])
+      // Deleting takes longer than the storage may: the new backup is still stored and shown.
+      s3.state.deleteMs = 2500
+      await Bun.sleep(1100)
+      const b4 = await c.ok('backup.now')
+      const st = await c.ok('backup.state')
+      expect(st.error).toBe(null)
+      expect(st.last.name).toBe(b4.name)
+      expect(b2.name).not.toBe(b4.name)
+    } finally {
+      await s.stop()
+      void s3.stop()
+    }
+  }, 30_000)
+
+  test('a backup still going up when the storage changes says nothing about the new storage', async () => {
+    const s3 = startS3()
+    const s = await startServer()
+    try {
+      const c = await signIn(s, 'full')
+      await c.ok('backup.saveStorage', storageOf(s3, { secretAccessKey: 'x-secret' }))
+      // The upload takes 2 s; saving the new storage is quick.
+      s3.state.slowMs = 2000
+      const before = s3.state.requests
+      const going = c.call('backup.now')
+      await until(async () => s3.state.requests > before, 5_000)
+      s3.state.slowMs = 0
+      await c.ok('backup.saveStorage', storageOf(s3, { prefix: 'new/', secretAccessKey: '' }))
+      await going
+      const st = await c.ok('backup.state')
+      expect([st.last, st.error]).toEqual([null, null])
+    } finally {
+      await s.stop()
+      void s3.stop()
+    }
+  }, 30_000)
+
   test('a last backup dated in the future (the clock was ahead) does not stop automatic backups', async () => {
     const s3 = startS3()
     const s = await startServer()
