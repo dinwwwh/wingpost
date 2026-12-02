@@ -65,12 +65,14 @@ export function Composer({ init, onClose }: { init: ComposeInit; onClose: () => 
     // Offline, it fails at once and says so, rather than wait and open by itself later.
     networkMode: 'always',
   })
+  // Opens once the post has been fetched since the composer opened: never from a cached copy, also
+  // when that fetch failed (offline).
+  const [opened, setOpened] = React.useState(false)
+  if (!opened && existing.isSuccess && existing.isFetchedAfterMount) setOpened(true)
   // Deleted meanwhile (in another tab, by an agent) or not reachable: say so, rather than open nothing.
   // A failed check in the background while it is open keeps it open: only a deleted post closes it.
   const failed =
-    !!init.id &&
-    existing.isError &&
-    (!existing.data || (existing.error as any)?.code === 'NOT_FOUND')
+    !!init.id && existing.isError && (!opened || (existing.error as any)?.code === 'NOT_FOUND')
   React.useEffect(() => {
     if (!failed) return
     toastError(
@@ -79,7 +81,7 @@ export function Composer({ init, onClose }: { init: ComposeInit; onClose: () => 
     void refresh()
     onClose()
   }, [failed])
-  if (init.id && (!existing.data || !existing.isFetchedAfterMount)) return null
+  if (init.id && !opened) return null
   return (
     <Editor key={init.id ?? 'new'} init={init} post={existing.data ?? null} onClose={onClose} />
   )

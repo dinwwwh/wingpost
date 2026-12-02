@@ -1595,7 +1595,7 @@ describe('web app', () => {
     await dialog
       .locator('input[type=file][accept^="video"]')
       .setInputFiles({ name: 'trip.mp4', mimeType: 'video/mp4', buffer: Buffer.from(mp4) })
-    await see(dialog, 'Uploading…')
+    await see(dialog.getByText('Uploading…', { exact: true }))
     for (const name of ['Save draft', 'Publish now', 'Schedule', 'Video'])
       expect([name, await dialog.getByRole('button', { name }).isDisabled()]).toEqual([name, true])
     await gone(dialog.getByText('Uploading…'))
@@ -3223,9 +3223,15 @@ describe('web app', () => {
       await page.goto(s.base + 'queue?filter=draft')
       const row = page.locator('.qrow', { hasText: 'Tapped offline' })
       await see(row)
+      // Opened once, so the app has a copy of it, which is not shown offline: it may be old.
+      await row.click()
+      await see(page.getByRole('dialog').getByLabel('Post text'))
+      await page.keyboard.press('Escape')
+      await gone(page.getByRole('dialog'))
       await ctx.setOffline(true)
       await row.click()
       await see(page.locator('.toast'), "Can't reach Wingpost")
+      expect(await page.getByRole('dialog').count()).toBe(0)
       await ctx.setOffline(false)
       await Bun.sleep(1000)
       // It does not open by itself later.
