@@ -1964,6 +1964,28 @@ describe('publishing a post', () => {
     expect(sent.embed.images[0].alt).toBe('What the owner wrote')
   })
 
+  test('alt text written in Media later reaches a draft that uses the file, unless the draft has its own', async () => {
+    const img = await uploadPng(c, 'chart.png', '')
+    // As the composer saves it: with the alt text it shows, the file's own.
+    const d = await c.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Our numbers',
+      media: [{ id: img.id, alt: '' }],
+      action: 'draft',
+    })
+    const own = await c.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Our numbers, described here',
+      media: [{ id: img.id, alt: 'Sign-ups by month' }],
+      action: 'draft',
+    })
+    await c.ok('media.setAlt', { id: img.id, alt: 'A bar chart of sign-ups by month' })
+    expect((await c.ok('posts.get', { id: d.id })).media[0].alt).toBe(
+      'A bar chart of sign-ups by month',
+    )
+    expect((await c.ok('posts.get', { id: own.id })).media[0].alt).toBe('Sign-ups by month')
+  })
+
   test('Add to queue picks the next free posting time', async () => {
     expect(await c.err('settings.saveGeneral', { timezone: 'Mars/Olympus' })).toBe(
       '400 Unknown time zone: Mars/Olympus',

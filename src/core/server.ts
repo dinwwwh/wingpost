@@ -8,6 +8,9 @@ import { type Actor, type AuthProvider, sessionCookie, sessionToken } from './au
 import type { Instance } from './instance'
 import { isPrivateAddress } from './public-fetch'
 
+/** New each time the server starts, so an open page can tell it restarted (an upgrade, a restore). */
+export const BOOT = crypto.randomUUID()
+
 // What a refused input says, in plain words (the first problem is shown to the person). A field's
 // own message, where it has one, comes first.
 z.config({
@@ -223,7 +226,7 @@ export function createFetchHandler(opts: {
     ) {
       const html = opts.web.indexHtml.replace(
         '<head>',
-        `<head><base href="${Bun.escapeHTML(baseUrl.pathname)}">`,
+        `<head><base href="${Bun.escapeHTML(baseUrl.pathname)}"><meta name="boot" content="${BOOT}">`,
       )
       const headers = {
         'content-type': 'text/html; charset=utf-8',

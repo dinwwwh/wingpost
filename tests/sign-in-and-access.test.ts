@@ -27,6 +27,34 @@ describe('signing in with a code from the server', () => {
     })
     // Used codes do not work again.
     expect((await client(s.base).call('auth.redeem', { code })).status).toBe(400)
+    // Signing in again in this browser replaces its session: the old one is not left signed in.
+    await a.ok('auth.redeem', { code: await s.code('full', 'Same browser') })
+    const names = (await a.ok<any[]>('access.sessions')).map((x) => x.name)
+    expect(names).toContain('Same browser')
+    expect(names).not.toContain('iPhone')
+  })
+
+  test('a device signed in without a name is named for its browser, also on an iPhone', async () => {
+    const name = async (ua: string) => {
+      const r = await fetch(new URL('api/rpc/auth/redeem', s.base), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'user-agent': ua },
+        body: JSON.stringify({ json: { code: await s.code('read') } }),
+      })
+      return (await r.json()).json.name
+    }
+    const ios =
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)'
+    expect(await name(`${ios} Version/18.0 Mobile/15E148 Safari/604.1`)).toBe('Safari on iPhone')
+    expect(await name(`${ios} CriOS/131.0.6778.73 Mobile/15E148 Safari/604.1`)).toBe(
+      'Chrome on iPhone',
+    )
+    expect(await name(`${ios} FxiOS/133.0 Mobile/15E148 Safari/605.1.15`)).toBe('Firefox on iPhone')
+    expect(
+      await name(
+        'Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+      ),
+    ).toBe('Chrome on ChromeOS')
   })
 
   test('a broken sign-in cookie just means signed out', async () => {

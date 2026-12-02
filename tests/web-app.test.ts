@@ -395,6 +395,11 @@ describe('web app', () => {
     await see(desk.locator('.toast, [role=status]'), 'Signed out Old phone')
     await page.getByRole('button', { name: /^Queue/ }).click()
     await see(page.locator('#code-in'))
+    // With no connection it says so, and stays signed in rather than seeming signed out.
+    await desk.context().setOffline(true)
+    await desk.getByRole('button', { name: 'Sign out here' }).click()
+    await see(desk.locator('.toast'), "Can't reach Wingpost")
+    await desk.context().setOffline(false)
     // Signing out here does the same, and stays so after a reload.
     await desk.getByRole('button', { name: 'Sign out here' }).click()
     await see(desk.locator('#code-in'))
@@ -516,6 +521,56 @@ describe('web app', () => {
     await login(page, 'full', 'iPad')
     await page.goto(s.base + 'settings/general')
     await see(page.getByText('add Wingpost to your Home Screen', { exact: false }))
+    await ctx.close()
+    // At a plain-http address on the home network, notifications need https, whatever the browser.
+    const lan = await chromium.launch({
+      args: ['--host-resolver-rules=MAP wingpost.lan 127.0.0.1'],
+    })
+    try {
+      const at = track(await lan.newPage())
+      const base = `http://wingpost.lan:${s.port}/`
+      await at.goto(base)
+      await at.locator('#code-in').fill(await s.code('full', 'Home network'))
+      await at.getByRole('button', { name: 'Unlock workspace' }).click()
+      await gone(at.locator('#code-in'))
+      await at.goto(base + 'settings/general')
+      await see(at.getByText('Notifications need this server’s https address.'))
+    } finally {
+      await lan.close()
+    }
+  }, 30_000)
+
+  test('a tab left on the sign-in screen opens the app once signed in in another tab', async () => {
+    await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')
+    const ctx = await browser.newContext()
+    const a = track(await ctx.newPage())
+    await a.goto(s.base)
+    await see(a.locator('#code-in'))
+    const b = track(await ctx.newPage())
+    await login(b, 'full', 'Tab B')
+    await a.bringToFront()
+    await a.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+    await see(a.getByRole('heading', { name: 'Calendar' }))
+    await ctx.close()
+  }, 30_000)
+
+  test('on an iPhone, text fields are big enough that Safari does not zoom in on them', async () => {
+    await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')
+    const ctx = await browser.newContext({ ...devices['iPhone 13'] })
+    const page = track(await ctx.newPage())
+    await login(page, 'full', 'iPhone')
+    const sizes = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll('input:not([type=checkbox]), select, textarea')].map((e) =>
+          parseFloat(getComputedStyle(e).fontSize),
+        ),
+      )
+    await page.goto(s.base + 'settings/general')
+    await see(page.locator('input.input'))
+    expect(Math.min(...(await sizes()))).toBe(16)
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    await see(page.locator('#cm-text'))
+    expect(Math.min(...(await sizes()))).toBe(16)
     await ctx.close()
   }, 30_000)
 
@@ -1108,9 +1163,12 @@ describe('web app', () => {
       pasted,
     )
     await see(page.getByText('Uploading…'))
+    // Closed by accident meanwhile: it stays open, so the file is not lost to the post.
+    await page.keyboard.press('Escape')
     await page.locator('.editor').dispatchEvent('drop', { dataTransfer: await files('beach.png') })
     await see(page.locator('.mname'), 'image.png')
     await see(page.locator('.mname', { hasText: 'beach.png' }))
+    await see(page.getByRole('dialog'))
     // A pasted file adds no text.
     expect(await text.inputValue()).toBe('')
     const { items } = await c.ok('media.list')
@@ -1324,6 +1382,36 @@ describe('web app', () => {
     await page.close()
   }, 40_000)
 
+  test('words copied from a spreadsheet or Word, which bring a picture of them too, paste as words', async () => {
+    await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')
+    const ctx = await browser.newContext({
+      viewport: { width: 1280, height: 860 },
+      permissions: ['clipboard-read', 'clipboard-write'],
+    })
+    const page = track(await ctx.newPage())
+    await login(page, 'full', 'Desk')
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const text = page.locator('#cm-text')
+    await see(text)
+    await page.evaluate(
+      async (bytes) => {
+        await navigator.clipboard.write([
+          new ClipboardItem({
+            'text/plain': new Blob(['Q3 sign-ups: 1,204'], { type: 'text/plain' }),
+            'image/png': new Blob([new Uint8Array(bytes)], { type: 'image/png' }),
+          }),
+        ])
+      },
+      [...PNG],
+    )
+    await text.focus()
+    await page.keyboard.press('ControlOrMeta+V')
+    await until(async () => (await text.inputValue()) === 'Q3 sign-ups: 1,204')
+    await page.waitForTimeout(500)
+    expect(await page.locator('.mname').count()).toBe(0)
+    await ctx.close()
+  }, 30_000)
+
   test('a post can be duplicated into a new post, with its thread, first comment and files, keeping words left in a new post', async () => {
     const api = await signIn(s, 'full', 'API')
     await connectAll(api)
@@ -1375,12 +1463,15 @@ describe('web app', () => {
     try {
       await page.goto(`${s.base}?post=${first.id}`)
       await see(dialog.getByRole('heading', { name: 'Edit draft' }))
+      // The copy is of the post as shown, with a change not saved yet.
+      await page.locator('#cm-text').fill('Our best tip, once more')
       await dialog.getByRole('button', { name: 'Duplicate' }).click()
       await see(dialog.getByRole('heading', { name: 'New post' }))
+      expect(await page.locator('#cm-text').inputValue()).toBe('Our best tip, once more')
       await dialog.getByRole('button', { name: 'Save draft' }).click()
       await gone(dialog)
       const copies = (await api.ok('posts.list', {})).filter(
-        (p: any) => p.text === 'Our best tip, again',
+        (p: any) => p.text === 'Our best tip, once more',
       )
       expect(copies.map((p: any) => p.channels)).toContainEqual(['x'])
     } finally {
@@ -1457,8 +1548,24 @@ describe('web app', () => {
     await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Click again to delete' }).click()
     await gone(page.getByRole('dialog'))
+    // A post that goes out meanwhile shows the words that went out, not the ones left unsaved.
+    const soon = await c.ok('posts.save', {
+      channels: ['x'],
+      text: 'What went out',
+      action: 'schedule',
+      scheduledAt: new Date(Date.now() + 6000),
+    })
+    await page.goto(`${s.base}?post=${soon.id}`)
+    await see(page.getByRole('dialog').getByRole('heading', { name: 'Edit post' }))
+    await page.locator('#cm-text').fill('Words I never sent')
+    await page.keyboard.press('Escape')
+    await gone(page.getByRole('dialog'))
+    await waitForPost(c, soon.id, 'published', 20_000)
+    await page.goto(`${s.base}?post=${soon.id}`)
+    await see(page.getByRole('dialog').getByRole('heading', { name: 'Published post' }))
+    expect(await page.locator('#cm-text').inputValue()).toBe('What went out')
     await ctx.close()
-  }, 30_000)
+  }, 50_000)
 
   test('saving a post someone else changed after you opened it never writes over their change', async () => {
     const c = await signIn(s, 'full', 'Agent')
@@ -1572,6 +1679,8 @@ describe('web app', () => {
     await gone(alert)
     // An empty part is left out, so the parts are numbered as they will go out.
     await dialog.getByRole('button', { name: 'Add to thread' }).click()
+    // A new part is numbered as the next one.
+    expect(await dialog.locator('.tnum').last().textContent()).toBe('3/3')
     await dialog.getByLabel('Thread post 2').fill('')
     await dialog.getByLabel('Thread post 3').fill('b'.repeat(320))
     await see(alert, 'Thread post 2 is 20 characters too long for Bluesky.')
@@ -3109,6 +3218,7 @@ describe('web app', () => {
         return page.evaluate(() => (window as any).still === true)
       }
       expect(await stays()).toBe(true)
+      await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined))
       await one.stop()
       two = await startServer({ upstream: up.url, dataDir: one.dataDir, port: one.port })
       // Coming back to the tab asks the server again; then a tab loads the page from it.
@@ -3117,11 +3227,19 @@ describe('web app', () => {
         return !(await stays())
       })
       expect(await stays()).toBe(true)
+      // Opened while the server is down for an upgrade, the app is the copy kept for offline use:
+      // once the new server answers, a tab loads the page from it too.
+      await two.stop()
+      await page.reload()
+      await see(page.getByRole('heading', { name: 'Can’t reach Wingpost' }))
+      two = await startServer({ upstream: up.url, dataDir: one.dataDir, port: one.port })
+      await page.getByRole('heading', { name: 'Calendar' }).waitFor({ timeout: 20_000 })
+      expect(await stays()).toBe(false)
     } finally {
       await page.close()
       await (two ?? one).stop()
     }
-  }, 40_000)
+  }, 60_000)
 
   test('an action with no connection says the server cannot be reached', async () => {
     await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')

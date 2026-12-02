@@ -1725,3 +1725,12 @@ textarea,
     display: inline;
   }
 }
+
+/* Safari on iPhone zooms in on a field under 16px when it is tapped, and stays zoomed. */
+@media (max-width: 640px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}

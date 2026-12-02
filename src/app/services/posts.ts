@@ -701,9 +701,18 @@ function store(inst: Instance, raw: SaveInput, createdBy: string): PostDTO {
         .run()
     tx.delete(postMedia).where(eq(postMedia.postId, id)).run()
     const m = input.media ?? []
+    // Alt text the same as the file's own is not the post's: it follows the file's when changed.
+    const own = new Map(mediaRows(inst, m).map((r) => [r.id, r.alt]))
     if (m.length)
       tx.insert(postMedia)
-        .values(m.map((x, i) => ({ postId: id, mediaId: x.id, position: i, alt: x.alt ?? null })))
+        .values(
+          m.map((x, i) => ({
+            postId: id,
+            mediaId: x.id,
+            position: i,
+            alt: x.alt == null || x.alt === own.get(x.id) ? null : x.alt,
+          })),
+        )
         .run()
   })
 

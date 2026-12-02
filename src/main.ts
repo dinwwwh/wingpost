@@ -45,7 +45,7 @@ const asPath = (v: string) =>
   v
     .trim()
     .replace(/^(['"])(.*)\1$/, '$2')
-    .replace(/^~(?=$|\/)/, homedir())
+    .replace(/^~(?=$|\/)/, () => homedir())
 
 const COMMANDS = [
   { value: 'serve', label: 'Start the server' },
