@@ -137,6 +137,18 @@ describe('web app', () => {
     // Back online, it finds the server on its own, still signed in.
     await ctx.setOffline(false)
     await see(page.getByRole('heading', { name: 'Where do you post?' }))
+    // A proxy in front answers 502 while the server restarts: the app opens and says so, not the
+    // proxy's error page.
+    let down = true
+    await ctx.route('**/*', (r) =>
+      down
+        ? r.fulfill({ status: 502, contentType: 'text/html', body: '<h1>502 Bad Gateway</h1>' })
+        : r.continue(),
+    )
+    await page.reload()
+    await see(away)
+    down = false
+    await see(page.getByRole('heading', { name: 'Where do you post?' }))
     await ctx.close()
   }, 30_000)
 
