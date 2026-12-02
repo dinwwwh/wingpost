@@ -121,7 +121,8 @@ export function describeStorage(inst: Instance) {
   }
 }
 
-type StorageInput = Storage & {
+/** A field left out keeps the saved one: a tab open since never undoes a change made elsewhere. */
+type StorageInput = Partial<Storage> & {
   secretAccessKey?: string
   /** Optional: new backups are encrypted with it. */
   password?: string
@@ -129,16 +130,18 @@ type StorageInput = Storage & {
 
 /** The storage as typed, tidied and checked for blanks, with its secret (an empty one is the saved one). */
 function readStorage(inst: Instance, input: StorageInput) {
-  const endpoint = input.endpoint.trim().replace(/\/+$/, '')
+  const saved = storage(inst)
+  const field = (k: keyof Storage) => (input[k] ?? saved?.[k] ?? '').trim()
+  const endpoint = field('endpoint').replace(/\/+$/, '')
   if (!httpUrl(endpoint))
     throw new UserError('Enter the endpoint as a full URL, like https://s3.us-east-1.amazonaws.com')
-  const prefix = input.prefix.trim().replace(/^\/+|\/+$/g, '')
+  const prefix = field('prefix').replace(/^\/+|\/+$/g, '')
   const st: Storage = {
     endpoint,
-    bucket: input.bucket.trim(),
-    region: input.region.trim(),
+    bucket: field('bucket'),
+    region: field('region'),
     prefix: prefix ? `${prefix}/` : '',
-    accessKeyId: input.accessKeyId.trim(),
+    accessKeyId: field('accessKeyId'),
   }
   if (!st.bucket || !st.accessKeyId) throw new UserError('Enter the bucket and access key ID')
   const secret = input.secretAccessKey?.trim() || inst.secrets.get<string>(SECRET)

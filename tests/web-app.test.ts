@@ -19,6 +19,7 @@ import {
   signIn,
   startServer,
   until,
+  upload,
   uploadPng,
   waitForPost,
 } from './harness'
@@ -4289,4 +4290,141 @@ describe('the composer keeps what was written and picked', () => {
     await c.ok('posts.remove', { id: p.id })
     await page.close()
   }, 30_000)
+})
+
+describe('settings saved from a page left open', () => {
+  let s8: Server
+  const up8 = startUpstream()
+  beforeAll(async () => {
+    s8 = await startServer({ upstream: up8.url })
+    await (await signIn(s8)).ok('settings.finishSetup')
+  })
+  afterAll(async () => {
+    await s8.stop()
+    void up8.stop()
+  })
+  const open = async (path: string) => {
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await page.goto(s8.base)
+    await page.getByRole('button', { name: 'Full', exact: true }).click()
+    await page.locator('#code-in').fill(await s8.code('full', 'Laptop'))
+    await page.getByRole('button', { name: 'Unlock workspace' }).click()
+    await gone(page.locator('#code-in'))
+    await page.goto(s8.base + path)
+    return page
+  }
+
+  test('a backup password set in a tab left open keeps the folder changed elsewhere, and a double-click saves once', async () => {
+    const s3 = startS3()
+    const c = await signIn(s8, 'full', 'API')
+    const storage = {
+      endpoint: s3.endpoint,
+      bucket: s3.bucket,
+      region: '',
+      prefix: 'old/',
+      accessKeyId: s3.accessKeyId,
+    }
+    try {
+      await c.ok('backup.saveStorage', { ...storage, secretAccessKey: 's3-secret-value' })
+      const page = await open('settings/backup')
+      await see(page.getByLabel('Folder'))
+      // Meanwhile, on another device, backups move to another folder.
+      await c.ok('backup.saveStorage', { ...storage, prefix: 'new/' })
+      const since = (await c.ok<any[]>('audit.list', { limit: 1 }))[0].id
+      // Here only a password is added, with a double-click on a slow line.
+      await page.locator('[aria-labelledby=s3-password]').fill('a-long-backup-password')
+      s3.state.slowMs = 300
+      await page.getByRole('button', { name: 'Save', exact: true }).dblclick()
+      await see(page.locator('.toast'), 'Backup storage saved')
+      await see(page.getByRole('button', { name: 'Save', exact: true }))
+      s3.state.slowMs = 0
+      const after = await c.ok('backup.state')
+      expect(after.storage.prefix).toBe('new/')
+      expect(after.passwordUpdatedAt).not.toBeNull()
+      const log = (await c.ok<any[]>('audit.list', { action: 'backup.*' }))
+        .filter((e) => e.id > since)
+        .map((e) => e.summary)
+      expect(log.toReversed()).toEqual([
+        `Saved the backup storage: ${s3.bucket} at ${s3.endpoint}`,
+        'Set a backup password',
+      ])
+      await page.close()
+    } finally {
+      await c.ok('backup.removeStorage')
+      void s3.stop()
+    }
+  }, 30_000)
+
+  test('backup storage removed and typed in again the same saves', async () => {
+    const s3 = startS3()
+    const c = await signIn(s8, 'full', 'API')
+    try {
+      const page = await open('settings/backup')
+      const fill = async () => {
+        await page.getByLabel('Endpoint').fill(s3.endpoint)
+        await page.getByLabel('Bucket').fill(s3.bucket)
+        await page.getByLabel('Access key ID').fill(s3.accessKeyId)
+        await page.locator('[aria-labelledby=s3-secretAccessKey]').fill('s3-secret-value')
+        await page.getByRole('button', { name: 'Save', exact: true }).click()
+        await see(page.locator('.toast'), 'Backup storage saved')
+      }
+      await fill()
+      await page.getByRole('button', { name: 'Remove storage' }).click()
+      await page.getByRole('button', { name: 'Click again to remove' }).click()
+      await see(page.locator('.toast'), 'Storage removed')
+      await page.locator('.toast').first().waitFor({ state: 'detached', timeout: 15_000 })
+      await fill()
+      expect((await c.ok('backup.state')).storage.bucket).toBe(s3.bucket)
+      await page.close()
+    } finally {
+      await c.ok('backup.removeStorage')
+      void s3.stop()
+    }
+  }, 40_000)
+
+  test('a key being pasted for one account stays when another account is turned on', async () => {
+    const c = await signIn(s8, 'full', 'API')
+    await connectAll(c)
+    const m = await c.ok('channels.add', { platform: 'mastodon' })
+    await c.ok('channels.setEnabled', { id: 'bluesky', enabled: false })
+    const page = await open(`settings/channels?ch=${m.id}`)
+    await see(page.locator('.cd-title'), 'Mastodon')
+    await page.getByLabel('Server').fill('social.example')
+    await page.getByRole('switch', { name: 'Use Bluesky' }).click()
+    await until(
+      async () => (await c.ok<any[]>('channels.list')).find((x) => x.id === 'bluesky').enabled,
+    )
+    await page.waitForTimeout(500)
+    expect(await page.locator('.chan-detail .cd-title').innerText()).toBe('Mastodon')
+    expect(await page.getByLabel('Server').inputValue()).toBe('social.example')
+    await page.close()
+  }, 30_000)
+})
+
+describe('a file opened in a tab of its own', () => {
+  /** A real WebM video: 32 x 24 pixels, red, 0.4 seconds. */
+  const WEBM = Buffer.from(
+    'GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAIUEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHYTbuMU6uEElTDZ1OsggEeTbuMU6uEHFO7a1OsggH+7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsirXsYMPQkBNgI1MYXZmNjAuMTYuMTAwV0GNTGF2ZjYwLjE2LjEwMESJiEB5AAAAAAAAFlSua8GuAQAAAAAAADjXgQFzxYgIvorIioVTdJyBACK1nIN1bmSIgQCGhVZfVlA4g4EBI+ODhAvrwgDgibCBILqBGJqBAhJUw2f8c3OgY8CAZ8iaRaOHRU5DT0RFUkSHjUxhdmY2MC4xNi4xMDBzc9ZjwItjxYgIvorIioVTdGfIoUWjh0VOQ09ERVJEh5RMYXZjNjAuMzEuMTAyIGxpYnZweGfIoUWjiERVUkFUSU9ORIeTMDA6MDA6MDAuNDAwMDAwMDAwAB9DtnXa54EAo76BAACAEAMAnQEqIAAYAABHCIWFiIWEiAICAnWqA/gD+gIIWQy9AP79bvP/45k3MMT/jm3/8WE8DijI//FRAKOVgQDIALEBAAEQEAAYABhYL/QACHAAHFO7a5G7j7OBALeK94EB8YIBn/CBAw==',
+    'base64',
+  )
+
+  test('a video from the library plays, with nothing blocked', async () => {
+    const c = await signIn(s, 'full', 'API')
+    const v = await upload(c, WEBM, 'clip.webm')
+    const ctx = await browser.newContext()
+    const [name, value] = c.cookie.split('=')
+    await ctx.addCookies([{ name, value, url: s.base }])
+    const page = await ctx.newPage()
+    const blocked: string[] = []
+    page.on('console', (m) => {
+      if (m.text().includes('Content Security Policy')) blocked.push(m.text())
+    })
+    // As "Open video in new tab", or a pasted "Copy video address".
+    await page.goto(s.base + v.path)
+    await page.waitForFunction(() => document.querySelector('video')?.videoWidth, null, {
+      timeout: T,
+    })
+    expect(blocked).toEqual([])
+    await ctx.close()
+  })
 })

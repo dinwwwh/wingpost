@@ -11,6 +11,7 @@ import { allows } from '../core/scopes'
 import type { HttpRoute } from '../core/server'
 import { type TarSource, tarStream } from '../core/tar'
 import { PLATFORMS } from './platforms'
+import { cut } from './platforms/count'
 import { inbox, metrics } from './schema'
 import * as channels from './services/channels'
 import * as mcp from './services/mcp'
@@ -46,7 +47,8 @@ const routes: HttpRoute[] = [
     } catch (e) {
       const msg = errMsg(e)
       inst.log.warn(`oauth ${pid}`, msg)
-      return back(`error=${encodeURIComponent(msg.slice(0, 300))}`)
+      // Whole characters: half an emoji cannot go in a link.
+      return back(`error=${encodeURIComponent(cut(msg, 300))}`)
     }
   },
 
@@ -88,14 +90,18 @@ const routes: HttpRoute[] = [
           : q.has('jpeg')
             ? { file: await media.asJpeg(inst, key), type: 'image/jpeg' }
             : null
-      // Served as its checked type, in a sandbox, so an uploaded file can never run as a page here.
+      // A link for the JPEG copy never gets the original, even when the copy cannot be made.
+      if (!actor && copy && !copy.file) return deny(404, 'Not found')
+      // Served as its checked type, in a sandbox with no scripts, so an uploaded file can never run
+      // as a page here; a photo or video opened in a tab of its own still shows.
       // A file is never rewritten under its name, so browsers keep it.
       return new Response(copy?.file ?? f, {
         headers: {
           'content-type': copy?.file ? copy.type : row.mime,
           'cache-control': 'private, max-age=31536000, immutable',
           'x-content-type-options': 'nosniff',
-          'content-security-policy': "sandbox; default-src 'none'",
+          'content-security-policy':
+            "sandbox allow-same-origin; default-src 'none'; media-src 'self'; img-src 'self'; style-src 'unsafe-inline'",
         },
       })
     } catch {
