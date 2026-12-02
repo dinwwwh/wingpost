@@ -15,6 +15,7 @@ import {
   type Server,
   serverDb,
   signIn,
+  signInOn,
   startServer,
   tmp,
   until,
@@ -354,17 +355,17 @@ describe('the inbox', () => {
     }))
     // A post from three weeks ago that still gets comments, more than one page of them.
     up.state.fbPostTime = new Date(Date.now() - 21 * 86400_000).toISOString()
-    up.state.fbComments = Array.from({ length: 80 }, (_, i) => ({
+    up.state.fbComments = Array.from({ length: 150 }, (_, i) => ({
       id: `555_1_k${i}`,
       from: { id: '78', name: 'Gus' },
       message: `f ${i}`,
-      created_time: at(80 - i),
+      created_time: at(150 - i),
     }))
 
-    expect(await c.ok('inbox.sync')).toEqual({ added: 320, failed: [] })
+    expect(await c.ok('inbox.sync')).toEqual({ added: 390, failed: [] })
     expect(await c.ok('inbox.sync')).toEqual({ added: 0, failed: [] })
     const gus = (await c.ok('inbox.threads', {})).threads.find((t: any) => t.author === 'Gus')
-    expect(gus.snippet).toBe('f 79') // the newest comment made it in
+    expect(gus.snippet).toBe('f 149') // the newest comment made it in
     // 150 family emoji fit Bluesky's 300 characters, but not its 3,000 bytes: said before sending.
     const bob = (await c.ok('inbox.threads', {})).threads.find((t: any) => t.author === 'Bob')
     up.clear()
@@ -451,6 +452,29 @@ describe('checking for replies', () => {
     )
     await c.ok('inbox.sync') // "Check now" still asks X when it is on
     expect(up.find((x) => x.path.startsWith('/2/users/42/mentions')).length).toBeGreaterThan(0)
+  })
+
+  test('a failed check stops showing once the channel is reconnected, or its checks are off', async () => {
+    const errorOn = async (id: string) =>
+      (await c.ok('state')).channels.find((x: any) => x.id === id).inboxError
+    up.fail['graph.facebook.com/v25.0/555/feed'] = {
+      status: 400,
+      body: {
+        error: { message: 'Error validating access token', type: 'OAuthException', code: 190 },
+      },
+      times: 1,
+      method: 'GET',
+    }
+    up.fail['api.x.com/2/users/42/mentions'] = { status: 500, body: { detail: 'Oops' }, times: 1 }
+    await c.ok('inbox.sync')
+    expect(await errorOn('facebook')).toBe('The Facebook token expired. Reconnect Facebook.')
+    expect(await errorOn('x')).toBeTruthy()
+    await signInOn(c, 'facebook')
+    expect(await errorOn('facebook')).toBeNull()
+    // Never checked again while off, so its last failure would stay on screen for good.
+    await c.ok('channels.setInboxEvery', { id: 'x', minutes: 0 })
+    expect(await errorOn('x')).toBeNull()
+    await c.ok('channels.setInboxEvery', { id: 'x', minutes: 30 })
   })
 })
 
@@ -547,6 +571,86 @@ describe('analytics', () => {
     // By channel lists just the one picked, not the others at zero.
     expect(only.byChannel.map((x: any) => x.id)).toEqual(['x'])
     await c.ok('settings.saveGeneral', { timezone: 'UTC' })
+  })
+
+  test('your own thread parts and first comment are not counted as replies', async () => {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url })
+    const c2 = await signIn(s2)
+    await connectAll(c2)
+    const p = await c2.ok('posts.save', {
+      channels: ['x', 'facebook', 'bluesky'],
+      text: 'A thread',
+      thread: ['Part two'],
+      firstComment: 'Notes: https://example.com',
+      action: 'now',
+    })
+    await waitForPost(c2, p.id, 'published')
+    const r = await c2.ok('analytics.report', { days: 7 })
+    const replies = Object.fromEntries(r.byChannel.map((x: any) => [x.id, x.replies]))
+    // Each platform counts 1 reply (Bluesky 3). On X and Bluesky your next part is one of them;
+    // on Facebook the part and the first comment are both comments on the post.
+    expect(replies).toEqual({ x: 0, facebook: 0, bluesky: 2 })
+    expect(r.kpis.current.replies).toBe(2)
+    await s2.stop()
+    void up2.stop()
+  })
+
+  test('a channel with analytics turned off is left out, and the page says so', async () => {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url })
+    const c2 = await signIn(s2)
+    await connectAll(c2)
+    await c2.ok('channels.setFeature', { id: 'facebook', feature: 'analytics', on: false })
+    const p = await c2.ok('posts.save', { channels: ['x', 'facebook'], text: 'Hi', action: 'now' })
+    await waitForPost(c2, p.id, 'published')
+    const r = await c2.ok('analytics.report', { days: 7 })
+    expect(r.byChannel.map((x: any) => x.id)).toEqual(['x', 'bluesky'])
+    expect(r.kpis.current.impressions).toBe(500)
+    expect(r.noNumbers).toEqual(['Facebook'])
+    // Not offered as a channel to look at either.
+    const fb = (await c2.ok('state')).channels.find((x: any) => x.id === 'facebook')
+    expect(fb.metrics).toBe(false)
+    await s2.stop()
+    void up2.stop()
+  })
+
+  test('when numbers cannot be fetched the page says which channel and why, until they can', async () => {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url })
+    const c2 = await signIn(s2)
+    await connectAll(c2)
+    const posted = async (channels: string[]) => {
+      const p = await c2.ok('posts.save', { channels, text: 'Hi', action: 'now' })
+      await waitForPost(c2, p.id, 'published')
+    }
+    await posted(['x', 'facebook'])
+    expect((await c2.ok('analytics.report', { days: 7 })).failed).toEqual([])
+    // A new post whose numbers X will not give, while the first post's are still fresh.
+    await posted(['x'])
+    up2.fail['api.x.com/2/tweets'] = { status: 503, body: { detail: 'down' }, method: 'GET' }
+    expect((await c2.ok('analytics.report', { days: 7 })).failed).toEqual([
+      { name: 'X', error: 'X metrics failed (503): down' },
+    ])
+    delete up2.fail['api.x.com/2/tweets']
+    expect((await c2.ok('analytics.report', { days: 7 })).failed).toEqual([])
+    // Signed out: said, and gone once signed in again.
+    up2.fail['graph.facebook.com/v25.0/555/feed'] = {
+      status: 400,
+      body: {
+        error: { message: 'Error validating access token', type: 'OAuthException', code: 190 },
+      },
+      times: 1,
+      method: 'GET',
+    }
+    await c2.ok('inbox.sync')
+    expect((await c2.ok('analytics.report', { days: 7 })).failed).toEqual([
+      { name: 'Facebook', error: 'Reconnect Facebook in Settings › Channels.' },
+    ])
+    await signInOn(c2, 'facebook')
+    expect((await c2.ok('analytics.report', { days: 7 })).failed).toEqual([])
+    await s2.stop()
+    void up2.stop()
   })
 })
 

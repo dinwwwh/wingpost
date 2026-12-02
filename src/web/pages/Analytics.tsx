@@ -3,7 +3,7 @@ import * as React from 'react'
 
 import { Chips, useApp } from '../ctx'
 import { accountName, fmtN, orpc, parts, shortDate, whenInText } from '../lib'
-import { Seg, Tile } from '../ui'
+import { Icon, Seg, Tile } from '../ui'
 
 export function Analytics() {
   const { state, tz } = useApp()
@@ -93,6 +93,14 @@ export function Analytics() {
           {r.fetchedAt ? `Numbers from ${whenInText(r.fetchedAt, tz)}` : 'No numbers yet'}
         </span>
       </div>
+      {r.failed.map((f) => (
+        <div key={f.name} className="qpaused" role="status">
+          <Icon n="warn" />
+          <span className="grow">
+            Numbers from {f.name} could not be fetched: {f.error}
+          </span>
+        </div>
+      ))}
       <div className="kpis">
         {kpis.map((x) => (
           <div key={x.label} className="kpi">
@@ -112,7 +120,7 @@ export function Analytics() {
             {r.noImpressions.length > 0 &&
               `. ${new Intl.ListFormat('en').format(r.noImpressions)} ${r.noImpressions.length > 1 ? 'do' : 'does'} not report impressions`}
             {r.noNumbers.length > 0 &&
-              `. ${new Intl.ListFormat('en').format(r.noNumbers)} ${r.noNumbers.length > 1 ? 'do' : 'does'} not report numbers, so ${r.noNumbers.length > 1 ? 'they are' : 'it is'} left out`}
+              `. ${new Intl.ListFormat('en').format(r.noNumbers)} ${r.noNumbers.length > 1 ? 'have' : 'has'} no numbers, so ${r.noNumbers.length > 1 ? 'they are' : 'it is'} left out`}
           </span>
         </div>
         <div className="chart">

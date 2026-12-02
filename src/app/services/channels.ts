@@ -188,9 +188,11 @@ async function connectedAs(inst: Instance, id: string, acc: Account) {
   if (was && was !== acc.id) {
     inst.db.delete(inbox).where(eq(inbox.channelId, id)).run()
     inst.db.delete(metrics).where(eq(metrics.channelId, id)).run()
-    for (const k of ['inbox:last', 'inbox:since', 'inbox:error', 'memo'])
-      inst.settings.delete(`${k}:${id}`)
+    for (const k of ['inbox:last', 'inbox:since', 'memo']) inst.settings.delete(`${k}:${id}`)
   }
+  // Signed in again: an old failure no longer says anything.
+  inst.settings.delete(`inbox:error:${id}`)
+  inst.settings.delete(`analytics:error:${id}`)
   await savePicture(inst, id, acc.picture)
   if (acc.limit) inst.settings.set(`limit:${id}`, acc.limit)
   else inst.settings.delete(`limit:${id}`)
@@ -365,8 +367,8 @@ function summary(
     ...limitsOf(inst, r),
     threads: p.threads,
     firstComment: p.firstComment,
-    /** The platform reports numbers for Analytics (Telegram and Discord do not). */
-    metrics: !!p.metrics,
+    /** Analytics shows numbers: the platform has them (Telegram and Discord do not) and it is on. */
+    metrics: !!p.metrics && featureOn(inst, r, 'analytics'),
     /** Replies can come into the Inbox: the platform has them and the Inbox is on and granted. */
     replies: !!p.fetchReplies && featureOn(inst, r, 'inbox'),
     /** Why the last check for replies failed, until one works. */
@@ -515,6 +517,8 @@ export function setInboxEvery(inst: Instance, id: string, minutes: number) {
   if (!INBOX_CHOICES.some((x) => x.minutes === minutes))
     throw new UserError('Pick off, or every 5 minutes to 24 hours.')
   inst.settings.set(`inbox:every:${id}`, minutes)
+  // Off: it will not be checked again, so the last failure would stay on screen for good.
+  if (!minutes) inst.settings.delete(`inbox:error:${id}`)
   return describe(inst, id)
 }
 
@@ -598,6 +602,7 @@ const PER_CHANNEL = [
   'inbox:last',
   'inbox:since',
   'inbox:error',
+  'analytics:error',
   'rest',
   'renew:warned',
   'picture',

@@ -33,6 +33,7 @@ async function refresh(inst: Instance, since: Date, channel?: string) {
       postId: postTargets.postId,
       channelId: postTargets.channelId,
       remoteId: postTargets.remoteId,
+      remoteParts: postTargets.remoteParts,
       publishedAt: postTargets.publishedAt,
     })
     .from(postTargets)
@@ -61,6 +62,12 @@ async function refresh(inst: Instance, since: Date, channel?: string) {
     if (channels.cannot(inst, ch, 'analytics') || resting(inst, ch)) continue
     const p = channels.platformOf(inst, ch)
     if (!p.metrics) continue
+    // Your own thread parts and first comment are not replies from others: on X a thread's next
+    // part is one reply to the first, on Facebook every part is a comment on the post.
+    const own = (parts: string[] | null) => {
+      const n = Math.max((parts?.length ?? 1) - 1, 0)
+      return p.threads === 'replies' ? Math.min(n, 1) : n
+    }
     try {
       const m = await p.metrics(
         channels.ctxFor(inst, ch),
@@ -83,7 +90,9 @@ async function refresh(inst: Instance, since: Date, channel?: string) {
           const v = m[r.remoteId!]
           // A post the platform no longer shows keeps its last numbers, but is not asked again
           // until they are old: on X every ask costs money.
-          const set = v ? { ...v, fetchedAt: now } : { fetchedAt: now }
+          const set = v
+            ? { ...v, replies: Math.max(v.replies - own(r.remoteParts), 0), fetchedAt: now }
+            : { fetchedAt: now }
           inst.db
             .insert(metrics)
             .values({ postId: r.postId, channelId: ch, ...set })
@@ -91,9 +100,11 @@ async function refresh(inst: Instance, since: Date, channel?: string) {
             .run()
         }
       })
+      inst.settings.delete(`analytics:error:${ch}`)
     } catch (e) {
       rest(inst, ch, e)
       inst.log.warn(`metrics ${ch}`, errMsg(e))
+      inst.settings.set(`analytics:error:${ch}`, errMsg(e))
     }
   }
 }
@@ -159,8 +170,11 @@ export async function report(
       ),
     )
     .all()
-  // Only platforms that report numbers: a Telegram post would count as one nobody reacted to.
-  const all = rows.filter((r) => platform(r.platform).metrics)
+  // Only channels with numbers: a Telegram post, or one with analytics off, would count as one
+  // nobody reacted to.
+  const summaries = channels.summaries(inst)
+  const counted = new Set(summaries.filter((c) => c.metrics).map((c) => c.id))
+  const all = rows.filter((r) => counted.has(r.channelId))
   type Row = (typeof all)[number]
   const cur = all.filter((r) => r.publishedAt >= from)
   const prev = all.filter((r) => r.publishedAt < from)
@@ -207,12 +221,11 @@ export async function report(
     : null
 
   const curBy = Map.groupBy(cur, (r) => r.channelId)
-  const summaries = channels.summaries(inst)
   const byChannel = summaries
     // One channel picked: only that one, not the others at zero.
     .filter(
       (c) =>
-        platform(c.platform).metrics &&
+        c.metrics &&
         (opts.channel ? c.id === opts.channel : (c.enabled && c.account) || curBy.has(c.id)),
     )
     .map((c) => ({
@@ -250,13 +263,16 @@ export async function report(
     noImpressions: byChannel
       .filter((c) => c.posts && platform(c.platform).impressions === false)
       .map((c) => c.name),
-    /** Channels with posts in this period whose platform reports no numbers, so left out. */
+    /** Channels with posts in this period whose numbers could not be fetched, and why. */
+    failed: byChannel.flatMap((c) => {
+      const why =
+        channels.cannot(inst, c.id, 'analytics') ??
+        inst.settings.get<string | null>(`analytics:error:${c.id}`, null)
+      return c.posts && why ? [{ name: c.name, error: why }] : []
+    }),
+    /** Channels with posts in this period but no numbers (Telegram, or analytics off), left out. */
     noNumbers: summaries
-      .filter(
-        (c) =>
-          !platform(c.platform).metrics &&
-          rows.some((r) => r.channelId === c.id && r.publishedAt >= from),
-      )
+      .filter((c) => !c.metrics && rows.some((r) => r.channelId === c.id && r.publishedAt >= from))
       .map((c) => c.name),
   }
 }
