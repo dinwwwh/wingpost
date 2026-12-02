@@ -10,6 +10,7 @@ import {
   connectMastodon,
   connectTelegram,
   connectThreads,
+  GIF,
   PNG,
   type Server,
   serverDb,
@@ -284,7 +285,7 @@ describe('connecting a channel', () => {
   test('a Mastodon server with its own file size limit gets it', async () => {
     const c = await signIn(s)
     const big = new Uint8Array(3_000_000)
-    big.set(new TextEncoder().encode('GIF89a'))
+    big.set(GIF)
     const img = await upload(c, big, 'big.gif')
     const check = async () =>
       (
