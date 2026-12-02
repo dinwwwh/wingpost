@@ -23,6 +23,29 @@ const png = () =>
     { headers: { 'content-type': 'image/png' } },
   )
 
+/** A page of Facebook comments, `after` being an offset, with `paging` while more remain. */
+function fbComments(
+  all: any[],
+  stream: boolean,
+  order: string | null | undefined,
+  limit: number,
+  after = 0,
+) {
+  const list = (order === 'reverse_chronological' ? [...all].toReversed() : all).filter(
+    (c) => stream || !c.parent,
+  )
+  const end = after + limit
+  return {
+    data: list.slice(after, end),
+    ...(end < list.length && {
+      paging: {
+        cursors: { after: String(end) },
+        next: `https://graph.facebook.com/next?after=${end}`,
+      },
+    }),
+  }
+}
+
 export function startUpstream() {
   const seen: Seen[] = []
   // `lost: true` does the real work first, then hangs: the request went through but the answer is lost.
@@ -421,15 +444,27 @@ export function startUpstream() {
             const m = (u.searchParams.get('fields') ?? '').match(
               /comments(\.filter\(stream\))?(\.order\((\w+)\))?\.limit\((\d+)\)/,
             )
-            const shown = (all: any[]) =>
-              (m?.[3] === 'reverse_chronological' ? [...all].toReversed() : all)
-                .filter((c) => m?.[1] || !c.parent)
-                .slice(0, Number(m?.[4] ?? 25))
             return json({
               data: posts
                 .filter((x) => Date.parse(x.created_time) >= since)
-                .map((x) => ({ ...x, comments: { data: shown(x.comments) } })),
+                .map((x) => ({
+                  ...x,
+                  comments: fbComments(x.comments, !!m?.[1], m?.[3], Number(m?.[4] ?? 25)),
+                })),
             })
+          }
+          // The next page of a post's comments.
+          if (p.endsWith('/555_1/comments') && req.method === 'GET') {
+            const q = u.searchParams
+            return json(
+              fbComments(
+                state.fbComments,
+                q.get('filter') === 'stream',
+                q.get('order'),
+                Number(q.get('limit') ?? 25),
+                Number(q.get('after') ?? 0),
+              ),
+            )
           }
           if (p.endsWith('/comments')) return json({ id: `c${++seq}` })
           if (/\/555_\d+$/.test(p)) {

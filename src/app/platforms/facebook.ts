@@ -8,6 +8,7 @@ import {
   type Platform,
   type PlatformCtx,
   type RemoteReply,
+  REPLY_PAGES,
   SetupError,
 } from './types'
 
@@ -280,16 +281,32 @@ export const facebook: Platform = {
     // The 25 newest posts, whatever their age (`since` would filter posts, not comments),
     // with their newest comments first so a busy post is not cut off at the oldest ones, and
     // replies under comments too (`stream`), so an answer to your reply arrives.
+    const comments = 'filter(stream).order(reverse_chronological).limit(100)'
+    const fields = 'id,from,message,created_time,parent{id}'
     const r = await graph(ctx, `${t.pageId}/feed`, {
-      params: {
-        fields:
-          'id,message,comments.filter(stream).order(reverse_chronological).limit(100){id,from,message,created_time,parent{id}}',
-        limit: '25',
-      },
+      params: { fields: `id,message,comments.${comments}{${fields}}`, limit: '25' },
     })
     const out: RemoteReply[] = []
     for (const post of r.data ?? []) {
-      for (const c of post.comments?.data ?? []) {
+      // More than a page since the last check (a giveaway, a day offline): read on, newest first,
+      // until a page reaches back past `since`, or the rest would never arrive.
+      const list: any[] = [...(post.comments?.data ?? [])]
+      let next = post.comments?.paging?.next && post.comments.paging.cursors?.after
+      for (let n = 1; next && n < REPLY_PAGES; n++) {
+        if (!list.length || new Date(list.at(-1).created_time) < since) break
+        const more = await graph(ctx, `${post.id}/comments`, {
+          params: {
+            filter: 'stream',
+            order: 'reverse_chronological',
+            limit: '100',
+            fields,
+            after: next,
+          },
+        })
+        list.push(...(more.data ?? []))
+        next = more.data?.length && more.paging?.next && more.paging.cursors?.after
+      }
+      for (const c of list) {
         const at = new Date(c.created_time)
         if (at < since || c.from?.id === t.pageId) continue
         out.push({
