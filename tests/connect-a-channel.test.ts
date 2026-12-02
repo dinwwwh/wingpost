@@ -1582,6 +1582,27 @@ describe('switching accounts and starting over', () => {
     expect(th.metrics).toBe(false)
   })
 
+  test('a long sign-in error that ends in an emoji still brings you back to Settings with it', async () => {
+    const { c } = await fresh()
+    await c.ok('channels.add', { platform: 'threads' })
+    await c.ok('channels.saveKeys', {
+      id: 'threads',
+      keys: { appId: '55', appSecret: 'th-secret' },
+    })
+    const { url } = await c.ok('channels.connect', { id: 'threads' })
+    const state = new URL(url).searchParams.get('state')!
+    // 299 letters, then an emoji: a cut at 300 characters falls inside it.
+    const why = 'a'.repeat(299) + '🙂 more words'
+    const r = await c.fetch(
+      `oauth/threads/callback?state=${state}&error=access_denied&error_description=${encodeURIComponent(why)}`,
+      { redirect: 'manual' },
+    )
+    expect(r.status).toBe(302)
+    const back = new URL(r.headers.get('location')!)
+    expect(back.pathname).toBe('/settings/channels')
+    expect(back.searchParams.get('error')).toStartWith('aaaa')
+  })
+
   test('a sign-in left open for a removed account does not land on a new account added after it', async () => {
     const { c } = await fresh()
     await c.ok('channels.add', { platform: 'threads' })

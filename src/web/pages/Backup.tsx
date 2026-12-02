@@ -5,7 +5,7 @@ import { BRAND } from '../../brand'
 import type { Schedule } from '../../core/backup'
 import { useApp } from '../ctx'
 import { ago, api, bytes, errMsg, orpc, shortDate, url, when, whenInText } from '../lib'
-import { act, CmdLine, ConfirmButton, Icon, toastError } from '../ui'
+import { act, CmdLine, ConfirmButton, Icon, toastError, useOneAtATime } from '../ui'
 
 const EVERY = [
   [6, 'Every 6 hours'],
@@ -286,7 +286,9 @@ const S3_FIELDS = [
 function Storage({ b }: { b: BackupState }) {
   const { tz, canFull } = useApp()
   const blank = { endpoint: '', bucket: '', region: '', prefix: '', accessKeyId: '' }
-  const [v, setV] = React.useState({ ...blank, ...b.storage })
+  // As opened: only the fields changed here are sent, so a change made elsewhere meanwhile stays.
+  const [was, setWas] = React.useState({ ...blank, ...b.storage })
+  const [v, setV] = React.useState(was)
   const [sec, setSec] = React.useState({ secretAccessKey: '', password: '' })
   const [edit, setEdit] = React.useState({ secretAccessKey: false, password: false })
   const [test, setTest] = React.useState<{ ok: boolean; note: string } | 'busy' | null>(null)
@@ -304,16 +306,20 @@ function Storage({ b }: { b: BackupState }) {
   ] as const
   // What is typed; an empty secret keeps the saved one.
   const input = () => ({
-    ...v,
+    ...Object.fromEntries(Object.entries(v).filter(([k, x]) => x !== was[k as keyof typeof was])),
     secretAccessKey: sec.secretAccessKey || undefined,
     password: sec.password || undefined,
   })
-  const save = async () => {
-    if (!(await act(api.backup.saveStorage(input()), 'Backup storage saved'))) return
-    setSec({ secretAccessKey: '', password: '' })
-    setEdit({ secretAccessKey: false, password: false })
-    setTest(null)
-  }
+  // Once: a double-click would save twice, and say the password was changed.
+  const [saving, one] = useOneAtATime()
+  const save = () =>
+    one(async () => {
+      if (!(await act(api.backup.saveStorage(input()), 'Backup storage saved'))) return
+      setWas(v)
+      setSec({ secretAccessKey: '', password: '' })
+      setEdit({ secretAccessKey: false, password: false })
+      setTest(null)
+    })
   const runTest = async () => {
     setTest('busy')
     try {
@@ -459,8 +465,13 @@ function Storage({ b }: { b: BackupState }) {
           >
             {test === 'busy' ? 'Testing…' : 'Test connection'}
           </button>
-          <button type="button" className="btn primary sm" onClick={() => void save()}>
-            Save
+          <button
+            type="button"
+            className="btn primary sm"
+            disabled={saving}
+            onClick={() => void save()}
+          >
+            {saving ? 'Saving…' : 'Save'}
           </button>
         </div>
       )}

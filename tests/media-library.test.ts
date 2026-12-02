@@ -6,6 +6,7 @@ import { crc32 } from 'node:zlib'
 import {
   client,
   connectAll,
+  connectThreads,
   memoryRise,
   mp4,
   phonePhoto,
@@ -314,5 +315,35 @@ describe('media library', () => {
     )
     await c.ok('posts.remove', { id: failed.id })
     await c.ok('media.remove', { id: keep.id })
+  })
+})
+
+describe('a link a platform downloads a photo from', () => {
+  test('the link Threads gets opens only the JPEG copy, never the original with where it was taken', async () => {
+    await connectThreads(c)
+    // A phone photo: its EXIF says how to turn it (and, from a real phone, where it was taken).
+    const m = await upload(c, await phonePhoto(), 'IMG_0003.jpg')
+    await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+    try {
+      up.clear()
+      const p = await c.ok('posts.save', {
+        channels: ['threads'],
+        text: 'A photo',
+        media: [{ id: m.id }],
+        action: 'now',
+      })
+      await waitForPost(c, p.id, 'published')
+      const made = up.find((x) => x.path === '/v1.0/77/threads').map((x) => x.body)
+      const link = new URL(made.find((x) => x.image_url).image_url)
+      expect(link.searchParams.has('jpeg')).toBe(true)
+      const anyone = (q: string) => fetch(new URL(link.pathname.slice(1) + q, s.base))
+      const copy = await anyone(link.search)
+      expect(copy.status).toBe(200)
+      expect(Buffer.from(await copy.arrayBuffer()).includes('Exif')).toBe(false)
+      // The same link without "&jpeg", as anyone who sees it can try.
+      expect((await anyone(link.search.replace('&jpeg', ''))).status).toBe(401)
+    } finally {
+      await c.ok('settings.savePublicUrl', { url: s.base })
+    }
   })
 })

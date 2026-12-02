@@ -30,13 +30,13 @@ const draft = authed('draft')
 const write = authed('write')
 const full = authed('full')
 
-/** Settings › Backup storage as typed; an empty secret keeps the saved one. */
+/** Settings › Backup storage as changed; a field left out or an empty secret keeps the saved one. */
 const storageInput = z.object({
-  endpoint: z.string().max(500),
-  bucket: z.string().max(255),
-  region: z.string().max(64),
-  prefix: z.string().max(500),
-  accessKeyId: z.string().max(255),
+  endpoint: z.string().max(500).optional(),
+  bucket: z.string().max(255).optional(),
+  region: z.string().max(64).optional(),
+  prefix: z.string().max(500).optional(),
+  accessKeyId: z.string().max(255).optional(),
   secretAccessKey: z.string().max(500).optional(),
   password: z.string().max(500).optional(),
 })

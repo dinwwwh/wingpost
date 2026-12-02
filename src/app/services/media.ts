@@ -64,8 +64,11 @@ function linkKey(inst: Instance): string {
   if (!k) inst.secrets.set('media:link-key', (k = newToken()))
   return k
 }
-const sign = (inst: Instance, key: string, exp: number) =>
-  new Bun.CryptoHasher('sha256', linkKey(inst)).update(`${key}|${exp}`).digest('hex')
+/** A link for the JPEG copy is signed for that copy only: never the original, with where it was taken. */
+const sign = (inst: Instance, key: string, exp: number, jpeg: boolean) =>
+  new Bun.CryptoHasher('sha256', linkKey(inst))
+    .update(`${key}|${exp}${jpeg ? '|jpeg' : ''}`)
+    .digest('hex')
 
 /**
  * A link that downloads a file without signing in, for a day. For platforms that fetch media from
@@ -73,7 +76,7 @@ const sign = (inst: Instance, key: string, exp: number) =>
  */
 export function publicLink(inst: Instance, key: string, jpeg = false): string {
   const exp = inst.now().getTime() + 24 * 3600_000
-  return inst.url(`media/${key}?exp=${exp}&sig=${sign(inst, key, exp)}${jpeg ? '&jpeg' : ''}`)
+  return inst.url(`media/${key}?exp=${exp}&sig=${sign(inst, key, exp, jpeg)}${jpeg ? '&jpeg' : ''}`)
 }
 
 /** Whether a link from publicLink() is genuine and not out of date. */
@@ -81,7 +84,7 @@ export function linkValid(inst: Instance, key: string, q: URLSearchParams): bool
   const exp = Number(q.get('exp'))
   const sig = Buffer.from(q.get('sig') ?? '')
   if (!exp || exp < inst.now().getTime()) return false
-  const want = Buffer.from(sign(inst, key, exp))
+  const want = Buffer.from(sign(inst, key, exp, q.has('jpeg')))
   return sig.length === want.length && timingSafeEqual(sig, want)
 }
 

@@ -283,6 +283,13 @@ async function run(cmd: string, args: string[], flags: Flags) {
             // The largest upload.
             maxRequestBodySize: MAX_UPLOAD,
             fetch: handle,
+            // Never Bun's page with the stack and source paths: the log has the details.
+            error: (e) => {
+              inst.log.error('request failed', e)
+              return new Response('Something went wrong on the server. Its log says what.', {
+                status: 500,
+              })
+            },
             idleTimeout: 120,
           })
         } catch (e: any) {

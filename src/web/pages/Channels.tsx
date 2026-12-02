@@ -49,7 +49,8 @@ export function ChannelsPanel() {
       r.scheduled
         ? `${plural(r.scheduled, 'scheduled post')} won’t go out on ${c.name} while it is off`
         : undefined
-    if (await act(api.channels.setEnabled({ id: c.id, enabled: on }), warn)) setSel(c.id)
+    // The open account stays open: keys being typed there are kept.
+    await act(api.channels.setEnabled({ id: c.id, enabled: on }), warn)
   }
   const added = (id: string) => {
     setAdding(false)
