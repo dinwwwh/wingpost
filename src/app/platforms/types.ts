@@ -58,12 +58,17 @@ export type MediaFile = {
   publicUrl(jpeg?: boolean): string
 }
 
-/** The file under its own name, for a form: a file on disk would otherwise go under its path. */
 /** Waits before look `n` at an upload still processing: 1, 2, 4, then every 5 seconds. */
 export const pollWait = (n: number) => Bun.sleep(Math.min(1000 * 2 ** n, 5000))
 /** Looks at that pace in about 10 minutes. */
 export const POLLS_10_MIN = 122
+/**
+ * Pages of replies one inbox check reads at most (newest first, until one reaches back to the last
+ * check): 2,000 Mastodon mentions, 5,000 on X or Bluesky.
+ */
+export const REPLY_PAGES = 50
 
+/** The file under its own name, for a form: a file on disk would otherwise go under its path. */
 export const named = (m: MediaFile) => new File([m.file], m.name, { type: m.mime })
 
 export type PublishPart = { text: string; media: MediaFile[] }
@@ -254,6 +259,8 @@ export interface Platform {
   reply?(ctx: PlatformCtx, replyRef: string, text: string): Promise<{ id: string }>
   /** Who a reply must name to reach them (Mastodon: @name@server; Instagram: who replied under someone else's comment); `withMention` adds it. */
   replyMention?(replyRef: string): string | undefined
+  /** A content warning a reply carries over (Mastodon); it counts against the limit too. */
+  replyWarning?(replyRef: string): string | undefined
   metrics?(ctx: PlatformCtx, remoteIds: string[]): Promise<Record<string, Metrics>>
   /** False when the platform does not count impressions, so Analytics says so. */
   impressions?: boolean

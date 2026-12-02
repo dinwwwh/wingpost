@@ -109,7 +109,9 @@ export function Inbox() {
   const replyC = th ? chan(th.channelId) : undefined
   // Counted as sent: some platforms name the person first.
   const left = replyC
-    ? replyC.commentLimit - countFor(replyC.platform, withMention(th?.mention, reply))
+    ? replyC.commentLimit -
+      countFor(replyC.platform, withMention(th?.mention, reply)) -
+      countFor(replyC.platform, th?.warning ?? '')
     : Infinity
   const sync = () =>
     act(api.inbox.sync(), (r) =>

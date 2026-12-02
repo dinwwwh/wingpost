@@ -9,6 +9,7 @@ import {
   peekJson,
   type PlatformCtx,
   pollWait,
+  REPLY_PAGES,
   SetupError,
 } from './types'
 
@@ -131,7 +132,7 @@ export function metaApi(o: {
     return graphJson(res, what, expired)
   }
 
-  /** A list that comes newest first, in pages: up to 10 pages, until one reaches back past `since`. */
+  /** A list that comes newest first, in pages: until one reaches back past `since`. */
   async function newest(
     ctx: PlatformCtx,
     path: string,
@@ -140,7 +141,7 @@ export function metaApi(o: {
   ): Promise<any[]> {
     const out: any[] = []
     let after: string | undefined
-    for (let page = 0; page < 10; page++) {
+    for (let page = 0; page < REPLY_PAGES; page++) {
       const r = await api(ctx, path, { ...params, after })
       const list: any[] = r.data ?? []
       out.push(...list)
