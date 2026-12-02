@@ -3,7 +3,7 @@ import { mkdirSync, renameSync, rmSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { inflateSync } from 'node:zlib'
 
-import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm'
 
 import type { Actor } from '../../core/auth/provider'
 import { newId, newToken } from '../../core/auth/tokens'
@@ -166,7 +166,8 @@ export async function upload(
     )
       throw new UserError(`${fileName} is an animated WebP. Save it as a GIF or MP4 first.`)
     const kind = mime.startsWith('image/') ? 'image' : 'video'
-    const name = fileName.slice(0, 200)
+    // Never cut an emoji in half.
+    const name = fileName.slice(0, 200).replace(/[\uD800-\uDBFF]$/, '')
     const key = `${inst.now().toISOString().slice(0, 7)}/${id}.${EXT[mime]}`
     const dest = inst.files.path(key)
     mkdirSync(dirname(dest), { recursive: true })
@@ -216,6 +217,33 @@ export async function upload(
   } finally {
     rmSync(part, { force: true })
   }
+}
+
+/**
+ * Files uploaded before videos were measured and photos checked for see-through parts: measured
+ * once, at the first start after the upgrade, so their posts get the same checks as new ones.
+ */
+export async function measureOld(inst: Instance) {
+  if (inst.settings.get('mediaMeasured', false)) return
+  const rows = inst.db
+    .select()
+    .from(media)
+    .where(
+      or(
+        and(eq(media.kind, 'video'), isNull(media.seconds)),
+        and(inArray(media.mime, ['image/png', 'image/webp']), eq(media.seeThrough, false)),
+      ),
+    )
+    .all()
+  for (const m of rows) {
+    const path = inst.files.path(m.fileKey)
+    const set =
+      m.kind === 'video'
+        ? { seconds: await videoSeconds(path).catch(() => null) }
+        : { seeThrough: await oneAtATime(() => seeThrough(path)).catch(() => false) }
+    inst.db.update(media).set(set).where(eq(media.id, m.id)).run()
+  }
+  inst.settings.set('mediaMeasured', true)
 }
 
 /**

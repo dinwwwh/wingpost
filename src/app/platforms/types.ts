@@ -68,8 +68,16 @@ export const POLLS_10_MIN = 122
  */
 export const REPLY_PAGES = 50
 
+const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'video/quicktime': 'mov' }
+/**
+ * The file's name with the extension of what it is now (a photo sent smaller is a JPEG, and a
+ * file from a link may have none), as Discord shows a file by its name.
+ */
+export const fileName = (m: MediaFile) =>
+  `${m.name.replace(/\.[a-z0-9]{1,5}$/i, '') || 'file'}.${EXT[m.mime] ?? m.mime.split('/')[1]}`
+
 /** The file under its own name, for a form: a file on disk would otherwise go under its path. */
-export const named = (m: MediaFile) => new File([m.file], m.name, { type: m.mime })
+export const named = (m: MediaFile) => new File([m.file], fileName(m), { type: m.mime })
 
 export type PublishPart = { text: string; media: MediaFile[] }
 

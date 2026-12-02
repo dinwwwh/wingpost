@@ -13,7 +13,7 @@ import {
 import { join, resolve } from 'node:path'
 
 import { version } from '../package.json'
-import { runCli, signIn, startServer, tmp } from './harness'
+import { mp4, photo, runCli, signIn, startServer, tmp, until } from './harness'
 import { startS3, startUpstream } from './upstream'
 
 const ROOT = resolve(import.meta.dir, '..')
@@ -318,6 +318,35 @@ describe('upgrading', () => {
       'Restored the database from before the upgrade',
     )
     await s2.stop()
+  })
+
+  test('files from before the upgrade get the same checks as new ones', async () => {
+    const dir = firstReleaseFolder()
+    const logo = photo(40, 40, true)
+    const clip = mp4(300) // 5 minutes
+    mkdirSync(join(dir, 'media', '2026-01'), { recursive: true })
+    writeFileSync(join(dir, 'media/2026-01/old-logo.png'), logo)
+    writeFileSync(join(dir, 'media/2026-01/old-clip.mp4'), clip)
+    const db = new Database(join(dir, 'wingpost.sqlite'))
+    db.exec(`INSERT INTO media (id, name, kind, mime, size, width, height, alt, file_key, created_at) VALUES
+      ('m1', 'logo.png', 'image', 'image/png', ${logo.length}, 40, 40, 'Logo', '2026-01/old-logo.png', 1),
+      ('m2', 'clip.mp4', 'video', 'video/mp4', ${clip.length}, NULL, NULL, '', '2026-01/old-clip.mp4', 1)`)
+    db.close()
+    const up = startUpstream()
+    const s = await startServer({ upstream: up.url, dataDir: dir })
+    try {
+      const c = await signIn(s)
+      // Measured once, soon after the first start.
+      const items = await until(async () => {
+        const { items } = await c.ok('media.list')
+        return items.find((m: any) => m.id === 'm2')?.seconds && items
+      })
+      expect(items.find((m: any) => m.id === 'm1').seeThrough).toBe(true)
+      expect(items.find((m: any) => m.id === 'm2').seconds).toBe(300)
+    } finally {
+      await s.stop()
+      void up.stop()
+    }
   })
 
   test('a data folder from a newer Wingpost is refused, unchanged', async () => {

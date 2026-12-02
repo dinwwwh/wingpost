@@ -989,14 +989,27 @@ describe('web app', () => {
         },
         [name, [...PNG]] as const,
       )
+    // The first upload is slow (a big photo): a file dropped meanwhile is added too.
+    let slow = true
+    await page.context().route(
+      (u) => u.pathname.endsWith('/api/media'),
+      async (route) => {
+        if (slow) {
+          slow = false
+          await Bun.sleep(1500)
+        }
+        await route.continue()
+      },
+    )
     const pasted = await files('image.png')
     await text.evaluate(
       (el, dt) =>
         el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true })),
       pasted,
     )
-    await see(page.locator('.mname'), 'image.png')
+    await see(page.getByText('Uploading…'))
     await page.locator('.editor').dispatchEvent('drop', { dataTransfer: await files('beach.png') })
+    await see(page.locator('.mname'), 'image.png')
     await see(page.locator('.mname', { hasText: 'beach.png' }))
     // A pasted file adds no text.
     expect(await text.inputValue()).toBe('')
@@ -1256,14 +1269,20 @@ describe('web app', () => {
       await page.getByRole('button', { name: 'New post', exact: true }).click()
       await see(page.locator('#cm-text'))
     }
+    await uploadPng(c, 'kept.png')
     await open()
     await page.locator('#cm-text').fill('Half a thought about release notes')
+    // A file from the library comes back with the words.
+    await page.getByRole('dialog').getByRole('button', { name: 'Library' }).click()
+    await page.getByRole('dialog').locator('.lib-item', { hasText: 'kept.png' }).first().click()
+    await see(page.locator('.mname'), 'kept.png')
     await page.keyboard.press('Escape')
     await gone(page.getByRole('dialog'))
     await page.reload()
     await open()
     expect(await page.locator('#cm-text').inputValue()).toBe('Half a thought about release notes')
     await see(page.getByText('Restored your unsent post'))
+    await see(page.locator('.mname'), 'kept.png')
     await page.getByRole('dialog').getByRole('button', { name: 'Save draft' }).click()
     await gone(page.getByRole('dialog'))
     await open()

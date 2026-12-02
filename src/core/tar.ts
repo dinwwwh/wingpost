@@ -44,6 +44,8 @@ async function* chunks(entries: TarSource[]): AsyncGenerator<Uint8Array> {
       yield e.data
     } else {
       const f = Bun.file(e.file)
+      // Deleted since the list was made (a file removed from Media meanwhile): left out.
+      if (!(await f.exists())) continue
       size = f.size
       yield header(e.name, size)
       let n = 0
