@@ -775,17 +775,24 @@ describe('phone notifications', () => {
       db.run(`UPDATE jobs SET run_at = 0 WHERE kind = 'channels.renew' AND status = 'pending'`)
     const warned = () =>
       up.find((x) => x.path === '/live' && x.headers.topic === 'expiring-linkedin')
-    up.clear()
-    due()
-    await until(async () => warned().length > 0)
-    // The next day's check does not say it again.
-    due()
     const next = () =>
       db
         .query(`SELECT run_at FROM jobs WHERE kind = 'channels.renew' AND status = 'pending'`)
         .get() as any
-    await until(async () => next()?.run_at > Date.now())
+    const day = async () => {
+      due()
+      await until(async () => next()?.run_at > Date.now())
+    }
+    up.clear()
+    // The phone could not be reached: the next day's check tries again.
+    up.fail['push.example/live'] = { status: 500, body: {}, times: 1 }
+    await day()
     expect(warned()).toHaveLength(1)
+    await day()
+    expect(warned()).toHaveLength(2)
+    // Heard once: the next day's check does not say it again.
+    await day()
+    expect(warned()).toHaveLength(2)
     db.close()
     await c.ok('channels.remove', { id: 'linkedin' })
   })
@@ -1695,9 +1702,9 @@ describe('Mastodon', () => {
     const two = await c.ok('channels.add', { platform: 'mastodon' })
     await c.ok('channels.saveKeys', {
       id: two.id,
-      keys: { server: 'social.example', token: 'masto-token' },
+      keys: { server: 'social.example', token: 'masto-token-2' },
     })
-    await c.ok('channels.test', { id: two.id })
+    expect((await c.ok('channels.test', { id: two.id })).ok).toBe(true)
     const cy = { id: '13', username: 'cy', acct: 'cy@other.example', display_name: 'Cy' }
     up.state.mastoNotifications = [
       {
@@ -1754,9 +1761,9 @@ test('an account removed while its replies are being fetched leaves nothing behi
     const b = await c2.ok('channels.add', { platform: 'mastodon' })
     await c2.ok('channels.saveKeys', {
       id: b.id,
-      keys: { server: 'social.example', token: 'masto-token' },
+      keys: { server: 'social.example', token: 'masto-token-2' },
     })
-    await c2.ok('channels.test', { id: b.id })
+    expect((await c2.ok('channels.test', { id: b.id })).ok).toBe(true)
     up2.state.mastoNotifications = [
       {
         id: 'e1',

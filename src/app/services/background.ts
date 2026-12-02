@@ -54,13 +54,14 @@ export async function renewSignIns(inst: Instance) {
     const left = Math.ceil((ends.getTime() - inst.now().getTime()) / DAY)
     const warned = `renew:warned:${r.id}`
     if (left > 7 || inst.settings.get(warned, 0) === ends.getTime()) continue
-    inst.settings.set(warned, ends.getTime())
     const name = channels.nameOf(inst, r.id)
-    await notify(inst, {
+    // Kept as warned only once a device got it: one turned on later still hears it.
+    const sent = await notify(inst, {
       title: `Reconnect ${name} soon`,
       body: `${name} signs ${BRAND.name} out in ${left === 1 ? '1 day' : `${left} days`}. Reconnect it before then, or scheduled posts to it will fail.`,
       url: inst.url(`settings/channels?ch=${r.id}`),
       tag: `expiring-${r.id}`,
-    }).catch(() => {})
+    }).catch(() => 0)
+    if (sent) inst.settings.set(warned, ends.getTime())
   }
 }

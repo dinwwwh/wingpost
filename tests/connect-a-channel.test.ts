@@ -613,9 +613,13 @@ describe('connecting a channel', () => {
     const log = readFileSync(join(s.dataDir, 'logs', 'wingpost.log'), 'utf8')
     for (const text of [bad, cancel, log]) expect(text).not.toContain('fb-app-secret')
 
-    // Disconnect drops the login but keeps the app keys, so Connect works again.
+    // Disconnect drops the login but keeps the app keys, so Connect works again. The account's
+    // picture and last error go with it.
+    up.fail['graph.facebook.com/v25.0/555'] = { status: 500, body: {}, times: 1, method: 'GET' }
+    expect((await c.ok('channels.test', { id: 'facebook' })).ok).toBe(false)
     const off = await c.ok('channels.disconnect', { id: 'facebook' })
-    expect(off).toMatchObject({ status: 'need', account: null, connected: false })
+    expect(off).toMatchObject({ status: 'need', account: null, connected: false, lastError: null })
+    expect(off.picture).toBeNull()
     const back = new URL((await c.ok('channels.connect', { id: 'facebook' })).url)
     await c.fetch(
       `oauth/facebook/callback?code=good-code&state=${back.searchParams.get('state')}`,
@@ -764,6 +768,17 @@ describe('connecting a channel', () => {
     expect(await c.err('channels.connect', { id: 'x-2' })).toBe(
       "400 X sign-in failed: X refused the API key. Check the key and secret, and that the callback URL is in the app's User authentication settings.",
     )
+    // The callback URL is not in the X app: said plainly, not as X's JSON.
+    up.fail['api.x.com/oauth/request_token'] = {
+      status: 403,
+      body: {
+        errors: [{ code: 415, message: 'Callback URL not approved for this client application.' }],
+      },
+      times: 1,
+    }
+    expect(await c.err('channels.connect', { id: 'x-2' })).toBe(
+      "400 X sign-in failed: X does not know this callback URL. Add it to the app's User authentication settings.",
+    )
     // Cancelled on X's page, or the tab closed: the account is still not set up.
     await c.ok('channels.connect', { id: 'x-2' })
     await c.fetch('oauth/x/callback?denied=rt1', { redirect: 'manual' })
@@ -870,6 +885,11 @@ describe('connecting a channel', () => {
     const r = await c.ok('channels.test', { id: b.id })
     expect(r.ok).toBe(false)
     expect(r.error).toStartWith('Bluesky (@me.bsky.social) is already connected as')
+    // Its sign-in is not kept, so nothing can be posted to it twice.
+    expect(r.channel.status).toBe('need')
+    expect(
+      await c.err('posts.save', { channels: [b.id], text: 'Twice?', action: 'now' }),
+    ).toContain('is not set up yet')
     await c.ok('channels.remove', { id: b.id })
     // Signed in on the platform's page as the account already there: that sign-in is not kept.
     const t = await c.ok('channels.add', { platform: 'threads', app: 'threads' })

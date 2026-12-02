@@ -178,12 +178,15 @@ const twinOf = (inst: Instance, id: string, accountId: string | undefined) =>
         .get()
     : undefined
 
+/** The account is already another channel's. */
+class TwinError extends UserError {}
+
 async function connectedAs(inst: Instance, id: string, acc: Account) {
   // The same account twice would get every post twice. The platform's page often is still signed
   // in as the first one.
   const twin = twinOf(inst, id, acc.id)
   if (twin)
-    throw new UserError(
+    throw new TwinError(
       `${nameOf(inst, twin.id)} is already connected as ${acc.handle ?? acc.name}. To add another account, sign out of it on ${platformOf(inst, id).name} first.`,
     )
   // Now another account: what the old one was sent and said is not this one's to answer.
@@ -812,6 +815,11 @@ export async function test(inst: Instance, id: string) {
     return { ok: true as const, account, channel: describe(inst, id) }
   } catch (e) {
     const msg = errMsg(e)
+    // Another channel's account: what signed this one in goes, or every post would go out twice.
+    if (e instanceof TwinError) {
+      inst.secrets.delete(tokenName(id))
+      if (!p.oauth || pasted(p, ctx.keys)) inst.secrets.delete(keysName(id))
+    }
     // A refused sign-in needs one again; a test that fails another way (the platform is down)
     // leaves a sign-in known to be dead as it is.
     const expired =
@@ -951,7 +959,9 @@ export async function choose(inst: Instance, id: string, accountId: string) {
 export function disconnect(inst: Instance, id: string) {
   row(inst, id)
   inst.secrets.delete(tokenName(id))
-  // The account id stays, so connecting another account here later is seen as a change.
-  setStatus(inst, id, 'ready', { accountName: null, accountHandle: null })
+  // The account id stays, so connecting another account here later is seen as a change. What the
+  // account showed (its picture, limits, last error) goes with it.
+  setStatus(inst, id, 'ready', { accountName: null, accountHandle: null, lastError: null })
+  for (const k of ['picture', 'limit', 'media']) inst.settings.delete(`${k}:${id}`)
   return describe(inst, id)
 }
