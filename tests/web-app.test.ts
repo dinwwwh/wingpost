@@ -1751,6 +1751,9 @@ describe('web app', () => {
     await c.ok('groups.remove', { id: quick[0].id })
 
     await page.goto(s.base + 'settings/mcp')
+    // A Full token gets no tool a Write token lacks, and the help says so.
+    await page.locator('.tok-scope select').selectOption('full')
+    await see(page.locator('.mcp p', { hasText: 'The same tools as Write' }))
     await page.getByLabel('Token name').fill('Twice')
     await page.getByRole('button', { name: 'Create token' }).dblclick()
     await see(page.locator('.newtok code'), 'wpt_')
@@ -3508,6 +3511,42 @@ describe('the calendar and queue over time', () => {
     await gone(dialog)
     expect(new Date((await api.ok('posts.get', { id: p.id })).scheduledAt)).toEqual(at)
     await api.ok('posts.remove', { id: p.id })
+    await page.context().close()
+  }, 30_000)
+
+  test('a time zone changed in Settings while a post is open does not move the post', async () => {
+    const api = await setUp('Asia/Ho_Chi_Minh')
+    const at = new Date('2027-01-05T02:00:00Z') // 9:00 AM in Saigon
+    const p = await api.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Typo heer',
+      action: 'schedule',
+      scheduledAt: at,
+    })
+    const page = await open()
+    await page.goto(s2.base + `?post=${p.id}`)
+    const dialog = page.getByRole('dialog')
+    await see(dialog.getByLabel('Post text'))
+    // Changed in another tab; this one learns of it at its next look at the server.
+    await api.ok('settings.saveGeneral', { timezone: 'UTC' })
+    await page.clock.fastForward('00:31')
+    await dialog.getByLabel('Post text').fill('Typo here')
+    await dialog.getByRole('button', { name: 'Schedule' }).click()
+    await gone(dialog)
+    expect(new Date((await api.ok('posts.get', { id: p.id })).scheduledAt)).toEqual(at)
+    await api.ok('posts.remove', { id: p.id })
+    await page.context().close()
+  }, 30_000)
+
+  test('a week over New Year names both years, and a new post on today after the default time starts at the next hour', async () => {
+    await setUp('UTC')
+    const page = await open(new Date('2026-12-30T15:20:00Z'))
+    await see(page.locator('.cal-range'), 'Dec 28, 2026 – Jan 3, 2027')
+    await page.getByRole('button', { name: 'Month', exact: true }).click()
+    await page.getByRole('button', { name: 'New post on Dec 30', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    expect(await dialog.getByLabel('Date').inputValue()).toBe('2026-12-30')
+    expect(await dialog.getByLabel('Time').inputValue()).toBe('16:00')
     await page.context().close()
   }, 30_000)
 

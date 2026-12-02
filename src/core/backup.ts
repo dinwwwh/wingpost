@@ -649,8 +649,9 @@ export function restoreBackup(
  * folder takes the backup's.
  * Nor is the backup setup, once there is one: its storage, keys, password and schedule stay as
  * they are now, so restoring an older backup never turns encryption off or brings back an old key.
+ * Nor are the app's `keep` settings (what agents may do), so a blocked tool stays blocked.
  */
-function keepAccess(db: Database, from: string | null) {
+function keepAccess(db: Database, from: string | null, keep: string[] = []) {
   const tables = ['sessions', 'api_tokens', 'access_codes']
   const clear = () => tables.forEach((t) => db.run(`DELETE FROM main."${t}"`))
   if (!from) return clear()
@@ -671,6 +672,18 @@ function keepAccess(db: Database, from: string | null) {
     })()
   } catch {
     clear() // the two don't line up: sign in again with a new code
+  }
+  try {
+    const keys = keep.map(() => '?').join(', ')
+    db.transaction(() => {
+      db.run(`DELETE FROM main.settings WHERE key IN (${keys})`, keep)
+      db.run(
+        `INSERT INTO main.settings (key, value) SELECT key, value FROM now.settings WHERE key IN (${keys})`,
+        keep,
+      )
+    })()
+  } catch {
+    // An old backup laid out differently keeps its own.
   }
   try {
     db.transaction(() => {
@@ -700,12 +713,14 @@ function keepAccess(db: Database, from: string | null) {
 export function restoreNote(
   dataDir: string,
   db: Database,
+  keep?: string[],
 ): { text: string; restored: boolean } | null {
   const f = join(dataDir, 'backups', NOTE)
   if (!existsSync(f)) return null
   try {
     const n: RestoreNote = JSON.parse(readFileSync(f, 'utf8'))
-    if (n.access !== undefined) keepAccess(db, n.access && existsSync(n.access) ? n.access : null)
+    if (n.access !== undefined)
+      keepAccess(db, n.access && existsSync(n.access) ? n.access : null, keep)
     if (n.failed)
       return {
         text: `Could not restore ${n.name}: ${n.failed.replace(/\.$/, '')}.`,
@@ -764,6 +779,7 @@ export function rollbackCopy(dataDir: string, known: string[]): { file: string; 
 export function rollback(
   dataDir: string,
   known: string[],
+  keep?: string[],
 ): { copiedAt: Date; kept: string | null } {
   const dir = backupsDir(dataDir)
   const { file, copiedAt } = rollbackCopy(dataDir, known)
@@ -783,7 +799,7 @@ export function rollback(
   if (had) {
     const db = openDatabase(current)
     try {
-      keepAccess(db, kept)
+      keepAccess(db, kept, keep)
     } finally {
       db.close()
     }

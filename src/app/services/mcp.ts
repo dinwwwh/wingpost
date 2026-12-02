@@ -494,6 +494,8 @@ const disabledTools = (inst: Instance) =>
   new Set(inst.settings.get<string[]>('mcpDisabledTools', []))
 
 export function setEnabled(inst: Instance, actor: Actor, on: boolean) {
+  // Already so (another tab, an agent asking twice): nothing changes, so nothing is logged.
+  if (mcpEnabled(inst) === on) return { enabled: on }
   inst.settings.set('mcpEnabled', on)
   inst.audit.add(actor, 'mcp.enable', on ? 'Turned on the MCP server' : 'Turned off the MCP server')
   return { enabled: on }
@@ -514,6 +516,7 @@ export function setTool(inst: Instance, actor: Actor, id: string, on: boolean) {
       'FORBIDDEN',
     )
   const off = disabledTools(inst)
+  if (off.has(id) === !on) return toolStates(inst)
   if (on) off.delete(id)
   else off.add(id)
   inst.settings.set('mcpDisabledTools', [...off])
@@ -601,6 +604,7 @@ export async function handleMcp(
       { error: 'Send an access token as Authorization: Bearer <token>' },
       { status: 401, headers: { 'www-authenticate': 'Bearer' } },
     )
+  inst.auth.touchApiToken(actor.id)
 
   let body: any
   try {

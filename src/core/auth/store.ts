@@ -9,6 +9,7 @@ import {
   lt,
   ne,
   notInArray,
+  or,
 } from 'drizzle-orm'
 
 import type { DB } from '../db'
@@ -222,12 +223,25 @@ export class AuthStore {
       .from(apiTokens)
       .where(eq(apiTokens.tokenHash, sha256(token)))
       .get()
-    if (!r) return null
-    // Like sessions: write "last used" at most once a minute, not on every MCP call.
+    return r ?? null
+  }
+
+  /** Marks a token used once a request with it was let in. Like sessions: at most once a minute. */
+  touchApiToken(id: string) {
     const t = this.now()
-    if (!r.lastUsedAt || t.getTime() - r.lastUsedAt.getTime() > 60_000)
-      this.db.update(apiTokens).set({ lastUsedAt: t }).where(eq(apiTokens.id, r.id)).run()
-    return r
+    this.db
+      .update(apiTokens)
+      .set({ lastUsedAt: t })
+      .where(
+        and(
+          eq(apiTokens.id, id),
+          or(
+            isNull(apiTokens.lastUsedAt),
+            lt(apiTokens.lastUsedAt, new Date(t.getTime() - 60_000)),
+          ),
+        ),
+      )
+      .run()
   }
 
   listApiTokens(): ApiTokenRow[] {
