@@ -1371,6 +1371,8 @@ describe('web app', () => {
     await see(page.getByText('Restored your unsaved changes'))
     await page.getByRole('dialog').getByRole('button', { name: 'Save draft' }).click()
     await gone(page.getByRole('dialog'))
+    // Toasts wait while the pointer is on them.
+    await page.mouse.move(0, 0)
     await gone(page.getByText('Restored your unsaved changes'))
     await page.locator('.qrow', { hasText: 'A whole thought' }).click()
     await see(page.locator('#cm-text'))
@@ -1429,7 +1431,7 @@ describe('web app', () => {
       await see(page.locator('.toast'), done)
     }
     const mine = async (text: string) =>
-      ((await c.ok('posts.list', {})) as { id: string; text: string; status: string }[]).filter(
+      (await c.ok<{ text: string; status: string }[]>('posts.list', {})).filter(
         (p) => p.text === text,
       )
     // A new post published again goes out once.
