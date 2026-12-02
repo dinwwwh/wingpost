@@ -910,6 +910,16 @@ export async function finishOAuth(inst: Instance, platformId: string, params: UR
   const p = platform(platformId)
   const account = await keepingSignIn(inst, r.id, async () => {
     let acc = await p.callback!(ctxOf(inst, r), params, callbackUrl(inst, p.id))
+    // After Disconnect the token is gone, so the login's first Page comes back: keep the one this
+    // channel posted as when the login still has it.
+    if (
+      p.choose &&
+      r.accountId &&
+      acc.id !== r.accountId &&
+      !twinOf(inst, r.id, r.accountId) &&
+      p.choices?.(ctxFor(inst, r.id)).some((c) => c.id === r.accountId)
+    )
+      acc = await p.choose(ctxFor(inst, r.id), r.accountId)
     // A login with several Pages picks the first: when that one is connected already, take one
     // that is not (adding a second Facebook Page).
     if (twinOf(inst, r.id, acc.id) && p.choose) {

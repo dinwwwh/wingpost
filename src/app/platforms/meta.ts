@@ -87,7 +87,14 @@ export function mediaLink(m: MediaFile, platform: string, jpeg = false): string 
 }
 
 /** The long-lived token (60 days, renewed weekly while in use) and who it posts as. */
-export type MetaToken = { token: string; userId: string; username: string; at: number }
+export type MetaToken = {
+  token: string
+  userId: string
+  username: string
+  at: number
+  /** What the sign-in asked for, so a feature turned on later asks to connect again. */
+  scopes?: string[]
+}
 
 const DAY = 24 * 3600_000
 
@@ -240,7 +247,13 @@ export function metaApi(o: {
       await ctx.fetch(`${o.graph}/access_token?${q}`),
       `${o.name} long-lived token`,
     )
-    ctx.saveToken({ token: long.access_token, userId: '', username: '', at: Date.now() })
+    ctx.saveToken({
+      token: long.access_token,
+      userId: '',
+      username: '',
+      at: Date.now(),
+      scopes: ctx.scopes,
+    })
   }
 
   return { tokenOf, fresh, api, newest, ready, authorize, signIn }

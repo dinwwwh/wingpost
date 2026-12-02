@@ -114,6 +114,18 @@ describe('AI agents over MCP', () => {
     })
     expect(many.status).toBe(400)
     expect((await many.json()).error.message).toBe('Too many messages: send at most 20 at once.')
+    // A message that is not one is told so, not met with silence.
+    const raw = async (body: unknown) => {
+      const r = await fetch(new URL('mcp', s.base), {
+        method: 'POST',
+        headers: { 'authorization': `Bearer ${token}`, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+      const j = await r.json()
+      return Array.isArray(j) ? j.map((x) => x.error.code) : j.error.code
+    }
+    for (const body of [[], 5, [5], { jsonrpc: '2.0', id: 1 }])
+      expect(await raw(body)).toEqual(Array.isArray(body) && body.length ? [-32600] : -32600)
     // Nothing private was ever asked for.
     expect(up.find((x) => x.host !== 'files.example').map((x) => x.host)).toEqual([])
     // Each request went to the address that was checked, not a fresh lookup of the name.
@@ -488,6 +500,21 @@ describe('AI agents over MCP', () => {
       })
     const [a, b] = [(await send()).structuredContent, (await send()).structuredContent]
     expect(b.id).toBe(a.id)
+    // A repeat never changes the post, whatever it says: that is update_post, which can be off.
+    await c.ok('mcp.setTool', { id: 'update_post', on: false })
+    for (const [tool, args] of [
+      ['schedule_post', { channels: ['x'], text: 'Rewritten', at: '2031-06-01T09:00Z' }],
+      ['publish_now', { channels: ['bluesky'], text: 'Now' }],
+      ['create_draft', { channels: ['bluesky'], text: 'Draft' }],
+    ] as const)
+      expect((await call(writer, tool, { ...args, key })).structuredContent).toMatchObject({
+        id: a.id,
+        status: 'scheduled',
+        text: 'Once',
+        channels: ['bluesky'],
+        scheduled_at: '2031-02-01T09:00:00.000Z',
+      })
+    await c.ok('mcp.setTool', { id: 'update_post', on: true })
     // Another agent's same key is its own.
     const other = await agent('write', 'Other')
     const o = await call(other, 'create_draft', { channels: ['bluesky'], text: 'Mine', key })
