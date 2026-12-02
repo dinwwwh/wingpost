@@ -203,9 +203,16 @@ function Side({ m, onDeleted }: { m: MediaItem; onDeleted: () => void }) {
   const [alt, setAlt] = React.useState(m.alt)
   // With the alt text as typed, even before its save comes back.
   const use = () => compose({ media: [{ ...m, alt }] })
+  const saved = React.useRef<string | null>(m.alt)
+  const typed = React.useRef(alt)
   const saveAlt = async () => {
-    if (alt !== m.alt) await act(api.media.setAlt({ id: m.id, alt }), 'Alt text saved')
+    const v = typed.current
+    if (v === saved.current) return
+    saved.current = v
+    if (!(await act(api.media.setAlt({ id: m.id, alt: v }), 'Alt text saved'))) saved.current = null
   }
+  // Leaving the file (Back, another page or file) saves what was typed, as clicking away does.
+  React.useEffect(() => () => void saveAlt(), [])
   const del = async () => {
     if (await act(api.media.remove({ id: m.id }), `Deleted ${m.name}`)) onDeleted()
   }
@@ -258,7 +265,10 @@ function Side({ m, onDeleted }: { m: MediaItem; onDeleted: () => void }) {
           value={alt}
           maxLength={MAX_ALT}
           disabled={!canDraft}
-          onChange={(e) => setAlt(e.target.value)}
+          onChange={(e) => {
+            typed.current = e.target.value
+            setAlt(e.target.value)
+          }}
           onBlur={saveAlt}
           placeholder="Describe what is in the file for people using screen readers"
         />

@@ -138,10 +138,18 @@ function Shell() {
     const nav = navigator as any
     ;(state.unread ? nav.setAppBadge?.(state.unread) : nav.clearAppBadge?.())?.catch?.(() => {})
   }, [state.unread])
-  // Opened from a notification or a deep link: ?post=<id>
+  // Opened from a notification or a deep link: ?post=<id>. Opened once: a reload keeps the page.
   React.useEffect(() => {
-    const id = new URLSearchParams(location.search).get('post')
-    if (id) compose({ id })
+    const q = new URLSearchParams(location.search)
+    const id = q.get('post')
+    if (!id) return
+    compose({ id })
+    q.delete('post')
+    history.replaceState(
+      history.state,
+      '',
+      location.pathname + (q.size ? `?${q}` : '') + location.hash,
+    )
   }, [])
   const failed = state.counts.failed
   return (

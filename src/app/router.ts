@@ -484,13 +484,17 @@ const appRouter = {
     saveSchedule: full
       .input(
         z.object({
-          every: z.literal(Object.keys(backup.EVERY).map(Number) as backup.Schedule['every'][]),
-          keep: z.number().int().min(1).max(365),
+          every: z
+            .literal(Object.keys(backup.EVERY).map(Number) as backup.Schedule['every'][])
+            .optional(),
+          keep: z.number().int().min(1).max(365).optional(),
         }),
       )
+      // Only what changed: a tab open since before another tab's change does not undo it.
       .handler(({ input, context }) => {
-        backup.saveSchedule(context.inst, context.actor, input)
-        return input
+        const s = { ...backup.schedule(context.inst), ...input }
+        backup.saveSchedule(context.inst, context.actor, s)
+        return s
       }),
     now: full.handler(async ({ context }) => {
       const b = await backup.backUp(context.inst)

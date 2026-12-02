@@ -543,6 +543,67 @@ describe('web app', () => {
     await page.close()
   }, 60_000)
 
+  test('analytics offers only channels with numbers, and shows all channels again when the one picked is removed', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    await connectAll(c)
+    await connectTelegram(c)
+    await connectMastodon(c)
+    const name = async (id: string) => {
+      const ch = (await c.ok<any[]>('channels.list')).find((x) => x.id === id)
+      return ch.account?.name ?? ch.name
+    }
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'full', 'Numbers')
+    await page.goto(s.base + 'analytics')
+    const chips = page.locator('.an-chs .anch')
+    await see(chips, await name('mastodon'))
+    // Telegram reports no numbers, so there is nothing to pick it for.
+    expect(await chips.allInnerTexts()).not.toContain(await name('telegram'))
+    await chips.filter({ hasText: await name('mastodon') }).click()
+    await see(page.locator('.anch-on'), await name('mastodon'))
+    await c.ok('channels.remove', { id: 'mastodon' })
+    // The app checks again when its window comes back into focus.
+    await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+    await see(page.locator('.anch-on'), 'All channels')
+    await page.close()
+  })
+
+  test('a new post starts in its text, and closing it puts focus back on New post', async () => {
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'full', 'Keys')
+    const open = page.getByRole('button', { name: 'New post', exact: true })
+    await open.focus()
+    await page.keyboard.press('Enter')
+    await see(page.getByRole('dialog'))
+    await until(async () => page.evaluate(() => document.activeElement?.id === 'cm-text'))
+    await page.keyboard.press('Escape')
+    await gone(page.getByRole('dialog'))
+    await until(async () =>
+      page.evaluate(() => document.activeElement?.textContent?.includes('New post') ?? false),
+    )
+    await page.close()
+  })
+
+  test('alt text typed in Media is saved when you go Back', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    const m = await uploadPng(c, 'back.png', '')
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'full', 'Alt')
+    await page.goto(s.base + 'calendar')
+    await page.getByRole('button', { name: 'Media' }).click()
+    await page.locator('.mtile', { hasText: 'back.png' }).click()
+    await page.getByLabel('Alt text').fill('A blue square')
+    await page.goBack()
+    await until(
+      async () =>
+        (await c.ok('media.list')).items.find((x: any) => x.id === m.id).alt === 'A blue square',
+    )
+    await c.ok('media.remove', { id: m.id })
+    await page.close()
+  })
+
   test('a read-only session sees everything but cannot change it', async () => {
     const c = await signIn(s, 'full', 'API')
     await c.ok('settings.finishSetup')
@@ -1799,7 +1860,19 @@ describe('web app', () => {
     await page.getByRole('button', { name: 'Back up now' }).click()
     await see(page.locator('.bk-list .drow'), /^wingpost-\d{8}-\d{6}\.tar/)
     expect(await page.content()).not.toContain('s3-secret-value')
+    // A tab left open keeps a schedule change made in another tab.
+    const other = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(other, 'full', 'Other tab')
+    await other.goto(s.base + 'settings/backup')
+    await see(other.getByRole('combobox', { name: /^Keep/ }))
+    await page.getByRole('combobox', { name: /^Back up/ }).selectOption({ label: 'Every week' })
+    await see(page.locator('.toast'), 'Saved')
+    await other.getByRole('combobox', { name: /^Keep/ }).selectOption({ label: 'The last 30' })
+    await until(async () => (await c.ok('backup.state')).schedule.keep === 30)
+    expect((await c.ok('backup.state')).schedule).toEqual({ every: 168, keep: 30 })
+    await other.close()
     await page.close()
+    await c.ok('backup.saveSchedule', { every: 24, keep: 14 })
     await c.ok('backup.removeStorage')
     void s3.stop()
   }, 30_000)

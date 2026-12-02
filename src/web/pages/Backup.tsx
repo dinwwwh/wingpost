@@ -52,7 +52,7 @@ export function Backup() {
   // It lists the bucket first, which can take a few seconds.
   if (!b) return <div className="empty">Loading backups…</div>
   const sched = (patch: Partial<BackupState['schedule']>) =>
-    act(api.backup.saveSchedule({ ...b.schedule, ...patch }), 'Saved')
+    act(api.backup.saveSchedule(patch), 'Saved')
   const lastAt = b.last?.at
   const next = b.nextAt
   const nextText = !next
