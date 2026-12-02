@@ -11,7 +11,10 @@ type JobHandler = (payload: any, job: JobRow) => Promise<void>
 
 /** Thrown by a handler to stop retries (e.g. bad credentials). */
 export class PermanentError extends Error {}
-/** Throw from a handler to try again no sooner than `ms` from now (a rate limit that says when). */
+/**
+ * Throw from a handler to try again no sooner than `ms` from now (a rate limit that says when).
+ * Waiting is not trying, so a job doing this gets twice its usual runs.
+ */
 export class RetryLater extends Error {
   constructor(
     message: string,
@@ -136,7 +139,7 @@ export class Jobs {
       .select()
       .from(jobs)
       .where(and(eq(jobs.status, 'pending'), lte(jobs.runAt, t), inArray(jobs.kind, kinds)))
-      .orderBy(asc(jobs.runAt))
+      .orderBy(asc(jobs.runAt), asc(jobs.id))
       .limit(free)
       .all()
     for (const job of due) {
@@ -170,7 +173,9 @@ export class Jobs {
         .run()
     } catch (e) {
       const msg = errMsg(e)
-      const final = e instanceof PermanentError || attempts >= job.maxAttempts
+      const final =
+        e instanceof PermanentError ||
+        attempts >= job.maxAttempts * (e instanceof RetryLater ? 2 : 1)
       // A rate limit that says when to come back wins over the usual backoff.
       const backoff = Math.max(
         Math.min(60 * 60_000, this.retryBaseMs * 2 ** (attempts - 1)),

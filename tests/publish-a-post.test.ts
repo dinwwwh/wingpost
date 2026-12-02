@@ -1384,7 +1384,7 @@ describe('publishing a post', () => {
     delete up.fail['api.x.com/2/tweets']
   })
 
-  test('a rate limit waits as long as the platform asks', async () => {
+  test('a rate limit waits as long as the platform asks, or until Bluesky says it resets', async () => {
     up.fail['com.atproto.repo.createRecord'] = {
       status: 429,
       body: { error: 'RateLimitExceeded', message: 'Rate Limit Exceeded' },
@@ -1397,6 +1397,19 @@ describe('publishing a post', () => {
     const tries = up.seen.filter((x) => x.path.endsWith('createRecord'))
     expect(tries.length).toBe(2)
     expect(tries[1].at - tries[0].at).toBeGreaterThanOrEqual(1900)
+    // Bluesky itself says when its limit resets, in epoch seconds.
+    up.fail['com.atproto.repo.createRecord'] = {
+      status: 429,
+      body: { error: 'RateLimitExceeded', message: 'Rate Limit Exceeded' },
+      headers: { 'ratelimit-reset': String(Math.ceil((Date.now() + 2000) / 1000)) },
+      times: 1,
+    }
+    up.clear()
+    const q = await c.ok('posts.save', { channels: ['bluesky'], text: 'Busy night', action: 'now' })
+    await waitForPost(c, q.id, 'published')
+    const again = up.seen.filter((x) => x.path.endsWith('createRecord'))
+    expect(again.length).toBe(2)
+    expect(again[1].at - again[0].at).toBeGreaterThanOrEqual(1900)
   })
 
   test("a Mastodon limit waits for the server's reset time", async () => {
@@ -1498,6 +1511,10 @@ describe('publishing a post', () => {
     expect(draft.status).toBe(409)
     expect(draft.error.message).toContain('cannot be a draft again')
     await c.ok('posts.remove', { id: q.id })
+    // Deleting it here does not take it down on Bluesky, and Activity says so.
+    expect((await c.ok('audit.list', { action: 'post.delete' }))[0].summary).toMatch(
+      /^Deleted the post “Daily cap” on .+ from Wingpost\. It stays live on Bluesky$/,
+    )
   }, 30_000)
 
   test('a big upload on a slow line gets more time', async () => {
@@ -2259,7 +2276,10 @@ describe('a post is never sent twice', () => {
       thread: ['Fix two'],
       action: 'now',
     })
-    expect((await final(p.id, 'failed')).targets[0].status).toBe('failed')
+    const failed = await final(p.id, 'failed')
+    expect(failed.targets[0].status).toBe('failed')
+    // It says which part failed, and that the one before it is out.
+    expect(failed.failReason).toStartWith('X: Part 2 of 2 failed (part 1 is out): ')
     // The part already live cannot change: the rest is matched to it by position.
     const fix = { id: p.id, channels: ['x'], text: 'Fix one', thread: ['Fix two, fixed'] }
     expect(await c.err('posts.save', { ...fix, text: 'Fix one, edited', action: 'now' })).toBe(
@@ -2817,6 +2837,46 @@ describe('channels and limits', () => {
   })
 })
 
+describe('a rate limit next to a short outage', () => {
+  test("a channel waiting out its limit is not failed by another channel's quick retries", async () => {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url })
+    try {
+      const c2 = await signIn(s2, 'full', 'Laptop')
+      await connectAll(c2)
+      await connectMastodon(c2)
+      // X says its limit resets in 4 seconds; Mastodon fails three quick tries meanwhile.
+      up2.fail['api.x.com/2/tweets'] = {
+        status: 429,
+        body: { title: 'Too Many Requests' },
+        method: 'POST',
+        times: 1,
+        headers: {
+          'x-rate-limit-remaining': '0',
+          'x-rate-limit-reset': String(Math.ceil((Date.now() + 4000) / 1000)),
+        },
+      }
+      up2.fail['social.example/api/v1/statuses'] = {
+        status: 503,
+        body: { error: 'Service Unavailable' },
+        method: 'POST',
+        times: 3,
+      }
+      const p = await c2.ok('posts.save', {
+        channels: ['x', 'mastodon'],
+        text: 'Limit and outage',
+        action: 'now',
+      })
+      await waitForPost(c2, p.id, 'published', 20_000)
+      expect(up2.find((x) => x.path === '/2/tweets' && x.method === 'POST')).toHaveLength(2)
+      expect(up2.find((x) => x.path === '/api/v1/statuses' && x.method === 'POST')).toHaveLength(4)
+    } finally {
+      await s2.stop()
+      void up2.stop()
+    }
+  }, 40_000)
+})
+
 describe('when Wingpost was off', () => {
   test('a post more than a day late waits for you, a less late one goes out, and a paused queue still posts on resume', async () => {
     const up2 = startUpstream()
@@ -2865,4 +2925,55 @@ describe('when Wingpost was off', () => {
       void up2.stop()
     }
   }, 90_000)
+
+  test('posts caught up after being off go out in their order on each channel', async () => {
+    const up2 = startUpstream()
+    let s1 = await startServer({ upstream: up2.url })
+    try {
+      let c1 = await signIn(s1, 'full', 'Laptop')
+      await connectAll(c1)
+      const img = await uploadPng(c1)
+      const at = new Date(Date.now() + 3600_000)
+      const ids: string[] = []
+      // The first has a photo, so it takes longest to send.
+      for (const [i, text] of ['First', 'Second', 'Third', 'Fourth'].entries())
+        ids.push(
+          (
+            await c1.ok('posts.save', {
+              channels: ['x', 'bluesky'],
+              text,
+              action: 'schedule',
+              scheduledAt: at,
+              media: i ? [] : [{ id: img.id }],
+            })
+          ).id,
+        )
+      // Off for five hours past the first one's time, an hour apart.
+      await s1.stop()
+      const db = new Database(join(s1.dataDir, 'wingpost.sqlite'))
+      for (const [i, id] of ids.entries()) {
+        const t = Date.now() - (5 - i) * 3600_000
+        db.run('UPDATE posts SET scheduled_at = ? WHERE id = ?', [t, id])
+        db.run(
+          `UPDATE jobs SET run_at = ? WHERE kind = 'post.publish' AND status = 'pending' AND json_extract(payload, '$.postId') = ?`,
+          [t, id],
+        )
+      }
+      db.close()
+      up2.clear()
+      s1 = await startServer({ upstream: up2.url, dataDir: s1.dataDir })
+      c1 = await signIn(s1, 'full', 'Laptop')
+      for (const id of ids) await waitForPost(c1, id, 'published', 20_000)
+      const order = ['First', 'Second', 'Third', 'Fourth']
+      expect(
+        up2.find((x) => x.path === '/2/tweets' && x.method === 'POST').map((x) => x.body.text),
+      ).toEqual(order)
+      expect(
+        up2.find((x) => x.path.endsWith('createRecord')).map((x) => x.body.record.text),
+      ).toEqual(order)
+    } finally {
+      await s1.stop()
+      void up2.stop()
+    }
+  }, 60_000)
 })

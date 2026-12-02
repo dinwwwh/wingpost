@@ -1,3 +1,4 @@
+import { BRAND } from '../../brand'
 import type { Actor } from '../../core/auth/provider'
 import type { Instance } from '../../core/instance'
 import { nameOf, namesOf } from './channels'
@@ -32,12 +33,18 @@ export function auditPost(
       ? p.targets.filter((t) => t.status !== 'published').map((t) => t.channelId)
       : p.channels
   const what = `“${snip(p.text)}”${on(inst, ids)}`
+  // Deleting a post here never takes it down where it is out already.
+  const live = p.targets
+    .filter((t) => t.status === 'published' || t.remoteId)
+    .map((t) => t.channelId)
   const verbs: Record<string, string> = {
     'post.draft': `Saved a draft: ${what}`,
     'post.schedule': `Scheduled ${what} for ${when(inst, p.scheduledAt)}`,
     'post.queue': `Added ${what} to the queue at ${when(inst, p.scheduledAt)}`,
     'post.now': `Sent ${what} to publish now`,
-    'post.delete': `Deleted the post ${what}`,
+    'post.delete': live.length
+      ? `Deleted the post ${what} from ${BRAND.name}. It stays live${on(inst, live)}`
+      : `Deleted the post ${what}`,
     'post.move': `Moved ${what} to ${when(inst, p.scheduledAt)}`,
     'post.retry': `Retried ${what}`,
     'post.published': `Published ${what}`,
