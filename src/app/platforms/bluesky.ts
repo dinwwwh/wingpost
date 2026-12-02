@@ -177,7 +177,12 @@ async function richText(
     text += shown
     facets.push({
       index: { byteStart: start, byteEnd: start + bytes(shown) },
-      features: [{ $type: 'app.bsky.richtext.facet#link', uri: m[0] }],
+      features: [
+        {
+          $type: 'app.bsky.richtext.facet#link',
+          uri: m[0].replace(/^https?/i, (x) => x.toLowerCase()),
+        },
+      ],
     })
     last = m.index + m[0].length
   }

@@ -91,8 +91,8 @@ function countX(text: string): number {
 export const linkCount = (text: string) =>
   new Set(text.match(LINK)?.map((l) => l.replace(/^https?:\/\//i, ''))).size
 
-/** Links in post text, without trailing punctuation or quotes (brackets only when opened inside). */
-export const LINK_RE = new RegExp(`https?://[^\\s<>"']*${END}`, 'gu')
+/** Links in post text (a phone may type "Https://"), without trailing punctuation or quotes (brackets only when opened inside). */
+export const LINK_RE = new RegExp(`https?://[^\\s<>"']*${END}`, 'giu')
 
 /** The first link in the text, as a full address; with `bare`, also one typed without https://. */
 export function firstLink(text: string, bare = false): string | undefined {
@@ -137,10 +137,12 @@ export function withMention(mention: string | null | undefined, text: string) {
   return named ? text : `${mention} ${text}`
 }
 
-/** Mastodon counts each link as 23 characters, and @name@server as @name. */
+/** Mastodon counts each link as 23 characters, and @name@server as @name (names may hold . and -). */
 const countMastodon = (text: string) =>
   graphemes(
-    text.replace(LINK_RE, 'x'.repeat(23)).replace(/(^|[^\w@])(@\w+)@[\w.-]+\.[a-z]{2,}/gi, '$1$2'),
+    text
+      .replace(LINK_RE, 'x'.repeat(23))
+      .replace(/(^|[^\w@])(@\w+(?:[.-]+\w+)*)@[\w.-]+\.[a-z]{2,}/gi, '$1$2'),
   )
 
 /** Threads counts characters, but each emoji as its UTF-8 bytes (usually 4). */
@@ -156,7 +158,7 @@ export function shownLink(id: string, u: string) {
   if (id === 'bluesky') return shortLink(u)
   const max = ({ x: 25, mastodon: 30, threads: 30 } as Record<string, number>)[id]
   if (!max) return u
-  const bare = u.replace(/^https?:\/\/(www\.)?/, '')
+  const bare = u.replace(/^https?:\/\/(www\.)?/i, '')
   return bare.length > max ? bare.slice(0, max) + '…' : bare
 }
 
