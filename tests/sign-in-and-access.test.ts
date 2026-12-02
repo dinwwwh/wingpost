@@ -163,6 +163,24 @@ describe('signing in with a code from the server', () => {
     expect(r.status).toBe(403)
   })
 
+  test('the app works through a share link or tunnel that forwards to this server', async () => {
+    // The tunnel (like a Kiri share) connects from this machine and names the public address.
+    const through = (origin: string, forwardedHost: string) =>
+      fetch(new URL('api/rpc/auth/me', s.base), {
+        method: 'POST',
+        headers: {
+          'origin': origin,
+          'x-forwarded-host': forwardedHost,
+          'x-forwarded-proto': 'https',
+          'content-type': 'application/json',
+        },
+        body: '{}',
+      }).then((r) => r.status)
+    expect(await through('https://myapp.runkiri.cloud', 'myapp.runkiri.cloud')).toBe(200)
+    // Another site is still turned away, whatever the tunnel says.
+    expect(await through('https://evil.example', 'myapp.runkiri.cloud')).toBe(403)
+  })
+
   test('other websites cannot get around that with a token header', async () => {
     const a = await signIn(s, 'full')
     const r = await fetch(new URL('api/rpc/tokens/create', s.base), {
