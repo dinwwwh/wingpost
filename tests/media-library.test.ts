@@ -95,11 +95,16 @@ describe('media library', () => {
     expect((await (await sendFile(c, '', 'placeholder.jpg')).json()).error).toBe(
       'placeholder.jpg is empty.',
     )
-    // A damaged photo (only its first bytes) is refused now, not when a post with it is due.
+    // A damaged photo (only its first bytes, or cut off half way, as a download that stopped) is
+    // refused now, not when a post with it is due.
+    const whole = photo(600, 400)
+    const webp = await new Bun.Image(whole).webp().bytes()
     for (const [bytes, name] of [
       [new Uint8Array([0xff, 0xd8, 0xff]), 'cut.jpg'],
       [new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]), 'cut.png'],
       ['GIF89a', 'cut.gif'],
+      [whole.subarray(0, whole.length / 2), 'half.png'],
+      [new Uint8Array(webp.subarray(0, webp.length / 2)), 'half.webp'],
     ] as const)
       expect((await (await sendFile(c, bytes, name)).json()).error).toBe(
         `${name} cannot be read as a photo. It may be damaged: save it again.`,

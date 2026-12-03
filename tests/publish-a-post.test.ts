@@ -2634,6 +2634,80 @@ describe('a post is never sent twice', () => {
     expect(made).toHaveLength(1)
   }, 30_000)
 
+  test('a Mastodon or Bluesky post that may be out, then edited or with a part taken off, goes out as now written', async () => {
+    up.clear()
+    const lost = (after = 0) =>
+      ({
+        status: 0,
+        body: null,
+        method: 'POST',
+        lost: true,
+        hangMs: 5000,
+        after,
+        times: 1,
+      }) as const
+    const masto = () => [...up.state.mastoStatuses.values()].map((x) => x.status as string)
+    // Edited after "Not sure": the edit is sent, as on X.
+    up.fail['social.example/api/v1/statuses'] = lost()
+    const p = await c.ok('posts.save', { channels: ['mastodon'], text: 'Typo hree', action: 'now' })
+    expect((await final(p.id, 'failed')).failReason).toContain('Not sure Mastodon got the post')
+    await c.ok('posts.save', { id: p.id, channels: ['mastodon'], text: 'Typo here', action: 'now' })
+    await final(p.id, 'published')
+    expect(masto()).toContain('Typo here')
+    // Part 2 is out though its answer was lost: taken off the post, part 3 still goes out.
+    up.fail['social.example/api/v1/statuses'] = lost(1)
+    const t = await c.ok('posts.save', {
+      channels: ['mastodon'],
+      text: 'Masto one',
+      thread: ['Masto two', 'Masto three'],
+      action: 'now',
+    })
+    expect((await final(t.id, 'failed')).failReason).toContain('Not sure Mastodon got part 2')
+    await c.ok('posts.save', {
+      id: t.id,
+      channels: ['mastodon'],
+      text: 'Masto one',
+      thread: ['Masto three'],
+      action: 'now',
+    })
+    await final(t.id, 'published')
+    expect(masto().filter((x) => x.startsWith('Masto '))).toEqual([
+      'Masto one',
+      'Masto two',
+      'Masto three',
+    ])
+    // The same on Bluesky, which could not be asked meanwhile whether part 2 is there.
+    up.fail['com.atproto.repo.createRecord'] = { ...lost(1), method: undefined }
+    up.fail['com.atproto.repo.getRecord'] = {
+      status: 502,
+      body: { error: 'BadGateway' },
+      times: 99,
+    }
+    const b = await c.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Sky one',
+      thread: ['Sky two', 'Sky three'],
+      action: 'now',
+    })
+    await until(async () => {
+      const x = await c.ok('posts.get', { id: b.id })
+      return x.status === 'scheduled' && !!x.failReason
+    }, 15_000)
+    await c.ok('posts.save', {
+      id: b.id,
+      channels: ['bluesky'],
+      text: 'Sky one',
+      thread: ['Sky three'],
+      action: 'now',
+    })
+    delete up.fail['com.atproto.repo.getRecord']
+    await final(b.id, 'published')
+    const sky = up
+      .find((x) => x.path.endsWith('createRecord'))
+      .map((x) => x.body.record.text as string)
+    expect(sky).toContain('Sky three')
+  }, 60_000)
+
   test('stopping the server (docker stop) while an Instagram post goes out lets Instagram still fetch its photo', async () => {
     const up2 = startUpstream()
     const a = await startServer({ upstream: up2.url })
@@ -2870,6 +2944,50 @@ describe('a post is never sent twice', () => {
       const failed = await waitForPost(c3, p.id, 'failed', 15_000)
       expect(failed.failReason).toContain('Not sure X got the post')
       expect(up2.find((x) => x.path === '/2/tweets' && x.method === 'POST')).toHaveLength(1)
+    } finally {
+      await b.stop()
+      void up2.stop()
+    }
+  }, 60_000)
+
+  test('a thread partly out, then missed while Wingpost was off, says what is out already', async () => {
+    const up2 = startUpstream()
+    // Long waits between tries, so the post still waits to try again when the server stops.
+    const env = { WINGPOST_UPSTREAM_TIMEOUT_MS: '1000', WINGPOST_RETRY_BASE_MS: '600000' }
+    const a = await startServer({ upstream: up2.url, env })
+    const c2 = await signIn(a, 'full', 'Laptop')
+    await connectAll(c2)
+    up2.fail['api.x.com/2/tweets'] = {
+      status: 503,
+      body: { title: 'Service Unavailable' },
+      method: 'POST',
+      after: 1,
+      times: 1,
+    }
+    const p = await c2.ok('posts.save', {
+      channels: ['x'],
+      text: 'Off one',
+      thread: ['Off two', 'Off three'],
+      action: 'now',
+    })
+    await until(async () => {
+      const x = await c2.ok('posts.get', { id: p.id })
+      return x.status === 'scheduled' && !!x.failReason
+    })
+    await a.stop()
+    // Off for two days.
+    const db = new Database(join(a.dataDir, 'wingpost.sqlite'))
+    const t = Date.now() - 2 * 86400_000
+    db.run(`UPDATE jobs SET run_at = ? WHERE kind = 'post.publish' AND status = 'pending'`, [t])
+    db.run('UPDATE posts SET scheduled_at = ? WHERE id = ?', [t, p.id])
+    db.close()
+    const b = await startServer({ upstream: up2.url, dataDir: a.dataDir, env })
+    try {
+      const c3 = await signIn(b, 'full', 'Laptop')
+      const missed = await waitForPost(c3, p.id, 'failed', 15_000)
+      // Not written again as a new post: Retry, or a new time, sends only the rest.
+      expect(missed.failReason).toStartWith('Missed its time')
+      expect(missed.failReason).toContain('X: part 1 is out already; Retry sends the rest.')
     } finally {
       await b.stop()
       void up2.stop()

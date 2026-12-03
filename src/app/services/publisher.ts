@@ -1,6 +1,7 @@
-import { and, eq, inArray, isNotNull, ne } from 'drizzle-orm'
+import { and, eq, inArray, ne } from 'drizzle-orm'
 
 import { BRAND } from '../../brand'
+import { sha256 } from '../../core/auth/tokens'
 import { errMsg } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { type JobRow, NotNow, PermanentError, RetryLater } from '../../core/jobs'
@@ -84,23 +85,28 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
   if (!post || (post.status !== 'scheduled' && post.status !== 'publishing')) return
   if (missed(inst, job)) {
     // A channel it was going out on when the server stopped may have it already: say so there,
-    // so Retry is not taken as safe to send again.
-    const going = inst.db
-      .select()
-      .from(postTargets)
-      .where(and(eq(postTargets.postId, postId), isNotNull(postTargets.sending)))
-      .all()
+    // so Retry is not taken as safe to send again. One with parts out says so, so it is not
+    // written again as a new post.
+    const targets = inst.db.select().from(postTargets).where(eq(postTargets.postId, postId)).all()
     const names = channels.namesOf(
       inst,
-      going.map((tg) => tg.channelId),
+      targets.map((tg) => tg.channelId),
     )
     const lines = [
       `Missed its time (${when(inst, post.scheduledAt ?? job.runAt)}) while ${BRAND.name} was off. Use Retry to post it now, or pick a new time.`,
     ]
-    for (const [n, tg] of going.entries()) {
+    for (const [n, tg] of targets.entries()) {
+      const out = tg.remoteParts?.filter(Boolean).length ?? 0
+      if (tg.sending == null) {
+        if (tg.status !== 'published' && out)
+          lines.push(
+            `${names[n]}: ${out === 1 ? 'part 1 is' : `parts 1 to ${out} are`} out already; Retry sends the rest.`,
+          )
+        continue
+      }
       const msg = unsure(
         names[n],
-        itemName(inst, post, tg, tg.sending!),
+        itemName(inst, post, tg, tg.sending),
         tg.remoteParts?.length ?? 0,
       )
       inst.db
@@ -198,7 +204,14 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
         set({ status: 'published', sending: null, error: null, retryAt: null })
         return
       }
-      const key = (i: number) => `${post.createdAt.getTime()}|${postId}.${id}|${i}`
+      const main = tg.textOverride ?? post.text
+      const texts = textFor(p.threads, main, post.thread)
+      const comment = !!(p.firstComment && post.firstComment?.trim())
+      if (comment) texts.push(post.firstComment!)
+      // The same on every try of an item, and new once its words change: an item edited, or another
+      // moved into its place (one taken off), is a new post, not the one sent before at that place.
+      const key = (i: number) =>
+        `${post.createdAt.getTime()}|${postId}.${id}|${i}|${sha256(texts[i] ?? '').slice(0, 12)}`
 
       if (tg.sending != null) {
         // The last try sent this item and never heard back (a timeout or a crash): it may be live.
@@ -224,10 +237,6 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
         })
       }
 
-      const main = tg.textOverride ?? post.text
-      const texts = textFor(p.threads, main, post.thread)
-      const comment = !!(p.firstComment && post.firstComment?.trim())
-      if (comment) texts.push(post.firstComment!)
       const { media: takes } = channels.limitsOf(inst, r)
       let inflight: number | null = null
       // Something was sent with the sign-in in this run (not only parts saved before a restart).
