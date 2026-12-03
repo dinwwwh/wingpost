@@ -10,6 +10,7 @@ import {
   clock,
   fromZoned,
   hourLabel,
+  isDate,
   orpc,
   parts,
   plural,
@@ -102,7 +103,8 @@ export function Calendar() {
   // The day looked at is in the address (?d=), so Back from another page and a reload return to it.
   const [anchor, setAnchor] = React.useState(() => {
     const d = new URLSearchParams(location.search).get('d')
-    return d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : t
+    // A mistyped date (2026-13-01) in a link opens this week.
+    return d && isDate(d) ? d : t
   })
   React.useEffect(() => {
     const u = new URL(location.href)
@@ -460,11 +462,18 @@ export function Calendar() {
                         >
                           <span className="mev-time">{clock(x.at.time)}</span>
                           <span className="mev-text">{snippet(x)}</span>
-                          <span className="sr">{PST[x.status]}</span>
+                          <span className="sr">
+                            {PST[x.status]}, {p.dow} {p.num}
+                          </span>
                         </button>
                       ))}
                       {list.length > 3 && (
-                        <button type="button" className="mday-more" onClick={() => openWeek(d)}>
+                        <button
+                          type="button"
+                          className="mday-more"
+                          aria-label={`${list.length - 3} more on ${p.mon} ${p.num}`}
+                          onClick={() => openWeek(d)}
+                        >
                           +{list.length - 3} more
                         </button>
                       )}

@@ -176,7 +176,9 @@ export function Tile({
 }) {
   return (
     <span className={['tile', size, `t-${id}`].filter(Boolean).join(' ')} title={title}>
-      {short}
+      {/* A screen reader says the name, not the two letters. */}
+      <span aria-hidden={!!title}>{short}</span>
+      {title && <span className="sr">{title}</span>}
     </span>
   )
 }

@@ -5,12 +5,12 @@ import { createTanstackQueryUtils } from '@orpc/tanstack-query'
 import { QueryCache, QueryClient } from '@tanstack/react-query'
 
 import type { AppRouter } from '../app/router'
-import { addDays, fromZoned, zoned } from '../app/time'
+import { addDays, fromZoned, isDate, zoned } from '../app/time'
 import { BRAND } from '../brand'
 import { errMsg as coreErrMsg } from '../core/errors'
 import { allows, type Scope } from '../core/scopes'
 
-export { addDays, fromZoned, zoned }
+export { addDays, fromZoned, isDate, zoned }
 
 /** The app's base path, from the <base href> the server injects ("/" or "/wp/"). */
 export const BASE = new URL(document.baseURI).pathname
