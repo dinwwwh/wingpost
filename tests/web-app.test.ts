@@ -46,7 +46,17 @@ const track = (page: Page) => {
 const T = 10_000
 const see = (l: Locator, text?: string | RegExp) =>
   (text ? l.filter({ hasText: text }) : l).first().waitFor({ timeout: T })
-const gone = (l: Locator) => l.first().waitFor({ state: 'hidden', timeout: T })
+// Hidden, and a closed dialog's Back step done (a page load during it is cut off).
+const gone = async (l: Locator) => {
+  await l.first().waitFor({ state: 'hidden', timeout: T })
+  await l
+    .page()
+    .waitForFunction(
+      () => !history.state?.dialog || document.querySelector('dialog[open], [role=dialog]'),
+      null,
+      { timeout: T },
+    )
+}
 
 async function login(page: Page, scope: Scope, name: string) {
   await page.goto(s.base)
@@ -6029,17 +6039,16 @@ describe('many posts at one time, and Back after a closed post', () => {
     test('six posts at the same time in the week show two with their whole time, and list the rest', async () => {
       const at = nextWeek(2, 10)
       const ids: string[] = []
-      for (const ch of ['bluesky', 'x', 'facebook', 'bluesky', 'x', 'facebook'])
+      const save = async (ch: string, text: string, scheduledAt: Date) =>
         ids.push(
-          (
-            await api.ok('posts.save', {
-              channels: [ch],
-              text: `Launch on ${ch}`,
-              action: 'schedule',
-              scheduledAt: at,
-            })
-          ).id,
+          (await api.ok('posts.save', { channels: [ch], text, action: 'schedule', scheduledAt }))
+            .id,
         )
+      for (const ch of ['bluesky', 'x', 'facebook', 'bluesky', 'x', 'facebook'])
+        await save(ch, `Launch on ${ch}`, at)
+      // The hour after is crowded too.
+      for (const ch of ['bluesky', 'x', 'facebook'])
+        await save(ch, `Recap on ${ch}`, nextWeek(2, 11))
       const page = await open('Laptop')
       await page.getByRole('button', { name: 'Next week' }).click()
       const cards = page.locator('.ev', { hasText: 'Launch on' })
@@ -6059,6 +6068,15 @@ describe('many posts at one time, and Back after a closed post', () => {
       await more.click()
       const items = page.locator('.ev-more-item')
       expect(await items.count()).toBe(4)
+      // The open list sits over the next hour's "+1 more", and each post in it can be dragged.
+      const onTop = await items.evaluateAll((els) =>
+        els.map((el) => {
+          const r = el.getBoundingClientRect()
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+          return el.contains(hit) && el.getAttribute('draggable') === 'true'
+        }),
+      )
+      expect(onTop).toEqual([true, true, true, true])
       await items.first().click()
       await page.getByRole('dialog').waitFor({ timeout: T })
       await page.context().close()

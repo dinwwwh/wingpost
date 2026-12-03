@@ -6032,3 +6032,130 @@ describe('Instagram asks to try again', () => {
     }
   })
 })
+
+describe('Bluesky mentions and threads when something is off', () => {
+  let s: Server
+  let up: ReturnType<typeof startUpstream>
+  let c: Awaited<ReturnType<typeof signIn>>
+  // Posts deleted on Bluesky, by record key: Bluesky no longer finds them.
+  const deleted = new Set<string>()
+  let bsky: ReturnType<typeof Bun.serve>
+
+  beforeAll(async () => {
+    up = startUpstream()
+    bsky = Bun.serve({
+      port: 0,
+      async fetch(req) {
+        const u = new URL(req.url)
+        if (
+          u.pathname.endsWith('com.atproto.repo.getRecord') &&
+          deleted.has(u.searchParams.get('rkey')!)
+        )
+          return Response.json(
+            { error: 'RecordNotFound', message: 'Could not locate record' },
+            { status: 400 },
+          )
+        return fetch(up.url + u.pathname + u.search, {
+          method: req.method,
+          headers: req.headers,
+          body: req.body,
+        })
+      },
+    })
+    s = await startServer({
+      upstream: `http://127.0.0.1:${bsky.port}`,
+      env: { WINGPOST_UPSTREAM_TIMEOUT_MS: '1000' },
+    })
+    c = await signIn(s, 'full', 'Laptop')
+    await connectAll(c)
+  })
+  afterAll(async () => {
+    await s.stop()
+    void bsky.stop(true)
+    void up.stop()
+  })
+
+  const records = () => up.find((x) => x.path.endsWith('createRecord')).map((x) => x.body.record)
+
+  /** What each facet of a record covers, and what it links to. */
+  const facets = (record: any) => {
+    const bytes = new TextEncoder().encode(record.text)
+    return (record.facets ?? []).map((f: any) => [
+      new TextDecoder().decode(bytes.slice(f.index.byteStart, f.index.byteEnd)),
+      f.features[0].did ?? f.features[0].uri ?? f.features[0].tag,
+    ])
+  }
+
+  test('a Bluesky mention is not lost when Bluesky has a blip looking up the handle', async () => {
+    // A handle that does not exist is left as text, as bsky.app does.
+    up.fail['com.atproto.identity.resolveHandle'] = {
+      status: 400,
+      body: { error: 'InvalidRequest', message: 'Unable to resolve handle' },
+      times: 1,
+    }
+    up.clear()
+    const nobody = await c.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Hi @nobody.example.com',
+      action: 'now',
+    })
+    await waitForPost(c, nobody.id, 'published')
+    expect(facets(records()[0])).toEqual([])
+
+    // A lookup that fails for a moment (a gateway error) is no answer: the person would never be
+    // told they were mentioned, and the post cannot be sent again.
+    up.fail['com.atproto.identity.resolveHandle'] = {
+      status: 502,
+      body: { error: 'BadGateway', message: 'Bad gateway' },
+      times: 1,
+    }
+    up.clear()
+    const p = await c.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Thanks @ann.bsky.social for the help',
+      action: 'now',
+    })
+    await waitForPost(c, p.id, 'published', 20_000)
+    const sent = records()
+    expect(sent).toHaveLength(1)
+    expect(facets(sent[0])).toEqual([['@ann.bsky.social', 'did:plc:ann.bsky.social']])
+  }, 30_000)
+
+  test('a Bluesky thread whose middle part was deleted still gets its first comment on Retry', async () => {
+    // Parts 1-3 go out, the first comment is refused.
+    up.fail['com.atproto.repo.createRecord'] = {
+      status: 400,
+      body: { error: 'InvalidRequest', message: 'Bad record' },
+      after: 3,
+      times: 1,
+    }
+    up.clear()
+    const p = await c.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Middle one',
+      thread: ['Middle two', 'Middle three'],
+      firstComment: 'Middle comment',
+      action: 'now',
+    })
+    const failed = await waitForPost(c, p.id, 'failed')
+    expect(failed.failReason).toContain('The first comment failed (the post is out)')
+    const rkeys = up.find((x) => x.path.endsWith('createRecord')).map((x) => x.body.rkey)
+    const out = rkeys.slice(0, 3).map((k: string) => `at://did:plc:me/app.bsky.feed.post/${k}`)
+    expect(failed.targets[0].remoteId).toBe(out[0])
+    // The person deletes part 2 on Bluesky (a typo). Parts 1 and 3, which the comment replies
+    // under, are still there.
+    deleted.add(rkeys[1])
+    up.clear()
+    await c.ok('posts.retry', { id: p.id })
+    const done = await until(async () => {
+      const x = await c.ok('posts.get', { id: p.id })
+      return (x.status === 'published' || x.failReason?.includes('deleted')) && x
+    }, 15_000)
+    expect(done.failReason ?? null).toBeNull()
+    expect(done.status).toBe('published')
+    const [comment] = records()
+    expect(comment.text).toBe('Middle comment')
+    expect(comment.reply.root.uri).toBe(out[0])
+    expect(comment.reply.parent.uri).toBe(out[2])
+  }, 30_000)
+})

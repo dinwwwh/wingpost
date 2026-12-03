@@ -130,23 +130,32 @@ export const bytesFor = (id: string, text: string) =>
   utf8.encode(id === 'bluesky' ? asBluesky(text) : text).length
 
 /**
- * A reply as sent to someone it must name (Mastodon only tells people about a reply that mentions
- * them): `mention` goes first unless the text names them already, in any case ("@Ann@other.example,"
- * counts, and so does "(@ann"; "@annie" does not). Someone on your own server ("@lou") is named by "@lou@server" too.
+ * A reply as sent to the people it must name (Mastodon only tells people about a reply that mentions
+ * them): each one in `mention` ("@ann @bo@other.example") the text does not name yet goes first, in
+ * that order. Any case counts ("@Ann@other.example," and "(@ann" name @ann; "@annie" does not), and
+ * someone on your own server (`home`) is named by "@lou" and "@lou@home" alike.
  */
-export function withMention(mention: string | null | undefined, text: string): string {
+export function withMention(
+  mention: string | null | undefined,
+  text: string,
+  home?: string | null,
+): string {
   if (!mention) return text
-  // Several people ("@ann @bo"): each one the text does not name yet, in this order.
-  const names = mention.split(' ')
-  if (names.length > 1) return names.reduceRight((t, n) => withMention(n, t), text)
-  const m = mention.toLowerCase()
-  const local = !m.slice(1).includes('@')
-  const named = text
-    .toLowerCase()
-    .split(/\s+/)
-    .map((w) => w.replace(/^[^\w@]+/, '').replace(/\W+$/, ''))
-    .some((w) => w === m || (local && w.startsWith(`${m}@`)))
-  return named ? text : `${mention} ${text}`
+  const words = new Set(
+    text
+      .toLowerCase()
+      .split(/\s+/)
+      .map((w) => w.replace(/^[^\w@]+/, '').replace(/\W+$/, '')),
+  )
+  const named = (n: string) => {
+    const m = n.toLowerCase()
+    return (
+      words.has(m) ||
+      (!!home && !m.slice(1).includes('@') && words.has(`${m}@${home.toLowerCase()}`))
+    )
+  }
+  const missing = mention.split(' ').filter((n) => !named(n))
+  return missing.length ? `${missing.join(' ')} ${text}` : text
 }
 
 /** Mastodon counts each link as 23 characters, and @name@server as @name (names may hold . and -). */

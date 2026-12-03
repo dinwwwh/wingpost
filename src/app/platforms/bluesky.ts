@@ -242,7 +242,10 @@ async function richText(
         $type: 'app.bsky.richtext.facet#mention',
         did: r.did,
       })
-    } catch {}
+    } catch (e) {
+      // A handle that is no one's stays text; a blip (5xx, a rate limit) tries the post again later.
+      if (!(e instanceof ApiError && e.status === 400)) throw e
+    }
   }
   return {
     text,
@@ -398,8 +401,14 @@ export const bluesky: Platform = {
   async publish(ctx, parts, progress) {
     const s = await session(ctx)
     const refs: { uri: string; cid: string }[] = []
-    // Parts that went out on an earlier try: look up their cid to reply under them.
+    // Parts that went out on an earlier try. A reply needs the cid of the first part (the root)
+    // and of the last one out (its parent): only those two must still be there.
+    const last = progress.done.length - 1
     for (const [i, uri] of progress.done.entries()) {
+      if (i !== 0 && i !== last) {
+        refs.push({ uri, cid: '' })
+        continue
+      }
       const r = await getRecord(ctx, uri).catch((e) => {
         if (e instanceof ApiError && /RecordNotFound|Could not locate record/i.test(e.message))
           throw new PartGoneError(

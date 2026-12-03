@@ -144,7 +144,10 @@ export function Inbox() {
   // Counted as sent: some platforms name the person first.
   const left = replyC
     ? replyC.commentLimit -
-      countFor(replyC.platform, withMention(th?.mention, reply)) -
+      countFor(
+        replyC.platform,
+        withMention(th?.mention, reply, replyC.account?.handle?.split('@')[2]),
+      ) -
       countFor(replyC.platform, th?.warning ?? '')
     : Infinity
   const sync = () =>

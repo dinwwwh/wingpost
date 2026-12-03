@@ -442,11 +442,13 @@ async function send(
   if (!p.reply) throw new UserError(`${p.name} replies are not supported yet.`)
   const why = channels.cannot(inst, id, 'inbox')
   if (why) throw new UserError(why)
-  const sent = withMention(p.replyMention?.(ref), text)
+  const row = channels.row(inst, id)
+  // Your own server, as in "@you@server": someone there can be named without it.
+  const sent = withMention(p.replyMention?.(ref), text, row.accountHandle?.split('@')[2])
   const over =
     countFor(p.id, sent) +
     countFor(p.id, p.replyWarning?.(ref) ?? '') -
-    channels.limitsOf(inst, channels.row(inst, id)).commentLimit
+    channels.limitsOf(inst, row).commentLimit
   if (over > 0) throw new UserError(`${tooLong('The reply', over)} for ${name}.`)
   const bytes = p.maxBytes ? bytesFor(p.id, sent) : 0
   if (p.maxBytes && bytes > p.maxBytes)

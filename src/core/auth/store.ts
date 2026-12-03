@@ -27,8 +27,13 @@ type SessionRow = Omit<typeof sessions.$inferSelect, 'tokenHash'>
 type ApiTokenRow = Omit<typeof apiTokens.$inferSelect, 'tokenHash'>
 
 /** One home or office network: an IPv6 address's /64 (one line gets a whole /64), else the address. */
-function network(ip: string): string {
+function network(raw: string): string {
+  // Some proxies add the port ("203.0.113.9:51234", "[2001:db8::1]:443"): it changes every time.
+  const ip = raw.replace(/^\[(.+)\](?::\d+)?$/, '$1').replace(/^([\d.]+):\d+$/, '$1')
   if (!ip.includes(':') || ip.includes('.')) return ip
+  // An IPv4 address carried in IPv6 (NAT64 64:ff9b::/96, or ::ffff:c000:201) is that address.
+  const v4 = /^(?:64:ff9b:|:):(?:ffff:)?([\da-f]{1,4}):([\da-f]{1,4})$/i.exec(ip)
+  if (v4) return `v4 ${v4[1]}:${v4[2]}`.toLowerCase()
   const [head, tail] = ip.split('::')
   const a = head ? head.split(':') : []
   const b = tail ? tail.split(':') : []
@@ -286,7 +291,9 @@ const OS: [RegExp, string][] = [
 ]
 const BROWSER: [RegExp, string][] = [
   // On an iPhone every browser is Safari underneath, with its own name added.
-  [/Edg\/|EdgiOS\//, 'Edge'],
+  [/Edg\/|EdgiOS\/|EdgA\//, 'Edge'],
+  [/SamsungBrowser\//, 'Samsung Internet'],
+  [/OPR\/|OPT\//, 'Opera'],
   [/Firefox\/|FxiOS\//, 'Firefox'],
   [/Chrome\/|CriOS\//, 'Chrome'],
   [/Safari\//, 'Safari'],
