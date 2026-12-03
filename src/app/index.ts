@@ -2,6 +2,7 @@ import * as backup from '../core/backup'
 import { errMsg } from '../core/errors'
 import type { AppModule } from '../core/instance'
 import { appMigrations } from './migrations'
+import { cut } from './platforms/count'
 import { renewSignIns } from './services/background'
 import * as inbox from './services/inbox'
 import * as media from './services/media'
@@ -32,17 +33,7 @@ export const wingpostApp: AppModule = {
     // While the queue is paused, posts wait; they go out as soon as it is resumed.
     inst.jobs.hold('post.publish', () => queuePaused(inst))
     inst.jobs.every('inbox.sync', 5 * MINUTE, 10_000, async () => {
-      const { added } = await inbox.sync(inst, { due: true })
-      // Each one replaces the last on the phone, so it says how many wait in all.
-      const unread = added ? inbox.unreadCount(inst) : 0
-      if (unread)
-        await push.notify(inst, {
-          title: 'New replies',
-          body: `${unread} unread ${unread === 1 ? 'conversation' : 'conversations'} in your inbox`,
-          url: inst.url('inbox'),
-          badge: unread,
-          tag: 'inbox',
-        })
+      await inbox.sync(inst, { due: true })
     })
     inst.jobs.every('channels.renew', 24 * HOUR, MINUTE, () => renewSignIns(inst))
     // Checks every hour; backs up once the last good backup is older than the schedule says.
@@ -59,7 +50,7 @@ export const wingpostApp: AppModule = {
           await push
             .notify(inst, {
               title: 'A backup failed',
-              body: errMsg(e).slice(0, 160),
+              body: cut(errMsg(e), 160),
               url: inst.url('settings/backup'),
               tag: 'backup-failed',
             })
@@ -71,18 +62,29 @@ export const wingpostApp: AppModule = {
       putBackPublishing(inst)
       void media.measureOld(inst).catch((e) => inst.log.error('Could not measure older files', e))
     }
+    // Posts that fail together (missed while the server was off) make one notification.
+    const failed = new Map<string, string>()
+    const tellFailed = () => {
+      const all = [...failed]
+      failed.clear()
+      const [postId, error] = all.at(-1)!
+      // One line per channel that failed, each starting with its name.
+      const lines = error.split('\n').filter(Boolean)
+      const names = lines.map((l) => l.split(':')[0])
+      const one = all.length === 1
+      return push.notify(inst, {
+        title: one ? 'A post failed' : `${all.length} posts failed`,
+        body: cut(lines.length > 1 ? `Failed on ${names.join(', ')}. ${lines[0]}` : lines[0], 160),
+        url: inst.url(one ? `?post=${postId}` : 'queue'),
+        tag: one ? `fail-${postId}` : 'failed',
+      })
+    }
     inst.jobs.onFailed = (job, error) => {
       if (job.kind !== 'post.publish') return
       const { postId } = job.payload as { postId: string }
       markFailed(inst, postId, error)
-      push
-        .notify(inst, {
-          title: 'A post failed',
-          body: error.split('\n')[0].slice(0, 160),
-          url: inst.url(`?post=${postId}`),
-          tag: `fail-${postId}`,
-        })
-        .catch(() => {})
+      if (!failed.size) setTimeout(() => void tellFailed().catch(() => {}), 1000)
+      failed.set(postId, error)
     }
   },
 }

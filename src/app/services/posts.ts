@@ -8,6 +8,7 @@ import {
   gte,
   inArray,
   isNotNull,
+  isNull,
   lt,
   ne,
   notInArray,
@@ -766,18 +767,25 @@ export function move(inst: Instance, actor: Actor, id: string, at: Date) {
   if (isOut(p.status)) throw new UserError('Published posts stay where they are.', 'CONFLICT')
   if (p.scheduledAt && +p.scheduledAt === +at) return p
   if (p.status !== 'draft' && inPast(inst, at)) throw new UserError('That time is in the past.')
-  if (p.status === 'failed') reschedule(inst, id, at)
+  if (p.status === 'failed') reschedule(inst, id, at, false)
   else
     inst.db.transaction((tx) => {
       // A new time is a fresh go-ahead, as an edit is: a channel that failed is tried again, and
-      // an old "Trying again at …" no longer applies.
+      // an old "Trying again at …" no longer applies. Not one that may be out already ("Not sure
+      // X got the post"): only Retry sends that again.
       tx.update(posts)
         .set({ scheduledAt: at, failReason: null, updatedAt: inst.now() })
         .where(eq(posts.id, id))
         .run()
       tx.update(postTargets)
         .set({ status: 'pending', error: null, sending: null })
-        .where(and(eq(postTargets.postId, id), eq(postTargets.status, 'failed')))
+        .where(
+          and(
+            eq(postTargets.postId, id),
+            eq(postTargets.status, 'failed'),
+            isNull(postTargets.sending),
+          ),
+        )
         .run()
     })
   if (p.status === 'scheduled') queuePublish(inst, id, at)
@@ -796,8 +804,11 @@ export function retry(inst: Instance, actor: Actor, id: string) {
   return p
 }
 
-/** Schedules a failed post again at `at`: what did not go out is sent then. */
-function reschedule(inst: Instance, id: string, at: Date) {
+/**
+ * Schedules a failed post again at `at`: what did not go out is sent then. `unsure`: also what
+ * may be out already (Retry is the person's go-ahead for that; a move is not).
+ */
+function reschedule(inst: Instance, id: string, at: Date, unsure = true) {
   // A channel turned off would only fail again: said now, as Publish now does.
   const due = inst.db
     .select({ id: postTargets.channelId })
@@ -814,10 +825,15 @@ function reschedule(inst: Instance, id: string, at: Date) {
         .join(' '),
     )
   inst.db.transaction((tx) => {
-    // The person's go-ahead, also for a part whose answer was lost.
     tx.update(postTargets)
       .set({ status: 'pending', error: null, sending: null })
-      .where(and(eq(postTargets.postId, id), ne(postTargets.status, 'published')))
+      .where(
+        and(
+          eq(postTargets.postId, id),
+          ne(postTargets.status, 'published'),
+          unsure ? undefined : isNull(postTargets.sending),
+        ),
+      )
       .run()
     tx.update(posts)
       .set({ status: 'scheduled', failReason: null, scheduledAt: at, updatedAt: inst.now() })

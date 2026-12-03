@@ -326,7 +326,13 @@ const quiet =
   }
 
 /** The sign-in each context started with: when the channel's token and keys were saved. */
-const started = new WeakMap<PlatformCtx, { id: string; signIn: string }>()
+const started = new WeakMap<PlatformCtx, { id: string; signIn: string; gen: number }>()
+/**
+ * Counts the times someone gave the channel other keys or disconnected it: a Test that started
+ * before then signs in an account no longer wanted.
+ */
+const genOf = (inst: Instance, id: string) => inst.settings.get(`gen:${id}`, 0)
+const bump = (inst: Instance, id: string) => inst.settings.set(`gen:${id}`, genOf(inst, id) + 1)
 const signInOf = (inst: Instance, id: string) => {
   const r = find(inst, id)
   const names = [tokenName(id), keysName(id), ...(r?.appId ? [appKeysName(r.appId)] : [])]
@@ -349,9 +355,10 @@ export function ctxOf(inst: Instance, r: Row, signIn = false): PlatformCtx {
     scopes: scopesFor(inst, r),
     saveToken: (t) => {
       ctx.token = t
-      if (!signIn && replaced(inst, ctx)) return
+      const s = started.get(ctx)!
+      if (signIn ? genOf(inst, r.id) !== s.gen : replaced(inst, ctx)) return
       inst.secrets.set(tokenName(r.id), t)
-      started.set(ctx, { id: r.id, signIn: signInOf(inst, r.id) })
+      started.set(ctx, { ...s, signIn: signInOf(inst, r.id) })
     },
     fetch: quiet(inst.fetch),
     fetchPublic: (url, max, cut) => fetchPublic(inst, url, max, cut),
@@ -362,7 +369,7 @@ export function ctxOf(inst: Instance, r: Row, signIn = false): PlatformCtx {
       set: (v) => !replaced(inst, ctx) && inst.settings.set(`memo:${r.id}`, v),
     },
   }
-  started.set(ctx, { id: r.id, signIn: signInOf(inst, r.id) })
+  started.set(ctx, { id: r.id, signIn: signInOf(inst, r.id), gen: genOf(inst, r.id) })
   return ctx
 }
 export const ctxFor = (inst: Instance, id: string, signIn = false) =>
@@ -663,6 +670,7 @@ const PER_CHANNEL = [
   'picture',
   'memo',
   'account:since',
+  'gen',
 ]
 
 /**
@@ -851,6 +859,7 @@ export function saveKeys(inst: Instance, id: string, input: Record<string, strin
   )
   const touched = appChanged ? all(inst).filter((x) => x.appId === r.appId) : ownChanged ? [r] : []
   for (const t of touched) {
+    bump(inst, t.id)
     // A sign-in belongs to the keys it was made with (Facebook keeps it: its Page token still works).
     if (p.oauth !== true) inst.secrets.delete(tokenName(t.id))
     // A sign-in kept stays expired: new app keys don't renew it.
@@ -865,6 +874,13 @@ export async function test(inst: Instance, id: string) {
   const ctx = ctxFor(inst, id, true)
   try {
     const acc = await p.test(ctx)
+    // Other keys saved, or disconnected, while this ran: the account it found is not wanted.
+    if (genOf(inst, id) !== started.get(ctx)!.gen)
+      return {
+        ok: false as const,
+        error: 'The keys changed (or it was disconnected) while this test ran. Test again.',
+        channel: describe(inst, id),
+      }
     await connectedAs(inst, id, acc)
     const { picture: _, ...account } = acc // a file, at times: the channel has its link
     return { ok: true as const, account, channel: describe(inst, id) }
@@ -1051,6 +1067,7 @@ export async function choose(inst: Instance, id: string, accountId: string) {
 export function disconnect(inst: Instance, id: string) {
   row(inst, id)
   inst.secrets.delete(tokenName(id))
+  bump(inst, id)
   // The account id stays, so connecting another account here later is seen as a change. What the
   // account showed (its picture, limits, last error) goes with it.
   setStatus(inst, id, 'ready', { accountName: null, accountHandle: null, lastError: null })

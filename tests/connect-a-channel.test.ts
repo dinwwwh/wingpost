@@ -1626,6 +1626,88 @@ describe('switching accounts and starting over', () => {
     )
     expect(back.searchParams.get('ch')).not.toBe(fresh2.id)
   })
+
+  test('new keys saved, or Disconnect pressed, while a Test runs are not undone when it ends', async () => {
+    const { up, c } = await fresh()
+    await connectAll(c) // bluesky is @me.bsky.social
+    await connectThreads(c)
+    const slow = { status: 0, body: null, lost: true, hangMs: 700, times: 1 }
+    up.fail['com.atproto.server.createSession'] = { ...slow }
+    up.clear()
+    const testing = c.ok('channels.test', { id: 'bluesky' })
+    await until(async () => up.find((x) => x.path.endsWith('createSession')).length > 0)
+    await c.ok('channels.saveKeys', {
+      id: 'bluesky',
+      keys: { handle: 'work.bsky.social', appPassword: BSKY },
+    })
+    expect(await testing).toMatchObject({
+      ok: false,
+      error: 'The keys changed (or it was disconnected) while this test ran. Test again.',
+    })
+    const ch = (await c.ok<any[]>('channels.list')).find((x) => x.id === 'bluesky')
+    expect(ch.status).not.toBe('ok')
+    // The next post goes out as the account the keys name, never the old one.
+    up.clear()
+    const p = await c.ok('posts.save', { channels: ['bluesky'], text: 'Which one', action: 'now' })
+    await waitForPost(c, p.id, 'published')
+    const made = up.find((x) => x.path.endsWith('createRecord')).map((x: any) => x.body.repo)
+    expect(made).toEqual(['did:plc:work'])
+
+    up.fail['graph.threads.net/v1.0/me'] = { ...slow }
+    up.clear()
+    const again = c.ok('channels.test', { id: 'threads' })
+    await until(async () => up.find((x) => x.path === '/v1.0/me').length > 0)
+    await c.ok('channels.disconnect', { id: 'threads' })
+    expect((await again).ok).toBe(false)
+    const th = (await c.ok<any[]>('channels.list')).find((x) => x.id === 'threads')
+    expect(th.status).not.toBe('ok')
+  })
+
+  test('a sign-in that comes back without a token says so, and keeps the one that works', async () => {
+    const { up, c } = await fresh()
+    await connectAll(c)
+    await connectThreads(c)
+    const before = (await c.ok<any[]>('channels.list')).find((x) => x.id === 'facebook')
+    const noToken = { status: 200, body: { token_type: 'bearer' }, times: 1 }
+    up.fail['graph.facebook.com/v25.0/oauth/access_token'] = { ...noToken, after: 1 }
+    up.fail['graph.threads.net/access_token'] = { ...noToken }
+    for (const [id, name] of [
+      ['facebook', 'Facebook'],
+      ['threads', 'Threads'],
+    ]) {
+      const { url } = await c.ok('channels.connect', { id })
+      const state = new URL(url).searchParams.get('state')
+      const res = await c.fetch(`oauth/${id}/callback?code=good-code&state=${state}`, {
+        redirect: 'manual',
+      })
+      const back = new URL(res.headers.get('location')!)
+      expect(back.searchParams.get('error')).toContain(
+        `${name} did not send a sign-in token. Try again.`,
+      )
+    }
+    const after = (await c.ok<any[]>('channels.list')).find((x) => x.id === 'facebook')
+    expect(after).toMatchObject({ status: 'ok', account: before.account })
+    // A week-old Threads sign-in whose renewal answers without a token keeps working.
+    const db = serverDb(s6!)
+    const name = 'channel:threads:token'
+    const row = db
+      .query<{ value: string }, [string]>('SELECT value FROM secrets WHERE name = ?')
+      .get(name)!
+    const old = JSON.parse(row.value)
+    db.query('UPDATE secrets SET value = ? WHERE name = ?').run(
+      JSON.stringify({ ...old, at: Date.now() - 8 * 86_400_000 }),
+      name,
+    )
+    db.close()
+    up.fail['graph.threads.net/refresh_access_token'] = { status: 200, body: {}, times: 1 }
+    expect((await c.ok('channels.test', { id: 'threads' })).ok).toBe(true)
+    up.clear()
+    const p = await c.ok('posts.save', { channels: ['threads'], text: 'Still in', action: 'now' })
+    await waitForPost(c, p.id, 'published')
+    const sent = up.find((x) => x.host === 'graph.threads.net' && x.method === 'POST')
+    expect(sent.length).toBeGreaterThan(0)
+    expect(sent.every((x: any) => JSON.stringify(x).includes(old.token))).toBe(true)
+  })
 })
 
 test('the same account tested on two channels at once connects only one of them', async () => {

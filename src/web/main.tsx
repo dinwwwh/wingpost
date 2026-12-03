@@ -240,6 +240,11 @@ if (
     location.hostname === '127.0.0.1')
 ) {
   navigator.serviceWorker?.register(BASE + 'sw.js', { scope: BASE }).catch(() => {})
+  // A tapped notification, in a window its worker cannot move (after a hard reload).
+  navigator.serviceWorker.addEventListener('message', (e) => {
+    const url = e.data?.open
+    if (typeof url === 'string' && url.startsWith(location.origin + BASE)) location.assign(url)
+  })
 }
 
 /** A screen that fails to draw says so, instead of leaving a blank page. */

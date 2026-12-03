@@ -108,7 +108,8 @@ type Unsent = {
   fc: string
   ov: Record<string, string>
   media: M[]
-  // A new post's channels, time and save key: sent again, it is the post it may have made already.
+  // A new post's channels and time, and its save key once a save was sent: sent again, it is the
+  // post it may have made already.
   channels?: string[]
   date?: string
   time?: string
@@ -219,6 +220,9 @@ function Editor({
         b.toString(16).padStart(2, '0'),
       ).join(''),
   )
+  // Kept with the words only once a save was sent: a tab duplicated before then (which copies
+  // them) writes a post of its own, not over this one.
+  const [tried, setTried] = React.useState(!!restored?.key)
   const from = post ?? init.copy
   const start = restored ?? (from ? asSaved(from) : null)
   const [text, setText] = React.useState<string>(start?.text ?? '')
@@ -257,8 +261,9 @@ function Editor({
     if (init.copy) return
     // A first comment switched off is not kept, so it never comes back on.
     const words = { text, thread, fc: fcOn ? fc : '', ov, media: files(media) }
-    writeUnsent(opened, opened ? words : { ...words, channels: chosen, date, time, key: saveKey })
-  }, [opened, text, thread, fc, fcOn, ov, media, chosen, date, time])
+    const key = tried ? saveKey : undefined
+    writeUnsent(opened, opened ? words : { ...words, channels: chosen, date, time, key })
+  }, [opened, text, thread, fc, fcOn, ov, media, chosen, date, time, tried])
   const [tabPick, setTab] = React.useState<string>('all')
   const [pv, setPv] = React.useState<string | null>(null)
   const [libOpen, setLibOpen] = React.useState(false)
@@ -394,6 +399,7 @@ function Editor({
   async function save(action: 'draft' | 'schedule' | 'now' | 'queue') {
     setBusy(true)
     setFail(null)
+    setTried(true)
     try {
       const p = await api.posts.save({ ...input(action), key: saveKey })
       if (!init.copy) writeUnsent(opened, null)

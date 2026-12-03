@@ -2520,6 +2520,37 @@ describe('a post is never sent twice', () => {
     expect(tweets('Lost answer')).toHaveLength(2)
   }, 30_000)
 
+  test('a post "Not sure X got" is not sent to X again when moved on the calendar', async () => {
+    const lost = { status: 0, body: null, method: 'POST', lost: true, hangMs: 3000, times: 1 }
+    // Alone it fails; next to Bluesky waiting out a rate limit it waits.
+    up.fail['api.x.com/2/tweets'] = { ...lost }
+    const failed = await c.ok('posts.save', { channels: ['x'], text: 'Moved one', action: 'now' })
+    expect((await final(failed.id, 'failed')).failReason).toContain('Not sure X got the post')
+    up.fail['api.x.com/2/tweets'] = { ...lost }
+    up.fail['com.atproto.repo.createRecord'] = {
+      status: 429,
+      body: { error: 'RateLimitExceeded', message: 'Rate Limit Exceeded' },
+      headers: { 'ratelimit-reset': String(Math.ceil((Date.now() + 3 * 3600_000) / 1000)) },
+      times: 1,
+    }
+    const waiting = await c.ok('posts.save', {
+      channels: ['x', 'bluesky'],
+      text: 'Moved two',
+      action: 'now',
+    })
+    const held = await until(async () => {
+      const x = await c.ok('posts.get', { id: waiting.id })
+      return x.failReason?.includes('Not sure X got the post') && x
+    }, 15_000)
+    expect(held.status).toBe('scheduled')
+    for (const p of [failed, waiting])
+      await c.ok('posts.move', { id: p.id, at: new Date(Date.now() + 1000) })
+    await Bun.sleep(3000) // past the new time
+    expect(tweets('Moved one')).toHaveLength(1)
+    expect(tweets('Moved two')).toHaveLength(1)
+    delete up.fail['com.atproto.repo.createRecord']
+  }, 40_000)
+
   test('a Bluesky post whose answer was lost is found, not posted twice', async () => {
     up.clear()
     up.fail['com.atproto.repo.createRecord'] = {
@@ -2710,29 +2741,34 @@ describe('a post is never sent twice', () => {
       ])
         up.fail[k] = { ...slow }
       up.clear()
+      // When each post's sends began. A post sends to its channels at once, so a post on two
+      // channels is one job with two sends: jobs are counted by the post's words.
       const starts = () =>
-        up.seen
-          .filter(
-            (x) =>
-              x.method === 'POST' &&
-              /\/2\/tweets$|createRecord$|\/555\/feed$|\/api\/v1\/statuses$|sendMessage$|webhooks\/111\/dc-secret/.test(
-                x.path,
-              ),
-          )
-          .map((x) => x.at)
-      await c.ok('posts.save', { channels: ['x'], text: 'H1', action: 'now' })
-      await c.ok('posts.save', { channels: ['bluesky'], text: 'H2', action: 'now' })
+        up.seen.flatMap((x) => {
+          const job = x.method === 'POST' && /Job [\w ]+?(?=\\?")/.exec(JSON.stringify(x.body))
+          return job ? [{ at: x.at, job: job[0] }] : []
+        })
+      await c.ok('posts.save', { channels: ['x'], text: 'Job H1', action: 'now' })
+      await c.ok('posts.save', { channels: ['bluesky'], text: 'Job H2', action: 'now' })
       await until(async () => starts().length >= 2)
       // Waits on both busy channels, then four posts elsewhere.
       const ids = [
-        (await c.ok('posts.save', { channels: ['x', 'bluesky'], text: 'M', action: 'now' })).id,
+        (await c.ok('posts.save', { channels: ['x', 'bluesky'], text: 'Job M', action: 'now' })).id,
       ]
       for (const ch of ['facebook', 'mastodon', 'telegram', 'discord'])
-        ids.push((await c.ok('posts.save', { channels: [ch], text: `P ${ch}`, action: 'now' })).id)
+        ids.push(
+          (await c.ok('posts.save', { channels: [ch], text: `Job P ${ch}`, action: 'now' })).id,
+        )
       for (const id of ids) await waitForPost(c, id, 'published', 30_000)
-      // At most 4 sends at once (the job limit).
+      // At most 4 posts sending at once (the job limit).
       const at = starts()
-      const peak = Math.max(...at.map((t0) => at.filter((t) => t <= t0 && t > t0 - 2800).length))
+      expect(new Set(at.map((x) => x.job)).size).toBe(7)
+      const peak = Math.max(
+        ...at.map(
+          (a) =>
+            new Set(at.filter((b) => b.at <= a.at && b.at > a.at - 2800).map((b) => b.job)).size,
+        ),
+      )
       expect(peak).toBeLessThanOrEqual(4)
     } finally {
       await s.stop()
