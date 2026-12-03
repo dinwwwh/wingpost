@@ -1671,6 +1671,11 @@ button.mday-more:hover {
 .hm-row {
   grid-template-columns: 40px repeat(8, minmax(0, 1fr));
 }
+/* "21–24" stays on one line on a narrow phone. */
+.hm-head span {
+  white-space: nowrap;
+  letter-spacing: 0;
+}
 
 /* Right-to-left posts and replies (Hebrew, Arabic) read their own way, paragraph by paragraph. */
 textarea,

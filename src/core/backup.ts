@@ -463,6 +463,8 @@ async function decrypt(src: ReadableStream<Uint8Array>, password: string, dest: 
   } catch (e) {
     rmSync(dest, { force: true })
     if (errMsg(e).includes('no identity matched')) return false
+    // The storage stopped answering: said as it is, not as a damaged backup.
+    if (e instanceof UserError) throw e
     throw new UserError('The backup is cut short or damaged. Nothing was changed.')
   }
 }

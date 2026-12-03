@@ -26,6 +26,7 @@ import {
   signIn,
   startServer,
   tmp,
+  waitFor,
 } from './harness'
 import { startS3 } from './upstream'
 
@@ -446,7 +447,13 @@ test('a damaged database, or one this user cannot open, says which file and what
   const r = await runCli(data, 'access-code')
   expect(r.code).not.toBe(0)
   expect(r.err).toContain(`The database ${db} is damaged`)
-  expect(r.err).toContain('Restore a backup: wingpost restore')
+  // Its storage is saved in it, so only a file can be restored: said, by name or with none.
+  expect(r.err).toContain('Restore a backup file: wingpost restore <file>.')
+  for (const args of [['restore', 'wingpost-20261127-030000.tar'], ['restore']]) {
+    const x = await runCli(data, ...args)
+    expect(x.code).toBe(1)
+    expect(x.err).toContain('Restore a backup file: wingpost restore <file>.')
+  }
 
   // A folder from the host opened up with chmod 777 instead of chown: its database is still not
   // this user's. Root can open anything, so there it runs as the image's user.
@@ -767,5 +774,68 @@ describe('the command line with odd input', () => {
     proc.kill()
     await proc.exited
     expect(screen).toContain('What can this session do')
+  })
+})
+
+describe('the command line in less usual places', () => {
+  test('Back up now from the menu with no storage asks where to save the backup', async () => {
+    const cwd = tmp('wp-menu')
+    expect((await runCli(join(cwd, 'data'), 'migrate')).code).toBe(0)
+    const t = pty([], { cwd })
+    await t.see('What do you want to do?')
+    t.send(KEY.down) // Make a sign-in code
+    t.send(KEY.down) // List signed-in sessions
+    t.send(KEY.down) // Back up now
+    t.send(KEY.enter)
+    await t.see('No backup storage set. Save the backup as')
+    t.send(KEY.enter)
+    expect(await t.exit()).toBe(0)
+    expect(existsSync(join(cwd, 'data', 'wingpost.tar'))).toBe(true)
+  })
+
+  test('a data folder from a newer version is told to roll back that folder', async () => {
+    const dir = tmp('wp-newer')
+    expect((await runCli(dir, 'migrate')).code).toBe(0)
+    const db = new Database(join(dir, 'wingpost.sqlite'))
+    db.exec("INSERT INTO _migrations VALUES ('app:9999_future', 1)")
+    db.close()
+    const r = await runCli(dir, 'sessions')
+    expect(r.code).toBe(1)
+    expect(r.err).toContain(`run: wingpost rollback --data ${dir}.`)
+  })
+
+  test('health asks the server on the address given with --host', async () => {
+    const dir = tmp('wp-host')
+    const port = freePort()
+    const host = '127.0.0.2'
+    const p = Bun.spawn([...BIN, 'serve', '--data', dir, '--port', String(port), '--host', host], {
+      stdout: 'ignore',
+      stderr: 'ignore',
+    })
+    try {
+      await waitFor(`http://${host}:${port}/healthz`)
+      const r = await runCli(dir, 'health', '--port', String(port), '--host', host)
+      expect(r.code).toBe(0)
+      expect(r.out.trim()).toBe('ok')
+    } finally {
+      p.kill()
+      await p.exited
+    }
+  })
+
+  test('a restore that failed on a new Docker volume does not make the next one ask for the data folder', async () => {
+    const src = tmp('wp-vol-src')
+    expect((await runCli(src, 'access-code')).code).toBe(0)
+    const file = join(tmp('wp-vol-in'), 'b.tar')
+    expect((await runCli(src, 'backup', file)).code).toBe(0)
+    // As in the image: working directory /, an empty /data volume, docker run -it.
+    const root = tmp('wp-vol-root')
+    mkdirSync(join(root, 'data'))
+    const wrong = pty(['restore', 'wingpost-typo.tar'], { cwd: root })
+    expect(await wrong.exit()).toBe(1)
+    const t = pty(['restore', file], { cwd: root })
+    expect(await t.exit()).toBe(0)
+    expect(t.text).toContain('Restored')
+    expect(t.text).not.toContain('Data folder')
   })
 })

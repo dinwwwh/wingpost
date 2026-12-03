@@ -1,9 +1,12 @@
 import { Database } from 'bun:sqlite'
+import { existsSync } from 'node:fs'
+import { dirname } from 'node:path'
 
 import { type BunSQLiteDatabase, drizzle } from 'drizzle-orm/bun-sqlite'
 
 import { BRAND } from '../brand'
 import { errMsg } from './errors'
+import { shellArg } from './files'
 
 /** The typed query builder every store and handler uses. */
 export type DB = BunSQLiteDatabase
@@ -46,9 +49,13 @@ function lastVersion(db: Database): string | null {
   return meta(db).get('version')?.value ?? null
 }
 
-/** How to go back to this version once a newer one has upgraded the data folder. */
-const rollbackHint = () =>
-  `To go back to ${BRAND.name} ${BRAND.version}, run: docker run --rm -v ${BRAND.bin}:/data ${BRAND.image}:${BRAND.version} rollback. It puts back the copy made before the upgrade.`
+/** How to go back to this version once a newer one has upgraded the data folder at `file`. */
+const rollbackHint = (file: string) =>
+  `To go back to ${BRAND.name} ${BRAND.version}, run: ${
+    existsSync('/.dockerenv')
+      ? `docker stop ${BRAND.bin} && docker run --rm -v ${BRAND.bin}:/data ${BRAND.image}:${BRAND.version} rollback`
+      : `${BRAND.bin} rollback --data ${shellArg(dirname(file))}`
+  }. It puts back the copy made before the upgrade.`
 
 /**
  * Applies migrations in order, once each, forward only. Ids are namespaced ("core:0000", "app:0000")
@@ -70,7 +77,7 @@ export function migrate(
   const prev = lastVersion(db)
   if (unknown.length)
     throw new Error(
-      `This data folder was upgraded by ${prev && prev !== BRAND.version ? `${BRAND.name} ${prev}` : `a newer ${BRAND.name} (${unknown.join(', ')})`}. ${rollbackHint()} Or run that version or newer.`,
+      `This data folder was upgraded by ${prev && prev !== BRAND.version ? `${BRAND.name} ${prev}` : `a newer ${BRAND.name} (${unknown.join(', ')})`}. ${rollbackHint(db.filename)} Or run that version or newer.`,
     )
   const todo = migrations.filter((m) => !done.has(m.id))
   if (todo.length && done.size) beforeUpgrade?.()

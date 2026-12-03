@@ -186,8 +186,12 @@ async function run(cmd: string, args: string[], flags: Flags) {
     (picked || cmd !== 'serve') &&
     flags.data === undefined &&
     !existsSync(join(def, BRAND.dbFile)) &&
-    // An empty folder there is a new Docker volume (/data in the image): it is the one.
-    !(statSync(def, { throwIfNoEntry: false })?.isDirectory() && readdirSync(def).length === 0)
+    // An empty folder there is a new Docker volume (/data in the image): it is the one, also with
+    // what a restore that failed left (its lock) or a new disk's lost+found.
+    !(
+      statSync(def, { throwIfNoEntry: false })?.isDirectory() &&
+      readdirSync(def).every((f) => f === `${BRAND.bin}.lock` || f === 'lost+found')
+    )
   if (askData) {
     flags.data = asPath(
       await text('Data folder', {
@@ -456,8 +460,11 @@ async function run(cmd: string, args: string[], flags: Flags) {
     }
     case 'health': {
       // Straight to this server, never through a proxy set for reaching the platforms.
-      process.env.NO_PROXY = process.env.no_proxy = '127.0.0.1'
-      const ok = await fetch(`http://127.0.0.1:${cfg.port}/healthz`, {
+      // Listening on every address: this machine's own. Else the address it listens on.
+      const host = ['0.0.0.0', '::'].includes(cfg.host) ? '127.0.0.1' : cfg.host
+      process.env.NO_PROXY = process.env.no_proxy = host
+      const at = host.includes(':') ? `[${host}]` : host
+      const ok = await fetch(`http://${at}:${cfg.port}/healthz`, {
         signal: AbortSignal.timeout(4000),
       })
         .then((r) => r.ok)
@@ -480,10 +487,21 @@ async function run(cmd: string, args: string[], flags: Flags) {
         inst.audit.add(CLI, 'backup.download', `Saved a backup to ${args[0]}`)
         return console.log(args[0])
       }
-      if (!storage(inst))
-        throw new Error(
-          `No backup storage set. Set it in Settings › Backup, or save to a file: ${BRAND.bin} backup <file.tar>`,
+      if (!storage(inst)) {
+        if (!ask)
+          throw new Error(
+            `No backup storage set. Set it in Settings › Backup, or save to a file: ${BRAND.bin} backup <file.tar>`,
+          )
+        // No storage: a file, as Export asks.
+        const out = asPath(
+          await text('No backup storage set. Save the backup as', {
+            initial: join(cfg.dataDir, `${BRAND.bin}.tar`),
+          }),
         )
+        await saveTo(out, () => new Response(backupTar(inst)))
+        inst.audit.add(CLI, 'backup.download', `Saved a backup to ${out}`)
+        return console.log(out)
+      }
       const b = await backUp(inst)
       if (!b.joined) inst.audit.add(CLI, 'backup.create', `Backed up to S3: ${b.name}`)
       console.log(b.name)

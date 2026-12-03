@@ -288,7 +288,7 @@ function plainDbError(file: string, e: any) {
     return noAccess(file, e)
   if (code.startsWith('SQLITE_CORRUPT') || code.startsWith('SQLITE_NOTADB'))
     return new Error(
-      `The database ${file} is damaged (${e.message}). Restore a backup: ${BRAND.bin} restore <backup name | file>.`,
+      `The database ${file} is damaged (${e.message}). Restore a backup file: ${BRAND.bin} restore <file>.`,
       { cause: e },
     )
   return e
