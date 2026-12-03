@@ -54,7 +54,8 @@ export function Setup() {
 
 /**
  * The public URL, used for callback URLs and links. On Setup it is prefilled from the address in
- * the browser and saved as you type (shown, never guessed by the server); in Settings it has Save.
+ * the browser and saved when you leave the field (shown, never guessed by the server); in Settings it
+ * has Save.
  */
 export function PublicUrl({
   setup = false,
@@ -100,13 +101,17 @@ export function PublicUrl({
       setBusy(false)
     }
   }
-  // On Setup, save a moment after typing stops (and the prefilled value right away). Not another
-  // path, half typed perhaps: that one waits for Save.
+  // On Setup, the prefilled value is saved right away, and a typed one when you leave the field
+  // (a pause may be half way through it). Another path waits for Save.
   React.useEffect(() => {
-    if (!setup || locked || !changed || !samePath || !URL.canParse(v.trim())) return
-    const t = setTimeout(() => void save(v, true), unsaved ? 0 : 500)
+    if (!setup || locked || !unsaved || typed !== null || !samePath) return
+    const t = setTimeout(() => void save(v, true), 0)
     return () => clearTimeout(t)
-  }, [setup, locked, v, changed, unsaved, samePath])
+  }, [setup, locked, v, typed, unsaved, samePath])
+  const saveOnLeave = (e: React.FocusEvent) => {
+    const toSave = (e.relatedTarget as HTMLElement | null)?.matches('[type=submit]')
+    if (setup && changed && samePath && !toSave && URL.canParse(v.trim())) void save(v, true)
+  }
   React.useEffect(() => {
     // As the quiet save above: never another path without Save.
     if (!failed || !setup || locked || !samePath) return
@@ -147,8 +152,9 @@ export function PublicUrl({
             autoCorrect="off"
             spellCheck={false}
             onChange={(e) => setTyped(e.target.value)}
+            onBlur={saveOnLeave}
           />
-          {(!setup || !samePath || failed) && changed && (
+          {(!setup || typed !== null || failed) && changed && (
             <button type="submit" className="btn" disabled={busy}>
               Save
             </button>

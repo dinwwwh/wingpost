@@ -31,13 +31,21 @@ const TLD = TLDS.filter((t) => /^[a-z]+$/.test(t)).join('|')
 // A link's trailing punctuation ("see https://x.com.") is text, so it counts too, as do quotes
 // around it; a closing bracket ends the link only when it opens inside it (Foo_(bar)). A name
 // without https:// is no link right after @, $, # or a slash (so an email address is text, as on X).
-const END = `(?:[^\\s.,;:!?()\\[\\]'"“”‘’«»]|\\)(?<=/\\S*\\([^\\s()]*\\)))`
+// Chinese, Japanese or Korean text, or full-width punctuation, ends a link too: written right
+// after one with no space ("https://a.com/newsをご覧ください"), it is the sentence, not the address.
+const CJK =
+  '\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Hangul}\\u3000-\\u303f\\uff00-\\uffef'
+const END = `(?:[^\\s.,;:!?()\\[\\]'"“”‘’«»…${CJK}]|\\)(?<=/\\S*\\([^\\s()]*\\)))`
+// Not one right before @ either: hello.world@example.com is an email address.
 const bareHost = (ch: string) =>
-  `(?<![${ch}_@＠$#＃/.-])(?:[${ch}](?:[${ch}-]*[${ch}])?\\.)+(?:${TLD})\\b`
-const bare = (ch: string) => `${bareHost(ch)}(?:/(?:\\S*${END})?)?`
+  `(?<![${ch}_@＠$#＃/.-])(?:[${ch}](?:[${ch}-]*[${ch}])?\\.)+(?:${TLD})\\b(?![@＠])`
+const bare = (ch: string) => `${bareHost(ch)}(?:/(?:[^\\s${CJK}]*${END})?)?`
 // X links a name with accented letters too (café.fr); bsky.app only plain ones. Not other
 // scripts or digits: Japanese right before example.com is text, and so is ١.fr.
-const LINK = new RegExp(`(?:https?://\\S*${END})|(?:${bare('\\p{Script=Latin}0-9')})`, 'giu')
+const LINK = new RegExp(
+  `(?:https?://[^\\s${CJK}]*${END})|(?:${bare('\\p{Script=Latin}0-9')})`,
+  'giu',
+)
 // How X reads a link (twitter-text): the domain ending must be real, and the path stops at a
 // character a link can't hold, so 東京 or （無料） right after it is text. A path ends on a letter,
 // digit or one of = _ # / + -, and takes brackets only in pairs. Without https://, a query
@@ -92,7 +100,7 @@ export const linkCount = (text: string) =>
   new Set(text.match(LINK)?.map((l) => l.replace(/^https?:\/\//i, ''))).size
 
 /** Links in post text (a phone may type "Https://"), without trailing punctuation or quotes (brackets only when opened inside). A quote inside stays in it (wiki/Hitchhiker's_Guide). */
-export const LINK_RE = new RegExp(`https?://[^\\s<>]*${END}`, 'giu')
+export const LINK_RE = new RegExp(`https?://[^\\s<>${CJK}]*${END}`, 'giu')
 
 /** The first link in the text, as a full address; with `bare`, also one typed without https://. */
 export function firstLink(text: string, bare = false): string | undefined {

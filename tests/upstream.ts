@@ -106,6 +106,8 @@ export function startUpstream() {
     fbUnticked: [] as string[],
     /** The accounts' profile picture (a 1 px PNG when unset). */
     avatar: null as Blob | null,
+    /** The picture of the page at files.example/hero, when set. */
+    heroPicture: null as Blob | null,
   }
 
   const server = Bun.serve({
@@ -908,6 +910,12 @@ export function startUpstream() {
               `<html><head><title>Fallback</title><meta property="og:title" content="Wingpost &amp; you&#x2014;at home &ndash; it&rsquo;s"><meta name="description" content="Self-hosted posting that's yours"><meta property="og:image" content="/dot.png"></head></html>`,
               { headers: { 'content-type': 'text/html' } },
             )
+          if (p === '/hero')
+            return new Response(
+              '<meta property="og:title" content="Hero"><meta property="og:image" content="/hero.png">',
+              { headers: { 'content-type': 'text/html' } },
+            )
+          if (p === '/hero.png' && state.heroPicture) return new Response(state.heroPicture)
           // A page with a description and no title.
           if (p === '/described')
             return new Response(

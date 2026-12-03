@@ -1,7 +1,7 @@
 import type { Actor } from '../../core/auth/provider'
 import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
-import { isTime, validTimeZone } from '../time'
+import { isTime, zoneName } from '../time'
 import { forgetAll } from './push'
 
 // The server's own zone, the default until one is picked. Worked out once.
@@ -18,13 +18,19 @@ export function general(inst: Instance): General {
 }
 
 export function saveGeneral(inst: Instance, g: Partial<General>) {
-  if (g.timezone !== undefined && !validTimeZone(g.timezone))
-    throw new UserError(`Unknown time zone: ${g.timezone}`)
+  const zone = g.timezone === undefined ? undefined : zoneName(g.timezone)
+  if (zone === null) throw new UserError(`Unknown time zone: ${g.timezone}`)
   if (g.defaultTime !== undefined && !isTime(g.defaultTime))
     throw new UserError('Default time must look like 09:00')
   if (g.workspaceName !== undefined)
-    inst.settings.set('workspaceName', g.workspaceName.trim().slice(0, 80) || 'My workspace')
-  if (g.timezone !== undefined) inst.settings.set('timezone', g.timezone)
+    inst.settings.set(
+      'workspaceName',
+      g.workspaceName
+        .replace(/[\s\p{Cc}]+/gu, ' ')
+        .trim()
+        .slice(0, 80) || 'My workspace',
+    )
+  if (zone) inst.settings.set('timezone', zone)
   if (g.defaultTime !== undefined) inst.settings.set('defaultTime', g.defaultTime)
   return general(inst)
 }
@@ -39,15 +45,21 @@ export function setQueuePaused(inst: Instance, v: boolean) {
 }
 export const setupDone = (inst: Instance) => inst.settings.get('setupDone', false)
 
+// Browsers allow notifications only on https pages and localhost.
+const canPush = (u: URL) =>
+  u.protocol === 'https:' || /^(localhost|.+\.localhost|127(\.\d+){3}|\[::1\])$/.test(u.hostname)
+
 /**
  * Saves the public URL and logs it when it changes (or is confirmed for the first time). At another
- * host or path phones turn notifications on again: to the browser it is another app.
+ * host or path phones turn notifications on again: to the browser it is another app. A plain http
+ * address had none of its own, so devices with them turned them on elsewhere, maybe at the new one.
  */
 export function setPublicUrl(inst: Instance, actor: Actor | null, raw: string): URL {
   const was = inst.baseUrl
   const before = inst.urlSource === 'default' ? '' : was.href
   const u = inst.setPublicUrl(raw)
-  const off = u.origin + u.pathname !== was.origin + was.pathname ? forgetAll(inst) : 0
+  const moved = u.origin + u.pathname !== was.origin + was.pathname
+  const off = moved && canPush(was) ? forgetAll(inst) : 0
   if (u.href !== before || off)
     inst.audit.add(
       actor,

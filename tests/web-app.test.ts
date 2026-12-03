@@ -2325,7 +2325,7 @@ describe('web app', () => {
     }
   }, 30_000)
 
-  test('Setup saves the public URL once as you type it, and another path only on Save', async () => {
+  test('Setup saves a typed public URL once, when you leave the field, and another path only on Save', async () => {
     const fresh = await startServer({ upstream: up.url })
     const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
     try {
@@ -2333,8 +2333,15 @@ describe('web app', () => {
       await page.locator('#code-in').fill(await fresh.code('full', 'Laptop'))
       await page.getByRole('button', { name: 'Unlock workspace' }).click()
       await see(page.getByRole('heading', { name: 'Where do you post?' }))
-      await page.locator('#public-url').fill('https://post.example.com')
       const c = await signIn(fresh, 'full', 'Check')
+      await until(async () => (await c.ok('state')).urlSource === 'saved')
+      const field = page.locator('#public-url')
+      await field.fill('')
+      // A pause while typing saves nothing half typed.
+      await field.pressSequentially('https://post', { delay: 20 })
+      await Bun.sleep(1200)
+      await field.pressSequentially('.example.com', { delay: 20 })
+      await field.blur()
       const saved = async () =>
         (await c.ok('audit.list', { action: 'settings.url' })).map((e: any) => e.summary)
       await until(async () => (await saved()).at(0)?.includes('post.example.com'))

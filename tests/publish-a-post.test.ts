@@ -186,6 +186,59 @@ describe('publishing a post', () => {
     expect(rec2.embed.external.uri).toBe('https://files.example.com/article')
   })
 
+  test('Bluesky keeps Japanese text written right after a link, and leaves an email address unlinked', async () => {
+    up.clear()
+    const typed =
+      '詳しくはhttps://example.com/newsをご覧ください（https://example.com/a）。Mail hello.world@example.com'
+    const p = await c.ok('posts.save', { channels: ['bluesky'], text: typed, action: 'now' })
+    await waitForPost(c, p.id, 'published')
+    const rec = up.find((x) => x.path.endsWith('createRecord'))[0].body.record
+    expect(rec.text).toBe(
+      '詳しくはexample.com/newsをご覧ください（example.com/a）。Mail hello.world@example.com',
+    )
+    expect(rec.facets.map((f: any) => f.features[0].uri)).toEqual([
+      'https://example.com/news',
+      'https://example.com/a',
+    ])
+  })
+
+  test('a Bluesky link card picture over 1 MB is made smaller, not left out', async () => {
+    up.state.heroPicture = new Blob([photo(720, 720)], { type: 'image/png' })
+    expect(up.state.heroPicture.size).toBeGreaterThan(1_000_000)
+    try {
+      up.clear()
+      const p = await c.ok('posts.save', {
+        channels: ['bluesky'],
+        text: 'Look https://files.example/hero',
+        action: 'now',
+      })
+      await waitForPost(c, p.id, 'published')
+      const rec = up.find((x) => x.path.endsWith('createRecord'))[0].body.record
+      expect(rec.embed.external.title).toBe('Hero')
+      expect(rec.embed.external.thumb.mimeType).toBe('image/jpeg')
+      const sent = up.find((x) => x.path.endsWith('uploadBlob'))[0].body
+      expect(sent.byteLength).toBeLessThanOrEqual(1_000_000)
+    } finally {
+      up.state.heroPicture = null
+    }
+  })
+
+  test('a post Bluesky refuses says it was the post, in words', async () => {
+    up.fail['com.atproto.repo.createRecord'] = {
+      status: 400,
+      body: {
+        error: 'InvalidRequest',
+        message: 'Record/text must not be longer than 300 graphemes',
+      },
+      times: 1,
+    }
+    const p = await c.ok('posts.save', { channels: ['bluesky'], text: 'Refused', action: 'now' })
+    const failed = await waitForPost(c, p.id, 'failed')
+    expect(failed.failReason).toBe(
+      'Bluesky: Bluesky post failed (400): Record/text must not be longer than 300 graphemes',
+    )
+  })
+
   test('Bluesky shows long links short and links ones typed without https:// or in quotes, as bsky.app does, and checks its byte limit', async () => {
     up.clear()
     const long = `https://example.com/guides/${'very-long-slug-'.repeat(20)}end?ref=wingpost`
@@ -2080,6 +2133,15 @@ describe('publishing a post', () => {
     expect((await c.ok('posts.get', { id: own.id })).media[0].alt).toBe('Sign-ups by month')
   })
 
+  test('the workspace name is kept on one line, and spaces around it do not count toward its length', async () => {
+    const before = (await c.ok('state')).general.workspaceName
+    await c.ok('settings.saveGeneral', { workspaceName: `  ${'a'.repeat(80)}  ` })
+    expect((await c.ok('state')).general.workspaceName).toBe('a'.repeat(80))
+    await c.ok('settings.saveGeneral', { workspaceName: 'Acme\nnews\u0000 desk' })
+    expect((await c.ok('state')).general.workspaceName).toBe('Acme news desk')
+    await c.ok('settings.saveGeneral', { workspaceName: before })
+  })
+
   test('Add to queue picks the next free posting time', async () => {
     expect(await c.err('settings.saveGeneral', { timezone: 'Mars/Olympus' })).toBe(
       '400 Unknown time zone: Mars/Olympus',
@@ -2087,8 +2149,14 @@ describe('publishing a post', () => {
     expect(await c.err('settings.saveGeneral', { defaultTime: '9am' })).toBe(
       '400 Default time must look like 09:00',
     )
+    // An offset is not a place to pick from.
+    expect(await c.err('settings.saveGeneral', { timezone: '+05:30' })).toBe(
+      '400 Unknown time zone: +05:30',
+    )
     await c.ok('settings.saveGeneral', { timezone: 'UTC' })
-    await c.ok('settings.saveGeneral', { timezone: 'Asia/Ho_Chi_Minh', defaultTime: '09:00' })
+    // Typed in any case, it is kept as named.
+    await c.ok('settings.saveGeneral', { timezone: 'asia/ho_chi_minh', defaultTime: '09:00' })
+    expect((await c.ok('state')).general.timezone).toBe('Asia/Ho_Chi_Minh')
     // Activity says what changed, in words.
     expect((await c.ok<any[]>('audit.list', { action: 'settings.general' }))[0].summary).toBe(
       'Changed the time zone to Asia/Ho_Chi_Minh',

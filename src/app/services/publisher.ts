@@ -412,6 +412,19 @@ export function putBackPublishing(inst: Instance) {
 }
 
 /** Called when the job gives up: the post shows as failed with the reason. */
+/** Names of the channels a post failed on. */
+export function failedOn(inst: Instance, postId: string): string[] {
+  const rows = inst.db
+    .select({ id: postTargets.channelId })
+    .from(postTargets)
+    .where(and(eq(postTargets.postId, postId), eq(postTargets.status, 'failed')))
+    .all()
+  return channels.namesOf(
+    inst,
+    rows.map((r) => r.id),
+  )
+}
+
 export function markFailed(inst: Instance, postId: string, reason: string) {
   const r = inst.db.transaction((tx) => {
     tx.update(postTargets)

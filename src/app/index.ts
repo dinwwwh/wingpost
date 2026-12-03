@@ -6,7 +6,7 @@ import { cut } from './platforms/count'
 import { renewSignIns } from './services/background'
 import * as inbox from './services/inbox'
 import * as media from './services/media'
-import { markFailed, publishPost, putBackPublishing } from './services/publisher'
+import { failedOn, markFailed, publishPost, putBackPublishing } from './services/publisher'
 import * as push from './services/push'
 import { queuePaused, setQueuePaused } from './services/settings'
 
@@ -69,13 +69,17 @@ export const wingpostApp: AppModule = {
       const all = [...failed]
       failed.clear()
       const [postId, error] = all.at(-1)!
-      // One line per channel that failed, each starting with its name.
       const lines = error.split('\n').filter(Boolean)
-      const names = lines.map((l) => l.split(':')[0])
+      const names = failedOn(inst, postId)
       const one = all.length === 1
       return push.notify(inst, {
         title: one ? 'A post failed' : `${all.length} posts failed`,
-        body: cut(lines.length > 1 ? `Failed on ${names.join(', ')}. ${lines[0]}` : lines[0], 160),
+        body: cut(
+          names.length && lines.length > 1
+            ? `Failed on ${names.join(', ')}. ${lines[0]}`
+            : lines[0],
+          160,
+        ),
         url: inst.url(one ? `?post=${postId}` : 'queue'),
         tag: one ? `fail-${postId}` : 'failed',
       })
