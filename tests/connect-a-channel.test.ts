@@ -91,11 +91,20 @@ describe('connecting a channel', () => {
     expect(good.channel.status).toBe('ok')
   })
 
-  test('Bluesky on another server, and a main password, are handled', async () => {
+  test('Bluesky on another server, a main password, and a suspended account are handled', async () => {
     const c = await signIn(s)
     await c.ok('channels.saveKeys', { id: 'bluesky', keys: { appPassword: 'main-password' } })
     expect((await c.ok('channels.test', { id: 'bluesky' })).error).toBe(
       'Use an app password, not your main Bluesky password.',
+    )
+    // A suspended account: a new password would not help.
+    up.fail['com.atproto.server.createSession'] = {
+      status: 401,
+      body: { error: 'AccountTakedown', message: 'Account has been taken down' },
+      times: 1,
+    }
+    expect((await c.ok('channels.test', { id: 'bluesky' })).error).toBe(
+      'Bluesky has suspended this account. Contact Bluesky support to get it back.',
     )
     up.clear()
     await c.ok('channels.saveKeys', {

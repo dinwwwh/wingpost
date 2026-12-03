@@ -964,6 +964,40 @@ describe('phone notifications', () => {
     }
   }, 60_000)
 
+  test('a missed post that may have gone out says which channel in its notification', async () => {
+    const up2 = startUpstream()
+    let s2 = await startServer({ upstream: up2.url })
+    try {
+      const c2 = await signIn(s2)
+      await connectAll(c2)
+      const phone = phoneKeys()
+      await c2.ok('push.subscribe', { endpoint: 'https://push.example/phone', keys: phone.keys })
+      const p = await c2.ok('posts.save', {
+        channels: ['x'],
+        text: 'Going out when the power went',
+        action: 'schedule',
+        scheduledAt: new Date(Date.now() + 3600_000),
+      })
+      await s2.stop()
+      // The server stopped while sending to X, and is back two days later.
+      const db = serverDb(s2)
+      db.run(`UPDATE post_targets SET sending = 0 WHERE post_id = ?`, [p.id])
+      db.run(`UPDATE jobs SET run_at = ? WHERE kind = 'post.publish'`, [Date.now() - 2 * 86400_000])
+      db.close()
+      up2.clear()
+      s2 = await startServer({ upstream: up2.url, dataDir: s2.dataDir, port: s2.port })
+      const sent = await until(async () => {
+        const x = up2.find((x) => x.path === '/phone')
+        return x.length > 0 && x
+      }, 15_000)
+      // Its first line holds a time ("7:14 AM"), whose colon is not where a channel name ends.
+      expect(phone.read(sent[0].body).body).toStartWith('Failed on X. Missed its time (')
+    } finally {
+      await s2.stop()
+      void up2.stop()
+    }
+  }, 60_000)
+
   test('replies found by Check now on the laptop reach the phone too', async () => {
     const up2 = startUpstream()
     const at = new Date().toISOString()
@@ -2531,6 +2565,29 @@ test('changing the public URL says in the activity log that phones turn notifica
     )
     expect((await owner.ok<any[]>('audit.list', { action: 'settings.url' }))[0].summary).toBe(
       'Changed the public URL to https://post.example.com/. One device turns notifications on again there.',
+    )
+  } finally {
+    await s2.stop()
+    void up2.stop()
+  }
+})
+
+test('moving the public URL from plain http to the https address phones use keeps their notifications', async () => {
+  const up2 = startUpstream()
+  const s2 = await startServer({ upstream: up2.url })
+  try {
+    const owner = await signIn(s2, 'full', 'Owner')
+    await owner.ok('settings.savePublicUrl', { url: 'http://wingpost.lan:8080' })
+    // Browsers allow notifications only on https, so the phone turned them on behind the https proxy.
+    const phone = await signIn(s2, 'read', 'Phone')
+    await phone.ok('push.subscribe', {
+      endpoint: 'https://push.example/phone',
+      keys: phoneKeys().keys,
+    })
+    await owner.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+    await phone.ok('push.test')
+    expect((await owner.ok<any[]>('audit.list', { action: 'settings.url' }))[0].summary).toBe(
+      'Changed the public URL to https://post.example.com/',
     )
   } finally {
     await s2.stop()

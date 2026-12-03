@@ -61,10 +61,13 @@ export const isDate = (s: string) =>
   /^\d{4}-\d{2}-\d{2}$/.test(s) &&
   new Date(Date.parse(`${s}T00:00:00Z`) || 0).toISOString().startsWith(s)
 
-export function validTimeZone(tz: string): boolean {
+/** A time zone as it is named (`america/new_york` → `America/New_York`), or null if unknown. */
+export function zoneName(tz: string): string | null {
   try {
-    return !!new Intl.DateTimeFormat('en', { timeZone: tz })
+    const z = new Intl.DateTimeFormat('en', { timeZone: tz }).resolvedOptions().timeZone
+    // An offset ("+05:30") is not a place: older browsers cannot show it.
+    return /^[+-]/.test(z) ? null : z
   } catch {
-    return false
+    return null
   }
 }

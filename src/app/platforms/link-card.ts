@@ -13,16 +13,32 @@ type Get = (url: string, maxBytes: number, cut?: boolean) => Promise<PublicFile>
 
 /**
  * Reads the page a link points to (its first 1 MB: the head says what a card needs), and its
- * picture when it has one that is an image. Null when the page says nothing about itself. A
- * picture that cannot be read is left out, never the card.
+ * picture when it has one that is an image, made smaller when over 1 MB (Bluesky's limit) as
+ * bsky.app does. Null when the page says nothing about itself. A picture that cannot be read is
+ * left out, never the card.
  */
 export async function loadCard(get: Get, url: string) {
   const page = await get(url, 1_000_000, true)
   // A picture's link is read from the page it is on, after any redirect.
   const card = readCard(await text(page), url, page.url)
   if (!card) return null
-  const pic = card.image ? await get(card.image, 1_000_000).catch(() => null) : null
-  return { card, pic: pic?.type.startsWith('image/') ? pic : null }
+  const pic = card.image ? await get(card.image, 10_000_000).catch(() => null) : null
+  if (!pic?.type.startsWith('image/')) return { card, pic: null }
+  return { card, pic: pic.size <= 1_000_000 ? pic : await smaller(pic) }
+}
+
+/** A JPEG of the picture under 1 MB, or null if it cannot be read. */
+async function smaller(pic: Blob): Promise<Blob | null> {
+  const src = await pic.bytes()
+  for (const side of [1200, 800]) {
+    const out = await new Bun.Image(src, { maxPixels: 60_000_000 })
+      .resize(side, side, { fit: 'inside', withoutEnlargement: true })
+      .jpeg({ quality: 75 })
+      .blob()
+      .catch(() => null)
+    if (out && out.size <= 1_000_000) return out
+  }
+  return null
 }
 
 /** The page as text, in the character set it says it uses (in its type or a <meta>), else UTF-8. */

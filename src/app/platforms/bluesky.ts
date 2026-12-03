@@ -43,6 +43,11 @@ async function login(ctx: PlatformCtx): Promise<Session> {
     // Signing in with the main password on an account with email codes asks for a code.
     if (b?.error === 'AuthFactorTokenRequired')
       throw new AuthExpiredError('Use an app password, not your main Bluesky password.')
+    // Signing in again cannot fix this one.
+    if (b?.error === 'AccountTakedown')
+      throw new SetupError(
+        'Bluesky has suspended this account. Contact Bluesky support to get it back.',
+      )
     throw new AuthExpiredError('Bluesky rejected the handle or app password')
   }
   const b = await jsonOrThrow(res, 'Bluesky sign-in')
@@ -152,8 +157,19 @@ async function xrpc(
     // A limit says when it resets, in epoch seconds.
     const reset = Number(res.headers.get('ratelimit-reset'))
     const wait = res.status === 429 && reset ? reset * 1000 - Date.now() : 0
-    return jsonOrThrow(res, `Bluesky ${method}`, wait)
+    return jsonOrThrow(res, `Bluesky ${DOING[method.split('.').pop()!] ?? 'request'}`, wait)
   }
+}
+
+// What each call does, in words, for its errors ("Bluesky post failed (400): ...").
+const DOING: Record<string, string> = {
+  createRecord: 'post',
+  uploadBlob: 'upload',
+  getRecord: 'post lookup',
+  getPosts: 'numbers',
+  listNotifications: 'replies check',
+  getProfile: 'profile check',
+  resolveHandle: 'mention lookup',
 }
 
 type Facet = { index: { byteStart: number; byteEnd: number }; features: any[] }

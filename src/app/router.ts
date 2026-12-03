@@ -23,7 +23,7 @@ import * as media from './services/media'
 import * as posts from './services/posts'
 import * as push from './services/push'
 import * as settings from './services/settings'
-import { isDate, validTimeZone } from './time'
+import { isDate, zoneName } from './time'
 
 const read = authed('read')
 const draft = authed('draft')
@@ -72,7 +72,7 @@ const appRouter = {
     saveGeneral: full
       .input(
         z.object({
-          workspaceName: z.string().max(80).optional(),
+          workspaceName: z.string().trim().max(80).optional(),
           timezone: z.string().optional(),
           defaultTime: z.string().optional(),
         }),
@@ -107,9 +107,8 @@ const appRouter = {
     finishSetup: full
       .input(z.object({ timezone: z.string().optional() }).optional())
       .handler(({ input, context }) => {
-        const zone = input?.timezone
-        const pick =
-          !!zone && validTimeZone(zone) && context.inst.settings.get('timezone', null) === null
+        const zone = input?.timezone && zoneName(input.timezone)
+        const pick = !!zone && context.inst.settings.get('timezone', null) === null
         if (pick) context.inst.settings.set('timezone', zone)
         context.inst.settings.set('setupDone', true)
         context.inst.audit.add(
