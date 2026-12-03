@@ -1203,3 +1203,42 @@ test('restoring an older backup keeps the activity log since then, and the publi
     await s.stop()
   }
 }, 60_000)
+
+test('a post already days late in a restored backup waits for you after the queue is resumed', async () => {
+  const up = startUpstream()
+  let s = await startServer({ upstream: up.url })
+  try {
+    let c = await signIn(s, 'full', 'Laptop')
+    await connectAll(c)
+    const p = await c.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Flash sale today only',
+      action: 'schedule',
+      scheduledAt: new Date(Date.now() + 3600_000),
+    })
+    await s.stop()
+    // In the backup, the post was due 3 days ago: the old server dealt with it, or should have.
+    const db = serverDb(s)
+    const t = Date.now() - 3 * 86400_000
+    db.run('UPDATE posts SET scheduled_at = ? WHERE id = ?', [t, p.id])
+    db.run(`UPDATE jobs SET run_at = ? WHERE kind = 'post.publish' AND status = 'pending'`, [t])
+    db.close()
+    const file = join(tmp('wp-late'), 'old.tar')
+    expect((await runCli(s.dataDir, 'backup', file)).code).toBe(0)
+    expect((await runCli(s.dataDir, 'restore', file, '--yes')).code).toBe(0)
+    s = await startServer({ upstream: up.url, dataDir: s.dataDir })
+    c = await signIn(s, 'full', 'Laptop')
+    expect((await c.ok('state')).queuePaused).toBe(true)
+    await c.ok('settings.setQueuePaused', { paused: false })
+    // As if Wingpost had been off: it waits for Retry, not sent (maybe a second time) on resume.
+    const got = await until(async () => {
+      const r = await c.ok('posts.get', { id: p.id })
+      return (r.status === 'failed' || r.status === 'published') && r
+    }, 15_000)
+    expect(got.failReason).toStartWith('Missed its time')
+    expect(up.find((x) => x.body?.record?.text === 'Flash sale today only')).toHaveLength(0)
+  } finally {
+    await s.stop()
+    void up.stop()
+  }
+}, 60_000)

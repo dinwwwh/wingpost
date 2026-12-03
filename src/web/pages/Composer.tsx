@@ -179,7 +179,7 @@ function Editor({
   post: Post | null
   onClose: () => void
 }) {
-  const { state, tz: liveTz, scope, canDraft, canWrite, showChannels, compose } = useApp()
+  const { state, tz: liveTz, scope, canDraft, canWrite, canFull, showChannels, compose } = useApp()
   // The date and time are read in the zone they were filled in: a time zone changed meanwhile (in
   // Settings, another tab) never moves the post.
   const [tz] = React.useState(liveTz)
@@ -510,8 +510,8 @@ function Editor({
                 {post.lastTryAt && <span>Last try: {whenInText(post.lastTryAt, tz)}</span>}
               </div>
               <div className="fail-acts">
-                {/* The channel needs a fix in Settings first: a new login, or its keys. */}
-                {(failC?.status === 'expired' || failC?.status === 'need') && (
+                {/* The channel needs a fix in Settings first: a new login, or its keys (Full only). */}
+                {canFull && (failC?.status === 'expired' || failC?.status === 'need') && (
                   <button
                     type="button"
                     className="btn sm"
@@ -631,16 +631,18 @@ function Editor({
             ) : (
               <div className="nochs">
                 No channels are on yet.{' '}
-                <button
-                  type="button"
-                  className="link"
-                  onClick={() => {
-                    onClose()
-                    go('settings/channels')
-                  }}
-                >
-                  Set up channels
-                </button>
+                {canFull && (
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={() => {
+                      onClose()
+                      go('settings/channels')
+                    }}
+                  >
+                    Set up channels
+                  </button>
+                )}
               </div>
             )}
           </div>

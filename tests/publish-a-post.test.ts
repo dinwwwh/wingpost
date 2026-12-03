@@ -3582,9 +3582,14 @@ describe('when Wingpost was off', () => {
       const recent = await plan('Still fine an hour late')
       const held = await plan('Held by the pause')
       // Off for two days past the first one's time, two hours past the second's.
-      const offFor = async (ms: Record<string, number>) => {
+      const offFor = async (ms: Record<string, number>, pausedFor = 0) => {
         await s1.stop()
         const db = new Database(join(s1.dataDir, 'wingpost.sqlite'))
+        // Paused before the post came due.
+        if (pausedFor)
+          db.run("UPDATE settings SET value = ? WHERE key = 'queuePausedAt'", [
+            JSON.stringify(Date.now() - pausedFor),
+          ])
         for (const [id, late] of Object.entries(ms)) {
           const t = Date.now() - late
           db.run('UPDATE posts SET scheduled_at = ? WHERE id = ?', [t, id])
@@ -3608,7 +3613,7 @@ describe('when Wingpost was off', () => {
       await waitForPost(c1, old.id, 'published', 20_000)
       // A paused queue holds posts on purpose: resumed, they go out however late.
       await c1.ok('settings.setQueuePaused', { paused: true })
-      await offFor({ [held.id]: 2 * 86400_000 })
+      await offFor({ [held.id]: 2 * 86400_000 }, 3 * 86400_000)
       await c1.ok('settings.setQueuePaused', { paused: false })
       await waitForPost(c1, held.id, 'published', 20_000)
     } finally {

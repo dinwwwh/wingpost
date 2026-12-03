@@ -273,10 +273,12 @@ const ALL: Tool[] = [
         .describe('Group id from list_groups: only posts to its channels'),
       limit: z.number().int().min(1).max(200).optional(),
     }),
-    run: (inst, { group, from, to, ...a }) => {
+    run: (inst, { group, from, to, status, ...a }) => {
       const limit = a.limit ?? 50
       const list = posts.list(inst, {
         ...a,
+        // A post going out right now is still to come, as the app's Scheduled list shows it.
+        status: status?.includes('scheduled') ? [...status, 'publishing'] : status,
         from: timeIn(inst, from),
         to: timeIn(inst, to && isDate(to) ? addDays(to, 1) : to),
         channels: group ? groups.channelsOf(inst, group) : undefined,
@@ -405,7 +407,11 @@ const ALL: Tool[] = [
         )
       const action = cur.status === 'draft' ? 'draft' : 'schedule'
       const scheduledAt = timeIn(inst, at) ?? cur.scheduledAt
-      return save(inst, actor, toSave(next, action, { ...more, scheduledAt }))
+      return (action === 'draft' ? save : send)(
+        inst,
+        actor,
+        toSave(next, action, { ...more, scheduledAt }),
+      )
     },
   },
   {

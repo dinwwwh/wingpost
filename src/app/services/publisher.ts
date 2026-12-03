@@ -64,16 +64,19 @@ export async function publishPost(inst: Instance, postId: string, job: JobRow) {
 }
 
 /**
- * Wingpost was off for more than a day past this post's time (a paused queue that was resumed
- * since does not count: that was your call). Sending it so late could do harm, so you decide.
+ * Wingpost was off for more than a day past this post's time (one that came due while the queue
+ * was paused, and was resumed since, does not count: that was your call). Sending it so late
+ * could do harm, so you decide. A restore pauses the queue too: a post already late in the backup
+ * did not come due during that pause.
  */
 const MISSED_MS = 24 * 3600_000
 function missed(inst: Instance, job: JobRow) {
   const due = job.runAt.getTime()
   const now = inst.now().getTime()
   // A resume saved while the clock ran ahead is not one.
+  const paused = inst.settings.get('queuePausedAt', 0)
   const resumed = inst.settings.get('queueResumedAt', 0)
-  return now - due > MISSED_MS && !(resumed >= due && resumed <= now)
+  return now - due > MISSED_MS && !(paused <= due && due <= resumed && resumed <= now)
 }
 
 async function publishOnce(inst: Instance, postId: string, job: JobRow) {
