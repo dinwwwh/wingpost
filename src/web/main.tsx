@@ -93,6 +93,14 @@ function Signed() {
     seenCounts.current = counts
     if (!first) void queryClient.invalidateQueries({ queryKey: orpc.posts.key() })
   }, [counts])
+  // A reply the badge counts is in the Inbox list too, not only at its next poll.
+  const unread = st.data?.unread
+  const seenUnread = React.useRef(unread)
+  React.useEffect(() => {
+    if (seenUnread.current === unread) return
+    seenUnread.current = unread
+    void queryClient.invalidateQueries({ queryKey: orpc.inbox.threads.key() })
+  }, [unread])
   const boot = st.data?.boot
   React.useEffect(() => {
     firstBoot ??= boot

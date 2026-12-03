@@ -157,8 +157,13 @@ export function Calendar() {
     jump.current = null
     if (isPhone()) document.querySelector(`.ag-day[data-day="${d}"]`)?.scrollIntoView()
   }, [view, anchor, q.data])
+  // Moving on (arrows, Today) drops a jump to a day picked in the month not yet made.
+  const moveTo = (d: string) => {
+    jump.current = null
+    setAnchor(d)
+  }
   const step = (n: number) =>
-    setAnchor(view === 'week' ? addDays(anchor, 7 * n) : addMonths(anchor, n))
+    moveTo(view === 'week' ? addDays(anchor, 7 * n) : addMonths(anchor, n))
   const days = Array.from({ length: 7 }, (_, i) => addDays(start, i))
   const pa = parts(anchor)
   const a = parts(days[0]),
@@ -251,7 +256,7 @@ export function Calendar() {
           >
             <Icon n="back" />
           </button>
-          <button type="button" className="btn sm" onClick={() => setAnchor(today(tz))}>
+          <button type="button" className="btn sm" onClick={() => moveTo(today(tz))}>
             Today
           </button>
           <button

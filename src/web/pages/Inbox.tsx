@@ -121,9 +121,16 @@ export function Inbox() {
     if (!cur || !reply.trim() || busy || left < 0) return
     setBusy(true)
     const key = cur
-    if (await act(api.inbox.reply({ key, text: reply, seen: th?.latest }), 'Reply sent'))
-      setDrafts(({ [key]: _, ...rest }) => rest)
+    const text = reply
+    if (await act(api.inbox.reply({ key, text, seen: th?.latest }), 'Reply sent'))
+      // Words typed while it was on its way stay.
+      setDrafts(({ [key]: now = '', ...rest }) => {
+        const more = now.startsWith(text) ? now.slice(text.length).trimStart() : now
+        return more ? { ...rest, [key]: more } : rest
+      })
     setBusy(false)
+    // Send is off while it sends: the keyboard goes back to the reply box, not the top of the page.
+    if (document.activeElement === document.body) document.getElementById('reply-in')?.focus()
   }
   async function done() {
     if (!th) return
@@ -137,7 +144,16 @@ export function Inbox() {
     if (!ok) return
     // The list without it first: else the one just moved would open again.
     await q.refetch()
-    if (moved) setSel(null)
+    if (!moved) return
+    setSel(null)
+    // The next conversation opens in its place, and Done goes while it loads: the keyboard stays
+    // in the pane, not at the top of the page.
+    if (
+      !document.activeElement ||
+      document.activeElement === document.body ||
+      pane.current?.contains(document.activeElement)
+    )
+      pane.current?.focus()
   }
   // Characters left in the reply, shown once it gets close to the channel's limit.
   const replyC = th ? chan(th.channelId) : undefined
@@ -276,7 +292,7 @@ export function Inbox() {
       </div>
       {/* On a phone the conversation opens under the list, so there is no pane until one is tapped. */}
       {(cur || !phone) && (
-        <div className="ib-pane" ref={pane}>
+        <div className="ib-pane" ref={pane} tabIndex={-1}>
           {th ? (
             <>
               <div className="ib-head">
@@ -292,12 +308,18 @@ export function Inbox() {
                   </div>
                 </div>
                 {canDraft && (
-                  <button type="button" className="btn sm" onClick={done}>
+                  <button
+                    type="button"
+                    className="btn sm"
+                    // The second click of a double-click would finish the next conversation too.
+                    onClick={(e) => e.detail < 2 && void done()}
+                  >
                     <Icon n="check" /> {th.done ? 'Reopen' : 'Done'}
                   </button>
                 )}
               </div>
-              <div className="ib-thread" ref={list}>
+              {/* A new message is read out; another conversation is a new log, not read out whole. */}
+              <div className="ib-thread" ref={list} role="log" key={th.key}>
                 {th.postText && (
                   <div className="ctx">
                     <div className="ctx-l">Your post on {chName(th.channelId)}</div>
@@ -326,6 +348,7 @@ export function Inbox() {
                     rows={1}
                     value={reply}
                     onChange={(e) => setReply(e.target.value)}
+                    aria-describedby={left <= 20 ? 'reply-left' : undefined}
                     // Enter sends, Shift+Enter starts a new line. A touch keyboard has no Shift+Enter:
                     // there Return starts a new line and the Send button sends.
                     onKeyDown={(e) => {
@@ -347,7 +370,10 @@ export function Inbox() {
                       on {chName(th.channelId)}
                     </span>
                     {left <= 20 && (
-                      <span className={left < 0 ? 'reply-left ring-over' : 'reply-left'}>
+                      <span
+                        id="reply-left"
+                        className={left < 0 ? 'reply-left ring-over' : 'reply-left'}
+                      >
                         {left < 0 ? `${-left} over` : `${left} left`}
                       </span>
                     )}

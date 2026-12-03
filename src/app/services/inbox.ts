@@ -497,8 +497,10 @@ async function send(
       mine: true,
       createdAt: inst.now(),
       read: true,
-      // Answering a finished conversation keeps it finished.
-      done: target.done,
+      // Answering a finished conversation keeps it finished, also one finished while this went out.
+      done:
+        inst.db.select({ done: inbox.done }).from(inbox).where(eq(inbox.id, target.id)).get()
+          ?.done ?? target.done,
     })
     .run()
   let sentTo = answered.get(inst)
