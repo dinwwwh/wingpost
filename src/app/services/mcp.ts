@@ -7,7 +7,7 @@ import { errMsg, serverError, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { openPublic } from '../../core/public-fetch'
 import { allows, type Scope, SCOPE_LABEL, SCOPES } from '../../core/scopes'
-import { MAX_UPLOAD } from '../platforms/count'
+import { cut, MAX_UPLOAD } from '../platforms/count'
 import { mcpLog } from '../schema'
 import { addDays, fromZoned, isDate, isTime } from '../time'
 import * as analytics from './analytics'
@@ -630,7 +630,7 @@ function log(inst: Instance, actor: Actor | null, tool: string, ok: boolean, not
       tokenName: actor?.name ?? null,
       tool,
       ok,
-      note: note.slice(0, 300),
+      note: cut(note, 300),
       at: inst.now(),
     })
     .returning({ id: mcpLog.id })
@@ -681,6 +681,16 @@ export async function handleMcp(
       { status: 401, headers: { 'www-authenticate': 'Bearer' } },
     )
   inst.auth.touchApiToken(actor.id)
+  const version = req.headers.get('mcp-protocol-version')
+  if (version && !PROTOCOLS.includes(version))
+    return Response.json(
+      rpcErr(
+        null,
+        -32600,
+        `Unsupported protocol version ${version}. Use one of: ${PROTOCOLS.join(', ')}.`,
+      ),
+      { status: 400 },
+    )
 
   let body: any
   try {
@@ -741,9 +751,11 @@ const rpcErr = (id: unknown, code: number, message: string) => ({
 async function handleOne(inst: Instance, actor: Actor, m: any): Promise<unknown> {
   if (!m || typeof m !== 'object' || Array.isArray(m))
     return rpcErr(null, -32600, 'Invalid request: send a JSON-RPC message')
-  if (m.id === undefined) return null // a notification gets no answer
-  const { id } = m
+  // A client's answer to the server, or a notification, gets no reply.
+  if (m.method === undefined && ('result' in m || 'error' in m)) return null
+  const id = m.id ?? null
   if (typeof m.method !== 'string') return rpcErr(id, -32600, 'Invalid request: no method')
+  if (m.id === undefined) return null
   const reply = (result: unknown) => ({ jsonrpc: '2.0', id, result })
   switch (m.method) {
     case 'initialize':
@@ -815,8 +827,7 @@ const isFault = (e: unknown) =>
   e instanceof TypeError || e instanceof RangeError || e instanceof ReferenceError
 
 function summarize(a: any): string {
-  if (a?.text)
-    return `${a.channels ? `${a.channels.join(', ')}: ` : ''}${String(a.text).slice(0, 80)}`
+  if (a?.text) return `${a.channels ? `${a.channels.join(', ')}: ` : ''}${cut(String(a.text), 80)}`
   if (a?.id) return `post ${a.id}`
   return 'ok'
 }

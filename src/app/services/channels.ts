@@ -208,6 +208,9 @@ async function connectedAs(inst: Instance, id: string, acc: Account) {
   }
   // Signed in again: an old failure, or a wait it asked for (X credits used up), no longer holds.
   for (const k of ['inbox:error', 'analytics:error', 'rest']) inst.settings.delete(`${k}:${id}`)
+  // X credits belong to the app: the other accounts on it may read again too.
+  const app = row(inst, id).appId
+  if (app) for (const r of all(inst)) if (r.appId === app) inst.settings.delete(`rest:${r.id}`)
   if (!acc.keepLimits) {
     if (acc.limit) inst.settings.set(`limit:${id}`, acc.limit)
     else inst.settings.delete(`limit:${id}`)

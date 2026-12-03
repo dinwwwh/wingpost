@@ -360,6 +360,7 @@ export const x: Platform = {
       })
       const users = new Map<string, any>((r.includes?.users ?? []).map((u: any) => [u.id, u]))
       for (const t of r.data ?? []) {
+        if (t.author_id === uid) continue // its own post that names it
         const u = users.get(t.author_id) ?? {}
         out.push({
           remoteId: t.id,
