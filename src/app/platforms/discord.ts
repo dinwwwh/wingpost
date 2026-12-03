@@ -1,4 +1,4 @@
-import { cut } from './count'
+import { cut, discordText } from './count'
 import {
   ApiError,
   AuthExpiredError,
@@ -139,7 +139,7 @@ export const discord: Platform = {
         fd.set(
           'payload_json',
           JSON.stringify({
-            content: part.text,
+            content: discordText(part.text),
             thread_name: title,
             attachments: media.map((m, n) => ({
               id: n,

@@ -209,21 +209,25 @@ describe('publishing a post', () => {
       // Typed without https://, linked as bsky.app links it; an email address is not a link.
       ['wingpost.app/docs', 'https://wingpost.app/docs'],
     ])
-    // Quotes typed around a link stay outside it, a bracket opened in a link closes in it, and
+    // Quotes typed around a link stay outside it, a quote or a bracket in a link stays in it, and
     // #️⃣ is an emoji, not a tag.
     up.clear()
     const wiki = 'https://en.wikipedia.org/wiki/Python_(programming_language)'
+    const guide = "https://en.wikipedia.org/wiki/Hitchhiker's_Guide"
     const q = await c.ok('posts.save', {
       channels: ['bluesky'],
-      text: `Đọc “https://example.com/bai-viet” và ${wiki} #️⃣ xong`,
+      text: `Đọc “https://example.com/bai-viet” và ${wiki} #️⃣ xong, ${guide}.`,
       action: 'now',
     })
     await waitForPost(c, q.id, 'published')
     const rec2 = up.find((x) => x.path.endsWith('createRecord'))[0].body.record
-    expect(rec2.text).toBe('Đọc “example.com/bai-viet” và en.wikipedia.org/wiki/Python_... #️⃣ xong')
+    expect(rec2.text).toBe(
+      'Đọc “example.com/bai-viet” và en.wikipedia.org/wiki/Python_... #️⃣ xong, en.wikipedia.org/wiki/Hitchhi....',
+    )
     expect(rec2.facets.map((f: any) => f.features[0].uri ?? f.features[0].tag)).toEqual([
       'https://example.com/bai-viet',
       wiki,
+      guide,
     ])
     // Bluesky also takes at most 3000 bytes, which emoji reach before 300 characters.
     expect(
@@ -503,6 +507,18 @@ describe('publishing a post', () => {
     expect(await check(tags, [square])).toEqual([
       'The Instagram version has 31 hashtags; Instagram takes at most 30.',
     ])
+    // Where hashtags often go instead, the first comment takes as many.
+    expect(
+      (
+        await c.ok('posts.check', {
+          channels: ['instagram'],
+          text: 'Photo',
+          firstComment: tags,
+          media: [square],
+          action: 'now',
+        })
+      ).problems,
+    ).toEqual(['The first comment has 31 hashtags; Instagram takes at most 30.'])
     // An email address is no mention.
     const people = Array.from({ length: 21 }, (_, i) => `@friend.${i}`).join(' ')
     expect(await check(`${people} me@example.com`, [square])).toEqual([
@@ -1277,8 +1293,8 @@ describe('publishing a post', () => {
     up.clear()
     const p = await c.ok('posts.save', {
       channels: ['discord'],
-      text: 'Release notes',
-      thread: ['More below'],
+      text: 'Release notes ¯\\_(ツ)_/¯ for 2*3*4: https://example.com/a_b_c',
+      thread: ['- More below'],
       media: [{ id: a.id }],
       action: 'now',
     })
@@ -1286,7 +1302,11 @@ describe('publishing a post', () => {
     const sent = up
       .find((x) => x.host === 'discord.com' && x.method === 'POST')
       .map((x) => ({ ...x.body, payload: JSON.parse(x.body.payload_json), wait: x.query.wait }))
-    expect(sent.map((x) => x.payload.content)).toEqual(['Release notes', 'More below'])
+    // Discord reads Markdown: the words show as written, and the link still works.
+    expect(sent.map((x) => x.payload.content)).toEqual([
+      'Release notes ¯\\\\\\_(ツ)\\_/¯ for 2\\*3\\*4: https://example.com/a_b_c',
+      '\\- More below',
+    ])
     const [first, second] = sent
     expect(first.wait).toBe('true')
     expect(first.payload.attachments).toEqual([

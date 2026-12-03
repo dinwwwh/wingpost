@@ -606,7 +606,7 @@ test('the commands the server prints work as pasted, even from a folder with a s
   }
 })
 
-test('restore on a new server in Docker (an empty /data volume) asks no data folder', async () => {
+test('restore on a new server in Docker (an empty /data volume) asks no data folder, and asks when ./data holds other things', async () => {
   const src = tmp('wp-src')
   expect((await runCli(src, 'access-code')).code).toBe(0)
   const file = join(tmp('wp-in'), 'b.tar')
@@ -618,6 +618,16 @@ test('restore on a new server in Docker (an empty /data volume) asks no data fol
   expect(await t.exit()).toBe(0)
   expect(t.text).not.toContain('Data folder')
   expect(existsSync(join(root, 'data', 'wingpost.sqlite'))).toBe(true)
+  // A ./data with other things in it is not replaced without asking: the folder can be picked.
+  const other = tmp('wp-root')
+  mkdirSync(join(other, 'data'))
+  writeFileSync(join(other, 'data', 'notes.txt'), 'mine')
+  const t2 = pty(['restore', file], { cwd: other })
+  await t2.see('Data folder')
+  t2.send('mine')
+  t2.send(KEY.enter)
+  expect(await t2.exit()).toBe(0)
+  expect(existsSync(join(other, 'mine', 'wingpost.sqlite'))).toBe(true)
 })
 
 test('a backup file or folder this user cannot use says so, and how to fix it', async () => {

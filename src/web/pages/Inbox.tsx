@@ -6,6 +6,7 @@ import {
   accountName,
   ago,
   api,
+  BASE,
   countFor,
   initial,
   isPhone,
@@ -25,6 +26,15 @@ const FILTERS = [
 /** Conversations listed at first, and added by each Show older. */
 const PAGE = 100
 
+const REPLIES = `${BASE}replies`
+function readReplies(): Record<string, string> {
+  try {
+    return JSON.parse(sessionStorage.getItem(REPLIES) ?? '{}') ?? {}
+  } catch {
+    return {}
+  }
+}
+
 export function Inbox() {
   const { state, tz, canDraft, canWrite, canFull } = useApp()
   const { go } = useRoute()
@@ -33,8 +43,14 @@ export function Inbox() {
   const [filter, setFilter] = React.useState<(typeof FILTERS)[number][0]>('all')
   const [channel, setChannel] = React.useState<string | undefined>()
   const [sel, setSel] = React.useState<string | null>(null)
-  // Each conversation keeps its own unsent reply, so words meant for one never go to another.
-  const [drafts, setDrafts] = React.useState<Record<string, string>>({})
+  // Each conversation keeps its own unsent reply, so words meant for one never go to another. Kept
+  // in this tab while another page is open, or the page is reloaded.
+  const [drafts, setDrafts] = React.useState<Record<string, string>>(readReplies)
+  React.useEffect(() => {
+    try {
+      sessionStorage.setItem(REPLIES, JSON.stringify(drafts))
+    } catch {} // private browsing with storage off: kept until the Inbox closes
+  }, [drafts])
   const [busy, setBusy] = React.useState(false)
   const [limit, setLimit] = React.useState(PAGE)
   // The list stays while more of it loads.

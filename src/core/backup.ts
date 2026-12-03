@@ -19,7 +19,7 @@ import { BRAND } from '../brand'
 import type { Actor } from './auth/provider'
 import { openDatabase } from './db'
 import { errMsg, httpUrl, UserError } from './errors'
-import { listFiles } from './files'
+import { listFiles, shellArg } from './files'
 import type { Instance } from './instance'
 import { extractTo, indexTar, type TarSource, tarStream } from './tar'
 import { shift } from './time'
@@ -470,7 +470,7 @@ export async function openBackup(
           if (e?.code !== 'EACCES' && e?.code !== 'EPERM') throw e
           const uid = process.getuid?.()
           throw new UserError(
-            `Cannot read ${from.file}. Give ${uid === undefined ? 'this user' : `user ${uid}`} read access to it${uid === 65532 ? ` (a file from the host: sudo chown 65532:65532 ${from.file})` : ''}.`,
+            `Cannot read ${from.file}. Give ${uid === undefined ? 'this user' : `user ${uid}`} read access to it${uid === 65532 ? ` (a file from the host: sudo chown 65532:65532 ${shellArg(from.file)})` : ''}.`,
           )
         })
       if (head !== AGE) return { file: from.file, done }

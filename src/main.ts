@@ -34,6 +34,7 @@ import {
   storage,
 } from './core/backup'
 import { errMsg } from './core/errors'
+import { shellArg } from './core/files'
 import { allMigrations, Instance } from './core/instance'
 import { lockData, makeDataDir } from './core/running'
 import { type Scope, SCOPE_LABEL, SCOPES } from './core/scopes'
@@ -167,13 +168,15 @@ async function run(cmd: string, args: string[], flags: Flags) {
   // (health asks the running server, so it needs none). A folder typed here may be a new one.
   // `serve` typed out starts at once: a container run with a terminal (docker run -it) has no one
   // to answer.
+  const def = resolve(DEFAULT_DATA)
   const askData =
     ask &&
     cmd !== 'health' &&
     (picked || cmd !== 'serve') &&
     flags.data === undefined &&
+    !existsSync(join(def, BRAND.dbFile)) &&
     // An empty folder there is a new Docker volume (/data in the image): it is the one.
-    !existsSync(resolve(DEFAULT_DATA))
+    !(statSync(def, { throwIfNoEntry: false })?.isDirectory() && readdirSync(def).length === 0)
   if (askData) {
     flags.data = asPath(
       await text('Data folder', {
@@ -333,9 +336,7 @@ async function run(cmd: string, args: string[], flags: Flags) {
       inst.log.info(`Data folder: ${inst.dataDir}`)
       // A command to run against this server. In the image (see README), it runs through docker
       // exec. A folder with a space or a quote is quoted, so it stays one argument when pasted.
-      const dir = /^[\w./~-]+$/.test(cfg.dataDir)
-        ? cfg.dataDir
-        : `'${cfg.dataDir.replaceAll("'", `'\\''`)}'`
+      const dir = shellArg(cfg.dataDir)
       const command = (what: string) =>
         existsSync('/.dockerenv')
           ? `docker exec -it ${BRAND.bin} ${BRAND.bin} ${what}`

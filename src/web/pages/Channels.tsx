@@ -390,6 +390,10 @@ function Detail({
                             : f.placeholder
                       }
                       onChange={(e) => setVals((v) => ({ ...v, [f.key]: e.target.value }))}
+                      // Enter saves and tests, as Enter saves every other form.
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !missing) void run()
+                      }}
                     />
                   </label>
                 ))}

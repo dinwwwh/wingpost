@@ -91,8 +91,8 @@ function countX(text: string): number {
 export const linkCount = (text: string) =>
   new Set(text.match(LINK)?.map((l) => l.replace(/^https?:\/\//i, ''))).size
 
-/** Links in post text (a phone may type "Https://"), without trailing punctuation or quotes (brackets only when opened inside). */
-export const LINK_RE = new RegExp(`https?://[^\\s<>"']*${END}`, 'giu')
+/** Links in post text (a phone may type "Https://"), without trailing punctuation or quotes (brackets only when opened inside). A quote inside stays in it (wiki/Hitchhiker's_Guide). */
+export const LINK_RE = new RegExp(`https?://[^\\s<>]*${END}`, 'giu')
 
 /** The first link in the text, as a full address; with `bare`, also one typed without https://. */
 export function firstLink(text: string, bare = false): string | undefined {
@@ -166,6 +166,25 @@ export function shownLink(id: string, u: string) {
 const codeUnits = (text: string) => text.length
 
 /**
+ * Discord reads Markdown, so its text goes escaped to show as written: "¯\\_(ツ)_/¯" keeps its arm
+ * and 2*3*4 stays upright. Links stay as they are.
+ */
+export function discordText(text: string) {
+  const esc = (s: string) =>
+    s
+      .replace(/[\\*_~|`]/g, '\\$&')
+      .replace(/^(\s*)([#>-])/gm, '$1\\$2')
+      .replace(/^(\s*\d+)\.(?=\s)/gm, '$1\\.')
+  let out = ''
+  let at = 0
+  for (const m of text.matchAll(LINK_RE)) {
+    out += esc(text.slice(at, m.index)) + m[0]
+    at = m.index + m[0].length
+  }
+  return out + esc(text.slice(at))
+}
+
+/**
  * How each platform counts characters, by id; the rest count graphemes. The server and the
  * composer (in the browser) both count here.
  */
@@ -175,7 +194,8 @@ const COUNT: Record<string, (text: string) => number> = {
   mastodon: countMastodon,
   threads: countThreads,
   telegram: codeUnits,
-  discord: codeUnits,
+  // As sent: escaped (discordText).
+  discord: (text) => discordText(text).length,
 }
 export const countFor = (id: string, text: string) => (COUNT[id] ?? graphemes)(text)
 
