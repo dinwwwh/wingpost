@@ -2499,7 +2499,7 @@ describe('web app', () => {
     }
   }, 30_000)
 
-  test('a Mastodon account saved with a stray space stays saved; a revoked token asks for a new one; removing it says where its posts went', async () => {
+  test('a Mastodon account saved with Enter and a stray space stays saved; a revoked token asks for a new one; removing it says where its posts went', async () => {
     const fresh = await startServer({ upstream: up.url })
     const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
     try {
@@ -2510,8 +2510,9 @@ describe('web app', () => {
       await page.locator('#code-in').fill(await fresh.code('full', 'Laptop'))
       await page.getByRole('button', { name: 'Unlock workspace' }).click()
       await page.getByLabel('Server').fill('social.example ')
+      // Enter saves and tests, as in every other form.
       await page.getByLabel('Access token').fill('masto-token')
-      await page.getByRole('button', { name: 'Save and test' }).click()
+      await page.getByLabel('Access token').press('Enter')
       await see(page.locator('.tnote-ok'), 'Connected as')
       // Saved as typed, less the space: nothing asks for the token again.
       await see(page.getByRole('button', { name: 'Test connection' }))
@@ -3723,6 +3724,97 @@ describe('web app', () => {
           .click()
       await page.goBack()
       await until(async () => !page.url().includes('/queue'))
+    } finally {
+      await c.ok('posts.remove', { id: draft.id })
+      await ctx.close()
+    }
+  }, 30_000)
+
+  test('on a phone, Back closes an open post, toasts clear its buttons, and the week looked at and a reply being written are kept', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    await connectAll(c)
+    const p = await c.ok('posts.save', { channels: ['x'], text: 'Back reply', action: 'now' })
+    const conv = (await waitForPost(c, p.id, 'published')).targets[0].remoteId
+    up.state.xMentions = [
+      {
+        id: '980',
+        text: 'Back question',
+        author_id: '7',
+        conversation_id: conv,
+        created_at: new Date().toISOString(),
+      },
+    ]
+    await c.ok('inbox.sync')
+    const draft = await c.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Back draft',
+      action: 'draft',
+    })
+    const ctx = await browser.newContext({ ...devices['iPhone 13'], deviceScaleFactor: 1 })
+    const page = track(await ctx.newPage())
+    // An iPhone with a home bar.
+    const cdp = await ctx.newCDPSession(page)
+    await cdp.send('Emulation.setSafeAreaInsetsOverride' as any, { insets: { bottom: 34 } })
+    try {
+      await login(page, 'full', 'Phone')
+      const range = page.locator('.cal-range')
+      await see(range)
+      const first = await range.textContent()
+      await page.getByRole('button', { name: 'Next week' }).click()
+      await until(async () => (await range.textContent()) !== first)
+      const later = await range.textContent()
+      // Back with a new post open closes it, and stays on the calendar.
+      await page.getByRole('button', { name: 'New post', exact: true }).click()
+      await page.getByLabel('Post text').fill('Half a thought')
+      await page.goBack()
+      await gone(page.getByRole('dialog'))
+      expect(await range.textContent()).toBe(later)
+      // Another tab and Back: the same week.
+      await page
+        .getByRole('button', { name: /^Queue/ })
+        .first()
+        .click()
+      await see(page.locator('.e-pt', { hasText: 'Queue' }))
+      await page.goBack()
+      await see(range)
+      expect(await range.textContent()).toBe(later)
+      // A draft opened again after closing it by accident says so in a toast at the top, clear of
+      // its buttons at the bottom.
+      await page.goto(s.base + 'queue?filter=draft')
+      const row = page.locator('.qrow', { hasText: 'Back draft' })
+      await row.click()
+      await page.getByLabel('Post text').fill('Changed words')
+      await page.keyboard.press('Escape')
+      await gone(page.getByRole('dialog'))
+      await row.click()
+      await see(page.locator('.toast'), 'Restored your unsaved changes')
+      await page.waitForTimeout(400)
+      const covered = await page.evaluate(
+        () =>
+          [...document.querySelectorAll('.cm-foot button')].filter((b) => {
+            const r = b.getBoundingClientRect()
+            return !b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+          }).length,
+      )
+      expect(covered).toBe(0)
+      await page.keyboard.press('Escape')
+      await gone(page.getByRole('dialog'))
+      // A reply being written survives a look at another tab.
+      await page
+        .getByRole('button', { name: /^Inbox/ })
+        .first()
+        .click()
+      await page.locator('.th', { hasText: 'Back question' }).click()
+      await page.locator('#reply-in').fill('A long answer')
+      await page
+        .getByRole('button', { name: /^Queue/ })
+        .first()
+        .click()
+      await see(page.locator('.e-pt', { hasText: 'Queue' }))
+      await page.goBack()
+      await page.locator('.th', { hasText: 'Back question' }).click()
+      expect(await page.locator('#reply-in').inputValue()).toBe('A long answer')
     } finally {
       await c.ok('posts.remove', { id: draft.id })
       await ctx.close()

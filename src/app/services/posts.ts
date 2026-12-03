@@ -372,7 +372,7 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     if (takes.needed && !media.length) out.push(`${name} needs a photo or video.`)
     else if (!blank && !t.trim() && !media.length) out.push(`The ${name} version is empty.`)
     if (count(t) > limit) out.push(`${tooLong(`The ${name} version`, count(t) - limit)}.`)
-    // Each part goes out as its own post, so each has its own link and byte limits.
+    // Each part goes out as its own post, so each has its own link, byte, hashtag and mention limits.
     const perPart = (what: string, text: string) => {
       const n = linkCount(text)
       if (p.maxLinks && n > p.maxLinks)
@@ -381,16 +381,14 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
       const b = p.maxBytes ? bytesFor(p.id, text) : 0
       if (p.maxBytes && b > p.maxBytes)
         out.push(`${what} is ${b} bytes; ${name} takes at most ${p.maxBytes}. Use fewer emoji.`)
+      const tags = text.match(/#[\p{L}\p{M}\p{N}_]+/gu)?.length ?? 0
+      if (p.maxHashtags && tags > p.maxHashtags)
+        out.push(`${what} has ${tags} hashtags; ${name} takes at most ${p.maxHashtags}.`)
+      const mentions = text.match(/(?<![\w@])@[\w.]+/g)?.length ?? 0
+      if (p.maxMentions && mentions > p.maxMentions)
+        out.push(`${what} mentions ${mentions} accounts; ${name} takes at most ${p.maxMentions}.`)
     }
     perPart(`The ${name} version`, t)
-    const tags = t.match(/#[\p{L}\p{M}\p{N}_]+/gu)?.length ?? 0
-    if (p.maxHashtags && tags > p.maxHashtags)
-      out.push(`The ${name} version has ${tags} hashtags; ${name} takes at most ${p.maxHashtags}.`)
-    const mentions = t.match(/(?<![\w@])@[\w.]+/g)?.length ?? 0
-    if (p.maxMentions && mentions > p.maxMentions)
-      out.push(
-        `The ${name} version mentions ${mentions} accounts; ${name} takes at most ${p.maxMentions}.`,
-      )
     // Thread posts and the first comment go out as replies or comments, which may be shorter.
     if (p.threads)
       // Blank parts are left out when sent, so they are neither checked nor counted.

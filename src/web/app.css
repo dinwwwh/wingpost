@@ -1762,3 +1762,12 @@ textarea,
 .gd-t:focus {
   outline: none;
 }
+
+/* Over a dialog on a phone there is no tab bar, and its buttons sit at the bottom: toasts show at
+   the top instead. */
+@media (max-width: 640px) {
+  body:has(.cm-backdrop) [data-slot='toast-region'] {
+    top: calc(12px + env(safe-area-inset-top, 0px));
+    bottom: auto;
+  }
+}

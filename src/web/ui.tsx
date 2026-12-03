@@ -194,6 +194,21 @@ export function Modal({
   initialFocus?: string
   children: React.ReactNode
 }) {
+  // Back (a phone's back gesture) closes the dialog, not the page behind it: the dialog is a step
+  // in history. Closed another way, its step stays, marked closed, and the next dialog or page
+  // takes it over (going back for it would race whatever comes next). A dialog over it has its own.
+  const close = React.useEffectEvent(onClose)
+  React.useEffect(() => {
+    const id = Math.random()
+    if (history.state?.closed) history.replaceState({ dialog: id }, '')
+    else history.pushState({ dialog: id }, '')
+    const pop = () => history.state?.dialog !== id && close()
+    addEventListener('popstate', pop)
+    return () => {
+      removeEventListener('popstate', pop)
+      if (history.state?.dialog === id) history.replaceState({ closed: true }, '')
+    }
+  }, [])
   return (
     <Dialog
       open

@@ -35,8 +35,10 @@ function Root() {
   }, [])
   const go = React.useCallback((p: string) => {
     if (restarted) return location.assign(BASE + p)
-    // The page already open (a tab tapped again) adds no step for Back.
-    if (BASE + p === location.pathname + location.search) history.replaceState(null, '', BASE + p)
+    // The page already open (a tab tapped again) adds no step for Back, nor does a step a closed
+    // dialog left (see Modal).
+    if (history.state?.closed || BASE + p === location.pathname + location.search)
+      history.replaceState(null, '', BASE + p)
     else history.pushState(null, '', BASE + p)
     setPath(p.split('?')[0])
     scrollTo(0, 0)

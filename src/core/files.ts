@@ -52,3 +52,7 @@ export function listFiles(dir: string): string[] {
 
 export const dirSize = (dir: string): number =>
   listFiles(dir).reduce((n, f) => n + statSync(join(dir, f)).size, 0)
+
+/** A path as one shell argument, quoted when it has a space, a quote or another special character. */
+export const shellArg = (path: string) =>
+  /^[\w./~-]+$/.test(path) ? path : `'${path.replaceAll("'", `'\\''`)}'`

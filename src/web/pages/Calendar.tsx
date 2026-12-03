@@ -99,7 +99,17 @@ export function Calendar() {
       localStorage.setItem('cal:view', v)
     } catch {}
   }
-  const [anchor, setAnchor] = React.useState(t)
+  // The day looked at is in the address (?d=), so Back from another page and a reload return to it.
+  const [anchor, setAnchor] = React.useState(() => {
+    const d = new URLSearchParams(location.search).get('d')
+    return d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : t
+  })
+  React.useEffect(() => {
+    const u = new URL(location.href)
+    if (anchor === t) u.searchParams.delete('d')
+    else u.searchParams.set('d', anchor)
+    if (u.href !== location.href) history.replaceState(history.state, '', u)
+  }, [anchor])
   const [dragId, setDragId] = React.useState<string | null>(null)
   // When the dragged post was set when the drag started.
   const dragFrom = React.useRef(0)
