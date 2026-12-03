@@ -962,6 +962,7 @@ export const accountSince = (inst: Instance, id: string) =>
 export function answered(e: unknown): boolean {
   const code = String((e as any)?.code ?? '')
   return (
+    (e as { sentNothing?: boolean })?.sentNothing === true ||
     (e instanceof ApiError && ![500, 502, 504].includes(e.status)) ||
     // A setup problem or a refused sign-in is an answer too: nothing was posted.
     e instanceof SetupError ||

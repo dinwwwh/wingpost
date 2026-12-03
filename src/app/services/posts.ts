@@ -208,17 +208,19 @@ export function publishingSoon(inst: Instance) {
 }
 
 /**
- * Wingpost was off for more than a day past a post's time `due` (one that came due while the
- * queue was paused, and was resumed since, does not count: that was your call). Sending it so
- * late could do harm, so you decide. A restore pauses the queue too: a post already late in the
- * backup did not come due during that pause.
+ * Wingpost was off for more than a day past a post's time `due`. The time the queue was paused
+ * after it came due does not count (that was your call): a post held over a weekend goes on
+ * resume. Sending it so late could do harm, so you decide. A restore pauses the queue too: a
+ * post already late in the backup was late before that pause.
  */
 export function missed(inst: Instance, due: Date) {
   const now = +inst.now()
-  // A resume saved while the clock ran ahead is not one.
   const paused = inst.settings.get('queuePausedAt', 0)
   const resumed = inst.settings.get('queueResumedAt', 0)
-  return now - +due > MISSED_MS && !(paused <= +due && +due <= resumed && resumed <= now)
+  let late = now - +due
+  // A resume saved while the clock ran ahead is not one.
+  if (paused <= resumed && resumed <= now) late -= Math.max(0, resumed - Math.max(paused, +due))
+  return late > MISSED_MS
 }
 const MISSED_MS = 24 * 3600_000
 

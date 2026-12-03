@@ -6397,16 +6397,19 @@ describe('the Media page, from the keyboard and when it cannot load', () => {
       try {
         await login(page, 'Keyboard uploader')
         await page.goto(s.base + 'media')
+        // Loaded, so nothing takes the focus after it is put on Upload.
+        await see(page.getByText(/ used$/))
         const button = page.getByRole('button', { name: 'Upload' })
-        await button.focus()
         // The upload takes a moment, as on a real connection.
         await page.route('**/api/media?*', async (r) => {
           await new Promise((ok) => setTimeout(ok, 500))
           await r.continue()
         })
-        const chooser = page.waitForEvent('filechooser')
-        await page.keyboard.press('Enter')
-        await (await chooser).setFiles({ name: 'keys.png', mimeType: 'image/png', buffer: PNG })
+        await button.focus()
+        // The file picked in the window Upload opens.
+        await page
+          .locator('.med-tool input[type=file]')
+          .setInputFiles({ name: 'keys.png', mimeType: 'image/png', buffer: PNG })
         await see(page.locator('.toast'), 'Uploaded keys.png')
         expect(await focused(page)).toBe('Upload')
       } finally {

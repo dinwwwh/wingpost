@@ -10,6 +10,7 @@ import {
   type Platform,
   type PlatformCtx,
   type RemoteReply,
+  sentNothing,
 } from './types'
 
 const GRAPH = 'https://graph.threads.net'
@@ -43,7 +44,7 @@ async function mediaContainer(
       ...extra,
     },
     'POST',
-    'Threads upload',
+    `Threads upload of ${m.name}`,
   )
   return id
 }
@@ -268,7 +269,10 @@ export const threads: Platform = {
 
   async reply(ctx, replyRef, text) {
     const { userId } = tokenOf(ctx)
-    const c = await container(ctx, userId, text, [], replyRef)
+    // Only a draft until published: if making it fails, nothing went out.
+    const c = await container(ctx, userId, text, [], replyRef).catch((e) => {
+      throw sentNothing(e)
+    })
     return { id: await publish(ctx, userId, c) }
   },
 

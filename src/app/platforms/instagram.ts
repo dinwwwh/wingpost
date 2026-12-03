@@ -272,8 +272,11 @@ export const instagram: Platform = {
     const posts = await api(ctx, `${userId}/media`, { fields: 'id,comments_count', limit: '10' })
     const fields = 'id,text,timestamp,username'
     const out: RemoteReply[] = []
-    // How many comments each post had at the last check.
-    const seen = ctx.memo.get<Record<string, number>>() ?? {}
+    // How many comments each post had at the last check, and when that was.
+    const at = Date.now()
+    const memo = ctx.memo.get<{ at: number; counts: Record<string, number> }>()
+    const seen = memo?.counts ?? {}
+    const last = new Date(memo?.at ?? 0)
     const counts: Record<string, number> = {}
     for (const post of posts.data ?? []) {
       counts[post.id] = post.comments_count
@@ -288,10 +291,11 @@ export const instagram: Platform = {
         )
       let comments = await read(since)
       // An answer sits under its comment, so one under an older comment further down is not on
-      // the pages read: the post's count says so, and then every page is read.
+      // the pages read: the post's count says so, and then every page is read. Only comments
+      // since the last check are new to it (the pages read start a little before).
       const found = comments
         .flatMap((top) => [top, ...(top.replies?.data ?? [])])
-        .filter((c) => new Date(c.timestamp) >= since).length
+        .filter((c) => new Date(c.timestamp) > last).length
       if (post.comments_count - (seen[post.id] ?? 0) > found) comments = await read(new Date(0))
       for (const top of comments) {
         for (const c of [top, ...(top.replies?.data ?? [])]) {
@@ -315,7 +319,7 @@ export const instagram: Platform = {
         }
       }
     }
-    ctx.memo.set(counts)
+    ctx.memo.set({ at, counts })
     return out
   },
 
