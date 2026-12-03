@@ -921,7 +921,7 @@ function Editor({
                           <button
                             type="button"
                             className="ghost icon"
-                            aria-label={`Remove post ${n}`}
+                            aria-label={`Remove post ${n}${t.trim() ? '' : ' (empty)'}`}
                             onClick={() => setThread(thread.filter((_, j) => j !== i))}
                           >
                             <Icon n="x" />

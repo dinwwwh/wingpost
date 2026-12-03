@@ -1846,3 +1846,8 @@ textarea,
 .card-h h3:focus {
   outline: none;
 }
+
+/* Focused only to keep the keyboard in place after Done: no ring around the whole pane. */
+.ib-pane:focus {
+  outline: none;
+}
