@@ -27,6 +27,12 @@ const origin = (u: unknown) => {
   return url && /^https?:$/.test(url.protocol) && url.href === `${url.origin}/` ? url.origin : null
 }
 
+/** How long a rate limit lasts: Bluesky says when it resets, in epoch seconds (no Retry-After). */
+function limitWait(res: Response) {
+  const reset = Number(res.headers.get('ratelimit-reset'))
+  return res.status === 429 && reset ? reset * 1000 - Date.now() : 0
+}
+
 async function login(ctx: PlatformCtx): Promise<Session> {
   const identifier = (ctx.keys.handle ?? '').replace(/^@/, '').trim()
   const password = (ctx.keys.appPassword ?? '').trim()
@@ -50,7 +56,7 @@ async function login(ctx: PlatformCtx): Promise<Session> {
       )
     throw new AuthExpiredError('Bluesky rejected the handle or app password')
   }
-  const b = await jsonOrThrow(res, 'Bluesky sign-in')
+  const b = await jsonOrThrow(res, 'Bluesky sign-in', limitWait(res))
   const pds =
     origin(
       b.didDoc?.service?.find((s: any) => s.type === 'AtprotoPersonalDataServer')?.serviceEndpoint,
@@ -154,10 +160,11 @@ async function xrpc(
         continue
       }
     }
-    // A limit says when it resets, in epoch seconds.
-    const reset = Number(res.headers.get('ratelimit-reset'))
-    const wait = res.status === 429 && reset ? reset * 1000 - Date.now() : 0
-    return jsonOrThrow(res, `Bluesky ${DOING[method.split('.').pop()!] ?? 'request'}`, wait)
+    return jsonOrThrow(
+      res,
+      `Bluesky ${DOING[method.split('.').pop()!] ?? 'request'}`,
+      limitWait(res),
+    )
   }
 }
 

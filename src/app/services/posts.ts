@@ -496,10 +496,11 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     }
   }
   // The app hides the field then; an agent would see its comment quietly left out.
+  // One already out with it (X) keeps it: the rest go out without.
   if (
     input.firstComment?.trim() &&
     due.length &&
-    !due.some((id) => platform(channels.row(inst, id).platform).firstComment)
+    !input.channels.some((id) => platform(channels.row(inst, id).platform).firstComment)
   )
     out.push(
       `${new Intl.ListFormat('en').format(names)} ${names.length > 1 ? 'take' : 'takes'} no first comment. Leave it empty.`,
@@ -573,6 +574,23 @@ export const byKey = (inst: Instance, key: string | undefined) =>
         .get()
     : undefined
 
+/** True when `input` asks for what post `id` already holds, on the channels it is not out on yet. */
+function sameAs(inst: Instance, id: string, input: SaveInput) {
+  const was = get(inst, id)
+  const out = outOn(inst, id)
+  const json = (x: unknown) => JSON.stringify(x)
+  return (
+    input.text === was.text &&
+    json(input.thread ?? []) === json(was.thread) &&
+    json(input.channels.toSorted()) === json(was.channels.toSorted()) &&
+    (input.firstComment?.trim() ? input.firstComment : null) === was.firstComment &&
+    json((input.media ?? []).map((m) => m.id)) === json(was.media.map((m) => m.id)) &&
+    input.channels.every(
+      (ch) => out.has(ch) || (input.overrides?.[ch] ?? null) === (was.overrides[ch] ?? null),
+    )
+  )
+}
+
 /** Saves a post for `actor` and logs it. Draft access keeps to drafts. */
 export function save(inst: Instance, actor: Actor, input: SaveInput): PostDTO {
   if (input.action !== 'draft' && !allows(actor.scope, 'write'))
@@ -580,14 +598,13 @@ export function save(inst: Instance, actor: Actor, input: SaveInput): PostDTO {
   // Sent again after its answer was lost: it changes what the first one saved, and a post that
   // went out meanwhile is left as it is.
   const again = byKey(inst, input.key)
-  if (again && (input.id ?? again.id) === again.id) {
+  if (again && input.id && input.id !== again.id)
+    throw new UserError('That save key belongs to another post. Use a new one.', 'CONFLICT')
+  if (again) {
     if (again.status === 'publishing' || again.status === 'published' || someOut(inst, again.id)) {
-      // The same save again: done. A change made after the lost answer never goes in.
-      const same =
-        input.action !== 'draft' &&
-        input.text === again.text &&
-        JSON.stringify(input.thread ?? []) === JSON.stringify(again.thread)
-      if (same) return get(inst, again.id)
+      // The same save again: done. A change made after the lost answer never goes in (a channel,
+      // a version, the comment or the files too).
+      if (input.action !== 'draft' && sameAs(inst, again.id, input)) return get(inst, again.id)
       throw new UserError(
         'This post went out meanwhile, as it was before your change. Copy your text, then close it and open it again.',
         'CONFLICT',
@@ -743,6 +760,14 @@ function store(inst: Instance, raw: SaveInput, createdBy: string): PostDTO {
           (picked(r.channelId) && (r.sending != null || (!!r.retryAt && r.retryAt > t))),
       )
     const live = rows.map((r) => r.channelId)
+    // A channel the post is out on keeps the text it went out with, as its own version.
+    if (existing && existing.text !== input.text)
+      for (const r of rows)
+        if (r.status === 'published' && r.textOverride === null)
+          tx.update(postTargets)
+            .set({ textOverride: existing.text })
+            .where(and(eq(postTargets.postId, id), eq(postTargets.channelId, r.channelId)))
+            .run()
     tx.delete(postTargets)
       .where(and(eq(postTargets.postId, id), notInArray(postTargets.channelId, live)))
       .run()
