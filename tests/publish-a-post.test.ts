@@ -2520,6 +2520,37 @@ describe('a post is never sent twice', () => {
     expect(tweets('Lost answer')).toHaveLength(2)
   }, 30_000)
 
+  test('a post "Not sure X got" is not sent to X again when moved on the calendar', async () => {
+    const lost = { status: 0, body: null, method: 'POST', lost: true, hangMs: 3000, times: 1 }
+    // Alone it fails; next to Bluesky waiting out a rate limit it waits.
+    up.fail['api.x.com/2/tweets'] = { ...lost }
+    const failed = await c.ok('posts.save', { channels: ['x'], text: 'Moved one', action: 'now' })
+    expect((await final(failed.id, 'failed')).failReason).toContain('Not sure X got the post')
+    up.fail['api.x.com/2/tweets'] = { ...lost }
+    up.fail['com.atproto.repo.createRecord'] = {
+      status: 429,
+      body: { error: 'RateLimitExceeded', message: 'Rate Limit Exceeded' },
+      headers: { 'ratelimit-reset': String(Math.ceil((Date.now() + 3 * 3600_000) / 1000)) },
+      times: 1,
+    }
+    const waiting = await c.ok('posts.save', {
+      channels: ['x', 'bluesky'],
+      text: 'Moved two',
+      action: 'now',
+    })
+    const held = await until(async () => {
+      const x = await c.ok('posts.get', { id: waiting.id })
+      return x.failReason?.includes('Not sure X got the post') && x
+    }, 15_000)
+    expect(held.status).toBe('scheduled')
+    for (const p of [failed, waiting])
+      await c.ok('posts.move', { id: p.id, at: new Date(Date.now() + 1000) })
+    await Bun.sleep(3000) // past the new time
+    expect(tweets('Moved one')).toHaveLength(1)
+    expect(tweets('Moved two')).toHaveLength(1)
+    delete up.fail['com.atproto.repo.createRecord']
+  }, 40_000)
+
   test('a Bluesky post whose answer was lost is found, not posted twice', async () => {
     up.clear()
     up.fail['com.atproto.repo.createRecord'] = {

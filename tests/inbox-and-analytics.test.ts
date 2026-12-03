@@ -858,6 +858,117 @@ describe('phone notifications', () => {
     expect(sent[0].headers.topic).toStartWith('fail-')
   })
 
+  test('a failed post on the phone names each channel that failed, and never shows half an emoji', async () => {
+    const phone = phoneKeys()
+    await c.ok('push.subscribe', { endpoint: 'https://push.example/fails', keys: phone.keys })
+    const said = async (channels: string[], text: string) => {
+      up.clear()
+      const p = await c.ok('posts.save', { channels, text, action: 'now' })
+      await waitForPost(c, p.id, 'failed')
+      const sent = await until(async () => {
+        const x = up.find((x) => x.path === '/fails')
+        return x.length > 0 && x
+      })
+      return phone.read(sent[0].body).body as string
+    }
+    const halfEmoji = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])/
+    // Cut one way or the other, an emoji stays whole.
+    for (const pad of ['', 'a']) {
+      const detail = `${pad}${'🎉'.repeat(120)}`
+      up.fail['api.x.com/2/tweets'] = { status: 403, body: { detail }, method: 'POST', times: 1 }
+      expect(await said(['x'], `Party ${pad}`)).not.toMatch(halfEmoji)
+    }
+    up.fail['api.x.com/2/tweets'] = {
+      status: 403,
+      body: { detail: 'X said no' },
+      method: 'POST',
+      times: 1,
+    }
+    up.fail['com.atproto.repo.createRecord'] = {
+      status: 400,
+      body: { error: 'InvalidRequest', message: 'Bluesky said no' },
+      times: 1,
+    }
+    const both = await said(['x', 'bluesky'], 'Both fail')
+    expect(both).toStartWith('Failed on ')
+    expect(both).toContain('X')
+    expect(both).toContain('Bluesky')
+    await c.ok('push.unsubscribe', { endpoint: 'https://push.example/fails' })
+  })
+
+  test('posts missed while the server was off that all fail make one notification, not one each', async () => {
+    const up2 = startUpstream()
+    let s2 = await startServer({ upstream: up2.url })
+    try {
+      const c2 = await signIn(s2)
+      await connectAll(c2)
+      const phone = phoneKeys()
+      await c2.ok('push.subscribe', { endpoint: 'https://push.example/phone', keys: phone.keys })
+      const at = new Date(Date.now() + 3600_000)
+      for (let i = 0; i < 4; i++)
+        await c2.ok('posts.save', {
+          channels: ['x'],
+          text: `Missed ${i}`,
+          action: 'schedule',
+          scheduledAt: at,
+        })
+      await s2.stop()
+      // Two days later the server is back.
+      const db = serverDb(s2)
+      db.run(`UPDATE jobs SET run_at = ? WHERE kind = 'post.publish'`, [Date.now() - 2 * 86400_000])
+      db.close()
+      up2.clear()
+      s2 = await startServer({ upstream: up2.url, dataDir: s2.dataDir, port: s2.port })
+      const sent = await until(async () => {
+        const x = up2.find((x) => x.path === '/phone')
+        return x.length > 0 && x
+      }, 15_000)
+      await Bun.sleep(1500)
+      expect(sent).toHaveLength(1)
+      expect(phone.read(sent[0].body)).toMatchObject({ title: '4 posts failed' })
+    } finally {
+      await s2.stop()
+      void up2.stop()
+    }
+  }, 60_000)
+
+  test('replies found by Check now on the laptop reach the phone too', async () => {
+    const up2 = startUpstream()
+    const at = new Date().toISOString()
+    up2.state.bskyNotifications = [
+      {
+        uri: 'at://did:plc:ann/app.bsky.feed.post/n1',
+        cid: 'nc1',
+        reason: 'reply',
+        indexedAt: at,
+        author: { did: 'did:plc:ann', handle: 'ann.bsky.social', displayName: 'Ann' },
+        record: { text: 'Hello!', createdAt: at },
+      },
+    ]
+    // The background check would find them only after the test.
+    const s2 = await startServer({ upstream: up2.url, env: { WINGPOST_FIRST_RUN_MS: '600000' } })
+    try {
+      const laptop = await signIn(s2, 'full', 'Laptop')
+      const phone = await signIn(s2, 'read', 'Phone')
+      const keys = phoneKeys()
+      await phone.ok('push.subscribe', { endpoint: 'https://push.example/phone', keys: keys.keys })
+      await laptop.ok('channels.add', { platform: 'bluesky' })
+      await laptop.ok('channels.saveKeys', {
+        id: 'bluesky',
+        keys: { handle: 'me.bsky.social', appPassword: 'app-pass-1234' },
+      })
+      expect((await laptop.ok('inbox.sync')).added).toBe(1)
+      const sent = await until(async () => {
+        const x = up2.find((x) => x.path === '/phone')
+        return x.length > 0 && x
+      })
+      expect(keys.read(sent[0].body)).toMatchObject({ title: 'New replies', badge: 1 })
+    } finally {
+      await s2.stop()
+      void up2.stop()
+    }
+  }, 60_000)
+
   test('your phone hears a week before LinkedIn signs you out, once', async () => {
     await connectLinkedIn(c)
     const db = serverDb(s)

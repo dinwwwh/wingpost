@@ -211,6 +211,7 @@ export const facebook: Platform = {
       ),
       'Facebook long-lived token',
     )
+    if (!long.access_token) throw new Error('Facebook did not send a sign-in token. Try again.')
     const list = await pagesOf(ctx, long.access_token)
     if (!list.length)
       throw new Error(

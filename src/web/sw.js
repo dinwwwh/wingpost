@@ -142,7 +142,8 @@ self.addEventListener('notificationclick', (e) => {
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
       for (const c of list)
         if (c.url.startsWith(self.location.origin + BASE)) {
-          c.navigate(target).catch(() => {})
+          // A window this worker does not control (after a hard reload) moves itself.
+          c.navigate(target).catch(() => c.postMessage({ open: target }, []))
           return c.focus()
         }
       return self.clients.openWindow(target)

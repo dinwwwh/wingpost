@@ -561,6 +561,33 @@ describe('web app', () => {
     await ctx.close()
   }, 30_000)
 
+  test('tapping a notification opens its post, also after the open window was hard-reloaded', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    const post = await c.ok('posts.save', { channels: [], text: 'Tapped open', action: 'draft' })
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } })
+    const page = await ctx.newPage()
+    await login(page, 'full', 'Tapped')
+    await page.goto(s.base + 'inbox')
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller)
+    const worker = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent('serviceworker'))
+    // Shift-reload: the window is open, but its worker no longer controls it.
+    const cdp = await ctx.newCDPSession(page)
+    await Promise.all([page.waitForEvent('load'), cdp.send('Page.reload', { ignoreCache: true })])
+    expect(await page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(false)
+    await worker.evaluate(async (url) => {
+      const e: any = new (self as any).ExtendableEvent('notificationclick')
+      let done: Promise<unknown> = Promise.resolve()
+      e.waitUntil = (p: Promise<unknown>) => (done = p)
+      e.notification = { data: { url }, close() {} }
+      self.dispatchEvent(e)
+      await done.catch(() => {}) // a test has no tap to bring the window to the front with
+    }, `${s.base}?post=${post.id}`)
+    await see(page.locator('#cm-text'))
+    expect(await page.locator('#cm-text').inputValue()).toBe('Tapped open')
+    await ctx.close()
+  }, 30_000)
+
   test('a device subscribed for an old server key (before a restore) is subscribed again, and a test that reaches nothing says so', async () => {
     const { ctx } = await pushBrowser()
     const c = await signIn(s, 'full', 'API')
@@ -4160,6 +4187,35 @@ describe('the composer keeps what was written and picked', () => {
       await dialog.getByLabel('Time').inputValue(),
     ]).toEqual([day, '15:45'])
     await page.close()
+  }, 30_000)
+
+  test('a new post in a duplicated tab is a post of its own, not saved over the first', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } })
+    const a = await ctx.newPage()
+    await login(a, 'full', 'Two tabs')
+    const da = a.getByRole('dialog')
+    await a.getByRole('button', { name: 'New post', exact: true }).click()
+    await a.locator('#cm-text').fill('Words from tab one')
+    // The browser's "Duplicate tab": a new tab with a copy of this tab's sessionStorage.
+    const store = await a.evaluate(() => JSON.stringify(Object.entries(sessionStorage)))
+    const b = await ctx.newPage()
+    await b.addInitScript((s: string) => {
+      if (sessionStorage.length) return
+      for (const [k, v] of JSON.parse(s)) sessionStorage.setItem(k, v)
+    }, store)
+    await b.goto(a.url())
+    const db = b.getByRole('dialog')
+    await b.getByRole('button', { name: 'New post', exact: true }).click()
+    await see(b.locator('.toast'), 'Restored your unsent post')
+    await b.locator('#cm-text').fill('Words from tab two')
+    await da.getByRole('button', { name: 'Save draft' }).click()
+    await gone(da)
+    await db.getByRole('button', { name: 'Save draft' }).click()
+    await gone(db)
+    const texts = (await c.ok<any[]>('posts.list', {})).map((p) => p.text)
+    expect(texts).toContain('Words from tab one')
+    expect(texts).toContain('Words from tab two')
+    await ctx.close()
   }, 30_000)
 
   test('a post that went out, though its answer was lost, is not sent twice', async () => {

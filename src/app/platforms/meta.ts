@@ -147,7 +147,10 @@ export function metaApi(o: {
       if ((await peekJson(res))?.error?.code === 190) throw new AuthExpiredError(expired)
       return t
     }
-    const next = { ...t, token: (await res.json()).access_token, at: Date.now() }
+    const token = (await res.json().catch(() => ({})))?.access_token
+    // An answer with no token keeps the one that works.
+    if (!token) return t
+    const next = { ...t, token, at: Date.now() }
     ctx.saveToken(next)
     return next
   }
@@ -256,6 +259,7 @@ export function metaApi(o: {
       await ctx.fetch(`${o.graph}/access_token?${q}`),
       `${o.name} long-lived token`,
     )
+    if (!long.access_token) throw new Error(`${o.name} did not send a sign-in token. Try again.`)
     ctx.saveToken({
       token: long.access_token,
       userId: '',

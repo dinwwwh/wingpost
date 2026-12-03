@@ -11,6 +11,7 @@ import { auditReply } from './audit'
 import { rest, resting } from './background'
 import * as channels from './channels'
 import { channelText, tooLong } from './posts'
+import { notify } from './push'
 import { general } from './settings'
 
 const byThread = (key: string) => eq(inbox.threadKey, key)
@@ -102,7 +103,22 @@ export async function sync(inst: Instance, opts: { due?: boolean } = {}) {
     if (n === null) failed.push(channels.nameOf(inst, id))
     else added += n
   }
+  // Also when Check now found them: the phone hears of them all the same.
+  if (added) void tellPhones(inst).catch((e) => inst.log.warn('push failed', errMsg(e)))
   return { added, failed, off }
+}
+
+/** One notification for all new replies: each replaces the last, so it says how many wait. */
+async function tellPhones(inst: Instance) {
+  const unread = unreadCount(inst)
+  if (!unread) return
+  await notify(inst, {
+    title: 'New replies',
+    body: `${unread} unread ${unread === 1 ? 'conversation' : 'conversations'} in your inbox`,
+    url: inst.url('inbox'),
+    badge: unread,
+    tag: 'inbox',
+  })
 }
 
 const checking = new WeakMap<Instance, Map<string, Promise<number | null>>>()
