@@ -269,8 +269,9 @@ export const mastodon: Platform = {
           }),
         })
       }
-      maxId = list.at(-1)?.id
-      if (fresh.length < list.length || list.length < 40) break
+      const last = list.at(-1)?.id
+      if (fresh.length < list.length || list.length < 40 || last === maxId) break
+      maxId = last
     }
     return out
   },

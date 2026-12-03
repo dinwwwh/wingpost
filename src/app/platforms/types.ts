@@ -351,7 +351,10 @@ export async function jsonOrThrow(res: Response, what: string, waitMs = 0): Prom
   let body: any = text
   try {
     body = text ? JSON.parse(text) : {}
-  } catch {}
+  } catch {
+    // A success cut short (or a proxy's page): it may have been done, so this is no answer.
+    if (res.ok) throw new Error(`${what}: the answer could not be read`)
+  }
   if (res.ok) return body
   // A proxy or firewall in front of the API may answer with a web page: show its title, not its HTML.
   const page =

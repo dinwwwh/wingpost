@@ -40,8 +40,9 @@ async function pagesOf(ctx: PlatformCtx, userToken: string): Promise<any[]> {
       },
     })
     all.push(...(r.data ?? []))
-    after = r.paging?.next ? r.paging?.cursors?.after : undefined
-    if (!after) break
+    const next = r.paging?.next ? r.paging?.cursors?.after : undefined
+    if (!next || next === after) break
+    after = next
   }
   return all
 }
@@ -324,7 +325,9 @@ export const facebook: Platform = {
           },
         })
         list.push(...(more.data ?? []))
-        next = more.data?.length && more.paging?.next && more.paging.cursors?.after
+        const after = more.data?.length && more.paging?.next && more.paging.cursors?.after
+        // The same cursor again would read the same page over and over.
+        next = after !== next && after
       }
       for (const c of list) {
         const at = new Date(c.created_time)

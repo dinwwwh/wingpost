@@ -400,6 +400,7 @@ async function send(inst: Instance, actor: Actor, key: string, text: string, see
       `The reply is ${bytes} bytes; ${name} takes at most ${p.maxBytes}. Use fewer emoji.`,
     )
   const ctx = channels.ctxFor(inst, id)
+  const account = channels.find(inst, id)?.accountId
   const r = await channels.told(
     p.reply(ctx, target.replyRef, text).catch((e) => {
       rest(inst, ctx, e)
@@ -411,9 +412,17 @@ async function send(inst: Instance, actor: Actor, key: string, text: string, see
       throw e
     }),
   )
-  // The account was removed while the reply went out: it is out, but there is nowhere to keep it.
+  // Out, so Activity says so whatever happens next.
+  auditReply(inst, actor, key, { author: target.authorName, channel: name }, text)
+  // The account was removed, or moved to another one, while the reply went out: it is out, but
+  // there is nowhere to keep it (the new account's inbox starts afresh).
   const ch = channels.find(inst, id)
   if (!ch) throw new UserError(`The reply went out, but ${name} was removed meanwhile.`, 'CONFLICT')
+  if (ch.accountId !== account)
+    throw new UserError(
+      `The reply went out from the account ${name} had before: it moved to another account meanwhile.`,
+      'CONFLICT',
+    )
   inst.db
     .insert(inbox)
     .values({
@@ -435,7 +444,6 @@ async function send(inst: Instance, actor: Actor, key: string, text: string, see
     .run()
   markRead(inst, key, seen)
   const t = thread(inst, key)
-  auditReply(inst, actor, key, { ...t, author: target.authorName }, text)
   return t
 }
 

@@ -871,3 +871,77 @@ test('a file an agent was adding by link when its token was revoked is not added
     void host.stop(true)
   }
 }, 30_000)
+
+describe('a batch from an agent', () => {
+  let up3: ReturnType<typeof startUpstream>
+  let s3: Server
+  let owner: ReturnType<typeof client>
+  beforeAll(async () => {
+    up3 = startUpstream()
+    s3 = await startServer({ upstream: up3.url })
+    owner = await signIn(s3)
+    await connectAll(owner)
+  })
+  afterAll(async () => {
+    await s3.stop()
+    void up3.stop()
+  })
+  /** A slow file by link first, then `then`: the owner acts while the file comes. */
+  const batch = async (
+    slow: string,
+    then: { name: string; arguments: unknown },
+    meanwhile: () => Promise<unknown>,
+  ) => {
+    const { token } = await owner.ok('tokens.create', { name: 'Batcher', scope: 'write' })
+    up3.fail[`files.example/${slow}`] = { status: 0, body: null, lost: true, hangMs: 2000 }
+    const answer = fetch(new URL('mcp', s3.base), {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'accept': 'application/json, text/event-stream',
+        'authorization': `Bearer ${token}`,
+      },
+      body: JSON.stringify([
+        {
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'tools/call',
+          params: {
+            name: 'upload_media',
+            arguments: { name: slow, url: `https://files.example/${slow}` },
+          },
+        },
+        { jsonrpc: '2.0', id: 2, method: 'tools/call', params: then },
+      ]),
+    }).then((x) => x.json())
+    await Bun.sleep(500)
+    await meanwhile()
+    return ((await answer) as any[])[1].result.content[0].text
+  }
+
+  test('a token revoked while a batch runs publishes nothing more from it', async () => {
+    const said = await batch(
+      'slow.png',
+      { name: 'publish_now', arguments: { channels: ['bluesky'], text: 'After the revoke' } },
+      async () => {
+        const row = (await owner.ok<any[]>('tokens.list')).find((t) => t.name === 'Batcher')
+        await owner.ok('tokens.revoke', { id: row.id })
+      },
+    )
+    expect(said).toBe('This token was revoked. Make a new one in Settings › MCP.')
+    const posts = await owner.ok<any[]>('posts.list', {})
+    expect(posts.filter((p) => p.text === 'After the revoke')).toHaveLength(0)
+  }, 30_000)
+
+  test('the MCP server turned off while a batch runs does nothing more from it', async () => {
+    const said = await batch(
+      'slow2.png',
+      { name: 'create_draft', arguments: { channels: [], text: 'After turning off' } },
+      () => owner.ok('mcp.setEnabled', { enabled: false }),
+    )
+    await owner.ok('mcp.setEnabled', { enabled: true })
+    expect(said).toBe('The MCP server was turned off.')
+    const posts = await owner.ok<any[]>('posts.list', {})
+    expect(posts.filter((p) => p.text === 'After turning off')).toHaveLength(0)
+  }, 30_000)
+})

@@ -708,6 +708,10 @@ async function handleOne(inst: Instance, actor: Actor, m: any): Promise<unknown>
         log(inst, actor, tool.id, false, note)
         return reply({ content: [{ type: 'text', text: msg }], isError: true })
       }
+      // Checked again for each call: an earlier one in the batch may have taken a while.
+      if (!mcpEnabled(inst)) return fail('MCP turned off', 'The MCP server was turned off.')
+      if (!inst.auth.active(actor))
+        return fail('Token revoked', 'This token was revoked. Make a new one in Settings › MCP.')
       const no = refusal(tool, actor, disabledTools(inst))
       if (no) return fail(...no)
       const parsed = tool.input.safeParse(m.params?.arguments ?? {})

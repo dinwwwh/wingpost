@@ -237,6 +237,8 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
           set({ sending: i })
         },
         created(i, id) {
+          // An answer with no id: it may be out, but cannot be found or linked to.
+          if (!id) throw new Error(`${name} answered without the post's id`)
           sent = true
           inflight = null
           done[i] = id
@@ -278,7 +280,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
         const lost = inflight !== null && !channels.answered(e)
         const settleLater = lost && !!p.findByKey
         if (lost && !settleLater)
-          msg = `${msg}. ${unsure(name, itemName(inst, post, tg, inflight!), done.length)}`
+          msg = `${msg.replace(/\.$/, '')}. ${unsure(name, itemName(inst, post, tg, inflight!), done.length, '')}`
         if (!lost && inflight !== null) set({ sending: null })
         if (e instanceof AuthExpiredError) channels.markExpired(inst, ctx, msg)
         // A thread that stops partway says which part, and that the parts before it are out.
@@ -368,8 +370,9 @@ function when(inst: Instance, at: Date) {
     .replace(/\s/g, ' ')
 }
 
-function unsure(name: string, what: string, parts: number) {
-  return `Not sure ${name} got ${what}: the answer never came. Check your ${name} account, then use Retry to send ${parts > 0 || what !== 'the post' ? 'what is missing' : 'it'}.`
+/** `why` is left out when the error before it says it already. */
+function unsure(name: string, what: string, parts: number, why = ': the answer never came') {
+  return `Not sure ${name} got ${what}${why}. Check your ${name} account, then use Retry to send ${parts > 0 || what !== 'the post' ? 'what is missing' : 'it'}.`
 }
 
 /** Item `i` of what a channel sends, in words: the post, a part of its thread, or the first comment. */
