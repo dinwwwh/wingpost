@@ -5810,6 +5810,21 @@ describe('first-run setup, signing in and the installed app', () => {
         await fresh.stop()
       }
     })
+
+    test('Setup finished first without a time zone still takes the browser’s from a second device', async () => {
+      const fresh = await startServer()
+      try {
+        const agent = await signIn(fresh, 'full', 'Agent')
+        const phone = await signIn(fresh, 'full', 'Phone')
+        await agent.ok('settings.finishSetup')
+        await phone.ok('settings.finishSetup', { timezone: 'Asia/Saigon' })
+        expect((await phone.ok('state')).general.timezone).toBe('Asia/Saigon')
+        const log = await phone.ok<any[]>('audit.list', { q: 'time zone' })
+        expect(log.map((e) => e.summary)).toContain('Time zone set to Asia/Saigon')
+      } finally {
+        await fresh.stop()
+      }
+    })
   })
 
   describe('signing in', () => {

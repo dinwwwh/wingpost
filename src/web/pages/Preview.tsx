@@ -3,7 +3,14 @@
 import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
-import { BARE_LINK, firstLink, graphemes, LINK_RE, shownLink } from '../../app/platforms/count'
+import {
+  BARE_LINK,
+  cut as cutTo,
+  firstLink,
+  graphemes,
+  LINK_RE,
+  shownLink,
+} from '../../app/platforms/count'
 import type { LinkCard as Card } from '../../app/platforms/link-card'
 import { pickMedia } from '../../app/platforms/types'
 import { useApp } from '../ctx'
@@ -117,9 +124,10 @@ function stamp(id: string, at: Date, tz: string) {
   return shortDate(at, tz)
 }
 
-// Text: links, #tags and @names stand out where the platform links them.
+// Text: links, #tags and @names stand out where the platform links them. A tag has a letter ("#1"
+// is not one); a name may follow "(" and does not end with the sentence's full stop.
 const TOKEN = new RegExp(
-  `(${LINK_RE.source})|(${BARE_LINK.source})|((?:^|(?<=\\s))#[\\p{L}\\p{M}\\p{N}_]+)|((?:^|(?<=\\s))@[\\w.]+(?:@[\\w.-]+\\.[a-z]{2,})?)`,
+  `(${LINK_RE.source})|(${BARE_LINK.source})|((?:^|(?<=\\s))#(?=[\\p{N}_]*[\\p{L}\\p{M}])[\\p{L}\\p{M}\\p{N}_]+)|((?:^|(?<=[\\s(]))@[\\w.]*\\w(?:@[\\w.-]+\\.[a-z]{2,})?)`,
   'giu',
 )
 function Rich({ id, text }: { id: string; text: string }) {
@@ -145,10 +153,40 @@ function Rich({ id, text }: { id: string; text: string }) {
 }
 
 /** Text cut after a few lines, with the platform's "See more" to open it. */
+/** Text cut after `chars` characters with a button that shows the rest (X, Instagram). */
+function Short({
+  id,
+  text,
+  chars,
+  more,
+}: {
+  id: string
+  text: string
+  chars: number
+  more?: string
+}) {
+  const [open, setOpen] = React.useState(false)
+  const long = !open && graphemes(text) > chars
+  return (
+    <>
+      <Rich id={id} text={long ? `${cutTo(text, chars).trimEnd()}…` : text} />
+      {long && (
+        <>
+          {' '}
+          <button type="button" className="pv-more-btn" onClick={() => setOpen(true)}>
+            {more}
+          </button>
+        </>
+      )}
+    </>
+  )
+}
+
 function Clamp({
   id,
   text,
   lines,
+  chars,
   more,
   className = 'pv-text',
   main,
@@ -156,6 +194,8 @@ function Clamp({
   id: string
   text: string
   lines?: number
+  /** Cut after this many characters instead of lines. */
+  chars?: number
   more?: string
   className?: string
   /** The post itself: says where it will appear while there is no text yet. */
@@ -170,6 +210,12 @@ function Clamp({
   }, [text, lines, open])
   if (!text.trim())
     return main ? <div className="pv-text muted">Your post appears here.</div> : null
+  if (chars)
+    return (
+      <div className={className}>
+        <Short id={id} text={text} chars={chars} more={more} />
+      </div>
+    )
   return (
     <div className="pv-clamp">
       <div ref={ref} className={lines && !open ? `${className} pv-cut${lines}` : className}>
@@ -398,7 +444,14 @@ function Feed({ p, parts }: { p: Look; parts: string[] }) {
       {parts.map((t, i) => {
         const body = (
           <>
-            <Clamp id={p.id} text={t} main={i === 0} />
+            {/* X shows the first 280 characters of a longer post, then "Show more". */}
+            <Clamp
+              id={p.id}
+              text={t}
+              main={i === 0}
+              chars={p.id === 'x' ? 280 : undefined}
+              more="Show more"
+            />
             {i === 0 ? <Attached p={p} /> : <PartCard p={p} text={t} />}
             <Actions id={p.id} />
           </>
@@ -601,7 +654,9 @@ function Instagram({ p, parts: [text, ...comments] }: { p: Look; parts: string[]
         </div>
       )}
       <div className="pvi-cap">
-        <span className="pv-name">{user}</span> <Rich id={p.id} text={text} />
+        {/* Instagram shows about two lines of a caption, then "more". */}
+        <span className="pv-name">{user}</span>{' '}
+        <Short id={p.id} text={text} chars={125} more="more" />
       </div>
       {comments.map((t, i) => (
         <div key={i} className="pvi-cap pvi-c">

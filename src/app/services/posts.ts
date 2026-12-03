@@ -5,6 +5,7 @@ import {
   asc,
   desc,
   eq,
+  gt,
   gte,
   inArray,
   isNotNull,
@@ -165,8 +166,11 @@ export function list(
     order?: 'newest' | 'next'
     /** Default 1000, or no cap for a from-to range (the calendar's). */
     limit?: number | 'all'
-    /** Leaves out this many first: the export goes a page at a time. */
-    offset?: number
+    /**
+     * By id, those after this one: the export goes a page at a time, and a post edited meanwhile
+     * keeps its place ('' starts).
+     */
+    after?: string
   } = {},
 ): PostDTO[] {
   const t = inst.now()
@@ -175,19 +179,22 @@ export function list(
   if (opts.from !== undefined) where.push(gte(when, opts.from.getTime()))
   if (opts.to !== undefined) where.push(lt(when, opts.to.getTime()))
   if (opts.status?.length) where.push(inArray(posts.status, opts.status))
+  if (opts.after !== undefined) where.push(gt(posts.id, opts.after))
   const q = inst.db
     .select()
     .from(posts)
     .where(and(...where))
     .orderBy(
-      ...(opts.order === 'next'
-        ? [sql`${when} < ${+t}`, sql`case when ${when} >= ${+t} then ${when} end`, desc(when)]
-        : [opts.order === 'newest' ? desc(when) : asc(when)]),
+      ...(opts.after !== undefined
+        ? []
+        : opts.order === 'next'
+          ? [sql`${when} < ${+t}`, sql`case when ${when} >= ${+t} then ${when} end`, desc(when)]
+          : [opts.order === 'newest' ? desc(when) : asc(when)]),
       // Posts at the same time always in the same order, so pages never overlap.
       asc(posts.id),
     )
   const limit = opts.limit ?? (opts.from && opts.to ? 'all' : 1000)
-  return load(inst, (limit === 'all' ? q : q.limit(limit).offset(opts.offset ?? 0)).all())
+  return load(inst, (limit === 'all' ? q : q.limit(limit)).all())
 }
 
 /** The post's next try is by `at`: not one waiting out a backoff or a rate limit. */

@@ -3177,3 +3177,78 @@ describe('a Threads reply', () => {
     expect(up.find((x) => x.host === 'graph.threads.net' && x.method === 'POST')).toHaveLength(0)
   })
 })
+
+describe('phone notifications', () => {
+  test('one new reply found by two Check nows at once buzzes the phone once', async () => {
+    const up = startUpstream()
+    const at = new Date().toISOString()
+    up.state.bskyNotifications = [
+      {
+        uri: 'at://did:plc:ann/app.bsky.feed.post/n1',
+        cid: 'nc1',
+        reason: 'reply',
+        indexedAt: at,
+        author: { did: 'did:plc:ann', handle: 'ann.bsky.social', displayName: 'Ann' },
+        record: { text: 'Hello!', createdAt: at },
+      },
+    ]
+    const s = await startServer({ upstream: up.url, env: { WINGPOST_FIRST_RUN_MS: '600000' } })
+    try {
+      const c = await signIn(s, 'full', 'Laptop')
+      const phone = phoneKeys()
+      await c.ok('push.subscribe', { endpoint: 'https://push.example/phone', keys: phone.keys })
+      await c.ok('channels.add', { platform: 'bluesky' })
+      await c.ok('channels.saveKeys', {
+        id: 'bluesky',
+        keys: { handle: 'me.bsky.social', appPassword: 'app-pass-1234' },
+      })
+      up.clear()
+      // Check now pressed on the laptop and on the phone at the same moment.
+      const got = await Promise.all([c.ok('inbox.sync'), c.ok('inbox.sync'), c.ok('inbox.sync')])
+      // Only one check went to Bluesky: the others waited for it.
+      expect(up.find((x) => x.path.endsWith('listNotifications')).length).toBe(1)
+      expect(got.some((r: any) => r.added === 1)).toBe(true)
+      await until(async () => up.find((x) => x.path === '/phone').length > 0)
+      await Bun.sleep(1500)
+      expect(up.find((x) => x.path === '/phone')).toHaveLength(1)
+    } finally {
+      await s.stop()
+      void up.stop()
+    }
+  }, 60_000)
+
+  test('tapping "2 posts failed" opens the failed posts', async () => {
+    const up = startUpstream()
+    const s = await startServer({ upstream: up.url })
+    try {
+      const c = await signIn(s, 'full', 'Laptop')
+      await connectAll(c)
+      const phone = phoneKeys()
+      await c.ok('push.subscribe', { endpoint: 'https://push.example/phone', keys: phone.keys })
+      up.fail['api.x.com/2/tweets'] = {
+        status: 403,
+        body: { detail: 'No' },
+        method: 'POST',
+        times: 2,
+      }
+      up.clear()
+      const [a, b] = await Promise.all([
+        c.ok('posts.save', { channels: ['x'], text: 'First to fail', action: 'now' }),
+        c.ok('posts.save', { channels: ['x'], text: 'Second to fail', action: 'now' }),
+      ])
+      await waitForPost(c, a.id, 'failed')
+      await waitForPost(c, b.id, 'failed')
+      const sent = await until(async () => {
+        const x = up.find((x) => x.path === '/phone')
+        return x.length > 0 && x
+      })
+      const msg = phone.read(sent[0].body)
+      expect(msg.title).toBe('2 posts failed')
+      // The Queue opens on its Failed list, where both are, not on what is scheduled.
+      expect(msg.url).toBe(`${s.base}queue?filter=failed`)
+    } finally {
+      await s.stop()
+      void up.stop()
+    }
+  }, 60_000)
+})

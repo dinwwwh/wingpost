@@ -80,7 +80,7 @@ export const wingpostApp: AppModule = {
             : lines[0],
           160,
         ),
-        url: inst.url(one ? `?post=${postId}` : 'queue'),
+        url: inst.url(one ? `?post=${postId}` : 'queue?filter=failed'),
         tag: one ? `fail-${postId}` : 'failed',
       })
     }

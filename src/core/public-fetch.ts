@@ -20,8 +20,9 @@ export function isPrivateAddress(ip: string): boolean {
     )
   }
   const x = ip.toLowerCase()
-  // NAT64 (64:ff9b::/96) reaches the IPv4 address in its last 32 bits: judge that one.
-  const nat = /^64:ff9b::(?:([\d.]+)|([\da-f]{1,4}):([\da-f]{1,4}))$/.exec(x)
+  // NAT64 (64:ff9b::/96, and the local 64:ff9b:1::/48) reaches the IPv4 address in its last 32
+  // bits: judge that one.
+  const nat = /^64:ff9b:(?:1:[\d:a-f]*)?:(?:([\d.]+)|([\da-f]{1,4}):([\da-f]{1,4}))$/.exec(x)
   if (nat) {
     const n = nat[1] ? 0 : (parseInt(nat[2], 16) << 16) + parseInt(nat[3], 16)
     return isPrivateAddress(
@@ -75,8 +76,16 @@ export async function openPublic(inst: Instance, url: string, maxBytes: number, 
   return (await openFinal(inst, url, maxBytes, cut)).res
 }
 
-/** openPublic, with the URL it ended at after redirects. */
-async function openFinal(inst: Instance, url: string, maxBytes: number, cut: boolean) {
+/** openPublic, with the URL it ended at after redirects. Past `withinMs`, a cut read ends there
+ * and any other fails: a page that keeps sending a byte at a time never holds a post. */
+async function openFinal(
+  inst: Instance,
+  url: string,
+  maxBytes: number,
+  cut: boolean,
+  withinMs = Infinity,
+) {
+  const end = performance.now() + withinMs
   let u = new URL(url)
   for (let hop = 0; ; hop++) {
     const r = await fetchPublicOnce(inst, u)
@@ -92,6 +101,10 @@ async function openFinal(inst: Instance, url: string, maxBytes: number, cut: boo
     let size = 0
     const capped = new TransformStream<Uint8Array, Uint8Array>({
       transform(chunk, out) {
+        if (performance.now() > end) {
+          if (!cut) throw new Error(`${u.host} took too long to send the file.`)
+          return out.terminate()
+        }
         size += chunk.byteLength
         if (size <= maxBytes) return out.enqueue(chunk)
         if (!cut) throw new Error('The file is too large.')
@@ -113,7 +126,7 @@ export async function fetchPublic(
   maxBytes: number,
   cut = false,
 ): Promise<PublicFile> {
-  const { res, url: at } = await openFinal(inst, url, maxBytes, cut)
+  const { res, url: at } = await openFinal(inst, url, maxBytes, cut, cut ? 10_000 : 30_000)
   // Set by hand: a Blob read from a stream has no type in Bun.
   const blob = new Blob([await res.arrayBuffer()], { type: res.headers.get('content-type') ?? '' })
   return Object.assign(blob, { url: at })

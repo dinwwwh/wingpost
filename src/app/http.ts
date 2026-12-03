@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 
-import { asc } from 'drizzle-orm'
+import { asc, sql } from 'drizzle-orm'
 
 import { BRAND } from '../brand'
 import type { Actor } from '../core/auth/provider'
@@ -212,21 +212,27 @@ export async function exportAll(inst: Instance, actor: Actor) {
   // would hold up every other request and take most of the server's memory.
   const enc = new TextEncoder()
   const parts = [enc.encode(JSON.stringify(head, null, 2).slice(0, -2))]
-  const list = async (key: string, page: (offset: number) => unknown[]) => {
+  // Each page starts after the last row of the one before, by a key that edits do not change: a
+  // post edited or a reply added meanwhile neither goes missing nor comes twice.
+  const list = async <T>(key: string, page: (last?: T) => T[]) => {
     parts.push(enc.encode(`,\n  ${JSON.stringify(key)}: [`))
-    for (let at = 0; ; at += PAGE) {
-      const rows = page(at)
+    for (let last: T | undefined, first = true; ; first = false) {
+      const rows = page(last)
       const lines = rows.map((r) => `\n    ${JSON.stringify(r)}`).join(',')
-      if (lines) parts.push(enc.encode((at ? ',' : '') + lines))
+      if (lines) parts.push(enc.encode((first ? '' : ',') + lines))
       if (rows.length < PAGE) break
+      last = rows.at(-1)
       await Bun.sleep(0)
     }
     parts.push(enc.encode('\n  ]'))
   }
-  await list('posts', (offset) => posts.list(inst, { limit: PAGE, offset }))
-  await list('inbox', (offset) =>
+  await list('posts', (last?: { id: string }) =>
+    posts.list(inst, { limit: PAGE, after: last?.id ?? '' }),
+  )
+  await list('inbox', (last?: { id: string; threadKey: string; createdAt: Date }) =>
     inst.db
       .select({
+        id: inbox.id,
         channelId: inbox.channelId,
         postId: inbox.postId,
         postText: inbox.postText,
@@ -238,22 +244,30 @@ export async function exportAll(inst: Instance, actor: Actor) {
         createdAt: inbox.createdAt,
       })
       .from(inbox)
+      .where(
+        last &&
+          sql`(${inbox.threadKey}, ${inbox.createdAt}, ${inbox.id}) > (${last.threadKey}, ${+last.createdAt}, ${last.id})`,
+      )
       // A conversation at a time (its index keeps each page quick), oldest first.
       .orderBy(asc(inbox.threadKey), asc(inbox.createdAt), asc(inbox.id))
       .limit(PAGE)
-      .offset(offset)
       .all(),
   )
-  await list('metrics', (offset) =>
+  await list('metrics', (last?: typeof metrics.$inferSelect) =>
     inst.db
       .select()
       .from(metrics)
+      .where(
+        last &&
+          sql`(${metrics.postId}, ${metrics.channelId}) > (${last.postId}, ${last.channelId})`,
+      )
       .orderBy(asc(metrics.postId), asc(metrics.channelId))
       .limit(PAGE)
-      .offset(offset)
       .all(),
   )
-  await list('media', (offset) => files.slice(offset, offset + PAGE))
+  await list('media', (last?: (typeof files)[number]) =>
+    files.slice(last ? files.indexOf(last) + 1 : 0).slice(0, PAGE),
+  )
   parts.push(enc.encode('\n}\n'))
   const entries: TarSource[] = [{ name: 'export.json', data: parts }]
   for (const m of files) {

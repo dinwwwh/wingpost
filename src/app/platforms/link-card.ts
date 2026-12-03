@@ -1,4 +1,5 @@
 import type { PublicFile } from '../../core/public-fetch'
+import { cut } from './count'
 import { decode } from './types'
 
 export type LinkCard = {
@@ -85,8 +86,9 @@ function readCard(page: string, url: string, base = url): LinkCard | null {
   return {
     url,
     host: new URL(url).host.replace(/^www\./, ''),
-    title: title.slice(0, 300),
-    description: description.slice(0, 1000),
+    // Whole characters: an emoji is not cut in half.
+    title: cut(title, 300),
+    description: cut(description, 1000),
     image: image && /^https?:/.test(image) ? image : null,
   }
 }
