@@ -7,6 +7,7 @@ import { type Browser, chromium, devices, type Locator, type Page } from 'playwr
 
 import { type Scope, SCOPE_LABEL } from '../src/core/scopes'
 import {
+  type Client,
   connectAll,
   connectLinkedIn,
   connectMastodon,
@@ -5980,4 +5981,148 @@ describe('the app at an unusual address', () => {
       await s.stop()
     }
   }, 40_000)
+})
+
+describe('many posts at one time, and Back after a closed post', () => {
+  let s: Server, up: ReturnType<typeof startUpstream>, browser: Browser, api: Client
+  const T = 10_000
+
+  beforeAll(async () => {
+    up = startUpstream()
+    s = await startServer({ upstream: up.url })
+    browser = await chromium.launch()
+    api = await signIn(s, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    await api.ok('settings.saveGeneral', { timezone: 'UTC' })
+  })
+  afterAll(async () => {
+    await browser?.close()
+    await s.stop()
+    void up.stop()
+  })
+
+  async function open(name: string): Promise<Page> {
+    const ctx = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      timezoneId: 'UTC',
+    })
+    const page = await ctx.newPage()
+    await page.goto(s.base)
+    await page.getByRole('button', { name: SCOPE_LABEL.full, exact: true }).click()
+    await page.locator('#code-in').fill(await s.code('full', name))
+    await page.getByRole('button', { name: 'Unlock workspace' }).click()
+    await page.locator('#code-in').waitFor({ state: 'hidden', timeout: T })
+    return page
+  }
+
+  /** Monday next week, at this hour (UTC): always in the future, on the "Next week" page. */
+  function nextWeek(n: number, hour: number) {
+    const now = new Date()
+    const ahead = (8 - now.getUTCDay()) % 7 || 7
+    return new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + ahead + n, hour),
+    )
+  }
+
+  describe('calendar and queue', () => {
+    test('six posts at the same time in the week show two with their whole time, and list the rest', async () => {
+      const at = nextWeek(2, 10)
+      const ids: string[] = []
+      for (const ch of ['bluesky', 'x', 'facebook', 'bluesky', 'x', 'facebook'])
+        ids.push(
+          (
+            await api.ok('posts.save', {
+              channels: [ch],
+              text: `Launch on ${ch}`,
+              action: 'schedule',
+              scheduledAt: at,
+            })
+          ).id,
+        )
+      const page = await open('Laptop')
+      await page.getByRole('button', { name: 'Next week' }).click()
+      const cards = page.locator('.ev', { hasText: 'Launch on' })
+      await cards.nth(1).waitFor({ timeout: T })
+      // Each card's time ("10:00 AM") fits inside the card, not cut off at its edge.
+      const cut = await cards.evaluateAll((els) =>
+        els.map((ev) => {
+          const t = ev.querySelector('.ev-time')!
+          const r = document.createRange()
+          r.selectNodeContents(t)
+          return r.getBoundingClientRect().right > ev.getBoundingClientRect().right
+        }),
+      )
+      expect(cut).toEqual([false, false])
+      // The other four are a tap away, each opening its post.
+      const more = page.getByRole('button', { name: /^4 more posts from 10:00 AM/ })
+      await more.click()
+      const items = page.locator('.ev-more-item')
+      expect(await items.count()).toBe(4)
+      await items.first().click()
+      await page.getByRole('dialog').waitFor({ timeout: T })
+      await page.context().close()
+      for (const id of ids) await api.ok('posts.remove', { id })
+    }, 30_000)
+
+    test('after closing a post in the queue and picking another tab, Back leaves the queue in one press', async () => {
+      const p = await api.ok('posts.save', {
+        channels: ['bluesky'],
+        text: 'Open and close me',
+        action: 'schedule',
+        scheduledAt: nextWeek(1, 11),
+      })
+      const page = await open('Laptop')
+      const nav = page.getByRole('navigation', { name: 'Main' })
+      await nav.getByRole('button', { name: /^Queue/ }).click()
+      await page.locator('.qrow', { hasText: 'Open and close me' }).click()
+      const dialog = page.getByRole('dialog')
+      await dialog.waitFor({ timeout: T })
+      await page.keyboard.press('Escape')
+      await dialog.waitFor({ state: 'hidden', timeout: T })
+      const tabs = page.getByRole('group', { name: 'Filter posts' })
+      await tabs.getByRole('button', { name: /^Drafts/ }).click()
+      await nav.getByRole('button', { name: /^Calendar/ }).click()
+      await page.locator('.cal-range').waitFor({ timeout: T })
+      // Back: the queue, on the Drafts tab it was left on.
+      await page.goBack()
+      await tabs.getByRole('button', { name: /^Drafts/, pressed: true }).waitFor({ timeout: T })
+      // Back again: the calendar the queue was opened from, not the queue a second time.
+      await page.goBack()
+      await page.waitForTimeout(300)
+      expect(new URL(page.url()).pathname).toBe(new URL(s.base).pathname)
+      expect(await page.locator('.cal-range').count()).toBe(1)
+      await page.context().close()
+      await api.ok('posts.remove', { id: p.id })
+    }, 30_000)
+    test('Back from the queue returns to the week looked at, also after a post was opened and closed there', async () => {
+      const p = await api.ok('posts.save', {
+        channels: ['bluesky'],
+        text: 'Peek at me',
+        action: 'schedule',
+        scheduledAt: nextWeek(1, 12),
+      })
+      const page = await open('Laptop')
+      const range = page.locator('.cal-range')
+      await page.getByRole('button', { name: 'Next week' }).click()
+      await page.locator('.ev', { hasText: 'Peek at me' }).click()
+      const dialog = page.getByRole('dialog')
+      await dialog.waitFor({ timeout: T })
+      await page.keyboard.press('Escape')
+      await dialog.waitFor({ state: 'hidden', timeout: T })
+      await page.getByRole('button', { name: 'Next week' }).click()
+      const looked = await range.textContent()
+      await page
+        .getByRole('navigation', { name: 'Main' })
+        .getByRole('button', { name: /^Queue/ })
+        .click()
+      await page.locator('.queue').waitFor({ timeout: T })
+      await page.goBack()
+      await range.waitFor({ timeout: T })
+      await page.waitForTimeout(300)
+      expect(await range.textContent()).toBe(looked)
+      await page.context().close()
+      await api.ok('posts.remove', { id: p.id })
+    }, 30_000)
+  })
 })

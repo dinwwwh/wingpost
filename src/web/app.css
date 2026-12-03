@@ -1630,6 +1630,49 @@ button.mday-more:hover {
   overflow-wrap: anywhere;
 }
 
+/* Week view: past three posts at once, the third place lists the rest. */
+.ev-more {
+  position: absolute;
+  z-index: 3;
+}
+.ev-more-btn {
+  width: 100%;
+  height: 42px;
+  border: 1px dashed var(--line2);
+  border-radius: var(--r-sm);
+  background: var(--panel);
+  color: var(--text2);
+  font-size: 12px;
+  cursor: pointer;
+}
+.ev-more-list {
+  position: absolute;
+  top: 44px;
+  right: 0;
+  width: 240px;
+  max-width: 70vw;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  box-shadow: var(--shadow-sm);
+}
+.ev-more-item {
+  padding: 7px 9px;
+  border: 0;
+  background: none;
+  text-align: left;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.ev-more-item:hover {
+  background: var(--hover);
+}
+
 /* Week view: posts side by side leave room for the time and the text only. */
 .ev-narrow {
   padding: 4px 5px;
