@@ -317,9 +317,8 @@ describe('upgrading', () => {
     const refused = await runCli(dir, 'migrate')
     expect(refused.code).toBe(1)
     expect(refused.err).toContain('upgraded by Wingpost 9.9.9')
-    expect(refused.err).toContain(
-      `run --rm -v wingpost:/data ghcr.io/dinwwwh/wingpost:${version} rollback`,
-    )
+    // Outside Docker it names this binary and this folder.
+    expect(refused.err).toContain(`run: wingpost rollback --data ${dir}.`)
 
     // If the copy cannot be made (here a folder is in its way; a full disk does the same),
     // the current database stays where it is.

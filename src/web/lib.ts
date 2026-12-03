@@ -259,11 +259,11 @@ export function bytes(n: number) {
   if (n < 1e9) return `${(Math.ceil(n / 1e5) / 10).toFixed(1)} MB`
   return `${(Math.ceil(n / 1e8) / 10).toFixed(1)} GB`
 }
-/** 1234 -> 1.2K, 56789 -> 57K, 999600 -> 1.0M (not 1000K). */
+/** 1234 -> 1.2K, 9960 -> 10K (not 10.0K), 56789 -> 57K, 999600 -> 1.0M (not 1000K). */
 export const fmtN = (n: number) =>
   n >= 999_500
     ? (n / 1e6).toFixed(1) + 'M'
-    : n >= 1e4
+    : n >= 9950
       ? Math.round(n / 1e3) + 'K'
       : n >= 1e3
         ? (n / 1e3).toFixed(1) + 'K'

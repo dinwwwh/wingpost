@@ -2,7 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import { Chips, useApp } from '../ctx'
-import { accountName, fmtN, orpc, parts, shortDate, whenInText } from '../lib'
+import { accountName, fmtN, orpc, parts, plural, shortDate, whenInText } from '../lib'
 import { Icon, Seg, Tile } from '../ui'
 
 export function Analytics() {
@@ -19,7 +19,12 @@ export function Analytics() {
     placeholderData: keepPreviousData,
   })
   const r = q.data
-  if (!r) return null
+  if (!r)
+    return (
+      <div className="empty" role="status">
+        {q.isError ? 'Could not load the numbers. Try again in a moment.' : 'Loading the numbers…'}
+      </div>
+    )
   const k = r.kpis.current
   const p = r.kpis.previous
   const delta = (a: number, b: number) => {
@@ -143,7 +148,7 @@ export function Analytics() {
                     key={d.date}
                     type="button"
                     className="bar"
-                    aria-label={`${pd.mon} ${pd.num}: ${d[metric]} ${metric}`}
+                    aria-label={`${pd.mon} ${pd.num}: ${plural(d[metric], metric.slice(0, -1))}`}
                   >
                     <span
                       className="bar-fill"
@@ -229,7 +234,7 @@ export function Analytics() {
                 <span className="hm-day">{r.heat.dows[i]}</span>
                 {row.map((v, j) => {
                   const lv = v ? Math.min(4, Math.floor((v / heatMax) * 4.99)) : 0
-                  const tip = `${r.heat.dows[i]} ${r.heat.blocks[j]}h: ${v} engagements`
+                  const tip = `${r.heat.dows[i]} ${r.heat.blocks[j]}h: ${plural(v, 'engagement')}`
                   return (
                     <span key={j} className={`hm hm-${lv}`} title={tip}>
                       <span className="sr">{tip}</span>
@@ -279,7 +284,9 @@ export function Analytics() {
           ))}
           {!r.top.length && (
             <div className="empty">
-              No published posts{ch ? ' on this channel' : ''} in this range yet.
+              {r.noNumbers.length
+                ? `No posts with numbers${ch ? ' on this channel' : ''} in this range.`
+                : `No published posts${ch ? ' on this channel' : ''} in this range yet.`}
             </div>
           )}
         </div>

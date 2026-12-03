@@ -16,6 +16,7 @@ import {
   mp4,
   PNG,
   type Server,
+  serverDb,
   signIn,
   signInOn,
   startServer,
@@ -5430,4 +5431,135 @@ describe('the Backups screen', () => {
       void slow.stop()
     }
   }, 60_000)
+})
+
+describe('the Analytics screen', () => {
+  let s: Server, up: ReturnType<typeof startUpstream>, browser: Browser
+  async function login(page: Page, srv: Server, scope: Scope, name: string) {
+    await page.goto(srv.base)
+    await page.getByRole('button', { name: SCOPE_LABEL[scope], exact: true }).click()
+    await page.locator('#code-in').fill(await srv.code(scope, name))
+    await page.getByRole('button', { name: 'Unlock workspace' }).click()
+    await gone(page.locator('#code-in'))
+  }
+  beforeAll(async () => {
+    up = startUpstream()
+    s = await startServer({ upstream: up.url })
+    browser = await chromium.launch()
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    await connectAll(c)
+    const p = await c.ok('posts.save', {
+      channels: ['x', 'facebook'],
+      text: 'Numbers',
+      action: 'now',
+    })
+    await waitForPost(c, p.id, 'published')
+    // X counted 9,960 views and one like; the numbers are fresh, so opening Analytics asks no one.
+    const db = serverDb(s)
+    db.run(
+      `INSERT OR REPLACE INTO metrics (post_id, channel_id, impressions, likes, reposts, replies, clicks, fetched_at)
+       VALUES (?, 'x', 9960, 1, 0, 0, 0, ?), (?, 'facebook', 0, 0, 0, 0, 0, ?)`,
+      [p.id, Date.now(), p.id, Date.now()],
+    )
+    db.close()
+  })
+  afterAll(async () => {
+    await browser?.close()
+    await s.stop()
+    void up.stop()
+  })
+
+  test('9,960 views show as 10K everywhere, as the chart scale says', async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+    await login(page, s, 'full', 'Desk')
+    await page.goto(new URL('analytics', s.base).toString())
+    const impressions = page.locator('.kpi').nth(1).locator('.kpi-v')
+    await impressions.waitFor({ timeout: T })
+    expect(await impressions.innerText()).toBe('10K')
+    expect(await page.locator('.yax span').first().innerText()).toBe('10K')
+    const xRow = page.locator('.chrow').filter({ hasText: 'Me on X' })
+    expect(await xRow.locator(':scope > span').nth(2).innerText()).toBe('10K')
+    await page.close()
+  }, 30_000)
+
+  test('a time of week with one engagement is read out as "1 engagement"', async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+    await login(page, s, 'full', 'Reader')
+    await page.goto(new URL('analytics', s.base).toString())
+    await page.locator('.hm').first().waitFor({ timeout: T })
+    const busy = (await page.locator('.hmap .hm .sr').allInnerTexts()).filter(
+      (t) => !t.endsWith(': 0 engagements'),
+    )
+    expect(busy).toHaveLength(1)
+    expect(busy[0]).toMatch(/^\w{3} \d+–\d+h: 1 engagement$/)
+    expect(await page.locator('.hmap .hm[title$=": 1 engagement"]').count()).toBe(1)
+    await page.close()
+  }, 30_000)
+
+  test('on a 320px phone the heat map’s hours each stay on one line', async () => {
+    const ctx = await browser.newContext({ ...devices['iPhone SE'], locale: 'en-US' })
+    const page = await ctx.newPage()
+    await login(page, s, 'full', 'Small phone')
+    await page.goto(new URL('analytics', s.base).toString())
+    await page.locator('.hm-head span').nth(1).waitFor({ timeout: T })
+    const lines = await page.evaluate(() =>
+      Object.fromEntries(
+        [...document.querySelectorAll('.hm-head span')]
+          .filter((e) => e.textContent.trim())
+          .map((e) => {
+            const r = document.createRange()
+            r.selectNodeContents(e)
+            return [e.textContent, r.getClientRects().length]
+          }),
+      ),
+    )
+    expect(Object.values(lines).every((n) => n === 1)).toBe(true)
+    expect(Object.keys(lines)).toHaveLength(8)
+    await ctx.close()
+  }, 30_000)
+
+  test('Analytics says it is loading while the numbers are fetched', async () => {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url })
+    const c2 = await signIn(s2, 'full', 'API')
+    await c2.ok('settings.finishSetup')
+    await connectAll(c2)
+    const p = await c2.ok('posts.save', { channels: ['bluesky'], text: 'Slow', action: 'now' })
+    await waitForPost(c2, p.id, 'published')
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+    await login(page, s2, 'full', 'Desk')
+    // Bluesky takes 5 seconds to give the numbers (a few hundred Facebook posts take as long).
+    up2.fail['app.bsky.feed.getPosts'] = { status: 200, body: null, lost: true, hangMs: 5000 }
+    await page.goto(new URL('analytics', s2.base).toString())
+    await page.getByRole('button', { name: 'Analytics' }).first().waitFor({ timeout: T })
+    await Bun.sleep(2000)
+    await see(page.getByRole('status'), 'Loading the numbers…')
+    await page.locator('.an').waitFor({ timeout: T })
+    await page.close()
+    await s2.stop()
+    void up2.stop()
+  }, 40_000)
+
+  test('a week of Telegram posts does not say that nothing went out', async () => {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url })
+    const c2 = await signIn(s2, 'full', 'API')
+    await c2.ok('settings.finishSetup')
+    await connectTelegram(c2)
+    for (const text of ['Monday news', 'Tuesday news']) {
+      const p = await c2.ok('posts.save', { channels: ['telegram'], text, action: 'now' })
+      await waitForPost(c2, p.id, 'published')
+    }
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+    await login(page, s2, 'full', 'Desk')
+    await page.goto(new URL('analytics', s2.base).toString())
+    await page.locator('.tops .empty').waitFor({ timeout: T })
+    expect(await page.locator('.tops .empty').innerText()).toBe(
+      'No posts with numbers in this range.',
+    )
+    await page.close()
+    await s2.stop()
+    void up2.stop()
+  }, 40_000)
 })

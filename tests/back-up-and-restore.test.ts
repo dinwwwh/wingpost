@@ -1425,4 +1425,33 @@ describe('backup storage that goes wrong', () => {
       void s3.stop()
     }
   }, 60_000)
+
+  test('an encrypted backup whose download stops answering says so, not that it is damaged', async () => {
+    const s3 = startS3()
+    // Storage that stops answering is given 5 × 400 ms.
+    const s = await startServer({ env: { WINGPOST_UPSTREAM_TIMEOUT_MS: '400' } })
+    try {
+      const c = await signIn(s, 'full', 'Owner')
+      await c.ok(
+        'backup.saveStorage',
+        where(s3, { secretAccessKey: 's3-secret-value', password: 'correct horse battery' }),
+      )
+      const b = await c.ok('backup.now')
+      // The check that it is there answers (in 1 s), then the download stalls.
+      s3.state.slowMs = 1000
+      const before = s3.state.requests
+      const t0 = Date.now()
+      const restoring = c.call('backup.restore', { name: b.name })
+      await until(async () => s3.state.requests > before, 5000, 1)
+      s3.state.slowMs = 10 * 60_000
+      const r = await restoring
+      expect(r.error?.message).toBe('The backup storage stopped answering. Nothing was changed.')
+      expect(Date.now() - t0).toBeLessThan(9000)
+      s3.state.slowMs = 0
+      expect((await c.ok('state')).counts).toBeDefined()
+    } finally {
+      await s.stop(true)
+      void s3.stop()
+    }
+  }, 60_000)
 })

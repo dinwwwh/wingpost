@@ -559,6 +559,25 @@ export const asJpeg = (inst: Instance, key: string) =>
       .catch(() => null),
   )
 
+/** A PNG or WebP with an EXIF chunk of its own (where it was taken, the camera). */
+function hasExifChunk(b: Uint8Array, mime: string): boolean {
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength)
+  const type = (i: number) => String.fromCharCode(...b.subarray(i, i + 4))
+  if (mime === 'image/png')
+    for (let i = 8; i + 8 <= b.length; i += 12 + v.getUint32(i)) {
+      if (type(i + 4) === 'eXIf') return true
+      if (type(i + 4) === 'IEND') break
+    }
+  if (mime === 'image/webp')
+    for (
+      let i = 12;
+      i + 8 <= b.length;
+      i += 8 + v.getUint32(i + 4, true) + (v.getUint32(i + 4, true) & 1)
+    )
+      if (type(i) === 'EXIF') return true
+  return false
+}
+
 /**
  * A photo as `takes` can take it, as Bluesky's own app does: one over maxImageBytes, one of a type
  * the channel does not show (a WebP on LinkedIn), or a JPEG, PNG or WebP whose EXIF (such as where
@@ -570,12 +589,9 @@ export async function fit(m: MediaFile, takes: Media): Promise<MediaFile> {
   const over = !!max && m.size > max
   const type = !!takes.imageTypes && !takes.imageTypes.includes(m.mime)
   const big = tooLarge(m, takes)
-  if (m.kind !== 'image' || !shrinks(m.mime)) return m
+  if (m.kind !== 'image' || !shrinks(m.mime) || !(over || type || big || takes.keepsExif)) return m
   const src = await m.file.bytes()
-  // A PNG or WebP can carry EXIF too, in a chunk of its own.
-  const exif =
-    !!takes.keepsExif &&
-    (m.mime === 'image/jpeg' || Buffer.from(src).includes(m.mime === 'image/png' ? 'eXIf' : 'EXIF'))
+  const exif = !!takes.keepsExif && (m.mime === 'image/jpeg' || hasExifChunk(src, m.mime))
   if (!(over || exif || type || big)) return m
   for (const [side, quality] of [
     [2048, 85],
