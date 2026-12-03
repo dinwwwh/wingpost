@@ -42,6 +42,16 @@ async function bot(
   if (res.status === 401)
     throw new AuthExpiredError('Telegram rejected the bot token. Paste it again from @BotFather.')
   const msg = String(r.description ?? res.statusText).replace(/^(Bad Request|Forbidden): /, '')
+  // Removed from the channel, no longer an admin, or the channel is gone: posts can't go out until
+  // that is fixed, so the channel asks for it.
+  if (/chat not found/i.test(msg))
+    throw new AuthExpiredError(
+      'Telegram can’t find this channel. Check its name, and that the bot is one of its admins, then Test.',
+    )
+  if (res.status === 403)
+    throw new AuthExpiredError(
+      `Telegram says the bot can’t post in this channel (${msg}). Add the bot to the channel as an admin with Post messages on, then Test.`,
+    )
   const err = new ApiError(`${what} failed (${res.status}): ${msg}`, res.status)
   if (r.parameters?.retry_after) err.retryAfterMs = r.parameters.retry_after * 1000
   throw err

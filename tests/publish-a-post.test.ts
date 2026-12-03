@@ -4756,3 +4756,98 @@ describe('a platform that answers oddly', () => {
     }
   }, 40_000)
 })
+
+describe('Telegram and Discord when something changed there', () => {
+  let s2: Server
+  let up2: ReturnType<typeof startUpstream>
+  let c2: Awaited<ReturnType<typeof signIn>>
+  beforeAll(async () => {
+    up2 = startUpstream()
+    s2 = await startServer({ upstream: up2.url })
+    c2 = await signIn(s2, 'full', 'Laptop')
+    await connectTelegram(c2)
+    await connectDiscord(c2)
+  })
+  afterAll(async () => {
+    await s2.stop()
+    void up2.stop()
+  })
+  const statusOf = async (id: string) =>
+    (await c2.ok<any[]>('channels.list')).find((x) => x.id === id)
+  const HOOK = 'discord.com/api/webhooks/111/dc-secret'
+
+  test('a Discord post saying @everyone or @here pings no one', async () => {
+    up2.clear()
+    const p = await c2.ok('posts.save', {
+      channels: ['discord'],
+      text: 'Thanks @everyone who came! Ask @here.',
+      action: 'now',
+    })
+    await waitForPost(c2, p.id, 'published')
+    const sent = up2
+      .find((x) => x.host === 'discord.com' && x.method === 'POST')
+      .map((x: any) => JSON.parse(x.body.payload_json))
+    expect(sent[0].allowed_mentions).toEqual({ parse: ['users'] })
+  })
+
+  test('a Telegram bot removed from its channel asks to add it back', async () => {
+    const key = 'api.telegram.org/bot42:tg-secret/sendMessage'
+    up2.fail[key] = {
+      status: 403,
+      body: {
+        ok: false,
+        error_code: 403,
+        description: 'Forbidden: bot was kicked from the channel chat',
+      },
+      times: 5,
+    }
+    try {
+      const p = await c2.ok('posts.save', { channels: ['telegram'], text: 'Hello', action: 'now' })
+      const done = await waitForPost(c2, p.id, 'failed')
+      expect(done.targets[0].error).toBe(
+        'Telegram says the bot can’t post in this channel (bot was kicked from the channel chat). Add the bot to the channel as an admin with Post messages on, then Test.',
+      )
+      expect((await statusOf('telegram')).status).toBe('expired')
+    } finally {
+      delete up2.fail[key]
+    }
+  })
+
+  test('a Discord forum post deleted before Retry says so, and keeps the webhook', async () => {
+    up2.state.dcForum = true
+    try {
+      // Part one opens the forum post; part two is refused.
+      up2.fail[HOOK] = {
+        status: 400,
+        body: { message: 'Cannot send an empty message', code: 50006 },
+        method: 'POST',
+        after: 2,
+        times: 1,
+      }
+      const p = await c2.ok('posts.save', {
+        channels: ['discord'],
+        text: 'Forum notes',
+        thread: ['More'],
+        action: 'now',
+      })
+      await waitForPost(c2, p.id, 'failed')
+      // A moderator deletes the forum post.
+      up2.fail[HOOK] = {
+        status: 404,
+        body: { message: 'Unknown Channel', code: 10003 },
+        method: 'POST',
+        after: 1,
+        times: 1,
+      }
+      await c2.ok('posts.retry', { id: p.id })
+      const again = await waitForPost(c2, p.id, 'failed')
+      expect(again.targets[0].error).toContain(
+        'The forum post was deleted on Discord, so the rest has nothing to go under.',
+      )
+      expect((await statusOf('discord')).status).toBe('ok')
+    } finally {
+      up2.state.dcForum = false
+      delete up2.fail[HOOK]
+    }
+  })
+})

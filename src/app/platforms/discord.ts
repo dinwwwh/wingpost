@@ -5,6 +5,7 @@ import {
   fileName,
   jsonOrThrow,
   named,
+  PartGoneError,
   peekJson,
   pickMedia,
   type Platform,
@@ -41,6 +42,11 @@ async function call(
   if (thread) u.searchParams.set('thread_id', thread)
   for (let n = 0; ; n++) {
     const res = await ctx.fetch(u, { method: body ? 'POST' : 'GET', body })
+    // A forum post deleted on Discord (Unknown Channel), not the webhook: its parts have nowhere to go.
+    if (res.status === 404 && thread && (await peekJson(res)).code === 10003)
+      throw new PartGoneError(
+        'The forum post was deleted on Discord, so the rest has nothing to go under. Take Discord off this post, or delete the post.',
+      )
     if (res.status === 401 || res.status === 404)
       throw new AuthExpiredError(
         'Discord says this webhook no longer exists. Paste a new webhook URL.',
@@ -140,6 +146,9 @@ export const discord: Platform = {
           'payload_json',
           JSON.stringify({
             content: discordText(part.text),
+            // Only people named one by one get a ping: never the whole server (@everyone, @here)
+            // or a role, from text written for every channel.
+            allowed_mentions: { parse: ['users'] },
             thread_name: title,
             attachments: media.map((m, n) => ({
               id: n,

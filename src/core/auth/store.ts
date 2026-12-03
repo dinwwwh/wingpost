@@ -163,6 +163,10 @@ export class AuthStore {
   revokeSession(id: string) {
     this.db.delete(sessions).where(eq(sessions.id, id)).run()
   }
+  /** The same browser signed in again: the MCP tokens it made go with its new session. */
+  moveTokens(from: string, to: string) {
+    this.db.update(apiTokens).set({ sessionId: to }).where(eq(apiTokens.sessionId, from)).run()
+  }
   /**
    * Signs out every session, or every one but `keepId`, or just `id`, and ends the MCP tokens
    * they made: a lost phone's agents go with it. Returns how many tokens ended.

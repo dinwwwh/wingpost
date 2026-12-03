@@ -510,7 +510,7 @@ describe('connecting a channel', () => {
       'Telegram rejected the bot token. Paste it again from @BotFather.',
     )
     expect(await tryKeys({ botToken: '42:tg-secret', chat: '@nochannel' })).toBe(
-      'Telegram channel failed (400): chat not found',
+      'Telegram can’t find this channel. Check its name, and that the bot is one of its admins, then Test.',
     )
     up.state.tgAdmin = false
     expect(await tryKeys({ chat: 't.me/mychannel' })).toBe(

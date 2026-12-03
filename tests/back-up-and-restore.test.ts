@@ -1294,3 +1294,42 @@ test('a restore from Settings stopped while it clears the old media keeps your d
     await s2.stop()
   }
 })
+
+test('a session signed out while its restore or storage change runs changes nothing', async () => {
+  const s3 = startS3()
+  const theirs = startS3()
+  const s = await startServer()
+  try {
+    const owner = await signIn(s, 'full', 'Owner')
+    await owner.ok('backup.saveStorage', storageOf(s3, { secretAccessKey: 's3-secret-value' }))
+    const b = await owner.ok('backup.now')
+    const thief = await signIn(s, 'full', 'Stolen laptop')
+    const id = (await thief.ok<any[]>('access.sessions')).find((x) => x.current).id
+    // A restore whose backup downloads slowly, and the laptop is signed out meanwhile.
+    s3.state.slowMs = 1500
+    const restoring = thief.call('backup.restore', { name: b.name })
+    await Bun.sleep(400)
+    s3.state.slowMs = 0
+    expect((await owner.call('access.revoke', { id })).status).toBe(200)
+    const r = await restoring
+    expect(r.status).toBe(403)
+    expect(existsSync(join(s.dataDir, 'backups', 'restore-pending.tar'))).toBe(false)
+    expect((await owner.call('state')).status).toBe(200)
+    // Other backup storage, checked slowly, and the laptop is signed out meanwhile.
+    const thief2 = await signIn(s, 'full', 'Stolen laptop')
+    const id2 = (await thief2.ok<any[]>('access.sessions')).find((x) => x.current).id
+    theirs.state.slowMs = 700
+    const saving = thief2.call(
+      'backup.saveStorage',
+      storageOf(theirs, { secretAccessKey: 'their-secret' }),
+    )
+    await Bun.sleep(300)
+    expect((await owner.call('access.revoke', { id: id2 })).status).toBe(200)
+    expect((await saving).status).toBe(403)
+    expect((await owner.ok('backup.state')).storage.endpoint).toBe(s3.endpoint)
+  } finally {
+    await s.stop()
+    void s3.stop?.()
+    void theirs.stop?.()
+  }
+}, 30_000)

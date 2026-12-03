@@ -149,6 +149,12 @@ function readStorage(inst: Instance, input: StorageInput) {
   return { st, secret }
 }
 
+/** Signed out (or its token revoked) while a slow step ran: nothing changes after that. */
+function stillSignedIn(inst: Instance, actor: Actor | null) {
+  if (actor && !inst.auth.active(actor))
+    throw new UserError('This sign-in was ended, so nothing was changed.', 'FORBIDDEN')
+}
+
 /** Checks the storage works (writes, reads and deletes a small file), then saves it and logs it. An empty secret keeps the saved one. */
 export async function saveStorage(
   inst: Instance,
@@ -159,6 +165,7 @@ export async function saveStorage(
   if (input.password && input.password.length < 10)
     throw new UserError('Use a backup password of at least 10 characters, or leave it empty')
   await check(inst, client(st, secret), st.prefix)
+  stillSignedIn(inst, actor)
   const had = !!savedPassword(inst)
   const before = storage(inst)
   // Another bucket or folder: its own backups are counted afresh, and the first is made soon.
@@ -916,7 +923,12 @@ const PENDING = 'restore-pending.tar'
  * password, checks it, and leaves it in backups/ for the next start. The caller then restarts
  * the server, and `applyPendingRestore` puts it in place before the database opens.
  */
-export async function stageRestore(inst: Instance, name: string, known: string[], by: string) {
+export async function stageRestore(
+  inst: Instance,
+  name: string,
+  known: string[],
+  actor: Actor | null,
+) {
   const b = await openBackup(
     inst.dataDir,
     { name },
@@ -928,9 +940,13 @@ export async function stageRestore(inst: Instance, name: string, known: string[]
   )
   try {
     checkBackup(inst.dataDir, b.file, known)
+    stillSignedIn(inst, actor)
     const dir = backupsDir(inst.dataDir)
+    writeFileSync(
+      join(dir, `${PENDING}.json`),
+      JSON.stringify({ name, by: actor?.name ?? 'Someone' }),
+    )
     renameSync(b.file, join(dir, PENDING))
-    await Bun.write(join(dir, `${PENDING}.json`), JSON.stringify({ name, by }))
   } finally {
     b.done()
   }
