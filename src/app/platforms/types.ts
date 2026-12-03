@@ -203,6 +203,9 @@ export class SetupError extends Error {}
 /** The platform turned the stored login down: the user must reconnect. */
 export class AuthExpiredError extends SetupError {}
 
+/** A part already out was deleted on the platform, so the rest has nothing to go under. */
+export class PartGoneError extends SetupError {}
+
 export interface Platform {
   id: string
   name: string

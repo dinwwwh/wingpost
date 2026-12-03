@@ -23,13 +23,14 @@ import {
  * - 368 ("temporarily blocked from posting") and 1390008 ("posting too fast") pass with time.
  * - Instagram's 2207042 is its 24-hour publishing limit: tried again some hours later.
  * - Instagram's "try again" errors (Meta slow to fetch the file, a container not made) are tried
- *   again, except on a `publish` call, which may have gone out all the same.
+ *   again, except on a call that `creates` what people see (a post, a comment), which may have
+ *   gone out all the same.
  */
 export async function graphJson(
   res: Response,
   what: string,
   expired: string,
-  publish = false,
+  creates = false,
 ): Promise<any> {
   if (!res.ok) {
     const err = (await peekJson(res))?.error ?? {}
@@ -45,7 +46,7 @@ export async function graphJson(
         ? 10
         : sub === 2207042
           ? 180
-          : !publish && [2207001, 2207003, 2207008, 2207032, 2207053].includes(sub)
+          : !creates && [2207001, 2207003, 2207008, 2207032, 2207053].includes(sub)
             ? 10
             : 0
     if (wait) {
@@ -55,9 +56,10 @@ export async function graphJson(
       e.retryAfterMs = Math.max(e.retryAfterMs ?? 0, wait * 60_000)
       throw e
     }
-    // Meta's "unexpected error" on publishing often comes after the post went out: no answer,
-    // so it is "not sure", not sent again.
-    if (publish && res.status >= 500)
+    // Meta's "unexpected error" (a 500) on making a post or comment often comes after it went
+    // out: no answer, so it is "not sure", not sent again. A gateway error (502-504) never reached
+    // Meta's servers, so it is tried again.
+    if (creates && res.status === 500)
       throw new Error((await jsonOrThrow(res, what).catch((x) => x)).message)
   }
   return jsonOrThrow(res, what)
@@ -173,7 +175,9 @@ export function metaApi(o: {
       body: method === 'POST' ? new URLSearchParams(set) : undefined,
       headers: { authorization: `Bearer ${t.token}` },
     })
-    return graphJson(res, what, expired, path.endsWith('_publish'))
+    // Publishing, a comment or a reply shows at once; a container (Instagram, Threads) does not.
+    const creates = method === 'POST' && /(_publish|\/comments|\/replies)$/.test(path)
+    return graphJson(res, what, expired, creates)
   }
 
   /** A list that comes newest first, in pages: until one reaches back past `since`. */
