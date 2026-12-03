@@ -5908,3 +5908,76 @@ describe('first-run setup, signing in and the installed app', () => {
     }, 60_000)
   })
 })
+
+describe('the app at an unusual address', () => {
+  async function unlock(page: Page, server: Server, at: string) {
+    await page.goto(at)
+    await page.locator('#code-in').fill(await server.code('full', 'Laptop'))
+    await page.getByRole('button', { name: 'Unlock workspace' }).click()
+    await page.locator('#code-in').waitFor({ state: 'hidden', timeout: T })
+  }
+
+  test('at a sub-path with an & in it, the app still opens offline after the first visit', async () => {
+    const s = await startServer({ path: '/r&d' })
+    const ctx = await browser.newContext()
+    try {
+      await (await signIn(s)).ok('settings.finishSetup')
+      const page = await ctx.newPage()
+      await unlock(page, s, s.base)
+      await page.getByRole('heading', { name: 'Calendar' }).first().waitFor({ timeout: T })
+      await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined))
+      await Bun.sleep(1000)
+      await (await ctx.newCDPSession(page)).send('Network.clearBrowserCache')
+      await ctx.setOffline(true)
+      await page.reload().catch(() => {})
+      await page
+        .getByRole('heading', { name: 'Can’t reach Wingpost' })
+        .first()
+        .waitFor({ timeout: T })
+    } finally {
+      await ctx.close()
+      await s.stop()
+    }
+  }, 40_000)
+
+  test('opened at a .localhost address, notifications can be turned on', async () => {
+    const s = await startServer()
+    const ctx = await browser.newContext()
+    // Headless Chromium has no push service: a stand-in, as in web-app.test.ts.
+    const keys = {
+      p256dh: createECDH('prime256v1').generateKeys().toString('base64url'),
+      auth: 'YWJjZGVmZ2hpamtsbW5vcA',
+    }
+    await ctx.addInitScript((k) => {
+      const sub = {
+        endpoint: 'https://push.example/this-browser',
+        options: {},
+        toJSON: () => ({ endpoint: 'https://push.example/this-browser', keys: k }),
+        unsubscribe: async () => true,
+      }
+      let made = false
+      Object.defineProperty(Notification, 'permission', { get: () => 'granted' })
+      Notification.requestPermission = async () => 'granted'
+      PushManager.prototype.getSubscription = async () => (made ? (sub as any) : null)
+      PushManager.prototype.subscribe = async () => ((made = true), sub as any)
+    }, keys)
+    try {
+      // A secure address to the browser, like localhost: it may show notifications.
+      const at = `http://wingpost.localhost:${s.port}/`
+      const c = await signIn(s)
+      await c.ok('settings.finishSetup')
+      await c.ok('settings.savePublicUrl', { url: at })
+      const page = await ctx.newPage()
+      await unlock(page, s, at + 'settings/general')
+      expect(await page.evaluate(() => isSecureContext)).toBe(true)
+      await page.getByRole('switch', { name: 'Notifications on this device' }).click()
+      await page
+        .locator('.card-h p', { hasText: 'This device gets a notification' })
+        .first()
+        .waitFor({ timeout: T })
+    } finally {
+      await ctx.close()
+      await s.stop()
+    }
+  }, 40_000)
+})

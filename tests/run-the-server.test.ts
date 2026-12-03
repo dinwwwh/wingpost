@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path'
 import {
   client,
   connectAll,
+  connectThreads,
   freePort,
   listFiles,
   serverDb,
@@ -13,6 +14,7 @@ import {
   startServer,
   tmp,
   until,
+  uploadPng,
   waitFor,
   waitForPost,
 } from './harness'
@@ -446,4 +448,67 @@ describe('after the clock ran ahead and was put right', () => {
       void up.stop()
     }
   }, 60_000)
+})
+
+describe('the public URL', () => {
+  test('a public URL typed with a doubled slash still opens the app on this server', async () => {
+    const s = await startServer()
+    try {
+      const c = await signIn(s, 'full')
+      const origin = s.base.slice(0, -1)
+      // The address and the sub-path pasted together: http://host//wp
+      await c.call('settings.savePublicUrl', { url: `${origin}//wp` })
+      // Saved or refused, the browser at the server's address still reaches the app here, not
+      // a host named "wp".
+      const r = await fetch(origin + '/', { redirect: 'manual' })
+      const lands =
+        r.status === 302 ? new URL(r.headers.get('location')!, origin + '/').origin : origin
+      expect(lands).toBe(origin)
+    } finally {
+      await s.stop()
+    }
+  })
+
+  test('a public URL with a ; in its path still lets people sign in there', async () => {
+    const s = await startServer()
+    try {
+      const c = await signIn(s, 'full')
+      const origin = s.base.slice(0, -1)
+      await c.call('settings.savePublicUrl', { url: `${origin}/team;one` })
+      // Saved or refused, signing in works where the app is now.
+      const at = (await s.cli('url')).out.trim()
+      const res = await fetch(at + 'api/rpc/auth/redeem', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ json: { code: await s.code('full', 'Phone') } }),
+      })
+      expect(res.status).toBe(200)
+    } finally {
+      await s.stop()
+    }
+  })
+
+  test('Threads is refused at once at a home network name (home.arpa)', async () => {
+    const up = startUpstream()
+    const s = await startServer({ upstream: up.url })
+    try {
+      const c = await signIn(s, 'full')
+      await connectThreads(c)
+      const img = await uploadPng(c)
+      // The name RFC 8375 sets aside for home networks: the internet cannot reach it.
+      await c.ok('settings.savePublicUrl', { url: 'http://wingpost.home.arpa:8080' })
+      const { problems } = await c.ok('posts.check', {
+        channels: ['threads'],
+        text: 'Hello',
+        media: [{ id: img.id }],
+        action: 'now',
+      })
+      expect(problems).toContain(
+        'Threads downloads images and video from this server, so it needs a public address. Set the public URL in Settings, General.',
+      )
+    } finally {
+      await s.stop()
+      void up.stop()
+    }
+  })
 })

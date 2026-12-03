@@ -247,12 +247,8 @@ function Shell() {
 }
 
 // ---- PWA: service worker scoped to the base path ----
-if (
-  'serviceWorker' in navigator &&
-  (location.protocol === 'https:' ||
-    location.hostname === 'localhost' ||
-    location.hostname === '127.0.0.1')
-) {
+// Where the browser allows one: https, or this computer (localhost, *.localhost, 127.x, [::1]).
+if ('serviceWorker' in navigator && isSecureContext) {
   navigator.serviceWorker?.register(BASE + 'sw.js', { scope: BASE }).catch(() => {})
   // A tapped notification, in a window its worker cannot move (after a hard reload).
   navigator.serviceWorker.addEventListener('message', (e) => {

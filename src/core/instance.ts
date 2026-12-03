@@ -195,6 +195,8 @@ export class Instance {
 
 function normalizeBaseUrl(raw: string): URL {
   const u = new URL(raw)
+  // "//wp" would read as another host in a link, and a cookie path cannot hold a ";".
+  u.pathname = u.pathname.replace(/\/{2,}/g, '/').replaceAll(';', '%3B')
   if (!u.pathname.endsWith('/')) u.pathname += '/'
   u.search = ''
   u.hash = ''

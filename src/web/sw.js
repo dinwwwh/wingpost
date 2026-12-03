@@ -5,7 +5,9 @@ const BASE = new URL('./', self.location).pathname
 // a bare space, so one path's name never starts another's.
 const SHELL = `shell ${BASE} ${VERSION}`
 // This app's own page, not the one at the new path after a move (a redirect).
-const mine = (html) => html.includes(`<base href="${BASE}">`)
+// The page writes its path escaped for HTML: of what a path can hold, only & and ' change.
+const mine = (html) =>
+  html.includes(`<base href="${BASE.replaceAll('&', '&amp;').replaceAll("'", '&#x27;')}">`)
 
 // Cache the page and the scripts and styles it loads, so the app opens offline from the first visit.
 self.addEventListener('install', (e) => {
