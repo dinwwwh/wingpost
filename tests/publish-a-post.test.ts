@@ -3271,8 +3271,12 @@ describe('channels and limits', () => {
     const p = await c.ok('posts.save', { channels: ['bluesky'], text: 'Typo', action: 'now' })
     await until(async () => (await c.ok('posts.get', { id: p.id })).failReason)
     const opened = await c.ok('posts.get', { id: p.id })
-    // Another try runs while it is open.
-    await until(async () => up.seen.filter((x) => x.path.endsWith('createRecord')).length === 2)
+    // Another try runs (and ends) while it is open.
+    await until(
+      async () =>
+        up.seen.filter((x) => x.path.endsWith('createRecord')).length === 2 &&
+        (await c.ok('posts.get', { id: p.id })).status !== 'publishing',
+    )
     const fixed = await c.ok('posts.save', {
       id: p.id,
       updatedAt: opened.updatedAt,
@@ -4108,4 +4112,186 @@ describe('what the composer says matches what is sent', () => {
     })
     expect(saved.scheduledAt).toEqual(hint.at)
   })
+})
+
+describe('a platform that answers oddly', () => {
+  let up5: ReturnType<typeof startUpstream>
+  let s5: Server
+  let c5: Client
+  // An answer swapped in after the platform did the work: the post may be out all the same.
+  const after: Record<string, { status: number; body: any; times: number }> = {}
+  let proxy: ReturnType<typeof Bun.serve>
+  beforeAll(async () => {
+    up5 = startUpstream()
+    proxy = Bun.serve({
+      port: 0,
+      async fetch(req) {
+        const u = new URL(req.url)
+        const res = await fetch(new URL(u.pathname + u.search, up5.url), {
+          method: req.method,
+          headers: req.headers,
+          body: ['GET', 'HEAD'].includes(req.method) ? undefined : await req.arrayBuffer(),
+          redirect: 'manual',
+        })
+        const k = Object.keys(after).find((p) => u.pathname.includes(p) && after[p].times > 0)
+        if (!k) return new Response(res.body, { status: res.status, headers: res.headers })
+        after[k].times--
+        await res.arrayBuffer()
+        return Response.json(after[k].body, { status: after[k].status })
+      },
+    })
+    s5 = await startServer({
+      upstream: `http://127.0.0.1:${proxy.port}`,
+      env: { WINGPOST_UPSTREAM_TIMEOUT_MS: '2000' },
+    })
+    c5 = await signIn(s5, 'full', 'Laptop')
+    await connectAll(c5)
+    await connectDiscord(c5)
+    await connectMastodon(c5)
+    await connectInstagram(c5)
+    await connectThreads(c5)
+  })
+  afterAll(async () => {
+    await s5.stop()
+    void up5.stop()
+    void proxy.stop(true)
+  })
+  const settled = (id: string) =>
+    until(async () => {
+      const p = await c5.ok('posts.get', { id })
+      return (p.status === 'published' || p.status === 'failed') && p
+    }, 30_000)
+
+  for (const [ch, key, creates] of [
+    ['discord', 'discord.com/api/webhooks/111/dc-secret', '/api/webhooks/111/dc-secret'],
+    ['mastodon', 'social.example/api/v1/statuses', '/api/v1/statuses'],
+    ['x', 'api.x.com/2/tweets', '/2/tweets'],
+    ['facebook', 'graph.facebook.com/v25.0/555/feed', '/555/feed'],
+  ] as const)
+    test(`an empty answer from ${ch} to a new post says it may be out, and sends nothing again`, async () => {
+      up5.fail[key] = { status: 200, body: '', method: 'POST', times: 1 }
+      up5.clear()
+      try {
+        const p = await c5.ok('posts.save', { channels: [ch], text: `Empty ${ch}`, action: 'now' })
+        const t = (await settled(p.id)).targets[0]
+        expect(t.status).toBe('failed')
+        expect(t.error).toContain('Not sure')
+        expect(t.error).not.toMatch(/undefined|null|evaluating/)
+        expect(t.remoteUrl).toBeNull()
+        expect(up5.find((x) => x.method === 'POST' && x.path.endsWith(creates))).toHaveLength(1)
+      } finally {
+        delete up5.fail[key]
+      }
+    })
+
+  test('a Facebook answer cut short is not taken as a failure to send again', async () => {
+    const key = 'graph.facebook.com/v25.0/555/feed'
+    up5.fail[key] = { status: 200, body: '{"id":"555_', method: 'POST', times: 1 }
+    up5.clear()
+    try {
+      const p = await c5.ok('posts.save', { channels: ['facebook'], text: 'Cut', action: 'now' })
+      expect((await settled(p.id)).targets[0].error).toBe(
+        'Facebook: the answer could not be read. Not sure Facebook got the post. Check your Facebook account, then use Retry to send it.',
+      )
+      expect(up5.find((x) => x.method === 'POST' && x.path.endsWith('/555/feed'))).toHaveLength(1)
+    } finally {
+      delete up5.fail[key]
+    }
+  })
+
+  test('Bluesky answering a new post with nothing is settled by looking the post up: one post', async () => {
+    const key = 'com.atproto.repo.createRecord'
+    up5.fail[key] = { status: 200, body: '', method: 'POST', times: 1 }
+    up5.clear()
+    try {
+      const p = await c5.ok('posts.save', { channels: ['bluesky'], text: 'Empty', action: 'now' })
+      const t = (await settled(p.id)).targets[0]
+      expect(t.status).toBe('published')
+      expect(t.remoteId).toStartWith('at://')
+    } finally {
+      delete up5.fail[key]
+    }
+  })
+
+  test('a Discord limit page from Cloudflare is waited out, not sent again at once', async () => {
+    const key = 'discord.com/api/webhooks/111/dc-secret'
+    up5.fail[key] = {
+      status: 429,
+      body: '<html><head><title>Error 1015</title></head><body>You are being rate limited</body></html>',
+      headers: { 'retry-after': '30' },
+      method: 'POST',
+      times: 50,
+    }
+    up5.clear()
+    try {
+      const p = await c5.ok('posts.save', { channels: ['discord'], text: 'Limit', action: 'now' })
+      await until(async () => (await c5.ok('posts.get', { id: p.id })).targets[0].error)
+      await Bun.sleep(500)
+      expect(up5.find((x) => x.host === 'discord.com' && x.method === 'POST')).toHaveLength(1)
+      expect((await c5.ok('posts.get', { id: p.id })).targets[0].error).toContain('Error 1015')
+      await c5.ok('posts.remove', { id: p.id })
+    } finally {
+      delete up5.fail[key]
+    }
+  })
+
+  for (const [name, path, posts] of [
+    ['Instagram', '/media_publish', 'igPosts'],
+    ['Threads', '/threads_publish', 'thPosts'],
+  ] as const)
+    test(`a post Meta answered "unexpected error" for after it went out on ${name} is not sent twice`, async () => {
+      ;(up5.state as any)[posts].length = 0
+      after[path] = {
+        status: 500,
+        body: {
+          error: {
+            message: 'An unexpected error has occurred. Please retry your request later.',
+            type: 'OAuthException',
+            is_transient: true,
+            code: 2,
+          },
+        },
+        times: 1,
+      }
+      // Meta downloads the photo from this server's public address.
+      await c5.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+      try {
+        const m = await uploadPng(c5, 'once.png')
+        const p = await c5.ok('posts.save', {
+          channels: [name.toLowerCase()],
+          text: `Once on ${name}`,
+          media: [{ id: m.id }],
+          action: 'now',
+        })
+        expect((await settled(p.id)).targets[0].error).toBe(
+          `${name} post failed (500): An unexpected error has occurred. Please retry your request later. Not sure ${name} got the post. Check your ${name} account, then use Retry to send it.`,
+        )
+        expect((up5.state as any)[posts]).toHaveLength(1)
+      } finally {
+        delete after[path]
+        await c5.ok('settings.savePublicUrl', { url: s5.base })
+      }
+    })
+
+  test('an X video X says to check on in a day goes out once X is done, not a day later', async () => {
+    const m = await uploadMp4(c5)
+    const key = 'api.x.com/2/media/upload'
+    up5.fail[key] = {
+      status: 200,
+      body: { data: { processing_info: { state: 'in_progress', check_after_secs: 86400 } } },
+      method: 'GET',
+      times: 1,
+    }
+    try {
+      const p = await c5.ok('posts.save', {
+        channels: ['x'],
+        text: 'Video',
+        media: [{ id: m.id }],
+        action: 'now',
+      })
+      expect((await settled(p.id)).status).toBe('published')
+    } finally {
+      delete up5.fail[key]
+    }
+  }, 40_000)
 })

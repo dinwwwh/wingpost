@@ -55,6 +55,10 @@ export async function graphJson(
       e.retryAfterMs = Math.max(e.retryAfterMs ?? 0, wait * 60_000)
       throw e
     }
+    // Meta's "unexpected error" on publishing often comes after the post went out: no answer,
+    // so it is "not sure", not sent again.
+    if (publish && res.status >= 500)
+      throw new Error((await jsonOrThrow(res, what).catch((x) => x)).message)
   }
   return jsonOrThrow(res, what)
 }
@@ -182,8 +186,10 @@ export function metaApi(o: {
       const r = await api(ctx, path, { ...params, after })
       const list: any[] = r.data ?? []
       out.push(...list)
-      after = r.paging?.next && r.paging.cursors?.after
-      if (!after || !list.length || new Date(list.at(-1).timestamp) < since) break
+      const next = r.paging?.next && r.paging.cursors?.after
+      // The same cursor again would read the same page over and over.
+      if (!next || next === after || !list.length || new Date(list.at(-1).timestamp) < since) break
+      after = next
     }
     return out
   }

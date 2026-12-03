@@ -4436,3 +4436,64 @@ describe('a file opened in a tab of its own', () => {
     await ctx.close()
   })
 })
+
+describe('a composer left open while another device changes things', () => {
+  let s9: Server
+  const up9 = startUpstream()
+  let phone: Awaited<ReturnType<typeof signIn>>
+  beforeAll(async () => {
+    s9 = await startServer({ upstream: up9.url })
+    phone = await signIn(s9, 'full', 'Phone')
+    await connectAll(phone)
+    await connectMastodon(phone)
+    await phone.ok('settings.finishSetup', { timezone: 'UTC' })
+  })
+  afterAll(async () => {
+    await s9.stop()
+    void up9.stop()
+  })
+  const compose = async (text: string) => {
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await page.goto(s9.base)
+    await page.getByRole('button', { name: 'Full', exact: true }).click()
+    await page.locator('#code-in').fill(await s9.code('full', 'Laptop'))
+    await page.getByRole('button', { name: 'Unlock workspace' }).click()
+    await gone(page.locator('#code-in'))
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Post text').fill(text)
+    return { page, dialog }
+  }
+
+  test('Publish now says the queue is paused when another device paused it a moment ago', async () => {
+    const { page, dialog } = await compose('Paused elsewhere')
+    await phone.ok('settings.setQueuePaused', { paused: true })
+    try {
+      await dialog.getByRole('button', { name: 'Publish now' }).click()
+      await see(
+        page.locator('.toast'),
+        'The queue is paused: this post goes out when you resume it',
+      )
+    } finally {
+      await phone.ok('settings.setQueuePaused', { paused: false })
+      await page.close()
+    }
+  }, 30_000)
+
+  test('a channel removed on another device says so, and the next try saves without it', async () => {
+    const { page, dialog } = await compose('Picked everywhere')
+    await phone.ok('channels.remove', { id: 'mastodon' })
+    await dialog.getByRole('button', { name: 'Save draft' }).click()
+    await see(page.locator('.toast'), 'There is no channel “mastodon”: it was removed')
+    // Looked at again, the composer no longer offers Mastodon.
+    await gone(dialog.getByRole('button', { name: /Mastodon/ }))
+    await dialog.getByRole('button', { name: 'Save draft' }).click()
+    await see(page.locator('.toast'), 'Draft saved')
+    const saved = (await phone.ok<any[]>('posts.list', {})).find(
+      (p) => p.text === 'Picked everywhere',
+    )
+    expect(saved.channels).not.toContain('mastodon')
+    expect(saved.channels).toContain('bluesky')
+    await page.close()
+  }, 30_000)
+})

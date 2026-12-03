@@ -2,7 +2,7 @@ import { BRAND } from '../../brand'
 import type { Actor } from '../../core/auth/provider'
 import type { Instance } from '../../core/instance'
 import { cut } from '../platforms/count'
-import { nameOf, namesOf } from './channels'
+import { namesOf } from './channels'
 import type { PostDTO } from './posts'
 import { tz } from './settings'
 
@@ -63,12 +63,12 @@ export const auditReply = (
   inst: Instance,
   actor: Actor | null,
   key: string,
-  r: { author: string; channelId: string },
+  r: { author: string; channel: string },
   text: string,
 ) =>
   inst.audit.add(
     actor,
     'inbox.reply',
-    `Replied to ${r.author} on ${nameOf(inst, r.channelId)}: “${snip(text)}”`,
+    `Replied to ${r.author} on ${r.channel}: “${snip(text)}”`,
     key,
   )

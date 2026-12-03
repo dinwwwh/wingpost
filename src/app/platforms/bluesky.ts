@@ -478,8 +478,9 @@ export const bluesky: Platform = {
           }),
         })
       }
+      // The same cursor again would read the same page over and over.
+      if (older || !r.cursor || r.cursor === cursor || !r.notifications?.length) break
       cursor = r.cursor
-      if (older || !cursor || !r.notifications?.length) break
     }
     return out
   },

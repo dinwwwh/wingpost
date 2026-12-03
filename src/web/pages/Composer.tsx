@@ -390,9 +390,7 @@ function Editor({
   }, [err])
 
   // Nothing goes out while the queue is paused, not even "Publish now".
-  const paused = state.queuePaused
-    ? 'The queue is paused: this post goes out when you resume it'
-    : null
+  const paused = 'The queue is paused: this post goes out when you resume it'
   async function save(action: 'draft' | 'schedule' | 'now' | 'queue') {
     setBusy(true)
     setFail(null)
@@ -403,7 +401,9 @@ function Editor({
         action === 'draft'
           ? 'Draft saved'
           : action === 'now'
-            ? (paused ?? 'Publishing now')
+            ? p.queuePaused
+              ? paused
+              : 'Publishing now'
             : `Scheduled for ${whenInText(p.scheduledAt!, tz)}`,
       )
       onClose()
@@ -411,6 +411,12 @@ function Editor({
     } catch (e) {
       setFail({ msg: errMsg(e), key: editKey })
       setBusy(false)
+      // A channel (or the post) removed on another device: looked at again, a removed channel
+      // drops out of what is picked, so the next try works. The note below would go with it.
+      if ((e as { code?: string }).code === 'NOT_FOUND') {
+        toastError(e)
+        void refresh()
+      }
     }
   }
   async function del() {
@@ -428,7 +434,8 @@ function Editor({
     if (edited) return save('now')
     // Once: a double-click would ask again for a post no longer failed.
     setBusy(true)
-    if (await act(api.posts.retry({ id: post!.id }), paused ?? 'Trying again')) onClose()
+    if (await act(api.posts.retry({ id: post!.id }), state.queuePaused ? paused : 'Trying again'))
+      onClose()
     else setBusy(false)
   }
   /** Files picked, pasted (a screenshot) or dropped on the editor. */

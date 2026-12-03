@@ -608,7 +608,12 @@ function store(inst: Instance, raw: SaveInput, createdBy: string): PostDTO {
   // A channel the post is already out on may since be removed or turned off: that part is done.
   const done = outOn(inst, existing?.id)
   const due = input.channels.filter((c) => !done.has(c))
-  for (const id of due) channels.row(inst, id)
+  for (const id of due)
+    if (!channels.exists(inst, id))
+      throw new UserError(
+        `There is no channel “${id}”: it was removed, or its id is wrong.`,
+        'NOT_FOUND',
+      )
   if (mediaRows(inst, input.media ?? []).length !== (input.media?.length ?? 0))
     throw new UserError(
       'A file in this post is not in the media library: it was deleted, or its id is wrong. Take it off the post.',

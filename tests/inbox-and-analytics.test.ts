@@ -2488,3 +2488,161 @@ const mention = (n: string, text: string, ago: number, replyTo: string) => ({
   account: { id: '12', username: 'bo', acct: 'bo@other.example', display_name: 'Bo' },
   status: { id: n, in_reply_to_id: replyTo, content: `<p>${text}</p>`, visibility: 'public' },
 })
+
+describe('a platform that pages replies oddly', () => {
+  let up6: ReturnType<typeof startUpstream>
+  let s6: Server
+  let c6: ReturnType<typeof client>
+  beforeAll(async () => {
+    up6 = startUpstream()
+    s6 = await startServer({ upstream: up6.url })
+    c6 = await signIn(s6)
+    await connectAll(c6)
+    await connectInstagram(c6)
+  })
+  afterAll(async () => {
+    await s6.stop()
+    void up6.stop()
+  })
+
+  test('X handing back the same page again is not read 50 times (X charges for every read)', async () => {
+    const key = 'api.x.com/2/users/42/mentions'
+    up6.fail[key] = {
+      status: 200,
+      body: { data: [], meta: { result_count: 0, next_token: 'same' } },
+      times: 1000,
+    }
+    up6.clear()
+    try {
+      await c6.ok('inbox.sync')
+      expect(up6.find((x) => x.path.includes('/mentions'))).toHaveLength(2)
+    } finally {
+      delete up6.fail[key]
+    }
+  })
+
+  test('Instagram handing back the same page of comments again is read once', async () => {
+    up6.state.igPosts.unshift({ id: 'igloop', container: 'x' })
+    up6.state.igComments.igloop = [
+      { id: 'cm1', text: 'hi', timestamp: new Date().toISOString(), username: 'fan' },
+    ]
+    const key = 'graph.instagram.com/v26.0/igloop/comments'
+    up6.fail[key] = {
+      status: 200,
+      body: {
+        data: [
+          {
+            id: 'cm1',
+            text: 'hi',
+            timestamp: new Date(Date.now() + 3600_000).toISOString(),
+            username: 'fan',
+          },
+        ],
+        paging: { cursors: { after: 'same' }, next: 'more' },
+      },
+      method: 'GET',
+      times: 1000,
+    }
+    up6.clear()
+    try {
+      await c6.ok('inbox.sync')
+      expect(up6.find((x) => x.path.endsWith('/igloop/comments')).length).toBeLessThanOrEqual(2)
+    } finally {
+      delete up6.fail[key]
+    }
+  })
+})
+
+describe('a channel that moves to another account while replies come and go', () => {
+  let up7: ReturnType<typeof startUpstream>
+  let s7: Server
+  let c7: ReturnType<typeof client>
+  const as = (handle: string, id = 'bluesky') =>
+    c7.ok('channels.saveKeys', { id, keys: { handle, appPassword: 'app-pass-1234' } })
+  const note = (n: number, text: string) => {
+    const now = new Date().toISOString()
+    const ours = { uri: 'at://did:plc:me/app.bsky.feed.post/old', cid: 'x' }
+    return {
+      uri: `at://did:plc:ann/app.bsky.feed.post/h${n}`,
+      cid: `hc${n}`,
+      reason: 'reply',
+      indexedAt: now,
+      author: { did: 'did:plc:ann', handle: 'ann.bsky.social', displayName: 'Ann' },
+      record: { text, createdAt: now, reply: { root: ours, parent: ours } },
+    }
+  }
+  beforeAll(async () => {
+    up7 = startUpstream()
+    s7 = await startServer({ upstream: up7.url })
+    c7 = await signIn(s7)
+    await c7.ok('channels.add', { platform: 'bluesky' })
+    await as('me.bsky.social')
+    await c7.ok('channels.test', { id: 'bluesky' })
+  })
+  afterAll(async () => {
+    await s7.stop()
+    void up7.stop()
+  })
+
+  test("replies fetched for the old account stay out of the new account's inbox", async () => {
+    up7.state.bskyNotifications = [note(1, 'For the old account')]
+    // The check is slow, and so is the new account's picture.
+    up7.fail['app.bsky.notification.listNotifications'] = {
+      status: 0,
+      body: null,
+      lost: true,
+      hangMs: 1500,
+    }
+    const sync = c7.ok('inbox.sync')
+    await Bun.sleep(300)
+    up7.fail['files.example/avatars'] = { status: 0, body: null, lost: true, hangMs: 2500 }
+    await as('work.bsky.social')
+    const switched = c7.ok('channels.test', { id: 'bluesky' })
+    await sync
+    expect((await switched).ok).toBe(true)
+    delete up7.fail['app.bsky.notification.listNotifications']
+    delete up7.fail['files.example/avatars']
+    expect((await c7.ok('inbox.threads', {})).threads).toEqual([])
+  }, 30_000)
+
+  test("a reply that went out as the channel moved to another account is not kept in the new account's inbox", async () => {
+    await as('me.bsky.social')
+    await c7.ok('channels.test', { id: 'bluesky' })
+    up7.state.bskyNotifications = [note(2, 'Hello there')]
+    await c7.ok('inbox.sync')
+    const th = (await c7.ok('inbox.threads', {})).threads[0]
+    up7.fail['com.atproto.repo.createRecord'] = { status: 0, body: null, lost: true, hangMs: 1500 }
+    const sent = c7.err('inbox.reply', { key: th.key, text: 'Thanks Ann' })
+    await Bun.sleep(300)
+    await as('work.bsky.social')
+    await c7.ok('channels.test', { id: 'bluesky' })
+    delete up7.fail['com.atproto.repo.createRecord']
+    expect(await sent).toBe(
+      '409 The reply went out from the account Bluesky had before: it moved to another account meanwhile.',
+    )
+    expect((await c7.ok('inbox.threads', {})).threads).toEqual([])
+    // It went out, so Activity says so.
+    expect((await c7.ok('audit.list', { action: 'inbox.reply' }))[0].summary).toBe(
+      'Replied to Ann on Bluesky: “Thanks Ann”',
+    )
+  }, 30_000)
+
+  test('a reply that went out as its channel was removed is still in Activity', async () => {
+    const { id } = await c7.ok('channels.add', { platform: 'bluesky' })
+    await as('me.bsky.social', id)
+    expect((await c7.ok('channels.test', { id })).ok).toBe(true)
+    up7.state.bskyNotifications = [note(3, 'Removed soon')]
+    await c7.ok('inbox.sync')
+    const th = (await c7.ok('inbox.threads', { channel: id })).threads[0]
+    up7.fail['com.atproto.repo.createRecord'] = { status: 0, body: null, lost: true, hangMs: 1500 }
+    const name = (await c7.ok<any[]>('channels.list')).find((x) => x.id === id).name
+    const sent = c7.err('inbox.reply', { key: th.key, text: 'Bye now' })
+    await Bun.sleep(300)
+    await c7.ok('channels.remove', { id })
+    delete up7.fail['com.atproto.repo.createRecord']
+    expect(await sent).toBe(`409 The reply went out, but ${name} was removed meanwhile.`)
+    expect((await c7.ok('audit.list', { action: 'inbox.reply' }))[0].summary).toBe(
+      `Replied to Ann on ${name}: “Bye now”`,
+    )
+  }, 30_000)
+})

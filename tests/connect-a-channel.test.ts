@@ -1627,3 +1627,37 @@ describe('switching accounts and starting over', () => {
     expect(back.searchParams.get('ch')).not.toBe(fresh2.id)
   })
 })
+
+test('the same account tested on two channels at once connects only one of them', async () => {
+  const up2 = startUpstream()
+  const s2 = await startServer({ upstream: up2.url })
+  try {
+    const c2 = await signIn(s2)
+    for (const id of ['bluesky', 'bluesky-2']) {
+      await c2.ok('channels.add', { platform: 'bluesky' })
+      await c2.ok('channels.saveKeys', {
+        id,
+        keys: { handle: 'me.bsky.social', appPassword: 'app-pass-1234' },
+      })
+    }
+    // The profile picture comes slowly, as it may from a real CDN.
+    up2.fail['files.example/avatars'] = {
+      status: 0,
+      body: null,
+      lost: true,
+      hangMs: 1000,
+      times: 2,
+    }
+    const [a, b] = await Promise.all([
+      c2.ok('channels.test', { id: 'bluesky' }),
+      c2.ok('channels.test', { id: 'bluesky-2' }),
+    ])
+    // Both as @me would send every post to both twice on one account.
+    expect([a.ok, b.ok].filter(Boolean)).toHaveLength(1)
+    const on = (await c2.ok<any[]>('channels.list')).filter((x) => x.status === 'ok')
+    expect(on).toHaveLength(1)
+  } finally {
+    await s2.stop()
+    void up2.stop()
+  }
+}, 30_000)

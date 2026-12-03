@@ -149,6 +149,8 @@ async function uploadMedia(ctx: PlatformCtx, m: MediaFile): Promise<string> {
   }
   let info = (await call(ctx, 'X media upload', 'POST', `${API}/media/upload/${id}/finalize`)).data
     ?.processing_info
+  // At most 10 minutes, whatever X says to wait: posts after this one on X wait for it.
+  const until = Date.now() + 10 * 60_000
   for (let n = 0; info && info.state !== 'succeeded'; n++) {
     // A file X turns down fails the same way every time, so it is not tried again.
     if (info.state === 'failed')
@@ -156,8 +158,10 @@ async function uploadMedia(ctx: PlatformCtx, m: MediaFile): Promise<string> {
         `X could not process ${m.name}: ${info.error?.message ?? 'unknown error'}`,
         400,
       )
-    if (n >= 60) throw new Error(`X is still processing ${m.name}. Try again later.`)
-    await Bun.sleep((info.check_after_secs ?? 2) * 1000)
+    const secs = Math.min(Math.max(Number(info.check_after_secs) || 2, 1), 10)
+    if (n >= 60 || Date.now() + secs * 1000 > until)
+      throw new Error(`X is still processing ${m.name}. Try again later.`)
+    await Bun.sleep(secs * 1000)
     info = (
       await call(ctx, 'X media status', 'GET', `${API}/media/upload?command=STATUS&media_id=${id}`)
     ).data?.processing_info
@@ -318,8 +322,8 @@ export const x: Platform = {
       if (i > 0) body.reply = { in_reply_to_tweet_id: ids[i - 1] }
       progress.sending(i)
       const r = await call(ctx, 'X post', 'POST', `${API}/tweets`, body)
-      ids[i] = r.data.id
-      progress.created(i, r.data.id)
+      ids[i] = r.data?.id
+      progress.created(i, ids[i])
     }
     const user = tokenOf(ctx).username ?? 'i'
     return { id: ids[0], url: `https://x.com/${user}/status/${ids[0]}` }
@@ -349,8 +353,11 @@ export const x: Platform = {
           replyRef: t.id,
         })
       }
-      token = r.meta?.next_token
-      if (!token) break
+      // The same token again ends it (X charges for every read); an empty page with a new token
+      // may still have more after it.
+      const next = r.meta?.next_token
+      if (!next || next === token) break
+      token = next
     }
     return out
   },

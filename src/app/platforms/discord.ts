@@ -44,11 +44,15 @@ async function call(
       throw new AuthExpiredError(
         'Discord says this webhook no longer exists. Paste a new webhook URL.',
       )
-    // Discord says how long to wait, in seconds.
-    const wait = res.ok ? 0 : ((await peekJson(res)).retry_after ?? 0) * 1000
+    // Discord says how long to wait, in seconds: in its JSON, or (Cloudflare's own limit page)
+    // only in the header.
+    const secs = res.ok
+      ? 0
+      : Number((await peekJson(res)).retry_after ?? res.headers.get('retry-after') ?? 0)
+    const wait = Number.isFinite(secs) ? secs * 1000 : 0
     // A webhook takes 5 messages every 2 seconds: a long thread waits that out here, rather
-    // than spending one of the post's tries on every 5 messages.
-    if (res.status === 429 && wait <= 10_000 && n < 10) {
+    // than spending one of the post's tries on every 5 messages. No wait given: not at once again.
+    if (res.status === 429 && wait > 0 && wait <= 10_000 && n < 10) {
       await Bun.sleep(wait)
       continue
     }
@@ -158,7 +162,7 @@ export const discord: Platform = {
           thread = ids[0]
           msg = await call(ctx, 'Discord post', form(), thread)
           channel = msg.channel_id ?? thread
-          ids[i] = String(msg.id)
+          ids[i] = String(msg.id ?? '')
           progress.created(i, ids[i])
           continue
         }
@@ -173,7 +177,7 @@ export const discord: Platform = {
         thread = msg.channel_id
       }
       channel = msg.channel_id ?? channel
-      ids[i] = String(msg.id)
+      ids[i] = String(msg.id ?? '')
       progress.created(i, ids[i])
     }
     const guild = (ctx.token as Token | undefined)?.guildId

@@ -201,7 +201,6 @@ async function connectedAs(inst: Instance, id: string, acc: Account) {
   }
   // Signed in again: an old failure, or a wait it asked for (X credits used up), no longer holds.
   for (const k of ['inbox:error', 'analytics:error', 'rest']) inst.settings.delete(`${k}:${id}`)
-  await savePicture(inst, id, acc.picture)
   if (acc.limit) inst.settings.set(`limit:${id}`, acc.limit)
   else inst.settings.delete(`limit:${id}`)
   const media = Object.fromEntries(Object.entries(acc.media ?? {}).filter(([, v]) => v))
@@ -214,13 +213,17 @@ async function connectedAs(inst: Instance, id: string, acc: Account) {
     lastError: null,
     lastTestAt: inst.now(),
   })
+  // Only now, after the account is written: until then another test of the same account, or a
+  // reply check of the old one, would still find the old account here.
+  await savePicture(inst, id, acc)
 }
 
 /**
  * A small copy of the account's profile picture, so previews look like the real post. Kept in the
  * database (a few KB), so backups have it. Never stops a connection.
  */
-async function savePicture(inst: Instance, id: string, from: Account['picture']) {
+async function savePicture(inst: Instance, id: string, acc: Account) {
+  const from = acc.picture
   if (!from) return inst.settings.delete(`picture:${id}`)
   try {
     const got =
@@ -236,6 +239,8 @@ async function savePicture(inst: Instance, id: string, from: Account['picture'])
       .webp({ quality: 80 })
       .bytes()
     const data = Buffer.from(webp).toString('base64')
+    // Moved to another account meanwhile: not this face.
+    if (find(inst, id)?.accountId !== acc.id) return
     inst.settings.set(`picture:${id}`, { v: Bun.hash(data).toString(36), data })
   } catch (e) {
     inst.log.warn(`[${id}] profile picture`, errMsg(e))
