@@ -3049,6 +3049,17 @@ describe('web app', () => {
     await shot(page, '06b-composer-group')
     await dialog.getByRole('button', { name: 'Close' }).click()
     await gone(dialog)
+    // Elsewhere, with no "Show posts for" in sight, a new post starts with every channel.
+    await page.goto(s.base + 'inbox')
+    await page.getByRole('button', { name: 'New post' }).first().click()
+    await dialog.locator('.chps').getByRole('button', { name: 'Facebook' }).waitFor({ timeout: T })
+    expect([await pressed('X'), await pressed('Bluesky'), await pressed('Facebook')]).toEqual([
+      'true',
+      'true',
+      'true',
+    ])
+    await dialog.getByRole('button', { name: 'Close' }).click()
+    await gone(dialog)
     // Deleting the group shows every channel again.
     await page.goto(s.base + 'settings/channels')
     await page.getByRole('button', { name: 'Edit' }).click()
@@ -3058,8 +3069,22 @@ describe('web app', () => {
     await see(page.locator('.grp-card'), 'No groups yet.')
     await page.goto(s.base + 'queue?filter=draft')
     await see(page.locator('.qrow'), 'Only on Facebook')
+    // An account shown, then removed, is forgotten: a new one added later (which may get the
+    // same id back) does not quietly hide every other post.
+    const extra = await api.ok('channels.add', { platform: 'bluesky' })
+    await page.reload()
+    await page.getByLabel('Show posts for').selectOption(`ch:${extra.id}`)
+    await gone(page.locator('.qrow', { hasText: 'Only on Facebook' }))
+    await api.ok('channels.remove', { id: extra.id })
+    await page.reload()
+    await see(page.locator('.qrow'), 'Only on Facebook')
+    expect((await api.ok('channels.add', { platform: 'bluesky' })).id).toBe(extra.id)
+    await page.reload()
+    await see(page.locator('.qrow'), 'Only on Facebook')
+    expect(await page.getByLabel('Show posts for').inputValue()).toBe('all')
+    await api.ok('channels.remove', { id: extra.id })
     await page.close()
-  }, 30_000)
+  }, 40_000)
 
   test('a post that failed because its account was disconnected offers to set it up', async () => {
     const api = await signIn(s, 'full', 'API')

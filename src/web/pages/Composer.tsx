@@ -179,7 +179,7 @@ function Editor({
   post: Post | null
   onClose: () => void
 }) {
-  const { state, tz: liveTz, scope, canDraft, canWrite, canFull, showChannels, compose } = useApp()
+  const { state, tz: liveTz, scope, canDraft, canWrite, canFull, compose } = useApp()
   // The date and time are read in the zone they were filled in: a time zone changed meanwhile (in
   // Settings, another tab) never moves the post.
   const [tz] = React.useState(liveTz)
@@ -205,8 +205,7 @@ function Editor({
       // A copy goes only where a post can go now: not to a channel removed or turned off since.
       init.copy?.channels.filter((id) => usable.some((c) => c.id === id)) ??
       init.channels?.filter((id) => usable.some((c) => c.id === id)) ??
-      // Calendar and Queue show a group or a channel: a new post goes there.
-      usable.filter((c) => !showChannels || showChannels.includes(c.id)).map((c) => c.id),
+      usable.map((c) => c.id),
   )
   // A channel removed meanwhile (in another tab, by an agent) drops out, so saving still works.
   const sel = chosen.filter((id) => state.channels.some((c) => c.id === id))

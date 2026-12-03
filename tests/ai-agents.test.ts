@@ -1001,7 +1001,7 @@ describe('a batch from an agent', () => {
   test('the MCP server turned off while a batch runs does nothing more from it', async () => {
     const said = await batch(
       'slow2.png',
-      { name: 'create_draft', arguments: { channels: [], text: 'After turning off' } },
+      { name: 'create_draft', arguments: { channels: ['bluesky'], text: 'After turning off' } },
       () => owner.ok('mcp.setEnabled', { enabled: false }),
     )
     await owner.ok('mcp.setEnabled', { enabled: true })

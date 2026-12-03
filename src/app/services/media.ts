@@ -12,7 +12,7 @@ import { listFiles } from '../../core/files'
 import type { Instance } from '../../core/instance'
 import type { Media, MediaFile } from '../platforms'
 import { MAX_ALT, MAX_UPLOAD } from '../platforms/count'
-import { media, postMedia, posts } from '../schema'
+import { media, postMedia, posts, postTargets } from '../schema'
 
 type MediaRow = typeof media.$inferSelect
 
@@ -110,10 +110,16 @@ function sniff(b: Uint8Array): string | null {
   if (ascii(4, 'ftyp')) {
     // The same box starts iPhone (HEIC) and AVIF photos and M4A audio, which are not video.
     const brand = String.fromCharCode(...b.slice(8, 12))
+    // An AVIF may name the brand it shares with HEIC (mif1) first, and itself in the list after.
+    const end = Math.min(b.length, new DataView(b.buffer, b.byteOffset).getUint32(0))
+    for (let o = 16; o + 4 <= end; o += 4)
+      if (['avif', 'avis'].includes(String.fromCharCode(...b.slice(o, o + 4)))) return null
     if (HEIC.has(brand)) return 'image/heic'
     if (NOT_VIDEO.has(brand)) return null
     return brand === 'qt  ' ? 'video/quicktime' : 'video/mp4'
   }
+  // Older QuickTime files (older cameras) have no ftyp box: they start with another one.
+  if (['moov', 'mdat', 'wide', 'free', 'skip'].some((x) => ascii(4, x))) return 'video/quicktime'
   return null
 }
 // prettier-ignore
@@ -442,6 +448,25 @@ export function remove(inst: Instance, actor: Actor, id: string) {
     .innerJoin(posts, eq(posts.id, postMedia.postId))
     .where(and(eq(postMedia.mediaId, id), inArray(posts.status, DUE)))
     .get()!.n
+  // Part of it went out with the file: it can't be taken off there (it is live), only deleted.
+  const live = inst.db
+    .select({ id: postTargets.postId })
+    .from(postMedia)
+    .innerJoin(posts, eq(posts.id, postMedia.postId))
+    .innerJoin(postTargets, eq(postTargets.postId, posts.id))
+    .where(
+      and(
+        eq(postMedia.mediaId, id),
+        inArray(posts.status, DUE),
+        sql`json_array_length(${postTargets.remoteParts}) > 0`,
+      ),
+    )
+    .get()
+  if (live)
+    throw new UserError(
+      `${m.name} is live already, on a post that did not finish going out. To delete it, delete that post first.`,
+      'CONFLICT',
+    )
   if (due)
     throw new UserError(
       `${due === 1 ? 'A scheduled or failed post uses' : `${due} scheduled or failed posts use`} ${m.name}. Take it off ${due === 1 ? 'that post' : 'them'} first.`,
