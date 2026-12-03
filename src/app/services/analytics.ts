@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { errMsg } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { shift } from '../../core/time'
-import { platform } from '../platforms'
+import { PartlyRead, platform } from '../platforms'
 import type { Metrics } from '../platforms/types'
 import { channels as channelRows, metrics, posts, postTargets } from '../schema'
 import { addDays, fromZoned, zoned } from '../time'
@@ -135,13 +135,22 @@ async function refresh(inst: Instance, since: Date, channel?: string) {
     try {
       for (let i = 0; i < list.length; i += 100) {
         const part = list.slice(i, i + 100)
-        save(
-          part,
-          await p.metrics(
+        const read = await p
+          .metrics(
             ctx,
             part.map((r) => r.remoteId!),
-          ),
-        )
+          )
+          .catch((e) => {
+            // Stopped partway (a rate limit): the numbers read before it are kept, the rest read next time.
+            if (!(e instanceof PartlyRead)) throw e
+            const got = e.read as Record<string, Metrics>
+            save(
+              part.filter((r) => Object.hasOwn(got, r.remoteId!)),
+              got,
+            )
+            throw e.cause
+          })
+        save(part, read)
       }
       inst.settings.delete(`analytics:error:${ch}`)
     } catch (e) {

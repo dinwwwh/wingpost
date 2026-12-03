@@ -6,6 +6,7 @@ import {
   type MediaFile,
   type Metrics,
   named,
+  PartlyRead,
   type Platform,
   type PlatformCtx,
   type RemoteReply,
@@ -389,6 +390,8 @@ export const facebook: Platform = {
         if (stopsSync(e) || isRetryable(e)) throw e
         ctx.log('facebook metrics', e)
       }
+    }).catch((e) => {
+      throw new PartlyRead(out, e)
     })
     return out
   },

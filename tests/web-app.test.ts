@@ -4672,3 +4672,113 @@ describe('a composer left open while another device changes things', () => {
     await page.close()
   }, 30_000)
 })
+
+describe('the composer when an answer is lost or the post is deleted', () => {
+  let s10: Server
+  const up10 = startUpstream()
+  let api: Awaited<ReturnType<typeof signIn>>
+  beforeAll(async () => {
+    s10 = await startServer({ upstream: up10.url })
+    api = await signIn(s10, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup', { timezone: 'UTC' })
+  })
+  afterAll(async () => {
+    await s10.stop()
+    void up10.stop()
+  })
+  const open = async (name: string, path = '') => {
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await page.goto(s10.base)
+    await page.getByRole('button', { name: 'Full', exact: true }).click()
+    await page.locator('#code-in').fill(await s10.code('full', name))
+    await page.getByRole('button', { name: 'Unlock workspace' }).click()
+    await gone(page.locator('#code-in'))
+    if (path) await page.goto(`${s10.base}${path}`)
+    return { page, dialog: page.getByRole('dialog') }
+  }
+  // The save reaches Wingpost, but its answer never comes back.
+  const loseFirstSave = async (page: Page) => {
+    let lose = true
+    await page.route('**/api/rpc/posts/save', async (r) => {
+      if (!lose) return r.continue()
+      lose = false
+      await r.fetch()
+      await r.abort('internetdisconnected')
+    })
+  }
+
+  test('deleting the post you are editing says Post deleted, and New post opens empty', async () => {
+    const p = await api.ok('posts.save', { channels: ['x'], text: 'Old plan', action: 'draft' })
+    const { page, dialog } = await open('Desk', `?post=${p.id}`)
+    try {
+      await see(dialog.getByRole('heading', { name: 'Edit draft' }))
+      await dialog.getByLabel('Post text').fill('Old plan, half rewritten')
+      await dialog.getByRole('button', { name: 'Delete' }).click()
+      await dialog.getByRole('button', { name: 'Click again to delete' }).click()
+      await gone(dialog)
+      await see(page.locator('.toast'), 'Post deleted')
+      await page.waitForTimeout(500)
+      expect((await page.locator('.toast').allTextContents()).join()).not.toContain(
+        'This post was deleted',
+      )
+      await page.getByRole('button', { name: 'New post', exact: true }).click()
+      expect(await dialog.getByLabel('Post text').inputValue()).toBe('')
+    } finally {
+      await page.close()
+    }
+  }, 30_000)
+
+  test('words changed after Publish now lost its answer are not said saved when the post went out', async () => {
+    const { page, dialog } = await open('Train')
+    try {
+      await loseFirstSave(page)
+      await page.getByRole('button', { name: 'New post', exact: true }).click()
+      for (const b of await dialog.locator('.chp').all())
+        if (
+          (await b.getAttribute('aria-label')) !== 'X' &&
+          (await b.getAttribute('aria-pressed')) === 'true'
+        )
+          await b.click()
+      await dialog.getByLabel('Post text').fill('Flash sale v1')
+      await dialog.getByRole('button', { name: 'Publish now' }).click()
+      await see(dialog.getByRole('alert'), "Can't reach Wingpost")
+      const p = (await api.ok<any[]>('posts.list', {})).find((x) => x.text === 'Flash sale v1')
+      await waitForPost(api, p.id, 'published', 20_000)
+      // Not sure it went, the person rewrites it as a draft: told it went out, the words stay.
+      await dialog.getByLabel('Post text').fill('Flash sale v2')
+      await dialog.getByRole('button', { name: 'Save draft' }).click()
+      await see(dialog.getByRole('alert'), 'This post went out meanwhile')
+      expect(await dialog.getByLabel('Post text').inputValue()).toBe('Flash sale v2')
+    } finally {
+      await page.close()
+    }
+  }, 40_000)
+
+  test('an edit sent again after its answer was lost does not write over an agent change made meanwhile', async () => {
+    const p = await api.ok('posts.save', { channels: ['x'], text: 'Shared plan', action: 'draft' })
+    const { page, dialog } = await open('Laptop')
+    try {
+      await loseFirstSave(page)
+      await page.goto(`${s10.base}?post=${p.id}`)
+      await see(dialog.getByRole('heading', { name: 'Edit draft' }))
+      await dialog.getByLabel('Post text').fill('Shared plan, my edit')
+      await dialog.getByRole('button', { name: 'Save draft' }).click()
+      await see(dialog.getByRole('alert'), "Can't reach Wingpost")
+      // An agent changes the post after that save.
+      const mine = await api.ok('posts.get', { id: p.id })
+      await api.ok('posts.save', {
+        id: p.id,
+        channels: ['x'],
+        text: 'Shared plan, agent rewrite',
+        action: 'draft',
+        updatedAt: mine.updatedAt,
+      })
+      await dialog.getByRole('button', { name: 'Save draft' }).click()
+      await see(dialog.getByRole('alert'), 'This post changed since you opened it')
+      expect((await api.ok('posts.get', { id: p.id })).text).toBe('Shared plan, agent rewrite')
+    } finally {
+      await page.close()
+    }
+  }, 40_000)
+})

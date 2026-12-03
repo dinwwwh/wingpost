@@ -416,7 +416,11 @@ const ALL: Tool[] = [
       // Only a new time is a move, as in the app: a channel that may have the post already ("Not
       // sure X got the post") is left for publish_now.
       if (at && Object.values(a).every((v) => v === undefined)) {
-        const r = slim(posts.move(inst, actor, id, timeIn(inst, at)!))
+        // The same minute as now (a post held past its time, resent to the minute) keeps its time.
+        const to = timeIn(inst, at)!
+        const same =
+          cur.scheduledAt && Math.floor(+cur.scheduledAt / 60_000) === Math.floor(+to / 60_000)
+        const r = slim(posts.move(inst, actor, id, same ? cur.scheduledAt! : to))
         return cur.status === 'draft' ? r : waits(inst, r)
       }
       const action = cur.status === 'draft' ? 'draft' : 'schedule'

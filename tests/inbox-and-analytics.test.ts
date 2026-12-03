@@ -1349,6 +1349,37 @@ describe('Facebook asking to slow down', () => {
 })
 
 describe('saving X credits', () => {
+  test('picking a new check interval for X takes effect at once, and the first check reads only the last day', async () => {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url, env: { WINGPOST_FIRST_RUN_MS: '600000' } })
+    try {
+      const c2 = await signIn(s2)
+      await connectAll(c2)
+      // A busy account: a mention every 4 minutes over the last 5 days. Every read costs money.
+      up2.state.xMentions = Array.from({ length: 1800 }, (_, i) => ({
+        id: String(20_000 - i),
+        text: `@me_x mention ${i}`,
+        author_id: '7',
+        conversation_id: '123',
+        created_at: new Date(Date.now() - i * 4 * 60_000).toISOString(),
+      }))
+      up2.clear()
+      await c2.ok('inbox.sync')
+      const asked = up2.find((x) => x.path.endsWith('/mentions'))
+      expect(+new Date(asked[0].query.start_time)).toBeGreaterThan(Date.now() - 86400_000 - 60_000)
+      expect(asked.length).toBeLessThanOrEqual(4)
+      // Quiet checks space X's out; picking "Every 5 minutes" then starts that pace now.
+      up2.state.xMentions = []
+      for (let i = 0; i < 3; i++) await c2.ok('inbox.sync')
+      await c2.ok('channels.setInboxEvery', { id: 'x', minutes: 5 })
+      const ch = (await c2.ok<any[]>('channels.list')).find((x) => x.id === 'x')
+      expect(+ch.inbox.nextAt - Date.now()).toBeLessThanOrEqual(5 * 60_000)
+    } finally {
+      await s2.stop()
+      void up2.stop()
+    }
+  })
+
   test('X is checked for replies less often while none come in, and as set again after a reply or a post', async () => {
     const up2 = startUpstream()
     const s2 = await startServer({ upstream: up2.url })
@@ -1778,6 +1809,48 @@ describe('Instagram', () => {
 })
 
 describe('Threads', () => {
+  test('views read before Meta asked to slow down are kept, and the rest are read next time', async () => {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url, env: { WINGPOST_FIRST_RUN_MS: '600000' } })
+    try {
+      const c2 = await signIn(s2)
+      await connectThreads(c2)
+      const db = serverDb(s2)
+      const now = Date.now()
+      for (let i = 0; i < 30; i++) {
+        db.run(
+          "INSERT INTO posts (id, status, text, created_at, updated_at) VALUES (?, 'published', ?, ?, ?)",
+          [`tp${i}`, `Post ${i}`, now, now],
+        )
+        db.run(
+          "INSERT INTO post_targets (post_id, channel_id, status, remote_id, published_at) VALUES (?, 'threads', 'published', ?, ?)",
+          [`tp${i}`, `tm${i}x`, now],
+        )
+      }
+      // Meta says "too many calls" partway through.
+      up2.fail['graph.threads.net/v1.0/tm25x/insights'] = {
+        status: 400,
+        body: { error: { message: 'Application request limit reached', code: 4 } },
+        times: 1,
+        method: 'GET',
+      }
+      const r = await c2.ok('analytics.report', { days: 7, channel: 'threads' })
+      expect(r.failed.length).toBe(1)
+      const kept = () =>
+        db
+          .query<{ n: number }, []>(
+            "SELECT count(*) AS n FROM metrics WHERE channel_id = 'threads'",
+          )
+          .get()!.n
+      expect(kept()).toBeGreaterThanOrEqual(10)
+      expect(kept()).toBeLessThan(30)
+      db.close()
+    } finally {
+      await s2.stop()
+      void up2.stop()
+    }
+  })
+
   test('replies arrive with their post and can be answered; analytics shows views', async () => {
     await connectThreads(c)
     const p = await c.ok('posts.save', { channels: ['threads'], text: 'Hi Threads', action: 'now' })
