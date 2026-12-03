@@ -12,10 +12,12 @@ import {
   connectLinkedIn,
   connectTelegram,
   connectThreads,
+  mcpClient,
   memoryRise,
   mp4,
   phonePhoto,
   photo,
+  PNG,
   sendFile,
   type Server,
   serverDb,
@@ -630,5 +632,75 @@ describe('the Media page says what the limits count', () => {
     } finally {
       await ctx.close()
     }
+  })
+})
+
+/** A PNG header only, saying it is w x h pixels: a few bytes on disk. */
+function pngHead(w: number, h: number) {
+  const ihdr = Buffer.alloc(17)
+  ihdr.write('IHDR')
+  ihdr.writeUInt32BE(w, 4)
+  ihdr.writeUInt32BE(h, 8)
+  ihdr.set([8, 2], 12)
+  const crc = Buffer.alloc(4)
+  crc.writeUInt32BE(crc32(ihdr))
+  const sig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]
+  return Buffer.concat([Buffer.from(sig), ihdr, crc])
+}
+
+describe('alt text in the media library', () => {
+  test('alt text of only spaces counts as no alt text, in Media and where the post goes', async () => {
+    // Typed in Media: the composer already calls a blank one missing.
+    const m = await uploadPng(c, 'blank-alt.png', 'A dot')
+    expect((await c.ok('media.setAlt', { id: m.id, alt: '   \n ' })).alt).toBe('')
+    // Sent with the upload (an agent, the API).
+    const sent = await (await sendFile(c, PNG, 'blank-upload.png', '   ')).json()
+    expect(sent.alt).toBe('')
+    const listed = (await c.ok('media.list')).items.filter((x: any) =>
+      ['blank-alt.png', 'blank-upload.png'].includes(x.name),
+    )
+    expect(listed.map((x: any) => x.alt)).toEqual(['', ''])
+    // Bluesky shows an ALT badge for any alt text: a blank one would say nothing.
+    up.clear()
+    const p = await c.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Blank alt',
+      media: [{ id: m.id }],
+      action: 'now',
+    })
+    await waitForPost(c, p.id, 'published')
+    const rec = up
+      .find((x) => x.path.endsWith('createRecord'))
+      .map((x) => x.body.record)
+      .find((r) => r.text === 'Blank alt')
+    expect(rec.embed.images[0].alt).toBe('')
+  })
+
+  test('alt text an agent sends with a file has the same limit as alt text typed in Media', async () => {
+    // 1,000 emoji: 1,000 characters, within the 1,500 Media takes.
+    const alt = '🐶'.repeat(1000)
+    const m = await uploadPng(c, 'emoji-alt.png', '')
+    expect((await c.ok('media.setAlt', { id: m.id, alt })).alt).toBe(alt)
+    const token = (await c.ok('tokens.create', { name: 'Uploader', scope: 'draft' })).token
+    const agent = mcpClient(s.base, token)
+    const r = (
+      await agent('tools/call', {
+        name: 'upload_media',
+        arguments: { name: 'dog.png', data_base64: PNG.toString('base64'), alt },
+      })
+    ).body.result
+    expect(r.content[0].text).not.toContain('Alt text takes at most')
+    expect(r.isError).toBeFalsy()
+  })
+})
+
+describe('odd photos', () => {
+  test('a photo too large to open says how large it is, not that it is damaged', async () => {
+    // 30000 x 10000: a stitched panorama of 300 megapixels.
+    const r = await sendFile(c, pngHead(30000, 10000), 'panorama.png')
+    expect(r.status).toBe(400)
+    expect((await r.json()).error).toBe(
+      'panorama.png is 30000 × 10000 pixels; the most is 60 megapixels. Save a smaller copy first.',
+    )
   })
 })

@@ -154,7 +154,10 @@ export async function upload(
     inst.auth.active(actor) ? undefined : 'This sign-in was ended, so the file was not added.',
 ) {
   if (!fileName.trim()) throw new UserError('Give the file a name.')
-  if (alt.length > MAX_ALT) throw new UserError(`Alt text takes at most ${MAX_ALT} characters.`)
+  // Only spaces is no alt text; counted by characters, as everywhere else.
+  alt = alt.trim()
+  if (Array.from(alt).length > MAX_ALT)
+    throw new UserError(`Alt text takes at most ${MAX_ALT} characters.`)
   const id = newId()
   // A .part file is left out of backups, and gone whatever happens here.
   const part = inst.files.path(`${id}.part`)
@@ -189,7 +192,13 @@ export async function upload(
     mkdirSync(dirname(dest), { recursive: true })
     renameSync(part, dest)
     // As the photo shows: a phone photo turned by its EXIF orientation reports its turned size.
-    const dims = kind === 'image' ? await new Bun.Image(dest).metadata().catch(() => null) : null
+    // Only the header is read: one past the limit still says its size, not that it is damaged.
+    const dims =
+      kind === 'image'
+        ? await new Bun.Image(dest, { maxPixels: Number.MAX_SAFE_INTEGER })
+            .metadata()
+            .catch(() => null)
+        : null
     if (kind === 'image' && !dims) {
       rmSync(dest, { force: true })
       throw new UserError(
@@ -423,7 +432,9 @@ const DUE = ['scheduled', 'publishing', 'failed'] as const
  * Changes a file's alt text for `actor` and logs it. Only drafts follow the change: a post that is
  * due or already sent keeps the alt text it was scheduled or sent with.
  */
-export function setAlt(inst: Instance, actor: Actor, id: string, alt: string) {
+export function setAlt(inst: Instance, actor: Actor, id: string, typed: string) {
+  // Only spaces is no alt text.
+  const alt = typed.trim()
   const m = inst.db.transaction((tx) => {
     const old = tx.select({ alt: media.alt }).from(media).where(eq(media.id, id)).get()
     if (!old) throw new UserError('File not found', 'NOT_FOUND')

@@ -296,6 +296,7 @@ export const saveInput = z.object({
         id: z.string(),
         alt: z
           .string()
+          .trim()
           .max(MAX_ALT, `Alt text takes at most ${MAX_ALT} characters.`)
           .nullable()
           .optional(),
