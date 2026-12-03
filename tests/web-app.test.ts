@@ -5675,8 +5675,9 @@ describe('the Queue and Calendar with a keyboard and on a phone', () => {
       .getByRole('group', { name: 'Calendar view' })
       .getByRole('button', { name: 'Month' })
       .click()
-    // The red dot is the only sign: a screen reader hears "1 post", not that it failed.
-    const day = page.locator('.mday-today').getByRole('button', { name: /Show its week$/ })
+    // The red dot is the only sign: a screen reader hears "1 post", not that it failed. (Waits
+    // for the post: before the month loads the day says "0 posts".)
+    const day = page.locator('.mday-today').getByRole('button', { name: /^\w+ \d+: 1 post\b/ })
     await day.waitFor({ timeout: T })
     const name = await day.getAttribute('aria-label')
     await page.context().close()
