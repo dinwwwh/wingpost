@@ -544,11 +544,20 @@ export function inboxWait(inst: Instance, r: Row): number {
 }
 
 /**
+ * When the background check last asked this channel for replies, or 0 (never). One dated later than
+ * now (the clock was ahead, then put right) counts as long ago, so the checks carry on.
+ */
+export function lastInboxCheck(inst: Instance, id: string): number {
+  const at = inst.settings.get<number>(`inbox:last:${id}`, 0)
+  return at > +inst.now() ? 1 : at
+}
+
+/**
  * When the background check next asks this channel for replies, or null (off, Inbox switched off,
  * or never asked). A channel resting after "out of credits" waits until the rest ends.
  */
 function inboxNextAt(inst: Instance, r: Row): Date | null {
-  const last = Math.min(inst.settings.get<number>(`inbox:last:${r.id}`, 0), +inst.now())
+  const last = lastInboxCheck(inst, r.id)
   const wait = inboxWait(inst, r)
   if (!last || !wait || cannot(inst, r.id, 'inbox')) return null
   // Never in the past (the setting was just made shorter, or the server was off): then it is now.

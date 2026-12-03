@@ -464,6 +464,38 @@ describe('checking for replies', () => {
     expect(up.find((x) => x.path.startsWith('/2/users/42/mentions')).length).toBeGreaterThan(0)
   })
 
+  test('after the server clock ran ahead and was put right, background reply checks still come', async () => {
+    const up2 = startUpstream()
+    const s1 = await startServer({ upstream: up2.url })
+    try {
+      const c1 = await signIn(s1)
+      await connectAll(c1)
+      await c1.ok('inbox.sync')
+    } finally {
+      await s1.stop()
+    }
+    // The last check is dated two days ahead, as stored while the clock was ahead.
+    const db = serverDb(s1)
+    db.run("INSERT OR REPLACE INTO settings (key, value) VALUES ('inbox:last:x', ?)", [
+      JSON.stringify(Date.now() + 2 * 86400_000),
+    ])
+    db.run("DELETE FROM jobs WHERE kind = 'inbox.sync'")
+    db.close()
+    const s2 = await startServer({
+      upstream: up2.url,
+      dataDir: s1.dataDir,
+      env: { WINGPOST_FIRST_RUN_MS: '1000' },
+    })
+    try {
+      up2.clear()
+      // The first background check asks X, as if its last check were long ago.
+      await until(async () => up2.find((x) => x.path.startsWith('/2/users/42/mentions')).length > 0)
+    } finally {
+      await s2.stop()
+      void up2.stop()
+    }
+  })
+
   test('checking for replies stays quick with years of posts', async () => {
     const up2 = startUpstream()
     const s2 = await startServer({ upstream: up2.url })
@@ -1142,6 +1174,31 @@ describe('X API credits', () => {
     const [a, b] = await Promise.all([c.ok('inbox.sync'), c.ok('inbox.sync')])
     expect(a).toEqual(b)
     expect(up.find((x) => x.path.startsWith('/2/users/42/mentions'))).toHaveLength(1)
+  })
+
+  test('replies X sent before a later page failed are kept, and the rest come with the next check', async () => {
+    up.state.xMentions = Array.from({ length: 150 }, (_, i) => ({
+      id: `pg${i}`,
+      text: `paged ${i}`,
+      author_id: `9${i}`,
+      conversation_id: `cv${i}`,
+      created_at: new Date(Date.now() - i * 1000).toISOString(),
+    }))
+    up.fail['api.x.com/2/users/42/mentions'] = {
+      status: 503,
+      body: { title: 'Service Unavailable' },
+      after: 1,
+      times: 1,
+    }
+    const paged = async () =>
+      (await c.ok('inbox.threads', { limit: 500 })).threads.filter((t: any) =>
+        t.snippet.startsWith('paged '),
+      ).length
+    // X sent (and charged for) the first page: its 100 replies are in the Inbox.
+    expect((await c.ok('inbox.sync')).failed).toEqual(['X'])
+    expect(await paged()).toBe(100)
+    expect((await c.ok('inbox.sync')).failed).toEqual([])
+    expect(await paged()).toBe(150)
   })
 
   test('when the X credits run out, background checks leave X alone for a while', async () => {
