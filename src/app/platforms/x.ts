@@ -1,4 +1,5 @@
 import { errMsg } from '../../core/errors'
+import { cut } from './count'
 import { oauth1Header, type OAuth1Keys } from './oauth1'
 import {
   ApiError,
@@ -169,7 +170,7 @@ async function uploadMedia(ctx: PlatformCtx, m: MediaFile): Promise<string> {
   if (m.alt)
     await call(ctx, 'X alt text', 'POST', `${API}/media/metadata`, {
       id,
-      metadata: { alt_text: { text: m.alt.slice(0, 1000) } },
+      metadata: { alt_text: { text: cut(m.alt, 1000) } },
     }).catch((e) => ctx.log('X alt text', errMsg(e)))
   return id
 }

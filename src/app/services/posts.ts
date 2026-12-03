@@ -27,7 +27,15 @@ import { jobs } from '../../core/schema'
 import { allows, type Scope } from '../../core/scopes'
 import { shift } from '../../core/time'
 import { platform } from '../platforms'
-import { bytesFor, countFor, linkCount, MAX_ALT, MAX_THREAD, textFor } from '../platforms/count'
+import {
+  bytesFor,
+  countFor,
+  graphemes,
+  linkCount,
+  MAX_ALT,
+  MAX_THREAD,
+  textFor,
+} from '../platforms/count'
 import { type LinkCard, loadCard } from '../platforms/link-card'
 import { needsPublicUrl, reachable } from '../platforms/meta'
 import { media, postMedia, posts, type PostStatus, postTargets } from '../schema'
@@ -398,7 +406,8 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     }
     // Found out now, not when the post is due.
     if (takes.byUrl && media.length && !reachable(inst.baseUrl)) out.push(needsPublicUrl(name))
-    if (vids && media.length > 1 && !takes.mixed)
+    if (vids > 1 && !takes.mixed) out.push(`${name} takes one video in a post.`)
+    else if (vids && media.length > 1 && !takes.mixed)
       out.push(`${name} takes one video on its own, with no images.`)
     else if (takes.gifAlone && media.length > 1 && media.some((m) => m.mime === 'image/gif'))
       out.push(`${name} takes one GIF on its own, with no other files.`)
@@ -442,8 +451,10 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
         out.push(
           `${m.name} has see-through parts, which would show black on ${name}. Save it with a background first.`,
         )
-      const alt = m.alt?.length ?? 0
-      if (takes.maxAlt && m.kind === 'image' && alt > takes.maxAlt)
+      // As cut when sent: by the characters people see.
+      const alt = graphemes(m.alt ?? '')
+      const sendsAlt = m.kind === 'image' || takes.videoAlt !== false
+      if (takes.maxAlt && sendsAlt && alt > takes.maxAlt)
         out.push(
           `${m.name}: its alt text is ${alt.toLocaleString('en-US')} characters; ${name} takes up to ${takes.maxAlt.toLocaleString('en-US')}.`,
         )

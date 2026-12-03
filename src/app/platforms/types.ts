@@ -147,9 +147,10 @@ export type Media = {
   maxVideoBytes?: number
   /** All the files in one post together (a Discord message: 25 MiB). */
   maxTotalBytes?: number
-  /** The longest alt text a photo may have, in characters; the rest is cut. Photos only: Instagram
-   *  sends none with a video. */
+  /** The longest alt text a file may have, in characters; the rest is cut. */
   maxAlt?: number
+  /** False when a video's alt text is not sent at all (Instagram), so its length does not matter. */
+  videoAlt?: false
   /** The longest video, in seconds. */
   maxVideoSeconds?: number
   /** The shortest video, in seconds (Instagram: 3). */

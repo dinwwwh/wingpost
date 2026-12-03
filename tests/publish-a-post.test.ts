@@ -803,16 +803,33 @@ describe('publishing a post', () => {
       'long-alt.png: its alt text is 1,200 characters; X takes up to 1,000.',
     ])
     expect(await altCheck('A short one')).toEqual([])
-    // A video's alt text is not held to the photo limit (Instagram sends none with a video).
+    // A video's alt text too, where it is sent (X, Threads); Instagram sends none.
     const clip = await uploadMp4(c)
-    await c.ok('media.setAlt', { id: clip.id, alt: 'a'.repeat(1200) })
+    await c.ok('media.setAlt', { id: clip.id, alt: '🎬'.repeat(1200) })
+    await connectInstagram(c)
+    await connectThreads(c)
+    await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' }) // they download files
     const clipCheck = await c.ok('posts.check', {
-      channels: ['x'],
+      channels: ['x', 'instagram', 'threads'],
       text: 'Alt',
       media: [{ id: clip.id }],
       action: 'now',
     })
-    expect(clipCheck.problems.filter((p: string) => p.includes('alt text'))).toEqual([])
+    await c.ok('settings.savePublicUrl', { url: s.base })
+    expect(clipCheck.problems.filter((p: string) => p.includes('alt text'))).toEqual(
+      ['X', 'Threads'].map(
+        (n) => `${clip.name}: its alt text is 1,200 characters; ${n} takes up to 1,000.`,
+      ),
+    )
+    // Two videos where one is taken say just that.
+    const other = await uploadMp4(c)
+    const two = await c.ok('posts.check', {
+      channels: ['x'],
+      text: 'Two clips',
+      media: [{ id: clip.id, alt: '' }, { id: other.id }],
+      action: 'now',
+    })
+    expect(two.problems).toEqual(['X takes one video in a post.'])
   })
 
   test('a file type a channel cannot show is refused before anything is sent', async () => {

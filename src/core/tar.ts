@@ -37,6 +37,14 @@ export type TarSource =
   { name: string; data: Uint8Array | Uint8Array[] } | { name: string; file: string }
 
 async function* chunks(entries: TarSource[]): AsyncGenerator<Uint8Array> {
+  // A file read from disk can come at once, piece after piece: every 16 MB the event loop gets a
+  // turn, so a server keeps answering and Ctrl-C is heard while a big archive is made.
+  let since = 0
+  const breathe = async (n: number) => {
+    if ((since += n) < 16 << 20) return
+    since = 0
+    await new Promise((r) => setImmediate(r))
+  }
   for (const e of entries) {
     let size: number
     if ('data' in e) {
@@ -54,6 +62,7 @@ async function* chunks(entries: TarSource[]): AsyncGenerator<Uint8Array> {
       for await (const c of f.stream()) {
         n += c.length
         yield c
+        await breathe(c.length)
       }
       if (n !== size) throw new Error(`${e.name} changed while it was being saved`)
     }

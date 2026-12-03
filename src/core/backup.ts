@@ -462,7 +462,18 @@ export async function openBackup(
     let src: Blob
     if ('file' in from) {
       src = Bun.file(from.file)
-      if ((await src.slice(0, AGE.length).text()) !== AGE) return { file: from.file, done }
+      const head = await src
+        .slice(0, AGE.length)
+        .text()
+        .catch((e: { code?: string }) => {
+          // As `backup` makes it (only its owner may read it), then copied to another machine.
+          if (e?.code !== 'EACCES' && e?.code !== 'EPERM') throw e
+          const uid = process.getuid?.()
+          throw new UserError(
+            `Cannot read ${from.file}. Give ${uid === undefined ? 'this user' : `user ${uid}`} read access to it${uid === 65532 ? ` (a file from the host: sudo chown 65532:65532 ${from.file})` : ''}.`,
+          )
+        })
+      if (head !== AGE) return { file: from.file, done }
     } else {
       const inst = o.here()
       if (!inst) throw new UserError('Set up backup storage first')

@@ -1,4 +1,4 @@
-import { withMention } from './count'
+import { cut, withMention } from './count'
 import {
   ApiError,
   AuthExpiredError,
@@ -71,7 +71,7 @@ async function api(
 async function upload(ctx: PlatformCtx, m: MediaFile): Promise<string> {
   const fd = new FormData()
   fd.set('file', named(m))
-  if (m.alt) fd.set('description', m.alt.slice(0, 1500))
+  if (m.alt) fd.set('description', cut(m.alt, 1500))
   let media = await api(ctx, '/api/v2/media', { form: fd, what: 'Mastodon upload' })
   // No url yet means still processing.
   for (let n = 0; !media.url; n++) {
