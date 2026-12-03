@@ -17,19 +17,16 @@ export function general(inst: Instance): General {
   }
 }
 
+/** A name on one line: line breaks, tabs and control characters become one space. */
+export const oneLine = (name: string) => name.replace(/[\s\p{Cc}]+/gu, ' ').trim()
+
 export function saveGeneral(inst: Instance, g: Partial<General>) {
   const zone = g.timezone === undefined ? undefined : zoneName(g.timezone)
   if (zone === null) throw new UserError(`Unknown time zone: ${g.timezone}`)
   if (g.defaultTime !== undefined && !isTime(g.defaultTime))
     throw new UserError('Default time must look like 09:00')
   if (g.workspaceName !== undefined)
-    inst.settings.set(
-      'workspaceName',
-      g.workspaceName
-        .replace(/[\s\p{Cc}]+/gu, ' ')
-        .trim()
-        .slice(0, 80) || 'My workspace',
-    )
+    inst.settings.set('workspaceName', oneLine(g.workspaceName).slice(0, 80) || 'My workspace')
   if (zone) inst.settings.set('timezone', zone)
   if (g.defaultTime !== undefined) inst.settings.set('defaultTime', g.defaultTime)
   return general(inst)

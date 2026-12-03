@@ -72,7 +72,7 @@ const appRouter = {
     saveGeneral: full
       .input(
         z.object({
-          workspaceName: z.string().trim().max(80).optional(),
+          workspaceName: z.string().transform(settings.oneLine).pipe(z.string().max(80)).optional(),
           timezone: z.string().optional(),
           defaultTime: z.string().optional(),
         }),

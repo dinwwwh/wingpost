@@ -7,6 +7,7 @@ import {
   jsonOrThrow,
   type MediaFile,
   type Metrics,
+  PartGoneError,
   PartlyRead,
   peekJson,
   pickMedia,
@@ -105,8 +106,11 @@ async function answer(ctx: PlatformCtx, res: Response, what: string, method: str
   if (res.status === 403 && method !== 'GET') {
     const body = await peekJson(res)
     if (String(body?.type ?? '').includes('oauth1-permissions')) {
+      // Only the app owner's token is made in the portal: an account signed in with X signs in again.
       throw new ApiError(
-        'X refused: the access token is read-only. Set App permissions to Read and write, then regenerate the access token and secret and paste them here.',
+        tokenOf(ctx).token
+          ? 'X refused: this sign-in is read-only. Set App permissions to Read and write in the X developer portal, then reconnect X.'
+          : 'X refused: the access token is read-only. Set App permissions to Read and write, then regenerate the access token and secret and paste them here.',
         403,
       )
     }
@@ -167,11 +171,17 @@ async function uploadMedia(ctx: PlatformCtx, m: MediaFile): Promise<string> {
       await call(ctx, 'X media status', 'GET', `${API}/media/upload?command=STATUS&media_id=${id}`)
     ).data?.processing_info
   }
-  if (m.alt)
-    await call(ctx, 'X alt text', 'POST', `${API}/media/metadata`, {
-      id,
-      metadata: { alt_text: { text: cut(m.alt, 1000) } },
-    }).catch((e) => ctx.log('X alt text', errMsg(e)))
+  if (m.alt) {
+    // Tried twice: a photo without its alt text goes out anyway, and is not sent again for it.
+    const alt = () =>
+      call(ctx, 'X alt text', 'POST', `${API}/media/metadata`, {
+        id,
+        metadata: { alt_text: { text: cut(m.alt, 1000) } },
+      })
+    await alt()
+      .catch(() => Bun.sleep(1000).then(alt))
+      .catch((e) => ctx.log('X alt text', errMsg(e)))
+  }
   return id
 }
 
@@ -322,7 +332,14 @@ export const x: Platform = {
       }
       if (i > 0) body.reply = { in_reply_to_tweet_id: ids[i - 1] }
       progress.sending(i)
-      const r = await call(ctx, 'X post', 'POST', `${API}/tweets`, body)
+      const r = await call(ctx, 'X post', 'POST', `${API}/tweets`, body).catch((e) => {
+        // The part it replies to was deleted on X: every try would fail the same way.
+        if (i && e instanceof ApiError && /deleted or not visible/i.test(e.message))
+          throw new PartGoneError(
+            `${i > 1 ? `Part ${i}` : 'The post'} was deleted on X, so the rest has nothing to reply to. Take X off this post, or delete the post.`,
+          )
+        throw e
+      })
       ids[i] = r.data?.id
       progress.created(i, ids[i])
     }
