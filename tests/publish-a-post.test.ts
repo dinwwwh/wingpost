@@ -5374,6 +5374,29 @@ describe('a long pause', () => {
     })
     expect([p.status, p.failReason]).toEqual(['published', null])
   }, 30_000)
+
+  test('a post due a minute before a weekend pause, not started yet, goes out on resume', async () => {
+    await c.ok('settings.setQueuePaused', { paused: true })
+    const p = await c.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Just before the pause',
+      action: 'schedule',
+      scheduledAt: new Date(Date.now() + 3600_000),
+    })
+    // The pause began 25 hours ago, a minute after the post's time.
+    const pausedAt = Date.now() - 25 * 3600_000
+    const db = serverDb(s)
+    db.run("UPDATE settings SET value = ? WHERE key = 'queuePausedAt'", [JSON.stringify(pausedAt)])
+    db.run("UPDATE jobs SET run_at = ? WHERE dedupe_key = 'post:' || ?", [pausedAt - 60_000, p.id])
+    db.run('UPDATE posts SET scheduled_at = ? WHERE id = ?', [pausedAt - 60_000, p.id])
+    db.close()
+    await c.ok('settings.setQueuePaused', { paused: false })
+    const r = await until(async () => {
+      const x = await c.ok('posts.get', { id: p.id })
+      return x.status !== 'scheduled' && x.status !== 'publishing' && x
+    })
+    expect([r.status, r.failReason]).toEqual(['published', null])
+  }, 30_000)
 })
 
 describe('Threads when something goes wrong', () => {
@@ -6158,4 +6181,56 @@ describe('Bluesky mentions and threads when something is off', () => {
     expect(comment.reply.root.uri).toBe(out[0])
     expect(comment.reply.parent.uri).toBe(out[2])
   }, 30_000)
+})
+
+describe('a Threads file turned down', () => {
+  let s: Server
+  let up: ReturnType<typeof startUpstream>
+  let c: Awaited<ReturnType<typeof signIn>>
+
+  beforeAll(async () => {
+    up = startUpstream()
+    s = await startServer({ upstream: up.url, env: { WINGPOST_UPSTREAM_TIMEOUT_MS: '1000' } })
+    c = await signIn(s, 'full', 'Laptop')
+    await connectInstagram(c)
+    await connectThreads(c)
+  })
+  afterAll(async () => {
+    await s.stop()
+    void up.stop()
+  })
+
+  test('a photo Threads turns down in a carousel says which photo to replace', async () => {
+    const a = await uploadPng(c, 'one.png')
+    const b = await uploadPng(c, 'two.png')
+    await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+    up.fail['graph.threads.net/v1.0/77/threads'] = {
+      status: 400,
+      method: 'POST',
+      body: {
+        error: {
+          message: 'Invalid parameter',
+          error_user_msg: 'The image is not supported.',
+          code: 100,
+        },
+      },
+      times: 2,
+    }
+    try {
+      const p = await c.ok('posts.save', {
+        channels: ['threads'],
+        text: 'Two photos',
+        media: [{ id: a.id }, { id: b.id }],
+        action: 'now',
+      })
+      const failed = await until(async () => {
+        const x = await c.ok('posts.get', { id: p.id })
+        return x.status === 'failed' && x
+      }, 20_000)
+      expect(failed.targets[0].error).toMatch(/one\.png|two\.png/)
+    } finally {
+      delete up.fail['graph.threads.net/v1.0/77/threads']
+      await c.ok('settings.savePublicUrl', { url: s.base })
+    }
+  })
 })

@@ -210,6 +210,15 @@ export type PlatformCtx = {
 /** Something missing or mistyped in the channel's setup. Nothing was sent, and trying again won't help. */
 export class SetupError extends Error {}
 
+/**
+ * Marks a failure in a step that posts nothing (a Threads draft made before it is published): even
+ * a lost answer there means nothing went out, so sending again is safe.
+ */
+export function sentNothing(e: unknown): unknown {
+  if (e instanceof Error) Object.assign(e, { sentNothing: true })
+  return e
+}
+
 /** The platform turned the stored login down: the user must reconnect. */
 export class AuthExpiredError extends SetupError {}
 

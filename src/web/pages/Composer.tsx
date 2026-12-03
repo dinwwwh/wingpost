@@ -210,8 +210,9 @@ function Editor({
       init.channels?.filter((id) => usable.some((c) => c.id === id)) ??
       usable.map((c) => c.id),
   )
-  // A channel removed meanwhile (in another tab, by an agent) drops out, so saving still works.
-  const sel = chosen.filter((id) => state.channels.some((c) => c.id === id))
+  // A channel removed or turned off meanwhile (in another tab, by an agent) drops out, so saving
+  // still works.
+  const sel = chosen.filter((id) => chans.some((c) => c.id === id))
   // The post as opened: a save says which version it changes, and unsent words belong to it.
   const [opened] = React.useState(post)
   // Sent with each save: a save sent again after a lost answer changes the post it made.
@@ -240,7 +241,12 @@ function Editor({
   // the files picked to start it (Media › Use in new post).
   const [media, setMedia] = React.useState<M[]>(() => {
     const kept = restored?.media ?? post?.media ?? init.copy?.media ?? []
-    return [...kept, ...(init.media ?? []).filter((m) => !kept.some((k) => k.id === m.id))]
+    // A file brought from Media comes with the alt text written there, also when it was in already.
+    const brought = new Map((init.media ?? []).map((m) => [m.id, m]))
+    return [
+      ...kept.map((k) => brought.get(k.id) ?? k),
+      ...(init.media ?? []).filter((m) => !kept.some((k) => k.id === m.id)),
+    ]
   })
   // A new post is at the default time: today, or tomorrow once that time has passed. Today picked in
   // the Calendar after the default time is the next full hour.
@@ -276,15 +282,20 @@ function Editor({
   const [libOpen, setLibOpen] = React.useState(false)
   // Said once files are in: the newest, whose alt text is next.
   const [added, setAdded] = React.useState<M[]>([])
+  // The file just added, whose alt text field takes the focus once (not on later changes).
+  const altNext = React.useRef<string | null>(null)
   const add = (ms: M[]) => {
     setMedia((m) => [...m, ...ms])
     setAdded(ms)
+    altNext.current = ms[0]?.id ?? null
   }
   // A control used went away (a library file picked, a file or thread post removed, Use main text):
   // carry on where it led, not at the top of the page.
   React.useEffect(() => {
+    const id = altNext.current
+    altNext.current = null
     if (document.activeElement !== document.body) return
-    const alt = added[0] && document.getElementById(`alt-${added[0].id}`)
+    const alt = id && document.getElementById(`alt-${id}`)
     ;(alt || document.getElementById('cm-text'))?.focus()
   }, [media, thread.length, ov])
   // A failed save's reason, shown until the post or its time is changed.
@@ -312,9 +323,16 @@ function Editor({
   // is seen, and a version is never out of reach.
   const tabs = selC.length > 1 || selC.some((c) => ov[c.id] !== undefined)
   const tab = tabs && sel.includes(tabPick) ? tabPick : 'all'
+  // Tabs gone: typing went to the main text, and stays there when they come back.
+  if (!tabs && tabPick !== 'all') setTab('all')
   const pvId = pv && sel.includes(pv) ? pv : (selC[0]?.id ?? null)
   const pvC = chans.find((c) => c.id === pvId)
   const threadC = selC.filter((c) => c.threads)
+  // Channels the post is out on already keep what they got, so new words do not count there.
+  const outOn = new Set(
+    post?.targets.filter((t) => t.status === 'published').map((t) => t.channelId),
+  )
+  const dueC = selC.filter((c) => !outOn.has(c.id))
   const plainC = selC.filter((c) => !c.threads)
   const canThread = threadC.length > 0
   // Empty thread posts are never sent; channels without threads get the parts joined.
@@ -338,7 +356,7 @@ function Editor({
   const curText = tab === 'all' ? text : (ov[tab] ?? text)
   const tabC = chans.find((c) => c.id === tab)
   // The main text goes only to channels without their own version, so only their limits count.
-  const mainC = selC.filter((c) => ov[c.id] === undefined)
+  const mainC = dueC.filter((c) => ov[c.id] === undefined)
   // A channel without threads gets the thread joined to the post, so count it all.
   const usedOn = (c: (typeof chans)[number]) =>
     countFor(c.platform, textFor(c.threads, curText, sentThread)[0])
@@ -400,7 +418,8 @@ function Editor({
   const editKey = JSON.stringify(input('draft'))
   const err = fail?.key === editKey ? fail.msg : ''
   React.useEffect(() => {
-    if (err) errBox.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    // In the middle: on a phone the buttons stick to the bottom and would cover it.
+    if (err) errBox.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })
   }, [err])
 
   // Nothing goes out while the queue is paused, not even "Publish now".
@@ -868,8 +887,8 @@ function Editor({
             <p className="muted small">
               {tab !== 'all'
                 ? `This version only goes to ${tabC?.name}.`
-                : mainC.length === selC.length
-                  ? selC.length > 1
+                : mainC.length === dueC.length
+                  ? dueC.length > 1
                     ? 'Goes to every channel.'
                     : ''
                   : mainC.length
@@ -880,16 +899,17 @@ function Editor({
               <div className="thread">
                 {thread.map((t, i) => {
                   // Joined into one post elsewhere, so only thread channels count a part alone.
-                  const r = canThread
-                    ? Math.min(...threadC.map((c) => c.commentLimit - countFor(c.platform, t)))
+                  const dueThreadC = threadC.filter((c) => !outOn.has(c.id))
+                  const r = dueThreadC.length
+                    ? Math.min(...dueThreadC.map((c) => c.commentLimit - countFor(c.platform, t)))
                     : null
+                  // Numbered as sent: empty parts are left out.
+                  const n = thread.slice(0, i).filter((x) => x.trim()).length + 2
                   return (
                     <div key={i} className="tpart">
                       <div className="tpart-h">
-                        {/* Numbered as sent: empty parts are left out. */}
                         <span className="tnum">
-                          {thread.slice(0, i).filter((x) => x.trim()).length + 2}/
-                          {sentThread.length + (t.trim() ? 1 : 2)}
+                          {n}/{sentThread.length + (t.trim() ? 1 : 2)}
                         </span>
                         <span className="grow"></span>
                         {r !== null && (
@@ -901,7 +921,7 @@ function Editor({
                           <button
                             type="button"
                             className="ghost icon"
-                            aria-label={`Remove post ${i + 2}`}
+                            aria-label={`Remove post ${n}`}
                             onClick={() => setThread(thread.filter((_, j) => j !== i))}
                           >
                             <Icon n="x" />
@@ -910,7 +930,7 @@ function Editor({
                       </div>
                       <textarea
                         className="ed-text tp-text"
-                        aria-label={`Thread post ${i + 2}`}
+                        aria-label={`Thread post ${n}${t.trim() ? '' : ' (empty)'}`}
                         value={t}
                         readOnly={readOnly}
                         onChange={(e) =>

@@ -1518,3 +1518,69 @@ describe('an export made while things change', () => {
     expect({ twice: twice.length, missing: missing.length }).toEqual({ twice: 0, missing: 0 })
   }, 60_000)
 })
+
+const KEY = { secretAccessKey: 's3-secret-value' }
+
+describe('backup storage errors in plain words', () => {
+  test('a mistyped endpoint host, or https to storage that only speaks http, says what is wrong', async () => {
+    const s3 = startS3()
+    const s = await startServer()
+    try {
+      const c = await signIn(s, 'full', 'Owner')
+      // A typo in the host name.
+      const typo = await c.err(
+        'backup.test',
+        storageOf(s3, { ...KEY, endpoint: 'http://wingpost-s3.invalid' }),
+      )
+      // https for a MinIO on plain http.
+      const tls = await c.err(
+        'backup.test',
+        storageOf(s3, { ...KEY, endpoint: s3.endpoint.replace('http:', 'https:') }),
+      )
+      expect([typo, tls]).toEqual([
+        '400 Could not find the endpoint’s host. Check the endpoint.',
+        '400 Could not open a secure connection. Check whether the endpoint starts with http:// or https://.',
+      ])
+    } finally {
+      await s.stop()
+      void s3.stop()
+    }
+  }, 30_000)
+})
+
+describe('restoring a backup that is not whole', () => {
+  test('a damaged backup in storage is named in the message, not a temporary file', async () => {
+    const s3 = startS3()
+    const s = await startServer()
+    try {
+      const c = await signIn(s, 'full', 'Owner')
+      await c.ok('backup.saveStorage', storageOf(s3, KEY))
+      // Not a backup at all, and a tar with no database in it (an export uploaded by mistake).
+      const junk = 'wingpost-20260101-000000.tar'
+      const noDb = 'wingpost-20260102-000000.tar'
+      s3.objects.set(junk, new TextEncoder().encode('not a backup at all'))
+      s3.objects.set(
+        noDb,
+        new Uint8Array(
+          await writeTar([
+            { name: 'export.json', data: new TextEncoder().encode('{}') },
+          ]).arrayBuffer(),
+        ),
+      )
+      for (const name of [junk, noDb]) {
+        const msg = await c.err('backup.restore', { name })
+        expect(msg).toContain(name)
+        expect(msg).not.toContain('.open-')
+      }
+      await s.stop()
+      // The command line restores by name the same way.
+      const r = await runCli(s.dataDir, 'restore', junk, '--yes')
+      expect(r.code).not.toBe(0)
+      expect(r.err).toContain(junk)
+      expect(r.err).not.toContain('.open-')
+    } finally {
+      await s.stop()
+      void s3.stop()
+    }
+  }, 30_000)
+})

@@ -247,6 +247,12 @@ const HINTS: Record<string, string> = {
   AccessDenied: 'Access denied. Give the key permission to read, write, list and delete.',
   AuthorizationHeaderMalformed: 'Wrong region. Enter the bucket’s region, such as eu-west-1.',
   ConnectionRefused: 'Could not reach the endpoint.',
+  DNSResolveFailed: 'Could not find the endpoint’s host. Check the endpoint.',
+  TLSHandshakeFailed:
+    'Could not open a secure connection. Check whether the endpoint starts with http:// or https://.',
+  DEPTH_ZERO_SELF_SIGNED_CERT: 'The endpoint’s certificate is self-signed, so it is not trusted.',
+  SELF_SIGNED_CERT_IN_CHAIN: 'The endpoint’s certificate is self-signed, so it is not trusted.',
+  CERT_HAS_EXPIRED: 'The endpoint’s certificate has expired.',
 }
 
 /** S3 errors are terse codes; say what to fix. */
@@ -256,7 +262,14 @@ function explain(e: unknown): UserError {
   const msg = errMsg(e)
   const err = new UserError(
     HINTS[code] ??
-      (!code ? msg : code === msg ? `The storage answered ${code}.` : `${msg} (${code})`),
+      (!code
+        ? msg
+        : code === msg
+          ? `The storage answered ${code}.`
+          : // Bun's network errors carry only a code.
+            /unexpected error/i.test(msg)
+            ? `Could not reach the storage (${code}).`
+            : `${msg} (${code})`),
   )
   err.cause = e
   return err
@@ -645,9 +658,9 @@ function restorable(name: string): boolean {
  * Checks a backup tar before anything is touched: it must hold a sound Wingpost database that this
  * version can open. Returns the entries a restore puts back.
  */
-function checkBackup(dataDir: string, file: string, known: string[]) {
+function checkBackup(dataDir: string, file: string, known: string[], name: string) {
   const damaged = () =>
-    new UserError(`${file} is not a ${BRAND.name} backup or is damaged. Nothing was changed.`)
+    new UserError(`${name} is not a ${BRAND.name} backup or is damaged. Nothing was changed.`)
   let entries
   try {
     entries = indexTar(file).filter((e) => restorable(e.name))
@@ -655,7 +668,8 @@ function checkBackup(dataDir: string, file: string, known: string[]) {
     throw damaged()
   }
   const dbEntry = entries.find((e) => e.name === BRAND.dbFile)
-  if (!dbEntry) throw new UserError(`${file} does not contain ${BRAND.dbFile}`)
+  if (!dbEntry)
+    throw new UserError(`${name} does not contain ${BRAND.dbFile}. Nothing was changed.`)
   const check = join(backupsDir(dataDir), `.restore-${Date.now()}.sqlite`)
   let found
   try {
@@ -717,7 +731,7 @@ export function restoreBackup(
   known: string[],
   note: RestoreNote,
 ): { kept: string | null } {
-  const entries = checkBackup(dataDir, file, known)
+  const entries = checkBackup(dataDir, file, known, note.name)
   // Unpacked inside the data folder first: if that fails (a full disk), nothing here has changed.
   const stage = join(dataDir, '.restore')
   rmSync(stage, { recursive: true, force: true })
@@ -977,7 +991,7 @@ export async function stageRestore(
     },
   )
   try {
-    checkBackup(inst.dataDir, b.file, known)
+    checkBackup(inst.dataDir, b.file, known, name)
     stillSignedIn(inst, actor)
     const dir = backupsDir(inst.dataDir)
     writeFileSync(

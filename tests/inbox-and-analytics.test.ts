@@ -3441,3 +3441,97 @@ describe('replies sent once, to everyone in the conversation', () => {
     })
   })
 })
+
+describe('Instagram and Threads replies when something is off', () => {
+  let s: Server
+  let up: ReturnType<typeof startUpstream>
+  let c: Awaited<ReturnType<typeof signIn>>
+
+  beforeAll(async () => {
+    up = startUpstream()
+    s = await startServer({ upstream: up.url, env: { WINGPOST_UPSTREAM_TIMEOUT_MS: '1000' } })
+    c = await signIn(s, 'full', 'Laptop')
+    await connectInstagram(c)
+    await connectThreads(c)
+  })
+  afterAll(async () => {
+    await s.stop()
+    void up.stop()
+  })
+
+  describe('Instagram inbox', () => {
+    test('an answer under an older comment on a busy Instagram post arrives, even after a new comment came in just before the last check', async () => {
+      const img = await uploadPng(c)
+      await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+      let id: string
+      try {
+        const p = await c.ok('posts.save', {
+          channels: ['instagram'],
+          text: 'Busy post',
+          media: [{ id: img.id }],
+          action: 'now',
+        })
+        id = (await waitForPost(c, p.id, 'published')).targets[0].remoteId
+      } finally {
+        await c.ok('settings.savePublicUrl', { url: s.base })
+      }
+      // 60 comments from two days ago: more than one page of 50.
+      const days = new Date(Date.now() - 2 * 86400_000).toISOString()
+      up.state.igComments[id] = Array.from({ length: 60 }, (_, i) => ({
+        id: `old${i}`,
+        text: `Old ${i}`,
+        username: `fan${i}`,
+        timestamp: days,
+      }))
+      await c.ok('inbox.sync')
+      // A new comment comes in, and the inbox is checked.
+      up.state.igComments[id].unshift({
+        id: 'fresh1',
+        text: 'Just found this',
+        username: 'gia',
+        timestamp: new Date().toISOString(),
+      })
+      expect(await c.ok('inbox.sync')).toMatchObject({ added: 1, failed: [] })
+      // Then someone answers under the oldest comment, on the second page.
+      up.state.igComments[id].at(-1).replies = {
+        data: [
+          { id: 'late1', text: 'Any news?', username: 'hal', timestamp: new Date().toISOString() },
+        ],
+      }
+      expect(await c.ok('inbox.sync')).toMatchObject({ added: 1, failed: [] })
+      const hal = (await c.ok('inbox.threads', { channel: 'instagram' })).threads.find(
+        (x: any) => x.author === 'hal',
+      )
+      expect(hal?.snippet).toBe('Any news?')
+    })
+  })
+
+  describe('Threads', () => {
+    test('a Threads reply Threads refused before anything went out says it failed, not that it may be out', async () => {
+      const p = await c.ok('posts.save', { channels: ['threads'], text: 'Ask me', action: 'now' })
+      const id = (await waitForPost(c, p.id, 'published')).targets[0].remoteId
+      up.state.thReplies[id] = [
+        { id: 'q1', text: 'A question', username: 'ivy', timestamp: new Date().toISOString() },
+      ]
+      await c.ok('inbox.sync')
+      const t = (await c.ok('inbox.threads', { channel: 'threads' })).threads.find(
+        (x: any) => x.author === 'ivy',
+      )
+      // Meta's "unexpected error" on the draft (the container): nothing was published.
+      up.fail['graph.threads.net/v1.0/77/threads'] = {
+        status: 500,
+        method: 'POST',
+        body: { error: { message: 'An unexpected error has occurred.', code: 2 } },
+        times: 1,
+      }
+      try {
+        up.clear()
+        const err = await c.err('inbox.reply', { key: t.key, text: 'Here is the answer' })
+        expect(up.find((x) => x.path === '/v1.0/77/threads_publish')).toHaveLength(0)
+        expect(err).not.toContain('Not sure')
+      } finally {
+        delete up.fail['graph.threads.net/v1.0/77/threads']
+      }
+    })
+  })
+})
