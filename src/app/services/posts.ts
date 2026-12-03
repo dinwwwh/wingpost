@@ -566,6 +566,13 @@ export function save(inst: Instance, actor: Actor, input: SaveInput): PostDTO {
 /** The parts of a thread already out on a channel cannot change: the rest is matched to them by position. */
 function keepLiveParts(inst: Instance, post: PostRow, input: SaveInput) {
   const sent = inst.db.select().from(postTargets).where(eq(postTargets.postId, post.id)).all()
+  const liveFiles = inst.db
+    .select({ id: postMedia.mediaId })
+    .from(postMedia)
+    .where(eq(postMedia.postId, post.id))
+    .orderBy(postMedia.position)
+    .all()
+    .map((m) => m.id)
   for (const tg of sent) {
     const n = tg.remoteParts?.length ?? 0
     if (!n || tg.status === 'published' || !input.channels.includes(tg.channelId)) continue
@@ -585,14 +592,20 @@ function keepLiveParts(inst: Instance, post: PostRow, input: SaveInput) {
       input.thread ?? [],
       input.firstComment,
     )
-    if (before === after) continue
     const on = channels.nameOf(inst, ch.id)
-    throw new UserError(
-      n === 1
-        ? `The first part of this post is already live on ${on}: leave it as it is.`
-        : `The first ${n} parts of this post are already live on ${on}: leave them as they are.`,
-      'CONFLICT',
-    )
+    if (before !== after)
+      throw new UserError(
+        n === 1
+          ? `The first part of this post is already live on ${on}: leave it as it is.`
+          : `The first ${n} parts of this post are already live on ${on}: leave them as they are.`,
+        'CONFLICT',
+      )
+    // The photos and videos went with the first part: changed, the post would show what is not there.
+    if ((input.media?.map((m) => m.id) ?? []).join() !== liveFiles.join())
+      throw new UserError(
+        `The photos and videos of this post are already live on ${on}: leave them as they are.`,
+        'CONFLICT',
+      )
   }
 }
 

@@ -11,6 +11,7 @@ import {
   AuthExpiredError,
   isRetryable,
   type MediaFile,
+  PartGoneError,
   platform,
   type Progress,
   type PublishPart,
@@ -300,7 +301,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
         const at = done.length
         // The first comment is not a part of the thread.
         const of = Math.max(texts.length - (comment ? 1 : 0), at + 1)
-        if (at > 0)
+        if (at > 0 && !(e instanceof PartGoneError))
           msg = `${
             comment && at === texts.length - 1
               ? 'The first comment failed (the post is out)'

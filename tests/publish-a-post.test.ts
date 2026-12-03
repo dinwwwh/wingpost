@@ -3211,6 +3211,81 @@ describe('a post is never sent twice', () => {
     expect(tweets('Unsure').map((x) => x.body.text)).toEqual(['Unsure', 'Unsure, edited'])
   }, 30_000)
 
+  test('a thread partly out keeps its photos, and one whose post was deleted on Bluesky says so', async () => {
+    up.clear()
+    const a = await upload('out.png')
+    const b = await upload('other.png')
+    up.fail['api.x.com/2/tweets'] = {
+      status: 400,
+      body: { title: 'Invalid Request', detail: 'Bad part' },
+      method: 'POST',
+      after: 1,
+      times: 1,
+    }
+    const p = await c.ok('posts.save', {
+      channels: ['x'],
+      text: 'Pic one',
+      thread: ['Pic two'],
+      media: [{ id: a.id }],
+      action: 'now',
+    })
+    expect((await final(p.id, 'failed')).failReason).toContain('part 1 is out')
+    // Part 1 is on X with its photo: Wingpost keeps showing that photo, swapped or taken off.
+    for (const media of [[{ id: b.id }], []])
+      expect(
+        await c.err('posts.save', {
+          id: p.id,
+          channels: ['x'],
+          text: 'Pic one',
+          thread: ['Pic two, fixed'],
+          media,
+          action: 'now',
+        }),
+      ).toBe(
+        '409 The photos and videos of this post are already live on X: leave them as they are.',
+      )
+    await c.ok('posts.save', {
+      id: p.id,
+      channels: ['x'],
+      text: 'Pic one',
+      thread: ['Pic two, fixed'],
+      media: [{ id: a.id }],
+      action: 'now',
+    })
+    expect((await final(p.id, 'published')).media.map((m: any) => m.id)).toEqual([a.id])
+
+    // The post is deleted on Bluesky after it went out: the rest has nothing to reply to.
+    up.fail['com.atproto.repo.createRecord'] = {
+      status: 400,
+      body: { error: 'InvalidRequest', message: 'Bad record' },
+      after: 1,
+      times: 1,
+    }
+    const d = await c.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Del one',
+      thread: ['Del two'],
+      action: 'now',
+    })
+    await final(d.id, 'failed')
+    up.fail['com.atproto.repo.getRecord'] = {
+      status: 400,
+      body: { error: 'RecordNotFound', message: 'Could not locate record' },
+      times: 99,
+    }
+    try {
+      await c.ok('posts.retry', { id: d.id })
+      await until(async () =>
+        (await c.ok('posts.get', { id: d.id })).failReason?.includes('deleted'),
+      )
+      expect((await c.ok('posts.get', { id: d.id })).failReason).toBe(
+        'Bluesky: The post was deleted on Bluesky, so the rest has nothing to reply to. Take Bluesky off this post, or delete the post.',
+      )
+    } finally {
+      delete up.fail['com.atproto.repo.getRecord']
+    }
+  }, 40_000)
+
   test('editing a post that is live on some channels does not send it there again', async () => {
     up.clear()
     up.fail['com.atproto.repo.createRecord'] = {
@@ -4329,7 +4404,9 @@ describe('a platform that answers oddly', () => {
           body: ['GET', 'HEAD'].includes(req.method) ? undefined : await req.arrayBuffer(),
           redirect: 'manual',
         })
-        const k = Object.keys(after).find((p) => u.pathname.includes(p) && after[p].times > 0)
+        const k = Object.keys(after).find(
+          (p) => req.method === 'POST' && u.pathname.includes(p) && after[p].times > 0,
+        )
         if (!k) return new Response(res.body, { status: res.status, headers: res.headers })
         after[k].times--
         await res.arrayBuffer()
@@ -4468,6 +4545,65 @@ describe('a platform that answers oddly', () => {
         await c5.ok('settings.savePublicUrl', { url: s5.base })
       }
     })
+
+  test('a Facebook post, a Facebook thread comment or an Instagram first comment Meta answered "unexpected error" for is not sent twice', async () => {
+    const unexpected = () => ({
+      status: 500,
+      body: {
+        error: {
+          message: 'An unexpected error has occurred. Please retry your request later.',
+          type: 'OAuthException',
+          is_transient: true,
+          code: 2,
+        },
+      },
+      times: 1,
+    })
+    const posted = (end: string) =>
+      up5.find((x) => x.method === 'POST' && x.path.endsWith(end)).map((x) => x.body.message)
+    up5.clear()
+    after['/555/feed'] = unexpected()
+    const p = await c5.ok('posts.save', {
+      channels: ['facebook'],
+      text: 'Once on FB',
+      action: 'now',
+    })
+    expect((await settled(p.id)).targets[0].error).toContain('Not sure Facebook got the post')
+    expect(posted('/555/feed')).toEqual(['Once on FB'])
+
+    up5.clear()
+    after['/comments'] = unexpected()
+    const t = await c5.ok('posts.save', {
+      channels: ['facebook'],
+      text: 'FB part one',
+      thread: ['FB part two'],
+      action: 'now',
+    })
+    expect((await settled(t.id)).targets[0].error).toContain('Not sure Facebook got part 2')
+    expect(posted('/comments')).toEqual(['FB part two'])
+
+    up5.clear()
+    after['/comments'] = unexpected()
+    await c5.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+    try {
+      const m = await uploadPng(c5, 'ig.png')
+      const i = await c5.ok('posts.save', {
+        channels: ['instagram'],
+        text: 'IG once',
+        firstComment: 'IG comment',
+        media: [{ id: m.id }],
+        action: 'now',
+      })
+      expect((await settled(i.id)).targets[0].error).toContain(
+        'Not sure Instagram got the first comment',
+      )
+      expect(posted('/comments')).toEqual(['IG comment'])
+    } finally {
+      delete after['/comments']
+      delete after['/555/feed']
+      await c5.ok('settings.savePublicUrl', { url: s5.base })
+    }
+  })
 
   test('an X video X says to check on in a day goes out once X is done, not a day later', async () => {
     const m = await uploadMp4(c5)

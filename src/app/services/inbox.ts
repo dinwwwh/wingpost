@@ -4,7 +4,7 @@ import type { Actor } from '../../core/auth/provider'
 import { newId } from '../../core/auth/tokens'
 import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
-import { platform } from '../platforms'
+import { PartlyRead, platform } from '../platforms'
 import { bytesFor, countFor, cut, withMention } from '../platforms/count'
 import { channels as channelTable, inbox, posts, postTargets } from '../schema'
 import { auditReply } from './audit'
@@ -80,8 +80,7 @@ export async function sync(inst: Instance, opts: { due?: boolean } = {}) {
     }
     // A minute of slack so a 5-minute setting is not skipped by a tick that comes a little early.
     const now = inst.now().getTime()
-    // A last check dated later than now (the clock was ahead) does not hold the next one back.
-    const last = Math.min(inst.settings.get(`inbox:last:${id}`, 0), now)
+    const last = channels.lastInboxCheck(inst, id)
     if (opts.due && now - last < wait * 60_000 - 60_000) continue
     if (channels.cannot(inst, id, 'inbox')) continue
     // Resting after the platform asked to slow down (a limit hit by another feature too): a check
@@ -141,7 +140,14 @@ async function check(
   const since = new Date(kept && kept <= now ? kept : now - 7 * 86400_000)
   const ctx = channels.ctxOf(inst, r)
   try {
-    const items = await p.fetchReplies!(ctx, since)
+    // A later page that failed keeps the replies read before it (X charges for every read); the
+    // check still counts as failed, and the next one starts from the same place.
+    let partly: PartlyRead | undefined
+    const items = await p.fetchReplies!(ctx, since).catch((e) => {
+      if (!(e instanceof PartlyRead)) throw e
+      partly = e
+      return e.read
+    })
     // Many replies answer the same thing: look each one up once. An answer to a message
     // already here joins its conversation; else it belongs to our post, if it is one.
     const found = new Map<string, Parent | null>()
@@ -202,13 +208,15 @@ async function check(
       return false
     })
     if (gone) return 0
+    if (partly) throw partly
     inst.settings.set(`inbox:since:${id}`, now - 10 * 60_000)
     inst.settings.delete(`inbox:error:${id}`)
     // Checks in a row that found nothing new: see channels.inboxWait.
     const quiet = inst.settings.get(`inbox:quiet:${id}`, 0)
     inst.settings.set(`inbox:quiet:${id}`, n ? 0 : Math.min(quiet + 1, 10))
     return n
-  } catch (e) {
+  } catch (caught) {
+    const e = caught instanceof PartlyRead ? caught.cause : caught
     rest(inst, ctx, e)
     inst.log.warn(`inbox sync ${id}`, errMsg(e))
     inst.settings.set(`inbox:error:${id}`, errMsg(e))

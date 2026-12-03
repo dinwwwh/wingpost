@@ -7,6 +7,7 @@ import {
   jsonOrThrow,
   type MediaFile,
   type Metrics,
+  PartlyRead,
   peekJson,
   pickMedia,
   type Platform,
@@ -338,7 +339,9 @@ export const x: Platform = {
     let token: string | undefined
     for (let page = 0; page < REPLY_PAGES; page++) {
       const url = token ? `${base}&pagination_token=${encodeURIComponent(token)}` : base
-      const r = await call(ctx, 'X mentions', 'GET', url)
+      const r = await call(ctx, 'X mentions', 'GET', url).catch((e) => {
+        throw out.length ? new PartlyRead(out, e) : e
+      })
       const users = new Map<string, any>((r.includes?.users ?? []).map((u: any) => [u.id, u]))
       for (const t of r.data ?? []) {
         const u = users.get(t.author_id) ?? {}

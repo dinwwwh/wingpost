@@ -203,6 +203,19 @@ export class SetupError extends Error {}
 /** The platform turned the stored login down: the user must reconnect. */
 export class AuthExpiredError extends SetupError {}
 
+/** A later page of replies failed: those read before it are kept, as they were paid for. */
+export class PartlyRead extends Error {
+  constructor(
+    public read: RemoteReply[],
+    cause: unknown,
+  ) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause })
+  }
+}
+
+/** A part already out was deleted on the platform, so the rest has nothing to go under. */
+export class PartGoneError extends SetupError {}
+
 export interface Platform {
   id: string
   name: string

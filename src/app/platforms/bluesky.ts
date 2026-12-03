@@ -7,6 +7,7 @@ import {
   AuthExpiredError,
   jsonOrThrow,
   type Metrics,
+  PartGoneError,
   peekJson,
   pickMedia,
   type Platform,
@@ -375,7 +376,16 @@ export const bluesky: Platform = {
     const s = await session(ctx)
     const refs: { uri: string; cid: string }[] = []
     // Parts that went out on an earlier try: look up their cid to reply under them.
-    for (const uri of progress.done) refs.push({ uri, cid: (await getRecord(ctx, uri)).cid })
+    for (const [i, uri] of progress.done.entries()) {
+      const r = await getRecord(ctx, uri).catch((e) => {
+        if (e instanceof ApiError && /RecordNotFound|Could not locate record/i.test(e.message))
+          throw new PartGoneError(
+            `${i ? `Part ${i + 1}` : 'The post'} was deleted on Bluesky, so the rest has nothing to reply to. Take Bluesky off this post, or delete the post.`,
+          )
+        throw e
+      })
+      refs.push({ uri, cid: r.cid })
+    }
     for (const [i, part] of parts.entries()) {
       if (refs[i]) continue
       const record = await newPost(ctx, part.text)
