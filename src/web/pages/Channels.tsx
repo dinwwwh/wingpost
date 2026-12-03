@@ -33,6 +33,14 @@ export function ChannelsPanel() {
     // Said once: a reload must not show it again.
     if (location.search) history.replaceState(null, '', location.pathname)
   }, [])
+  // Another device added, removed or changed an account: the list looks again.
+  const seen = JSON.stringify(state.channels)
+  const seenAt = React.useRef(seen)
+  React.useEffect(() => {
+    if (seenAt.current === seen) return
+    seenAt.current = seen
+    void q.refetch()
+  }, [seen])
   const list = q.data ?? []
   const cur = list.find((c) => c.id === sel) ?? list[0]
   // An account picked in the list, just added or named in the link comes into view where it sits
@@ -83,7 +91,7 @@ export function ChannelsPanel() {
             >
               <Tile id={c.platform} short={c.short} size="sm" />
               <span className="prow-name">
-                {c.platformName}
+                {c.name}
                 <span className="prow-sub">
                   {c.account?.handle ?? c.account?.name ?? 'Not connected'}
                 </span>
@@ -154,8 +162,14 @@ function AddAccount({ onAdded, first }: { onAdded: (id: string) => void; first?:
   }
   return (
     <div className="add-acc">
-      {first && <h3 className="cd-title">Add your first account</h3>}
-      <p className="muted small">Pick a platform. You can add several accounts on each.</p>
+      {first && (
+        <h3 className="cd-title">{canFull ? 'Add your first account' : 'No accounts yet'}</h3>
+      )}
+      <p className="muted small">
+        {canFull
+          ? 'Pick a platform. You can add several accounts on each.'
+          : 'Only a Full session can add accounts.'}
+      </p>
       <div className="add-plats">
         {q.data?.map((x) => (
           <button
@@ -214,10 +228,11 @@ function Detail({
   box,
 }: {
   c: Channel
-  onToggle: (v: boolean) => void
+  onToggle: (v: boolean) => Promise<unknown>
   box: React.Ref<HTMLDivElement>
 }) {
   const { canFull, tz } = useApp()
+  const title = React.useRef<HTMLHeadingElement>(null)
   // The fields as opened or last saved here: only what was changed since is sent, so a change
   // made on another device meanwhile stays.
   const [base, setBase] = React.useState(() => kept(c))
@@ -288,7 +303,9 @@ function Detail({
       <div className="cd-head">
         <Tile id={c.platform} short={c.short} />
         <div className="grow">
-          <h2 className="cd-title">{c.name}</h2>
+          <h2 className="cd-title" ref={title} tabIndex={-1}>
+            {c.name}
+          </h2>
           <p className="muted small">{c.about}</p>
         </div>
         <StatusChip st={c.status} />
@@ -297,7 +314,15 @@ function Detail({
         <div className="cd-off">
           <p className="muted">{c.name} is off.</p>
           {canFull && (
-            <button type="button" className="btn primary" onClick={() => onToggle(true)}>
+            <button
+              type="button"
+              className="btn primary"
+              onClick={async () => {
+                await onToggle(true)
+                // The button goes once it is on: focus moves to the account's name, not the page top.
+                title.current?.focus()
+              }}
+            >
               Turn on {c.name}
             </button>
           )}
@@ -457,12 +482,20 @@ function Detail({
 /** Removes the account, after saying what goes with it. */
 function Remove({ c }: { c: Channel }) {
   const [open, setOpen] = React.useState(false)
+  // Focus follows the swap: to the warning when it opens, back to its button when it closes.
+  const warning = React.useRef<HTMLDivElement>(null)
+  const opener = React.useRef<HTMLButtonElement>(null)
+  const moved = React.useRef(false)
+  React.useEffect(() => {
+    if (moved.current) (open ? warning : opener).current?.focus()
+    moved.current = true
+  }, [open])
   // A double-click removes it once, with no "Unknown channel" for the second click.
   const [busy, one] = useOneAtATime()
   return (
     <div className="cd-remove">
       {open ? (
-        <div className="bk-restore">
+        <div className="bk-restore" ref={warning} tabIndex={-1}>
           <span className="fhelp">
             Removes {c.name} with its keys, replies and stats. Posts not out yet stop going there,
             and those with no other channel go back to drafts. Published ones stay in your history.
@@ -490,7 +523,7 @@ function Remove({ c }: { c: Channel }) {
           </div>
         </div>
       ) : (
-        <button type="button" className="ghost danger" onClick={() => setOpen(true)}>
+        <button type="button" className="ghost danger" ref={opener} onClick={() => setOpen(true)}>
           Remove account
         </button>
       )}

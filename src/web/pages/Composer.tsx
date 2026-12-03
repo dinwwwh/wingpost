@@ -108,9 +108,9 @@ type Unsent = {
   fc: string
   ov: Record<string, string>
   media: M[]
-  // A new post's channels and time, and its save key once a save was sent: sent again, it is the
-  // post it may have made already.
   channels?: string[]
+  // A new post's time, and its save key once a save was sent: sent again, it is the post it may
+  // have made already.
   date?: string
   time?: string
   key?: string
@@ -125,6 +125,7 @@ const asSaved = (post: Copy): Unsent => ({
   fc: post.firstComment ?? '',
   ov: post.overrides,
   media: files(post.media),
+  channels: post.channels.toSorted(),
 })
 function readUnsent(post: Post | null): Unsent | null {
   try {
@@ -200,8 +201,10 @@ function Editor({
   )
   const [chosen, setSel] = React.useState<string[]>(
     () =>
+      restored?.channels?.filter(
+        (id) => usable.some((c) => c.id === id) || post?.channels.includes(id),
+      ) ??
       post?.channels ??
-      restored?.channels?.filter((id) => usable.some((c) => c.id === id)) ??
       // A copy goes only where a post can go now: not to a channel removed or turned off since.
       init.copy?.channels.filter((id) => usable.some((c) => c.id === id)) ??
       init.channels?.filter((id) => usable.some((c) => c.id === id)) ??
@@ -261,7 +264,12 @@ function Editor({
     // A first comment switched off is not kept, so it never comes back on.
     const words = { text, thread, fc: fcOn ? fc : '', ov, media: files(media) }
     const key = tried ? saveKey : undefined
-    writeUnsent(opened, opened ? words : { ...words, channels: chosen, date, time, key })
+    writeUnsent(
+      opened,
+      opened
+        ? { ...words, channels: chosen.toSorted() }
+        : { ...words, channels: chosen, date, time, key },
+    )
   }, [opened, text, thread, fc, fcOn, ov, media, chosen, date, time, tried])
   const [tabPick, setTab] = React.useState<string>('all')
   const [pv, setPv] = React.useState<string | null>(null)
@@ -272,13 +280,13 @@ function Editor({
     setMedia((m) => [...m, ...ms])
     setAdded(ms)
   }
-  // A control used went away (a library file picked, a file removed): carry on where it led, not
-  // at the top of the page.
+  // A control used went away (a library file picked, a file or thread post removed, Use main text):
+  // carry on where it led, not at the top of the page.
   React.useEffect(() => {
     if (document.activeElement !== document.body) return
     const alt = added[0] && document.getElementById(`alt-${added[0].id}`)
     ;(alt || document.getElementById('cm-text'))?.focus()
-  }, [media])
+  }, [media, thread.length, ov])
   // A failed save's reason, shown until the post or its time is changed.
   const [fail, setFail] = React.useState<{ msg: string; key: string } | null>(null)
   // A failed save says why where the person can see it, not below the fold.
@@ -350,6 +358,7 @@ function Editor({
       : isNaN(+at)
         ? undefined
         : at
+  const untimed = !!post && !post.scheduledAt && date === first[0] && time === first[1]
   const input = (action: 'draft' | 'schedule' | 'now' | 'queue') => ({
     id: post?.id,
     channels: sel,
@@ -359,8 +368,9 @@ function Editor({
     thread: sentThread,
     firstComment: canFc && fcOn && fc.trim() ? fc : null,
     media: media.map((m) => ({ id: m.id, alt: m.alt })),
-    // Null when cleared, so Schedule asks for a time rather than keeping the old one.
-    scheduledAt: when ?? null,
+    // Null when cleared, so Schedule asks for a time rather than keeping the old one. A draft with
+    // no time keeps none unless one is picked here.
+    scheduledAt: action === 'draft' && untimed ? null : (when ?? null),
     updatedAt: opened?.updatedAt,
   })
 
@@ -583,7 +593,11 @@ function Editor({
                         ids.length ? `Post to ${g.name}` : `No channel in ${g.name} can post yet`
                       }
                       disabled={!ids.length}
-                      onClick={() => setSel(ids)}
+                      onClick={() => {
+                        // As with a chip taken off: a tab left out stops taking typing.
+                        if (!ids.includes(tabPick)) setTab('all')
+                        setSel(ids)
+                      }}
                     >
                       <Icon n="grid" size={14} />
                       <span className="one-line">{g.name}</span>

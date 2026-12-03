@@ -972,6 +972,8 @@ describe('connecting a channel', () => {
     const r = await c.ok('channels.test', { id: b.id })
     expect(r.ok).toBe(false)
     expect(r.error).toStartWith('Bluesky (@me.bsky.social) is already connected as')
+    // Pasted keys name the account: signing out on Bluesky would change nothing.
+    expect(r.error).toEndWith("To add another account, use that account's own keys.")
     // Its sign-in is not kept, so nothing can be posted to it twice.
     expect(r.channel.status).toBe('need')
     expect(
@@ -981,7 +983,9 @@ describe('connecting a channel', () => {
     // Signed in on the platform's page as the account already there: that sign-in is not kept.
     const t = await c.ok('channels.add', { platform: 'threads', app: 'threads' })
     const res = await signInOn(c, t.id, 'threads')
-    expect(decodeURIComponent(res.headers.get('location')!)).toContain('is already connected as')
+    expect(decodeURIComponent(res.headers.get('location')!)).toContain(
+      'To add another account, sign out of it on Threads first.',
+    )
     expect((await c.ok<any[]>('channels.list')).find((x) => x.id === t.id)).toMatchObject({
       connected: false,
     })

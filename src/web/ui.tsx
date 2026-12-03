@@ -439,7 +439,7 @@ export const CmdLine = ({ cmd }: { cmd: string }) => (
 
 export const STATUS_LABEL: Record<Channel['status'], string> = {
   off: 'Off',
-  need: 'Needs keys',
+  need: 'Not set up',
   ready: 'Not tested',
   ok: 'Connected',
   expired: 'Reconnect',
