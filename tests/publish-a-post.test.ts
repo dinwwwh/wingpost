@@ -5335,3 +5335,44 @@ describe('publishing to X', () => {
     expect(up2.state.xMedia[id].alt).toBe('A chart of sales by month')
   })
 })
+
+describe('a long pause', () => {
+  test('a post held by a pause over a weekend goes out on resume, not failed as missed', async () => {
+    // Bluesky is slow: the first post takes a while, the second waits its turn behind it.
+    up.fail['com.atproto.repo.createRecord'] = {
+      status: 200,
+      body: {},
+      lost: true,
+      hangMs: 900,
+      times: 1,
+    }
+    up.clear()
+    const first = await c.ok('posts.save', { channels: ['bluesky'], text: 'Ahead', action: 'now' })
+    const held = await c.ok('posts.save', { channels: ['bluesky'], text: 'Behind', action: 'now' })
+    await until(async () => up.find((x) => x.path.endsWith('createRecord')).length > 0)
+    // Paused while the second one waits its turn: it is held, as scheduled.
+    await c.ok('settings.setQueuePaused', { paused: true })
+    await waitForPost(c, first.id, 'published', 5000)
+    await Bun.sleep(1000)
+    expect((await c.ok('posts.get', { id: held.id })).status).toBe('scheduled')
+    // The pause lasts 25 hours (a weekend): the pause, the post's time and its turn all move back.
+    const back = 25 * 3600_000
+    const db = serverDb(s)
+    const { value } = db.query("SELECT value FROM settings WHERE key = 'queuePausedAt'").get() as {
+      value: string
+    }
+    db.run("UPDATE settings SET value = ? WHERE key = 'queuePausedAt'", [
+      JSON.stringify(Number(JSON.parse(value)) - back),
+    ])
+    db.run("UPDATE jobs SET run_at = run_at - ? WHERE dedupe_key = 'post:' || ?", [back, held.id])
+    db.run('UPDATE posts SET scheduled_at = scheduled_at - ? WHERE id = ?', [back, held.id])
+    db.close()
+    // Resumed: it came due while paused, so it goes out now, as any other held post does.
+    await c.ok('settings.setQueuePaused', { paused: false })
+    const p = await until(async () => {
+      const r = await c.ok('posts.get', { id: held.id })
+      return r.status !== 'scheduled' && r.status !== 'publishing' && r
+    })
+    expect([p.status, p.failReason]).toEqual(['published', null])
+  }, 30_000)
+})

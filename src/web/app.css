@@ -1776,3 +1776,21 @@ textarea,
     bottom: auto;
   }
 }
+
+/* The long "Click again…" confirmations wrap on a small phone instead of running off it. */
+.sess-row .btn,
+.card-f .btn {
+  white-space: normal;
+  height: auto;
+  min-height: 28px;
+  padding-block: 4px;
+}
+.card-f {
+  flex-wrap: wrap;
+}
+
+/* Headings that take focus when what was focused goes away. */
+#page-title:focus,
+.card-h h3:focus {
+  outline: none;
+}

@@ -419,7 +419,7 @@ function Editor({
             ? p.queuePaused
               ? paused
               : 'Publishing now'
-            : `Scheduled for ${whenInText(p.scheduledAt!, tz)}`,
+            : `Scheduled for ${whenInText(p.scheduledAt!, tz)}${p.queuePaused ? `. ${paused}` : ''}`,
       )
       onClose()
       void refresh()

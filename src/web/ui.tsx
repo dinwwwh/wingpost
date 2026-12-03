@@ -230,11 +230,14 @@ export function Modal({
 export function ConfirmButton({
   className,
   again = 'Click again to delete',
+  label,
   onConfirm,
   children,
 }: {
   className: string
   again?: string
+  /** A fuller name for screen readers, when the button's text alone does not say what it acts on. */
+  label?: string
   onConfirm: () => void
   children: React.ReactNode
 }) {
@@ -256,6 +259,7 @@ export function ConfirmButton({
         onConfirm()
       }}
       onBlur={() => setArmed(false)}
+      aria-label={armed ? undefined : label}
     >
       {armed ? again : children}
     </button>

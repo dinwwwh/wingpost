@@ -5563,3 +5563,197 @@ describe('the Analytics screen', () => {
     void up2.stop()
   }, 40_000)
 })
+
+describe('the Queue and Calendar with a keyboard and on a phone', () => {
+  let s: Server, up: ReturnType<typeof startUpstream>, browser: Browser
+  let c: Awaited<ReturnType<typeof signIn>>
+  beforeAll(async () => {
+    up = startUpstream()
+    s = await startServer({ upstream: up.url })
+    c = await signIn(s, 'full', 'API')
+    await connectAll(c)
+    await c.ok('settings.finishSetup')
+    await c.ok('settings.saveGeneral', { timezone: 'UTC' })
+    browser = await chromium.launch()
+  })
+  afterAll(async () => {
+    await browser?.close()
+    await s.stop()
+    void up.stop()
+  })
+  /** A signed-in page, the browser in UTC like the workspace. */
+  async function open(scope: Scope = 'full', viewport = { width: 1440, height: 900 }) {
+    const page = await (await browser.newContext({ viewport, timezoneId: 'UTC' })).newPage()
+    await page.goto(s.base)
+    await page.getByRole('button', { name: SCOPE_LABEL[scope], exact: true }).click()
+    await page.locator('#code-in').fill(await s.code(scope, 'Laptop'))
+    await page.getByRole('button', { name: 'Unlock workspace' }).click()
+    await gone(page.locator('#code-in'))
+    return page
+  }
+  /** Focus fell to the page itself: a keyboard user starts again from the top. */
+  const lost = (page: Page) => page.evaluate(() => document.activeElement === document.body)
+
+  test('Add to queue while the queue is paused says the post waits', async () => {
+    await c.ok('settings.setQueuePaused', { paused: true })
+    const page = await open()
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.locator('#cm-text').fill('Queued while paused')
+    const add = dialog.getByRole('button', { name: 'Add to queue' })
+    await until(async () => add.isEnabled())
+    await add.click()
+    const toast = page.locator('.toast').first()
+    await toast.waitFor({ timeout: T })
+    const said = await toast.innerText()
+    await page.context().close()
+    await c.ok('settings.setQueuePaused', { paused: false })
+    for (const x of await c.ok<any[]>('posts.list', { status: ['scheduled'] }))
+      if (x.text === 'Queued while paused') await c.ok('posts.remove', { id: x.id })
+    // As Publish now does, and as an agent is told: nothing goes out until it is resumed.
+    expect(said).toMatch(/paused/i)
+  })
+
+  test('Resume pressed with the keyboard keeps focus on the page', async () => {
+    await c.ok('settings.setQueuePaused', { paused: true })
+    const page = await open()
+    await page.goto(s.base + 'queue')
+    await page.locator('.qpaused').getByRole('button', { name: 'Resume' }).press('Enter')
+    await page.locator('.qpaused').waitFor({ state: 'hidden', timeout: T })
+    await Bun.sleep(300)
+    const gone = await lost(page)
+    await page.context().close()
+    await c.ok('settings.setQueuePaused', { paused: false })
+    expect(gone).toBe(false)
+  })
+
+  test('removing a posting time keeps focus in the posting times', async () => {
+    await c.ok('channels.setPostingTimes', { id: 'x', times: ['07:30', '12:00'] })
+    const page = await open()
+    await page.goto(s.base + 'queue')
+    await page.getByRole('button', { name: 'Posting times' }).click()
+    await page.getByRole('button', { name: /^Remove 7:30 AM/ }).press('Enter')
+    await page.getByRole('button', { name: /^Remove 7:30 AM/ }).waitFor({ state: 'hidden' })
+    await Bun.sleep(300)
+    const gone = await lost(page)
+    await page.context().close()
+    await c.ok('channels.setPostingTimes', { id: 'x', times: [] })
+    expect(gone).toBe(false)
+  })
+
+  for (const how of ['Escape', 'Cancel', 'Add'] as const)
+    test(`closing a new posting time with ${how} puts focus back on Add time`, async () => {
+      const page = await open()
+      await page.goto(s.base + 'queue')
+      await page.getByRole('button', { name: 'Posting times' }).click()
+      const row = page.locator('.qs-row', { hasText: 'Bluesky' })
+      await row.getByRole('button', { name: 'Add time' }).press('Enter')
+      const input = row.locator('input[type=time]')
+      if (how === 'Escape') await input.press('Escape')
+      else {
+        await input.fill('21:15')
+        await row.getByRole('button', { name: how, exact: true }).press('Enter')
+      }
+      await row.getByRole('button', { name: 'Add time' }).waitFor({ timeout: T })
+      await Bun.sleep(300)
+      const gone = await lost(page)
+      await page.context().close()
+      await c.ok('channels.setPostingTimes', { id: 'bluesky', times: [] })
+      expect(gone).toBe(false)
+    })
+
+  test('a day in the month view says a post on it failed', async () => {
+    up.fail['api.x.com/2/tweets'] = {
+      status: 403,
+      body: { detail: 'Duplicate content.' },
+      times: 1,
+    }
+    const p = await c.ok('posts.save', { channels: ['x'], text: 'Failed on X', action: 'now' })
+    await waitForPost(c, p.id, 'failed')
+    const page = await open('full', { width: 390, height: 844 })
+    await page
+      .getByRole('group', { name: 'Calendar view' })
+      .getByRole('button', { name: 'Month' })
+      .click()
+    // The red dot is the only sign: a screen reader hears "1 post", not that it failed.
+    const day = page.locator('.mday-today').getByRole('button', { name: /Show its week$/ })
+    await day.waitFor({ timeout: T })
+    const name = await day.getAttribute('aria-label')
+    await page.context().close()
+    await c.ok('posts.remove', { id: p.id })
+    expect(name).toMatch(/failed/i)
+  })
+})
+
+describe('the Access screen', () => {
+  let s: Server, browser: Browser
+  beforeAll(async () => {
+    s = await startServer()
+    browser = await chromium.launch()
+    await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')
+  })
+  afterAll(async () => {
+    await browser?.close()
+    await s.stop()
+  })
+  async function login(page: Page, name: string) {
+    await page.goto(s.base)
+    await page.locator('#code-in').fill(await s.code('full', name))
+    await page.getByRole('button', { name: 'Unlock workspace' }).click()
+    await gone(page.locator('#code-in'))
+  }
+
+  test('each Revoke button says which device it signs out', async () => {
+    await signIn(s, 'read', 'Kitchen iPad')
+    await signIn(s, 'draft', 'Work phone')
+    const page = await browser.newPage()
+    try {
+      await login(page, 'Desk')
+      await page.goto(s.base + 'settings/access')
+      await page.locator('.sess-row', { hasText: 'Work phone' }).waitFor()
+      // A screen reader lists the buttons: "Revoke, Revoke, Revoke" does not say which is which.
+      expect(await page.getByRole('button', { name: /Revoke.*Kitchen iPad/ }).count()).toBe(1)
+      expect(await page.getByRole('button', { name: /Revoke.*Work phone/ }).count()).toBe(1)
+    } finally {
+      await page.close()
+    }
+  }, 30_000)
+
+  test('after revoking a device with the keyboard, focus stays in the Sessions card', async () => {
+    await signIn(s, 'read', 'Lost laptop')
+    const page = await browser.newPage()
+    try {
+      await login(page, 'Keyboard desk')
+      await page.goto(s.base + 'settings/access')
+      const row = page.locator('.sess-row', { hasText: 'Lost laptop' })
+      await row.getByRole('button').first().focus()
+      await page.keyboard.press('Enter')
+      await page.keyboard.press('Enter')
+      await row.waitFor({ state: 'hidden', timeout: 10_000 })
+      // The button pressed is gone: focus must not fall back to the top of the page.
+      expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false)
+    } finally {
+      await page.close()
+    }
+  }, 30_000)
+
+  test('the "Click again" confirmations fit the smallest phone', async () => {
+    await signIn(s, 'read', 'Old tablet')
+    const phone = devices['iPhone SE']
+    const ctx = await browser.newContext({ ...phone })
+    try {
+      const page = await ctx.newPage()
+      await login(page, 'Small phone')
+      await page.goto(s.base + 'settings/access')
+      await page
+        .locator('.sess-row', { hasText: 'Old tablet' })
+        .getByRole('button', { name: /Revoke/ })
+        .click()
+      expect(await cutOff(page, phone.viewport.width)).toEqual([])
+      await page.getByRole('button', { name: 'Sign out other devices' }).click()
+      expect(await cutOff(page, phone.viewport.width)).toEqual([])
+    } finally {
+      await ctx.close()
+    }
+  }, 30_000)
+})

@@ -66,6 +66,11 @@ function lanes(tops: number[]) {
 const mondayOf = (iso: string) => addDays(iso, -((parts(iso).dowIdx + 6) % 7))
 
 const snippet = (p: Post) => postText(p).slice(0, 120)
+/** ", 1 failed": on a phone a failed post is only a red dot, so the day's name says it. */
+const failedOf = (list: { status: string }[]) => {
+  const n = list.filter((x) => x.status === 'failed').length
+  return n ? `, ${n} failed` : ''
+}
 const WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const MONTHS = [
   'January',
@@ -482,7 +487,7 @@ export function Calendar() {
                       <button
                         type="button"
                         className="mdots"
-                        aria-label={`${p.mon} ${p.num}: ${plural(list.length, 'post')}. Show its week`}
+                        aria-label={`${p.mon} ${p.num}: ${plural(list.length, 'post')}${failedOf(list)}. Show its week`}
                         onClick={() => openWeek(d)}
                       >
                         {list.map((x) => (

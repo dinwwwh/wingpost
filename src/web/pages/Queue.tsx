@@ -308,6 +308,13 @@ function SlotRow({ c }: { c: State['channels'][number] }) {
   const name = accountName(c)
   const { state, canFull } = useApp()
   const [adding, setAdding] = React.useState(false)
+  // Focus goes back to Add time when the new-time form closes or a time is removed.
+  const addBtn = React.useRef<HTMLButtonElement>(null)
+  const wasAdding = React.useRef(false)
+  React.useEffect(() => {
+    if (!adding && wasAdding.current) addBtn.current?.focus()
+    wasAdding.current = adding
+  }, [adding])
   const [v, setV] = React.useState('09:00')
   // Quick edits show at once and are saved one after another, so a later one never undoes an
   // earlier one. The saved times show again once the last one is saved.
@@ -349,7 +356,10 @@ function SlotRow({ c }: { c: State['channels'][number] }) {
                 type="button"
                 className="ghost icon"
                 aria-label={`Remove ${clock(t)} for ${name}`}
-                onClick={() => save({ remove: t })}
+                onClick={() => {
+                  save({ remove: t })
+                  addBtn.current?.focus()
+                }}
               >
                 <Icon n="x" size={12} />
               </button>
@@ -388,7 +398,7 @@ function SlotRow({ c }: { c: State['channels'][number] }) {
               </button>
             </form>
           ) : (
-            <button type="button" className="slot-add" onClick={() => setAdding(true)}>
+            <button ref={addBtn} type="button" className="slot-add" onClick={() => setAdding(true)}>
               <Icon n="plus" size={14} /> Add time
             </button>
           ))}

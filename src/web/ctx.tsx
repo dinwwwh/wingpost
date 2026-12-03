@@ -129,7 +129,16 @@ export function PausedBar() {
           : 'The queue is paused. Nothing will be published until it is resumed.'}
       </span>
       {canFull && (
-        <button type="button" className="btn sm" onClick={() => void setQueuePaused(false)}>
+        <button
+          type="button"
+          className="btn sm"
+          // The bar goes away with the button: focus moves to the page title.
+          onClick={() =>
+            void setQueuePaused(false).then(
+              (ok) => ok && document.getElementById('page-title')?.focus(),
+            )
+          }
+        >
           Resume
         </button>
       )}
