@@ -3,7 +3,7 @@ import { z } from 'zod'
 
 import { BRAND } from '../../brand'
 import type { Actor } from '../../core/auth/provider'
-import { errMsg, UserError } from '../../core/errors'
+import { errMsg, serverError, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { openPublic } from '../../core/public-fetch'
 import { allows, type Scope, SCOPE_LABEL, SCOPES } from '../../core/scopes'
@@ -23,7 +23,8 @@ type Tool = {
   desc: string
   scope: Scope
   input: z.ZodObject<any>
-  run: (inst: Instance, args: any, actor: Actor) => unknown
+  /** `stopped` says why the call may no longer finish (the server turned off, the tool blocked). */
+  run: (inst: Instance, args: any, actor: Actor, stopped: () => string | undefined) => unknown
 }
 
 const f = posts.saveInput.shape
@@ -86,10 +87,16 @@ const isoTime = z
       const [, date, time, , offset] = ISO.exec(s) ?? []
       // An offset like +25:00 matches the pattern but names no instant.
       const real = !offset || !Number.isNaN(Date.parse(s.replace(' ', 'T')))
-      return !!date && isDate(date) && (!time || isTime(time)) && real
+      // Years far off are no posting time, and "up to 9999-12-31" would end after the last day.
+      const year = Number(date?.slice(0, 4))
+      const near = year >= 1970 && year <= 9998
+      return !!date && isDate(date) && (!time || isTime(time)) && real && near
     },
     {
-      message: 'Use an ISO 8601 date-time, like 2026-12-01T09:00 or 2026-12-01T09:00:00Z',
+      // A time that is not one is not also told to add a time of day.
+      abort: true,
+      message:
+        'Use an ISO 8601 date-time from 1970 to 9998, like 2026-12-01T09:00 or 2026-12-01T09:00:00Z',
     },
   )
   .describe(
@@ -395,9 +402,19 @@ const ALL: Tool[] = [
     scope: 'write',
     input: z.strictObject({
       thread_key: z.string().describe('The key of a conversation from read_inbox'),
+      last_read: z
+        .string()
+        .describe(
+          'The id of the newest message you read in it (its last messages[].id in read_inbox): the reply answers that, not one that came in since',
+        ),
       text: z.string().max(10000),
     }),
-    run: (inst, a, actor) => inbox.reply(inst, actor, a.thread_key, a.text),
+    run: (inst, a, actor) => {
+      // An unknown id would read as "nothing seen yet", and the reply would answer the newest.
+      if (!inbox.thread(inst, a.thread_key).messages.some((m) => m.id === a.last_read))
+        throw new UserError('last_read is not a message in this conversation. Read it again.')
+      return inbox.reply(inst, actor, a.thread_key, a.text, a.last_read)
+    },
   },
   {
     id: 'update_post',
@@ -413,6 +430,8 @@ const ALL: Tool[] = [
       updated_at: updatedAtInput,
     }),
     run: (inst, { id, at, updated_at, ...a }, actor) => {
+      if (!at && Object.values(a).every((v) => v === undefined))
+        throw new UserError('Nothing to change. Name what to change, or a new time with at.')
       // An edit keeps what it does not name, and the post's status and time.
       const { cur, next, more } = edited(inst, actor, id, a, updated_at)
       if (cur.status === 'failed' && !at)
@@ -507,14 +526,21 @@ const ALL: Tool[] = [
         .optional()
         .describe('Alt text: what the image shows, for people who cannot see it'),
     }),
-    run: async (inst, a, actor) => {
-      if (!a.data_base64 && !a.url) throw new UserError('Send data_base64 or url')
-      const data = a.data_base64
-        ? // Agents often send a data URL: its "data:image/png;base64," start is not the file.
-          new Response(Buffer.from(a.data_base64.replace(/^data:[^,]*,/, ''), 'base64'))
-        : await openPublic(inst, a.url, MAX_UPLOAD)
+    run: async (inst, a, actor, stopped) => {
+      if (!a.data_base64 === !a.url) throw new UserError('Send either data_base64 or url')
+      // Agents often send a data URL: its "data:image/png;base64," start is not the file.
+      const b64 = a.data_base64?.replace(/^data:[^,]*,/, '').replace(/\s+/g, '')
+      if (b64 !== undefined && !/^[A-Za-z0-9+/_-]*={0,2}$/.test(b64))
+        throw new UserError('data_base64 is not base64. Encode the file, or pass url')
+      const data =
+        b64 !== undefined
+          ? new Response(Buffer.from(b64, 'base64'))
+          : await openPublic(inst, a.url, MAX_UPLOAD)
       // upload() reads the type from the bytes.
-      const m = await media.upload(inst, actor, data, a.name, a.alt ?? '')
+      const m = await media.upload(inst, actor, data, a.name, a.alt ?? '', () => {
+        const why = stopped()
+        return why && `${why} The file was not added.`
+      })
       return { id: m.id, name: m.name, kind: m.kind, size: m.size }
     },
   },
@@ -746,11 +772,15 @@ async function handleOne(inst: Instance, actor: Actor, m: any): Promise<unknown>
         log(inst, actor, tool.id, false, note)
         return reply({ content: [{ type: 'text', text: msg }], isError: true })
       }
-      // Checked again for each call: an earlier one in the batch may have taken a while.
-      if (!mcpEnabled(inst)) return fail('MCP turned off', 'The MCP server was turned off.')
-      if (!inst.auth.active(actor))
-        return fail('Token revoked', 'This token was revoked. Make a new one in Settings › MCP.')
-      const no = refusal(tool, actor, disabledTools(inst))
+      // Checked again for each call (an earlier one in the batch may have taken a while), and by
+      // a slow tool before it changes anything.
+      const blocked = (): [note: string, msg: string] | null =>
+        !mcpEnabled(inst)
+          ? ['MCP turned off', 'The MCP server was turned off.']
+          : !inst.auth.active(actor)
+            ? ['Token revoked', 'This token was revoked. Make a new one in Settings › MCP.']
+            : refusal(tool, actor, disabledTools(inst))
+      const no = blocked()
       if (no) return fail(...no)
       const parsed = tool.input.safeParse(m.params?.arguments ?? {})
       if (!parsed.success)
@@ -763,20 +793,26 @@ async function handleOne(inst: Instance, actor: Actor, m: any): Promise<unknown>
           ),
         )
       try {
-        const result = await tool.run(inst, parsed.data, actor)
+        const result = await tool.run(inst, parsed.data, actor, () => blocked()?.[1])
         log(inst, actor, tool.id, true, summarize(parsed.data))
         return reply({
           content: [{ type: 'text', text: JSON.stringify(result) }],
           structuredContent: Array.isArray(result) ? { items: result } : result,
         })
       } catch (e) {
-        return fail(errMsg(e))
+        // A fault of ours (a TypeError, a RangeError) is logged; the agent is told plainly.
+        if (e instanceof UserError || !isFault(e)) return fail(errMsg(e))
+        inst.log.error(`MCP ${tool.id} failed`, e)
+        return fail(serverError(e))
       }
     }
     default:
       return rpcErr(id, -32601, `Method not found: ${m.method}`)
   }
 }
+
+const isFault = (e: unknown) =>
+  e instanceof TypeError || e instanceof RangeError || e instanceof ReferenceError
 
 function summarize(a: any): string {
   if (a?.text)

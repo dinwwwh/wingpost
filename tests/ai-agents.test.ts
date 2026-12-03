@@ -398,10 +398,17 @@ describe('AI agents over MCP', () => {
       },
     ]
     await c.ok('inbox.sync')
-    const gus = (await c.ok('inbox.threads', {})).threads.find((t: any) => t.author === 'Gus')
+    const gus = (await call(writer, 'read_inbox', {})).structuredContent.items.find(
+      (t: any) => t.author === 'Gus',
+    )
     up.clear()
     // An agent that sends the same reply twice at once, or again after a lost answer, posts it once.
-    const answer = () => call(writer, 'reply_to_comment', { thread_key: gus.key, text: 'Soon!' })
+    const answer = () =>
+      call(writer, 'reply_to_comment', {
+        thread_key: gus.key,
+        last_read: gus.messages.at(-1).id,
+        text: 'Soon!',
+      })
     const [r, twin] = await Promise.all([answer(), answer()])
     expect(r.isError).toBeFalsy()
     expect(twin.isError ? twin.content[0].text : 'sent once').toMatch(
@@ -1030,4 +1037,134 @@ test('an agent giving a failed post only a new time moves it as the app does: on
   await waitForPost(c, p.id, 'failed', 15_000)
   expect(up.find((x) => x.host === 'discord.com' && x.method === 'POST')).toHaveLength(0)
   await c.ok('posts.remove', { id: p.id })
+})
+
+describe('what an agent is told', () => {
+  test('a date far off is refused in words, and no tool shows an engine error', async () => {
+    const reader = await agent('read', 'Far dates')
+    for (const args of [{ to: '9999-12-31' }, { from: '1000-01-01' }, { to: '9999-12-31T23:59' }]) {
+      const r = await call(reader, 'list_posts', args)
+      expect(r.content[0].text).toMatch(
+        /^Invalid arguments\. (to|from): Use an ISO 8601 date-time from 1970 to 9998/,
+      )
+    }
+    expect((await call(reader, 'list_posts', { to: '9998-12-31' })).isError).toBeFalsy()
+    // A time that is not one is told once, not also to add a time of day.
+    const w = await agent('write', 'Words')
+    const r = await call(w, 'schedule_post', {
+      channels: ['bluesky'],
+      text: 'Soon',
+      at: 'tomorrow',
+    })
+    expect(r.content[0].text).toBe(
+      'Invalid arguments. at: Use an ISO 8601 date-time from 1970 to 9998, like 2026-12-01T09:00 or 2026-12-01T09:00:00Z',
+    )
+  })
+
+  test('a file an agent is adding by link is not added once MCP is turned off or the tool blocked', async () => {
+    const drafter = await agent('draft', 'Late uploader')
+    // The file host answers after 2 seconds.
+    up.fail['files.example/dot.png'] = { status: 0, body: null, lost: true, hangMs: 2000, times: 2 }
+    try {
+      const off = call(drafter, 'upload_media', {
+        name: 'off.png',
+        url: 'https://files.example/dot.png',
+      })
+      await Bun.sleep(500)
+      await c.ok('mcp.setEnabled', { enabled: false })
+      expect((await off).content[0].text).toBe(
+        'The MCP server was turned off. The file was not added.',
+      )
+      await c.ok('mcp.setEnabled', { enabled: true })
+      const blocked = call(drafter, 'upload_media', {
+        name: 'blocked.png',
+        url: 'https://files.example/dot.png',
+      })
+      await Bun.sleep(500)
+      await c.ok('mcp.setTool', { id: 'upload_media', on: false })
+      expect((await blocked).content[0].text).toBe(
+        'upload_media is turned off in Wingpost settings. The file was not added.',
+      )
+      const names = (await c.ok('media.list')).items.map((x: any) => x.name)
+      expect(names).not.toContain('off.png')
+      expect(names).not.toContain('blocked.png')
+    } finally {
+      delete up.fail['files.example/dot.png']
+      await c.ok('mcp.setEnabled', { enabled: true })
+      await c.ok('mcp.setTool', { id: 'upload_media', on: true })
+    }
+  }, 30_000)
+
+  test('a file sent as data that is not base64, or sent both ways, is refused in words', async () => {
+    const d = await agent('draft', 'Not base64')
+    expect(
+      (await call(d, 'upload_media', { name: 'p.png', data_base64: '!!!!' })).content[0].text,
+    ).toBe('data_base64 is not base64. Encode the file, or pass url')
+    const both = await call(d, 'upload_media', {
+      name: 'p.png',
+      data_base64: PNG.toString('base64'),
+      url: 'https://files.example/dot.png',
+    })
+    expect(both.content[0].text).toBe('Send either data_base64 or url')
+  })
+
+  test("an agent's reply answers the comment it read, and leaves a newer one unread", async () => {
+    const root = post.targets.find((t: any) => t.channelId === 'bluesky').remoteId
+    const reply = (n: number, text: string) => {
+      const at = new Date(Date.now() + n).toISOString()
+      return {
+        uri: `at://did:plc:ann/app.bsky.feed.post/q${n}`,
+        cid: `qc${n}`,
+        reason: 'reply',
+        indexedAt: at,
+        author: { did: 'did:plc:ann', handle: 'ann.bsky.social', displayName: 'Ann' },
+        record: {
+          text,
+          createdAt: at,
+          reply: { root: { uri: root, cid: 'cid1' }, parent: { uri: root, cid: 'cid1' } },
+        },
+      }
+    }
+    up.state.bskyNotifications = [reply(1, 'When is it out?')]
+    await c.ok('inbox.sync')
+    const w = await agent('write', 'Answerer')
+    const t = (await call(w, 'read_inbox', {})).structuredContent.items.find(
+      (x: any) => x.author === 'Ann',
+    )
+    // Ann asks something else before the agent's answer goes.
+    up.state.bskyNotifications = [reply(2, 'Is it free?')]
+    await c.ok('inbox.sync')
+    expect(
+      (await call(w, 'reply_to_comment', { thread_key: t.key, last_read: 'nope', text: 'Hi' }))
+        .content[0].text,
+    ).toBe('last_read is not a message in this conversation. Read it again.')
+    up.clear()
+    const r = await call(w, 'reply_to_comment', {
+      thread_key: t.key,
+      last_read: t.messages.at(-1).id,
+      text: 'It is out Monday.',
+    })
+    expect(r.isError).toBeFalsy()
+    const sent = up.find((x) => x.path.endsWith('createRecord'))[0].body.record
+    expect(sent.reply.parent.uri).toBe('at://did:plc:ann/app.bsky.feed.post/q1')
+    const now = (await c.ok('inbox.threads', {})).threads.find((x: any) => x.key === t.key)
+    expect(now.unread).toBe(true)
+  })
+
+  test('update_post with nothing to change changes nothing, and says so', async () => {
+    const w = await agent('write', 'No-op')
+    const p = (
+      await call(w, 'schedule_post', {
+        channels: ['bluesky'],
+        text: 'Same',
+        at: '2032-01-05T09:00Z',
+      })
+    ).structuredContent
+    const before = (await c.ok('audit.list', { q: 'Same' })).length
+    expect((await call(w, 'update_post', { id: p.id })).content[0].text).toBe(
+      'Nothing to change. Name what to change, or a new time with at.',
+    )
+    expect(await c.ok('audit.list', { q: 'Same' })).toHaveLength(before)
+    await call(w, 'delete_post', { id: p.id })
+  })
 })

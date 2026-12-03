@@ -189,12 +189,12 @@ describe('publishing a post', () => {
   test('Bluesky keeps Japanese text written right after a link, and leaves an email address unlinked', async () => {
     up.clear()
     const typed =
-      '詳しくはhttps://example.com/newsをご覧ください（https://example.com/a）。Mail hello.world@example.com'
+      '詳しくはhttps://example.com/newsをご覧ください（https://example.com/a）。Mail hello.world@example.com or hi.example.com.au@example.com'
     const p = await c.ok('posts.save', { channels: ['bluesky'], text: typed, action: 'now' })
     await waitForPost(c, p.id, 'published')
     const rec = up.find((x) => x.path.endsWith('createRecord'))[0].body.record
     expect(rec.text).toBe(
-      '詳しくはexample.com/newsをご覧ください（example.com/a）。Mail hello.world@example.com',
+      '詳しくはexample.com/newsをご覧ください（example.com/a）。Mail hello.world@example.com or hi.example.com.au@example.com',
     )
     expect(rec.facets.map((f: any) => f.features[0].uri)).toEqual([
       'https://example.com/news',
@@ -2139,6 +2139,9 @@ describe('publishing a post', () => {
     expect((await c.ok('state')).general.workspaceName).toBe('a'.repeat(80))
     await c.ok('settings.saveGeneral', { workspaceName: 'Acme\nnews\u0000 desk' })
     expect((await c.ok('state')).general.workspaceName).toBe('Acme news desk')
+    // Spaces inside count once, as kept.
+    await c.ok('settings.saveGeneral', { workspaceName: `${'a'.repeat(39)}   ${'b'.repeat(39)}` })
+    expect((await c.ok('state')).general.workspaceName).toBe(`${'a'.repeat(39)} ${'b'.repeat(39)}`)
     await c.ok('settings.saveGeneral', { workspaceName: before })
   })
 
@@ -4976,5 +4979,120 @@ describe('Telegram and Discord when something changed there', () => {
       up2.state.dcForum = false
       delete up2.fail[HOOK]
     }
+  })
+})
+
+describe('publishing to X', () => {
+  const up2 = startUpstream()
+  let s2: Server
+  let c2: Awaited<ReturnType<typeof signIn>>
+  beforeAll(async () => {
+    s2 = await startServer({ upstream: up2.url, env: { WINGPOST_UPSTREAM_TIMEOUT_MS: '1000' } })
+    c2 = await signIn(s2)
+    await connectAll(c2)
+  })
+  afterAll(async () => {
+    await s2.stop()
+    void up2.stop()
+  })
+
+  test('a link to a .рф or .中国 address counts 23, as X counts it', async () => {
+    const check = async (text: string) =>
+      (await c2.ok('posts.check', { action: 'now', channels: ['x'], text })).problems as string[]
+    // 250 + 1 + 23 = 274: X takes it.
+    expect(await check('x'.repeat(250) + ' https://госуслуги.рф/ru/help/faq')).toEqual([])
+    // 260 + 1 + 23 = 284, and 258 + 1 + 23 = 282: X refuses them.
+    expect(await check('x'.repeat(260) + ' https://мвд.рф')).toEqual([
+      expect.stringContaining('X version is 4 characters too long'),
+    ])
+    expect(await check('x'.repeat(258) + ' https://新华网.中国')).toEqual([
+      expect.stringContaining('X version is 2 characters too long'),
+    ])
+  })
+
+  test('an X account signed in with X whose sign-in is read-only is told to reconnect, not to paste a token', async () => {
+    await c2.ok('channels.add', { platform: 'x', app: 'x' })
+    await c2.ok('channels.connect', { id: 'x-2' })
+    await c2.fetch('oauth/x/callback?oauth_token=rt1&oauth_verifier=v1', { redirect: 'manual' })
+    up2.fail['api.x.com/2/tweets'] = {
+      status: 403,
+      method: 'POST',
+      times: 1,
+      body: {
+        title: 'Unsupported Authentication',
+        type: 'https://api.twitter.com/2/problems/oauth1-permissions',
+        detail: 'Your client app is not configured with the appropriate oauth1 app permissions.',
+      },
+    }
+    try {
+      const p = await c2.ok('posts.save', { channels: ['x-2'], text: 'Read only', action: 'now' })
+      const got = await waitForPost(c2, p.id, 'failed')
+      expect(got.targets[0].error).toBe(
+        'X refused: this sign-in is read-only. Set App permissions to Read and write in the X developer portal, then reconnect X.',
+      )
+      await c2.ok('posts.remove', { id: p.id })
+    } finally {
+      delete up2.fail['api.x.com/2/tweets']
+    }
+  })
+
+  test('a thread whose first part was deleted on X says so, and to take X off the post', async () => {
+    up2.fail['api.x.com/2/tweets'] = {
+      status: 400,
+      body: { title: 'Invalid Request', detail: 'Bad part' },
+      method: 'POST',
+      after: 1,
+      times: 1,
+    }
+    const p = await c2.ok('posts.save', {
+      channels: ['x'],
+      text: 'Gone one',
+      thread: ['Gone two'],
+      action: 'now',
+    })
+    await waitForPost(c2, p.id, 'failed')
+    // Part 1 is deleted on X meanwhile: X refuses a reply to it.
+    up2.fail['api.x.com/2/tweets'] = {
+      status: 403,
+      body: {
+        title: 'Forbidden',
+        detail: 'You attempted to reply to a Tweet that is deleted or not visible to you.',
+      },
+      method: 'POST',
+      times: 1,
+    }
+    try {
+      await c2.ok('posts.retry', { id: p.id })
+      await until(async () =>
+        (await c2.ok('posts.get', { id: p.id })).failReason?.includes('deleted on X'),
+      )
+      const got = await waitForPost(c2, p.id, 'failed')
+      expect(got.failReason).toBe(
+        'X (@me_x): The post was deleted on X, so the rest has nothing to reply to. Take X off this post, or delete the post.',
+      )
+    } finally {
+      delete up2.fail['api.x.com/2/tweets']
+    }
+  }, 30_000)
+
+  test('alt text X turns away for a moment is sent again, so the photo goes out with it', async () => {
+    const m = await uploadPng(c2, 'alt.png', 'A chart of sales by month')
+    up2.fail['api.x.com/2/media/metadata'] = {
+      status: 503,
+      body: { title: 'Service Unavailable' },
+      method: 'POST',
+      times: 1,
+    }
+    up2.clear()
+    const p = await c2.ok('posts.save', {
+      channels: ['x'],
+      text: 'Chart',
+      media: [{ id: m.id }],
+      action: 'now',
+    })
+    await waitForPost(c2, p.id, 'published')
+    const tweet = up2.find((x) => x.path === '/2/tweets' && x.method === 'POST')[0]
+    const [id] = tweet.body.media.media_ids
+    expect(up2.state.xMedia[id].alt).toBe('A chart of sales by month')
   })
 })

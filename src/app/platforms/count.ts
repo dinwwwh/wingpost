@@ -26,8 +26,8 @@ const LIGHT: [number, number][] = [
   [8242, 8247],
 ]
 // Every domain ending (the IANA list): X and bsky.app link a name typed without https:// when it
-// ends in one, like cbc.ca or abc.net.au.
-const TLD = TLDS.filter((t) => /^[a-z]+$/.test(t)).join('|')
+// ends in one, like cbc.ca or abc.net.au. X counts a link to .рф or .中国 as 23 too.
+const TLD = TLDS.join('|')
 // A link's trailing punctuation ("see https://x.com.") is text, so it counts too, as do quotes
 // around it; a closing bracket ends the link only when it opens inside it (Foo_(bar)). A name
 // without https:// is no link right after @, $, # or a slash (so an email address is text, as on X).
@@ -36,9 +36,10 @@ const TLD = TLDS.filter((t) => /^[a-z]+$/.test(t)).join('|')
 const CJK =
   '\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Hangul}\\u3000-\\u303f\\uff00-\\uffef'
 const END = `(?:[^\\s.,;:!?()\\[\\]'"“”‘’«»…${CJK}]|\\)(?<=/\\S*\\([^\\s()]*\\)))`
-// Not one right before @ either: hello.world@example.com is an email address.
+// Not one right before @ either (hello.world@example.com is an email address), nor part of a
+// longer name (hello.com in hello.com.au@example.com).
 const bareHost = (ch: string) =>
-  `(?<![${ch}_@＠$#＃/.-])(?:[${ch}](?:[${ch}-]*[${ch}])?\\.)+(?:${TLD})\\b(?![@＠])`
+  `(?<![${ch}_@＠$#＃/.-])(?:[${ch}](?:[${ch}-]*[${ch}])?\\.)+(?:${TLD})\\b(?![@＠]|\\.[${ch}])`
 const bare = (ch: string) => `${bareHost(ch)}(?:/(?:[^\\s${CJK}]*${END})?)?`
 // X links a name with accented letters too (café.fr); bsky.app only plain ones. Not other
 // scripts or digits: Japanese right before example.com is text, and so is ١.fr.

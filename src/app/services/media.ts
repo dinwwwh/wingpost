@@ -149,6 +149,9 @@ export async function upload(
   data: Response,
   fileName: string,
   alt = '',
+  // Why the file may no longer be added once it is in: an agent's tool blocked meanwhile, say.
+  stopped = (): string | undefined =>
+    inst.auth.active(actor) ? undefined : 'This sign-in was ended, so the file was not added.',
 ) {
   if (!fileName.trim()) throw new UserError('Give the file a name.')
   if (alt.length > MAX_ALT) throw new UserError(`Alt text takes at most ${MAX_ALT} characters.`)
@@ -217,10 +220,11 @@ export async function upload(
     }
     const see = clear && (await oneAtATime(() => seeThrough(dest)).catch(() => false))
     // Signed out (or its token revoked) while the file came in: nothing changes after that.
-    if (!inst.auth.active(actor)) {
+    const why = stopped()
+    if (why) {
       rmSync(dest, { force: true })
       rmSync(`${dest}.thumb.webp`, { force: true })
-      throw new UserError('This sign-in was ended, so the file was not added.', 'FORBIDDEN')
+      throw new UserError(why, 'FORBIDDEN')
     }
     try {
       inst.db
