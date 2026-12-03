@@ -4,6 +4,7 @@ import {
   fewAtATime,
   type MediaFile,
   type Metrics,
+  PartGoneError,
   PartlyRead,
   pickMedia,
   type Platform,
@@ -213,9 +214,17 @@ export const threads: Platform = {
     for (const [i, part] of parts.entries()) {
       if (ids[i]) continue // already live from an earlier try
       const media = pickMedia(part.media, this.media)
-      const c = await container(ctx, userId, part.text, media, ids[i - 1])
+      // The post a later part replies to was deleted on Threads: every try would fail the same way.
+      const gone = (e: unknown) => {
+        if (i && e instanceof NotThere)
+          throw new PartGoneError(
+            'The post was deleted on Threads, so the rest has nothing to go under. Take Threads off this post, or delete the post.',
+          )
+        throw e
+      }
+      const c = await container(ctx, userId, part.text, media, ids[i - 1]).catch(gone)
       progress.sending(i)
-      ids[i] = await publish(ctx, userId, c)
+      ids[i] = await publish(ctx, userId, c).catch(gone)
       progress.created(i, ids[i])
     }
     const link = await api(ctx, ids[0], { fields: 'permalink' }).catch(() => null)

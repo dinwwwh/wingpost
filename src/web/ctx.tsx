@@ -63,6 +63,15 @@ export function OfflineBar() {
             (q.state.status === 'error' && unreachable(q.state.error))),
       ),
   )
+  // A restart or an upgrade: what failed is asked again until the server answers, and the bar goes.
+  React.useEffect(() => {
+    if (!off) return
+    const t = setInterval(
+      () => void queryClient.refetchQueries({ type: 'active', predicate: (q) => !!q.state.error }),
+      5000,
+    )
+    return () => clearInterval(t)
+  }, [off])
   if (!off) return null
   return (
     <Bar

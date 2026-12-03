@@ -107,6 +107,8 @@ const appRouter = {
     finishSetup: full
       .input(z.object({ timezone: z.string().optional() }).optional())
       .handler(({ input, context }) => {
+        // Finished already (on another device that still showed Setup): nothing changes.
+        if (settings.setupDone(context.inst)) return { ok: true }
         const zone = input?.timezone && zoneName(input.timezone)
         const pick = !!zone && context.inst.settings.get('timezone', null) === null
         if (pick) context.inst.settings.set('timezone', zone)

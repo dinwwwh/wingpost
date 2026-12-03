@@ -28,6 +28,8 @@ export function Unlock() {
     } catch (x) {
       setErr(errMsg(x))
       setBusy(false)
+      // The button was disabled while checking, which drops focus: back to the code.
+      document.getElementById('code-in')?.focus()
     }
   }
 

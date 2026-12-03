@@ -39,7 +39,9 @@ describe('serving under a sub-path', () => {
     // Uptime monitors and curl -I ask with HEAD.
     expect((await fetch(s.base + 'inbox', { method: 'HEAD' })).status).toBe(200)
     expect(html).toContain('manifest.webmanifest')
-    expect((await fetch(origin + '/wp')).status).toBe(200)
+    // Without the last slash it goes to the app's own address, where its service worker works.
+    const bare = await fetch(origin + '/wp', { redirect: 'manual' })
+    expect([bare.status, bare.headers.get('location')]).toEqual([302, '/wp/'])
     // A page at the old address (a bookmark, an app installed before the move) goes to the app.
     // As a path, so the browser stays on the address it used (https, behind a proxy).
     for (const old of ['/', '/settings']) {

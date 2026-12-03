@@ -61,7 +61,7 @@ export class SingleUserProvider implements AuthProvider {
   route(req: Request) {
     const p = new URL(req.url).pathname
     const base = this.inst.basePath
-    if (p === base.slice(0, -1)) return { inst: this.inst, path: '' }
+    // "/wp" (no last slash) is outside the app's scope and its service worker: it goes to "/wp/".
     if (!p.startsWith(base)) return null
     return { inst: this.inst, path: p.slice(base.length) }
   }

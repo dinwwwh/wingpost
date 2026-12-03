@@ -5,7 +5,7 @@ import { newId } from '../../core/auth/tokens'
 import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { PartlyRead, platform } from '../platforms'
-import { bytesFor, countFor, cut, withMention } from '../platforms/count'
+import { bytesFor, countFor, cut, linkCount, withMention } from '../platforms/count'
 import { channels as channelTable, inbox, posts, postTargets } from '../schema'
 import { auditReply } from './audit'
 import { rest, resting } from './background'
@@ -447,6 +447,9 @@ async function send(
     throw new UserError(
       `The reply is ${bytes} bytes; ${name} takes at most ${p.maxBytes}. Use fewer emoji.`,
     )
+  const links = linkCount(sent)
+  if (p.maxLinks && links > p.maxLinks)
+    throw new UserError(`The reply has ${links} links; ${name} takes at most ${p.maxLinks}.`)
   const ctx = channels.ctxFor(inst, id)
   const account = channels.find(inst, id)?.accountId
   const r = await channels.told(
