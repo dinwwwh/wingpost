@@ -628,7 +628,7 @@ describe('connecting a channel', () => {
       c,
       `error=access_denied&error_description=Permissions+error&state=${await fresh()}`,
     )
-    expect(cancel).toBe('Permissions error')
+    expect(cancel).toBe('Facebook sign-in was cancelled. Connect again to finish.')
     const log = readFileSync(join(s.dataDir, 'logs', 'wingpost.log'), 'utf8')
     for (const text of [bad, cancel, log]) expect(text).not.toContain('fb-app-secret')
 
@@ -903,7 +903,7 @@ describe('connecting a channel', () => {
     await c.ok('channels.connect', { id: 'x-2' })
     const cancel = await c.fetch('oauth/x/callback?denied=rt1', { redirect: 'manual' })
     const error = new URL(cancel.headers.get('location')!).searchParams.get('error')
-    expect(error).toBe('X sign-in was cancelled.')
+    expect(error).toBe('X sign-in was cancelled. Connect again to finish.')
     expect((await c.ok<any[]>('channels.list')).find((x) => x.id === 'x-2').account.name).toBe(
       'Second on X',
     )
@@ -1594,13 +1594,13 @@ describe('switching accounts and starting over', () => {
     // 299 letters, then an emoji: a cut at 300 characters falls inside it.
     const why = 'a'.repeat(299) + '🙂 more words'
     const r = await c.fetch(
-      `oauth/threads/callback?state=${state}&error=access_denied&error_description=${encodeURIComponent(why)}`,
+      `oauth/threads/callback?state=${state}&error=server_error&error_description=${encodeURIComponent(why)}`,
       { redirect: 'manual' },
     )
     expect(r.status).toBe(302)
     const back = new URL(r.headers.get('location')!)
     expect(back.pathname).toBe('/settings/channels')
-    expect(back.searchParams.get('error')).toStartWith('aaaa')
+    expect(back.searchParams.get('error')).toStartWith('Threads sign-in failed: aaaa')
   })
 
   test('a sign-in left open for a removed account does not land on a new account added after it', async () => {
@@ -1743,3 +1743,126 @@ test('the same account tested on two channels at once connects only one of them'
     void up2.stop()
   }
 }, 30_000)
+
+describe('signing in with a platform goes wrong', () => {
+  let s2: Server
+  let up2: ReturnType<typeof startUpstream>
+  let c: Client
+  beforeAll(async () => {
+    up2 = startUpstream()
+    s2 = await startServer({ upstream: up2.url })
+    c = await signIn(s2)
+  })
+  afterAll(async () => {
+    await s2.stop()
+    void up2.stop()
+  })
+  afterEach(() => {
+    for (const k of Object.keys(up2.fail)) delete up2.fail[k]
+  })
+  const back = (r: Response) => new URL(r.headers.get('location')!).searchParams
+  const stateOf = (url: string) => new URL(url).searchParams.get('state')
+
+  test('reconnecting while LinkedIn is signed in as someone else is refused, and the channel keeps its profile', async () => {
+    await connectLinkedIn(c)
+    up2.fail['api.linkedin.com/v2/userinfo'] = {
+      status: 200,
+      body: { sub: 'li999', name: 'A Colleague' },
+      times: 1,
+    }
+    const { url } = await c.ok('channels.connect', { id: 'linkedin' })
+    const res = await c.fetch(`oauth/linkedin/callback?code=good-code&state=${stateOf(url)}`, {
+      redirect: 'manual',
+    })
+    expect(back(res).get('error')).toContain(
+      'You signed in to LinkedIn as A Colleague, but this channel is Me on LinkedIn.',
+    )
+    const li = (await c.ok<any[]>('channels.list')).find((x) => x.id === 'linkedin')
+    expect(li.account.name).toBe('Me on LinkedIn')
+    expect(li.status).toBe('ok')
+    // Disconnect first, and the other profile can be connected.
+    await c.ok('channels.disconnect', { id: 'linkedin' })
+    up2.fail['api.linkedin.com/v2/userinfo'] = {
+      status: 200,
+      body: { sub: 'li999', name: 'A Colleague' },
+      times: 1,
+    }
+    const again = await c.ok('channels.connect', { id: 'linkedin' })
+    const ok = await c.fetch(`oauth/linkedin/callback?code=good-code&state=${stateOf(again.url)}`, {
+      redirect: 'manual',
+    })
+    expect(back(ok).get('connected')).toBe('1')
+  })
+
+  test('pressing Cancel on Facebook says the sign-in was cancelled', async () => {
+    await c.ok('channels.add', { platform: 'facebook' })
+    await c.ok('channels.saveKeys', { id: 'facebook', keys: { appId: '123', appSecret: 'sec' } })
+    const { url } = await c.ok('channels.connect', { id: 'facebook' })
+    const res = await c.fetch(
+      `oauth/facebook/callback?error_reason=user_denied&error=access_denied&error_description=Permissions+error.&state=${stateOf(url)}`,
+      { redirect: 'manual' },
+    )
+    expect(back(res).get('error')).toBe('Facebook sign-in was cancelled. Connect again to finish.')
+  })
+
+  test('X being down during sign-in shows the page title, not its HTML', async () => {
+    await c.ok('channels.add', { platform: 'x' })
+    await c.ok('channels.saveKeys', { id: 'x', keys: { apiKey: 'ck', apiSecret: 'cs' } })
+    const page =
+      '<!DOCTYPE html><html><head><title>Over capacity</title></head><body>Something is wrong with the callback.</body></html>'
+    up2.fail['api.x.com/oauth/request_token'] = { status: 503, body: page, times: 1 }
+    expect(await c.err('channels.connect', { id: 'x' })).toBe(
+      '400 X sign-in failed (503): Over capacity',
+    )
+    await c.ok('channels.connect', { id: 'x' })
+    up2.fail['api.x.com/oauth/access_token'] = { status: 503, body: page, times: 1 }
+    const res = await c.fetch('oauth/x/callback?oauth_token=rt1&oauth_verifier=v1', {
+      redirect: 'manual',
+    })
+    expect(back(res).get('error')).toBe('X sign-in failed (503): Over capacity')
+  })
+
+  test('an expired X sign-in says to start again, not that the keys are wrong', async () => {
+    await c.ok('channels.connect', { id: 'x' })
+    up2.fail['api.x.com/oauth/access_token'] = {
+      status: 401,
+      body: { errors: [{ code: 89, message: 'Invalid or expired token.' }] },
+      times: 1,
+    }
+    const res = await c.fetch('oauth/x/callback?oauth_token=rt1&oauth_verifier=v1', {
+      redirect: 'manual',
+    })
+    expect(back(res).get('error')).toBe('This X sign-in expired. Start it again.')
+  })
+
+  test('an Instagram permission the person did not allow shows as not granted', async () => {
+    await c.ok('channels.add', { platform: 'instagram' })
+    await c.ok('channels.saveKeys', {
+      id: 'instagram',
+      keys: { appId: '66', appSecret: 'ig-secret' },
+    })
+    const { url } = await c.ok('channels.connect', { id: 'instagram' })
+    up2.fail['api.instagram.com/oauth/access_token'] = {
+      status: 200,
+      body: {
+        data: [
+          {
+            access_token: 'ig-short',
+            user_id: '88',
+            permissions:
+              'instagram_business_basic,instagram_business_content_publish,instagram_business_manage_comments',
+          },
+        ],
+      },
+      times: 1,
+    }
+    const res = await c.fetch(`oauth/instagram/callback?code=good-code&state=${stateOf(url)}`, {
+      redirect: 'manual',
+    })
+    expect(back(res).get('connected')).toBe('1')
+    const ig = (await c.ok<any[]>('channels.list')).find((x) => x.id === 'instagram')
+    const perm = (id: string) => ig.permissions.find((p: any) => p.id === id).granted
+    expect(perm('instagram_business_manage_insights')).toBe(false)
+    expect(perm('instagram_business_content_publish')).toBe(true)
+  })
+})
