@@ -198,6 +198,7 @@ export function removePassword(inst: Instance, actor: Actor | null) {
 }
 
 export function removeStorage(inst: Instance, actor: Actor | null) {
+  const had = !!savedPassword(inst)
   inst.settings.delete('backupStorage')
   inst.settings.delete('backupsMade')
   inst.secrets.delete(SECRET)
@@ -206,7 +207,7 @@ export function removeStorage(inst: Instance, actor: Actor | null) {
   inst.audit.add(
     actor,
     'backup.storage',
-    'Removed the backup storage. Backups already in it are left there.',
+    `Removed the backup storage${had ? ' and its backup password' : ''}. Backups already in it are left there.`,
   )
 }
 
@@ -253,7 +254,10 @@ function explain(e: unknown): UserError {
   if (e instanceof UserError) return e
   const code = (e as { code?: string })?.code ?? ''
   const msg = errMsg(e)
-  const err = new UserError(HINTS[code] ?? (code && code !== msg ? `${msg} (${code})` : msg))
+  const err = new UserError(
+    HINTS[code] ??
+      (!code ? msg : code === msg ? `The storage answered ${code}.` : `${msg} (${code})`),
+  )
   err.cause = e
   return err
 }
@@ -427,6 +431,28 @@ async function remote(inst: Instance, name: string) {
 
 const AGE = 'age-encryption.org/v1'
 
+/** A download from storage that stops answering fails, as a backup does, instead of waiting forever. */
+function watched(inst: Instance, src: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> {
+  let timer: Timer | undefined
+  const arm = (c: TransformStreamDefaultController<Uint8Array>) => {
+    clearTimeout(timer)
+    timer = setTimeout(
+      () => c.error(new UserError('The backup storage stopped answering. Nothing was changed.')),
+      inst.upstreamTimeoutMs * 5,
+    )
+  }
+  return src.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      start: arm,
+      transform(chunk, c) {
+        arm(c)
+        c.enqueue(chunk)
+      },
+      flush: () => clearTimeout(timer),
+    }),
+  )
+}
+
 /** Decrypts into `dest`. False when the password is wrong. */
 async function decrypt(src: ReadableStream<Uint8Array>, password: string, dest: string) {
   const d = new Decrypter()
@@ -463,12 +489,19 @@ export function dropOpened(dataDir: string) {
 export async function openBackup(
   dataDir: string,
   from: { file: string } | { name: string },
-  o: { here: () => Instance | null; ask?: () => Promise<string>; locked: string },
+  o: {
+    here: () => Instance | null
+    ask?: () => Promise<string>
+    /** What to do when the saved password does not open it, or (`noPassword`) none is saved. */
+    locked: string
+    noPassword?: string
+  },
 ): Promise<{ file: string; done: () => void }> {
   const tmp = join(backupsDir(dataDir), `.open-${Date.now()}.tar`)
   const done = () => rmSync(tmp, { force: true })
   try {
     let src: Blob
+    let read = (): ReadableStream<Uint8Array> => src.stream()
     if ('file' in from) {
       src = Bun.file(from.file)
       const head = await src
@@ -487,17 +520,18 @@ export async function openBackup(
       const inst = o.here()
       if (!inst) throw new UserError('Set up backup storage first')
       src = await remote(inst, from.name)
+      read = () => watched(inst, src.stream())
       // Encrypted backups are named .tar.age.
       if (!from.name.endsWith('.age')) {
-        await Bun.write(tmp, src)
+        await Bun.write(tmp, new Response(read()))
         return { file: tmp, done }
       }
     }
     const inst = o.here()
     const saved = inst ? savedPassword(inst) : undefined
-    if (!(saved && (await decrypt(src.stream(), saved, tmp)))) {
-      if (!o.ask) throw new UserError(o.locked)
-      if (!(await decrypt(src.stream(), await o.ask(), tmp)))
+    if (!(saved && (await decrypt(read(), saved, tmp)))) {
+      if (!o.ask) throw new UserError(saved ? o.locked : (o.noPassword ?? o.locked))
+      if (!(await decrypt(read(), await o.ask(), tmp)))
         throw new UserError('Wrong backup password. Nothing was changed.')
     }
     return { file: tmp, done }
@@ -936,6 +970,8 @@ export async function stageRestore(
       here: () => inst,
       locked:
         'This backup needs a password other than the one saved here. Restore it with the command below.',
+      noPassword:
+        'This backup is encrypted, and no backup password is saved here. Restore it with the command below, which asks for it.',
     },
   )
   try {

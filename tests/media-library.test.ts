@@ -3,10 +3,14 @@ import { existsSync, mkdirSync, readdirSync, rmSync, utimesSync, writeFileSync }
 import { join } from 'node:path'
 import { crc32 } from 'node:zlib'
 
+import { type Browser, chromium, type Page } from 'playwright'
+
 import { indexTar } from '../src/core/tar'
 import {
   client,
   connectAll,
+  connectLinkedIn,
+  connectTelegram,
   connectThreads,
   memoryRise,
   mp4,
@@ -425,5 +429,206 @@ describe('odd files and files in use', () => {
     expect(await c.err('media.remove', { id: m.id })).toBe(
       '409 live.png is live already, on a post that did not finish going out. To delete it, delete that post first.',
     )
+  })
+})
+
+/** EXIF (big-endian TIFF) that says where the photo was taken: 51° 30' 2" N. */
+function gpsTiff() {
+  const b = Buffer.alloc(80)
+  b.write('MM', 0, 'latin1')
+  b.writeUInt16BE(42, 2)
+  b.writeUInt32BE(8, 4)
+  // IFD0: one entry, GPSInfo, pointing at the GPS IFD at 26.
+  b.writeUInt16BE(1, 8)
+  b.writeUInt16BE(0x8825, 10)
+  b.writeUInt16BE(4, 12)
+  b.writeUInt32BE(1, 14)
+  b.writeUInt32BE(26, 18)
+  b.writeUInt32BE(0, 22)
+  // GPS IFD: latitude ref N, latitude 51/1 30/1 2/1.
+  b.writeUInt16BE(2, 26)
+  b.writeUInt16BE(1, 28)
+  b.writeUInt16BE(2, 30)
+  b.writeUInt32BE(2, 32)
+  b.write('N\0', 36, 'latin1')
+  b.writeUInt16BE(2, 40)
+  b.writeUInt16BE(5, 42)
+  b.writeUInt32BE(3, 44)
+  b.writeUInt32BE(56, 48)
+  b.writeUInt32BE(0, 52)
+  for (const [i, v] of [51, 30, 2].entries()) {
+    b.writeUInt32BE(v, 56 + i * 8)
+    b.writeUInt32BE(1, 60 + i * 8)
+  }
+  return b
+}
+
+/** A WebP photo with EXIF, as some phones and apps save them. */
+async function webpWithExif(w: number, h: number) {
+  const simple = Buffer.from(await new Bun.Image(photo(w, h)).webp().bytes())
+  const vp8 = simple.subarray(12) // the 'VP8 ' chunk
+  const exif = gpsTiff()
+  const chunk = (type: string, data: Buffer) => {
+    const head = Buffer.alloc(8)
+    head.write(type, 0, 'latin1')
+    head.writeUInt32LE(data.length, 4)
+    return Buffer.concat([head, data, data.length % 2 ? Buffer.alloc(1) : Buffer.alloc(0)])
+  }
+  const x = Buffer.alloc(10)
+  x[0] = 0x08 // has EXIF
+  x.writeUIntLE(w - 1, 4, 3)
+  x.writeUIntLE(h - 1, 7, 3)
+  const body = Buffer.concat([Buffer.from('WEBP'), chunk('VP8X', x), vp8, chunk('EXIF', exif)])
+  const head = Buffer.alloc(8)
+  head.write('RIFF', 0, 'latin1')
+  head.writeUInt32LE(body.length, 4)
+  return Buffer.concat([head, body])
+}
+
+/** A PNG photo with an eXIf chunk. */
+function pngWithExif(w: number, h: number) {
+  const png = photo(w, h)
+  const chunk = (type: string, data: Buffer) => {
+    const b = Buffer.alloc(12 + data.length)
+    b.writeUInt32BE(data.length)
+    b.write(type, 4, 'latin1')
+    data.copy(b, 8)
+    b.writeUInt32BE(crc32(b.subarray(4, 8 + data.length)), 8 + data.length)
+    return b
+  }
+  // After the signature (8) and IHDR (25).
+  return Buffer.concat([png.subarray(0, 33), chunk('eXIf', gpsTiff()), png.subarray(33)])
+}
+
+describe('where a photo was taken', () => {
+  test('a WebP or PNG photo reaches Bluesky without the EXIF that says where it was taken', async () => {
+    // As a JPEG does (publish-a-post): Bluesky keeps and serves the file as it is.
+    for (const [bytes, name] of [
+      [await webpWithExif(300, 200), 'IMG_0001.webp'],
+      [pngWithExif(300, 200), 'IMG_0002.png'],
+    ] as const) {
+      const m = await upload(c, bytes, name)
+      up.clear()
+      const p = await c.ok('posts.save', {
+        channels: ['bluesky'],
+        text: 'From my phone',
+        media: [{ id: m.id }],
+        action: 'now',
+      })
+      await waitForPost(c, p.id, 'published')
+      const sent: Uint8Array = up.find((x) => x.path.endsWith('uploadBlob'))[0].body
+      expect(Buffer.from(sent).includes(gpsTiff())).toBe(false)
+    }
+  })
+})
+
+/** A video `bytes` long in all, its header first, as it is saved for the web. */
+function video(seconds: number, bytes: number) {
+  const box = (type: string, ...parts: Buffer[]) => {
+    const body = Buffer.concat(parts)
+    const head = Buffer.alloc(8)
+    head.writeUInt32BE(8 + body.length)
+    head.write(type, 4, 'latin1')
+    return Buffer.concat([head, body])
+  }
+  const mvhd = Buffer.alloc(100)
+  mvhd.writeUInt32BE(600, 12)
+  mvhd.writeUInt32BE(Math.round(seconds * 600), 16)
+  const tkhd = Buffer.alloc(84)
+  tkhd.writeInt32BE(0x10000, 40)
+  tkhd.writeInt32BE(0x10000, 56)
+  tkhd.writeUInt32BE(1280 * 65536, 76)
+  tkhd.writeUInt32BE(720 * 65536, 80)
+  const head = Buffer.concat([
+    box('ftyp', Buffer.from('isom\0\0\0\0')),
+    box('moov', box('mvhd', mvhd), box('trak', box('tkhd', tkhd))),
+  ])
+  const mdat = Buffer.alloc(8)
+  mdat.writeUInt32BE(bytes - head.length)
+  mdat.write('mdat', 4, 'latin1')
+  return new Blob([head, mdat, new Uint8Array(bytes - head.length - 8)])
+}
+
+describe('the Media page says what the limits count', () => {
+  let browser: Browser
+  let page: Page
+  beforeAll(async () => {
+    await c.ok('settings.finishSetup')
+    browser = await chromium.launch()
+    page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+    await page.goto(s.base)
+    await page.getByRole('button', { name: 'Full', exact: true }).click()
+    await page.locator('#code-in').fill(await s.code('full', 'Browser'))
+    await page.getByRole('button', { name: 'Unlock workspace' }).click()
+    await page.locator('#code-in').waitFor({ state: 'hidden' })
+  })
+  afterAll(async () => {
+    await browser?.close()
+  })
+  /** Opens a file on the Media page and returns what its details say for `what` (Size, Length). */
+  async function detail(name: string, what: string) {
+    await page.goto(s.base + 'media')
+    await page.locator('.mtile', { hasText: name }).click()
+    const side = page.getByRole('complementary', { name: 'File details' })
+    await side.locator('.med-name', { hasText: name }).waitFor()
+    return side
+      .locator('dt', { hasText: what })
+      .locator('xpath=following-sibling::dd[1]')
+      .innerText()
+  }
+  const check = async (ch: string, id: string) =>
+    (await c.ok('posts.check', { channels: [ch], text: 'Clip', media: [{ id }], action: 'draft' }))
+      .problems as string[]
+
+  test('a video Telegram refuses as larger than 50 MB shows as larger than 50 MB', async () => {
+    await connectTelegram(c)
+    // 52,000,000 bytes: a MB is 1,000,000 bytes, as the channel limits count it.
+    const m = await upload(c, video(30, 52_000_000), 'clip.mp4')
+    expect(await check('telegram', m.id)).toContain(
+      'clip.mp4 is larger than 50 MB, the Telegram limit.',
+    )
+    expect(await detail('clip.mp4', 'Size')).toBe('52.0 MB')
+    expect(await page.locator('.mtile', { hasText: 'clip.mp4' }).innerText()).toContain('52.0 MB')
+  })
+
+  test("a video's length is rounded up, as the limits count it", async () => {
+    await connectLinkedIn(c)
+    // 2.6 s: LinkedIn takes 3 s or more. 1200.4 s: X takes up to 20:00.
+    const short = await upload(c, mp4(2.6), 'short.mp4')
+    const long = await upload(c, mp4(1200.4), 'twenty.mp4')
+    expect(await check('linkedin', short.id)).toContain(
+      'short.mp4 is 2.6 s long; LinkedIn takes videos of 3 s or more.',
+    )
+    expect(await check('x', long.id)).toContain(
+      'twenty.mp4 is 20:01 long; X takes videos up to 20:00.',
+    )
+    expect(await detail('twenty.mp4', 'Length')).toBe('20:01')
+  })
+
+  test('a Draft session, which cannot delete, is not told how deleting works', async () => {
+    const m = await upload(c, photo(40, 40), 'cover.png')
+    await c.ok('posts.save', {
+      channels: ['x'],
+      text: 'Soon',
+      media: [{ id: m.id }],
+      action: 'draft',
+    })
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } })
+    const drafter = await ctx.newPage()
+    try {
+      await drafter.goto(s.base)
+      await drafter.getByRole('button', { name: 'Draft', exact: true }).click()
+      await drafter.locator('#code-in').fill(await s.code('draft', 'Helper'))
+      await drafter.getByRole('button', { name: 'Unlock workspace' }).click()
+      await drafter.locator('#code-in').waitFor({ state: 'hidden' })
+      await drafter.goto(s.base + 'media')
+      await drafter.locator('.mtile', { hasText: 'cover.png' }).click()
+      const side = drafter.getByRole('complementary', { name: 'File details' })
+      await side.locator('.med-name', { hasText: 'cover.png' }).waitFor()
+      expect(await side.getByRole('button', { name: 'Delete' }).count()).toBe(0)
+      expect(await side.innerText()).not.toContain('Deleting it')
+    } finally {
+      await ctx.close()
+    }
   })
 })

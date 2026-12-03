@@ -252,11 +252,12 @@ export function showDetail(el: HTMLElement | null) {
 }
 
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+/** In the units channel limits use (1 MB = 1,000,000 bytes), so a file over one never looks under. */
 export function bytes(n: number) {
-  if (n < 1024) return `${n} B`
-  if (n < 1024 ** 2) return `${Math.round(n / 1024)} KB`
-  if (n < 1024 ** 3) return `${(n / 1024 ** 2).toFixed(1)} MB`
-  return `${(n / 1024 ** 3).toFixed(1)} GB`
+  if (n < 1000) return `${n} B`
+  if (n < 1e6) return `${Math.round(n / 1000)} KB`
+  if (n < 1e9) return `${(Math.ceil(n / 1e5) / 10).toFixed(1)} MB`
+  return `${(Math.ceil(n / 1e8) / 10).toFixed(1)} GB`
 }
 /** 1234 -> 1.2K, 56789 -> 57K, 999600 -> 1.0M (not 1000K). */
 export const fmtN = (n: number) =>
