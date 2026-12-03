@@ -369,6 +369,18 @@ export const decode = (s: string) =>
   })
 
 /** The JSON answer, or an ApiError. `waitMs` is a platform's own idea of when to try again. */
+/**
+ * The sign-in page sent back an error instead of a code. Facebook's text for a cancel is only
+ * "Permissions error.", so a cancel is named as one.
+ */
+export function signInRefused(params: URLSearchParams, name: string) {
+  const e = params.get('error')
+  if (!e) return
+  if (e === 'access_denied' || e.startsWith('user_cancelled'))
+    throw new Error(`${name} sign-in was cancelled. Connect again to finish.`)
+  throw new Error(`${name} sign-in failed: ${params.get('error_description') ?? e}`)
+}
+
 export async function jsonOrThrow(res: Response, what: string, waitMs = 0): Promise<any> {
   const text = await res.text()
   let body: any = text

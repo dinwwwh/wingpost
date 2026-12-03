@@ -43,11 +43,12 @@ import { loadWebAssets } from './web/assets'
 
 /** A path typed at a prompt, as a shell would read it: no spaces around it or quotes (a file dropped
  * into the terminal), and ~ for the home folder. */
-const asPath = (v: string) =>
-  v
-    .trim()
-    .replace(/^(['"])(.*)\1$/, '$2')
-    .replace(/^~(?=$|\/)/, () => homedir())
+const asPath = (v: string) => {
+  const t = v.trim()
+  // Quoted, or with each space as "\ " (Terminal and iTerm2).
+  const q = /^(['"])(.*)\1$/.exec(t)
+  return (q ? q[2] : t.replace(/\\(.)/g, '$1')).replace(/^~(?=$|\/)/, () => homedir())
+}
 
 const COMMANDS = [
   { value: 'serve', label: 'Start the server' },
@@ -70,7 +71,7 @@ export function cli() {
     .usage('[options] [command]')
     .version(`${BRAND.name} ${BRAND.version}`, '-v, --version', 'Print the version')
     .helpOption('-h, --help', 'Show help')
-    .helpCommand('help [command]', 'Show help for a command')
+    .helpCommand(false)
     .option(
       '--data <dir>',
       `Data folder. Everything ${BRAND.name} keeps lives here (default ./data, /data in Docker)`,
@@ -149,6 +150,16 @@ Run with no command in a terminal to pick one from a menu.`,
     .argument('[file.tar]', 'Where to save it')
     .description('Export posts, replies, analytics and media to a tar file')
     .action(go('export'))
+  // commander's own help command shows all the help for a name it does not know.
+  program
+    .command('help')
+    .argument('[command]')
+    .description('Show help for a command')
+    .action((name: string | undefined, _o: unknown, c: Command) => {
+      const cmd = name ? program.commands.find((x) => x.name() === name) : program
+      if (!cmd) c.error(`error: unknown command '${name}'`, { exitCode: 2 })
+      cmd.help()
+    })
   return program
 }
 
@@ -224,13 +235,16 @@ async function run(cmd: string, args: string[], flags: Flags) {
   }
   // Saves to `file`, asking before replacing one (or refusing without a terminal, unless --yes).
   const saveTo = async (file: string, make: () => Response | Promise<Response>) => {
+    if (!file) throw new Error(`Give a file name, like ${BRAND.bin}.tar.`)
     const there = existsSync(file)
-    if (there && statSync(file).isDirectory())
+    // "folder/" names a folder, which dirname() would drop.
+    const folder = /[\\/]$/.test(file)
+    const dir = folder ? file : dirname(file)
+    if (!existsSync(dir)) throw new Error(`There is no folder at ${dir}.`)
+    if (folder || (there && statSync(file).isDirectory()))
       throw new Error(
         `${file} is a folder. Give a file name, like ${join(file, `${BRAND.bin}.tar`)}.`,
       )
-    if (!existsSync(dirname(resolve(file))))
-      throw new Error(`There is no folder at ${dirname(file)}.`)
     if (there && !flags.yes && !(ask && (await confirm(`Replace ${file}?`, false))))
       throw new Error(
         `${file} is there already. Pick another name${ask ? '' : ', or pass --yes to replace it'}.`,

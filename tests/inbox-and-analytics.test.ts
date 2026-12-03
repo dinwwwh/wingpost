@@ -1440,7 +1440,8 @@ describe('saving X credits', () => {
       }
       for (let i = 0; i < 3; i++) await c2.ok('inbox.sync')
       expect(await gap()).toBe(240)
-      // Signed in to X as @second_x: a new account, with no quiet run behind it.
+      // Disconnected, then signed in to X as @second_x: a new account, with no quiet run behind it.
+      await c2.ok('channels.disconnect', { id: 'x' })
       await c2.ok('channels.connect', { id: 'x' })
       await c2.fetch('oauth/x/callback?oauth_token=rt1&oauth_verifier=v1', { redirect: 'manual' })
       const now = (await c2.ok<any[]>('channels.list')).find((x) => x.id === 'x')

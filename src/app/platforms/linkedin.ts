@@ -12,6 +12,7 @@ import {
   POLLS_10_MIN,
   pollWait,
   SetupError,
+  signInRefused,
 } from './types'
 
 const API = 'https://api.linkedin.com'
@@ -248,8 +249,7 @@ export const linkedin: Platform = {
   },
 
   async callback(ctx, params, redirectUri) {
-    if (params.get('error'))
-      throw new Error(params.get('error_description') ?? params.get('error')!)
+    signInRefused(params, 'LinkedIn')
     const code = params.get('code')
     if (!code) throw new Error('LinkedIn did not return a code')
     const r = await jsonOrThrow(

@@ -689,6 +689,10 @@ export function restoreBackup(
     const had = existsSync(join(dataDir, BRAND.dbFile))
     const pending = file === join(backupsDir(dataDir), PENDING)
     const before = pending ? null : waiting(dataDir)
+    // Taken out of the way before the swap: stopped after it, the next start must not restore it
+    // again (its copy of the data from before would then be the backup's). Stopped before, the
+    // stage goes at the next start, and the data stays as it was.
+    if (pending) renameSync(file, join(stage, PENDING))
     const kept = before
       ? dropDatabase(dataDir, before.access)
       : setAside(dataDir, 'pre-restore', Date.now())
@@ -709,9 +713,7 @@ export function restoreBackup(
       join(backupsDir(dataDir), NOTE),
       JSON.stringify(had ? { ...note, access: kept && basename(kept) } : note),
     )
-    // Done: stopped while the old media is deleted, the next start must not restore it again (its
-    // copy of the data from before would then be the backup's).
-    if (pending) for (const f of [file, `${file}.json`]) rmSync(f, { force: true })
+    if (pending) rmSync(`${file}.json`, { force: true })
     return { kept }
   } finally {
     rmSync(stage, { recursive: true, force: true })

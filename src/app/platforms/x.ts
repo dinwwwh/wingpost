@@ -49,21 +49,20 @@ const keysOf = (ctx: PlatformCtx): OAuth1Keys => {
 
 /** OAuth 1 sign-in calls answer with form fields. */
 async function formOrThrow(res: Response, what: string) {
-  const text = await res.text()
-  if (!res.ok) {
-    let msg = text
-    try {
-      msg = JSON.parse(text)?.errors?.[0]?.message ?? text
-    } catch {}
+  if (res.ok) return new URLSearchParams(await res.text())
+  const e: Error = await jsonOrThrow(res, what).catch((x: Error) => x)
+  // A 401 is wrong keys, or (on the way back) a sign-in token X no longer takes.
+  if (res.status === 401)
     throw new Error(
-      res.status === 401
-        ? `${what} failed: X refused the API key. Check the key and secret, and that the callback URL is in the app's User authentication settings.`
-        : /callback/i.test(msg)
-          ? `${what} failed: X does not know this callback URL. Add it to the app's User authentication settings.`
-          : `${what} failed (${res.status}): ${msg.slice(0, 300)}`,
+      /expired token/i.test(e.message)
+        ? 'This X sign-in expired. Start it again.'
+        : `${what} failed: X refused the API key. Check the key and secret, and that the callback URL is in the app's User authentication settings.`,
     )
-  }
-  return new URLSearchParams(text)
+  if (/callback url/i.test(e.message))
+    throw new Error(
+      `${what} failed: X does not know this callback URL. Add it to the app's User authentication settings.`,
+    )
+  throw e
 }
 
 /** When X says a limit resets (epoch seconds): per 15-minute window, and per day. */
@@ -292,7 +291,7 @@ export const x: Platform = {
 
   async callback(ctx, params) {
     const req = tokenOf(ctx).request
-    if (params.get('denied')) throw new Error('X sign-in was cancelled.')
+    if (params.get('denied')) throw new Error('X sign-in was cancelled. Connect again to finish.')
     const verifier = params.get('oauth_verifier')
     if (!req || req.token !== params.get('oauth_token') || !verifier)
       throw new Error('This X sign-in expired. Start it again.')

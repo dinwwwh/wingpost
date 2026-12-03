@@ -11,6 +11,7 @@ import {
   pollWait,
   REPLY_PAGES,
   SetupError,
+  signInRefused,
 } from './types'
 
 /**
@@ -229,8 +230,7 @@ export function metaApi(o: {
 
   /** Trades the code from the sign-in for a 60-day token, and keeps it. */
   async function signIn(ctx: PlatformCtx, params: URLSearchParams, redirectUri: string) {
-    if (params.get('error'))
-      throw new Error(params.get('error_description') ?? params.get('error')!)
+    signInRefused(params, o.name)
     // Instagram adds "#_" to the code.
     const code = params.get('code')?.replace(/#_$/, '')
     if (!code) throw new Error(`${o.name} did not return a code`)
@@ -248,11 +248,17 @@ export function metaApi(o: {
       }),
       `${o.name} sign-in`,
     )
-    // Instagram may wrap its answer in `data`.
+    // Instagram may wrap its answer in `data`, and says which permissions the person allowed.
+    const first = short.data?.[0] ?? short
+    const allowed: string[] | undefined = !first.permissions
+      ? undefined
+      : typeof first.permissions === 'string'
+        ? first.permissions.split(',')
+        : first.permissions
     const q = new URLSearchParams({
       grant_type: o.exchange,
       client_secret: secret,
-      access_token: (short.data?.[0] ?? short).access_token,
+      access_token: first.access_token,
     })
     const long = await jsonOrThrow(
       await ctx.fetch(`${o.graph}/access_token?${q}`),
@@ -264,7 +270,7 @@ export function metaApi(o: {
       userId: '',
       username: '',
       at: Date.now(),
-      scopes: ctx.scopes,
+      scopes: allowed ? ctx.scopes.filter((x) => allowed.includes(x)) : ctx.scopes,
     })
   }
 

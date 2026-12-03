@@ -1019,6 +1019,12 @@ export async function finishOAuth(inst: Instance, platformId: string, params: UR
       const free = p.choices?.(ctxFor(inst, r.id)).find((c) => !twinOf(inst, r.id, c.id))
       if (free) acc = await p.choose(ctxFor(inst, r.id, true), free.id)
     }
+    // Signed in as someone else (the platform's page was still signed in to another account):
+    // posts made for this account must not go out as that one. Disconnect first to switch.
+    if (r.accountName && r.accountId && acc.id !== r.accountId && !twinOf(inst, r.id, acc.id))
+      throw new UserError(
+        `You signed in to ${p.name} as ${acc.handle ?? acc.name}, but this channel is ${r.accountHandle ?? r.accountName}. Sign out of ${p.name}, then connect again as ${r.accountHandle ?? r.accountName}. To switch accounts, disconnect this channel first.`,
+      )
     await connectedAs(inst, r.id, acc)
     return acc
   })

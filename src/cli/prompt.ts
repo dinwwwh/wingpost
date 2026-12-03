@@ -4,7 +4,11 @@ import * as p from '@clack/prompts'
 
 /** True when we can ask: both ends are a terminal and the user did not pass --yes. */
 export const canPrompt = (flags: { yes?: unknown } = {}) =>
-  process.stdin.isTTY && process.stdout.isTTY && !flags.yes && !process.env.CI
+  process.stdin.isTTY &&
+  process.stdout.isTTY &&
+  !flags.yes &&
+  // CI=false (or 0) is not a CI run.
+  ['', 'false', '0'].includes(process.env.CI ?? '')
 
 /** Thrown when Ctrl-C or Esc ends a prompt: the command stops, after its clean-up runs. */
 export class Cancelled extends Error {

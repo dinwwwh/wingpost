@@ -12,6 +12,7 @@ import {
   type RemoteReply,
   REPLY_PAGES,
   SetupError,
+  signInRefused,
 } from './types'
 
 // Each Graph version works for about two years: v25.0 until July 2028.
@@ -199,8 +200,7 @@ export const facebook: Platform = {
   },
 
   async callback(ctx, params, redirectUri) {
-    if (params.get('error'))
-      throw new Error(params.get('error_description') ?? params.get('error')!)
+    signInRefused(params, 'Facebook')
     const code = params.get('code')
     if (!code) throw new Error('Facebook did not return a code')
     const id = ctx.keys.appId.trim(),

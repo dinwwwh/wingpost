@@ -703,3 +703,69 @@ test('Ctrl-C during a backup to a file leaves no part of it behind', async () =>
   expect(existsSync(`${file}.part`)).toBe(false)
   expect(existsSync(file)).toBe(false)
 }, 30_000)
+
+describe('the command line with odd input', () => {
+  test('a backup or export to a folder that is not there, or with no file name, says so in plain words', async () => {
+    const dir = tmp('wp-odd')
+    expect((await runCli(dir, 'migrate')).code).toBe(0)
+    const missing = `${join(tmp('wp-odd-out'), 'backups')}/`
+    for (const cmd of ['backup', 'export']) {
+      const r = await runCli(dir, cmd, missing)
+      expect(r.code).toBe(1)
+      expect(r.err.trim()).toBe(`There is no folder at ${missing}.`)
+    }
+    // As `wingpost export "$OUT"` with OUT unset: nothing saved, and Activity does not say it was.
+    const r = await runCli(dir, 'export', '')
+    expect(r.code).toBe(1)
+    expect(r.err.trim()).toBe('Give a file name, like wingpost.tar.')
+    const db = new Database(join(dir, 'wingpost.sqlite'), { readonly: true })
+    try {
+      expect(db.query("SELECT 1 FROM audit WHERE action = 'data.export'").all()).toEqual([])
+    } finally {
+      db.close()
+    }
+  })
+
+  test('a backup file dropped into a macOS terminal, with its spaces as "\\ ", is found', async () => {
+    const old = tmp('wp-odd')
+    expect((await runCli(old, 'access-code')).code).toBe(0)
+    const folder = join(tmp('wp-odd-file'), 'My Backups')
+    mkdirSync(folder)
+    const file = join(folder, 'b.tar')
+    expect((await runCli(old, 'backup', file)).code).toBe(0)
+    const data = join(tmp('wp-odd-new'), 'data')
+    const t = pty(['restore', '--data', data])
+    await t.see('Backup file')
+    // Terminal and iTerm2 put a backslash before each space, and a space after.
+    t.send(`${file.replaceAll(' ', '\\ ')} `)
+    t.send(KEY.enter)
+    expect(await t.exit()).toBe(0)
+    expect(existsSync(join(data, 'wingpost.sqlite'))).toBe(true)
+  }, 30_000)
+
+  test('help for a command that does not exist says so', async () => {
+    const r = await runCli(tmp('wp-odd'), 'help', 'bogus')
+    expect(r.code).toBe(2)
+    expect(r.err).toContain("error: unknown command 'bogus'")
+    const ok = await runCli(tmp('wp-odd'), 'help', 'backup')
+    expect(ok.code).toBe(0)
+    expect(ok.out).toContain('Usage: wingpost backup')
+  })
+
+  test('CI=false in a terminal still asks', async () => {
+    const dir = tmp('wp-odd')
+    expect((await runCli(dir, 'migrate')).code).toBe(0)
+    // pty() leaves CI out, so the terminal is started here.
+    let screen = ''
+    const proc = Bun.spawn([...BIN, 'access-code', '--data', dir], {
+      env: { ...process.env, CI: 'false' },
+      terminal: { cols: 100, rows: 30, data: (_t, d) => (screen += new TextDecoder().decode(d)) },
+    })
+    const end = Date.now() + 15_000
+    while (!/What can this session do|One-time code/.test(screen) && Date.now() < end)
+      await Bun.sleep(30)
+    proc.kill()
+    await proc.exited
+    expect(screen).toContain('What can this session do')
+  })
+})
