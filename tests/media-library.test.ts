@@ -383,3 +383,47 @@ test('a file a crash left half added, never in Media, is cleared at the next sta
     await b.stop()
   }
 })
+
+describe('odd files and files in use', () => {
+  test('an older MOV from a camera is taken as a video, and an AVIF is not called an iPhone photo', async () => {
+    const box = (type: string, size: number) => {
+      const b = new Uint8Array(size)
+      new DataView(b.buffer).setUint32(0, size)
+      b.set(new TextEncoder().encode(type), 4)
+      return b
+    }
+    // Older QuickTime: wide, mdat, moov, with no ftyp box first.
+    const mov = new Uint8Array([...box('wide', 8), ...box('mdat', 72), ...box('moov', 24)])
+    const r = await sendFile(c, mov, 'Camera clip.MOV')
+    expect(r.status).toBe(200)
+    expect((await r.json()).mime).toBe('video/quicktime')
+    // An AVIF may name the brand it shares with HEIC first.
+    const avif = await sendFile(c, '\0\0\0\x1cftypmif1\0\0\0\0mif1avifmiaf', 'photo.avif')
+    expect((await avif.json()).error).toBe(
+      'photo.avif: only JPEG, PNG, GIF, WebP, MP4, MOV and WebM files are supported.',
+    )
+  })
+
+  test('a photo live on part of a thread that did not finish says to delete the post to delete it', async () => {
+    const m = await upload(c, photo(40, 40), 'live.png')
+    // Part one goes out on Bluesky with the photo; part two is refused.
+    up.fail['com.atproto.repo.createRecord'] = {
+      status: 400,
+      body: { message: 'Nope' },
+      after: 1,
+      times: 20,
+    }
+    const p = await c.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Part one',
+      thread: ['Part two'],
+      media: [{ id: m.id }],
+      action: 'now',
+    })
+    await waitForPost(c, p.id, 'failed')
+    delete up.fail['com.atproto.repo.createRecord']
+    expect(await c.err('media.remove', { id: m.id })).toBe(
+      '409 live.png is live already, on a post that did not finish going out. To delete it, delete that post first.',
+    )
+  })
+})

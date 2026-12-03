@@ -50,9 +50,16 @@ export function save(inst: Instance, actor: Actor, input: z.infer<typeof saveInp
   const all = list(inst)
   const old = input.id ? all.find((g) => g.id === input.id) : undefined
   if (input.id && !old) throw new UserError('Group not found', 'NOT_FOUND')
-  const name = (input.name ?? old?.name ?? '').trim()
-  if (!name) throw new UserError('Give the group a name.')
-  if (all.some((g) => g.id !== input.id && g.name.toLowerCase() === name.toLowerCase()))
+  // One way to write "é", whatever the keyboard or a paste used.
+  const name = (input.name ?? old?.name ?? '').normalize('NFC').trim()
+  // Two names that look the same are the same: no case, and no invisible characters.
+  const seen = (n: string) =>
+    n
+      .normalize('NFC')
+      .replace(/\p{Cf}/gu, '')
+      .toLowerCase()
+  if (!seen(name).trim()) throw new UserError('Give the group a name.')
+  if (all.some((g) => g.id !== input.id && seen(g.name) === seen(name)))
     throw new UserError(`There is already a group called ${name}.`, 'CONFLICT')
   const ids = [...new Set(input.channels ?? old?.channels ?? [])]
   if (!ids.length) throw new UserError('Pick at least one channel.')

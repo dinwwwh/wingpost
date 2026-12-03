@@ -102,12 +102,14 @@ function Signed() {
       return 'all'
     }
   })
-  const setShow = React.useCallback((v: string) => {
-    setShowState(v)
+  React.useEffect(() => {
     try {
-      localStorage.setItem(SHOW, v)
+      localStorage.setItem(SHOW, show)
     } catch {}
-  }, [])
+  }, [show])
+  // A group or channel deleted is forgotten: a new channel may get the same id later.
+  if (st.data && show !== 'all' && !channelsFor(st.data, show)) setShowState('all')
+  const tab = useRoute().path.split('/')[0]
   // The first load failed (a bad connection, a restarting server): say so, not a blank page.
   if (!st.data)
     // Kept while it asks again: a query with no data has no error during a retry.
@@ -124,11 +126,15 @@ function Signed() {
     canWrite: allows(scope, 'write'),
     canFull: scope === 'full',
     tz: s.general.timezone,
-    compose: (init = {}) => setComp(init),
+    // Calendar and Queue show a group or a channel: a new post made there goes there.
+    compose: (init = {}) =>
+      setComp(
+        showChannels && ['', 'queue'].includes(tab) ? { channels: showChannels, ...init } : init,
+      ),
     // A deleted group or channel shows every channel again.
     show: showChannels ? show : 'all',
     showChannels,
-    setShow,
+    setShow: setShowState,
   }
   return (
     <Ctx.Provider value={ctx}>

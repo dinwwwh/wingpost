@@ -28,7 +28,13 @@ type Tool = {
 
 const f = posts.saveInput.shape
 const postInput = z.strictObject({
-  channels: f.channels.describe('Channel ids, e.g. ["x", "bluesky"]'),
+  // A post on no channel would wait unseen: for an agent it is a group with none that can post.
+  channels: f.channels
+    .min(
+      1,
+      'Name at least one channel (list_channels). A group lists only the ones a post can go to.',
+    )
+    .describe('Channel ids, e.g. ["x", "bluesky"]'),
   text: f.text.describe('Main post text'),
   overrides: z
     .record(z.string(), f.text.nullable())

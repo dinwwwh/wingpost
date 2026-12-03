@@ -136,4 +136,31 @@ describe('channel groups', () => {
       'Facebook and Bluesky',
     ])
   })
+
+  test("a group name that looks blank, or looks like another group's, is refused", async () => {
+    expect(await c.err('groups.save', { name: '\u200b ', channels: ['x'] })).toBe(
+      '400 Give the group a name.',
+    )
+    const g = await c.ok('groups.save', { name: 'Café', channels: ['x'] })
+    // The same name pasted from a Mac file name (é as e and an accent).
+    expect(await c.err('groups.save', { name: 'Cafe\u0301', channels: ['bluesky'] })).toBe(
+      '409 There is already a group called Café.',
+    )
+    await c.ok('groups.remove', { id: g.id })
+  })
+
+  test("an agent can't make a post on no channel, as a group with none that can post would give", async () => {
+    const m = mcpClient(
+      s.base,
+      (await c.ok('tokens.create', { name: 'Bot', scope: 'draft' })).token,
+    )
+    const r = await m('tools/call', {
+      name: 'create_draft',
+      arguments: { channels: [], text: 'For the group' },
+    })
+    expect(JSON.stringify(r.body)).toContain(
+      'Name at least one channel (list_channels). A group lists only the ones a post can go to.',
+    )
+    expect((await c.ok<any[]>('posts.list', {})).map((p) => p.text)).not.toContain('For the group')
+  })
 })
