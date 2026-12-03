@@ -146,6 +146,9 @@ describe('channel groups', () => {
     expect(await c.err('groups.save', { name: 'Cafe\u0301', channels: ['bluesky'] })).toBe(
       '409 There is already a group called Café.',
     )
+    // Hidden characters around or inside it change nothing either.
+    for (const look of ['Café \u200b', 'Cafe\u200b\u0301'])
+      expect(await c.err('groups.save', { name: look, channels: ['bluesky'] })).toStartWith('409 ')
     await c.ok('groups.remove', { id: g.id })
   })
 

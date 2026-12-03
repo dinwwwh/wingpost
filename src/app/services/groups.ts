@@ -55,10 +55,11 @@ export function save(inst: Instance, actor: Actor, input: z.infer<typeof saveInp
   // Two names that look the same are the same: no case, and no invisible characters.
   const seen = (n: string) =>
     n
-      .normalize('NFC')
       .replace(/\p{Cf}/gu, '')
+      .normalize('NFC')
+      .trim()
       .toLowerCase()
-  if (!seen(name).trim()) throw new UserError('Give the group a name.')
+  if (!seen(name)) throw new UserError('Give the group a name.')
   if (all.some((g) => g.id !== input.id && seen(g.name) === seen(name)))
     throw new UserError(`There is already a group called ${name}.`, 'CONFLICT')
   const ids = [...new Set(input.channels ?? old?.channels ?? [])]

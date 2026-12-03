@@ -480,3 +480,30 @@ test('hundreds of wrong codes from many networks end every unused code, so guess
     await own.stop()
   }
 })
+
+describe('a device signed in again', () => {
+  // A server of its own: the wrong codes tried above are still counted on the shared one.
+  let s: Server
+  beforeAll(async () => {
+    s = await startServer()
+  })
+  afterAll(() => s.stop())
+  test('revoking a phone that signed in twice also ends the agent token it made the first time', async () => {
+    const owner = await signIn(s, 'full', 'Owner desk')
+    const phone = await signIn(s, 'full', 'Lost phone')
+    const { token } = await phone.ok('tokens.create', { name: 'Phone agent', scope: 'write' })
+    // The same browser signs in again with a new code.
+    await phone.ok('auth.redeem', { code: await s.code('full', 'Lost phone') })
+    const id = (await phone.ok<any[]>('access.sessions')).find((x) => x.current).id
+    expect((await mcpClient(s.base, token)('ping')).status).toBe(200)
+    expect(await owner.ok('access.revoke', { id })).toEqual({ ok: true, tokens: 1 })
+    expect((await mcpClient(s.base, token)('ping')).status).toBe(401)
+  })
+
+  test('a device name from the command line is trimmed and at most 80 characters', async () => {
+    const blank = await signIn(s, 'read', '   ')
+    expect((await blank.ok('auth.me')).actor.name).not.toMatch(/^\s*$/)
+    const long = await signIn(s, 'read', ` ${'x'.repeat(5000)} `)
+    expect((await long.ok('auth.me')).actor.name).toBe('x'.repeat(80))
+  })
+})

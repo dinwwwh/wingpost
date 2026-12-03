@@ -400,13 +400,16 @@ async function run(cmd: string, args: string[], flags: Flags) {
               'full',
             )
           : 'full')) as Scope
+      // As for an MCP token: no spaces around it, at most 80 characters.
       const name =
-        typeof flags.name === 'string'
+        (typeof flags.name === 'string'
           ? flags.name
           : ask
-            ? (await text('Name this device (optional)', { placeholder: 'e.g. iPhone' })) ||
-              undefined
-            : undefined
+            ? await text('Name this device (optional)', { placeholder: 'e.g. iPhone' })
+            : ''
+        )
+          .trim()
+          .slice(0, 80) || undefined
       const { code, expiresAt } = inst.auth.createCode(scope, name)
       inst.audit.add(
         CLI,

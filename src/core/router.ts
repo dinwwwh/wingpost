@@ -48,6 +48,8 @@ export const coreRouter = {
           })
         // A sign-in replaces this browser's session: the old one would stay signed in, unseen.
         if (context.actor?.kind === 'session') {
+          // Its agents stay this browser's: revoking it later ends them too.
+          inst.auth.moveTokens(context.actor.id, r.session.id)
           inst.auth.revokeSession(context.actor.id)
           inst.audit.add(context.actor, 'session.signout', 'Signed out')
         }

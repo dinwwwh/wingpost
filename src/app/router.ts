@@ -528,7 +528,7 @@ const appRouter = {
     restore: full.input(z.object({ name: z.string() })).handler(async ({ input, context }) => {
       const { inst, actor } = context
       if (!inst.restart) throw new UserError('This server can’t restart itself. Use the command.')
-      await backup.stageRestore(inst, input.name, inst.migrationIds, actor?.name ?? 'Someone')
+      await backup.stageRestore(inst, input.name, inst.migrationIds, actor)
       inst.audit.add(actor, 'backup.restore', `Started restoring ${input.name}. Wingpost restarts.`)
       setTimeout(() => inst.restart?.(), 500)
       return { ok: true }
