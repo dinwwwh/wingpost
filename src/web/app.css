@@ -1816,11 +1816,16 @@ textarea,
 }
 
 /* Over a dialog on a phone there is no tab bar, and its buttons sit at the bottom: toasts show at
-   the top instead. */
+   the top instead, under the dialog's header with its Close button. */
 @media (max-width: 640px) {
   body:has(.cm-backdrop) [data-slot='toast-region'] {
-    top: calc(12px + env(safe-area-inset-top, 0px));
+    top: calc(64px + env(safe-area-inset-top, 0px));
     bottom: auto;
+  }
+  /* What is scrolled into view lands between the top bar and the tab bar, not under them. */
+  html {
+    scroll-padding-top: 57px;
+    scroll-padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
   }
 }
 

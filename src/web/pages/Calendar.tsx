@@ -11,6 +11,7 @@ import {
   fromZoned,
   hourLabel,
   isDate,
+  isPhone,
   orpc,
   parts,
   plural,
@@ -142,10 +143,20 @@ export function Calendar() {
   const byDay = React.useMemo(() => postsByDay(q.data ?? [], tz), [q.data, tz])
 
   // A day in the month opens in the week view, where every post on it shows.
+  // On a phone the week is a long list: it opens at the day tapped.
+  const jump = React.useRef<string | null>(null)
   const openWeek = (d: string) => {
     setAnchor(d)
     pickView('week')
+    jump.current = d
   }
+  // Once the week's posts are in, so the days above it no longer grow.
+  React.useEffect(() => {
+    const d = jump.current
+    if (!d || !q.data) return
+    jump.current = null
+    if (isPhone()) document.querySelector(`.ag-day[data-day="${d}"]`)?.scrollIntoView()
+  }, [view, anchor, q.data])
   const step = (n: number) =>
     setAnchor(view === 'week' ? addDays(anchor, 7 * n) : addMonths(anchor, n))
   const days = Array.from({ length: 7 }, (_, i) => addDays(start, i))
@@ -442,7 +453,7 @@ export function Calendar() {
               const p = parts(d)
               const list = byDay.get(d) ?? []
               return (
-                <section key={d} className={d === t ? 'ag-day ag-today' : 'ag-day'}>
+                <section key={d} data-day={d} className={d === t ? 'ag-day ag-today' : 'ag-day'}>
                   <div className="ag-h">
                     <span className="ag-num">{p.num}</span>
                     <span className="ag-dow">{p.dow}</span>

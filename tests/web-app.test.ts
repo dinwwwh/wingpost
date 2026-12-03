@@ -1897,9 +1897,12 @@ describe('web app', () => {
     // A new part is numbered as the next one.
     expect(await dialog.locator('.tnum').last().textContent()).toBe('3/3')
     await dialog.getByLabel('Thread post 2').fill('')
-    await dialog.getByLabel('Thread post 3').fill('b'.repeat(320))
+    await dialog.locator('.tp-text').nth(1).fill('b'.repeat(320))
     await see(alert, 'Thread post 2 is 20 characters too long for Bluesky.')
     expect(await dialog.locator('.tnum').last().textContent()).toBe('2/2')
+    // The part named in the problem is the one labelled with that number.
+    const long = dialog.getByLabel('Thread post 2', { exact: true })
+    expect(await long.inputValue()).toBe('b'.repeat(320))
     await ctx.close()
   }, 30_000)
 
@@ -6141,6 +6144,455 @@ describe('many posts at one time, and Back after a closed post', () => {
       expect(await range.textContent()).toBe(looked)
       await page.context().close()
       await api.ok('posts.remove', { id: p.id })
+    }, 30_000)
+  })
+})
+
+// The composer: what it shows, against what the server takes and sends.
+describe('composer against the server', () => {
+  let s: Server, up: ReturnType<typeof startUpstream>, browser: Browser, c: Client
+
+  async function login(page: Page, scope: Scope, name: string) {
+    await page.goto(s.base)
+    await page.getByRole('button', { name: SCOPE_LABEL[scope], exact: true }).click()
+    await page.locator('#code-in').fill(await s.code(scope, name))
+    await page.getByRole('button', { name: 'Unlock workspace' }).click()
+    await gone(page.locator('#code-in'))
+  }
+
+  /** Picks exactly these channels with the chips. */
+  async function only(dialog: Locator, names: string[]) {
+    for (const b of await dialog.locator('.chp').all())
+      if (
+        ((await b.getAttribute('aria-pressed')) === 'true') !==
+        names.includes((await b.getAttribute('aria-label'))!)
+      )
+        await b.click()
+  }
+  const xName = async () =>
+    (await c.ok<any[]>('channels.list')).find((ch) => ch.id === 'x').account.name
+
+  beforeAll(async () => {
+    up = startUpstream()
+    s = await startServer({ upstream: up.url })
+    browser = await chromium.launch()
+    c = await signIn(s, 'full', 'API')
+    await connectAll(c)
+    await c.ok('settings.finishSetup')
+  })
+  afterAll(async () => {
+    await browser?.close()
+    await s.stop()
+    void up.stop()
+  })
+
+  describe('the composer', () => {
+    test('a channel turned off elsewhere while a new post is open can be left out, and the post still schedules', async () => {
+      const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+      try {
+        await login(page, 'full', 'Turned off meanwhile')
+        await page.getByRole('button', { name: 'New post', exact: true }).click()
+        const dialog = page.getByRole('dialog')
+        await dialog.getByLabel('Post text').fill('Goes where it can')
+        await see(dialog, '3 of 3 selected')
+        // Turned off on another device; the app hears of it on its next look.
+        await c.ok('channels.setEnabled', { id: 'x', enabled: false })
+        const fresh = page.waitForResponse('**/api/rpc/state')
+        await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+        await fresh
+        await page.waitForTimeout(800)
+        // Either X still shows, so it can be taken off, or it is left out of the post.
+        const name = (await c.ok<any[]>('channels.list')).find((ch) => ch.id === 'x').name
+        const chip = dialog.locator(`.chp[aria-label="${name}"]`)
+        if (await chip.count()) await chip.click()
+        await dialog.getByRole('button', { name: 'Schedule' }).click()
+        await gone(dialog)
+        const saved = (await c.ok<any[]>('posts.list', { status: ['scheduled'] })).find(
+          (p) => p.text === 'Goes where it can',
+        )
+        expect(saved.channels).not.toContain('x')
+        await c.ok('posts.remove', { id: saved.id })
+      } finally {
+        await c.ok('channels.setEnabled', { id: 'x', enabled: true })
+        await page.close()
+      }
+    }, 30_000)
+
+    test('a post already out on X does not count new words against X, which never gets them', async () => {
+      up.fail['com.atproto.repo.createRecord'] = { status: 400, body: {}, times: 4 }
+      const p = await c.ok('posts.save', {
+        channels: ['x', 'bluesky'],
+        text: 'Out on X only',
+        action: 'now',
+      })
+      await waitForPost(c, p.id, 'failed')
+      delete up.fail['com.atproto.repo.createRecord']
+      const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+      try {
+        await login(page, 'full', 'Partly out')
+        await page.goto(`${s.base}?post=${p.id}`)
+        const dialog = page.getByRole('dialog')
+        await see(dialog, 'This post failed to publish')
+        // 290 characters: too long for X (280), but X has its post already; Bluesky takes 300.
+        await page.locator('#cm-text').fill('a'.repeat(290))
+        await page.waitForTimeout(1000)
+        // The server finds nothing wrong.
+        expect(await dialog.locator('.err').count()).toBe(0)
+        const left = await dialog.locator('.ed-bar .ring > span').textContent()
+        expect(Number(left)).toBeGreaterThanOrEqual(0)
+        await dialog.getByRole('button', { name: 'Publish now' }).click()
+        await gone(dialog)
+        await waitForPost(c, p.id, 'published')
+      } finally {
+        await page.close()
+      }
+    }, 30_000)
+
+    test('a channel picked again brings back the main text, not the tab of a channel left picked', async () => {
+      const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+      try {
+        await login(page, 'full', 'Tabs')
+        await page.getByRole('button', { name: 'New post', exact: true }).click()
+        const dialog = page.getByRole('dialog')
+        await only(dialog, ['X', 'Bluesky'])
+        await dialog.locator('.ctab', { hasText: await xName() }).click()
+        // Bluesky taken off: only X is left, so the tabs go and typing is for all.
+        await dialog.getByRole('button', { name: 'Bluesky', exact: true }).click()
+        await gone(dialog.locator('.ctabs'))
+        await page.locator('#cm-text').fill('Hello')
+        // Put back: what is typed next is still the main text, for both.
+        await dialog.getByRole('button', { name: 'Bluesky', exact: true }).click()
+        await see(dialog.locator('.ctabs'))
+        await page.locator('#cm-text').fill('Hello, both of you')
+        await dialog.getByRole('button', { name: 'Save draft' }).click()
+        await gone(dialog)
+        const post = (await c.ok<any[]>('posts.list', {})).find((p) => p.text.startsWith('Hello'))
+        expect({ text: post.text, overrides: post.overrides }).toEqual({
+          text: 'Hello, both of you',
+          overrides: {},
+        })
+        await c.ok('posts.remove', { id: post.id })
+      } finally {
+        await page.close()
+      }
+    }, 30_000)
+
+    test('with a keyboard, removing a thread post keeps focus in the text, not on the alt text of a photo added before', async () => {
+      const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+      try {
+        await login(page, 'full', 'Keyboard')
+        await page.getByRole('button', { name: 'New post', exact: true }).click()
+        const dialog = page.getByRole('dialog')
+        await only(dialog, ['X', 'Bluesky'])
+        await page.locator('#cm-text').fill('A photo and a thread')
+        await dialog.locator('input[type=file][accept^="image"]').setInputFiles({
+          name: 'photo.png',
+          mimeType: 'image/png',
+          buffer: PNG,
+        })
+        await see(dialog.getByLabel('Alt text for photo.png'))
+        await dialog.getByLabel('Alt text for photo.png').fill('A tiny square')
+        await page.locator('#cm-text').focus()
+        await dialog.getByRole('button', { name: 'Add to thread' }).click()
+        await dialog.getByLabel('Thread post 2').fill('Second')
+        await dialog.getByRole('button', { name: 'Remove post 2' }).press('Enter')
+        await gone(dialog.getByLabel('Thread post 2'))
+        const at = await page.evaluate(() => document.activeElement?.id ?? '')
+        expect(at).not.toStartWith('alt-')
+      } finally {
+        await page.close()
+      }
+    }, 30_000)
+
+    test('a file deleted from the library while a post is open is named as a problem before saving', async () => {
+      const file = await uploadPng(c, 'gone-soon.png', 'Soon gone')
+      const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+      try {
+        await login(page, 'full', 'Deleted file')
+        await page.getByRole('button', { name: 'New post', exact: true }).click()
+        const dialog = page.getByRole('dialog')
+        await only(dialog, ['Bluesky'])
+        await page.locator('#cm-text').fill('With a photo')
+        await dialog.getByRole('button', { name: 'Library' }).click()
+        await dialog.getByRole('button', { name: 'gone-soon.png' }).click()
+        await see(dialog.getByLabel('Alt text for gone-soon.png'))
+        // Deleted on another device, or by an agent.
+        await c.ok('media.remove', { id: file.id })
+        await page.locator('#cm-text').fill('With a photo, deleted meanwhile')
+        await page.waitForTimeout(1500)
+        const before = (await dialog.locator('.err').allTextContents()).join(' ')
+        // Saving says so; the list of problems should have said so first.
+        await dialog.getByRole('button', { name: 'Save draft' }).click()
+        await see(dialog.locator('.err'), 'not in the media library')
+        expect(before).toContain('not in the media library')
+      } finally {
+        await page.close()
+      }
+    }, 30_000)
+  })
+})
+
+// Media library: what a person sees on the Media page.
+describe('the Media page, from the keyboard and when it cannot load', () => {
+  let s: Server, browser: Browser
+  const up = startUpstream()
+
+  async function login(page: Page, name: string) {
+    await page.goto(s.base)
+    await page.getByRole('button', { name: 'Full', exact: true }).click()
+    await page.locator('#code-in').fill(await s.code('full', name))
+    await page.getByRole('button', { name: 'Unlock workspace' }).click()
+    await page.locator('#code-in').waitFor({ state: 'hidden', timeout: T })
+  }
+
+  /** What has the keyboard focus: a button's text, or BODY when focus fell to the top of the page. */
+  const focused = (page: Page) =>
+    page.evaluate(() =>
+      document.activeElement === document.body || !document.activeElement
+        ? 'BODY'
+        : (document.activeElement.textContent ?? '').trim(),
+    )
+
+  beforeAll(async () => {
+    s = await startServer({ upstream: up.url })
+    await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')
+    browser = await chromium.launch()
+  })
+  afterAll(async () => {
+    await browser?.close()
+    await s.stop()
+    void up.stop()
+  })
+
+  describe('the Media page', () => {
+    test('alt text written in Media goes into a new post that already had the file', async () => {
+      const c = await signIn(s, 'full', 'API')
+      await uploadPng(c, 'kept.png', '')
+      const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+      try {
+        await login(page, 'Alt writer')
+        // A new post with the file, left unsent.
+        await page.getByRole('button', { name: 'New post', exact: true }).click()
+        await page.locator('#cm-text').fill('Half an idea')
+        await page.getByRole('button', { name: 'Library' }).click()
+        await page.locator('.lib-item', { hasText: 'kept.png' }).click()
+        await see(page.getByLabel('Alt text for kept.png'))
+        await page.keyboard.press('Escape')
+        await page.getByRole('dialog').waitFor({ state: 'hidden', timeout: T })
+        // The alt text is written in Media, then the file is used in a new post.
+        await page.goto(s.base + 'media')
+        await page.locator('.mtile', { hasText: 'kept.png' }).click()
+        await page.locator('.med-alt').fill('A green leaf')
+        await page.getByRole('button', { name: 'Use in new post' }).click()
+        const alt = page.getByRole('dialog').getByLabel('Alt text for kept.png')
+        await see(alt)
+        expect(await alt.inputValue()).toBe('A green leaf')
+      } finally {
+        await page.close()
+      }
+    }, 30_000)
+
+    test('with a keyboard, uploading a file keeps focus on the Upload button', async () => {
+      const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+      try {
+        await login(page, 'Keyboard uploader')
+        await page.goto(s.base + 'media')
+        const button = page.getByRole('button', { name: 'Upload' })
+        await button.focus()
+        // The upload takes a moment, as on a real connection.
+        await page.route('**/api/media?*', async (r) => {
+          await new Promise((ok) => setTimeout(ok, 500))
+          await r.continue()
+        })
+        const chooser = page.waitForEvent('filechooser')
+        await page.keyboard.press('Enter')
+        await (await chooser).setFiles({ name: 'keys.png', mimeType: 'image/png', buffer: PNG })
+        await see(page.locator('.toast'), 'Uploaded keys.png')
+        expect(await focused(page)).toBe('Upload')
+      } finally {
+        await page.close()
+      }
+    }, 30_000)
+
+    test('with a keyboard, deleting a file leaves focus in the library, not at the top of the page', async () => {
+      const c = await signIn(s, 'full', 'API')
+      await upload(c, PNG, 'gone-soon.png', 'A dot')
+      const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+      try {
+        await login(page, 'Keyboard deleter')
+        await page.goto(s.base + 'media')
+        await page.locator('.mtile', { hasText: 'gone-soon.png' }).focus()
+        await page.keyboard.press('Enter')
+        const side = page.getByRole('complementary', { name: 'File details' })
+        await see(side.locator('.med-name'), 'gone-soon.png')
+        await side.getByRole('button', { name: 'Delete' }).focus()
+        await page.keyboard.press('Enter')
+        await page.keyboard.press('Enter')
+        await see(page.locator('.toast'), 'Deleted gone-soon.png')
+        await side.waitFor({ state: 'hidden', timeout: T })
+        expect(await focused(page)).not.toBe('BODY')
+      } finally {
+        await page.close()
+      }
+    }, 30_000)
+
+    test('a library that cannot load says so, rather than showing no files and 0 B used', async () => {
+      const c = await signIn(s, 'full', 'API')
+      await uploadPng(c, 'there.png')
+      const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+      try {
+        await login(page, 'Patchy')
+        await page.route('**/api/rpc/media/list*', (r) =>
+          r.fulfill({ status: 500, contentType: 'application/json', body: '{}' }),
+        )
+        await page.goto(s.base + 'media')
+        await see(page.locator('.med-tool'))
+        // Asked three times (two retries), then given up.
+        await page.waitForTimeout(5000)
+        const text = await page.locator('.med').innerText()
+        expect(text).not.toContain('0 B used')
+        expect(text).toContain('Could not load the files. Try again in a moment.')
+      } finally {
+        await page.close()
+      }
+    }, 30_000)
+  })
+})
+
+// On a phone: what a person needs next is on screen, not under the tab bar, the composer's
+// buttons or a message.
+describe('what is next stays in view on a phone', () => {
+  let s: Server, up: ReturnType<typeof startUpstream>, browser: Browser
+  beforeAll(async () => {
+    up = startUpstream()
+    s = await startServer({ upstream: up.url })
+    browser = await chromium.launch()
+    const api = await signIn(s, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    await api.ok('settings.saveGeneral', { timezone: 'UTC' })
+  })
+  afterAll(async () => {
+    await browser?.close()
+    await s.stop()
+    void up.stop()
+  })
+
+  async function phone(device = 'iPhone 13') {
+    const ctx = await browser.newContext({ ...devices[device] })
+    const page = await ctx.newPage()
+    await page.goto(s.base)
+    await page.locator('#code-in').fill(await s.code('full', 'Phone'))
+    await page.getByRole('button', { name: 'Unlock workspace' }).click()
+    await page.locator('#code-in').waitFor({ state: 'hidden', timeout: T })
+    return { ctx, page }
+  }
+  /** What a tap in the middle of the element lands on: true when it is the element itself. */
+  const tappable = (page: Page, selector: string) =>
+    page.evaluate((sel) => {
+      const e = document.querySelector(sel)!
+      const r = e.getBoundingClientRect()
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+      return !!hit && (hit === e || e.contains(hit))
+    }, selector)
+
+  describe('on a phone', () => {
+    test('a long conversation opens with its reply box and Send above the tab bar', async () => {
+      const api = await signIn(s, 'full', 'API')
+      const p = await api.ok('posts.save', { channels: ['x'], text: 'Long talk', action: 'now' })
+      const conv = (await waitForPost(api, p.id, 'published')).targets[0].remoteId
+      up.state.xMentions = Array.from({ length: 12 }, (_, i) => ({
+        id: String(500 + i),
+        text: `Message ${i}, long enough to take two lines on a phone screen like this one`,
+        author_id: '7',
+        conversation_id: conv,
+        created_at: new Date(Date.now() - (20 - i) * 60_000).toISOString(),
+      }))
+      await api.ok('inbox.sync')
+      const { ctx, page } = await phone()
+      await page.goto(s.base + 'inbox')
+      await page.locator('.th', { hasText: 'Message 11' }).click()
+      await page.locator('#reply-in').waitFor({ timeout: T })
+      await page.waitForTimeout(500)
+      // Tapping the reply box or Send reaches them, not the tab bar over them.
+      expect(await tappable(page, '#reply-in')).toBe(true)
+      expect(await tappable(page, '.replybox button[type=submit]')).toBe(true)
+      await ctx.close()
+    }, 30_000)
+
+    test('a post that cannot be saved says why where it can be seen, not under the buttons', async () => {
+      const { ctx, page } = await phone()
+      await page.getByRole('button', { name: 'New post' }).first().click()
+      await page.locator('#cm-text').fill('Written on the train')
+      await page.waitForTimeout(600)
+      await ctx.setOffline(true)
+      await page.getByRole('button', { name: 'Save draft' }).click()
+      const err = page.locator('.cm-dialog .err', { hasText: "Can't reach Wingpost" })
+      await err.waitFor({ timeout: T })
+      await page.waitForTimeout(1000) // the smooth scroll to it
+      expect(await tappable(page, '.cm-dialog .err')).toBe(true)
+      await ctx.setOffline(false)
+      await ctx.close()
+    }, 30_000)
+
+    test('a long message over the composer leaves its Close button free to tap', async () => {
+      const { ctx, page } = await phone()
+      await page.getByRole('button', { name: 'New post' }).first().click()
+      await page
+        .locator('.cm-dialog input[type=file]')
+        .first()
+        .setInputFiles({
+          name: 'IMG_0001 from the holiday at the beach.HEIC',
+          mimeType: 'image/heic',
+          buffer: Buffer.from('not a photo a browser can read'),
+        })
+      await page.locator('.toast').waitFor({ timeout: T })
+      await page.waitForTimeout(300)
+      expect(await tappable(page, '.cm-head button[aria-label=Close]')).toBe(true)
+      await ctx.close()
+    }, 30_000)
+
+    test('a day tapped in the month view opens its week at that day', async () => {
+      const api = await signIn(s, 'full', 'API')
+      // A post on each day of a week ahead, so the week is longer than the screen.
+      const now = new Date()
+      const toMonday = (8 - now.getUTCDay()) % 7 || 7
+      const d = now.getUTCDate() + toMonday + 7
+      const monday = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), d, 10)
+      for (let i = 0; i < 7; i++)
+        await api.ok('posts.save', {
+          channels: ['bluesky'],
+          text: `Day ${i} of the week`,
+          action: 'draft',
+          scheduledAt: new Date(monday + i * 86_400_000),
+        })
+      const sunday = new Date(monday + 6 * 86_400_000)
+      const { ctx, page } = await phone()
+      await page
+        .getByRole('group', { name: 'Calendar view' })
+        .getByRole('button', { name: 'Month' })
+        .click()
+      if (sunday.getUTCMonth() !== now.getUTCMonth())
+        await page.getByRole('button', { name: 'Next month', exact: true }).click()
+      const mon = sunday.toLocaleString('en', { month: 'short', timeZone: 'UTC' })
+      await page
+        .getByRole('button', { name: new RegExp(`^${mon} ${sunday.getUTCDate()}: 1 post`) })
+        .click()
+      const row = page.locator('.ag-row', { hasText: 'Day 6 of the week' })
+      await row.waitFor({ timeout: T })
+      await page.waitForTimeout(500)
+      // The day tapped is on screen, under the top bar and above the tab bar.
+      const r = (await row.boundingBox())!
+      const top = (await page.locator('.e-top').boundingBox())!
+      const nav = (await page.locator('.e-nav').boundingBox())!
+      expect({
+        belowTopBar: r.y >= top.y + top.height,
+        aboveTabBar: r.y + r.height <= nav.y,
+      }).toEqual({
+        belowTopBar: true,
+        aboveTabBar: true,
+      })
+      await ctx.close()
     }, 30_000)
   })
 })

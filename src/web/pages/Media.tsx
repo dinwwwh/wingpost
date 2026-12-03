@@ -100,9 +100,18 @@ export function Media() {
   const input = React.useRef<HTMLInputElement>(null)
   const shown = items.filter(matches(f))
   const cur = items.find((m) => m.id === sel) ?? null
+  const uploadBtn = React.useRef<HTMLButtonElement>(null)
+  // The details close with the file: the keyboard goes on to the next file, not the top of the page.
+  const deleted = (id: string) => {
+    const i = shown.findIndex((m) => m.id === id)
+    const next = shown[i + 1] ?? shown[i - 1]
+    const tile = next && document.querySelector<HTMLElement>(`.mtile[data-id="${next.id}"]`)
+    ;(tile ?? uploadBtn.current)?.focus()
+    setSel(null)
+  }
 
   async function onFiles(list: FileList | null) {
-    if (!list?.length) return
+    if (!list?.length || uploading) return
     setUploading(true)
     await act(uploadFiles(list), (r) => {
       if (!r.length) return
@@ -131,14 +140,14 @@ export function Media() {
             options={FILTERS.map(([k, l]) => [
               k,
               <>
-                {l} <span className="count">{items.filter(matches(k)).length}</span>
+                {l} {q.data && <span className="count">{items.filter(matches(k)).length}</span>}
               </>,
             ])}
             onChange={setF}
             label="Filter media"
           />
           <span className="grow"></span>
-          <span className="muted small">{bytes(q.data?.bytes ?? 0)} used</span>
+          {q.data && <span className="muted small">{bytes(q.data.bytes)} used</span>}
           {canDraft && (
             <>
               <input
@@ -149,11 +158,13 @@ export function Media() {
                 hidden
                 onChange={(e) => onFiles(e.target.files)}
               />
+              {/* Not disabled while uploading: that would drop the keyboard focus to the top. */}
               <button
+                ref={uploadBtn}
                 type="button"
                 className="btn primary sm"
-                disabled={uploading}
-                onClick={() => input.current?.click()}
+                aria-disabled={uploading}
+                onClick={() => !uploading && input.current?.click()}
               >
                 <Icon n="upload" /> {uploading ? 'Uploading…' : 'Upload'}
               </button>
@@ -166,6 +177,7 @@ export function Media() {
               key={m.id}
               type="button"
               className={m.id === sel ? 'mtile mtile-on' : 'mtile'}
+              data-id={m.id}
               aria-pressed={m.id === sel}
               onClick={() => setSel(m.id)}
             >
@@ -183,6 +195,11 @@ export function Media() {
             </button>
           ))}
         </div>
+        {!q.data && (
+          <div className="empty" role="status">
+            {q.isError ? 'Could not load the files. Try again in a moment.' : 'Loading files…'}
+          </div>
+        )}
         {q.data && !shown.length && (
           <div className="empty">
             {items.length
@@ -193,7 +210,7 @@ export function Media() {
           </div>
         )}
       </div>
-      {cur && <Side key={cur.id} m={cur} onDeleted={() => setSel(null)} />}
+      {cur && <Side key={cur.id} m={cur} onDeleted={() => deleted(cur.id)} />}
     </div>
   )
 }

@@ -354,6 +354,9 @@ export const missingFile = (inst: Instance, m: { name: string; fileKey: string }
     ? null
     : `${m.name} is missing from the media library. Take it off the post and add it again.`
 
+const NOT_IN_LIBRARY =
+  'A file in this post is not in the media library: it was deleted, or its id is wrong. Take it off the post.'
+
 export function problems(inst: Instance, raw: SaveInput): string[] {
   const input = once(raw)
   const done = outOn(inst, input.id)
@@ -365,6 +368,7 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     ...m,
     alt: input.media?.find((r) => r.id === m.id)?.alt ?? m.alt,
   }))
+  if (media.length !== (input.media?.length ?? 0)) out.push(NOT_IN_LIBRARY)
   for (const m of media) {
     const gone = missingFile(inst, m)
     if (gone) out.push(gone)
@@ -707,9 +711,7 @@ function store(inst: Instance, raw: SaveInput, createdBy: string): PostDTO {
         'NOT_FOUND',
       )
   if (mediaRows(inst, input.media ?? []).length !== (input.media?.length ?? 0))
-    throw new UserError(
-      'A file in this post is not in the media library: it was deleted, or its id is wrong. Take it off the post.',
-    )
+    throw new UserError(NOT_IN_LIBRARY)
 
   if (input.scheduledAt && Number.isNaN(+input.scheduledAt))
     throw new UserError('Pick a real date and time.')
