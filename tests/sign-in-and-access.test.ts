@@ -544,3 +544,49 @@ describe('signing out other devices and searching Activity', () => {
     }
   })
 })
+
+describe('devices and addresses as a proxy names them', () => {
+  let s: Server
+  beforeAll(async () => {
+    s = await startServer()
+  })
+  afterAll(() => s.stop())
+
+  /** Sends a code as a browser would, here through a proxy that names the visitor in X-Forwarded-For. */
+  const redeem = async (code: string, from: string, userAgent?: string) => {
+    const r = await fetch(new URL('api/rpc/auth/redeem', s.base), {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-forwarded-for': from,
+        ...(userAgent ? { 'user-agent': userAgent } : {}),
+      },
+      body: JSON.stringify({ json: { code } }),
+    })
+    return { status: r.status, body: (await r.json()).json }
+  }
+
+  test('a device signed in from Edge on an Android phone is named Edge on Android', async () => {
+    const edge =
+      'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36 EdgA/131.0.0.0'
+    const r = await redeem(await s.code('read'), '192.0.2.10', edge)
+    expect(r.status).toBe(200)
+    expect(r.body.name).toBe('Edge on Android')
+  })
+
+  test('too many wrong codes through a proxy that adds the port to the address still make that address wait', async () => {
+    // Some proxies (Azure Application Gateway, IIS) write the visitor as "address:port", and each
+    // new connection has a new port.
+    let last = 0
+    for (let i = 0; i < 12; i++) last = (await redeem('ZZZZZZ', `203.0.113.9:${40000 + i}`)).status
+    expect(last).toBe(429)
+  })
+
+  test('behind a front that reaches the server over IPv6 only (NAT64), a stranger guessing codes does not make everyone else wait', async () => {
+    // Visitors on IPv4 arrive as 64:ff9b::<their IPv4 address>: 203.0.113.50 guesses ten times.
+    for (let i = 0; i < 10; i++) await redeem('ZZZZZZ', '64:ff9b::cb00:7132')
+    expect((await redeem('ZZZZZZ', '64:ff9b::cb00:7132')).status).toBe(429)
+    // You, at 198.51.100.7, still sign in with your code.
+    expect((await redeem(await s.code('full', 'Me'), '64:ff9b::c633:6407')).status).toBe(200)
+  })
+})

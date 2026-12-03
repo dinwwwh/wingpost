@@ -24,8 +24,18 @@ export class RetryLater extends Error {
   }
 }
 
-/** Throw from a handler to hand the job back untried (a paused queue): it runs again once it may. */
-export class NotNow extends Error {}
+/**
+ * Throw from a handler to hand the job back untried (a paused queue): it runs again once it may.
+ * `since`: when the hold began; the job is held from then, so jobs held together keep their order.
+ */
+export class NotNow extends Error {
+  constructor(
+    message: string,
+    readonly since?: Date,
+  ) {
+    super(message)
+  }
+}
 
 /** SQLite-backed job queue: scheduled runs, retries with backoff, dedupe keys. */
 export class Jobs {
@@ -192,16 +202,18 @@ export class Jobs {
       await this.handlers.get(job.kind)!(job.payload, { ...job, attempts })
     } catch (e) {
       if (!(e instanceof NotNow)) return this.failed(job, attempts, e)
-      // Handed back untried: this run does not count. Held by a pause, it is held from now (it
-      // came due during the pause, however early it was set for). Held by a stop, it keeps its
-      // place, so it still goes before work queued after it.
+      // Handed back untried: this run does not count. Held by a pause, it is held from when the
+      // pause began (it came due during the pause, however early it was set for), so posts held
+      // together go in their order. Held by a stop, it keeps its place, so it still goes before
+      // work queued after it.
       const now = this.now()
+      const since = e.since ?? now
       this.db
         .update(jobs)
         .set({
           status: 'pending',
           attempts: job.attempts,
-          runAt: this.draining ? job.runAt : now,
+          runAt: this.draining || job.runAt > since ? job.runAt : since,
           updatedAt: now,
         })
         .where(eq(jobs.id, job.id))

@@ -3404,5 +3404,40 @@ describe('replies sent once, to everyone in the conversation', () => {
       expect(body.status).toContain('@fay@other.example')
       expect(body.status).not.toContain('@me ')
     })
+
+    test('two people of the same name on different servers are both named, once each', async () => {
+      up.state.mastoNotifications = [
+        {
+          id: 'n-l1',
+          type: 'mention',
+          created_at: new Date().toISOString(),
+          // Lou is on your own server; the other Lou is not.
+          account: { id: '31', username: 'lou', acct: 'lou', display_name: 'Lou' },
+          status: {
+            id: 'l1',
+            in_reply_to_id: null,
+            content: '<p>@me @lou Meet my namesake</p>',
+            visibility: 'public',
+            mentions: [
+              { id: '101', username: 'me', acct: 'me' },
+              { id: '32', username: 'lou', acct: 'lou@third.example' },
+            ],
+          },
+        },
+      ]
+      await c.ok('inbox.sync')
+      const key = await keyOf('Lou')
+      up.clear()
+      await c.ok('inbox.reply', { key, text: 'Hi both' })
+      // The other Lou, named in full, does not stand for yours.
+      await c.ok('inbox.reply', { key, text: '@lou@third.example hi' })
+      // Yours, named in full, is named once.
+      await c.ok('inbox.reply', { key, text: '@lou@social.example hi' })
+      expect(statusesSent().map((x) => x.body.status)).toEqual([
+        '@lou @lou@third.example Hi both',
+        '@lou @lou@third.example hi',
+        '@lou@third.example @lou@social.example hi',
+      ])
+    })
   })
 })

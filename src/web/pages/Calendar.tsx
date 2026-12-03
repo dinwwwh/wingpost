@@ -411,6 +411,7 @@ export function Calendar() {
                                       key={list[i].id}
                                       type="button"
                                       className="ev-more-item"
+                                      {...dragProps(list[i])}
                                       onClick={() => {
                                         setMore(null)
                                         compose({ id: list[i].id })

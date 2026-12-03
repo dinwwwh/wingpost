@@ -1635,6 +1635,10 @@ button.mday-more:hover {
   position: absolute;
   z-index: 3;
 }
+/* An open list sits over the next hour's "+N more". */
+.ev-more:has(.ev-more-list) {
+  z-index: 4;
+}
 .ev-more-btn {
   width: 100%;
   height: 42px;
