@@ -134,11 +134,15 @@ async function uploadVideo(ctx: PlatformCtx, m: MediaFile): Promise<string> {
     'LinkedIn upload',
   )
   for (let n = 0; n < POLLS_10_MIN; n++) {
-    const st = (
+    const v = (
       await api(ctx, `/rest/videos/${encodeURIComponent(video)}`, undefined, 'LinkedIn upload')
-    ).body.status
-    if (st === 'AVAILABLE') return video
-    if (st === 'PROCESSING_FAILED') throw new ApiError(`LinkedIn could not process ${m.name}`, 400)
+    ).body
+    if (v.status === 'AVAILABLE') return video
+    if (v.status === 'PROCESSING_FAILED')
+      throw new ApiError(
+        `LinkedIn could not process ${m.name}${v.processingFailureReason ? `: ${v.processingFailureReason}` : ''}`,
+        400,
+      )
     await pollWait(n)
   }
   throw new Error(`LinkedIn is still processing ${m.name}. Try again later.`)

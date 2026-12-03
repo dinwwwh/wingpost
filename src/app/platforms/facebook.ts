@@ -1,7 +1,6 @@
-import { graphJson, stopsSync } from './meta'
+import { graphJson, NotThere } from './meta'
 import {
   fewAtATime,
-  isRetryable,
   jsonOrThrow,
   type MediaFile,
   type Metrics,
@@ -384,10 +383,11 @@ export const facebook: Platform = {
           replies: r.comments?.summary?.total_count ?? 0,
           clicks: ins.post_clicks ?? 0,
         }
-      } catch (e: any) {
-        // A deleted post only skips that post; a lost login, a rate limit or a passing failure
-        // stops the sync, so no post is marked as just read.
-        if (stopsSync(e) || isRetryable(e)) throw e
+      } catch (e) {
+        // A post deleted on Meta only skips that post. Anything else (a retired metric, a
+        // permission taken away, a lost login, a rate limit) stops the read and is shown: never
+        // zeros that look fresh.
+        if (!(e instanceof NotThere)) throw e
         ctx.log('facebook metrics', e)
       }
     }).catch((e) => {
