@@ -26,7 +26,7 @@ const FILTERS = [
 const PAGE = 100
 
 export function Inbox() {
-  const { state, tz, canDraft, canWrite } = useApp()
+  const { state, tz, canDraft, canWrite, canFull } = useApp()
   const { go } = useRoute()
   // Only accounts that are connected can get replies.
   const listening = state.channels.filter((c) => c.enabled && c.replies && c.account)
@@ -230,9 +230,11 @@ export function Inbox() {
             ) : (
               <>
                 No channel gets replies yet.{' '}
-                <button type="button" className="link" onClick={() => go('settings/channels')}>
-                  Set up channels
-                </button>
+                {canFull && (
+                  <button type="button" className="link" onClick={() => go('settings/channels')}>
+                    Set up channels
+                  </button>
+                )}
               </>
             )}
           </div>

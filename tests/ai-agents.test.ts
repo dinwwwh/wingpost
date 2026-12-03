@@ -9,6 +9,7 @@ import {
   type Server,
   signIn,
   startServer,
+  until,
   waitForPost,
 } from './harness'
 import { startUpstream } from './upstream'
@@ -871,6 +872,40 @@ test('a file an agent was adding by link when its token was revoked is not added
     void host.stop(true)
   }
 }, 30_000)
+
+describe('an agent and the queue', () => {
+  test('an agent listing scheduled posts also sees one going out right now', async () => {
+    const m = await agent('read', 'Lister')
+    up.fail['com.atproto.repo.createRecord'] = { status: 500, body: {}, hangMs: 5000, times: 1 }
+    const p = await c.ok('posts.save', { channels: ['bluesky'], text: 'Going out', action: 'now' })
+    await until(async () => (await c.ok('posts.get', { id: p.id })).status === 'publishing')
+    const r = await call(m, 'list_posts', { status: ['scheduled'] })
+    expect(JSON.parse(r.content[0].text).items.map((x: any) => x.id)).toContain(p.id)
+    await waitForPost(c, p.id, 'published', 20_000)
+  }, 30_000)
+
+  test('an agent moving a post while the queue is paused is told it waits', async () => {
+    const m = await agent('write', 'Mover')
+    await c.ok('settings.setQueuePaused', { paused: true })
+    try {
+      const at = new Date(Date.now() + 2 * 3600_000).toISOString()
+      const sent = JSON.parse(
+        (await call(m, 'schedule_post', { channels: ['x'], text: 'Paused one', at })).content[0]
+          .text,
+      )
+      const later = new Date(Date.now() + 3 * 3600_000).toISOString()
+      const moved = JSON.parse(
+        (await call(m, 'update_post', { id: sent.id, at: later })).content[0].text,
+      )
+      expect(moved.note).toBe(
+        'The queue is paused: this post goes out when it is resumed in the app.',
+      )
+      await c.ok('posts.remove', { id: sent.id })
+    } finally {
+      await c.ok('settings.setQueuePaused', { paused: false })
+    }
+  })
+})
 
 describe('a batch from an agent', () => {
   let up3: ReturnType<typeof startUpstream>

@@ -32,9 +32,10 @@ export function saveGeneral(inst: Instance, g: Partial<General>) {
 export const tz = (inst: Instance): string => inst.settings.get('timezone', HOST_TZ)
 export const queuePaused = (inst: Instance) => inst.settings.get('queuePaused', false)
 export function setQueuePaused(inst: Instance, v: boolean) {
-  inst.settings.set('queuePaused', v)
-  // Posts held by the pause go out on resume, however late: see publisher.missed.
+  // Posts that came due while paused go out on resume, however late: see publisher.missed.
+  if (v && !queuePaused(inst)) inst.settings.set('queuePausedAt', inst.now().getTime())
   if (!v) inst.settings.set('queueResumedAt', inst.now().getTime())
+  inst.settings.set('queuePaused', v)
 }
 export const setupDone = (inst: Instance) => inst.settings.get('setupDone', false)
 

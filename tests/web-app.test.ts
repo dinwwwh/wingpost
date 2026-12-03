@@ -561,6 +561,33 @@ describe('web app', () => {
     await ctx.close()
   }, 30_000)
 
+  test('a failed post offers to set up its channel only to Full access, who can', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await connectLinkedIn(api)
+    await api.ok('settings.finishSetup')
+    const p = await api.ok('posts.save', {
+      channels: ['linkedin'],
+      text: 'Lost its account',
+      action: 'schedule',
+      scheduledAt: new Date(Date.now() + 1500),
+    })
+    await api.ok('channels.disconnect', { id: 'linkedin' })
+    await waitForPost(api, p.id, 'failed')
+    const offered = async (scope: Scope) => {
+      const page = track(await browser.newPage())
+      await login(page, scope, `Setup ${scope}`)
+      await page.goto(s.base + 'queue?filter=failed')
+      await page.locator('.qrow', { hasText: 'Lost its account' }).click()
+      await see(page.locator('.fail-box'))
+      const n = await page.getByRole('button', { name: 'Set up LinkedIn' }).count()
+      await page.close()
+      return n
+    }
+    expect(await offered('write')).toBe(0)
+    expect(await offered('full')).toBe(1)
+    await api.ok('channels.remove', { id: 'linkedin' })
+  }, 40_000)
+
   test('tapping a notification opens its post, also after the open window was hard-reloaded', async () => {
     const c = await signIn(s, 'full', 'API')
     await c.ok('settings.finishSetup')
