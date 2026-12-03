@@ -682,7 +682,7 @@ export async function handleMcp(
     )
   inst.auth.touchApiToken(actor.id)
   const version = req.headers.get('mcp-protocol-version')
-  if (version && !PROTOCOLS.includes(version))
+  if (version !== null && !PROTOCOLS.includes(version))
     return Response.json(
       rpcErr(
         null,

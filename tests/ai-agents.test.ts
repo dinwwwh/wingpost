@@ -1195,6 +1195,13 @@ describe('what an agent client is told about its messages', () => {
       { 'mcp-protocol-version': '1999-01-01' },
     )
     expect(r.status).toBe(400)
+    // Sent empty is sent, and not one it knows.
+    const empty = await send(
+      t,
+      { jsonrpc: '2.0', id: 1, method: 'ping' },
+      { 'mcp-protocol-version': '' },
+    )
+    expect(empty.status).toBe(400)
     const ok = await send(
       t,
       { jsonrpc: '2.0', id: 2, method: 'ping' },
