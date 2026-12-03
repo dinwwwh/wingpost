@@ -1,3 +1,5 @@
+import { decodeHTML } from 'entities/decode'
+
 import type { PublicFile } from '../../core/public-fetch'
 
 export type KeyField = {
@@ -344,29 +346,8 @@ export function pickMedia<T extends { kind: string }>(
   return videos.length && !mixed ? videos.slice(0, 1) : media.slice(0, maxImages)
 }
 
-const NAMED: Record<string, string> = {
-  amp: '&',
-  lt: '<',
-  gt: '>',
-  quot: '"',
-  apos: "'",
-  nbsp: ' ',
-  lsquo: '‘',
-  rsquo: '’',
-  ldquo: '“',
-  rdquo: '”',
-  ndash: '–',
-  mdash: '—',
-  hellip: '…',
-}
-/** Text from HTML: the common named entities and every numeric one (&#8217; is ’, &#x27; is '). */
-export const decode = (s: string) =>
-  s.replace(/&(?:#(\d+)|#x([0-9a-f]+)|([a-z]+));/gi, (all, dec, hex, name) => {
-    const n = dec ? Number(dec) : hex ? parseInt(hex, 16) : NaN
-    if (!Number.isNaN(n)) return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : all
-    const k = name.toLowerCase()
-    return Object.hasOwn(NAMED, k) ? NAMED[k] : all
-  })
+/** Text from HTML: every named entity (&eacute;, &middot;...) and numeric one (&#8217; is ’). */
+export const decode = (s: string) => decodeHTML(s)
 
 /** The JSON answer, or an ApiError. `waitMs` is a platform's own idea of when to try again. */
 /**

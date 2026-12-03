@@ -67,7 +67,12 @@ export function OfflineBar() {
   React.useEffect(() => {
     if (!off) return
     const t = setInterval(
-      () => void queryClient.refetchQueries({ type: 'active', predicate: (q) => !!q.state.error }),
+      () =>
+        void queryClient.refetchQueries(
+          { type: 'active', predicate: (q) => !!q.state.error },
+          // A slow answer on its way is left to finish, not asked again.
+          { cancelRefetch: false },
+        ),
       5000,
     )
     return () => clearInterval(t)

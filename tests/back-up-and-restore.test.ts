@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { createECDH, randomBytes } from 'node:crypto'
 import {
   existsSync,
@@ -24,6 +24,7 @@ import {
   photo,
   pty,
   runCli,
+  type Server,
   serverDb,
   signIn,
   startServer,
@@ -358,7 +359,11 @@ describe('backups', () => {
       expect([out.posts.length, out.inbox.length, out.metrics.length]).toEqual([
         20_000, 50_000, 100_000,
       ])
-      expect(out.posts.at(-1)).toMatchObject({ text: 'Post number 19999 about something' })
+      // In id order, which edits do not change.
+      expect(out.posts.map((p: any) => p.id)).toEqual(out.posts.map((p: any) => p.id).toSorted())
+      expect(out.posts.find((p: any) => p.id === 'p19999')).toMatchObject({
+        text: 'Post number 19999 about something',
+      })
       expect(out.channels).toEqual([])
     } finally {
       await s.stop()
@@ -1453,5 +1458,63 @@ describe('backup storage that goes wrong', () => {
       await s.stop(true)
       void s3.stop()
     }
+  }, 60_000)
+})
+
+describe('an export made while things change', () => {
+  const tarCat = (file: string, name: string) =>
+    Bun.spawnSync(['tar', '-xOf', basename(file), name], { cwd: dirname(file) }).stdout.toString()
+  let s: Server
+  beforeAll(async () => {
+    s = await startServer({})
+  })
+  afterAll(async () => {
+    await s.stop()
+  })
+
+  test('drafts edited on another device while an export is made are each in it once, and no other post goes missing', async () => {
+    const c = await signIn(s, 'full', 'Owner')
+    const n = 20_000
+    const db = serverDb(s)
+    const now = Date.now()
+    db.transaction(() => {
+      for (let i = 0; i < n; i++) {
+        const at = now - (n - i) * 60_000
+        db.run(
+          `INSERT INTO posts (id, status, text, thread, attempts, created_at, updated_at)
+           VALUES (?, 'draft', ?, '[]', 0, ?, ?)`,
+          [`d${String(i).padStart(5, '0')}`, `Draft ${i}`, at, at],
+        )
+      }
+    })()
+    db.close()
+    // Another device keeps editing the oldest drafts while the export is made.
+    const done = new AbortController()
+    let edited = 0
+    const other = (async () => {
+      while (!done.signal.aborted && edited < 2000) {
+        const id = `d${String(edited).padStart(5, '0')}`
+        await c.ok('posts.save', {
+          id,
+          channels: [],
+          text: `Draft ${edited} edited`,
+          action: 'draft',
+        })
+        edited++
+      }
+    })()
+    const file = join(tmp('wp-ex'), 'export.tar')
+    await Bun.write(file, await c.fetch('api/export'))
+    done.abort()
+    await other
+    expect(edited).toBeGreaterThan(0)
+    const ids: string[] = JSON.parse(tarCat(file, 'export.json')).posts.map((p: any) => p.id)
+    const counts = new Map<string, number>()
+    for (const id of ids) counts.set(id, (counts.get(id) ?? 0) + 1)
+    const twice = [...counts].filter(([, k]) => k > 1).map(([id]) => id)
+    const missing = Array.from({ length: n }, (_, i) => `d${String(i).padStart(5, '0')}`).filter(
+      (id) => !counts.has(id),
+    )
+    expect({ twice: twice.length, missing: missing.length }).toEqual({ twice: 0, missing: 0 })
   }, 60_000)
 })

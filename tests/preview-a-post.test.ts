@@ -7,6 +7,7 @@ import {
   type Client,
   connectAll,
   connectDiscord,
+  connectInstagram,
   connectLinkedIn,
   connectTelegram,
   cutOff,
@@ -16,6 +17,7 @@ import {
   until,
   uploadMp4,
   uploadPng,
+  waitForPost,
 } from './harness'
 import { startUpstream } from './upstream'
 
@@ -345,5 +347,209 @@ describe('preview a post', () => {
 
   test('no errors in the browser console', () => {
     expect(errors).toEqual([])
+  })
+})
+
+describe('the preview shows what is sent, and link cards read safely', () => {
+  let s: Server, up: ReturnType<typeof startUpstream>, browser: Browser, c: Client, page: Page
+  const T = 10_000
+  const see = (l: Locator, text?: string | RegExp) =>
+    (text ? l.filter({ hasText: text }) : l).first().waitFor({ timeout: T })
+
+  beforeAll(async () => {
+    up = startUpstream()
+    // A paid X account: it may post up to 25,000 characters.
+    up.state.xSubscription = 'Premium'
+    s = await startServer({ upstream: up.url })
+    c = await signIn(s, 'full', 'Writer')
+    await connectAll(c)
+    await connectInstagram(c)
+    await c.ok('settings.finishSetup')
+    browser = await chromium.launch()
+    page = await browser.newPage({ viewport: { width: 1280, height: 1600 } })
+    await page.goto(s.base)
+    await page.getByRole('button', { name: 'Full', exact: true }).click()
+    await page.locator('#code-in').fill(await s.code('full', 'Desk'))
+    await page.getByRole('button', { name: 'Unlock workspace' }).click()
+    await see(page.getByRole('heading', { name: 'Calendar' }))
+  })
+  afterAll(async () => {
+    await browser?.close()
+    await s.stop()
+    void up.stop()
+  })
+
+  async function preview(post: Record<string, unknown>, channel: string) {
+    const p = await c.ok('posts.save', { action: 'draft', ...post })
+    await page.goto(`${s.base}?post=${p.id}`)
+    const dialog = page.getByRole('dialog')
+    await see(dialog)
+    await dialog.getByRole('button', { name: `Preview on ${channel}` }).click()
+    return dialog.locator('.pv')
+  }
+  const close = () => page.keyboard.press('Escape')
+
+  describe('preview a post: text', () => {
+    test('Bluesky shows linked the same hashtags and mentions its post gets', async () => {
+      // The same text as in publish-a-post: Bluesky gets #ship, #café, #2024goals and @ann.bsky.social.
+      const text = 'We are #1 (#launch) and #ship. #café! #2024goals (@ann.bsky.social) me@mail.com'
+      const pv = await preview({ channels: ['bluesky'], text }, 'Bluesky')
+      await see(pv, 'We are')
+      expect(await pv.locator('.pv-link').allInnerTexts()).toEqual([
+        '#ship',
+        '#café',
+        '#2024goals',
+        '@ann.bsky.social',
+      ])
+      await close()
+    }, 30_000)
+
+    test('on X, a mention at the end of a sentence is linked without its full stop', async () => {
+      const pv = await preview({ channels: ['x'], text: 'Thanks @me_x.' }, 'X')
+      await see(pv, 'Thanks')
+      expect(await pv.locator('.pv-link').allInnerTexts()).toEqual(['@me_x'])
+      await close()
+    }, 30_000)
+
+    test('a long post from a paid X account is cut with "Show more", as X shows it', async () => {
+      const long = Array.from({ length: 30 }, (_, i) => `Sentence ${i + 1} of a long post.`).join(
+        ' ',
+      )
+      const pv = await preview({ channels: ['x'], text: long }, 'X')
+      await see(pv, 'Sentence 1 ')
+      await see(pv.getByRole('button', { name: /show more/i }))
+      await close()
+    }, 30_000)
+
+    test('a long Instagram caption is cut with "more", as Instagram shows it', async () => {
+      const pic = await uploadPng(c, 'ig.png', 'A dot')
+      const long = Array.from({ length: 12 }, (_, i) => `Line ${i + 1} of a long caption.`).join(
+        ' ',
+      )
+      const pv = await preview(
+        { channels: ['instagram'], text: long, media: [{ id: pic.id }] },
+        'Instagram',
+      )
+      await see(pv, 'Line 1 ')
+      await see(pv.getByRole('button', { name: /more/i }))
+      await close()
+    }, 30_000)
+  })
+
+  describe('preview a post: link cards', () => {
+    const card = (path: string) => c.ok('posts.linkCard', { url: `https://files.example${path}` })
+
+    test('a link card shows a title with named characters as the page shows it', async () => {
+      up.fail['files.example/hunt125a-entities'] = {
+        status: 200,
+        body: '<html><head><title>Caf&eacute; &middot; Menu &raquo; Paris &copy; 2026</title></head></html>',
+      }
+      expect((await card('/hunt125a-entities')).title).toBe('Café · Menu » Paris © 2026')
+    })
+
+    test('a long description is cut without breaking an emoji in half', async () => {
+      up.fail['files.example/hunt125a-emoji'] = {
+        status: 200,
+        body: `<meta property="og:title" content="Emoji"><meta property="og:description" content="${'a'.repeat(999)}😀 and more">`,
+      }
+      const got = await card('/hunt125a-emoji')
+      expect(got.title).toBe('Emoji')
+      expect(got.description.isWellFormed()).toBe(true)
+    })
+
+    test('a link card is never read from a private address behind a local NAT64 prefix', async () => {
+      // 64:ff9b:1::/48 is the local-use NAT64 prefix (RFC 8215): its last 32 bits are an IPv4 address,
+      // here the cloud metadata address 169.254.169.254.
+      up.fail['files.example/hunt125a-nat64'] = {
+        status: 302,
+        body: '',
+        headers: { location: 'http://[64:ff9b:1::a9fe:a9fe]/latest/meta-data/' },
+      }
+      up.clear()
+      expect(await card('/hunt125a-nat64')).toBeNull()
+      expect(up.find((x) => x.addr.includes('64:ff9b:1'))).toEqual([])
+    })
+  })
+
+  describe('a link to a page that never finishes', () => {
+    let up2: ReturnType<typeof startUpstream>
+    let s2: Server
+    let c2: Client
+    let proxy: ReturnType<typeof Bun.serve>
+    beforeAll(async () => {
+      up2 = startUpstream()
+      // slow.example sends its head at once, then a byte every 200 ms for ever; the rest goes to the mock.
+      proxy = Bun.serve({
+        port: 0,
+        idleTimeout: 0,
+        async fetch(req) {
+          const u = new URL(req.url)
+          if (req.headers.get('x-upstream-host') === 'slow.example') {
+            const enc = new TextEncoder()
+            return new Response(
+              new ReadableStream({
+                start(ctl) {
+                  ctl.enqueue(enc.encode('<html><head><title>Slow page</title></head><body>'))
+                },
+                async pull(ctl) {
+                  await Bun.sleep(200)
+                  ctl.enqueue(enc.encode('x'))
+                },
+              }),
+              { headers: { 'content-type': 'text/html' } },
+            )
+          }
+          const res = await fetch(new URL(u.pathname + u.search, up2.url), {
+            method: req.method,
+            headers: req.headers,
+            body: ['GET', 'HEAD'].includes(req.method) ? undefined : await req.arrayBuffer(),
+            redirect: 'manual',
+          })
+          return new Response(res.body, { status: res.status, headers: res.headers })
+        },
+      })
+      s2 = await startServer({ upstream: `http://127.0.0.1:${proxy.port}` })
+      c2 = await signIn(s2, 'full', 'Writer')
+      await connectAll(c2)
+    })
+    afterAll(async () => {
+      await s2.stop()
+      void up2.stop()
+      void proxy.stop(true)
+    })
+    const within = <T>(ms: number, p: Promise<T>) =>
+      Promise.race([
+        p.then((v) => ({ done: true, v })),
+        Bun.sleep(ms).then(() => ({ done: false, v: undefined })),
+      ])
+
+    test('the preview gets an answer for a link to a page that keeps sending', async () => {
+      // Through the same proxy, an ordinary page answers at once.
+      expect(
+        (await c2.ok('posts.linkCard', { url: 'https://files.example/article' })).title,
+      ).toContain('Wingpost')
+      const r = await within(15_000, c2.ok('posts.linkCard', { url: 'https://slow.example/page' }))
+      expect(r.done).toBe(true)
+    }, 30_000)
+
+    test('a Bluesky post with a link to a page that keeps sending still goes out', async () => {
+      // Through the same proxy, a post with an ordinary link goes out at once.
+      const ok = await c2.ok('posts.save', {
+        channels: ['bluesky'],
+        text: 'Read https://files.example/article',
+        action: 'now',
+      })
+      await waitForPost(c2, ok.id, 'published', 10_000)
+      const p = await c2.ok('posts.save', {
+        channels: ['bluesky'],
+        text: 'Read https://slow.example/post',
+        action: 'now',
+      })
+      const r = await within(
+        20_000,
+        waitForPost(c2, p.id, 'published', 20_000).catch(() => null),
+      )
+      expect(r.done && r.v).toBeTruthy()
+    }, 30_000)
   })
 })

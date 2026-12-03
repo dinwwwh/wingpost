@@ -66,7 +66,8 @@ const earlier = (inst: Instance, channelId: string, remoteId: string) =>
  * A channel whose checks are off is never asked.
  */
 export async function sync(inst: Instance, opts: { due?: boolean } = {}) {
-  let added = 0
+  let added = 0,
+    found = 0
   const failed: string[] = []
   // Named when asked for now, so "no new replies" is not taken to cover them.
   const off: string[] = []
@@ -94,16 +95,21 @@ export async function sync(inst: Instance, opts: { due?: boolean } = {}) {
     let busy = checking.get(inst)
     if (!busy) checking.set(inst, (busy = new Map()))
     let run = busy.get(id)
+    const mine = !run
     if (!run) {
       run = check(inst, r, now).finally(() => busy.delete(id))
       busy.set(id, run)
     }
     const n = await run
     if (n === null) failed.push(channels.nameOf(inst, id))
-    else added += n
+    else {
+      added += n
+      // The check that found them tells the phone; one that only waited for it does not again.
+      if (mine) found += n
+    }
   }
   // Also when Check now found them: the phone hears of them all the same.
-  if (added) void tellPhones(inst).catch((e) => inst.log.warn('push failed', errMsg(e)))
+  if (found) void tellPhones(inst).catch((e) => inst.log.warn('push failed', errMsg(e)))
   return { added, failed, off }
 }
 
