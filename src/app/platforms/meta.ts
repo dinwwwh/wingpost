@@ -104,6 +104,11 @@ const META_WHY: Record<string, string> = {
   INVALID_DURATION: 'it is too long or too short (Threads takes up to 5 minutes).',
   INVALID_BIT_RATE: 'its bit rate is too high. Save it again at a lower quality.',
   INVALID_ASPECT_RATIO: 'it is too wide or too tall.',
+  // Meta's own spelling, as Threads sends it.
+  INVALID_ASPEC_RATIO: 'it is too wide or too tall.',
+  FAILED_PROCESSING_AUDIO: 'its sound could not be read. Save it again with AAC sound.',
+  INVALID_AUDIO_CHANNELS: 'its sound must be mono or stereo.',
+  INVALID_AUDIO_CHANNEL_LAYOUT: 'its sound must be mono or stereo.',
   INVALID_VIDEO_FORMAT: 'its format is not one Threads takes. Save it again as MP4 (H.264).',
   2207003: 'it could not download the file from this server in time.',
   2207004: 'the photo is too large (Instagram takes up to 8 MB).',

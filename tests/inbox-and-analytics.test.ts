@@ -3142,3 +3142,38 @@ describe('analytics when a read goes wrong', () => {
     }
   }, 30_000)
 })
+
+describe('a Threads reply', () => {
+  let s: Server
+  let up: ReturnType<typeof startUpstream>
+  let c: Awaited<ReturnType<typeof signIn>>
+  beforeAll(async () => {
+    up = startUpstream()
+    s = await startServer({ upstream: up.url, env: { WINGPOST_UPSTREAM_TIMEOUT_MS: '1000' } })
+    c = await signIn(s, 'full', 'Laptop')
+    await connectThreads(c)
+  })
+  afterAll(async () => {
+    await s.stop()
+    void up.stop()
+  })
+
+  test('a Threads reply with more than five links is refused before anything is sent', async () => {
+    const p = await c.ok('posts.save', { channels: ['threads'], text: 'Ask me', action: 'now' })
+    const id = (await waitForPost(c, p.id, 'published')).targets[0].remoteId
+    up.state.thReplies[id] = [
+      { id: 'q1', text: 'Links?', username: 'ann', timestamp: new Date().toISOString() },
+    ]
+    await c.ok('inbox.sync')
+    const t = (await c.ok('inbox.threads', { channel: 'threads' })).threads.find(
+      (x: any) => x.snippet === 'Links?',
+    )
+    up.clear()
+    const links = Array.from({ length: 6 }, (_, i) => `https://example.com/${i}`).join(' ')
+    // A post with six links is refused first ("takes at most 5"); a reply is a post on Threads too.
+    const r = await c.call('inbox.reply', { key: t.key, text: links })
+    expect(r.status).toBe(400)
+    expect(r.error?.message).toBe('The reply has 6 links; Threads takes at most 5.')
+    expect(up.find((x) => x.host === 'graph.threads.net' && x.method === 'POST')).toHaveLength(0)
+  })
+})

@@ -5376,3 +5376,79 @@ describe('a long pause', () => {
     expect([p.status, p.failReason]).toEqual(['published', null])
   }, 30_000)
 })
+
+describe('Threads when something goes wrong', () => {
+  let s: Server
+  let up: ReturnType<typeof startUpstream>
+  let c: Awaited<ReturnType<typeof signIn>>
+  beforeAll(async () => {
+    up = startUpstream()
+    s = await startServer({ upstream: up.url, env: { WINGPOST_UPSTREAM_TIMEOUT_MS: '1000' } })
+    c = await signIn(s, 'full', 'Laptop')
+    await connectThreads(c)
+  })
+  afterAll(async () => {
+    await s.stop()
+    void up.stop()
+  })
+
+  test('a Threads post deleted before the rest of its thread goes out says so, and is not tried again', async () => {
+    // Part 1's container and publish go through; part 2 answers to a post that is gone, in
+    // Meta's words (the same answer the Facebook test uses).
+    up.fail['graph.threads.net/v1.0/77/threads'] = {
+      status: 400,
+      method: 'POST',
+      after: 2,
+      times: 1,
+      body: {
+        error: {
+          message: "Unsupported post request. Object with ID 'th9' does not exist.",
+          type: 'GraphMethodException',
+          code: 100,
+          error_subcode: 33,
+        },
+      },
+    }
+    try {
+      const p = await c.ok('posts.save', {
+        channels: ['threads'],
+        text: 'Main post',
+        thread: ['Second part'],
+        action: 'now',
+      })
+      const failed = await waitForPost(c, p.id, 'failed')
+      expect(failed.attempts).toBe(1)
+      expect(failed.targets[0].error).toContain('deleted on Threads')
+      await c.ok('posts.remove', { id: p.id }).catch(() => {})
+    } finally {
+      delete up.fail['graph.threads.net/v1.0/77/threads']
+    }
+  })
+
+  test('a video Threads says is too wide or too tall says so in words', async () => {
+    await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+    // Threads names this reason INVALID_ASPEC_RATIO (sic), as its troubleshooting page lists it.
+    up.fail['graph.threads.net/v1.0/tc'] = {
+      status: 200,
+      body: { id: 'x', status: 'ERROR', error_message: 'INVALID_ASPEC_RATIO' },
+      method: 'GET',
+      times: 1,
+    }
+    try {
+      const v = await uploadMp4(c)
+      const p = await c.ok('posts.save', {
+        channels: ['threads'],
+        text: 'Clip',
+        media: [{ id: v.id }],
+        action: 'now',
+      })
+      const failed = await waitForPost(c, p.id, 'failed')
+      expect(failed.targets[0].error).toBe(
+        'Threads could not use clip.mp4: it is too wide or too tall.',
+      )
+    } finally {
+      delete up.fail['graph.threads.net/v1.0/tc']
+      await c.ok('settings.savePublicUrl', { url: s.base })
+    }
+  })
+})

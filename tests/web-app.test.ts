@@ -5757,3 +5757,138 @@ describe('the Access screen', () => {
     }
   }, 30_000)
 })
+
+describe('first-run setup, signing in and the installed app', () => {
+  const hidden = (l: Locator, ms = T) => l.first().waitFor({ state: 'hidden', timeout: ms })
+
+  async function unlock(page: Page, server: Server, at = server.base) {
+    await page.goto(at)
+    await page.locator('#code-in').fill(await server.code('full', 'Laptop'))
+    await page.getByRole('button', { name: 'Unlock workspace' }).click()
+    await hidden(page.locator('#code-in'))
+  }
+
+  let s: Server, browser: Browser
+  beforeAll(async () => {
+    s = await startServer()
+    browser = await chromium.launch()
+  })
+  afterAll(async () => {
+    await browser?.close()
+    await s.stop()
+  })
+
+  describe('first-run setup', () => {
+    test('on Setup, an account list that cannot load says Wingpost cannot be reached', async () => {
+      const fresh = await startServer()
+      const page = await browser.newPage()
+      try {
+        // The connection drops just after signing in: the app state arrives, the account list does not.
+        await page.route('**/api/rpc/channels/**', (r) => r.abort('connectionrefused'))
+        await unlock(page, fresh)
+        await see(page.getByRole('heading', { name: 'Where do you post?' }))
+        // Elsewhere in the app the strip says so; here the page just stays empty.
+        await see(page.getByRole('status').filter({ hasText: "Can't reach Wingpost" }))
+      } finally {
+        await page.close()
+        await fresh.stop()
+      }
+    }, 30_000)
+
+    test('Setup finished on a second device that still showed it is not logged as finished twice', async () => {
+      const fresh = await startServer()
+      try {
+        const laptop = await signIn(fresh, 'full', 'Laptop')
+        const phone = await signIn(fresh, 'full', 'Phone')
+        await laptop.ok('settings.finishSetup', { timezone: 'Europe/Paris' })
+        // The phone still shows Setup; Skip for now there changes nothing.
+        await phone.ok('settings.finishSetup', { timezone: 'Europe/Paris' })
+        const log = await laptop.ok<any[]>('audit.list', { action: 'settings.setup' })
+        expect(log.map((e) => e.summary)).toEqual(['Finished setup (time zone Europe/Paris)'])
+      } finally {
+        await fresh.stop()
+      }
+    })
+  })
+
+  describe('signing in', () => {
+    test('after a wrong code sent with the keyboard, focus stays on the sign-in form', async () => {
+      const page = await browser.newPage()
+      try {
+        await page.goto(s.base)
+        await page.locator('#code-in').fill('ZZZZZZ')
+        await page.keyboard.press('Tab')
+        await page.keyboard.press('Enter')
+        await see(page.locator('.err'), 'That code is wrong')
+        // Focus fell to the page: a keyboard or screen reader user starts over from the top.
+        const inForm = await page.evaluate(() => !!document.activeElement?.closest('.codeform'))
+        expect(inForm).toBe(true)
+      } finally {
+        await page.close()
+      }
+    })
+  })
+
+  describe('the installed app', () => {
+    test('opened at its sub-path typed without the last slash, notifications can be turned on', async () => {
+      const sub = await startServer({ path: '/wp' })
+      const ctx = await browser.newContext()
+      // Headless Chromium has no push service: a stand-in, as in web-app.test.ts.
+      const keys = {
+        p256dh: createECDH('prime256v1').generateKeys().toString('base64url'),
+        auth: 'YWJjZGVmZ2hpamtsbW5vcA',
+      }
+      await ctx.addInitScript((k) => {
+        const sub = {
+          endpoint: 'https://push.example/this-browser',
+          options: {},
+          toJSON: () => ({ endpoint: 'https://push.example/this-browser', keys: k }),
+          unsubscribe: async () => true,
+        }
+        let made = false
+        Object.defineProperty(Notification, 'permission', { get: () => 'granted' })
+        Notification.requestPermission = async () => 'granted'
+        PushManager.prototype.getSubscription = async () => (made ? (sub as any) : null)
+        PushManager.prototype.subscribe = async () => ((made = true), sub as any)
+      }, keys)
+      try {
+        await (await signIn(sub)).ok('settings.finishSetup')
+        const page = await ctx.newPage()
+        // http://host/wp, as people type it.
+        await unlock(page, sub, sub.base.replace(/\/$/, ''))
+        await see(page.getByRole('heading', { name: 'Calendar' }))
+        await page
+          .getByRole('button', { name: /^Settings/ })
+          .first()
+          .click()
+        await page.getByRole('switch', { name: 'Notifications on this device' }).click()
+        // The page at /wp is outside the service worker's scope (/wp/): it waits for ever.
+        await see(page.locator('.card-h p'), 'This device gets a notification')
+      } finally {
+        await ctx.close()
+        await sub.stop()
+      }
+    }, 40_000)
+
+    test('the strip that says Wingpost cannot be reached goes away by itself once the server answers again', async () => {
+      await (await signIn(s)).ok('settings.finishSetup')
+      const ctx = await browser.newContext()
+      const page = await ctx.newPage()
+      try {
+        await unlock(page, s, s.base + 'settings/general')
+        await see(page.getByRole('heading', { name: 'Settings' }))
+        // The server restarts (an upgrade) while the phone stays online.
+        await page.route('**/api/rpc/**', (r) => r.abort('connectionrefused'))
+        await page.getByRole('button', { name: 'MCP', exact: true }).click()
+        const bar = page.locator('.fail-bar', { hasText: "Can't reach Wingpost" })
+        await see(bar)
+        await page.unroute('**/api/rpc/**')
+        // It is back, and the app state loads again, but the strip stays, saying the page may be
+        // empty or out of date, until Try again or leaving the tab.
+        await hidden(bar, 40_000)
+      } finally {
+        await ctx.close()
+      }
+    }, 60_000)
+  })
+})

@@ -1,6 +1,6 @@
 import * as React from 'react'
 
-import { useApp, useRoute } from '../ctx'
+import { OfflineBar, useApp, useRoute } from '../ctx'
 import { api, refresh, signOut, url } from '../lib'
 import { act, Brand, Icon, toast, toastError } from '../ui'
 import { ChannelsPanel } from './Channels'
@@ -34,6 +34,7 @@ export function Setup() {
           <p className="muted">Add the accounts you post from.</p>
         </div>
         <PublicUrl setup className="e-url" />
+        <OfflineBar />
         <ChannelsPanel />
         <div className="e-actions">
           <button type="button" className="btn" onClick={() => void signOut().catch(toastError)}>
