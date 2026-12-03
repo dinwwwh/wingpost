@@ -181,12 +181,6 @@ export function Tile({
   )
 }
 
-/**
- * The history step of a dialog just closed, taken back a moment later unless a dialog opens in its
- * place (a post opened again as its copy, or as it went out): that one keeps the step.
- */
-let freed: { id: number; timer: ReturnType<typeof setTimeout> } | undefined
-
 /** A dialog from UI SDK (focus trap, Escape, backdrop click) with the canvas look; `onClose` on any close. */
 export function Modal({
   onClose,
@@ -201,28 +195,18 @@ export function Modal({
   children: React.ReactNode
 }) {
   // Back (a phone's back gesture) closes the dialog, not the page behind it: the dialog is a step
-  // in history, taken back when it closes another way. A dialog over it has its own step.
+  // in history. Closed another way, its step stays, marked closed, and the next dialog or page
+  // takes it over (going back for it would race whatever comes next). A dialog over it has its own.
   const close = React.useEffectEvent(onClose)
   React.useEffect(() => {
-    let id: number
-    if (freed) {
-      clearTimeout(freed.timer)
-      id = freed.id
-      freed = undefined
-    } else {
-      id = Math.random()
-      history.pushState({ dialog: id }, '')
-    }
+    const id = Math.random()
+    if (history.state?.closed) history.replaceState({ dialog: id }, '')
+    else history.pushState({ dialog: id }, '')
     const pop = () => history.state?.dialog !== id && close()
     addEventListener('popstate', pop)
     return () => {
       removeEventListener('popstate', pop)
-      if (history.state?.dialog !== id) return
-      const timer = setTimeout(() => {
-        freed = undefined
-        history.back()
-      })
-      freed = { id, timer }
+      if (history.state?.dialog === id) history.replaceState({ closed: true }, '')
     }
   }, [])
   return (
