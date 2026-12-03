@@ -167,3 +167,77 @@ describe('channel groups', () => {
     expect((await c.ok<any[]>('posts.list', {})).map((p) => p.text)).not.toContain('For the group')
   })
 })
+
+const drop = async (name: string) => {
+  const g = (await c.ok('state')).groups.find((x: any) => x.name === name)
+  if (g) await c.ok('groups.remove', { id: g.id })
+}
+
+describe('group names', () => {
+  test('groups for Scotland and Wales fans can both be made', async () => {
+    const scotland = '\u{1F3F4}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F} Fans'
+    const wales = '\u{1F3F4}\u{E0067}\u{E0062}\u{E0077}\u{E006C}\u{E0073}\u{E007F} Fans'
+    await c.ok('groups.save', { name: scotland, channels: ['x'] })
+    try {
+      // Two different flags: the names do not look alike at all.
+      expect((await c.call('groups.save', { name: wales, channels: ['bluesky'] })).status).toBe(200)
+    } finally {
+      await drop(scotland)
+      await drop(wales)
+    }
+  })
+
+  test('two Persian group names that read differently can both be made', async () => {
+    // "Mi-khaham" with a zero-width non-joiner shows as two words; without it, as one.
+    const apart = 'می‌خواهم'
+    const joined = 'میخواهم'
+    await c.ok('groups.save', { name: apart, channels: ['x'] })
+    try {
+      expect((await c.call('groups.save', { name: joined, channels: ['bluesky'] })).status).toBe(
+        200,
+      )
+    } finally {
+      await drop(apart)
+      await drop(joined)
+    }
+  })
+
+  test("a group name that only differs from another's by spacing is refused", async () => {
+    await c.ok('groups.save', { name: 'Client A', channels: ['x'] })
+    try {
+      // Both show as "Client A" in Show posts for and in the composer.
+      for (const look of ['Client  A', 'Client A'])
+        expect(await c.err('groups.save', { name: look, channels: ['bluesky'] })).toStartWith(
+          '409 ',
+        )
+    } finally {
+      await drop('Client A')
+      await drop('Client  A')
+      await drop('Client A')
+    }
+  })
+
+  test('a 40-letter group name pasted with accents from a Mac is not too long', async () => {
+    // "Café" ten times is 40 letters; a Mac file name writes each é as e and an accent.
+    const name = 'Café'.repeat(10)
+    const g = await c.call('groups.save', { name: name.normalize('NFD'), channels: ['x'] })
+    try {
+      expect(`${g.status} ${g.error?.message ?? ''}`).toBe('200 ')
+      expect(g.data.name).toBe(name)
+    } finally {
+      await drop(name)
+    }
+  })
+
+  test('a hidden right-to-left mark in a group name does not turn the activity log backwards', async () => {
+    // Pasted from a chat app: invisible, but it flips the rest of the line it is shown in.
+    const g = await c.ok('groups.save', { name: '‮Corner shop', channels: ['x', 'facebook'] })
+    try {
+      expect(g.name).toBe('Corner shop')
+      const said = (await c.ok<any[]>('audit.list', { q: 'made the group' }))[0].summary
+      expect(said).toBe('Made the group Corner shop: X, Facebook')
+    } finally {
+      await c.ok('groups.remove', { id: g.id })
+    }
+  })
+})

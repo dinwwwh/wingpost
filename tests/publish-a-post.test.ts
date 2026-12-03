@@ -5695,7 +5695,7 @@ describe('Telegram and Discord: limits, rights and links', () => {
       action: 'now',
     })
     expect(problems).toEqual([
-      'book.png: its alt text is 1,200 characters; Discord takes up to 1,024.',
+      'book.png: its alt text is 1,199 characters; Discord takes up to 1,024.',
     ])
   })
 

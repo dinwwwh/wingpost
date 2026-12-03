@@ -7,6 +7,7 @@ import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { channelGroups, channels as channelTable, groupChannels } from '../schema'
 import * as channels from './channels'
+import { oneLine } from './settings'
 
 export type Group = { id: string; name: string; channels: string[] }
 
@@ -35,10 +36,22 @@ export function channelsOf(inst: Instance, id: string): string[] {
   return g.channels
 }
 
+/**
+ * A name as people see it: one way to write "é", one space between words, and none of the
+ * characters that only hide or turn text around (zero-width spaces, direction marks). Joiners and
+ * emoji tags stay: they change what shows.
+ */
+const clean = (n: string) =>
+  oneLine(
+    n
+      .normalize('NFC')
+      .replace(/[\u00AD\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/g, ''),
+  )
+
 export const saveInput = z.object({
   id: z.string().optional(),
   // Left out on a change: kept as they are now, so a form open elsewhere never puts back an old one.
-  name: z.string().max(40).optional(),
+  name: z.string().transform(clean).pipe(z.string().max(40)).optional(),
   // As many as a post may go to.
   channels: z.array(z.string()).max(100, 'A group holds at most 100 channels.').optional(),
 })
@@ -50,15 +63,9 @@ export function save(inst: Instance, actor: Actor, input: z.infer<typeof saveInp
   const all = list(inst)
   const old = input.id ? all.find((g) => g.id === input.id) : undefined
   if (input.id && !old) throw new UserError('Group not found', 'NOT_FOUND')
-  // One way to write "é", whatever the keyboard or a paste used.
-  const name = (input.name ?? old?.name ?? '').normalize('NFC').trim()
-  // Two names that look the same are the same: no case, and no invisible characters.
-  const seen = (n: string) =>
-    n
-      .replace(/\p{Cf}/gu, '')
-      .normalize('NFC')
-      .trim()
-      .toLowerCase()
+  const name = input.name ?? old?.name ?? ''
+  // Two names that look the same are the same, whatever the case.
+  const seen = (n: string) => clean(n).toLowerCase()
   if (!seen(name)) throw new UserError('Give the group a name.')
   if (all.some((g) => g.id !== input.id && seen(g.name) === seen(name)))
     throw new UserError(`There is already a group called ${name}.`, 'CONFLICT')
