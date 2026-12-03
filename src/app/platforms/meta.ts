@@ -25,7 +25,8 @@ import {
  * - Instagram's 2207042 is its 24-hour publishing limit: tried again some hours later.
  * - Instagram's "try again" errors (Meta slow to fetch the file, a container not made) are tried
  *   again, except on a call that `creates` what people see (a post, a comment), which may have
- *   gone out all the same.
+ *   gone out all the same: that is told as no clear answer (a 500).
+ * - A rate limit waits as long as Meta's usage header says, 15 minutes at least.
  */
 export async function graphJson(
   res: Response,
@@ -46,15 +47,22 @@ export async function graphJson(
     const limited =
       sub !== 2207051 &&
       ([4, 17, 32, 341, 613].includes(err.code) || (err.code >= 80000 && err.code < 80100))
+    const tryAgain = [2207001, 2207003, 2207008, 2207032, 2207053].includes(sub)
     const wait = limited
-      ? 15
+      ? Math.max(15, regainIn(res))
       : [368, 1390008].includes(err.code) || [368, 1390008].includes(sub)
         ? 10
         : sub === 2207042
           ? 180
-          : !creates && [2207001, 2207003, 2207008, 2207032, 2207053].includes(sub)
+          : !creates && tryAgain
             ? 10
             : 0
+    // A post or comment Meta says to try again may be out all the same: told as no clear answer.
+    if (creates && tryAgain) {
+      const e: ApiError = await jsonOrThrow(res, what).catch((x) => x)
+      e.status = 500
+      throw e
+    }
     if (wait) {
       const e: ApiError = await jsonOrThrow(res, what).catch((x) => x)
       if (limited) e.status = 429
@@ -66,7 +74,26 @@ export async function graphJson(
   return jsonOrThrow(res, what)
 }
 
-/** What Threads' media codes mean, as its troubleshooting page lists them. */
+/**
+ * The minutes until Meta lets calls through again, from its usage header (per Page or Instagram
+ * account), at most a day; 0 when it does not say.
+ */
+function regainIn(res: Response): number {
+  try {
+    const usage = JSON.parse(res.headers.get('x-business-use-case-usage') ?? '{}')
+    const mins = Object.values(usage)
+      .flat()
+      .map((u: any) => Number(u?.estimated_time_to_regain_access) || 0)
+    return Math.min(Math.max(0, ...mins), 24 * 60)
+  } catch {
+    return 0
+  }
+}
+
+/**
+ * What Threads' media codes and Instagram's numbered ones mean, as their troubleshooting pages
+ * list them.
+ */
 const META_WHY: Record<string, string> = {
   FAILED_DOWNLOADING_VIDEO: 'it could not download the video from this server.',
   FAILED_DOWNLOADING_IMAGE: 'it could not download the photo from this server.',
@@ -78,6 +105,12 @@ const META_WHY: Record<string, string> = {
   INVALID_BIT_RATE: 'its bit rate is too high. Save it again at a lower quality.',
   INVALID_ASPECT_RATIO: 'it is too wide or too tall.',
   INVALID_VIDEO_FORMAT: 'its format is not one Threads takes. Save it again as MP4 (H.264).',
+  2207003: 'it could not download the file from this server in time.',
+  2207004: 'the photo is too large (Instagram takes up to 8 MB).',
+  2207005: 'its format is not one Instagram takes. Save it again as JPEG.',
+  2207009: 'it is too wide or too tall.',
+  2207026: 'its format is not one Instagram takes. Save it again as MP4 (H.264).',
+  2207052: 'it could not download the file from this server.',
 }
 
 /** Meta says the object asked for is not there: deleted, or never this login's. */
@@ -225,11 +258,13 @@ export function metaApi(o: {
       const code = c.status_code ?? c.status
       if (code === 'FINISHED' || code === 'PUBLISHED') return
       if (code === 'ERROR' || code === 'EXPIRED') {
-        // Threads names the reason with a code: said in words. A download Meta could not make
-        // (this server busy for a moment) may well work on the next try.
-        const why = c.error_message ?? c.status ?? code
-        const err = new ApiError(`${o.name} could not use ${file}: ${META_WHY[why] ?? why}`, 400)
-        err.retryable = String(why).startsWith('FAILED_DOWNLOADING')
+        // The reason comes as a code: said in words. A download Meta could not make (this server
+        // busy for a moment) may well work on the next try.
+        // Instagram puts a number in a sentence ("...failed with error code 2207026").
+        const why = String(c.error_message ?? c.status ?? code)
+        const key = /\b2207\d{3}\b/.exec(why)?.[0] ?? why
+        const err = new ApiError(`${o.name} could not use ${file}: ${META_WHY[key] ?? why}`, 400)
+        err.retryable = key.startsWith('FAILED_DOWNLOADING') || key === '2207003'
         throw err
       }
       await pollWait(n)

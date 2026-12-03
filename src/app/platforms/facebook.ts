@@ -5,6 +5,7 @@ import {
   type MediaFile,
   type Metrics,
   named,
+  PartGoneError,
   PartlyRead,
   type Platform,
   type PlatformCtx,
@@ -77,6 +78,8 @@ async function graph(
     params?: Record<string, string>
     form?: FormData
     token?: string
+    /** What the call does, in an error ("Facebook upload of beach.png failed"). */
+    what?: string
   } = {},
 ): Promise<any> {
   const url = new URL(path.startsWith('http') ? path : `${GRAPH}/${path.replace(/^\//, '')}`)
@@ -88,7 +91,7 @@ async function graph(
   else if (!opts.form) body = new URLSearchParams(opts.params ?? {})
   // The token goes in a header, never in the URL, where proxies and logs would keep it.
   const res = await ctx.fetch(url, { method, body, headers: { authorization: `Bearer ${token}` } })
-  return graphJson(res, 'Facebook', 'The Facebook token expired. Reconnect Facebook.')
+  return graphJson(res, opts.what ?? 'Facebook', 'The Facebook token expired. Reconnect Facebook.')
 }
 
 async function uploadPhoto(ctx: PlatformCtx, pageId: string, m: MediaFile): Promise<string> {
@@ -96,7 +99,8 @@ async function uploadPhoto(ctx: PlatformCtx, pageId: string, m: MediaFile): Prom
   fd.set('source', named(m))
   fd.set('published', 'false')
   if (m.alt) fd.set('alt_text_custom', m.alt)
-  return (await graph(ctx, `${pageId}/photos`, { form: fd })).id
+  return (await graph(ctx, `${pageId}/photos`, { form: fd, what: `Facebook upload of ${m.name}` }))
+    .id
 }
 
 export const facebook: Platform = {
@@ -297,7 +301,15 @@ export const facebook: Platform = {
       if (!i || progress.done[i]) continue
       progress.sending(i)
       const params = { message: part.text }
-      progress.created(i, (await graph(ctx, `${postId}/comments`, { method: 'POST', params })).id)
+      const r = await graph(ctx, `${postId}/comments`, { method: 'POST', params }).catch((e) => {
+        // The post they go under was deleted on Facebook: every try would fail the same way.
+        if (e instanceof NotThere)
+          throw new PartGoneError(
+            'The post was deleted on Facebook, so the rest has nothing to go under. Take Facebook off this post, or delete the post.',
+          )
+        throw e
+      })
+      progress.created(i, r.id)
     }
     const [pg, pid] = postId.includes('_') ? postId.split('_') : [t.pageId, postId]
     return { id: postId, url: `https://www.facebook.com/${pg}/posts/${pid}` }

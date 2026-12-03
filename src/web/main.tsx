@@ -214,7 +214,9 @@ function Shell() {
                   </span>
                 )}
                 {id === 'inbox' && state.unread > 0 && (
-                  <span className="nav-b">{state.unread}</span>
+                  <span className="nav-b" aria-label={`${state.unread} unread`}>
+                    {state.unread}
+                  </span>
                 )}
               </button>
             ))}

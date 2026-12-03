@@ -132,7 +132,7 @@ export const bytesFor = (id: string, text: string) =>
 /**
  * A reply as sent to someone it must name (Mastodon only tells people about a reply that mentions
  * them): `mention` goes first unless the text names them already, in any case ("@Ann@other.example,"
- * counts; "@annie" does not). Someone on your own server ("@lou") is named by "@lou@server" too.
+ * counts, and so does "(@ann"; "@annie" does not). Someone on your own server ("@lou") is named by "@lou@server" too.
  */
 export function withMention(mention: string | null | undefined, text: string) {
   if (!mention) return text
@@ -141,7 +141,7 @@ export function withMention(mention: string | null | undefined, text: string) {
   const named = text
     .toLowerCase()
     .split(/\s+/)
-    .map((w) => w.replace(/\W+$/, ''))
+    .map((w) => w.replace(/^[^\w@]+/, '').replace(/\W+$/, ''))
     .some((w) => w === m || (local && w.startsWith(`${m}@`)))
   return named ? text : `${mention} ${text}`
 }

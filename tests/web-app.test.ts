@@ -4934,7 +4934,7 @@ describe('the Calendar and Queue screens', () => {
       .getByRole('button', { name: 'Month' })
       .click()
     await shows(
-      page.getByRole('button', { name: '2:00 PM Name my day Scheduled, Wed 10', exact: true }),
+      page.getByRole('button', { name: '2:00 PM Name my day Scheduled, Wed Mar 10', exact: true }),
     )
     await api.ok('posts.remove', { id: p.id })
     await page.context().close()
@@ -4950,4 +4950,125 @@ describe('the Calendar and Queue screens', () => {
     await api.ok('posts.remove', { id })
     await page.context().close()
   }, 30_000)
+})
+
+describe('the Inbox screen', () => {
+  let browser2: Browser
+  const live: { s: Server; up: ReturnType<typeof startUpstream> }[] = []
+  beforeAll(async () => {
+    browser2 = await chromium.launch()
+  })
+  afterAll(async () => {
+    await browser2?.close()
+    for (const x of live) {
+      await x.s.stop()
+      void x.up.stop()
+    }
+  })
+  /** A server of its own with a post out on `channels`, and a page signed in, its clock faked. */
+  async function fresh(channels: string[]) {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url })
+    live.push({ s: s2, up: up2 })
+    const api = await signIn(s2, 'full', 'API')
+    await api.ok('settings.finishSetup')
+    await connectAll(api)
+    const p = await api.ok('posts.save', { channels, text: 'Launch day', action: 'now' })
+    const post = await waitForPost(api, p.id, 'published')
+    const remote = (ch: string) => post.targets.find((t: any) => t.channelId === ch).remoteId
+    const open = async () => {
+      const page = await browser2.newPage({ viewport: { width: 1440, height: 900 } })
+      await page.clock.install()
+      await page.goto(s2.base)
+      await page.getByRole('button', { name: SCOPE_LABEL.full, exact: true }).click()
+      await page.locator('#code-in').fill(await s2.code('full', 'Desk'))
+      await page.getByRole('button', { name: 'Unlock workspace' }).click()
+      await gone(page.locator('#code-in'))
+      return page
+    }
+    return { up2, api, remote, open, base: s2.base }
+  }
+  const xMention = (conv: string, id: string, text: string, at = new Date()) => ({
+    id,
+    text,
+    author_id: '7',
+    conversation_id: conv,
+    created_at: at.toISOString(),
+  })
+
+  test('a message dated before your answer that comes in late shows in the open conversation', async () => {
+    const { up2, api, remote, open, base } = await fresh(['x'])
+    up2.state.xMentions = [xMention(remote('x'), '910', 'Is it out?')]
+    await api.ok('inbox.sync')
+    const page = await open()
+    await page.goto(base + 'inbox')
+    await see(page.locator('.ib-pane .bubble'), 'Is it out?')
+    await page.locator('#reply-in').fill('Yes, today!')
+    await page.getByRole('button', { name: 'Send', exact: true }).click()
+    await see(page.locator('.ib-pane .bubble'), 'Yes, today!')
+    // Written just before the answer, it comes with X's next check.
+    up2.state.xMentions = [
+      xMention(remote('x'), '911', 'Where can I buy it?', new Date(Date.now() - 20_000)),
+      ...up2.state.xMentions,
+    ]
+    expect((await api.ok('inbox.sync')).added).toBe(1)
+    await page.clock.fastForward(61_000)
+    await see(page.locator('.ib-pane .bubble'), 'Where can I buy it?')
+    await page.close()
+  }, 45_000)
+
+  test('a conversation whose channel was removed on another device closes', async () => {
+    const { up2, api, remote, open, base } = await fresh(['x'])
+    up2.state.xMentions = [xMention(remote('x'), '920', 'Old account question')]
+    await api.ok('inbox.sync')
+    const page = await open()
+    await page.goto(base + 'inbox')
+    await see(page.locator('.ib-pane .bubble'), 'Old account question')
+    await api.ok('channels.remove', { id: 'x' })
+    await page.clock.fastForward(61_000)
+    await see(page.locator('.ib-list .empty'), 'All caught up.')
+    await gone(page.locator('.ib-pane .bubble'))
+    expect(await page.locator('#reply-in').count()).toBe(0)
+    await page.close()
+  }, 45_000)
+
+  test('a screen reader hears which channel each conversation is on, and the Inbox count as unread', async () => {
+    const { up2, api, remote, open, base } = await fresh(['bluesky', 'facebook'])
+    const now = new Date().toISOString()
+    up2.state.bskyNotifications = [
+      {
+        uri: 'at://did:plc:ann/app.bsky.feed.post/r1',
+        cid: 'rc1',
+        reason: 'reply',
+        indexedAt: now,
+        author: { did: 'did:plc:ann', handle: 'ann.bsky.social', displayName: 'Ann' },
+        record: {
+          text: 'Congrats!',
+          createdAt: now,
+          reply: {
+            root: { uri: remote('bluesky'), cid: 'cid1' },
+            parent: { uri: remote('bluesky'), cid: 'cid1' },
+          },
+        },
+      },
+    ]
+    up2.state.fbComments = [
+      { id: '555_1_c1', from: { id: '77', name: 'Fiona' }, message: 'Love it', created_time: now },
+    ]
+    await api.ok('inbox.sync')
+    const page = await open()
+    expect(await page.locator('.e-nav .nav', { hasText: 'Inbox' }).ariaSnapshot()).toStartWith(
+      '- button "Inbox 2 unread"',
+    )
+    await page.goto(base + 'inbox')
+    await see(page.locator('.th'), 'Love it')
+    const names = await Promise.all(
+      ['Congrats!', 'Love it'].map((t) => page.locator('.th', { hasText: t }).ariaSnapshot()),
+    )
+    const channels = await api.ok<any[]>('channels.list')
+    const name = (id: string) => channels.find((x) => x.id === id).name
+    expect(names[0]).toStartWith(`- button "${name('bluesky')} Ann`)
+    expect(names[1]).toStartWith(`- button "${name('facebook')} Fiona`)
+    await page.close()
+  }, 45_000)
 })

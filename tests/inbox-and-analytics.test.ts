@@ -415,6 +415,80 @@ describe('the inbox', () => {
   })
 })
 
+describe('finishing and answering a conversation', () => {
+  // A server of its own, with an X post out and one reply to it.
+  async function fresh() {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url })
+    const c2 = await signIn(s2)
+    await connectAll(c2)
+    const p = await c2.ok('posts.save', { channels: ['x'], text: 'Launch day', action: 'now' })
+    const conv = (await waitForPost(c2, p.id, 'published')).targets[0].remoteId
+    const mention = (id: string, text: string) => ({
+      id,
+      text,
+      author_id: '7',
+      conversation_id: conv,
+      created_at: new Date().toISOString(),
+    })
+    up2.state.xMentions = [mention('901', 'First question')]
+    await c2.ok('inbox.sync')
+    const key = (await c2.ok('inbox.threads', {})).threads[0].key
+    // They write again.
+    const more = async (id: string, text: string) => {
+      up2.state.xMentions = [mention(id, text), ...up2.state.xMentions]
+      expect((await c2.ok('inbox.sync')).added).toBe(1)
+    }
+    const stop = async () => {
+      await s2.stop()
+      void up2.stop()
+    }
+    return { up2, c2, key, more, stop }
+  }
+
+  test('Reopen leaves a message that came in meanwhile unread', async () => {
+    const { c2, key, more, stop } = await fresh()
+    try {
+      const shown = await c2.ok('inbox.thread', { key })
+      await c2.ok('inbox.setDone', { key, done: true, seen: shown.latest })
+      await more('902', 'Second question, never seen')
+      // Reopen sends what is on screen, as Done does.
+      expect((await c2.ok('inbox.setDone', { key, done: false, seen: shown.latest })).done).toBe(
+        false,
+      )
+      expect((await c2.ok('inbox.threads', {})).threads[0].unread).toBe(true)
+      expect((await c2.ok('state')).unread).toBe(1)
+    } finally {
+      await stop()
+    }
+  })
+
+  test('the same words to a newer message are sent, though they were just sent to the one before', async () => {
+    const { up2, c2, key, more, stop } = await fresh()
+    try {
+      const before = await c2.ok('inbox.thread', { key })
+      // A second message comes in while you write; it is not on your screen.
+      await more('903', 'Also the colour!')
+      up2.clear()
+      await c2.ok('inbox.reply', { key, text: 'Thanks!', seen: before.latest })
+      // Sent again by an agent that lost the answer: sent once.
+      await c2.ok('inbox.reply', { key, text: 'Thanks!', seen: before.latest })
+      const sent = () =>
+        up2
+          .find((x) => x.path === '/2/tweets' && x.method === 'POST')
+          .map((x) => x.body.reply.in_reply_to_tweet_id)
+      expect(sent()).toEqual(['901'])
+      // You open the new one and thank them for it too.
+      const after = await c2.ok('inbox.thread', { key })
+      const r = await c2.ok('inbox.reply', { key, text: 'Thanks!', seen: after.latest })
+      expect(sent()).toEqual(['901', '903'])
+      expect(r.messages.filter((m: any) => m.mine)).toHaveLength(2)
+    } finally {
+      await stop()
+    }
+  })
+})
+
 describe('checking for replies', () => {
   test('each channel has its own reply check interval; X defaults to 30 minutes and can be off', async () => {
     const every = async () =>
@@ -2105,6 +2179,36 @@ describe('Mastodon', () => {
       await c2.ok('inbox.reply', { key: t.key, text: '@lou@social.example thanks' })
       const sent = up2.find((x) => x.path === '/api/v1/statuses' && x.method === 'POST')[0].body
       expect(sent.status).toBe('@lou@social.example thanks')
+    } finally {
+      await s2.stop()
+      void up2.stop()
+    }
+  })
+
+  test('a reply that names the person in brackets or after a dot names them once', async () => {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url })
+    try {
+      const c2 = await signIn(s2)
+      await connectMastodon(c2)
+      up2.state.mastoNotifications = [
+        {
+          id: 'n1',
+          type: 'mention',
+          created_at: new Date().toISOString(),
+          account: { id: '9', username: 'ann', acct: 'ann@other.example', display_name: 'Ann' },
+          status: { id: 's1', content: '<p>Hello there</p>', visibility: 'public' },
+        },
+      ]
+      await c2.ok('inbox.sync')
+      const key = (await c2.ok('inbox.threads', {})).threads[0].key
+      const sent = async (text: string) => {
+        up2.clear()
+        await c2.ok('inbox.reply', { key, text })
+        return up2.find((x) => x.path === '/api/v1/statuses' && x.method === 'POST')[0].body.status
+      }
+      for (const text of ['Thanks (@ann@other.example)', '.@ann@other.example is right'])
+        expect(await sent(text)).toBe(text)
     } finally {
       await s2.stop()
       void up2.stop()

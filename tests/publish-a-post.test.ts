@@ -483,7 +483,7 @@ describe('publishing a post', () => {
       })
       const failed = await waitForPost(c, p.id, 'failed')
       expect(failed.targets[0].error).toBe(
-        'Instagram upload failed (400): The aspect ratio is not supported.',
+        'Instagram upload of shot.png failed (400): The aspect ratio is not supported.',
       )
       await c.ok('posts.remove', { id: p.id })
     } finally {
@@ -492,7 +492,7 @@ describe('publishing a post', () => {
     }
   })
 
-  test("Instagram's daily limit waits some hours, a post Instagram calls spam is not sent again, and Facebook's app limit waits", async () => {
+  test("Instagram's daily limit waits some hours, a post Instagram calls spam is not sent again, and Facebook's app limit waits as long as Meta says", async () => {
     await connectInstagram(c)
     await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
     const publish = 'graph.instagram.com/v26.0/88/media_publish'
@@ -535,13 +535,55 @@ describe('publishing a post', () => {
         undefined,
         '(#341) Feed action request limit reached',
       )
+      // Meta says when the Page can post again: in 2 hours.
+      up.fail['graph.facebook.com/v25.0/555/photos'].headers = {
+        'x-business-use-case-usage': JSON.stringify({
+          555: [{ type: 'pages', call_count: 100, estimated_time_to_regain_access: 120 }],
+        }),
+      }
       const f = await post(['facebook'], 'App limit')
       expect((await held(f.id)).status).toBe('scheduled')
+      const db2 = serverDb(s)
+      const fb = db2.query('SELECT retry_at FROM post_targets WHERE post_id = ?').get(f.id) as any
+      db2.close()
+      expect(fb.retry_at - Date.now()).toBeGreaterThan(115 * 60_000)
       await c.ok('posts.remove', { id: f.id })
     } finally {
       delete up.fail[publish]
       delete up.fail['graph.facebook.com/v25.0/555/photos']
       await c.ok('settings.savePublicUrl', { url: s.base })
+    }
+  })
+
+  test('a Facebook post deleted before the rest of its thread goes out says so, and is not tried again', async () => {
+    // What Meta answers when the post a comment goes under is gone.
+    up.fail['graph.facebook.com/v25.0/555_'] = {
+      status: 400,
+      method: 'POST',
+      body: {
+        error: {
+          message: "Unsupported post request. Object with ID '555_9' does not exist.",
+          type: 'GraphMethodException',
+          code: 100,
+          error_subcode: 33,
+        },
+      },
+    }
+    try {
+      const p = await c.ok('posts.save', {
+        channels: ['facebook'],
+        text: 'Main post',
+        thread: ['Second part'],
+        action: 'now',
+      })
+      const failed = await waitForPost(c, p.id, 'failed')
+      expect(failed.attempts).toBe(1)
+      expect(failed.targets[0].error).toBe(
+        'The post was deleted on Facebook, so the rest has nothing to go under. Take Facebook off this post, or delete the post.',
+      )
+      await c.ok('posts.remove', { id: p.id })
+    } finally {
+      delete up.fail['graph.facebook.com/v25.0/555_']
     }
   })
 
@@ -4451,6 +4493,126 @@ describe('a failed Instagram, Threads or LinkedIn post says what failed', () => 
         })
         expect((await failed(p.id)).targets[0].error).toMatch(
           /^Instagram could not use (beach|sunset)\.png: /,
+        )
+      },
+    )
+  }, 30_000)
+
+  test('a carousel photo Instagram refuses as it is added is named', async () => {
+    const a = await addFile(c2, photo(40, 40), 'beach.png')
+    const b = await addFile(c2, photo(40, 40), 'sunset.png')
+    await failing(
+      'graph.instagram.com/v26.0/88/media',
+      {
+        status: 400,
+        method: 'POST',
+        after: 1,
+        times: 1,
+        body: {
+          error: {
+            message: 'Media download has failed. The media URI doesn’t meet our requirements.',
+            code: 9004,
+            error_subcode: 2207052,
+          },
+        },
+      },
+      async () => {
+        const p = await c2.ok('posts.save', {
+          channels: ['instagram'],
+          text: 'Two photos',
+          media: [{ id: a.id }, { id: b.id }],
+          action: 'now',
+        })
+        expect((await failed(p.id)).targets[0].error).toMatch(
+          /^Instagram upload of (beach|sunset)\.png failed \(400\): Media download has failed/,
+        )
+      },
+    )
+  }, 30_000)
+
+  test('a video Instagram cannot process says why in words', async () => {
+    const v = await uploadMp4(c2)
+    await failing(
+      'graph.instagram.com/v26.0/ic',
+      {
+        status: 200,
+        method: 'GET',
+        times: 1,
+        body: {
+          status_code: 'ERROR',
+          status: 'Error: Media upload has failed with error code 2207026',
+        },
+      },
+      async () => {
+        const p = await c2.ok('posts.save', {
+          channels: ['instagram'],
+          text: 'Clip',
+          media: [{ id: v.id }],
+          action: 'now',
+        })
+        expect((await failed(p.id)).targets[0].error).toBe(
+          'Instagram could not use clip.mp4: its format is not one Instagram takes. Save it again as MP4 (H.264).',
+        )
+      },
+    )
+  }, 30_000)
+
+  test('a publish Instagram says to try again may be out, so it says to check first', async () => {
+    const img = await addFile(c2, photo(40, 40), 'sq.png')
+    await failing(
+      'graph.instagram.com/v26.0/88/media_publish',
+      {
+        status: 400,
+        method: 'POST',
+        times: 1,
+        body: {
+          error: {
+            message: 'An unexpected error has occurred. Please retry your request later.',
+            code: -2,
+            error_subcode: 2207001,
+          },
+        },
+      },
+      async () => {
+        const p = await c2.ok('posts.save', {
+          channels: ['instagram'],
+          text: 'Maybe out',
+          media: [{ id: img.id }],
+          action: 'now',
+        })
+        const err = (await failed(p.id)).targets[0].error
+        expect(err).toContain('Not sure Instagram got the post')
+        expect(err).toContain('Check your Instagram account')
+      },
+    )
+  }, 30_000)
+
+  test('an Instagram post deleted before its first comment goes out says so', async () => {
+    const img = await addFile(c2, photo(40, 40), 'sq.png')
+    await failing(
+      'graph.instagram.com/v26.0/ig',
+      {
+        status: 400,
+        method: 'POST',
+        body: {
+          error: {
+            message: "Unsupported post request. Object with ID '17900000000' does not exist.",
+            type: 'GraphMethodException',
+            code: 100,
+            error_subcode: 33,
+          },
+        },
+      },
+      async () => {
+        const p = await c2.ok('posts.save', {
+          channels: ['instagram'],
+          text: 'Photo',
+          firstComment: '#tags',
+          media: [{ id: img.id }],
+          action: 'now',
+        })
+        expect((await failed(p.id)).targets[0].error).toBe(
+          'The post was deleted on Instagram, so its first comment has nothing to go under. Take Instagram off this post, or delete the post.',
         )
       },
     )
