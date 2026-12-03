@@ -19,6 +19,7 @@ import {
   phonePhoto,
   photo,
   PNG,
+  runCli,
   type Server,
   serverDb,
   signIn,
@@ -1539,7 +1540,7 @@ describe('publishing a post', () => {
       ])
       expect(t.remoteUrl).toBe(`https://discord.com/channels/333/${t.remoteId}/${t.remoteId}`)
 
-      // Stopped after the forum post opened: the next try puts the rest in it.
+      // Stopped after the forum post opened: the next try puts the rest straight in it.
       up.clear()
       up.fail['discord.com/api/webhooks/111/dc-secret'] = {
         status: 503,
@@ -1559,7 +1560,6 @@ describe('publishing a post', () => {
         [null, null],
         ['Second notes', null],
         [null, t2.remoteId],
-        [null, null],
         [null, t2.remoteId],
       ])
       expect(t2.remoteUrl).toBe(`https://discord.com/channels/333/${t2.remoteId}/${t2.remoteId}`)
@@ -5205,7 +5205,6 @@ describe('Telegram and Discord when something changed there', () => {
         status: 404,
         body: { message: 'Unknown Channel', code: 10003 },
         method: 'POST',
-        after: 1,
         times: 1,
       }
       await c2.ok('posts.retry', { id: p.id })
@@ -5663,4 +5662,284 @@ describe('Mastodon and Bluesky when something goes wrong', () => {
       expect(got.failReason).toContain('Take Mastodon off this post')
     })
   })
+})
+
+describe('Telegram and Discord: limits, rights and links', () => {
+  let s: Server
+  let up: ReturnType<typeof startUpstream>
+  let c: Awaited<ReturnType<typeof signIn>>
+
+  beforeAll(async () => {
+    up = startUpstream()
+    s = await startServer({ upstream: up.url, env: { WINGPOST_UPSTREAM_TIMEOUT_MS: '1000' } })
+    c = await signIn(s, 'full', 'Laptop')
+    await connectTelegram(c)
+    await connectDiscord(c)
+  })
+  afterAll(async () => {
+    await s.stop()
+    void up.stop()
+  })
+
+  const statusOf = async (id: string) =>
+    (await c.ok<any[]>('channels.list')).find((x) => x.id === id)
+
+  test('alt text in Hindi is counted as Discord counts it, so Discord does not refuse the post', async () => {
+    // "किताब " shows as 4 characters, but Discord counts 6 (letters and their vowel signs).
+    const alt = 'किताब '.repeat(200)
+    const img = await uploadPng(c, 'book.png', 'A book')
+    const { problems } = await c.ok('posts.check', {
+      channels: ['discord'],
+      text: 'New book',
+      media: [{ id: img.id, alt }],
+      action: 'now',
+    })
+    expect(problems).toEqual([
+      'book.png: its alt text is 1,200 characters; Discord takes up to 1,024.',
+    ])
+  })
+
+  test('a Telegram bot that lost its Post messages right asks to turn it back on', async () => {
+    const key = 'api.telegram.org/bot42:tg-secret/sendMessage'
+    // What Telegram answers when the bot is still an admin of the channel, but without Post messages.
+    up.fail[key] = {
+      status: 400,
+      body: {
+        ok: false,
+        error_code: 400,
+        description: 'Bad Request: need administrator rights in the channel chat',
+      },
+      times: 5,
+    }
+    try {
+      const p = await c.ok('posts.save', { channels: ['telegram'], text: 'Hello', action: 'now' })
+      const done = await waitForPost(c, p.id, 'failed')
+      expect(done.targets[0].error).toContain('Post messages')
+      expect((await statusOf('telegram')).status).toBe('expired')
+    } finally {
+      delete up.fail[key]
+      await connectTelegram(c)
+    }
+  })
+
+  test('a Telegram post whose photo is out never shows another photo than the one in the channel', async () => {
+    const first = await uploadPng(c, 'first.png')
+    const other = await uploadPng(c, 'other.png')
+    const key = 'api.telegram.org/bot42:tg-secret/sendMessage'
+    up.fail[key] = {
+      status: 403,
+      body: { ok: false, error_code: 403, description: 'Forbidden: bot is not a member' },
+      times: 1,
+    }
+    up.clear()
+    const long = 'a'.repeat(1500)
+    const p = await c.ok('posts.save', {
+      channels: ['telegram'],
+      text: long,
+      media: [{ id: first.id }],
+      action: 'now',
+    })
+    const failed = await waitForPost(c, p.id, 'failed')
+    expect(failed.targets[0].error).toStartWith('Part 2 of 2 failed (part 1 is out): ')
+    await connectTelegram(c)
+    // The person swaps the photo, then sends the rest.
+    const r = await c.call('posts.save', {
+      id: p.id,
+      channels: ['telegram'],
+      text: long,
+      media: [{ id: other.id }],
+      action: 'now',
+    })
+    if (r.status === 409) return // refused: the photo out stays the post's photo
+    const done = await waitForPost(c, p.id, 'published')
+    const photos = up.find((x) => /\/send(Photo|MediaGroup)$/.test(x.path))
+    // Published with other.png, so other.png must be what went to Telegram.
+    expect(done.media.map((m: any) => m.name)).toEqual(['other.png'])
+    expect(photos.map((x) => x.body.photo)).toContain(expect.stringContaining('other.png'))
+  })
+
+  test('a Telegram post whose photo is out and whose text is then taken off links to the photo', async () => {
+    const img = await uploadPng(c, 'only.png')
+    const key = 'api.telegram.org/bot42:tg-secret/sendMessage'
+    up.fail[key] = {
+      status: 403,
+      body: { ok: false, error_code: 403, description: 'Forbidden: bot is not a member' },
+      times: 1,
+    }
+    up.clear()
+    const p = await c.ok('posts.save', {
+      channels: ['telegram'],
+      text: 'a'.repeat(1500),
+      media: [{ id: img.id }],
+      action: 'now',
+    })
+    await waitForPost(c, p.id, 'failed')
+    await connectTelegram(c)
+    // The photo is out: the person drops the text and keeps the photo.
+    await c.ok('posts.save', {
+      id: p.id,
+      channels: ['telegram'],
+      text: '',
+      media: [{ id: img.id }],
+      action: 'now',
+    })
+    const t = (await waitForPost(c, p.id, 'published')).targets[0]
+    expect(t.remoteUrl).toBe(`https://t.me/mychannel/${t.remoteId}`)
+  })
+
+  test('a Discord forum post whose thread part is taken off after it failed links to the forum post', async () => {
+    const hook = 'discord.com/api/webhooks/111/dc-secret'
+    up.state.dcForum = true
+    try {
+      // Part one opens the forum post (refused without a title, then sent with one); part two fails.
+      up.fail[hook] = {
+        status: 400,
+        body: { message: 'Cannot send an empty message', code: 50006 },
+        method: 'POST',
+        after: 2,
+        times: 1,
+      }
+      const p = await c.ok('posts.save', {
+        channels: ['discord'],
+        text: 'Forum notes',
+        thread: ['More'],
+        action: 'now',
+      })
+      await waitForPost(c, p.id, 'failed')
+      // The person drops the part that failed and sends the post as it is.
+      await c.ok('posts.save', {
+        id: p.id,
+        channels: ['discord'],
+        text: 'Forum notes',
+        thread: [],
+        action: 'now',
+      })
+      const t = (await waitForPost(c, p.id, 'published')).targets[0]
+      // A forum post's messages are in its own thread, whose id is its first message's.
+      expect(t.remoteUrl).toBe(`https://discord.com/channels/333/${t.remoteId}/${t.remoteId}`)
+    } finally {
+      up.state.dcForum = false
+      delete up.fail[hook]
+    }
+  })
+})
+
+/** The status of a post's publish job, read from the server's database. */
+function jobStatus(s: { dataDir: string }, postId: string) {
+  const db = serverDb(s)
+  try {
+    const r = db
+      .query(
+        `SELECT status FROM jobs WHERE kind = 'post.publish' AND json_extract(payload, '$.postId') = ? ORDER BY id DESC`,
+      )
+      .get(postId) as { status: string } | null
+    return r?.status
+  } finally {
+    db.close()
+  }
+}
+
+describe('stopping the server while posts catch up', () => {
+  test('posts on one channel still go out in their order after a docker stop', async () => {
+    const up = startUpstream()
+    const env = { WINGPOST_UPSTREAM_TIMEOUT_MS: '60000' }
+    let s = await startServer({ upstream: up.url, env })
+    try {
+      let c = await signIn(s, 'full', 'Laptop')
+      await connectAll(c)
+      await connectMastodon(c)
+      // Each of these sends is slow (it goes through, the answer takes a few seconds).
+      const slow = (ms: number) => ({
+        status: 0,
+        body: null,
+        method: 'POST',
+        lost: true,
+        hangMs: ms,
+        times: 1,
+      })
+      up.fail['com.atproto.repo.createRecord'] = slow(4000)
+      up.fail['api.x.com/2/tweets'] = slow(5000)
+      up.fail['graph.facebook.com/v25.0/555/feed'] = slow(5000)
+      up.fail['social.example/api/v1/statuses'] = slow(5000)
+      up.clear()
+      const records = () =>
+        up
+          .find((x) => x.path.endsWith('createRecord'))
+          .map((x) => x.body?.record?.text as string)
+          .filter((t) => t?.startsWith('In order'))
+      const now = (channels: string[], text: string) =>
+        c.ok('posts.save', { channels, text, action: 'now' })
+      // The first Bluesky post is going out, the second waits its turn behind it.
+      const b1 = await now(['bluesky'], 'In order 1')
+      await until(async () => records().length === 1)
+      const b2 = await now(['bluesky'], 'In order 2')
+      await until(async () => jobStatus(s, b2.id) === 'running')
+      // Three slow posts elsewhere take the other places, so the third Bluesky post waits to start.
+      for (const ch of ['x', 'facebook', 'mastodon']) await now([ch], `Busy ${ch}`)
+      await until(
+        async () =>
+          up.find(
+            (x) =>
+              x.method === 'POST' &&
+              (x.path === '/2/tweets' || x.path.endsWith('/feed') || x.path.endsWith('/statuses')),
+          ).length === 3,
+      )
+      const b3 = await now(['bluesky'], 'In order 3')
+      await Bun.sleep(600)
+      expect(jobStatus(s, b3.id)).toBe('pending')
+      // docker stop: what is going out finishes, nothing new starts.
+      await s.stop()
+      expect(records()).toEqual(['In order 1'])
+      s = await startServer({ upstream: up.url, dataDir: s.dataDir, env })
+      c = await signIn(s, 'full', 'Laptop')
+      for (const p of [b1, b2, b3]) await waitForPost(c, p.id, 'published', 20_000)
+      // Written first, sent first: the third never jumps ahead of the second.
+      expect(records()).toEqual(['In order 1', 'In order 2', 'In order 3'])
+    } finally {
+      await s.stop()
+      void up.stop()
+    }
+  }, 60_000)
+})
+
+describe('starting again on an older data folder', () => {
+  test('resuming after a restore does not say a post days late goes out now, when it waits for you', async () => {
+    const up = startUpstream()
+    let s = await startServer({ upstream: up.url })
+    try {
+      let c = await signIn(s, 'full', 'Laptop')
+      await connectAll(c)
+      const p = await c.ok('posts.save', {
+        channels: ['bluesky'],
+        text: 'Weekend sale',
+        action: 'schedule',
+        scheduledAt: new Date(Date.now() + 3600_000),
+      })
+      await s.stop()
+      // In the backup, the post was due 3 days ago.
+      const db = serverDb(s)
+      const t = Date.now() - 3 * 86400_000
+      db.run('UPDATE posts SET scheduled_at = ? WHERE id = ?', [t, p.id])
+      db.run(`UPDATE jobs SET run_at = ? WHERE kind = 'post.publish' AND status = 'pending'`, [t])
+      db.close()
+      const file = join(tmp('wp-hunt-late'), 'old.tar')
+      expect((await runCli(s.dataDir, 'backup', file)).code).toBe(0)
+      expect((await runCli(s.dataDir, 'restore', file, '--yes')).code).toBe(0)
+      s = await startServer({ upstream: up.url, dataDir: s.dataDir })
+      c = await signIn(s, 'full', 'Laptop')
+      expect((await c.ok('state')).queuePaused).toBe(true)
+      // The app says "Queue resumed: N posts that came due go out now".
+      const resumed = await c.ok('settings.setQueuePaused', { paused: false })
+      const got = await until(async () => {
+        const r = await c.ok('posts.get', { id: p.id })
+        return (r.status === 'failed' || r.status === 'published') && r
+      }, 15_000)
+      expect(got.failReason).toStartWith('Missed its time')
+      // It did not go out, so it is not counted as going out now.
+      expect(resumed).toEqual({ paused: false, due: 0 })
+    } finally {
+      await s.stop()
+      void up.stop()
+    }
+  }, 60_000)
 })

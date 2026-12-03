@@ -11,6 +11,7 @@ import {
   isNotNull,
   isNull,
   lt,
+  lte,
   ne,
   notInArray,
   or,
@@ -28,15 +29,7 @@ import { jobs } from '../../core/schema'
 import { allows, type Scope } from '../../core/scopes'
 import { shift } from '../../core/time'
 import { platform } from '../platforms'
-import {
-  bytesFor,
-  countFor,
-  graphemes,
-  linkCount,
-  MAX_ALT,
-  MAX_THREAD,
-  textFor,
-} from '../platforms/count'
+import { bytesFor, countFor, linkCount, MAX_ALT, MAX_THREAD, textFor } from '../platforms/count'
 import { type LinkCard, loadCard } from '../platforms/link-card'
 import { needsPublicUrl, reachable } from '../platforms/meta'
 import { media, postMedia, posts, type PostStatus, postTargets } from '../schema'
@@ -214,13 +207,32 @@ export function publishingSoon(inst: Instance) {
     .get()
 }
 
-/** Scheduled posts whose next try has come (they wait while the queue is paused). */
+/**
+ * Wingpost was off for more than a day past a post's time `due` (one that came due while the
+ * queue was paused, and was resumed since, does not count: that was your call). Sending it so
+ * late could do harm, so you decide. A restore pauses the queue too: a post already late in the
+ * backup did not come due during that pause.
+ */
+export function missed(inst: Instance, due: Date) {
+  const now = +inst.now()
+  // A resume saved while the clock ran ahead is not one.
+  const paused = inst.settings.get('queuePausedAt', 0)
+  const resumed = inst.settings.get('queueResumedAt', 0)
+  return now - +due > MISSED_MS && !(paused <= +due && +due <= resumed && resumed <= now)
+}
+const MISSED_MS = 24 * 3600_000
+
+/** Scheduled posts whose next try has come and that go out now (not held as missed). */
 export const overdue = (inst: Instance) =>
   inst.db
-    .select({ n: sql<number>`count(*)` })
+    .select({ at: jobs.runAt })
     .from(posts)
-    .where(and(eq(posts.status, 'scheduled'), triesBy(inst.now())))
-    .get()!.n
+    .innerJoin(jobs, eq(jobs.dedupeKey, sql`'post:' || ${posts.id}`))
+    .where(
+      and(eq(posts.status, 'scheduled'), eq(jobs.status, 'pending'), lte(jobs.runAt, inst.now())),
+    )
+    .all()
+    .filter((j) => !missed(inst, j.at)).length
 
 /** Scheduled posts still to go out on a channel. */
 export const scheduledOn = (inst: Instance, channelId: string) =>
@@ -462,8 +474,8 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
         out.push(
           `${m.name} has see-through parts, which would show black on ${name}. Save it with a background first.`,
         )
-      // As cut when sent: by the characters people see.
-      const alt = graphemes(m.alt ?? '')
+      // Counted as the platforms count it: each letter and mark, not what shows as one.
+      const alt = Array.from(m.alt ?? '').length
       const sendsAlt = m.kind === 'image' || takes.videoAlt !== false
       if (takes.maxAlt && sendsAlt && alt > takes.maxAlt)
         out.push(
@@ -637,7 +649,17 @@ function keepLiveParts(inst: Instance, post: PostRow, input: SaveInput) {
     if (!ch) continue
     const p = platform(ch.platform)
     // One text only (Telegram): the adapter itself splits it, and sends what is left after an edit.
-    if (!p.threads && !p.firstComment) continue
+    const oneText = !p.threads && !p.firstComment
+    const on = channels.nameOf(inst, ch.id)
+    // The photos and videos went with the first part: changed, the post would show what is not
+    // there. Telegram can still send the text alone.
+    const files = input.media?.map((m) => m.id) ?? []
+    if (files.join() !== liveFiles.join() && !(oneText && !files.length))
+      throw new UserError(
+        `The photos and videos of this post are already live on ${on}: leave them as they are.`,
+        'CONFLICT',
+      )
+    if (oneText) continue
     const parts = (text: string, thread: string[], comment: string | null | undefined) => {
       const out = textFor(p.threads, text, thread)
       if (p.firstComment && comment?.trim()) out.push(comment)
@@ -649,18 +671,11 @@ function keepLiveParts(inst: Instance, post: PostRow, input: SaveInput) {
       input.thread ?? [],
       input.firstComment,
     )
-    const on = channels.nameOf(inst, ch.id)
     if (before !== after)
       throw new UserError(
         n === 1
           ? `The first part of this post is already live on ${on}: leave it as it is.`
           : `The first ${n} parts of this post are already live on ${on}: leave them as they are.`,
-        'CONFLICT',
-      )
-    // The photos and videos went with the first part: changed, the post would show what is not there.
-    if ((input.media?.map((m) => m.id) ?? []).join() !== liveFiles.join())
-      throw new UserError(
-        `The photos and videos of this post are already live on ${on}: leave them as they are.`,
         'CONFLICT',
       )
   }

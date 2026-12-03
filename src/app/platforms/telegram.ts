@@ -48,7 +48,7 @@ async function bot(
     throw new AuthExpiredError(
       'Telegram can’t find this channel. Check its name, and that the bot is one of its admins, then Test.',
     )
-  if (res.status === 403)
+  if (res.status === 403 || /need administrator rights|not enough rights/i.test(msg))
     throw new AuthExpiredError(
       `Telegram says the bot can’t post in this channel (${msg}). Add the bot to the channel as an admin with Post messages on, then Test.`,
     )
@@ -224,9 +224,9 @@ export const telegram: Platform = {
       ids[1] = String(m.message_id)
       progress.created(1, ids[1])
     }
-    return {
-      id: ids[0],
-      url: first ? linkOf({ ...first, message_id: ids[0] }) : undefined,
-    }
+    // Nothing sent this time (the rest was taken off): the link comes from the channel's name or id.
+    const to = chat(ctx)
+    const where = first?.chat ?? (to.startsWith('@') ? { username: to.slice(1) } : { id: to })
+    return { id: ids[0], url: linkOf({ chat: where, message_id: ids[0] }) }
   },
 }

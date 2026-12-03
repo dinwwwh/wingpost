@@ -14,7 +14,8 @@ import {
 } from './types'
 
 /** Where a webhook's message can be seen, once test() knows the server and channel. */
-type Token = { guildId?: string; channelId?: string }
+/** `forum`: the webhook posts in a forum channel, where each post is a thread of its own. */
+type Token = { guildId?: string; channelId?: string; forum?: boolean }
 
 /** The pasted webhook URL, checked to be Discord's own. */
 function hook(ctx: PlatformCtx): URL {
@@ -133,9 +134,11 @@ export const discord: Platform = {
 
   async publish(ctx, parts, progress) {
     const ids = [...progress.done]
-    let channel = (ctx.token as Token | undefined)?.channelId
-    // In a forum channel the post opens a forum thread of its own, and the rest goes in it.
-    let thread: string | undefined
+    const token = ctx.token as Token | undefined
+    // In a forum channel the post opens a forum thread of its own, and the rest goes in it: the
+    // thread has its first message's id.
+    let thread = token?.forum ? ids[0] : undefined
+    let channel = thread ?? token?.channelId
     // Each thread post is the next message.
     for (const [i, part] of parts.entries()) {
       if (ids[i]) continue
@@ -177,6 +180,7 @@ export const discord: Platform = {
           continue
         }
         // A webhook in a forum channel needs a title for the new forum post: its first line.
+        if (!token?.forum) ctx.saveToken({ ...token, forum: true } satisfies Token)
         const title =
           part.text
             .split('\n')[0]
@@ -190,7 +194,7 @@ export const discord: Platform = {
       ids[i] = String(msg.id ?? '')
       progress.created(i, ids[i])
     }
-    const guild = (ctx.token as Token | undefined)?.guildId
+    const guild = token?.guildId
     return {
       id: ids[0],
       url:

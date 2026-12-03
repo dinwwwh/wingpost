@@ -192,12 +192,18 @@ export class Jobs {
       await this.handlers.get(job.kind)!(job.payload, { ...job, attempts })
     } catch (e) {
       if (!(e instanceof NotNow)) return this.failed(job, attempts, e)
-      // Handed back untried: this run does not count, and it is held from now (a post held by a
-      // pause came due during it, however early it was set for).
+      // Handed back untried: this run does not count. Held by a pause, it is held from now (it
+      // came due during the pause, however early it was set for). Held by a stop, it keeps its
+      // place, so it still goes before work queued after it.
       const now = this.now()
       this.db
         .update(jobs)
-        .set({ status: 'pending', attempts: job.attempts, runAt: now, updatedAt: now })
+        .set({
+          status: 'pending',
+          attempts: job.attempts,
+          runAt: this.draining ? job.runAt : now,
+          updatedAt: now,
+        })
         .where(eq(jobs.id, job.id))
         .run()
       return
