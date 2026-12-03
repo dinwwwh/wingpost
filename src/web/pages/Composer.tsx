@@ -426,9 +426,18 @@ function Editor({
     }
   }
   async function del() {
-    if (!(await act(api.posts.remove({ id: post!.id }), 'Post deleted'))) return
+    try {
+      await api.posts.remove({ id: post!.id })
+    } catch (e) {
+      toastError(e)
+      void refresh()
+      return
+    }
+    // Closed before the lists refresh: this composer's own look at the post would find it gone.
     writeUnsent(opened, null)
+    toast('Post deleted')
     onClose()
+    void refresh()
   }
   // Changed since it failed: Retry sends the post as it is now, not the version that failed.
   const edited =

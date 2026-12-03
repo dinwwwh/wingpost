@@ -549,9 +549,22 @@ function mediaRows(inst: Instance, refs: { id: string }[]) {
     .all()
 }
 
-/** The post a save with this key made, if any. */
+const CHANGED = '|changed'
+const changedSince = () =>
+  new UserError(
+    'This post changed since you opened it. Copy your text, then close it and open it again.',
+    'CONFLICT',
+  )
+
+/** The post a save with this key made, if any (also when it was changed since without a key). */
 export const byKey = (inst: Instance, key: string | undefined) =>
-  key ? inst.db.select().from(posts).where(eq(posts.saveKey, key)).get() : undefined
+  key
+    ? inst.db
+        .select()
+        .from(posts)
+        .where(inArray(posts.saveKey, [key, key + CHANGED]))
+        .get()
+    : undefined
 
 /** Saves a post for `actor` and logs it. Draft access keeps to drafts. */
 export function save(inst: Instance, actor: Actor, input: SaveInput): PostDTO {
@@ -561,8 +574,20 @@ export function save(inst: Instance, actor: Actor, input: SaveInput): PostDTO {
   // went out meanwhile is left as it is.
   const again = byKey(inst, input.key)
   if (again && (input.id ?? again.id) === again.id) {
-    if (again.status === 'publishing' || again.status === 'published' || someOut(inst, again.id))
-      return get(inst, again.id)
+    if (again.status === 'publishing' || again.status === 'published' || someOut(inst, again.id)) {
+      // The same save again: done. A change made after the lost answer never goes in.
+      const same =
+        input.action !== 'draft' &&
+        input.text === again.text &&
+        JSON.stringify(input.thread ?? []) === JSON.stringify(again.thread)
+      if (same) return get(inst, again.id)
+      throw new UserError(
+        'This post went out meanwhile, as it was before your change. Copy your text, then close it and open it again.',
+        'CONFLICT',
+      )
+    }
+    // Changed by someone else since (an agent): not written over.
+    if (again.saveKey !== input.key) throw changedSince()
     input = { ...input, id: again.id, updatedAt: undefined }
   }
   if (input.id) changeable(inst, actor.scope, input.id, 'change')
@@ -625,11 +650,7 @@ function store(inst: Instance, raw: SaveInput, createdBy: string): PostDTO {
   if (existing?.status === 'published')
     throw new UserError('This post is already published and cannot be changed.', 'CONFLICT')
   // Someone (an AI agent, another tab) saved it meanwhile: never write over their change unseen.
-  if (existing && input.updatedAt && +existing.updatedAt !== +input.updatedAt)
-    throw new UserError(
-      'This post changed since you opened it. Copy your text, then close it and open it again.',
-      'CONFLICT',
-    )
+  if (existing && input.updatedAt && +existing.updatedAt !== +input.updatedAt) throw changedSince()
   if (existing) keepLiveParts(inst, existing, input)
   if (input.action === 'draft' && existing && someOut(inst, existing.id))
     throw new UserError(
@@ -680,7 +701,13 @@ function store(inst: Instance, raw: SaveInput, createdBy: string): PostDTO {
     thread: input.thread ?? [],
     firstComment: input.firstComment?.trim() ? input.firstComment : null,
     scheduledAt: at,
-    saveKey: input.key ?? existing?.saveKey ?? null, // an edit keeps it, so a retried call still finds the post
+    // An edit without a key (an agent's) marks the key: the composer's save sent again after a lost
+    // answer then finds the post changed, rather than make it again or write over it.
+    saveKey:
+      input.key ??
+      (existing?.saveKey && !existing.saveKey.endsWith(CHANGED)
+        ? existing.saveKey + CHANGED
+        : (existing?.saveKey ?? null)),
     updatedAt: t,
   }
   inst.db.transaction((tx) => {

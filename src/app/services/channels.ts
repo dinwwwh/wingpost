@@ -588,6 +588,8 @@ export function setInboxEvery(inst: Instance, id: string, minutes: number) {
   if (!INBOX_CHOICES.some((x) => x.minutes === minutes))
     throw new UserError('Pick off, or every 5 minutes to 24 hours.')
   inst.settings.set(`inbox:every:${id}`, minutes)
+  // A new pace starts now: not stretched by the quiet checks before it.
+  inst.settings.delete(`inbox:quiet:${id}`)
   // Off: it will not be checked again, so the last failure would stay on screen for good.
   if (!minutes) inst.settings.delete(`inbox:error:${id}`)
   return describe(inst, id)

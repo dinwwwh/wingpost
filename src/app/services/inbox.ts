@@ -134,10 +134,11 @@ async function check(
   const id = r.id
   const p = platform(r.platform)
   inst.settings.set(`inbox:last:${id}`, now)
-  // From the last check, or the last week when there was none or it is dated later than now (the
-  // clock was ahead): replies already here are not added twice.
+  // From the last check, or the last week (a day where each read costs money: X) when there was
+  // none or it is dated later than now (the clock was ahead): replies already here are not added twice.
   const kept = inst.settings.get(`inbox:since:${id}`, 0)
-  const since = new Date(kept && kept <= now ? kept : now - 7 * 86400_000)
+  const back = (p.inboxBackoff ? 1 : 7) * 86400_000
+  const since = new Date(kept && kept <= now ? kept : now - back)
   const ctx = channels.ctxOf(inst, r)
   try {
     // A later page that failed keeps the replies read before it (X charges for every read); the
@@ -145,8 +146,8 @@ async function check(
     let partly: PartlyRead | undefined
     const items = await p.fetchReplies!(ctx, since).catch((e) => {
       if (!(e instanceof PartlyRead)) throw e
-      partly = e
-      return e.read
+      partly = e as PartlyRead
+      return partly.read
     })
     // Many replies answer the same thing: look each one up once. An answer to a message
     // already here joins its conversation; else it belongs to our post, if it is one.

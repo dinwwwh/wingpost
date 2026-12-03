@@ -209,10 +209,13 @@ export class SetupError extends Error {}
 /** The platform turned the stored login down: the user must reconnect. */
 export class AuthExpiredError extends SetupError {}
 
-/** A later page of replies failed: those read before it are kept, as they were paid for. */
-export class PartlyRead extends Error {
+/**
+ * A read stopped partway (a later page of replies, a rate limit on post numbers): what was read
+ * before it is kept, as it was paid for, and the rest is read next time.
+ */
+export class PartlyRead<T = RemoteReply[]> extends Error {
   constructor(
-    public read: RemoteReply[],
+    public read: T,
     cause: unknown,
   ) {
     super(cause instanceof Error ? cause.message : String(cause), { cause })

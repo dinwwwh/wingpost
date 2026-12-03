@@ -915,6 +915,22 @@ describe('an agent and the queue', () => {
         'The queue is paused: this post goes out when it is resumed in the app.',
       )
       await c.ok('posts.remove', { id: sent.id })
+      // Held past its time: given its own minute again, it keeps its time (not "in the past").
+      const soon = JSON.parse(
+        (
+          await call(m, 'schedule_post', {
+            channels: ['x'],
+            text: 'Held one',
+            at: new Date(Date.now() + 1500).toISOString(),
+          })
+        ).content[0].text,
+      )
+      await Bun.sleep(2000)
+      const minute = `${soon.scheduled_at.slice(0, 16)}Z`
+      const kept = await call(m, 'update_post', { id: soon.id, at: minute })
+      expect(kept.isError).toBeFalsy()
+      expect(kept.structuredContent.scheduled_at).toBe(soon.scheduled_at)
+      await c.ok('posts.remove', { id: soon.id })
     } finally {
       await c.ok('settings.setQueuePaused', { paused: false })
     }

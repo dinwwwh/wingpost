@@ -2244,6 +2244,9 @@ describe('publishing a post', () => {
       }
       // Each goes after the one queued before it: no 00:30 (the skipped 23:30) before the 00:15.
       expect(ats).toEqual(ats.toSorted((a, b) => a - b))
+      // Only a test while the queue still reaches across the clock change (until March 2027).
+      expect(ats.filter((t) => day.format(t) === '2027-03-27')).toHaveLength(1)
+      expect(ats.filter((t) => day.format(t) === '2027-03-28')).toHaveLength(2)
     } finally {
       for (const id of ids) await c.ok('posts.remove', { id })
       await c.ok('channels.setPostingTimes', { id: 'bluesky', times: was })

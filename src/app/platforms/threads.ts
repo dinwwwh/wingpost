@@ -5,6 +5,7 @@ import {
   isRetryable,
   type MediaFile,
   type Metrics,
+  PartlyRead,
   pickMedia,
   type Platform,
   type PlatformCtx,
@@ -287,6 +288,8 @@ export const threads: Platform = {
         if (stopsSync(e) || isRetryable(e)) throw e
         ctx.log('threads metrics', e)
       }
+    }).catch((e) => {
+      throw new PartlyRead(out, e)
     })
     return out
   },

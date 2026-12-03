@@ -6,6 +6,7 @@ import {
   isRetryable,
   type MediaFile,
   type Metrics,
+  PartlyRead,
   pickMedia,
   type Platform,
   type PlatformCtx,
@@ -336,6 +337,8 @@ export const instagram: Platform = {
         if (stopsSync(e) || isRetryable(e)) throw e
         ctx.log('instagram metrics', e)
       }
+    }).catch((e) => {
+      throw new PartlyRead(out, e)
     })
     return out
   },
