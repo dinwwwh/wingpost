@@ -353,9 +353,10 @@ export const x: Platform = {
           replyRef: t.id,
         })
       }
-      // A page with nothing, or the same token again, ends it: X charges for every read.
+      // The same token again ends it (X charges for every read); an empty page with a new token
+      // may still have more after it.
       const next = r.meta?.next_token
-      if (!next || next === token || !r.data?.length) break
+      if (!next || next === token) break
       token = next
     }
     return out

@@ -2505,7 +2505,7 @@ describe('a platform that pages replies oddly', () => {
     void up6.stop()
   })
 
-  test('X handing back the same page again is read once, not 50 times (X charges for every read)', async () => {
+  test('X handing back the same page again is not read 50 times (X charges for every read)', async () => {
     const key = 'api.x.com/2/users/42/mentions'
     up6.fail[key] = {
       status: 200,
@@ -2515,7 +2515,7 @@ describe('a platform that pages replies oddly', () => {
     up6.clear()
     try {
       await c6.ok('inbox.sync')
-      expect(up6.find((x) => x.path.includes('/mentions'))).toHaveLength(1)
+      expect(up6.find((x) => x.path.includes('/mentions'))).toHaveLength(2)
     } finally {
       delete up6.fail[key]
     }

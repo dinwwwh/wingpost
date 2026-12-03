@@ -4485,6 +4485,8 @@ describe('a composer left open while another device changes things', () => {
     await phone.ok('channels.remove', { id: 'mastodon' })
     await dialog.getByRole('button', { name: 'Save draft' }).click()
     await see(page.locator('.toast'), 'There is no channel “mastodon”: it was removed')
+    // Looked at again, the composer no longer offers Mastodon.
+    await gone(dialog.getByRole('button', { name: /Mastodon/ }))
     await dialog.getByRole('button', { name: 'Save draft' }).click()
     await see(page.locator('.toast'), 'Draft saved')
     const saved = (await phone.ok<any[]>('posts.list', {})).find(
