@@ -247,8 +247,9 @@ function Side({ m, onDeleted }: { m: MediaItem; onDeleted: () => void }) {
           <>
             <dt>Length</dt>
             <dd>
-              {Math.floor(Math.round(m.seconds) / 60)}:
-              {String(Math.round(m.seconds) % 60).padStart(2, '0')}
+              {/* Rounded up, as the length limits count it. */}
+              {Math.floor(Math.ceil(m.seconds) / 60)}:
+              {String(Math.ceil(m.seconds) % 60).padStart(2, '0')}
             </dd>
           </>
         )}
@@ -289,10 +290,11 @@ function Side({ m, onDeleted }: { m: MediaItem; onDeleted: () => void }) {
           </ConfirmButton>
         )}
       </div>
-      {m.used > 0 && (
+      {canWrite && m.used > 0 && (
         <p className="muted small">
-          Deleting it takes it off drafts, and off sent posts here (it stays where it went out). A
-          scheduled post keeps it: take it off that post first.
+          Deleting it takes it off drafts, and off sent posts here (it stays where it went out).
+          While a scheduled or failed post uses it, it cannot be deleted: take it off that post
+          first.
         </p>
       )}
     </aside>

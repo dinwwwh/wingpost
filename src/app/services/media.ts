@@ -561,18 +561,22 @@ export const asJpeg = (inst: Instance, key: string) =>
 
 /**
  * A photo as `takes` can take it, as Bluesky's own app does: one over maxImageBytes, one of a type
- * the channel does not show (a WebP on LinkedIn), or a JPEG whose EXIF (such as where it was
- * taken) would be shown as is, goes as a new JPEG without EXIF, at most 2048 px on its long side,
+ * the channel does not show (a WebP on LinkedIn), or a JPEG, PNG or WebP whose EXIF (such as where
+ * it was taken) would be shown as is, goes as a new JPEG without EXIF, at most 2048 px on its long side,
  * then smaller or lower quality until it fits.
  */
 export async function fit(m: MediaFile, takes: Media): Promise<MediaFile> {
   const max = takes.maxImageBytes
   const over = !!max && m.size > max
-  const exif = !!takes.keepsExif && m.mime === 'image/jpeg'
   const type = !!takes.imageTypes && !takes.imageTypes.includes(m.mime)
   const big = tooLarge(m, takes)
-  if (m.kind !== 'image' || !shrinks(m.mime) || !(over || exif || type || big)) return m
+  if (m.kind !== 'image' || !shrinks(m.mime)) return m
   const src = await m.file.bytes()
+  // A PNG or WebP can carry EXIF too, in a chunk of its own.
+  const exif =
+    !!takes.keepsExif &&
+    (m.mime === 'image/jpeg' || Buffer.from(src).includes(m.mime === 'image/png' ? 'eXIf' : 'EXIF'))
+  if (!(over || exif || type || big)) return m
   for (const [side, quality] of [
     [2048, 85],
     [2048, 70],

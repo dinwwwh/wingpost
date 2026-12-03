@@ -29,6 +29,8 @@ export function Backup() {
   })
   const [open, setOpen] = React.useState('')
   const [restoring, setRestoring] = React.useState<'' | 'wait' | 'slow'>('')
+  // The backup downloads and is checked before the restart: one at a time, and said meanwhile.
+  const [fetching, fetch1] = useOneAtATime()
   const [backingUp, setBackingUp] = React.useState(false)
   React.useEffect(() => {
     if (!restoring) return
@@ -97,8 +99,9 @@ export function Backup() {
             <div className="fail-bar bk-failbar" role="status">
               <Icon n="warn" />
               <span>
-                The last backup failed {ago(b.error.at).toLowerCase()}: {b.error.message} Check the
-                storage above, then back up now.
+                The last backup failed {ago(b.error.at).toLowerCase()}:{' '}
+                {b.error.message.replace(/[^.!?]$/, '$&.')} Check the storage above, then back up
+                now.
               </span>
             </div>
           )}
@@ -152,6 +155,7 @@ export function Backup() {
                       type="button"
                       className="ghost"
                       aria-expanded={open === x.name}
+                      aria-label={`Restore ${x.name}`}
                       onClick={() => setOpen(open === x.name ? '' : x.name)}
                     >
                       Restore
@@ -167,18 +171,20 @@ export function Backup() {
                         <button
                           type="button"
                           className="btn sm bk-danger"
-                          disabled={!!restoring}
-                          onClick={async () => {
-                            try {
-                              await api.backup.restore({ name: x.name })
-                              setOpen('')
-                              setRestoring('wait')
-                            } catch (e) {
-                              toastError(e)
-                            }
-                          }}
+                          disabled={!!restoring || fetching}
+                          onClick={() =>
+                            fetch1(async () => {
+                              try {
+                                await api.backup.restore({ name: x.name })
+                                setOpen('')
+                                setRestoring('wait')
+                              } catch (e) {
+                                toastError(e)
+                              }
+                            })
+                          }
                         >
-                          Restore this backup
+                          {fetching ? 'Getting the backup…' : 'Restore this backup'}
                         </button>
                       </div>
                       <span className="fhelp">Or run it on the server:</span>
@@ -192,7 +198,7 @@ export function Backup() {
           {b.storage && !b.backups.length && !b.listError && (
             <p className="muted small">No backups in storage yet.</p>
           )}
-          <p className="fhelp">Download works without storage.</p>
+          {canFull && <p className="fhelp">Download works without storage.</p>}
         </div>
         {canFull && (
           <div className="card-f">
@@ -333,7 +339,9 @@ function Storage({ b }: { b: BackupState }) {
     if (
       !(await act(
         api.backup.removeStorage(),
-        'Storage removed. Backups already in the bucket stay there.',
+        b.passwordUpdatedAt
+          ? 'Storage and its backup password removed. Backups already in the bucket stay there.'
+          : 'Storage removed. Backups already in the bucket stay there.',
       ))
     )
       return
@@ -432,6 +440,8 @@ function Storage({ b }: { b: BackupState }) {
                   aria-labelledby={`s3-${k}`}
                   autoComplete="new-password"
                   disabled={!canFull}
+                  // Replace pressed: typing goes here, not to the top of the page.
+                  autoFocus={edit[k]}
                   onChange={(e) => {
                     setSec({ ...sec, [k]: e.target.value })
                     setTest(null)
@@ -443,7 +453,9 @@ function Storage({ b }: { b: BackupState }) {
           ))}
         </div>
         {test && test !== 'busy' && (
-          <p className={test.ok ? 'tnote tnote-ok' : 'tnote danger'}>{test.note}</p>
+          <p className={test.ok ? 'tnote tnote-ok' : 'tnote danger'} role="status">
+            {test.note}
+          </p>
         )}
       </div>
       {canFull && (

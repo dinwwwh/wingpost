@@ -1333,3 +1333,96 @@ test('a session signed out while its restore or storage change runs changes noth
     void theirs.stop?.()
   }
 }, 30_000)
+
+describe('backup storage that goes wrong', () => {
+  const where = (s3: ReturnType<typeof startS3>, extra: object = {}) => ({
+    endpoint: s3.endpoint,
+    bucket: s3.bucket,
+    region: '',
+    prefix: '',
+    accessKeyId: s3.accessKeyId,
+    ...extra,
+  })
+
+  test('removing the storage says its backup password goes too', async () => {
+    const s3 = startS3()
+    const s = await startServer()
+    try {
+      const c = await signIn(s, 'full', 'Owner')
+      await c.ok(
+        'backup.saveStorage',
+        where(s3, { secretAccessKey: 's3-secret-value', password: 'correct horse battery' }),
+      )
+      await c.ok('backup.removeStorage')
+      const texts = (await c.ok<any[]>('audit.list', { action: 'backup.storage' })).map(
+        (e) => e.summary,
+      )
+      expect(texts[0]).toBe(
+        'Removed the backup storage and its backup password. Backups already in it are left there.',
+      )
+    } finally {
+      await s.stop()
+      void s3.stop()
+    }
+  }, 30_000)
+
+  test('an encrypted backup restored from Settings with no password saved says none is saved', async () => {
+    const s3 = startS3()
+    const s = await startServer()
+    try {
+      const c = await signIn(s, 'full', 'Owner')
+      await c.ok(
+        'backup.saveStorage',
+        where(s3, { secretAccessKey: 's3-secret-value', password: 'correct horse battery' }),
+      )
+      const enc = await c.ok('backup.now')
+      await c.ok('backup.removePassword')
+      expect(await c.err('backup.restore', { name: enc.name })).toBe(
+        '400 This backup is encrypted, and no backup password is saved here. Restore it with the command below, which asks for it.',
+      )
+    } finally {
+      await s.stop()
+      void s3.stop()
+    }
+  }, 30_000)
+
+  test('storage that refuses with a bare code says the storage answered it', async () => {
+    const s3 = startS3()
+    const s = await startServer()
+    try {
+      const c = await signIn(s, 'full', 'Owner')
+      await c.ok('backup.saveStorage', where(s3, { secretAccessKey: 's3-secret-value' }))
+      s3.state.fail = 100
+      expect(await c.err('backup.now')).toBe('400 The storage answered InternalError.')
+    } finally {
+      await s.stop()
+      void s3.stop()
+    }
+  }, 30_000)
+
+  test('a restore whose download stops answering gives up as a backup does, and changes nothing', async () => {
+    const s3 = startS3()
+    // Storage that stops answering is given 5 × 400 ms.
+    const s = await startServer({ env: { WINGPOST_UPSTREAM_TIMEOUT_MS: '400' } })
+    try {
+      const c = await signIn(s, 'full', 'Owner')
+      await c.ok('backup.saveStorage', where(s3, { secretAccessKey: 's3-secret-value' }))
+      const b = await c.ok('backup.now')
+      // The check that it is there answers (in 1 s), then the download stalls.
+      s3.state.slowMs = 1000
+      const before = s3.state.requests
+      const t0 = Date.now()
+      const restoring = c.call('backup.restore', { name: b.name })
+      await until(async () => s3.state.requests > before, 5000, 1)
+      s3.state.slowMs = 10 * 60_000
+      const r = await restoring
+      expect(r.error?.message).toBe('The backup storage stopped answering. Nothing was changed.')
+      expect(Date.now() - t0).toBeLessThan(9000)
+      s3.state.slowMs = 0
+      expect((await c.ok('state')).counts).toBeDefined()
+    } finally {
+      await s.stop(true)
+      void s3.stop()
+    }
+  }, 60_000)
+})

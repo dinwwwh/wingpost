@@ -5299,3 +5299,135 @@ describe('the composer with groups, threads and a keyboard', () => {
     await page.close()
   }, 40_000)
 })
+
+describe('the Backups screen', () => {
+  const s3 = startS3()
+  let s2: Server
+  let browser2: Browser
+  const where = (extra: object = {}) => ({
+    endpoint: s3.endpoint,
+    bucket: s3.bucket,
+    region: '',
+    prefix: '',
+    accessKeyId: s3.accessKeyId,
+    ...extra,
+  })
+  beforeAll(async () => {
+    s2 = await startServer()
+    browser2 = await chromium.launch()
+    const api = await signIn(s2, 'full', 'API')
+    await api.ok('settings.finishSetup')
+    await api.ok(
+      'backup.saveStorage',
+      where({ secretAccessKey: 's3-secret-value', password: 'correct horse battery' }),
+    )
+    await api.ok('backup.now')
+    await Bun.sleep(1100) // names carry the second
+    await api.ok('backup.now')
+  })
+  afterAll(async () => {
+    await browser2?.close()
+    await s2?.stop()
+    void s3.stop()
+  })
+  async function open(scope: Scope = 'full', srv = s2) {
+    const page = await browser2.newPage({ viewport: { width: 1280, height: 900 } })
+    await page.goto(srv.base)
+    await page.getByRole('button', { name: SCOPE_LABEL[scope], exact: true }).click()
+    await page.locator('#code-in').fill(await srv.code(scope, 'Laptop'))
+    await page.getByRole('button', { name: 'Unlock workspace' }).click()
+    await gone(page.locator('#code-in'))
+    await page.goto(srv.base + 'settings/backup')
+    return page
+  }
+
+  test('a screen reader hears the Test connection result, and which backup each Restore restores', async () => {
+    const page = await open()
+    const card = page.locator('.card', { hasText: 'Backup storage' })
+    await page.getByRole('button', { name: 'Test connection' }).click()
+    await see(card.getByRole('status'), 'Connected.')
+    const names = [...s3.objects.keys()].map((k) => k.replace(/^.*\//, ''))
+    for (const n of names) await see(page.getByRole('button', { name: `Restore ${n}` }))
+    await page.close()
+  })
+
+  test('Replace pressed with the keyboard puts the cursor in the new field', async () => {
+    const page = await open()
+    await page.getByRole('button', { name: 'Replace Secret access key' }).press('Enter')
+    await see(page.getByLabel('Secret access key'))
+    expect(await page.evaluate(() => document.activeElement?.getAttribute('aria-labelledby'))).toBe(
+      's3-secretAccessKey',
+    )
+    await page.close()
+  })
+
+  test('a Read session is not told about a Download it does not have', async () => {
+    const page = await open('read')
+    await see(page.getByText('Only a Full session can change backups.'))
+    expect(await page.getByText('Download works without storage.').count()).toBe(0)
+    await page.close()
+  })
+
+  test('a backup the storage refuses says so in a sentence of its own', async () => {
+    const api = await signIn(s2, 'full', 'API')
+    s3.state.fail = 100
+    try {
+      await api.err('backup.now')
+    } finally {
+      s3.state.fail = 0
+    }
+    const page = await open()
+    const strip = page.locator('.bk-failbar', { hasText: 'The last backup failed' })
+    await see(strip)
+    expect(await strip.innerText()).toBe(
+      'The last backup failed just now: The storage answered InternalError. Check the storage above, then back up now.',
+    )
+    await page.close()
+    await Bun.sleep(1100)
+    await api.ok('backup.now')
+  })
+
+  test('Restore this backup says it is getting the backup, and a second click restores once', async () => {
+    const slow = startS3()
+    const fresh = await startServer()
+    let back: Server | null = null
+    try {
+      const c = await signIn(fresh, 'full', 'API')
+      await c.ok('settings.finishSetup')
+      await c.ok('backup.saveStorage', {
+        endpoint: slow.endpoint,
+        bucket: slow.bucket,
+        region: '',
+        prefix: '',
+        accessKeyId: slow.accessKeyId,
+        secretAccessKey: 's3-secret-value',
+      })
+      const b = await c.ok('backup.now')
+      const page = await open('full', fresh)
+      await page.getByRole('button', { name: `Restore ${b.name}` }).click()
+      // A large backup on a slow line.
+      slow.state.slowMs = 1500
+      const go = page.getByRole('button', { name: 'Restore this backup' })
+      await go.click()
+      await see(page.getByRole('button', { name: 'Getting the backup…' }))
+      expect(await page.getByRole('button', { name: 'Getting the backup…' }).isDisabled()).toBe(
+        true,
+      )
+      expect(await fresh.proc.exited).toBe(0)
+      await page.close()
+      slow.state.slowMs = 0
+      back = await startServer({ dataDir: fresh.dataDir })
+      const c2 = signIn(back, 'full', 'API')
+      const started = await until(async () => {
+        const t = (await (await c2).ok<any[]>('audit.list', { action: 'backup.restore' })).map(
+          (e) => e.summary,
+        )
+        return t.some((x) => x.startsWith('Restored')) && t
+      })
+      expect(started.filter((x) => x.startsWith('Started restoring'))).toHaveLength(1)
+    } finally {
+      await (back ?? fresh).stop()
+      void slow.stop()
+    }
+  }, 60_000)
+})
