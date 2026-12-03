@@ -517,6 +517,12 @@ describe('AI agents over MCP', () => {
       text: 'v3 agent',
     })
     expect(ok.structuredContent.text).toBe('v3 agent')
+    // updated_at without its milliseconds still matches; one that is not a time is said so.
+    const plain = ok.structuredContent.updated_at.replace(/\.\d+Z$/, 'Z')
+    const v4 = await call(writer, 'update_post', { id: d.id, updated_at: plain, text: 'v4 agent' })
+    expect(v4.structuredContent.text).toBe('v4 agent')
+    const junk = await call(writer, 'update_post', { id: d.id, updated_at: 'yesterday', text: 'x' })
+    expect(junk.content[0].text).toBe('updated_at is not a time. Copy it from list_posts.')
     await call(writer, 'delete_post', { id: d.id })
 
     // The answer was lost and the call is sent again: one post.
@@ -987,4 +993,25 @@ describe('a batch from an agent', () => {
     const posts = await owner.ok<any[]>('posts.list', {})
     expect(posts.filter((p) => p.text === 'After turning off')).toHaveLength(0)
   }, 30_000)
+})
+
+test('an agent giving a failed post only a new time moves it as the app does: one Discord may have is not sent again', async () => {
+  await connectDiscord(c)
+  const writer = await agent('write', 'Mover')
+  const hook = 'discord.com/api/webhooks/111/dc-secret'
+  up.fail[hook] = { status: 504, body: '<html>504</html>', method: 'POST', times: 1 }
+  const p = await c.ok('posts.save', { channels: ['discord'], text: 'Maybe out', action: 'now' })
+  expect((await waitForPost(c, p.id, 'failed')).targets[0].error).toContain(
+    'Not sure Discord got the post',
+  )
+  up.clear()
+  const r = await call(writer, 'update_post', {
+    id: p.id,
+    at: new Date(Date.now() + 1500).toISOString(),
+  })
+  expect(r.isError).toBeFalsy()
+  // Only Retry (publish_now with its id) sends it there again.
+  await waitForPost(c, p.id, 'failed', 15_000)
+  expect(up.find((x) => x.host === 'discord.com' && x.method === 'POST')).toHaveLength(0)
+  await c.ok('posts.remove', { id: p.id })
 })

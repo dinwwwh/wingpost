@@ -917,7 +917,11 @@ export function nextSlot(inst: Instance, ids: string[], after: Date, exceptPost?
   for (let d = 0; d < 120; d++) {
     const date = addDays(start, d)
     // In time order: on a clock-change day a skipped time (02:30) lands after a later one (03:00).
-    const ats = times.map((time) => fromZoned(date, time, zone)).toSorted((a, b) => +a - +b)
+    // One the clocks skip past midnight (Greenland) is the next day's: not this day's, as in Open times.
+    const ats = times
+      .map((time) => fromZoned(date, time, zone))
+      .filter((at) => zoned(at, zone).date === date)
+      .toSorted((a, b) => +a - +b)
     for (const at of ats) {
       if (at > soonest && !used.has(minute(at))) return at
     }

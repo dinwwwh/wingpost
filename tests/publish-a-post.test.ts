@@ -2228,6 +2228,29 @@ describe('publishing a post', () => {
     await c.ok('settings.saveGeneral', { timezone: 'Asia/Ho_Chi_Minh' })
   })
 
+  test('in Greenland, Add to queue keeps posts in the order they were queued over the clock change', async () => {
+    const was = (await c.ok<any[]>('channels.list')).find((x) => x.id === 'bluesky').postingTimes
+    await c.ok('settings.saveGeneral', { timezone: 'America/Nuuk' })
+    // On 2027-03-27 at 23:00 the clocks in Nuuk jump to 00:00 on the 28th: that 23:30 never comes.
+    await c.ok('channels.setPostingTimes', { id: 'bluesky', times: ['00:15', '23:30'] })
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Nuuk' })
+    const ids: string[] = []
+    const ats: number[] = []
+    try {
+      while (!ats.length || day.format(ats.at(-1)) < '2027-03-29') {
+        const p = await c.ok('posts.save', { channels: ['bluesky'], text: 'Q', action: 'queue' })
+        ids.push(p.id)
+        ats.push(+new Date(p.scheduledAt))
+      }
+      // Each goes after the one queued before it: no 00:30 (the skipped 23:30) before the 00:15.
+      expect(ats).toEqual(ats.toSorted((a, b) => a - b))
+    } finally {
+      for (const id of ids) await c.ok('posts.remove', { id })
+      await c.ok('channels.setPostingTimes', { id: 'bluesky', times: was })
+      await c.ok('settings.saveGeneral', { timezone: 'Asia/Ho_Chi_Minh' })
+    }
+  })
+
   test('pausing the queue holds posts until resumed, and a held post can be fixed meanwhile', async () => {
     await c.ok('settings.setQueuePaused', { paused: true })
     const p = await c.ok('posts.save', { channels: ['bluesky'], text: 'Held', action: 'now' })
