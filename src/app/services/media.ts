@@ -32,7 +32,7 @@ export function list(inst: Instance) {
   return inst.db
     .select({ m: media, used })
     .from(media)
-    .orderBy(desc(media.createdAt))
+    .orderBy(desc(media.createdAt), desc(media.id))
     .all()
     .map((r) => dto({ ...r.m, used: r.used }))
 }
@@ -199,10 +199,20 @@ export async function upload(
       throw new UserError(`${fileName} has sound only, no picture. Pick a video or a photo.`)
     }
     const clear = mime === 'image/png' || mime === 'image/webp'
+    // A PNG or WebP cut off half way (a download that stopped) still has its size in its header:
+    // making its small copy now reads all of it, and is the copy the library shows first anyway. (A
+    // cut JPEG still shows, grey where it stops.)
+    if (clear && !(await thumb(inst, key))) {
+      rmSync(dest, { force: true })
+      throw new UserError(
+        `${fileName} cannot be read as a photo. It may be damaged: save it again.`,
+      )
+    }
     const see = clear && (await oneAtATime(() => seeThrough(dest)).catch(() => false))
     // Signed out (or its token revoked) while the file came in: nothing changes after that.
     if (!inst.auth.active(actor)) {
       rmSync(dest, { force: true })
+      rmSync(`${dest}.thumb.webp`, { force: true })
       throw new UserError('This sign-in was ended, so the file was not added.', 'FORBIDDEN')
     }
     try {
@@ -226,6 +236,7 @@ export async function upload(
     } catch (e) {
       // Not in the library (say the disk is full), so not kept on disk either.
       rmSync(dest, { force: true })
+      rmSync(`${dest}.thumb.webp`, { force: true })
       throw e
     }
     inst.audit.add(actor, 'media.upload', `Uploaded ${name}`, id)

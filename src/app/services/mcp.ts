@@ -437,25 +437,33 @@ const ALL: Tool[] = [
   },
   {
     id: 'list_media',
-    desc: 'See files in the media library, newest first. Skip ahead with offset; find one by name',
+    desc: "See files in the media library, newest first. For older ones, pass the answer's next as after; find one by name",
     scope: 'read',
     input: z.strictObject({
       limit: z.number().int().min(1).max(200).optional(),
-      offset: z.number().int().min(0).optional(),
+      after: z.string().optional().describe('next from the last answer: the files after those'),
       name: z.string().optional().describe('Part of the file name, in any case'),
     }),
     run: (inst, a) => {
-      const from = a.offset ?? 0
-      const to = from + (a.limit ?? 50)
+      const limit = a.limit ?? 50
+      // A place in the list, not a count: a file added or deleted meanwhile shifts nothing.
+      const at = (m: { createdAt: Date; id: string }) => `${m.createdAt.toISOString()}|${m.id}`
       const found = media
         .list(inst)
         .filter((m) => !a.name || m.name.toLowerCase().includes(a.name.toLowerCase()))
-      // `more`: there are more files past these; ask again with a higher offset.
+        .filter((m) => !a.after || at(m) < a.after)
+      const items = found.slice(0, limit)
       return {
-        items: found
-          .slice(from, to)
-          .map(({ id, name, kind, size, alt, used }) => ({ id, name, kind, size, alt, used })),
-        more: found.length > to,
+        items: items.map(({ id, name, kind, size, alt, used }) => ({
+          id,
+          name,
+          kind,
+          size,
+          alt,
+          used,
+        })),
+        // Only when there are more files past these.
+        ...(found.length > limit && { next: at(items.at(-1)!) }),
       }
     },
   },

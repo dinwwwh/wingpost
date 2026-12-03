@@ -136,7 +136,10 @@ describe('backups', () => {
     expect(plain.name).toMatch(/^wingpost-\d{8}-\d{6}\.tar$/)
     const plainFile = join(tmp('wp-s3'), plain.name)
     await Bun.write(plainFile, s3.objects.get(`wingpost/${plain.name}`)!)
-    expect(tarList(plainFile).toSorted()).toEqual(['wingpost.sqlite', m.path as string].toSorted())
+    // The photo with its small copy, made when it was uploaded.
+    expect(tarList(plainFile).toSorted()).toEqual(
+      ['wingpost.sqlite', m.path as string, `${m.path}.thumb.webp`].toSorted(),
+    )
     expect(tarCat(plainFile, m.path).length).toBeGreaterThan(0)
 
     // With a password: encrypted on the way out (age format), and the password is never shown.
@@ -203,7 +206,9 @@ describe('backups', () => {
     expect(dl.headers.get('cache-control')).toBe('private, no-store')
     const dlFile = join(tmp('wp-dl'), 'dl.tar')
     await Bun.write(dlFile, dl)
-    expect(tarList(dlFile).toSorted()).toEqual(['wingpost.sqlite', m.path as string].toSorted())
+    expect(tarList(dlFile).toSorted()).toEqual(
+      ['wingpost.sqlite', m.path as string, `${m.path}.thumb.webp`].toSorted(),
+    )
 
     // Export: readable JSON plus media, never secrets.
     const ex = await c.fetch('api/export')

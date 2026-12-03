@@ -241,12 +241,12 @@ const newPost = async (ctx: PlatformCtx, text: string): Promise<any> => ({
 const S32 = '234567abcdefghijklmnopqrstuvwxyz'
 
 /**
- * A record key (TID) that is the same on every try. Keys look like `<ms>|<seed>|<i>`: the time
- * part gives a normal-looking TID, the seed and item pick the clock bits.
+ * A record key (TID) that is the same on every try. Keys look like `<ms>|<seed>|<i>|<words>`: the
+ * time part gives a normal-looking TID, the rest picks the clock bits.
  */
 function rkeyFor(key: string): string {
-  const [ms, seed, i] = key.split('|')
-  const h = Number(BigInt('0x' + sha256(`${seed}-${i}`).slice(0, 8)) % 1024n)
+  const [ms, seed, i, words] = key.split('|')
+  const h = Number(BigInt('0x' + sha256(`${seed}-${i}-${words}`).slice(0, 8)) % 1024n)
   let v = ((BigInt(ms) * 1000n + BigInt(i)) << 10n) | BigInt(h)
   let out = ''
   for (let k = 0; k < 13; k++) {

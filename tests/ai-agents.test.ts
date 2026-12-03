@@ -80,10 +80,18 @@ describe('AI agents over MCP', () => {
     // Newest first, as many as asked for.
     const newest = await call(linker, 'list_media', { limit: 1 })
     expect(newest.structuredContent.items.map((m: any) => m.id)).toEqual([gifId])
-    expect(newest.structuredContent.more).toBe(true) // told there are more past these
-    // Older files are reached by skipping ahead, or found by part of their name.
+    expect(newest.structuredContent.next).toBeString() // told there are more past these
+    // Older files are reached from where the last answer ended, or found by part of their name. A
+    // file added meanwhile shifts nothing: none is listed twice.
     const all = files.structuredContent.items.map((m: any) => m.id)
-    const next = await call(linker, 'list_media', { limit: 1, offset: 1 })
+    await call(linker, 'upload_media', {
+      name: 'new.gif',
+      data_base64: b64('GIF89a\x01\x00\x01\x00\x00\x00\x00;'),
+    })
+    const next = await call(linker, 'list_media', {
+      limit: 1,
+      after: newest.structuredContent.next,
+    })
     expect(next.structuredContent.items.map((m: any) => m.id)).toEqual([all[1]])
     const named = await call(linker, 'list_media', { name: 'DOT.MP4' })
     expect(named.structuredContent.items.map((m: any) => m.id)).toEqual([gifId])
