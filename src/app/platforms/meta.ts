@@ -56,11 +56,6 @@ export async function graphJson(
       e.retryAfterMs = Math.max(e.retryAfterMs ?? 0, wait * 60_000)
       throw e
     }
-    // Meta's "unexpected error" (a 500) on making a post or comment often comes after it went
-    // out: no answer, so it is "not sure", not sent again. A gateway error (502-504) never reached
-    // Meta's servers, so it is tried again.
-    if (creates && res.status === 500)
-      throw new Error((await jsonOrThrow(res, what).catch((x) => x)).message)
   }
   return jsonOrThrow(res, what)
 }

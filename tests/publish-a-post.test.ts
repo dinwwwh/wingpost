@@ -4383,6 +4383,37 @@ describe('what the composer says matches what is sent', () => {
     })
     expect(saved.scheduledAt).toEqual(hint.at)
   })
+
+  test('a photo too large in pixels for Mastodon goes smaller; a GIF or video too large is refused first', async () => {
+    // Mastodon takes photos up to 7680 × 4320, GIFs up to 1280 × 720 and videos up to 3840 × 2160.
+    const big = await addFile(c4, photo(8000, 5000, false, true), 'big.png')
+    const gif = Buffer.from(GIF)
+    gif.writeUInt16LE(1920, 6)
+    gif.writeUInt16LE(1080, 8)
+    const hd = await addFile(c4, gif, 'hd.gif')
+    const clip = await addFile(c4, mp4(10, { width: 7680, height: 4320 }), '8k.mp4')
+    expect([hd.width, clip.width]).toEqual([1920, 7680])
+    const media = (...m: { id: string }[]) => m.map(({ id }) => ({ id }))
+    const problems = (m: { id: string }) =>
+      check({ channels: ['mastodon'], text: 'Big', media: media(m) })
+    expect(await problems(big)).toEqual([])
+    expect(await problems(hd)).toEqual([
+      'hd.gif is 1920 × 1080 pixels; Mastodon takes GIFs up to 0.9 megapixels.',
+    ])
+    expect(await problems(clip)).toEqual([
+      '8k.mp4 is 7680 × 4320 pixels; Mastodon takes videos up to 8.3 megapixels.',
+    ])
+    up4.clear()
+    const p = await c4.ok('posts.save', {
+      channels: ['mastodon'],
+      text: 'Big photo',
+      media: media(big),
+      action: 'now',
+    })
+    await waitForPost(c4, p.id, 'published')
+    const [sent] = up4.find((x) => x.path === '/api/v2/media')
+    expect(sent.body.file).not.toContain(` ${big.size}>`)
+  })
 })
 
 describe('a platform that answers oddly', () => {
@@ -4390,7 +4421,8 @@ describe('a platform that answers oddly', () => {
   let s5: Server
   let c5: Client
   // An answer swapped in after the platform did the work: the post may be out all the same.
-  const after: Record<string, { status: number; body: any; times: number }> = {}
+  // `skip` lets that many go through first (part 1 of a thread).
+  const after: Record<string, { status: number; body: any; times: number; skip?: number }> = {}
   let proxy: ReturnType<typeof Bun.serve>
   beforeAll(async () => {
     up5 = startUpstream()
@@ -4407,7 +4439,8 @@ describe('a platform that answers oddly', () => {
         const k = Object.keys(after).find(
           (p) => req.method === 'POST' && u.pathname.includes(p) && after[p].times > 0,
         )
-        if (!k) return new Response(res.body, { status: res.status, headers: res.headers })
+        if (!k || (after[k].skip && after[k].skip--))
+          return new Response(res.body, { status: res.status, headers: res.headers })
         after[k].times--
         await res.arrayBuffer()
         return Response.json(after[k].body, { status: after[k].status })
@@ -4423,6 +4456,7 @@ describe('a platform that answers oddly', () => {
     await connectMastodon(c5)
     await connectInstagram(c5)
     await connectThreads(c5)
+    await connectLinkedIn(c5)
   })
   afterAll(async () => {
     await s5.stop()
@@ -4603,6 +4637,37 @@ describe('a platform that answers oddly', () => {
       delete after['/555/feed']
       await c5.ok('settings.savePublicUrl', { url: s5.base })
     }
+  })
+
+  test('an X post, an X thread part or a LinkedIn post answered with a 500 is not sent twice', async () => {
+    const error = () => ({ status: 500, body: { title: 'Internal Server Error' }, times: 1 })
+    const made = (path: string) =>
+      up5
+        .find((x) => x.method === 'POST' && x.path === path)
+        .map((x) => x.body.text ?? x.body.commentary)
+
+    up5.clear()
+    after['/2/tweets'] = error()
+    const p = await c5.ok('posts.save', { channels: ['x'], text: 'X once', action: 'now' })
+    expect((await settled(p.id)).targets[0].error).toContain('Not sure X got the post')
+    expect(made('/2/tweets')).toEqual(['X once'])
+
+    up5.clear()
+    after['/2/tweets'] = { ...error(), skip: 1 }
+    const t = await c5.ok('posts.save', {
+      channels: ['x'],
+      text: 'X part one',
+      thread: ['X part two'],
+      action: 'now',
+    })
+    expect((await settled(t.id)).targets[0].error).toContain('Not sure X got part 2')
+    expect(made('/2/tweets')).toEqual(['X part one', 'X part two'])
+
+    up5.clear()
+    after['/rest/posts'] = error()
+    const l = await c5.ok('posts.save', { channels: ['linkedin'], text: 'Li once', action: 'now' })
+    expect((await settled(l.id)).targets[0].error).toContain('Not sure LinkedIn got the post')
+    expect(made('/rest/posts')).toEqual(['Li once'])
   })
 
   test('an X video X says to check on in a day goes out once X is done, not a day later', async () => {

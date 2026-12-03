@@ -76,8 +76,6 @@ async function graph(
     params?: Record<string, string>
     form?: FormData
     token?: string
-    /** Safe to send again: it makes nothing anyone sees (a photo uploaded unpublished). */
-    again?: true
   } = {},
 ): Promise<any> {
   const url = new URL(path.startsWith('http') ? path : `${GRAPH}/${path.replace(/^\//, '')}`)
@@ -89,12 +87,7 @@ async function graph(
   else if (!opts.form) body = new URLSearchParams(opts.params ?? {})
   // The token goes in a header, never in the URL, where proxies and logs would keep it.
   const res = await ctx.fetch(url, { method, body, headers: { authorization: `Bearer ${token}` } })
-  return graphJson(
-    res,
-    'Facebook',
-    'The Facebook token expired. Reconnect Facebook.',
-    method === 'POST' && !opts.again,
-  )
+  return graphJson(res, 'Facebook', 'The Facebook token expired. Reconnect Facebook.')
 }
 
 async function uploadPhoto(ctx: PlatformCtx, pageId: string, m: MediaFile): Promise<string> {
@@ -102,7 +95,7 @@ async function uploadPhoto(ctx: PlatformCtx, pageId: string, m: MediaFile): Prom
   fd.set('source', named(m))
   fd.set('published', 'false')
   if (m.alt) fd.set('alt_text_custom', m.alt)
-  return (await graph(ctx, `${pageId}/photos`, { form: fd, again: true })).id
+  return (await graph(ctx, `${pageId}/photos`, { form: fd })).id
 }
 
 export const facebook: Platform = {

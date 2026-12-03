@@ -140,6 +140,12 @@ export type Media = {
   maxImageBytes?: number
   /** The longest side a photo may have, in pixels; a larger one goes as a smaller JPEG copy. */
   maxSide?: number
+  /** The most pixels a photo may have; a larger one goes as a smaller JPEG copy (Mastodon: 7680 x 4320). */
+  maxPixels?: number
+  /** The most pixels a GIF may have (Mastodon: 1280 x 720). */
+  maxGifPixels?: number
+  /** The most pixels a video may have (Mastodon: 3840 x 2160). */
+  maxVideoPixels?: number
   /** Animated GIFs may be larger than other images (X: 15 MB); maxImageBytes when not set. */
   maxGifBytes?: number
   /** An animated GIF goes on its own, with no other files (X). */
@@ -179,7 +185,7 @@ export type Account = {
   /** Its profile picture, shown in previews: a public link, or the file itself when its link is secret. */
   picture?: string | Blob
   limit?: number
-  media?: Pick<Media, 'maxImageBytes' | 'maxVideoBytes'>
+  media?: Pick<Media, 'maxImageBytes' | 'maxVideoBytes' | 'maxPixels' | 'maxVideoPixels'>
 }
 
 /** Stored state for a connection. `keys` are what the user pasted, `token` is what OAuth or login returned. */

@@ -441,6 +441,24 @@ export const MAX_PIXELS = 60_000_000
 const LIMIT = { maxPixels: MAX_PIXELS }
 
 /** Photos that can be made smaller to fit a channel's limit (not GIFs: they would stop moving). */
+/** The most pixels `takes` allows for this file, when it has a limit. */
+export const maxPixels = (m: { kind: string; mime: string }, takes: Media) =>
+  m.kind === 'video'
+    ? takes.maxVideoPixels
+    : (m.mime === 'image/gif' && takes.maxGifPixels) || takes.maxPixels
+
+/** Larger than `takes` allows, by its longest side or its pixels. */
+export const tooLarge = (
+  m: { kind: string; mime: string; width?: number | null; height?: number | null },
+  takes: Media,
+) => {
+  const most = maxPixels(m, takes)
+  return (
+    (!!takes.maxSide && Math.max(m.width ?? 0, m.height ?? 0) > takes.maxSide) ||
+    (!!most && (m.width ?? 0) * (m.height ?? 0) > most)
+  )
+}
+
 export const shrinks = (mime: string) =>
   mime === 'image/jpeg' || mime === 'image/png' || mime === 'image/webp'
 
@@ -502,7 +520,7 @@ export async function fit(m: MediaFile, takes: Media): Promise<MediaFile> {
   const over = !!max && m.size > max
   const exif = !!takes.keepsExif && m.mime === 'image/jpeg'
   const type = !!takes.imageTypes && !takes.imageTypes.includes(m.mime)
-  const big = !!takes.maxSide && Math.max(m.width ?? 0, m.height ?? 0) > takes.maxSide
+  const big = tooLarge(m, takes)
   if (m.kind !== 'image' || !shrinks(m.mime) || !(over || exif || type || big)) return m
   const src = await m.file.bytes()
   for (const [side, quality] of [

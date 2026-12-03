@@ -183,7 +183,14 @@ export const mastodon: Platform = {
   threads: 'replies',
   firstComment: true,
   // Mastodon 4's limits (3.x took 10 MB images and 40 MB video).
-  media: { maxImages: 4, maxImageBytes: 16_000_000, maxVideoBytes: 99_000_000 },
+  media: {
+    maxImages: 4,
+    maxImageBytes: 16_000_000,
+    maxVideoBytes: 99_000_000,
+    maxPixels: 7680 * 4320,
+    maxGifPixels: 1280 * 720,
+    maxVideoPixels: 3840 * 2160,
+  },
   impressions: false,
 
   async test(ctx) {
@@ -209,6 +216,8 @@ export const mastodon: Platform = {
       media: {
         maxImageBytes: n(files?.image_size_limit),
         maxVideoBytes: n(files?.video_size_limit),
+        maxPixels: n(files?.image_matrix_limit),
+        maxVideoPixels: n(files?.video_matrix_limit),
       },
     }
   },

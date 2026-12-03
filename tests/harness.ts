@@ -391,11 +391,11 @@ export const WEBP = await new Bun.Image(PNG).webp().blob()
 
 /**
  * A real PNG photo of random noise, w x h: about 3 bytes a pixel, as noise does not compress.
- * `clear` makes its left half see-through.
+ * `clear` makes its left half see-through. `plain` makes it all black: tiny on disk at any size.
  */
-export function photo(w: number, h: number, clear = false) {
+export function photo(w: number, h: number, clear = false, plain = false) {
   const bpp = clear ? 4 : 3
-  const rows = randomBytes((w * bpp + 1) * h)
+  const rows = plain ? Buffer.alloc((w * bpp + 1) * h) : randomBytes((w * bpp + 1) * h)
   for (let y = 0; y < h; y++) {
     rows[y * (w * bpp + 1)] = 0 // no filter
     if (clear)

@@ -42,7 +42,7 @@ import { media, postMedia, posts, type PostStatus, postTargets } from '../schema
 import { addDays, fromZoned, zoned } from '../time'
 import { auditPost } from './audit'
 import * as channels from './channels'
-import { shrinks } from './media'
+import { maxPixels, shrinks, tooLarge } from './media'
 import { general, queuePaused, tz } from './settings'
 
 type PostRow = typeof posts.$inferSelect
@@ -441,7 +441,13 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
       if (max && m.size > max && !copy && !wrongType)
         out.push(`${m.name} is larger than ${mb(max)} MB, the ${name} limit.`)
       // A JPEG copy has no see-through parts: they would show black.
-      const big = !!takes.maxSide && Math.max(m.width ?? 0, m.height ?? 0) > takes.maxSide
+      const big = tooLarge(m, takes)
+      // A photo goes smaller; a GIF or a video cannot.
+      const most = maxPixels(m, takes)
+      if (most && (m.width ?? 0) * (m.height ?? 0) > most && !copy)
+        out.push(
+          `${m.name} is ${m.width} × ${m.height} pixels; ${name} takes ${m.kind === 'video' ? 'videos' : m.mime === 'image/gif' ? 'GIFs' : 'images'} up to ${+(most / 1_000_000).toFixed(1)} megapixels.`,
+        )
       const asJpeg = takes.byUrl
         ? !!takes.jpeg
         : (!!types && !types.includes(m.mime)) || (!!max && m.size > max) || big
