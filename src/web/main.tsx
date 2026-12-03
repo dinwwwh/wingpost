@@ -13,7 +13,7 @@ import { Queue } from './pages/Queue'
 import { Settings } from './pages/Settings'
 import { Setup } from './pages/Setup'
 import { Unlock, Unreachable } from './pages/Unlock'
-import { Brand, Icon, Toasts } from './ui'
+import { afterStep, Brand, Icon, Toasts } from './ui'
 
 const SHOW = `${BASE}show`
 /**
@@ -33,18 +33,22 @@ function Root() {
     addEventListener('popstate', f)
     return () => removeEventListener('popstate', f)
   }, [])
-  const go = React.useCallback((p: string) => {
-    if (restarted) return location.assign(BASE + p)
-    // The page already open (a tab tapped again) stays as it is, on its week or tab, with no step
-    // for Back.
-    if (!p.includes('?') && BASE + p === location.pathname) return scrollTo(0, 0)
-    // Nor does a step a closed dialog left (see Modal) add one.
-    if (history.state?.closed || BASE + p === location.pathname + location.search)
-      history.replaceState(null, '', BASE + p)
-    else history.pushState(null, '', BASE + p)
-    setPath(p.split('?')[0])
-    scrollTo(0, 0)
-  }, [])
+  const go = React.useCallback(
+    (p: string) =>
+      // After a dialog just closed has stepped back off its step (see Modal).
+      afterStep(() => {
+        if (restarted) return location.assign(BASE + p)
+        // The page already open (a tab tapped again) stays as it is, on its week or tab, with no
+        // step for Back.
+        if (!p.includes('?') && BASE + p === location.pathname) return scrollTo(0, 0)
+        if (BASE + p === location.pathname + location.search)
+          history.replaceState(null, '', BASE + p)
+        else history.pushState(null, '', BASE + p)
+        setPath(p.split('?')[0])
+        scrollTo(0, 0)
+      }),
+    [],
+  )
   // Changes only on sign-in and sign-out, which refetch it; a revoked session fails `state`, which does too.
   // No answer at all (offline, server down) is not signed out: it asks again until there is one.
   const me = useQuery({

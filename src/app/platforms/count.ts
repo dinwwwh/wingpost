@@ -134,8 +134,11 @@ export const bytesFor = (id: string, text: string) =>
  * them): `mention` goes first unless the text names them already, in any case ("@Ann@other.example,"
  * counts, and so does "(@ann"; "@annie" does not). Someone on your own server ("@lou") is named by "@lou@server" too.
  */
-export function withMention(mention: string | null | undefined, text: string) {
+export function withMention(mention: string | null | undefined, text: string): string {
   if (!mention) return text
+  // Several people ("@ann @bo"): each one the text does not name yet, in this order.
+  const names = mention.split(' ')
+  if (names.length > 1) return names.reduceRight((t, n) => withMention(n, t), text)
   const m = mention.toLowerCase()
   const local = !m.slice(1).includes('@')
   const named = text

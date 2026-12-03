@@ -3312,3 +3312,97 @@ describe('X replies and credits', () => {
     expect(up.find((x) => x.path.endsWith('/mentions'))).toHaveLength(2)
   })
 })
+
+describe('replies sent once, to everyone in the conversation', () => {
+  let s: Server
+  let up: ReturnType<typeof startUpstream>
+  let c: Awaited<ReturnType<typeof signIn>>
+
+  beforeAll(async () => {
+    up = startUpstream()
+    s = await startServer({ upstream: up.url })
+    c = await signIn(s, 'full', 'Laptop')
+    await connectMastodon(c)
+  })
+  afterAll(async () => {
+    await s.stop()
+    void up.stop()
+  })
+
+  const posted = async (text: string) => {
+    const p = await c.ok('posts.save', { channels: ['mastodon'], text, action: 'now' })
+    return (await waitForPost(c, p.id, 'published')).targets[0].remoteId as string
+  }
+  const person = (id: string, name: string) => ({
+    id,
+    username: name.toLowerCase(),
+    acct: `${name.toLowerCase()}@other.example`,
+    display_name: name,
+  })
+  const keyOf = async (author: string) =>
+    (await c.ok('inbox.threads', { channel: 'mastodon' })).threads.find(
+      (x: any) => x.author === author,
+    ).key
+  const statusesSent = () => up.find((x) => x.path === '/api/v1/statuses' && x.method === 'POST')
+
+  describe('answering a reply', () => {
+    test('a reply sent again by an agent that lost the answer goes out once, also when a new message came in meanwhile', async () => {
+      const id = await posted('Retry me')
+      const eve = person('21', 'Eve')
+      const mention = (n: string, text: string, ago = 0) => ({
+        id: `n-${n}`,
+        type: 'mention',
+        created_at: new Date(Date.now() - ago).toISOString(),
+        account: eve,
+        status: { id: n, in_reply_to_id: id, content: `<p>${text}</p>`, visibility: 'public' },
+      })
+      up.state.mastoNotifications = [mention('e1', 'Does it ship worldwide?', 60_000)]
+      await c.ok('inbox.sync')
+      const key = await keyOf('Eve')
+      const onScreen = await c.ok('inbox.thread', { key })
+      up.clear()
+      await c.ok('inbox.reply', { key, text: 'Yes, everywhere.', seen: onScreen.latest })
+      // Eve writes again, and the background check brings it in before the agent tries again.
+      up.state.mastoNotifications.unshift(mention('e2', 'Great, ordering now'))
+      expect((await c.ok('inbox.sync')).added).toBe(1)
+      // The agent never saw the answer to its first call: it sends the same reply to the same message.
+      await c.ok('inbox.reply', { key, text: 'Yes, everywhere.', seen: onScreen.latest })
+      expect(statusesSent().map((x) => x.body.in_reply_to_id)).toEqual(['e1'])
+      const mine = (await c.ok('inbox.thread', { key })).messages.filter((m: any) => m.mine)
+      expect(mine).toHaveLength(1)
+    })
+  })
+
+  describe('Mastodon', () => {
+    test('a reply to a private message with several people reaches all of them', async () => {
+      const fay = person('22', 'Fay')
+      up.state.mastoNotifications = [
+        {
+          id: 'n-f1',
+          type: 'mention',
+          created_at: new Date().toISOString(),
+          account: fay,
+          status: {
+            id: 'f1',
+            in_reply_to_id: null,
+            content: '<p>@me @gus Lunch on Friday?</p>',
+            visibility: 'direct',
+            mentions: [
+              { id: '101', username: 'me', acct: 'me' },
+              { id: '23', username: 'gus', acct: 'gus@third.example' },
+            ],
+          },
+        },
+      ]
+      await c.ok('inbox.sync')
+      up.clear()
+      await c.ok('inbox.reply', { key: await keyOf('Fay'), text: 'Count me in' })
+      const body = statusesSent()[0].body
+      expect(body.visibility).toBe('direct')
+      // Mastodon shows a direct message only to those it names: Gus must be named too.
+      expect(body.status).toContain('@gus@third.example')
+      expect(body.status).toContain('@fay@other.example')
+      expect(body.status).not.toContain('@me ')
+    })
+  })
+})

@@ -400,7 +400,7 @@ export async function reply(
   const last = inst.db
     .select()
     .from(inbox)
-    .where(byThread(key))
+    .where(and(byThread(key), onScreen(inst, key, seen)))
     .orderBy(desc(sql`rowid`))
     .limit(1)
     .get()

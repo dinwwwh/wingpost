@@ -197,18 +197,17 @@ export function Modal({
   children: React.ReactNode
 }) {
   // Back (a phone's back gesture) closes the dialog, not the page behind it: the dialog is a step
-  // in history. Closed another way, its step stays, marked closed, and the next dialog or page
-  // takes it over (going back for it would race whatever comes next). A dialog over it has its own.
+  // in history. Closed another way, it steps back off its own step, so the page's own step is the
+  // one a page or week change lands on. A dialog over it has its own.
   const close = React.useEffectEvent(onClose)
   React.useEffect(() => {
     const id = Math.random()
-    if (history.state?.closed) history.replaceState({ dialog: id }, '')
-    else history.pushState({ dialog: id }, '')
-    const pop = () => history.state?.dialog !== id && close()
+    afterStep(() => history.pushState({ dialog: id }, ''))
+    const pop = () => !stepping && history.state?.dialog !== id && close()
     addEventListener('popstate', pop)
     return () => {
       removeEventListener('popstate', pop)
-      if (history.state?.dialog === id) history.replaceState({ closed: true }, '')
+      if (history.state?.dialog === id) stepBack()
     }
   }, [])
   return (
@@ -224,6 +223,31 @@ export function Modal({
       </DialogContent>
     </Dialog>
   )
+}
+
+/** Set while a closed dialog steps back off its history step: what comes next waits for it. */
+let stepping: Promise<void> | null = null
+function stepBack() {
+  const done = new Promise<void>((res) =>
+    addEventListener(
+      'popstate',
+      () => {
+        res()
+        // Every listener of this one step sees it as ours.
+        setTimeout(() => {
+          if (stepping === done) stepping = null
+        })
+      },
+      { once: true },
+    ),
+  )
+  stepping = done
+  history.back()
+}
+/** Runs `f` once a closed dialog's step is gone (at once when there is none). */
+export const afterStep = (f: () => void) => {
+  if (stepping) void stepping.then(f)
+  else f()
 }
 
 /** A step that cannot be undone asks once: the first click arms it ("Click again to delete"), a second click does it. */

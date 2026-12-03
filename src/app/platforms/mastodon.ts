@@ -287,6 +287,10 @@ export const mastodon: Platform = {
           replyRef: JSON.stringify({
             id: st.id,
             acct: n.account.acct,
+            // Everyone else it names (a group message): an answer reaches them all, as in Mastodon.
+            others: (st.mentions ?? [])
+              .filter((m: any) => m.id !== me && m.id !== n.account.id)
+              .map((m: any) => m.acct),
             visibility: st.visibility,
             cw: st.spoiler_text || undefined,
           }),
@@ -299,7 +303,10 @@ export const mastodon: Platform = {
     return out
   },
 
-  replyMention: (replyRef) => `@${JSON.parse(replyRef).acct}`,
+  replyMention(replyRef) {
+    const ref = JSON.parse(replyRef)
+    return [ref.acct, ...(ref.others ?? [])].map((a: string) => `@${a}`).join(' ')
+  },
   replyWarning: (replyRef) => JSON.parse(replyRef).cw,
 
   async reply(ctx, replyRef, text) {
@@ -307,7 +314,7 @@ export const mastodon: Platform = {
     // As private as theirs.
     const { id } = await api(ctx, '/api/v1/statuses', {
       json: {
-        status: withMention(`@${ref.acct}`, text),
+        status: withMention(this.replyMention!(replyRef), text),
         in_reply_to_id: ref.id,
         visibility: ref.visibility === 'public' ? undefined : ref.visibility,
         // Behind the same content warning, as Mastodon's own app answers.

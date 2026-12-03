@@ -42,12 +42,14 @@ const topOf = (t: string, start: number, end: number) =>
  * lane, and every post in an overlapping group gets the group's number of lanes.
  */
 function lanes(tops: number[]) {
-  const out = tops.map(() => ({ lane: 0, of: 1 }))
+  const out = tops.map(() => ({ lane: 0, of: 1, group: 0 }))
   let group: number[] = []
   let ends: number[] = []
   let end = -Infinity
+  let n = 0
   const close = () => {
-    for (const i of group) out[i].of = ends.length
+    for (const i of group) Object.assign(out[i], { of: ends.length, group: n })
+    n++
     group = []
     ends = []
   }
@@ -57,12 +59,14 @@ function lanes(tops: number[]) {
     if (lane < 0) lane = ends.push(0) - 1
     ends[lane] = tops[i] + HH
     end = Math.max(end, ends[lane])
-    out[i] = { lane, of: 1 }
+    out[i].lane = lane
     group.push(i)
   }
   close()
   return out
 }
+/** Side by side at most: past that, the last place lists the rest ("+2 more"). */
+const MAX_LANES = 3
 const mondayOf = (iso: string) => addDays(iso, -((parts(iso).dowIdx + 6) % 7))
 
 const snippet = (p: Post) => postText(p).slice(0, 120)
@@ -117,6 +121,8 @@ export function Calendar() {
     else u.searchParams.set('d', anchor)
     if (u.href !== location.href) history.replaceState(history.state, '', u)
   }, [anchor])
+  // The "+N more" list open in the week, as "day:group".
+  const [more, setMore] = React.useState<string | null>(null)
   const [dragId, setDragId] = React.useState<string | null>(null)
   // When the dragged post was set when the drag started.
   const dragFrom = React.useRef(0)
@@ -301,6 +307,13 @@ export function Calendar() {
                     const list = byDay.get(d) ?? []
                     const tops = list.map((x) => topOf(x.at.time, hStart, hEnd))
                     const at = lanes(tops)
+                    // Too many at once to read side by side: the rest, by group.
+                    const rest = Map.groupBy(
+                      list.flatMap((_, i) =>
+                        at[i].of > MAX_LANES && at[i].lane >= MAX_LANES - 1 ? [i] : [],
+                      ),
+                      (i) => at[i].group,
+                    )
                     return (
                       <div key={d} className={d === t ? 'dcol dcol-today' : 'dcol'}>
                         {hours.map((h) => {
@@ -333,7 +346,9 @@ export function Calendar() {
                         )}
                         {list.map((x, i) => {
                           const z = x.at
-                          const { lane, of } = at[i]
+                          const lane = at[i].lane
+                          const of = Math.min(at[i].of, MAX_LANES)
+                          if (at[i].of > MAX_LANES && lane >= MAX_LANES - 1) return null
                           const side =
                             of > 1
                               ? {
@@ -365,6 +380,50 @@ export function Calendar() {
                                 {PST[x.status]}, {p.dow} {p.num}
                               </span>
                             </button>
+                          )
+                        })}
+                        {[...rest].map(([g, idx]) => {
+                          const key = `${d}:${g}`
+                          const first = list[idx[0]]
+                          return (
+                            <div
+                              key={key}
+                              className="ev-more"
+                              style={{
+                                top: Math.min(...idx.map((i) => tops[i])),
+                                left: `calc(4px + (100% - 8px) * ${(MAX_LANES - 1) / MAX_LANES})`,
+                                width: `calc((100% - 8px) / ${MAX_LANES} - 2px)`,
+                              }}
+                            >
+                              <button
+                                type="button"
+                                className="ev-more-btn"
+                                aria-expanded={more === key}
+                                aria-label={`${plural(idx.length, 'more post')} from ${clock(first.at.time)}, ${p.dow} ${p.num}`}
+                                onClick={() => setMore(more === key ? null : key)}
+                              >
+                                +{idx.length} more
+                              </button>
+                              {more === key && (
+                                <div className="ev-more-list">
+                                  {idx.map((i) => (
+                                    <button
+                                      key={list[i].id}
+                                      type="button"
+                                      className="ev-more-item"
+                                      onClick={() => {
+                                        setMore(null)
+                                        compose({ id: list[i].id })
+                                      }}
+                                    >
+                                      <span className="ev-time">{clock(list[i].at.time)}</span>{' '}
+                                      {snippet(list[i])}
+                                      <span className="sr">, {PST[list[i].status]}</span>
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
                           )
                         })}
                       </div>
