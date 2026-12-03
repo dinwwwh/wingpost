@@ -5,6 +5,7 @@ import {
   fewAtATime,
   type MediaFile,
   type Metrics,
+  PartGoneError,
   PartlyRead,
   pickMedia,
   type Platform,
@@ -37,12 +38,15 @@ const photo = (m: MediaFile) => ({
   alt_text: cut(m.alt, 1000) || undefined,
 })
 
-/** Creates a media container; returns its id. */
+/** Creates a media container; returns its id. `file` names it in an error (which one to replace). */
 const container = async (
   ctx: PlatformCtx,
   user: string,
   params: Record<string, string | undefined>,
-): Promise<string> => (await api(ctx, `${user}/media`, params, 'POST', 'Instagram upload')).id
+  file?: string,
+): Promise<string> =>
+  (await api(ctx, `${user}/media`, params, 'POST', `Instagram upload${file ? ` of ${file}` : ''}`))
+    .id
 
 export const instagram: Platform = {
   id: 'instagram',
@@ -195,12 +199,17 @@ export const instagram: Platform = {
         // A carousel: each photo or video is its own item first.
         const items = await Promise.all(
           media.map((m) =>
-            container(ctx, userId, {
-              ...(m.kind === 'video'
-                ? { media_type: 'VIDEO', video_url: mediaLink(m, 'Instagram') }
-                : photo(m)),
-              is_carousel_item: 'true',
-            }),
+            container(
+              ctx,
+              userId,
+              {
+                ...(m.kind === 'video'
+                  ? { media_type: 'VIDEO', video_url: mediaLink(m, 'Instagram') }
+                  : photo(m)),
+                is_carousel_item: 'true',
+              },
+              m.name,
+            ),
           ),
         )
         await Promise.all(items.map((x, i) => ready(ctx, x, media[i].name)))
@@ -209,13 +218,15 @@ export const instagram: Platform = {
           children: items.join(','),
           caption,
         })
-      } else if (one.kind === 'image') id = await container(ctx, userId, { ...photo(one), caption })
+      } else if (one.kind === 'image')
+        id = await container(ctx, userId, { ...photo(one), caption }, one.name)
       else
-        id = await container(ctx, userId, {
-          media_type: 'REELS',
-          video_url: mediaLink(one, 'Instagram'),
-          caption,
-        })
+        id = await container(
+          ctx,
+          userId,
+          { media_type: 'REELS', video_url: mediaLink(one, 'Instagram'), caption },
+          one.name,
+        )
       await ready(ctx, id, media.length > 1 ? undefined : one.name)
       progress.sending(0)
       const r = await api(
@@ -237,7 +248,13 @@ export const instagram: Platform = {
         { message: comment.text },
         'POST',
         'Instagram comment',
-      )
+      ).catch((e) => {
+        if (e instanceof NotThere)
+          throw new PartGoneError(
+            'The post was deleted on Instagram, so its first comment has nothing to go under. Take Instagram off this post, or delete the post.',
+          )
+        throw e
+      })
       ids[1] = r.id
       progress.created(1, ids[1])
     }

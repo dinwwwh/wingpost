@@ -74,7 +74,9 @@ export function Inbox() {
     ...orpc.inbox.thread.queryOptions({ input: { key: cur ?? '' } }),
     enabled: !!cur,
   })
-  const th = t.data
+  // Gone meanwhile (its channel removed on another device): it closes.
+  const gone = (t.error as { code?: string } | null)?.code === 'NOT_FOUND'
+  const th = gone ? undefined : t.data
   // Again once the conversation has loaded: before, the page may be too short to scroll that far.
   const pane = React.useRef<HTMLDivElement>(null)
   const list = React.useRef<HTMLDivElement>(null)
@@ -99,13 +101,14 @@ export function Inbox() {
   const chName = (id: string) => chan(id)?.name ?? id
   const chTile = (id: string) => {
     const c = chan(id)
-    return <Tile id={c?.platform ?? id} short={c?.short ?? id} size="sm" />
+    return <Tile id={c?.platform ?? id} short={c?.short ?? id} size="sm" title={c?.name} />
   }
-  // A new message in the open conversation, seen in the list: load it here too.
-  const listedAt = threads.find((x) => x.key === cur)?.at.getTime()
+  // A new message in the open conversation, seen in the list: load it here too (a late one can be
+  // dated before the last, so its count says it came).
+  const listed = threads.find((x) => x.key === cur)
   React.useEffect(() => {
     if (th?.key === cur) void t.refetch()
-  }, [listedAt])
+  }, [listed?.at.getTime(), listed?.count])
   // Reading an unread one marks it read (Draft and up): update the badge and the list, not the thread just loaded.
   React.useEffect(() => {
     if (!t.data || !canDraft || !threads.find((x) => x.key === t.data.key)?.unread) return

@@ -239,6 +239,8 @@ function summary(key: string, msgs: Row[]) {
     snippet: cut(last.text, 140),
     at: last.createdAt,
     unread: theirs.some((m) => !m.read),
+    // A late message can be dated before the last one: the count still says it came.
+    count: msgs.length,
     done: msgs.every((m) => m.done),
     postText: first.postText,
   }
@@ -348,22 +350,29 @@ export function markRead(inst: Instance, key: string, seen?: string) {
     .where(and(byThread(key), onScreen(inst, key, seen)))
     .run()
 }
-/** Finishes a conversation, or opens it again. One not seen yet stays unread and keeps it open. */
+/**
+ * Finishes a conversation, or opens it again. One not seen yet stays unread, and keeps it open.
+ */
 export function setDone(inst: Instance, key: string, done: boolean, seen?: string) {
   inst.db
     .update(inbox)
-    .set({ done, read: true })
+    .set({ done })
     .where(and(byThread(key), done ? onScreen(inst, key, seen) : undefined))
     .run()
+  markRead(inst, key, seen)
 }
 
 /** Conversations with a reply on its way, per server. */
 const replying = new WeakMap<Instance, Set<string>>()
+/** The message each conversation's last reply answered, per server. */
+const answered = new WeakMap<Instance, Map<string, string>>()
 /** The same reply sent again this soon is a retry (an agent that lost the answer): sent once. */
 const SAME_REPLY_MS = 10 * 60_000
 
-/** Sends a reply for `actor` and logs it. */
-/** Answers their newest message on screen (`seen`, as for Done), or their newest one. */
+/**
+ * Sends a reply for `actor` and logs it. It answers their newest message on screen (`seen`, as for
+ * Done), or their newest one.
+ */
 export async function reply(
   inst: Instance,
   actor: Actor,
@@ -372,8 +381,16 @@ export async function reply(
   seen?: string,
 ) {
   if (!text.trim()) throw new UserError('Write a reply first.')
-  // The last one stored: a message of theirs that came in after the reply ends the retry window,
-  // even when it was written a little before.
+  const to = inst.db
+    .select()
+    .from(inbox)
+    .where(and(byThread(key), eq(inbox.mine, false), onScreen(inst, key, seen)))
+    .orderBy(desc(inbox.createdAt))
+    .limit(1)
+    .get()
+  if (!to?.replyRef) throw new UserError('Conversation not found', 'NOT_FOUND')
+  // A retry: the last one stored is this reply, sent to the same message (a message of theirs
+  // that came in after it ends the window, even when it was written a little before).
   const last = inst.db
     .select()
     .from(inbox)
@@ -381,7 +398,13 @@ export async function reply(
     .orderBy(desc(sql`rowid`))
     .limit(1)
     .get()
-  if (last?.mine && last.text === text && +inst.now() - +last.createdAt < SAME_REPLY_MS)
+  const was = answered.get(inst)?.get(key) ?? to.id
+  if (
+    last?.mine &&
+    last.text === text &&
+    +inst.now() - +last.createdAt < SAME_REPLY_MS &&
+    was === to.id
+  )
     return thread(inst, key)
   let busy = replying.get(inst)
   if (!busy) replying.set(inst, (busy = new Set()))
@@ -392,31 +415,31 @@ export async function reply(
     )
   busy.add(key)
   try {
-    return await send(inst, actor, key, text, seen)
+    return await send(inst, actor, key, text, to, seen)
   } finally {
     busy.delete(key)
   }
 }
 
-async function send(inst: Instance, actor: Actor, key: string, text: string, seen?: string) {
-  const target = inst.db
-    .select()
-    .from(inbox)
-    .where(and(byThread(key), eq(inbox.mine, false), onScreen(inst, key, seen)))
-    .orderBy(desc(inbox.createdAt))
-    .limit(1)
-    .get()
-  if (!target?.replyRef) throw new UserError('Conversation not found', 'NOT_FOUND')
+async function send(
+  inst: Instance,
+  actor: Actor,
+  key: string,
+  text: string,
+  target: Row,
+  seen?: string,
+) {
+  const ref = target.replyRef!
   const id = target.channelId
   const p = channels.platformOf(inst, id)
   const name = channels.nameOf(inst, id)
   if (!p.reply) throw new UserError(`${p.name} replies are not supported yet.`)
   const why = channels.cannot(inst, id, 'inbox')
   if (why) throw new UserError(why)
-  const sent = withMention(p.replyMention?.(target.replyRef), text)
+  const sent = withMention(p.replyMention?.(ref), text)
   const over =
     countFor(p.id, sent) +
-    countFor(p.id, p.replyWarning?.(target.replyRef) ?? '') -
+    countFor(p.id, p.replyWarning?.(ref) ?? '') -
     channels.limitsOf(inst, channels.row(inst, id)).commentLimit
   if (over > 0) throw new UserError(`${tooLong('The reply', over)} for ${name}.`)
   const bytes = p.maxBytes ? bytesFor(p.id, sent) : 0
@@ -427,7 +450,7 @@ async function send(inst: Instance, actor: Actor, key: string, text: string, see
   const ctx = channels.ctxFor(inst, id)
   const account = channels.find(inst, id)?.accountId
   const r = await channels.told(
-    p.reply(ctx, target.replyRef, text).catch((e) => {
+    p.reply(ctx, ref, text).catch((e) => {
       rest(inst, ctx, e)
       // It may be out: sent again, it would be there twice.
       if (!channels.answered(e))
@@ -467,9 +490,11 @@ async function send(inst: Instance, actor: Actor, key: string, text: string, see
       done: target.done,
     })
     .run()
+  let sentTo = answered.get(inst)
+  if (!sentTo) answered.set(inst, (sentTo = new Map()))
+  sentTo.set(key, target.id)
   markRead(inst, key, seen)
-  const t = thread(inst, key)
-  return t
+  return thread(inst, key)
 }
 
 /** Open conversations with an unread reply, for the badge. Counted in SQL: `state` asks on every refresh. */

@@ -462,8 +462,9 @@ export function Calendar() {
                         >
                           <span className="mev-time">{clock(x.at.time)}</span>
                           <span className="mev-text">{snippet(x)}</span>
+                          {/* The grid shows days of the months on either side: say the month. */}
                           <span className="sr">
-                            {PST[x.status]}, {p.dow} {p.num}
+                            {PST[x.status]}, {p.dow} {p.mon} {p.num}
                           </span>
                         </button>
                       ))}
