@@ -160,13 +160,15 @@ const save = (inst: Instance, actor: Actor, input: posts.SaveInput) => {
   return slim(made ? posts.get(inst, made.id) : posts.save(inst, actor, input))
 }
 
-/** Saves a post to go out, saying so when the queue is paused: it waits until resumed. */
-const send = (inst: Instance, actor: Actor, input: posts.SaveInput) => {
-  const r = save(inst, actor, input)
-  return queuePaused(inst)
+/** A post set to go out, saying so when the queue is paused: it waits until resumed. */
+const waits = <T>(inst: Instance, r: T) =>
+  queuePaused(inst)
     ? { ...r, note: 'The queue is paused: this post goes out when it is resumed in the app.' }
     : r
-}
+
+/** Saves a post to go out. */
+const send = (inst: Instance, actor: Actor, input: posts.SaveInput) =>
+  waits(inst, save(inst, actor, input))
 
 /** A post schedule_post or publish_now sends by its id: a draft or a failed one, as they say. */
 function toSend(
@@ -196,7 +198,13 @@ function edited(
   since: string | undefined,
 ) {
   const cur = posts.changeable(inst, actor.scope, id, 'change')
-  if (since && +new Date(since) !== +cur.updatedAt)
+  const read = since === undefined ? undefined : new Date(since)
+  if (read && Number.isNaN(+read))
+    throw new UserError('updated_at is not a time. Copy it from list_posts.')
+  // Given to the second (no milliseconds): compared to the second.
+  const was =
+    since && !/\.\d/.test(since) ? Math.floor(+cur.updatedAt / 1000) * 1000 : +cur.updatedAt
+  if (read && +read !== was)
     throw new UserError(
       'This post changed since you read it. Read it again with list_posts, then make your change.',
       'CONFLICT',
@@ -405,6 +413,12 @@ const ALL: Tool[] = [
         throw new UserError(
           'This post failed. Give it a new time with at, or send it with publish_now and its id.',
         )
+      // Only a new time is a move, as in the app: a channel that may have the post already ("Not
+      // sure X got the post") is left for publish_now.
+      if (at && Object.values(a).every((v) => v === undefined)) {
+        const r = slim(posts.move(inst, actor, id, timeIn(inst, at)!))
+        return cur.status === 'draft' ? r : waits(inst, r)
+      }
       const action = cur.status === 'draft' ? 'draft' : 'schedule'
       const scheduledAt = timeIn(inst, at) ?? cur.scheduledAt
       return (action === 'draft' ? save : send)(
