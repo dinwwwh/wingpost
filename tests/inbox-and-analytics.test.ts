@@ -2003,7 +2003,7 @@ describe('Mastodon', () => {
     }
   })
 
-  test('a reply whose answer never came says to check first, so it is not sent twice', async () => {
+  test('a reply whose answer never came, or came as a 500, says to check first, so it is not sent twice', async () => {
     const up2 = startUpstream()
     const s2 = await startServer({
       upstream: up2.url,
@@ -2030,9 +2030,15 @@ describe('Mastodon', () => {
         hangMs: 2500,
         method: 'POST',
       }
-      expect(await c2.err('inbox.reply', { key, text: 'Hello' })).toBe(
-        '400 Not sure Mastodon got the reply: the answer never came. Check Mastodon before you send it again.',
-      )
+      const unsure = '400 Not sure Mastodon got the reply. Check Mastodon before you send it again.'
+      expect(await c2.err('inbox.reply', { key, text: 'Hello' })).toBe(unsure)
+      // A 500 may come after the reply went out too.
+      up2.fail['social.example/api/v1/statuses'] = {
+        status: 500,
+        body: { error: 'Internal server error' },
+        method: 'POST',
+      }
+      expect(await c2.err('inbox.reply', { key, text: 'Hello' })).toBe(unsure)
     } finally {
       await s2.stop()
       void up2.stop()

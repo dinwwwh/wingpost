@@ -431,7 +431,7 @@ async function send(inst: Instance, actor: Actor, key: string, text: string, see
       // It may be out: sent again, it would be there twice.
       if (!channels.answered(e))
         throw new UserError(
-          `Not sure ${name} got the reply: the answer never came. Check ${name} before you send it again.`,
+          `Not sure ${name} got the reply. Check ${name} before you send it again.`,
         )
       throw e
     }),

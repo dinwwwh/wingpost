@@ -936,12 +936,13 @@ export const accountSince = (inst: Instance, id: string) =>
 
 /**
  * The platform answered (even with an error), or the request never left: either way nothing went
- * out unseen. A gateway's 502 or 504 is no answer: the platform may have done it all the same.
+ * out unseen. A 500 ("unexpected error") and a gateway's 502 or 504 are no answer: the platform
+ * may have made the post all the same.
  */
 export function answered(e: unknown): boolean {
   const code = String((e as any)?.code ?? '')
   return (
-    (e instanceof ApiError && e.status !== 502 && e.status !== 504) ||
+    (e instanceof ApiError && ![500, 502, 504].includes(e.status)) ||
     // A setup problem or a refused sign-in is an answer too: nothing was posted.
     e instanceof SetupError ||
     ['ConnectionRefused', 'ECONNREFUSED', 'ENOTFOUND', 'FailedToOpenSocket'].includes(code)
