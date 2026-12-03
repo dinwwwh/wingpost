@@ -1,4 +1,4 @@
-import { withMention } from './count'
+import { cut, withMention } from './count'
 import { mediaLink, metaApi, type MetaToken, stopsSync } from './meta'
 import {
   ApiError,
@@ -34,7 +34,7 @@ const { tokenOf, fresh, api, newest, ready, authorize, signIn } = metaApi({
 /** A photo's container fields: its JPEG copy, and its alt text. */
 const photo = (m: MediaFile) => ({
   image_url: mediaLink(m, 'Instagram', true),
-  alt_text: m.alt.slice(0, 1000) || undefined,
+  alt_text: cut(m.alt, 1000) || undefined,
 })
 
 /** Creates a media container; returns its id. */
@@ -133,6 +133,7 @@ export const instagram: Platform = {
   // Photos go as JPEG copies Instagram can take. A video alone goes as a reel; with other files, a carousel.
   media: {
     maxAlt: 1000,
+    videoAlt: false,
     // The Instagram app takes 20 in a carousel, the API 10.
     maxImages: 10,
     mixed: true,

@@ -1,3 +1,4 @@
+import { cut } from './count'
 import {
   ApiError,
   AuthExpiredError,
@@ -143,7 +144,7 @@ export const discord: Platform = {
             attachments: media.map((m, n) => ({
               id: n,
               filename: fileName(m),
-              description: m.alt ? m.alt.slice(0, 1024) : undefined,
+              description: m.alt ? cut(m.alt, 1024) : undefined,
             })),
           }),
         )

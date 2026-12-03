@@ -1,3 +1,4 @@
+import { cut } from './count'
 import { mediaLink, metaApi, type MetaToken, stopsSync } from './meta'
 import {
   fewAtATime,
@@ -37,7 +38,7 @@ async function mediaContainer(
     {
       media_type: kind,
       [kind === 'VIDEO' ? 'video_url' : 'image_url']: mediaLink(m, 'Threads', kind === 'IMAGE'),
-      alt_text: m.alt ? m.alt.slice(0, 1000) : undefined,
+      alt_text: m.alt ? cut(m.alt, 1000) : undefined,
       ...extra,
     },
     'POST',

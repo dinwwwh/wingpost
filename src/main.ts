@@ -172,7 +172,8 @@ async function run(cmd: string, args: string[], flags: Flags) {
     cmd !== 'health' &&
     (picked || cmd !== 'serve') &&
     flags.data === undefined &&
-    !existsSync(resolve(DEFAULT_DATA, BRAND.dbFile))
+    // An empty folder there is a new Docker volume (/data in the image): it is the one.
+    !existsSync(resolve(DEFAULT_DATA))
   if (askData) {
     flags.data = asPath(
       await text('Data folder', {
@@ -236,12 +237,32 @@ async function run(cmd: string, args: string[], flags: Flags) {
     const part = `${file}.part`
     try {
       writeFileSync(part, '', { mode: 0o600 })
+    } catch (e) {
+      // The image's working folder is /, which its user cannot write to.
+      const code = (e as { code?: string }).code ?? ''
+      if (!['EACCES', 'EPERM', 'EROFS'].includes(code)) throw e
+      throw new Error(
+        `Cannot write ${file}. Save it in a folder this user can write to, like ${join(cfg.dataDir, basename(file))}.`,
+        { cause: e },
+      )
+    }
+    // Stopped part way (Ctrl-C), the part written goes too: it holds every secret.
+    const stop = (sig: NodeJS.Signals) => {
+      rmSync(part, { force: true })
+      process.exit(sig === 'SIGINT' ? 130 : 143)
+    }
+    process.once('SIGINT', stop)
+    process.once('SIGTERM', stop)
+    try {
       chmodSync(part, 0o600)
       await Bun.write(part, await make())
       renameSync(part, file)
     } catch (e) {
       rmSync(part, { force: true })
       throw e
+    } finally {
+      process.off('SIGINT', stop)
+      process.off('SIGTERM', stop)
     }
   }
   const open = (quiet = true, restart?: () => void) => {

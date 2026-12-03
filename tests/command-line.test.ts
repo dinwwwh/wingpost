@@ -605,3 +605,91 @@ test('the commands the server prints work as pasted, even from a folder with a s
     await s.stop()
   }
 })
+
+test('restore on a new server in Docker (an empty /data volume) asks no data folder', async () => {
+  const src = tmp('wp-src')
+  expect((await runCli(src, 'access-code')).code).toBe(0)
+  const file = join(tmp('wp-in'), 'b.tar')
+  expect((await runCli(src, 'backup', file)).code).toBe(0)
+  // As in the image: working directory /, an empty /data volume, docker run -it.
+  const root = tmp('wp-root')
+  mkdirSync(join(root, 'data'))
+  const t = pty(['restore', file], { cwd: root })
+  expect(await t.exit()).toBe(0)
+  expect(t.text).not.toContain('Data folder')
+  expect(existsSync(join(root, 'data', 'wingpost.sqlite'))).toBe(true)
+})
+
+test('a backup file or folder this user cannot use says so, and how to fix it', async () => {
+  const src = tmp('wp-src')
+  expect((await runCli(src, 'access-code')).code).toBe(0)
+  // /sys refuses new files, even to root (the image's working folder / is like it for its user).
+  for (const cmd of ['backup', 'export']) {
+    const r = await runCli(src, cmd, '/sys/mine.tar')
+    expect(r.code).toBe(1)
+    expect(r.err).toContain(
+      `Cannot write /sys/mine.tar. Save it in a folder this user can write to, like ${join(src, 'mine.tar')}.`,
+    )
+  }
+  // A backup only its owner may read (as `backup` makes it), copied to where another user restores.
+  const inDir = tmp('wp-in')
+  chmodSync(inDir, 0o755)
+  const file = join(inDir, 'b.tar')
+  expect((await runCli(src, 'backup', file)).code).toBe(0)
+  const data = tmp('wp-data')
+  let err: string
+  if (process.getuid?.() === 0) {
+    const home = tmp('wp-home')
+    const bun = join(home, 'bun')
+    copyFileSync(process.execPath, bun)
+    chmodSync(bun, 0o755)
+    chmodSync(home, 0o755)
+    Bun.spawnSync(['chown', '65532:65532', data])
+    const main = join(import.meta.dir, '..', 'src/main.ts')
+    const p = Bun.spawnSync(
+      [
+        'setpriv',
+        '--reuid=65532',
+        '--regid=65532',
+        '--clear-groups',
+        bun,
+        main,
+        'restore',
+        file,
+        '--data',
+        data,
+      ],
+      { env: { ...process.env, HOME: home }, cwd: '/', stdin: 'ignore' },
+    )
+    expect(p.exitCode).toBe(1)
+    err = p.stderr.toString()
+    expect(err).toContain(`(a file from the host: sudo chown 65532:65532 ${file})`)
+  } else {
+    chmodSync(file, 0o000)
+    const r = await runCli(data, 'restore', file)
+    expect(r.code).toBe(1)
+    err = r.err
+  }
+  expect(err).toContain(`Cannot read ${file}. Give user `)
+})
+
+test('Ctrl-C during a backup to a file leaves no part of it behind', async () => {
+  const dir = tmp('wp-keep')
+  expect((await runCli(dir, 'access-code')).code).toBe(0)
+  // A big file (sparse, so quick to make) keeps the backup going long enough to stop it.
+  mkdirSync(join(dir, 'media'), { recursive: true })
+  writeFileSync(join(dir, 'media', 'big.bin'), '')
+  truncateSync(join(dir, 'media', 'big.bin'), 4 * 1024 ** 3)
+  const file = join(tmp('wp-dest'), 'wingpost.tar')
+  const p = Bun.spawn([...BIN, 'backup', file, '--data', dir], {
+    stdout: 'ignore',
+    stderr: 'ignore',
+  })
+  const end = Date.now() + 20_000
+  while (Date.now() < end && !existsSync(`${file}.part`)) await Bun.sleep(5)
+  await Bun.sleep(200)
+  p.kill('SIGINT')
+  expect(await p.exited).toBe(130)
+  expect(existsSync(`${file}.part`)).toBe(false)
+  expect(existsSync(file)).toBe(false)
+}, 30_000)
