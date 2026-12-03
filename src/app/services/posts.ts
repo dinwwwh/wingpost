@@ -475,7 +475,9 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
           `${m.name} is ${Math.floor(m.seconds * 10) / 10} s long; ${name} takes videos of ${shortest} s or more.`,
         )
       const [narrowest, widest] = takes.aspect ?? []
-      const ratio = m.kind === 'image' && m.width && m.height ? m.width / m.height : 1
+      // A GIF goes as an animation (Telegram), not a photo: the photo shape rule is not its.
+      const ratio =
+        m.kind === 'image' && m.mime !== 'image/gif' && m.width && m.height ? m.width / m.height : 1
       if (narrowest && ratio < shape(narrowest) * 0.99)
         out.push(
           `${m.name} is too tall for ${name}, which takes photos up to ${narrowest}. Crop it first.`,

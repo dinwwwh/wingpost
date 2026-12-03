@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { crc32 } from 'node:zlib'
 
+import { indexTar } from '../src/core/tar'
 import {
   client,
   connectAll,
@@ -17,6 +18,7 @@ import {
   signIn,
   startServer,
   tmp,
+  until,
   upload,
   uploadPng,
   waitForPost,
@@ -354,4 +356,30 @@ describe('a link a platform downloads a photo from', () => {
       await c.ok('settings.savePublicUrl', { url: s.base })
     }
   })
+})
+
+test('a file a crash left half added, never in Media, is cleared at the next start and not backed up', async () => {
+  const a = await startServer()
+  const c1 = await signIn(a, 'full', 'Owner')
+  const kept = await uploadPng(c1, 'kept.png')
+  await a.stop()
+  // The crash came after the photo was saved, before it was added to the library.
+  const dir = join(a.dataDir, 'media', '2026-01')
+  mkdirSync(dir, { recursive: true })
+  const hours = (n: number) => new Date(Date.now() - n * 3600_000)
+  for (const f of ['lost.png', 'lost.png.thumb.webp', 'new.png']) writeFileSync(join(dir, f), 'x')
+  for (const f of ['lost.png', 'lost.png.thumb.webp']) utimesSync(join(dir, f), hours(2), hours(2))
+  const b = await startServer({ dataDir: a.dataDir })
+  try {
+    const file = join(b.dataDir, 'b.tar')
+    await until(async () => !existsSync(join(dir, 'lost.png')))
+    expect((await b.cli('backup', file)).code).toBe(0)
+    const names = indexTar(file).map((e) => e.name)
+    // One just written may still be on its way in: it stays.
+    expect(names.filter((n) => n.startsWith('media/2026-01/'))).toEqual(['media/2026-01/new.png'])
+    // Files in Media stay.
+    expect(names).toContain(kept.path)
+  } finally {
+    await b.stop()
+  }
 })
