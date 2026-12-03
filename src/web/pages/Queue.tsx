@@ -43,7 +43,7 @@ const FILTERS: [F, string][] = [
 ]
 
 export function Queue() {
-  const { state, tz, compose, canFull, canDraft, showChannels } = useApp()
+  const { state, tz, compose, canFull, canDraft, showChannels, show, setShow } = useApp()
   const { go } = useRoute()
   useMinute()
   const [filter, setFilter] = React.useState<F>(() => {
@@ -183,7 +183,19 @@ export function Queue() {
       )}
       {q.data && !byDay.size && (
         <div className="empty">
-          {filter === 'failed' ? 'Nothing failed. Good.' : 'Nothing here yet.'}{' '}
+          {filter !== 'failed' ? (
+            'Nothing here yet.'
+          ) : show !== 'all' && state.counts.failed ? (
+            // Only some channels are shown: a post failed on another one.
+            <>
+              {plural(state.counts.failed, 'post')} failed on other channels.{' '}
+              <button type="button" className="link" onClick={() => setShow('all')}>
+                Show all channels
+              </button>
+            </>
+          ) : (
+            'Nothing failed. Good.'
+          )}{' '}
           {canDraft && filter !== 'failed' && (
             <button type="button" className="link" onClick={() => compose()}>
               Write a post
@@ -195,7 +207,9 @@ export function Queue() {
         <section key={date} className="qg">
           <div className="qg-head">
             <div className="row">
-              <span className="qg-label">{dayLabel(date, tz)}</span>
+              <span className="qg-label" role="heading" aria-level={3}>
+                {dayLabel(date, tz)}
+              </span>
               {/* Today, Tomorrow and Yesterday also show the date. */}
               {[addDays(t, -1), t, addDays(t, 1)].includes(date) && (
                 <span className="muted small">
@@ -269,7 +283,7 @@ function mediaLabel(m: { kind: string }[]) {
 }
 
 function OpenTimes({ date, times }: { date: string; times?: OpenTime[] }) {
-  const { compose } = useApp()
+  const { compose, tz } = useApp()
   if (!times?.length) return null
   return (
     <div className="qopen">
@@ -279,7 +293,7 @@ function OpenTimes({ date, times }: { date: string; times?: OpenTime[] }) {
           key={o.time}
           type="button"
           className="qopen-chip"
-          aria-label={`Write a post for ${clock(o.time)}`}
+          aria-label={`Write a post for ${dayLabel(date, tz)} at ${clock(o.time)}`}
           onClick={() => compose({ date, time: o.time, channels: o.channels })}
         >
           {clock(o.time)}

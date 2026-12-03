@@ -14,7 +14,7 @@ type Get = (url: string, maxBytes: number, cut?: boolean) => Promise<PublicFile>
 /**
  * Reads the page a link points to (its first 1 MB: the head says what a card needs), and its
  * picture when it has one that is an image, made smaller when over 1 MB (Bluesky's limit) as
- * bsky.app does. Null when the page says nothing about itself. A picture that cannot be read is
+ * bsky.app does, or a JPEG when of another type than JPEG, PNG or GIF. Null when the page says nothing about itself. A picture that cannot be read is
  * left out, never the card.
  */
 export async function loadCard(get: Get, url: string) {
@@ -24,7 +24,9 @@ export async function loadCard(get: Get, url: string) {
   if (!card) return null
   const pic = card.image ? await get(card.image, 10_000_000).catch(() => null) : null
   if (!pic?.type.startsWith('image/')) return { card, pic: null }
-  return { card, pic: pic.size <= 1_000_000 ? pic : await smaller(pic) }
+  // LinkedIn takes only JPEG, PNG and GIF: a WebP, AVIF or SVG goes as a JPEG copy.
+  const fits = pic.size <= 1_000_000 && /^image\/(jpeg|png|gif)\b/.test(pic.type)
+  return { card, pic: fits ? pic : await smaller(pic) }
 }
 
 /** A JPEG of the picture under 1 MB, or null if it cannot be read. */

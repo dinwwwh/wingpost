@@ -6,6 +6,7 @@ import {
   AuthExpiredError,
   jsonOrThrow,
   type MediaFile,
+  peekJson,
   pickMedia,
   type Platform,
   type PlatformCtx,
@@ -51,10 +52,15 @@ async function api(
   return { body: await answer(res, what), id: res.headers.get('x-restli-id') }
 }
 
+const DAY = 24 * 3600_000
+
 /** LinkedIn's answer, or why it failed: a 401 anywhere means the sign-in is gone. */
 async function answer(res: Response, what: string): Promise<any> {
   if (res.status === 401)
     throw new AuthExpiredError('LinkedIn signed Wingpost out. Reconnect LinkedIn.')
+  // A daily limit says no Retry-After: it resets at midnight UTC, so the post waits until then.
+  if (res.status === 429 && /\b1 DAY limit/i.test(String((await peekJson(res))?.message)))
+    return jsonOrThrow(res, what, DAY - (Date.now() % DAY))
   return jsonOrThrow(res, what)
 }
 

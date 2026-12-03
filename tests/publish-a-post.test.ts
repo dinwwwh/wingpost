@@ -4254,9 +4254,86 @@ describe('a failed Instagram, Threads or LinkedIn post says what failed', () => 
           return x.targets[0].error && x
         }, 20_000)
         expect(t.targets[0].error).toContain(
-          'Threads could not use clip.mp4: it could not download the video from this server. Trying again.',
+          'Threads could not use clip.mp4: it could not download the video from this server.',
         )
         expect(t.status).not.toBe('failed')
+        await c2.ok('posts.remove', { id: p.id })
+      },
+    )
+  })
+
+  test('a photo Threads can never download fails without saying it is tried again', async () => {
+    const a = await uploadPng(c2, 'beach.png')
+    await failing(
+      'graph.threads.net/v1.0/tc',
+      {
+        status: 200,
+        body: { id: 'x', status: 'ERROR', error_message: 'FAILED_DOWNLOADING_IMAGE' },
+        method: 'GET',
+        times: 100,
+      },
+      async () => {
+        const p = await c2.ok('posts.save', {
+          channels: ['threads'],
+          text: 'Beach',
+          media: [{ id: a.id }],
+          action: 'now',
+        })
+        const done = await until(async () => {
+          const x = await c2.ok('posts.get', { id: p.id })
+          return x.status === 'failed' && x
+        }, 40_000)
+        expect(done.targets[0].error).toBe(
+          'Threads could not use beach.png: it could not download the photo from this server.',
+        )
+      },
+    )
+  }, 45_000)
+
+  test('a link preview picture in WebP goes to LinkedIn as a JPEG, a type it takes', async () => {
+    up.state.heroPicture = WEBP
+    try {
+      up.clear()
+      const p = await c2.ok('posts.save', {
+        channels: ['linkedin'],
+        text: 'Look: https://files.example/hero',
+        action: 'now',
+      })
+      await waitForPost(c2, p.id, 'published')
+      const put = up.find((x) => x.method === 'PUT' && x.path.startsWith('/dms-uploads/'))
+      expect(put).toHaveLength(1)
+      // A JPEG starts FF D8.
+      expect([...(put[0].body as Uint8Array).subarray(0, 2)]).toEqual([0xff, 0xd8])
+    } finally {
+      up.state.heroPicture = null
+    }
+  })
+
+  test('LinkedIn’s daily limit waits for its reset at midnight UTC, and says when', async () => {
+    await failing(
+      'api.linkedin.com/rest/posts',
+      {
+        status: 429,
+        method: 'POST',
+        body: {
+          message: 'Resource level throttle 1 DAY limit for calls to this resource is reached.',
+          status: 429,
+        },
+        times: 1,
+      },
+      async () => {
+        up.clear()
+        const p = await c2.ok('posts.save', {
+          channels: ['linkedin'],
+          text: 'Daily limit',
+          action: 'now',
+        })
+        const held = await until(async () => {
+          const x = await c2.ok('posts.get', { id: p.id })
+          return x.failReason?.includes('Trying again at') && x
+        })
+        expect(held.status).not.toBe('failed')
+        expect(up.find((x) => x.path === '/rest/posts' && x.method === 'POST')).toHaveLength(1)
         await c2.ok('posts.remove', { id: p.id })
       },
     )

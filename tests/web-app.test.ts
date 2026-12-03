@@ -3199,7 +3199,12 @@ describe('web app', () => {
     // Today's time may have passed already.
     expect(await days.count()).toBeGreaterThanOrEqual(6)
     // A time opens the composer on that day and time.
-    await days.last().getByRole('button', { name: 'Write a post for 3:47 PM' }).click()
+    // Each names its day, so a screen reader can tell them apart; the days are headings.
+    await see(page.getByRole('heading', { name: 'Tomorrow' }))
+    await days
+      .last()
+      .getByRole('button', { name: /^Write a post for .+ at 3:47 PM$/ })
+      .click()
     expect(await page.getByRole('dialog').getByLabel('Time').inputValue()).toBe('15:47')
     await page.close()
     // A browser set to a 24-hour clock shows times that way, in the queue and the week.
@@ -3440,7 +3445,7 @@ describe('web app', () => {
     await page.getByRole('button', { name: 'Previous month', exact: true }).click()
     await page
       .locator('.mday-today')
-      .getByRole('button', { name: /^\+\d+ more$/ })
+      .getByRole('button', { name: /^\d+ more on [A-Z][a-z]{2} \d+$/ })
       .click()
     await see(page.locator('.ev', { hasText: 'Busy D' }))
     // Two posts at the same time sit side by side, so neither hides the other.
@@ -4813,4 +4818,136 @@ describe('the composer when an answer is lost or the post is deleted', () => {
       await page.close()
     }
   }, 40_000)
+})
+
+describe('the Calendar and Queue screens', () => {
+  const up2 = startUpstream()
+  let s2: Server
+  let browser2: Browser
+  const T = 10_000
+  const shows = (l: Locator, text?: string | RegExp) =>
+    (text ? l.filter({ hasText: text }) : l).first().waitFor({ timeout: T })
+  beforeAll(async () => {
+    s2 = await startServer({ upstream: up2.url })
+    browser2 = await chromium.launch()
+    const api = await signIn(s2, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    await api.ok('settings.saveGeneral', { timezone: 'UTC' })
+  })
+  afterAll(async () => {
+    await browser2?.close()
+    await s2.stop()
+    void up2.stop()
+  })
+  /** A signed-in page, the browser in UTC, its clock faked from `time` when given. */
+  async function open(opts: { time?: Date; scope?: Scope } = {}) {
+    const ctx = await browser2.newContext({
+      viewport: { width: 1440, height: 900 },
+      timezoneId: 'UTC',
+    })
+    const page = await ctx.newPage()
+    if (opts.time) await page.clock.install({ time: opts.time })
+    await page.goto(s2.base)
+    const scope = opts.scope ?? 'full'
+    await page.getByRole('button', { name: SCOPE_LABEL[scope], exact: true }).click()
+    await page.locator('#code-in').fill(await s2.code(scope, 'Laptop'))
+    await page.getByRole('button', { name: 'Unlock workspace' }).click()
+    await page.locator('#code-in').waitFor({ state: 'hidden', timeout: T })
+    return page
+  }
+  const failOnX = async (text: string) => {
+    const api = await signIn(s2, 'full', 'API')
+    up2.fail['api.x.com/2/tweets'] = {
+      status: 403,
+      body: { detail: 'Duplicate content.' },
+      times: 1,
+    }
+    const p = await api.ok('posts.save', { channels: ['x'], text, action: 'now' })
+    await waitForPost(api, p.id, 'failed')
+    return { api, id: p.id }
+  }
+
+  test('the Failed tab showing other channels says a post failed on another one, and shows all', async () => {
+    const { api, id } = await failOnX('Failed on X')
+    const page = await open()
+    await page.goto(s2.base + 'queue')
+    await page.getByLabel('Show posts for').selectOption({ label: 'Bluesky' })
+    await page
+      .getByRole('group', { name: 'Filter posts' })
+      .getByRole('button', { name: /^Failed/ })
+      .click()
+    await shows(page.locator('.empty'), '1 post failed on other channels.')
+    await page.getByRole('button', { name: 'Show all channels' }).click()
+    await shows(page.locator('.qrow', { hasText: 'Failed on X' }))
+    await api.ok('posts.remove', { id })
+    await page.context().close()
+  }, 30_000)
+
+  test('a calendar link with a mistyped date opens this week', async () => {
+    const page = await open({ time: new Date('2027-03-03T12:00:00Z') })
+    await page.goto(s2.base + '?d=2027-13-01')
+    await shows(page.locator('.cal-range'), 'Mar 1 – 7, 2027')
+    await page.context().close()
+  }, 30_000)
+
+  test('tapping Calendar or Queue again keeps the week or tab, in the address too, with no step for Back', async () => {
+    const page = await open({ time: new Date('2027-03-03T12:00:00Z') })
+    const nav = page.getByRole('navigation', { name: 'Main' })
+    const range = page.locator('.cal-range')
+    await page.getByRole('button', { name: 'Next week' }).click()
+    await shows(range, 'Mar 8 – 14, 2027')
+    const steps = await page.evaluate(() => history.length)
+    await nav.getByRole('button', { name: /^Calendar/ }).click()
+    expect(new URL(page.url()).search).toBe('?d=2027-03-10')
+    expect(await page.evaluate(() => history.length)).toBe(steps)
+    await page.reload()
+    await shows(range, 'Mar 8 – 14, 2027')
+    await nav.getByRole('button', { name: /^Queue/ }).click()
+    const tabs = page.getByRole('group', { name: 'Filter posts' })
+    await tabs.getByRole('button', { name: /^Failed/ }).click()
+    await nav.getByRole('button', { name: /^Queue/ }).click()
+    expect(new URL(page.url()).search).toBe('?filter=failed')
+    await page.reload()
+    await shows(tabs.getByRole('button', { name: /^Failed/, pressed: true }))
+    await page.context().close()
+  }, 30_000)
+
+  test('a screen reader hears a post’s channel by name, and its day in the month view', async () => {
+    const api = await signIn(s2, 'full', 'API')
+    const p = await api.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Name my day',
+      action: 'schedule',
+      scheduledAt: new Date('2027-03-10T14:00:00Z'),
+    })
+    const page = await open({ time: new Date('2027-03-03T12:00:00Z') })
+    await page.getByRole('button', { name: 'Next week' }).click()
+    await shows(
+      page.getByRole('button', {
+        name: '2:00 PM Bluesky Name my day Scheduled, Wed 10',
+        exact: true,
+      }),
+    )
+    await page
+      .getByRole('group', { name: 'Calendar view' })
+      .getByRole('button', { name: 'Month' })
+      .click()
+    await shows(
+      page.getByRole('button', { name: '2:00 PM Name my day Scheduled, Wed 10', exact: true }),
+    )
+    await api.ok('posts.remove', { id: p.id })
+    await page.context().close()
+  }, 30_000)
+
+  test('a Draft session is not told to try a failed post again or to resume the queue', async () => {
+    const { api, id } = await failOnX('Failed, seen by Draft')
+    await api.ok('settings.setQueuePaused', { paused: true })
+    const page = await open({ scope: 'draft' })
+    await shows(page.locator('.fail-bar'), '1 post failed to publish. Open it to see why.')
+    await shows(page.locator('.qpaused'), 'Nothing will be published until it is resumed.')
+    await api.ok('settings.setQueuePaused', { paused: false })
+    await api.ok('posts.remove', { id })
+    await page.context().close()
+  }, 30_000)
 })

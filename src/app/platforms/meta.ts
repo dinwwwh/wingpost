@@ -68,8 +68,8 @@ export async function graphJson(
 
 /** What Threads' media codes mean, as its troubleshooting page lists them. */
 const META_WHY: Record<string, string> = {
-  FAILED_DOWNLOADING_VIDEO: 'it could not download the video from this server. Trying again.',
-  FAILED_DOWNLOADING_IMAGE: 'it could not download the photo from this server. Trying again.',
+  FAILED_DOWNLOADING_VIDEO: 'it could not download the video from this server.',
+  FAILED_DOWNLOADING_IMAGE: 'it could not download the photo from this server.',
   FAILED_PROCESSING_VIDEO:
     'it could not process the video. Save it again as MP4 (H.264) and replace it.',
   FAILED_PROCESSING_IMAGE: 'it could not process the photo. Save it again as JPEG and replace it.',

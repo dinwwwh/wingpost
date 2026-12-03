@@ -75,13 +75,15 @@ export function OfflineBar() {
 
 /** `review` replaces going to the Queue's Failed tab, for the Queue itself. */
 export function FailBar({ review }: { review?: () => void }) {
-  const { state, show, setShow } = useApp()
+  const { state, show, setShow, canWrite } = useApp()
   const { go } = useRoute()
   const n = state.counts.failed
   if (!n) return null
+  // Only Write access can try a post again.
+  const why = canWrite ? 'to see why and try again' : 'to see why'
   return (
     <Bar
-      text={`${plural(n, 'post')} failed to publish. Open ${n === 1 ? 'it' : 'each one'} to see why and try again.`}
+      text={`${plural(n, 'post')} failed to publish. Open ${n === 1 ? 'it' : 'each one'} ${why}.`}
       button="Review"
       to={() => {
         // The count is for every channel: show them all, or the failed post may not be listed.
@@ -122,7 +124,9 @@ export function PausedBar() {
     <div className="qpaused" role="status">
       <Icon n="pause" />
       <span className="grow">
-        The queue is paused. Nothing will be published until you resume it.
+        {canFull
+          ? 'The queue is paused. Nothing will be published until you resume it.'
+          : 'The queue is paused. Nothing will be published until it is resumed.'}
       </span>
       {canFull && (
         <button type="button" className="btn sm" onClick={() => void setQueuePaused(false)}>
