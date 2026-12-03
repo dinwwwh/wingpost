@@ -463,6 +463,8 @@ function Access() {
   const q = useQuery(orpc.access.sessions.queryOptions())
   const [scope, setScope] = React.useState<Scope>('draft')
   const cmd = `${codeCmd} --scope ${scope} --name "Phone"`
+  // A revoked row goes away with the button pressed: focus moves to the list's heading.
+  const heading = React.useRef<HTMLHeadingElement>(null)
   return (
     <>
       <section className="card">
@@ -491,7 +493,9 @@ function Access() {
       </section>
       <section className="card">
         <div className="card-h">
-          <h3>Sessions</h3>
+          <h3 ref={heading} tabIndex={-1}>
+            Sessions
+          </h3>
           <p>Every device signed in to this server, and what each one can do.</p>
         </div>
         <div className="card-b">
@@ -516,11 +520,12 @@ function Access() {
                     <ConfirmButton
                       className="btn sm"
                       again="Click again to sign it out and end its MCP tokens"
+                      label={`Revoke ${x.name}`}
                       onConfirm={() =>
                         void act(
                           api.access.revoke({ id: x.id }),
                           (r) => `Signed out ${x.name}${ended(r.tokens, 'it')}`,
-                        )
+                        ).then((ok) => ok && heading.current?.focus())
                       }
                     >
                       Revoke
@@ -537,9 +542,10 @@ function Access() {
               className="btn sm"
               again="Click again to sign them out and end their MCP tokens"
               onConfirm={() =>
-                void act(
-                  api.access.revokeOthers(),
-                  (r) => `Signed out every other device${ended(r.tokens, 'they')}`,
+                void act(api.access.revokeOthers(), (r) =>
+                  r.sessions || r.tokens
+                    ? `Signed out every other device${ended(r.tokens, 'they')}`
+                    : 'No other device was signed in.',
                 )
               }
             >

@@ -236,7 +236,9 @@ function Shell() {
         </div>
       </header>
       <main className="e-wrap">
-        <h1 className="serif e-pt">{cur[1]}</h1>
+        <h1 id="page-title" className="serif e-pt" tabIndex={-1}>
+          {cur[1]}
+        </h1>
         <OfflineBar />
         <Page />
       </main>

@@ -84,7 +84,7 @@ export const coreRouter = {
       .handler(({ input, context }) => {
         const s = context.inst.auth.session(input.id)
         if (!s) throw new ORPCError('NOT_FOUND', { message: 'Session not found' })
-        const n = context.inst.auth.revokeSessions({ id: input.id })
+        const n = context.inst.auth.revokeSessions({ id: input.id }).tokens
         context.inst.audit.add(
           context.actor,
           'session.revoke',
@@ -94,13 +94,17 @@ export const coreRouter = {
         return { ok: true, tokens: n }
       }),
     revokeOthers: authed('full').handler(({ context }) => {
-      const n = context.inst.auth.revokeSessions({ keepId: context.actor.id })
-      context.inst.audit.add(
-        context.actor,
-        'session.revoke',
-        `Signed out every other device${n ? ` and ended the ${tokens(n)} they made` : ''}`,
-      )
-      return { ok: true, tokens: n }
+      const { sessions, tokens: n } = context.inst.auth.revokeSessions({
+        keepId: context.actor.id,
+      })
+      // Nothing was signed in elsewhere: there is nothing to log.
+      if (sessions || n)
+        context.inst.audit.add(
+          context.actor,
+          'session.revoke',
+          `Signed out every other device${n ? ` and ended the ${tokens(n)} they made` : ''}`,
+        )
+      return { ok: true, sessions, tokens: n }
     }),
   },
   audit: {

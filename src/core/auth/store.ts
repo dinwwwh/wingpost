@@ -169,9 +169,12 @@ export class AuthStore {
   }
   /**
    * Signs out every session, or every one but `keepId`, or just `id`, and ends the MCP tokens
-   * they made: a lost phone's agents go with it. Returns how many tokens ended.
+   * they made: a lost phone's agents go with it. Returns how many of each ended.
    */
-  revokeSessions(opts: { keepId?: string; id?: string } = {}): number {
+  revokeSessions(opts: { keepId?: string; id?: string } = {}): {
+    sessions: number
+    tokens: number
+  } {
     return this.db.transaction((tx) => {
       const ids = tx
         .select({ id: sessions.id })
@@ -184,9 +187,9 @@ export class AuthStore {
         )
         .all()
         .map((s) => s.id)
-      if (!ids.length && opts.id) return 0
+      if (!ids.length && opts.id) return { sessions: 0, tokens: 0 }
       tx.delete(sessions).where(inArray(sessions.id, ids)).run()
-      return tx
+      const tokens = tx
         .delete(apiTokens)
         .where(
           opts.id
@@ -201,6 +204,7 @@ export class AuthStore {
         )
         .returning({ id: apiTokens.id })
         .all().length
+      return { sessions: ids.length, tokens }
     })
   }
 

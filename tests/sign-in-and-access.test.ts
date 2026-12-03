@@ -507,3 +507,40 @@ describe('a device signed in again', () => {
     expect((await long.ok('auth.me')).actor.name).toBe('x'.repeat(80))
   })
 })
+
+describe('signing out other devices and searching Activity', () => {
+  test('signing out every other device when none is signed in changes nothing, and Activity says nothing', async () => {
+    const own = await startServer()
+    try {
+      const me = await signIn(own, 'full', 'Only me')
+      const log = async () =>
+        (await me.ok<any[]>('audit.list', { action: 'session.*' })).map((x) => x.summary)
+      const before = await log()
+      expect((await me.ok('access.revokeOthers')).tokens).toBe(0)
+      // No device was signed out and no token ended: there is nothing to tell.
+      expect(await log()).toEqual(before)
+    } finally {
+      await own.stop()
+    }
+  })
+
+  test('a search with a space before or after the words still finds them', async () => {
+    // Its own server: the shared one may be refusing codes after other tests' wrong ones.
+    const own = await startServer()
+    try {
+      const me = await signIn(own, 'full', 'Searcher')
+      const count = async (q: string) =>
+        (await me.ok<any[]>('audit.list', { q })).filter((e) => e.actor === 'Searcher (Full)')
+          .length
+      const plain = await count('full access')
+      expect(plain).toBe(1) // "Signed in with Full access"
+      // As a phone keyboard leaves it after picking a suggested word.
+      expect(await count('full access ')).toBe(plain)
+      expect(await count(' Searcher')).toBe(await count('Searcher'))
+      // Each word counts, in any order.
+      expect(await count('Searcher signed full')).toBe(plain)
+    } finally {
+      await own.stop()
+    }
+  })
+})
