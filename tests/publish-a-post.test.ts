@@ -5943,3 +5943,92 @@ describe('starting again on an older data folder', () => {
     }
   }, 60_000)
 })
+
+describe('Instagram asks to try again', () => {
+  let s: Server
+  let up: ReturnType<typeof startUpstream>
+  let c: Awaited<ReturnType<typeof signIn>>
+
+  beforeAll(async () => {
+    up = startUpstream()
+    s = await startServer({ upstream: up.url, env: { WINGPOST_UPSTREAM_TIMEOUT_MS: '1000' } })
+    c = await signIn(s, 'full', 'Laptop')
+    await connectInstagram(c)
+    await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+  })
+  afterAll(async () => {
+    await s.stop()
+    void up.stop()
+  })
+
+  /** Waits until the post is out or has failed for good, and returns it. */
+  const settled = (id: string) =>
+    until(async () => {
+      const p = await c.ok('posts.get', { id })
+      return (p.status === 'published' || p.status === 'failed') && p
+    }, 30_000)
+
+  test('a post Instagram says is not ready to publish yet goes out on the next try, once', async () => {
+    const img = await addFile(c, photo(40, 40), 'square.png')
+    up.state.igPosts.length = 0
+    // Instagram's answer when media_publish comes a moment too early: nothing was posted.
+    up.fail['graph.instagram.com/v26.0/88/media_publish'] = {
+      status: 400,
+      method: 'POST',
+      times: 1,
+      body: {
+        error: {
+          message: 'Media ID is not available',
+          type: 'OAuthException',
+          code: 9007,
+          error_subcode: 2207027,
+          error_user_title: 'Media not ready for publishing',
+          error_user_msg: 'The media is not ready for publishing, please wait for a moment',
+        },
+      },
+    }
+    try {
+      const p = await c.ok('posts.save', {
+        channels: ['instagram'],
+        text: 'Not ready yet',
+        media: [{ id: img.id }],
+        action: 'now',
+      })
+      const done = await settled(p.id)
+      expect(done.targets[0].error).toBeNull()
+      expect(done.status).toBe('published')
+      expect(up.state.igPosts).toHaveLength(1)
+    } finally {
+      delete up.fail['graph.instagram.com/v26.0/88/media_publish']
+    }
+  })
+
+  test('a video Instagram says to upload again is uploaded again, not failed', async () => {
+    const v = await uploadMp4(c)
+    up.state.igPosts.length = 0
+    // The reel's container ends in an error Meta says to fix by making a new container.
+    up.fail['graph.instagram.com/v26.0/ic'] = {
+      status: 200,
+      method: 'GET',
+      times: 1,
+      body: {
+        status_code: 'ERROR',
+        status: 'Error: Media upload has failed with error code 2207053',
+      },
+    }
+    try {
+      const p = await c.ok('posts.save', {
+        channels: ['instagram'],
+        text: 'Clip',
+        media: [{ id: v.id }],
+        action: 'now',
+      })
+      const done = await settled(p.id)
+      expect(done.targets[0].error).toBeNull()
+      expect(done.status).toBe('published')
+      expect(up.state.igPosts).toHaveLength(1)
+    } finally {
+      delete up.fail['graph.instagram.com/v26.0/ic']
+    }
+  })
+})

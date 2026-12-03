@@ -14,6 +14,9 @@ import {
   signInRefused,
 } from './types'
 
+/** Meta's "make a new container and try again" codes. */
+const TRY_AGAIN = [2207001, 2207003, 2207008, 2207032, 2207053]
+
 /**
  * The JSON answer of Meta's Graph API (Facebook, Instagram, Threads), or the error to throw. Its
  * error codes:
@@ -27,6 +30,7 @@ import {
  *   again, except on a call that `creates` what people see (a post, a comment), which may have
  *   gone out all the same: that is told as no clear answer (a 500).
  * - A rate limit waits as long as Meta's usage header says, 15 minutes at least.
+ * - Instagram's 2207027 (not ready to publish yet) sent nothing: tried again.
  */
 export async function graphJson(
   res: Response,
@@ -47,7 +51,7 @@ export async function graphJson(
     const limited =
       sub !== 2207051 &&
       ([4, 17, 32, 341, 613].includes(err.code) || (err.code >= 80000 && err.code < 80100))
-    const tryAgain = [2207001, 2207003, 2207008, 2207032, 2207053].includes(sub)
+    const tryAgain = TRY_AGAIN.includes(sub)
     const wait = limited
       ? Math.max(15, regainIn(res))
       : [368, 1390008].includes(err.code) || [368, 1390008].includes(sub)
@@ -57,6 +61,12 @@ export async function graphJson(
           : !creates && tryAgain
             ? 10
             : 0
+    // Not ready to publish yet (code 9007): nothing went out, so the next try is safe.
+    if (sub === 2207027) {
+      const e: ApiError = await jsonOrThrow(res, what).catch((x) => x)
+      e.retryable = true
+      throw e
+    }
     // A post or comment Meta says to try again may be out all the same: told as no clear answer.
     if (creates && tryAgain) {
       const e: ApiError = await jsonOrThrow(res, what).catch((x) => x)
@@ -122,7 +132,7 @@ const META_WHY: Record<string, string> = {
 export class NotThere extends ApiError {}
 
 /** A name only this machine or network can reach. */
-const LOCAL_NAME = /^(localhost|.+\.(local|localhost|internal|lan|home))$/i
+const LOCAL_NAME = /^(localhost|.+\.(local|localhost|internal|lan|home|home\.arpa))$/i
 
 /** Whether the internet can reach this address: not a private IP, nor a name only this network knows. */
 export function reachable(url: string | URL): boolean {
@@ -269,7 +279,7 @@ export function metaApi(o: {
         const why = String(c.error_message ?? c.status ?? code)
         const key = /\b2207\d{3}\b/.exec(why)?.[0] ?? why
         const err = new ApiError(`${o.name} could not use ${file}: ${META_WHY[key] ?? why}`, 400)
-        err.retryable = key.startsWith('FAILED_DOWNLOADING') || key === '2207003'
+        err.retryable = key.startsWith('FAILED_DOWNLOADING') || TRY_AGAIN.includes(Number(key))
         throw err
       }
       await pollWait(n)
