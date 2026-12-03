@@ -1168,3 +1168,71 @@ describe('what an agent is told', () => {
     await call(w, 'delete_post', { id: p.id })
   })
 })
+
+describe('what an agent client is told about its messages', () => {
+  const token = async (scope: string, name: string) =>
+    (await c.ok('tokens.create', { name, scope })).token as string
+  /** A raw POST to the MCP endpoint, as an agent's client sends it. */
+  const send = async (t: string, body: unknown, headers: Record<string, string> = {}) => {
+    const r = await fetch(new URL('mcp', s.base), {
+      method: 'POST',
+      headers: {
+        'authorization': `Bearer ${t}`,
+        'content-type': 'application/json',
+        ...headers,
+      },
+      body: JSON.stringify(body),
+    })
+    const text = await r.text()
+    return { status: r.status, body: text ? JSON.parse(text) : null }
+  }
+
+  test('a client speaking a protocol version this server does not know is turned away', async () => {
+    const t = await token('read', 'Future client')
+    const r = await send(
+      t,
+      { jsonrpc: '2.0', id: 1, method: 'tools/list' },
+      { 'mcp-protocol-version': '1999-01-01' },
+    )
+    expect(r.status).toBe(400)
+    const ok = await send(
+      t,
+      { jsonrpc: '2.0', id: 2, method: 'ping' },
+      { 'mcp-protocol-version': '2025-03-26' },
+    )
+    expect(ok.status).toBe(200)
+  })
+
+  test('a message with no id and no method is told so, not met with silence', async () => {
+    const t = await token('read', 'Broken client')
+    for (const body of [
+      { jsonrpc: '2.0', method: 1, params: 'bar' },
+      { jsonrpc: '2.0' },
+      { jsonrpc: '2.0', params: { name: 'list_posts' } },
+    ]) {
+      const r = await send(t, body)
+      expect([r.status, r.body?.id, r.body?.error?.code]).toEqual([200, null, -32600])
+    }
+  })
+
+  test("a client's answer to the server is accepted without a reply", async () => {
+    const t = await token('read', 'Answering client')
+    const r = await send(t, { jsonrpc: '2.0', id: 7, result: {} })
+    expect([r.status, r.body]).toEqual([202, null])
+  })
+
+  test('the recent activity in Settings › MCP never shows half an emoji', async () => {
+    const m = await agent('draft', 'Emoji agent')
+    // The 80th character of the text is the first half of 🎉.
+    const d = await call(m, 'create_draft', {
+      channels: ['bluesky'],
+      text: `${'a'.repeat(79)}🎉 launch`,
+    })
+    expect(d.isError).toBeFalsy()
+    const note = (await c.ok('mcp.state')).activity.find(
+      (a: any) => a.tool === 'create_draft' && a.ok,
+    ).note as string
+    expect(note).toStartWith('bluesky: aaa')
+    expect([note.isWellFormed(), note.includes('�')]).toEqual([true, false])
+  })
+})

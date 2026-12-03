@@ -3252,3 +3252,63 @@ describe('phone notifications', () => {
     }
   }, 60_000)
 })
+
+describe('X replies and credits', () => {
+  let s: Server
+  let up: ReturnType<typeof startUpstream>
+  let c: Awaited<ReturnType<typeof signIn>>
+
+  beforeAll(async () => {
+    up = startUpstream()
+    s = await startServer({ upstream: up.url })
+    c = await signIn(s, 'full', 'Laptop')
+    await connectAll(c)
+  })
+  afterAll(async () => {
+    await s.stop()
+    void up.stop()
+  })
+
+  test('your own X post that names your account is not shown in the Inbox as a reply to you', async () => {
+    const now = new Date().toISOString()
+    // X lists every post that names the account, its own too ("Follow @me_x for more").
+    up.state.xMentions = [
+      {
+        id: 'self1',
+        text: 'New tips every day. Follow @me_x for more',
+        author_id: '42',
+        conversation_id: 'self1',
+        created_at: now,
+      },
+    ]
+    try {
+      expect((await c.ok('inbox.sync')).added).toBe(0)
+      const { threads } = await c.ok('inbox.threads', {})
+      expect(threads.filter((t: any) => t.snippet.includes('Follow @me_x'))).toEqual([])
+      expect((await c.ok('state')).unread).toBe(0)
+    } finally {
+      up.state.xMentions = []
+    }
+  })
+
+  test('after the X credits run out and a Test works again, every account on that X app is checked for replies', async () => {
+    // A second account on the same X app, signed in with X.
+    await c.ok('channels.add', { platform: 'x', app: 'x' })
+    await c.ok('channels.connect', { id: 'x-2' })
+    await c.fetch('oauth/x/callback?oauth_token=rt1&oauth_verifier=v1', { redirect: 'manual' })
+    up.state.xMentions = []
+    // The credits belong to the X app (the developer account), so both its accounts find them used up.
+    up.fail['api.x.com/2/users/4'] = { status: 402, body: { title: 'CreditsDepleted' }, times: 2 }
+    try {
+      expect((await c.ok('inbox.sync')).failed.toSorted()).toEqual(['X (@me_x)', 'X (@second_x)'])
+    } finally {
+      delete up.fail['api.x.com/2/users/4']
+    }
+    // The person adds credits, and Test on one account shows X answers again.
+    expect((await c.ok('channels.test', { id: 'x' })).ok).toBe(true)
+    up.clear()
+    // Check now asks X for both accounts, not "X (@second_x) was not checked" for 6 more hours.
+    expect((await c.ok('inbox.sync')).failed).toEqual([])
+    expect(up.find((x) => x.path.endsWith('/mentions'))).toHaveLength(2)
+  })
+})
