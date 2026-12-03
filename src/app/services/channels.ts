@@ -185,10 +185,17 @@ async function connectedAs(inst: Instance, id: string, acc: Account) {
   // The same account twice would get every post twice. The platform's page often is still signed
   // in as the first one.
   const twin = twinOf(inst, id, acc.id)
-  if (twin)
+  if (twin) {
+    // Keys pasted name the account themselves; a sign-in takes whoever is signed in there.
+    const p = platformOf(inst, id)
+    const how =
+      p.oauth && !pasted(p, keysOf(inst, row(inst, id)))
+        ? `sign out of it on ${p.name} first`
+        : `use that account's own keys`
     throw new TwinError(
-      `${nameOf(inst, twin.id)} is already connected as ${acc.handle ?? acc.name}. To add another account, sign out of it on ${platformOf(inst, id).name} first.`,
+      `${nameOf(inst, twin.id)} is already connected as ${acc.handle ?? acc.name}. To add another account, ${how}.`,
     )
+  }
   // Now another account: what the old one was sent and said is not this one's to answer.
   const was = row(inst, id).accountId
   if (was && was !== acc.id) {

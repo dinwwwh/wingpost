@@ -17,6 +17,7 @@ import {
   PNG,
   type Server,
   signIn,
+  signInOn,
   startServer,
   until,
   upload,
@@ -5071,4 +5072,230 @@ describe('the Inbox screen', () => {
     expect(names[1]).toStartWith(`- button "${name('facebook')} Fiona`)
     await page.close()
   }, 45_000)
+})
+
+describe('the Channels settings screen', () => {
+  const up2 = startUpstream()
+  let browser2: Browser
+  const servers: Server[] = []
+  beforeAll(async () => {
+    browser2 = await chromium.launch()
+  })
+  afterAll(async () => {
+    await browser2?.close()
+    for (const x of servers) await x.stop()
+    void up2.stop()
+  })
+  /** A server of its own, set up, and an API client on it. */
+  async function fresh() {
+    const srv = await startServer({ upstream: up2.url })
+    servers.push(srv)
+    const api = await signIn(srv, 'full', 'Phone')
+    await api.ok('settings.finishSetup')
+    return { srv, api }
+  }
+  async function open(srv: Server, path: string, scope: Scope = 'full') {
+    const page = await browser2.newPage({ viewport: { width: 1280, height: 900 } })
+    await page.goto(srv.base + path)
+    await page.getByRole('button', { name: SCOPE_LABEL[scope], exact: true }).click()
+    await page.locator('#code-in').fill(await srv.code(scope, 'Laptop'))
+    await page.getByRole('button', { name: 'Unlock workspace' }).click()
+    await gone(page.locator('#code-in'))
+    return page
+  }
+
+  test('an account with its keys saved but not signed in says "Not set up", not that keys are missing', async () => {
+    const { srv, api } = await fresh()
+    await api.ok('channels.add', { platform: 'facebook' })
+    await api.ok('channels.saveKeys', { id: 'facebook', keys: { appId: '123', appSecret: 'sec' } })
+    const page = await open(srv, 'settings/channels?ch=facebook')
+    await see(page.getByRole('button', { name: 'Save and connect Facebook' }))
+    expect(await page.locator('.chan-list .st').innerText()).toBe('Not set up')
+    expect(await page.locator('.cd-head .st').innerText()).toBe('Not set up')
+    await signInOn(api, 'facebook')
+    await page.reload()
+    await see(page.locator('.cd-head .st'), 'Connected')
+    await page.close()
+  }, 45_000)
+
+  test('two accounts on one platform not connected yet are told apart by name', async () => {
+    const { srv, api } = await fresh()
+    await api.ok('channels.add', { platform: 'mastodon' })
+    await api.ok('channels.add', { platform: 'mastodon' })
+    const page = await open(srv, 'settings/channels')
+    const rows = page.locator('.chan-list .prow-main')
+    await see(rows)
+    const names = (await api.ok<any[]>('channels.list')).map((x) => x.name)
+    expect(new Set(names).size).toBe(2)
+    for (const [i, n] of names.entries()) expect(await rows.nth(i).innerText()).toContain(n)
+    await page.close()
+  }, 45_000)
+
+  test('a page left open shows an account removed on another device gone', async () => {
+    const { srv, api } = await fresh()
+    await connectTelegram(api)
+    await connectMastodon(api)
+    const page = await open(srv, 'settings/channels?ch=telegram')
+    await see(page.getByRole('switch', { name: 'Use Mastodon' }))
+    await api.ok('channels.remove', { id: 'mastodon' })
+    // The page looks every 30 seconds.
+    await page
+      .getByRole('switch', { name: 'Use Mastodon' })
+      .waitFor({ state: 'hidden', timeout: 35_000 })
+    await page.close()
+  }, 58_000)
+
+  test('a Read session with no accounts is told only a Full session can add one', async () => {
+    const { srv } = await fresh()
+    const page = await open(srv, 'settings/channels', 'read')
+    await see(page.getByRole('heading', { name: 'No accounts yet' }))
+    await see(page.locator('.add-acc'), 'Only a Full session can add accounts.')
+    await page.close()
+  }, 45_000)
+
+  test('with a keyboard, Remove account, its Cancel and Turn on keep focus where the person is', async () => {
+    const { srv, api } = await fresh()
+    await connectTelegram(api)
+    const page = await open(srv, 'settings/channels?ch=telegram')
+    const focused = () => page.evaluate(() => document.activeElement?.className ?? '')
+    await page.getByRole('button', { name: 'Remove account' }).press('Enter')
+    await see(page.getByRole('button', { name: 'Remove Telegram' }))
+    // On the warning, so it is read out.
+    expect(await focused()).toBe('bk-restore')
+    await page.getByRole('button', { name: 'Cancel' }).press('Enter')
+    await see(page.getByRole('button', { name: 'Remove account' }))
+    expect(await focused()).toBe('ghost danger')
+    await api.ok('channels.setEnabled', { id: 'telegram', enabled: false })
+    await page.reload()
+    await page.getByRole('button', { name: 'Turn on Telegram' }).press('Enter')
+    await see(page.getByRole('button', { name: 'Test connection' }))
+    expect(await focused()).toBe('cd-title')
+    await page.close()
+  }, 45_000)
+})
+
+describe('the composer with groups, threads and a keyboard', () => {
+  const up2 = startUpstream()
+  let s2: Server
+  let browser2: Browser
+  let api: Awaited<ReturnType<typeof signIn>>
+  beforeAll(async () => {
+    s2 = await startServer({ upstream: up2.url })
+    browser2 = await chromium.launch()
+    api = await signIn(s2, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+  })
+  afterAll(async () => {
+    await browser2?.close()
+    await s2.stop()
+    void up2.stop()
+  })
+  async function open(path = '') {
+    const page = await browser2.newPage({ viewport: { width: 1280, height: 900 } })
+    await page.goto(s2.base + path)
+    await page.locator('#code-in').fill(await s2.code('full', 'Laptop'))
+    await page.getByRole('button', { name: 'Unlock workspace' }).click()
+    await gone(page.locator('#code-in'))
+    if (!path) await page.getByRole('button', { name: 'New post', exact: true }).click()
+    await see(page.locator('#cm-text'))
+    return { page, dialog: page.getByRole('dialog') }
+  }
+  /** Picks exactly these channels with the chips. */
+  async function only(dialog: Locator, names: string[]) {
+    for (const b of await dialog.locator('.chp').all())
+      if (
+        ((await b.getAttribute('aria-pressed')) === 'true') !==
+        names.includes((await b.getAttribute('aria-label'))!)
+      )
+        await b.click()
+  }
+  const focused = (page: Page) =>
+    page.evaluate(() => (document.activeElement === document.body ? 'body' : 'elsewhere'))
+  const xName = async () =>
+    (await api.ok<any[]>('channels.list')).find((c) => c.id === 'x').account.name
+
+  test('a channel put back after picking a group does not take the typing meant for all', async () => {
+    await api.ok('groups.save', { name: 'Not X', channels: ['bluesky', 'facebook'] })
+    const x = await xName()
+    const { page, dialog } = await open()
+    await only(dialog, ['X', 'Bluesky', 'Facebook'])
+    await page.locator('#cm-text').fill('Hello everyone')
+    await dialog.locator('.ctab', { hasText: x }).click()
+    await dialog
+      .getByRole('group', { name: 'Groups' })
+      .getByRole('button', { name: 'Not X' })
+      .click()
+    await dialog.getByRole('button', { name: 'X', exact: true }).click()
+    await page.locator('#cm-text').fill('Hello everyone, and welcome')
+    await dialog.getByRole('button', { name: 'Save draft' }).click()
+    await gone(dialog)
+    const post = (await api.ok<any[]>('posts.list', {})).find((p) =>
+      p.text.startsWith('Hello everyone'),
+    )
+    expect(post.text).toBe('Hello everyone, and welcome')
+    expect(post.overrides).toEqual({})
+    await page.close()
+  }, 40_000)
+
+  test('a saved post closed by accident comes back with the channels it had when closed', async () => {
+    const at = new Date(Date.now() + 3 * 86400_000)
+    at.setSeconds(0, 0)
+    const p = await api.ok('posts.save', {
+      channels: ['x', 'bluesky'],
+      text: 'Spring sale',
+      action: 'schedule',
+      scheduledAt: at,
+    })
+    const { page, dialog } = await open(`?post=${p.id}`)
+    await only(dialog, ['Bluesky'])
+    await page.locator('#cm-text').fill('Spring sale, Bluesky only')
+    await page.keyboard.press('Escape')
+    await gone(dialog)
+    await page.goto(`${s2.base}?post=${p.id}`)
+    await see(page.locator('.toast'), 'Restored your unsaved changes')
+    expect(
+      await dialog.getByRole('button', { name: 'X', exact: true }).getAttribute('aria-pressed'),
+    ).toBe('false')
+    await dialog.getByRole('button', { name: 'Schedule' }).click()
+    await gone(dialog)
+    expect((await api.ok('posts.get', { id: p.id })).channels).toEqual(['bluesky'])
+    // Opened again with nothing changed, nothing is said to be restored.
+    await page.goto(`${s2.base}?post=${p.id}`)
+    await see(page.locator('#cm-text'))
+    await page.waitForTimeout(500)
+    expect(await page.locator('.toast').count()).toBe(0)
+    await page.close()
+  }, 40_000)
+
+  test('with a keyboard, removing a thread post or using the main text keeps focus in the composer', async () => {
+    const x = await xName()
+    const { page, dialog } = await open()
+    await only(dialog, ['X', 'Bluesky'])
+    await page.locator('#cm-text').fill('Keyboard thread')
+    await dialog.getByRole('button', { name: 'Add to thread' }).click()
+    await dialog.getByLabel('Thread post 2').fill('Second')
+    await dialog.getByRole('button', { name: 'Remove post 2' }).press('Enter')
+    await gone(dialog.getByLabel('Thread post 2'))
+    expect(await focused(page)).toBe('elsewhere')
+    await dialog.locator('.ctab', { hasText: x }).click()
+    await page.locator('#cm-text').fill('X words')
+    await dialog.getByRole('button', { name: 'Use main text' }).press('Enter')
+    await gone(dialog.getByRole('button', { name: 'Use main text' }))
+    expect(await focused(page)).toBe('elsewhere')
+    await page.close()
+  }, 40_000)
+
+  test('a draft with no time keeps none when only its words are changed', async () => {
+    const d = await api.ok('posts.save', { channels: ['x'], text: 'Agent idea', action: 'draft' })
+    expect(d.scheduledAt).toBeNull()
+    const { page, dialog } = await open(`?post=${d.id}`)
+    await page.locator('#cm-text').fill('Agent idea, fixed')
+    await dialog.getByRole('button', { name: 'Save draft' }).click()
+    await gone(dialog)
+    const after = await api.ok('posts.get', { id: d.id })
+    expect(after.text).toBe('Agent idea, fixed')
+    expect(after.scheduledAt).toBeNull()
+    await page.close()
+  }, 40_000)
 })
