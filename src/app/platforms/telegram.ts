@@ -61,6 +61,12 @@ const linkOf = (m: any) =>
     ? `https://t.me/${m.chat.username}/${m.message_id}`
     : `https://t.me/c/${String(m.chat?.id ?? '').replace(/^-100/, '')}/${m.message_id}`
 
+/** A video's size, so Telegram shows it in shape and plays it while it loads (not square). */
+const videoShape = (m: MediaFile) =>
+  m.kind === 'video' && m.width && m.height
+    ? { width: m.width, height: m.height, supports_streaming: true }
+    : {}
+
 /** Sends one file or an album of up to ten, with an optional caption. Returns the first message. */
 async function sendMedia(ctx: PlatformCtx, media: MediaFile[], caption?: string): Promise<any> {
   const fd = new FormData()
@@ -75,6 +81,7 @@ async function sendMedia(ctx: PlatformCtx, media: MediaFile[], caption?: string)
           ? ['animation', 'sendAnimation']
           : ['photo', 'sendPhoto']
     fd.set(field, named(m))
+    for (const [k, v] of Object.entries(videoShape(m))) fd.set(k, String(v))
     if (caption) fd.set('caption', caption)
     return bot(ctx, method, fd, 'Telegram post')
   }
@@ -85,6 +92,7 @@ async function sendMedia(ctx: PlatformCtx, media: MediaFile[], caption?: string)
         type: m.kind === 'video' ? 'video' : 'photo',
         media: `attach://f${i}`,
         caption: i === 0 ? caption : undefined,
+        ...videoShape(m),
       })),
     ),
   )
@@ -156,6 +164,8 @@ export const telegram: Platform = {
     maxSide: 5000,
     aspect: ['1:20', '20:1'],
     maxVideoBytes: 50_000_000,
+    // Telegram plays MP4 (a MOV is MP4 inside); a WebM would go as a file to download.
+    videoTypes: ['video/mp4', 'video/quicktime'],
     caption: 1024,
   },
 

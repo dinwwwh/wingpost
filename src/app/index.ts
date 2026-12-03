@@ -60,6 +60,7 @@ export const wingpostApp: AppModule = {
     })
     inst.jobs.onStart = () => {
       putBackPublishing(inst)
+      media.dropOrphans(inst)
       void media.measureOld(inst).catch((e) => inst.log.error('Could not measure older files', e))
     }
     // Posts that fail together (missed while the server was off) make one notification.

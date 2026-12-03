@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto'
-import { mkdirSync, renameSync, rmSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { mkdirSync, renameSync, rmSync, statSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { inflateSync } from 'node:zlib'
 
 import { and, desc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm'
@@ -8,6 +8,7 @@ import { and, desc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm'
 import type { Actor } from '../../core/auth/provider'
 import { newId, newToken } from '../../core/auth/tokens'
 import { UserError } from '../../core/errors'
+import { listFiles } from '../../core/files'
 import type { Instance } from '../../core/instance'
 import type { Media, MediaFile } from '../platforms'
 import { MAX_ALT, MAX_UPLOAD } from '../platforms/count'
@@ -243,6 +244,26 @@ export async function upload(
     return dto({ ...get(inst, id), used: 0 })
   } finally {
     rmSync(part, { force: true })
+  }
+}
+
+/**
+ * Removes files a crash left in media/ before their upload was added to the library (or after its
+ * removal): no one can see them, and every backup would carry them. An hour old at least, so never
+ * one still coming in.
+ */
+export function dropOrphans(inst: Instance) {
+  const keys = new Set(
+    inst.db
+      .select({ k: media.fileKey })
+      .from(media)
+      .all()
+      .map((r) => r.k),
+  )
+  for (const f of listFiles(inst.files.root)) {
+    if (f.endsWith('.part') || keys.has(f.replace(/\.thumb\.webp$/, ''))) continue
+    const p = join(inst.files.root, f)
+    if (Date.now() - statSync(p).mtimeMs > 3600_000) rmSync(p, { force: true })
   }
 }
 

@@ -1167,6 +1167,44 @@ describe('publishing a post', () => {
       'banner.png is too tall for Telegram, which takes photos up to 1:20. Crop it first.',
     ])
     expect(await withFile(scroll)).toEqual([])
+    // A GIF goes as an animation, which has no shape limit.
+    const tall = Buffer.from(GIF)
+    tall.writeUInt16LE(40, 6)
+    tall.writeUInt16LE(1000, 8)
+    expect(await withFile(await addFile(c, tall, 'tall.gif'))).toEqual([])
+    // Telegram plays MP4 and MOV; a WebM would go as a file to download.
+    const webm = new Uint8Array([
+      0x1a,
+      0x45,
+      0xdf,
+      0xa3,
+      0x8f,
+      0x42,
+      0x86,
+      0x81,
+      0x01,
+      0x42,
+      0x82,
+      0x84,
+      ...new TextEncoder().encode('webm'),
+    ])
+    expect(await withFile(await addFile(c, webm, 'clip.webm'))).toEqual([
+      'clip.webm: Telegram takes only MP4 or MOV videos.',
+    ])
+    // A video goes with its size, so it shows in shape (not square) and plays while it loads.
+    const clip = await addFile(c, mp4(3, { width: 1280, height: 720 }), 'wide.mp4')
+    await send('Watch', [{ id: clip.id }, { id: a.id }])
+    expect(JSON.parse(sent()[0].body.media)[0]).toMatchObject({
+      type: 'video',
+      width: 1280,
+      height: 720,
+      supports_streaming: true,
+    })
+    await send('Watch', [{ id: clip.id }])
+    expect(sent()[0]).toMatchObject({
+      method: 'sendVideo',
+      body: { width: '1280', height: '720', supports_streaming: 'true' },
+    })
   })
 
   test('a Telegram post whose text failed after its photo sends the text, even edited short', async () => {

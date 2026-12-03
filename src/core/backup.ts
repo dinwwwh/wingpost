@@ -435,10 +435,12 @@ async function decrypt(src: ReadableStream<Uint8Array>, password: string, dest: 
 }
 
 /**
- * Removes copies of backups opened by a restore that was cut off (Ctrl-C, a crash): each holds
- * every key and token in plain. Only for one holding the folder's lock, so none is in use.
+ * Removes what a restore that was cut off (Ctrl-C, a crash) left: copies of opened backups and the
+ * half-unpacked `.restore` folder, each holding every key and token in plain. Only for one holding
+ * the folder's lock, so none is in use.
  */
 export function dropOpened(dataDir: string) {
+  rmSync(join(dataDir, '.restore'), { recursive: true, force: true })
   const dir = join(dataDir, 'backups')
   if (!existsSync(dir)) return
   for (const f of readdirSync(dir))
@@ -685,7 +687,8 @@ export function restoreBackup(
     // Then each piece moves into place by a rename. The old media goes with the stage after: a
     // large library takes a while to delete, and a restore stopped then would leave no database.
     const had = existsSync(join(dataDir, BRAND.dbFile))
-    const before = file === join(backupsDir(dataDir), PENDING) ? null : waiting(dataDir)
+    const pending = file === join(backupsDir(dataDir), PENDING)
+    const before = pending ? null : waiting(dataDir)
     const kept = before
       ? dropDatabase(dataDir, before.access)
       : setAside(dataDir, 'pre-restore', Date.now())
@@ -706,6 +709,9 @@ export function restoreBackup(
       join(backupsDir(dataDir), NOTE),
       JSON.stringify(had ? { ...note, access: kept && basename(kept) } : note),
     )
+    // Done: stopped while the old media is deleted, the next start must not restore it again (its
+    // copy of the data from before would then be the backup's).
+    if (pending) for (const f of [file, `${file}.json`]) rmSync(f, { force: true })
     return { kept }
   } finally {
     rmSync(stage, { recursive: true, force: true })

@@ -14,6 +14,7 @@ import { basename, dirname, join } from 'node:path'
 
 import { indexTar, type TarSource, tarStream } from '../src/core/tar'
 import {
+  BIN,
   client,
   connectAll,
   freePort,
@@ -1247,3 +1248,49 @@ test('a post already days late in a restored backup waits for you after the queu
     void up.stop()
   }
 }, 60_000)
+
+test('a restore from Settings stopped while it clears the old media keeps your data from before, and leaves nothing behind', async () => {
+  const s = await startServer()
+  const c = await signIn(s, 'full', 'Owner')
+  await c.ok('settings.saveGeneral', { workspaceName: 'In the backup' })
+  const file = join(tmp('wp-b'), 'b.tar')
+  expect((await s.cli('backup', file)).code).toBe(0)
+  await c.ok('settings.saveGeneral', { workspaceName: 'Mine, after the backup' })
+  // What Restore in Settings leaves for the restart.
+  const pending = join(s.dataDir, 'backups', 'restore-pending.tar')
+  await Bun.write(pending, Bun.file(file))
+  await Bun.write(`${pending}.json`, JSON.stringify({ name: 'b.tar', by: 'Owner' }))
+  await s.stop()
+  // A large library, not in the backup: it takes a while to delete.
+  const dir = join(s.dataDir, 'media', '2026-01')
+  mkdirSync(dir, { recursive: true })
+  for (let i = 0; i < 60_000; i++) writeFileSync(join(dir, `f${i}.jpg`), 'x')
+  // The start puts the restore in place, and `docker stop` comes while the old media goes.
+  const p = Bun.spawn(
+    [...BIN, 'serve', '--data', s.dataDir, '--port', String(freePort()), '--host', '127.0.0.1'],
+    { env: process.env, stdout: 'ignore', stderr: 'ignore' },
+  )
+  const note = join(s.dataDir, 'backups', 'restored.json')
+  const old = join(s.dataDir, '.restore', '.old-media')
+  await until(async () => existsSync(note) && existsSync(old), 20_000, 1)
+  p.kill('SIGTERM')
+  await p.exited
+  const s2 = await startServer({ dataDir: s.dataDir })
+  try {
+    // The copy of the database the restore replaced holds your data from before it.
+    const { Database } = await import('bun:sqlite')
+    const copies = readdirSync(join(s2.dataDir, 'backups'))
+      .filter((f) => f.startsWith('pre-restore-'))
+      .map((f) => {
+        const d = new Database(join(s2.dataDir, 'backups', f), { readonly: true })
+        const r = d.query("SELECT value FROM settings WHERE key = 'workspaceName'").get() as any
+        d.close()
+        return r?.value
+      })
+    expect(copies).toEqual(['"Mine, after the backup"'])
+    // What the cut restore left (the old media, a half-unpacked backup with its keys) is gone.
+    expect(existsSync(join(s2.dataDir, '.restore'))).toBe(false)
+  } finally {
+    await s2.stop()
+  }
+})
