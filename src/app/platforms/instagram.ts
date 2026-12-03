@@ -1,9 +1,8 @@
 import { cut, withMention } from './count'
-import { mediaLink, metaApi, type MetaToken, stopsSync } from './meta'
+import { mediaLink, metaApi, type MetaToken, NotThere } from './meta'
 import {
   ApiError,
   fewAtATime,
-  isRetryable,
   type MediaFile,
   type Metrics,
   PartlyRead,
@@ -333,8 +332,10 @@ export const instagram: Platform = {
           clicks: 0,
         }
       } catch (e) {
-        // A deleted post only skips that post; a lost login or a rate limit stops the sync.
-        if (stopsSync(e) || isRetryable(e)) throw e
+        // A post deleted on Meta only skips that post. Anything else (a retired metric, a
+        // permission taken away, a lost login, a rate limit) stops the read and is shown: never
+        // zeros that look fresh.
+        if (!(e instanceof NotThere)) throw e
         ctx.log('instagram metrics', e)
       }
     }).catch((e) => {

@@ -36,6 +36,11 @@ export async function graphJson(
   if (!res.ok) {
     const err = (await peekJson(res))?.error ?? {}
     const sub = err.error_subcode
+    // The object is not there (a post deleted on Meta): only that one is skipped where it is read.
+    if (err.code === 100 && (sub === 33 || err.type === 'GraphMethodException')) {
+      const e: ApiError = await jsonOrThrow(res, what).catch((x) => x)
+      throw new NotThere(e.message, res.status)
+    }
     if (err.code === 190 || (err.type === 'OAuthException' && res.status === 401))
       throw new AuthExpiredError(expired)
     const limited =
@@ -61,9 +66,22 @@ export async function graphJson(
   return jsonOrThrow(res, what)
 }
 
-/** A stats error that stops the whole sync (a setup problem, a rate limit), not just one post. */
-export const stopsSync = (e: unknown) =>
-  e instanceof SetupError || (e instanceof ApiError && e.status === 429)
+/** What Threads' media codes mean, as its troubleshooting page lists them. */
+const META_WHY: Record<string, string> = {
+  FAILED_DOWNLOADING_VIDEO: 'it could not download the video from this server. Trying again.',
+  FAILED_DOWNLOADING_IMAGE: 'it could not download the photo from this server. Trying again.',
+  FAILED_PROCESSING_VIDEO:
+    'it could not process the video. Save it again as MP4 (H.264) and replace it.',
+  FAILED_PROCESSING_IMAGE: 'it could not process the photo. Save it again as JPEG and replace it.',
+  INVALID_FRAME_RATE: 'its frame rate must be 23 to 60 frames per second.',
+  INVALID_DURATION: 'it is too long or too short (Threads takes up to 5 minutes).',
+  INVALID_BIT_RATE: 'its bit rate is too high. Save it again at a lower quality.',
+  INVALID_ASPECT_RATIO: 'it is too wide or too tall.',
+  INVALID_VIDEO_FORMAT: 'its format is not one Threads takes. Save it again as MP4 (H.264).',
+}
+
+/** Meta says the object asked for is not there: deleted, or never this login's. */
+export class NotThere extends ApiError {}
 
 /** A name only this machine or network can reach. */
 const LOCAL_NAME = /^(localhost|.+\.(local|localhost|internal|lan|home))$/i
@@ -206,11 +224,14 @@ export function metaApi(o: {
       const c = await api(ctx, id, { fields: o.statusFields }, 'GET', `${o.name} upload`)
       const code = c.status_code ?? c.status
       if (code === 'FINISHED' || code === 'PUBLISHED') return
-      if (code === 'ERROR' || code === 'EXPIRED')
-        throw new ApiError(
-          `${o.name} could not use ${file}: ${c.error_message ?? c.status ?? code}`,
-          400,
-        )
+      if (code === 'ERROR' || code === 'EXPIRED') {
+        // Threads names the reason with a code: said in words. A download Meta could not make
+        // (this server busy for a moment) may well work on the next try.
+        const why = c.error_message ?? c.status ?? code
+        const err = new ApiError(`${o.name} could not use ${file}: ${META_WHY[why] ?? why}`, 400)
+        err.retryable = String(why).startsWith('FAILED_DOWNLOADING')
+        throw err
+      }
       await pollWait(n)
     }
     throw new Error(`${o.name} is still processing the file. Try again later.`)

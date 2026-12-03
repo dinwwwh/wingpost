@@ -2894,3 +2894,90 @@ describe('a channel that moves to another account while replies come and go', ()
     )
   }, 30_000)
 })
+
+describe('analytics when a read goes wrong', () => {
+  const DAY = 86400_000
+  const fresh = async (setup?: (up: ReturnType<typeof startUpstream>) => void) => {
+    const up = startUpstream()
+    setup?.(up)
+    const s = await startServer({ upstream: up.url })
+    const c = await signIn(s)
+    await connectAll(c)
+    return { up, s, c, stop: async () => (await s.stop(), void up.stop()) }
+  }
+
+  test('Facebook refusing a post’s numbers (a retired metric) says so, and asks again next time', async () => {
+    const { up, c, stop } = await fresh()
+    try {
+      const p = await c.ok('posts.save', { channels: ['facebook'], text: 'Hi', action: 'now' })
+      await waitForPost(c, p.id, 'published')
+      up.fail['graph.facebook.com/v25.0/555_'] = {
+        status: 400,
+        body: { error: { code: 100, message: '(#100) The value must be a valid insights metric' } },
+        method: 'GET',
+        times: 1,
+      }
+      const r = await c.ok('analytics.report', { days: 7 })
+      expect(r.failed).toEqual([
+        {
+          name: 'Facebook',
+          error: expect.stringContaining('The value must be a valid insights metric'),
+        },
+      ])
+      // Not zeros that look fresh: the next look asks again and gets the numbers.
+      up.clear()
+      const again = await c.ok('analytics.report', { days: 7 })
+      expect(up.find((x) => x.method === 'GET' && x.path.includes('/555_')).length).toBeGreaterThan(
+        0,
+      )
+      expect(again.failed).toEqual([])
+      expect(again.byChannel.find((x: any) => x.id === 'facebook').impressions).toBeGreaterThan(0)
+    } finally {
+      await stop()
+    }
+  }, 30_000)
+
+  test('a failure while looking at 30 days is not shown on 7 days, where every number is fresh', async () => {
+    const { up, s, c, stop } = await fresh()
+    try {
+      const old = await c.ok('posts.save', { channels: ['x'], text: 'Old', action: 'now' })
+      await waitForPost(c, old.id, 'published')
+      const db = serverDb(s)
+      db.run('UPDATE post_targets SET published_at = ? WHERE post_id = ?', [
+        Date.now() - 20 * DAY,
+        old.id,
+      ])
+      db.close()
+      const p = await c.ok('posts.save', { channels: ['x'], text: 'New', action: 'now' })
+      await waitForPost(c, p.id, 'published')
+      expect((await c.ok('analytics.report', { days: 7 })).failed).toEqual([])
+      up.fail['api.x.com/2/tweets'] = { status: 503, body: { detail: 'down' }, method: 'GET' }
+      expect((await c.ok('analytics.report', { days: 30 })).failed).toHaveLength(1)
+      delete up.fail['api.x.com/2/tweets']
+      expect((await c.ok('analytics.report', { days: 7 })).failed).toEqual([])
+    } finally {
+      await stop()
+    }
+  }, 30_000)
+
+  test('Facebook without the insights permission says how to fix it, not that it has no numbers', async () => {
+    const { c, stop } = await fresh((up) => {
+      up.state.fbDeclined = ['read_insights']
+    })
+    try {
+      const p = await c.ok('posts.save', { channels: ['x', 'facebook'], text: 'Hi', action: 'now' })
+      await waitForPost(c, p.id, 'published')
+      const r = await c.ok('analytics.report', { days: 7 })
+      expect(r.noNumbers).toEqual([])
+      expect(r.failed).toEqual([
+        {
+          name: 'Facebook',
+          error:
+            'Analytics is off for Facebook, or Facebook did not grant it. Turn it on in Settings › Channels and reconnect.',
+        },
+      ])
+    } finally {
+      await stop()
+    }
+  }, 30_000)
+})

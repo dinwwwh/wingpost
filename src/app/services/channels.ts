@@ -293,6 +293,12 @@ function featureOn(inst: Instance, r: Row, f: Feature): boolean {
   return !granted || needs.every((x) => granted.includes(x.id))
 }
 
+/** The person turned the feature off for this channel (not: the platform did not grant it). */
+export function turnedOff(inst: Instance, id: string, f: Feature): boolean {
+  const r = find(inst, id)
+  return !!r && features(inst, r)[f] === false
+}
+
 export function setFeature(inst: Instance, id: string, f: Feature, on: boolean) {
   if (!(f in features(inst, row(inst, id))))
     throw new UserError(`${nameOf(inst, id)} has no ${f} setting`)

@@ -39,7 +39,7 @@ function ownedNow(inst: Instance) {
  * background: X charges for every read. Fetches the posts published since `since` whose numbers
  * are missing or no longer fresh.
  */
-async function refresh(inst: Instance, since: Date, channel?: string) {
+async function refresh(inst: Instance, since: Date, channel?: string): Promise<Set<string>> {
   const now = inst.now()
   const rows = inst.db
     .select({
@@ -159,10 +159,12 @@ async function refresh(inst: Instance, since: Date, channel?: string) {
       inst.settings.set(`analytics:error:${ch}`, errMsg(e))
     }
   }
-  await Promise.all([...Map.groupBy(rows, (r) => r.channelId)].map(([ch, list]) => one(ch, list)))
+  const due = Map.groupBy(rows, (r) => r.channelId)
+  await Promise.all([...due].map(([ch, list]) => one(ch, list)))
+  return new Set(due.keys())
 }
 
-const refreshing = new WeakMap<Instance, Promise<void>>()
+const refreshing = new WeakMap<Instance, Promise<unknown>>()
 
 const DOWS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 /** The heat map's 3-hour blocks, the whole day: night posts count too (an audience far away). */
@@ -192,7 +194,9 @@ export async function report(
     .catch(() => {}) // its caller saw its error
     .then(() => refresh(inst, prevFrom, opts.channel))
   refreshing.set(inst, mine)
-  await mine.finally(() => refreshing.get(inst) === mine && refreshing.delete(inst))
+  // The channels this look had to read: the others' numbers are fresh, so an older failure is
+  // not theirs to show now.
+  const read = await mine.finally(() => refreshing.get(inst) === mine && refreshing.delete(inst))
   const rows = inst.db
     .select({
       postId: postTargets.postId,
@@ -302,6 +306,10 @@ export async function report(
       engagements: eng(r),
     }))
   const fetched = cur.flatMap((r) => (r.fetchedAt ? [r.fetchedAt.getTime()] : []))
+  // Channels with posts in this period whose numbers are not read.
+  const unread = summaries.filter(
+    (c) => !c.metrics && rows.some((r) => r.channelId === c.id && r.publishedAt >= from),
+  )
 
   return {
     kpis: { current, previous: kpi(prev) },
@@ -317,15 +325,23 @@ export async function report(
       .filter((c) => c.posts && platform(c.platform).impressions === false)
       .map((c) => c.name),
     /** Channels with posts in this period whose numbers could not be fetched, and why. */
-    failed: byChannel.flatMap((c) => {
-      const why =
-        channels.cannot(inst, c.id, 'analytics') ??
-        inst.settings.get<string | null>(`analytics:error:${c.id}`, null)
-      return c.posts && why ? [{ name: c.name, error: why }] : []
-    }),
+    failed: [
+      ...byChannel.flatMap((c) => {
+        const why =
+          channels.cannot(inst, c.id, 'analytics') ??
+          (read.has(c.id)
+            ? inst.settings.get<string | null>(`analytics:error:${c.id}`, null)
+            : null)
+        return c.posts && why ? [{ name: c.name, error: why }] : []
+      }),
+      // Analytics wanted, but the platform did not grant it: say how to fix it.
+      ...unread
+        .filter((c) => !channels.turnedOff(inst, c.id, 'analytics'))
+        .map((c) => ({ name: c.name, error: channels.cannot(inst, c.id, 'analytics') ?? '' })),
+    ],
     /** Channels with posts in this period but no numbers (Telegram, or analytics off), left out. */
-    noNumbers: summaries
-      .filter((c) => !c.metrics && rows.some((r) => r.channelId === c.id && r.publishedAt >= from))
+    noNumbers: unread
+      .filter((c) => !platform(c.platform).metrics || channels.turnedOff(inst, c.id, 'analytics'))
       .map((c) => c.name),
   }
 }

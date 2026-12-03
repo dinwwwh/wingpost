@@ -3189,6 +3189,8 @@ describe('a post is never sent twice', () => {
       action: 'now',
     })
     await until(async () => up.find((x) => x.path.endsWith('getRecord')).length > 0)
+    // The lookup failed: once this try ends (X too), the post waits for its next one.
+    await until(async () => (await c.ok('posts.get', { id: q.id })).status !== 'publishing')
     await c.ok('posts.save', {
       id: q.id,
       channels: ['bluesky'],
@@ -4158,6 +4160,63 @@ describe('a failed Instagram, Threads or LinkedIn post says what failed', () => 
       delete up.fail[key]
     }
   }
+
+  test('a video Threads could not download says so in words, and is tried again', async () => {
+    const v = await uploadMp4(c2)
+    await failing(
+      'graph.threads.net/v1.0/tc',
+      {
+        status: 200,
+        body: { id: 'x', status: 'ERROR', error_message: 'FAILED_DOWNLOADING_VIDEO' },
+        method: 'GET',
+        times: 1,
+      },
+      async () => {
+        const p = await c2.ok('posts.save', {
+          channels: ['threads'],
+          text: 'Clip',
+          media: [{ id: v.id }],
+          action: 'now',
+        })
+        const t = await until(async () => {
+          const x = await c2.ok('posts.get', { id: p.id })
+          return x.targets[0].error && x
+        }, 20_000)
+        expect(t.targets[0].error).toContain(
+          'Threads could not use clip.mp4: it could not download the video from this server. Trying again.',
+        )
+        expect(t.status).not.toBe('failed')
+        await c2.ok('posts.remove', { id: p.id })
+      },
+    )
+  })
+
+  test('a video LinkedIn could not process gives LinkedIn’s reason', async () => {
+    const v = await uploadMp4(c2)
+    await failing(
+      'api.linkedin.com/rest/videos/',
+      {
+        status: 200,
+        body: {
+          status: 'PROCESSING_FAILED',
+          processingFailureReason: 'Video aspect ratio is not supported',
+        },
+        method: 'GET',
+        times: 1,
+      },
+      async () => {
+        const p = await c2.ok('posts.save', {
+          channels: ['linkedin'],
+          text: 'Clip',
+          media: [{ id: v.id }],
+          action: 'now',
+        })
+        expect((await failed(p.id)).targets[0].error).toContain(
+          'LinkedIn could not process clip.mp4: Video aspect ratio is not supported',
+        )
+      },
+    )
+  })
 
   test('a thread refused partway counts its parts without the first comment', async () => {
     // Part 1's container and publish go through; part 2's container is refused.
