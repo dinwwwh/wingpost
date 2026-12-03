@@ -208,11 +208,13 @@ async function connectedAs(inst: Instance, id: string, acc: Account) {
   }
   // Signed in again: an old failure, or a wait it asked for (X credits used up), no longer holds.
   for (const k of ['inbox:error', 'analytics:error', 'rest']) inst.settings.delete(`${k}:${id}`)
-  if (acc.limit) inst.settings.set(`limit:${id}`, acc.limit)
-  else inst.settings.delete(`limit:${id}`)
-  const media = Object.fromEntries(Object.entries(acc.media ?? {}).filter(([, v]) => v))
-  if (Object.keys(media).length) inst.settings.set(`media:${id}`, media)
-  else inst.settings.delete(`media:${id}`)
+  if (!acc.keepLimits) {
+    if (acc.limit) inst.settings.set(`limit:${id}`, acc.limit)
+    else inst.settings.delete(`limit:${id}`)
+    const media = Object.fromEntries(Object.entries(acc.media ?? {}).filter(([, v]) => v))
+    if (Object.keys(media).length) inst.settings.set(`media:${id}`, media)
+    else inst.settings.delete(`media:${id}`)
+  }
   setStatus(inst, id, 'ok', {
     accountName: acc.name,
     accountHandle: acc.handle ?? null,

@@ -7,6 +7,7 @@ import {
   type MediaFile,
   type Metrics,
   named,
+  PartGoneError,
   peekJson,
   pickMedia,
   type Platform,
@@ -194,12 +195,17 @@ export const mastodon: Platform = {
   impressions: false,
 
   async test(ctx) {
+    let keepLimits = false
     const [me, app, site] = await Promise.all([
       api(ctx, '/api/v1/accounts/verify_credentials', { what: 'Mastodon sign-in' }),
       // Mastodon 4.3+ says which scopes the token has; older servers do not.
       api(ctx, '/api/v1/apps/verify_credentials').catch(() => null),
-      // Some servers allow longer posts or larger files.
-      api(ctx, '/api/v2/instance').catch(() => null),
+      // Some servers allow longer posts or larger files. Only an older server has no such page: one
+      // briefly down keeps the limits saved before.
+      api(ctx, '/api/v2/instance').catch((e) => {
+        keepLimits = !(e instanceof ApiError && e.status === 404)
+        return null
+      }),
     ])
     const n = (x: unknown) => (Number.isInteger(x) && (x as number) > 0 ? (x as number) : undefined)
     const files = site?.configuration?.media_attachments
@@ -213,6 +219,7 @@ export const mastodon: Platform = {
       handle: `@${me.acct}@${server(ctx).host}`,
       picture: me.avatar_static,
       limit: n(site?.configuration?.statuses?.max_characters),
+      keepLimits,
       media: {
         maxImageBytes: n(files?.image_size_limit),
         maxVideoBytes: n(files?.video_size_limit),
@@ -238,6 +245,13 @@ export const mastodon: Platform = {
         },
         key: progress.key(i),
         what: 'Mastodon post',
+      }).catch((e) => {
+        // The post it replies to was deleted on Mastodon: every try would fail the same way.
+        if (i && e instanceof ApiError && e.status === 404)
+          throw new PartGoneError(
+            'The post was deleted on Mastodon, so the rest has nothing to go under. Take Mastodon off this post, or delete the post.',
+          )
+        throw e
       })
       ids[i] = id
       progress.created(i, id)

@@ -187,6 +187,8 @@ export type Account = {
   /** Its profile picture, shown in previews: a public link, or the file itself when its link is secret. */
   picture?: string | Blob
   limit?: number
+  /** The server's limits could not be read this time: the saved ones stay. */
+  keepLimits?: boolean
   media?: Pick<Media, 'maxImageBytes' | 'maxVideoBytes' | 'maxPixels' | 'maxVideoPixels'>
 }
 

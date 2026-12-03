@@ -5452,3 +5452,215 @@ describe('Threads when something goes wrong', () => {
     }
   })
 })
+
+describe('saving a post that is partly out', () => {
+  let s: Server
+  let up: ReturnType<typeof startUpstream>
+  let c: Awaited<ReturnType<typeof signIn>>
+
+  beforeAll(async () => {
+    up = startUpstream()
+    s = await startServer({ upstream: up.url, env: { WINGPOST_UPSTREAM_TIMEOUT_MS: '1000' } })
+    c = await signIn(s, 'full', 'Laptop')
+    await connectAll(c)
+    await connectDiscord(c)
+  })
+  afterAll(async () => {
+    await s.stop()
+    void up.stop()
+  })
+
+  const HOOK = 'discord.com/api/webhooks/111/dc-secret'
+
+  describe('saving posts', () => {
+    test('a save sent again after a lost answer, with another channel added, is not taken as done when the post went out meanwhile', async () => {
+      const key = 'hunt126a-key-0000000001'
+      const p = await c.ok('posts.save', {
+        channels: ['bluesky'],
+        text: 'Lost answer, then a channel added',
+        action: 'now',
+        key,
+      })
+      await waitForPost(c, p.id, 'published')
+      // The person added X before the save was sent again with the same key.
+      const r = await c.call('posts.save', {
+        channels: ['bluesky', 'x'],
+        text: 'Lost answer, then a channel added',
+        overrides: { x: 'Written for X' },
+        action: 'now',
+        key,
+      })
+      // Never "saved" while X gets nothing.
+      expect(r.status).toBe(409)
+      expect(r.error?.message).toContain('went out meanwhile')
+    })
+
+    test('a failed post that went out on X with a first comment can be fixed for Discord without wiping the comment', async () => {
+      up.fail[HOOK] = {
+        status: 403,
+        body: { message: 'Missing Permissions', code: 50013 },
+        method: 'POST',
+        times: 1,
+      }
+      const p = await c.ok('posts.save', {
+        channels: ['x', 'discord'],
+        text: 'Out on X, not on Discord',
+        firstComment: 'Notes: https://example.com/notes',
+        action: 'now',
+      })
+      const failed = await waitForPost(c, p.id, 'failed')
+      expect(failed.targets.find((t: any) => t.channelId === 'x').status).toBe('published')
+      delete up.fail[HOOK]
+      // The person fixes the Discord version; the first comment (already out on X) stays as it is.
+      const r = await c.call('posts.save', {
+        id: p.id,
+        channels: ['x', 'discord'],
+        text: 'Out on X, not on Discord',
+        overrides: { discord: 'Out on X, now on Discord too' },
+        firstComment: 'Notes: https://example.com/notes',
+        action: 'now',
+        updatedAt: failed.updatedAt,
+      })
+      expect(r.error?.message ?? null).toBeNull()
+      await waitForPost(c, p.id, 'published')
+    })
+
+    test('a save key already used by another post is refused with a plain message, not a server error', async () => {
+      const key = 'hunt126a-key-0000000002'
+      await c.ok('posts.save', { channels: ['bluesky'], text: 'First', action: 'draft', key })
+      const other = await c.ok('posts.save', {
+        channels: ['bluesky'],
+        text: 'Second',
+        action: 'draft',
+      })
+      const r = await c.call('posts.save', {
+        id: other.id,
+        channels: ['bluesky'],
+        text: 'Second, edited',
+        action: 'draft',
+        key,
+      })
+      expect(r.status).toBeLessThan(500)
+    })
+
+    test('editing a post that failed on one channel keeps the text another channel got as it went out', async () => {
+      up.fail[HOOK] = {
+        status: 403,
+        body: { message: 'Missing Permissions', code: 50013 },
+        method: 'POST',
+        times: 1,
+      }
+      up.clear()
+      const p = await c.ok('posts.save', {
+        channels: ['x', 'discord'],
+        text: 'Typo in this pots',
+        action: 'now',
+      })
+      const failed = await waitForPost(c, p.id, 'failed')
+      delete up.fail[HOOK]
+      // The typo is fixed for Discord, which is still to go; X has the old words already.
+      await c.ok('posts.save', {
+        id: p.id,
+        channels: ['x', 'discord'],
+        text: 'Typo in this post',
+        action: 'now',
+        updatedAt: failed.updatedAt,
+      })
+      const done = await waitForPost(c, p.id, 'published')
+      const tweets = up.find((x) => x.path === '/2/tweets' && x.method === 'POST')
+      expect(tweets.map((t) => t.body.text)).toEqual(['Typo in this pots'])
+      // The post says what each channel got: X still shows the words it went out with.
+      expect(done.overrides.x ?? done.text).toBe('Typo in this pots')
+      expect(done.overrides.discord ?? done.text).toBe('Typo in this post')
+    })
+  })
+})
+
+describe('Mastodon and Bluesky when something goes wrong', () => {
+  let s: Server
+  let up: ReturnType<typeof startUpstream>
+  let c: Client
+
+  beforeAll(async () => {
+    up = startUpstream()
+    s = await startServer({ upstream: up.url, env: { WINGPOST_UPSTREAM_TIMEOUT_MS: '1000' } })
+    c = await signIn(s, 'full', 'Laptop')
+    await connectAll(c)
+    await connectMastodon(c)
+  })
+  afterAll(async () => {
+    await s.stop()
+    void up.stop()
+  })
+
+  const secs = (ms: number) => String(Math.ceil((Date.now() + ms) / 1000))
+
+  describe('Mastodon and Bluesky', () => {
+    test('a Mastodon server that allows longer posts keeps them when its server details are briefly down during a test', async () => {
+      const check = async (text: string) =>
+        (await c.ok('posts.check', { channels: ['mastodon'], text, action: 'now' })).problems
+      up.state.mastoMaxChars = 5000
+      await connectMastodon(c)
+      expect(await check('a'.repeat(800))).toEqual([])
+      // The server's details page has a blip while the person presses Test.
+      up.fail['social.example/api/v2/instance'] = {
+        status: 503,
+        body: { error: 'Service Unavailable' },
+        times: 1,
+      }
+      const r = await c.ok('channels.test', { id: 'mastodon' })
+      expect(r.ok).toBe(true)
+      // The server still takes 5000 characters: a post of 800 is fine.
+      expect(await check('a'.repeat(800))).toEqual([])
+      up.state.mastoMaxChars = 500
+      delete up.fail['social.example/api/v2/instance']
+      await connectMastodon(c)
+    })
+
+    test('a Bluesky sign-in that is rate limited waits until Bluesky says the limit resets', async () => {
+      // Saving the server again drops the sign-in: the next post signs in, and Bluesky's sign-in
+      // limit (30 in 5 minutes) is reached. Bluesky says when it resets, as it does for every limit.
+      await c.ok('channels.saveKeys', {
+        id: 'bluesky',
+        keys: { pds: 'https://bsky.social', appPassword: 'app-pass-1234' },
+      })
+      up.fail['com.atproto.server.createSession'] = {
+        status: 429,
+        body: { error: 'RateLimitExceeded', message: 'Rate Limit Exceeded' },
+        headers: { 'ratelimit-reset': secs(3000) },
+        times: 1,
+      }
+      up.clear()
+      const p = await c.ok('posts.save', {
+        channels: ['bluesky'],
+        text: 'Signed in later',
+        action: 'now',
+      })
+      await waitForPost(c, p.id, 'published', 20_000)
+      const tries = up.find((x) => x.path.endsWith('createSession'))
+      expect(tries.length).toBe(2)
+      expect(tries[1].at - tries[0].at).toBeGreaterThanOrEqual(1900)
+    }, 30_000)
+
+    test('a Mastodon thread whose first post was deleted before the rest went out says so, and to take Mastodon off the post', async () => {
+      // Mastodon refuses a reply to a post that is gone, as it does for any deleted post.
+      up.fail['social.example/api/v1/statuses'] = {
+        status: 404,
+        method: 'POST',
+        body: { error: 'The post you are trying to reply to does not appear to exist.' },
+        after: 1,
+        times: 1,
+      }
+      const p = await c.ok('posts.save', {
+        channels: ['mastodon'],
+        text: 'Gone one',
+        thread: ['Gone two'],
+        action: 'now',
+      })
+      const got = await waitForPost(c, p.id, 'failed')
+      delete up.fail['social.example/api/v1/statuses']
+      expect(got.failReason).toContain('was deleted on Mastodon')
+      expect(got.failReason).toContain('Take Mastodon off this post')
+    })
+  })
+})
