@@ -190,8 +190,8 @@ const save = (inst: Instance, actor: Actor, input: posts.SaveInput) => {
 }
 
 /** A post set to go out, saying so when the queue is paused: it waits until resumed. */
-const waits = <T>(inst: Instance, r: T) =>
-  queuePaused(inst)
+const waits = <T extends { status: string }>(inst: Instance, r: T) =>
+  queuePaused(inst) && r.status === 'scheduled'
     ? { ...r, note: 'The queue is paused: this post goes out when it is resumed in the app.' }
     : r
 
@@ -337,7 +337,10 @@ const ALL: Tool[] = [
         .describe('Open conversations (all, the default), unread ones, or those marked done'),
       channel: z.string().optional().describe('Only this channel id'),
       limit: z.number().int().min(1).max(200).optional(),
-      offset: z.number().int().min(0).optional().describe('Skip this many, to read older ones'),
+      after: z
+        .string()
+        .optional()
+        .describe('next from the last answer: the conversations after those'),
     }),
     run: (inst, a) => {
       const limit = a.limit ?? 50
@@ -347,10 +350,10 @@ const ALL: Tool[] = [
         channel: a.channel,
         withMessages: true,
         limit,
-        offset: a.offset,
+        after: a.after,
       })
-      // `more`: there are older conversations; ask again with a higher offset.
-      return { items: r.threads, more: r.more }
+      // `next`: there are older conversations; ask again with it as `after`.
+      return { items: r.threads, ...(r.next && { next: r.next }) }
     },
   },
   {
@@ -424,7 +427,7 @@ const ALL: Tool[] = [
       last_read: z
         .string()
         .describe(
-          'The id of the newest message you read in it (its last messages[].id in read_inbox): the reply answers that, not one that came in since',
+          'The latest of the conversation in read_inbox when you read it: the reply answers what you read, not what came in since',
         ),
       text: z.string().max(10000),
     }),
@@ -553,7 +556,7 @@ const ALL: Tool[] = [
     run: async (inst, a, actor, stopped) => {
       if (!a.data_base64 === !a.url) throw new UserError('Send either data_base64 or url')
       // Agents often send a data URL: its "data:image/png;base64," start is not the file.
-      const b64 = a.data_base64?.replace(/^data:[^,]*,/, '').replace(/\s+/g, '')
+      const b64 = (a.data_base64 || undefined)?.replace(/^data:[^,]*,/, '').replace(/\s+/g, '')
       if (b64 !== undefined && !/^[A-Za-z0-9+/_-]*={0,2}$/.test(b64))
         throw new UserError('data_base64 is not base64. Encode the file, or pass url')
       const data =

@@ -89,7 +89,7 @@ async function runOnce(inst: Instance, postId: string, job: JobRow) {
       const p = platform(r.platform)
       if (!p.remove)
         return byHand(p.noRemove ?? `${p.name} does not let ${BRAND.name} delete posts.`)
-      if (tg.publishedAt && channels.accountSince(inst, r.id) > tg.publishedAt)
+      if (channels.fromOther(inst, r, tg))
         return byHand(
           `It went out from the account this channel had before, so ${BRAND.name} cannot delete it.`,
         )

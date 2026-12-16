@@ -122,19 +122,38 @@ function stamp(id: string, at: Date, tz: string) {
   return shortDate(at, tz)
 }
 
-// Text: links, #tags and @names stand out where the platform links them. A tag has a letter ("#1"
-// is not one); a name may follow "(" and does not end with the sentence's full stop.
-const TOKEN = new RegExp(
-  `(${LINK_RE.source})|(${BARE_LINK.source})|((?:^|(?<=\\s))#(?=[\\p{N}_]*[\\p{L}\\p{M}])[\\p{L}\\p{M}\\p{N}_]+)|((?:^|(?<=[\\s(]))@[\\w.]*\\w(?:@[\\w.-]+\\.[a-z]{2,})?)`,
-  'giu',
-)
+// Text: links, #tags and @names stand out where the platform links them, as the platform reads them.
+// A tag starts a word and has a letter ("#1" is not one); on X it may follow "(" too, LinkedIn takes
+// "#2026", and Bluesky tags run to the next space. A name may follow "(" and does not end with the
+// sentence's full stop; on Bluesky it is a whole handle ("@jay-graber.bsky.social").
+const TAG = '#(?=[\\p{N}_]*[\\p{L}\\p{M}])[\\p{L}\\p{M}\\p{N}_]+'
+const TAGS: Record<string, string> = {
+  x: `(?<![\\p{L}\\p{M}\\p{N}_&])${TAG}`,
+  linkedin: '(?:^|(?<=\\s))#[\\p{L}\\p{M}\\p{N}_]+',
+  bluesky: '(?:^|(?<=\\s))[#＃](?!\\uFE0F)(?=\\S*[^\\d\\p{P}\\s])\\S*[^\\s\\p{P}]',
+}
+const NAMES: Record<string, string> = { bluesky: '@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}' }
+const tokens = new Map<string, RegExp>()
+const tokenFor = (id: string) => {
+  let re = tokens.get(id)
+  if (!re) {
+    const tag = TAGS[id] ?? `(?:^|(?<=\\s))${TAG}`
+    const name = NAMES[id] ?? '@[\\w.]*\\w(?:@[\\w.-]+\\.[a-z]{2,})?'
+    re = new RegExp(
+      `(${LINK_RE.source})|(${BARE_LINK.source})|(${tag})|((?:^|(?<=[\\s(]))${name})`,
+      'giu',
+    )
+    tokens.set(id, re)
+  }
+  return re
+}
 function Rich({ id, text }: { id: string; text: string }) {
   const out: React.ReactNode[] = []
   let last = 0
   const tags = id !== 'discord'
   const names = !['discord', 'facebook', 'linkedin'].includes(id)
   const links = id !== 'instagram'
-  for (const m of text.matchAll(TOKEN)) {
+  for (const m of text.matchAll(tokenFor(id))) {
     const [all, lnk, bare, tag, at] = m
     if ((lnk && !links) || (bare && !LINKS_BARE.includes(id)) || (tag && !tags) || (at && !names))
       continue

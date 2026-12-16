@@ -6,6 +6,7 @@ import {
   AuthExpiredError,
   jsonOrThrow,
   type MediaFile,
+  PartGoneError,
   peekJson,
   pickMedia,
   type Platform,
@@ -235,11 +236,10 @@ export const linkedin: Platform = {
   threads: 'comments',
   commentLimit: 1250,
   firstComment: true,
-  // LinkedIn takes MP4 video of 3 s to 30 min up to 500 MB, and photos under 36 megapixels (6000 x
-  // 6000 is just under).
+  // LinkedIn takes MP4 video of 3 s to 30 min up to 500 MB, and photos up to 36,152,320 pixels.
   media: {
     maxImages: 20,
-    maxSide: 6000,
+    maxPixels: 36_152_320,
     imageTypes: ['image/jpeg', 'image/png', 'image/gif'],
     videoTypes: ['video/mp4'],
     maxVideoBytes: 500_000_000,
@@ -351,7 +351,14 @@ export const linkedin: Platform = {
         `/rest/socialActions/${encodeURIComponent(urn)}/comments`,
         { actor: author(ctx), object: urn, message: { text: part.text } },
         'LinkedIn comment',
-      )
+      ).catch((e) => {
+        // The post they go under was deleted on LinkedIn: every try would fail the same way.
+        if (e instanceof ApiError && e.status === 404)
+          throw new PartGoneError(
+            'The post was deleted on LinkedIn, so the rest has nothing to go under. Take LinkedIn off this post, or delete the post.',
+          )
+        throw e
+      })
       progress.created(i, r.id ?? r.body?.id ?? 'comment')
     }
     return { id: urn, url: `https://www.linkedin.com/feed/update/${urn}/` }

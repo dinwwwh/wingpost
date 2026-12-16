@@ -1,6 +1,6 @@
 import type { Database } from 'bun:sqlite'
 import { chmodSync, existsSync, renameSync, rmSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 
 import { BRAND } from '../brand'
 import { Audit } from './audit'
@@ -18,7 +18,7 @@ import { Files } from './files'
 import { Jobs } from './jobs'
 import { createLogger, type Logger } from './log'
 import { coreMigrations } from './migrations'
-import { makeDataDir, noAccess } from './running'
+import { diskFull, makeDataDir, noAccess } from './running'
 import { Secrets } from './secrets'
 import { Settings } from './settings'
 
@@ -288,6 +288,8 @@ function plainDbError(file: string, e: any) {
   const code = String(e?.code ?? '')
   if (code.startsWith('SQLITE_CANTOPEN') || code.startsWith('SQLITE_READONLY'))
     return noAccess(file, e)
+  const full = diskFull(dirname(file), e)
+  if (full) return full
   if (code.startsWith('SQLITE_CORRUPT') || code.startsWith('SQLITE_NOTADB'))
     return new Error(
       `The database ${file} is damaged (${e.message}). Restore a backup file: ${BRAND.bin} restore <file>.`,

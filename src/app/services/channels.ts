@@ -189,8 +189,10 @@ async function connectedAs(inst: Instance, id: string, acc: Account) {
   if (twin) {
     // Keys pasted name the account themselves; a sign-in takes whoever is signed in there.
     const p = platformOf(inst, id)
-    const how =
-      p.oauth && !pasted(p, keysOf(inst, row(inst, id)))
+    // A login that manages several Pages hands over only the ones ticked in its dialog.
+    const how = p.choose
+      ? `connect again and tick another Page in ${p.name}'s dialog`
+      : p.oauth && !pasted(p, keysOf(inst, row(inst, id)))
         ? `sign out of it on ${p.name} first`
         : `use that account's own keys`
     throw new TwinError(
@@ -304,6 +306,17 @@ function featureOn(inst: Instance, r: Row, f: Feature): boolean {
   if (features(inst, r)[f] === false) return false
   const granted = p.granted?.(ctxOf(inst, r))
   return !granted || needs.every((x) => granted.includes(x.id))
+}
+
+/** Permissions every post needs that the platform says were not granted (asked for, then unticked). */
+export function notGranted(inst: Instance, r: Row): string[] {
+  const p = platform(r.platform)
+  const ctx = ctxOf(inst, r)
+  const granted = ctx.token ? p.granted?.(ctx) : undefined
+  if (!granted) return []
+  return p.permissions
+    .filter((x) => x.need === 'required' && ctx.scopes.includes(x.id) && !granted.includes(x.id))
+    .map((x) => x.label)
 }
 
 /** The person turned the feature off for this channel (not: the platform did not grant it). */
@@ -961,8 +974,21 @@ export function markExpired(inst: Instance, ctx: PlatformCtx, reason: string): b
 }
 
 /** When the channel last switched to another account: posts before it were the old account's. */
-export const accountSince = (inst: Instance, id: string) =>
+const accountSince = (inst: Instance, id: string) =>
   new Date(inst.settings.get(`account:since:${id}`, 0))
+
+/**
+ * A post went out from another account than the one the channel has now: the old one's. Posts from
+ * before the account was kept with them go by when the channel last moved.
+ */
+export const fromOther = (
+  inst: Instance,
+  r: Row,
+  t: { accountId: string | null; publishedAt: Date | null },
+) =>
+  t.accountId
+    ? t.accountId !== r.accountId
+    : !!t.publishedAt && accountSince(inst, r.id) > t.publishedAt
 
 /**
  * The platform answered (even with an error), or the request never left: either way nothing went
@@ -995,7 +1021,9 @@ export async function startOAuth(inst: Instance, id: string): Promise<string> {
   const ctx = ctxFor(inst, id, true)
   if (!hasKeys(p, ctx.keys)) throw new UserError(`Add the ${p.name} keys first`)
   const state = newToken()
-  const { url, key } = await told(p.authorize(ctx, callbackUrl(inst, p.id), state))
+  // The platform takes the code back only with the same address, even if the public URL moves.
+  const back = callbackUrl(inst, p.id)
+  const { url, key } = await told(p.authorize(ctx, back, state))
   const now = inst.now().getTime()
   // Sign-ins started and never finished: gone once expired, not kept forever.
   inst.db
@@ -1008,7 +1036,12 @@ export async function startOAuth(inst: Instance, id: string): Promise<string> {
     )
     .run()
   // What was asked for: a feature turned on meanwhile was not, so it is not granted.
-  inst.settings.set(`oauth:${key ?? state}`, { id, exp: now + 15 * 60_000, scopes: ctx.scopes })
+  inst.settings.set(`oauth:${key ?? state}`, {
+    id,
+    exp: now + 15 * 60_000,
+    scopes: ctx.scopes,
+    back,
+  })
   return url
 }
 
@@ -1021,7 +1054,7 @@ export const oauthChannel = (inst: Instance, params: URLSearchParams) =>
   inst.settings.get<{ id: string } | null>(`oauth:${oauthKey(params)}`, null)?.id
 
 export async function finishOAuth(inst: Instance, platformId: string, params: URLSearchParams) {
-  const saved = inst.settings.take<{ id: string; exp: number; scopes?: string[] }>(
+  const saved = inst.settings.take<{ id: string; exp: number; scopes?: string[]; back?: string }>(
     `oauth:${oauthKey(params)}`,
   )
   const r = saved && find(inst, saved.id)
@@ -1033,7 +1066,7 @@ export async function finishOAuth(inst: Instance, platformId: string, params: UR
   const account = await keepingSignIn(inst, r.id, async () => {
     const ctx = ctxOf(inst, r, true)
     if (saved.scopes) ctx.scopes = saved.scopes
-    let acc = await p.callback!(ctx, params, callbackUrl(inst, p.id))
+    let acc = await p.callback!(ctx, params, saved.back ?? callbackUrl(inst, p.id))
     // After Disconnect the token is gone, so the login's first Page comes back: keep the one this
     // channel posted as when the login still has it.
     if (

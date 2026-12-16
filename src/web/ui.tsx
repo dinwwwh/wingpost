@@ -208,6 +208,21 @@ export function Modal({
     return () => {
       removeEventListener('popstate', pop)
       if (history.state?.dialog === id) stepBack()
+      // The control that opened it may be gone, or go when the list refreshes (a deleted post's
+      // row): the page's title takes the focus, not the top of the document.
+      setTimeout(() => {
+        const back = document.activeElement
+        const lost = () =>
+          document.activeElement === document.body && document.getElementById('page-title')?.focus()
+        if (back === document.body) return void lost()
+        const watch = new MutationObserver(() => {
+          if (back?.isConnected) return
+          watch.disconnect()
+          lost()
+        })
+        watch.observe(document.body, { childList: true, subtree: true })
+        setTimeout(() => watch.disconnect(), 5000)
+      })
     }
   }, [])
   return (

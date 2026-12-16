@@ -77,6 +77,15 @@ export function Queue() {
     // The list stays while more of it loads; another tab or channel starts empty.
     placeholderData: limit > PAGE ? keepPreviousData : undefined,
   })
+  // Show more from the keyboard: once the rows are in, focus goes to the first new one (the button
+  // may be gone, with everything listed).
+  const firstNew = React.useRef<number | null>(null)
+  React.useEffect(() => {
+    const n = firstNew.current
+    if (n === null || q.isPlaceholderData) return
+    firstNew.current = null
+    document.querySelectorAll<HTMLElement>('.qrow')[n]?.focus()
+  }, [q.data, q.isPlaceholderData])
   const byDay = postsByDay(q.data ?? [], tz)
   const t = today(tz)
   // Free posting times in the Scheduled list, in one request: under each coming day with posts,
@@ -272,8 +281,13 @@ export function Queue() {
           <button
             type="button"
             className="btn sm"
-            disabled={q.isPlaceholderData}
-            onClick={() => setShown({ key: listKey, limit: limit + PAGE })}
+            // Not disabled while loading: that would drop the focus.
+            aria-disabled={q.isPlaceholderData}
+            onClick={() => {
+              if (q.isPlaceholderData) return
+              firstNew.current = q.data.length
+              setShown({ key: listKey, limit: limit + PAGE })
+            }}
           >
             Show more
           </button>

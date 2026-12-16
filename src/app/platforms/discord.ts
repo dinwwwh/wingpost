@@ -44,9 +44,15 @@ async function call(
   for (let n = 0; ; n++) {
     const res = await ctx.fetch(u, { method: body ? 'POST' : 'GET', body })
     // A forum post deleted on Discord (Unknown Channel), not the webhook: its parts have nowhere to go.
-    if (res.status === 404 && thread && (await peekJson(res)).code === 10003)
+    const gone = res.status === 404 && (await peekJson(res)).code === 10003
+    if (gone && thread)
       throw new PartGoneError(
         'The forum post was deleted on Discord, so the rest has nothing to go under. Take Discord off this post, or delete the post.',
+      )
+    // The thread the webhook URL names (?thread_id=) was deleted: the webhook is still there.
+    if (gone && u.searchParams.has('thread_id'))
+      throw new SetupError(
+        'The Discord thread this webhook URL posts in was deleted. Paste the webhook URL without ?thread_id=, or with another thread.',
       )
     if (res.status === 401 || res.status === 404)
       throw new AuthExpiredError(
@@ -189,6 +195,7 @@ export const discord: Platform = {
         if (!token?.forum) ctx.saveToken({ ...token, forum: true } satisfies Token)
         const title =
           part.text
+            .trim()
             .split('\n')[0]
             .trim()
             .slice(0, 100)

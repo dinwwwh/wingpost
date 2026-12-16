@@ -1,5 +1,6 @@
 import type { Instance } from '../instance'
 import type { Scope } from '../scopes'
+import { SESSION_IDLE_MS } from './store'
 
 export type Actor = { kind: 'session' | 'token'; id: string; name: string; scope: Scope }
 
@@ -29,7 +30,7 @@ export const sessionCookie = (baseUrl: URL, req: Request, token: string) =>
     httpOnly: true,
     sameSite: 'lax',
     secure: (req.headers.get('origin') ?? baseUrl.origin).startsWith('https:'),
-    maxAge: token ? 60 * 60 * 24 * 400 : 0,
+    maxAge: token ? SESSION_IDLE_MS / 1000 : 0,
   }).serialize()
 
 export const sessionActor = (s: { id: string; name: string; scope: Scope }): Actor => ({

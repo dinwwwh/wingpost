@@ -265,7 +265,8 @@ export function threads(
     channel?: string
     withMessages?: boolean
     limit?: number
-    offset?: number
+    /** `next` from an earlier page: the conversations after it, whatever moved to the top since. */
+    after?: string
   } = {},
 ) {
   // One row per conversation, worked out in SQL: the inbox only grows, and this runs every minute.
@@ -273,13 +274,14 @@ export function threads(
   const all = inst.db
     .select({
       key: inbox.threadKey,
+      last,
       channelId: sql<string>`min(${inbox.channelId})`,
       unread: sql<boolean>`max(${inbox.mine} = 0 AND ${inbox.read} = 0) = 1`,
       done: sql<boolean>`min(${inbox.done}) = 1`,
     })
     .from(inbox)
     .groupBy(inbox.threadKey)
-    .orderBy(desc(last))
+    .orderBy(desc(last), desc(inbox.threadKey))
     .all()
   const open = all.filter((t) => !t.done)
   const counts = {
@@ -293,26 +295,45 @@ export function threads(
   const shown = (f === 'done' ? all.filter((t) => t.done) : open).filter(
     (t) => (f !== 'unread' || t.unread) && (!opts.channel || t.channelId === opts.channel),
   )
+  const cursor = (t: (typeof all)[number]) => `${t.last}:${t.key}`
+  let from = 0
+  if (opts.after) {
+    const at = Number(opts.after.split(':')[0])
+    const key = opts.after.slice(opts.after.indexOf(':') + 1)
+    from = shown.findIndex((t) => t.last < at || (t.last === at && t.key < key))
+    if (from < 0) from = shown.length
+  }
+  const page = shown.slice(from, opts.limit === undefined ? undefined : from + opts.limit)
   // Messages only for the conversations listed.
-  const from = opts.offset ?? 0
-  const page = shown
-    .slice(from, opts.limit === undefined ? undefined : from + opts.limit)
-    .map((t) => t.key)
   const rows = page.length
     ? inst.db
-        .select()
+        .select({ m: inbox, n: sql<number>`rowid` })
         .from(inbox)
-        .where(inArray(inbox.threadKey, page))
+        .where(
+          inArray(
+            inbox.threadKey,
+            page.map((t) => t.key),
+          ),
+        )
         .orderBy(asc(inbox.createdAt))
         .all()
     : []
-  const byKey = Map.groupBy(rows, (r) => r.threadKey)
-  const list = page.map((key) => ({
-    ...summary(key, byKey.get(key)!),
-    messages: opts.withMessages ? messages(byKey.get(key)!) : undefined,
-  }))
-  return { threads: list, counts, more: shown.length > from + list.length }
+  const byKey = Map.groupBy(rows, (r) => r.m.threadKey)
+  const list = page.map(({ key }) => {
+    const rs = byKey.get(key)!
+    const msgs = rs.map((r) => r.m)
+    return {
+      ...summary(key, msgs),
+      messages: opts.withMessages ? messages(msgs) : undefined,
+      latest: latestOf(rs),
+    }
+  })
+  const more = shown.length > from + list.length
+  return { threads: list, counts, more, next: more ? cursor(page.at(-1)!) : undefined }
 }
+
+/** The message that came in last (a late one can be dated earlier): what Done sends as `seen`. */
+const latestOf = (rows: { m: Row; n: number }[]) => rows.reduce((a, b) => (b.n > a.n ? b : a)).m.id
 
 export function thread(inst: Instance, key: string) {
   const rows = inst.db
@@ -323,8 +344,7 @@ export function thread(inst: Instance, key: string) {
     .all()
   if (!rows.length) throw new UserError('Conversation not found', 'NOT_FOUND')
   const msgs = rows.map((r) => r.m)
-  // The message that came in last (a late one can be dated earlier): what Done sends as `seen`.
-  const latest = rows.reduce((a, b) => (b.n > a.n ? b : a)).m.id
+  const latest = latestOf(rows)
   // Who a reply here names first, so the page counts the reply as sent.
   const to = msgs.findLast((m) => !m.mine && m.replyRef)
   const ch = channels.find(inst, msgs[0].channelId)
@@ -497,8 +517,10 @@ async function send(
       mine: true,
       createdAt: inst.now(),
       read: true,
-      // Answering a finished conversation keeps it finished.
-      done: target.done,
+      // Answering a finished conversation keeps it finished, also one finished while this went out.
+      done:
+        inst.db.select({ done: inbox.done }).from(inbox).where(eq(inbox.id, target.id)).get()
+          ?.done ?? target.done,
     })
     .run()
   let sentTo = answered.get(inst)

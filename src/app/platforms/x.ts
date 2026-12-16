@@ -156,7 +156,7 @@ async function uploadMedia(ctx: PlatformCtx, m: MediaFile): Promise<string> {
     ?.processing_info
   // At most 10 minutes, whatever X says to wait: posts after this one on X wait for it.
   const until = Date.now() + 10 * 60_000
-  for (let n = 0; info && info.state !== 'succeeded'; n++) {
+  while (info && info.state !== 'succeeded') {
     // A file X turns down fails the same way every time, so it is not tried again.
     if (info.state === 'failed')
       throw new ApiError(
@@ -164,7 +164,7 @@ async function uploadMedia(ctx: PlatformCtx, m: MediaFile): Promise<string> {
         400,
       )
     const secs = Math.min(Math.max(Number(info.check_after_secs) || 2, 1), 10)
-    if (n >= 60 || Date.now() + secs * 1000 > until)
+    if (Date.now() + secs * 1000 > until)
       throw new Error(`X is still processing ${m.name}. Try again later.`)
     await Bun.sleep(secs * 1000)
     info = (

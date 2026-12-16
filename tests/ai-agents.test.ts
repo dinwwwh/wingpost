@@ -442,7 +442,7 @@ describe('AI agents over MCP', () => {
     expect(convo.messages.map((m: any) => m.text)).toEqual(['Any docs?', 'Soon!'])
     // Newest first, as many as asked for, saying when there are more.
     const one = await call(writer, 'read_inbox', { limit: 1 })
-    expect(one.structuredContent).toMatchObject({ items: [{ key: gus.key }], more: false })
+    expect(one.structuredContent).toEqual({ items: [expect.objectContaining({ key: gus.key })] })
     up.state.fbComments.push({
       id: '555_1_c10',
       from: { id: '79', name: 'Hal' },
@@ -450,17 +450,12 @@ describe('AI agents over MCP', () => {
       created_time: new Date().toISOString(),
     })
     expect(await c.ok('inbox.sync')).toEqual({ added: 1, failed: [], off: [] })
-    expect((await call(writer, 'read_inbox', { limit: 1 })).structuredContent).toMatchObject({
-      items: [{ author: 'Hal' }],
-      more: true,
-    })
-    // Older ones are read by skipping the newer.
+    const newest = (await call(writer, 'read_inbox', { limit: 1 })).structuredContent
+    expect(newest.items).toMatchObject([{ author: 'Hal' }])
+    // Older ones come after the last answer's next.
     expect(
-      (await call(writer, 'read_inbox', { limit: 1, offset: 1 })).structuredContent,
-    ).toMatchObject({
-      items: [{ key: gus.key }],
-      more: false,
-    })
+      (await call(writer, 'read_inbox', { limit: 1, after: newest.next })).structuredContent,
+    ).toEqual({ items: [expect.objectContaining({ key: gus.key })] })
     // Conversations marked done stay within reach, and one channel can be asked for.
     await c.ok('inbox.setDone', { key: gus.key, done: true })
     const done = await call(writer, 'read_inbox', { show: 'done' })
@@ -1359,5 +1354,171 @@ describe('what an agent client is told about its messages', () => {
     ).note as string
     expect(note).toStartWith('bluesky: aaa')
     expect([note.isWellFormed(), note.includes('�')]).toEqual([true, false])
+  })
+})
+
+describe('agents under a public URL with a path', () => {
+  let s: Server
+  let up: ReturnType<typeof startUpstream>
+  beforeAll(async () => {
+    up = startUpstream()
+    s = await startServer({ path: '/wp', upstream: up.url })
+  })
+  afterAll(async () => {
+    await s.stop()
+    void up.stop()
+  })
+
+  test('an AI agent with a wrong token under /wp/ is told there is no OAuth sign-in, not sent the app page', async () => {
+    const c = await signIn(s)
+    await c.ok('mcp.setEnabled', { enabled: true })
+    const origin = new URL(s.base).origin
+    // The token is wrong: the MCP endpoint answers 401, and the client looks for OAuth.
+    const r = await fetch(`${s.base}mcp`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'authorization': 'Bearer nope' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }),
+    })
+    expect(r.status).toBe(401)
+    // MCP clients look for it at the root of the host, with the path after it (RFC 9728, 8414),
+    // as they do for the app at / (where these are a plain 404).
+    for (const path of [
+      '/.well-known/oauth-protected-resource/wp/mcp',
+      '/.well-known/oauth-protected-resource',
+      '/.well-known/oauth-authorization-server/wp/mcp',
+      '/.well-known/oauth-authorization-server',
+    ]) {
+      const res = await fetch(origin + path)
+      expect([path, res.status, res.headers.get('content-type')?.includes('text/html')]).toEqual([
+        path,
+        404,
+        false,
+      ])
+    }
+  })
+})
+
+describe('an agent with replies, files and a paused queue', () => {
+  let s: Server
+  let up: ReturnType<typeof startUpstream>
+  let c: Awaited<ReturnType<typeof signIn>>
+  let root: string
+
+  beforeAll(async () => {
+    up = startUpstream()
+    s = await startServer({ upstream: up.url })
+    c = await signIn(s, 'full', 'Laptop')
+    await connectAll(c)
+    const p = await c.ok('posts.save', { channels: ['bluesky'], text: 'Launch', action: 'now' })
+    const post = await waitForPost(c, p.id, 'published')
+    root = post.targets.find((t: any) => t.channelId === 'bluesky').remoteId
+  })
+  afterAll(async () => {
+    await s.stop()
+    void up.stop()
+  })
+
+  const agent = async (scope: string, name: string) =>
+    mcpClient(s.base, (await c.ok('tokens.create', { name, scope })).token)
+  type Agent = Awaited<ReturnType<typeof agent>>
+  const call = async (m: Agent, name: string, args: unknown) =>
+    (await m('tools/call', { name, arguments: args })).body.result
+
+  let n = 0
+  /** A Bluesky reply to the launch post from `who`, dated `offsetMs` from now. */
+  const reply = (who: string, text: string, offsetMs = ++n * 1000) => {
+    const at = new Date(Date.now() + offsetMs).toISOString()
+    n++
+    return {
+      uri: `at://did:plc:${who}/app.bsky.feed.post/h${n}`,
+      cid: `hc${n}`,
+      reason: 'reply',
+      indexedAt: at,
+      author: { did: `did:plc:${who}`, handle: `${who}.bsky.social`, displayName: who },
+      record: {
+        text,
+        createdAt: at,
+        reply: { root: { uri: root, cid: 'cid1' }, parent: { uri: root, cid: 'cid1' } },
+      },
+    }
+  }
+
+  describe('an agent in the inbox', () => {
+    test('an agent that answers a conversation it read in full leaves nothing in it unread, also a comment that came in late', async () => {
+      up.state.bskyNotifications = [reply('ann', 'When is it out?', 0)]
+      await c.ok('inbox.sync')
+      // Ann's second comment reaches us later, dated a minute before her first.
+      up.state.bskyNotifications = [reply('ann', 'Also, is it free?', -60_000)]
+      await c.ok('inbox.sync')
+      const w = await agent('write', 'Answerer')
+      const t = (await call(w, 'read_inbox', {})).structuredContent.items.find(
+        (x: any) => x.author === 'ann',
+      )
+      // The agent was shown both comments.
+      expect(t.messages.map((m: any) => m.text)).toEqual(['Also, is it free?', 'When is it out?'])
+      const r = await call(w, 'reply_to_comment', {
+        thread_key: t.key,
+        last_read: t.latest,
+        text: 'Monday, and yes.',
+      })
+      expect(r.isError).toBeFalsy()
+      // Nothing came in since the agent read it: the conversation is answered and read.
+      const now = (await c.ok('inbox.threads', {})).threads.find((x: any) => x.key === t.key)
+      expect(now.unread).toBe(false)
+    })
+
+    test('an agent reading the inbox a page at a time sees each conversation once, also when an older one gets a new comment meanwhile', async () => {
+      // Only these three conversations are open.
+      for (const t of (await c.ok('inbox.threads', {})).threads)
+        await c.ok('inbox.setDone', { key: t.key, done: true })
+      up.state.bskyNotifications = [reply('bob', 'b1'), reply('cy', 'c1'), reply('dee', 'd1')]
+      await c.ok('inbox.sync')
+      const w = await agent('read', 'Inbox reader')
+      const page = async (after?: string) =>
+        (await call(w, 'read_inbox', { limit: 1, ...(after && { after }) })).structuredContent
+      const seen: string[] = []
+      let p = await page()
+      seen.push(...p.items.map((x: any) => x.author))
+      // Bob, the oldest, writes again while the agent pages through: his moves to the top.
+      up.state.bskyNotifications = [reply('bob', 'again')]
+      await c.ok('inbox.sync')
+      while (p.next) {
+        p = await page(p.next)
+        seen.push(...p.items.map((x: any) => x.author))
+      }
+      // Each of the others once, none twice; Bob's is first when the agent reads from the top again.
+      expect(seen).toEqual(['dee', 'cy'])
+      expect((await page()).items[0].author).toBe('bob')
+    })
+  })
+
+  describe('an agent adding files and sending posts', () => {
+    test('an agent that sends an empty data_base64 next to a link gets the file from the link', async () => {
+      const w = await agent('draft', 'Filler')
+      const r = await call(w, 'upload_media', {
+        name: 'dot.png',
+        data_base64: '',
+        url: 'https://files.example/dot.png',
+      })
+      expect(r.content[0].text).not.toBe('dot.png is empty.')
+      expect(r.isError).toBeFalsy()
+      expect(r.structuredContent.kind).toBe('image')
+    })
+
+    test('an agent sending a post again after it went out is not told it waits for the paused queue', async () => {
+      const w = await agent('write', 'Retrier')
+      const key = 'launch-post-0001-abcd'
+      const p = await call(w, 'publish_now', { channels: ['bluesky'], text: 'Out now', key })
+      await waitForPost(c, p.structuredContent.id, 'published')
+      await c.ok('settings.setQueuePaused', { paused: true })
+      try {
+        // Its first answer was lost: the agent sends the same call again.
+        const again = await call(w, 'publish_now', { channels: ['bluesky'], text: 'Out now', key })
+        expect(again.structuredContent.status).toBe('published')
+        expect(again.structuredContent.note).toBeUndefined()
+      } finally {
+        await c.ok('settings.setQueuePaused', { paused: false })
+      }
+    })
   })
 })

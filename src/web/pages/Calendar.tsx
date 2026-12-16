@@ -157,8 +157,13 @@ export function Calendar() {
     jump.current = null
     if (isPhone()) document.querySelector(`.ag-day[data-day="${d}"]`)?.scrollIntoView()
   }, [view, anchor, q.data])
+  // Moving on (arrows, Today) drops a jump to a day picked in the month not yet made.
+  const moveTo = (d: string) => {
+    jump.current = null
+    setAnchor(d)
+  }
   const step = (n: number) =>
-    setAnchor(view === 'week' ? addDays(anchor, 7 * n) : addMonths(anchor, n))
+    moveTo(view === 'week' ? addDays(anchor, 7 * n) : addMonths(anchor, n))
   const days = Array.from({ length: 7 }, (_, i) => addDays(start, i))
   const pa = parts(anchor)
   const a = parts(days[0]),
@@ -205,8 +210,8 @@ export function Calendar() {
     const p = posts.find((x) => x.id === id)
     if (!p) return toast('This post was moved or deleted meanwhile.')
     const old = zoned(postAt(p), tz)
-    // Let go where it was: nothing moved.
-    if (date === old.date && (time ?? old.time) === old.time) return
+    // Let go where it was (in the week, its own hour): nothing moved.
+    if (date === old.date && (time ?? old.time).slice(0, 2) === old.time.slice(0, 2)) return
     const at = fromZoned(date, time ?? old.time, tz)
     await act(api.posts.move({ id: p.id, at }), `Moved to ${whenInText(at, tz)}`)
   }
@@ -252,7 +257,7 @@ export function Calendar() {
           >
             <Icon n="back" />
           </button>
-          <button type="button" className="btn sm" onClick={() => setAnchor(today(tz))}>
+          <button type="button" className="btn sm" onClick={() => moveTo(today(tz))}>
             Today
           </button>
           <button

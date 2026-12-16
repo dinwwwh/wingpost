@@ -349,7 +349,7 @@ export const facebook: Platform = {
     // with their newest comments first so a busy post is not cut off at the oldest ones, and
     // replies under comments too (`stream`), so an answer to your reply arrives.
     const comments = 'filter(stream).order(reverse_chronological).limit(100)'
-    const fields = 'id,from,message,created_time,parent{id}'
+    const fields = 'id,from,message,created_time,parent{id},is_hidden'
     const r = await graph(ctx, `${t.pageId}/feed`, {
       params: { fields: `id,message,comments.${comments}{${fields}}`, limit: '25' },
     })
@@ -377,7 +377,8 @@ export const facebook: Platform = {
       }
       for (const c of list) {
         const at = new Date(c.created_time)
-        if (at < since || c.from?.id === t.pageId) continue
+        // A comment hidden on the Page (spam) stays out of the inbox.
+        if (at < since || c.from?.id === t.pageId || c.is_hidden) continue
         out.push({
           remoteId: c.id,
           threadKey: `facebook:${c.from?.id ?? c.id}:${post.id}`,

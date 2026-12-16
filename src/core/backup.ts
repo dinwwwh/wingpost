@@ -21,6 +21,7 @@ import { openDatabase } from './db'
 import { errMsg, httpUrl, UserError } from './errors'
 import { listFiles, shellArg } from './files'
 import type { Instance } from './instance'
+import { diskFull, noAccess } from './running'
 import { extractTo, indexTar, type TarSource, tarStream } from './tar'
 import { shift } from './time'
 
@@ -572,10 +573,16 @@ export function copyDatabase(dataDir: string, db: Database, kind: string, t: num
   try {
     db.query('VACUUM INTO ?').run(file)
     chmodSync(file, 0o600)
-  } catch (e) {
-    // Half a copy (a full disk) is no copy.
-    rmSync(file, { force: true })
-    throw e
+  } catch (e: any) {
+    // Half a copy (a full disk) is no copy. One never made may not be removable either.
+    try {
+      rmSync(file, { force: true })
+    } catch {}
+    // backups/ made by another user (a command run with sudo): that is the folder to fix.
+    const code = String(e?.code ?? '')
+    if (code.startsWith('SQLITE_CANTOPEN') || ['EACCES', 'EPERM', 'EROFS'].includes(code))
+      throw noAccess(`the folder ${dirname(file)}`, e)
+    throw diskFull(dirname(file), e) ?? e
   }
   return file
 }

@@ -404,6 +404,11 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     if (status === 'off') out.push(`${name} is turned off.`)
     // An expired sign-in may be renewed before the time, so only a channel never set up is refused.
     if (status === 'need') out.push(`${name} is not set up yet. Finish it in Settings › Channels.`)
+    const unticked = status === 'need' ? [] : channels.notGranted(inst, r)
+    if (unticked.length)
+      out.push(
+        `${name} was not given ${unticked.join(', ')}. Connect it again and allow every permission it asks for.`,
+      )
     const [t] = textFor(p.threads, input.overrides?.[id] ?? input.text, input.thread ?? [])
     if (takes.needed && !media.length) out.push(`${name} needs a photo or video.`)
     else if (!blank && !t.trim() && !media.length) out.push(`The ${name} version is empty.`)
@@ -620,6 +625,17 @@ function sameAs(inst: Instance, id: string, input: SaveInput) {
   )
 }
 
+/** A draft that `input` would leave as it is: the same content, planned time and alt text. */
+function unchanged(inst: Instance, id: string, input: SaveInput) {
+  const was = get(inst, id)
+  return (
+    was.status === 'draft' &&
+    (input.scheduledAt?.getTime() ?? null) === (was.scheduledAt?.getTime() ?? null) &&
+    (input.media ?? []).every((m, i) => m.alt == null || m.alt === was.media[i]?.alt) &&
+    sameAs(inst, id, input)
+  )
+}
+
 /** Saves a post for `actor` and logs it. Draft access keeps to drafts. */
 export function save(inst: Instance, actor: Actor, input: SaveInput): PostDTO {
   if (input.action !== 'draft' && !allows(actor.scope, 'write'))
@@ -645,6 +661,10 @@ export function save(inst: Instance, actor: Actor, input: SaveInput): PostDTO {
     input = { ...input, id: again.id, updatedAt: undefined }
   }
   if (input.id) changeable(inst, actor.scope, input.id, 'change')
+  // A draft saved again as it is: nothing is written or logged, so a change saved meanwhile in
+  // another window is not refused because of it.
+  if (input.id && input.action === 'draft' && unchanged(inst, input.id, input))
+    return get(inst, input.id)
   const p = store(inst, input, actor.name)
   auditPost(inst, actor, `post.${input.action}`, p)
   return p
@@ -1014,6 +1034,8 @@ function taken(inst: Instance, ids: string[], exceptPost?: string): Set<number> 
       and(
         inArray(posts.status, ['scheduled', 'publishing']),
         inArray(postTargets.channelId, ids),
+        // A channel the post is out on already gets nothing at that time.
+        ne(postTargets.status, 'published'),
         ne(posts.id, exceptPost ?? ''),
       ),
     )

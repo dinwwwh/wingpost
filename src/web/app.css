@@ -1778,8 +1778,9 @@ textarea,
   unicode-bidi: plaintext;
 }
 
-/* While a post is dragged, the other posts let it drop on the hour under them. */
-.cal-dragging .ev:not(.ev-dragging) {
+/* While a post is dragged, the other posts (and "+N more") let it drop on the hour under them. */
+.cal-dragging .ev:not(.ev-dragging),
+.cal-dragging .ev-more {
   pointer-events: none;
 }
 
@@ -1883,5 +1884,10 @@ textarea,
 /* Headings that take focus when what was focused goes away. */
 #page-title:focus,
 .card-h h3:focus {
+  outline: none;
+}
+
+/* Focused only to keep the keyboard in place after Done: no ring around the whole pane. */
+.ib-pane:focus {
   outline: none;
 }
