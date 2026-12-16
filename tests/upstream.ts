@@ -165,8 +165,12 @@ export function startUpstream() {
       seen.push(entry)
 
       const key = `${host}${u.pathname}`
+      // One used up no longer counts, so it never hides one set later for the same address.
       const f = Object.entries(fail).find(
-        ([k, v]) => key.includes(k) && (!v.method || v.method === req.method),
+        ([k, v]) =>
+          key.includes(k) &&
+          (!v.method || v.method === req.method) &&
+          (!!v.after || (v.times ?? 1) > 0),
       )
       if (f && f[1].after)
         f[1].after-- // let this many through first
