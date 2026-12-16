@@ -57,6 +57,8 @@ async function refresh(inst: Instance, since: Date, channel?: string): Promise<S
     .where(
       and(
         eq(postTargets.status, 'published'),
+        // Being taken down: gone there, or about to be.
+        isNull(postTargets.takedown),
         gte(postTargets.publishedAt, since),
         isNotNull(postTargets.remoteId),
         channel ? eq(postTargets.channelId, channel) : undefined,
@@ -222,6 +224,7 @@ export async function report(
     .where(
       and(
         eq(postTargets.status, 'published'),
+        isNull(postTargets.takedown),
         gte(postTargets.publishedAt, prevFrom),
         opts.channel ? eq(postTargets.channelId, opts.channel) : undefined,
       ),

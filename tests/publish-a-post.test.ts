@@ -6278,6 +6278,14 @@ describe('deleting a published post', () => {
     const p = await c.ok('posts.save', { channels: all, text: 'Out by mistake', action: 'now' })
     const out = await waitForPost(c, p.id, 'published')
     up.clear()
+    // X answers slowly, so the post can be seen meanwhile.
+    up.fail['api.x.com/2/tweets/'] = {
+      status: 200,
+      body: {},
+      lost: true,
+      hangMs: 1000,
+      method: 'DELETE',
+    }
     expect(await c.ok('posts.remove', { id: p.id })).toEqual({ ok: true, deleted: false })
     // Kept until it is down everywhere, so nothing gets lost.
     expect((await c.ok('posts.get', { id: p.id })).status).toBe('deleting')

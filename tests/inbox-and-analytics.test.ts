@@ -730,6 +730,38 @@ describe('analytics', () => {
     void up2.stop()
   })
 
+  test('a post being deleted is left out, and its numbers are not asked for', async () => {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url })
+    const c2 = await signIn(s2)
+    await connectAll(c2)
+    await connectMastodon(c2)
+    const kept = await c2.ok('posts.save', { channels: ['bluesky'], text: 'Kept', action: 'now' })
+    const keptUri = (await waitForPost(c2, kept.id, 'published')).targets[0].remoteId
+    const p = await c2.ok('posts.save', {
+      channels: ['bluesky', 'mastodon'],
+      text: 'Going away',
+      action: 'now',
+    })
+    await waitForPost(c2, p.id, 'published')
+    // Mastodon will not delete it, so it stays here as "Deleting".
+    up2.fail['social.example/api/v1/statuses/'] = {
+      status: 403,
+      body: { error: 'This action is not allowed' },
+      method: 'DELETE',
+    }
+    await c2.ok('posts.remove', { id: p.id })
+    await until(async () =>
+      (await c2.ok('posts.get', { id: p.id })).targets.every((t: any) => t.takedown !== 'pending'),
+    )
+    up2.clear()
+    const r = await c2.ok('analytics.report', { days: 7 })
+    expect(r.top.map((t: any) => t.text)).toEqual(['Kept'])
+    expect(up2.find((x) => x.path.endsWith('getPosts')).map((x) => x.query.uris)).toEqual([keptUri])
+    await s2.stop()
+    void up2.stop()
+  })
+
   test('shows views and engagement per channel', async () => {
     // The heat map covers the whole day: pick a time zone where the post went out at about 4 AM.
     let offset = (4 - new Date().getUTCHours() + 24) % 24
