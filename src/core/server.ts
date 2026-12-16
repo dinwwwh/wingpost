@@ -141,8 +141,10 @@ export function createFetchHandler(opts: {
       // A path, not an address made from the Host header: behind a proxy that would be plain
       // http or an inside name.
       const home = opts.provider.home?.(req)
-      if (home && new URL(req.url).pathname.includes('/api/rpc/')) return moved(home)
-      return home && ['GET', 'HEAD'].includes(req.method)
+      const { pathname } = new URL(req.url)
+      if (home && pathname.includes('/api/rpc/')) return moved(home)
+      // Machine-read addresses at the host's root (an MCP client asking for OAuth) get a plain 404.
+      return home && ['GET', 'HEAD'].includes(req.method) && !pathname.startsWith('/.well-known/')
         ? new Response(null, { status: 302, headers: { location: home } })
         : new Response('Not found', { status: 404 })
     }

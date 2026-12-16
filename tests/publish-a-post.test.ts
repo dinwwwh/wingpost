@@ -2,6 +2,7 @@ import { Database } from 'bun:sqlite'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
+import { crc32 } from 'node:zlib'
 
 import {
   type Client,
@@ -14,6 +15,7 @@ import {
   connectTelegram,
   connectThreads,
   dayIn,
+  DISCORD_HOOK,
   GIF,
   mcpClient,
   memoryRise,
@@ -1161,8 +1163,8 @@ describe('publishing a post', () => {
 
   test('a LinkedIn photo over 36 megapixels goes as a smaller copy', async () => {
     await connectLinkedIn(c)
-    // Any side over 6000 px (6000 x 6000 is just under LinkedIn's limit).
-    const wide = await addFile(c, photo(6100, 40), 'panorama.png')
+    // 6100 x 6000 is just over LinkedIn's 36,152,320 pixels.
+    const wide = await addFile(c, photo(6100, 6000), 'panorama.png')
     up.clear()
     const p = await c.ok('posts.save', {
       channels: ['linkedin'],
@@ -6644,5 +6646,404 @@ describe('deleting a published post', () => {
       'Draft access can only delete drafts.',
     )
     expect((await c.ok('posts.get', { id: p.id })).status).toBe('published')
+  })
+})
+
+describe('Facebook after a permission left off or a Page picked back', () => {
+  /** A server of its own, with every channel connected (Facebook posting as My Page). */
+  async function fresh(setup?: (up: ReturnType<typeof startUpstream>) => void) {
+    const up = startUpstream()
+    setup?.(up)
+    const s = await startServer({ upstream: up.url, env: { WINGPOST_UPSTREAM_TIMEOUT_MS: '1000' } })
+    const c = await signIn(s, 'full', 'Laptop')
+    await connectAll(c)
+    return { up, c, stop: async () => (await s.stop(), void up.stop()) }
+  }
+
+  test('a Facebook thread without the permission to comment is refused before its first part goes out', async () => {
+    // pages_manage_engagement (thread parts and the first comment) unticked in Facebook's dialog.
+    const { c, stop } = await fresh((up) => {
+      up.state.fbDeclined = ['pages_manage_engagement']
+    })
+    try {
+      const fb = (await c.ok<any[]>('channels.list')).find((x) => x.id === 'facebook')
+      expect(fb.permissions.find((p: any) => p.id === 'pages_manage_engagement').granted).toBe(
+        false,
+      )
+      // Facebook would take the post and refuse every comment under it: half a thread goes out.
+      const { problems } = await c.ok('posts.check', {
+        channels: ['facebook'],
+        text: 'Part one',
+        thread: ['Part two'],
+        action: 'now',
+      })
+      expect(problems.join(' ')).toContain('Facebook')
+    } finally {
+      await stop()
+    }
+  })
+
+  test('a Facebook thread stopped partway goes on after picking another Page and back', async () => {
+    const { up, c, stop } = await fresh()
+    try {
+      // Part two is refused once: part one is out, the post fails until Retry.
+      up.fail['graph.facebook.com/v25.0/555_'] = {
+        status: 400,
+        method: 'POST',
+        body: { error: { message: '(#100) Invalid parameter', type: 'OAuthException', code: 100 } },
+        times: 1,
+      }
+      const p = await c.ok('posts.save', {
+        channels: ['facebook'],
+        text: 'Part one',
+        thread: ['Part two'],
+        action: 'now',
+      })
+      const failed = await waitForPost(c, p.id, 'failed')
+      expect(failed.targets[0].error).toContain('Part 2 of 2 failed (part 1 is out)')
+      // Side Page picked by mistake, then My Page again: the channel posts as the same Page.
+      await c.ok('channels.choose', { id: 'facebook', accountId: '777' })
+      await c.ok('channels.choose', { id: 'facebook', accountId: '555' })
+      up.clear()
+      await c.ok('posts.retry', { id: p.id })
+      const done = await waitForPost(c, p.id, 'published')
+      // The rest of the thread goes under the post, as My Page.
+      expect(up.find((x) => x.method === 'POST' && x.path.endsWith('/comments'))).toHaveLength(1)
+      expect(done.targets[0].remoteUrl).toStartWith('https://www.facebook.com/555/posts/')
+    } finally {
+      await stop()
+    }
+  })
+})
+
+describe('posting times after a post went out on some channels', () => {
+  let s: Server
+  let up: ReturnType<typeof startUpstream>
+  let c: Awaited<ReturnType<typeof signIn>>
+  beforeAll(async () => {
+    up = startUpstream()
+    s = await startServer({ upstream: up.url })
+    c = await signIn(s, 'full', 'Laptop')
+    await connectAll(c)
+  })
+  afterAll(async () => {
+    await s.stop()
+    void up.stop()
+  })
+  const hm = (ms: number) => new Date(ms).toISOString().slice(11, 16)
+  const day = (ms: number) => new Date(ms).toISOString().slice(0, 10)
+
+  test("a post already out on X does not take X's posting time when it goes again to Bluesky", async () => {
+    await c.ok('settings.saveGeneral', { timezone: 'UTC' })
+    const slot = hm(Date.now() + 2 * 3600_000)
+    await c.ok('channels.setPostingTimes', { id: 'x', times: [slot] })
+    await c.ok('channels.setPostingTimes', { id: 'bluesky', times: [slot] })
+    // Out on X, refused by Bluesky.
+    up.fail['com.atproto.repo.createRecord'] = { status: 400, body: { error: 'Nope' }, times: 1 }
+    const p = await c.ok('posts.save', {
+      channels: ['x', 'bluesky'],
+      text: 'Out on X only',
+      action: 'now',
+    })
+    const failed = await waitForPost(c, p.id, 'failed')
+    expect(failed.targets.find((t: any) => t.channelId === 'x').status).toBe('published')
+    // Add to queue: it goes again to Bluesky only, at Bluesky's next posting time.
+    const again = await c.ok('posts.save', {
+      id: p.id,
+      channels: ['x', 'bluesky'],
+      text: 'Out on X only',
+      action: 'queue',
+      updatedAt: failed.updatedAt,
+    })
+    const at = +new Date(again.scheduledAt)
+    expect(hm(at)).toBe(slot)
+    // Nothing goes to X then, so that time is still free for X.
+    const open = (await c.ok('posts.openTimes', { dates: [day(at)], channels: ['x'] }))[day(at)]
+    expect(open).toMatchObject([{ time: slot, channels: ['x'] }])
+    expect(+(await c.ok('posts.nextSlot', { channels: ['x'] })).at).toBe(at)
+    const q = await c.ok('posts.save', { channels: ['x'], text: 'X next', action: 'queue' })
+    expect(+new Date(q.scheduledAt)).toBe(at)
+  })
+})
+
+describe('LinkedIn photos and a deleted post', () => {
+  let s: Server
+  let up: ReturnType<typeof startUpstream>
+  let c: Awaited<ReturnType<typeof signIn>>
+  beforeAll(async () => {
+    up = startUpstream()
+    s = await startServer({ upstream: up.url, env: { WINGPOST_UPSTREAM_TIMEOUT_MS: '1000' } })
+    c = await signIn(s, 'full', 'Laptop')
+    await connectAll(c)
+    await connectLinkedIn(c)
+  })
+  afterAll(async () => {
+    await s.stop()
+    void up.stop()
+  })
+
+  test('a LinkedIn post deleted before its first comment goes out says so, and is not tried again', async () => {
+    // LinkedIn answers a comment on a post that is gone with 404.
+    up.fail['api.linkedin.com/rest/socialActions/'] = {
+      status: 404,
+      method: 'POST',
+      body: { status: 404, code: 'NOT_FOUND', message: 'Not Found' },
+    }
+    try {
+      const p = await c.ok('posts.save', {
+        channels: ['linkedin'],
+        text: 'Main post',
+        firstComment: 'Link in the comments',
+        action: 'now',
+      })
+      const failed = await waitForPost(c, p.id, 'failed')
+      expect(failed.targets[0].error).toBe(
+        'The post was deleted on LinkedIn, so the rest has nothing to go under. Take LinkedIn off this post, or delete the post.',
+      )
+      await c.ok('posts.remove', { id: p.id })
+    } finally {
+      delete up.fail['api.linkedin.com/rest/socialActions/']
+    }
+  })
+
+  test('a 24-megapixel camera photo goes to LinkedIn at full size, as LinkedIn takes up to 36 megapixels', async () => {
+    // A Nikon Z6 photo: 6048 x 4024, 24.3 megapixels, well under LinkedIn's 36,152,320 pixels.
+    const big = await addFile(c, photo(6048, 4024, false, true), 'camera.png')
+    up.clear()
+    const p = await c.ok('posts.save', {
+      channels: ['linkedin'],
+      text: 'Sharp',
+      media: [{ id: big.id }],
+      action: 'now',
+    })
+    await waitForPost(c, p.id, 'published', 30_000)
+    const put = up.find((x) => x.method === 'PUT' && x.path.startsWith('/dms-uploads/'))[0]
+    expect((await new Bun.Image(put.body).metadata()).width).toBe(6048)
+  }, 60_000)
+})
+
+describe('a see-through file on Bluesky', () => {
+  let s: Server
+  let up: ReturnType<typeof startUpstream>
+  let c: Awaited<ReturnType<typeof signIn>>
+  let root: string
+
+  beforeAll(async () => {
+    up = startUpstream()
+    s = await startServer({ upstream: up.url })
+    c = await signIn(s, 'full', 'Laptop')
+    await connectAll(c)
+    const p = await c.ok('posts.save', { channels: ['bluesky'], text: 'Launch day', action: 'now' })
+    const post = await waitForPost(c, p.id, 'published')
+    root = post.targets.find((t: any) => t.channelId === 'bluesky').remoteId
+  })
+  afterAll(async () => {
+    await s.stop()
+    void up.stop()
+  })
+
+  test('a see-through logo with EXIF reaches Bluesky see-through, without its EXIF', async () => {
+    // A see-through PNG logo that carries an EXIF chunk (as design tools and phones may write).
+    const png = photo(40, 40, true)
+    const tiff = Buffer.from([0x4d, 0x4d, 0, 0x2a, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0])
+    const chunk = Buffer.alloc(12 + tiff.length)
+    chunk.writeUInt32BE(tiff.length)
+    chunk.write('eXIf', 4)
+    tiff.copy(chunk, 8)
+    chunk.writeUInt32BE(crc32(chunk.subarray(4, 8 + tiff.length)), 8 + tiff.length)
+    // After IHDR (8-byte signature + 25-byte IHDR chunk).
+    const file = Buffer.concat([png.subarray(0, 33), chunk, png.subarray(33)])
+    const logo = await addFile(c, file, 'logo.png', 'Our logo')
+    expect(logo.seeThrough).toBe(true)
+    const check = await c.ok('posts.check', {
+      channels: ['bluesky'],
+      text: 'New logo',
+      media: [{ id: logo.id }],
+      action: 'now',
+    })
+    up.clear()
+    const p = await c.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'New logo',
+      media: [{ id: logo.id }],
+      action: 'now',
+    })
+    await waitForPost(c, p.id, 'published')
+    const sent: Uint8Array = up.find((x) => x.path.endsWith('uploadBlob'))[0].body
+    const isJpeg = sent[0] === 0xff && sent[1] === 0xd8
+    // Still a PNG (a JPEG would turn its background black), and where it was made is gone.
+    expect(check.problems).toEqual([])
+    expect(isJpeg).toBe(false)
+    expect(Buffer.from(sent).includes('eXIf')).toBe(false)
+  })
+})
+
+describe('X processing a long video', () => {
+  let up: ReturnType<typeof startUpstream>
+  let s: Server
+  let c: Client
+  beforeAll(async () => {
+    up = startUpstream()
+    s = await startServer({ upstream: up.url })
+    c = await signIn(s, 'full', 'Laptop')
+    await connectAll(c)
+  })
+  afterAll(async () => {
+    await s.stop()
+    void up.stop()
+  })
+
+  const settled = (id: string, ms = 30_000) =>
+    until(async () => {
+      const p = await c.ok('posts.get', { id })
+      return (p.status === 'published' || p.status === 'failed') && p
+    }, ms)
+
+  test('a long X video goes out once X is done processing it, even when X says to check every second', async () => {
+    const v = await uploadMp4(c)
+    const key = 'api.x.com/2/media/upload'
+    // X keeps saying "in progress, check again in 1 s" just over 60 times (a long video).
+    up.fail[key] = {
+      status: 200,
+      body: {
+        data: {
+          processing_info: { state: 'in_progress', check_after_secs: 1, progress_percent: 50 },
+        },
+      },
+      method: 'GET',
+      times: 61,
+    }
+    up.clear()
+    try {
+      const p = await c.ok('posts.save', {
+        channels: ['x'],
+        text: 'Long clip',
+        media: [{ id: v.id }],
+        action: 'now',
+      })
+      const done = await settled(p.id, 90_000)
+      expect(done.status).toBe('published')
+      // The video went up once: not uploaded again from the start while X was still working on it.
+      expect(up.find((x) => x.path === '/2/media/upload/initialize')).toHaveLength(1)
+    } finally {
+      delete up.fail[key]
+    }
+  }, 100_000)
+})
+
+describe('a Threads part deleted', () => {
+  let s: Server
+  let up: ReturnType<typeof startUpstream>
+  let c: Awaited<ReturnType<typeof signIn>>
+
+  beforeAll(async () => {
+    up = startUpstream()
+    s = await startServer({ upstream: up.url, env: { WINGPOST_UPSTREAM_TIMEOUT_MS: '1000' } })
+    c = await signIn(s, 'full', 'Laptop')
+    await connectThreads(c)
+  })
+  afterAll(async () => {
+    await s.stop()
+    void up.stop()
+  })
+
+  test('a thread whose second part was deleted on Threads says the second part is gone, not the post', async () => {
+    // Parts 1 and 2 go out (container and publish each); part 3's container answers that the post
+    // it replies to (part 2) is gone, in Meta's words.
+    up.fail['graph.threads.net/v1.0/77/threads'] = {
+      status: 400,
+      method: 'POST',
+      after: 4,
+      times: 1,
+      body: {
+        error: {
+          message: "Unsupported post request. Object with ID 'th9' does not exist.",
+          type: 'GraphMethodException',
+          code: 100,
+          error_subcode: 33,
+        },
+      },
+    }
+    try {
+      const p = await c.ok('posts.save', {
+        channels: ['threads'],
+        text: 'Main post',
+        thread: ['Second part', 'Third part'],
+        action: 'now',
+      })
+      const failed = await waitForPost(c, p.id, 'failed')
+      const error: string = failed.targets[0].error
+      // The main post is still on Threads: only part 2 was deleted.
+      expect(error).toContain('Part 2 was deleted on Threads')
+    } finally {
+      delete up.fail['graph.threads.net/v1.0/77/threads']
+    }
+  })
+})
+
+describe('Discord forum titles and thread webhooks', () => {
+  let s: Server
+  let up: ReturnType<typeof startUpstream>
+  let c: Awaited<ReturnType<typeof signIn>>
+
+  beforeAll(async () => {
+    up = startUpstream()
+    s = await startServer({ upstream: up.url, env: { WINGPOST_UPSTREAM_TIMEOUT_MS: '1000' } })
+    c = await signIn(s, 'full', 'Laptop')
+    await connectTelegram(c)
+    await connectDiscord(c)
+  })
+  afterAll(async () => {
+    await s.stop()
+    void up.stop()
+  })
+
+  const statusOf = async (id: string) =>
+    (await c.ok<any[]>('channels.list')).find((x) => x.id === id)
+
+  test('a Discord forum post whose text starts with a blank line is titled with its first words', async () => {
+    up.state.dcForum = true
+    try {
+      up.clear()
+      const p = await c.ok('posts.save', {
+        channels: ['discord'],
+        text: '\nBig news today\nMore below.',
+        action: 'now',
+      })
+      await waitForPost(c, p.id, 'published')
+      const titles = up
+        .find((x) => x.host === 'discord.com' && x.method === 'POST')
+        .map((x) => JSON.parse(x.body.payload_json).thread_name)
+        .filter(Boolean)
+      expect(titles).toEqual(['Big news today'])
+    } finally {
+      up.state.dcForum = false
+    }
+  })
+
+  test('a Discord webhook that posts in a thread says the thread was deleted, not the webhook', async () => {
+    // Discord lets a webhook post in a thread of its channel: its URL ends in ?thread_id=.
+    await c.ok('channels.saveKeys', {
+      id: 'discord',
+      keys: { webhook: `${DISCORD_HOOK}?thread_id=777` },
+    })
+    await c.ok('channels.test', { id: 'discord' })
+    const key = 'discord.com/api/webhooks/111/dc-secret'
+    // A moderator deletes the thread: the webhook is still there.
+    up.fail[key] = {
+      status: 404,
+      body: { message: 'Unknown Channel', code: 10003 },
+      method: 'POST',
+      times: 1,
+    }
+    try {
+      const p = await c.ok('posts.save', { channels: ['discord'], text: 'Update', action: 'now' })
+      const failed = await waitForPost(c, p.id, 'failed')
+      expect(failed.targets[0].error).not.toContain('webhook no longer exists')
+      expect((await statusOf('discord')).status).not.toBe('expired')
+    } finally {
+      delete up.fail[key]
+      await connectDiscord(c)
+    }
   })
 })

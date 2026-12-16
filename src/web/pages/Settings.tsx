@@ -582,6 +582,7 @@ const PAGE = 50
 /** The audit log: who did what, kept for 90 days. */
 function Activity() {
   const { tz } = useApp()
+  const heading = React.useRef<HTMLHeadingElement>(null)
   const [action, setAction] = React.useState('')
   const [qs, setQs] = React.useState('')
   // Search once typing pauses, not on every key.
@@ -608,7 +609,9 @@ function Activity() {
   return (
     <>
       <div className="set-intro">
-        <h3>Activity</h3>
+        <h3 ref={heading} tabIndex={-1}>
+          Activity
+        </h3>
         <p className="muted small">
           Who did what, and when. Kept for 90 days. Secret values are never logged.
         </p>
@@ -657,7 +660,10 @@ function Activity() {
               type="button"
               className="btn sm"
               disabled={q.isFetchingNextPage}
-              onClick={() => void q.fetchNextPage()}
+              // The last page takes the button away: focus moves to the log's heading.
+              onClick={() =>
+                void q.fetchNextPage().then((r) => !r.hasNextPage && heading.current?.focus())
+              }
             >
               Show older
             </button>

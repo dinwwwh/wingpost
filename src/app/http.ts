@@ -145,7 +145,8 @@ const routes: HttpRoute[] = [
     if (path !== 'api/export') return
     if (!actor || !allows(actor.scope, 'full'))
       return deny(actor ? 403 : 401, 'Export needs full access')
-    return exportAll(inst, actor)
+    exported(inst, actor)
+    return exportAll(inst)
   },
 
   ({ inst, path }) => {
@@ -191,9 +192,12 @@ export const appRoutes: HttpRoute[] = [
 /** Rows per page of the export: the app answers other requests between pages. */
 const PAGE = 250
 
-/** Every post, reply, analytics number and media file as one tar. Used by the web app and `wingpost export`. */
-export async function exportAll(inst: Instance, actor: Actor) {
+/** Logs an export: from the web app as it starts, from the command line once it is saved. */
+export const exported = (inst: Instance, actor: Actor) =>
   inst.audit.add(actor, 'data.export', 'Exported posts, replies, analytics and media')
+
+/** Every post, reply, analytics number and media file as one tar. Used by the web app and `wingpost export`. */
+export async function exportAll(inst: Instance) {
   const files = media.list(inst)
   const head = {
     exportedAt: inst.now().toISOString(),

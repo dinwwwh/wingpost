@@ -3603,3 +3603,226 @@ describe('Instagram and Threads replies when something is off', () => {
     })
   })
 })
+
+describe('analytics after picking another Facebook Page and back', () => {
+  /** A server of its own, with every channel connected (Facebook posting as My Page). */
+  async function fresh(setup?: (up: ReturnType<typeof startUpstream>) => void) {
+    const up = startUpstream()
+    setup?.(up)
+    const s = await startServer({ upstream: up.url, env: { WINGPOST_UPSTREAM_TIMEOUT_MS: '1000' } })
+    const c = await signIn(s, 'full', 'Laptop')
+    await connectAll(c)
+    return { up, c, stop: async () => (await s.stop(), void up.stop()) }
+  }
+
+  test("a Facebook Page's posts still show in Analytics after picking another Page and back", async () => {
+    const { c, stop } = await fresh()
+    try {
+      const p = await c.ok('posts.save', { channels: ['facebook'], text: 'Hello', action: 'now' })
+      await waitForPost(c, p.id, 'published')
+      const posts = async () =>
+        (await c.ok('analytics.report', { days: 7, channel: 'facebook' })).byChannel.find(
+          (x: any) => x.id === 'facebook',
+        ).posts
+      expect(await posts()).toBe(1)
+      await c.ok('channels.choose', { id: 'facebook', accountId: '777' })
+      expect(await posts()).toBe(0) // Side Page has posted nothing
+      await c.ok('channels.choose', { id: 'facebook', accountId: '555' })
+      // My Page again: its post is its own.
+      expect(await posts()).toBe(1)
+    } finally {
+      await stop()
+    }
+  })
+})
+
+describe('analytics with LinkedIn', () => {
+  let s: Server
+  let up: ReturnType<typeof startUpstream>
+  let c: Awaited<ReturnType<typeof signIn>>
+  beforeAll(async () => {
+    up = startUpstream()
+    s = await startServer({ upstream: up.url, env: { WINGPOST_UPSTREAM_TIMEOUT_MS: '1000' } })
+    c = await signIn(s, 'full', 'Laptop')
+    await connectAll(c)
+    await connectLinkedIn(c)
+  })
+  afterAll(async () => {
+    await s.stop()
+    void up.stop()
+  })
+
+  test('Analytics leaves LinkedIn out quietly, without saying its numbers could not be fetched', async () => {
+    const p = await c.ok('posts.save', {
+      channels: ['linkedin', 'bluesky'],
+      text: 'Numbers please',
+      action: 'now',
+    })
+    await waitForPost(c, p.id, 'published')
+    const r = await c.ok('analytics.report', { days: 7 })
+    // LinkedIn gives personal profiles no numbers: it is listed as having none, not as a failure
+    // ("Numbers from LinkedIn could not be fetched: ") with no reason.
+    expect(r.noNumbers).toEqual(['LinkedIn'])
+    expect(r.failed).toEqual([])
+  })
+})
+
+describe('Bluesky replies with links', () => {
+  let s: Server
+  let up: ReturnType<typeof startUpstream>
+  let c: Awaited<ReturnType<typeof signIn>>
+  let root: string
+
+  beforeAll(async () => {
+    up = startUpstream()
+    s = await startServer({ upstream: up.url })
+    c = await signIn(s, 'full', 'Laptop')
+    await connectAll(c)
+    const p = await c.ok('posts.save', { channels: ['bluesky'], text: 'Launch day', action: 'now' })
+    const post = await waitForPost(c, p.id, 'published')
+    root = post.targets.find((t: any) => t.channelId === 'bluesky').remoteId
+  })
+  afterAll(async () => {
+    await s.stop()
+    void up.stop()
+  })
+
+  test('a Bluesky reply with a long link shows the whole address in the inbox', async () => {
+    // bsky.app posts a long link shortened in the text ("example.com/docs/getting-..."), with the
+    // whole address only in its link facet, as Wingpost itself does when it posts.
+    const full = 'https://example.com/docs/getting-started-with-wingpost?ref=bsky'
+    const text = 'Try example.com/docs/getti... it helped me'
+    const enc = new TextEncoder()
+    const start = enc.encode('Try ').length
+    const end = start + enc.encode('example.com/docs/getti...').length
+    const now = new Date().toISOString()
+    up.state.bskyNotifications = [
+      {
+        uri: 'at://did:plc:ann/app.bsky.feed.post/l1',
+        cid: 'lc1',
+        reason: 'reply',
+        indexedAt: now,
+        author: { did: 'did:plc:ann', handle: 'ann.bsky.social', displayName: 'Ann' },
+        record: {
+          text,
+          createdAt: now,
+          facets: [
+            {
+              index: { byteStart: start, byteEnd: end },
+              features: [{ $type: 'app.bsky.richtext.facet#link', uri: full }],
+            },
+          ],
+          reply: { root: { uri: root, cid: 'cid1' }, parent: { uri: root, cid: 'cid1' } },
+        },
+      },
+    ]
+    await c.ok('inbox.sync')
+    const ann = (await c.ok('inbox.threads', { channel: 'bluesky' })).threads.find(
+      (t: any) => t.author === 'Ann',
+    )
+    // The person can only follow the link if its address is there: "example.com/docs/getti..." leads nowhere.
+    expect(ann.snippet).toContain(full)
+  })
+})
+
+describe('a reply hidden on Threads', () => {
+  let s: Server
+  let up: ReturnType<typeof startUpstream>
+  let c: Awaited<ReturnType<typeof signIn>>
+
+  beforeAll(async () => {
+    up = startUpstream()
+    s = await startServer({ upstream: up.url, env: { WINGPOST_UPSTREAM_TIMEOUT_MS: '1000' } })
+    c = await signIn(s, 'full', 'Laptop')
+    await connectThreads(c)
+  })
+  afterAll(async () => {
+    await s.stop()
+    void up.stop()
+  })
+
+  test('a reply hidden on Threads does not show up in the inbox', async () => {
+    const p = await c.ok('posts.save', { channels: ['threads'], text: 'Hide test', action: 'now' })
+    const id = (await waitForPost(c, p.id, 'published')).targets[0].remoteId
+    const at = new Date().toISOString()
+    // The owner hid this reply on Threads (spam): Threads still lists it to the owner, marked hidden.
+    up.state.thReplies[id] = [
+      { id: 'ok1', text: 'Nice post', username: 'kim', timestamp: at, hide_status: 'NOT_HUSHED' },
+      {
+        id: 'spam1',
+        text: 'Buy followers at spam.example',
+        username: 'spammer',
+        timestamp: at,
+        hide_status: 'HIDDEN',
+      },
+    ]
+    await c.ok('inbox.sync')
+    const shown = (await c.ok('inbox.threads', { channel: 'threads' })).threads.map(
+      (t: any) => t.snippet,
+    )
+    expect(shown).toContain('Nice post')
+    expect(shown).not.toContain('Buy followers at spam.example')
+  })
+})
+
+describe('comments hidden on Facebook and Instagram', () => {
+  let s: Server
+  let up: ReturnType<typeof startUpstream>
+  let c: Awaited<ReturnType<typeof signIn>>
+  beforeAll(async () => {
+    up = startUpstream()
+    s = await startServer({ upstream: up.url })
+    c = await signIn(s, 'full', 'Laptop')
+    await connectAll(c)
+  })
+  afterAll(async () => {
+    await s.stop()
+    void up.stop()
+  })
+
+  test('a Facebook comment hidden on the Page stays out of the inbox', async () => {
+    const at = new Date().toISOString()
+    up.state.fbComments = [
+      {
+        id: '555_1_h1',
+        from: { id: '81', name: 'Spammer' },
+        message: 'Cheap followers',
+        created_time: at,
+        is_hidden: true,
+      },
+      { id: '555_1_h2', from: { id: '82', name: 'Hana' }, message: 'Nice one', created_time: at },
+    ]
+    await c.ok('inbox.sync')
+    const authors = (await c.ok('inbox.threads', { channel: 'facebook' })).threads.map(
+      (t: any) => t.author,
+    )
+    expect(authors).toEqual(['Hana'])
+  })
+
+  test('an Instagram comment hidden on Instagram stays out of the inbox', async () => {
+    await connectInstagram(c)
+    await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+    let id: string
+    try {
+      const p = await c.ok('posts.save', {
+        channels: ['instagram'],
+        text: 'Hidden ones',
+        media: [{ id: (await uploadPng(c)).id }],
+        action: 'now',
+      })
+      id = (await waitForPost(c, p.id, 'published')).targets[0].remoteId
+    } finally {
+      await c.ok('settings.savePublicUrl', { url: s.base })
+    }
+    const at = new Date().toISOString()
+    up.state.igComments[id] = [
+      { id: 'h2', text: 'Love it', username: 'ivy', timestamp: at },
+      { id: 'h1', text: 'Cheap followers', username: 'spam.bot', timestamp: at, hidden: true },
+    ]
+    await c.ok('inbox.sync')
+    const authors = (await c.ok('inbox.threads', { channel: 'instagram' })).threads.map(
+      (t: any) => t.author,
+    )
+    expect(authors).toEqual(['ivy'])
+  })
+})

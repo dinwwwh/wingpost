@@ -604,6 +604,14 @@ export async function fit(m: MediaFile, takes: Media): Promise<MediaFile> {
   const src = await m.file.bytes()
   const exif = !!takes.keepsExif && (m.mime === 'image/jpeg' || hasExifChunk(src, m.mime))
   if (!(over || exif || type || big)) return m
+  // Only its EXIF must go: a PNG or WebP stays one, so see-through parts do not turn black.
+  if (!(over || type || big) && m.mime !== 'image/jpeg') {
+    const img = new Bun.Image(src, LIMIT)
+    const out = await oneAtATime(() =>
+      (m.mime === 'image/png' ? img.png() : img.webp()).blob(),
+    ).catch(() => null)
+    if (out && (!max || out.size <= max)) return { ...m, size: out.size, file: out }
+  }
   for (const [side, quality] of [
     [2048, 85],
     [2048, 70],

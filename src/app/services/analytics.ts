@@ -26,11 +26,11 @@ const SETTLED_MS = 30 * 86400_000
 
 /** Leaves out posts from before a channel moved to another account: they were the old one's. */
 function ownedNow(inst: Instance) {
-  const since = new Map<string, Date>()
-  return (r: { channelId: string; publishedAt: Date | null }) => {
-    let d = since.get(r.channelId)
-    if (!d) since.set(r.channelId, (d = channels.accountSince(inst, r.channelId)))
-    return !!r.publishedAt && r.publishedAt >= d
+  const rows = new Map<string, typeof channelRows.$inferSelect | undefined>()
+  return (t: { channelId: string; accountId: string | null; publishedAt: Date | null }) => {
+    if (!rows.has(t.channelId)) rows.set(t.channelId, channels.find(inst, t.channelId))
+    const r = rows.get(t.channelId)
+    return !!t.publishedAt && !(r && channels.fromOther(inst, r, t))
   }
 }
 
@@ -48,6 +48,7 @@ async function refresh(inst: Instance, since: Date, channel?: string): Promise<S
       remoteId: postTargets.remoteId,
       remoteParts: postTargets.remoteParts,
       publishedAt: postTargets.publishedAt,
+      accountId: postTargets.accountId,
     })
     .from(postTargets)
     .leftJoin(
@@ -205,6 +206,7 @@ export async function report(
       channelId: postTargets.channelId,
       platform: channelRows.platform,
       publishedAt: sql`${postTargets.publishedAt}`.mapWith(postTargets.publishedAt),
+      accountId: postTargets.accountId,
       text: channelText,
       impressions: n(metrics.impressions),
       likes: n(metrics.likes),
@@ -338,9 +340,12 @@ export async function report(
         return c.posts && why ? [{ name: c.name, error: why }] : []
       }),
       // Analytics wanted, but the platform did not grant it: say how to fix it.
-      ...unread
-        .filter((c) => !channels.turnedOff(inst, c.id, 'analytics'))
-        .map((c) => ({ name: c.name, error: channels.cannot(inst, c.id, 'analytics') ?? '' })),
+      // (A platform with no numbers at all, like LinkedIn or Telegram, is only left out.)
+      ...unread.flatMap((c) => {
+        const why =
+          !channels.turnedOff(inst, c.id, 'analytics') && channels.cannot(inst, c.id, 'analytics')
+        return why ? [{ name: c.name, error: why }] : []
+      }),
     ],
     /** Channels with posts in this period but no numbers (Telegram, or analytics off), left out. */
     noNumbers: unread

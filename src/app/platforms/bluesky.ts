@@ -272,6 +272,31 @@ const S32 = '234567abcdefghijklmnopqrstuvwxyz'
  * A record key (TID) that is the same on every try. Keys look like `<ms>|<seed>|<i>|<words>`: the
  * time part gives a normal-looking TID, the rest picks the clock bits.
  */
+/**
+ * A reply's text with each link that bsky.app shows cut short ("example.com/docs/getti...") put back
+ * whole from its facet. Link text that is not the address itself stays.
+ */
+function fullText(r: { text?: string; facets?: any[] } | undefined): string {
+  const enc = new TextEncoder()
+  let b = enc.encode(r?.text ?? '')
+  const links = (r?.facets ?? [])
+    .flatMap((f) => {
+      const uri = f?.features?.find((x: any) => x?.$type === 'app.bsky.richtext.facet#link')?.uri
+      const { byteStart: s, byteEnd: e } = f?.index ?? {}
+      return typeof uri === 'string' && Number.isInteger(s) && Number.isInteger(e)
+        ? [{ s, e, uri }]
+        : []
+    })
+    .toSorted((x, y) => y.s - x.s)
+  for (const { s, e, uri } of links) {
+    if (s < 0 || e > b.length || s >= e) continue
+    const shown = new TextDecoder().decode(b.subarray(s, e)).replace(/(\.\.\.|…)$/, '')
+    if (!uri.replace(/^https?:\/\//, '').startsWith(shown) && !uri.startsWith(shown)) continue
+    b = new Uint8Array([...b.subarray(0, s), ...enc.encode(uri), ...b.subarray(e)])
+  }
+  return new TextDecoder().decode(b)
+}
+
 function rkeyFor(key: string): string {
   const [ms, seed, i, words] = key.split('|')
   const h = Number(BigInt('0x' + sha256(`${seed}-${i}-${words}`).slice(0, 8)) % 1024n)
@@ -518,7 +543,7 @@ export const bluesky: Platform = {
           postRemoteId: rootUri?.includes(s.did) ? rootUri : (parentUri ?? quoted),
           authorName: n.author?.displayName || n.author?.handle,
           authorHandle: '@' + n.author?.handle,
-          text: n.record?.text ?? '',
+          text: fullText(n.record),
           createdAt: at,
           replyRef: JSON.stringify({
             uri: n.uri,

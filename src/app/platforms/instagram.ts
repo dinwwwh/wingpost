@@ -290,7 +290,7 @@ export function instagramPosting(meta: MetaApi) {
       const { userId, username } = tokenOf(ctx)
       // Comments come per post: look at the 10 newest posts that have any, with each comment's replies.
       const posts = await api(ctx, `${userId}/media`, { fields: 'id,comments_count', limit: '10' })
-      const fields = 'id,text,timestamp,username'
+      const fields = 'id,text,timestamp,username,hidden'
       const out: RemoteReply[] = []
       // How many comments each post had at the last check, and when that was.
       const at = Date.now()
@@ -320,7 +320,8 @@ export function instagramPosting(meta: MetaApi) {
         for (const top of comments) {
           for (const c of [top, ...(top.replies?.data ?? [])]) {
             const at = new Date(c.timestamp)
-            if (at < since || c.username === username) continue
+            // A comment hidden on Instagram (spam) stays out of the inbox.
+            if (at < since || c.username === username || c.hidden) continue
             out.push({
               remoteId: c.id,
               threadKey: `instagram:${c.username}:${post.id}`,

@@ -19,6 +19,8 @@ import { shift } from '../time'
 import { newCode, newId, newToken, normalizeCode, sha256 } from './tokens'
 
 const CODE_TTL_MS = 10 * 60 * 1000
+/** As long as the session cookie lasts (400 days, the most browsers allow). */
+export const SESSION_IDLE_MS = 400 * 86400_000
 
 // Rows as the app sees them: never the token hash.
 const { tokenHash: _s, ...sessionCols } = getTableColumns(sessions)
@@ -26,7 +28,10 @@ const { tokenHash: _t, ...tokenCols } = getTableColumns(apiTokens)
 type SessionRow = Omit<typeof sessions.$inferSelect, 'tokenHash'>
 type ApiTokenRow = Omit<typeof apiTokens.$inferSelect, 'tokenHash'>
 
-/** One home or office network: an IPv6 address's /64 (one line gets a whole /64), else the address. */
+/**
+ * One home or office network: an IPv6 address's /48 (a line or a free tunnel gets a whole /48, so
+ * its /64s are not each a network of their own), else the address.
+ */
 function network(raw: string): string {
   // Some proxies add the port ("203.0.113.9:51234", "[2001:db8::1]:443"): it changes every time.
   const ip = raw.replace(/^\[(.+)\](?::\d+)?$/, '$1').replace(/^([\d.]+):\d+$/, '$1')
@@ -38,7 +43,7 @@ function network(raw: string): string {
   const a = head ? head.split(':') : []
   const b = tail ? tail.split(':') : []
   const all = tail === undefined ? a : [...a, ...Array(8 - a.length - b.length).fill('0'), ...b]
-  return `${all.slice(0, 4).join(':').toLowerCase()}::/64`
+  return `${all.slice(0, 3).join(':').toLowerCase()}::/48`
 }
 
 /** Access codes, browser sessions and API (MCP) tokens for one instance. */
@@ -148,6 +153,11 @@ export class AuthStore {
       .get()
     if (!s) return null
     const t = this.now()
+    // Not used for longer than its cookie lasts: signed out here too.
+    if (t.getTime() - s.lastSeenAt.getTime() > SESSION_IDLE_MS) {
+      this.db.delete(sessions).where(eq(sessions.id, s.id)).run()
+      return null
+    }
     if (t.getTime() - s.lastSeenAt.getTime() > 60_000)
       this.db.update(sessions).set({ lastSeenAt: t }).where(eq(sessions.id, s.id)).run()
     return s

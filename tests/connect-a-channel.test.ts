@@ -1937,3 +1937,83 @@ describe('signing in with a platform goes wrong', () => {
     expect(perm('instagram_business_content_publish')).toBe(true)
   })
 })
+
+describe('connecting another Facebook Page', () => {
+  /** A server of its own, with every channel connected (Facebook posting as My Page). */
+  async function fresh(setup?: (up: ReturnType<typeof startUpstream>) => void) {
+    const up = startUpstream()
+    setup?.(up)
+    const s = await startServer({ upstream: up.url, env: { WINGPOST_UPSTREAM_TIMEOUT_MS: '1000' } })
+    const c = await signIn(s, 'full', 'Laptop')
+    await connectAll(c)
+    return { up, c, stop: async () => (await s.stop(), void up.stop()) }
+  }
+
+  test('adding a second Facebook account when the sign-in gave only the Page already connected says to tick another Page, not to sign out', async () => {
+    const { up, c, stop } = await fresh()
+    try {
+      // Only My Page was ticked in Facebook's dialog, and the first Facebook account posts as it.
+      up.state.fbUnticked = ['777']
+      const two = await c.ok('channels.add', { platform: 'facebook', app: 'facebook' })
+      const { url } = await c.ok('channels.connect', { id: two.id })
+      const state = new URL(url).searchParams.get('state')
+      const r = await c.fetch(`oauth/facebook/callback?code=good-code&state=${state}`, {
+        redirect: 'manual',
+      })
+      const error = decodeURIComponent(
+        new URL(r.headers.get('location')!).searchParams.get('error') ?? '',
+      )
+      expect(error).toContain('already connected')
+      // Signing out of Facebook changes nothing: the same person manages the same Pages. What
+      // helps is ticking another Page in Facebook's dialog.
+      expect(error).not.toContain('sign out')
+      expect(error).toContain('Page')
+    } finally {
+      await stop()
+    }
+  })
+})
+
+describe('a sign-in while the public URL changes', () => {
+  let s: Server
+  let up: ReturnType<typeof startUpstream>
+  beforeAll(async () => {
+    up = startUpstream()
+    s = await startServer({ upstream: up.url })
+  })
+  afterAll(async () => {
+    await s.stop()
+    void up.stop()
+  })
+
+  test('a Facebook sign-in started just before the public URL changed still connects', async () => {
+    const c = await signIn(s)
+    await c.ok('channels.add', { platform: 'facebook' })
+    await c.ok('channels.saveKeys', { id: 'facebook', keys: { appId: '123', appSecret: 'sec' } })
+    // The person clicks Connect: Facebook's page opens with this server's callback URL.
+    const { url } = await c.ok('channels.connect', { id: 'facebook' })
+    const dialog = new URL(url)
+    const asked = dialog.searchParams.get('redirect_uri')
+    expect(asked).toBe(`${s.base}oauth/facebook/callback`)
+    // Meanwhile the public URL is changed (another tab, another admin, the command line): same
+    // server, another name for it.
+    await c.ok('settings.savePublicUrl', { url: `http://localhost:${s.port}/` })
+    try {
+      up.clear()
+      // Facebook sends the browser back to the callback URL it was given, with a code.
+      const res = await c.fetch(
+        `oauth/facebook/callback?code=good-code&state=${dialog.searchParams.get('state')}`,
+        { redirect: 'manual' },
+      )
+      expect(res.headers.get('location')).toContain('connected=1')
+      // Facebook only trades the code when redirect_uri is the one its dialog was opened with;
+      // any other is refused ("redirect_uri isn't identical"), and the person cannot connect.
+      const trade = up.find(
+        (x) => x.path.endsWith('/oauth/access_token') && x.query.code === 'good-code',
+      )[0]
+      expect(trade.query.redirect_uri).toBe(asked!)
+    } finally {
+      await c.ok('settings.savePublicUrl', { url: s.base })
+    }
+  })
+})

@@ -14,7 +14,7 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { Command, InvalidArgumentError, Option } from 'commander'
 
 import { wingpostApp } from './app'
-import { appRoutes, exportAll } from './app/http'
+import { appRoutes, exportAll, exported } from './app/http'
 import { MAX_UPLOAD } from './app/platforms/count'
 import { router } from './app/router'
 import { setPublicUrl } from './app/services/settings'
@@ -620,7 +620,8 @@ async function run(cmd: string, args: string[], flags: Flags) {
       const file = join(cfg.dataDir, `${BRAND.bin}-export.tar`)
       const out =
         args[0] ?? (ask ? asPath(await text('Save the export as', { initial: file })) : file)
-      await saveTo(out, () => exportAll(inst, CLI))
+      await saveTo(out, () => exportAll(inst))
+      exported(inst, CLI)
       console.log(out)
       return
     }

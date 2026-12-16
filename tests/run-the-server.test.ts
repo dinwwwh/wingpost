@@ -1,14 +1,26 @@
 import { Database } from 'bun:sqlite'
-import { describe, expect, test } from 'bun:test'
-import { readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { afterEach, describe, expect, test } from 'bun:test'
+import {
+  chmodSync,
+  chownSync,
+  copyFileSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs'
 import { join, resolve } from 'node:path'
 
 import {
+  BIN,
   client,
   connectAll,
   connectThreads,
   freePort,
   listFiles,
+  runCli,
   serverDb,
   signIn,
   startServer,
@@ -510,5 +522,163 @@ describe('the public URL', () => {
       await s.stop()
       void up.stop()
     }
+  })
+})
+
+// A data folder on a disk in trouble, or with backups/ made by another user.
+describe('starting on a disk in trouble', () => {
+  const ROOT = resolve(import.meta.dir, '..')
+  const root = process.getuid?.() === 0
+
+  /** Runs a command, stopped after `ms` (a server that starts when it should not still ends). */
+  async function cli(dir: string, args: string[], ms = 20_000) {
+    const p = Bun.spawn([...BIN, ...args, '--data', dir], { stdout: 'pipe', stderr: 'pipe' })
+    const timer = setTimeout(() => p.kill(9), ms)
+    const [out, err, code] = [
+      await new Response(p.stdout).text(),
+      await new Response(p.stderr).text(),
+      await p.exited,
+    ]
+    clearTimeout(timer)
+    return { out, err, code }
+  }
+
+  /** A small disk of its own (a tmpfs), as a home server's data disk or a NAS share. */
+  const mounted: string[] = []
+  function smallDisk(mb: number) {
+    const dir = tmp('wp-disk')
+    const r = Bun.spawnSync(['mount', '-t', 'tmpfs', '-o', `size=${mb}m`, 'tmpfs', dir])
+    if (r.exitCode !== 0) throw new Error(`mount: ${r.stderr.toString()}`)
+    mounted.push(dir)
+    return {
+      dir,
+      /** Fills it up, as a disk full of downloads or logs. */
+      fill: () => Bun.spawnSync(['dd', 'if=/dev/zero', `of=${join(dir, 'fill')}`, 'bs=4k']),
+      /** As the system does to a disk with errors (errors=remount-ro). */
+      readOnly: () => {
+        const x = Bun.spawnSync(['mount', '-o', 'remount,ro', dir])
+        if (x.exitCode !== 0) throw new Error(`remount: ${x.stderr.toString()}`)
+      },
+    }
+  }
+  afterEach(() => {
+    for (const d of mounted.splice(0)) Bun.spawnSync(['umount', '-l', d])
+  })
+
+  /** A data folder as the first release left it: it upgrades at the next start. */
+  function firstReleaseFolder(dir: string) {
+    const sql = (f: string) => readFileSync(join(ROOT, f), 'utf8')
+    const db = new Database(join(dir, 'wingpost.sqlite'))
+    db.exec(sql('src/core/drizzle/0000_init.sql'))
+    db.exec(sql('src/app/drizzle/0000_init.sql'))
+    db.exec('CREATE TABLE _migrations (id TEXT PRIMARY KEY, applied_at INTEGER NOT NULL)')
+    db.exec("INSERT INTO _migrations VALUES ('core:0000_init', 1), ('app:0000_init', 1)")
+    db.exec(`INSERT INTO posts (id, status, text, created_at, updated_at)
+           VALUES ('p1', 'published', 'Old post', 1, 1)`)
+    db.close()
+  }
+
+  describe('the data folder when its disk is in trouble', () => {
+    test.skipIf(!root)('a server started on a full disk says the disk is full', async () => {
+      const disk = smallDisk(8)
+      const data = join(disk.dir, 'data')
+      expect((await cli(data, ['migrate'])).code).toBe(0)
+      disk.fill()
+      for (const args of [
+        ['serve', '--port', String(freePort()), '--host', '127.0.0.1'],
+        ['access-code'],
+      ]) {
+        const r = await cli(data, args)
+        expect(r.code).not.toBe(0)
+        // Not SQLite's "disk I/O error", which reads as a failing disk.
+        expect(r.err).not.toContain('disk I/O error')
+        expect(r.err).toContain(`The disk holding ${data} is full. Free some space`)
+      }
+    })
+
+    test.skipIf(!root)(
+      'a data folder whose disk turned read-only says so, not to give this user write access',
+      async () => {
+        const disk = smallDisk(8)
+        const data = join(disk.dir, 'data')
+        expect((await cli(data, ['migrate'])).code).toBe(0)
+        disk.readOnly()
+        const r = await cli(data, ['serve', '--port', String(freePort()), '--host', '127.0.0.1'])
+        expect(r.code).not.toBe(0)
+        // chown and chmod cannot fix a read-only disk.
+        expect(r.err).toMatch(/read-only/i)
+        expect(r.err).not.toContain('read and write access')
+      },
+    )
+
+    test.skipIf(!root)(
+      'an export that could not be saved (a full disk) is not in Activity as exported',
+      async () => {
+        const dir = tmp('wp-export')
+        expect((await runCli(dir, 'migrate')).code).toBe(0)
+        const disk = smallDisk(1)
+        disk.fill()
+        const r = await runCli(dir, 'export', join(disk.dir, 'mine.tar'))
+        expect(r.code).toBe(1)
+        const db = new Database(join(dir, 'wingpost.sqlite'), { readonly: true })
+        try {
+          expect(db.query("SELECT summary FROM audit WHERE action = 'data.export'").all()).toEqual(
+            [],
+          )
+        } finally {
+          db.close()
+        }
+      },
+    )
+  })
+
+  describe('upgrading a data folder', () => {
+    test.skipIf(!root)(
+      'an upgrade that cannot write its copy in backups/ says in plain words that backups/ is the folder to fix',
+      async () => {
+        // backups/ made by a command once run with sudo (as Wingpost makes it, 0700, or 0755); the
+        // rest is the server user's.
+        for (const mode of [0o700, 0o755]) {
+          const home = tmp('wp-home')
+          chmodSync(home, 0o755)
+          const dir = join(home, 'data')
+          mkdirSync(dir)
+          firstReleaseFolder(dir)
+          chownSync(dir, 1000, 1000)
+          chownSync(join(dir, 'wingpost.sqlite'), 1000, 1000)
+          mkdirSync(join(dir, 'backups'))
+          chmodSync(join(dir, 'backups'), mode)
+          const bun = join(home, 'bun')
+          copyFileSync(process.execPath, bun)
+          chmodSync(bun, 0o755)
+          const p = Bun.spawnSync(
+            [
+              'setpriv',
+              '--reuid=1000',
+              '--regid=1000',
+              '--clear-groups',
+              bun,
+              join(ROOT, 'src/main.ts'),
+              'migrate',
+              '--data',
+              dir,
+            ],
+            { env: { ...process.env, HOME: home }, cwd: '/' },
+          )
+          const err = p.stderr.toString()
+          expect(p.exitCode).toBe(1)
+          // Not Node's "EACCES: permission denied, rm ..." for a copy that was never made.
+          expect(err).not.toContain('EACCES')
+          // The database is this user's and writable: the folder in the way is backups/.
+          expect(err).not.toContain(`Cannot use ${join(dir, 'wingpost.sqlite')}.`)
+          expect(err).toContain(join(dir, 'backups'))
+          expect(err).toContain('Give user 1000 read and write access')
+          // Nothing was changed.
+          const db = new Database(join(dir, 'wingpost.sqlite'), { readonly: true })
+          expect(db.query('SELECT count(*) AS n FROM _migrations').get()).toEqual({ n: 2 })
+          db.close()
+        }
+      },
+    )
   })
 })

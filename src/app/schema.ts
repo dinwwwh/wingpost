@@ -86,6 +86,8 @@ export const postTargets = sqliteTable(
     remoteParts: text({ mode: 'json' }).$type<string[]>(),
     error: text(),
     publishedAt: integer({ mode: 'timestamp_ms' }),
+    /** The account its first part went out from: the channel may move to another one later. */
+    accountId: text(),
     /** Index of the part being sent right now. Still set after a crash or a lost answer: the outcome is unknown. */
     sending: integer(),
     /** A rate limit said to wait until then: the post's other channels go on without it. */

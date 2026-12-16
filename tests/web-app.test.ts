@@ -1902,9 +1902,10 @@ describe('web app', () => {
     await dialog.locator('.tp-text').nth(1).fill('b'.repeat(320))
     await see(alert, 'Thread post 2 is 20 characters too long for Bluesky.')
     expect(await dialog.locator('.tnum').last().textContent()).toBe('2/2')
-    // The part named in the problem is the one labelled with that number.
+    // The part named in the problem is the one labelled with that number, and the empty one says so.
     const long = dialog.getByLabel('Thread post 2', { exact: true })
     expect(await long.inputValue()).toBe('b'.repeat(320))
+    await see(dialog.getByRole('button', { name: 'Remove post 2 (empty)' }))
     await ctx.close()
   }, 30_000)
 
@@ -6555,15 +6556,35 @@ describe('the Media page, from the keyboard and when it cannot load', () => {
       }
     }, 30_000)
 
+    test('a file added while another uploads is uploaded too', async () => {
+      const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+      try {
+        await login(page, 'Two at once')
+        await page.goto(s.base + 'media')
+        await see(page.getByText(/ used$/))
+        await page.route('**/api/media?*', async (r) => {
+          await new Promise((ok) => setTimeout(ok, 800))
+          await r.continue()
+        })
+        const input = page.locator('.med-tool input[type=file]')
+        await input.setInputFiles({ name: 'first.png', mimeType: 'image/png', buffer: PNG })
+        await see(page.getByRole('button', { name: 'Uploading…' }))
+        await input.setInputFiles({ name: 'second.png', mimeType: 'image/png', buffer: PNG })
+        await see(page.locator('.mtile', { hasText: 'first.png' }))
+        await see(page.locator('.mtile', { hasText: 'second.png' }))
+        await see(page.getByRole('button', { name: 'Upload', exact: true }))
+      } finally {
+        await page.close()
+      }
+    }, 30_000)
+
     test('a library that cannot load says so, rather than showing no files and 0 B used', async () => {
       const c = await signIn(s, 'full', 'API')
       await uploadPng(c, 'there.png')
       const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
       try {
         await login(page, 'Patchy')
-        await page.route('**/api/rpc/media/list*', (r) =>
-          r.fulfill({ status: 500, contentType: 'application/json', body: '{}' }),
-        )
+        await page.route('**/api/rpc/media/list*', (r) => r.abort('internetdisconnected'))
         await page.goto(s.base + 'media')
         await see(page.locator('.med-tool'))
         // Asked three times (two retries), then given up.
@@ -6714,4 +6735,708 @@ describe('what is next stays in view on a phone', () => {
       await ctx.close()
     }, 30_000)
   })
+})
+
+// The Inbox on a computer: keyboard use, replies being written, and counts that agree.
+describe('the Inbox on a computer', () => {
+  let browser: Browser
+  const live: { s: Server; up: ReturnType<typeof startUpstream> }[] = []
+  beforeAll(async () => {
+    browser = await chromium.launch()
+  })
+  afterAll(async () => {
+    await browser?.close()
+    for (const x of live) {
+      await x.s.stop()
+      void x.up.stop()
+    }
+  })
+
+  /** A server of its own with a post out on X, and a way to open a signed-in page on a computer. */
+  async function fresh() {
+    const up = startUpstream()
+    const s = await startServer({ upstream: up.url })
+    live.push({ s, up })
+    const api = await signIn(s, 'full', 'API')
+    await api.ok('settings.finishSetup')
+    await connectAll(api)
+    const p = await api.ok('posts.save', { channels: ['x'], text: 'Launch day', action: 'now' })
+    const conv = (await waitForPost(api, p.id, 'published')).targets[0].remoteId
+    /** A reply on X from `author`, the newest one when `ago` is 0. */
+    const mention = (id: string, author: string, text: string, ago = 0) => ({
+      id,
+      text,
+      author_id: author,
+      conversation_id: conv,
+      created_at: new Date(Date.now() - ago).toISOString(),
+    })
+    const open = async (clock = false) => {
+      const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+      if (clock) await page.clock.install()
+      await page.goto(s.base)
+      await page.getByRole('button', { name: SCOPE_LABEL.full, exact: true }).click()
+      await page.locator('#code-in').fill(await s.code('full', 'Desk'))
+      await page.getByRole('button', { name: 'Unlock workspace' }).click()
+      await page.locator('#code-in').waitFor({ state: 'hidden', timeout: T })
+      return page
+    }
+    return { up, s, api, mention, open }
+  }
+
+  const onBody = (l: Locator) => l.page().evaluate(() => document.activeElement === document.body)
+
+  describe('the Inbox with a keyboard', () => {
+    test('after Send pressed with the keyboard, focus stays in the reply box', async () => {
+      const { up, s, api, mention, open } = await fresh()
+      up.state.xMentions = [mention('801', '7', 'Is it out yet?')]
+      await api.ok('inbox.sync')
+      const page = await open()
+      await page.goto(s.base + 'inbox')
+      await see(page.locator('.ib-pane .bubble'), 'Is it out yet?')
+      await page.locator('#reply-in').fill('Yes, since this morning.')
+      // Tab from the reply to Send, and press it.
+      await page.locator('#reply-in').focus()
+      await page.keyboard.press('Tab')
+      expect(await page.evaluate(() => document.activeElement?.textContent?.trim())).toBe('Send')
+      await page.keyboard.press('Enter')
+      await see(page.locator('.toast'), 'Reply sent')
+      await see(page.locator('.ib-pane .bubble'), 'Yes, since this morning.')
+      // The person can go on from where they were, not from the top of the page.
+      expect(await onBody(page.locator('body'))).toBe(false)
+      await page.close()
+    }, 45_000)
+
+    test('after Done pressed with the keyboard, focus stays in the conversation that opens next', async () => {
+      const { up, s, api, mention, open } = await fresh()
+      up.state.xMentions = [
+        mention('811', '8', 'Second person asks', 0),
+        mention('810', '7', 'First person asks', 60_000),
+      ]
+      await api.ok('inbox.sync')
+      const page = await open()
+      await page.goto(s.base + 'inbox')
+      await see(page.locator('.ib-pane .bubble'), 'Second person asks')
+      await page.locator('.ib-head').getByRole('button', { name: 'Done' }).focus()
+      await page.keyboard.press('Enter')
+      await see(page.locator('.toast'), 'Marked as done')
+      await see(page.locator('.ib-pane .bubble'), 'First person asks')
+      expect(await onBody(page.locator('body'))).toBe(false)
+      await page.close()
+    }, 45_000)
+  })
+
+  describe('the Inbox while a reply is on its way', () => {
+    test('words written while a reply is on its way are kept', async () => {
+      const { up, s, api, mention, open } = await fresh()
+      up.state.xMentions = [mention('821', '7', 'Two questions: price and date?')]
+      await api.ok('inbox.sync')
+      const page = await open()
+      await page.goto(s.base + 'inbox')
+      await see(page.locator('.ib-pane .bubble'), 'Two questions')
+      // X takes a while to answer.
+      up.fail['api.x.com/2/tweets'] = {
+        status: 200,
+        body: null,
+        lost: true,
+        hangMs: 2000,
+        method: 'POST',
+      }
+      const box = page.locator('#reply-in')
+      await box.fill('It is 20 euros.')
+      await box.press('Enter')
+      // Meanwhile the person starts on the second answer.
+      await box.press('End')
+      await box.pressSequentially(' Out on Friday.')
+      expect(await box.inputValue()).toBe('It is 20 euros. Out on Friday.')
+      await see(page.locator('.toast'), 'Reply sent')
+      await see(page.locator('.ib-pane .bubble'), 'It is 20 euros.')
+      expect(await box.inputValue()).toContain('Out on Friday.')
+      await page.close()
+    }, 45_000)
+  })
+
+  describe('the Inbox counts', () => {
+    test('a new conversation the Inbox badge counts is also in the Inbox list', async () => {
+      const { up, s, api, mention, open } = await fresh()
+      up.state.xMentions = [mention('831', '7', 'Already read')]
+      await api.ok('inbox.sync')
+      const page = await open(true)
+      await page.goto(s.base + 'inbox')
+      await see(page.locator('.ib-pane .bubble'), 'Already read')
+      const badge = page.locator('.e-nav .nav', { hasText: 'Inbox' }).locator('.nav-b')
+      await badge.waitFor({ state: 'hidden', timeout: T })
+      // The background check brings a new conversation.
+      up.state.xMentions = [mention('832', '8', 'Brand new question'), ...up.state.xMentions]
+      expect((await api.ok('inbox.sync')).added).toBe(1)
+      for (let i = 0; i < 40 && !(await badge.isVisible()); i++) await page.clock.fastForward(1000)
+      expect(await badge.textContent()).toBe('1')
+      // The badge says one is unread: the list says so too, and shows it.
+      const unread = page.locator('.ib-filters .fi', { hasText: 'Unread' }).locator('.fcount')
+      expect(await unread.textContent()).toBe('1')
+      expect(await page.locator('.th', { hasText: 'Brand new question' }).count()).toBe(1)
+      await page.close()
+    }, 45_000)
+  })
+
+  describe('the Inbox while a reply is on its way', () => {
+    test('a conversation marked done while its reply was still on its way stays done', async () => {
+      const { up, s, api, mention, open } = await fresh()
+      up.state.xMentions = [
+        mention('841', '7', 'Thanks for the launch!', 0),
+        mention('840', '8', 'Older question', 60_000),
+      ]
+      await api.ok('inbox.sync')
+      const page = await open()
+      await page.goto(s.base + 'inbox')
+      await see(page.locator('.ib-pane .bubble'), 'Thanks for the launch!')
+      const key = (await api.ok('inbox.threads', {})).threads.find(
+        (t: any) => t.snippet === 'Thanks for the launch!',
+      ).key
+      // X takes a while to answer; the person answers, then marks it done.
+      up.fail['api.x.com/2/tweets'] = {
+        status: 200,
+        body: null,
+        lost: true,
+        hangMs: 1500,
+        method: 'POST',
+      }
+      await page.locator('#reply-in').fill('You are welcome!')
+      await page.locator('#reply-in').press('Enter')
+      await page.locator('.ib-head').getByRole('button', { name: 'Done' }).click()
+      await see(page.locator('.toast'), 'Marked as done')
+      await see(page.locator('.toast'), 'Reply sent')
+      await page.waitForLoadState('networkidle')
+      // Finished, as the person asked: not back in the list.
+      expect((await api.ok('inbox.threads', {})).threads.map((t: any) => t.key)).not.toContain(key)
+      expect(await page.locator('.th', { hasText: 'You are welcome!' }).count()).toBe(0)
+      await page.close()
+    }, 45_000)
+  })
+
+  describe('the Inbox with a mouse', () => {
+    test('a double-click on Done finishes one conversation, not the next one too', async () => {
+      const { up, s, api, mention, open } = await fresh()
+      up.state.xMentions = [
+        mention('851', '7', 'Newest question', 0),
+        mention('850', '8', 'Older question', 60_000),
+      ]
+      await api.ok('inbox.sync')
+      const page = await open()
+      await page.goto(s.base + 'inbox')
+      // Both looked at, the newest open again.
+      await page.locator('.th', { hasText: 'Older question' }).click()
+      await see(page.locator('.ib-pane .bubble'), 'Older question')
+      await page.locator('.th', { hasText: 'Newest question' }).click()
+      await see(page.locator('.ib-pane .bubble'), 'Newest question')
+      // A double-click as a person makes one.
+      const b = (await page
+        .locator('.ib-head')
+        .getByRole('button', { name: 'Done' })
+        .boundingBox())!
+      await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2)
+      await page.mouse.down()
+      await page.waitForTimeout(60)
+      await page.mouse.up()
+      await page.waitForTimeout(150)
+      await page.mouse.down({ clickCount: 2 })
+      await page.waitForTimeout(60)
+      await page.mouse.up({ clickCount: 2 })
+      await page.waitForTimeout(1000)
+      await page.waitForLoadState('networkidle')
+      const open2 = (await api.ok('inbox.threads', {})).threads.map((t: any) => t.snippet)
+      expect(open2).toEqual(['Older question'])
+      await page.close()
+    }, 45_000)
+  })
+
+  describe('the Inbox with a screen reader', () => {
+    test('a screen reader hears that a reply is too long', async () => {
+      const { up, s, api, mention, open } = await fresh()
+      up.state.xMentions = [mention('861', '7', 'Tell me everything')]
+      await api.ok('inbox.sync')
+      const page = await open()
+      await page.goto(s.base + 'inbox')
+      await see(page.locator('.ib-pane .bubble'), 'Tell me everything')
+      await page.locator('#reply-in').fill('a'.repeat(290))
+      await see(page.locator('.reply-left'), '10 over')
+      // What the reply box is described by, or a live region, says it.
+      const heard = await page.evaluate(() => {
+        const box = document.getElementById('reply-in')!
+        const ids = (box.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean)
+        const described = ids.map((id) => document.getElementById(id)?.textContent ?? '')
+        const live = [
+          ...document.querySelectorAll('[aria-live], [role=status], [role=alert], [role=log]'),
+        ].map((e) => e.textContent ?? '')
+        return [...described, ...live].join(' | ')
+      })
+      expect(heard).toContain('10 over')
+      await page.close()
+    }, 45_000)
+
+    test('a screen reader hears a new message in the open conversation', async () => {
+      const { up, s, api, mention, open } = await fresh()
+      up.state.xMentions = [mention('871', '7', 'First message')]
+      await api.ok('inbox.sync')
+      const page = await open(true)
+      await page.goto(s.base + 'inbox')
+      await see(page.locator('.ib-pane .bubble'), 'First message')
+      up.state.xMentions = [mention('872', '7', 'Second message'), ...up.state.xMentions]
+      await api.ok('inbox.sync')
+      await page.clock.fastForward(61_000)
+      await see(page.locator('.ib-pane .bubble'), 'Second message')
+      const live = await page
+        .locator('.ib-pane .bubble', { hasText: 'Second message' })
+        .evaluate((el) => !!el.closest('[aria-live], [role=log], [role=status], [role=alert]'))
+      expect(live).toBe(true)
+      await page.close()
+    }, 45_000)
+  })
+})
+
+describe('Settings from the keyboard', () => {
+  const T = 10_000
+  let s: Server, browser: Browser
+  const s3 = startS3()
+
+  beforeAll(async () => {
+    s = await startServer()
+    browser = await chromium.launch()
+    await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')
+  })
+  afterAll(async () => {
+    await browser?.close()
+    await s.stop()
+    void s3.stop()
+  })
+
+  async function open(path: string, scope: Scope = 'full', name = 'Laptop') {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+    await page.goto(s.base)
+    await page.getByRole('button', { name: SCOPE_LABEL[scope], exact: true }).click()
+    await page.locator('#code-in').fill(await s.code(scope, name))
+    await page.getByRole('button', { name: 'Unlock workspace' }).click()
+    await page.locator('#code-in').waitFor({ state: 'hidden', timeout: T })
+    await page.goto(s.base + path)
+    return page
+  }
+  const onBody = (page: Page) => page.evaluate(() => document.activeElement === document.body)
+
+  describe('MCP tokens', () => {
+    test('each token’s Revoke button says which token it revokes', async () => {
+      const api = await signIn(s, 'full', 'API')
+      await api.ok('tokens.create', { name: 'Claude Desktop', scope: 'draft' })
+      await api.ok('tokens.create', { name: 'Cursor', scope: 'read' })
+      const page = await open('settings/mcp')
+      try {
+        await page.locator('.tok', { hasText: 'Cursor' }).waitFor({ timeout: T })
+        // A screen reader lists the buttons: "Revoke, Revoke" does not say which is which.
+        expect(await page.getByRole('button', { name: /Revoke.*Claude Desktop/ }).count()).toBe(1)
+        expect(await page.getByRole('button', { name: /Revoke.*Cursor/ }).count()).toBe(1)
+      } finally {
+        await page.close()
+      }
+    }, 30_000)
+
+    test('after revoking a token with the keyboard, focus stays in the token list', async () => {
+      const api = await signIn(s, 'full', 'API')
+      await api.ok('tokens.create', { name: 'Old agent', scope: 'read' })
+      const page = await open('settings/mcp')
+      try {
+        const row = page.locator('.tok', { hasText: 'Old agent' })
+        await row.getByRole('button').first().focus()
+        await page.keyboard.press('Enter')
+        await page.keyboard.press('Enter')
+        await row.waitFor({ state: 'hidden', timeout: T })
+        expect(await onBody(page)).toBe(false)
+      } finally {
+        await page.close()
+      }
+    }, 30_000)
+
+    test('after Done on a new token with the keyboard, focus stays in Access tokens', async () => {
+      const page = await open('settings/mcp')
+      try {
+        await page.getByLabel('Token name').fill('Keyboard agent')
+        await page.keyboard.press('Enter')
+        const done = page.locator('.newtok').getByRole('button', { name: 'Done' })
+        await done.waitFor({ timeout: T })
+        await done.focus()
+        await page.keyboard.press('Enter')
+        await page.locator('.newtok').waitFor({ state: 'hidden', timeout: T })
+        expect(await onBody(page)).toBe(false)
+      } finally {
+        await page.close()
+      }
+    }, 30_000)
+  })
+
+  describe('Backup storage', () => {
+    test('Enter in the backup storage form saves it', async () => {
+      const page = await open('settings/backup')
+      try {
+        const card = page.locator('.card', { hasText: 'Backup storage' })
+        const field = (n: string) => card.locator('.field', { hasText: n }).locator('input')
+        await field('Endpoint').fill(s3.endpoint)
+        await field('Bucket').fill(s3.bucket)
+        await field('Access key ID').fill(s3.accessKeyId)
+        await card.getByLabel('Secret access key').fill('s3-secret-value')
+        await page.keyboard.press('Enter')
+        // As in General, a new post or a Mastodon account: Enter in a field saves the form.
+        const api = await signIn(s, 'full', 'API')
+        await until(async () => (await api.ok('backup.state')).storage, 5000)
+      } finally {
+        await page.close()
+      }
+    }, 30_000)
+  })
+
+  describe('Activity', () => {
+    test('after Show older loads the last entries with the keyboard, focus stays in the log', async () => {
+      const api = await signIn(s, 'full', 'API')
+      // More than one page of the log (50): each token made is an entry.
+      for (let i = 0; i < 55; i++)
+        await api.ok('tokens.create', { name: `Agent ${i}`, scope: 'read' })
+      const page = await open('settings/activity')
+      try {
+        const more = page.getByRole('button', { name: 'Show older' })
+        await more.waitFor({ timeout: T })
+        await more.focus()
+        await page.keyboard.press('Enter')
+        await more.waitFor({ state: 'hidden', timeout: T })
+        expect(await onBody(page)).toBe(false)
+      } finally {
+        await page.close()
+      }
+    }, 30_000)
+  })
+})
+
+describe('previews as each platform links, and an unchanged save', () => {
+  let s: Server, up: ReturnType<typeof startUpstream>, browser: Browser, c: Client
+  const T = 10_000
+  const see = (l: Locator, text?: string | RegExp) =>
+    (text ? l.filter({ hasText: text }) : l).first().waitFor({ timeout: T })
+
+  beforeAll(async () => {
+    up = startUpstream()
+    s = await startServer({ upstream: up.url })
+    c = await signIn(s, 'full', 'API')
+    await connectAll(c)
+    await connectLinkedIn(c)
+    await c.ok('settings.finishSetup')
+    browser = await chromium.launch()
+  })
+  afterAll(async () => {
+    await browser?.close()
+    await s.stop()
+    void up.stop()
+  })
+
+  async function signedIn(name: string) {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 1200 } })
+    await page.goto(s.base)
+    await page.locator('#code-in').fill(await s.code('full', name))
+    await page.getByRole('button', { name: 'Unlock workspace' }).click()
+    await page.locator('#code-in').waitFor({ state: 'hidden', timeout: T })
+    return page
+  }
+  /** The post opened in the composer of `page`. */
+  async function openPost(page: Page, id: string) {
+    await page.goto(`${s.base}?post=${id}`)
+    const dialog = page.getByRole('dialog')
+    await see(dialog.locator('#cm-text'))
+    return dialog
+  }
+  /** The words the preview of `channel` shows as links, tags or names. */
+  async function shownLinked(page: Page, id: string, channel: string) {
+    const dialog = await openPost(page, id)
+    await dialog.getByRole('button', { name: `Preview on ${channel}` }).click()
+    const pv = dialog.locator('.pv')
+    await see(pv, 'We')
+    return pv.locator('.pv-link').allInnerTexts()
+  }
+
+  describe('composer versions and previews', () => {
+    let page: Page
+    beforeAll(async () => {
+      page = await signedIn('Desk')
+    })
+
+    test('a Bluesky name or hashtag with a hyphen shows linked whole in the preview, as the post gets it', async () => {
+      const text = 'We thank @jay-graber.bsky.social for #open-source work'
+      up.clear()
+      const p = await c.ok('posts.save', { channels: ['bluesky'], text, action: 'now' })
+      await waitForPost(c, p.id, 'published')
+      const { record } = up.find((x) => x.path.endsWith('createRecord'))[0].body
+      const bytes = new TextEncoder().encode(record.text)
+      const sent = record.facets.map((f: any) =>
+        new TextDecoder().decode(bytes.slice(f.index.byteStart, f.index.byteEnd)),
+      )
+      expect(sent).toEqual(['@jay-graber.bsky.social', '#open-source'])
+      const draft = await c.ok('posts.save', { channels: ['bluesky'], text, action: 'draft' })
+      expect(await shownLinked(page, draft.id, 'Bluesky')).toEqual(sent)
+      await page.keyboard.press('Escape')
+    }, 40_000)
+
+    test('a LinkedIn hashtag of only numbers shows as a hashtag in the preview, as LinkedIn gets it', async () => {
+      const text = 'We turn #2026 into #launch'
+      up.clear()
+      const p = await c.ok('posts.save', { channels: ['linkedin'], text, action: 'now' })
+      await waitForPost(c, p.id, 'published')
+      const [post] = up
+        .find((x) => x.host === 'api.linkedin.com' && x.path === '/rest/posts')
+        .map((x) => x.body)
+      expect(post.commentary).toBe('We turn {hashtag|\\#|2026} into {hashtag|\\#|launch}')
+      const draft = await c.ok('posts.save', { channels: ['linkedin'], text, action: 'draft' })
+      expect(await shownLinked(page, draft.id, 'LinkedIn')).toEqual(['#2026', '#launch'])
+      await page.keyboard.press('Escape')
+    }, 40_000)
+
+    test('on X, a hashtag in brackets shows linked in the preview, as X links it', async () => {
+      const draft = await c.ok('posts.save', {
+        channels: ['x'],
+        text: 'We shipped it (#launch) today',
+        action: 'draft',
+      })
+      expect(await shownLinked(page, draft.id, 'X')).toEqual(['#launch'])
+      await page.keyboard.press('Escape')
+    }, 40_000)
+
+    test('a post saved unchanged in one tab does not stop another tab from saving its change', async () => {
+      const p = await c.ok('posts.save', {
+        channels: ['x', 'bluesky'],
+        text: 'Shared words',
+        overrides: { x: 'Words for X' },
+        action: 'draft',
+      })
+      const a = await signedIn('Tab A')
+      const b = await signedIn('Tab B')
+      const da = await openPost(a, p.id)
+      const db = await openPost(b, p.id)
+      // Tab B opens the post and saves it as it is.
+      await db.getByRole('button', { name: 'Save draft' }).click()
+      await db.waitFor({ state: 'hidden', timeout: T })
+      // Tab A changes the main text and saves.
+      await da.locator('#cm-text').fill('Shared words, edited')
+      await da.getByRole('button', { name: 'Save draft' }).click()
+      // Saved: the composer closes, with no "changed since you opened it".
+      await da.waitFor({ state: 'hidden', timeout: T })
+      expect((await c.ok('posts.get', { id: p.id })).text).toBe('Shared words, edited')
+      await a.close()
+      await b.close()
+    }, 40_000)
+  })
+})
+
+describe('the Calendar and Queue from the keyboard and when dropping', () => {
+  const T = 10_000
+  const up = startUpstream()
+  let s: Server
+  let browser: Browser
+  const see = (l: Locator, text?: string | RegExp) =>
+    (text ? l.filter({ hasText: text }) : l).first().waitFor({ timeout: T })
+  const onBody = (page: Page) => page.evaluate(() => document.activeElement === document.body)
+
+  beforeAll(async () => {
+    s = await startServer({ upstream: up.url })
+    browser = await chromium.launch()
+    const api = await signIn(s, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    await api.ok('settings.saveGeneral', { timezone: 'UTC' })
+  })
+  afterAll(async () => {
+    await browser?.close()
+    await s.stop()
+    void up.stop()
+  })
+
+  async function open(path = '') {
+    const ctx = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      timezoneId: 'UTC',
+    })
+    const page = await ctx.newPage()
+    await page.goto(s.base)
+    await page.getByRole('button', { name: SCOPE_LABEL.full, exact: true }).click()
+    await page.locator('#code-in').fill(await s.code('full', 'Laptop'))
+    await page.getByRole('button', { name: 'Unlock workspace' }).click()
+    await page.locator('#code-in').waitFor({ state: 'hidden', timeout: T })
+    if (path) await page.goto(s.base + path)
+    return page
+  }
+
+  /** Monday next week (UTC) at `hour`, plus `n` days: always ahead, and on the "Next week" page. */
+  const nextWeek = (n: number, hour: number, min = 0) => {
+    const now = new Date()
+    const ahead = (8 - now.getUTCDay()) % 7 || 7
+    return new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + ahead + n, hour, min),
+    )
+  }
+
+  test('after Show more loads the last posts with the keyboard, focus stays in the queue', async () => {
+    const api = await signIn(s, 'full', 'API')
+    const before = (await api.ok('state')).counts.draft
+    const ids: string[] = []
+    for (let i = 0; i < 101 - before; i++)
+      ids.push(
+        (await api.ok('posts.save', { channels: [], text: `Paged idea ${i}`, action: 'draft' })).id,
+      )
+    const page = await open('queue?filter=draft')
+    try {
+      await see(page.locator('.qmore'), '100 of 101')
+      await page.getByRole('button', { name: 'Show more' }).focus()
+      await page.keyboard.press('Enter')
+      await page.locator('.qmore').waitFor({ state: 'hidden', timeout: T })
+      expect(await page.locator('.qrow').count()).toBe(101)
+      await page.waitForTimeout(300)
+      expect(await onBody(page)).toBe(false)
+    } finally {
+      await page.context().close()
+      for (const id of ids) await api.ok('posts.remove', { id })
+    }
+  }, 40_000)
+
+  test('after deleting a post opened from the queue with the keyboard, focus stays in the queue', async () => {
+    const api = await signIn(s, 'full', 'API')
+    const keep = await api.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Stays in the queue',
+      action: 'schedule',
+      scheduledAt: nextWeek(1, 11),
+    })
+    const p = await api.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Delete me from the queue',
+      action: 'schedule',
+      scheduledAt: nextWeek(1, 12),
+    })
+    const page = await open('queue')
+    try {
+      const row = page.locator('.qrow', { hasText: 'Delete me from the queue' })
+      await see(row)
+      await row.focus()
+      await page.keyboard.press('Enter')
+      const dialog = page.getByRole('dialog')
+      await see(dialog)
+      const del = dialog.getByRole('button', { name: /Delete/ })
+      await del.waitFor({ timeout: T })
+      await del.focus()
+      await page.keyboard.press('Enter')
+      await dialog.getByRole('button', { name: /Click again/ }).press('Enter')
+      await see(page.locator('.toast'), 'Post deleted')
+      await row.waitFor({ state: 'hidden', timeout: T })
+      await page.waitForTimeout(300)
+      expect(await onBody(page)).toBe(false)
+    } finally {
+      await page.context().close()
+      await api.ok('posts.remove', { id: keep.id })
+      await api.call('posts.remove', { id: p.id })
+    }
+  }, 40_000)
+
+  test('a post dropped on the "+2 more" of a busy hour in the week moves to that hour', async () => {
+    const api = await signIn(s, 'full', 'API')
+    const busy = nextWeek(0, 10)
+    const ids: string[] = []
+    for (const t of ['Busy one', 'Busy two', 'Busy three', 'Busy four']) {
+      ids.push(
+        (
+          await api.ok('posts.save', {
+            channels: ['bluesky'],
+            text: t,
+            action: 'schedule',
+            scheduledAt: busy,
+          })
+        ).id,
+      )
+    }
+    const mover = await api.ok('posts.save', {
+      channels: ['x'],
+      text: 'Move me to the busy hour',
+      action: 'schedule',
+      scheduledAt: nextWeek(1, 15),
+    })
+    ids.push(mover.id)
+    const page = await open()
+    try {
+      await page.getByRole('button', { name: 'Next week' }).click()
+      const more = page.locator('.ev-more-btn', { hasText: '+2 more' })
+      await see(more)
+      await page.locator('.ev', { hasText: 'Move me to the busy hour' }).dragTo(more)
+      await see(page.locator('.toast'), 'Moved to')
+      await until(
+        async () => +new Date((await api.ok('posts.get', { id: mover.id })).scheduledAt) === +busy,
+      )
+    } finally {
+      await page.context().close()
+      for (const id of ids) await api.ok('posts.remove', { id })
+    }
+  }, 40_000)
+
+  test('a post at 10:30 let go in its own hour of the week stays at 10:30', async () => {
+    const api = await signIn(s, 'full', 'API')
+    const at = nextWeek(2, 10, 30)
+    const p = await api.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Half past',
+      action: 'schedule',
+      scheduledAt: at,
+    })
+    const page = await open()
+    try {
+      await page.getByRole('button', { name: 'Next week' }).click()
+      const card = page.locator('.ev', { hasText: 'Half past' })
+      await see(card)
+      const slot = page.getByRole('button', {
+        name: `New post on Wed ${at.getUTCDate()} at 10 AM`,
+        exact: true,
+      })
+      await card.dragTo(slot, { force: true, targetPosition: { x: 10, y: 5 } })
+      await page.waitForTimeout(800)
+      expect(+new Date((await api.ok('posts.get', { id: p.id })).scheduledAt)).toBe(+at)
+    } finally {
+      await page.context().close()
+      await api.ok('posts.remove', { id: p.id })
+    }
+  }, 40_000)
+
+  test('after opening a post from "+2 more" with the keyboard and closing it, focus is back in the week', async () => {
+    const api = await signIn(s, 'full', 'API')
+    const busy = nextWeek(3, 16)
+    const ids: string[] = []
+    for (const t of ['Crowd one', 'Crowd two', 'Crowd three', 'Crowd four'])
+      ids.push(
+        (
+          await api.ok('posts.save', {
+            channels: ['bluesky'],
+            text: t,
+            action: 'schedule',
+            scheduledAt: busy,
+          })
+        ).id,
+      )
+    const page = await open()
+    try {
+      await page.getByRole('button', { name: 'Next week' }).click()
+      const more = page.locator('.ev-more-btn', { hasText: '+2 more' })
+      await see(more)
+      await more.focus()
+      await page.keyboard.press('Enter')
+      const item = page.locator('.ev-more-item').first()
+      await see(item)
+      await item.focus()
+      await page.keyboard.press('Enter')
+      const dialog = page.getByRole('dialog')
+      await see(dialog)
+      await page.keyboard.press('Escape')
+      await dialog.waitFor({ state: 'hidden', timeout: T })
+      await page.waitForTimeout(300)
+      expect(await onBody(page)).toBe(false)
+    } finally {
+      await page.context().close()
+      for (const id of ids) await api.ok('posts.remove', { id })
+    }
+  }, 40_000)
 })

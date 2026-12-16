@@ -226,7 +226,7 @@ export const threads: Platform = {
       const gone = (e: unknown) => {
         if (i && e instanceof NotThere)
           throw new PartGoneError(
-            'The post was deleted on Threads, so the rest has nothing to go under. Take Threads off this post, or delete the post.',
+            `${i > 1 ? `Part ${i}` : 'The post'} was deleted on Threads, so the rest has nothing to go under. Take Threads off this post, or delete the post.`,
           )
         throw e
       }
@@ -264,12 +264,13 @@ export const threads: Platform = {
       const replies = await newest(
         ctx,
         `${post.id}/conversation`,
-        { fields: 'id,text,username,timestamp' },
+        { fields: 'id,text,username,timestamp,hide_status' },
         since,
       )
       for (const c of replies) {
         const at = new Date(c.timestamp)
-        if (at < since || c.username === username) continue
+        // A reply hidden on Threads (spam) stays out of the inbox.
+        if (at < since || c.username === username || c.hide_status === 'HIDDEN') continue
         // Threads names only public profiles: a private one's reply has no username.
         out.push({
           remoteId: c.id,

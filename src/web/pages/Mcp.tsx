@@ -39,6 +39,8 @@ export function Mcp() {
   const [name, setName] = React.useState('')
   const [scope, setScope] = React.useState<Scope>('draft')
   const [made, setMade] = React.useState<{ id: string; name: string; token: string } | null>(null)
+  // Done or a revoke takes away the button pressed: focus moves to the list's heading.
+  const heading = React.useRef<HTMLHeadingElement>(null)
   const [client, setClient] = React.useState('claude-code')
   const [creating, one] = useOneAtATime()
   const s = st.data
@@ -163,7 +165,9 @@ export function Mcp() {
       </section>
       <section className="card">
         <div className="card-h">
-          <h3>Access tokens</h3>
+          <h3 ref={heading} tabIndex={-1}>
+            Access tokens
+          </h3>
           <p>Make one token per app, so you can revoke them one at a time.</p>
         </div>
         <div className="card-b">
@@ -212,7 +216,14 @@ export function Mcp() {
                 <CopyButton text={fresh.token} />
               </div>
               <div>
-                <button type="button" className="btn sm" onClick={() => setMade(null)}>
+                <button
+                  type="button"
+                  className="btn sm"
+                  onClick={() => {
+                    setMade(null)
+                    heading.current?.focus()
+                  }}
+                >
                   Done
                 </button>
               </div>
@@ -240,7 +251,12 @@ export function Mcp() {
                   <ConfirmButton
                     className="ghost danger"
                     again="Click again to revoke"
-                    onConfirm={() => void act(api.tokens.revoke({ id: k.id }), `Revoked ${k.name}`)}
+                    label={`Revoke ${k.name}`}
+                    onConfirm={() =>
+                      void act(api.tokens.revoke({ id: k.id }), `Revoked ${k.name}`).then(
+                        (ok) => ok && heading.current?.focus(),
+                      )
+                    }
                   >
                     Revoke
                   </ConfirmButton>

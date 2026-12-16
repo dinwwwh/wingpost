@@ -388,6 +388,7 @@ function Storage({ b }: { b: BackupState }) {
                 autoCorrect="off"
                 spellCheck={false}
                 disabled={!canFull}
+                form="s3"
                 onChange={(e) => {
                   setV({ ...v, [k]: e.target.value })
                   setTest(null)
@@ -440,6 +441,7 @@ function Storage({ b }: { b: BackupState }) {
                   aria-labelledby={`s3-${k}`}
                   autoComplete="new-password"
                   disabled={!canFull}
+                  form="s3"
                   // Replace pressed: typing goes here, not to the top of the page.
                   autoFocus={edit[k]}
                   onChange={(e) => {
@@ -459,7 +461,15 @@ function Storage({ b }: { b: BackupState }) {
         )}
       </div>
       {canFull && (
-        <div className="card-f">
+        // The fields join this form by id: Enter in any of them saves.
+        <form
+          id="s3"
+          className="card-f"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void save()
+          }}
+        >
           {b.storage && (
             <ConfirmButton
               className="lnk danger"
@@ -478,15 +488,10 @@ function Storage({ b }: { b: BackupState }) {
           >
             {test === 'busy' ? 'Testing…' : 'Test connection'}
           </button>
-          <button
-            type="button"
-            className="btn primary sm"
-            disabled={saving}
-            onClick={() => void save()}
-          >
+          <button type="submit" className="btn primary sm" disabled={saving}>
             {saving ? 'Saving…' : 'Save'}
           </button>
-        </div>
+        </form>
       )}
     </section>
   )

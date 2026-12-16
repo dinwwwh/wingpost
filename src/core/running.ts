@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite'
-import { accessSync, constants, existsSync, mkdirSync, rmSync, statSync } from 'node:fs'
+import { accessSync, constants, existsSync, mkdirSync, rmSync, statfsSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { BRAND } from '../brand'
@@ -59,9 +59,28 @@ export function makeDataDir(dataDir: string) {
     mkdirSync(dataDir, { recursive: true })
     accessSync(dataDir, constants.R_OK | constants.W_OK | constants.X_OK)
   } catch (e: any) {
-    if (e?.code !== 'EACCES' && e?.code !== 'EPERM' && e?.code !== 'EROFS') throw e
+    // A disk with errors is remounted read-only, and a :ro volume is too: no chown fixes that.
+    if (e?.code === 'EROFS')
+      throw new Error(`The data folder ${dataDir} is on a read-only disk. Mount it read-write.`, {
+        cause: e,
+      })
+    if (e?.code !== 'EACCES' && e?.code !== 'EPERM') throw e
     throw noAccess(`the data folder ${dataDir}`, e)
   }
+}
+
+/** A write failed for want of space (SQLite says only "disk I/O error" when it cannot grow a file). */
+export function diskFull(dir: string, e: any): Error | null {
+  const code = String(e?.code ?? '')
+  let full = code === 'SQLITE_FULL' || code === 'ENOSPC'
+  if (!full && code.startsWith('SQLITE_IOERR'))
+    try {
+      const fs = statfsSync(dir)
+      full = fs.bavail * fs.bsize < 1024 * 1024
+    } catch {}
+  return full
+    ? new Error(`The disk holding ${dir} is full. Free some space, then try again.`, { cause: e })
+    : null
 }
 
 /** Says plainly that this process cannot read and write `what`, and how to fix it. */

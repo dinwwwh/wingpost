@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { client, mcpClient, sendFile, type Server, signIn, startServer } from './harness'
+import { client, mcpClient, sendFile, type Server, serverDb, signIn, startServer } from './harness'
 
 let s: Server
 beforeAll(async () => {
@@ -350,9 +350,9 @@ describe('signing in with a code from the server', () => {
         headers: { 'content-type': 'application/json', 'x-forwarded-for': from },
         body: JSON.stringify({ json: { code } }),
       }).then((r) => r.status)
-    // One home network counts as one address: an IPv6 line's /64 shares its ten tries.
+    // One home network counts as one address: an IPv6 line's /48 shares its ten tries.
     for (let i = 0; i < 5; i++) await redeem('ZZZZZZ', '2001:db8:1:2::a')
-    for (let i = 0; i < 5; i++) await redeem('ZZZZZZ', '2001:DB8:1:2:0:0:0:b')
+    for (let i = 0; i < 5; i++) await redeem('ZZZZZZ', '2001:DB8:1:3:0:0:0:b')
     expect(await redeem('ZZZZZZ', '2001:db8:1:2::c')).toBe(429)
     // Guessing from many addresses cannot lock you out: the right code from yours still works.
     for (let n = 0; n < 10; n++)
@@ -588,5 +588,43 @@ describe('devices and addresses as a proxy names them', () => {
     expect((await redeem('ZZZZZZ', '64:ff9b::cb00:7132')).status).toBe(429)
     // You, at 198.51.100.7, still sign in with your code.
     expect((await redeem(await s.code('full', 'Me'), '64:ff9b::c633:6407')).status).toBe(200)
+  })
+})
+
+describe('guessers on IPv6 and devices left unused', () => {
+  let s: Server
+  beforeAll(async () => {
+    s = await startServer()
+  })
+  afterAll(() => s.stop())
+  /** Sends a code as a browser would, through a proxy that names the visitor in X-Forwarded-For. */
+  const redeem = (code: string, from: string) =>
+    fetch(new URL('api/rpc/auth/redeem', s.base), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-forwarded-for': from },
+      body: JSON.stringify({ json: { code } }),
+    }).then((r) => r.status)
+
+  test('someone guessing from one home IPv6 line cannot end the code you are about to type', async () => {
+    const code = await s.code('full', 'Me')
+    // A stranger with one IPv6 line (a /48, free from any tunnel broker) guesses from a new /64
+    // each time: they all count as one network.
+    for (let i = 0; i < 200; i++) await redeem('ZZZZZZ', `2001:db8:1:${i.toString(16)}::1`)
+    // You type the code you were just given, from your own address.
+    expect(await redeem(code, '192.0.2.7')).toBe(200)
+  })
+
+  test('a device not used for longer than its sign-in cookie lasts is signed out', async () => {
+    const laptop = await signIn(s, 'full', 'Old laptop')
+    // Its cookie lasts 400 days from the last use. Not used for 500 days, as if left in a drawer
+    // (or its cookie copied from an old backup of the browser).
+    const db = serverDb(s)
+    db.run('UPDATE sessions SET created_at = ?, last_seen_at = ? WHERE name = ?', [
+      Date.now() - 600 * 86400_000,
+      Date.now() - 500 * 86400_000,
+      'Old laptop',
+    ])
+    db.close()
+    expect((await laptop.call('state')).status).toBe(401)
   })
 })
