@@ -1,7 +1,6 @@
 import { cut } from './count'
-import { mediaLink, metaApi, type MetaToken, NotThere, stillThere } from './meta'
+import { mediaLink, metaApi, metaDelete, type MetaToken, NotThere } from './meta'
 import {
-  ApiError,
   fewAtATime,
   type MediaFile,
   type Metrics,
@@ -245,16 +244,11 @@ export const threads: Platform = {
     const asked = tokenOf(ctx).scopes
     if (asked && !asked.includes('threads_delete'))
       throw new SetupError('Reconnect Threads to let Wingpost delete posts there, then try again.')
-    await api(ctx, id, {}, 'DELETE', 'Threads delete').catch(async (e) => {
-      if (!(e instanceof NotThere)) throw e
-      // Meta says the same for a post deleted already and for one this login may not delete:
-      // only one it cannot find either is gone.
-      if (await stillThere(api(ctx, id, { fields: 'id' })))
-        throw new ApiError(
-          'Threads would not delete the post. Reconnect Threads, or delete it on Threads.',
-          403,
-        )
-    })
+    await metaDelete(
+      () => api(ctx, id, {}, 'DELETE', 'Threads delete'),
+      () => api(ctx, id, { fields: 'id' }),
+      'Threads would not delete the post. Reconnect Threads, or delete it on Threads.',
+    )
   },
 
   async renew(ctx) {

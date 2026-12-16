@@ -132,17 +132,28 @@ const META_WHY: Record<string, string> = {
 export class NotThere extends ApiError {}
 
 /**
- * Whether Meta still has what `read` reads. Only "not found" says it is gone: any other error
- * leaves it unknown, and is thrown.
+ * Deletes a post on Meta. Meta answers "not found" both for a post deleted already and for one
+ * this login may not delete, so then it reads the post back: only one it cannot find is gone.
+ * Any other error from the read leaves it unknown, and is thrown.
  */
-export const stillThere = (read: Promise<unknown>) =>
-  read.then(
-    () => true,
-    (e) => {
-      if (e instanceof NotThere) return false
-      throw e
-    },
-  )
+export async function metaDelete(
+  del: () => Promise<unknown>,
+  read: () => Promise<unknown>,
+  refused: string,
+) {
+  try {
+    await del()
+  } catch (e) {
+    if (!(e instanceof NotThere)) throw e
+    try {
+      await read()
+    } catch (gone) {
+      if (gone instanceof NotThere) return
+      throw gone
+    }
+    throw new ApiError(refused, 403)
+  }
+}
 
 /** A name only this machine or network can reach. */
 const LOCAL_NAME = /^(localhost|.+\.(local|localhost|internal|lan|home|home\.arpa))$/i
