@@ -124,7 +124,13 @@ export const discord: Platform = {
 
   async test(ctx) {
     const w = await call(ctx, 'Discord webhook')
-    ctx.saveToken({ guildId: w.guild_id, channelId: w.channel_id } satisfies Token)
+    // Still the same channel: it stays known as a forum, so its posts are found to take down.
+    const was = ctx.token as Token | undefined
+    ctx.saveToken({
+      guildId: w.guild_id,
+      channelId: w.channel_id,
+      forum: was?.channelId === w.channel_id ? was?.forum : undefined,
+    } satisfies Token)
     return {
       id: String(w.id),
       name: w.name ?? 'Discord webhook',

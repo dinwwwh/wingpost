@@ -34,8 +34,39 @@ export const queue = (inst: Instance, postId: string) =>
 const where = (postId: string, channelId: string) =>
   and(eq(postTargets.postId, postId), eq(postTargets.channelId, channelId))
 
+/**
+ * Puts back the job of a post left deleting with channels still to do (stopped before its job was
+ * queued), when the server starts.
+ */
+export function resume(inst: Instance) {
+  const ids = inst.db
+    .selectDistinct({ id: postTargets.postId })
+    .from(postTargets)
+    .innerJoin(posts, eq(posts.id, postTargets.postId))
+    .where(and(eq(posts.status, 'deleting'), eq(postTargets.takedown, 'pending')))
+    .all()
+  for (const { id } of ids) queue(inst, id)
+}
+
+// Runs for one post go one after another: a Try again never races a run still going.
+const runs = new WeakMap<Instance, Map<string, Promise<unknown>>>()
+
 /** Job handler for "post.takedown": takes the post down on each channel still to do. */
-export async function run(inst: Instance, postId: string, job: JobRow) {
+export function run(inst: Instance, postId: string, job: JobRow) {
+  const m = runs.get(inst) ?? runs.set(inst, new Map()).get(inst)!
+  const next = (m.get(postId) ?? Promise.resolve())
+    .catch(() => {})
+    .then(() => runOnce(inst, postId, job))
+  m.set(postId, next)
+  void next.catch(() => {}).then(() => m.get(postId) === next && m.delete(postId))
+  return next
+}
+
+/** Said of a post that a platform would not delete in time, so it was replaced. */
+const replacedNote = (name: string) =>
+  `${name} lets ${BRAND.name} delete posts for 48 hours only, so its words and files were replaced with “Removed”.`
+
+async function runOnce(inst: Instance, postId: string, job: JobRow) {
   const post = postRow(inst, postId)
   if (post?.status !== 'deleting') return
   const todo = inst.db
@@ -43,7 +74,8 @@ export async function run(inst: Instance, postId: string, job: JobRow) {
     .from(postTargets)
     .where(and(eq(postTargets.postId, postId), eq(postTargets.takedown, 'pending')))
     .all()
-  const last = job.attempts - job.waits >= job.maxAttempts
+  // The queue gives up after maxAttempts tries, or twice as many runs counting waits.
+  const last = job.attempts - job.waits >= job.maxAttempts || job.attempts >= job.maxAttempts * 2
   // Channels that can pass with time try again; how long the longest of them must wait.
   const again: string[] = []
   let wait = 0
@@ -66,12 +98,14 @@ export async function run(inst: Instance, postId: string, job: JobRow) {
       const ids = [...(tg.remoteParts ?? (tg.remoteId ? [tg.remoteId] : []))]
       const first = ids[0] ?? tg.remoteId ?? ''
       const at = tg.publishedAt ?? post.publishedAt ?? post.updatedAt
-      let replaced = false
+      const note = replacedNote(p.name)
+      // Kept with each part, so a restart still says so.
+      let replaced = tg.error === note
       try {
         for (let i = ids.length - 1; i >= 0; i--) {
           if (ids[i] && (await p.remove(ctx, { id: ids[i], i, first, at })) === 'replaced')
             replaced = true
-          set({ remoteParts: ids.slice(0, i) })
+          set({ remoteParts: ids.slice(0, i), ...(replaced && { error: note }) })
         }
       } catch (e) {
         const msg = errMsg(e)
@@ -79,7 +113,7 @@ export async function run(inst: Instance, postId: string, job: JobRow) {
         if (!last && isRetryable(e)) {
           again.push(msg)
           if (e instanceof ApiError) wait = Math.max(wait, e.retryAfterMs ?? 0)
-          return set({ error: msg })
+          return set({ error: replaced ? note : msg })
         }
         return set({ takedown: 'failed', error: msg })
       }
@@ -88,12 +122,7 @@ export async function run(inst: Instance, postId: string, job: JobRow) {
         return byHand(
           `${BRAND.name} never heard back when it sent part ${tg.sending + 1}, so it may be out. Check your ${p.name} account.`,
         )
-      set({
-        takedown: 'done',
-        error: replaced
-          ? `${p.name} lets ${BRAND.name} delete posts for 48 hours only, so its words and files were replaced with “Removed”.`
-          : null,
-      })
+      set({ takedown: 'done', error: replaced ? note : null })
     }),
   )
   if (again.length) {
@@ -110,6 +139,8 @@ export async function run(inst: Instance, postId: string, job: JobRow) {
 export function again(inst: Instance, actor: Actor, p: PostDTO, byHand: boolean): boolean {
   const left = p.targets.filter((t) => t.takedown === 'failed' || t.takedown === 'manual')
   const ids = left.filter((t) => byHand || t.takedown === 'failed').map((t) => t.channelId)
+  // Still going: its job goes on (queued again, in case it was lost).
+  if (!byHand && p.targets.some((t) => t.takedown === 'pending')) queue(inst, p.id)
   if (!ids.length) {
     if (left.length)
       throw new UserError(

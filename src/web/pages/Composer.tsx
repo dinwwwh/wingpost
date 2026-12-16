@@ -67,6 +67,12 @@ export function Composer({ init, onClose }: { init: ComposeInit; onClose: () => 
     refetchOnMount: 'always',
     // Offline, it fails at once and says so, rather than wait and open by itself later.
     networkMode: 'always',
+    // While it is being taken down, show each channel's progress as it happens.
+    refetchInterval: (q) =>
+      q.state.data?.status === 'deleting' &&
+      q.state.data.targets.some((t: { takedown?: string | null }) => t.takedown === 'pending')
+        ? 3000
+        : false,
   })
   // Opens once the post has been fetched since the composer opened: never from a cached copy, also
   // when that fetch failed (offline).

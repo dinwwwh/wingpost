@@ -126,16 +126,16 @@ const removed = () =>
  * Takes down one message: deleted while Telegram lets a bot (48 hours), else its words and files
  * are replaced by a plain picture saying "Removed".
  */
-async function removeMessage(ctx: PlatformCtx, id: string, old: boolean): Promise<boolean> {
+async function removeMessage(ctx: PlatformCtx, id: string): Promise<boolean> {
   const to = { chat_id: chat(ctx), message_id: Number(id) }
-  if (!old)
-    try {
-      await bot(ctx, 'deleteMessage', to, 'Telegram delete')
-      return false
-    } catch (e) {
-      if (e instanceof ApiError && /not found/i.test(e.message)) return false
-      if (!(e instanceof ApiError && /can.t be deleted/i.test(e.message))) throw e
-    }
+  try {
+    await bot(ctx, 'deleteMessage', to, 'Telegram delete')
+    return false
+  } catch (e) {
+    // Deleted already.
+    if (e instanceof ApiError && /not found/i.test(e.message)) return false
+    if (!(e instanceof ApiError && /can.t be deleted/i.test(e.message))) throw e
+  }
   const fd = new FormData()
   fd.set('chat_id', to.chat_id)
   fd.set('message_id', id)
@@ -144,8 +144,10 @@ async function removeMessage(ctx: PlatformCtx, id: string, old: boolean): Promis
   try {
     await bot(ctx, 'editMessageMedia', fd, 'Telegram delete')
   } catch (e) {
-    // Gone already, or replaced on an earlier try.
-    if (!(e instanceof ApiError && /not found|not modified/i.test(e.message))) throw e
+    // Deleted meanwhile: nothing to replace.
+    if (e instanceof ApiError && /not found/i.test(e.message)) return false
+    // Replaced on an earlier try.
+    if (!(e instanceof ApiError && /not modified/i.test(e.message))) throw e
   }
   return true
 }
@@ -272,12 +274,9 @@ export const telegram: Platform = {
     return { id: ids[0], url: linkOf({ chat: where, message_id: ids[0].split(',')[0] }) }
   },
 
-  async remove(ctx, { id, at }) {
-    // A bot may delete its messages for 48 hours.
-    const old = Date.now() - +at > 47 * 3600_000
+  async remove(ctx, { id }) {
     let replaced = false
-    for (const m of id.split(',').toReversed())
-      if (await removeMessage(ctx, m, old)) replaced = true
+    for (const m of id.split(',').toReversed()) if (await removeMessage(ctx, m)) replaced = true
     if (replaced) return 'replaced'
   },
 }
