@@ -1063,7 +1063,7 @@ describe('publishing a post', () => {
     })
     const failed = await waitForPost(c, p.id, 'failed')
     expect(failed.targets[0].error).toBe(
-      'X media upload failed: your X API credits are used up. Add credits in the X developer portal.',
+      'X media upload failed: your X API credits are used up. Add credits at console.x.com.',
     )
     await c.ok('posts.remove', { id: p.id })
   })
@@ -1834,10 +1834,11 @@ describe('publishing a post', () => {
     expect(tries.length).toBe(2)
     expect(tries[1].at - tries[0].at).toBeGreaterThanOrEqual(1900)
     // Bluesky itself says when its limit resets, in epoch seconds.
+    const reset = Math.ceil((Date.now() + 2000) / 1000)
     up.fail['com.atproto.repo.createRecord'] = {
       status: 429,
       body: { error: 'RateLimitExceeded', message: 'Rate Limit Exceeded' },
-      headers: { 'ratelimit-reset': String(Math.ceil((Date.now() + 2000) / 1000)) },
+      headers: { 'ratelimit-reset': String(reset) },
       times: 1,
     }
     up.clear()
@@ -1845,7 +1846,8 @@ describe('publishing a post', () => {
     await waitForPost(c, q.id, 'published')
     const again = up.seen.filter((x) => x.path.endsWith('createRecord'))
     expect(again.length).toBe(2)
-    expect(again[1].at - again[0].at).toBeGreaterThanOrEqual(1900)
+    // Not before that time (the clock started before the post was saved, so no fixed gap).
+    expect(again[1].at).toBeGreaterThanOrEqual(reset * 1000 - 100)
   })
 
   test('waiting out a rate limit is not a try: a blip after a few waits is still tried again', async () => {
@@ -5291,7 +5293,7 @@ describe('publishing to X', () => {
       const p = await c2.ok('posts.save', { channels: ['x-2'], text: 'Read only', action: 'now' })
       const got = await waitForPost(c2, p.id, 'failed')
       expect(got.targets[0].error).toBe(
-        'X refused: this sign-in is read-only. Set App permissions to Read and write in the X developer portal, then reconnect X.',
+        'X refused: this sign-in is read-only. Set App permissions to Read and write at console.x.com, then reconnect X.',
       )
       await c2.ok('posts.remove', { id: p.id })
     } finally {

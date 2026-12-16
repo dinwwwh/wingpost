@@ -109,7 +109,7 @@ async function answer(ctx: PlatformCtx, res: Response, what: string, method: str
       // Only the app owner's token is made in the portal: an account signed in with X signs in again.
       throw new ApiError(
         tokenOf(ctx).token
-          ? 'X refused: this sign-in is read-only. Set App permissions to Read and write in the X developer portal, then reconnect X.'
+          ? 'X refused: this sign-in is read-only. Set App permissions to Read and write at console.x.com, then reconnect X.'
           : 'X refused: the access token is read-only. Set App permissions to Read and write, then regenerate the access token and secret and paste them here.',
         403,
       )
@@ -117,7 +117,7 @@ async function answer(ctx: PlatformCtx, res: Response, what: string, method: str
   }
   if (res.status === 402)
     throw new ApiError(
-      `${what} failed: your X API credits are used up. Add credits in the X developer portal.`,
+      `${what} failed: your X API credits are used up. Add credits at console.x.com.`,
       402,
     )
   return jsonOrThrow(res, what, resetWait(res))
@@ -198,9 +198,9 @@ export const x: Platform = {
   inboxNote:
     'Each check spends X API credits, so checks slow down (to every 4 hours at most) while no replies come in, and go back to this setting when one does or you post on X.',
   inboxBackoff: true,
-  docs: 'https://developer.x.com/en/portal/dashboard',
+  docs: 'https://console.x.com',
   about: 'Post text, images and threads to your X account.',
-  hint: 'Create an app in the X developer portal. In User authentication settings, set App permissions to Read and write. For the account that owns the app, paste its access token and secret; any other account signs in with X.',
+  hint: 'Create an app at console.x.com. In User authentication settings, set App permissions to Read and write. For the account that owns the app, paste its access token and secret; any other account signs in with X.',
   fields: [
     { key: 'apiKey', label: 'API key', secret: true, app: true },
     { key: 'apiSecret', label: 'API key secret', secret: true, app: true },

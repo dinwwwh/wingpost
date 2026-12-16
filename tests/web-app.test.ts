@@ -6870,10 +6870,11 @@ describe('the Inbox on a computer', () => {
       expect((await api.ok('inbox.sync')).added).toBe(1)
       for (let i = 0; i < 40 && !(await badge.isVisible()); i++) await page.clock.fastForward(1000)
       expect(await badge.textContent()).toBe('1')
-      // The badge says one is unread: the list says so too, and shows it.
+      // The badge says one is unread: the list says so too (it looks again as soon as the badge
+      // changes), and shows it.
       const unread = page.locator('.ib-filters .fi', { hasText: 'Unread' }).locator('.fcount')
-      expect(await unread.textContent()).toBe('1')
-      expect(await page.locator('.th', { hasText: 'Brand new question' }).count()).toBe(1)
+      await see(unread, /^1$/)
+      await see(page.locator('.th', { hasText: 'Brand new question' }))
       await page.close()
     }, 45_000)
   })
