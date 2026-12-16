@@ -4830,23 +4830,25 @@ describe('the composer when an answer is lost or the post is deleted', () => {
       action: 'now',
     })
     await waitForPost(api, p.id, 'published')
-    // X refuses; Bluesky takes a few seconds.
+    // X refuses; Bluesky answers once the post is seen open.
     up10.fail['api.x.com/2/tweets/'] = {
       status: 403,
       body: { title: 'Forbidden', detail: 'You are not allowed to delete this Tweet.' },
       method: 'DELETE',
     }
+    const bluesky = Promise.withResolvers()
     up10.fail['com.atproto.repo.deleteRecord'] = {
       status: 200,
       body: {},
       lost: true,
-      hangMs: 2500,
+      until: bluesky.promise,
     }
     await api.ok('posts.remove', { id: p.id })
     const { page, dialog } = await open('Watcher', `?post=${p.id}`)
     try {
       const box = dialog.getByRole('status').filter({ hasText: 'Bluesky' })
       await see(box, 'Bluesky: Taking down…')
+      bluesky.resolve(null)
       // Without opening it again.
       await see(box, 'Bluesky: Taken down')
       await see(box, 'X: Failed')
@@ -4855,6 +4857,7 @@ describe('the composer when an answer is lost or the post is deleted', () => {
       await gone(dialog)
       await waitForGone(p.id)
     } finally {
+      bluesky.resolve(null)
       await page.close()
     }
   }, 30_000)

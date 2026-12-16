@@ -65,6 +65,8 @@ export function startUpstream() {
       times?: number
       headers?: Record<string, string>
       hangMs?: number
+      /** With `lost`: answers once this settles, instead of after hangMs. */
+      until?: Promise<unknown>
       lost?: boolean
       method?: string
       after?: number
@@ -172,7 +174,7 @@ export function startUpstream() {
         f[1].times = (f[1].times ?? 1) - 1
         if (f[1].lost) {
           const real = await route()
-          await Bun.sleep(f[1].hangMs ?? 30_000)
+          await (f[1].until ?? Bun.sleep(f[1].hangMs ?? 30_000))
           return real
         }
         if (f[1].hangMs) await Bun.sleep(f[1].hangMs)
