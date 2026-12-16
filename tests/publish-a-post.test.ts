@@ -1063,7 +1063,7 @@ describe('publishing a post', () => {
     })
     const failed = await waitForPost(c, p.id, 'failed')
     expect(failed.targets[0].error).toBe(
-      'X media upload failed: your X API credits are used up. Add credits in the X developer portal.',
+      'X media upload failed: your X API credits are used up. Add credits at console.x.com.',
     )
     await c.ok('posts.remove', { id: p.id })
   })
@@ -5291,7 +5291,7 @@ describe('publishing to X', () => {
       const p = await c2.ok('posts.save', { channels: ['x-2'], text: 'Read only', action: 'now' })
       const got = await waitForPost(c2, p.id, 'failed')
       expect(got.targets[0].error).toBe(
-        'X refused: this sign-in is read-only. Set App permissions to Read and write in the X developer portal, then reconnect X.',
+        'X refused: this sign-in is read-only. Set App permissions to Read and write at console.x.com, then reconnect X.',
       )
       await c2.ok('posts.remove', { id: p.id })
     } finally {
