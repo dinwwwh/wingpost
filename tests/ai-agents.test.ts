@@ -184,6 +184,18 @@ describe('AI agents over MCP', () => {
       for (const [key, prop] of Object.entries<any>(tool.inputSchema.properties ?? {}))
         if (/^(id|thread_key|group|media_ids)$/.test(key))
           expect(`${tool.name}.${key}: ${prop.description}`).toMatch(/from (list|read|upload)_/)
+    // Clients that ask before a call can tell which tools only read, and which post or delete.
+    const hints = Object.fromEntries(tools.map((t: any) => [t.name, t.annotations]))
+    const tool = (name: string) => tools.find((t: any) => t.name === name)
+    expect(tool('publish_now').title).toBe('Publish now')
+    expect(hints.list_posts).toEqual({ readOnlyHint: true, openWorldHint: false })
+    expect(hints.create_draft).toMatchObject({
+      readOnlyHint: false,
+      destructiveHint: false,
+      openWorldHint: false,
+    })
+    expect(hints.publish_now).toMatchObject({ destructiveHint: false, openWorldHint: true })
+    expect(hints.delete_post).toMatchObject({ destructiveHint: true, openWorldHint: true })
     // Settings › MCP shows when each token was last used.
     const used = (await c.ok<any[]>('tokens.list')).find((t) => t.name === 'Reader')
     expect(used.lastUsedAt).toBeInstanceOf(Date)
