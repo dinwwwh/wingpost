@@ -1316,6 +1316,32 @@ select.input:disabled {
   color: var(--ev-s-fg);
 }
 
+/* A post being deleted looks like a failed one: it is taken down, or still up somewhere. */
+.ps-deleting {
+  background: var(--err-bg);
+  color: var(--danger);
+}
+.ev-deleting,
+.mev-deleting,
+.ag-deleting {
+  background: var(--err-bg);
+  border-color: #f1b8ae;
+  color: var(--danger);
+}
+/* Composer: how taking a post down goes on each channel. */
+.takedown h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+.takedown-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  color: var(--text);
+}
+
 /* Data folder sizes: a fixed column, so the descriptions line up. */
 .dsize {
   min-width: 64px;

@@ -1,4 +1,3 @@
-import { BRAND } from '../../brand'
 import type { Actor } from '../../core/auth/provider'
 import type { Instance } from '../../core/instance'
 import { cut } from '../platforms/count'
@@ -31,21 +30,19 @@ export function auditPost(
 ) {
   // Sending it again (now, later, retry) or a failure concerns only the channels it is not out on.
   const left = p.targets.filter((t) => t.status !== 'published').map((t) => t.channelId)
-  const ids =
-    action === 'post.published' || action === 'post.delete' || !left.length ? p.channels : left
-  const what = `“${snip(p.text)}”${on(inst, ids)}`
-  // Deleting a post here never takes it down where it is out already.
-  const live = p.targets
-    .filter((t) => t.status === 'published' || t.remoteId)
-    .map((t) => t.channelId)
+  const all = action === 'post.published' || /^post\.(delete|takedown)/.test(action)
+  const what = `“${snip(p.text)}”${on(inst, all || !left.length ? p.channels : left)}`
   const verbs: Record<string, string> = {
     'post.draft': `Saved a draft: ${what}`,
     'post.schedule': `Scheduled ${what} for ${when(inst, p.scheduledAt)}`,
     'post.queue': `Added ${what} to the queue at ${when(inst, p.scheduledAt)}`,
     'post.now': `Sent ${what} to publish now`,
-    'post.delete': live.length
-      ? `Deleted the post ${what} from ${BRAND.name}. It stays live${on(inst, live)}`
-      : `Deleted the post ${what}`,
+    'post.delete': `Deleted the post ${what}`,
+    'post.takedown': `Deleting the post ${what}, taking it down there first`,
+    'post.deleted': `Took down and deleted the post ${what}`,
+    'post.takedown.failed': `Could not take down the post ${what}`,
+    'post.takedown.retry': `Tried again to take down the post ${what}`,
+    'post.takedown.hand': `Said the post ${what} was taken down by hand`,
     'post.move': `Moved ${what} to ${when(inst, p.scheduledAt)}`,
     'post.retry': `Retried ${what}`,
     'post.published': `Published ${what}`,

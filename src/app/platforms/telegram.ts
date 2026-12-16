@@ -77,8 +77,8 @@ const videoShape = (m: MediaFile) =>
     ? { width: m.width, height: m.height, supports_streaming: true }
     : {}
 
-/** Sends one file or an album of up to ten, with an optional caption. Returns the first message. */
-async function sendMedia(ctx: PlatformCtx, media: MediaFile[], caption?: string): Promise<any> {
+/** Sends one file or an album of up to ten, with an optional caption. Returns its messages. */
+async function sendMedia(ctx: PlatformCtx, media: MediaFile[], caption?: string): Promise<any[]> {
   const fd = new FormData()
   fd.set('chat_id', chat(ctx))
   if (media.length === 1) {
@@ -93,7 +93,7 @@ async function sendMedia(ctx: PlatformCtx, media: MediaFile[], caption?: string)
     fd.set(field, named(m))
     for (const [k, v] of Object.entries(videoShape(m))) fd.set(k, String(v))
     if (caption) fd.set('caption', caption)
-    return bot(ctx, method, fd, 'Telegram post')
+    return [await bot(ctx, method, fd, 'Telegram post')]
   }
   fd.set(
     'media',
@@ -107,7 +107,47 @@ async function sendMedia(ctx: PlatformCtx, media: MediaFile[], caption?: string)
     ),
   )
   for (const [i, m] of media.entries()) fd.set(`f${i}`, named(m))
-  return (await bot(ctx, 'sendMediaGroup', fd, 'Telegram post'))[0]
+  return bot(ctx, 'sendMediaGroup', fd, 'Telegram post')
+}
+
+/** A plain paper-coloured square that stands in for a post too old to delete, captioned "Removed". */
+const removed = () =>
+  new Bun.Image(
+    Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR42mP48v4ZAAWkAsqfCjKJAAAAAElFTkSuQmCC',
+      'base64',
+    ),
+  )
+    .resize(640, 640, { fit: 'fill' })
+    .png()
+    .blob()
+
+/**
+ * Takes down one message: deleted while Telegram lets a bot (48 hours), else its words and files
+ * are replaced by a plain picture saying "Removed".
+ */
+async function removeMessage(ctx: PlatformCtx, id: string, old: boolean): Promise<boolean> {
+  const to = { chat_id: chat(ctx), message_id: Number(id) }
+  if (!old)
+    try {
+      await bot(ctx, 'deleteMessage', to, 'Telegram delete')
+      return false
+    } catch (e) {
+      if (e instanceof ApiError && /not found/i.test(e.message)) return false
+      if (!(e instanceof ApiError && /can.t be deleted/i.test(e.message))) throw e
+    }
+  const fd = new FormData()
+  fd.set('chat_id', to.chat_id)
+  fd.set('message_id', id)
+  fd.set('media', JSON.stringify({ type: 'photo', media: 'attach://removed', caption: 'Removed' }))
+  fd.set('removed', new File([await removed()], 'removed.png', { type: 'image/png' }))
+  try {
+    await bot(ctx, 'editMessageMedia', fd, 'Telegram delete')
+  } catch (e) {
+    // Gone already, or replaced on an earlier try.
+    if (!(e instanceof ApiError && /not found|not modified/i.test(e.message))) throw e
+  }
+  return true
 }
 
 export const telegram: Platform = {
@@ -137,8 +177,8 @@ export const telegram: Platform = {
     },
     {
       id: 'other',
-      label: 'Edit or delete messages, add admins and the other admin rights',
-      why: 'Wingpost only posts. Leave them off.',
+      label: 'Edit or delete messages of others, add admins and the other admin rights',
+      why: 'Post messages is enough to post, and to delete or replace its own posts. Leave them off.',
       need: 'no',
     },
   ],
@@ -209,10 +249,12 @@ export const telegram: Platform = {
     let first: any = null
     if (!ids[0]) {
       progress.sending(0)
-      first = media.length
+      const sent = media.length
         ? await sendMedia(ctx, media, caption ? text : undefined)
-        : await bot(ctx, 'sendMessage', { chat_id: chat(ctx), text }, 'Telegram post')
-      ids[0] = String(first.message_id)
+        : [await bot(ctx, 'sendMessage', { chat_id: chat(ctx), text }, 'Telegram post')]
+      first = sent[0]
+      // An album is a message per file: all are kept, to take them all down.
+      ids[0] = sent.map((m) => m.message_id).join(',')
       progress.created(0, ids[0])
     }
     // Once the files are out without the text (an earlier try), the text goes on its own, even if
@@ -227,6 +269,15 @@ export const telegram: Platform = {
     // Nothing sent this time (the rest was taken off): the link comes from the channel's name or id.
     const to = chat(ctx)
     const where = first?.chat ?? (to.startsWith('@') ? { username: to.slice(1) } : { id: to })
-    return { id: ids[0], url: linkOf({ chat: where, message_id: ids[0] }) }
+    return { id: ids[0], url: linkOf({ chat: where, message_id: ids[0].split(',')[0] }) }
+  },
+
+  async remove(ctx, { id, at }) {
+    // A bot may delete its messages for 48 hours.
+    const old = Date.now() - +at > 47 * 3600_000
+    let replaced = false
+    for (const m of id.split(',').toReversed())
+      if (await removeMessage(ctx, m, old)) replaced = true
+    if (replaced) return 'replaced'
   },
 }

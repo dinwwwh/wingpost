@@ -60,7 +60,13 @@ export function Queue() {
   const q = useQuery({
     ...orpc.posts.list.queryOptions({
       input: {
-        status: filter === 'scheduled' ? ['scheduled', 'publishing'] : [filter],
+        // A post being deleted stays with the published ones until it is down everywhere.
+        status:
+          filter === 'scheduled'
+            ? ['scheduled', 'publishing']
+            : filter === 'published'
+              ? ['published', 'deleting']
+              : [filter],
         channels: showChannels ?? undefined,
         order: newest ? 'newest' : undefined,
         limit,
@@ -101,7 +107,11 @@ export function Queue() {
   })
   // Counts for the channels on show; none until they load, so no tab shows another scope's count.
   const shownAll = showChannels ? shownCounts.data : state.counts
-  const counts = shownAll && { ...shownAll, scheduled: shownAll.scheduled + shownAll.publishing }
+  const counts = shownAll && {
+    ...shownAll,
+    scheduled: shownAll.scheduled + shownAll.publishing,
+    published: shownAll.published + shownAll.deleting,
+  }
   // Days with posts, and coming days with only open times.
   const days = [...new Set([...byDay.keys(), ...openDates.filter((d) => open.data?.[d]?.length)])]
     .toSorted((a, b) => (newest ? b.localeCompare(a) : a.localeCompare(b)))

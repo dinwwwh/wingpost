@@ -35,7 +35,15 @@ export const channels = sqliteTable('channels', {
   updatedAt: integer({ mode: 'timestamp_ms' }).notNull(),
 })
 
-export const POST_STATUSES = ['draft', 'scheduled', 'publishing', 'published', 'failed'] as const
+/** 'deleting': being taken down where it is out, before it is deleted here. */
+export const POST_STATUSES = [
+  'draft',
+  'scheduled',
+  'publishing',
+  'published',
+  'failed',
+  'deleting',
+] as const
 export type PostStatus = (typeof POST_STATUSES)[number]
 export const posts = sqliteTable(
   'posts',
@@ -60,6 +68,8 @@ export const posts = sqliteTable(
   (t) => [index('posts_sched').on(t.status, t.scheduledAt)],
 )
 
+export const TAKEDOWNS = ['pending', 'done', 'hand', 'failed', 'manual'] as const
+export type Takedown = (typeof TAKEDOWNS)[number]
 export const postTargets = sqliteTable(
   'post_targets',
   {
@@ -80,6 +90,11 @@ export const postTargets = sqliteTable(
     sending: integer(),
     /** A rate limit said to wait until then: the post's other channels go on without it. */
     retryAt: integer({ mode: 'timestamp_ms' }),
+    /**
+     * Taking the post down here, once it is deleted: to do, done, done by hand ('hand'), failed,
+     * or to do by hand ('manual', the platform cannot). `error` says why for the last two.
+     */
+    takedown: text({ enum: TAKEDOWNS }),
   },
   (t) => [
     primaryKey({ columns: [t.postId, t.channelId] }),

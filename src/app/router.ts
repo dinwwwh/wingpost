@@ -328,8 +328,10 @@ const appRouter = {
       queuePaused: settings.queuePaused(context.inst),
     })),
     remove: draft
-      .input(z.object({ id: z.string() }))
-      .handler(({ input, context }) => posts.remove(context.inst, context.actor, input.id)),
+      .input(z.object({ id: z.string(), byHand: z.boolean().optional() }))
+      .handler(({ input, context }) =>
+        posts.remove(context.inst, context.actor, input.id, input.byHand),
+      ),
     move: draft
       .input(z.object({ id: z.string(), at: z.date() }))
       .handler(({ input, context }) => posts.move(context.inst, context.actor, input.id, input.at)),

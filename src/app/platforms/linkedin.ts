@@ -38,9 +38,10 @@ async function api(
   path: string,
   json?: unknown,
   what = 'LinkedIn',
+  method = json === undefined ? 'GET' : 'POST',
 ): Promise<{ body: any; id: string | null }> {
   const res = await ctx.fetch(`${API}${path}`, {
-    method: json === undefined ? 'GET' : 'POST',
+    method,
     headers: {
       'authorization': `Bearer ${tokenOf(ctx).token}`,
       'linkedin-version': VERSION,
@@ -354,5 +355,20 @@ export const linkedin: Platform = {
       progress.created(i, r.id ?? r.body?.id ?? 'comment')
     }
     return { id: urn, url: `https://www.linkedin.com/feed/update/${urn}/` }
+  },
+
+  async remove(ctx, { id: urn, i }) {
+    // Its comments (the thread, the first comment) go with the post.
+    if (i) return
+    await api(
+      ctx,
+      `/rest/posts/${encodeURIComponent(urn)}`,
+      undefined,
+      'LinkedIn delete',
+      'DELETE',
+    ).catch((e) => {
+      // Deleted on LinkedIn already.
+      if (!(e instanceof ApiError && e.status === 404)) throw e
+    })
   },
 }

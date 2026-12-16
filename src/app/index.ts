@@ -9,6 +9,7 @@ import * as media from './services/media'
 import { failedOn, markFailed, publishPost, putBackPublishing } from './services/publisher'
 import * as push from './services/push'
 import { queuePaused, setQueuePaused } from './services/settings'
+import * as takedown from './services/takedown'
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -29,6 +30,9 @@ export const wingpostApp: AppModule = {
     }
     inst.jobs.handle('post.publish', (p: { postId: string }, job) =>
       publishPost(inst, p.postId, job),
+    )
+    inst.jobs.handle('post.takedown', (p: { postId: string }, job) =>
+      takedown.run(inst, p.postId, job),
     )
     // While the queue is paused, posts wait; they go out as soon as it is resumed.
     inst.jobs.hold('post.publish', () => queuePaused(inst))

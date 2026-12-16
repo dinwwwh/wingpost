@@ -38,6 +38,7 @@ import { auditPost } from './audit'
 import * as channels from './channels'
 import { maxPixels, shrinks, tooLarge } from './media'
 import { general, queuePaused, tz } from './settings'
+import * as takedown from './takedown'
 
 type PostRow = typeof posts.$inferSelect
 type TargetRow = typeof postTargets.$inferSelect
@@ -125,8 +126,9 @@ function must(inst: Instance, id: string) {
 export const get = (inst: Instance, id: string): PostDTO => load(inst, [must(inst, id)])[0]
 
 const busy = () => new UserError('This post is being published right now.', 'CONFLICT')
-/** Out already, or going out right now: it cannot be changed any more. */
-const isOut = (s: PostStatus) => s === 'published' || s === 'publishing'
+const deleting = () => new UserError('This post is being deleted.', 'CONFLICT')
+/** Out already, going out right now, or being taken down: it cannot be changed any more. */
+const isOut = (s: PostStatus) => s === 'published' || s === 'publishing' || s === 'deleting'
 /** Earlier than a minute ago (a minute of slack for a slow click). */
 const inPast = (inst: Instance, at: Date) => at < shift(inst.now(), -60_000)
 
@@ -196,7 +198,14 @@ const triesBy = (at: Date) =>
 
 /** True while a post is publishing or tries within a minute, so the screens on show look often. */
 export function publishingSoon(inst: Instance) {
-  const going = eq(posts.status, 'publishing')
+  // Being taken down counts too: the screens show how it goes.
+  const going = or(
+    eq(posts.status, 'publishing'),
+    and(
+      eq(posts.status, 'deleting'),
+      sql`exists (select 1 from ${postTargets} where ${postTargets.postId} = ${posts.id} and ${postTargets.takedown} = 'pending')`,
+    ),
+  )
   // Nothing new starts while the queue is paused.
   const due = and(eq(posts.status, 'scheduled'), triesBy(shift(inst.now(), 60_000)))
   return !!inst.db
@@ -265,6 +274,7 @@ export function counts(inst: Instance, channelIds?: string[]) {
     publishing: 0,
     published: 0,
     failed: 0,
+    deleting: 0,
   }
   for (const r of rows) c[r.status] = r.n
   return c
@@ -620,6 +630,7 @@ export function save(inst: Instance, actor: Actor, input: SaveInput): PostDTO {
   if (again && input.id && input.id !== again.id)
     throw new UserError('That save key belongs to another post. Use a new one.', 'CONFLICT')
   if (again) {
+    if (again.status === 'deleting') throw deleting()
     if (again.status === 'publishing' || again.status === 'published' || someOut(inst, again.id)) {
       // The same save again: done. A change made after the lost answer never goes in (a channel,
       // a version, the comment or the files too).
@@ -695,6 +706,7 @@ function store(inst: Instance, raw: SaveInput, createdBy: string): PostDTO {
   if (existing?.status === 'publishing') throw busy()
   if (existing?.status === 'published')
     throw new UserError('This post is already published and cannot be changed.', 'CONFLICT')
+  if (existing?.status === 'deleting') throw deleting()
   // Someone (an AI agent, another tab) saved it meanwhile: never write over their change unseen.
   if (existing && input.updatedAt && +existing.updatedAt !== +input.updatedAt) throw changedSince()
   if (existing) keepLiveParts(inst, existing, input)
@@ -859,14 +871,42 @@ const queuePublish = (inst: Instance, id: string, at: Date) =>
     { runAt: at, dedupeKey: `post:${id}`, maxAttempts: PUBLISH_ATTEMPTS },
   )
 
-/** Deletes a post for `actor` and logs it. Draft access keeps to drafts. */
-export function remove(inst: Instance, actor: Actor, id: string) {
+/**
+ * Deletes a post for `actor` and logs it. Draft access keeps to drafts. A post out somewhere is
+ * taken down there first, in the background; it is deleted here once that is done. Asked again
+ * while it is taken down, it tries the channels that failed again, or with `byHand`, takes the
+ * person's word that they took it down there themselves.
+ */
+export function remove(inst: Instance, actor: Actor, id: string, byHand = false) {
   const p = changeable(inst, actor.scope, id, 'delete')
   if (p.status === 'publishing') throw busy()
   inst.jobs.cancel(`post:${id}`)
-  inst.db.delete(posts).where(eq(posts.id, id)).run() // its targets, media links and stats go with it
-  auditPost(inst, actor, 'post.delete', p)
-  return { ok: true }
+  if (p.status === 'deleting') return { ok: true, deleted: takedown.again(inst, actor, p, byHand) }
+  const targets = inst.db.select().from(postTargets).where(eq(postTargets.postId, id)).all()
+  const live = targets.filter(takedown.isLive).map((t) => t.channelId)
+  if (!live.length) {
+    inst.db.delete(posts).where(eq(posts.id, id)).run() // its targets, media links and stats go with it
+    auditPost(inst, actor, 'post.delete', p)
+    return { ok: true, deleted: true }
+  }
+  inst.db.transaction((tx) => {
+    tx.update(posts)
+      .set({ status: 'deleting', updatedAt: inst.now() })
+      .where(eq(posts.id, id))
+      .run()
+    for (const t of targets)
+      tx.update(postTargets)
+        .set({
+          takedown: live.includes(t.channelId) ? 'pending' : 'done',
+          error: null,
+          retryAt: null,
+        })
+        .where(and(eq(postTargets.postId, id), eq(postTargets.channelId, t.channelId)))
+        .run()
+  })
+  auditPost(inst, actor, 'post.takedown', p)
+  takedown.queue(inst, id)
+  return { ok: true, deleted: false }
 }
 
 /** Moves a post to another time for `actor` (drag and drop on the calendar) and logs it. A failed post moved later is tried again then. */

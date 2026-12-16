@@ -377,8 +377,11 @@ describe('AI agents over MCP', () => {
     expect(
       (await call(drafter, 'delete_post', { id: gone.structuredContent.id })).isError,
     ).toBeFalsy()
-    const kept = await call(writer, 'delete_post', { id: post.id })
-    expect(kept.content[0].text).toBe('Published posts cannot be deleted from here.')
+    // A published post is taken down where it is out, then deleted.
+    const down = await call(writer, 'delete_post', { id: post.id })
+    expect(down.structuredContent).toMatchObject({ ok: true, deleted: false })
+    expect(down.structuredContent.takedown.map((t: any) => t.takedown)).toContain('pending')
+    await until(async () => (await c.call('posts.get', { id: post.id })).status === 404)
     expect((await call(writer, 'delete_post', { id })).isError).toBeFalsy()
     expect((await c.call('posts.get', { id })).status).toBe(404)
     // Activity shows only the delete that happened.
@@ -770,7 +773,7 @@ test('an agent sees the text written for each channel and the first comment, and
   for (const x of ids) await call(w, 'delete_post', { id: x })
 })
 
-test('deleting a post out on some channels tells the agent where it stays live, and a file sent as a data URL is added', async () => {
+test('deleting a post out on some channels takes it down there, and a file sent as a data URL is added', async () => {
   const w = await agent('write', 'Cleaner')
   up.fail['api.x.com/2/tweets'] = {
     status: 403,
@@ -782,7 +785,17 @@ test('deleting a post out on some channels tells the agent where it stays live, 
   await waitForPost(c, p.structuredContent.id, 'failed', 30_000)
   delete up.fail['api.x.com/2/tweets']
   const r = await call(w, 'delete_post', { id: p.structuredContent.id })
-  expect(r.structuredContent.note).toBe('Deleted from Wingpost only: it stays live on Bluesky.')
+  expect(r.structuredContent.note).toStartWith('Being taken down on its channels')
+  // Nothing to take down where it never went out.
+  expect(r.structuredContent.takedown).toEqual(
+    expect.arrayContaining([
+      { channel: 'x', takedown: 'done' },
+      { channel: 'bluesky', takedown: 'pending', url: expect.stringContaining('bsky.app') },
+    ]),
+  )
+  await until(
+    async () => (await c.call('posts.get', { id: p.structuredContent.id })).status === 404,
+  )
   const pic = await call(w, 'upload_media', {
     name: 'dot.png',
     data_base64: `data:image/png;base64,${PNG.toString('base64')}`,

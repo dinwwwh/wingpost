@@ -98,6 +98,7 @@ export function startUpstream() {
     liVideoChecks: 0,
     // Telegram (bot token 42:tg-secret, channels @mychannel and @second)
     tgAdmin: true, // the bot can post in the channels
+    tgOld: false, // the messages are too old for the bot to delete
     // Discord (webhook https://discord.com/api/webhooks/111/dc-secret)
     dcForum: false, // the webhook is in a forum channel: a message needs a thread
     // Facebook: 25 more Pages listed before ours (so they come on a second page of the list),
@@ -249,6 +250,10 @@ export function startUpstream() {
           records.set(rkey, ref)
           return json(ref)
         }
+        if (p.endsWith('com.atproto.repo.deleteRecord')) {
+          records.delete(body?.rkey)
+          return json({})
+        }
         if (p.endsWith('com.atproto.repo.getRecord')) {
           const ref = records.get(u.searchParams.get('rkey') ?? '')
           return ref
@@ -309,6 +314,8 @@ export function startUpstream() {
             })
           if (p === '/2/tweets' && req.method === 'POST')
             return json({ data: { id: `t${++seq}`, text: body.text } })
+          if (p.startsWith('/2/tweets/') && req.method === 'DELETE')
+            return json({ data: { deleted: true } })
           // v2 media upload: initialize, append, finalize (video is "processed" once), status, alt text.
           if (p === '/2/media/upload/initialize') {
             const id = `media${++seq}`
@@ -380,6 +387,7 @@ export function startUpstream() {
               { error: { message: 'mock: token must not be in the URL or body', code: 1 } },
               400,
             )
+          if (req.method === 'DELETE') return json({ success: true })
           if (p.endsWith('/oauth/access_token')) {
             if (u.searchParams.get('grant_type') === 'fb_exchange_token')
               return json({ access_token: 'long-user-token' })
@@ -524,6 +532,8 @@ export function startUpstream() {
             state.mastoScopes.includes(scope) ||
             state.mastoScopes.includes(scope.split(':')[0])
           const outside = json({ error: 'This action is outside the authorized scopes' }, 403)
+          if (p.startsWith('/api/v1/statuses/') && req.method === 'DELETE')
+            return json({ id: p.split('/').pop(), text: '' })
           if (p === '/api/v1/accounts/verify_credentials')
             return json({
               ...(auth === 'Bearer masto-token-2'
@@ -622,6 +632,8 @@ export function startUpstream() {
               name: 'Me on Threads',
               threads_profile_picture_url: 'https://files.example/avatars/threads.jpg',
             })
+          if (req.method === 'DELETE')
+            return json({ success: true, deleted_id: p.split('/').pop() })
           if (p === '/v1.0/77/threads' && req.method === 'POST') {
             const id = `tc${++seq}`
             state.thContainers[id] = { ...body, checks: 0 }
@@ -813,6 +825,8 @@ export function startUpstream() {
           if (p === '/rest/videos' && action === 'finalizeUpload') return json({})
           if (p.startsWith('/rest/videos/'))
             return json({ status: state.liVideoChecks++ ? 'AVAILABLE' : 'PROCESSING' })
+          if (p.startsWith('/rest/posts/') && req.method === 'DELETE')
+            return new Response(null, { status: 204 })
           if (p === '/rest/posts' && req.method === 'POST') {
             const id = `urn:li:share:${++seq}`
             return new Response(null, { status: 201, headers: { 'x-restli-id': id } })
@@ -855,6 +869,20 @@ export function startUpstream() {
                 ? { status: 'administrator', can_post_messages: true }
                 : { status: 'left' },
             )
+          // A bot may delete its messages for 48 hours; tgOld: the messages are older than that.
+          if (m[2] === 'deleteMessage')
+            return state.tgOld
+              ? json(
+                  {
+                    ok: false,
+                    error_code: 400,
+                    description: "Bad Request: message can't be deleted",
+                  },
+                  400,
+                )
+              : ok(true)
+          if (m[2] === 'editMessageMedia')
+            return ok({ message_id: Number(body.message_id), chat: { id: chat.id } })
           if (m[2].startsWith('send')) {
             const msg = () => ({
               message_id: ++seq,
@@ -869,6 +897,8 @@ export function startUpstream() {
         if (host === 'discord.com' && p.startsWith('/api/webhooks/')) {
           // A second webhook (112) has the same name, as webhooks named after the app do.
           const hook = /^\/api\/webhooks\/(111|112)\/dc-secret$/.exec(p)?.[1]
+          const del = /^\/api\/webhooks\/(111|112)\/dc-secret\/messages\/\d+$/.test(p)
+          if (del && req.method === 'DELETE') return new Response(null, { status: 204 })
           if (!hook) return json({ message: 'Invalid Webhook Token', code: 50027 }, 401)
           if (req.method === 'GET')
             return json({

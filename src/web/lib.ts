@@ -143,6 +143,7 @@ export const PST: Record<string, string> = {
   published: 'Published',
   failed: 'Failed',
   publishing: 'Publishing',
+  deleting: 'Deleting',
 }
 
 /**
@@ -273,6 +274,7 @@ export const fmtN = (n: number) =>
 export const canChangePost = (scope: Scope, status: Post['status']) =>
   status !== 'published' &&
   status !== 'publishing' &&
+  status !== 'deleting' &&
   (allows(scope, 'write') || (allows(scope, 'draft') && status === 'draft'))
 
 /** Posts change by themselves only around publish time: lists look every 5 s then, else every 30 s. */

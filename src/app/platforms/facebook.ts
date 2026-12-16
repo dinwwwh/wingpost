@@ -315,6 +315,15 @@ export const facebook: Platform = {
     return { id: postId, url: `https://www.facebook.com/${pg}/posts/${pid}` }
   },
 
+  async remove(ctx, { id, i }) {
+    // Its comments (the thread, the first comment) go with the post.
+    if (i) return
+    await graph(ctx, id, { method: 'DELETE', what: 'Facebook delete' }).catch((e) => {
+      // Deleted on Facebook already.
+      if (!(e instanceof NotThere)) throw e
+    })
+  },
+
   async fetchReplies(ctx, since) {
     const t = page(ctx)
     // The 25 newest posts, whatever their age (`since` would filter posts, not comments),

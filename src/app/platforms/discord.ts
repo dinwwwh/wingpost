@@ -201,4 +201,20 @@ export const discord: Platform = {
         guild && channel ? `https://discord.com/channels/${guild}/${channel}/${ids[0]}` : undefined,
     }
   },
+
+  async remove(ctx, { id, first }) {
+    const u = hook(ctx)
+    u.pathname = `${u.pathname.replace(/\/$/, '')}/messages/${id}`
+    // In a forum channel each message is in the post's own thread, whose id is its first message's.
+    if ((ctx.token as Token | undefined)?.forum) u.searchParams.set('thread_id', first)
+    const res = await ctx.fetch(u, { method: 'DELETE' })
+    // Unknown Message or Unknown Channel: deleted on Discord already.
+    if (res.status === 404 && [10003, 10008].includes((await peekJson(res)).code)) return
+    if (res.status === 401 || res.status === 404)
+      throw new AuthExpiredError(
+        'Discord says this webhook no longer exists. Paste a new webhook URL.',
+      )
+    const secs = Number((await peekJson(res)).retry_after ?? 0)
+    await jsonOrThrow(res, 'Discord delete', Number.isFinite(secs) ? secs * 1000 : 0)
+  },
 }
