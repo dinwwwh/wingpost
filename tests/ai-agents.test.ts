@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
+
 import {
   client,
   connectAll,
@@ -161,7 +163,7 @@ describe('AI agents over MCP', () => {
     const older = await draftT('initialize', { protocolVersion: '2024-11-05', capabilities: {} })
     expect(older.body.result.protocolVersion).toBe('2024-11-05')
     const unknown = await draftT('initialize', { protocolVersion: '2099-01-01', capabilities: {} })
-    expect(unknown.body.result.protocolVersion).toBe('2025-06-18')
+    expect(unknown.body.result.protocolVersion).toBe('2025-11-25')
 
     const names = async (m: Agent) =>
       (await m('tools/list')).body.result.tools.map((t: any) => t.name)
@@ -1207,7 +1209,12 @@ describe('what an agent client is told about its messages', () => {
       { jsonrpc: '2.0', id: 1, method: 'tools/list' },
       { 'mcp-protocol-version': '1999-01-01' },
     )
-    expect(r.status).toBe(400)
+    // Said in the way a client can act on: the versions to use instead.
+    expect([r.status, r.body.id, r.body.error.code]).toEqual([400, 1, -32022])
+    expect(r.body.error.data).toEqual({
+      supported: ['2026-07-28', '2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'],
+      requested: '1999-01-01',
+    })
     // Sent empty is sent, and not one it knows.
     const empty = await send(
       t,
@@ -1239,6 +1246,92 @@ describe('what an agent client is told about its messages', () => {
     const t = await token('read', 'Answering client')
     const r = await send(t, { jsonrpc: '2.0', id: 7, result: {} })
     expect([r.status, r.body]).toEqual([202, null])
+  })
+
+  test('an agent using the official MCP client works with or without the 2026 protocol', async () => {
+    const t = await token('read', 'Official client')
+    for (const mode of ['auto', 'legacy', { pin: '2026-07-28' }] as const) {
+      const sent: string[] = []
+      const transport = new StreamableHTTPClientTransport(new URL('mcp', s.base), {
+        requestInit: { headers: { authorization: `Bearer ${t}` } },
+        fetch: async (url, init) => {
+          if (typeof init?.body === 'string') sent.push(JSON.parse(init.body).method)
+          return fetch(url, init)
+        },
+      })
+      const m = new Client({ name: 'test', version: '1' }, { versionNegotiation: { mode } })
+      await m.connect(transport)
+      expect((await m.listTools()).tools.map((x) => x.name)).toContain('list_posts')
+      const r = await m.callTool({ name: 'list_posts', arguments: { limit: 1 } })
+      expect(r.isError).toBeFalsy()
+      // Above Read access: refused as a tool result the agent can read.
+      const no = await m.callTool({ name: 'create_draft', arguments: { text: 'x' } })
+      expect(no.isError).toBe(true)
+      await m.close()
+      // The 2026 way has no handshake; the older one starts with it.
+      expect(sent.includes('initialize')).toBe(mode === 'legacy')
+    }
+  })
+
+  test('a 2026 client is told plainly what is wrong with a request', async () => {
+    const t = await token('read', '2026 client')
+    const meta = {
+      'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+      'io.modelcontextprotocol/clientCapabilities': {},
+    }
+    const ask = (body: any, headers: Record<string, string> = {}) =>
+      send(
+        t,
+        { jsonrpc: '2.0', id: 3, ...body },
+        { 'mcp-protocol-version': '2026-07-28', 'mcp-method': body.method, ...headers },
+      )
+    const list = await ask({ method: 'tools/list', params: { _meta: meta } })
+    expect(list.status).toBe(200)
+    expect(list.body.result).toMatchObject({
+      resultType: 'complete',
+      ttlMs: 60_000,
+      // The list depends on the token, so it is never shared between tokens.
+      cacheScope: 'private',
+      _meta: { 'io.modelcontextprotocol/serverInfo': { name: 'wingpost' } },
+    })
+    const found = await ask({ method: 'server/discover', params: { _meta: meta } })
+    expect(found.body.result.supportedVersions[0]).toBe('2026-07-28')
+    expect(found.body.result.instructions).toContain('This token has read access.')
+
+    const code = (r: { status: number; body: any }) => [r.status, r.body?.error?.code]
+    // The headers must say what the body says.
+    const call = {
+      method: 'tools/call',
+      params: { name: 'list_posts', arguments: {}, _meta: meta },
+    }
+    expect(code(await ask(call, { 'mcp-name': 'delete_post' }))).toEqual([400, -32020])
+    expect(code(await ask(call))).toEqual([400, -32020])
+    expect(code(await ask(call, { 'mcp-name': 'list_posts' }))).toEqual([200, undefined])
+    // A name sent in base64, as clients do for one that is not plain ASCII.
+    const b64 = `=?base64?${btoa('list_posts')}?=`
+    expect(code(await ask(call, { 'mcp-name': b64 }))).toEqual([200, undefined])
+    expect(code(await ask(call, { 'mcp-method': 'tools/list', 'mcp-name': 'list_posts' }))).toEqual(
+      [400, -32020],
+    )
+    const older = { ...meta, 'io.modelcontextprotocol/protocolVersion': '2025-11-25' }
+    expect(code(await ask({ method: 'tools/list', params: { _meta: older } }))).toEqual([
+      400, -32020,
+    ])
+    // Its version and capabilities come with every request.
+    expect(code(await ask({ method: 'tools/list' }))).toEqual([400, -32602])
+    // There is no handshake, and no ping, in the 2026 protocol.
+    for (const method of ['initialize', 'ping', 'resources/list'])
+      expect(code(await ask({ method, params: { _meta: meta } }))).toEqual([404, -32601])
+    // One message per request.
+    const many = await send(
+      t,
+      [{ jsonrpc: '2.0', id: 1, method: 'tools/list', params: { _meta: meta } }],
+      {
+        'mcp-protocol-version': '2026-07-28',
+        'mcp-method': 'tools/list',
+      },
+    )
+    expect(code(many)).toEqual([400, -32600])
   })
 
   test('the recent activity in Settings › MCP never shows half an emoji', async () => {

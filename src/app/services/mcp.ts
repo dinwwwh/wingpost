@@ -668,11 +668,22 @@ export const activity = (inst: Instance, limit = 20) =>
     .limit(limit)
     .all()
 
-const PROTOCOL = '2025-06-18'
-/** Versions this server speaks (tools only, so they all work the same here). Newest first. */
-const PROTOCOLS = [PROTOCOL, '2025-03-26', '2024-11-05']
+/**
+ * Protocol versions this server speaks (tools only, so the tools work the same in each). From
+ * 2026-07-28 there is no handshake: each request names its version in `_meta`, and the HTTP
+ * headers repeat it. Before that, a client starts with `initialize`. Newest first.
+ */
+const MODERN = ['2026-07-28']
+const LEGACY = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
+const VERSIONS = [...MODERN, ...LEGACY]
+const META = 'io.modelcontextprotocol/'
+/** How long a client may keep the tool list: a tool switched off drops out within a minute (and is refused at once). */
+const LIST_TTL = 60_000
 
-/** Streamable HTTP MCP endpoint (JSON responses, no server-initiated streams). */
+const instructions = (inst: Instance, actor: Actor) =>
+  `${BRAND.name} schedules social posts. Times are ISO 8601; one without Z or an offset is in the workspace's time zone, ${tz(inst)}. This token has ${actor.scope} access.`
+
+/** Streamable HTTP MCP endpoint (JSON responses, no server-initiated streams or sessions). */
 export async function handleMcp(
   inst: Instance,
   req: Request,
@@ -693,16 +704,6 @@ export async function handleMcp(
       { status: 401, headers: { 'www-authenticate': 'Bearer' } },
     )
   inst.auth.touchApiToken(actor.id)
-  const version = req.headers.get('mcp-protocol-version')
-  if (version !== null && !PROTOCOLS.includes(version))
-    return Response.json(
-      rpcErr(
-        null,
-        -32600,
-        `Unsupported protocol version ${version}. Use one of: ${PROTOCOLS.join(', ')}.`,
-      ),
-      { status: 400 },
-    )
 
   let body: any
   try {
@@ -720,6 +721,40 @@ export async function handleMcp(
   } catch {
     return Response.json(rpcErr(null, -32700, 'Parse error'), { status: 400 })
   }
+  // Sent without the header, a client is older than the header (2025-03-26 or before).
+  const version = req.headers.get('mcp-protocol-version')
+  const id = body?.id ?? null
+  if (version !== null && !VERSIONS.includes(version))
+    return Response.json(
+      rpcErr(
+        id,
+        -32022,
+        `Unsupported protocol version ${version}. Use one of: ${VERSIONS.join(', ')}.`,
+        {
+          supported: VERSIONS,
+          requested: version,
+        },
+      ),
+      { status: 400 },
+    )
+  const headers = version ? { 'mcp-protocol-version': version } : undefined
+  const claimed = body?.params?._meta?.[`${META}protocolVersion`]
+  if (claimed !== undefined && claimed !== version)
+    return Response.json(
+      rpcErr(
+        id,
+        -32020,
+        `Header mismatch: MCP-Protocol-Version is ${version}, the request says ${claimed}.`,
+      ),
+      { status: 400, headers },
+    )
+  if (version && MODERN.includes(version)) {
+    const r = await modern(inst, req, actor, body)
+    return r === null
+      ? new Response(null, { status: 202 })
+      : Response.json(r, { status: statusOf(r), headers })
+  }
+
   const batch = Array.isArray(body)
   if (batch && !body.length)
     return Response.json(rpcErr(null, -32600, 'Invalid request: an empty batch'), { status: 400 })
@@ -731,12 +766,55 @@ export async function handleMcp(
     )
   const out: unknown[] = []
   for (const m of batch ? body : [body]) {
-    const r = await handleOne(inst, actor, m)
+    const r = await handleOne(inst, actor, m, false)
     if (r !== null) out.push(r)
   }
   if (!out.length) return new Response(null, { status: 202 })
-  return Response.json(batch ? out : out[0], { headers: { 'mcp-protocol-version': PROTOCOL } })
+  return Response.json(batch ? out : out[0], { headers })
 }
+
+/**
+ * One message in the 2026-07-28 way: one per request, with its version and the client's
+ * capabilities in `_meta`, and its method (and tool) repeated in headers, which must agree.
+ */
+async function modern(inst: Instance, req: Request, actor: Actor, m: any) {
+  if (!m || typeof m !== 'object' || Array.isArray(m))
+    return rpcErr(null, -32600, 'Invalid request: send one JSON-RPC message')
+  // A notification gets no reply.
+  if (m.id === undefined && typeof m.method === 'string') return null
+  const id = m.id ?? null
+  if (id === null) return rpcErr(null, -32600, 'Invalid request: a request needs an id')
+  const meta = m.params?._meta
+  if (typeof meta?.[`${META}clientCapabilities`] !== 'object')
+    return rpcErr(
+      id,
+      -32602,
+      `Invalid params: _meta needs ${META}protocolVersion and ${META}clientCapabilities`,
+    )
+  const mismatch = (header: string, sent: string | null, want: unknown) =>
+    rpcErr(
+      id,
+      -32020,
+      `Header mismatch: ${header} is ${sent ?? 'missing'}, the request says ${JSON.stringify(want) ?? 'nothing'}.`,
+    )
+  const method = req.headers.get('mcp-method')
+  if (method !== m.method) return mismatch('Mcp-Method', method, m.method)
+  if (m.method === 'tools/call') {
+    const name = req.headers.get('mcp-name')
+    if (plain(name) !== m.params?.name) return mismatch('Mcp-Name', name, m.params?.name)
+  }
+  return handleOne(inst, actor, m, true)
+}
+
+/** A header value, with the =?base64?…?= form a client uses for any value not plain ASCII decoded. */
+function plain(v: string | null) {
+  const b64 = v?.match(/^=\?base64\?(.*)\?=$/)?.[1]
+  return b64 === undefined ? v : Buffer.from(b64, 'base64').toString()
+}
+
+/** The HTTP status a 2026-07-28 client expects with an error: 404 for an unknown method. */
+const statusOf = (r: any) =>
+  !r.error ? 200 : r.error.code === -32601 ? 404 : r.error.code === -32603 ? 500 : 400
 
 /** A request is read whole into memory, so it is kept small: big files come by url. */
 const MAX_BODY = 20 * 1024 * 1024
@@ -754,13 +832,13 @@ async function readCapped(req: Request, max: number): Promise<string | null> {
   return Buffer.concat(parts).toString()
 }
 
-const rpcErr = (id: unknown, code: number, message: string) => ({
+const rpcErr = (id: unknown, code: number, message: string, data?: unknown) => ({
   jsonrpc: '2.0',
   id,
-  error: { code, message },
+  error: { code, message, ...(data !== undefined && { data }) },
 })
 
-async function handleOne(inst: Instance, actor: Actor, m: any): Promise<unknown> {
+async function handleOne(inst: Instance, actor: Actor, m: any, modern: boolean): Promise<unknown> {
   if (!m || typeof m !== 'object' || Array.isArray(m))
     return rpcErr(null, -32600, 'Invalid request: send a JSON-RPC message')
   // A client's answer to the server, or a notification, gets no reply.
@@ -768,27 +846,50 @@ async function handleOne(inst: Instance, actor: Actor, m: any): Promise<unknown>
   const id = m.id ?? null
   if (typeof m.method !== 'string') return rpcErr(id, -32600, 'Invalid request: no method')
   if (m.id === undefined) return null
-  const reply = (result: unknown) => ({ jsonrpc: '2.0', id, result })
-  switch (m.method) {
+  // From 2026-07-28 each result says it is complete, and who answered.
+  const reply = (result: object) => ({
+    jsonrpc: '2.0',
+    id,
+    result: modern
+      ? {
+          resultType: 'complete',
+          ...result,
+          _meta: { [`${META}serverInfo`]: { name: BRAND.bin, version: BRAND.version } },
+        }
+      : result,
+  })
+  // The tool list depends on the token: a cache may keep it for this token only.
+  const cache = modern ? { ttlMs: LIST_TTL, cacheScope: 'private' } : {}
+  switch (modern ? `modern ${m.method}` : m.method) {
     case 'initialize':
       return reply({
         // The client's version when this server speaks it, else the newest it does.
-        protocolVersion: PROTOCOLS.includes(m.params?.protocolVersion)
+        protocolVersion: LEGACY.includes(m.params?.protocolVersion)
           ? m.params.protocolVersion
-          : PROTOCOL,
+          : LEGACY[0],
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: BRAND.bin, version: BRAND.version },
-        instructions: `${BRAND.name} schedules social posts. Times are ISO 8601; one without Z or an offset is in the workspace's time zone, ${tz(inst)}. This token has ${actor.scope} access.`,
+        instructions: instructions(inst, actor),
       })
     case 'ping':
       return reply({})
-    case 'tools/list': {
+    case 'modern server/discover':
+      return reply({
+        supportedVersions: VERSIONS,
+        capabilities: { tools: {} },
+        instructions: instructions(inst, actor),
+        ...cache,
+      })
+    case 'tools/list':
+    case 'modern tools/list': {
       const off = disabledTools(inst)
       return reply({
         tools: TOOLS.filter((t) => !refusal(t, actor, off)).map((t) => LISTED.get(t.id)),
+        ...cache,
       })
     }
-    case 'tools/call': {
+    case 'tools/call':
+    case 'modern tools/call': {
       const name = m.params?.name
       const tool = TOOLS.find((t) => t.id === name)
       if (!tool) return rpcErr(id, -32602, `Unknown tool: ${name}`)
