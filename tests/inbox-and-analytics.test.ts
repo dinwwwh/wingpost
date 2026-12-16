@@ -8,6 +8,7 @@ import {
   connectAll,
   connectDiscord,
   connectInstagram,
+  connectInstagramFb,
   connectLinkedIn,
   connectMastodon,
   connectTelegram,
@@ -1908,6 +1909,41 @@ describe('Instagram', () => {
     expect(r.byChannel.find((x: any) => x.id === 'instagram')).toMatchObject({
       impressions: 300,
       engagements: 17,
+    })
+  })
+
+  test('through Facebook too: comments arrive, an answer goes under the comment, and analytics shows views', async () => {
+    await connectInstagramFb(c)
+    const img = await uploadPng(c)
+    await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+    let id: string
+    try {
+      const p = await c.ok('posts.save', {
+        channels: ['instagram-fb'],
+        text: 'Hi from the Page',
+        media: [{ id: img.id }],
+        action: 'now',
+      })
+      id = (await waitForPost(c, p.id, 'published')).targets[0].remoteId
+    } finally {
+      await c.ok('settings.savePublicUrl', { url: s.base })
+    }
+    up.state.igComments[id] = [
+      { id: 'c9', text: 'Nice', username: 'cam', timestamp: new Date().toISOString() },
+    ]
+    expect(await c.ok('inbox.sync')).toMatchObject({ failed: [] })
+    const t = (await c.ok('inbox.threads', { channel: 'instagram-fb' })).threads[0]
+    expect(t).toMatchObject({ author: 'cam', postText: 'Hi from the Page' })
+    up.clear()
+    await c.ok('inbox.reply', { key: t.key, text: 'Thank you' })
+    const sent = up.find((x) => x.path.endsWith('/replies') && x.method === 'POST')
+    expect(sent.map((x) => [x.host, x.path, x.headers.authorization])).toEqual([
+      ['graph.facebook.com', '/v25.0/c9/replies', 'Bearer page-token'],
+    ])
+    const r = await c.ok('analytics.report', { days: 7, channel: 'instagram-fb' })
+    expect(r.byChannel.find((x: any) => x.id === 'instagram-fb')).toMatchObject({
+      impressions: 500,
+      engagements: 25,
     })
   })
 
