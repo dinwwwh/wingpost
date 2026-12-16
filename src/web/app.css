@@ -1333,6 +1333,8 @@ select.input:disabled {
   background: var(--err-bg);
   border-color: #f1b8ae;
   color: var(--danger);
+  /* Being taken down: struck out, so it does not read as failed. */
+  text-decoration: line-through;
 }
 /* Composer: how taking a post down goes on each channel. */
 .takedown h3 {
