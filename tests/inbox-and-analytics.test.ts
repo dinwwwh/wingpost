@@ -2828,6 +2828,8 @@ describe('analytics numbers stay right', () => {
     const s = await startServer({ upstream: up.url })
     try {
       const c = await signIn(s)
+      // Days are counted in the workspace's time zone, which is the computer's until set.
+      await c.ok('settings.saveGeneral', { timezone: 'UTC' })
       await connectAll(c)
       // The first post goes out, the reply under it is refused.
       up.fail['api.x.com/2/tweets'] = {
