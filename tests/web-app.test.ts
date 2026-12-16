@@ -4823,6 +4823,45 @@ describe('the composer when an answer is lost or the post is deleted', () => {
   const waitForGone = (id: string) =>
     until(async () => (await api.call('posts.get', { id })).status === 404)
 
+  test('a post being taken down shows each channel finishing while it stays open', async () => {
+    const p = await api.ok('posts.save', {
+      channels: ['x', 'bluesky'],
+      text: 'Watch it go',
+      action: 'now',
+    })
+    await waitForPost(api, p.id, 'published')
+    // X refuses; Bluesky answers once the post is seen open.
+    up10.fail['api.x.com/2/tweets/'] = {
+      status: 403,
+      body: { title: 'Forbidden', detail: 'You are not allowed to delete this Tweet.' },
+      method: 'DELETE',
+    }
+    const bluesky = Promise.withResolvers()
+    up10.fail['com.atproto.repo.deleteRecord'] = {
+      status: 200,
+      body: {},
+      lost: true,
+      until: bluesky.promise,
+    }
+    await api.ok('posts.remove', { id: p.id })
+    const { page, dialog } = await open('Watcher', `?post=${p.id}`)
+    try {
+      const box = dialog.getByRole('status').filter({ hasText: 'Bluesky' })
+      await see(box, 'Bluesky: Taking down…')
+      bluesky.resolve(null)
+      // Without opening it again.
+      await see(box, 'Bluesky: Taken down')
+      await see(box, 'X: Failed')
+      delete up10.fail['api.x.com/2/tweets/']
+      await box.getByRole('button', { name: 'Try again' }).click()
+      await gone(dialog)
+      await waitForGone(p.id)
+    } finally {
+      bluesky.resolve(null)
+      await page.close()
+    }
+  }, 30_000)
+
   test('words changed after Publish now lost its answer are not said saved when the post went out', async () => {
     const { page, dialog } = await open('Train')
     try {
