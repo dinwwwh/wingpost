@@ -96,7 +96,8 @@ export function Media() {
   const items = q.data?.items ?? []
   const [f, setF] = React.useState<Filter>('all')
   const [sel, setSel] = React.useState<string | null>(null)
-  const [uploading, setUploading] = React.useState(false)
+  const [uploads, setUploads] = React.useState(0)
+  const uploading = uploads > 0
   const input = React.useRef<HTMLInputElement>(null)
   const shown = items.filter(matches(f))
   const cur = items.find((m) => m.id === sel) ?? null
@@ -110,16 +111,18 @@ export function Media() {
     setSel(null)
   }
 
+  // Files dropped while others go up go up too, as in the composer: none is left out.
   async function onFiles(list: FileList | null) {
-    if (!list?.length || uploading) return
-    setUploading(true)
-    await act(uploadFiles(list), (r) => {
+    if (!list?.length) return
+    const files = [...list]
+    if (input.current) input.current.value = ''
+    setUploads((n) => n + 1)
+    await act(uploadFiles(files), (r) => {
       if (!r.length) return
       setSel(r[0].id)
       return r.length === 1 ? `Uploaded ${r[0].name}` : `Uploaded ${r.length} files`
     })
-    setUploading(false)
-    if (input.current) input.current.value = ''
+    setUploads((n) => n - 1)
   }
   return (
     <div

@@ -3579,6 +3579,14 @@ describe('web app', () => {
     const after = (await api.ok('media.list')).items.map((m: any) => [m.name, m.mime])
     expect(after).toContainEqual(['IMG_7.jpg', 'image/jpeg'])
     expect(after.map((m: any) => m[0])).not.toContain('IMG_8.HEIC')
+    // A file picked while another still goes up goes up too.
+    await file.setInputFiles({ name: 'one.png', mimeType: 'image/png', buffer: PNG })
+    await file.setInputFiles({ name: 'two.png', mimeType: 'image/png', buffer: PNG })
+    await until(async () => {
+      const names = (await api.ok('media.list')).items.map((m: any) => m.name)
+      return names.includes('one.png') && names.includes('two.png')
+    })
+    await gone(page.getByRole('button', { name: 'Uploading…' }))
     // A video shows how long it is.
     const clip = { name: 'walk.mp4', mimeType: 'video/mp4', buffer: Buffer.from(mp4(75)) }
     await file.setInputFiles(clip)
