@@ -8,6 +8,7 @@ import {
   connectAll,
   connectDiscord,
   connectInstagram,
+  connectInstagramFb,
   connectLinkedIn,
   connectMastodon,
   connectTelegram,
@@ -6423,6 +6424,55 @@ describe('deleting a published post', () => {
     }
   })
 
+  test('Instagram through Facebook publishes photos, a carousel and a reel, and takes them down', async () => {
+    await connectInstagramFb(c)
+    await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+    try {
+      const a = await upload('fb-one.png')
+      const b = await upload('fb-two.png')
+      const v = await uploadMp4(c)
+      up.state.igFbContainers.length = 0
+      const ids: string[] = []
+      for (const media of [[a], [a, b], [v]]) {
+        const p = await c.ok('posts.save', {
+          channels: ['instagram-fb'],
+          text: 'Through Facebook',
+          firstComment: '#first',
+          media: media.map((m) => ({ id: m.id })),
+          action: 'now',
+        })
+        const out = await waitForPost(c, p.id, 'published')
+        expect(out.targets[0].remoteUrl).toBe(
+          `https://www.instagram.com/p/${out.targets[0].remoteId}/`,
+        )
+        ids.push(p.id)
+      }
+      // Made on Facebook's Graph API, with the Page's token.
+      const made = up.state.igFbContainers
+      expect(made.map((x) => x.media_type ?? (x.is_carousel_item ? 'ITEM' : 'IMAGE'))).toEqual([
+        'IMAGE',
+        'ITEM',
+        'ITEM',
+        'CAROUSEL',
+        'REELS',
+      ])
+      expect(made[0]).toMatchObject({ caption: 'Through Facebook' })
+      const comments = up.find((x) => /\/igm\d+\/comments$/.test(x.path))
+      expect(comments.map((x) => x.body.message)).toEqual(['#first', '#first', '#first'])
+      expect(comments[0].headers.authorization).toBe('Bearer page-token')
+      // Deleting takes each down; Meta deletes a carousel whole, and the comment with the post.
+      up.clear()
+      for (const id of ids) await c.ok('posts.remove', { id })
+      for (const id of ids) await gone(id)
+      expect(deletes().map((x) => x.path)).toEqual(
+        expect.arrayContaining([expect.stringMatching(/^\/v25\.0\/igm\d+$/)]),
+      )
+      expect(deletes()).toHaveLength(3)
+    } finally {
+      await c.ok('settings.savePublicUrl', { url: s.base })
+    }
+  })
+
   test('if one channel fails, the post stays in Wingpost, and Try again finishes the job', async () => {
     const p = await c.ok('posts.save', {
       channels: ['x', 'mastodon'],
@@ -6456,6 +6506,45 @@ describe('deleting a published post', () => {
     // Only Mastodon is asked again.
     expect(deletes().map((x) => x.host)).toEqual(['social.example'])
   })
+
+  test('a Facebook post that Facebook says it cannot find, but still shows, is not counted as taken down', async () => {
+    const p = await c.ok('posts.save', { channels: ['facebook'], text: 'Still up', action: 'now' })
+    const id = (await waitForPost(c, p.id, 'published')).targets[0].remoteId
+    // Facebook answers "not found" for a post this login may not delete, too.
+    up.fail[`graph.facebook.com/v25.0/${id}`] = {
+      status: 400,
+      body: { error: { message: 'Unsupported delete request', code: 100, error_subcode: 33 } },
+      method: 'DELETE',
+      times: 9,
+    }
+    // Reading it back fails: unknown, so not done either.
+    up.fail[`facebook.com/v25.0/${id}`] = {
+      status: 400,
+      body: { error: { message: 'Permissions error', code: 200 } },
+      method: 'GET',
+      times: 9,
+    }
+    await c.ok('posts.remove', { id: p.id })
+    const failed = async () => {
+      const r = await c.ok('posts.get', { id: p.id })
+      return r.targets[0].takedown === 'failed' && r.targets[0]
+    }
+    expect((await until(failed, 20_000)).error).toContain('Permissions error')
+    // Read back fine: it is still there, so it says Facebook would not delete it.
+    up.fail[`facebook.com/v25.0/${id}`] = { status: 200, body: { id }, method: 'GET', times: 9 }
+    await c.ok('posts.remove', { id: p.id })
+    const still = await until(async () => {
+      const t = await failed()
+      return t && t.error.includes('would not delete') && t
+    })
+    expect(still.error).toContain('Facebook would not delete the post')
+    expect((await c.ok('posts.get', { id: p.id })).status).toBe('deleting')
+    // Facebook lets it go now: Try again finishes.
+    delete up.fail[`graph.facebook.com/v25.0/${id}`]
+    delete up.fail[`facebook.com/v25.0/${id}`]
+    await c.ok('posts.remove', { id: p.id })
+    await gone(p.id)
+  }, 60_000)
 
   test('the job finishes after a restart part way through', async () => {
     const p = await c.ok('posts.save', {

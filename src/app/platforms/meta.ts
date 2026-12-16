@@ -131,6 +131,19 @@ const META_WHY: Record<string, string> = {
 /** Meta says the object asked for is not there: deleted, or never this login's. */
 export class NotThere extends ApiError {}
 
+/**
+ * Whether Meta still has what `read` reads. Only "not found" says it is gone: any other error
+ * leaves it unknown, and is thrown.
+ */
+export const stillThere = (read: Promise<unknown>) =>
+  read.then(
+    () => true,
+    (e) => {
+      if (e instanceof NotThere) return false
+      throw e
+    },
+  )
+
 /** A name only this machine or network can reach. */
 const LOCAL_NAME = /^(localhost|.+\.(local|localhost|internal|lan|home|home\.arpa))$/i
 
@@ -175,10 +188,12 @@ export function metaApi(o: {
   name: string
   graph: string
   api: string
-  authorizeUrl: string
-  tokenUrl: string
-  exchange: string
-  refresh: string
+  /** Instagram and Threads login; not set where Facebook login signs in (Instagram through Facebook). */
+  authorizeUrl?: string
+  tokenUrl?: string
+  exchange?: string
+  /** How a token is renewed; not set where it never runs out (a Facebook Page's). */
+  refresh?: string
   /** The fields that say how a container is doing (Threads and Instagram name them differently). */
   statusFields: string
   /** How many times to ask: after 1, 2, 4, then every 5 seconds. */
@@ -198,13 +213,13 @@ export function metaApi(o: {
   /** Renews the token when it is a week old, so it never reaches its 60 days while in use. */
   function fresh(ctx: PlatformCtx): Promise<MetaToken> {
     const t = tokenOf(ctx)
-    if (Date.now() - t.at < 7 * DAY) return Promise.resolve(t)
+    if (!o.refresh || Date.now() - t.at < 7 * DAY) return Promise.resolve(t)
     let p = renewing.get(ctx)
     if (!p) renewing.set(ctx, (p = renew(ctx, t)))
     return p
   }
   async function renew(ctx: PlatformCtx, t: MetaToken): Promise<MetaToken> {
-    const q = new URLSearchParams({ grant_type: o.refresh, access_token: t.token })
+    const q = new URLSearchParams({ grant_type: o.refresh!, access_token: t.token })
     const res = await ctx.fetch(`${o.graph}/refresh_access_token?${q}`)
     if (!res.ok) {
       // Past 60 days it can only be signed in again; anything else waits for the next run.
@@ -290,7 +305,7 @@ export function metaApi(o: {
   /** Where the person signs in, asking for `ctx.scopes`. */
   async function authorize(ctx: PlatformCtx, redirectUri: string, state: string) {
     if (!ctx.keys.appId) throw new SetupError(`Add the ${o.name} App ID first`)
-    const u = new URL(o.authorizeUrl)
+    const u = new URL(o.authorizeUrl!)
     u.searchParams.set('client_id', ctx.keys.appId.trim())
     u.searchParams.set('redirect_uri', redirectUri)
     u.searchParams.set('scope', ctx.scopes.join(','))
@@ -307,7 +322,7 @@ export function metaApi(o: {
     if (!code) throw new Error(`${o.name} did not return a code`)
     const secret = ctx.keys.appSecret.trim()
     const short = await jsonOrThrow(
-      await ctx.fetch(o.tokenUrl, {
+      await ctx.fetch(o.tokenUrl!, {
         method: 'POST',
         body: new URLSearchParams({
           client_id: ctx.keys.appId.trim(),
@@ -327,7 +342,7 @@ export function metaApi(o: {
         ? first.permissions.split(',')
         : first.permissions
     const q = new URLSearchParams({
-      grant_type: o.exchange,
+      grant_type: o.exchange!,
       client_secret: secret,
       access_token: first.access_token,
     })
@@ -347,3 +362,4 @@ export function metaApi(o: {
 
   return { tokenOf, fresh, api, newest, ready, authorize, signIn }
 }
+export type MetaApi = ReturnType<typeof metaApi>

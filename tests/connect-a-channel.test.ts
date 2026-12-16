@@ -8,6 +8,7 @@ import {
   connectAll,
   connectDiscord,
   connectInstagram,
+  connectInstagramFb,
   connectLinkedIn,
   connectMastodon,
   connectTelegram,
@@ -365,6 +366,47 @@ describe('connecting a channel', () => {
       account: { name: 'Me on Instagram', handle: '@me.insta' },
     })
     expect(ig.guide.find((g: any) => g.copy)?.copy.value).toBe(`${s.base}oauth/instagram/callback`)
+  })
+
+  test('an Instagram account linked to a Facebook Page connects through Facebook, and only that way can Wingpost delete its posts', async () => {
+    const c = await signIn(s)
+    const platforms = await c.ok<any[]>('channels.platforms')
+    expect(platforms.find((p) => p.id === 'instagram').about).toContain(
+      'Wingpost cannot delete its posts',
+    )
+    expect(platforms.find((p) => p.id === 'instagram-fb').about).toContain(
+      'Wingpost can delete its posts',
+    )
+    await c.ok('channels.add', { platform: 'instagram-fb' })
+    await c.ok('channels.saveKeys', {
+      id: 'instagram-fb',
+      keys: { appId: '123', appSecret: 'sec' },
+    })
+    const auth = new URL((await c.ok('channels.connect', { id: 'instagram-fb' })).url)
+    expect(auth.host).toBe('www.facebook.com')
+    expect(auth.searchParams.get('scope')).toBe(
+      'pages_show_list,pages_read_engagement,business_management,instagram_basic,instagram_content_publish,instagram_manage_comments,instagram_manage_contents,instagram_manage_insights',
+    )
+    // Only Pages with an Instagram account linked count: none ticked, none to post to.
+    up.state.fbUnticked = ['555']
+    try {
+      const none = await signInOn(c, 'instagram-fb')
+      expect(decodeURIComponent(none.headers.get('location')!)).toContain(
+        'None of the Pages you allowed has an Instagram Business or Creator account linked',
+      )
+    } finally {
+      up.state.fbUnticked = []
+    }
+    await connectInstagramFb(c)
+    const ig = (await c.ok<any[]>('channels.list')).find((x) => x.id === 'instagram-fb')
+    expect(ig).toMatchObject({
+      status: 'ok',
+      connected: true,
+      look: 'instagram',
+      account: { name: 'Me on Instagram', handle: '@me.insta' },
+    })
+    expect(ig.permissions.every((p: any) => p.granted !== false)).toBe(true)
+    await c.ok('channels.remove', { id: 'instagram-fb' })
   })
 
   test('a sign-in started and never finished is forgotten once it expires', async () => {

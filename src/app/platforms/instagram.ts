@@ -1,8 +1,9 @@
 import { cut, withMention } from './count'
-import { mediaLink, metaApi, type MetaToken, NotThere } from './meta'
+import { mediaLink, type MetaApi, metaApi, type MetaToken, NotThere } from './meta'
 import {
   ApiError,
   fewAtATime,
+  type Media,
   type MediaFile,
   type Metrics,
   PartGoneError,
@@ -20,7 +21,7 @@ const GRAPH = 'https://graph.instagram.com'
 const replyTo = (ref: string): { id: string; user?: string } =>
   ref.startsWith('{') ? JSON.parse(ref) : { id: ref }
 
-const { tokenOf, fresh, api, newest, ready, authorize, signIn } = metaApi({
+const login = metaApi({
   name: 'Instagram',
   graph: GRAPH,
   api: `${GRAPH}/v26.0`,
@@ -32,31 +33,14 @@ const { tokenOf, fresh, api, newest, ready, authorize, signIn } = metaApi({
   tries: POLLS_10_MIN,
 })
 
-/** A photo's container fields: its JPEG copy, and its alt text. */
-const photo = (m: MediaFile) => ({
-  image_url: mediaLink(m, 'Instagram', true),
-  alt_text: cut(m.alt, 1000) || undefined,
-})
-
-/** Creates a media container; returns its id. `file` names it in an error (which one to replace). */
-const container = async (
-  ctx: PlatformCtx,
-  user: string,
-  params: Record<string, string | undefined>,
-  file?: string,
-): Promise<string> =>
-  (await api(ctx, `${user}/media`, params, 'POST', `Instagram upload${file ? ` of ${file}` : ''}`))
-    .id
-
 export const instagram: Platform = {
+  ...instagramPosting(login),
   id: 'instagram',
   name: 'Instagram',
   short: 'I',
-  limit: 2200,
-  maxHashtags: 30,
-  maxMentions: 20,
   docs: 'https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login',
-  about: 'Post to an Instagram Business or Creator account.',
+  about:
+    'Post to an Instagram Business or Creator account. Wingpost cannot delete its posts: Instagram (through Facebook) can.',
   hint: 'No review needed. Create a Meta app with the Instagram use case, add your account as an Instagram tester, and paste its Instagram App ID and secret.',
   // Meta lets apps delete only posts of accounts connected through Facebook login.
   noRemove: 'Instagram does not let Wingpost delete posts. Delete it in the Instagram app.',
@@ -134,10 +118,71 @@ export const instagram: Platform = {
   ],
   oauth: true,
   httpsCallback: true,
-  threads: false,
-  firstComment: true,
+  authorize: login.authorize,
+  granted: (ctx) => (ctx.token as MetaToken | undefined)?.scopes,
+
+  async callback(ctx, params, redirectUri) {
+    await login.signIn(ctx, params, redirectUri)
+    return this.test(ctx)
+  },
+
+  async test(ctx) {
+    const r = await login.api(
+      ctx,
+      'me',
+      { fields: 'user_id,username,name,profile_picture_url' },
+      'GET',
+      'Instagram sign-in',
+    )
+    const me = r.data?.[0] ?? r
+    ctx.saveToken({
+      ...login.tokenOf(ctx),
+      userId: me.user_id,
+      username: me.username,
+    } satisfies MetaToken)
+    return {
+      id: me.user_id,
+      name: me.name || me.username,
+      handle: `@${me.username}`,
+      picture: me.profile_picture_url,
+    }
+  },
+
+  async renew(ctx) {
+    await login.fresh(ctx)
+  },
+}
+
+/**
+ * Posting, the inbox and analytics on an Instagram account: the same calls through Instagram
+ * login and through Facebook login, only the host and the token differ.
+ */
+export function instagramPosting(meta: MetaApi) {
+  const { tokenOf, fresh, api, newest, ready } = meta
+  /** A photo's container fields: its JPEG copy, and its alt text. */
+  const photo = (m: MediaFile) => ({
+    image_url: mediaLink(m, 'Instagram', true),
+    alt_text: cut(m.alt, 1000) || undefined,
+  })
+
+  /** Creates a media container; returns its id. `file` names it in an error (which one to replace). */
+  const container = async (
+    ctx: PlatformCtx,
+    user: string,
+    params: Record<string, string | undefined>,
+    file?: string,
+  ): Promise<string> =>
+    (
+      await api(
+        ctx,
+        `${user}/media`,
+        params,
+        'POST',
+        `Instagram upload${file ? ` of ${file}` : ''}`,
+      )
+    ).id
   // Photos go as JPEG copies Instagram can take. A video alone goes as a reel; with other files, a carousel.
-  media: {
+  const MEDIA: Media = {
     maxAlt: 1000,
     videoAlt: false,
     // The Instagram app takes 20 in a carousel, the API 10.
@@ -153,217 +198,191 @@ export const instagram: Platform = {
     jpeg: true,
     needed: true,
     aspect: ['4:5', '1.91:1'],
-  },
-  inboxEvery: 15,
+  }
+  return {
+    limit: 2200,
+    maxHashtags: 30,
+    maxMentions: 20,
+    threads: false,
+    firstComment: true,
+    media: MEDIA,
+    inboxEvery: 15,
 
-  authorize,
-  granted: (ctx) => (ctx.token as MetaToken | undefined)?.scopes,
-
-  async callback(ctx, params, redirectUri) {
-    await signIn(ctx, params, redirectUri)
-    return this.test(ctx)
-  },
-
-  async test(ctx) {
-    const r = await api(
-      ctx,
-      'me',
-      { fields: 'user_id,username,name,profile_picture_url' },
-      'GET',
-      'Instagram sign-in',
-    )
-    const me = r.data?.[0] ?? r
-    ctx.saveToken({
-      ...tokenOf(ctx),
-      userId: me.user_id,
-      username: me.username,
-    } satisfies MetaToken)
-    return {
-      id: me.user_id,
-      name: me.name || me.username,
-      handle: `@${me.username}`,
-      picture: me.profile_picture_url,
-    }
-  },
-
-  async publish(ctx, parts, progress) {
-    // Renew a week-old token once here, not once per carousel item sent at the same time.
-    const { userId } = await fresh(ctx)
-    const ids = [...progress.done]
-    const [post, comment] = parts
-    if (!ids[0]) {
-      const media = pickMedia(post.media, this.media)
-      if (!media.length) throw new ApiError('Instagram needs a photo or video.', 400)
-      const caption = post.text || undefined
-      const [one] = media
-      let id: string
-      if (media.length > 1) {
-        // A carousel: each photo or video is its own item first.
-        const items = await Promise.all(
-          media.map((m) =>
-            container(
-              ctx,
-              userId,
-              {
-                ...(m.kind === 'video'
-                  ? { media_type: 'VIDEO', video_url: mediaLink(m, 'Instagram') }
-                  : photo(m)),
-                is_carousel_item: 'true',
-              },
-              m.name,
+    async publish(ctx, parts, progress) {
+      // Renew a week-old token once here, not once per carousel item sent at the same time.
+      const { userId } = await fresh(ctx)
+      const ids = [...progress.done]
+      const [post, comment] = parts
+      if (!ids[0]) {
+        const media = pickMedia(post.media, MEDIA)
+        if (!media.length) throw new ApiError('Instagram needs a photo or video.', 400)
+        const caption = post.text || undefined
+        const [one] = media
+        let id: string
+        if (media.length > 1) {
+          // A carousel: each photo or video is its own item first.
+          const items = await Promise.all(
+            media.map((m) =>
+              container(
+                ctx,
+                userId,
+                {
+                  ...(m.kind === 'video'
+                    ? { media_type: 'VIDEO', video_url: mediaLink(m, 'Instagram') }
+                    : photo(m)),
+                  is_carousel_item: 'true',
+                },
+                m.name,
+              ),
             ),
-          ),
-        )
-        await Promise.all(items.map((x, i) => ready(ctx, x, media[i].name)))
-        id = await container(ctx, userId, {
-          media_type: 'CAROUSEL',
-          children: items.join(','),
-          caption,
-        })
-      } else if (one.kind === 'image')
-        id = await container(ctx, userId, { ...photo(one), caption }, one.name)
-      else
-        id = await container(
-          ctx,
-          userId,
-          { media_type: 'REELS', video_url: mediaLink(one, 'Instagram'), caption },
-          one.name,
-        )
-      await ready(ctx, id, media.length > 1 ? undefined : one.name)
-      progress.sending(0)
-      const r = await api(
-        ctx,
-        `${userId}/media_publish`,
-        { creation_id: id },
-        'POST',
-        'Instagram post',
-      )
-      ids[0] = r.id
-      progress.created(0, ids[0])
-    }
-    // The first comment, under the post.
-    if (comment && !ids[1]) {
-      progress.sending(1)
-      const r = await api(
-        ctx,
-        `${ids[0]}/comments`,
-        { message: comment.text },
-        'POST',
-        'Instagram comment',
-      ).catch((e) => {
-        if (e instanceof NotThere)
-          throw new PartGoneError(
-            'The post was deleted on Instagram, so its first comment has nothing to go under. Take Instagram off this post, or delete the post.',
           )
-        throw e
-      })
-      ids[1] = r.id
-      progress.created(1, ids[1])
-    }
-    const link = await api(ctx, ids[0], { fields: 'permalink' }).catch(() => null)
-    return { id: ids[0], url: link?.permalink }
-  },
-
-  async renew(ctx) {
-    await fresh(ctx)
-  },
-
-  async fetchReplies(ctx, since) {
-    const { userId, username } = tokenOf(ctx)
-    // Comments come per post: look at the 10 newest posts that have any, with each comment's replies.
-    const posts = await api(ctx, `${userId}/media`, { fields: 'id,comments_count', limit: '10' })
-    const fields = 'id,text,timestamp,username'
-    const out: RemoteReply[] = []
-    // How many comments each post had at the last check, and when that was.
-    const at = Date.now()
-    const memo = ctx.memo.get<{ at: number; counts: Record<string, number> }>()
-    const seen = memo?.counts ?? {}
-    const last = new Date(memo?.at ?? 0)
-    const counts: Record<string, number> = {}
-    for (const post of posts.data ?? []) {
-      counts[post.id] = post.comments_count
-      if (!post.comments_count) continue
-      // At most 50 comments a page, newest first: a busy post has more pages.
-      const read = (until: Date) =>
-        newest(
-          ctx,
-          `${post.id}/comments`,
-          { fields: `${fields},replies{${fields}}`, limit: '50' },
-          until,
-        )
-      let comments = await read(since)
-      // An answer sits under its comment, so one under an older comment further down is not on
-      // the pages read: the post's count says so, and then every page is read. Only comments
-      // since the last check are new to it (the pages read start a little before).
-      const found = comments
-        .flatMap((top) => [top, ...(top.replies?.data ?? [])])
-        .filter((c) => new Date(c.timestamp) > last).length
-      if (post.comments_count - (seen[post.id] ?? 0) > found) comments = await read(new Date(0))
-      for (const top of comments) {
-        for (const c of [top, ...(top.replies?.data ?? [])]) {
-          const at = new Date(c.timestamp)
-          if (at < since || c.username === username) continue
-          out.push({
-            remoteId: c.id,
-            threadKey: `instagram:${c.username}:${post.id}`,
-            postRemoteId: post.id,
-            authorName: c.username,
-            authorHandle: `@${c.username}`,
-            text: c.text ?? '',
-            createdAt: at,
-            // Instagram threads one level deep: an answer to a reply goes under its comment, and
-            // names who wrote the reply when that is not who wrote the comment.
-            replyRef: JSON.stringify({
-              id: top.id,
-              user: c.username === top.username ? undefined : c.username,
-            }),
+          await Promise.all(items.map((x, i) => ready(ctx, x, media[i].name)))
+          id = await container(ctx, userId, {
+            media_type: 'CAROUSEL',
+            children: items.join(','),
+            caption,
           })
+        } else if (one.kind === 'image')
+          id = await container(ctx, userId, { ...photo(one), caption }, one.name)
+        else
+          id = await container(
+            ctx,
+            userId,
+            { media_type: 'REELS', video_url: mediaLink(one, 'Instagram'), caption },
+            one.name,
+          )
+        await ready(ctx, id, media.length > 1 ? undefined : one.name)
+        progress.sending(0)
+        const r = await api(
+          ctx,
+          `${userId}/media_publish`,
+          { creation_id: id },
+          'POST',
+          'Instagram post',
+        )
+        ids[0] = r.id
+        progress.created(0, ids[0])
+      }
+      // The first comment, under the post.
+      if (comment && !ids[1]) {
+        progress.sending(1)
+        const r = await api(
+          ctx,
+          `${ids[0]}/comments`,
+          { message: comment.text },
+          'POST',
+          'Instagram comment',
+        ).catch((e) => {
+          if (e instanceof NotThere)
+            throw new PartGoneError(
+              'The post was deleted on Instagram, so its first comment has nothing to go under. Take Instagram off this post, or delete the post.',
+            )
+          throw e
+        })
+        ids[1] = r.id
+        progress.created(1, ids[1])
+      }
+      const link = await api(ctx, ids[0], { fields: 'permalink' }).catch(() => null)
+      return { id: ids[0], url: link?.permalink }
+    },
+
+    async fetchReplies(ctx, since) {
+      const { userId, username } = tokenOf(ctx)
+      // Comments come per post: look at the 10 newest posts that have any, with each comment's replies.
+      const posts = await api(ctx, `${userId}/media`, { fields: 'id,comments_count', limit: '10' })
+      const fields = 'id,text,timestamp,username'
+      const out: RemoteReply[] = []
+      // How many comments each post had at the last check, and when that was.
+      const at = Date.now()
+      const memo = ctx.memo.get<{ at: number; counts: Record<string, number> }>()
+      const seen = memo?.counts ?? {}
+      const last = new Date(memo?.at ?? 0)
+      const counts: Record<string, number> = {}
+      for (const post of posts.data ?? []) {
+        counts[post.id] = post.comments_count
+        if (!post.comments_count) continue
+        // At most 50 comments a page, newest first: a busy post has more pages.
+        const read = (until: Date) =>
+          newest(
+            ctx,
+            `${post.id}/comments`,
+            { fields: `${fields},replies{${fields}}`, limit: '50' },
+            until,
+          )
+        let comments = await read(since)
+        // An answer sits under its comment, so one under an older comment further down is not on
+        // the pages read: the post's count says so, and then every page is read. Only comments
+        // since the last check are new to it (the pages read start a little before).
+        const found = comments
+          .flatMap((top) => [top, ...(top.replies?.data ?? [])])
+          .filter((c) => new Date(c.timestamp) > last).length
+        if (post.comments_count - (seen[post.id] ?? 0) > found) comments = await read(new Date(0))
+        for (const top of comments) {
+          for (const c of [top, ...(top.replies?.data ?? [])]) {
+            const at = new Date(c.timestamp)
+            if (at < since || c.username === username) continue
+            out.push({
+              remoteId: c.id,
+              threadKey: `instagram:${c.username}:${post.id}`,
+              postRemoteId: post.id,
+              authorName: c.username,
+              authorHandle: `@${c.username}`,
+              text: c.text ?? '',
+              createdAt: at,
+              // Instagram threads one level deep: an answer to a reply goes under its comment, and
+              // names who wrote the reply when that is not who wrote the comment.
+              replyRef: JSON.stringify({
+                id: top.id,
+                user: c.username === top.username ? undefined : c.username,
+              }),
+            })
+          }
         }
       }
-    }
-    ctx.memo.set({ at, counts })
-    return out
-  },
+      ctx.memo.set({ at, counts })
+      return out
+    },
 
-  replyMention(replyRef) {
-    const { user } = replyTo(replyRef)
-    return user && `@${user}`
-  },
+    replyMention(replyRef) {
+      const { user } = replyTo(replyRef)
+      return user && `@${user}`
+    },
 
-  async reply(ctx, replyRef, text) {
-    const { id, user } = replyTo(replyRef)
-    const message = withMention(user && `@${user}`, text)
-    const r = await api(ctx, `${id}/replies`, { message }, 'POST', 'Instagram reply')
-    return { id: r.id }
-  },
+    async reply(ctx, replyRef, text) {
+      const { id, user } = replyTo(replyRef)
+      const message = withMention(user && `@${user}`, text)
+      const r = await api(ctx, `${id}/replies`, { message }, 'POST', 'Instagram reply')
+      return { id: r.id }
+    },
 
-  async metrics(ctx, ids) {
-    const out: Record<string, Metrics> = {}
-    // A few at a time: one by one, a few hundred posts take minutes.
-    await fewAtATime(ids, async (id) => {
-      try {
-        const r = await api(ctx, `${id}/insights`, { metric: 'views,likes,comments,shares' })
-        const n = (name: string) => {
-          const m = (r.data ?? []).find((x: any) => x.name === name)
-          return Number(m?.total_value?.value ?? m?.values?.[0]?.value ?? 0)
+    async metrics(ctx, ids) {
+      const out: Record<string, Metrics> = {}
+      // A few at a time: one by one, a few hundred posts take minutes.
+      await fewAtATime(ids, async (id) => {
+        try {
+          const r = await api(ctx, `${id}/insights`, { metric: 'views,likes,comments,shares' })
+          const n = (name: string) => {
+            const m = (r.data ?? []).find((x: any) => x.name === name)
+            return Number(m?.total_value?.value ?? m?.values?.[0]?.value ?? 0)
+          }
+          out[id] = {
+            impressions: n('views'),
+            likes: n('likes'),
+            reposts: n('shares'),
+            replies: n('comments'),
+            clicks: 0,
+          }
+        } catch (e) {
+          // A post deleted on Meta only skips that post. Anything else (a retired metric, a
+          // permission taken away, a lost login, a rate limit) stops the read and is shown: never
+          // zeros that look fresh.
+          if (!(e instanceof NotThere)) throw e
+          ctx.log('instagram metrics', e)
         }
-        out[id] = {
-          impressions: n('views'),
-          likes: n('likes'),
-          reposts: n('shares'),
-          replies: n('comments'),
-          clicks: 0,
-        }
-      } catch (e) {
-        // A post deleted on Meta only skips that post. Anything else (a retired metric, a
-        // permission taken away, a lost login, a rate limit) stops the read and is shown: never
-        // zeros that look fresh.
-        if (!(e instanceof NotThere)) throw e
-        ctx.log('instagram metrics', e)
-      }
-    }).catch((e) => {
-      throw new PartlyRead(out, e)
-    })
-    return out
-  },
+      }).catch((e) => {
+        throw new PartlyRead(out, e)
+      })
+      return out
+    },
+  } satisfies Partial<Platform>
 }

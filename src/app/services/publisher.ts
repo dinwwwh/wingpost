@@ -313,7 +313,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
       .set({ status: 'scheduled', failReason: errors.join('\n') || null })
       .where(eq(posts.id, postId))
       .run()
-    throw new NotNow('The queue is paused.', new Date(inst.settings.get('queuePausedAt', 0)))
+    throw new NotNow('The queue is paused.')
   }
 
   if (!errors.length) {

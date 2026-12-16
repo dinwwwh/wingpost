@@ -3,6 +3,7 @@ import { bluesky } from './bluesky'
 import { discord } from './discord'
 import { facebook } from './facebook'
 import { instagram } from './instagram'
+import { instagramFb } from './instagram-fb'
 import { linkedin } from './linkedin'
 import { mastodon } from './mastodon'
 import { telegram } from './telegram'
@@ -18,6 +19,7 @@ export const PLATFORMS: Platform[] = [
   x,
   facebook,
   instagram,
+  instagramFb,
   threads,
   linkedin,
   bluesky,

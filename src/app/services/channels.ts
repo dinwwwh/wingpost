@@ -430,6 +430,8 @@ function summary(
   return {
     id: r.id,
     platform: p.id,
+    /** The platform whose posts it looks like, for the preview. */
+    look: p.look ?? p.id,
     name,
     short: p.short,
     enabled: r.enabled,
