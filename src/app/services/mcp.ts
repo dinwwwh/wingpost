@@ -22,6 +22,12 @@ type Tool = {
   id: string
   desc: string
   scope: Scope
+  /**
+   * For clients that ask before some calls (every tool with Read access only reads): it changes
+   * or removes what is there, reaches past this server (posts, platforms, links), or does the same
+   * when called twice.
+   */
+  hints?: { destructive?: true; openWorld?: true; idempotent?: true }
   input: z.ZodObject<any>
   /** `stopped` says why the call may no longer finish (the server turned off, the tool blocked). */
   run: (inst: Instance, args: any, actor: Actor, stopped: () => string | undefined) => unknown
@@ -359,6 +365,7 @@ const ALL: Tool[] = [
     id: 'schedule_post',
     desc: 'Schedule a post for a date and time',
     scope: 'write',
+    hints: { openWorld: true },
     input: postInput.partial().extend({
       id: postId,
       at: isoAt
@@ -397,6 +404,7 @@ const ALL: Tool[] = [
     id: 'publish_now',
     desc: 'Publish a post right away',
     scope: 'write',
+    hints: { openWorld: true },
     input: postInput.partial().extend({ id: postId, updated_at: updatedAtInput, key: keyInput }),
     run: (inst, { id, updated_at, key, ...a }, actor) => {
       if (id) {
@@ -410,6 +418,7 @@ const ALL: Tool[] = [
     id: 'reply_to_comment',
     desc: 'Reply to a comment as you',
     scope: 'write',
+    hints: { openWorld: true },
     input: z.strictObject({
       thread_key: z.string().describe('The key of a conversation from read_inbox'),
       last_read: z
@@ -430,6 +439,7 @@ const ALL: Tool[] = [
     id: 'update_post',
     desc: 'Edit a draft (with Write access, also a scheduled or failed post), or move it to another time. To send a draft, use schedule_post or publish_now with its id',
     scope: 'draft',
+    hints: { destructive: true, idempotent: true },
     input: postInput.partial().extend({
       id: z.string().describe('Post id from list_posts'),
       at: isoAt
@@ -473,6 +483,7 @@ const ALL: Tool[] = [
     // down there first, in the background; called again, it tries the channels that failed again.
     desc: 'Delete a draft (with Write access, any post: one that is out is taken down on its channels first, then deleted; call again to retry channels that failed)',
     scope: 'draft',
+    hints: { destructive: true, openWorld: true, idempotent: true },
     input: z.strictObject({
       id: z.string().describe('Post id from list_posts'),
       done_by_hand: z
@@ -526,6 +537,7 @@ const ALL: Tool[] = [
     id: 'upload_media',
     desc: 'Add an image or video to the library',
     scope: 'draft',
+    hints: { openWorld: true },
     input: z.strictObject({
       name: z.string().describe('File name, like photo.jpg'),
       data_base64: z
@@ -628,8 +640,19 @@ const LISTED = new Map(
     t.id,
     {
       name: t.id,
+      // list_posts reads "List posts".
+      title: t.id[0].toUpperCase() + t.id.slice(1).replaceAll('_', ' '),
       description: `${t.desc}. Needs ${SCOPE_LABEL[t.scope]} access.`,
       inputSchema: z.toJSONSchema(t.input, { io: 'input' }),
+      annotations:
+        t.scope === 'read'
+          ? { readOnlyHint: true, openWorldHint: false }
+          : {
+              readOnlyHint: false,
+              destructiveHint: !!t.hints?.destructive,
+              idempotentHint: !!t.hints?.idempotent,
+              openWorldHint: !!t.hints?.openWorld,
+            },
     },
   ]),
 )
