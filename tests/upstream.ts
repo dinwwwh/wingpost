@@ -23,6 +23,14 @@ const png = () =>
     { headers: { 'content-type': 'image/png' } },
   )
 
+/** The Instagram account linked to the Facebook Page 555. */
+const IG_ON_PAGE = {
+  id: '99',
+  username: 'me.insta',
+  name: 'Me on Instagram',
+  profile_picture_url: 'https://files.example/avatars/instagram.jpg',
+}
+
 /** A page of Facebook comments, `after` being an offset, with `paging` while more remain. */
 function fbComments(
   all: any[],
@@ -94,6 +102,8 @@ export function startUpstream() {
     igPosts: [] as { id: string; container: string }[], // newest first
     igComments: {} as Record<string, any[]>, // by post id, newest first, each with its replies
     igTokens: new Set(['ig-long']),
+    // Instagram through Facebook (account 99 on Page 555): containers made, in order
+    igFbContainers: [] as any[],
     // LinkedIn (sign-in code good-code, app secret li-secret)
     liVideoChecks: 0,
     // Telegram (bot token 42:tg-secret, channels @mychannel and @second)
@@ -403,6 +413,12 @@ export function startUpstream() {
               'pages_read_user_content',
               'pages_manage_engagement',
               'read_insights',
+              'business_management',
+              'instagram_basic',
+              'instagram_content_publish',
+              'instagram_manage_comments',
+              'instagram_manage_contents',
+              'instagram_manage_insights',
             ]
             return json({
               data: all.map((permission) => ({
@@ -419,6 +435,8 @@ export function startUpstream() {
                 username: 'mypage',
                 access_token: 'page-token',
                 picture: { data: { url: 'https://files.example/avatars/facebook.jpg' } },
+                // Instagram account 99 is linked to this Page.
+                instagram_business_account: IG_ON_PAGE,
               },
               { id: '777', name: 'Side Page', username: 'sidepage', access_token: 'side-token' },
             ]
@@ -451,6 +469,16 @@ export function startUpstream() {
               },
               400,
             )
+          // Instagram through Facebook: account 99, linked to Page 555, with its Page's token.
+          if (p.endsWith('/99') && req.method === 'GET') return json(IG_ON_PAGE)
+          if (p.endsWith('/99/media') && req.method === 'POST') {
+            state.igFbContainers.push(body)
+            return json({ id: `igc${++seq}` })
+          }
+          if (/\/igc\d+$/.test(p)) return json({ status_code: 'FINISHED' })
+          if (p.endsWith('/99/media_publish')) return json({ id: `igm${++seq}` })
+          if (/\/igm\d+$/.test(p))
+            return json({ permalink: `https://www.instagram.com/p/${p.split('/').pop()}/` })
           if (p.endsWith('/555') && req.method === 'GET')
             return json({
               id: '555',

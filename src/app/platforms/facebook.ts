@@ -18,7 +18,7 @@ import {
 
 // Each Graph version works for about two years: v25.0 until July 2028.
 const V = 'v25.0'
-const GRAPH = `https://graph.facebook.com/${V}`
+export const GRAPH = `https://graph.facebook.com/${V}`
 
 type Token = {
   userToken: string
@@ -29,15 +29,22 @@ type Token = {
   granted?: string[]
 }
 
-/** The Pages this login manages, with their tokens: every one, past Facebook's first page of 25. */
-async function pagesOf(ctx: PlatformCtx, userToken: string): Promise<any[]> {
+/**
+ * The Pages this login manages, with their tokens: every one, past Facebook's first page of 25.
+ * `fields`: what to read of each.
+ */
+export async function pagesOf(
+  ctx: PlatformCtx,
+  userToken: string,
+  fields = 'id,name,username,access_token,picture{url}',
+): Promise<any[]> {
   const all: any[] = []
   let after: string | undefined
   for (let i = 0; i < 20; i++) {
     const r = await graph(ctx, 'me/accounts', {
       token: userToken,
       params: {
-        fields: 'id,name,username,access_token,picture{url}',
+        fields,
         limit: '100',
         ...(after && { after }),
       },
@@ -102,6 +109,50 @@ async function uploadPhoto(ctx: PlatformCtx, pageId: string, m: MediaFile): Prom
   if (m.alt) fd.set('alt_text_custom', m.alt)
   return (await graph(ctx, `${pageId}/photos`, { form: fd, what: `Facebook upload of ${m.name}` }))
     .id
+}
+
+/** Where to sign in with Facebook, asking for `ctx.scopes`. */
+export async function facebookAuthorize(ctx: PlatformCtx, redirectUri: string, state: string) {
+  if (!ctx.keys.appId) throw new SetupError('Add the App ID first')
+  const u = new URL(`https://www.facebook.com/${V}/dialog/oauth`)
+  u.searchParams.set('client_id', ctx.keys.appId.trim())
+  u.searchParams.set('redirect_uri', redirectUri)
+  u.searchParams.set('state', state)
+  u.searchParams.set('scope', ctx.scopes.join(','))
+  u.searchParams.set('response_type', 'code')
+  return { url: u.toString() }
+}
+
+/** Trades the sign-in's code for a 60-day user token, and says what the person allowed. */
+export async function facebookSignIn(
+  ctx: PlatformCtx,
+  params: URLSearchParams,
+  redirectUri: string,
+): Promise<{ userToken: string; granted?: string[] }> {
+  signInRefused(params, 'Facebook')
+  const code = params.get('code')
+  if (!code) throw new Error('Facebook did not return a code')
+  const id = ctx.keys.appId.trim(),
+    secret = ctx.keys.appSecret.trim()
+  const short = await jsonOrThrow(
+    await ctx.fetch(
+      `${GRAPH}/oauth/access_token?${new URLSearchParams({ client_id: id, client_secret: secret, redirect_uri: redirectUri, code })}`,
+    ),
+    'Facebook token exchange',
+  )
+  const long = await jsonOrThrow(
+    await ctx.fetch(
+      `${GRAPH}/oauth/access_token?${new URLSearchParams({ grant_type: 'fb_exchange_token', client_id: id, client_secret: secret, fb_exchange_token: short.access_token })}`,
+    ),
+    'Facebook long-lived token',
+  )
+  if (!long.access_token) throw new Error('Facebook did not send a sign-in token. Try again.')
+  // What the user actually allowed: the dialog lets them untick permissions.
+  const perms = await graph(ctx, 'me/permissions', { token: long.access_token }).catch(() => null)
+  const granted = perms?.data
+    ? perms.data.filter((x: any) => x.status === 'granted').map((x: any) => x.permission as string)
+    : undefined
+  return { userToken: long.access_token, granted }
 }
 
 export const facebook: Platform = {
@@ -192,37 +243,11 @@ export const facebook: Platform = {
     maxImageBytes: 10_000_000,
   },
 
-  async authorize(ctx, redirectUri, state) {
-    if (!ctx.keys.appId) throw new SetupError('Add the App ID first')
-    const u = new URL(`https://www.facebook.com/${V}/dialog/oauth`)
-    u.searchParams.set('client_id', ctx.keys.appId.trim())
-    u.searchParams.set('redirect_uri', redirectUri)
-    u.searchParams.set('state', state)
-    u.searchParams.set('scope', ctx.scopes.join(','))
-    u.searchParams.set('response_type', 'code')
-    return { url: u.toString() }
-  },
+  authorize: facebookAuthorize,
 
   async callback(ctx, params, redirectUri) {
-    signInRefused(params, 'Facebook')
-    const code = params.get('code')
-    if (!code) throw new Error('Facebook did not return a code')
-    const id = ctx.keys.appId.trim(),
-      secret = ctx.keys.appSecret.trim()
-    const short = await jsonOrThrow(
-      await ctx.fetch(
-        `${GRAPH}/oauth/access_token?${new URLSearchParams({ client_id: id, client_secret: secret, redirect_uri: redirectUri, code })}`,
-      ),
-      'Facebook token exchange',
-    )
-    const long = await jsonOrThrow(
-      await ctx.fetch(
-        `${GRAPH}/oauth/access_token?${new URLSearchParams({ grant_type: 'fb_exchange_token', client_id: id, client_secret: secret, fb_exchange_token: short.access_token })}`,
-      ),
-      'Facebook long-lived token',
-    )
-    if (!long.access_token) throw new Error('Facebook did not send a sign-in token. Try again.')
-    const list = await pagesOf(ctx, long.access_token)
+    const { userToken, granted } = await facebookSignIn(ctx, params, redirectUri)
+    const list = await pagesOf(ctx, userToken)
     if (!list.length)
       throw new Error(
         'This Facebook account does not manage any Pages, or you did not grant access to one.',
@@ -234,14 +259,7 @@ export const facebook: Platform = {
       throw new Error(
         `This Facebook sign-in does not include the Page ${was!.pageName ?? was!.pageId}. Connect again and tick it.`,
       )
-    // What the user actually allowed: the dialog lets them untick permissions.
-    const perms = await graph(ctx, 'me/permissions', { token: long.access_token }).catch(() => null)
-    const granted = perms?.data
-      ? perms.data
-          .filter((x: any) => x.status === 'granted')
-          .map((x: any) => x.permission as string)
-      : undefined
-    ctx.saveToken({ userToken: long.access_token, ...onPage(p, list), granted } satisfies Token)
+    ctx.saveToken({ userToken, ...onPage(p, list), granted } satisfies Token)
     return asAccount(p)
   },
 

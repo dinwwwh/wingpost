@@ -8,6 +8,7 @@ import {
   connectAll,
   connectDiscord,
   connectInstagram,
+  connectInstagramFb,
   connectLinkedIn,
   connectMastodon,
   connectTelegram,
@@ -6418,6 +6419,55 @@ describe('deleting a published post', () => {
       await gone(p.id)
       const [hand] = await c.ok<any[]>('audit.list', { action: 'post.takedown.hand' })
       expect(hand.summary).toEndWith('was taken down by hand. By hand: Instagram')
+    } finally {
+      await c.ok('settings.savePublicUrl', { url: s.base })
+    }
+  })
+
+  test('Instagram through Facebook publishes photos, a carousel and a reel, and takes them down', async () => {
+    await connectInstagramFb(c)
+    await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+    try {
+      const a = await upload('fb-one.png')
+      const b = await upload('fb-two.png')
+      const v = await uploadMp4(c)
+      up.state.igFbContainers.length = 0
+      const ids: string[] = []
+      for (const media of [[a], [a, b], [v]]) {
+        const p = await c.ok('posts.save', {
+          channels: ['instagram-fb'],
+          text: 'Through Facebook',
+          firstComment: '#first',
+          media: media.map((m) => ({ id: m.id })),
+          action: 'now',
+        })
+        const out = await waitForPost(c, p.id, 'published')
+        expect(out.targets[0].remoteUrl).toBe(
+          `https://www.instagram.com/p/${out.targets[0].remoteId}/`,
+        )
+        ids.push(p.id)
+      }
+      // Made on Facebook's Graph API, with the Page's token.
+      const made = up.state.igFbContainers
+      expect(made.map((x) => x.media_type ?? (x.is_carousel_item ? 'ITEM' : 'IMAGE'))).toEqual([
+        'IMAGE',
+        'ITEM',
+        'ITEM',
+        'CAROUSEL',
+        'REELS',
+      ])
+      expect(made[0]).toMatchObject({ caption: 'Through Facebook' })
+      const comments = up.find((x) => /\/igm\d+\/comments$/.test(x.path))
+      expect(comments.map((x) => x.body.message)).toEqual(['#first', '#first', '#first'])
+      expect(comments[0].headers.authorization).toBe('Bearer page-token')
+      // Deleting takes each down; Meta deletes a carousel whole, and the comment with the post.
+      up.clear()
+      for (const id of ids) await c.ok('posts.remove', { id })
+      for (const id of ids) await gone(id)
+      expect(deletes().map((x) => x.path)).toEqual(
+        expect.arrayContaining([expect.stringMatching(/^\/v25\.0\/igm\d+$/)]),
+      )
+      expect(deletes()).toHaveLength(3)
     } finally {
       await c.ok('settings.savePublicUrl', { url: s.base })
     }

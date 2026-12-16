@@ -350,6 +350,16 @@ export async function connectInstagram(c: Client) {
   await signInOn(c, 'instagram')
 }
 
+/** Connects the mock Instagram account linked to the Facebook Page: signing in with Facebook. */
+export async function connectInstagramFb(c: Client) {
+  await have(c, 'instagram-fb')
+  await c.ok('channels.saveKeys', {
+    id: 'instagram-fb',
+    keys: { appId: '123', appSecret: 'sec' },
+  })
+  await signInOn(c, 'instagram-fb')
+}
+
 /** Connects the mock LinkedIn profile: its app's keys, then signing in on LinkedIn. */
 export async function connectLinkedIn(c: Client) {
   await have(c, 'linkedin')

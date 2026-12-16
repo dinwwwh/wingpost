@@ -39,28 +39,26 @@ export function Preview({
 }) {
   const { tz, canDraft } = useApp()
   const files = pickMedia(media, c.media)
-  const bare = LINKS_BARE.includes(c.platform)
+  const bare = LINKS_BARE.includes(c.look)
   // A card shows where there are no files, and also beside them on Discord, and under Telegram
   // text too long for a caption (sent as its own message). Instagram links nothing in a caption.
   const own =
-    c.platform === 'discord' ||
-    (c.platform === 'telegram' && (parts[0] ?? '').length > (c.media.caption ?? Infinity))
+    c.look === 'discord' ||
+    (c.look === 'telegram' && (parts[0] ?? '').length > (c.media.caption ?? Infinity))
   const link =
-    (files.length && !own) || c.platform === 'instagram'
-      ? undefined
-      : firstLink(parts[0] ?? '', bare)
+    (files.length && !own) || c.look === 'instagram' ? undefined : firstLink(parts[0] ?? '', bare)
   // Link cards are read by the server, which needs a Draft session.
   const read = useLinkCard(link, canDraft)
   // LinkedIn shows a link card only with a title.
-  const card = c.platform === 'linkedin' && read && !read.title ? null : read
+  const card = c.look === 'linkedin' && read && !read.title ? null : read
   const p: Look = {
     bare,
     cards: canDraft,
-    id: c.platform,
+    id: c.look,
     name: accountName(c),
     handle: c.account?.handle ?? '',
     picture: c.picture,
-    stamp: stamp(c.platform, at, tz),
+    stamp: stamp(c.look, at, tz),
     files,
     card,
     caption: c.media.caption,
@@ -68,11 +66,11 @@ export function Preview({
   // The post, its thread posts, then the first comment: each layout shows them its own way.
   const all = [parts[0] ?? '', ...parts.slice(1), ...(firstComment?.trim() ? [firstComment] : [])]
   return (
-    <div className={`pv pv-p-${c.platform}`}>
+    <div className={`pv pv-p-${c.look}`}>
       {c.threads === 'replies' && <Feed p={p} parts={all} />}
       {c.threads === 'comments' && <CardPost p={p} parts={all} />}
       {c.threads === 'messages' && <Discord p={p} parts={all} />}
-      {c.platform === 'instagram' ? (
+      {c.look === 'instagram' ? (
         <Instagram p={p} parts={all} />
       ) : (
         c.threads === false && <Telegram p={p} parts={all} />

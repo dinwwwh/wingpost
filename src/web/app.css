@@ -1342,6 +1342,11 @@ select.input:disabled {
   color: var(--text);
 }
 
+/* Instagram through Facebook is still Instagram. */
+.t-instagram-fb {
+  --c: #c72462;
+}
+
 /* Data folder sizes: a fixed column, so the descriptions line up. */
 .dsize {
   min-width: 64px;

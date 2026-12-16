@@ -244,6 +244,8 @@ export interface Platform {
   id: string
   name: string
   short: string
+  /** Another platform whose posts look the same, for previews (Instagram through Facebook). */
+  look?: string
   /** Characters per post, counted as `countFor` in count.ts says. */
   limit: number
   /** UTF-8 bytes one post may hold, besides `limit` (Bluesky: 3000). */
