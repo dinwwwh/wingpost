@@ -104,6 +104,7 @@ export function startUpstream() {
     igTokens: new Set(['ig-long']),
     // Instagram through Facebook (account 99 on Page 555): containers made, in order
     igFbContainers: [] as any[],
+    igFbPosts: [] as string[],
     // LinkedIn (sign-in code good-code, app secret li-secret)
     liVideoChecks: 0,
     // Telegram (bot token 42:tg-secret, channels @mychannel and @second)
@@ -476,7 +477,31 @@ export function startUpstream() {
             return json({ id: `igc${++seq}` })
           }
           if (/\/igc\d+$/.test(p)) return json({ status_code: 'FINISHED' })
-          if (p.endsWith('/99/media_publish')) return json({ id: `igm${++seq}` })
+          if (p.endsWith('/99/media_publish')) {
+            const id = `igm${++seq}`
+            state.igFbPosts.unshift(id)
+            return json({ id })
+          }
+          // Its comments and numbers, as with Instagram login (comments in igComments).
+          if (p.endsWith('/99/media'))
+            return json({
+              data: state.igFbPosts.map((id) => ({
+                id,
+                comments_count: (state.igComments[id] ?? []).reduce(
+                  (n, c) => n + 1 + (c.replies?.data.length ?? 0),
+                  0,
+                ),
+              })),
+            })
+          const igFb = p.match(/\/(igm\d+|c\d+)\/(comments|replies|insights)$/)
+          if (igFb?.[2] === 'insights')
+            return json({
+              data: Object.entries({ views: 500, likes: 20, comments: 4, shares: 1 })
+                .filter(([k]) => (u.searchParams.get('metric') ?? '').includes(k))
+                .map(([name, value]) => ({ name, values: [{ value }] })),
+            })
+          if (igFb && req.method === 'POST') return json({ id: `igr${++seq}` })
+          if (igFb) return json({ data: state.igComments[igFb[1]] ?? [] })
           if (/\/igm\d+$/.test(p))
             return json({ permalink: `https://www.instagram.com/p/${p.split('/').pop()}/` })
           if (p.endsWith('/555') && req.method === 'GET')
