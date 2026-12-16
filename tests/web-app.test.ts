@@ -4014,7 +4014,23 @@ describe('web app', () => {
     const axe = await Bun.file(require.resolve('axe-core/axe.min.js')).text()
     // A channel still waiting for its keys, picked: its chip sits on the picked row's colour.
     const fresh = await c.ok('channels.add', { platform: 'discord' })
-    const screens = ['', 'queue', 'inbox', 'analytics', 'media', `settings/channels?ch=${fresh.id}`]
+    // A post X will not take down: its Delete stays open with Try again.
+    const stuck = await c.ok('posts.save', { channels: ['x'], text: 'Still up', action: 'now' })
+    await waitForPost(c, stuck.id, 'published')
+    up.fail['api.x.com/2/tweets/'] = { status: 403, body: { title: 'Forbidden' }, method: 'DELETE' }
+    await c.ok('posts.remove', { id: stuck.id })
+    await until(
+      async () => (await c.ok('posts.get', { id: stuck.id })).targets[0].takedown === 'failed',
+    )
+    const screens = [
+      '',
+      'queue',
+      'inbox',
+      'analytics',
+      'media',
+      `settings/channels?ch=${fresh.id}`,
+      `?post=${stuck.id}`,
+    ]
     for (const tab of ['general', 'channels', 'mcp', 'access', 'activity', 'backup'])
       screens.push(`settings/${tab}`)
     const found: string[] = []
@@ -4041,6 +4057,7 @@ describe('web app', () => {
             .click()
           await see(page.locator('.cm-prev'))
         } else await page.goto(s.base + screen)
+        if (screen.startsWith('?post=')) await see(page.getByRole('button', { name: 'Try again' }))
         await page.waitForLoadState('networkidle')
         await page.addScriptTag({ content: axe })
         // WCAG A and AA. Platform logos (.tile) are exempt from contrast, like any logo.
@@ -4061,6 +4078,8 @@ describe('web app', () => {
       await page.close()
     }
     await c.ok('channels.remove', { id: fresh.id })
+    delete up.fail['api.x.com/2/tweets/']
+    await c.ok('posts.remove', { id: stuck.id })
     expect(found).toEqual([])
   }, 60_000)
 
