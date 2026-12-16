@@ -3870,24 +3870,23 @@ describe('channels and limits', () => {
       )
       const album = up.find((x) => x.path.endsWith('/sendMediaGroup'))[0].body
       expect(JSON.parse(album.media).map((m: any) => m.type)).toEqual(['photo', 'video'])
-      // The video counts toward the files a post takes: up to 10 in an Instagram carousel (the API
-      // takes no more, though the app takes 20) and in a Telegram album.
+      // The video counts toward the files a post takes: up to 20 in an Instagram carousel and 10
+      // in a Telegram album.
       const imgs = [img]
-      while (imgs.length < 10) imgs.push(await uploadPng(c))
-      const check = async (n: number) =>
+      while (imgs.length < 20) imgs.push(await uploadPng(c))
+      const check = async (n: number, channels = ['instagram', 'telegram']) =>
         (
           await c.ok('posts.check', {
-            channels: ['instagram', 'telegram'],
+            channels,
             text: 'Many',
             media: [v, ...imgs].slice(0, n).map((m) => ({ id: m.id })),
             action: 'now',
           })
         ).problems
       expect(await check(10)).toEqual([])
-      expect(await check(11)).toEqual([
-        'Instagram takes at most 10 photos and videos.',
-        'Telegram takes at most 10 photos and videos.',
-      ])
+      expect(await check(11)).toEqual(['Telegram takes at most 10 photos and videos.'])
+      // As many as a post takes.
+      expect(await check(20, ['instagram'])).toEqual([])
     } finally {
       await c.ok('settings.savePublicUrl', { url: s.base })
     }
