@@ -58,7 +58,7 @@ const APP_CSP = [
   "frame-ancestors 'none'",
 ].join('; ')
 
-// Text compresses to a third or less (the app bundle: 553 KB to 178 KB). Images and video do not.
+// Text compresses to a third or less (the app bundle: 612 KB to 202 KB). Images and video do not.
 const TEXT = /^(text\/|application\/(javascript|json|manifest\+json)|image\/svg)/
 const wantsGzip = (req: Request, type: string) =>
   TEXT.test(type) && /\bgzip\b/.test(req.headers.get('accept-encoding') ?? '')
