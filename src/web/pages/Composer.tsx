@@ -1112,7 +1112,10 @@ function Editor({
         <span className="grow"></span>
         {readOnly ? (
           <>
-            {!out && <span className="muted small">This session cannot change this post.</span>}
+            {/* Out, or being taken down: no post can change then, whatever the session. */}
+            {!out && post?.status !== 'deleting' && (
+              <span className="muted small">This session cannot change this post.</span>
+            )}
             <button type="button" className="btn" onClick={onClose}>
               Close
             </button>

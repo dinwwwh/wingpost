@@ -4810,6 +4810,8 @@ describe('the composer when an answer is lost or the post is deleted', () => {
       await see(box, 'X: Failed')
       await see(box, 'You are not allowed to delete this Tweet.')
       await see(box.getByRole('link', { name: 'Open on X' }))
+      // Nothing can change it now, whoever looks: not said as if this session were the reason.
+      expect(await dialog.getByText('This session cannot change this post.').count()).toBe(0)
       await box.getByRole('button', { name: 'Try again' }).click()
       await gone(dialog)
       await waitForGone(p.id)
