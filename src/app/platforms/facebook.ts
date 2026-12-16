@@ -1,6 +1,5 @@
-import { graphJson, NotThere, stillThere } from './meta'
+import { graphJson, metaDelete, NotThere } from './meta'
 import {
-  ApiError,
   fewAtATime,
   jsonOrThrow,
   type MediaFile,
@@ -337,16 +336,11 @@ export const facebook: Platform = {
   async remove(ctx, { id, i }) {
     // Its comments (the thread, the first comment) go with the post.
     if (i) return
-    await graph(ctx, id, { method: 'DELETE', what: 'Facebook delete' }).catch(async (e) => {
-      if (!(e instanceof NotThere)) throw e
-      // Facebook says the same for a post deleted already and for one this login may not delete:
-      // only one it cannot find either is gone.
-      if (await stillThere(graph(ctx, id, { params: { fields: 'id' } })))
-        throw new ApiError(
-          'Facebook would not delete the post. Check that Wingpost may still manage your Page, or delete it on Facebook.',
-          403,
-        )
-    })
+    await metaDelete(
+      () => graph(ctx, id, { method: 'DELETE', what: 'Facebook delete' }),
+      () => graph(ctx, id, { params: { fields: 'id' } }),
+      'Facebook would not delete the post. Check that Wingpost may still manage your Page, or delete it on Facebook.',
+    )
   },
 
   async fetchReplies(ctx, since) {

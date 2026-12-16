@@ -1,7 +1,7 @@
 import { facebookAuthorize, facebookSignIn, GRAPH, pagesOf } from './facebook'
 import { instagramPosting } from './instagram'
-import { metaApi, type MetaToken, NotThere, stillThere } from './meta'
-import { ApiError, type Platform, type PlatformCtx, POLLS_10_MIN } from './types'
+import { metaApi, metaDelete, type MetaToken } from './meta'
+import { type Platform, type PlatformCtx, POLLS_10_MIN } from './types'
 
 // The Instagram API with Facebook Login: an Instagram Business or Creator account linked to a
 // Facebook Page, reached with the Page's token. The same calls as with Instagram login, on
@@ -208,15 +208,10 @@ export const instagramFb: Platform = {
   async remove(ctx, { id, i }) {
     // The first comment goes with the post.
     if (i) return
-    await login.api(ctx, id, {}, 'DELETE', 'Instagram delete').catch(async (e) => {
-      if (!(e instanceof NotThere)) throw e
-      // Meta says the same for a post deleted already and for one this login may not delete:
-      // only one it cannot find either is gone.
-      if (await stillThere(login.api(ctx, id, { fields: 'id' })))
-        throw new ApiError(
-          'Instagram would not delete the post. Check that Wingpost may still manage the account, or delete it in the Instagram app.',
-          403,
-        )
-    })
+    await metaDelete(
+      () => login.api(ctx, id, {}, 'DELETE', 'Instagram delete'),
+      () => login.api(ctx, id, { fields: 'id' }),
+      'Instagram would not delete the post. Check that Wingpost may still manage the account, or delete it in the Instagram app.',
+    )
   },
 }
