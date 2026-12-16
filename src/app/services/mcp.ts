@@ -700,6 +700,8 @@ const MODERN = ['2026-07-28']
 const LEGACY = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
 const VERSIONS = [...MODERN, ...LEGACY]
 const META = 'io.modelcontextprotocol/'
+const MODERN_METHODS = ['server/discover', 'tools/list', 'tools/call']
+const LEGACY_METHODS = ['initialize', 'ping', 'tools/list', 'tools/call']
 /** How long a client may keep the tool list: a tool switched off drops out within a minute (and is refused at once). */
 const LIST_TTL = 60_000
 
@@ -883,7 +885,10 @@ async function handleOne(inst: Instance, actor: Actor, m: any, modern: boolean):
   })
   // The tool list depends on the token: a cache may keep it for this token only.
   const cache = modern ? { ttlMs: LIST_TTL, cacheScope: 'private' } : {}
-  switch (modern ? `modern ${m.method}` : m.method) {
+  // 2026-07-28 dropped the handshake and ping, and added server/discover.
+  if (!(modern ? MODERN_METHODS : LEGACY_METHODS).includes(m.method))
+    return rpcErr(id, -32601, `Method not found: ${m.method}`)
+  switch (m.method) {
     case 'initialize':
       return reply({
         // The client's version when this server speaks it, else the newest it does.
@@ -896,23 +901,21 @@ async function handleOne(inst: Instance, actor: Actor, m: any, modern: boolean):
       })
     case 'ping':
       return reply({})
-    case 'modern server/discover':
+    case 'server/discover':
       return reply({
         supportedVersions: VERSIONS,
         capabilities: { tools: {} },
         instructions: instructions(inst, actor),
         ...cache,
       })
-    case 'tools/list':
-    case 'modern tools/list': {
+    case 'tools/list': {
       const off = disabledTools(inst)
       return reply({
         tools: TOOLS.filter((t) => !refusal(t, actor, off)).map((t) => LISTED.get(t.id)),
         ...cache,
       })
     }
-    case 'tools/call':
-    case 'modern tools/call': {
+    case 'tools/call': {
       const name = m.params?.name
       const tool = TOOLS.find((t) => t.id === name)
       if (!tool) return rpcErr(id, -32602, `Unknown tool: ${name}`)
