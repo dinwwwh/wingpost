@@ -353,11 +353,15 @@ function Editor({
     .map(([k, how]) => [threadC.filter((c) => c.threads === k), how] as const)
     .filter(([cs]) => cs.length)
     .map(([cs, how]) => `${names(cs)} ${how}`)
-  const threadNote = canThread
-    ? `The thread goes to ${[...ways, asOne].filter(Boolean).join('; ')}.`
-    : thread.length && asOne
-      ? `${asOne}.`
-      : ''
+  // A post that can no longer change says where its thread went only when it has one.
+  const threadNote =
+    readOnly && !sentThread.length
+      ? ''
+      : canThread
+        ? `The thread goes to ${[...ways, asOne].filter(Boolean).join('; ')}.`
+        : thread.length && asOne
+          ? `${asOne}.`
+          : ''
   const canFc = selC.some((c) => c.firstComment)
   const curText = tab === 'all' ? text : (ov[tab] ?? text)
   const tabC = chans.find((c) => c.id === tab)
@@ -974,7 +978,8 @@ function Editor({
               <span className="muted small">{threadNote}</span>
             </div>
           </div>
-          {canFc && (
+          {/* One that can no longer change shows its first comment only when it has one. */}
+          {canFc && (!readOnly || fcOn) && (
             <div className="cm-sec">
               <div className="cm-label">
                 <span>First comment</span>

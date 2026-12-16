@@ -52,10 +52,10 @@ export function subscribe(
 }
 
 /**
- * Forgets every device: their notifications came through the app at its old address, which the
- * browser keeps running beside the new one, so each would get every notification twice.
+ * Forgets every device and says how many there were: their notifications came through the app at
+ * its old address, which the browser keeps running beside the new one, so each would get every
+ * notification twice.
  */
-/** Forgets every device's notifications; returns how many there were. */
 export function forgetAll(inst: Instance): number {
   return inst.db.delete(pushSubs).returning({ e: pushSubs.endpoint }).all().length
 }
