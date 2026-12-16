@@ -67,6 +67,12 @@ export function Composer({ init, onClose }: { init: ComposeInit; onClose: () => 
     refetchOnMount: 'always',
     // Offline, it fails at once and says so, rather than wait and open by itself later.
     networkMode: 'always',
+    // While it is being taken down, show each channel's progress as it happens.
+    refetchInterval: (q) =>
+      q.state.data?.status === 'deleting' &&
+      q.state.data.targets.some((t: { takedown?: string | null }) => t.takedown === 'pending')
+        ? 3000
+        : false,
   })
   // Opens once the post has been fetched since the composer opened: never from a cached copy, also
   // when that fetch failed (offline).
@@ -453,17 +459,21 @@ function Editor({
       }
     }
   }
-  async function del() {
+  /** Deletes the post; one that is out is taken down there first. `byHand`: the person did it there. */
+  async function del(byHand?: boolean) {
+    setBusy(true)
+    let deleted
     try {
-      await api.posts.remove({ id: post!.id })
+      ;({ deleted } = await api.posts.remove({ id: post!.id, byHand }))
     } catch (e) {
+      setBusy(false)
       toastError(e)
       void refresh()
       return
     }
     // Closed before the lists refresh: this composer's own look at the post would find it gone.
     writeUnsent(opened, null)
-    toast('Post deleted')
+    toast(deleted ? 'Post deleted' : 'Taking the post down')
     onClose()
     void refresh()
   }
@@ -495,32 +505,35 @@ function Editor({
 
   const title = !post
     ? 'New post'
-    : post.status === 'publishing'
-      ? 'Publishing post'
-      : out
-        ? 'Published post'
-        : post.status === 'draft'
-          ? 'Edit draft'
-          : post.status === 'failed'
-            ? 'Failed post'
-            : 'Edit post'
+    : post.status === 'deleting'
+      ? 'Deleting post'
+      : post.status === 'publishing'
+        ? 'Publishing post'
+        : out
+          ? 'Published post'
+          : post.status === 'draft'
+            ? 'Edit draft'
+            : post.status === 'failed'
+              ? 'Failed post'
+              : 'Edit post'
   // What the previewed channel is sent: the post, then its thread posts (or all in one).
   const pvParts = pvC ? textFor(pvC.threads, ov[pvC.id] ?? text, sentThread) : []
   const failCh = post?.targets?.find((t) => t.status === 'failed')
   const chan = (id?: string) => state.channels.find((c) => c.id === id)
   const failC = chan(failCh?.channelId)
   // Where the post stands, with links to where it is out already.
-  const note = !post
-    ? null
-    : post.status === 'publishing'
-      ? 'This post is going out now.'
-      : post.status === 'published'
-        ? `This post went out ${post.publishedAt ? whenInText(post.publishedAt, tz) : 'already'}.`
-        : post.status === 'scheduled' && post.failReason
-          ? post.failReason
-          : partOut
-            ? 'This post is out on some channels already.'
-            : null
+  const note =
+    !post || post.status === 'deleting'
+      ? null
+      : post.status === 'publishing'
+        ? 'This post is going out now.'
+        : post.status === 'published'
+          ? `This post went out ${post.publishedAt ? whenInText(post.publishedAt, tz) : 'already'}.`
+          : post.status === 'scheduled' && post.failReason
+            ? post.failReason
+            : partOut
+              ? 'This post is out on some channels already.'
+              : null
 
   return (
     // A new post starts in its text; closing gives focus back to what opened it.
@@ -567,6 +580,15 @@ function Editor({
                 )}
               </div>
             </div>
+          )}
+          {post?.status === 'deleting' && (
+            <TakedownBox
+              post={post}
+              name={(id) => chan(id)?.name ?? id}
+              canWrite={canWrite}
+              busy={held}
+              onAct={del}
+            />
           )}
           {note && (
             <div className="nochs">
@@ -1053,11 +1075,11 @@ function Editor({
         </div>
       </div>
       <div className="cm-foot">
-        {post && !readOnly && (
+        {post && (!readOnly || (canWrite && post.status === 'published')) && (
           <ConfirmButton
             className="ghost danger"
-            // Deleting here takes nothing down where it is out already.
-            again={partOut ? 'Click again: it stays live where it is out' : undefined}
+            // Where it is out, it is taken down first.
+            again={partOut ? 'Click again to take it down everywhere' : undefined}
             onConfirm={() => void del()}
           >
             <Icon n="trash" /> Delete
@@ -1136,5 +1158,75 @@ function Editor({
         )}
       </div>
     </Modal>
+  )
+}
+
+/** How taking a post down goes on each channel, said for people. */
+const TAKEDOWN: Record<string, string> = {
+  pending: 'Taking down…',
+  done: 'Taken down',
+  hand: 'Taken down by you',
+  failed: 'Failed',
+  manual: 'Take down by hand',
+}
+
+/** A post being deleted: where it is down, and where it still is, with what to do there. */
+function TakedownBox({
+  post,
+  name,
+  canWrite,
+  busy,
+  onAct,
+}: {
+  post: Post
+  name: (channelId: string) => string
+  canWrite: boolean
+  busy: boolean
+  onAct: (byHand?: boolean) => Promise<void>
+}) {
+  const ts = post.targets.filter((t) => t.takedown)
+  const failed = ts.some((t) => t.takedown === 'failed')
+  const stuck = failed || ts.some((t) => t.takedown === 'manual')
+  const going = ts.some((t) => t.takedown === 'pending')
+  return (
+    <div className={stuck && !going ? 'fail-box' : 'nochs takedown'} role="status">
+      <h3>
+        {stuck && !going && <Icon n="warn" />}
+        {going ? 'Taking this post down' : 'This post is still up on some channels'}
+      </h3>
+      <ul className="takedown-list">
+        {ts.map((t) => (
+          <li key={t.channelId}>
+            <strong>{name(t.channelId)}</strong>: {TAKEDOWN[t.takedown!]}
+            {t.error && (t.takedown === 'pending' ? `. Trying again: ${t.error}` : `. ${t.error}`)}
+            {(t.takedown === 'failed' || t.takedown === 'manual') && t.remoteUrl && (
+              <>
+                {' '}
+                <a className="link out-link" href={t.remoteUrl} target="_blank" rel="noreferrer">
+                  Open on {name(t.channelId)}
+                </a>
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+      {canWrite && stuck && !going && (
+        <div className="fail-acts">
+          {failed && (
+            <button
+              type="button"
+              className="btn primary sm"
+              disabled={busy}
+              onClick={() => void onAct()}
+            >
+              Try again
+            </button>
+          )}
+          <button type="button" className="btn sm" disabled={busy} onClick={() => void onAct(true)}>
+            I deleted it there
+          </button>
+        </div>
+      )}
+    </div>
   )
 }

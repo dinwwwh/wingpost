@@ -224,7 +224,7 @@ export function metaApi(o: {
     ctx: PlatformCtx,
     path: string,
     params: Record<string, string | undefined> = {},
-    method: 'GET' | 'POST' = 'GET',
+    method: 'GET' | 'POST' | 'DELETE' = 'GET',
     what = o.name,
   ): Promise<any> {
     const t = await fresh(ctx)

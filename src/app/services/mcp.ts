@@ -148,6 +148,15 @@ const fromPost = (p: posts.PostDTO): PostArgs => ({
 })
 
 // Dates go out as ISO strings through JSON.
+/** Where a post being deleted stands on each channel: pending, done, hand, failed or manual. */
+const takedownOf = (p: posts.PostDTO) =>
+  p.targets.map((t) => ({
+    channel: t.channelId,
+    takedown: t.takedown,
+    ...(t.error && { why: t.error }),
+    ...(t.remoteUrl && { url: t.remoteUrl }),
+  }))
+
 const slim = (p: posts.PostDTO) => ({
   id: p.id,
   status: p.status,
@@ -162,6 +171,7 @@ const slim = (p: posts.PostDTO) => ({
   first_comment: p.firstComment,
   media: p.media.map((m) => m.id),
   updated_at: p.updatedAt,
+  ...(p.status === 'deleting' && { takedown: takedownOf(p) }),
 })
 
 /**
@@ -285,7 +295,7 @@ const ALL: Tool[] = [
     desc: 'Read posts: those still to come first, soonest first, then the rest newest first',
     scope: 'read',
     input: z.strictObject({
-      status: z.array(z.enum(['draft', 'scheduled', 'published', 'failed'])).optional(),
+      status: z.array(z.enum(['draft', 'scheduled', 'published', 'failed', 'deleting'])).optional(),
       from: isoTime.optional(),
       to: isoTime.optional().describe('Up to this time; a date alone includes that whole day'),
       group: z
@@ -459,23 +469,25 @@ const ALL: Tool[] = [
   },
   {
     id: 'delete_post',
-    // Like the app: Draft access deletes drafts, Write access scheduled and failed posts too.
-    desc: 'Delete a draft (with Write access, also a scheduled or failed post)',
+    // Like the app: Draft access deletes drafts, Write access any post. One that is out is taken
+    // down there first, in the background; called again, it tries the channels that failed again.
+    desc: 'Delete a draft (with Write access, any post: one that is out is taken down on its channels first, then deleted; call again to retry channels that failed)',
     scope: 'draft',
-    input: z.strictObject({ id: z.string().describe('Post id from list_posts') }),
+    input: z.strictObject({
+      id: z.string().describe('Post id from list_posts'),
+      done_by_hand: z
+        .boolean()
+        .optional()
+        .describe('The person took it down themselves where it failed or must be done by hand'),
+    }),
     run: (inst, a, actor) => {
-      const p = posts.get(inst, a.id)
-      if (p.status === 'published')
-        throw new UserError('Published posts cannot be deleted from here.', 'CONFLICT')
-      // Out on some channels already: deleting it here does not take it down there.
-      const live = p.targets.filter((t) => t.status === 'published' || t.remoteId)
-      const r = posts.remove(inst, actor, a.id)
-      return live.length
-        ? {
-            ...r,
-            note: `Deleted from ${BRAND.name} only: it stays live on ${live.map((t) => channels.nameOf(inst, t.channelId)).join(', ')}.`,
-          }
-        : r
+      const r = posts.remove(inst, actor, a.id, a.done_by_hand)
+      if (r.deleted) return r
+      return {
+        ...r,
+        note: 'Being taken down on its channels; it is deleted once that is done. list_posts shows how each channel is doing.',
+        takedown: takedownOf(posts.get(inst, a.id)),
+      }
     },
   },
   {

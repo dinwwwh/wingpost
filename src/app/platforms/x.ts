@@ -347,6 +347,15 @@ export const x: Platform = {
     return { id: ids[0], url: `https://x.com/${user}/status/${ids[0]}` }
   },
 
+  async remove(ctx, { id }) {
+    const r = await call(ctx, 'X delete', 'DELETE', `${API}/tweets/${id}`).catch((e) => {
+      // Deleted on X already.
+      if (e instanceof ApiError && e.status === 404) return null
+      throw e
+    })
+    if (r?.data?.deleted === false) throw new ApiError('X did not delete the post', 400)
+  },
+
   async fetchReplies(ctx, since) {
     const uid = tokenOf(ctx).userId ?? (await this.test(ctx)).id
     const base = `${API}/users/${uid}/mentions?max_results=100&tweet.fields=created_at,conversation_id,in_reply_to_user_id,referenced_tweets,note_tweet&expansions=author_id&user.fields=name,username&start_time=${new Date(Math.max(since.getTime(), Date.now() - 6 * 86400_000)).toISOString()}`

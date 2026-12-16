@@ -41,7 +41,7 @@ function server(ctx: PlatformCtx): URL {
 async function api(
   ctx: PlatformCtx,
   path: string,
-  opts: { json?: unknown; form?: FormData; key?: string; what?: string } = {},
+  opts: { json?: unknown; form?: FormData; key?: string; what?: string; method?: string } = {},
 ): Promise<any> {
   const token = (ctx.keys.token ?? '').trim()
   if (!token) throw new SetupError('Add your Mastodon access token')
@@ -51,7 +51,7 @@ async function api(
   // Mastodon keeps a create's answer for an hour under this key: sending it again posts nothing new.
   if (opts.key) headers['idempotency-key'] = opts.key
   const res = await ctx.fetch(`${server(ctx).origin}${path}`, {
-    method: opts.json !== undefined || opts.form ? 'POST' : 'GET',
+    method: opts.method ?? (opts.json !== undefined || opts.form ? 'POST' : 'GET'),
     headers,
     body: opts.form ?? (opts.json === undefined ? undefined : JSON.stringify(opts.json)),
   })
@@ -258,6 +258,15 @@ export const mastodon: Platform = {
     }
     const acct = tokenOf(ctx)?.acct
     return { id: ids[0], url: acct && `${server(ctx).origin}/@${acct}/${ids[0]}` }
+  },
+
+  async remove(ctx, { id }) {
+    await api(ctx, `/api/v1/statuses/${id}`, { method: 'DELETE', what: 'Mastodon delete' }).catch(
+      (e) => {
+        // Deleted on Mastodon already.
+        if (!(e instanceof ApiError && e.status === 404)) throw e
+      },
+    )
   },
 
   async fetchReplies(ctx, since) {

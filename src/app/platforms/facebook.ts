@@ -1,5 +1,6 @@
 import { graphJson, NotThere } from './meta'
 import {
+  ApiError,
   fewAtATime,
   jsonOrThrow,
   type MediaFile,
@@ -313,6 +314,21 @@ export const facebook: Platform = {
     }
     const [pg, pid] = postId.includes('_') ? postId.split('_') : [t.pageId, postId]
     return { id: postId, url: `https://www.facebook.com/${pg}/posts/${pid}` }
+  },
+
+  async remove(ctx, { id, i }) {
+    // Its comments (the thread, the first comment) go with the post.
+    if (i) return
+    await graph(ctx, id, { method: 'DELETE', what: 'Facebook delete' }).catch(async (e) => {
+      if (!(e instanceof NotThere)) throw e
+      // Facebook says the same for a post deleted already and for one this login may not delete:
+      // only one it cannot find either is gone.
+      if (await graph(ctx, id, { params: { fields: 'id' } }).catch(() => null))
+        throw new ApiError(
+          'Facebook would not delete the post. Check that Wingpost may still manage your Page, or delete it on Facebook.',
+          403,
+        )
+    })
   },
 
   async fetchReplies(ctx, since) {

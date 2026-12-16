@@ -173,6 +173,7 @@ const DOING: Record<string, string> = {
   createRecord: 'post',
   uploadBlob: 'upload',
   getRecord: 'post lookup',
+  deleteRecord: 'delete',
   getPosts: 'numbers',
   listNotifications: 'replies check',
   getProfile: 'profile check',
@@ -466,6 +467,12 @@ export const bluesky: Platform = {
     }
     const uris = refs.map((r) => r.uri)
     return { id: uris[0], url: postUrl(s.handle, uris[0]) }
+  },
+
+  async remove(ctx, { id: uri }) {
+    // Deleting a record that is gone already works too.
+    const [, , repo, collection, rkey] = uri.split('/')
+    await xrpc(ctx, 'com.atproto.repo.deleteRecord', { body: { repo, collection, rkey } })
   },
 
   async findByKey(ctx, key) {

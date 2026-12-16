@@ -410,7 +410,7 @@ describe('connecting a channel', () => {
     const scopes = async () =>
       new URL((await c.ok('channels.connect', { id: 'threads' })).url).searchParams.get('scope')
     expect(await scopes()).toBe(
-      'threads_basic,threads_content_publish,threads_manage_replies,threads_read_replies,threads_manage_insights',
+      'threads_basic,threads_content_publish,threads_manage_replies,threads_delete,threads_read_replies,threads_manage_insights',
     )
     await c.ok('channels.setFeature', { id: 'threads', feature: 'analytics', on: false })
     expect(await scopes()).not.toContain('threads_manage_insights')
@@ -1220,8 +1220,8 @@ describe('switching accounts on a channel', () => {
     await c.ok('posts.remove', { id: q.id })
     const log = (await c.ok<any[]>('audit.list')).map((e: any) => e.summary)
     expect(log).toContain('Disconnected X (@third_x)')
-    expect(log[0]).toBe(
-      'Deleted the post “Twice” on X (@me_x) and X (removed) from Wingpost. It stays live on X (@me_x) and X (removed)',
+    expect(log).toContain(
+      'Deleting the post “Twice” on X (@me_x) and X (removed), taking it down there first',
     )
   })
 

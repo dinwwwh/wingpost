@@ -58,6 +58,8 @@ export const instagram: Platform = {
   docs: 'https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login',
   about: 'Post to an Instagram Business or Creator account.',
   hint: 'No review needed. Create a Meta app with the Instagram use case, add your account as an Instagram tester, and paste its Instagram App ID and secret.',
+  // Meta lets apps delete only posts of accounts connected through Facebook login.
+  noRemove: 'Instagram does not let Wingpost delete posts. Delete it in the Instagram app.',
   fields: [
     {
       key: 'appId',

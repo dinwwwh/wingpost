@@ -105,6 +105,8 @@ export type Progress = {
   created(i: number, id: string): void
 }
 
+export type RemoveItem = { id: string; i: number; first: string; at: Date }
+
 export type RemoteReply = {
   remoteId: string
   /** Groups messages into one inbox conversation. */
@@ -300,6 +302,15 @@ export interface Platform {
    * (when `firstComment`). Skips the ones in `progress.done`.
    */
   publish(ctx: PlatformCtx, parts: PublishPart[], progress: Progress): Promise<PublishResult>
+  /**
+   * Takes down item `i` of a published post: its remote id `id`, the post's `first` (item 0),
+   * and when it went out (`at`). Called last item first. Must treat an item already gone as
+   * done. 'replaced': the platform would not delete it, so its words and files were replaced
+   * instead (Telegram after 48 hours). A platform whose comments go with the post may skip them.
+   */
+  remove?(ctx: PlatformCtx, item: RemoveItem): Promise<void | 'replaced'>
+  /** Why posts cannot be taken down here, when `remove` is not set. */
+  noRemove?: string
   /** Looks up an item created with `progress.key(i)`, to settle a send whose answer was lost. */
   findByKey?(ctx: PlatformCtx, key: string): Promise<string | null>
   fetchReplies?(ctx: PlatformCtx, since: Date): Promise<RemoteReply[]>

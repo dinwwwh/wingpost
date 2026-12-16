@@ -174,7 +174,8 @@ export function Calendar() {
   for (const [d, list] of byDay)
     if (view === 'week' || d.startsWith(anchor.slice(0, 7)))
       for (const p of list) {
-        const s = p.status === 'publishing' ? 'scheduled' : p.status
+        const s =
+          p.status === 'publishing' ? 'scheduled' : p.status === 'deleting' ? 'published' : p.status
         counts[s] = (counts[s] ?? 0) + 1
       }
   const sum =

@@ -3347,7 +3347,8 @@ describe('web app', () => {
       scheduledAt: tue,
     })
 
-    const page = track(await browser.newPage())
+    // Tall enough for a month of six weeks: a drag that has to scroll the page is lost.
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 1100 } }))
     await login(page, 'full', 'Laptop')
     await page.getByRole('button', { name: 'Next week' }).click()
     // Week view: drop it on Tuesday at 2 PM, onto the other post (force: no check of what is on top).
@@ -4781,6 +4782,44 @@ describe('the composer when an answer is lost or the post is deleted', () => {
       await page.close()
     }
   }, 30_000)
+
+  test('deleting a published post takes it down, says where it failed, and Try again finishes it', async () => {
+    const p = await api.ok('posts.save', {
+      channels: ['x', 'bluesky'],
+      text: 'Posted by mistake',
+      action: 'now',
+    })
+    await waitForPost(api, p.id, 'published')
+    up10.fail['api.x.com/2/tweets/'] = {
+      status: 403,
+      body: { title: 'Forbidden', detail: 'You are not allowed to delete this Tweet.' },
+      method: 'DELETE',
+    }
+    const { page, dialog } = await open('Cleaner', `?post=${p.id}`)
+    try {
+      await see(dialog.getByRole('heading', { name: 'Published post' }))
+      await dialog.getByRole('button', { name: 'Delete' }).click()
+      await dialog.getByRole('button', { name: 'Click again to take it down everywhere' }).click()
+      await gone(dialog)
+      await see(page.locator('.toast'), 'Taking the post down')
+      // Opened again, it says where it is down and where it is still up.
+      await page.goto(`${s10.base}?post=${p.id}`)
+      await see(dialog.getByRole('heading', { name: 'Deleting post' }))
+      const box = dialog.getByRole('status').filter({ hasText: 'still up' })
+      await see(box, 'Bluesky: Taken down')
+      await see(box, 'X: Failed')
+      await see(box, 'You are not allowed to delete this Tweet.')
+      await see(box.getByRole('link', { name: 'Open on X' }))
+      await box.getByRole('button', { name: 'Try again' }).click()
+      await gone(dialog)
+      await waitForGone(p.id)
+    } finally {
+      await page.close()
+    }
+  }, 30_000)
+
+  const waitForGone = (id: string) =>
+    until(async () => (await api.call('posts.get', { id })).status === 404)
 
   test('words changed after Publish now lost its answer are not said saved when the post went out', async () => {
     const { page, dialog } = await open('Train')
