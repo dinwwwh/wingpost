@@ -1,4 +1,4 @@
-import { graphJson, NotThere } from './meta'
+import { graphJson, NotThere, stillThere } from './meta'
 import {
   ApiError,
   fewAtATime,
@@ -341,7 +341,7 @@ export const facebook: Platform = {
       if (!(e instanceof NotThere)) throw e
       // Facebook says the same for a post deleted already and for one this login may not delete:
       // only one it cannot find either is gone.
-      if (await graph(ctx, id, { params: { fields: 'id' } }).catch(() => null))
+      if (await stillThere(graph(ctx, id, { params: { fields: 'id' } })))
         throw new ApiError(
           'Facebook would not delete the post. Check that Wingpost may still manage your Page, or delete it on Facebook.',
           403,

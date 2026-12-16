@@ -1,5 +1,5 @@
 import { cut } from './count'
-import { mediaLink, metaApi, type MetaToken, NotThere } from './meta'
+import { mediaLink, metaApi, type MetaToken, NotThere, stillThere } from './meta'
 import {
   ApiError,
   fewAtATime,
@@ -249,7 +249,7 @@ export const threads: Platform = {
       if (!(e instanceof NotThere)) throw e
       // Meta says the same for a post deleted already and for one this login may not delete:
       // only one it cannot find either is gone.
-      if (await api(ctx, id, { fields: 'id' }).catch(() => null))
+      if (await stillThere(api(ctx, id, { fields: 'id' })))
         throw new ApiError(
           'Threads would not delete the post. Reconnect Threads, or delete it on Threads.',
           403,

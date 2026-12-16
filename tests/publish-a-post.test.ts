@@ -6507,6 +6507,45 @@ describe('deleting a published post', () => {
     expect(deletes().map((x) => x.host)).toEqual(['social.example'])
   })
 
+  test('a Facebook post that Facebook says it cannot find, but still shows, is not counted as taken down', async () => {
+    const p = await c.ok('posts.save', { channels: ['facebook'], text: 'Still up', action: 'now' })
+    const id = (await waitForPost(c, p.id, 'published')).targets[0].remoteId
+    // Facebook answers "not found" for a post this login may not delete, too.
+    up.fail[`graph.facebook.com/v25.0/${id}`] = {
+      status: 400,
+      body: { error: { message: 'Unsupported delete request', code: 100, error_subcode: 33 } },
+      method: 'DELETE',
+      times: 9,
+    }
+    // Reading it back fails: unknown, so not done either.
+    up.fail[`facebook.com/v25.0/${id}`] = {
+      status: 400,
+      body: { error: { message: 'Permissions error', code: 200 } },
+      method: 'GET',
+      times: 9,
+    }
+    await c.ok('posts.remove', { id: p.id })
+    const failed = async () => {
+      const r = await c.ok('posts.get', { id: p.id })
+      return r.targets[0].takedown === 'failed' && r.targets[0]
+    }
+    expect((await until(failed, 20_000)).error).toContain('Permissions error')
+    // Read back fine: it is still there, so it says Facebook would not delete it.
+    up.fail[`facebook.com/v25.0/${id}`] = { status: 200, body: { id }, method: 'GET', times: 9 }
+    await c.ok('posts.remove', { id: p.id })
+    const still = await until(async () => {
+      const t = await failed()
+      return t && t.error.includes('would not delete') && t
+    })
+    expect(still.error).toContain('Facebook would not delete the post')
+    expect((await c.ok('posts.get', { id: p.id })).status).toBe('deleting')
+    // Facebook lets it go now: Try again finishes.
+    delete up.fail[`graph.facebook.com/v25.0/${id}`]
+    delete up.fail[`facebook.com/v25.0/${id}`]
+    await c.ok('posts.remove', { id: p.id })
+    await gone(p.id)
+  }, 60_000)
+
   test('the job finishes after a restart part way through', async () => {
     const p = await c.ok('posts.save', {
       channels: ['x', 'bluesky'],

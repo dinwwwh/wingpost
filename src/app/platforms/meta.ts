@@ -131,6 +131,19 @@ const META_WHY: Record<string, string> = {
 /** Meta says the object asked for is not there: deleted, or never this login's. */
 export class NotThere extends ApiError {}
 
+/**
+ * Whether Meta still has what `read` reads. Only "not found" says it is gone: any other error
+ * leaves it unknown, and is thrown.
+ */
+export const stillThere = (read: Promise<unknown>) =>
+  read.then(
+    () => true,
+    (e) => {
+      if (e instanceof NotThere) return false
+      throw e
+    },
+  )
+
 /** A name only this machine or network can reach. */
 const LOCAL_NAME = /^(localhost|.+\.(local|localhost|internal|lan|home|home\.arpa))$/i
 
