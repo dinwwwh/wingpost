@@ -185,8 +185,8 @@ export function instagramPosting(meta: MetaApi) {
   const MEDIA: Media = {
     maxAlt: 1000,
     videoAlt: false,
-    // The Instagram app takes 20 in a carousel, the API 10.
-    maxImages: 10,
+    // A carousel: up to 20 photos and videos.
+    maxImages: 20,
     mixed: true,
     imageTypes: ['image/jpeg', 'image/png', 'image/webp'],
     videoTypes: ['video/mp4', 'video/quicktime'],
