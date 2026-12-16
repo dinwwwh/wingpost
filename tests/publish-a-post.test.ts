@@ -6554,6 +6554,39 @@ describe('deleting a published post', () => {
     await gone(p.id)
   }, 60_000)
 
+  test('removing a channel where the post had failed leaves it being deleted, not published again', async () => {
+    up.fail['social.example/api/v1/statuses'] = {
+      status: 422,
+      body: { error: 'Validation failed' },
+      method: 'POST',
+    }
+    const p = await c.ok('posts.save', {
+      channels: ['x', 'mastodon'],
+      text: 'Half out',
+      action: 'now',
+    })
+    await waitForPost(c, p.id, 'failed')
+    delete up.fail['social.example/api/v1/statuses']
+    // X will not delete it for now.
+    up.fail['api.x.com/2/tweets/'] = {
+      status: 403,
+      body: { title: 'Forbidden', detail: 'Not allowed' },
+      method: 'DELETE',
+    }
+    await c.ok('posts.remove', { id: p.id })
+    const onX = async () =>
+      (await c.ok('posts.get', { id: p.id })).targets.find((t: any) => t.channelId === 'x')
+    await until(async () => (await onX()).takedown === 'failed')
+    await c.ok('channels.remove', { id: 'mastodon' })
+    const r = await c.ok('posts.get', { id: p.id })
+    expect(r.status).toBe('deleting')
+    expect(r.targets.map((t: any) => [t.channelId, t.takedown])).toEqual([['x', 'failed']])
+    delete up.fail['api.x.com/2/tweets/']
+    await c.ok('posts.remove', { id: p.id })
+    await gone(p.id)
+    await connectMastodon(c)
+  })
+
   test('the job finishes after a restart part way through', async () => {
     const p = await c.ok('posts.save', {
       channels: ['x', 'bluesky'],
