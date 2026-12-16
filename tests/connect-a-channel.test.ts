@@ -703,6 +703,22 @@ describe('connecting a channel', () => {
     )
   })
 
+  test('a Test still running when you pick another Page does not switch the channel back', async () => {
+    const c = await signIn(s)
+    // Testing the first Page takes a while.
+    up.fail['graph.facebook.com/v25.0/555'] = { status: 200, body: {}, lost: true, hangMs: 800 }
+    const testing = c.ok('channels.test', { id: 'facebook' })
+    await until(async () => up.find((x) => x.path === '/v25.0/555').length > 0)
+    await c.ok('channels.choose', { id: 'facebook', accountId: '777' })
+    expect(await testing).toMatchObject({
+      ok: false,
+      error: 'The channel changed while this test ran. Test again.',
+    })
+    const fb = (await c.ok<any[]>('channels.list')).find((x) => x.id === 'facebook')
+    expect(fb).toMatchObject({ accountId: '777', account: { name: 'Side Page' } })
+    await c.ok('channels.choose', { id: 'facebook', accountId: '555' })
+  })
+
   test('a Facebook login with several Pages lets you pick which one to post as', async () => {
     const c = await signIn(s)
     let fb = (await c.ok<any[]>('channels.list')).find((x) => x.id === 'facebook')
@@ -1697,7 +1713,7 @@ describe('switching accounts and starting over', () => {
     })
     expect(await testing).toMatchObject({
       ok: false,
-      error: 'The keys changed (or it was disconnected) while this test ran. Test again.',
+      error: 'The channel changed while this test ran. Test again.',
     })
     const ch = (await c.ok<any[]>('channels.list')).find((x) => x.id === 'bluesky')
     expect(ch.status).not.toBe('ok')

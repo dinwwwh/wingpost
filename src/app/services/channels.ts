@@ -346,8 +346,8 @@ const quiet =
 /** The sign-in each context started with: when the channel's token and keys were saved. */
 const started = new WeakMap<PlatformCtx, { id: string; signIn: string; gen: number }>()
 /**
- * Counts the times someone gave the channel other keys or disconnected it: a Test that started
- * before then signs in an account no longer wanted.
+ * Counts the times someone gave the channel other keys, disconnected it, or signed it in or
+ * switched it to an account: a Test that started before then signs in an account no longer wanted.
  */
 const genOf = (inst: Instance, id: string) => inst.settings.get(`gen:${id}`, 0)
 const bump = (inst: Instance, id: string) => inst.settings.set(`gen:${id}`, genOf(inst, id) + 1)
@@ -905,11 +905,12 @@ export async function test(inst: Instance, id: string) {
   const ctx = ctxFor(inst, id, true)
   try {
     const acc = await p.test(ctx)
-    // Other keys saved, or disconnected, while this ran: the account it found is not wanted.
+    // Other keys saved, another account picked, or disconnected while this ran: the account it
+    // found is not wanted.
     if (genOf(inst, id) !== started.get(ctx)!.gen)
       return {
         ok: false as const,
-        error: 'The keys changed (or it was disconnected) while this test ran. Test again.',
+        error: 'The channel changed while this test ran. Test again.',
         channel: describe(inst, id),
       }
     await connectedAs(inst, id, acc)
@@ -1020,6 +1021,8 @@ export async function finishOAuth(inst: Instance, platformId: string, params: UR
   if (!saved || !r || r.platform !== platformId || saved.exp < inst.now().getTime())
     throw new UserError('This sign-in link expired. Start the connection again from Settings.')
   const p = platform(platformId)
+  // A Test still running now finds the account this replaces: it must not put it back.
+  bump(inst, r.id)
   const account = await keepingSignIn(inst, r.id, async () => {
     const ctx = ctxOf(inst, r, true)
     if (saved.scopes) ctx.scopes = saved.scopes
@@ -1092,13 +1095,14 @@ export function setPostingTimes(
 /** Posts as another account of the same login, such as another Facebook Page. */
 export async function choose(inst: Instance, id: string, accountId: string) {
   const p = platformOf(inst, id)
-  const ctx = ctxFor(inst, id, true)
-  const pick = p.choose && p.choices?.(ctx).find((c) => c.id === accountId)
+  const pick = p.choose && p.choices?.(ctxFor(inst, id)).find((c) => c.id === accountId)
   if (!pick) throw new UserError(`${p.name} has no such account to post as`)
   const twin = twinOf(inst, id, accountId)
   if (twin) throw new UserError(`${nameOf(inst, twin.id)} already posts as ${pick.name}.`)
+  // A Test still running now finds the account this replaces: it must not put it back.
+  bump(inst, id)
   await keepingSignIn(inst, id, async () =>
-    connectedAs(inst, id, await told(p.choose!(ctx, accountId))),
+    connectedAs(inst, id, await told(p.choose!(ctxFor(inst, id, true), accountId))),
   )
   return describe(inst, id)
 }
