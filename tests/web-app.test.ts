@@ -3494,9 +3494,11 @@ describe('web app', () => {
     await api.ok('settings.finishSetup')
     const { timezone } = await api.ok('settings.saveGeneral', {})
     await api.ok('settings.saveGeneral', { timezone: 'UTC' })
-    const now = new Date()
+    // A day no other test posts on (52 weeks ahead): their posts near now would crowd the hour
+    // when the test runs between 5 and 7 AM UTC, folding these into "+N more".
+    const day = new Date(Date.now() + 364 * 86400_000)
     const at = (h: number, m: number) =>
-      new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), h, m))
+      new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), h, m))
     const ids = []
     for (const [h, m, text] of [
       [6, 30, 'Early bird'],
@@ -3514,15 +3516,15 @@ describe('web app', () => {
       )
     const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
     await login(page, 'full', 'Laptop')
-    const today = page.locator('.dcol-today')
+    await page.goto(`${s.base}?d=${day.toISOString().slice(0, 10)}`)
     for (const [text, hour] of [
       ['Early bird', '6 AM'],
       ['Night owl', '10 PM'],
     ]) {
       const card = page.locator('.ev', { hasText: text })
       await card.scrollIntoViewIfNeeded()
-      const slot = (await today
-        .getByRole('button', { name: new RegExp(` at ${hour}$`) })
+      const slot = (await page
+        .getByRole('button', { name: new RegExp(` ${day.getUTCDate()} at ${hour}$`) })
         .boundingBox())!
       const box = (await card.boundingBox())!
       expect(box.y).toBeGreaterThan(slot.y)
