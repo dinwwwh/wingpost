@@ -1,4 +1,4 @@
-import { and, count, eq, gte, inArray, isNotNull, like, ne, sql } from 'drizzle-orm'
+import { and, count, eq, gte, inArray, isNotNull, like, ne, notInArray, sql } from 'drizzle-orm'
 
 import { BRAND } from '../../brand'
 import { newToken } from '../../core/auth/tokens'
@@ -24,6 +24,7 @@ import {
 import { streamForm } from '../platforms/stream-form'
 import { channels, type ChannelStatus, inbox, metrics, posts, postTargets } from '../schema'
 import { isTime } from '../time'
+import * as takedown from './takedown'
 
 export type { ChannelStatus }
 type Row = typeof channels.$inferSelect
@@ -802,12 +803,16 @@ export function remove(inst: Instance, id: string) {
       )
       const orphans = ids.filter((x) => !left.has(x))
       for (const postId of orphans) inst.jobs.cancel(`post:${postId}`)
-      drafted = pending.filter((x) => !left.has(x.postId) && x.status !== 'draft').length
+      drafted = pending.filter(
+        (x) => !left.has(x.postId) && x.status !== 'draft' && x.status !== 'deleting',
+      ).length
       if (orphans.length)
         inst.db
           .update(posts)
           .set({ status: 'draft', updatedAt: inst.now() })
-          .where(and(inArray(posts.id, orphans), ne(posts.status, 'published')))
+          .where(
+            and(inArray(posts.id, orphans), notInArray(posts.status, ['published', 'deleting'])),
+          )
           .run()
       // A post now out on every channel it has left (it failed only here) is published.
       const out = inst.db
@@ -827,7 +832,7 @@ export function remove(inst: Instance, id: string) {
             failReason: null,
             updatedAt: inst.now(),
           })
-          .where(and(eq(posts.id, p.id), ne(posts.status, 'published')))
+          .where(and(eq(posts.id, p.id), notInArray(posts.status, ['published', 'deleting'])))
           .run()
       }
     }
@@ -835,6 +840,8 @@ export function remove(inst: Instance, id: string) {
     if (r.appId && !all(inst).some((x) => x.appId === r.appId))
       inst.secrets.delete(appKeysName(r.appId))
   })
+  // A post being deleted stays so: its job finishes it with the channels it has left.
+  for (const x of pending) if (x.status === 'deleting') takedown.queue(inst, x.postId)
   return { ok: true, drafted }
 }
 
