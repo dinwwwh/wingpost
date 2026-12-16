@@ -291,6 +291,40 @@ export async function until<T>(
   throw new Error(`Timed out; last value: ${JSON.stringify(last)}`)
 }
 
+// Tests about dates use ones still to come, worked out from today, so they pass in any year.
+
+/** The day a time falls on in `zone`, as YYYY-MM-DD. */
+export const dayIn = (zone: string, t: Date | number) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(t)
+
+/**
+ * When the clocks in `zone` next go forward (or back), at least two days from now: a time of
+ * the day itself may have passed already.
+ */
+export function nextClockChange(zone: string, forward: boolean): Date {
+  const f = new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'longOffset' })
+  const offset = (t: number) => {
+    const m = f.format(t).match(/GMT([+-])(\d\d):(\d\d)/)
+    return m ? (m[1] === '-' ? -1 : 1) * (+m[2] * 60 + +m[3]) : 0
+  }
+  // Clocks change on the hour or the half hour, so steps of 15 minutes land on the change.
+  const step = 15 * 60_000
+  let t = Math.ceil((Date.now() + 2 * 86400_000) / step) * step
+  for (const end = t + 400 * 86400_000; t < end; t += step) {
+    const d = offset(t + step) - offset(t)
+    if (d && d > 0 === forward) return new Date(t + step)
+  }
+  throw new Error(`The clocks in ${zone} do not change`)
+}
+
+/** A year still to come whose calendar is the same as `year`'s: each date on the same weekday. */
+export function yearLike(year: number) {
+  const leap = (y: number) => new Date(Date.UTC(y, 1, 29)).getUTCDate() === 29
+  const jan1 = (y: number) => new Date(Date.UTC(y, 0, 1)).getUTCDay()
+  for (let y = new Date().getUTCFullYear() + 1; ; y++)
+    if (jan1(y) === jan1(year) && leap(y) === leap(year)) return y
+}
+
 /** Adds the first account on a platform, unless it is there already. */
 async function have(c: Client, platform: string) {
   if (!(await c.ok<any[]>('channels.list')).some((x) => x.id === platform))

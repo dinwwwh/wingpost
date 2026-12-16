@@ -13,10 +13,12 @@ import {
   connectMastodon,
   connectTelegram,
   connectThreads,
+  dayIn,
   GIF,
   mcpClient,
   memoryRise,
   mp4,
+  nextClockChange,
   phonePhoto,
   photo,
   PNG,
@@ -2319,27 +2321,30 @@ describe('publishing a post', () => {
           .filter((t) => t.channels.includes('bluesky'))
           .map((t) => [t.time, new Date(t.at).toISOString()]),
       )
-    // 2027-03-14: clocks jump from 02:00 to 03:00, so 02:30 becomes 03:30 EDT, never 01:30. It is
+    const spring = dayIn('America/New_York', nextClockChange('America/New_York', true))
+    const fall = dayIn('America/New_York', nextClockChange('America/New_York', false))
+    // In March the clocks jump from 02:00 to 03:00, so 02:30 becomes 03:30 EDT, never 01:30. It is
     // offered once, as the 3:30 it is.
-    expect(await iso('2027-03-14')).toEqual({
-      '01:30': '2027-03-14T06:30:00.000Z',
-      '03:30': '2027-03-14T07:30:00.000Z',
-      '09:00': '2027-03-14T13:00:00.000Z',
+    expect(await iso(spring)).toEqual({
+      '01:30': `${spring}T06:30:00.000Z`,
+      '03:30': `${spring}T07:30:00.000Z`,
+      '09:00': `${spring}T13:00:00.000Z`,
     })
-    expect((await open('2027-03-14')).filter((t) => t.time === '03:30')).toHaveLength(1)
-    // 2027-11-07: 01:30 happens twice; the first one (EDT) is used.
-    expect((await iso('2027-11-07'))['01:30']).toBe('2027-11-07T05:30:00.000Z')
-    expect((await iso('2027-11-07'))['09:00']).toBe('2027-11-07T14:00:00.000Z')
+    expect((await open(spring)).filter((t) => t.time === '03:30')).toHaveLength(1)
+    // In November 01:30 happens twice; the first one (EDT) is used.
+    expect((await iso(fall))['01:30']).toBe(`${fall}T05:30:00.000Z`)
+    expect((await iso(fall))['09:00']).toBe(`${fall}T14:00:00.000Z`)
     // Several days come back in one answer, one list per day.
-    expect(
-      Object.keys(await c.ok('posts.openTimes', { dates: ['2027-03-14', '2027-11-07'] })),
-    ).toEqual(['2027-03-14', '2027-11-07'])
+    expect(Object.keys(await c.ok('posts.openTimes', { dates: [spring, fall] }))).toEqual([
+      spring,
+      fall,
+    ])
     for (const date of ['soon', '2027-02-30'])
       expect(await c.err('posts.openTimes', { dates: [date] })).toBe(
         '400 Use a date like 2026-11-26',
       )
     // With "Show posts for" set, only those channels' open times show.
-    const shown = await open('2027-03-14', ['bluesky'])
+    const shown = await open(spring, ['bluesky'])
     expect(shown.length).toBeGreaterThan(0)
     expect(shown.every((t) => t.channels.join() === 'bluesky')).toBe(true)
     await c.ok('settings.saveGeneral', { timezone: 'Asia/Ho_Chi_Minh' })
@@ -2348,22 +2353,28 @@ describe('publishing a post', () => {
   test('in Greenland, Add to queue keeps posts in the order they were queued over the clock change', async () => {
     const was = (await c.ok<any[]>('channels.list')).find((x) => x.id === 'bluesky').postingTimes
     await c.ok('settings.saveGeneral', { timezone: 'America/Nuuk' })
-    // On 2027-03-27 at 23:00 the clocks in Nuuk jump to 00:00 on the 28th: that 23:30 never comes.
+    // In March at 23:00 on a Saturday the clocks in Nuuk jump to 00:00 on Sunday: that 23:30 never
+    // comes.
     await c.ok('channels.setPostingTimes', { id: 'bluesky', times: ['00:15', '23:30'] })
-    const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Nuuk' })
+    const change = nextClockChange('America/Nuuk', true)
+    const day = (t: number | Date) => dayIn('America/Nuuk', t)
+    const [saturday, sunday, monday] = [-60_000, 0, 86400_000].map((d) => day(+change + d))
+    // The queue looks 120 days ahead, so the change is in reach from about December to March.
+    const reach = +change - Date.now() < 110 * 86400_000
     const ids: string[] = []
     const ats: number[] = []
     try {
-      while (!ats.length || day.format(ats.at(-1)) < '2027-03-29') {
+      while (!ats.length || (reach ? day(ats.at(-1)!) < monday : ats.length < 10)) {
         const p = await c.ok('posts.save', { channels: ['bluesky'], text: 'Q', action: 'queue' })
         ids.push(p.id)
         ats.push(+new Date(p.scheduledAt))
       }
       // Each goes after the one queued before it: no 00:30 (the skipped 23:30) before the 00:15.
       expect(ats).toEqual(ats.toSorted((a, b) => a - b))
-      // Only a test while the queue still reaches across the clock change (until March 2027).
-      expect(ats.filter((t) => day.format(t) === '2027-03-27')).toHaveLength(1)
-      expect(ats.filter((t) => day.format(t) === '2027-03-28')).toHaveLength(2)
+      if (reach) {
+        expect(ats.filter((t) => day(t) === saturday)).toHaveLength(1)
+        expect(ats.filter((t) => day(t) === sunday)).toHaveLength(2)
+      }
     } finally {
       for (const id of ids) await c.ok('posts.remove', { id })
       await c.ok('channels.setPostingTimes', { id: 'bluesky', times: was })
@@ -2499,17 +2510,20 @@ describe('publishing a post', () => {
   })
 
   test('Activity says what happened to a post, at the time the app shows', async () => {
+    const year = new Date().getUTCFullYear() + 1
     await c.ok('settings.saveGeneral', { timezone: 'Asia/Ho_Chi_Minh' })
     const p = await c.ok('posts.save', {
       channels: ['bluesky'],
       text: 'Year plan',
       action: 'schedule',
-      scheduledAt: new Date('2027-01-05T02:00:00Z'),
+      scheduledAt: new Date(`${year}-01-05T02:00:00Z`),
     })
     const d = await c.ok('posts.save', { channels: [], text: 'An idea', action: 'draft' })
     const said = async (q: string) => (await c.ok<any[]>('audit.list', { q }))[0].summary
     expect(await said('Year plan')).toMatch(
-      /^Scheduled “Year plan” on .+ for Jan 5, 2027, 9:00 AM \(Asia\/Ho_Chi_Minh\)$/,
+      new RegExp(
+        `^Scheduled “Year plan” on .+ for Jan 5, ${year}, 9:00 AM \\(Asia/Ho_Chi_Minh\\)$`,
+      ),
     )
     expect(await said('An idea')).toBe('Saved a draft: “An idea”')
     for (const x of [p, d]) await c.ok('posts.remove', { id: x.id })
@@ -4153,14 +4167,16 @@ test('in Greenland, a queue time the clocks skip past midnight is not offered on
     await connectAll(c2)
     await c2.ok('settings.finishSetup')
     await c2.ok('settings.saveGeneral', { timezone: 'America/Nuuk' })
-    // On 2027-03-27 at 23:00 the clocks in Nuuk jump to 00:00 on the 28th.
+    // In March at 23:00 on a Saturday the clocks in Nuuk jump to 00:00 on Sunday.
     await c2.ok('channels.setPostingTimes', { id: 'bluesky', times: ['23:30'] })
+    const change = nextClockChange('America/Nuuk', true)
+    const [saturday, sunday] = [-60_000, 0].map((d) => dayIn('America/Nuuk', +change + d))
     const open = await c2.ok('posts.openTimes', {
-      dates: ['2027-03-27', '2027-03-28'],
+      dates: [saturday, sunday],
       channels: ['bluesky'],
     })
-    expect(open['2027-03-27']).toEqual([])
-    expect(open['2027-03-28'].map((o: any) => o.time)).toEqual(['23:30'])
+    expect(open[saturday]).toEqual([])
+    expect(open[sunday].map((o: any) => o.time)).toEqual(['23:30'])
   } finally {
     await s2.stop()
     void up2.stop()
@@ -4375,9 +4391,13 @@ describe('a failed Instagram, Threads or LinkedIn post says what failed', () => 
         })
         const held = await until(async () => {
           const x = await c2.ok('posts.get', { id: p.id })
-          return x.failReason?.includes('Trying again at') && x
+          return x.failReason && x
         })
         expect(held.status).not.toBe('failed')
+        // A wait of ten minutes or more says when the next try is: not in the last minutes before
+        // midnight UTC, when the limit resets.
+        if (86400_000 - (Date.now() % 86400_000) > 11 * 60_000)
+          expect(held.failReason).toContain('Trying again at')
         expect(up.find((x) => x.path === '/rest/posts' && x.method === 'POST')).toHaveLength(1)
         await c2.ok('posts.remove', { id: p.id })
       },

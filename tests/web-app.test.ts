@@ -15,6 +15,7 @@ import {
   cutOff,
   freePort,
   mp4,
+  nextClockChange,
   PNG,
   type Server,
   serverDb,
@@ -25,6 +26,7 @@ import {
   upload,
   uploadPng,
   waitForPost,
+  yearLike,
 } from './harness'
 import { startS3, startUpstream } from './upstream'
 
@@ -4223,7 +4225,8 @@ describe('the calendar and queue over time', () => {
 
   test('editing the words of a post at the second 1:30 AM, the night clocks go back, keeps its time', async () => {
     const api = await setUp('America/New_York')
-    const at = new Date('2027-11-07T06:30:00Z') // 1:30 AM EST, after 1:30 AM EDT
+    // 1:30 AM EST, after 1:30 AM EDT: half an hour after the clocks go back.
+    const at = new Date(+nextClockChange('America/New_York', false) + 30 * 60_000)
     const p = await api.ok('posts.save', {
       channels: ['bluesky'],
       text: 'Second half hour',
@@ -4243,7 +4246,7 @@ describe('the calendar and queue over time', () => {
 
   test('a time zone changed in Settings while a post is open does not move the post', async () => {
     const api = await setUp('Asia/Ho_Chi_Minh')
-    const at = new Date('2027-01-05T02:00:00Z') // 9:00 AM in Saigon
+    const at = new Date(`${new Date().getUTCFullYear() + 1}-01-05T02:00:00Z`) // 9:00 AM in Saigon
     const p = await api.ok('posts.save', {
       channels: ['bluesky'],
       text: 'Typo heer',
@@ -5042,13 +5045,15 @@ describe('the Calendar and Queue screens', () => {
 
   test('a screen reader hears a post’s channel by name, and its day in the month view', async () => {
     const api = await signIn(s2, 'full', 'API')
+    // A year to come with March 10 on a Wednesday.
+    const y = yearLike(2027)
     const p = await api.ok('posts.save', {
       channels: ['bluesky'],
       text: 'Name my day',
       action: 'schedule',
-      scheduledAt: new Date('2027-03-10T14:00:00Z'),
+      scheduledAt: new Date(`${y}-03-10T14:00:00Z`),
     })
-    const page = await open({ time: new Date('2027-03-03T12:00:00Z') })
+    const page = await open({ time: new Date(`${y}-03-03T12:00:00Z`) })
     await page.getByRole('button', { name: 'Next week' }).click()
     await shows(
       page.getByRole('button', {
