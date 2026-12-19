@@ -16,7 +16,6 @@ const webOut = join(root, 'dist', 'web')
 const gen = join(root, 'src', 'web', '.generated')
 const aot = Bun.argv.includes('--aot')
 const target = Bun.argv.find((a) => a.startsWith('--target='))?.split('=')[1]
-const bunBin = process.env.BUN_CANARY ?? 'bun'
 
 rmSync(webOut, { recursive: true, force: true })
 rmSync(gen, { recursive: true, force: true })
@@ -79,8 +78,8 @@ const flags = [
   '--outfile',
   out,
 ]
-console.log(`$ ${bunBin} ${flags.join(' ')}`)
-await $`${bunBin} ${flags}`.cwd(root)
+console.log(`$ bun ${flags.join(' ')}`)
+await $`bun ${flags}`.cwd(root)
 // Bun's ad hoc signature comes out invalid on Intel Macs; sign again so codesign and Gatekeeper accept it.
 if (process.platform === 'darwin' && !target) await $`codesign --force --sign - ${out}`
 console.log(`Built ${out}`)
