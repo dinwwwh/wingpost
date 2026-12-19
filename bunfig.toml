@@ -7,7 +7,7 @@ quoteProps = "consistent"
 sortImports = true
 ignorePatterns = ["src/web/styles.css", "src/web/.generated/**", "**/drizzle/**", "bun.lock"]
 
-# bun lint (Bun canary for now, see AGENTS.md). Type-aware lint plus type check in one run.
+# bun lint. Type-aware lint plus type check in one run.
 [lint]
 typeAware = true
 typeCheck = true

@@ -27,7 +27,7 @@ bun run db:generate          # after changing a table
 bun run screenshots          # README images in docs/images, after a UI change
 ```
 
-`bun lint` and `--aot` are only in Bun canary for now. Install the canary CI pins (`bun@1.4.5-canary.20261125.1`, see `ci.yml`) and set `BUN_CANARY` to its binary; `check`, `fix` and `build:aot` use it. Move to stable Bun once it has both.
+Use the Bun version CI pins (`bun-version` in `ci.yml`, and `@types/bun` to match).
 
 Before finishing, run `bun run format`, `bun run check` and the tests you touched. CI runs check, format:check, the tests from source and the tests against the `--aot` binary.
 

@@ -78,7 +78,7 @@ After the first sign-in, Wingpost asks you to confirm its public URL (prefilled 
 
 The image (`Dockerfile`) holds only the `--aot` binary and the C library it links: no shell, no package manager, runs as a non-root user, about 36 MB to download. Everything lives in the `/data` volume: copy it and you have copied Wingpost. Each GitHub release publishes `ghcr.io/dinwwwh/wingpost:<version>` and `:latest` for `linux/amd64` and `linux/arm64` (`.github/workflows/release.yml`). While the image is private, run `docker login ghcr.io` first.
 
-To build the image yourself, from a clone: `bun install`, then `bun run build --target=bun-linux-x64` (`bun-linux-arm64` on ARM, such as a Mac) and `docker build -t wingpost:dev .`. Then use `wingpost:dev` in place of `ghcr.io/dinwwwh/wingpost:<version>` in the commands here. Releases use the `--aot` build (`bun run build:aot`, Bun canary for now), which starts faster and uses less memory.
+To build the image yourself, from a clone: `bun install`, then `bun run build --target=bun-linux-x64` (`bun-linux-arm64` on ARM, such as a Mac) and `docker build -t wingpost:dev .`. Then use `wingpost:dev` in place of `ghcr.io/dinwwwh/wingpost:<version>` in the commands here. Releases use the `--aot` build (`bun run build:aot`), which starts faster and uses less memory.
 
 There are no settings to pass: no environment variables, and no flags beyond `--data`, `--port` and `--host` for running from source.
 
@@ -143,10 +143,10 @@ The activity log (Settings › Activity) records who did what in plain words and
 bun install
 bun run dev          # http://localhost:8080, data in ./.data
 bun run test         # end-to-end tests: real server, temp data folders, mocked platform APIs
-bun run check        # lint and type check (needs Bun canary: set BUN_CANARY)
+bun run check        # lint and type check
 bun run format       # bun fmt
 bun run build        # dist/wingpost (bun build --compile)
-BUN_CANARY=/path/to/bun-canary bun run build:aot   # --aot build
+bun run build:aot    # --aot build
 bun run test:bin     # the same tests against the compiled binary
 ```
 

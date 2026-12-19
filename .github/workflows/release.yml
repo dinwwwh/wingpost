@@ -25,15 +25,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          bun-version: 1.4.5
+          bun-version: 1.5.0
       - run: bun install --frozen-lockfile
-      # --aot is only in canary builds for now (same pin as ci.yml).
-      - name: Install Bun canary
-        run: |
-          mkdir -p "$RUNNER_TEMP/bun-canary" && cd "$RUNNER_TEMP/bun-canary"
-          npm init -y >/dev/null
-          npm install --no-audit --no-fund bun@1.4.5-canary.20261125.1
-          echo "BUN_CANARY=$RUNNER_TEMP/bun-canary/node_modules/.bin/bun" >> "$GITHUB_ENV"
       - run: bun run build:aot
       - name: The binary reports the release version
         run: |
