@@ -27,7 +27,7 @@ jobs:
         with:
           bun-version: 1.5.0
       - run: bun install --frozen-lockfile
-      - run: bun run build:aot
+      - run: bun run build
       - name: The binary reports the release version
         run: |
           got="$(./dist/wingpost version)"

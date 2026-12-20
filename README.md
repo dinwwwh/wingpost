@@ -47,12 +47,12 @@ Screenshots come from the real app with demo data: `bun run screenshots`.
 
 One file, one data folder, no database server, no Redis. The `--aot` build is the one to run, alone or in the Docker image. Measured on Linux x64 (4 vCPU) with an empty data folder; load is 2,000 requests, 20 at a time, for the app, its assets and the post and channel lists:
 
-|                   | `--aot` | `--compile` |
-| ----------------- | ------- | ----------- |
-| Binary            | 73 MB   | 110 MB      |
-| Cold start        | ~40 ms  | ~55 ms      |
-| Memory, idle      | 46 MB   | 60 MB       |
-| Memory, peak load | 53 MB   | 96 MB       |
+|                   | `--aot` | `--no-aot` |
+| ----------------- | ------- | ---------- |
+| Binary            | 73 MB   | 110 MB     |
+| Cold start        | ~40 ms  | ~55 ms     |
+| Memory, idle      | 46 MB   | 60 MB      |
+| Memory, peak load | 53 MB   | 96 MB      |
 
 Run it yourself: `bun scripts/footprint.ts dist/wingpost` (memory is RSS from `/proc`).
 
@@ -78,7 +78,7 @@ After the first sign-in, Wingpost asks you to confirm its public URL (prefilled 
 
 The image (`Dockerfile`) holds only the `--aot` binary and the C library it links: no shell, no package manager, runs as a non-root user, about 36 MB to download. Everything lives in the `/data` volume: copy it and you have copied Wingpost. Each GitHub release publishes `ghcr.io/dinwwwh/wingpost:<version>` and `:latest` for `linux/amd64` and `linux/arm64` (`.github/workflows/release.yml`). While the image is private, run `docker login ghcr.io` first.
 
-To build the image yourself, from a clone: `bun install`, then `bun run build --target=bun-linux-x64` (`bun-linux-arm64` on ARM, such as a Mac) and `docker build -t wingpost:dev .`. Then use `wingpost:dev` in place of `ghcr.io/dinwwwh/wingpost:<version>` in the commands here. Releases use the `--aot` build (`bun run build:aot`), which starts faster and uses less memory.
+To build the image yourself, from a clone: `bun install`, then `bun run build` on Linux, or `bun run build --no-aot --target=bun-linux-arm64` on a Mac (`bun-linux-x64` on Intel; `--aot` builds only for the machine it runs on), and `docker build -t wingpost:dev .`. Then use `wingpost:dev` in place of `ghcr.io/dinwwwh/wingpost:<version>` in the commands here. Releases use the `--aot` build, which starts faster and uses less memory.
 
 There are no settings to pass: no environment variables, and no flags beyond `--data`, `--port` and `--host` for running from source.
 
@@ -145,8 +145,7 @@ bun run dev          # http://localhost:8080, data in ./.data
 bun run test         # end-to-end tests: real server, temp data folders, mocked platform APIs
 bun run check        # lint and type check
 bun run format       # bun fmt
-bun run build        # dist/wingpost (bun build --compile)
-bun run build:aot    # --aot build
+bun run build        # dist/wingpost (bun compile: --aot, for this machine)
 bun run test:bin     # the same tests against the compiled binary
 ```
 

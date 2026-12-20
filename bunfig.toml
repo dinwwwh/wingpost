@@ -5,14 +5,14 @@ semi = false
 singleQuote = true
 quoteProps = "consistent"
 sortImports = true
-ignorePatterns = ["src/web/styles.css", "src/web/.generated/**", "**/drizzle/**", "bun.lock"]
+ignorePatterns = ["src/web/styles.css", "**/drizzle/**", "bun.lock"]
 
 # bun lint. Type-aware lint plus type check in one run.
 [lint]
 typeAware = true
 typeCheck = true
 plugins = ["import", "react"]
-ignorePatterns = ["dist/**", "src/web/.generated/**", "**/drizzle/**"]
+ignorePatterns = ["dist/**", "**/drizzle/**"]
 
 [lint.categories]
 correctness = "error"
@@ -28,8 +28,6 @@ suspicious = "error"
 "@typescript-eslint/no-unsafe-return" = "off"
 # async functions that match a Promise-returning interface are fine.
 "@typescript-eslint/require-await" = "off"
-# assets.ts imports a file that exists only after a build.
-"@typescript-eslint/ban-ts-comment" = "off"
 "no-empty" = ["error", { allowEmptyCatch = true }]
 # The design canvas markup uses ARIA roles on divs; dialogs focus their first field; media previews are the user's own files.
 "jsx-a11y/prefer-tag-over-role" = "off"

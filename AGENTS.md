@@ -22,7 +22,7 @@ bun run fix                  # check, applying fixes
 bun run format               # bun fmt (config in bunfig.toml)
 bun run format:check         # what CI runs
 bun run typecheck            # tsc only
-bun run build                # dist/wingpost; build:aot for the --aot binary
+bun run build                # dist/wingpost, the --aot binary (bun compile); --no-aot for a bundled one
 bun run db:generate          # after changing a table
 bun run screenshots          # README images in docs/images, after a UI change
 ```
