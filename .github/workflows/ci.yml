@@ -65,7 +65,7 @@ jobs:
       # The browser only: the runner image already has the libraries it needs (it ships Chrome).
       # --with-deps also fetched fonts from security.ubuntu.com, which was down for over 30 minutes.
       - run: bunx playwright install chromium
-      - run: bun run build:aot
+      - run: bun run build
       - run: ls -la dist/wingpost && ./dist/wingpost version
       - name: The Docker image starts and makes a code
         run: |

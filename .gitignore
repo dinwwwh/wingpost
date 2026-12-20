@@ -2,4 +2,3 @@ node_modules
 .data
 dist
 *.sqlite*
-src/web/.generated

@@ -1,6 +1,8 @@
 import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
+import type { BunFile } from 'bun'
+
 import type { WebAssets } from '../core/server'
 
 const NAMING = {
@@ -30,6 +32,9 @@ export async function buildWeb(outdir?: string) {
   return r
 }
 
+/** Where the build script writes the web app; the binary embeds it under this same path. */
+export const WEB_ASSETS = 'dist/web'
+
 /** Files in src/web/public (logo and app icons), served as they are at the base path. */
 export const PUBLIC_DIR = join(import.meta.dir, 'public')
 function publicFiles(): Map<string, Blob> {
@@ -45,14 +50,17 @@ async function serviceWorker(version: string): Promise<Blob> {
 }
 
 export async function loadWebAssets(): Promise<WebAssets> {
-  // Compiled binary: use the assets embedded by scripts/build.ts. From source: build fresh.
-  if (Bun.embeddedFiles.length > 0 && !process.env.WINGPOST_DEV) {
-    try {
-      // Written by scripts/build.ts; embedded into the compiled binary.
-      // @ts-ignore: only exists after a build
-      const gen = await import('./.generated/assets')
-      return gen.webAssets()
-    } catch {}
+  // Compiled binary: use the web app embedded by scripts/build.ts. From source: build fresh.
+  if (Bun.isStandaloneExecutable && !process.env.WINGPOST_DEV) {
+    const files = new Map<string, Blob>()
+    for (const f of Bun.embeddedFiles as BunFile[]) {
+      if (f.name?.startsWith(WEB_ASSETS + '/')) files.set(f.name.slice(WEB_ASSETS.length + 1), f)
+    }
+    const html = files.get('index.html')
+    if (html) {
+      files.delete('index.html')
+      return { indexHtml: await html.text(), files }
+    }
   }
   const r = await buildWeb()
   const files = publicFiles()

@@ -14,7 +14,6 @@
     "screenshots": "bun scripts/screenshots.ts",
     "typecheck": "tsc --noEmit",
     "build": "bun scripts/build.ts",
-    "build:aot": "bun scripts/build.ts --aot",
     "db:generate": "drizzle-kit generate --config drizzle.core.config.ts && drizzle-kit generate --config drizzle.app.config.ts"
   },
   "dependencies": {
