@@ -466,11 +466,11 @@ async function send(
   // Your own server, as in "@you@server": someone there can be named without it.
   const sent = withMention(p.replyMention?.(ref), text, row.accountHandle?.split('@')[2])
   const over =
-    countFor(p.id, sent) +
-    countFor(p.id, p.replyWarning?.(ref) ?? '') -
+    countFor(p.look ?? p.id, sent) +
+    countFor(p.look ?? p.id, p.replyWarning?.(ref) ?? '') -
     channels.limitsOf(inst, row).commentLimit
   if (over > 0) throw new UserError(`${tooLong('The reply', over)} for ${name}.`)
-  const bytes = p.maxBytes ? bytesFor(p.id, sent) : 0
+  const bytes = p.maxBytes ? bytesFor(p.look ?? p.id, sent) : 0
   if (p.maxBytes && bytes > p.maxBytes)
     throw new UserError(
       `The reply is ${bytes} bytes; ${name} takes at most ${p.maxBytes}. Use fewer emoji.`,

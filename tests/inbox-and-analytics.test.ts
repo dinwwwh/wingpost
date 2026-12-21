@@ -4,6 +4,7 @@ import { createDecipheriv, createECDH, hkdfSync, randomBytes } from 'node:crypto
 import { dirname, join } from 'node:path'
 
 import {
+  type Client,
   client,
   connectAll,
   connectDiscord,
@@ -13,6 +14,7 @@ import {
   connectMastodon,
   connectTelegram,
   connectThreads,
+  connectZernio,
   type Server,
   serverDb,
   signIn,
@@ -3826,5 +3828,82 @@ describe('comments hidden on Facebook and Instagram', () => {
       (t: any) => t.author,
     )
     expect(authors).toEqual(['ivy'])
+  })
+})
+
+describe('channels through Zernio', () => {
+  let s: Server
+  let up: ReturnType<typeof startUpstream>
+  let c: Client
+  beforeAll(async () => {
+    up = startUpstream()
+    s = await startServer({ upstream: up.url })
+    c = await signIn(s)
+    await connectZernio(c, 'zernio-linkedin')
+  })
+  afterAll(async () => {
+    await s.stop()
+    void up.stop()
+  })
+
+  test('comments come into the inbox with their post, an answer goes back, and analytics shows the numbers', async () => {
+    const p = await c.ok('posts.save', {
+      channels: ['zernio-linkedin'],
+      text: 'Via Zernio',
+      action: 'now',
+    })
+    const out = (await waitForPost(c, p.id, 'published')).targets[0]
+    const at = new Date().toISOString()
+    const from = (name: string, isOwner = false) => ({ id: name, name, username: null, isOwner })
+    up.state.zComments[out.remoteId] = [
+      {
+        id: `zl1:${out.remoteId}:c1`,
+        message: 'Nice one',
+        createdTime: at,
+        from: from('Lena'),
+        replies: [
+          // Your own answer is not a new message.
+          {
+            id: `zl1:${out.remoteId}:c2`,
+            message: 'Thanks',
+            createdTime: at,
+            from: from('Me', true),
+            replies: [],
+          },
+        ],
+      },
+      // Hidden as spam: left out.
+      {
+        id: `zl1:${out.remoteId}:c3`,
+        message: 'Buy now',
+        createdTime: at,
+        isHidden: true,
+        from: from('Spam'),
+        replies: [],
+      },
+    ]
+    expect(await c.ok('inbox.sync')).toEqual({ added: 1, failed: [], off: [] })
+    const [th] = (await c.ok('inbox.threads', {})).threads
+    expect(th).toMatchObject({ author: 'Lena', snippet: 'Nice one', postText: 'Via Zernio' })
+    up.clear()
+    await c.ok('inbox.reply', { key: th.key, text: 'Glad you like it' })
+    const [sent] = up.find((x) => x.path.endsWith('/replies'))
+    expect(sent.path).toBe(`/v2/comments/${encodeURIComponent(`zl1:${out.remoteId}:c1`)}/replies`)
+    expect(sent.body).toEqual({ text: 'Glad you like it' })
+
+    up.state.zMetrics[out.remoteId] = {
+      impressions: 120,
+      likes: 9,
+      comments: 2,
+      shares: 1,
+      clicks: 4,
+    }
+    const r = await c.ok('analytics.report', { days: 7 })
+    expect(r.kpis.current.impressions).toBe(120)
+    expect(r.byChannel[0]).toMatchObject({ id: 'zernio-linkedin', impressions: 120 })
+    // Asked by the network's own post id.
+    expect(up.find((x) => x.path === '/v2/metrics/posts')[0].query).toEqual({
+      platformPostId: out.remoteId,
+    })
   })
 })

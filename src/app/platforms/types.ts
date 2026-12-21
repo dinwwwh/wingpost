@@ -260,6 +260,13 @@ export interface Platform {
   about: string
   hint: string
   fields: KeyField[]
+  /**
+   * Its app keys are shared with every platform of the same `appOf` (one Zernio API key serves
+   * X, LinkedIn...), which names them in the app picker.
+   */
+  appOf?: string
+  /** What to do to add another account, when the one found is another channel's already. */
+  addAnother?: string
   /** What to allow when creating the app or password, and what to leave off. */
   permissions: Permission[]
   /** Step-by-step: creating the app or password and getting the keys. */

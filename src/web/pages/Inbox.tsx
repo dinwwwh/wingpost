@@ -161,10 +161,10 @@ export function Inbox() {
   const left = replyC
     ? replyC.commentLimit -
       countFor(
-        replyC.platform,
+        replyC.look,
         withMention(th?.mention, reply, replyC.account?.handle?.split('@')[2]),
       ) -
-      countFor(replyC.platform, th?.warning ?? '')
+      countFor(replyC.look, th?.warning ?? '')
     : Infinity
   const sync = () =>
     act(api.inbox.sync(), (r) => {

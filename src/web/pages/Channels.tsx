@@ -139,7 +139,7 @@ export function ChannelsPanel() {
 
 /**
  * Pick a platform, and on X or Facebook the app: one already set up (its accounts share the
- * keys) or a new one with its own keys.
+ * keys) or a new one with its own keys. Every network through Zernio shares one API key the same way.
  */
 function AddAccount({ onAdded, first }: { onAdded: (id: string) => void; first?: boolean }) {
   const { canFull } = useApp()
@@ -189,19 +189,24 @@ function AddAccount({ onAdded, first }: { onAdded: (id: string) => void; first?:
       {p?.apps?.length ? (
         <div className="add-app">
           <label className="field">
-            <span className="flabel">{p.name} app</span>
+            <span className="flabel">{p.appOf ? `${p.appOf} account` : `${p.name} app`}</span>
             <select className="input" value={app} onChange={(e) => setApp(e.target.value)}>
               {p.apps.map((a) => (
                 <option key={a.id} value={a.id}>
-                  Same app as {a.accounts.join(', ')}
+                  Same {p.appOf ? `${p.appOf} account` : 'app'} as {a.accounts.join(', ')}
                 </option>
               ))}
-              <option value="">A new app, with its own keys</option>
+              <option value="">
+                {p.appOf
+                  ? `Another ${p.appOf} account, with its own key`
+                  : 'A new app, with its own keys'}
+              </option>
             </select>
           </label>
           <p className="muted small">
-            Accounts on one app share its keys, so you paste them once. A new app suits another
-            developer account or project.
+            {p.appOf
+              ? `Channels on one ${p.appOf} account share its API key, so you paste it once.`
+              : 'Accounts on one app share its keys, so you paste them once. A new app suits another developer account or project.'}
           </p>
           <div>
             <button type="button" className="btn primary" onClick={() => add(p.id, app || null)}>
@@ -389,9 +394,13 @@ function Detail({
               <div className="stp-t">Paste your keys</div>
               {appFields.length > 0 && (
                 <p className="muted small">
-                  {c.app?.shared.length
-                    ? `The app keys are shared with ${c.app.shared.join(', ')}: a change here changes them there too.`
-                    : 'The app keys are shared by every account you add on this app.'}
+                  {c.appOf
+                    ? c.app?.shared.length
+                      ? `The ${c.appOf} API key is shared with ${c.app.shared.join(', ')}: a change here changes it there too.`
+                      : `The ${c.appOf} API key is shared by every channel you add on this ${c.appOf} account.`
+                    : c.app?.shared.length
+                      ? `The app keys are shared with ${c.app.shared.join(', ')}: a change here changes them there too.`
+                      : 'The app keys are shared by every account you add on this app.'}
                 </p>
               )}
               <div className="fields">

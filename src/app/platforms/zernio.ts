@@ -1,0 +1,482 @@
+import { facebook } from './facebook'
+import { instagram } from './instagram'
+import { linkedin } from './linkedin'
+import { threads } from './threads'
+import {
+  type Account,
+  ApiError,
+  AuthExpiredError,
+  fileName,
+  jsonOrThrow,
+  type MediaFile,
+  type Metrics,
+  PartlyRead,
+  pickMedia,
+  type Platform,
+  type PlatformCtx,
+  POLLS_10_MIN,
+  pollWait,
+  type RemoteReply,
+  sentNothing,
+  SetupError,
+} from './types'
+import { x } from './x'
+
+// Zernio (zernio.com) posts through its own approved apps, so a person needs no developer app of
+// their own: one API key reaches every account they connected there. Each network is a platform
+// of its own here, as its posts follow that network's rules (length, files, threads, preview).
+
+export const ZERNIO = 'https://api.zernio.com/v2'
+
+/** The account this channel posts as, and the others of its network to choose from. */
+type Token = { accountId: string; accounts: { id: string; name: string }[] }
+
+/** A Zernio account, as GET /accounts lists it. */
+type ZAccount = {
+  id: string
+  platform: string
+  username?: string
+  displayName?: string | null
+  profilePicture?: string | null
+  status: 'connected' | 'disconnected' | 'parked'
+  needsReconnection?: boolean
+}
+
+/** One network of a Zernio post. */
+type Leg = {
+  accountId: string
+  status: 'pending' | 'processing' | 'uploading' | 'published' | 'failed' | 'cancelled'
+  platformPostId?: string | null
+  platformPostUrl?: string | null
+  removedFromPlatformAt?: string | null
+  error?: { message: string; category?: string | null } | null
+  publishAttempts?: number
+}
+type ZPost = { id: string; platforms: Leg[] }
+
+async function call(
+  ctx: PlatformCtx,
+  what: string,
+  method: string,
+  path: string,
+  opts: { query?: Record<string, string>; body?: unknown; key?: string; file?: MediaFile } = {},
+): Promise<any> {
+  const u = new URL(`${ZERNIO}${path}`)
+  for (const [k, v] of Object.entries(opts.query ?? {})) u.searchParams.set(k, v)
+  const key = (ctx.keys.apiKey ?? '').trim()
+  if (!key) throw new SetupError('Paste your Zernio API key.')
+  const headers: Record<string, string> = { authorization: `Bearer ${key}` }
+  // Zernio answers a create sent again with the same key (within 24 hours) with the first one.
+  if (opts.key) headers['idempotency-key'] = opts.key.slice(0, 255)
+  let body: BodyInit | undefined
+  if (opts.file) {
+    headers['content-type'] = opts.file.mime
+    headers['x-filename'] = encodeURIComponent(fileName(opts.file))
+    body = opts.file.file
+  } else if (opts.body !== undefined) {
+    headers['content-type'] = 'application/json'
+    body = JSON.stringify(opts.body)
+  }
+  const res = await ctx.fetch(u, { method, headers, body })
+  if (res.status === 401)
+    throw new AuthExpiredError('Zernio rejected the API key. Paste a new one from Zernio.')
+  return jsonOrThrow(res, what)
+}
+
+const tokenOf = (ctx: PlatformCtx): Token => {
+  const t = ctx.token as Token | undefined
+  if (!t?.accountId) throw new SetupError('Test the channel first, to pick the Zernio account.')
+  return t
+}
+
+const kindOf = (m: MediaFile) =>
+  m.kind === 'video' ? 'video' : m.mime === 'image/gif' ? 'gif' : 'image'
+
+/** A network Zernio posts to, built on Wingpost's own platform for it. */
+function through(
+  native: Platform,
+  net: string,
+  opts: { handles: boolean; noRemove?: string; media?: Partial<Platform['media']> },
+): Platform {
+  const name = native.name
+  // A thread goes as Zernio's thread (X, Threads); elsewhere Zernio posts one comment.
+  const thread = native.threads === 'replies'
+  const label = (a: ZAccount) =>
+    opts.handles && a.username ? `@${a.username}` : a.displayName || a.username || a.id
+  const asAccount = (a: ZAccount): Account => ({
+    id: a.id,
+    name: a.displayName || a.username || a.id,
+    handle: opts.handles && a.username ? `@${a.username}` : undefined,
+    picture: a.profilePicture ?? undefined,
+  })
+
+  /** The network's accounts in Zernio, connected or not. */
+  async function accounts(ctx: PlatformCtx): Promise<ZAccount[]> {
+    const out: ZAccount[] = []
+    let cursor: string | undefined
+    for (let n = 0; n < 10; n++) {
+      const r = await call(ctx, 'Zernio accounts', 'GET', '/accounts', {
+        query: { platform: net, limit: '100', ...(cursor && { cursor }) },
+      })
+      out.push(...(r.data ?? []))
+      cursor = r.pagination?.nextCursor ?? undefined
+      if (!cursor) break
+    }
+    return out
+  }
+
+  /** Saves `a` as the account to post as, when Zernio can post as it. */
+  function use(ctx: PlatformCtx, a: ZAccount, list: ZAccount[]): Account {
+    if (a.status === 'disconnected' || a.needsReconnection)
+      throw new SetupError(
+        `Zernio needs ${label(a)} reconnected. Reconnect it in Zernio, then test again.`,
+      )
+    if (a.status === 'parked')
+      throw new SetupError(`${label(a)} is parked in Zernio. Unpark it there, then test again.`)
+    ctx.saveToken({
+      accountId: a.id,
+      accounts: list.map((x) => ({ id: x.id, name: label(x) })),
+    } satisfies Token)
+    return asAccount(a)
+  }
+
+  // Each Zernio post Wingpost makes goes to one account.
+  const leg = (p: ZPost): Leg | undefined => p.platforms[0]
+
+  /** The Zernio post made with `key`, if any. */
+  const byKey = async (ctx: PlatformCtx, key: string): Promise<ZPost | undefined> =>
+    (
+      await call(ctx, `Zernio ${name} post`, 'GET', '/posts', {
+        query: { externalId: key, limit: '1' },
+      })
+    ).data?.[0]
+
+  /** Waits until Zernio is done with the post on this network. */
+  async function settled(ctx: PlatformCtx, post: ZPost): Promise<Leg> {
+    for (let n = 0; ; n++) {
+      const l = leg(post)
+      if (!l) throw new Error(`Zernio's post has no ${name} account in it`)
+      if (!['pending', 'processing', 'uploading'].includes(l.status)) return l
+      if (n >= POLLS_10_MIN)
+        throw new ApiError(`Zernio is still posting to ${name}. Wingpost will look again.`, 503)
+      await pollWait(n)
+      post = await call(ctx, `Zernio ${name} post`, 'GET', `/posts/${post.id}`)
+    }
+  }
+
+  /** Why Zernio could not post: worth another try only when the network or Zernio had trouble. */
+  function failed(l: Leg): Error {
+    if (l.status === 'cancelled')
+      return new ApiError(`The post was cancelled in Zernio, so it did not go to ${name}.`, 400)
+    const msg = `Zernio could not post to ${name}: ${l.error?.message ?? 'no reason given'}`
+    const cat = l.error?.category ?? ''
+    if (cat === 'auth_expired' || cat === 'account_issue')
+      return new SetupError(`${msg}. Fix the account in Zernio, then retry.`)
+    if (['user_content', 'user_abuse', 'platform_rejected'].includes(cat))
+      return new ApiError(msg, 400)
+    return new ApiError(msg, cat === 'platform_rate_limit' || cat === 'quota_exhausted' ? 429 : 503)
+  }
+
+  return {
+    ...native,
+    id: `zernio-${native.id}`,
+    name: `${name} via Zernio`,
+    look: native.look ?? native.id,
+    docs: 'https://docs.zernio.com',
+    about: `Post to ${name} through Zernio's approved app: no ${name} developer app needed. Zernio is a paid service (2 accounts free).`,
+    hint: `Connect your ${name} account in Zernio, make an API key there, and paste it here. One key serves every account in your Zernio workspace.`,
+    fields: [
+      { key: 'apiKey', label: 'Zernio API key', placeholder: 'sk_...', secret: true, app: true },
+    ],
+    appOf: 'Zernio',
+    addAnother: `connect another ${name} account in Zernio first`,
+    permissions: [
+      {
+        id: 'write',
+        label: 'Read & write',
+        why: 'Post, delete posts and answer comments. A Read only key cannot post.',
+        need: 'required',
+      },
+      {
+        id: 'inbox',
+        label: 'Inbox',
+        why: 'Read comments for the inbox. Included on usage-based plans; older plans need the Inbox add-on.',
+        need: 'optional',
+        feature: 'inbox',
+      },
+      {
+        id: 'analytics',
+        label: 'Analytics',
+        why: 'Views and likes for analytics. Included on usage-based plans; older plans need the Analytics add-on.',
+        need: 'optional',
+        feature: 'analytics',
+      },
+    ],
+    guide: () => [
+      {
+        title: `Connect ${name} in Zernio`,
+        text: `Sign up at zernio.com and connect your ${name} account there.${net === 'twitter' ? ' X bills every API call, so Zernio asks for a card for X.' : ''}`,
+        link: { href: 'https://zernio.com/dashboard', label: 'Open Zernio' },
+      },
+      {
+        title: 'Make an API key',
+        text: 'In Zernio, open Settings, then API Keys, and create a key with Read & write access. Paste it under Paste your keys, then Test: Wingpost finds your account.',
+        perms: true,
+      },
+      {
+        title: 'More accounts',
+        text: `Add another ${name} channel here on the same Zernio account, and pick which account it posts as.`,
+      },
+    ],
+    oauth: false,
+    httpsCallback: undefined,
+    noLocalhost: undefined,
+    authorize: undefined,
+    callback: undefined,
+    granted: undefined,
+    renew: undefined,
+    replyMention: undefined,
+    replyWarning: undefined,
+    // Zernio bills each X read, as X does.
+    inboxNote: native.inboxBackoff
+      ? `Zernio bills each ${name} read, so checks slow down (to every 4 hours at most) while no replies come in, and go back to this setting when one does or you post on ${name}.`
+      : undefined,
+    inboxEvery: native.inboxBackoff ? native.inboxEvery : 15,
+    impressions: true,
+    // Zernio splits nothing: a Facebook or LinkedIn thread is joined, and one comment goes under it.
+    threads: thread ? 'replies' : false,
+    // Files go to Zernio, so this server need not be reachable from the internet.
+    media: { ...native.media, byUrl: undefined, jpeg: undefined, ...opts.media },
+
+    async test(ctx) {
+      const list = await accounts(ctx)
+      if (!list.length)
+        throw new SetupError(
+          `Your Zernio workspace has no ${name} account. Connect one in Zernio, then test again.`,
+        )
+      // Keep the account chosen before: never post as another one unasked.
+      const was = (ctx.token as Token | undefined)?.accountId
+      const a = was ? list.find((x) => x.id === was) : list[0]
+      if (!a)
+        throw new SetupError(
+          `The ${name} account this channel posted as is no longer in Zernio. Connect it there again, or disconnect this channel to pick another.`,
+        )
+      return use(ctx, a, list)
+    },
+
+    choices(ctx) {
+      const t = ctx.token as Token | undefined
+      return t?.accounts && t.accounts.length > 1 ? t.accounts : []
+    },
+
+    async choose(ctx, id) {
+      const list = await accounts(ctx)
+      const a = list.find((x) => x.id === id)
+      if (!a) throw new SetupError(`This ${name} account is no longer in Zernio.`)
+      return use(ctx, a, list)
+    },
+
+    async publish(ctx, parts, progress) {
+      const t = tokenOf(ctx)
+      const key = progress.key(0)
+      // A post made on an earlier try (its answer lost, or Zernio still busy) is the same post.
+      let post: ZPost | undefined = progress.done[0]
+        ? await call(ctx, `Zernio ${name} post`, 'GET', `/posts/${progress.done[0]}`)
+        : await byKey(ctx, key)
+      if (!post) {
+        // Files go to Zernio first: nothing is posted until the post itself is sent.
+        const files = pickMedia(parts[0].media, this.media)
+        const mediaItems = await Promise.all(
+          files.map(async (m) => {
+            const up = await call(ctx, 'Zernio upload', 'POST', '/media/uploads', {
+              file: m,
+              key: `${key}|${m.id}`,
+            }).catch((e) => {
+              throw sentNothing(e)
+            })
+            return { type: kindOf(m), url: up.url, ...(m.alt && { altText: m.alt }) }
+          }),
+        )
+        const options = thread
+          ? parts.length > 1 && {
+              threadItems: parts.map((p, i) => ({
+                content: p.text,
+                ...(i === 0 && mediaItems.length && { mediaItems }),
+              })),
+            }
+          : parts[1] && { firstComment: parts[1].text }
+        progress.sending(0)
+        post = (await call(ctx, `Zernio ${name} post`, 'POST', '/posts', {
+          key,
+          body: {
+            content: parts[0].text,
+            ...(mediaItems.length && { mediaItems }),
+            platforms: [
+              {
+                platform: net,
+                accountId: t.accountId,
+                ...(options && { platformOptions: options }),
+              },
+            ],
+            publishNow: true,
+            externalId: key,
+          },
+        })) as ZPost
+      } else if (leg(post)?.status === 'failed') {
+        // Tried before and failed: Zernio tries the same post again.
+        const l = leg(post)!
+        progress.sending(0)
+        await call(ctx, `Zernio ${name} retry`, 'POST', `/posts/${post.id}/retries`, {
+          key: `${key}|retry|${l.publishAttempts ?? 0}`,
+          body: { platforms: [{ platform: net, accountId: l.accountId }] },
+        })
+        post = await call(ctx, `Zernio ${name} post`, 'GET', `/posts/${post.id}`)
+      }
+      const l = await settled(ctx, post!)
+      if (l.status !== 'published') throw failed(l)
+      // Zernio's post id, to take it down; the network's own id, to match replies and numbers.
+      // The thread and the comment went with it, so analytics does not count them as replies.
+      for (const i of parts.keys()) progress.created(i, i ? `${post!.id}#${i}` : post!.id)
+      return { id: l.platformPostId || post!.id, url: l.platformPostUrl ?? undefined }
+    },
+
+    async findByKey(ctx, key) {
+      const post = await byKey(ctx, key)
+      const l = post && leg(post)
+      // Not out yet (or failed): publish finds the same post again by its key.
+      return l?.status === 'published' ? post!.id : null
+    },
+
+    ...(opts.noRemove
+      ? { remove: undefined, noRemove: opts.noRemove }
+      : {
+          noRemove: undefined,
+          async remove(ctx, { id, i }) {
+            // A thread and its comment go with the post.
+            if (i) return
+            const post: ZPost = await call(ctx, `Zernio ${name} post`, 'GET', `/posts/${id}`)
+            const l = leg(post)
+            if (!l || l.removedFromPlatformAt || l.status === 'cancelled') return
+            let job = await call(
+              ctx,
+              `Zernio ${name} delete`,
+              'POST',
+              `/posts/${id}/platform-deletions`,
+              {
+                key: `delete|${id}`,
+                body: { platform: net, accountId: l.accountId },
+              },
+            )
+            for (let n = 0; job.status === 'queued' || job.status === 'running'; n++) {
+              if (n >= POLLS_10_MIN)
+                throw new ApiError(`Zernio is still deleting the ${name} post.`, 503)
+              await pollWait(n)
+              job = await call(ctx, `Zernio ${name} delete`, 'GET', `/jobs/${job.id}`)
+            }
+            if (job.status === 'failed')
+              throw new ApiError(
+                `Zernio could not delete the ${name} post: ${job.errors?.[0]?.message ?? 'no reason given'}`,
+                503,
+              )
+          },
+        }),
+
+    async fetchReplies(ctx, since) {
+      const t = tokenOf(ctx)
+      // Comments come per post: look at the 10 newest posts that have any.
+      const posts = await call(ctx, 'Zernio comments', 'GET', '/comments/posts', {
+        query: { accountId: t.accountId, limit: '10' },
+      })
+      const out: RemoteReply[] = []
+      try {
+        for (const post of posts.data ?? []) {
+          let cursor: string | undefined
+          for (let n = 0; n < 5; n++) {
+            const r = await call(ctx, 'Zernio comments', 'GET', '/comments', {
+              query: {
+                accountId: t.accountId,
+                postId: post.id,
+                limit: '100',
+                ...(cursor && { cursor }),
+              },
+            })
+            const walk = (list: any[], parent?: string) => {
+              for (const c of list ?? []) {
+                const at = new Date(c.createdTime)
+                if (!c.from?.isOwner && !c.isHidden && at >= since)
+                  out.push({
+                    remoteId: c.id,
+                    threadKey: `zernio:${c.from?.id ?? c.from?.username ?? c.id}:${post.id}`,
+                    postRemoteId: c.parentId ?? parent ?? post.id,
+                    authorName: c.from?.name || c.from?.username || 'Someone',
+                    authorHandle: c.from?.username ? `@${c.from.username}` : undefined,
+                    text: c.message ?? '',
+                    createdAt: at,
+                    replyRef: c.id,
+                  })
+                walk(c.replies, c.id)
+              }
+            }
+            walk(r.data)
+            cursor = r.pagination?.nextCursor ?? undefined
+            if (!cursor) break
+          }
+        }
+      } catch (e) {
+        throw new PartlyRead(out, e)
+      }
+      return out
+    },
+
+    async reply(ctx, replyRef, text) {
+      const r = await call(
+        ctx,
+        `Zernio ${name} reply`,
+        'POST',
+        `/comments/${encodeURIComponent(replyRef)}/replies`,
+        { key: `reply|${replyRef}|${Bun.hash(text)}`, body: { text } },
+      )
+      return { id: r.id }
+    },
+
+    async metrics(ctx, ids) {
+      const out: Record<string, Metrics> = {}
+      try {
+        for (let i = 0; i < ids.length; i += 100) {
+          const r = await call(ctx, 'Zernio analytics', 'GET', '/metrics/posts', {
+            query: { platformPostId: ids.slice(i, i + 100).join(',') },
+          })
+          for (const row of r.data ?? []) {
+            // Not read yet: no numbers rather than zeros that look fresh.
+            if (!row.platformPostId || row.syncStatus !== 'synced') continue
+            const m = row.metrics ?? {}
+            out[row.platformPostId] = {
+              impressions: m.impressions ?? m.views ?? 0,
+              likes: m.likes ?? 0,
+              reposts: m.reposts ?? m.shares ?? 0,
+              replies: m.comments ?? 0,
+              clicks: m.clicks ?? 0,
+            }
+          }
+        }
+      } catch (e) {
+        throw new PartlyRead(out, e)
+      }
+      return out
+    },
+  }
+}
+
+/** The networks Wingpost reaches through Zernio, where an app of one's own needs review. */
+export const ZERNIO_PLATFORMS: Platform[] = [
+  through(x, 'twitter', { handles: true }),
+  through(facebook, 'facebook', { handles: false }),
+  through(instagram, 'instagram', {
+    handles: true,
+    noRemove: 'Instagram does not let Zernio delete posts. Delete it in the Instagram app.',
+    // Instagram takes only JPEG photos: others go as JPEG copies.
+    media: { imageTypes: ['image/jpeg'], maxImageBytes: 8_000_000 },
+  }),
+  through(threads, 'threads', { handles: true }),
+  through(linkedin, 'linkedin', { handles: false }),
+]

@@ -66,6 +66,7 @@ const SECRETS = [
   'li-token',
   'tg-secret',
   'dc-secret',
+  'sk_test',
 ]
 
 describe('connecting a channel', () => {
@@ -624,6 +625,53 @@ describe('connecting a channel', () => {
       ['Discord (Wingpost 2)', 'Wingpost 2'],
     ])
     await c.ok('channels.remove', { id: 'discord-2' })
+  })
+
+  test('X connects through Zernio with an API key, never shown again, and each channel picks its own account', async () => {
+    const c = await signIn(s)
+    await c.ok('channels.add', { platform: 'zernio-x' })
+    await c.ok('channels.saveKeys', { id: 'zernio-x', keys: { apiKey: 'sk_wrong' } })
+    expect((await c.ok('channels.test', { id: 'zernio-x' })).error).toBe(
+      'Zernio rejected the API key. Paste a new one from Zernio.',
+    )
+    await c.ok('channels.saveKeys', { id: 'zernio-x', keys: { apiKey: 'sk_test' } })
+    const r = await c.ok('channels.test', { id: 'zernio-x' })
+    expect(r).toMatchObject({ ok: true, account: { name: 'Me on X', handle: '@me_x' } })
+    expect(r.channel.fields).toEqual([
+      expect.objectContaining({ key: 'apiKey', set: true, value: null, app: true }),
+    ])
+    // Its posts look and count like X's, and no X app or sign-in is needed.
+    expect(r.channel).toMatchObject({
+      name: 'X via Zernio',
+      look: 'x',
+      limit: 280,
+      threads: 'replies',
+      oauth: false,
+      callbackUrl: null,
+    })
+    expect(r.channel.choices.map((x: any) => x.name)).toEqual(['@me_x', '@second_x'])
+
+    // A LinkedIn channel on the same Zernio account needs no key pasted again.
+    const zl = (await c.ok<any[]>('channels.platforms')).find((x) => x.id === 'zernio-linkedin')
+    expect(zl).toMatchObject({ appOf: 'Zernio', apps: [{ id: 'zernio', accounts: ['@me_x'] }] })
+    const li = await c.ok('channels.add', { platform: 'zernio-linkedin', app: 'zernio' })
+    expect((await c.ok('channels.test', { id: li.id })).account).toMatchObject({
+      name: 'Me on LinkedIn',
+    })
+    // A second X channel takes the account no other channel posts as; a third finds none left.
+    const two = await c.ok('channels.add', { platform: 'zernio-x', app: 'zernio' })
+    expect((await c.ok('channels.test', { id: two.id })).account.handle).toBe('@second_x')
+    const three = await c.ok('channels.add', { platform: 'zernio-x', app: 'zernio' })
+    expect((await c.ok('channels.test', { id: three.id })).error).toEndWith(
+      'To add another account, connect another X account in Zernio first.',
+    )
+    // An account Zernio must reconnect says so.
+    up.state.zAccounts[1].needsReconnection = true
+    expect((await c.ok('channels.test', { id: two.id })).error).toBe(
+      'Zernio needs @second_x reconnected. Reconnect it in Zernio, then test again.',
+    )
+    up.state.zAccounts[1].needsReconnection = false
+    for (const id of [li.id, two.id, three.id]) await c.ok('channels.remove', { id })
   })
 
   test('Facebook connects by signing in there, picks the Page, and can be disconnected', async () => {

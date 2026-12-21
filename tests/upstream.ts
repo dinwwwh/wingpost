@@ -1,4 +1,4 @@
-// Fake X, Facebook, Instagram, Threads, LinkedIn, Bluesky, Mastodon, Telegram and Discord APIs for end-to-end tests. The server under test sends every
+// Fake X, Facebook, Instagram, Threads, LinkedIn, Bluesky, Mastodon, Telegram, Discord and Zernio APIs for end-to-end tests. The server under test sends every
 // outbound request here (WINGPOST_UPSTREAM_OVERRIDE), with the real host in x-upstream-host.
 
 export type Seen = {
@@ -118,6 +118,27 @@ export function startUpstream() {
     // and Pages left unticked in the sign-in dialog.
     fbMorePages: false,
     fbUnticked: [] as string[],
+    // Zernio (API key sk_test): its accounts, posts, uploads and comments
+    zAccounts: [
+      { id: 'zx1', platform: 'twitter', username: 'me_x', displayName: 'Me on X' },
+      { id: 'zx2', platform: 'twitter', username: 'second_x', displayName: 'Second on X' },
+      { id: 'zl1', platform: 'linkedin', username: 'me-li', displayName: 'Me on LinkedIn' },
+      { id: 'zi1', platform: 'instagram', username: 'me.insta', displayName: 'Me on Instagram' },
+    ].map((a) => ({
+      status: 'connected',
+      needsReconnection: false,
+      profilePicture: 'https://files.example/avatars/zernio.jpg',
+      ...a,
+    })) as any[],
+    zPosts: [] as any[],
+    /** How the next posts end on their network: published, or failed with this error. */
+    zFail: [] as { message: string; category: string }[],
+    zUploads: [] as { size: number; type: string; name: string }[],
+    /** Comments by the network's post id. */
+    zComments: {} as Record<string, any[]>,
+    /** Numbers by the network's post id; `pending` when Zernio has not read them yet. */
+    zMetrics: {} as Record<string, any>,
+    zJobs: {} as Record<string, any>,
     /** The accounts' profile picture (a 1 px PNG when unset). */
     avatar: null as Blob | null,
     /** The picture of the page at files.example/hero, when set. */
@@ -950,6 +971,158 @@ export function startUpstream() {
             if (m[2] !== 'sendMediaGroup') return ok(msg())
             return ok(JSON.parse(body.media).map(msg))
           }
+        }
+
+        // Zernio
+        if (host === 'api.zernio.com' && p.startsWith('/v2/')) {
+          if (req.headers.get('authorization') !== 'Bearer sk_test')
+            return json(
+              {
+                error: {
+                  code: 'unauthorized',
+                  type: 'authentication_error',
+                  message: 'Invalid API key',
+                },
+              },
+              401,
+            )
+          const q = u.searchParams
+          const z = p.slice(3)
+          // A post moves on each time it is read: processing, then published or failed.
+          const read = (post: any) => {
+            for (const l of post.platforms)
+              if (l.status === 'processing') {
+                const f = state.zFail.shift()
+                if (f) Object.assign(l, { status: 'failed', error: { ...f, source: 'user' } })
+                else {
+                  const id = `zp${++seq}`
+                  Object.assign(l, {
+                    status: 'published',
+                    error: null,
+                    platformPostId: id,
+                    platformPostUrl: `https://${l.platform}.example/posts/${id}`,
+                  })
+                }
+              }
+            return post
+          }
+          if (z === '/accounts' && req.method === 'GET')
+            return json({
+              data: state.zAccounts.filter((a) => a.platform === q.get('platform')),
+              pagination: { nextCursor: null, hasMore: false },
+            })
+          if (z === '/media/uploads') {
+            if (!req.headers.get('idempotency-key'))
+              return json({ error: { message: 'Idempotency-Key header is required' } }, 400)
+            state.zUploads.push({
+              size: Number(String(body).match(/\d+/)?.[0] ?? 0),
+              type: ct,
+              name: decodeURIComponent(req.headers.get('x-filename') ?? ''),
+            })
+            const n = ++seq
+            return json(
+              {
+                id: `up${n}`,
+                uploadUrl: '',
+                url: `https://media.zernio.example/${n}`,
+                expiresIn: 3600,
+                status: 'completed',
+              },
+              201,
+            )
+          }
+          if (z === '/posts' && req.method === 'POST') {
+            const key = req.headers.get('idempotency-key')
+            if (!key) return json({ error: { message: 'Idempotency-Key header is required' } }, 400)
+            const again = state.zPosts.find((x) => x.key === key)
+            if (again) return json(again, 202)
+            const post = {
+              id: `zpost${++seq}`,
+              key,
+              externalId: body.externalId ?? null,
+              content: body.content,
+              mediaItems: body.mediaItems ?? [],
+              platforms: body.platforms.map((d: any) => ({
+                ...d,
+                status: 'processing',
+                platformPostId: null,
+                platformPostUrl: null,
+                removedFromPlatformAt: null,
+                error: null,
+                publishAttempts: 1,
+              })),
+            }
+            state.zPosts.push(post)
+            return json(post, 202)
+          }
+          if (z === '/posts' && req.method === 'GET')
+            return json({
+              data: state.zPosts.filter((x) => x.externalId === q.get('externalId')).map(read),
+              pagination: { nextCursor: null, hasMore: false },
+            })
+          const one = /^\/posts\/([^/]+)(\/retries|\/platform-deletions)?$/.exec(z)
+          const post = one && state.zPosts.find((x) => x.id === one[1])
+          if (one && !post)
+            return json({ error: { code: 'post_not_found', message: 'Post not found' } }, 404)
+          if (one && !one[2]) return json(read(post))
+          if (one?.[2] === '/retries') {
+            for (const l of post.platforms)
+              if (l.status === 'failed')
+                Object.assign(l, { status: 'processing', publishAttempts: l.publishAttempts + 1 })
+            return json({ id: `job_post_${post.id}`, status: 'queued', type: 'post_publish' }, 202)
+          }
+          if (one?.[2] === '/platform-deletions') {
+            const l = post.platforms.find((x: any) => x.accountId === body.accountId)
+            if (body.platform === 'instagram')
+              return json({ error: { message: 'Instagram does not let apps delete posts' } }, 400)
+            const job = { id: `job${++seq}`, status: 'queued', type: 'post_unpublish', leg: l }
+            state.zJobs[job.id] = job
+            const { leg: _, ...shown } = job
+            return json(shown, 202)
+          }
+          const job = /^\/jobs\/([^/]+)$/.exec(z)
+          if (job && state.zJobs[job[1]]) {
+            const j = state.zJobs[job[1]]
+            j.status = 'succeeded'
+            Object.assign(j.leg, {
+              status: 'cancelled',
+              removedFromPlatformAt: new Date().toISOString(),
+            })
+            const { leg: _, ...shown } = j
+            return json(shown)
+          }
+          if (z === '/comments/posts')
+            return json({
+              data: Object.keys(state.zComments).map((id) => ({
+                id,
+                accountId: q.get('accountId'),
+                commentCount: state.zComments[id].length,
+              })),
+              pagination: { nextCursor: null, hasMore: false },
+            })
+          if (z === '/comments')
+            return json({
+              data: state.zComments[q.get('postId') ?? ''] ?? [],
+              pagination: { nextCursor: null, hasMore: false },
+            })
+          const reply = /^\/comments\/([^/]+)\/replies$/.exec(z)
+          if (reply)
+            return json({ id: `${decodeURIComponent(reply[1])}:r${++seq}`, isReply: true }, 201)
+          if (z === '/metrics/posts')
+            return json({
+              data: (q.get('platformPostId') ?? '').split(',').flatMap((id) =>
+                state.zMetrics[id]
+                  ? [
+                      {
+                        platformPostId: id,
+                        syncStatus: state.zMetrics[id] === 'pending' ? 'pending' : 'synced',
+                        metrics: state.zMetrics[id] === 'pending' ? {} : state.zMetrics[id],
+                      },
+                    ]
+                  : [],
+              ),
+              pagination: { nextCursor: null, hasMore: false },
+            })
         }
 
         // Discord
