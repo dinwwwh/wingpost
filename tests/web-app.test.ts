@@ -12,6 +12,7 @@ import {
   connectLinkedIn,
   connectMastodon,
   connectTelegram,
+  connectZernio,
   cutOff,
   freePort,
   mp4,
@@ -2873,6 +2874,38 @@ describe('web app', () => {
     } finally {
       await ctx.close()
       await fresh.stop()
+    }
+  }, 30_000)
+
+  test('a Zernio channel whose account left Zernio can pick the one left under Post as', async () => {
+    const zup = startUpstream()
+    const fresh = await startServer({ upstream: zup.url })
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } })
+    const page = track(await ctx.newPage())
+    try {
+      const c = await signIn(fresh)
+      await c.ok('settings.finishSetup')
+      await connectZernio(c, 'zernio-x')
+      // Its account is removed in Zernio: one other X account is left there.
+      zup.state.zAccounts.splice(0, 1)
+      expect((await c.ok('channels.test', { id: 'zernio-x' })).channel.choices).toEqual([
+        { id: 'zx2', name: '@second_x' },
+      ])
+      await page.goto(fresh.base)
+      await page.locator('#code-in').fill(await fresh.code('full', 'Laptop'))
+      await page.getByRole('button', { name: 'Unlock workspace' }).click()
+      await gone(page.locator('#code-in'))
+      await page.goto(fresh.base + 'settings/channels?ch=zernio-x')
+      const pick = page.getByLabel('Post as')
+      await see(pick)
+      expect(await pick.locator('option:checked').textContent()).toBe('Pick an account')
+      await pick.selectOption('zx2')
+      await see(page.locator('.toast, [role=status]'), 'posts as Second on X')
+      expect((await c.ok<any[]>('channels.list'))[0].account.handle).toBe('@second_x')
+    } finally {
+      await ctx.close()
+      await fresh.stop()
+      void zup.stop()
     }
   }, 30_000)
 

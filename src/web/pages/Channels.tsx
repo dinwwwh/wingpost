@@ -481,7 +481,11 @@ function Detail({
           </div>
         </div>
       )}
-      {c.enabled && c.choices.length > 1 && <PostAs c={c} />}
+      {c.enabled &&
+        (c.choices.length > 1 ||
+          (c.choices.length > 0 && !c.choices.some((a) => a.id === c.accountId))) && (
+          <PostAs c={c} />
+        )}
       {c.enabled && c.inbox && <InboxEvery c={c} />}
       {canFull && <Remove c={c} />}
     </div>
@@ -540,7 +544,7 @@ function Remove({ c }: { c: Channel }) {
   )
 }
 
-/** Which of the login's accounts (Facebook Pages) posts go to. */
+/** Which of the login's accounts (Facebook Pages, Zernio accounts) posts go to. */
 function PostAs({ c }: { c: Channel }) {
   const { canFull } = useApp()
   const [busy, setBusy] = React.useState(false)
@@ -562,6 +566,12 @@ function PostAs({ c }: { c: Channel }) {
           disabled={!canFull || busy}
           onChange={(e) => set(e.target.value)}
         >
+          {/* The account it posted as is gone (removed from Zernio): one of these takes its place. */}
+          {!c.choices.some((a) => a.id === c.accountId) && (
+            <option value={c.accountId ?? ''} disabled>
+              Pick an account
+            </option>
+          )}
           {c.choices.map((a) => (
             <option key={a.id} value={a.id}>
               {a.name}
