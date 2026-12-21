@@ -414,6 +414,13 @@ export async function connectTelegram(c: Client) {
   return c.ok('channels.test', { id: 'telegram' })
 }
 
+/** Connects a mock Zernio channel (zernio-x, zernio-linkedin...) with the Zernio API key. */
+export async function connectZernio(c: Client, platform = 'zernio-x') {
+  await have(c, platform)
+  await c.ok('channels.saveKeys', { id: platform, keys: { apiKey: 'sk_test' } })
+  return c.ok('channels.test', { id: platform })
+}
+
 export const DISCORD_HOOK = 'https://discord.com/api/webhooks/111/dc-secret'
 
 /** Connects the mock Discord webhook. */

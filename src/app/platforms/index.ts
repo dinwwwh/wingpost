@@ -10,6 +10,7 @@ import { telegram } from './telegram'
 import { threads } from './threads'
 import type { Platform } from './types'
 import { x } from './x'
+import { ZERNIO_PLATFORMS } from './zernio'
 
 /**
  * Supported platforms, in display order. To add one (YouTube, TikTok...),
@@ -26,6 +27,7 @@ export const PLATFORMS: Platform[] = [
   mastodon,
   telegram,
   discord,
+  ...ZERNIO_PLATFORMS,
 ]
 
 const byId = new Map(PLATFORMS.map((p) => [p.id, p]))

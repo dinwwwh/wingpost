@@ -1350,9 +1350,20 @@ select.input:disabled {
   color: var(--text);
 }
 
-/* Instagram through Facebook is still Instagram. */
-.t-instagram-fb {
+/* Instagram through Facebook is still Instagram; a network through Zernio is that network. */
+.t-instagram-fb,
+.t-zernio-instagram {
   --c: #c72462;
+}
+.t-zernio-x,
+.t-zernio-threads {
+  --c: #3f3a33;
+}
+.t-zernio-facebook {
+  --c: #1467d6;
+}
+.t-zernio-linkedin {
+  --c: #0a66c2;
 }
 
 /* Data folder sizes: a fixed column, so the descriptions line up. */

@@ -369,7 +369,7 @@ function Editor({
   const mainC = dueC.filter((c) => ov[c.id] === undefined)
   // A channel without threads gets the thread joined to the post, so count it all.
   const usedOn = (c: (typeof chans)[number]) =>
-    countFor(c.platform, textFor(c.threads, curText, sentThread)[0])
+    countFor(c.look, textFor(c.threads, curText, sentThread)[0])
   // Platforms count differently (links, emoji), so the counter shows the one with the least room.
   const limitC =
     tab === 'all' ? mainC.toSorted((a, b) => a.limit - usedOn(a) - (b.limit - usedOn(b)))[0] : tabC
@@ -927,7 +927,7 @@ function Editor({
                   // Joined into one post elsewhere, so only thread channels count a part alone.
                   const dueThreadC = threadC.filter((c) => !outOn.has(c.id))
                   const r = dueThreadC.length
-                    ? Math.min(...dueThreadC.map((c) => c.commentLimit - countFor(c.platform, t)))
+                    ? Math.min(...dueThreadC.map((c) => c.commentLimit - countFor(c.look, t)))
                     : null
                   // Numbered as sent: empty parts are left out.
                   const n = thread.slice(0, i).filter((x) => x.trim()).length + 2

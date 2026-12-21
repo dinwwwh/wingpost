@@ -398,7 +398,7 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     const r = channels.row(inst, id)
     const p = platform(r.platform)
     const name = names[n]
-    const count = (text: string) => countFor(p.id, text)
+    const count = (text: string) => countFor(p.look ?? p.id, text)
     const { limit, commentLimit, media: takes } = channels.limitsOf(inst, r)
     const status = channels.statusOf(inst, r)
     if (status === 'off') out.push(`${name} is turned off.`)
@@ -419,7 +419,7 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
       if (p.maxLinks && n > p.maxLinks)
         out.push(`${what} has ${n} links; ${name} takes at most ${p.maxLinks}.`)
       // Emoji and some letters take several bytes, so a post can fit the characters but not the bytes.
-      const b = p.maxBytes ? bytesFor(p.id, text) : 0
+      const b = p.maxBytes ? bytesFor(p.look ?? p.id, text) : 0
       if (p.maxBytes && b > p.maxBytes)
         out.push(`${what} is ${b} bytes; ${name} takes at most ${p.maxBytes}. Use fewer emoji.`)
       const tags = text.match(/#[\p{L}\p{M}\p{N}_]+/gu)?.length ?? 0

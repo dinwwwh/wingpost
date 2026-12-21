@@ -14,6 +14,7 @@ import {
   connectMastodon,
   connectTelegram,
   connectThreads,
+  connectZernio,
   dayIn,
   DISCORD_HOOK,
   GIF,
@@ -7047,5 +7048,180 @@ describe('Discord forum titles and thread webhooks', () => {
       delete up.fail[key]
       await connectDiscord(c)
     }
+  })
+})
+
+describe('posting through Zernio', () => {
+  let s: Server
+  let up: ReturnType<typeof startUpstream>
+  let c: Client
+  beforeAll(async () => {
+    up = startUpstream()
+    s = await startServer({ upstream: up.url, env: { WINGPOST_UPSTREAM_TIMEOUT_MS: '1000' } })
+    c = await signIn(s, 'full', 'Laptop')
+    for (const p of ['zernio-x', 'zernio-linkedin', 'zernio-instagram']) await connectZernio(c, p)
+  })
+  afterAll(async () => {
+    await s.stop()
+    void up.stop()
+  })
+  const zPosts = () =>
+    up.find((x) => x.host === 'api.zernio.com' && x.path === '/v2/posts' && x.method === 'POST')
+
+  test('a thread with a photo goes to X as one Zernio thread, and LinkedIn gets the first comment', async () => {
+    const a = await uploadPng(c, 'shot.png')
+    up.clear()
+    const p = await c.ok('posts.save', {
+      channels: ['zernio-x', 'zernio-linkedin'],
+      text: 'Hello from Zernio',
+      thread: ['Part two'],
+      firstComment: 'Link in here',
+      media: [{ id: a.id }],
+      action: 'now',
+    })
+    const out = await waitForPost(c, p.id, 'published')
+    // The photo goes to Zernio itself (a reserved upload, as Zernio takes only small files
+    // sent with the request): this server need not be reachable from the internet.
+    expect(up.state.zUploads.map((u) => [u.type, u.name])).toEqual([
+      ['image/png', 'shot.png'],
+      ['image/png', 'shot.png'],
+    ])
+    const sent = Object.fromEntries(zPosts().map((x) => [x.body.platforms[0].platform, x.body]))
+    const photo = {
+      type: 'image',
+      url: expect.stringMatching(/^https:\/\/media\.zernio\.example\//),
+      altText: 'A tiny test image',
+    }
+    expect(sent.twitter).toMatchObject({
+      content: 'Hello from Zernio',
+      publishNow: true,
+      mediaItems: [photo],
+      platforms: [
+        {
+          accountId: 'zx1',
+          platformOptions: {
+            threadItems: [
+              { content: 'Hello from Zernio', mediaItems: [photo] },
+              { content: 'Part two' },
+              { content: 'Link in here' },
+            ],
+          },
+        },
+      ],
+    })
+    // LinkedIn has no threads through Zernio: the thread joins the post, the comment goes under it.
+    expect(sent.linkedin).toMatchObject({
+      content: 'Hello from Zernio\n\nPart two',
+      platforms: [{ accountId: 'zl1', platformOptions: { firstComment: 'Link in here' } }],
+    })
+    // Each create carries a key, so Zernio never makes it twice.
+    expect(zPosts().every((x) => x.headers['idempotency-key'] === x.body.externalId)).toBe(true)
+    const x = out.targets.find((t: any) => t.channelId === 'zernio-x')
+    expect(x.remoteId).toStartWith('zp')
+    expect(x.remoteUrl).toBe(`https://twitter.example/posts/${x.remoteId}`)
+  })
+
+  test('a post Zernio could not publish says why, and Retry has Zernio try the same post again', async () => {
+    up.clear()
+    up.state.zFail.push({ message: 'Text is too long for LinkedIn', category: 'user_content' })
+    const p = await c.ok('posts.save', {
+      channels: ['zernio-linkedin'],
+      text: 'Try me',
+      action: 'now',
+    })
+    const failed = await waitForPost(c, p.id, 'failed')
+    // A post the network refused is not tried again by itself.
+    expect(failed.attempts).toBe(1)
+    expect(failed.targets[0].error).toBe(
+      'Zernio could not post to LinkedIn: Text is too long for LinkedIn',
+    )
+    await c.ok('posts.retry', { id: p.id })
+    await waitForPost(c, p.id, 'published')
+    expect(zPosts()).toHaveLength(1)
+    expect(up.find((x) => x.path.endsWith('/retries'))).toHaveLength(1)
+  })
+
+  test('a failed X thread edited in a later part goes to Zernio as now written', async () => {
+    up.clear()
+    up.state.zFail.push({ message: 'Part two is not allowed', category: 'user_content' })
+    const p = await c.ok('posts.save', {
+      channels: ['zernio-x'],
+      text: 'Thread start',
+      thread: ['Part two'],
+      action: 'now',
+    })
+    await waitForPost(c, p.id, 'failed')
+    await c.ok('posts.save', {
+      id: p.id,
+      channels: ['zernio-x'],
+      text: 'Thread start',
+      thread: ['Part two, fixed'],
+      action: 'now',
+    })
+    await waitForPost(c, p.id, 'published')
+    // A new Zernio post with the new words, not the old one tried again.
+    expect(
+      zPosts().map((x) =>
+        x.body.platforms[0].platformOptions.threadItems.map((t: any) => t.content),
+      ),
+    ).toEqual([
+      ['Thread start', 'Part two'],
+      ['Thread start', 'Part two, fixed'],
+    ])
+    expect(up.find((x) => x.path.endsWith('/retries'))).toHaveLength(0)
+  })
+
+  test('a Zernio post whose answer was lost is found, not posted twice', async () => {
+    up.clear()
+    up.fail['api.zernio.com/v2/posts'] = {
+      status: 200,
+      body: {},
+      lost: true,
+      hangMs: 3000,
+      method: 'POST',
+    }
+    try {
+      const p = await c.ok('posts.save', {
+        channels: ['zernio-x'],
+        text: 'Lost answer',
+        action: 'now',
+      })
+      const out = await waitForPost(c, p.id, 'published', 20_000)
+      expect(zPosts()).toHaveLength(1)
+      expect(out.targets[0].remoteUrl).toStartWith('https://twitter.example/posts/')
+    } finally {
+      delete up.fail['api.zernio.com/v2/posts']
+    }
+  })
+
+  test('deleting a post takes it down through Zernio; Instagram there is taken down by hand', async () => {
+    const a = await uploadPng(c, 'ig.png')
+    const p = await c.ok('posts.save', {
+      channels: ['zernio-x', 'zernio-instagram'],
+      text: 'Gone soon',
+      media: [{ id: a.id }],
+      action: 'now',
+    })
+    await waitForPost(c, p.id, 'published')
+    // Instagram takes only JPEG photos: Zernio is sent a JPEG copy.
+    expect(
+      up.state.zUploads
+        .slice(-2)
+        .map((u) => u.type)
+        .toSorted(),
+    ).toEqual(['image/jpeg', 'image/png'])
+    up.clear()
+    await c.ok('posts.remove', { id: p.id })
+    const stuck = await until(async () => {
+      const r = await c.ok('posts.get', { id: p.id })
+      return r.targets.every((t: any) => t.takedown !== 'pending') && r
+    })
+    expect(stuck.targets.find((t: any) => t.channelId === 'zernio-x').takedown).toBe('done')
+    expect(stuck.targets.find((t: any) => t.channelId === 'zernio-instagram')).toMatchObject({
+      takedown: 'manual',
+      error: 'Instagram does not let Zernio delete posts. Delete it in the Instagram app.',
+    })
+    const del = up.find((x) => x.path.endsWith('/platform-deletions'))
+    expect(del.map((x) => x.body)).toEqual([{ platform: 'twitter', accountId: 'zx1' }])
   })
 })

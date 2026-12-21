@@ -2,6 +2,8 @@
 
 Self-hosted social media scheduler. One Docker image, one data folder. Schedule and publish to **X, Facebook, Instagram, Threads, LinkedIn, Bluesky, Mastodon, Telegram and Discord**, with as many accounts on each as you like, answer replies in one inbox, see what works in analytics, and let AI assistants help through a built-in MCP server. Deleting a post takes it down on its channels too (on Instagram, when connected through Facebook).
 
+No developer app of your own? X, Facebook, Instagram, Threads and LinkedIn also connect through [Zernio](https://zernio.com), a paid service with approved apps (2 accounts free): connect the accounts there and paste one Zernio API key.
+
 <table>
 <tr>
 <td width="50%" valign="top">
@@ -151,7 +153,7 @@ bun run test:bin     # the same tests against the compiled binary
 
 CI (`.github/workflows/ci.yml`) runs lint, type check, the format check and the e2e suite on every PR and push to `main`, then builds the `--aot` binary, runs the suite against it and checks that the Docker image starts. To release, bump `version` in `package.json` and the image tag in `compose.yaml` and this README (a test checks they match), then publish a GitHub release tagged `v<version>`.
 
-Only end-to-end tests: each test starts the real server (or binary) on a temp folder and drives it over HTTP, oRPC, MCP, the CLI or Chromium (Playwright). Only the X, Facebook, Instagram, Threads, LinkedIn, Bluesky, Mastodon, Telegram, Discord and push services are mocked (`tests/upstream.ts`).
+Only end-to-end tests: each test starts the real server (or binary) on a temp folder and drives it over HTTP, oRPC, MCP, the CLI or Chromium (Playwright). Only the X, Facebook, Instagram, Threads, LinkedIn, Bluesky, Mastodon, Telegram, Discord, Zernio and push services are mocked (`tests/upstream.ts`).
 
 ## Layout
 

@@ -190,11 +190,13 @@ async function connectedAs(inst: Instance, id: string, acc: Account) {
     // Keys pasted name the account themselves; a sign-in takes whoever is signed in there.
     const p = platformOf(inst, id)
     // A login that manages several Pages hands over only the ones ticked in its dialog.
-    const how = p.choose
-      ? `connect again and tick another Page in ${p.name}'s dialog`
-      : p.oauth && !pasted(p, keysOf(inst, row(inst, id)))
-        ? `sign out of it on ${p.name} first`
-        : `use that account's own keys`
+    const how = p.addAnother
+      ? p.addAnother
+      : p.choose
+        ? `connect again and tick another Page in ${p.name}'s dialog`
+        : p.oauth && !pasted(p, keysOf(inst, row(inst, id)))
+          ? `sign out of it on ${p.name} first`
+          : `use that account's own keys`
     throw new TwinError(
       `${nameOf(inst, twin.id)} is already connected as ${acc.handle ?? acc.name}. To add another account, ${how}.`,
     )
@@ -486,6 +488,8 @@ export function describe(inst: Instance, id: string, rows = all(inst)) {
       computeStatus(inst, p, r, keys, token),
     ),
     platformName: p.name,
+    /** Its app keys belong to another service (Zernio). */
+    appOf: p.appOf ?? null,
     about: p.about,
     hint: p.hint,
     docs: p.docs,
@@ -670,14 +674,14 @@ export const platforms = (inst: Instance) => {
   const rows = all(inst)
   const names = labels(rows)
   return PLATFORMS.map((p) => {
-    const apps = [
-      ...new Set(rows.filter((r) => r.platform === p.id && r.appId).map((r) => r.appId!)),
-    ]
+    const apps = [...new Set(rows.filter((r) => sharesApps(p, r) && r.appId).map((r) => r.appId!))]
     return {
       id: p.id,
       name: p.name,
       short: p.short,
       about: p.about,
+      /** Its apps are another service's (Zernio), shared with that service's other platforms. */
+      appOf: p.appOf ?? null,
       /** Null when the platform has no app keys (Bluesky, Mastodon): each account brings its own. */
       apps: p.fields.some((f) => f.app)
         ? apps.map((id) => ({
@@ -690,6 +694,10 @@ export const platforms = (inst: Instance) => {
     }
   })
 }
+
+/** A new account on `p` may use the app of channel `r`: the same platform, or the same service (Zernio). */
+const sharesApps = (p: Platform, r: Row) =>
+  r.platform === p.id || (!!p.appOf && platform(r.platform).appOf === p.appOf)
 
 /** `base`, else `base-2`, `base-3`... the first one not in `used`. */
 function freeId(base: string, used: Set<string>) {
@@ -728,11 +736,12 @@ export function add(inst: Instance, platformId: string, appId?: string | null) {
   let app: string | null = null
   if (p.fields.some((f) => f.app)) {
     if (appId) {
-      if (!rows.some((r) => r.platform === p.id && r.appId === appId))
-        throw new UserError(`No such ${p.name} app`, 'NOT_FOUND')
+      if (!rows.some((r) => sharesApps(p, r) && r.appId === appId))
+        throw new UserError(`No such ${p.appOf ?? p.name} app`, 'NOT_FOUND')
       app = appId
     } else {
-      app = freeId(p.id, new Set(rows.flatMap((r) => (r.appId ? [r.appId] : []))))
+      const base = p.appOf?.toLowerCase() ?? p.id
+      app = freeId(base, new Set(rows.flatMap((r) => (r.appId ? [r.appId] : []))))
       inst.secrets.delete(appKeysName(app))
     }
   }
@@ -924,7 +933,7 @@ export async function test(inst: Instance, id: string) {
   const p = platformOf(inst, id)
   const ctx = ctxFor(inst, id, true)
   try {
-    const acc = await p.test(ctx)
+    const acc = await settle(inst, row(inst, id), p, ctx, await p.test(ctx))
     // Other keys saved, another account picked, or disconnected while this ran: the account it
     // found is not wanted.
     if (genOf(inst, id) !== started.get(ctx)!.gen)
@@ -1066,23 +1075,13 @@ export async function finishOAuth(inst: Instance, platformId: string, params: UR
   const account = await keepingSignIn(inst, r.id, async () => {
     const ctx = ctxOf(inst, r, true)
     if (saved.scopes) ctx.scopes = saved.scopes
-    let acc = await p.callback!(ctx, params, saved.back ?? callbackUrl(inst, p.id))
-    // After Disconnect the token is gone, so the login's first Page comes back: keep the one this
-    // channel posted as when the login still has it.
-    if (
-      p.choose &&
-      r.accountId &&
-      acc.id !== r.accountId &&
-      !twinOf(inst, r.id, r.accountId) &&
-      p.choices?.(ctxFor(inst, r.id)).some((c) => c.id === r.accountId)
+    const acc = await settle(
+      inst,
+      r,
+      p,
+      ctx,
+      await p.callback!(ctx, params, saved.back ?? callbackUrl(inst, p.id)),
     )
-      acc = await p.choose(ctxFor(inst, r.id, true), r.accountId)
-    // A login with several Pages picks the first: when that one is connected already, take one
-    // that is not (adding a second Facebook Page).
-    if (twinOf(inst, r.id, acc.id) && p.choose) {
-      const free = p.choices?.(ctxFor(inst, r.id)).find((c) => !twinOf(inst, r.id, c.id))
-      if (free) acc = await p.choose(ctxFor(inst, r.id, true), free.id)
-    }
     // Signed in as someone else (the platform's page was still signed in to another account):
     // posts made for this account must not go out as that one. Disconnect first to switch.
     if (r.accountName && r.accountId && acc.id !== r.accountId && !twinOf(inst, r.id, acc.id))
@@ -1094,6 +1093,34 @@ export async function finishOAuth(inst: Instance, platformId: string, params: UR
   })
   return { id: r.id, account }
 }
+
+/**
+ * The account to connect as, when the login has several (Facebook Pages, Zernio accounts). After
+ * Disconnect or new keys the login's first one comes back: keep the one this channel posted as
+ * when the login still has it. When the first one is another channel's, take one that is not
+ * (adding a second Facebook Page).
+ */
+async function settle(
+  inst: Instance,
+  r: Row,
+  p: Platform,
+  ctx: PlatformCtx,
+  acc: Account,
+): Promise<Account> {
+  // With the sign-in's own context: one replaced meanwhile (other keys, another account picked)
+  // saves nothing, and the caller says the channel changed.
+  if (!p.choose || replacedSignIn(inst, ctx)) return acc
+  const has = (id: string) => !!p.choices?.(ctx).some((c) => c.id === id)
+  if (r.accountId && acc.id !== r.accountId && !twinOf(inst, r.id, r.accountId) && has(r.accountId))
+    acc = await p.choose(ctx, r.accountId)
+  if (twinOf(inst, r.id, acc.id) && !replacedSignIn(inst, ctx)) {
+    const free = p.choices?.(ctx).find((c) => !twinOf(inst, r.id, c.id))
+    if (free) acc = await p.choose(ctx, free.id)
+  }
+  return acc
+}
+const replacedSignIn = (inst: Instance, ctx: PlatformCtx) =>
+  genOf(inst, channelOf(ctx)) !== started.get(ctx)!.gen
 
 /**
  * Runs a sign-in step, which saves the channel's token as it goes. When it fails (the account is
