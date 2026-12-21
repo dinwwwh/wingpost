@@ -671,7 +671,23 @@ describe('connecting a channel', () => {
       'Zernio needs @second_x reconnected. Reconnect it in Zernio, then test again.',
     )
     up.state.zAccounts[1].needsReconnection = false
+    // The account a channel posted as removed from Zernio: another can be picked under Post as.
+    const gone = up.state.zAccounts.splice(1, 1)
+    const after = await c.ok('channels.test', { id: two.id })
+    expect(after.error).toBe(
+      'The X account this channel posted as is no longer in Zernio. Connect it there again and test, or pick another account under Post as.',
+    )
+    expect(after.channel.choices).toEqual([])
+    up.state.zAccounts.splice(1, 0, ...gone)
     for (const id of [li.id, two.id, three.id]) await c.ok('channels.remove', { id })
+    // A new channel takes an account Zernio can post as, not one that needs reconnecting.
+    up.state.zAccounts[0].needsReconnection = true
+    await c.ok('channels.remove', { id: 'zernio-x' })
+    const fresh = await c.ok('channels.add', { platform: 'zernio-x' })
+    await c.ok('channels.saveKeys', { id: fresh.id, keys: { apiKey: 'sk_test' } })
+    expect((await c.ok('channels.test', { id: fresh.id })).account.handle).toBe('@second_x')
+    up.state.zAccounts[0].needsReconnection = false
+    await c.ok('channels.remove', { id: fresh.id })
   })
 
   test('Facebook connects by signing in there, picks the Page, and can be disconnected', async () => {

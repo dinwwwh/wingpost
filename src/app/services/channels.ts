@@ -933,7 +933,7 @@ export async function test(inst: Instance, id: string) {
   const p = platformOf(inst, id)
   const ctx = ctxFor(inst, id, true)
   try {
-    const acc = await settle(inst, row(inst, id), p, await p.test(ctx))
+    const acc = await settle(inst, row(inst, id), p, ctx, await p.test(ctx))
     // Other keys saved, another account picked, or disconnected while this ran: the account it
     // found is not wanted.
     if (genOf(inst, id) !== started.get(ctx)!.gen)
@@ -1079,6 +1079,7 @@ export async function finishOAuth(inst: Instance, platformId: string, params: UR
       inst,
       r,
       p,
+      ctx,
       await p.callback!(ctx, params, saved.back ?? callbackUrl(inst, p.id)),
     )
     // Signed in as someone else (the platform's page was still signed in to another account):
@@ -1099,17 +1100,27 @@ export async function finishOAuth(inst: Instance, platformId: string, params: UR
  * when the login still has it. When the first one is another channel's, take one that is not
  * (adding a second Facebook Page).
  */
-async function settle(inst: Instance, r: Row, p: Platform, acc: Account): Promise<Account> {
-  if (!p.choose) return acc
-  const has = (id: string) => !!p.choices?.(ctxFor(inst, r.id)).some((c) => c.id === id)
+async function settle(
+  inst: Instance,
+  r: Row,
+  p: Platform,
+  ctx: PlatformCtx,
+  acc: Account,
+): Promise<Account> {
+  // With the sign-in's own context: one replaced meanwhile (other keys, another account picked)
+  // saves nothing, and the caller says the channel changed.
+  if (!p.choose || replacedSignIn(inst, ctx)) return acc
+  const has = (id: string) => !!p.choices?.(ctx).some((c) => c.id === id)
   if (r.accountId && acc.id !== r.accountId && !twinOf(inst, r.id, r.accountId) && has(r.accountId))
-    acc = await p.choose(ctxFor(inst, r.id, true), r.accountId)
-  if (twinOf(inst, r.id, acc.id)) {
-    const free = p.choices?.(ctxFor(inst, r.id)).find((c) => !twinOf(inst, r.id, c.id))
-    if (free) acc = await p.choose(ctxFor(inst, r.id, true), free.id)
+    acc = await p.choose(ctx, r.accountId)
+  if (twinOf(inst, r.id, acc.id) && !replacedSignIn(inst, ctx)) {
+    const free = p.choices?.(ctx).find((c) => !twinOf(inst, r.id, c.id))
+    if (free) acc = await p.choose(ctx, free.id)
   }
   return acc
 }
+const replacedSignIn = (inst: Instance, ctx: PlatformCtx) =>
+  genOf(inst, channelOf(ctx)) !== started.get(ctx)!.gen
 
 /**
  * Runs a sign-in step, which saves the channel's token as it goes. When it fails (the account is

@@ -59,7 +59,7 @@ async function call(
   what: string,
   method: string,
   path: string,
-  opts: { query?: Record<string, string>; body?: unknown; key?: string; file?: MediaFile } = {},
+  opts: { query?: Record<string, string>; body?: unknown; key?: string } = {},
 ): Promise<any> {
   const u = new URL(`${ZERNIO}${path}`)
   for (const [k, v] of Object.entries(opts.query ?? {})) u.searchParams.set(k, v)
@@ -68,12 +68,8 @@ async function call(
   const headers: Record<string, string> = { authorization: `Bearer ${key}` }
   // Zernio answers a create sent again with the same key (within 24 hours) with the first one.
   if (opts.key) headers['idempotency-key'] = opts.key.slice(0, 255)
-  let body: BodyInit | undefined
-  if (opts.file) {
-    headers['content-type'] = opts.file.mime
-    headers['x-filename'] = encodeURIComponent(fileName(opts.file))
-    body = opts.file.file
-  } else if (opts.body !== undefined) {
+  let body: string | undefined
+  if (opts.body !== undefined) {
     headers['content-type'] = 'application/json'
     body = JSON.stringify(opts.body)
   }
@@ -87,6 +83,25 @@ const tokenOf = (ctx: PlatformCtx): Token => {
   const t = ctx.token as Token | undefined
   if (!t?.accountId) throw new SetupError('Test the channel first, to pick the Zernio account.')
   return t
+}
+
+/**
+ * Puts a file in Zernio's storage and returns its link. Zernio takes a file sent with the request
+ * only up to 4.48 MB, so every file goes the same way: a reserved upload, the file, then done.
+ */
+async function upload(ctx: PlatformCtx, m: MediaFile, key: string): Promise<string> {
+  const up = await call(ctx, 'Zernio upload', 'POST', '/media/uploads', {
+    key,
+    body: { filename: fileName(m), contentType: m.mime, size: m.size },
+  })
+  const res = await ctx.fetch(up.uploadUrl, {
+    method: 'PUT',
+    headers: { 'content-type': m.mime },
+    body: m.file,
+  })
+  if (!res.ok) await jsonOrThrow(res, 'Zernio upload')
+  await call(ctx, 'Zernio upload', 'POST', `/media/uploads/${up.id}/complete`)
+  return up.url
 }
 
 const kindOf = (m: MediaFile) =>
@@ -256,17 +271,25 @@ function through(
         )
       // Keep the account chosen before: never post as another one unasked.
       const was = (ctx.token as Token | undefined)?.accountId
-      const a = was ? list.find((x) => x.id === was) : list[0]
-      if (!a)
+      const ready = (x: ZAccount) => x.status === 'connected' && !x.needsReconnection
+      const a = was ? list.find((x) => x.id === was) : (list.find(ready) ?? list[0])
+      if (!a) {
+        // Still listed under Post as, so another account can be picked there.
+        ctx.saveToken({
+          accountId: was!,
+          accounts: list.map((x) => ({ id: x.id, name: label(x) })),
+        } satisfies Token)
         throw new SetupError(
-          `The ${name} account this channel posted as is no longer in Zernio. Connect it there again, or disconnect this channel to pick another.`,
+          `The ${name} account this channel posted as is no longer in Zernio. Connect it there again and test, or pick another account under Post as.`,
         )
+      }
       return use(ctx, a, list)
     },
 
     choices(ctx) {
       const t = ctx.token as Token | undefined
-      return t?.accounts && t.accounts.length > 1 ? t.accounts : []
+      const gone = !!t && !t.accounts.some((x) => x.id === t.accountId)
+      return t?.accounts && (t.accounts.length > 1 || gone) ? t.accounts : []
     },
 
     async choose(ctx, id) {
@@ -278,7 +301,10 @@ function through(
 
     async publish(ctx, parts, progress) {
       const t = tokenOf(ctx)
-      const key = progress.key(0)
+      // The key changes with any part, file or alt text, so an edited post is a new Zernio post;
+      // the same post tried again finds the one made before.
+      const whole = parts.map((p) => [p.text, p.media.map((m) => [m.id, m.alt])])
+      const key = `${progress.key(0)}|${Bun.hash(JSON.stringify(whole)).toString(36)}`
       // A post made on an earlier try (its answer lost, or Zernio still busy) is the same post.
       let post: ZPost | undefined = progress.done[0]
         ? await call(ctx, `Zernio ${name} post`, 'GET', `/posts/${progress.done[0]}`)
@@ -288,13 +314,10 @@ function through(
         const files = pickMedia(parts[0].media, this.media)
         const mediaItems = await Promise.all(
           files.map(async (m) => {
-            const up = await call(ctx, 'Zernio upload', 'POST', '/media/uploads', {
-              file: m,
-              key: `${key}|${m.id}`,
-            }).catch((e) => {
+            const url = await upload(ctx, m, `${key}|${m.id}`).catch((e) => {
               throw sentNothing(e)
             })
-            return { type: kindOf(m), url: up.url, ...(m.alt && { altText: m.alt }) }
+            return { type: kindOf(m), url, ...(m.alt && { altText: m.alt }) }
           }),
         )
         const options = thread
@@ -340,12 +363,9 @@ function through(
       return { id: l.platformPostId || post!.id, url: l.platformPostUrl ?? undefined }
     },
 
-    async findByKey(ctx, key) {
-      const post = await byKey(ctx, key)
-      const l = post && leg(post)
-      // Not out yet (or failed): publish finds the same post again by its key.
-      return l?.status === 'published' ? post!.id : null
-    },
+    // A send whose answer was lost is settled by publish itself: it looks the post up by a key
+    // made from the whole post, which only it can build, and never makes it twice.
+    findByKey: async () => null,
 
     ...(opts.noRemove
       ? { remove: undefined, noRemove: opts.noRemove }

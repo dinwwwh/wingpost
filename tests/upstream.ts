@@ -74,6 +74,8 @@ export function startUpstream() {
   > = {}
   const records = new Map<string, { uri: string; cid: string }>()
   const usedRefresh = new Set<string>()
+  // Zernio uploads reserved, by id, until the file is put there.
+  const zReserved = new Map<string, { name: string; type: string; done: boolean }>()
   // Bluesky access tokens: the newest one given out, and the ones expireBluesky() ran out.
   let blueskyAccess = 'acc'
   const expiredAccess = new Set<string>()
@@ -973,6 +975,20 @@ export function startUpstream() {
           }
         }
 
+        // Zernio's storage, where a reserved upload is put
+        if (host === 'uploads.zernio.example' && req.method === 'PUT') {
+          const r = zReserved.get(p.slice(1))
+          if (!r || ct !== r.type)
+            return new Response('<Error>SignatureDoesNotMatch</Error>', { status: 403 })
+          r.done = true
+          state.zUploads.push({
+            size: Number(String(body).match(/\d+/)?.[0] ?? 0),
+            type: ct,
+            name: r.name,
+          })
+          return new Response(null)
+        }
+
         // Zernio
         if (host === 'api.zernio.com' && p.startsWith('/v2/')) {
           if (req.headers.get('authorization') !== 'Bearer sk_test')
@@ -1014,22 +1030,27 @@ export function startUpstream() {
           if (z === '/media/uploads') {
             if (!req.headers.get('idempotency-key'))
               return json({ error: { message: 'Idempotency-Key header is required' } }, 400)
-            state.zUploads.push({
-              size: Number(String(body).match(/\d+/)?.[0] ?? 0),
-              type: ct,
-              name: decodeURIComponent(req.headers.get('x-filename') ?? ''),
-            })
-            const n = ++seq
+            const id = `up${++seq}`
+            zReserved.set(id, { name: body.filename, type: body.contentType, done: false })
             return json(
               {
-                id: `up${n}`,
-                uploadUrl: '',
-                url: `https://media.zernio.example/${n}`,
+                id,
+                uploadUrl: `https://uploads.zernio.example/${id}?X-Amz-Signature=sig`,
+                url: `https://media.zernio.example/${id}`,
                 expiresIn: 3600,
-                status: 'completed',
               },
               201,
             )
+          }
+          const done = /^\/media\/uploads\/([^/]+)\/complete$/.exec(z)
+          if (done) {
+            const r = zReserved.get(done[1])
+            if (!r?.done) return json({ error: { message: 'Nothing was uploaded' } }, 400)
+            return json({
+              id: done[1],
+              url: `https://media.zernio.example/${done[1]}`,
+              status: 'completed',
+            })
           }
           if (z === '/posts' && req.method === 'POST') {
             const key = req.headers.get('idempotency-key')

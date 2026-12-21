@@ -7080,7 +7080,8 @@ describe('posting through Zernio', () => {
       action: 'now',
     })
     const out = await waitForPost(c, p.id, 'published')
-    // The photo goes to Zernio itself: this server need not be reachable from the internet.
+    // The photo goes to Zernio itself (a reserved upload, as Zernio takes only small files
+    // sent with the request): this server need not be reachable from the internet.
     expect(up.state.zUploads.map((u) => [u.type, u.name])).toEqual([
       ['image/png', 'shot.png'],
       ['image/png', 'shot.png'],
@@ -7138,6 +7139,36 @@ describe('posting through Zernio', () => {
     await waitForPost(c, p.id, 'published')
     expect(zPosts()).toHaveLength(1)
     expect(up.find((x) => x.path.endsWith('/retries'))).toHaveLength(1)
+  })
+
+  test('a failed X thread edited in a later part goes to Zernio as now written', async () => {
+    up.clear()
+    up.state.zFail.push({ message: 'Part two is not allowed', category: 'user_content' })
+    const p = await c.ok('posts.save', {
+      channels: ['zernio-x'],
+      text: 'Thread start',
+      thread: ['Part two'],
+      action: 'now',
+    })
+    await waitForPost(c, p.id, 'failed')
+    await c.ok('posts.save', {
+      id: p.id,
+      channels: ['zernio-x'],
+      text: 'Thread start',
+      thread: ['Part two, fixed'],
+      action: 'now',
+    })
+    await waitForPost(c, p.id, 'published')
+    // A new Zernio post with the new words, not the old one tried again.
+    expect(
+      zPosts().map((x) =>
+        x.body.platforms[0].platformOptions.threadItems.map((t: any) => t.content),
+      ),
+    ).toEqual([
+      ['Thread start', 'Part two'],
+      ['Thread start', 'Part two, fixed'],
+    ])
+    expect(up.find((x) => x.path.endsWith('/retries'))).toHaveLength(0)
   })
 
   test('a Zernio post whose answer was lost is found, not posted twice', async () => {
