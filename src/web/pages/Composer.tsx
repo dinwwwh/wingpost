@@ -899,7 +899,7 @@ function Editor({
                         <span className="sr">Added {added.map((m) => m.name).join(', ')}</span>
                       ) : null}
                     </span>{' '}
-                    {uploading && <span aria-hidden>{percent}%</span>}
+                    {uploading && <span>{percent}%</span>}
                   </span>
                   {uploading && (
                     <button
