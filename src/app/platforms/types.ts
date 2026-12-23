@@ -90,8 +90,11 @@ export const named = (m: MediaFile) => new File([m.file], fileName(m), { type: m
 
 export type PublishPart = { text: string; media: MediaFile[] }
 
-/** The post's remote id and link; each item's id is reported through `progress.created`. */
-export type PublishResult = { id: string; url?: string }
+/**
+ * The post's remote id and link; each item's id is reported through `progress.created`. `note`:
+ * the post is out, but the platform dropped a part of it, said for people.
+ */
+export type PublishResult = { id: string; url?: string; note?: string }
 
 /**
  * Where a publish stands, so a retry never sends a part twice. Items are the post's parts in

@@ -225,6 +225,11 @@ export function createFetchHandler(opts: {
       !path.startsWith('.well-known/') &&
       !/\.[a-z0-9]{2,5}$/i.test(path)
     ) {
+      // An address typed or joined with a slash too many (https://host//): the app cannot open there.
+      if (path.startsWith('/')) {
+        const to = baseUrl.pathname + path.replace(/^\/+/, '') + new URL(req.url).search
+        return new Response(null, { status: 302, headers: { location: to } })
+      }
       const html = opts.web.indexHtml.replace(
         '<head>',
         `<head><base href="${Bun.escapeHTML(baseUrl.pathname)}"><meta name="boot" content="${BOOT}">`,

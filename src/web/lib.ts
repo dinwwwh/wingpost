@@ -95,7 +95,9 @@ export const queryClient = new QueryClient({
       refetchOnWindowFocus: true,
       // Asking again only helps when the server could not be reached or failed, and not offline.
       retry: (n, e: any) =>
-        navigator.onLine && n < 2 && !['UNAUTHORIZED', 'FORBIDDEN', 'NOT_FOUND'].includes(e?.code),
+        navigator.onLine &&
+        n < 2 &&
+        !['BAD_REQUEST', 'UNAUTHORIZED', 'FORBIDDEN', 'NOT_FOUND'].includes(e?.code),
     },
   },
 })

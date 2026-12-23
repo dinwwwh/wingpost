@@ -69,6 +69,12 @@ describe('the web app', () => {
     expect(csp).toContain("frame-ancestors 'none'")
   })
 
+  test('the browser does not translate the app, which would break it', async () => {
+    const html = await (await fetch(s.base)).text()
+    expect(html).toContain('translate="no"')
+    expect(html).toContain('content="notranslate"')
+  })
+
   test('opening the app asks no other server for anything: its fonts come with it, Vietnamese too', async () => {
     const page = track(await browser.newPage())
     const elsewhere: string[] = []
@@ -929,6 +935,16 @@ describe('the web app', () => {
     })
     expect(overlaps).toEqual([])
     await ctx.close()
+  })
+
+  test('an address with a slash too many still opens the app', async () => {
+    const page = track(await browser.newPage())
+    await login(page, 'read', 'Typed')
+    await see(page.locator('.e-nav'))
+    await page.goto(`${s.base}//queue?filter=failed`)
+    await see(page.locator('.e-nav'))
+    expect(page.url()).toBe(`${s.base}queue?filter=failed`)
+    await page.close()
   })
 
   test('between a phone and a laptop, the top bar fits, with New post in view', async () => {
