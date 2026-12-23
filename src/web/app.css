@@ -1457,6 +1457,9 @@ select.input:disabled {
 .lib-item .lib-th {
   max-width: none;
 }
+.lib-note {
+  flex-basis: 100%;
+}
 /* The browser's own clear mark is blue. */
 .find::-webkit-search-cancel-button {
   filter: grayscale(1);

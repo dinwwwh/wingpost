@@ -73,9 +73,12 @@ export function Inbox() {
   if (!sel && cur && !q.isPlaceholderData) setSel(cur)
   const reply = (cur && drafts[cur]) || ''
   const setReply = (text: string) => cur && setDrafts((d) => ({ ...d, [cur]: text }))
+  const listed = threads.find((x) => x.key === cur)
   const t = useQuery({
     ...orpc.inbox.thread.queryOptions({ input: { key: cur ?? '' } }),
     enabled: !!cur,
+    // Off the list (read under Unread, or left out by a search), nothing there says a message came.
+    refetchInterval: listed ? false : 60_000,
   })
   // Gone meanwhile (its channel removed on another device): it closes.
   const gone = (t.error as { code?: string } | null)?.code === 'NOT_FOUND'
@@ -108,7 +111,6 @@ export function Inbox() {
   }
   // A new message in the open conversation, seen in the list: load it here too (a late one can be
   // dated before the last, so its count says it came).
-  const listed = threads.find((x) => x.key === cur)
   React.useEffect(() => {
     if (th?.key === cur) void t.refetch()
   }, [listed?.at.getTime(), listed?.count])

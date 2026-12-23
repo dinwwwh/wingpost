@@ -158,6 +158,9 @@ const matches = (k: Filter) => (m: MediaItem) =>
 export const withWords = (items: MediaItem[], q: string) =>
   q.trim() ? items.filter((m) => hasWords(`${m.name} ${m.alt}`, q.trim())) : items
 
+/** Files shown at first, and added by each Show more: thousands at once make a phone wait. */
+const PAGE = 100
+
 export function Media() {
   const { canDraft } = useApp()
   const q = useQuery(orpc.media.list.queryOptions())
@@ -165,6 +168,7 @@ export function Media() {
   const all = q.data?.items ?? []
   const items = withWords(all, words)
   const [f, setF] = React.useState<Filter>('all')
+  const [limit, setLimit] = React.useState(PAGE)
   const [sel, setSel] = React.useState<string | null>(null)
   const { percent, upload, cancel } = useUploads()
   const uploading = percent !== null
@@ -172,6 +176,11 @@ export function Media() {
   const shown = items.filter(matches(f))
   const cur = all.find((m) => m.id === sel) ?? null
   const uploadBtn = React.useRef<HTMLButtonElement>(null)
+  // Focus goes to the first new file: the button may be gone, with every file shown.
+  React.useEffect(() => {
+    if (limit > PAGE)
+      document.querySelectorAll<HTMLElement>('.mtile')[limit - PAGE]?.focus({ preventScroll: true })
+  }, [limit])
   // The details close with the file: the keyboard goes on to the next file, not the top of the page.
   const deleted = (id: string) => {
     const i = shown.findIndex((m) => m.id === id)
@@ -256,7 +265,7 @@ export function Media() {
         </div>
         <Find value={words} onChange={setWords} what="files" by="name or alt text" />
         <div className="med-grid">
-          {shown.map((m) => (
+          {shown.slice(0, limit).map((m) => (
             <button
               key={m.id}
               type="button"
@@ -279,6 +288,16 @@ export function Media() {
             </button>
           ))}
         </div>
+        {shown.length > limit && (
+          <div className="qmore">
+            <button type="button" className="btn sm" onClick={() => setLimit(limit + PAGE)}>
+              Show more
+            </button>
+            <span className="muted small">
+              {limit} of {shown.length}
+            </span>
+          </div>
+        )}
         {!q.data && (
           <div className="empty" role="status">
             {q.isError ? 'Could not load the files. Try again in a moment.' : 'Loading files…'}
