@@ -93,6 +93,8 @@ describe('AI agents over MCP', () => {
     for (const url of [
       `http://127.0.0.1:${new URL(s.base).port}/manifest.webmanifest`,
       'http://169.254.169.254/latest/meta-data/',
+      'http://192.0.0.192/latest/',
+      'http://[fec0::1]/',
       'http://[::1]/',
       'http://10.0.0.7/',
       'http://[::ffff:127.0.0.1]/',

@@ -229,9 +229,10 @@ describe('the inbox, media and analytics pages', () => {
     })
     await page.goto(s.base + 'inbox')
     await see(page.locator('.ib-filters'), 'Unread')
-    expect(await page.locator('.ib-filters .fcount').allInnerTexts()).not.toContain('0')
+    const counts = () => page.locator('.ib-filters .fcount').allInnerTexts()
+    expect((await counts()).join('')).toBe('')
     list.resolve()
-    await see(page.locator('.ib-filters .fcount'), /^\d+$/)
+    await until(async () => (await counts()).every((n) => /^\d+$/.test(n)))
     await page.close()
   })
 

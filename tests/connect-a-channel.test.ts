@@ -1283,6 +1283,23 @@ describe('connecting a channel', () => {
     }
   })
 
+  test('a key a platform repeats in its error is not shown or logged', async () => {
+    const c = await signIn(s)
+    const { id } = await c.ok('channels.add', { platform: 'mastodon' })
+    const token = 'ZCq7Yw3Rk9TnB2vLx8Hd5Fs1Jm4Pg6Aa0Ee-Uu_o'
+    await c.ok('channels.saveKeys', { id, keys: { server: 'social.example', token } })
+    up.fail['/api/v1/accounts/verify_credentials'] = {
+      status: 400,
+      body: { error: `Malformed access token ${token} (see docs.joinmastodon.org)` },
+      times: 1,
+    }
+    expect((await c.ok('channels.test', { id })).error).toBe(
+      'Mastodon sign-in failed (400): Malformed access token … (see docs.joinmastodon.org)',
+    )
+    expect(readFileSync(join(s.dataDir, 'logs', 'wingpost.log'), 'utf8')).not.toContain(token)
+    await c.ok('channels.remove', { id })
+  })
+
   test('posting times are saved per channel', async () => {
     const c = await signIn(s)
     // A time that cannot be read is refused, never dropped without a word.
