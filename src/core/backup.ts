@@ -484,12 +484,13 @@ async function decrypt(src: ReadableStream<Uint8Array>, password: string, dest: 
 }
 
 /**
- * Removes what a restore that was cut off (Ctrl-C, a crash) left: copies of opened backups and the
- * half-unpacked `.restore` folder, each holding every key and token in plain. Only for one holding
- * the folder's lock, so none is in use.
+ * Finishes a restore cut off while it was put in place, and removes what one cut off before left
+ * (Ctrl-C, a crash): copies of opened backups and the half-unpacked `.restore` folder, each holding
+ * every key and token in plain. Only for one holding the folder's lock, so none is in use.
  */
 export function dropOpened(dataDir: string) {
-  rmSync(join(dataDir, '.restore'), { recursive: true, force: true })
+  putInPlace(dataDir)
+  rmSync(join(dataDir, STAGE), { recursive: true, force: true })
   const dir = join(dataDir, 'backups')
   if (!existsSync(dir)) return
   for (const f of readdirSync(dir))
@@ -623,31 +624,34 @@ function inspect(file: string, known: string[], readonly = false) {
 }
 
 /**
- * Keeps the current database as backups/<kind>-<t>.sqlite and removes it from the data folder. A
- * damaged one cannot be copied: it moves to backups/damaged-<t>.sqlite as it is, and null is
- * returned (nothing in it can be kept).
+ * Keeps a copy of the current database as backups/<kind>-<t>.sqlite, before another replaces it. Of
+ * a damaged one the files are copied as they are, to backups/damaged-<t>.sqlite, and null is
+ * returned (nothing in it can be used).
  */
-function setAside(dataDir: string, kind: string, t: number): string | null {
+function keepCopy(dataDir: string, kind: string, t: number): string | null {
   const current = join(dataDir, BRAND.dbFile)
-  let kept: string | null = null
-  if (existsSync(current)) {
-    if (!inspect(current, [], true).sound) {
-      const to = join(backupsDir(dataDir), `damaged-${t}.sqlite`)
-      for (const [i, f] of dbFiles(current).entries())
-        if (existsSync(f)) renameSync(f, dbFiles(to)[i])
-      return null
-    }
-    const db = openDatabase(current)
-    try {
-      kept = copyDatabase(dataDir, db, kind, t)
-      dropOlderCopies(dataDir, kind, kept)
-    } finally {
-      db.close()
-    }
+  if (!existsSync(current)) return null
+  if (!inspect(current, [], true).sound) {
+    const to = join(backupsDir(dataDir), `damaged-${t}.sqlite`)
+    for (const [i, f] of dbFiles(current).entries())
+      if (existsSync(f)) copyFileSync(f, dbFiles(to)[i])
+    return null
   }
-  // Only once the copy is made: if it fails, the current database stays.
-  for (const f of dbFiles(current)) rmSync(f, { force: true })
-  return kept
+  const db = openDatabase(current)
+  try {
+    const kept = copyDatabase(dataDir, db, kind, t)
+    dropOlderCopies(dataDir, kind, kept)
+    return kept
+  } finally {
+    db.close()
+  }
+}
+
+/** Moves a database over the current one, which is never missing in between. */
+function replaceDatabase(dataDir: string, file: string) {
+  const [current, ...logs] = dbFiles(join(dataDir, BRAND.dbFile))
+  for (const f of logs) rmSync(f, { force: true })
+  renameSync(file, current)
 }
 
 /** What a backup may put back: the database, media files, and the key of a backup made before plain secrets. Nothing else, nothing outside the folder. */
@@ -677,7 +681,7 @@ function checkBackup(dataDir: string, file: string, known: string[], name: strin
   const dbEntry = entries.find((e) => e.name === BRAND.dbFile)
   if (!dbEntry)
     throw new UserError(`${name} does not contain ${BRAND.dbFile}. Nothing was changed.`)
-  const check = join(backupsDir(dataDir), `.restore-${Date.now()}.sqlite`)
+  const check = join(backupsDir(dataDir), `.open-${Date.now()}.sqlite`)
   let found
   try {
     extractTo(file, dbEntry, check)
@@ -715,11 +719,6 @@ function waiting(dataDir: string): { access: string | null } | null {
     return null
   }
 }
-/** Removes the database here (a backup's, never opened), giving back the copy kept before it. */
-function dropDatabase(dataDir: string, kept: string | null) {
-  for (const f of dbFiles(join(dataDir, BRAND.dbFile))) rmSync(f, { force: true })
-  return kept
-}
 /** Kept as a name in backups/, so the folder can move (into Docker, say) before the start. */
 const accessFile = (dataDir: string, access: string | null) =>
   access && join(backupsDir(dataDir), basename(access))
@@ -740,48 +739,65 @@ export function restoreBackup(
 ): { kept: string | null } {
   const entries = checkBackup(dataDir, file, known, note.name)
   // Unpacked inside the data folder first: if that fails (a full disk), nothing here has changed.
-  const stage = join(dataDir, '.restore')
+  const stage = join(dataDir, STAGE)
+  const ready = join(stage, NOTE)
   rmSync(stage, { recursive: true, force: true })
   try {
+    mkdirSync(join(stage, 'media'), { recursive: true })
     for (const e of entries) {
       const p = join(stage, e.name)
       mkdirSync(dirname(p), { recursive: true })
       extractTo(file, e, p, e.name === 'secret.key' || e.name === BRAND.dbFile ? 0o600 : undefined)
     }
-    // Then each piece moves into place by a rename. The old media goes with the stage after: a
-    // large library takes a while to delete, and a restore stopped then would leave no database.
     const had = existsSync(join(dataDir, BRAND.dbFile))
-    const pending = file === join(backupsDir(dataDir), PENDING)
-    const before = pending ? null : waiting(dataDir)
-    // Taken out of the way before the swap: stopped after it, the next start must not restore it
-    // again (its copy of the data from before would then be the backup's). Stopped before, the
-    // stage goes at the next start, and the data stays as it was.
-    if (pending) renameSync(file, join(stage, PENDING))
-    const kept = before
-      ? dropDatabase(dataDir, before.access)
-      : setAside(dataDir, 'pre-restore', Date.now())
-    const media = join(dataDir, 'media')
-    if (existsSync(media)) renameSync(media, join(stage, '.old-media'))
-    for (const name of ['media', 'secret.key', BRAND.dbFile])
-      if (existsSync(join(stage, name))) renameSync(join(stage, name), join(dataDir, name))
-    // Until then, nobody signs in with the backup's sign-ins.
+    // Until the next start, nobody signs in with the backup's sign-ins.
     if (had) {
-      const db = openDatabase(join(dataDir, BRAND.dbFile))
+      const db = openDatabase(join(stage, BRAND.dbFile))
       try {
         keepAccess(db, null)
       } finally {
         db.close()
       }
     }
+    const before = file === join(backupsDir(dataDir), PENDING) ? null : waiting(dataDir)
+    const kept = before ? before.access : keepCopy(dataDir, 'pre-restore', Date.now())
+    // The note says all is ready: stopped before it, nothing has changed; after it, the next start
+    // finishes the restore.
     writeFileSync(
-      join(backupsDir(dataDir), NOTE),
+      `${ready}.part`,
       JSON.stringify(had ? { ...note, access: kept && basename(kept) } : note),
     )
-    if (pending) rmSync(`${file}.json`, { force: true })
+    renameSync(`${ready}.part`, ready)
+    putInPlace(dataDir)
     return { kept }
   } finally {
-    rmSync(stage, { recursive: true, force: true })
+    if (!existsSync(ready)) rmSync(stage, { recursive: true, force: true })
   }
+}
+
+/** Where a backup is unpacked, in the data folder. */
+const STAGE = '.restore'
+
+/**
+ * Moves an unpacked backup into place, once its note says it is ready. Each step is a rename, and
+ * one already done is skipped, so a restore stopped here goes on at the next start.
+ */
+function putInPlace(dataDir: string) {
+  const at = (name: string) => join(dataDir, STAGE, name)
+  if (!existsSync(at(NOTE))) return
+  const backups = backupsDir(dataDir)
+  // Restored now: the next start must not do it again, over its copy of the data from before.
+  for (const f of [PENDING, `${PENDING}.json`]) rmSync(join(backups, f), { force: true })
+  if (existsSync(at(BRAND.dbFile))) replaceDatabase(dataDir, at(BRAND.dbFile))
+  if (existsSync(at('secret.key'))) renameSync(at('secret.key'), join(dataDir, 'secret.key'))
+  if (existsSync(at('media'))) {
+    // The old media goes with the stage after: a large library takes a while to delete.
+    const media = join(dataDir, 'media')
+    if (existsSync(at('.old-media'))) rmSync(media, { recursive: true, force: true })
+    else if (existsSync(media)) renameSync(media, at('.old-media'))
+    renameSync(at('media'), media)
+  }
+  renameSync(at(NOTE), join(backups, NOTE))
 }
 
 /**
@@ -952,10 +968,8 @@ export function rollback(
   const before = waiting(dataDir)
   writeFileSync(join(dir, NOTE), JSON.stringify(note))
   const had = existsSync(current)
-  const kept = before
-    ? dropDatabase(dataDir, before.access)
-    : setAside(dataDir, 'pre-rollback', Date.now())
-  renameSync(`${current}.rollback`, current)
+  const kept = before ? before.access : keepCopy(dataDir, 'pre-rollback', Date.now())
+  replaceDatabase(dataDir, `${current}.rollback`)
   // Like a restore: ended sign-ins and tokens stay ended, and the next start logs the rollback.
   if (had) {
     const db = openDatabase(current)
@@ -1011,10 +1025,13 @@ export async function stageRestore(
   }
 }
 
-/** Puts a restore staged from Settings in place, before the database opens. */
-export function applyPendingRestore(dataDir: string, known: string[]) {
+/**
+ * Puts a restore staged from Settings in place, before the database opens. Returns why it could not,
+ * with nothing changed; one that stops half way throws, as neither the old data nor the new is whole.
+ */
+export function applyPendingRestore(dataDir: string, known: string[]): string | null {
   const file = join(dataDir, 'backups', PENDING)
-  if (!existsSync(file)) return
+  if (!existsSync(file)) return null
   const meta = `${file}.json`
   let note: RestoreNote = { name: 'a backup', by: 'Someone' }
   try {
@@ -1022,12 +1039,14 @@ export function applyPendingRestore(dataDir: string, known: string[]) {
   } catch {}
   try {
     restoreBackup(dataDir, file, known, note)
+    return null
   } catch (e) {
+    if (existsSync(join(dataDir, STAGE, NOTE))) throw e
     // Said in Activity at this start, else the page reloads to the old data without a word.
     try {
       writeFileSync(join(dataDir, 'backups', NOTE), JSON.stringify({ ...note, failed: errMsg(e) }))
     } catch {}
-    throw e
+    return errMsg(e)
   } finally {
     rmSync(file, { force: true })
     rmSync(meta, { force: true })

@@ -1254,6 +1254,46 @@ test('a post already days late in a restored backup waits for you after the queu
   }
 }, 60_000)
 
+test('a restore from Settings stopped while it is put in place is finished at the next start', async () => {
+  const s = await startServer()
+  const c = await signIn(s, 'full', 'Owner')
+  await uploadPng(c, 'in-the-backup.png')
+  await c.ok('settings.saveGeneral', { workspaceName: 'In the backup' })
+  const file = join(tmp('wp-b'), 'b.tar')
+  expect((await s.cli('backup', file)).code).toBe(0)
+  await uploadPng(c, 'after-it.png')
+  await c.ok('settings.saveGeneral', { workspaceName: 'After it' })
+  await s.stop()
+  // What Restore in Settings leaves for the restart.
+  const backups = join(s.dataDir, 'backups')
+  await Bun.write(join(backups, 'restore-pending.tar'), Bun.file(file))
+  await Bun.write(
+    join(backups, 'restore-pending.tar.json'),
+    JSON.stringify({ name: 'b.tar', by: 'Owner' }),
+  )
+  const p = Bun.spawn(
+    [...BIN, 'serve', '--data', s.dataDir, '--port', String(freePort()), '--host', '127.0.0.1'],
+    { env: process.env, stdout: 'ignore', stderr: 'ignore' },
+  )
+  // The power goes while it keeps a copy of the data from before.
+  await until(async () => readdirSync(backups).some((f) => f.startsWith('pre-restore-')), 20_000, 1)
+  p.kill('SIGKILL')
+  await p.exited
+  const s2 = await startServer({ dataDir: s.dataDir })
+  try {
+    const c2 = client(s2.base, { cookie: c.cookie })
+    expect((await c2.ok('state')).general.workspaceName).toBe('In the backup')
+    expect((await c2.ok('media.list', {})).items.map((m: any) => m.name)).toEqual([
+      'in-the-backup.png',
+    ])
+    const texts = (await c2.ok<any[]>('audit.list', {})).map((e) => e.summary)
+    expect(texts).toContain('Restored b.tar, asked by Owner.')
+    expect(existsSync(join(s2.dataDir, '.restore'))).toBe(false)
+  } finally {
+    await s2.stop()
+  }
+})
+
 test('a restore from Settings stopped while it clears the old media keeps your data from before, and leaves nothing behind', async () => {
   const s = await startServer()
   const c = await signIn(s, 'full', 'Owner')

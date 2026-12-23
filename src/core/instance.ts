@@ -105,12 +105,8 @@ export class Instance {
     // A restore asked for in Settings goes in before the database opens, and only in the server
     // (the one with `restart`, which holds the folder's lock): a command run beside a server that
     // is still stopping must not swap the database under it.
-    if (opts.restart)
-      try {
-        applyPendingRestore(this.dataDir, this.migrationIds)
-      } catch (e) {
-        this.log.error('Could not restore the backup asked for in Settings', String(e))
-      }
+    const why = opts.restart && applyPendingRestore(this.dataDir, this.migrationIds)
+    if (why) this.log.error('Could not restore the backup asked for in Settings', why)
     const file = join(this.dataDir, BRAND.dbFile)
     // Keep a copy of the database before changing its schema, for `rollback`. Older copies go only
     // once the upgrade is done: a failed one changed nothing, so the last copy is still the one.
