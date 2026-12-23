@@ -1570,8 +1570,7 @@ button.mday-more:hover {
   display: flex;
   justify-content: center;
   gap: 4px;
-  margin-top: -18px;
-  padding-bottom: 8px;
+  padding-top: 10px;
 }
 .pvi-dots span {
   width: 6px;

@@ -663,7 +663,6 @@ function Instagram({ p, parts: [text, ...comments] }: { p: Look; parts: string[]
       ) : (
         <div className="pvi-none muted small">Instagram needs a photo or video.</div>
       )}
-      <Actions id="instagram" />
       {rest.length > 0 && (
         <div className="pvi-dots" aria-label={`${p.files.length} photos`}>
           {p.files.map((m, i) => (
@@ -671,6 +670,7 @@ function Instagram({ p, parts: [text, ...comments] }: { p: Look; parts: string[]
           ))}
         </div>
       )}
+      <Actions id="instagram" />
       <div className="pvi-cap">
         {/* Instagram shows about two lines of a caption, then "more". */}
         <span className="pv-name">{user}</span>{' '}
