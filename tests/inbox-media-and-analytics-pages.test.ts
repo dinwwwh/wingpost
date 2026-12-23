@@ -1074,6 +1074,35 @@ describe('the Analytics screen', () => {
     await ctx.close()
   })
 
+  test('on a phone, a finger sliding along the chart reads each day, and no label leaves the screen', async () => {
+    const ctx = await browser.newContext({ ...devices['iPhone 13'], locale: 'en-US' })
+    const page = await ctx.newPage()
+    await login(page, s, 'full', 'Finger')
+    await page.goto(new URL('analytics', s.base).toString())
+    const bars = page.locator('.bars')
+    await bars.waitFor({ timeout: T })
+    await bars.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+    const { x, y, width } = (await bars.boundingBox())!
+    const cdp = await ctx.newCDPSession(page)
+    const touch = (type: 'touchStart' | 'touchMove', at: number) =>
+      cdp.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: [{ x: x + at * (width - 1), y: y + 90 }],
+      })
+    const labels = await page.locator('.bar .tip').allTextContents()
+    const read = page.locator('.tip:visible')
+    await touch('touchStart', 0)
+    expect(await read.allTextContents()).toEqual([labels[0]])
+    for (let i = 1; i <= 10; i++) await touch('touchMove', i / 20)
+    await until(async () => (await read.textContent()) === labels[14])
+    for (let i = 11; i <= 20; i++) await touch('touchMove', i / 20)
+    await until(async () => (await read.textContent()) === labels[29])
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+    ).toBeLessThanOrEqual(0)
+    await ctx.close()
+  })
+
   test('Analytics says it is loading while the numbers are fetched', async () => {
     const up2 = startUpstream()
     const s2 = await startServer({ upstream: up2.url })

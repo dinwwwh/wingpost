@@ -8,6 +8,8 @@ import { Icon, Seg, Tile } from '../ui'
 export function Analytics() {
   const { state, tz } = useApp()
   const [days, setDays] = React.useState<7 | 30 | 90>(30)
+  // The day under a finger on the chart: a bar is too thin to tap, so it follows the finger.
+  const [touched, setTouched] = React.useState<string>()
   const [pick, setCh] = React.useState<string | undefined>()
   // Accounts never connected, and platforms with no numbers, have nothing to show.
   const chans = state.channels.filter((c) => c.enabled && c.account && c.metrics)
@@ -54,6 +56,12 @@ export function Analytics() {
   const step = 10 ** Math.floor(Math.log10(max))
   const top = Math.ceil(max / step) * step
   const nice = top % 2 ? top + 1 : top
+  const slide = (e: React.PointerEvent) => {
+    if (e.pointerType !== 'touch') return
+    const { left, width } = e.currentTarget.getBoundingClientRect()
+    const i = Math.floor(((e.clientX - left) / width) * r.days.length)
+    setTouched(r.days[Math.max(0, Math.min(i, r.days.length - 1))].date)
+  }
   const every = days === 7 ? 1 : days === 30 ? 5 : 15
   const heatMax = Math.max(1, ...r.heat.cells.flat())
   const best = r.heat.best
@@ -140,21 +148,26 @@ export function Analytics() {
               <span></span>
               <span></span>
             </div>
-            <div className="bars">
-              {r.days.map((d) => {
+            <div className="bars" onPointerDown={slide} onPointerMove={slide}>
+              {r.days.map((d, i) => {
                 const pd = parts(d.date)
+                // Over its bar, and never past either end of the chart.
+                const at = (i / (r.days.length - 1)) * 100
                 return (
                   <button
                     key={d.date}
                     type="button"
-                    className="bar"
+                    className={d.date === touched ? 'bar bar-on' : 'bar'}
                     aria-label={`${pd.mon} ${pd.num}: ${plural(d[metric], metric.slice(0, -1))}`}
                   >
                     <span
                       className="bar-fill"
                       style={{ height: `${(d[metric] / nice) * 100}%` }}
                     ></span>
-                    <span className="tip">
+                    <span
+                      className="tip"
+                      style={{ left: `${at}%`, transform: `translate(-${at}%, -100%)` }}
+                    >
                       <strong>{fmtN(d[metric])}</strong>
                       <span>
                         {pd.dow}, {pd.mon} {pd.num}

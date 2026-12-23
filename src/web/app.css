@@ -1424,6 +1424,19 @@ select.input:disabled {
   margin-right: 8px;
 }
 
+/* Analytics: a finger slides along the days, and scrolls the page up and down. */
+.bars {
+  touch-action: pan-y;
+}
+@media (hover: none) {
+  .bar:hover .tip {
+    display: none;
+  }
+  .bar.bar-on .tip {
+    display: flex;
+  }
+}
+
 /* Find by words */
 .qtool + .find {
   margin: -8px 0 20px;
