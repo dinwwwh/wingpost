@@ -60,49 +60,95 @@ Run it yourself: `bun scripts/footprint.ts dist/wingpost` (memory is RSS from `/
 
 ## Run it
 
-Wingpost runs as one Docker container:
+You need Docker. Start Wingpost, then get a code to sign in with:
 
 ```sh
 docker run -d --name wingpost --restart unless-stopped --stop-timeout 60 -p 8080:8080 -v wingpost:/data \
   ghcr.io/dinwwwh/wingpost:0.1.0
-docker exec -it wingpost wingpost access-code --scope full   # prints a one-time code, enter it in the browser
+docker exec -it wingpost wingpost access-code --scope full
 ```
 
-The image is always `ghcr.io/dinwwwh/wingpost` (GitHub's registry, not Docker Hub). A plain `wingpost` in these commands is the container or the volume, and in `docker exec … wingpost wingpost …` the second one is the command inside the container.
+Open http://localhost:8080 (or your server's address) and enter the code. Wingpost asks you to confirm its address, then to add your first channel.
 
-Or with Compose: `docker compose up -d` with [`compose.yaml`](compose.yaml).
+Prefer Compose? Use [`compose.yaml`](compose.yaml): `docker compose up -d`.
 
-To come back after a crash or a reboot, `--restart unless-stopped` does it, as long as Docker starts on boot (`sudo systemctl enable docker`).
+- The image is `ghcr.io/dinwwwh/wingpost`, on GitHub's registry, not Docker Hub. While it is private, run `docker login ghcr.io` first.
+- In `docker exec … wingpost wingpost …`, the first `wingpost` is the container and the second is the command in it. `docker exec -it wingpost wingpost help` lists the others.
+- Wingpost comes back after a crash or a reboot, as long as Docker starts on boot (`sudo systemctl enable docker`).
+- `--stop-timeout 60` lets a post being sent finish when the container stops.
+- There is nothing to configure: no environment variables, no config file.
 
-The image has a health check (`wingpost health`) and stops cleanly: posts being sent finish first. `--stop-timeout 60` (`stop_grace_period` in Compose) gives them time; Docker's default is 10 seconds. The database is written with full sync, so a power cut can't lose a post that was marked as sent.
+### Signing in
 
-After the first sign-in, Wingpost asks you to confirm its public URL (prefilled from the address in your browser). Callback URLs and links are built from it, never from the Host header. Change it later in Settings, or on the server with `docker exec wingpost wingpost url https://post.example.com/wingpost` (sub-paths work; use this when a proxy serves Wingpost under one, and have the proxy pass the path unchanged: don't strip `/wingpost`). A proxy must also let uploads through: files can be up to 512 MB, and nginx stops them at 1 MB unless you set `client_max_body_size 512m`. Facebook, Instagram and Threads sign in only through an https callback URL (`localhost` aside), so serve Wingpost over https for them. Threads and Instagram download photos and videos from this URL, so for them it must be reachable from the internet. Wingpost refuses such a post when the URL is clearly private (a local address or a name like `localhost`), but it cannot see a firewall: check that yourself.
+There are no passwords. A code works once, for 10 minutes, and signs in one browser with the access you pick:
 
-The image (`Dockerfile`) holds only the `--aot` binary and the C library it links: no shell, no package manager, runs as a non-root user, about 36 MB to download. Everything lives in the `/data` volume: copy it and you have copied Wingpost. Each GitHub release publishes `ghcr.io/dinwwwh/wingpost:<version>` and `:latest` for `linux/amd64` and `linux/arm64` (`.github/workflows/release.yml`). While the image is private, run `docker login ghcr.io` first.
+| Access  | Can                                                        |
+| ------- | ---------------------------------------------------------- |
+| `read`  | Look only                                                  |
+| `draft` | Also write drafts                                          |
+| `write` | Also schedule, publish and reply                           |
+| `full`  | Also change channels, sessions, backups and other settings |
 
-To build the image yourself, from a clone: `bun install`, then `bun run build` on Linux, or `bun run build --no-aot --target=bun-linux-arm64` on a Mac (`bun-linux-x64` on Intel; `--aot` builds only for the machine it runs on), and `docker build -t wingpost:dev .`. Then use `wingpost:dev` in place of `ghcr.io/dinwwwh/wingpost:<version>` in the commands here. Releases use the `--aot` build, which starts faster and uses less memory.
+AI assistants get the same levels, and a session can never give more access than it has. Claude and ChatGPT on the web and phone need only the address in Settings › MCP: they open Wingpost, where you pick what they can do.
 
-There are no settings to pass: no environment variables, and no flags beyond `--data`, `--port` and `--host` for running from source.
+See and end sessions in Settings › Access, or with `docker exec -it wingpost wingpost sessions` and `reset-access`.
 
-There are no passwords. `access-code` makes a 6-character code that works once for 10 minutes and signs in one session with the access you pick: `read` (look only), `draft` (also write drafts), `write` (also schedule, publish and reply) or `full` (also channels, sessions, backups and the other settings). MCP tokens use the same levels: a session can make tokens and turn MCP tools on or off up to its own level, never above it. Claude and ChatGPT on the web and phone need only the address in Settings › MCP: they open Wingpost, where you pick what they can do. Manage sessions in Settings › Access, or `docker exec -it wingpost wingpost sessions` / `reset-access`.
+### Put it on the internet
 
-Other commands run the same way: `docker exec -it wingpost wingpost backup`, `export [file.tar]`, `version`, `help`.
+Links and sign-in callbacks are built from Wingpost's public URL. Change it in Settings › General, or with `docker exec wingpost wingpost url https://post.example.com`.
+
+- **Facebook, Instagram and Threads** sign in only over https (`localhost` aside).
+- **Instagram and Threads** download your photos and videos from Wingpost, so it must be reachable from the internet. Wingpost refuses such a post when its address is clearly private, but it cannot see a firewall.
+- **Behind a proxy**, let large uploads through: files can be up to 512 MB, and nginx stops them at 1 MB unless you set `client_max_body_size 512m`.
+- **Under a path**, such as `https://example.com/wingpost`, set that whole address and have the proxy pass the path on unchanged.
+
+### The image
+
+It holds only the Wingpost binary and the C library it links: no shell, no package manager, and it runs as a non-root user. It has a health check (`wingpost health`). Each [release](https://github.com/dinwwwh/wingpost/releases) publishes `:<version>` and `:latest` for `linux/amd64` and `linux/arm64`.
+
+To build it yourself, from a clone:
+
+```sh
+bun install
+bun run build   # on Linux. On a Mac: bun run build --no-aot --target=bun-linux-arm64 (bun-linux-x64 on Intel)
+docker build -t wingpost:dev .
+```
+
+Then use `wingpost:dev` in place of `ghcr.io/dinwwwh/wingpost:<version>` in the commands here. The `--aot` build works only on the kind of machine it was built on; releases use it, as it starts faster and uses less memory.
 
 ## Back up
 
-Set S3-compatible storage (AWS S3, Cloudflare R2, Backblaze B2, or your own MinIO, Garage or SeaweedFS) in Settings › Backup. Wingpost then backs up on the schedule you pick (every day by default, keeping the last 14) and when you click Back up now. Each backup is a tar of the database and media. Add an optional backup password to encrypt backups before they leave the server ([age](https://age-encryption.org) format, so `age -d` opens them too); without one, they rely on the storage provider's encryption. A failed backup shows in the app, is tried again every hour, and sends a notification. Leave Region empty to have it worked out from the endpoint; your own server may want the one in its settings (`garage` on Garage). A backup cut off halfway can leave its uploaded parts in the bucket, so add a bucket rule that removes incomplete multipart uploads after a day.
+In Settings › Backup, add S3-compatible storage: AWS S3, Cloudflare R2, Backblaze B2, or your own MinIO, Garage or SeaweedFS. Wingpost then backs up every day and keeps the last 14 (change both there), or when you click Back up now.
 
-Backups hold everything, including saved channel keys and tokens, so a restore works at once on any server with no reconnecting. If that matters, set a backup password.
+- A backup holds everything, saved channel keys and tokens included, so a restore works at once on any server.
+- With a backup password, backups are encrypted before they leave the server, in the [age](https://age-encryption.org) format (`age -d` opens them too).
+- A failed backup shows in the app, sends a notification and is tried again every hour.
+- Leave Region empty to have it worked out. Your own server may want the one in its settings (`garage` on Garage).
+- Add a rule to the bucket that removes incomplete multipart uploads after a day: a backup cut off halfway can leave parts behind.
 
-Without storage, use Download backup (a plain `.tar`) or `docker exec wingpost wingpost backup /data/file.tar`.
+No storage? Use Download backup, or `docker exec wingpost wingpost backup /data/file.tar`.
 
-To restore a stored backup, click Restore next to it in Settings › Backup (Full only). Wingpost checks it, restarts with it in place (the container's restart policy starts it again) and keeps the database it replaced in `backups/`. The queue starts paused, so a post that went out after the backup was made is not sent again: resume it in Queue once you have checked. Sign-ins and MCP tokens stay as they are, so you stay signed in and a revoked one stays revoked (a restore into an empty folder takes the backup's). A backup from a newer version is refused. Or stop the server and run the restore in a one-off container on the same volume:
+### Restore
+
+Click Restore next to a backup in Settings › Backup (Full access only). Wingpost checks it and restarts with it in place.
+
+- The queue starts paused, so posts that went out after the backup was made are not sent again. Resume it in Queue once you have checked.
+- You stay signed in, and sessions and tokens you ended stay ended.
+- The database it replaces is kept in `backups/`.
+
+Or from the command line, with the server stopped:
 
 ```sh
 docker stop wingpost && docker run --rm -it -v wingpost:/data ghcr.io/dinwwwh/wingpost:0.1.0 restore wingpost-20261127-030000.tar && docker start wingpost
 ```
 
-On a new server, put the backup file in the current folder and run `docker run --rm -it -v wingpost:/data -v "$PWD":/in ghcr.io/dinwwwh/wingpost:0.1.0 restore /in/<file>`. It asks for the backup password if the backup has one. The database it replaces is kept in `backups/`.
+On a new server, put the backup file in the current folder and run:
+
+```sh
+docker run --rm -it -v wingpost:/data -v "$PWD":/in ghcr.io/dinwwwh/wingpost:0.1.0 restore /in/<file>
+```
+
+It asks for the backup password if there is one. Then start Wingpost as in [Run it](#run-it).
 
 ## Upgrade
 
