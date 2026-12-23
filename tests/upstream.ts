@@ -115,6 +115,7 @@ export function startUpstream() {
     thTokens: new Set(['th-long']),
     // Instagram (sign-in code good-code, app secret ig-secret; account 88, @me.insta)
     igContainers: {} as Record<string, any>,
+    igNoCaption: false, // the next Instagram posts go out without their caption
     igPosts: [] as { id: string; container: string }[], // newest first
     igComments: {} as Record<string, any[]>, // by post id, newest first, each with its replies
     igTokens: new Set(['ig-long']),
@@ -872,7 +873,7 @@ export function startUpstream() {
           if (p === '/v26.0/88/media_publish') {
             const id = `ig${++seq}`
             state.igPosts.unshift({ id, container: body.creation_id })
-            return json({ id })
+            return json({ id, ...(state.igNoCaption && { config_issue: 'CAPTION_NOT_ATTACHED' }) })
           }
           const comments = p.match(/^\/v26\.0\/(\w+)\/(comments|replies)$/)
           if (comments && req.method === 'POST') return json({ id: `igc${++seq}` })

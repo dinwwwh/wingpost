@@ -186,6 +186,8 @@ const slim = (p: posts.PostDTO) => ({
   media: p.media.map((m) => m.id),
   updated_at: p.updatedAt,
   ...(p.status === 'deleting' && { takedown: takedownOf(p) }),
+  /** Out, but a platform dropped a part of it. */
+  ...(p.status === 'published' && { notes: p.targets.flatMap((t) => t.error ?? []) }),
 })
 
 /**

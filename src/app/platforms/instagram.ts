@@ -218,6 +218,7 @@ export function instagramPosting(meta: MetaApi) {
       const { userId } = await fresh(ctx)
       const ids = [...progress.done]
       const [post, comment] = parts
+      let note: string | undefined
       if (!ids[0]) {
         const media = pickMedia(post.media, MEDIA)
         if (!media.length) throw new ApiError('Instagram needs a photo or video.', 400)
@@ -266,6 +267,8 @@ export function instagramPosting(meta: MetaApi) {
           'Instagram post',
         )
         ids[0] = r.id
+        if (r.config_issue === 'CAPTION_NOT_ATTACHED')
+          note = 'Instagram left the caption off. Add it in the Instagram app.'
         progress.created(0, ids[0])
       }
       // The first comment, under the post.
@@ -288,7 +291,7 @@ export function instagramPosting(meta: MetaApi) {
         progress.created(1, ids[1])
       }
       const link = await api(ctx, ids[0], { fields: 'permalink' }).catch(() => null)
-      return { id: ids[0], url: link?.permalink }
+      return { id: ids[0], url: link?.permalink, note }
     },
 
     async fetchReplies(ctx, since) {

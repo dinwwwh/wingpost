@@ -23,6 +23,7 @@ import { auditPost } from './audit'
 import * as channels from './channels'
 import * as media from './media'
 import { get as getPost, mediaOf, missed, missingFile, row as postRow } from './posts'
+import { notify } from './push'
 import { queuePaused, tz } from './settings'
 
 const mediaFiles = (inst: Instance, rows: ReturnType<typeof mediaOf>): MediaFile[] =>
@@ -268,7 +269,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
           remoteId: res.id,
           remoteUrl: res.url ?? null,
           remoteParts: done,
-          error: null,
+          error: res.note ?? null,
           retryAt: null,
           // When its first part went out (on an earlier try, for a thread finished by Retry).
           publishedAt: tg.publishedAt ?? from,
@@ -330,7 +331,17 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
       .set({ status: 'published', publishedAt: now, failReason: null })
       .where(eq(posts.id, postId))
       .run()
-    auditPost(inst, null, 'post.published', getPost(inst, postId))
+    const p = getPost(inst, postId)
+    // Out, but a platform dropped a part of it: the person is told, as it needs a look there.
+    const notes = p.targets.flatMap((t) => t.error ?? []).join(' ')
+    auditPost(inst, null, 'post.published', p, notes)
+    if (notes)
+      notify(inst, {
+        title: 'A post went out incomplete',
+        body: notes,
+        url: inst.url(`?post=${postId}`),
+        tag: `note-${postId}`,
+      }).catch(() => {})
     return
   }
   const msg = errors.join('\n')

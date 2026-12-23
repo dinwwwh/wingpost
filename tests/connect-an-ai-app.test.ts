@@ -169,8 +169,11 @@ describe('connecting Claude by the address alone', () => {
     const link = new URL(await app('Claude').start())
     const elsewhere = new URL(link)
     elsewhere.searchParams.set('redirect_uri', 'https://evil.example/cb')
+    let refused = 0
+    page.on('response', (r) => (refused += Number(r.status() === 400)))
     await page.goto(elsewhere.href)
     await see(page.locator('main'), 'Start again from the app you are connecting.')
+    expect(refused).toBe(1) // not asked again and again behind an empty page
     expect(await page.getByRole('button', { name: 'Allow' }).count()).toBe(0)
     const c = await signIn(s, 'full', 'API')
     await c.ok('mcp.setEnabled', { enabled: false })

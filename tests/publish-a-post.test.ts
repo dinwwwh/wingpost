@@ -491,6 +491,28 @@ describe('publishing a post', () => {
     }
   })
 
+  test('a post that Instagram put out without its caption says so', async () => {
+    await connectInstagram(c)
+    await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+    up.state.igNoCaption = true
+    try {
+      const p = await c.ok('posts.save', {
+        channels: ['instagram'],
+        text: 'Lost words',
+        media: [{ id: (await upload()).id }],
+        action: 'now',
+      })
+      const done = await waitForPost(c, p.id, 'published')
+      const note = 'Instagram left the caption off. Add it in the Instagram app.'
+      expect(done.targets[0].error).toBe(note)
+      const [log] = await c.ok<any[]>('audit.list', { action: 'post.published' })
+      expect(log.summary).toBe(`Published “Lost words” on Instagram. ${note}`)
+    } finally {
+      up.state.igNoCaption = false
+      await c.ok('settings.savePublicUrl', { url: s.base })
+    }
+  })
+
   test('when Instagram turns a photo down, the post says why in words a person can use', async () => {
     await connectInstagram(c)
     await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })

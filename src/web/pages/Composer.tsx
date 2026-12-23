@@ -597,6 +597,7 @@ function Editor({
           {note && (
             <div className="nochs">
               {note}{' '}
+              {post!.targets.map((t) => t.status === 'published' && t.error && `${t.error} `)}
               {post!.targets
                 .filter((t) => t.remoteUrl)
                 .map((t) => (
