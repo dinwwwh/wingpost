@@ -32,6 +32,7 @@ import {
   ConfirmButton,
   Icon,
   Modal,
+  notConnected,
   STATUS_LABEL,
   Switch,
   Tile,
@@ -345,6 +346,8 @@ function Editor({
   const sentThread = thread.filter((t) => t.trim())
   // Where the thread goes, and how: "X and Bluesky as replies; Facebook as comments; Telegram gets one post".
   const names = (cs: typeof selC) => new Intl.ListFormat('en').format(cs.map((c) => c.name))
+  // Channels this post would fail on, unless they are fixed before its time.
+  const broken = dueC.filter(notConnected)
   const HOW = { replies: 'as replies', comments: 'as comments', messages: 'as separate messages' }
   const asOne = plainC.length
     ? `${names(plainC)} get${plainC.length === 1 ? 's' : ''} one post with all parts`
@@ -711,6 +714,25 @@ function Editor({
                   </button>
                 )}
               </div>
+            )}
+            {/* Said before the post is due, not when it fails. A failed post says it above. */}
+            {!readOnly && post?.status !== 'failed' && broken.length > 0 && (
+              <p className="chps-note small">
+                {names(broken)} {broken.length > 1 ? 'are' : 'is'} not connected. Connect{' '}
+                {broken.length > 1 ? 'them' : 'it'} before this post goes out.{' '}
+                {canFull && (
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={() => {
+                      onClose()
+                      go(`settings/channels?ch=${broken[0].id}`)
+                    }}
+                  >
+                    {broken[0].status === 'expired' ? 'Reconnect' : 'Set up'} {broken[0].name}
+                  </button>
+                )}
+              </p>
             )}
           </div>
           <div className="cm-sec">

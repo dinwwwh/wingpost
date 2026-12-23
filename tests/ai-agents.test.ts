@@ -703,6 +703,18 @@ describe('AI agents over MCP', () => {
   })
 })
 
+test('an agent sees why a channel cannot post, before it schedules there', async () => {
+  const reader = await agent('read', 'Channel checker')
+  const lastError = async (appPassword: string) => {
+    await c.ok('channels.saveKeys', { id: 'bluesky', keys: { appPassword } })
+    await c.ok('channels.test', { id: 'bluesky' })
+    const { items } = (await call(reader, 'list_channels', {})).structuredContent
+    return items.find((x: any) => x.id === 'bluesky').last_error
+  }
+  expect(await lastError('wrong')).toBe('Bluesky rejected the handle or app password')
+  expect(await lastError('app-pass-1234')).toBe(null)
+})
+
 test('an agent is told when its first comment cannot go out, and nothing is posted', async () => {
   await connectDiscord(c)
   const writer = await agent('write', 'Discord agent')

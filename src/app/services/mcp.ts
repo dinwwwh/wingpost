@@ -274,6 +274,8 @@ const ALL: Tool[] = [
         name: c.name,
         enabled: c.enabled,
         status: c.status,
+        // Why posts there would fail now: agents tell the person before the post is due.
+        last_error: c.lastError,
         account: c.account,
         limit: c.limit,
         threads: c.threads,
