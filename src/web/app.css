@@ -559,6 +559,13 @@ select.input:disabled {
   min-width: 0;
   line-height: 1.3;
 }
+/* A long handle has no spaces to break at. */
+.prow-name,
+.cd-title,
+.cm-edit .small,
+.err {
+  overflow-wrap: anywhere;
+}
 .prow-sub {
   overflow: hidden;
   color: var(--muted);
@@ -625,6 +632,7 @@ select.input:disabled {
 }
 .grp-tiles {
   display: inline-flex;
+  flex-wrap: wrap;
   gap: 4px;
 }
 .grp-card {
@@ -665,6 +673,11 @@ select.input:disabled {
 }
 
 /* More channels than fit on a calendar card: "+3". */
+/* A post to many channels and its previews show every channel, in rows. */
+.chs,
+.pvtabs {
+  flex-wrap: wrap;
+}
 .ch-more {
   font-size: 10px;
   font-weight: 600;
@@ -731,14 +744,17 @@ select.input:disabled {
 .pv-clamp {
   position: relative;
 }
-/* Sits at the end of the last line shown, as the platforms put it. */
-.pv-more-btn {
+/* Follows the text, or sits at the end of the last line shown, as the platforms put it. */
+.pv-clamp .pv-more-btn {
   position: absolute;
   right: 0;
   bottom: 0;
+  padding-left: 4px;
+}
+.pv-more-btn {
   border: 0;
   background: var(--panel);
-  padding: 0 0 0 4px;
+  padding: 0;
   line-height: inherit;
   font: inherit;
   font-size: 14px;

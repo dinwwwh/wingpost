@@ -12,6 +12,7 @@ import {
   cutOff,
   freePort,
   type Server,
+  serverDb,
   signIn,
   startServer,
   until,
@@ -815,6 +816,44 @@ describe('the web app', () => {
     expect(await page.locator('.bubble').first().innerText()).toEndWith('\nOn a second line')
     await ctx.close()
     await api.ok('groups.remove', { id: group.id })
+  }, 30_000)
+
+  test('on a phone, many accounts with long names fit, and a post shows every channel it goes to', async () => {
+    const s = await startServer({ upstream: up.url })
+    const api = await signIn(s, 'full', 'API')
+    await api.ok('settings.finishSetup')
+    for (let i = 0; i < 15; i++) await api.ok('channels.add', { platform: 'bluesky' })
+    const db = serverDb(s)
+    db.run(
+      `UPDATE channels SET account_name = 'Me', account_handle = '@' || replace(hex(zeroblob(20)), '0', 'y')
+       WHERE platform = 'bluesky'`,
+    )
+    db.close()
+    const ids = (await api.ok('state')).channels.map((c: { id: string }) => c.id)
+    await api.ok('groups.save', { name: 'Everyone', channels: ids })
+    await api.ok('posts.save', { channels: ids, text: 'To everyone', action: 'draft' })
+    const phone = devices['iPhone SE']
+    const ctx = await browser.newContext({ ...phone })
+    const page = track(await ctx.newPage())
+    await page.goto(s.base)
+    await page.locator('#code-in').fill(await s.code('full', 'Phone'))
+    await page.getByRole('button', { name: 'Unlock workspace' }).click()
+    await gone(page.locator('#code-in'))
+    const cut = () => cutOff(page, phone.viewport.width)
+    await page.goto(new URL('queue', s.base).toString())
+    await page.getByRole('button', { name: /^Drafts/ }).click()
+    await see(page.locator('.qr-meta .tile'))
+    expect(await cut()).toEqual([])
+    // The composer, and why the post cannot go out yet.
+    await page.locator('.qrow').click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Schedule' }).click()
+    await see(page.getByRole('alert'), 'is not set up yet')
+    expect(await cut()).toEqual([])
+    await page.goto(new URL('settings/channels', s.base).toString())
+    await see(page.locator('.prow-name'))
+    expect(await cut()).toEqual([])
+    await ctx.close()
+    await s.stop()
   }, 30_000)
 
   test('on a phone, a posting time being added shows whole, and a week of dates in Analytics never run together', async () => {

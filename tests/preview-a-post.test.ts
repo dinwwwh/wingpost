@@ -423,7 +423,11 @@ describe('the preview shows what is sent, and link cards read safely', () => {
       )
       const pv = await preview({ channels: ['x'], text: long }, 'X')
       await see(pv, 'Sentence 1 ')
-      await see(pv.getByRole('button', { name: /show more/i }))
+      // It follows the text, not somewhere over the buttons under it.
+      const more = (await pv.getByRole('button', { name: /show more/i }).boundingBox())!
+      const text = (await pv.locator('.pv-text').first().boundingBox())!
+      expect(more.y).toBeGreaterThanOrEqual(text.y)
+      expect(more.y + more.height).toBeLessThanOrEqual(text.y + text.height + 2)
       await close()
     }, 30_000)
 
