@@ -37,6 +37,8 @@ const NOT_READY = [2207027, 2207008, 4279009]
  * - Instagram's "try again" errors (Meta slow to fetch the file, a container not made) are tried
  *   again, except on a call that `creates` what people see (a post, a comment), which may have
  *   gone out all the same: that is told as no clear answer (a 500).
+ * - 1 and 2 are "something went wrong": Instagram has said so of posts that went out, so on such a
+ *   call they are no clear answer either.
  * - A rate limit waits as long as Meta's usage header says, 15 minutes at least.
  * - A post not ready to be published yet sent nothing: tried again.
  */
@@ -74,9 +76,10 @@ export async function graphJson(
       throw Object.assign(new NotReady(e.message, res.status), { retryAfterMs: e.retryAfterMs })
     }
     // A post or comment Meta says to try again may be out all the same: told as no clear answer.
-    if (creates && tryAgain) {
+    if (creates && (tryAgain || [1, 2].includes(err.code))) {
       const e: ApiError = await jsonOrThrow(res, what).catch((x) => x)
-      e.status = 500
+      // A 503 is a clear no, whatever it says.
+      if (e.status !== 503) e.status = 500
       throw e
     }
     if (wait) {
@@ -133,6 +136,9 @@ const META_WHY: Record<string, string> = {
   2207026: 'its format is not one Instagram takes. Save it again as MP4 (H.264).',
   2207052: 'it could not download the file from this server.',
 }
+
+/** Calls whose POST shows at once: not a photo upload, or a container (Instagram, Threads). */
+export const SHOWS = /\/(\w+_publish|comments|replies|feed|videos)$/
 
 /** Meta says the object asked for is not there: deleted, or never this login's. */
 export class NotThere extends ApiError {}
@@ -273,9 +279,7 @@ export function metaApi(o: {
       body: method === 'POST' ? new URLSearchParams(set) : undefined,
       headers: { authorization: `Bearer ${t.token}` },
     })
-    // Publishing, a comment or a reply shows at once; a container (Instagram, Threads) does not.
-    const creates = method === 'POST' && /(_publish|\/comments|\/replies)$/.test(path)
-    return graphJson(res, what, expired, creates)
+    return graphJson(res, what, expired, method === 'POST' && SHOWS.test(path))
   }
 
   /** A list that comes newest first, in pages: until one reaches back past `since`. */

@@ -6,12 +6,15 @@ import {
   ApiError,
   AuthExpiredError,
   jsonOrThrow,
+  type MediaFile,
   type Metrics,
   PartGoneError,
   peekJson,
   pickMedia,
   type Platform,
   type PlatformCtx,
+  POLLS_10_MIN,
+  pollWait,
   type RemoteReply,
   REPLY_PAGES,
   SetupError,
@@ -168,10 +171,75 @@ async function xrpc(
   }
 }
 
+const VIDEO = 'https://video.bsky.app'
+
+/**
+ * Sends a video through Bluesky's video service, as its own app does: it makes the copies that play,
+ * and says what is wrong before the post goes out. (Uploaded straight to the account's server, one
+ * that Bluesky turns down is posted anyway, and never plays.)
+ */
+async function uploadVideo(ctx: PlatformCtx, m: MediaFile) {
+  const s = await session(ctx)
+  const call = (method: string, query: Record<string, string>, token?: string) => {
+    const url = `${VIDEO}/xrpc/app.bsky.video.${method}?${new URLSearchParams(query)}`
+    const headers: Record<string, string> = token ? { authorization: `Bearer ${token}` } : {}
+    if (method !== 'uploadVideo') return ctx.fetch(url, { headers })
+    return ctx.fetch(url, {
+      method: 'POST',
+      headers: { ...headers, 'content-type': m.mime },
+      body: m.file,
+    })
+  }
+  const tokenFor = async (query: Record<string, string>) =>
+    (await xrpc(ctx, 'com.atproto.server.getServiceAuth', { query })).token
+
+  const limits = await call(
+    'getUploadLimits',
+    {},
+    await tokenFor({ aud: 'did:web:video.bsky.app', lxm: 'app.bsky.video.getUploadLimits' }),
+  )
+  // An email not confirmed, or the day's videos used up. Bluesky's own words say which.
+  const no = await peekJson(limits)
+  if (no?.canUpload === false && no.message)
+    throw new ApiError(`Bluesky takes no video from this account now: ${no.message}`, 400)
+  await jsonOrThrow(limits, 'Bluesky video check', limitWait(limits))
+
+  // The service puts the finished video on the account's own server, which this token is for.
+  const sent = await call(
+    'uploadVideo',
+    { did: s.did, name: `${m.id}.mp4` },
+    await tokenFor({
+      aud: `did:web:${new URL(s.pds).hostname}`,
+      lxm: 'com.atproto.repo.uploadBlob',
+      exp: String(Math.floor(Date.now() / 1000) + 1800),
+    }),
+  )
+  // The answer is the job, on its own or as jobStatus. One sent before is a 409 that names its job.
+  const jobOf = (b: any) => b?.jobStatus ?? b
+  const jobId = jobOf(await peekJson(sent))?.jobId
+  if (!jobId) {
+    await jsonOrThrow(sent, 'Bluesky video upload', limitWait(sent))
+    throw new Error('Bluesky video upload: the answer has no job')
+  }
+  for (let i = 0; i < POLLS_10_MIN; i++) {
+    await pollWait(i)
+    const res = await call('getJobStatus', { jobId })
+    const job = jobOf(await jsonOrThrow(res, 'Bluesky video status', limitWait(res)))
+    if (job.blob) return job.blob
+    if (job.state === 'JOB_STATE_FAILED')
+      throw new ApiError(
+        `Bluesky could not process ${m.name}: ${(job.message || job.error || 'unknown error').replace(/\.$/, '')}.`,
+        400,
+      )
+  }
+  throw new Error(`Bluesky is still processing ${m.name}. Try again later.`)
+}
+
 // What each call does, in words, for its errors ("Bluesky post failed (400): ...").
 const DOING: Record<string, string> = {
   createRecord: 'post',
   uploadBlob: 'upload',
+  getServiceAuth: 'video upload',
   getRecord: 'post lookup',
   deleteRecord: 'delete',
   getPosts: 'numbers',
@@ -462,11 +530,10 @@ export const bluesky: Platform = {
       const upload = async (m: (typeof media)[number]) =>
         (await xrpc(ctx, 'com.atproto.repo.uploadBlob', { raw: m.file, mime: m.mime })).blob
       if (media[0]?.kind === 'video') {
-        // Bluesky's video service picks it up from the post, so bsky.app may show it a few seconds late.
         const v = media[0]
         record.embed = {
           $type: 'app.bsky.embed.video',
-          video: await upload(v),
+          video: await uploadVideo(ctx, v),
           alt: v.alt,
           ...shape(v),
         }

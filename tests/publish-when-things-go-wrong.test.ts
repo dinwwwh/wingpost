@@ -1759,35 +1759,36 @@ describe('a failed Instagram, Threads or LinkedIn post says what failed', () => 
     )
   })
 
-  test('a publish Instagram says to try again may be out, so it says to check first', async () => {
-    const img = await addFile(c2, photo(40, 40), 'sq.png')
-    await failing(
-      'graph.instagram.com/v26.0/88/media_publish',
-      {
-        status: 400,
-        method: 'POST',
-        times: 1,
-        body: {
-          error: {
-            message: 'An unexpected error has occurred. Please retry your request later.',
-            code: -2,
-            error_subcode: 2207001,
-          },
+  test.each([
+    { message: 'Please retry your request later.', code: -2, error_subcode: 2207001 },
+    { message: 'An unknown error has occurred.', code: 1 },
+    { message: 'An unexpected error has occurred.', code: 2 },
+  ])(
+    'a publish Instagram fails with "$message" may be out, so it says to check first',
+    async (error) => {
+      const img = await addFile(c2, photo(40, 40), 'sq.png')
+      await failing(
+        'graph.instagram.com/v26.0/88/media_publish',
+        {
+          status: 400,
+          method: 'POST',
+          times: 1,
+          body: { error },
         },
-      },
-      async () => {
-        const p = await c2.ok('posts.save', {
-          channels: ['instagram'],
-          text: 'Maybe out',
-          media: [{ id: img.id }],
-          action: 'now',
-        })
-        const err = (await failed(p.id)).targets[0].error
-        expect(err).toContain('Not sure Instagram got the post')
-        expect(err).toContain('Check your Instagram account')
-      },
-    )
-  })
+        async () => {
+          const p = await c2.ok('posts.save', {
+            channels: ['instagram'],
+            text: 'Maybe out',
+            media: [{ id: img.id }],
+            action: 'now',
+          })
+          const err = (await failed(p.id)).targets[0].error
+          expect(err).toContain('Not sure Instagram got the post')
+          expect(err).toContain('Check your Instagram account')
+        },
+      )
+    },
+  )
 
   test('an Instagram post deleted before its first comment goes out says so', async () => {
     const img = await addFile(c2, photo(40, 40), 'sq.png')

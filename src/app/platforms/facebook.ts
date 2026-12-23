@@ -1,5 +1,5 @@
 import { BRAND } from '../../brand'
-import { graphJson, insights, metaDelete, metricsOf, NotThere } from './meta'
+import { graphJson, insights, metaDelete, metricsOf, NotThere, SHOWS } from './meta'
 import {
   jsonOrThrow,
   type MediaFile,
@@ -96,7 +96,12 @@ async function graph(
   else if (!opts.form) body = new URLSearchParams(opts.params ?? {})
   // The token goes in a header, never in the URL, where proxies and logs would keep it.
   const res = await ctx.fetch(url, { method, body, headers: { authorization: `Bearer ${token}` } })
-  return graphJson(res, opts.what ?? 'Facebook', 'The Facebook token expired. Reconnect Facebook.')
+  return graphJson(
+    res,
+    opts.what ?? 'Facebook',
+    'The Facebook token expired. Reconnect Facebook.',
+    method === 'POST' && SHOWS.test(path),
+  )
 }
 
 async function uploadPhoto(ctx: PlatformCtx, pageId: string, m: MediaFile): Promise<string> {
