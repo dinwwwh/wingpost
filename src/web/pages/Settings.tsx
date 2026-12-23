@@ -286,6 +286,7 @@ function Notifications() {
 
 function Channels() {
   const { state } = useApp()
+  const list = useQuery(orpc.channels.list.queryOptions())
   const on = state.channels.filter((c) => c.enabled)
   return (
     <>
@@ -297,7 +298,8 @@ function Channels() {
         </p>
       </div>
       <ChannelsPanel />
-      <Groups />
+      {/* With the accounts above it, not before: they would push it away. */}
+      {list.data && <Groups />}
     </>
   )
 }

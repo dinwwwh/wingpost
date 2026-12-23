@@ -282,8 +282,7 @@ export function Calendar() {
           </button>
         </div>
         <div className="cal-range">{label}</div>
-        <span className="muted small">{q.data && sum}</span>
-        <span className="grow"></span>
+        <span className="muted small cal-sum">{q.data && sum}</span>
         <ShowFor />
         <div className="legend">
           <span className="lg lg-s">Scheduled</span>

@@ -44,7 +44,8 @@ export function Mcp() {
   const [client, setClient] = React.useState('claude-code')
   const [creating, one] = useOneAtATime()
   const s = st.data
-  if (!s) return null
+  // With its tokens, not before: they would push what is under them away.
+  if (!s || toks.isLoading) return null
   // A revoked token (here or in another tab) is no longer shown.
   const fresh = made && toks.data?.some((k) => k.id === made.id) ? made : null
   const tok = fresh?.token ?? '<your-token>'
