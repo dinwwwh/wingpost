@@ -370,7 +370,7 @@ describe('after the clock ran ahead and was put right', () => {
       const c = await signIn(s)
       await connectAll(c)
       const p = await c.ok('posts.save', { channels: ['x'], text: 'Numbers', action: 'now' })
-      const remote = (await waitForPost(c, p.id, 'published')).targets[0].remoteId
+      await waitForPost(c, p.id, 'published')
       await c.ok('analytics.report', { days: 7 })
       // Those numbers were fetched while the clock read a month ahead.
       const db = serverDb(s)
@@ -378,10 +378,9 @@ describe('after the clock ran ahead and was put right', () => {
       db.close()
       up.clear()
       await c.ok('analytics.report', { days: 7 })
-      const asked = up
-        .find((x) => x.method === 'GET' && x.path === '/2/tweets')
-        .flatMap((x) => x.query.ids.split(','))
-      expect(asked).toEqual([remote])
+      expect(
+        up.find((x) => x.method === 'GET' && /^\/2\/users\/\d+\/tweets$/.test(x.path)),
+      ).toHaveLength(1)
     } finally {
       await s.stop()
       void up.stop()

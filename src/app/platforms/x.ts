@@ -226,7 +226,7 @@ export const x: Platform = {
   guide: ({ baseUrl, callbackUrl }) => [
     {
       title: 'Create an app',
-      text: 'Sign in at console.x.com with the X account you post from. The X API is pay-per-use, so buy a few credits under Credits: posts, reply checks and analytics spend them (you can turn reply checks off in Wingpost). Then open Apps and create one. Any name works:',
+      text: 'Sign in at console.x.com with the X account you post from. The X API is pay-per-use, so buy a few credits under Credits: posts (one with a link costs far more), reply checks and analytics spend them (you can turn reply checks off in Wingpost). Then open Apps and create one. Any name works:',
       copy: { label: 'App name', value: 'Wingpost' },
       link: { href: 'https://console.x.com', label: 'Open console.x.com' },
     },
@@ -361,25 +361,39 @@ export const x: Platform = {
 
   async fetchReplies(ctx, since) {
     const uid = tokenOf(ctx).userId ?? (await this.test(ctx)).id
-    const base = `${API}/users/${uid}/mentions?max_results=100&tweet.fields=created_at,conversation_id,in_reply_to_user_id,referenced_tweets,note_tweet&expansions=author_id&user.fields=name,username&start_time=${new Date(Math.max(since.getTime(), Date.now() - 6 * 86400_000)).toISOString()}`
+    const base = `${API}/users/${uid}/mentions?max_results=100&tweet.fields=created_at,conversation_id,in_reply_to_user_id,referenced_tweets,note_tweet&start_time=${new Date(Math.max(since.getTime(), Date.now() - 6 * 86400_000)).toISOString()}`
     const out: RemoteReply[] = []
+    // X bills each person's name ($0.010 in December 2026, ten times the reply itself), so names are
+    // kept, and only people not seen before are asked for.
+    const people = ctx.memo.get<Record<string, { name: string; username: string }>>() ?? {}
+    const meet = async (ids: string[]) => {
+      if (!ids.length) return
+      const r = await call(ctx, 'X names', 'GET', `${API}/users?ids=${ids.join(',')}`)
+      for (const u of r.data ?? []) people[u.id] = { name: u.name, username: u.username }
+      ctx.memo.set(Object.fromEntries(Object.entries(people).slice(-1000)))
+    }
     // Newest first, in pages: follow them so a busy day is not cut off at the first page.
     let token: string | undefined
     for (let page = 0; page < REPLY_PAGES; page++) {
       const url = token ? `${base}&pagination_token=${encodeURIComponent(token)}` : base
-      const r = await call(ctx, 'X mentions', 'GET', url).catch((e) => {
+      let r: any
+      let theirs: any[]
+      try {
+        r = await call(ctx, 'X mentions', 'GET', url)
+        // Not its own posts that name it.
+        theirs = (r.data ?? []).filter((t: any) => t.author_id !== uid)
+        await meet([...new Set(theirs.map((t) => t.author_id))].filter((id) => !people[id]))
+      } catch (e) {
         throw out.length ? new PartlyRead(out, e) : e
-      })
-      const users = new Map<string, any>((r.includes?.users ?? []).map((u: any) => [u.id, u]))
-      for (const t of r.data ?? []) {
-        if (t.author_id === uid) continue // its own post that names it
-        const u = users.get(t.author_id) ?? {}
+      }
+      for (const t of theirs) {
+        const u = people[t.author_id]
         out.push({
           remoteId: t.id,
           threadKey: `x:${t.author_id}:${t.conversation_id}`,
           postRemoteId: t.conversation_id,
-          authorName: u.name ?? 'Someone',
-          authorHandle: u.username ? '@' + u.username : undefined,
+          authorName: u?.name ?? 'Someone',
+          authorHandle: u?.username ? '@' + u.username : undefined,
           // A reply over 280 characters comes cut off, with its whole text in note_tweet.
           text: unescape(t.note_tweet?.text ?? t.text),
           createdAt: new Date(t.created_at),
@@ -403,12 +417,14 @@ export const x: Platform = {
     return { id: r.data.id }
   },
 
+  /**
+   * The app owner's posts come from their own timeline: X bills a post there a fifth of one asked
+   * for by its id ($0.001 and $0.005 in December 2026). Any it leaves out are asked for by id.
+   */
   async metrics(ctx, ids) {
     const out: Record<string, Metrics> = {}
-    for (let i = 0; i < ids.length; i += 100) {
-      const url = `${API}/tweets?ids=${ids.slice(i, i + 100).join(',')}&tweet.fields=public_metrics`
-      const r = await call(ctx, 'X metrics', 'GET', url)
-      for (const t of r.data ?? []) {
+    const keep = (posts: any[] = []) => {
+      for (const t of posts) {
         const m = t.public_metrics ?? {}
         out[t.id] = {
           impressions: m.impression_count ?? 0,
@@ -418,6 +434,31 @@ export const x: Platform = {
           clicks: 0,
         }
       }
+    }
+    const left = () => ids.filter((id) => !out[id])
+    const { token, userId } = tokenOf(ctx)
+    // An account that signed in does not own the app, so X bills it the full price either way.
+    if (!token && userId) {
+      const order = ids.map(BigInt).toSorted((a, b) => (a < b ? -1 : 1))
+      const base = `${API}/users/${userId}/tweets?max_results=100&exclude=replies,retweets&tweet.fields=public_metrics&since_id=${order[0] - 1n}&until_id=${order.at(-1)! + 1n}`
+      let next: string | undefined
+      // At most 5 pages: with more posts made elsewhere between them, asking by id costs less.
+      for (let page = 0; page < 5 && left().length; page++) {
+        const url = next ? `${base}&pagination_token=${encodeURIComponent(next)}` : base
+        const r = await call(ctx, 'X metrics', 'GET', url).catch((e) => {
+          // The timeline is not to be had, but the posts may be. Told to wait, it waits.
+          if (e instanceof ApiError && [400, 403, 404].includes(e.status)) return null
+          throw page ? new PartlyRead(out, e) : e
+        })
+        keep(r?.data)
+        next = r?.meta?.next_token
+        if (!next) break
+      }
+    }
+    const rest = left()
+    for (let i = 0; i < rest.length; i += 100) {
+      const url = `${API}/tweets?ids=${rest.slice(i, i + 100).join(',')}&tweet.fields=public_metrics`
+      keep((await call(ctx, 'X metrics', 'GET', url)).data)
     }
     return out
   },

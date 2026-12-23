@@ -690,7 +690,7 @@ describe('checking for replies', () => {
       // Analytics hits X's limit: X is left alone for a while, the inbox too.
       const p = await c2.ok('posts.save', { channels: ['x'], text: 'Numbers', action: 'now' })
       await waitForPost(c2, p.id, 'published')
-      up2.fail['api.x.com/2/tweets'] = { status: 429, body: {}, times: 1, method: 'GET' }
+      up2.fail['api.x.com/2/users/42/tweets'] = { status: 429, body: {}, times: 1 }
       await c2.ok('analytics.report', { days: 7 })
       expect((await c2.ok('inbox.sync')).failed).toContain('X')
       // Bluesky last checked 3 hours ago, once a day; then every 15 minutes: the next check is now.
@@ -826,11 +826,10 @@ describe('analytics', () => {
       Math.max(...cells.flat()),
     )
     expect(best.block).toBe('3–6')
-    const reads = up.find((x) => x.path === '/2/tweets' && x.method === 'GET').length
-    expect(reads).toBe(1)
+    expect(xReads(up)).toEqual([1, 0])
     // Looking again within 15 minutes shows the same numbers without asking X again.
     const only = await c.ok('analytics.report', { days: 30, channel: 'x' })
-    expect(up.find((x) => x.path === '/2/tweets' && x.method === 'GET')).toHaveLength(1)
+    expect(xReads(up)).toEqual([1, 0])
     expect(only.kpis.current.impressions).toBe(500)
     expect(only.noImpressions).toEqual([])
     // By channel lists just the one picked, not the others at zero.
@@ -924,11 +923,11 @@ describe('analytics', () => {
     expect((await c2.ok('analytics.report', { days: 7 })).failed).toEqual([])
     // A new post whose numbers X will not give, while the first post's are still fresh.
     await posted(['x'])
-    up2.fail['api.x.com/2/tweets'] = { status: 503, body: { detail: 'down' }, method: 'GET' }
+    up2.fail['api.x.com/2/users/42/tweets'] = { status: 503, body: { detail: 'down' } }
     expect((await c2.ok('analytics.report', { days: 7 })).failed).toEqual([
       { name: 'X', error: 'X metrics failed (503): down' },
     ])
-    delete up2.fail['api.x.com/2/tweets']
+    delete up2.fail['api.x.com/2/users/42/tweets']
     expect((await c2.ok('analytics.report', { days: 7 })).failed).toEqual([])
     // Signed out: said, and gone once signed in again.
     up2.fail['graph.facebook.com/v25.0/555/feed'] = {
@@ -1697,19 +1696,35 @@ describe('saving X credits', () => {
       await connectAll(c2)
       const p = await c2.ok('posts.save', { channels: ['x'], text: 'Fresh', action: 'now' })
       await waitForPost(c2, p.id, 'published')
-      const reads = () => up2.find((x) => x.method === 'GET' && x.path === '/2/tweets').length
       // The background checks have run once the inbox one asks X for mentions.
       await until(async () => up2.find((x) => x.path.endsWith('/mentions')).length > 0)
       await Bun.sleep(500)
-      expect(reads()).toBe(0)
+      expect(xReads(up2)).toEqual([0, 0])
       await c2.ok('analytics.report', { days: 7 })
-      expect(reads()).toBe(1)
+      expect(xReads(up2)).toEqual([1, 0])
     } finally {
       await s2.stop(true)
       void up2.stop()
     }
   })
 })
+
+/** How often X was asked for post numbers: from the account's own timeline, and by id (five times the price). */
+const xReads = (up: ReturnType<typeof startUpstream>) => [
+  up.find((x) => /\/users\/\d+\/tweets$/.test(x.path)).length,
+  up.find((x) => x.method === 'GET' && x.path === '/2/tweets').length,
+]
+/** The posts X was asked for by those timeline reads. */
+const xAsked = (up: ReturnType<typeof startUpstream>) =>
+  up
+    .find((x) => x.path === '/2/users/42/tweets')
+    .flatMap((x) =>
+      up.state.xPosts
+        .map((t) => t.id)
+        .filter(
+          (id) => BigInt(id) > BigInt(x.query.since_id) && BigInt(id) < BigInt(x.query.until_id),
+        ),
+    )
 
 describe('saving X credits on older posts', () => {
   test('a failed X read keeps the numbers X already gave, and the next look asks only for the rest', async () => {
@@ -1724,26 +1739,24 @@ describe('saving X credits on older posts', () => {
       const db = new Database(join(s2.dataDir, 'wingpost.sqlite'))
       const now = Date.now()
       for (let i = 0; i < 120; i++) {
+        const id = String(1900000000000000000n + BigInt(i))
+        up2.state.xPosts.unshift({ id, by: '42' })
         db.run(
           "INSERT INTO posts (id, status, text, created_at, updated_at) VALUES (?, 'published', ?, ?, ?)",
           [`many${i}`, i ? `Post ${i}` : '', now, now],
         )
         db.run(
           "INSERT INTO post_targets (post_id, channel_id, status, remote_id, published_at) VALUES (?, 'x', 'published', ?, ?)",
-          [`many${i}`, `t${i}`, now],
+          [`many${i}`, id, now],
         )
       }
       // X answers the first 100 and fails on the rest.
-      up2.fail['api.x.com/2/tweets'] = {
+      up2.fail['api.x.com/2/users/42/tweets'] = {
         status: 503,
         body: { detail: 'down' },
-        method: 'GET',
         after: 1,
       }
-      const asked = () =>
-        up2
-          .find((x) => x.method === 'GET' && x.path === '/2/tweets')
-          .flatMap((x) => x.query.ids.split(','))
+      const asked = () => xAsked(up2)
       expect((await c2.ok('analytics.report', { days: 7 })).failed).toHaveLength(1)
       expect(asked()).toHaveLength(121)
       const kept = () =>
@@ -1762,6 +1775,125 @@ describe('saving X credits on older posts', () => {
         text: '(no text)',
       })
       db.close()
+    } finally {
+      await s2.stop()
+      void up2.stop()
+    }
+  })
+
+  test('the account that owns the X app reads its own posts at the low price, one that signed in reads them by id', async () => {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url })
+    try {
+      const c2 = await signIn(s2)
+      await connectAll(c2)
+      const second = await c2.ok('channels.add', { platform: 'x', app: 'x' })
+      await c2.ok('channels.connect', { id: second.id })
+      await c2.fetch('oauth/x/callback?oauth_token=rt1&oauth_verifier=v1', { redirect: 'manual' })
+      const p = await c2.ok('posts.save', { channels: ['x', second.id], text: 'Hi', action: 'now' })
+      const { targets } = await waitForPost(c2, p.id, 'published')
+      const mine = targets.find((t: any) => t.channelId === 'x').remoteId
+      up2.clear()
+      const r = await c2.ok('analytics.report', { days: 7 })
+      expect(r.byChannel.map((x: any) => x.impressions).filter(Boolean)).toEqual([500, 500])
+      expect(xReads(up2)).toEqual([1, 1])
+      expect(xAsked(up2)).toEqual([mine])
+    } finally {
+      await s2.stop()
+      void up2.stop()
+    }
+  })
+
+  test('X is asked for by id when a post is missing from the timeline or the timeline is refused', async () => {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url })
+    try {
+      const c2 = await signIn(s2)
+      await connectAll(c2)
+      for (const refused of [false, true]) {
+        const p = await c2.ok('posts.save', { channels: ['x'], text: 'Hi', action: 'now' })
+        await waitForPost(c2, p.id, 'published')
+        up2.state.xPosts.length = 0
+        if (refused)
+          up2.fail['api.x.com/2/users/42/tweets'] = { status: 403, body: { detail: 'No' } }
+        up2.clear()
+        const r = await c2.ok('analytics.report', { days: 7 })
+        expect([refused, r.failed, r.top.every((t: any) => t.impressions === 500)]).toEqual([
+          refused,
+          [],
+          true,
+        ])
+        expect(xReads(up2)).toEqual([1, 1])
+      }
+    } finally {
+      await s2.stop()
+      void up2.stop()
+    }
+  })
+
+  test('with hundreds of posts made on X itself between yours, the rest are asked for by id', async () => {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url })
+    try {
+      const c2 = await signIn(s2)
+      await connectAll(c2)
+      const ids: string[] = []
+      for (const text of ['First', 'Last']) {
+        const p = await c2.ok('posts.save', { channels: ['x'], text, action: 'now' })
+        ids.push((await waitForPost(c2, p.id, 'published')).targets[0].remoteId)
+      }
+      // 600 posts typed on X, then the last one.
+      const id = (n: number) => ({ id: String(1900000000000000000n + BigInt(n)), by: '42' })
+      up2.state.xPosts = [id(600), ...up2.state.xPosts.slice(1)]
+      up2.state.xPosts.splice(1, 0, ...Array.from({ length: 600 }, (_, i) => id(599 - i)))
+      const db = serverDb(s2)
+      db.run('UPDATE post_targets SET remote_id = ? WHERE remote_id = ?', [id(600).id, ids[1]])
+      db.close()
+      up2.clear()
+      const r = await c2.ok('analytics.report', { days: 7 })
+      expect(r.kpis.current.impressions).toBe(1000)
+      expect(xReads(up2)).toEqual([5, 1])
+      expect(up2.find((x) => x.method === 'GET' && x.path === '/2/tweets')[0].query.ids).toBe(
+        ids[0],
+      )
+    } finally {
+      await s2.stop()
+      void up2.stop()
+    }
+  })
+
+  test('X is asked for the name of someone who replies once, not at every reply', async () => {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url })
+    try {
+      const c2 = await signIn(s2)
+      await connectAll(c2)
+      up2.state.xPeople['8'] = { name: 'Yara', username: 'yara' }
+      const reply = (id: string, author_id: string) => ({
+        id,
+        text: 'Hello',
+        author_id,
+        conversation_id: id,
+        created_at: new Date().toISOString(),
+      })
+      const names = () => up2.find((x) => x.path === '/2/users').map((x) => x.query.ids)
+      up2.state.xMentions = [reply('901', '7')]
+      await c2.ok('inbox.sync')
+      expect(names()).toEqual(['7'])
+      up2.state.xMentions = [reply('903', '8'), reply('902', '7')]
+      await c2.ok('inbox.sync')
+      expect(names()).toEqual(['7', '8'])
+      up2.state.xMentions = [reply('905', '8'), reply('904', '7')]
+      await c2.ok('inbox.sync')
+      expect(names()).toEqual(['7', '8'])
+      const { threads } = await c2.ok('inbox.threads', { limit: 20 })
+      expect(threads.map((t: any) => t.author).toSorted()).toEqual([
+        'Xavier',
+        'Xavier',
+        'Xavier',
+        'Yara',
+        'Yara',
+      ])
     } finally {
       await s2.stop()
       void up2.stop()
@@ -1793,10 +1925,7 @@ describe('saving X credits on older posts', () => {
     const c3 = await signIn(s3, 'full', 'Again')
     up2.clear()
     await c3.ok('analytics.report', { days: 7 })
-    const asked = up2
-      .find((x) => x.method === 'GET' && x.path === '/2/tweets')
-      .flatMap((x) => x.query.ids.split(','))
-    expect(asked).toEqual([ids[1]])
+    expect(xAsked(up2)).toEqual([ids[1]])
     await s3.stop()
     // Ten days on, the old post counts toward the week before, which the page compares with.
     const db2 = new Database(join(s2.dataDir, 'wingpost.sqlite'))
@@ -1855,10 +1984,7 @@ describe('saving X credits on older posts', () => {
         )
       fetched(Date.now() - 2 * day, ids[0])
       fetched(Date.now() - 14 * day, ids[1])
-      const asked = () =>
-        up2
-          .find((x) => x.method === 'GET' && x.path === '/2/tweets')
-          .flatMap((x) => x.query.ids.split(','))
+      const asked = () => xAsked(up2)
       up2.clear()
       await c2.ok('analytics.report', { days: 90 })
       expect(asked()).toEqual([ids[1]])
@@ -3237,9 +3363,9 @@ describe('analytics when a read goes wrong', () => {
       const p = await c.ok('posts.save', { channels: ['x'], text: 'New', action: 'now' })
       await waitForPost(c, p.id, 'published')
       expect((await c.ok('analytics.report', { days: 7 })).failed).toEqual([])
-      up.fail['api.x.com/2/tweets'] = { status: 503, body: { detail: 'down' }, method: 'GET' }
+      up.fail['api.x.com/2/users/42/tweets'] = { status: 503, body: { detail: 'down' } }
       expect((await c.ok('analytics.report', { days: 30 })).failed).toHaveLength(1)
-      delete up.fail['api.x.com/2/tweets']
+      delete up.fail['api.x.com/2/users/42/tweets']
       expect((await c.ok('analytics.report', { days: 7 })).failed).toEqual([])
     } finally {
       await stop()

@@ -88,6 +88,12 @@ export function startUpstream() {
   const state = {
     bskyNotifications: [] as any[],
     xMentions: [] as any[],
+    /** What each account posted on X, newest first. */
+    xPosts: [] as any[],
+    xPeople: { 7: { name: 'Xavier', username: 'xav' } } as Record<
+      string,
+      { name: string; username: string }
+    >,
     fbComments: [] as any[], // oldest first
     fbDeclined: [] as string[], // permissions the user unticked in the Facebook dialog
     fbPostTime: new Date().toISOString(),
@@ -366,10 +372,50 @@ export function startUpstream() {
                   : {}),
               },
             })
-          if (p === '/2/tweets' && req.method === 'POST')
-            return json({ data: { id: `t${++seq}`, text: body.text } })
+          if (p === '/2/tweets' && req.method === 'POST') {
+            const id = String(1800000000000000000n + BigInt(++seq))
+            // The account's own posts, for its timeline.
+            const by = auth.includes('oauth_token="at2"') ? '43' : '42'
+            state.xPosts.unshift({ id, by, reply: !!body.reply })
+            return json({ data: { id, text: body.text } })
+          }
           if (p.startsWith('/2/tweets/') && req.method === 'DELETE')
             return json({ data: { deleted: true } })
+          const xNumbers = {
+            public_metrics: {
+              impression_count: 500,
+              like_count: 10,
+              retweet_count: 2,
+              quote_count: 0,
+              reply_count: 1,
+            },
+          }
+          // Newest first, in pages, only what was asked for.
+          const own = p.match(/^\/2\/users\/(4[23])\/tweets$/)
+          if (own) {
+            const q = u.searchParams
+            const from = Number(q.get('pagination_token') ?? 0),
+              n = Number(q.get('max_results') ?? 10)
+            const all = state.xPosts.filter(
+              (t: any) =>
+                t.by === own[1] &&
+                !(t.reply && q.get('exclude')?.includes('replies')) &&
+                BigInt(t.id) > BigInt(q.get('since_id') ?? 0) &&
+                BigInt(t.id) < BigInt(q.get('until_id') ?? '9000000000000000000'),
+            )
+            const page = all.slice(from, from + n)
+            return json({
+              data: page.length ? page.map((t: any) => ({ id: t.id, ...xNumbers })) : undefined,
+              meta: from + n < all.length ? { next_token: String(from + n) } : {},
+            })
+          }
+          if (p === '/2/users')
+            return json({
+              data: (u.searchParams.get('ids') ?? '')
+                .split(',')
+                .map((id) => state.xPeople[id] && { id, ...state.xPeople[id] })
+                .filter(Boolean),
+            })
           // v2 media upload: initialize, append, finalize (video is "processed" once), status, alt text.
           if (p === '/2/media/upload/initialize') {
             const id = `media${++seq}`
@@ -413,7 +459,6 @@ export function startUpstream() {
             const page = since.slice(from, from + n)
             return json({
               data: page.length ? page : undefined,
-              includes: { users: [{ id: '7', name: 'Xavier', username: 'xav' }] },
               meta: from + n < since.length ? { next_token: String(from + n) } : {},
             })
           }
@@ -421,13 +466,7 @@ export function startUpstream() {
             return json({
               data: (u.searchParams.get('ids') ?? '').split(',').map((id) => ({
                 id,
-                public_metrics: {
-                  impression_count: 500,
-                  like_count: 10,
-                  retweet_count: 2,
-                  quote_count: 0,
-                  reply_count: 1,
-                },
+                ...xNumbers,
               })),
             })
         }
