@@ -92,15 +92,29 @@ export function useUploads() {
   const [percent, setPercent] = React.useState<number | null>(null)
   const going = React.useRef({ batches: 0, sent: 0, all: 0, stop: new AbortController() })
   const upload = async (files: File[], done: (r: Uploaded[]) => string | void) => {
-    if (!going.current.batches)
+    // Files added after Cancel are new ones, even while the cancelled ones wind down.
+    if (!going.current.batches || going.current.stop.signal.aborted)
       going.current = { batches: 0, sent: 0, all: 0, stop: new AbortController() }
     const g = going.current
-    const show = () => setPercent(Math.floor((g.sent / (g.all || 1)) * 100))
+    const show = () => {
+      if (going.current === g) setPercent(Math.floor((g.sent / (g.all || 1)) * 100))
+    }
     g.batches++
     for (const f of files) g.all += f.size
     show()
-    // A phone left alone locks after a minute, which stops the upload. (Only over https.)
-    const awake = await navigator.wakeLock?.request('screen').catch(() => null)
+    // A phone left alone locks after a minute, which stops the upload. (Only over https.) Leaving
+    // the page lets go of the lock, so coming back asks for it again.
+    let awake: WakeLockSentinel | undefined
+    let over = false
+    const stayAwake = () => {
+      if (document.hidden) return
+      navigator.wakeLock
+        ?.request('screen')
+        .then((lock) => (over ? lock.release() : void (awake = lock)))
+        .catch(() => {})
+    }
+    document.addEventListener('visibilitychange', stayAwake)
+    stayAwake()
     await act(
       uploadFiles(files, g.stop.signal, (n) => {
         g.sent += n
@@ -108,8 +122,10 @@ export function useUploads() {
       }),
       done,
     )
+    over = true
+    document.removeEventListener('visibilitychange', stayAwake)
     void awake?.release()
-    if (!--g.batches) setPercent(null)
+    if (!--g.batches && going.current === g) setPercent(null)
   }
   return { percent, upload, cancel: () => going.current.stop.abort() }
 }
@@ -214,7 +230,7 @@ export function Media() {
                 onClick={() => !uploading && input.current?.click()}
               >
                 <Icon n="upload" /> {uploading ? 'Uploading…' : 'Upload'}
-                {uploading && <span aria-hidden>{percent}%</span>}
+                {uploading && <span>{percent}%</span>}
               </button>
               {uploading && (
                 <button

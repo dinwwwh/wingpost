@@ -621,41 +621,42 @@ export async function fit(m: MediaFile, takes: Media): Promise<MediaFile> {
   const type = !!takes.imageTypes && !takes.imageTypes.includes(m.mime)
   const big = tooLarge(m, takes)
   if (m.kind !== 'image' || !shrinks(m.mime) || !(over || type || big || takes.keepsExif)) return m
-  const src = await m.file.bytes()
-  const exif = !!takes.keepsExif && (m.mime === 'image/jpeg' || hasExifChunk(src, m.mime))
-  if (!(over || exif || type || big)) return m
-  // Only its EXIF must go: a PNG or WebP stays one, so see-through parts do not turn black.
-  if (!(over || type || big) && m.mime !== 'image/jpeg') {
-    const img = new Bun.Image(src, LIMIT)
-    const out = await oneAtATime(() =>
-      (m.mime === 'image/png' ? img.png() : img.webp()).blob(),
-    ).catch(() => null)
-    if (out && (!max || out.size <= max)) return { ...m, size: out.size, file: out }
-  }
-  for (const [side, quality] of [
-    [2048, 85],
-    [2048, 70],
-    [1600, 70],
-    [1200, 70],
-    [1024, 60],
-  ]) {
-    const img = new Bun.Image(src, LIMIT)
-      .resize(side, side, { fit: 'inside', withoutEnlargement: true })
-      .jpeg({ quality })
-    const out = await oneAtATime(() => img.blob()).catch(() => null)
-    if (!out) break // not an image it can read
-    if (!max || out.size <= max)
-      return {
-        ...m,
-        mime: 'image/jpeg',
-        size: out.size,
-        file: out,
-        width: img.width,
-        height: img.height,
-      }
-  }
-  if (!over) return m // not a JPEG it can read: it goes as it is
-  throw new UserError(
-    `${m.name} is larger than ${+(max / 1_000_000).toFixed(1)} MB and could not be made smaller.`,
-  )
+  // One photo at a time from here, its bytes too: a carousel to four channels is forty of them.
+  return oneAtATime(async () => {
+    const src = await m.file.bytes()
+    const exif = !!takes.keepsExif && (m.mime === 'image/jpeg' || hasExifChunk(src, m.mime))
+    if (!(over || exif || type || big)) return m
+    // Only its EXIF must go: a PNG or WebP stays one, so see-through parts do not turn black.
+    if (!(over || type || big) && m.mime !== 'image/jpeg') {
+      const img = new Bun.Image(src, LIMIT)
+      const out = await (m.mime === 'image/png' ? img.png() : img.webp()).blob().catch(() => null)
+      if (out && (!max || out.size <= max)) return { ...m, size: out.size, file: out }
+    }
+    for (const [side, quality] of [
+      [2048, 85],
+      [2048, 70],
+      [1600, 70],
+      [1200, 70],
+      [1024, 60],
+    ]) {
+      const img = new Bun.Image(src, LIMIT)
+        .resize(side, side, { fit: 'inside', withoutEnlargement: true })
+        .jpeg({ quality })
+      const out = await img.blob().catch(() => null)
+      if (!out) break // not an image it can read
+      if (!max || out.size <= max)
+        return {
+          ...m,
+          mime: 'image/jpeg',
+          size: out.size,
+          file: out,
+          width: img.width,
+          height: img.height,
+        }
+    }
+    if (!over) return m // not a JPEG it can read: it goes as it is
+    throw new UserError(
+      `${m.name} is larger than ${+(max / 1_000_000).toFixed(1)} MB and could not be made smaller.`,
+    )
+  })
 }

@@ -864,6 +864,24 @@ describe('publishing a post', () => {
     expect(mast.body.file).toBe('<file trip.mp4 90000000>')
   })
 
+  test('four big photos go to three channels without running a small server out of memory', async () => {
+    await connectMastodon(c)
+    // Noise, so each is 18 MB as a PNG: too big for these channels, which get smaller JPEGs.
+    const big = photo(3000, 2000)
+    const files = []
+    for (let i = 0; i < 4; i++) files.push(await addFile(c, big, `big-${i}.png`))
+    const rise = memoryRise(s)
+    const p = await c.ok('posts.save', {
+      channels: ['x', 'bluesky', 'mastodon'],
+      text: 'Four from the trip',
+      media: files.map((m) => ({ id: m.id })),
+      action: 'now',
+    })
+    await waitForPost(c, p.id, 'published', 30_000)
+    // One photo is opened at a time; before, all twelve were read at once.
+    expect(rise()).toBeLessThan(170)
+  }, 40_000)
+
   test('a Threads post with more than five links is refused before anything is sent', async () => {
     await connectThreads(c)
     const links = (n: number) =>

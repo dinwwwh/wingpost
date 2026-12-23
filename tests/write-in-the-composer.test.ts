@@ -559,12 +559,12 @@ describe('the composer', () => {
     })
     await see(dialog.getByText(/^[1-9]\d?%$/))
     await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
-    await gone(dialog.getByText('Uploading…'))
-    // Ready to go on: nothing was added, and another file can be.
+    // Ready to go on at once: nothing was added, and another file can be.
     await dialog
       .locator('input[type=file][multiple]')
       .setInputFiles({ name: 'right-one.png', mimeType: 'image/png', buffer: PNG })
     await see(dialog.locator('.mname'), 'right-one.png')
+    await gone(dialog.getByText('Uploading…'))
     const names = (await c.ok('media.list')).items.map((m: any) => m.name)
     expect(names).toContain('right-one.png')
     expect(names).not.toContain('wrong-one.mp4')

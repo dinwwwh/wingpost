@@ -174,7 +174,9 @@ const slim = (p: posts.PostDTO) => ({
   /** Where it can be seen, by channel id: only channels it is out on. */
   links: Object.fromEntries(
     p.targets.flatMap((t) =>
-      t.status === 'published' && t.remoteUrl ? [[t.channelId, t.remoteUrl]] : [],
+      t.status === 'published' && t.remoteUrl && t.takedown !== 'done' && t.takedown !== 'hand'
+        ? [[t.channelId, t.remoteUrl]]
+        : [],
     ),
   ),
   thread: p.thread,
