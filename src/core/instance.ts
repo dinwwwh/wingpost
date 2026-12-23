@@ -206,8 +206,11 @@ function bodySize(b: unknown): number {
   return 0
 }
 
-/** Slow uplinks: an upload gets one more second for every 256 KB it carries. */
-const UPLOAD_BYTES_PER_SEC = 256 * 1024
+/**
+ * An upload gets one more second for every 64 KB it carries: a home connection's uplink is slow,
+ * and a video going to six channels at once shares it.
+ */
+const UPLOAD_BYTES_PER_SEC = 64 * 1024
 
 /** What fetch fails with before anything is sent. */
 const NO_CONNECTION = new Set([

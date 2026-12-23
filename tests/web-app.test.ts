@@ -68,6 +68,54 @@ describe('the web app', () => {
     expect(csp).toContain("frame-ancestors 'none'")
   })
 
+  test('opening the app asks no other server for anything: its fonts come with it, Vietnamese too', async () => {
+    const page = track(await browser.newPage())
+    const elsewhere: string[] = []
+    page.on('request', (r) => {
+      if (!/^(data|blob):/.test(r.url()) && !r.url().startsWith(s.base)) elsewhere.push(r.url())
+    })
+    await login(page, 'full', 'No Google')
+    await see(page.getByRole('heading', { name: 'Where do you post?' }))
+    const loaded = await page.evaluate(async () => {
+      const all = await Promise.all(
+        ['Inter Variable', 'JetBrains Mono Variable', 'Instrument Serif'].map((f) =>
+          document.fonts.load(`16px "${f}"`, 'Cà phê sữa đá'),
+        ),
+      )
+      return all.map((faces) => faces.length > 0 && faces.every((f) => f.status === 'loaded'))
+    })
+    expect(loaded).toEqual([true, true, true])
+    expect(elsewhere).toEqual([])
+    await page.close()
+  })
+
+  test('can be installed behind a proxy that asks for its own sign-in (Cloudflare Access, Authelia)', async () => {
+    const gate = Bun.serve({
+      port: 0,
+      fetch(req) {
+        const u = new URL(req.url)
+        if (!req.headers.get('cookie')?.includes('gate=open'))
+          return new Response('Sign in to the proxy first', { status: 401 })
+        return fetch(new URL(u.pathname + u.search, s.base), {
+          method: req.method,
+          headers: req.headers,
+          body: req.body,
+        })
+      },
+    })
+    const ctx = await browser.newContext()
+    try {
+      await ctx.addCookies([{ name: 'gate', value: 'open', url: gate.url.href }])
+      const page = await ctx.newPage()
+      await page.goto(gate.url.href)
+      const { data } = await (await ctx.newCDPSession(page)).send('Page.getAppManifest')
+      expect(JSON.parse(data!).name).toBe('Wingpost')
+    } finally {
+      await ctx.close()
+      await gate.stop(true)
+    }
+  })
+
   test('opens offline after the first visit, says the server cannot be reached rather than asking to sign in, and comes back by itself', async () => {
     const ctx = await browser.newContext()
     const page = track(await ctx.newPage())

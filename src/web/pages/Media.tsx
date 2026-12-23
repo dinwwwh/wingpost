@@ -1,10 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
+import { BRAND } from '../../brand'
 import { useApp } from '../ctx'
 import {
   api,
-  ask,
   bytes,
   IMAGE_TYPES,
   isPhone,
@@ -13,6 +13,7 @@ import {
   type MediaItem,
   orpc,
   plural,
+  sendFile,
   shortDate,
   showDetail,
   url,
@@ -40,32 +41,77 @@ async function heicAsJpeg(f: File): Promise<File> {
   }
 }
 
+type Uploaded = Pick<MediaItem, 'id' | 'name' | 'kind' | 'alt' | 'path'>
+
 /**
  * Uploads files one at a time, each as the body (oRPC is JSON only), and returns the ones that
- * made it: a file that fails says why and the rest still go up. Plain JSON, so only the fields
- * used here (dates would arrive as strings).
+ * made it: a file that fails says why and the rest still go up. `sent` hears the bytes as they go.
+ * Plain JSON, so only the fields used here (dates would arrive as strings).
  */
-export async function uploadFiles(
-  files: FileList | File[],
-): Promise<Pick<MediaItem, 'id' | 'name' | 'kind' | 'alt' | 'path'>[]> {
+async function uploadFiles(
+  files: File[],
+  signal: AbortSignal,
+  sent: (bytes: number) => void,
+): Promise<Uploaded[]> {
   const out = []
   for (const file of files) {
+    let part = 0
+    const upTo = (p: number) => {
+      sent((p - part) * file.size)
+      part = p
+    }
     try {
       const f = await heicAsJpeg(file)
       // The server stops larger ones before reading them, with no word on why.
       if (f.size > MAX_UPLOAD) throw new Error(`${f.name} is larger than 512 MB.`)
-      const r = await ask(url(`api/media?name=${encodeURIComponent(f.name)}`), {
-        method: 'POST',
-        body: f,
-      })
+      if (signal.aborted) break
+      const to = url(`api/media?name=${encodeURIComponent(f.name)}`)
+      const r = await sendFile(to, f, signal, upTo)
+      // Not the server's own answer: it takes any file this far.
+      if (r.status === 413)
+        throw new Error(
+          `The proxy in front of ${BRAND.name} refuses a file this large (${bytes(f.size)}). Raise its upload limit.`,
+        )
       if (!r.ok)
         throw new Error((await r.json().catch(() => null))?.error ?? `Upload failed (${r.status})`)
       out.push(await r.json())
     } catch (e) {
+      if (signal.aborted) break
       toastError(e)
     }
+    upTo(1)
   }
   return out
+}
+
+/**
+ * Files on their way up from a page: `percent` of all of them (null when there are none), and
+ * `cancel` for the ones not up yet. A file added while others go up goes up too.
+ */
+export function useUploads() {
+  const [percent, setPercent] = React.useState<number | null>(null)
+  const going = React.useRef({ batches: 0, sent: 0, all: 0, stop: new AbortController() })
+  const upload = async (files: File[], done: (r: Uploaded[]) => string | void) => {
+    if (!going.current.batches)
+      going.current = { batches: 0, sent: 0, all: 0, stop: new AbortController() }
+    const g = going.current
+    const show = () => setPercent(Math.floor((g.sent / (g.all || 1)) * 100))
+    g.batches++
+    for (const f of files) g.all += f.size
+    show()
+    // A phone left alone locks after a minute, which stops the upload. (Only over https.)
+    const awake = await navigator.wakeLock?.request('screen').catch(() => null)
+    await act(
+      uploadFiles(files, g.stop.signal, (n) => {
+        g.sent += n
+        show()
+      }),
+      done,
+    )
+    void awake?.release()
+    if (!--g.batches) setPercent(null)
+  }
+  return { percent, upload, cancel: () => going.current.stop.abort() }
 }
 
 export function Thumb({
@@ -97,8 +143,8 @@ export function Media() {
   const items = q.data?.items ?? []
   const [f, setF] = React.useState<Filter>('all')
   const [sel, setSel] = React.useState<string | null>(null)
-  const [uploads, setUploads] = React.useState(0)
-  const uploading = uploads > 0
+  const { percent, upload, cancel } = useUploads()
+  const uploading = percent !== null
   const input = React.useRef<HTMLInputElement>(null)
   const shown = items.filter(matches(f))
   const cur = items.find((m) => m.id === sel) ?? null
@@ -112,18 +158,15 @@ export function Media() {
     setSel(null)
   }
 
-  // Files dropped while others go up go up too, as in the composer: none is left out.
   async function onFiles(list: FileList | null) {
     if (!list?.length) return
     const files = [...list]
     if (input.current) input.current.value = ''
-    setUploads((n) => n + 1)
-    await act(uploadFiles(files), (r) => {
+    await upload(files, (r) => {
       if (!r.length) return
       setSel(r[0].id)
       return r.length === 1 ? `Uploaded ${r[0].name}` : `Uploaded ${r.length} files`
     })
-    setUploads((n) => n - 1)
   }
   return (
     <div
@@ -171,7 +214,20 @@ export function Media() {
                 onClick={() => !uploading && input.current?.click()}
               >
                 <Icon n="upload" /> {uploading ? 'Uploading…' : 'Upload'}
+                {uploading && <span aria-hidden>{percent}%</span>}
               </button>
+              {uploading && (
+                <button
+                  type="button"
+                  className="ghost"
+                  onClick={() => {
+                    cancel()
+                    uploadBtn.current?.focus()
+                  }}
+                >
+                  Cancel
+                </button>
+              )}
             </>
           )}
         </div>

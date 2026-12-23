@@ -21,10 +21,38 @@ export const url = (p: string) => new URL(p, document.baseURI).toString()
  * web page: that is no answer from the server, so it fails as the network does (`unreachable`).
  */
 export async function ask(to: string, init: RequestInit) {
-  const r = await fetch(to, init)
+  return fromServer(await fetch(to, init))
+}
+function fromServer(r: Response) {
   if (r.ok && r.headers.get('content-type')?.includes('text/html'))
     throw new TypeError('Failed to fetch: a web page answered')
   return r
+}
+
+/** `ask` for sending a file: `sent` hears how much of it is up (0 to 1), which fetch cannot say. */
+export async function sendFile(
+  to: string,
+  file: File,
+  signal: AbortSignal,
+  sent: (part: number) => void,
+) {
+  const x = new XMLHttpRequest()
+  await new Promise((ok, fail) => {
+    x.open('POST', to)
+    // An empty file is all up from the start.
+    x.upload.addEventListener('progress', (e) => sent(e.total ? e.loaded / e.total : 1))
+    x.addEventListener('load', ok)
+    x.addEventListener('abort', fail)
+    x.addEventListener('error', () => fail(new TypeError('Failed to fetch: the upload was cut')))
+    signal.addEventListener('abort', () => x.abort())
+    x.send(file)
+  })
+  return fromServer(
+    new Response(x.responseText, {
+      status: x.status,
+      headers: { 'content-type': x.getResponseHeader('content-type') ?? '' },
+    }),
+  )
 }
 
 let moving = false

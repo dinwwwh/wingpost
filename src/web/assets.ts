@@ -1,5 +1,5 @@
 import { readdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 
 import type { BunFile } from 'bun'
 
@@ -13,7 +13,7 @@ const NAMING = {
 
 /** PWA links that point at files the server makes (not bundled), added after the bundler runs. */
 const PWA_HEAD =
-  '<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="favicon.ico" sizes="48x48"><link rel="icon" href="favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="apple-touch-icon.png">'
+  '<link rel="manifest" crossorigin="use-credentials" href="manifest.webmanifest"><link rel="icon" href="favicon.ico" sizes="48x48"><link rel="icon" href="favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="apple-touch-icon.png">'
 export const withPwaHead = (html: string) => html.replace('</head>', PWA_HEAD + '</head>')
 
 /** Bundles the web app with Bun.build. Used by `bun run dev` and by the build script. */
@@ -23,6 +23,8 @@ export async function buildWeb(outdir?: string) {
     outdir,
     naming: NAMING,
     publicPath: './',
+    // Else every alphabet's font goes into the stylesheet: they are served beside it (`fontFiles`).
+    external: ['*.woff', '*.woff2'],
     minify: !!outdir,
     sourcemap: outdir ? 'none' : 'inline',
     target: 'browser',
@@ -30,6 +32,19 @@ export async function buildWeb(outdir?: string) {
   })
   if (!r.success) throw new AggregateError(r.logs, 'Web build failed')
   return r
+}
+
+/** The fonts app.css imports, at the paths its stylesheet asks for them (one file per alphabet). */
+export function fontFiles(): Map<string, BunFile> {
+  const m = new Map<string, BunFile>()
+  const modules = join(import.meta.dir, '../../node_modules')
+  for (const g of [
+    '@fontsource-variable/{inter,jetbrains-mono}/files/*-wght-normal.woff2',
+    '@fontsource/instrument-serif/files/*.woff2',
+  ])
+    for (const f of new Bun.Glob(g).scanSync(modules))
+      m.set(`assets/files/${basename(f)}`, Bun.file(join(modules, f)))
+  return m
 }
 
 /** Where the build script writes the web app; the binary embeds it under this same path. */
@@ -63,7 +78,7 @@ export async function loadWebAssets(): Promise<WebAssets> {
     }
   }
   const r = await buildWeb()
-  const files = publicFiles()
+  const files = new Map<string, Blob>([...publicFiles(), ...fontFiles()])
   let indexHtml = ''
   for (const o of r.outputs) {
     const rel = o.path.replace(/^\.?\//, '').replace(/^.*?(assets\/)/, '$1')

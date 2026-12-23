@@ -1,5 +1,6 @@
 import { isIP } from 'node:net'
 
+import { Unreached } from './errors'
 import type { Instance } from './instance'
 
 /** True for loopback, private, link-local (cloud metadata), CGNAT, multicast and other non-public addresses. */
@@ -53,17 +54,28 @@ export async function fetchPublicOnce(inst: Instance, u: URL, init: RequestInit 
   if (!addrs.length) throw new Error(`Could not find ${host}.`)
   if (addrs.some(isPrivateAddress))
     throw new Error(`${host} is a private address, so it cannot be downloaded.`)
-  const to = new URL(u)
-  to.hostname = isIP(addrs[0]) === 6 ? `[${addrs[0]}]` : addrs[0]
   const headers = new Headers(init.headers)
   headers.set('host', u.host)
-  return inst.fetch(to, {
-    ...init,
-    headers,
-    redirect: 'manual',
-    // The certificate is still checked against the name, not the address.
-    ...(isIP(host) ? {} : { tls: { serverName: host } }),
-  })
+  const ask = (addr: string) => {
+    const to = new URL(u)
+    to.hostname = isIP(addr) === 6 ? `[${addr}]` : addr
+    return inst.fetch(to, {
+      ...init,
+      headers,
+      redirect: 'manual',
+      // The certificate is still checked against the name, not the address.
+      ...(isIP(host) ? {} : { tls: { serverName: host } }),
+    })
+  }
+  // One may be out of reach, say an IPv6 address from a network without IPv6: on to the next.
+  for (const addr of addrs.slice(0, -1)) {
+    try {
+      return await ask(addr)
+    } catch (e) {
+      if (!(e instanceof Unreached)) throw e
+    }
+  }
+  return ask(addrs.at(-1)!)
 }
 
 /**

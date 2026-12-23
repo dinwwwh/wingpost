@@ -1,7 +1,17 @@
+/* The fonts come with the app: nothing is fetched from another server. */
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/jetbrains-mono';
+@import '@fontsource/instrument-serif/400.css';
+@import '@fontsource/instrument-serif/400-italic.css';
+
 /* Additions on top of the design canvas styles (styles.css is copied verbatim). */
 html,
 body {
   margin: 0;
+}
+.root {
+  --font: 'Inter Variable', system-ui, -apple-system, sans-serif;
+  --mono: 'JetBrains Mono Variable', ui-monospace, monospace;
 }
 body.root {
   min-height: 100vh;
@@ -1826,6 +1836,7 @@ textarea,
 @media (max-width: 640px) {
   .ed-bar > .ed-up {
     display: inline;
+    white-space: nowrap;
   }
 }
 
