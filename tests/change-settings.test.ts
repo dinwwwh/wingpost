@@ -195,8 +195,17 @@ describe('settings and setup', () => {
     const page = track(await ctx.newPage())
     await login(page, 'full', 'Phone settings')
     await page.goto(s.base + 'settings/channels?ch=facebook')
-    await until(async () => (await page.evaluate(() => scrollY)) > 0)
-    const y = await page.evaluate(() => scrollY)
+    // Once everything above has loaded and the page rests.
+    let y = 0
+    await until(
+      async () => {
+        const was = y
+        y = await page.evaluate(() => scrollY)
+        return y > 0 && y === was
+      },
+      10_000,
+      500,
+    )
     // Renamed on another device: the next look brings it, and the page does not jump.
     const fresh = page.waitForResponse('**/api/rpc/state')
     await c.ok('settings.saveGeneral', { workspaceName: 'Moved', timezone: before.timezone })
