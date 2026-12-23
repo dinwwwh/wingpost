@@ -13,7 +13,7 @@ import {
   restoreNote,
 } from './backup'
 import { type DB, migrate, type Migration, openDatabase, orm } from './db'
-import { httpUrl, UserError } from './errors'
+import { httpUrl, Unreached, UserError } from './errors'
 import { Files } from './files'
 import { Jobs } from './jobs'
 import { createLogger, type Logger } from './log'
@@ -209,6 +209,19 @@ function bodySize(b: unknown): number {
 /** Slow uplinks: an upload gets one more second for every 256 KB it carries. */
 const UPLOAD_BYTES_PER_SEC = 256 * 1024
 
+/** What fetch fails with before anything is sent. */
+const NO_CONNECTION = new Set([
+  'ConnectionRefused',
+  'ECONNREFUSED',
+  'FailedToOpenSocket',
+  'ENOTFOUND',
+  'EAI_AGAIN', // no DNS server answers: the usual one when the internet is down
+  'ENETUNREACH',
+  'ENETDOWN',
+  'EHOSTUNREACH',
+  'EAFNOSUPPORT',
+])
+
 /**
  * A stuck platform API must not hold the job queue forever. The answer must start in time; its
  * body (a big download) may take longer, as long as it keeps coming.
@@ -245,6 +258,9 @@ function withTimeout(f: typeof fetch, base: number): typeof fetch {
     } catch (e) {
       clearTimeout(timer)
       if (stop.signal.aborted) throw new Error((stop.signal.reason as Error).message, { cause: e })
+      const code = String((e as { code?: unknown } | null)?.code)
+      if (NO_CONNECTION.has(code)) throw new Unreached(`Could not reach ${host}`, { cause: e })
+      if (code === 'ECONNRESET') throw new Error(`The connection to ${host} was cut`, { cause: e })
       throw e
     }
     if (!res.body) {

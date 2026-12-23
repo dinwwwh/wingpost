@@ -1269,9 +1269,52 @@ describe('when a platform cannot be reached', () => {
       })
       // Nothing left the server, so it is safe to send again (Telegram cannot be asked what it got).
       expect(t.status).toBe('pending')
-      expect(t.error).toMatch(/^ECONNREFUSED/)
+      expect(t.error).toBe('Could not reach api.telegram.org')
     } finally {
       await s2.stop()
+    }
+  }, 30_000)
+
+  test('a post due while a platform cannot be reached waits, and says when it is tried again', async () => {
+    const up2 = startUpstream()
+    const a = await startServer({ upstream: up2.url })
+    await connectTelegram(await signIn(a, 'full', 'Laptop'))
+    await a.stop()
+    await up2.stop()
+    const b = await startServer({
+      upstream: up2.url,
+      dataDir: a.dataDir,
+      env: { WINGPOST_RETRY_BASE_MS: '1200000' },
+    })
+    try {
+      const c2 = await signIn(b, 'full', 'Laptop')
+      const p = await c2.ok('posts.save', { channels: ['telegram'], text: 'Hello', action: 'now' })
+      const got = await until(async () => {
+        const x = await c2.ok('posts.get', { id: p.id })
+        return x.failReason && x
+      })
+      expect(got.status).toBe('scheduled')
+      expect(got.failReason).toMatch(
+        /^Telegram: Could not reach api\.telegram\.org\. Trying again at \d/,
+      )
+    } finally {
+      await b.stop()
+    }
+  }, 30_000)
+
+  test('a post outlives a platform that is down for a while', async () => {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url })
+    try {
+      const c2 = await signIn(s2, 'full', 'Laptop')
+      await connectTelegram(c2)
+      // Down for the first seven tries: about an hour with the real waits.
+      up2.fail['/sendMessage'] = { status: 503, body: { ok: false }, times: 7 }
+      const p = await c2.ok('posts.save', { channels: ['telegram'], text: 'Hello', action: 'now' })
+      expect((await waitForPost(c2, p.id, 'published', 20_000)).attempts).toBe(8)
+    } finally {
+      await s2.stop()
+      await up2.stop()
     }
   }, 30_000)
 })

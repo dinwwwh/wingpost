@@ -149,7 +149,7 @@ export async function startServer(
   const env = {
     ...process.env,
     WINGPOST_JOB_INTERVAL_MS: '200',
-    WINGPOST_RETRY_BASE_MS: '300',
+    WINGPOST_RETRY_BASE_MS: '50',
     ...(opts.upstream ? { WINGPOST_UPSTREAM_OVERRIDE: opts.upstream } : {}),
     ...opts.env,
   }

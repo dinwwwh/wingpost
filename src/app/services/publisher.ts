@@ -303,7 +303,10 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
         set({ status: again ? 'pending' : 'failed', error: msg, retryAt: ms ? retryAt : null })
         if (again) waits.set(id, ms)
         inst.log.warn(`publish ${postId} to ${id} failed`, msg)
-        return `${name}: ${next(msg, ms, retryAt)}`
+        // The queue waits its usual time too, unless this was the last try.
+        const usual = again && !last ? inst.jobs.backoff(job.attempts - job.waits) : 0
+        const wait = Math.max(ms, usual)
+        return `${name}: ${next(msg, wait, shift(inst.now(), wait))}`
       }
     })
   }

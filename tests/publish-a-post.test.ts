@@ -1752,7 +1752,7 @@ describe('publishing a post', () => {
     }
     const p = await c.ok('posts.save', { channels: ['x', 'bluesky'], text: 'Flaky', action: 'now' })
     const failed = await waitForPost(c, p.id, 'failed', 15_000)
-    expect(failed.attempts).toBe(4)
+    expect(failed.attempts).toBe(8)
     expect(failed.failReason).toContain('X: X post failed (503)')
     expect(failed.targets.find((t: any) => t.channelId === 'bluesky').status).toBe('published')
     const state = await c.ok('state')
