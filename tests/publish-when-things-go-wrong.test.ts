@@ -2724,12 +2724,13 @@ describe('a part or a file turned down by Threads or Instagram', () => {
     await c.ok('posts.retry', { id: p.id })
     await waitForPost(c, p.id, 'published')
     await c.ok('settings.savePublicUrl', { url: s.base })
-    const said = (host: string) =>
-      up
-        .find((x) => x.host === host && x.method === 'POST')
-        .flatMap((x) => x.body.text ?? x.body.message ?? [])
-    expect(said('graph.threads.net')).toEqual(['Part two', 'Link in bio'])
-    expect(said('graph.instagram.com')).toEqual(['Link in bio'])
+    const sent = (host: string) => up.find((x) => x.host === host && x.method === 'POST')
+    expect(sent('graph.threads.net').flatMap((x) => x.body.text ?? [])).toEqual([
+      'Part two',
+      'Link in bio',
+    ])
+    // Only the comment: not the photo again.
+    expect(sent('graph.instagram.com').map((x) => x.body)).toEqual([{ message: 'Link in bio' }])
   })
 
   test('a photo Threads turns down in a carousel says which photo to replace', async () => {

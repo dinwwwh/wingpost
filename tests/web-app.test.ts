@@ -513,6 +513,12 @@ describe('the web app', () => {
     await sw.click()
     await see(page.locator('.card-h p'), 'This device gets a notification')
     expect(await pushed()).toBe(1)
+    // Turned off with the switch, and on again.
+    await sw.click()
+    await see(page.locator('.card-h p'), 'Get a notification when someone replies')
+    expect(await pushed()).toBe(0)
+    await sw.click()
+    await see(page.locator('.card-h p'), 'This device gets a notification')
 
     // Signing out here turns them off on this device, and they show as off after signing in again.
     await page.goto(s.base + 'settings/access')

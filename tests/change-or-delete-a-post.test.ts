@@ -215,6 +215,13 @@ describe('a thread or text left out after a change on Telegram or Discord', () =
   })
 
   test('in a Discord forum too, the rest goes in the forum post already opened', async () => {
+    const webhook = (n: number) =>
+      c3.ok('channels.saveKeys', {
+        id: 'discord',
+        keys: { webhook: `https://discord.com/api/webhooks/${n}/dc-secret` },
+      })
+    await webhook(112)
+    await c3.ok('channels.test', { id: 'discord' })
     up.state.dcForum = true
     // Part one is refused for want of a title, then opens the forum post; part two finds no webhook.
     up.fail['discord.com/api/webhooks/112/dc-secret'] = {
@@ -231,10 +238,7 @@ describe('a thread or text left out after a change on Telegram or Discord', () =
       action: 'now',
     })
     const first = (await waitForPost(c3, p.id, 'failed')).targets[0].remoteId
-    await c3.ok('channels.saveKeys', {
-      id: 'discord',
-      keys: { webhook: 'https://discord.com/api/webhooks/111/dc-secret' },
-    })
+    await webhook(111)
     await c3.ok('channels.test', { id: 'discord' })
     up.clear()
     await c3.ok('posts.retry', { id: p.id })
@@ -1119,7 +1123,7 @@ describe('deleting a post while a platform is down, signed out or never answered
     up.clear()
     return p.id as string
   }
-  const deletes = () => up.find((x) => x.method === 'DELETE' || /delete/i.test(x.path)).length
+  const deletes = () => up.find((x) => x.method === 'DELETE' || /delete/i.test(x.path))
 
   test('a platform down for a moment is asked again by itself, no sooner than it says', async () => {
     const id = await out('x', 'Down for a moment')
@@ -1127,7 +1131,7 @@ describe('deleting a post while a platform is down, signed out or never answered
     up.fail['api.x.com/2/tweets/'] = { ...x, status: 503, times: 2 }
     await c.ok('posts.remove', { id })
     await gone(id)
-    expect(deletes()).toBe(3)
+    expect(deletes()).toHaveLength(3)
     const busy = await out('x', 'Busy for two seconds')
     up.fail['api.x.com/2/tweets/'] = {
       ...x,
@@ -1135,11 +1139,11 @@ describe('deleting a post while a platform is down, signed out or never answered
       headers: { 'retry-after': '2' },
       times: 1,
     }
-    const from = Date.now()
     await c.ok('posts.remove', { id: busy })
     await gone(busy)
-    expect(Date.now() - from).toBeGreaterThan(1900)
-    expect(deletes()).toBe(2)
+    const [first, second, ...more] = deletes()
+    expect(second.at - first.at).toBeGreaterThan(1900)
+    expect(more).toEqual([])
   })
 
   test('a platform that stays down is given up on after a while, and Try again finishes it', async () => {
@@ -1156,7 +1160,7 @@ describe('deleting a post while a platform is down, signed out or never answered
       takedown: 'failed',
       error: expect.stringContaining('Down'),
     })
-    expect(deletes()).toBe(8)
+    expect(deletes()).toHaveLength(8)
     delete up.fail['api.x.com/2/tweets/']
     await c.ok('posts.remove', { id })
     const [log] = await c.ok<any[]>('audit.list', { action: 'post.takedown.retry' })
