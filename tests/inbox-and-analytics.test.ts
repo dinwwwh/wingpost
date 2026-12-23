@@ -449,6 +449,34 @@ describe('finishing and answering a conversation', () => {
     return { up2, c2, key, more, stop }
   }
 
+  test('a reply shows while another channel is still being asked', async () => {
+    const { up2, c2, stop } = await fresh()
+    const slow = Promise.withResolvers<void>()
+    try {
+      // X is asked first: its answer waits until the Bluesky reply is seen.
+      up2.fail['/mentions'] = { status: 200, body: {}, lost: true, until: slow.promise }
+      up2.state.bskyNotifications = [
+        {
+          uri: 'at://did:plc:fan/app.bsky.feed.post/q1',
+          cid: 'q1',
+          reason: 'mention',
+          author: { did: 'did:plc:fan', handle: 'fan.bsky.social', displayName: 'Fan' },
+          indexedAt: new Date().toISOString(),
+          record: { text: 'Hello from Bluesky' },
+        },
+      ]
+      const checked = c2.ok('inbox.sync')
+      await until(async () =>
+        (await c2.ok('inbox.threads', {})).threads.some((t: any) => t.channelId === 'bluesky'),
+      )
+      slow.resolve()
+      expect(await checked).toEqual({ added: 1, failed: [], off: [] })
+    } finally {
+      slow.resolve()
+      await stop()
+    }
+  })
+
   test('Reopen leaves a message that came in meanwhile unread', async () => {
     const { c2, key, more, stop } = await fresh()
     try {
@@ -981,6 +1009,28 @@ describe('phone notifications', () => {
     )
   })
 
+  test('a notification that could not be sent during an outage reaches your phone after it, once', async () => {
+    up.fail['api.x.com/2/tweets'] = {
+      status: 403,
+      body: { detail: 'You are not allowed to create a Tweet with duplicate content.' },
+      method: 'POST',
+      times: 1,
+    }
+    const phone = phoneKeys()
+    await c.ok('push.subscribe', { endpoint: 'https://push.example/away', keys: phone.keys })
+    up.fail['push.example/away'] = { status: 503, body: {}, times: 3 }
+    up.clear()
+    const p = await c.ok('posts.save', { channels: ['x'], text: 'Fails unheard', action: 'now' })
+    await waitForPost(c, p.id, 'failed')
+    const pushes = () => up.find((x) => x.path === '/away')
+    await until(async () => pushes().length === 4)
+    expect(phone.read(pushes()[3].body)).toMatchObject({ title: 'A post failed' })
+    await Bun.sleep(1000)
+    expect(pushes()).toHaveLength(4)
+    await c.ok('push.unsubscribe', { endpoint: 'https://push.example/away' })
+    await c.ok('posts.remove', { id: p.id })
+  }, 30_000)
+
   test('a failed post tells your phone', async () => {
     up.fail['api.x.com/2/tweets'] = {
       status: 403,
@@ -1165,10 +1215,10 @@ describe('phone notifications', () => {
       await until(async () => next()?.run_at > Date.now())
     }
     up.clear()
-    // The phone could not be reached: the next day's check tries again.
+    // The phone could not be reached: it is tried again soon.
     up.fail['push.example/live'] = { status: 500, body: {}, times: 1 }
     await day()
-    expect(warned()).toHaveLength(1)
+    await until(async () => warned().length === 2)
     await day()
     expect(warned()).toHaveLength(2)
     // Heard once: the next day's check does not say it again.

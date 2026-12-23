@@ -9,7 +9,7 @@ import { ApiError, AuthExpiredError, isRetryable, platform, said } from '../plat
 import { posts, postTargets, type Takedown } from '../schema'
 import { auditPost } from './audit'
 import * as channels from './channels'
-import { get as getPost, type PostDTO, row as postRow } from './posts'
+import { ATTEMPTS, get as getPost, type PostDTO, row as postRow } from './posts'
 import { notify } from './push'
 
 // A deleted post that is out somewhere is taken down there first, in a background job that goes
@@ -22,13 +22,11 @@ type TargetRow = typeof postTargets.$inferSelect
 export const isLive = (t: TargetRow) =>
   !!t.remoteId || !!t.remoteParts?.some(Boolean) || t.sending != null
 
-const TRIES = 4
-
 export const queue = (inst: Instance, postId: string) =>
   inst.jobs.enqueue(
     'post.takedown',
     { postId },
-    { dedupeKey: `takedown:${postId}`, maxAttempts: TRIES },
+    { dedupeKey: `takedown:${postId}`, maxAttempts: ATTEMPTS },
   )
 
 const where = (postId: string, channelId: string) =>
