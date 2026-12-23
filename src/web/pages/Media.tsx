@@ -298,7 +298,7 @@ export function Media() {
               type="button"
               className="btn sm"
               onClick={() => {
-                focusNew(limit)
+                focusNew()
                 setLimit(limit + PAGE)
               }}
             >

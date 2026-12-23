@@ -361,7 +361,7 @@ export const x: Platform = {
 
   async fetchReplies(ctx, since) {
     const uid = tokenOf(ctx).userId ?? (await this.test(ctx)).id
-    const base = `${API}/users/${uid}/mentions?max_results=100&tweet.fields=created_at,conversation_id,in_reply_to_user_id,referenced_tweets,note_tweet&start_time=${new Date(Math.max(since.getTime(), Date.now() - 6 * 86400_000)).toISOString()}`
+    const base = `${API}/users/${uid}/mentions?max_results=100&tweet.fields=author_id,created_at,conversation_id,note_tweet&start_time=${new Date(Math.max(since.getTime(), Date.now() - 6 * 86400_000)).toISOString()}`
     const out: RemoteReply[] = []
     // X bills each person's name ($0.010 in December 2026, ten times the reply itself), so names are
     // kept, and only people not seen before are asked for.
@@ -394,8 +394,9 @@ export const x: Platform = {
           postRemoteId: t.conversation_id,
           authorName: u?.name ?? 'Someone',
           authorHandle: u?.username ? '@' + u.username : undefined,
-          // A reply over 280 characters comes cut off, with its whole text in note_tweet.
-          text: unescape(t.note_tweet?.text ?? t.text),
+          // A reply over 280 characters comes cut off, with its whole text in note_tweet (note_post in
+          // X's newest API description, which says post for tweet).
+          text: unescape((t.note_tweet ?? t.note_post)?.text ?? t.text),
           createdAt: new Date(t.created_at),
           replyRef: t.id,
         })
@@ -429,7 +430,7 @@ export const x: Platform = {
         out[t.id] = {
           impressions: m.impression_count ?? 0,
           likes: m.like_count ?? 0,
-          reposts: (m.retweet_count ?? 0) + (m.quote_count ?? 0),
+          reposts: (m.retweet_count ?? m.repost_count ?? 0) + (m.quote_count ?? 0),
           replies: m.reply_count ?? 0,
           clicks: 0,
         }

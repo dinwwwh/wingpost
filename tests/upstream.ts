@@ -54,6 +54,45 @@ function fbComments(
   }
 }
 
+/** Graph's list of fields, such as `id,picture{url},comments.limit(5){text}`, by name. */
+function fieldsOf(list: string) {
+  const out: Record<string, string> = {}
+  let depth = 0
+  let field = ''
+  for (const c of `${list},`) {
+    if (c === ',' && !depth) {
+      const [, name, more = ''] = field.match(/^(\w+)(.*)$/)!
+      out[name] = more.match(/\{(.*)\}$/)?.[1] ?? ''
+      field = ''
+      continue
+    }
+    if ('({'.includes(c)) depth++
+    if (')}'.includes(c)) depth--
+    field += c
+  }
+  return out
+}
+function pick(v: any, fields: Record<string, string>): any {
+  if (Array.isArray(v)) return v.map((x) => pick(x, fields))
+  if (!v || typeof v !== 'object') return v
+  if (v.data) return { ...v, data: pick(v.data, fields) }
+  return Object.fromEntries(
+    Object.entries(v)
+      .filter(([k]) => k === 'id' || k in fields)
+      .map(([k, x]) => [k, fields[k] ? pick(x, fieldsOf(fields[k])) : x]),
+  )
+}
+/** Like the real APIs, X and Meta answer only the fields asked for. */
+async function onlyAsked(req: Request, res: Response) {
+  const q = new URL(req.url).searchParams
+  const host = req.headers.get('x-upstream-host') ?? ''
+  const x = host === 'api.x.com' && /\/(tweets|mentions)$/.test(new URL(req.url).pathname)
+  const asked = x ? `text,${q.get('tweet.fields') ?? ''}` : q.get('fields')
+  if (req.method !== 'GET' || !res.ok || !asked) return res
+  if (!x && !host.startsWith('graph.')) return res
+  return Response.json(pick(await res.json(), fieldsOf(asked)), { headers: res.headers })
+}
+
 export function startUpstream() {
   const seen: Seen[] = []
   // `lost: true` does the real work first, then hangs: the request went through but the answer is lost.
@@ -168,1183 +207,1179 @@ export function startUpstream() {
     heroPicture: null as Blob | null,
   }
 
-  const server = Bun.serve({
-    port: 0,
-    async fetch(req) {
-      const u = new URL(req.url)
-      const host = req.headers.get('x-upstream-host') ?? u.host
-      const ct = req.headers.get('content-type') ?? ''
-      let body: any = null
-      if (ct.includes('json')) body = await req.json().catch(() => null)
-      else if (ct.includes('form-urlencoded'))
-        body = Object.fromEntries(new URLSearchParams(await req.text()))
-      else if (ct.includes('multipart')) {
-        const f = await req.formData()
-        body = Object.fromEntries(
-          [...f.entries()].map(([k, v]) => [
-            k,
-            typeof v === 'string' ? v : `<file ${(v as File).name ?? 'blob'} ${(v as File).size}>`,
-          ]),
-        )
-      } else if (req.method === 'POST' || req.method === 'PUT') {
-        const b = new Uint8Array(await req.arrayBuffer())
-        // Pushes, Bluesky photos and LinkedIn uploads are kept whole, to read what was sent.
-        body =
-          host.includes('push.example') ||
-          u.pathname.endsWith('uploadBlob') ||
-          u.pathname.startsWith('/dms-uploads/')
-            ? b
-            : `<${b.byteLength} bytes>`
-      }
-      const entry: Seen = {
-        at: Date.now(),
-        host,
-        addr: req.headers.get('x-upstream-addr') ?? host,
-        method: req.method,
-        path: u.pathname,
-        query: Object.fromEntries(u.searchParams),
-        headers: Object.fromEntries(req.headers),
-        body,
-      }
-      seen.push(entry)
-
-      const key = `${host}${u.pathname}`
-      // One used up no longer counts, so it never hides one set later for the same address.
-      const f = Object.entries(fail).find(
-        ([k, v]) =>
-          key.includes(k) &&
-          (!v.method || v.method === req.method) &&
-          (!!v.after || (v.times ?? 1) > 0),
+  const answer = async (req: Request): Promise<Response> => {
+    const u = new URL(req.url)
+    const host = req.headers.get('x-upstream-host') ?? u.host
+    const ct = req.headers.get('content-type') ?? ''
+    let body: any = null
+    if (ct.includes('json')) body = await req.json().catch(() => null)
+    else if (ct.includes('form-urlencoded'))
+      body = Object.fromEntries(new URLSearchParams(await req.text()))
+    else if (ct.includes('multipart')) {
+      const f = await req.formData()
+      body = Object.fromEntries(
+        [...f.entries()].map(([k, v]) => [
+          k,
+          typeof v === 'string' ? v : `<file ${(v as File).name ?? 'blob'} ${(v as File).size}>`,
+        ]),
       )
-      if (f && f[1].after)
-        f[1].after-- // let this many through first
-      else if (f && (f[1].times ?? 1) > 0) {
-        f[1].times = (f[1].times ?? 1) - 1
-        if (f[1].lost) {
-          const real = await route()
-          await (f[1].until ?? Bun.sleep(f[1].hangMs ?? 30_000))
-          return real
-        }
-        if (f[1].hangMs) await Bun.sleep(f[1].hangMs)
-        const { body, status, headers } = f[1]
-        // A string is a web page, as a proxy in front of an API may send.
-        return typeof body === 'string'
-          ? new Response(body, { status, headers: { 'content-type': 'text/html', ...headers } })
-          : Response.json(body, { status, headers })
+    } else if (req.method === 'POST' || req.method === 'PUT') {
+      const b = new Uint8Array(await req.arrayBuffer())
+      // Pushes, Bluesky photos and LinkedIn uploads are kept whole, to read what was sent.
+      body =
+        host.includes('push.example') ||
+        u.pathname.endsWith('uploadBlob') ||
+        u.pathname.startsWith('/dms-uploads/')
+          ? b
+          : `<${b.byteLength} bytes>`
+    }
+    const entry: Seen = {
+      at: Date.now(),
+      host,
+      addr: req.headers.get('x-upstream-addr') ?? host,
+      method: req.method,
+      path: u.pathname,
+      query: Object.fromEntries(u.searchParams),
+      headers: Object.fromEntries(req.headers),
+      body,
+    }
+    seen.push(entry)
+
+    const key = `${host}${u.pathname}`
+    // One used up no longer counts, so it never hides one set later for the same address.
+    const f = Object.entries(fail).find(
+      ([k, v]) =>
+        key.includes(k) &&
+        (!v.method || v.method === req.method) &&
+        (!!v.after || (v.times ?? 1) > 0),
+    )
+    if (f && f[1].after)
+      f[1].after-- // let this many through first
+    else if (f && (f[1].times ?? 1) > 0) {
+      f[1].times = (f[1].times ?? 1) - 1
+      if (f[1].lost) {
+        const real = await route()
+        await (f[1].until ?? Bun.sleep(f[1].hangMs ?? 30_000))
+        return real
       }
-      return route()
+      if (f[1].hangMs) await Bun.sleep(f[1].hangMs)
+      const { body, status, headers } = f[1]
+      // A string is a web page, as a proxy in front of an API may send.
+      return typeof body === 'string'
+        ? new Response(body, { status, headers: { 'content-type': 'text/html', ...headers } })
+        : Response.json(body, { status, headers })
+    }
+    return route()
 
-      async function route(): Promise<Response> {
-        const json = (v: any, status = 200) => Response.json(v, { status })
-        const p = u.pathname
+    async function route(): Promise<Response> {
+      const json = (v: any, status = 200) => Response.json(v, { status })
+      const p = u.pathname
 
-        // Bluesky
-        if (expiredAccess.has(req.headers.get('authorization') ?? ''))
-          return json({ error: 'ExpiredToken', message: 'Token has expired' }, 400)
-        if (p.endsWith('com.atproto.server.createSession')) {
-          if (body?.password === 'main-password')
-            return json(
-              {
-                error: 'AuthFactorTokenRequired',
-                message: 'A sign in code has been sent to your email address',
-              },
-              401,
-            )
-          if (body?.password !== 'app-pass-1234')
-            return json(
-              { error: 'AuthenticationRequired', message: 'Invalid identifier or password' },
-              401,
-            )
-          return json({
-            // A second account (work.bsky.social) is another account.
-            did: body.identifier === 'work.bsky.social' ? 'did:plc:work' : 'did:plc:me',
-            handle: body.identifier,
-            accessJwt: (blueskyAccess = 'acc'),
-            refreshJwt: 'ref',
-            didDoc: {
-              service: [
-                {
-                  type: 'AtprotoPersonalDataServer',
-                  // An account whose server names a strange address for it.
-                  serviceEndpoint: body.identifier.startsWith('odd.')
-                    ? 'https://pds.example#not-an-api'
-                    : 'https://pds.example',
-                },
-              ],
+      // Bluesky
+      if (expiredAccess.has(req.headers.get('authorization') ?? ''))
+        return json({ error: 'ExpiredToken', message: 'Token has expired' }, 400)
+      if (p.endsWith('com.atproto.server.createSession')) {
+        if (body?.password === 'main-password')
+          return json(
+            {
+              error: 'AuthFactorTokenRequired',
+              message: 'A sign in code has been sent to your email address',
             },
-          })
-        }
-        if (p.endsWith('com.atproto.server.refreshSession')) {
-          const n = (req.headers.get('authorization') ?? '').match(/^Bearer ref(\d*)$/)
-          // Refresh tokens rotate: each one works once, like the real PDS.
-          if (!n || usedRefresh.has(n[0]))
-            return json({ error: 'ExpiredToken', message: 'Token has expired' }, 400)
-          usedRefresh.add(n[0])
-          const next = Number(n[1] || 1) + 1
-          return json({
-            did: 'did:plc:me',
-            handle: 'me.bsky.social',
-            accessJwt: (blueskyAccess = `acc${next}`),
-            refreshJwt: `ref${next}`,
-          })
-        }
-        if (p.endsWith('app.bsky.actor.getProfile'))
-          return json({
-            did: 'did:plc:me',
-            handle: 'me.bsky.social',
-            displayName: 'Me on Bluesky',
-            avatar: 'https://files.example/avatars/bluesky.jpg',
-          })
-        if (p.endsWith('com.atproto.identity.resolveHandle'))
-          return json({ did: `did:plc:${u.searchParams.get('handle')}` })
-        if (p.endsWith('com.atproto.repo.uploadBlob'))
-          return json({
-            blob: { $type: 'blob', ref: { $link: `bafy${++seq}` }, mimeType: ct, size: 10 },
-          })
-        if (p.endsWith('com.atproto.repo.createRecord')) {
-          const n = ++seq,
-            rkey = body?.rkey ?? `p${n}`
-          // As a real server: a key in use fails inside it, as an internal error.
-          if (records.has(rkey))
-            return json({ error: 'InternalServerError', message: 'Internal Server Error' }, 500)
-          const ref = { uri: `at://did:plc:me/app.bsky.feed.post/${rkey}`, cid: `cid${n}` }
-          records.set(rkey, ref)
-          return json(ref)
-        }
-        if (p.endsWith('com.atproto.repo.deleteRecord')) {
-          records.delete(body?.rkey)
-          return json({})
-        }
-        if (p.endsWith('com.atproto.repo.getRecord')) {
-          const ref = records.get(u.searchParams.get('rkey') ?? '')
-          return ref
-            ? json({ ...ref, value: {} })
-            : json({ error: 'RecordNotFound', message: 'Could not locate record' }, 400)
-        }
-        if (p.endsWith('app.bsky.notification.listNotifications')) {
-          // Newest first, in pages, like the real API.
-          const from = Number(u.searchParams.get('cursor') ?? 0),
-            n = Number(u.searchParams.get('limit') ?? 50)
-          const page = state.bskyNotifications.slice(from, from + n)
-          return json({
-            notifications: page,
-            cursor: from + n < state.bskyNotifications.length ? String(from + n) : undefined,
-          })
-        }
-        if (p.endsWith('app.bsky.feed.getPosts'))
-          return json({
-            posts: u.searchParams
-              .getAll('uris')
-              .map((uri) => ({ uri, likeCount: 7, repostCount: 2, quoteCount: 1, replyCount: 3 })),
-          })
-
-        // X
-        if (host.includes('x.com') || host.includes('twitter.com')) {
-          if (
-            !req.headers.get('authorization')?.startsWith('OAuth ') ||
-            !req.headers.get('authorization')!.includes('oauth_consumer_key="ck"')
+            401,
           )
-            return json({ title: 'Unauthorized' }, 401)
-          const auth = req.headers.get('authorization')!
-          // Sign in with X (OAuth 1.0a): a request token, then the account's own token.
-          if (p === '/oauth/request_token')
-            return auth.includes('oauth_callback=') && !auth.includes('oauth_token=')
-              ? new Response(
-                  'oauth_token=rt1&oauth_token_secret=rts1&oauth_callback_confirmed=true',
-                )
-              : json({ errors: [{ message: 'Bad request token call' }] }, 400)
-          if (p === '/oauth/access_token')
-            return auth.includes('oauth_token="rt1"') && auth.includes('oauth_verifier="v1"')
-              ? new Response(
-                  'oauth_token=at2&oauth_token_secret=ats2&user_id=43&screen_name=second_x',
-                )
-              : json({ errors: [{ message: 'Invalid verifier' }] }, 401)
-          if (p === '/2/users/me')
-            return json({
-              data: {
-                ...(auth.includes('oauth_token="at2"')
-                  ? { id: '43', name: 'Second on X', username: 'second_x' }
-                  : { id: '42', name: 'Me on X', username: 'me_x' }),
-                ...(u.searchParams.get('user.fields')?.includes('subscription_type')
-                  ? { subscription_type: state.xSubscription }
-                  : {}),
-                ...(u.searchParams.get('user.fields')?.includes('profile_image_url')
-                  ? { profile_image_url: 'https://files.example/avatars/x_normal.jpg' }
-                  : {}),
+        if (body?.password !== 'app-pass-1234')
+          return json(
+            { error: 'AuthenticationRequired', message: 'Invalid identifier or password' },
+            401,
+          )
+        return json({
+          // A second account (work.bsky.social) is another account.
+          did: body.identifier === 'work.bsky.social' ? 'did:plc:work' : 'did:plc:me',
+          handle: body.identifier,
+          accessJwt: (blueskyAccess = 'acc'),
+          refreshJwt: 'ref',
+          didDoc: {
+            service: [
+              {
+                type: 'AtprotoPersonalDataServer',
+                // An account whose server names a strange address for it.
+                serviceEndpoint: body.identifier.startsWith('odd.')
+                  ? 'https://pds.example#not-an-api'
+                  : 'https://pds.example',
               },
-            })
-          if (p === '/2/tweets' && req.method === 'POST') {
-            const id = String(1800000000000000000n + BigInt(++seq))
-            // The account's own posts, for its timeline.
-            const by = auth.includes('oauth_token="at2"') ? '43' : '42'
-            state.xPosts.unshift({ id, by, reply: !!body.reply })
-            return json({ data: { id, text: body.text } })
-          }
-          if (p.startsWith('/2/tweets/') && req.method === 'DELETE')
-            return json({ data: { deleted: true } })
-          const xNumbers = {
-            public_metrics: {
-              impression_count: 500,
-              like_count: 10,
-              retweet_count: 2,
-              quote_count: 0,
-              reply_count: 1,
-            },
-          }
-          // Newest first, in pages, only what was asked for.
-          const own = p.match(/^\/2\/users\/(4[23])\/tweets$/)
-          if (own) {
-            const q = u.searchParams
-            const from = Number(q.get('pagination_token') ?? 0),
-              n = Number(q.get('max_results') ?? 10)
-            const all = state.xPosts.filter(
-              (t: any) =>
-                t.by === own[1] &&
-                !(t.reply && q.get('exclude')?.includes('replies')) &&
-                BigInt(t.id) > BigInt(q.get('since_id') ?? 0) &&
-                BigInt(t.id) < BigInt(q.get('until_id') ?? '9000000000000000000'),
-            )
-            const page = all.slice(from, from + n)
-            return json({
-              data: page.length ? page.map((t: any) => ({ id: t.id, ...xNumbers })) : undefined,
-              meta: from + n < all.length ? { next_token: String(from + n) } : {},
-            })
-          }
-          if (p === '/2/users')
-            return json({
-              data: (u.searchParams.get('ids') ?? '')
-                .split(',')
-                .map((id) => state.xPeople[id] && { id, ...state.xPeople[id] })
-                .filter(Boolean),
-            })
-          // v2 media upload: initialize, append, finalize (video is "processed" once), status, alt text.
-          if (p === '/2/media/upload/initialize') {
-            const id = `media${++seq}`
-            state.xMedia[id] = { ...body, parts: 0, alt: null }
-            return json({ data: { id, media_key: `3_${id}`, expires_after_secs: 86400 } })
-          }
-          const mu = p.match(/^\/2\/media\/upload\/([^/]+)\/(append|finalize)$/)
-          if (mu && state.xMedia[mu[1]]) {
-            if (mu[2] === 'append') {
-              state.xMedia[mu[1]].parts++
-              return new Response(null, { status: 204 })
-            }
-            const video = state.xMedia[mu[1]].media_category === 'tweet_video'
-            return json({
-              data: {
-                id: mu[1],
-                size: state.xMedia[mu[1]].total_bytes,
-                ...(video ? { processing_info: { state: 'pending', check_after_secs: 1 } } : {}),
-              },
-            })
-          }
-          if (p === '/2/media/upload' && req.method === 'GET')
-            return json({
-              data: {
-                id: u.searchParams.get('media_id'),
-                processing_info: { state: 'succeeded', progress_percent: 100 },
-              },
-            })
-          if (p === '/2/media/metadata') {
-            if (state.xMedia[body?.id]) state.xMedia[body.id].alt = body.metadata?.alt_text?.text
-            return json({ data: { id: body?.id } })
-          }
-          // The two accounts the mock signs in: @me_x (42) and @second_x (43).
-          if (/^\/2\/users\/4[23]\/mentions/.test(p)) {
-            // Newest first, in pages, like the real API.
-            const from = Number(u.searchParams.get('pagination_token') ?? 0),
-              n = Number(u.searchParams.get('max_results') ?? 10)
-            // Only those made since start_time, like the real API.
-            const start = u.searchParams.get('start_time') ?? ''
-            const since = state.xMentions.filter((t: any) => !t.created_at || t.created_at >= start)
-            const page = since.slice(from, from + n)
-            return json({
-              data: page.length ? page : undefined,
-              meta: from + n < since.length ? { next_token: String(from + n) } : {},
-            })
-          }
-          if (p === '/2/tweets' && req.method === 'GET')
-            return json({
-              data: (u.searchParams.get('ids') ?? '').split(',').map((id) => ({
-                id,
-                ...xNumbers,
-              })),
-            })
-        }
+            ],
+          },
+        })
+      }
+      if (p.endsWith('com.atproto.server.refreshSession')) {
+        const n = (req.headers.get('authorization') ?? '').match(/^Bearer ref(\d*)$/)
+        // Refresh tokens rotate: each one works once, like the real PDS.
+        if (!n || usedRefresh.has(n[0]))
+          return json({ error: 'ExpiredToken', message: 'Token has expired' }, 400)
+        usedRefresh.add(n[0])
+        const next = Number(n[1] || 1) + 1
+        return json({
+          did: 'did:plc:me',
+          handle: 'me.bsky.social',
+          accessJwt: (blueskyAccess = `acc${next}`),
+          refreshJwt: `ref${next}`,
+        })
+      }
+      if (p.endsWith('app.bsky.actor.getProfile'))
+        return json({
+          did: 'did:plc:me',
+          handle: 'me.bsky.social',
+          displayName: 'Me on Bluesky',
+          avatar: 'https://files.example/avatars/bluesky.jpg',
+        })
+      if (p.endsWith('com.atproto.identity.resolveHandle'))
+        return json({ did: `did:plc:${u.searchParams.get('handle')}` })
+      if (p.endsWith('com.atproto.repo.uploadBlob'))
+        return json({
+          blob: { $type: 'blob', ref: { $link: `bafy${++seq}` }, mimeType: ct, size: 10 },
+        })
+      if (p.endsWith('com.atproto.repo.createRecord')) {
+        const n = ++seq,
+          rkey = body?.rkey ?? `p${n}`
+        // As a real server: a key in use fails inside it, as an internal error.
+        if (records.has(rkey))
+          return json({ error: 'InternalServerError', message: 'Internal Server Error' }, 500)
+        const ref = { uri: `at://did:plc:me/app.bsky.feed.post/${rkey}`, cid: `cid${n}` }
+        records.set(rkey, ref)
+        return json(ref)
+      }
+      if (p.endsWith('com.atproto.repo.deleteRecord')) {
+        records.delete(body?.rkey)
+        return json({})
+      }
+      if (p.endsWith('com.atproto.repo.getRecord')) {
+        const ref = records.get(u.searchParams.get('rkey') ?? '')
+        return ref
+          ? json({ ...ref, value: {} })
+          : json({ error: 'RecordNotFound', message: 'Could not locate record' }, 400)
+      }
+      if (p.endsWith('app.bsky.notification.listNotifications')) {
+        // Newest first, in pages, like the real API.
+        const from = Number(u.searchParams.get('cursor') ?? 0),
+          n = Number(u.searchParams.get('limit') ?? 50)
+        const page = state.bskyNotifications.slice(from, from + n)
+        return json({
+          notifications: page,
+          cursor: from + n < state.bskyNotifications.length ? String(from + n) : undefined,
+        })
+      }
+      if (p.endsWith('app.bsky.feed.getPosts'))
+        return json({
+          posts: u.searchParams
+            .getAll('uris')
+            .map((uri) => ({ uri, likeCount: 7, repostCount: 2, quoteCount: 1, replyCount: 3 })),
+        })
 
-        // Facebook
-        if (host.includes('facebook.com')) {
-          // Like Graph, take the token from the Authorization header; one in the URL or body is refused here.
-          const token = (req.headers.get('authorization') ?? '').replace(/^Bearer /, '')
-          if (u.searchParams.has('access_token') || body?.access_token)
-            return json(
-              { error: { message: 'mock: token must not be in the URL or body', code: 1 } },
-              400,
-            )
-          if (req.method === 'DELETE') return json({ success: true })
-          if (p.endsWith('/oauth/access_token')) {
-            if (u.searchParams.get('grant_type') === 'fb_exchange_token')
-              return json({ access_token: 'long-user-token' })
-            if (u.searchParams.get('code') !== 'good-code')
-              return json({ error: { message: 'Invalid code', code: 100 } }, 400)
-            return json({ access_token: 'short-user-token' })
+      // X
+      if (host.includes('x.com') || host.includes('twitter.com')) {
+        if (
+          !req.headers.get('authorization')?.startsWith('OAuth ') ||
+          !req.headers.get('authorization')!.includes('oauth_consumer_key="ck"')
+        )
+          return json({ title: 'Unauthorized' }, 401)
+        const auth = req.headers.get('authorization')!
+        // Sign in with X (OAuth 1.0a): a request token, then the account's own token.
+        if (p === '/oauth/request_token')
+          return auth.includes('oauth_callback=') && !auth.includes('oauth_token=')
+            ? new Response('oauth_token=rt1&oauth_token_secret=rts1&oauth_callback_confirmed=true')
+            : json({ errors: [{ message: 'Bad request token call' }] }, 400)
+        if (p === '/oauth/access_token')
+          return auth.includes('oauth_token="rt1"') && auth.includes('oauth_verifier="v1"')
+            ? new Response(
+                'oauth_token=at2&oauth_token_secret=ats2&user_id=43&screen_name=second_x',
+              )
+            : json({ errors: [{ message: 'Invalid verifier' }] }, 401)
+        if (p === '/2/users/me')
+          return json({
+            data: {
+              ...(auth.includes('oauth_token="at2"')
+                ? { id: '43', name: 'Second on X', username: 'second_x' }
+                : { id: '42', name: 'Me on X', username: 'me_x' }),
+              ...(u.searchParams.get('user.fields')?.includes('subscription_type')
+                ? { subscription_type: state.xSubscription }
+                : {}),
+              ...(u.searchParams.get('user.fields')?.includes('profile_image_url')
+                ? { profile_image_url: 'https://files.example/avatars/x_normal.jpg' }
+                : {}),
+            },
+          })
+        if (p === '/2/tweets' && req.method === 'POST') {
+          const id = String(1800000000000000000n + BigInt(++seq))
+          // The account's own posts, for its timeline.
+          const by = auth.includes('oauth_token="at2"') ? '43' : '42'
+          state.xPosts.unshift({ id, by, reply: !!body.reply })
+          return json({ data: { id, text: body.text } })
+        }
+        if (p.startsWith('/2/tweets/') && req.method === 'DELETE')
+          return json({ data: { deleted: true } })
+        const xNumbers = {
+          public_metrics: {
+            impression_count: 500,
+            like_count: 10,
+            retweet_count: 2,
+            quote_count: 0,
+            reply_count: 1,
+          },
+        }
+        // Newest first, in pages, only what was asked for.
+        const own = p.match(/^\/2\/users\/(4[23])\/tweets$/)
+        if (own) {
+          const q = u.searchParams
+          const from = Number(q.get('pagination_token') ?? 0),
+            n = Number(q.get('max_results') ?? 10)
+          const all = state.xPosts.filter(
+            (t: any) =>
+              t.by === own[1] &&
+              !(t.reply && q.get('exclude')?.includes('replies')) &&
+              BigInt(t.id) > BigInt(q.get('since_id') ?? 0) &&
+              BigInt(t.id) < BigInt(q.get('until_id') ?? '9000000000000000000'),
+          )
+          const page = all.slice(from, from + n)
+          return json({
+            data: page.length ? page.map((t: any) => ({ id: t.id, ...xNumbers })) : undefined,
+            meta: from + n < all.length ? { next_token: String(from + n) } : {},
+          })
+        }
+        if (p === '/2/users')
+          return json({
+            data: (u.searchParams.get('ids') ?? '')
+              .split(',')
+              .map((id) => state.xPeople[id] && { id, ...state.xPeople[id] })
+              .filter(Boolean),
+          })
+        // v2 media upload: initialize, append, finalize (video is "processed" once), status, alt text.
+        if (p === '/2/media/upload/initialize') {
+          const id = `media${++seq}`
+          state.xMedia[id] = { ...body, parts: 0, alt: null }
+          return json({ data: { id, media_key: `3_${id}`, expires_after_secs: 86400 } })
+        }
+        const mu = p.match(/^\/2\/media\/upload\/([^/]+)\/(append|finalize)$/)
+        if (mu && state.xMedia[mu[1]]) {
+          if (mu[2] === 'append') {
+            state.xMedia[mu[1]].parts++
+            return new Response(null, { status: 204 })
           }
-          if (p.endsWith('/me/permissions')) {
-            const all = [
-              'pages_show_list',
-              'pages_manage_posts',
-              'pages_read_engagement',
-              'pages_read_user_content',
-              'pages_manage_engagement',
-              'read_insights',
-              'business_management',
-              'instagram_basic',
-              'instagram_content_publish',
-              'instagram_manage_comments',
-              'instagram_manage_contents',
-              'instagram_manage_insights',
-            ]
-            return json({
-              data: all.map((permission) => ({
-                permission,
-                status: state.fbDeclined.includes(permission) ? 'declined' : 'granted',
-              })),
-            })
-          }
-          if (p.endsWith('/me/accounts')) {
-            const ours = [
-              {
-                id: '555',
-                name: 'My Page',
-                username: 'mypage',
-                access_token: 'page-token',
-                picture: { data: { url: 'https://files.example/avatars/facebook.jpg' } },
-                // Instagram account 99 is linked to this Page.
-                instagram_business_account: IG_ON_PAGE,
-              },
-              { id: '777', name: 'Side Page', username: 'sidepage', access_token: 'side-token' },
-            ]
-            const more = Array.from({ length: 25 }, (_, i) => ({
-              id: String(1000 + i),
-              name: `Client ${i}`,
-              access_token: `client-${i}`,
-            }))
-            const all = [...(state.fbMorePages ? more : []), ...ours].filter(
-              (x) => !state.fbUnticked.includes(x.id),
-            )
-            // At most 25 at a time, as Graph gives by default.
-            const from = Number(u.searchParams.get('after') ?? 0)
-            const to = from + Math.min(Number(u.searchParams.get('limit') ?? 25), 25)
-            return json({
-              data: all.slice(from, to),
-              ...(to < all.length && {
-                paging: { cursors: { after: String(to) }, next: `${u.origin}${p}?after=${to}` },
-              }),
-            })
-          }
-          if (token === 'side-token' && p.endsWith('/777') && req.method === 'GET')
-            return json({ id: '777', name: 'Side Page', username: 'sidepage' })
-          if (token === 'side-token' && p.endsWith('/777/feed') && req.method === 'POST')
-            return json({ id: `777_${++seq}` })
-          if (token !== 'page-token')
-            return json(
-              {
-                error: { message: 'Invalid OAuth access token', type: 'OAuthException', code: 190 },
-              },
-              400,
-            )
-          // Instagram through Facebook: account 99, linked to Page 555, with its Page's token.
-          if (p.endsWith('/99') && req.method === 'GET') return json(IG_ON_PAGE)
-          if (p.endsWith('/99/media') && req.method === 'POST') {
-            state.igFbContainers.push(body)
-            return json({ id: `igc${++seq}` })
-          }
-          if (/\/igc\d+$/.test(p)) return json({ status_code: 'FINISHED' })
-          if (p.endsWith('/99/media_publish')) {
-            const id = `igm${++seq}`
-            state.igFbPosts.unshift(id)
-            return json({ id })
-          }
-          // Its comments and numbers, as with Instagram login (comments in igComments).
-          if (p.endsWith('/99/media'))
-            return json({
-              data: state.igFbPosts.map((id) => ({
-                id,
-                comments_count: (state.igComments[id] ?? []).reduce(
-                  (n, c) => n + 1 + (c.replies?.data.length ?? 0),
-                  0,
-                ),
-              })),
-            })
-          const igFb = p.match(/\/(igm\d+|c\d+)\/(comments|replies|insights)$/)
-          if (igFb?.[2] === 'insights')
-            return json({
-              data: Object.entries({ views: 500, likes: 20, comments: 4, shares: 1 })
-                .filter(([k]) => (u.searchParams.get('metric') ?? '').includes(k))
-                .map(([name, value]) => ({ name, values: [{ value }] })),
-            })
-          if (igFb && req.method === 'POST') return json({ id: `igr${++seq}` })
-          if (igFb) return json({ data: state.igComments[igFb[1]] ?? [] })
-          if (/\/igm\d+$/.test(p))
-            return json({ permalink: `https://www.instagram.com/p/${p.split('/').pop()}/` })
-          if (p.endsWith('/555') && req.method === 'GET')
-            return json({
+          const video = state.xMedia[mu[1]].media_category === 'tweet_video'
+          return json({
+            data: {
+              id: mu[1],
+              size: state.xMedia[mu[1]].total_bytes,
+              ...(video ? { processing_info: { state: 'pending', check_after_secs: 1 } } : {}),
+            },
+          })
+        }
+        if (p === '/2/media/upload' && req.method === 'GET')
+          return json({
+            data: {
+              id: u.searchParams.get('media_id'),
+              processing_info: { state: 'succeeded', progress_percent: 100 },
+            },
+          })
+        if (p === '/2/media/metadata') {
+          if (state.xMedia[body?.id]) state.xMedia[body.id].alt = body.metadata?.alt_text?.text
+          return json({ data: { id: body?.id } })
+        }
+        // The two accounts the mock signs in: @me_x (42) and @second_x (43).
+        if (/^\/2\/users\/4[23]\/mentions/.test(p)) {
+          // Newest first, in pages, like the real API.
+          const from = Number(u.searchParams.get('pagination_token') ?? 0),
+            n = Number(u.searchParams.get('max_results') ?? 10)
+          // Only those made since start_time, like the real API.
+          const start = u.searchParams.get('start_time') ?? ''
+          const since = state.xMentions.filter((t: any) => !t.created_at || t.created_at >= start)
+          const page = since.slice(from, from + n)
+          return json({
+            data: page.length ? page : undefined,
+            meta: from + n < since.length ? { next_token: String(from + n) } : {},
+          })
+        }
+        if (p === '/2/tweets' && req.method === 'GET')
+          return json({
+            data: (u.searchParams.get('ids') ?? '').split(',').map((id) => ({
+              id,
+              ...xNumbers,
+            })),
+          })
+      }
+
+      // Facebook
+      if (host.includes('facebook.com')) {
+        // Like Graph, take the token from the Authorization header; one in the URL or body is refused here.
+        const token = (req.headers.get('authorization') ?? '').replace(/^Bearer /, '')
+        if (u.searchParams.has('access_token') || body?.access_token)
+          return json(
+            { error: { message: 'mock: token must not be in the URL or body', code: 1 } },
+            400,
+          )
+        if (req.method === 'DELETE') return json({ success: true })
+        if (p.endsWith('/oauth/access_token')) {
+          if (u.searchParams.get('grant_type') === 'fb_exchange_token')
+            return json({ access_token: 'long-user-token' })
+          if (u.searchParams.get('code') !== 'good-code')
+            return json({ error: { message: 'Invalid code', code: 100 } }, 400)
+          return json({ access_token: 'short-user-token' })
+        }
+        if (p.endsWith('/me/permissions')) {
+          const all = [
+            'pages_show_list',
+            'pages_manage_posts',
+            'pages_read_engagement',
+            'pages_read_user_content',
+            'pages_manage_engagement',
+            'read_insights',
+            'business_management',
+            'instagram_basic',
+            'instagram_content_publish',
+            'instagram_manage_comments',
+            'instagram_manage_contents',
+            'instagram_manage_insights',
+          ]
+          return json({
+            data: all.map((permission) => ({
+              permission,
+              status: state.fbDeclined.includes(permission) ? 'declined' : 'granted',
+            })),
+          })
+        }
+        if (p.endsWith('/me/accounts')) {
+          const ours = [
+            {
               id: '555',
               name: 'My Page',
               username: 'mypage',
+              access_token: 'page-token',
               picture: { data: { url: 'https://files.example/avatars/facebook.jpg' } },
-            })
-          if (p.endsWith('/555/feed') && req.method === 'POST') return json({ id: `555_${++seq}` })
-          if (p.endsWith('/555/videos')) return json({ id: `v${++seq}` })
-          if (p.endsWith('/555/photos'))
-            return json({
-              id: `ph${++seq}`,
-              post_id: body?.published === 'false' ? undefined : `555_${seq}`,
-            })
-          if (p.endsWith('/555/feed') && req.method === 'GET') {
-            // `since` filters posts by when they were made; comments come oldest first unless ordered.
-            const posts = [
-              {
-                id: '555_1',
-                message: 'hi',
-                created_time: state.fbPostTime,
-                comments: state.fbComments,
-              },
-            ]
-            const since = Number(u.searchParams.get('since') ?? 0) * 1000
-            // Replies under comments come only with filter(stream).
-            const m = (u.searchParams.get('fields') ?? '').match(
-              /comments(\.filter\(stream\))?(\.order\((\w+)\))?\.limit\((\d+)\)/,
-            )
-            return json({
-              data: posts
-                .filter((x) => Date.parse(x.created_time) >= since)
-                .map((x) => ({
-                  ...x,
-                  comments: fbComments(x.comments, !!m?.[1], m?.[3], Number(m?.[4] ?? 25)),
-                })),
-            })
-          }
-          // The next page of a post's comments.
-          if (p.endsWith('/555_1/comments') && req.method === 'GET') {
-            const q = u.searchParams
-            return json(
-              fbComments(
-                state.fbComments,
-                q.get('filter') === 'stream',
-                q.get('order'),
-                Number(q.get('limit') ?? 25),
-                Number(q.get('after') ?? 0),
-              ),
-            )
-          }
-          if (p.endsWith('/comments')) return json({ id: `c${++seq}` })
-          if (/\/555_\d+$/.test(p)) {
-            // Meta retired post_impressions (Nov 2025): asking for it fails the whole request.
-            if (/\bpost_impressions\b/.test(u.searchParams.get('fields') ?? ''))
-              return json(
-                {
-                  error: { code: 100, message: '(#100) The value must be a valid insights metric' },
-                },
-                400,
-              )
-            return json({
-              reactions: { summary: { total_count: 4 } },
-              comments: { summary: { total_count: 1 } },
-              shares: { count: 1 },
-              insights: { data: [{ name: 'post_media_view', values: [{ value: 300 }] }] },
-            })
-          }
-        }
-
-        // Mastodon
-        if (host === 'social.example') {
-          // masto-token-2 is a second account on the same server.
-          const auth = req.headers.get('authorization')
-          if (auth !== 'Bearer masto-token' && auth !== 'Bearer masto-token-2')
-            return json({ error: 'The access token is invalid' }, 401)
-          const has = (scope: string) =>
-            !state.mastoScopes ||
-            state.mastoScopes.includes(scope) ||
-            state.mastoScopes.includes(scope.split(':')[0])
-          const outside = json({ error: 'This action is outside the authorized scopes' }, 403)
-          if (p.startsWith('/api/v1/statuses/') && req.method === 'DELETE')
-            return json({ id: p.split('/').pop(), text: '' })
-          if (p === '/api/v1/accounts/verify_credentials')
-            return json({
-              ...(auth === 'Bearer masto-token-2'
-                ? { id: '102', username: 'work', acct: 'work' }
-                : { id: '101', username: 'me', acct: 'me' }),
-              display_name: 'Me on Mastodon',
-              avatar_static: 'https://files.example/avatars/mastodon.png',
-            })
-          if (p === '/api/v2/instance')
-            return json({
-              configuration: {
-                statuses: {
-                  max_characters: state.mastoMaxChars,
-                  max_media_attachments: state.mastoMaxFiles,
-                },
-                media_attachments: { image_size_limit: state.mastoMaxImage },
-              },
-            })
-          if (p === '/api/v1/apps/verify_credentials')
-            return json({
-              name: 'Wingpost',
-              ...(state.mastoScopes && { scopes: state.mastoScopes }),
-            })
-          if (p === '/api/v2/media') {
-            const id = `m${++seq}`
-            const video = String(body?.file ?? '').includes('.mp4')
-            state.mastoMedia[id] = { ...body, checks: 0 }
-            return json(
-              { id, url: video ? null : `https://social.example/m/${id}` },
-              video ? 202 : 200,
-            )
-          }
-          const mm = p.match(/^\/api\/v1\/media\/(\w+)$/)
-          if (mm && state.mastoMedia[mm[1]]) {
-            // Like Mastodon: 206 and no url while processing (one check here), then 200 with the url.
-            const done = state.mastoMedia[mm[1]].checks++ > 0
-            return json(
-              { id: mm[1], url: done ? `https://social.example/m/${mm[1]}` : null },
-              done ? 200 : 206,
-            )
-          }
-          if (p === '/api/v1/statuses' && req.method === 'POST') {
-            // Like Mastodon, a create sent again with the same Idempotency-Key gets the first answer.
-            const k = req.headers.get('idempotency-key') ?? `none${++seq}`
-            if (!state.mastoStatuses.has(k)) {
-              const id = String(1000 + ++seq)
-              state.mastoStatuses.set(k, { ...body, id, url: `https://social.example/@me/${id}` })
-            }
-            const st = state.mastoStatuses.get(k)
-            return json({ id: st.id, url: st.url })
-          }
-          if (p === '/api/v1/notifications') {
-            if (!has('read:notifications')) return outside
-            const max = u.searchParams.get('max_id'),
-              n = Number(u.searchParams.get('limit') ?? 40)
-            const from = max ? state.mastoNotifications.findIndex((x) => x.id === max) + 1 : 0
-            return json(state.mastoNotifications.slice(from, from + n))
-          }
-          const one = p.match(/^\/api\/v1\/statuses\/(\w+)$/)
-          if (one && req.method === 'GET')
-            return json({ id: one[1], favourites_count: 1, reblogs_count: 0, replies_count: 0 })
-          if (p === '/api/v1/statuses' && req.method === 'GET') {
-            if (!has('read:statuses')) return outside
-            if (state.mastoOld) return json({ error: 'Record not found' }, 404)
-            return json(
-              u.searchParams.getAll('id[]').map((id) => ({
-                id,
-                favourites_count: 5,
-                reblogs_count: 2,
-                replies_count: 1,
-              })),
-            )
-          }
-        }
-
-        // Threads
-        if (host === 'graph.threads.net') {
-          if (p === '/oauth/access_token')
-            return body?.code === 'good-code' && body?.client_secret === 'th-secret'
-              ? json({ access_token: 'th-short', user_id: '77' })
-              : json({ error: { message: 'Invalid code', code: 100 } }, 400)
-          if (p === '/access_token')
-            return u.searchParams.get('access_token') === 'th-short'
-              ? json({ access_token: 'th-long', token_type: 'bearer', expires_in: 5184000 })
-              : json({ error: { message: 'Invalid token', code: 190 } }, 400)
-          const auth = (req.headers.get('authorization') ?? '').replace(/^Bearer /, '')
-          if (p === '/refresh_access_token') {
-            if (!state.thTokens.has(u.searchParams.get('access_token') ?? ''))
-              return json({ error: { message: 'Session expired', code: 190 } }, 400)
-            state.thTokens.add(`th-long${++seq}`)
-            return json({ access_token: `th-long${seq}`, expires_in: 5184000 })
-          }
-          if (!state.thTokens.has(auth))
-            return json({ error: { message: 'Invalid OAuth access token', code: 190 } }, 400)
-          if (p === '/v1.0/me')
-            return json({
-              id: '77',
-              username: 'me.threads',
-              name: 'Me on Threads',
-              threads_profile_picture_url: 'https://files.example/avatars/threads.jpg',
-            })
-          if (req.method === 'DELETE')
-            return json({ success: true, deleted_id: p.split('/').pop() })
-          if (p === '/v1.0/77/threads' && req.method === 'POST') {
-            const id = `tc${++seq}`
-            state.thContainers[id] = { ...body, checks: 0 }
-            return json({ id })
-          }
-          if (p === '/v1.0/77/threads_publish') {
-            const id = `th${++seq}`
-            state.thPosts.unshift({ id, container: body.creation_id })
-            return json({ id })
-          }
-          if (p === '/v1.0/me/threads')
-            return json({ data: state.thPosts.map((x) => ({ id: x.id, timestamp: 'x' })) })
-          const conv = p.match(/^\/v1\.0\/(\w+)\/conversation$/)
-          if (conv) {
-            // Stored oldest first; Threads pages 25 at a time, newest first unless reverse=false.
-            const all = state.thReplies[conv[1]] ?? []
-            const order = u.searchParams.get('reverse') === 'false' ? all : all.toReversed()
-            const from = Number(u.searchParams.get('after') ?? 0)
-            const more = from + 25 < order.length
-            return json({
-              data: order.slice(from, from + 25),
-              ...(more && { paging: { cursors: { after: String(from + 25) }, next: 'more' } }),
-            })
-          }
-          const ins = p.match(/^\/v1\.0\/(\w+)\/insights$/)
-          if (ins)
-            return json({
-              data: Object.entries({ views: 120, likes: 6, replies: 2, reposts: 1, quotes: 1 })
-                .filter(([k]) => (u.searchParams.get('metric') ?? '').includes(k))
-                .map(([name, value]) => ({ name, values: [{ value }] })),
-            })
-          const one = p.match(/^\/v1\.0\/(\w+)$/)
-          if (one && state.thContainers[one[1]]) {
-            // Like Threads: a video is still processing the first time it is asked about.
-            const c = state.thContainers[one[1]]
-            const busy = c.media_type === 'VIDEO' && c.checks++ === 0
-            return json({ id: one[1], status: busy ? 'IN_PROGRESS' : 'FINISHED' })
-          }
-          if (one && state.thPosts.some((x) => x.id === one[1]))
-            return json({ permalink: `https://www.threads.net/@me.threads/post/${one[1]}` })
-        }
-
-        // Instagram
-        if (host === 'api.instagram.com' && p === '/oauth/access_token')
-          return body?.code === 'good-code' && body?.client_secret === 'ig-secret'
-            ? json({ data: [{ access_token: 'ig-short', user_id: '88', permissions: '' }] })
-            : json(
-                {
-                  error_type: 'OAuthException',
-                  code: 400,
-                  error_message: 'Matching code was not found or was already used',
-                },
-                400,
-              )
-        if (host === 'graph.instagram.com') {
-          if (p === '/access_token')
-            return u.searchParams.get('access_token') === 'ig-short'
-              ? json({ access_token: 'ig-long', token_type: 'bearer', expires_in: 5184000 })
-              : json({ error: { message: 'Invalid token', code: 190 } }, 400)
-          if (p === '/refresh_access_token') {
-            if (!state.igTokens.has(u.searchParams.get('access_token') ?? ''))
-              return json({ error: { message: 'Session expired', code: 190 } }, 400)
-            state.igTokens.add(`ig-long${++seq}`)
-            return json({ access_token: `ig-long${seq}`, expires_in: 5184000 })
-          }
-          const auth = (req.headers.get('authorization') ?? '').replace(/^Bearer /, '')
-          if (!state.igTokens.has(auth))
-            return json({ error: { message: 'Invalid OAuth access token', code: 190 } }, 400)
-          if (p === '/v26.0/me')
-            return json({
-              data: [
-                {
-                  user_id: '88',
-                  username: 'me.insta',
-                  name: 'Me on Instagram',
-                  profile_picture_url: 'https://files.example/avatars/instagram.jpg',
-                },
-              ],
-            })
-          if (p === '/v26.0/88/media' && req.method === 'POST') {
-            // As the real API: a carousel holds at most 20 items.
-            if (String(body.children ?? '').split(',').length > 20)
-              return json({ error: { message: 'Invalid parameter', code: 100 } }, 400)
-            const id = `ic${++seq}`
-            state.igContainers[id] = { ...body, checks: 0 }
-            return json({ id })
-          }
-          if (p === '/v26.0/88/media')
-            return json({
-              data: state.igPosts.map((x) => ({
-                id: x.id,
-                comments_count: (state.igComments[x.id] ?? []).reduce(
-                  (n, c) => n + 1 + (c.replies?.data.length ?? 0),
-                  0,
-                ),
-              })),
-            })
-          if (p === '/v26.0/88/media_publish') {
-            const id = `ig${++seq}`
-            state.igPosts.unshift({ id, container: body.creation_id })
-            return json({ id, ...(state.igNoCaption && { config_issue: 'CAPTION_NOT_ATTACHED' }) })
-          }
-          const comments = p.match(/^\/v26\.0\/(\w+)\/(comments|replies)$/)
-          if (comments && req.method === 'POST') return json({ id: `igc${++seq}` })
-          if (comments) {
-            // Newest first, at most `limit` (50) a page.
-            const all = state.igComments[comments[1]] ?? []
-            const n = Number(u.searchParams.get('limit') ?? 50)
-            const from = Number(u.searchParams.get('after') ?? 0)
-            return json({
-              data: all.slice(from, from + n),
-              ...(from + n < all.length && {
-                paging: { cursors: { after: String(from + n) }, next: 'more' },
-              }),
-            })
-          }
-          const ins = p.match(/^\/v26\.0\/(\w+)\/insights$/)
-          if (ins)
-            return json({
-              data: Object.entries({ views: 300, likes: 12, comments: 3, shares: 2 })
-                .filter(([k]) => (u.searchParams.get('metric') ?? '').includes(k))
-                .map(([name, value]) => ({ name, values: [{ value }] })),
-            })
-          const one = p.match(/^\/v26\.0\/(\w+)$/)
-          if (one && state.igContainers[one[1]]) {
-            // Like Instagram: a video is still processing the first time it is asked about.
-            const c = state.igContainers[one[1]]
-            const busy = !!c.video_url && c.checks++ === 0
-            return json({ id: one[1], status_code: busy ? 'IN_PROGRESS' : 'FINISHED' })
-          }
-          if (one && state.igPosts.some((x) => x.id === one[1]))
-            return json({ permalink: `https://www.instagram.com/p/${one[1]}/` })
-        }
-
-        // LinkedIn
-        if (host === 'www.linkedin.com') {
-          if (p === '/oauth/v2/accessToken')
-            return body?.code === 'good-code' && body?.client_secret === 'li-secret'
-              ? json({
-                  access_token: 'li-token',
-                  expires_in: 5184000,
-                  scope: 'openid,profile,w_member_social',
-                })
-              : json({ error: 'invalid_request', error_description: 'Invalid code' }, 400)
-          if (p.startsWith('/dms-uploads/') && req.method === 'PUT')
-            return new Response(null, { status: 201, headers: { etag: `etag-${p.slice(13)}` } })
-        }
-        if (host === 'api.linkedin.com') {
-          if (req.headers.get('authorization') !== 'Bearer li-token')
-            return json({ message: 'Invalid access token' }, 401)
-          if (p === '/v2/userinfo')
-            return json({
-              sub: 'li123',
-              name: 'Me on LinkedIn',
-              picture: 'https://files.example/avatars/linkedin.jpg',
-            })
-          const action = u.searchParams.get('action')
-          if (p === '/rest/images' && action === 'initializeUpload') {
-            const n = ++seq
-            return json({
-              value: {
-                uploadUrl: `https://www.linkedin.com/dms-uploads/img${n}`,
-                image: `urn:li:image:I${n}`,
-              },
-            })
-          }
-          if (p === '/rest/videos' && action === 'initializeUpload') {
-            const size = body.initializeUploadRequest.fileSizeBytes
-            state.liVideoChecks = 0
-            return json({
-              value: {
-                video: 'urn:li:video:V1',
-                uploadToken: '',
-                uploadInstructions: [
-                  {
-                    uploadUrl: 'https://www.linkedin.com/dms-uploads/v1a',
-                    firstByte: 0,
-                    lastByte: 9,
-                  },
-                  {
-                    uploadUrl: 'https://www.linkedin.com/dms-uploads/v1b',
-                    firstByte: 10,
-                    lastByte: size - 1,
-                  },
-                ],
-              },
-            })
-          }
-          if (p === '/rest/videos' && action === 'finalizeUpload') return json({})
-          if (p.startsWith('/rest/videos/'))
-            return json({ status: state.liVideoChecks++ ? 'AVAILABLE' : 'PROCESSING' })
-          if (p.startsWith('/rest/posts/') && req.method === 'DELETE')
-            return new Response(null, { status: 204 })
-          if (p === '/rest/posts' && req.method === 'POST') {
-            const id = `urn:li:share:${++seq}`
-            return new Response(null, { status: 201, headers: { 'x-restli-id': id } })
-          }
-          if (/^\/rest\/socialActions\/[^/]+\/comments$/.test(p))
-            return json({ id: `${++seq}`, object: body.object }, 201)
-        }
-
-        // Telegram
-        if (host === 'api.telegram.org') {
-          if (p === '/file/bot42:tg-secret/photos/mychannel.jpg') return png()
-          const m = p.match(/^\/bot([^/]+)\/(\w+)$/)
-          const ok = (result: any) => json({ ok: true, result })
-          if (!m || m[1] !== '42:tg-secret')
-            return json({ ok: false, error_code: 401, description: 'Unauthorized' }, 401)
-          const chats: Record<string, any> = {
-            '@mychannel': {
-              id: -1001234,
-              title: 'My channel',
-              username: 'mychannel',
-              photo: { small_file_id: 'f-small', big_file_id: 'f-big' },
+              // Instagram account 99 is linked to this Page.
+              instagram_business_account: IG_ON_PAGE,
             },
-            '@second': { id: -1005678, title: 'Second channel', username: 'second' },
-          }
-          const chat =
-            chats[String(body?.chat_id)] ??
-            Object.values(chats).find((x) => String(x.id) === String(body?.chat_id))
-          if (m[2] === 'getMe') return ok({ id: 42, is_bot: true, username: 'wingpost_bot' })
-          if (m[2] === 'getFile' && body?.file_id === 'f-small')
-            return ok({ file_id: 'f-small', file_path: 'photos/mychannel.jpg' })
-          if (!chat)
+            { id: '777', name: 'Side Page', username: 'sidepage', access_token: 'side-token' },
+          ]
+          const more = Array.from({ length: 25 }, (_, i) => ({
+            id: String(1000 + i),
+            name: `Client ${i}`,
+            access_token: `client-${i}`,
+          }))
+          const all = [...(state.fbMorePages ? more : []), ...ours].filter(
+            (x) => !state.fbUnticked.includes(x.id),
+          )
+          // At most 25 at a time, as Graph gives by default.
+          const from = Number(u.searchParams.get('after') ?? 0)
+          const to = from + Math.min(Number(u.searchParams.get('limit') ?? 25), 25)
+          return json({
+            data: all.slice(from, to),
+            ...(to < all.length && {
+              paging: { cursors: { after: String(to) }, next: `${u.origin}${p}?after=${to}` },
+            }),
+          })
+        }
+        if (token === 'side-token' && p.endsWith('/777') && req.method === 'GET')
+          return json({ id: '777', name: 'Side Page', username: 'sidepage' })
+        if (token === 'side-token' && p.endsWith('/777/feed') && req.method === 'POST')
+          return json({ id: `777_${++seq}` })
+        if (token !== 'page-token')
+          return json(
+            {
+              error: { message: 'Invalid OAuth access token', type: 'OAuthException', code: 190 },
+            },
+            400,
+          )
+        // Instagram through Facebook: account 99, linked to Page 555, with its Page's token.
+        if (p.endsWith('/99') && req.method === 'GET') return json(IG_ON_PAGE)
+        if (p.endsWith('/99/media') && req.method === 'POST') {
+          state.igFbContainers.push(body)
+          return json({ id: `igc${++seq}` })
+        }
+        if (/\/igc\d+$/.test(p)) return json({ status_code: 'FINISHED' })
+        if (p.endsWith('/99/media_publish')) {
+          const id = `igm${++seq}`
+          state.igFbPosts.unshift(id)
+          return json({ id })
+        }
+        // Its comments and numbers, as with Instagram login (comments in igComments).
+        if (p.endsWith('/99/media'))
+          return json({
+            data: state.igFbPosts.map((id) => ({
+              id,
+              comments_count: (state.igComments[id] ?? []).reduce(
+                (n, c) => n + 1 + (c.replies?.data.length ?? 0),
+                0,
+              ),
+            })),
+          })
+        const igFb = p.match(/\/(igm\d+|c\d+)\/(comments|replies|insights)$/)
+        if (igFb?.[2] === 'insights')
+          return json({
+            data: Object.entries({ views: 500, likes: 20, comments: 4, shares: 1 })
+              .filter(([k]) => (u.searchParams.get('metric') ?? '').includes(k))
+              .map(([name, value]) => ({ name, values: [{ value }] })),
+          })
+        if (igFb && req.method === 'POST') return json({ id: `igr${++seq}` })
+        if (igFb) return json({ data: state.igComments[igFb[1]] ?? [] })
+        if (/\/igm\d+$/.test(p))
+          return json({ permalink: `https://www.instagram.com/p/${p.split('/').pop()}/` })
+        if (p.endsWith('/555') && req.method === 'GET')
+          return json({
+            id: '555',
+            name: 'My Page',
+            username: 'mypage',
+            picture: { data: { url: 'https://files.example/avatars/facebook.jpg' } },
+          })
+        if (p.endsWith('/555/feed') && req.method === 'POST') return json({ id: `555_${++seq}` })
+        if (p.endsWith('/555/videos')) return json({ id: `v${++seq}` })
+        if (p.endsWith('/555/photos'))
+          return json({
+            id: `ph${++seq}`,
+            post_id: body?.published === 'false' ? undefined : `555_${seq}`,
+          })
+        if (p.endsWith('/555/feed') && req.method === 'GET') {
+          // `since` filters posts by when they were made; comments come oldest first unless ordered.
+          const posts = [
+            {
+              id: '555_1',
+              message: 'hi',
+              created_time: state.fbPostTime,
+              comments: state.fbComments,
+            },
+          ]
+          const since = Number(u.searchParams.get('since') ?? 0) * 1000
+          // Replies under comments come only with filter(stream).
+          const m = (u.searchParams.get('fields') ?? '').match(
+            /comments(\.filter\(stream\))?(\.order\((\w+)\))?\.limit\((\d+)\)/,
+          )
+          return json({
+            data: posts
+              .filter((x) => Date.parse(x.created_time) >= since)
+              .map((x) => ({
+                ...x,
+                comments: fbComments(x.comments, !!m?.[1], m?.[3], Number(m?.[4] ?? 25)),
+              })),
+          })
+        }
+        // The next page of a post's comments.
+        if (p.endsWith('/555_1/comments') && req.method === 'GET') {
+          const q = u.searchParams
+          return json(
+            fbComments(
+              state.fbComments,
+              q.get('filter') === 'stream',
+              q.get('order'),
+              Number(q.get('limit') ?? 25),
+              Number(q.get('after') ?? 0),
+            ),
+          )
+        }
+        if (p.endsWith('/comments')) return json({ id: `c${++seq}` })
+        if (/\/555_\d+$/.test(p)) {
+          // Meta retired post_impressions (Nov 2025): asking for it fails the whole request.
+          if (/\bpost_impressions\b/.test(u.searchParams.get('fields') ?? ''))
             return json(
-              { ok: false, error_code: 400, description: 'Bad Request: chat not found' },
+              {
+                error: { code: 100, message: '(#100) The value must be a valid insights metric' },
+              },
               400,
             )
-          if (m[2] === 'getChat') return ok({ ...chat, type: 'channel' })
-          if (m[2] === 'getChatMember')
-            return ok(
-              state.tgAdmin
-                ? { status: 'administrator', can_post_messages: true }
-                : { status: 'left' },
-            )
-          // A bot may delete its messages for 48 hours; tgOld: the messages are older than that.
-          if (m[2] === 'deleteMessage')
-            return state.tgOld
-              ? json(
-                  {
-                    ok: false,
-                    error_code: 400,
-                    description: "Bad Request: message can't be deleted",
-                  },
-                  400,
-                )
-              : ok(true)
-          if (m[2] === 'editMessageMedia')
-            return ok({ message_id: Number(body.message_id), chat: { id: chat.id } })
-          if (m[2].startsWith('send')) {
-            const msg = () => ({
-              message_id: ++seq,
-              chat: { id: chat.id, username: chat.username },
-            })
-            if (m[2] !== 'sendMediaGroup') return ok(msg())
-            return ok(JSON.parse(body.media).map(msg))
-          }
-        }
-
-        // Zernio's storage, where a reserved upload is put
-        if (host === 'uploads.zernio.example' && req.method === 'PUT') {
-          const r = zReserved.get(p.slice(1))
-          if (!r || r.expired || ct !== r.type)
-            return new Response('<Error>SignatureDoesNotMatch</Error>', { status: 403 })
-          r.done = true
-          state.zUploads.push({
-            size: Number(String(body).match(/\d+/)?.[0] ?? 0),
-            type: ct,
-            name: r.name,
+          return json({
+            reactions: { summary: { total_count: 4 } },
+            comments: { summary: { total_count: 1 } },
+            shares: { count: 1 },
+            insights: { data: [{ name: 'post_media_view', values: [{ value: 300 }] }] },
           })
-          return new Response(null)
         }
+      }
 
-        // Zernio
-        if (host === 'api.zernio.com' && p.startsWith('/v2/')) {
-          if (!/^Bearer sk_test2?$/.test(req.headers.get('authorization') ?? ''))
-            return json(
-              {
-                error: {
-                  code: 'unauthorized',
-                  type: 'authentication_error',
-                  message: 'Invalid API key',
-                },
+      // Mastodon
+      if (host === 'social.example') {
+        // masto-token-2 is a second account on the same server.
+        const auth = req.headers.get('authorization')
+        if (auth !== 'Bearer masto-token' && auth !== 'Bearer masto-token-2')
+          return json({ error: 'The access token is invalid' }, 401)
+        const has = (scope: string) =>
+          !state.mastoScopes ||
+          state.mastoScopes.includes(scope) ||
+          state.mastoScopes.includes(scope.split(':')[0])
+        const outside = json({ error: 'This action is outside the authorized scopes' }, 403)
+        if (p.startsWith('/api/v1/statuses/') && req.method === 'DELETE')
+          return json({ id: p.split('/').pop(), text: '' })
+        if (p === '/api/v1/accounts/verify_credentials')
+          return json({
+            ...(auth === 'Bearer masto-token-2'
+              ? { id: '102', username: 'work', acct: 'work' }
+              : { id: '101', username: 'me', acct: 'me' }),
+            display_name: 'Me on Mastodon',
+            avatar_static: 'https://files.example/avatars/mastodon.png',
+          })
+        if (p === '/api/v2/instance')
+          return json({
+            configuration: {
+              statuses: {
+                max_characters: state.mastoMaxChars,
+                max_media_attachments: state.mastoMaxFiles,
               },
-              401,
-            )
-          const q = u.searchParams
-          const z = p.slice(3)
-          // A post moves on each time it is read: processing, then published or failed.
-          const read = (post: any) => {
-            for (const l of post.platforms)
-              if (l.status === 'processing') {
-                const f = state.zFail.shift()
-                if (f) Object.assign(l, { status: 'failed', error: { ...f, source: 'user' } })
-                else {
-                  const id = `zp${++seq}`
-                  Object.assign(l, {
-                    status: 'published',
-                    error: null,
-                    platformPostId: id,
-                    platformPostUrl: `https://${l.platform}.example/posts/${id}`,
-                  })
-                }
-              }
-            return post
-          }
-          if (z === '/accounts' && req.method === 'GET')
-            return json({
-              data: state.zAccounts.filter((a) => a.platform === q.get('platform')),
-              pagination: { nextCursor: null, hasMore: false },
-            })
-          const able = z.match(/^\/accounts\/(\w+)\/capabilities$/)?.[1]
-          if (able) {
-            const a = state.zAccounts.find((x) => x.id === able)
-            const maxLength = { twitter: a.paid ? 25_000 : 280, linkedin: 3000 }[
-              a.platform as string
-            ]
-            return json({
-              accountType: a.platform === 'linkedin' ? 'personal' : null,
-              posting: { text: maxLength ? { maxLength } : null },
-            })
-          }
-          if (z === '/media/uploads') {
-            const key = req.headers.get('idempotency-key')
-            if (!key) return json({ error: { message: 'Idempotency-Key header is required' } }, 400)
-            if (zAnswers.has(key)) return json(zAnswers.get(key), 201)
-            const id = `up${++seq}`
-            zReserved.set(id, { name: body.filename, type: body.contentType, done: false })
-            const answer = {
-              id,
-              uploadUrl: `https://uploads.zernio.example/${id}?X-Amz-Signature=sig`,
-              url: `https://media.zernio.example/${id}`,
-              expiresIn: 3600,
-            }
-            zAnswers.set(key, answer)
-            return json(answer, 201)
-          }
-          const done = /^\/media\/uploads\/([^/]+)\/complete$/.exec(z)
-          if (done) {
-            const r = zReserved.get(done[1])
-            if (!r?.done) return json({ error: { message: 'Nothing was uploaded' } }, 400)
-            return json({
-              id: done[1],
-              url: `https://media.zernio.example/${done[1]}`,
-              status: 'completed',
-            })
-          }
-          if (z === '/posts' && req.method === 'POST') {
-            const key = req.headers.get('idempotency-key')
-            if (!key) return json({ error: { message: 'Idempotency-Key header is required' } }, 400)
-            const again = state.zPosts.find((x) => x.key === key)
-            if (again) return json(again, 202)
-            const post = {
-              id: `zpost${++seq}`,
-              key,
-              externalId: body.externalId ?? null,
-              content: body.content,
-              mediaItems: body.mediaItems ?? [],
-              platforms: body.platforms.map((d: any) => ({
-                ...d,
-                status: 'processing',
-                platformPostId: null,
-                platformPostUrl: null,
-                removedFromPlatformAt: null,
-                error: null,
-                publishAttempts: 1,
-              })),
-            }
-            state.zPosts.push(post)
-            return json(post, 202)
-          }
-          if (z === '/posts' && req.method === 'GET')
-            return json({
-              data: state.zPosts.filter((x) => x.externalId === q.get('externalId')).map(read),
-              pagination: { nextCursor: null, hasMore: false },
-            })
-          const one = /^\/posts\/([^/]+)(\/retries|\/platform-deletions)?$/.exec(z)
-          const post = one && state.zPosts.find((x) => x.id === one[1])
-          if (one && !post)
-            return json({ error: { code: 'post_not_found', message: 'Post not found' } }, 404)
-          if (one && !one[2]) return json(read(post))
-          if (one?.[2] === '/retries') {
-            for (const l of post.platforms)
-              if (l.status === 'failed')
-                Object.assign(l, { status: 'processing', publishAttempts: l.publishAttempts + 1 })
-            return json({ id: `job_post_${post.id}`, status: 'queued', type: 'post_publish' }, 202)
-          }
-          if (one?.[2] === '/platform-deletions') {
-            const key = req.headers.get('idempotency-key')
-            if (!key) return json({ error: { message: 'Idempotency-Key header is required' } }, 400)
-            if (zAnswers.has(key)) return json(zAnswers.get(key), 202)
-            const l = post.platforms.find((x: any) => x.accountId === body.accountId)
-            if (body.platform === 'instagram')
-              return json({ error: { message: 'Instagram does not let apps delete posts' } }, 400)
-            const job = { id: `job${++seq}`, status: 'queued', type: 'post_unpublish', leg: l }
-            state.zJobs[job.id] = job
-            const { leg: _, ...shown } = job
-            zAnswers.set(key, shown)
-            return json(shown, 202)
-          }
-          const job = /^\/jobs\/([^/]+)$/.exec(z)
-          if (job && state.zJobs[job[1]]) {
-            const j = state.zJobs[job[1]]
-            if (j.status === 'queued') j.status = state.zDeleteFails-- > 0 ? 'failed' : 'succeeded'
-            if (j.status === 'failed')
-              return json({
-                id: j.id,
-                status: 'failed',
-                errors: [{ message: 'The network is having trouble' }],
-              })
-            Object.assign(j.leg, {
-              status: 'cancelled',
-              removedFromPlatformAt: new Date().toISOString(),
-            })
-            const { leg: _, ...shown } = j
-            return json(shown)
-          }
-          if (z === '/comments/posts' && state.zUnread)
-            return json({
-              data: [],
-              pagination: { nextCursor: null, hasMore: false },
-              meta: { accountsQueried: 1, accountsFailed: 1, failedAccounts: [{}] },
-            })
-          if (z === '/comments/posts')
-            return json({
-              data: Object.keys(state.zComments).map((id) => ({
-                id,
-                accountId: q.get('accountId'),
-                commentCount: state.zComments[id].length,
-              })),
-              pagination: { nextCursor: null, hasMore: false },
-            })
-          if (z === '/comments')
-            return json({
-              // A comment's own replies (`allReplies` here) come in full only when asked for.
-              data: q.get('parentCommentId')
-                ? state.zComments[q.get('postId') ?? ''].find(
-                    (x: any) => x.id === q.get('parentCommentId'),
-                  ).allReplies
-                : (state.zComments[q.get('postId') ?? ''] ?? []),
-              pagination: { nextCursor: null, hasMore: false },
-            })
-          const reply = /^\/comments\/([^/]+)\/replies$/.exec(z)
-          if (reply)
-            return json({ id: `${decodeURIComponent(reply[1])}:r${++seq}`, isReply: true }, 201)
-          if (z === '/metrics/posts')
-            return json({
-              data: (q.get('platformPostId') ?? '').split(',').flatMap((id) =>
-                state.zMetrics[id]
-                  ? [
-                      {
-                        platformPostId: id,
-                        syncStatus: state.zMetrics[id] === 'pending' ? 'pending' : 'synced',
-                        metrics: state.zMetrics[id] === 'pending' ? {} : state.zMetrics[id],
-                      },
-                    ]
-                  : [],
-              ),
-              pagination: { nextCursor: null, hasMore: false },
-            })
+              media_attachments: { image_size_limit: state.mastoMaxImage },
+            },
+          })
+        if (p === '/api/v1/apps/verify_credentials')
+          return json({
+            name: 'Wingpost',
+            ...(state.mastoScopes && { scopes: state.mastoScopes }),
+          })
+        if (p === '/api/v2/media') {
+          const id = `m${++seq}`
+          const video = String(body?.file ?? '').includes('.mp4')
+          state.mastoMedia[id] = { ...body, checks: 0 }
+          return json(
+            { id, url: video ? null : `https://social.example/m/${id}` },
+            video ? 202 : 200,
+          )
         }
+        const mm = p.match(/^\/api\/v1\/media\/(\w+)$/)
+        if (mm && state.mastoMedia[mm[1]]) {
+          // Like Mastodon: 206 and no url while processing (one check here), then 200 with the url.
+          const done = state.mastoMedia[mm[1]].checks++ > 0
+          return json(
+            { id: mm[1], url: done ? `https://social.example/m/${mm[1]}` : null },
+            done ? 200 : 206,
+          )
+        }
+        if (p === '/api/v1/statuses' && req.method === 'POST') {
+          // Like Mastodon, a create sent again with the same Idempotency-Key gets the first answer.
+          const k = req.headers.get('idempotency-key') ?? `none${++seq}`
+          if (!state.mastoStatuses.has(k)) {
+            const id = String(1000 + ++seq)
+            state.mastoStatuses.set(k, { ...body, id, url: `https://social.example/@me/${id}` })
+          }
+          const st = state.mastoStatuses.get(k)
+          return json({ id: st.id, url: st.url })
+        }
+        if (p === '/api/v1/notifications') {
+          if (!has('read:notifications')) return outside
+          const max = u.searchParams.get('max_id'),
+            n = Number(u.searchParams.get('limit') ?? 40)
+          const from = max ? state.mastoNotifications.findIndex((x) => x.id === max) + 1 : 0
+          return json(state.mastoNotifications.slice(from, from + n))
+        }
+        const one = p.match(/^\/api\/v1\/statuses\/(\w+)$/)
+        if (one && req.method === 'GET')
+          return json({ id: one[1], favourites_count: 1, reblogs_count: 0, replies_count: 0 })
+        if (p === '/api/v1/statuses' && req.method === 'GET') {
+          if (!has('read:statuses')) return outside
+          if (state.mastoOld) return json({ error: 'Record not found' }, 404)
+          return json(
+            u.searchParams.getAll('id[]').map((id) => ({
+              id,
+              favourites_count: 5,
+              reblogs_count: 2,
+              replies_count: 1,
+            })),
+          )
+        }
+      }
 
-        // Discord
-        if (host === 'discord.com' && p.startsWith('/api/webhooks/')) {
-          // A second webhook (112) has the same name, as webhooks named after the app do.
-          const hook = /^\/api\/webhooks\/(111|112)\/dc-secret$/.exec(p)?.[1]
-          const del = /^\/api\/webhooks\/(111|112)\/dc-secret\/messages\/\d+$/.test(p)
-          if (del && req.method === 'DELETE') return new Response(null, { status: 204 })
-          if (!hook) return json({ message: 'Invalid Webhook Token', code: 50027 }, 401)
-          if (req.method === 'GET')
-            return json({
-              id: hook,
-              name: 'Wingpost',
-              avatar: null, // Discord's default picture
-              channel_id: '222',
-              guild_id: '333',
-            })
-          if (state.dcForum) {
-            const payload = JSON.parse(String(body?.payload_json ?? '{}'))
-            const thread = u.searchParams.get('thread_id')
-            // A forum post opens a thread whose id is its first message's.
-            if (payload.thread_name) {
-              const id = String(9000 + ++seq)
-              return json({ id, channel_id: id })
-            }
-            if (!thread)
-              return json(
+      // Threads
+      if (host === 'graph.threads.net') {
+        if (p === '/oauth/access_token')
+          return body?.code === 'good-code' && body?.client_secret === 'th-secret'
+            ? json({ access_token: 'th-short', user_id: '77' })
+            : json({ error: { message: 'Invalid code', code: 100 } }, 400)
+        if (p === '/access_token')
+          return u.searchParams.get('access_token') === 'th-short'
+            ? json({ access_token: 'th-long', token_type: 'bearer', expires_in: 5184000 })
+            : json({ error: { message: 'Invalid token', code: 190 } }, 400)
+        const auth = (req.headers.get('authorization') ?? '').replace(/^Bearer /, '')
+        if (p === '/refresh_access_token') {
+          if (!state.thTokens.has(u.searchParams.get('access_token') ?? ''))
+            return json({ error: { message: 'Session expired', code: 190 } }, 400)
+          state.thTokens.add(`th-long${++seq}`)
+          return json({ access_token: `th-long${seq}`, expires_in: 5184000 })
+        }
+        if (!state.thTokens.has(auth))
+          return json({ error: { message: 'Invalid OAuth access token', code: 190 } }, 400)
+        if (p === '/v1.0/me')
+          return json({
+            id: '77',
+            username: 'me.threads',
+            name: 'Me on Threads',
+            threads_profile_picture_url: 'https://files.example/avatars/threads.jpg',
+          })
+        if (req.method === 'DELETE') return json({ success: true, deleted_id: p.split('/').pop() })
+        if (p === '/v1.0/77/threads' && req.method === 'POST') {
+          const id = `tc${++seq}`
+          state.thContainers[id] = { ...body, checks: 0 }
+          return json({ id })
+        }
+        if (p === '/v1.0/77/threads_publish') {
+          const id = `th${++seq}`
+          state.thPosts.unshift({ id, container: body.creation_id })
+          return json({ id })
+        }
+        if (p === '/v1.0/me/threads')
+          return json({ data: state.thPosts.map((x) => ({ id: x.id, timestamp: 'x' })) })
+        const conv = p.match(/^\/v1\.0\/(\w+)\/conversation$/)
+        if (conv) {
+          // Stored oldest first; Threads pages 25 at a time, newest first unless reverse=false.
+          const all = state.thReplies[conv[1]] ?? []
+          const order = u.searchParams.get('reverse') === 'false' ? all : all.toReversed()
+          const from = Number(u.searchParams.get('after') ?? 0)
+          const more = from + 25 < order.length
+          return json({
+            data: order.slice(from, from + 25),
+            ...(more && { paging: { cursors: { after: String(from + 25) }, next: 'more' } }),
+          })
+        }
+        const ins = p.match(/^\/v1\.0\/(\w+)\/insights$/)
+        if (ins)
+          return json({
+            data: Object.entries({ views: 120, likes: 6, replies: 2, reposts: 1, quotes: 1 })
+              .filter(([k]) => (u.searchParams.get('metric') ?? '').includes(k))
+              .map(([name, value]) => ({ name, values: [{ value }] })),
+          })
+        const one = p.match(/^\/v1\.0\/(\w+)$/)
+        if (one && state.thContainers[one[1]]) {
+          // Like Threads: a video is still processing the first time it is asked about.
+          const c = state.thContainers[one[1]]
+          const busy = c.media_type === 'VIDEO' && c.checks++ === 0
+          return json({ id: one[1], status: busy ? 'IN_PROGRESS' : 'FINISHED' })
+        }
+        if (one && state.thPosts.some((x) => x.id === one[1]))
+          return json({ permalink: `https://www.threads.net/@me.threads/post/${one[1]}` })
+      }
+
+      // Instagram
+      if (host === 'api.instagram.com' && p === '/oauth/access_token')
+        return body?.code === 'good-code' && body?.client_secret === 'ig-secret'
+          ? json({ data: [{ access_token: 'ig-short', user_id: '88', permissions: '' }] })
+          : json(
+              {
+                error_type: 'OAuthException',
+                code: 400,
+                error_message: 'Matching code was not found or was already used',
+              },
+              400,
+            )
+      if (host === 'graph.instagram.com') {
+        if (p === '/access_token')
+          return u.searchParams.get('access_token') === 'ig-short'
+            ? json({ access_token: 'ig-long', token_type: 'bearer', expires_in: 5184000 })
+            : json({ error: { message: 'Invalid token', code: 190 } }, 400)
+        if (p === '/refresh_access_token') {
+          if (!state.igTokens.has(u.searchParams.get('access_token') ?? ''))
+            return json({ error: { message: 'Session expired', code: 190 } }, 400)
+          state.igTokens.add(`ig-long${++seq}`)
+          return json({ access_token: `ig-long${seq}`, expires_in: 5184000 })
+        }
+        const auth = (req.headers.get('authorization') ?? '').replace(/^Bearer /, '')
+        if (!state.igTokens.has(auth))
+          return json({ error: { message: 'Invalid OAuth access token', code: 190 } }, 400)
+        if (p === '/v26.0/me')
+          return json({
+            data: [
+              {
+                user_id: '88',
+                username: 'me.insta',
+                name: 'Me on Instagram',
+                profile_picture_url: 'https://files.example/avatars/instagram.jpg',
+              },
+            ],
+          })
+        if (p === '/v26.0/88/media' && req.method === 'POST') {
+          // As the real API: a carousel holds at most 20 items.
+          if (String(body.children ?? '').split(',').length > 20)
+            return json({ error: { message: 'Invalid parameter', code: 100 } }, 400)
+          const id = `ic${++seq}`
+          state.igContainers[id] = { ...body, checks: 0 }
+          return json({ id })
+        }
+        if (p === '/v26.0/88/media')
+          return json({
+            data: state.igPosts.map((x) => ({
+              id: x.id,
+              comments_count: (state.igComments[x.id] ?? []).reduce(
+                (n, c) => n + 1 + (c.replies?.data.length ?? 0),
+                0,
+              ),
+            })),
+          })
+        if (p === '/v26.0/88/media_publish') {
+          const id = `ig${++seq}`
+          state.igPosts.unshift({ id, container: body.creation_id })
+          return json({ id, ...(state.igNoCaption && { config_issue: 'CAPTION_NOT_ATTACHED' }) })
+        }
+        const comments = p.match(/^\/v26\.0\/(\w+)\/(comments|replies)$/)
+        if (comments && req.method === 'POST') return json({ id: `igc${++seq}` })
+        if (comments) {
+          // Newest first, at most `limit` (50) a page.
+          const all = state.igComments[comments[1]] ?? []
+          const n = Number(u.searchParams.get('limit') ?? 50)
+          const from = Number(u.searchParams.get('after') ?? 0)
+          return json({
+            data: all.slice(from, from + n),
+            ...(from + n < all.length && {
+              paging: { cursors: { after: String(from + n) }, next: 'more' },
+            }),
+          })
+        }
+        const ins = p.match(/^\/v26\.0\/(\w+)\/insights$/)
+        if (ins)
+          return json({
+            data: Object.entries({ views: 300, likes: 12, comments: 3, shares: 2 })
+              .filter(([k]) => (u.searchParams.get('metric') ?? '').includes(k))
+              .map(([name, value]) => ({ name, values: [{ value }] })),
+          })
+        const one = p.match(/^\/v26\.0\/(\w+)$/)
+        if (one && state.igContainers[one[1]]) {
+          // Like Instagram: a video is still processing the first time it is asked about.
+          const c = state.igContainers[one[1]]
+          const busy = !!c.video_url && c.checks++ === 0
+          return json({ id: one[1], status_code: busy ? 'IN_PROGRESS' : 'FINISHED' })
+        }
+        if (one && state.igPosts.some((x) => x.id === one[1]))
+          return json({ permalink: `https://www.instagram.com/p/${one[1]}/` })
+      }
+
+      // LinkedIn
+      if (host === 'www.linkedin.com') {
+        if (p === '/oauth/v2/accessToken')
+          return body?.code === 'good-code' && body?.client_secret === 'li-secret'
+            ? json({
+                access_token: 'li-token',
+                expires_in: 5184000,
+                scope: 'openid,profile,w_member_social',
+              })
+            : json({ error: 'invalid_request', error_description: 'Invalid code' }, 400)
+        if (p.startsWith('/dms-uploads/') && req.method === 'PUT')
+          return new Response(null, { status: 201, headers: { etag: `etag-${p.slice(13)}` } })
+      }
+      if (host === 'api.linkedin.com') {
+        if (req.headers.get('authorization') !== 'Bearer li-token')
+          return json({ message: 'Invalid access token' }, 401)
+        if (p === '/v2/userinfo')
+          return json({
+            sub: 'li123',
+            name: 'Me on LinkedIn',
+            picture: 'https://files.example/avatars/linkedin.jpg',
+          })
+        const action = u.searchParams.get('action')
+        if (p === '/rest/images' && action === 'initializeUpload') {
+          const n = ++seq
+          return json({
+            value: {
+              uploadUrl: `https://www.linkedin.com/dms-uploads/img${n}`,
+              image: `urn:li:image:I${n}`,
+            },
+          })
+        }
+        if (p === '/rest/videos' && action === 'initializeUpload') {
+          const size = body.initializeUploadRequest.fileSizeBytes
+          state.liVideoChecks = 0
+          return json({
+            value: {
+              video: 'urn:li:video:V1',
+              uploadToken: '',
+              uploadInstructions: [
                 {
-                  message: 'Webhooks posted to forum channels must have a thread_name or thread_id',
-                  code: 220001,
+                  uploadUrl: 'https://www.linkedin.com/dms-uploads/v1a',
+                  firstByte: 0,
+                  lastByte: 9,
+                },
+                {
+                  uploadUrl: 'https://www.linkedin.com/dms-uploads/v1b',
+                  firstByte: 10,
+                  lastByte: size - 1,
+                },
+              ],
+            },
+          })
+        }
+        if (p === '/rest/videos' && action === 'finalizeUpload') return json({})
+        if (p.startsWith('/rest/videos/'))
+          return json({ status: state.liVideoChecks++ ? 'AVAILABLE' : 'PROCESSING' })
+        if (p.startsWith('/rest/posts/') && req.method === 'DELETE')
+          return new Response(null, { status: 204 })
+        if (p === '/rest/posts' && req.method === 'POST') {
+          const id = `urn:li:share:${++seq}`
+          return new Response(null, { status: 201, headers: { 'x-restli-id': id } })
+        }
+        if (/^\/rest\/socialActions\/[^/]+\/comments$/.test(p))
+          return json({ id: `${++seq}`, object: body.object }, 201)
+      }
+
+      // Telegram
+      if (host === 'api.telegram.org') {
+        if (p === '/file/bot42:tg-secret/photos/mychannel.jpg') return png()
+        const m = p.match(/^\/bot([^/]+)\/(\w+)$/)
+        const ok = (result: any) => json({ ok: true, result })
+        if (!m || m[1] !== '42:tg-secret')
+          return json({ ok: false, error_code: 401, description: 'Unauthorized' }, 401)
+        const chats: Record<string, any> = {
+          '@mychannel': {
+            id: -1001234,
+            title: 'My channel',
+            username: 'mychannel',
+            photo: { small_file_id: 'f-small', big_file_id: 'f-big' },
+          },
+          '@second': { id: -1005678, title: 'Second channel', username: 'second' },
+        }
+        const chat =
+          chats[String(body?.chat_id)] ??
+          Object.values(chats).find((x) => String(x.id) === String(body?.chat_id))
+        if (m[2] === 'getMe') return ok({ id: 42, is_bot: true, username: 'wingpost_bot' })
+        if (m[2] === 'getFile' && body?.file_id === 'f-small')
+          return ok({ file_id: 'f-small', file_path: 'photos/mychannel.jpg' })
+        if (!chat)
+          return json(
+            { ok: false, error_code: 400, description: 'Bad Request: chat not found' },
+            400,
+          )
+        if (m[2] === 'getChat') return ok({ ...chat, type: 'channel' })
+        if (m[2] === 'getChatMember')
+          return ok(
+            state.tgAdmin
+              ? { status: 'administrator', can_post_messages: true }
+              : { status: 'left' },
+          )
+        // A bot may delete its messages for 48 hours; tgOld: the messages are older than that.
+        if (m[2] === 'deleteMessage')
+          return state.tgOld
+            ? json(
+                {
+                  ok: false,
+                  error_code: 400,
+                  description: "Bad Request: message can't be deleted",
                 },
                 400,
               )
-            return json({ id: String(9000 + ++seq), channel_id: thread })
-          }
-          return json({ id: String(9000 + ++seq), channel_id: '222' })
+            : ok(true)
+        if (m[2] === 'editMessageMedia')
+          return ok({ message_id: Number(body.message_id), chat: { id: chat.id } })
+        if (m[2].startsWith('send')) {
+          const msg = () => ({
+            message_id: ++seq,
+            chat: { id: chat.id, username: chat.username },
+          })
+          if (m[2] !== 'sendMediaGroup') return ok(msg())
+          return ok(JSON.parse(body.media).map(msg))
         }
-
-        // A public file host (also as files.example.com, a name typed without https://), with
-        // redirects that point inside the network
-        if (host === 'files.example' || host === 'files.example.com') {
-          // A picture, and the accounts' profile pictures.
-          if (p.startsWith('/avatars/') && state.avatar) return new Response(state.avatar)
-          if (p === '/dot.png' || p.startsWith('/avatars/')) return png()
-          if (p === '/article')
-            return new Response(
-              `<html><head><title>Fallback</title><meta property="og:title" content="Wingpost &amp; you&#x2014;at home &ndash; it&rsquo;s"><meta name="description" content="Self-hosted posting that's yours"><meta property="og:image" content="/dot.png"></head></html>`,
-              { headers: { 'content-type': 'text/html' } },
-            )
-          if (p === '/hero')
-            return new Response(
-              '<meta property="og:title" content="Hero"><meta property="og:image" content="/hero.png">',
-              { headers: { 'content-type': 'text/html' } },
-            )
-          if (p === '/hero.png' && state.heroPicture) return new Response(state.heroPicture)
-          // A page with a description and no title.
-          if (p === '/described')
-            return new Response(
-              `<html><head><meta name="description" content="Only a description"></head></html>`,
-              { headers: { 'content-type': 'text/html' } },
-            )
-          if (p === '/moved')
-            return new Response(null, { status: 302, headers: { location: '/dot.png' } })
-          if (p === '/to-metadata')
-            return new Response(null, {
-              status: 302,
-              headers: { location: 'http://169.254.169.254/latest/meta-data/' },
-            })
-          // The same, through NAT64 (64:ff9b::/96 holds the IPv4 address).
-          if (p === '/to-nat64')
-            return new Response(null, {
-              status: 302,
-              headers: { location: 'http://[64:ff9b::a9fe:a9fe]/latest/meta-data/' },
-            })
-          // A short link to an article on another site, whose picture's link is relative.
-          if (p === '/short')
-            return new Response(null, {
-              status: 301,
-              headers: { location: 'https://news.example/2026/post' },
-            })
-          const page = (body: BodyInit, type = 'text/html') =>
-            new Response(body, { headers: { 'content-type': type } })
-          // Over 1 MB: its tags are in the head, then a big body.
-          if (p === '/big')
-            return page(
-              `<html><head><meta property="og:title" content="Big page"></head><body>${'x'.repeat(1_500_000)}</body></html>`,
-            )
-          // An older site, in Windows-1252.
-          if (p === '/latin')
-            return page(
-              Buffer.from('<title>Caf\xe9 cr\xe8me br\xfbl\xe9e</title>', 'latin1'),
-              'text/html; charset=windows-1252',
-            )
-          // Minified: no quotes.
-          if (p === '/unquoted')
-            return page('<title>Fallback</title><meta property=og:title content=Unquoted>')
-        }
-        if (host === 'news.example') {
-          if (p === '/2026/post')
-            return new Response(
-              '<meta property="og:title" content="The real article"><meta property="og:image" content="/cover.png">',
-              { headers: { 'content-type': 'text/html' } },
-            )
-          if (p === '/cover.png') return png()
-        }
-
-        // Web push endpoints
-        if (host.includes('push.example')) return new Response(null, { status: 201 })
-
-        return json({ error: `mock: no route for ${req.method} ${host}${p}` }, 404)
       }
-    },
+
+      // Zernio's storage, where a reserved upload is put
+      if (host === 'uploads.zernio.example' && req.method === 'PUT') {
+        const r = zReserved.get(p.slice(1))
+        if (!r || r.expired || ct !== r.type)
+          return new Response('<Error>SignatureDoesNotMatch</Error>', { status: 403 })
+        r.done = true
+        state.zUploads.push({
+          size: Number(String(body).match(/\d+/)?.[0] ?? 0),
+          type: ct,
+          name: r.name,
+        })
+        return new Response(null)
+      }
+
+      // Zernio
+      if (host === 'api.zernio.com' && p.startsWith('/v2/')) {
+        if (!/^Bearer sk_test2?$/.test(req.headers.get('authorization') ?? ''))
+          return json(
+            {
+              error: {
+                code: 'unauthorized',
+                type: 'authentication_error',
+                message: 'Invalid API key',
+              },
+            },
+            401,
+          )
+        const q = u.searchParams
+        const z = p.slice(3)
+        // A post moves on each time it is read: processing, then published or failed.
+        const read = (post: any) => {
+          for (const l of post.platforms)
+            if (l.status === 'processing') {
+              const f = state.zFail.shift()
+              if (f) Object.assign(l, { status: 'failed', error: { ...f, source: 'user' } })
+              else {
+                const id = `zp${++seq}`
+                Object.assign(l, {
+                  status: 'published',
+                  error: null,
+                  platformPostId: id,
+                  platformPostUrl: `https://${l.platform}.example/posts/${id}`,
+                })
+              }
+            }
+          return post
+        }
+        if (z === '/accounts' && req.method === 'GET')
+          return json({
+            data: state.zAccounts.filter((a) => a.platform === q.get('platform')),
+            pagination: { nextCursor: null, hasMore: false },
+          })
+        const able = z.match(/^\/accounts\/(\w+)\/capabilities$/)?.[1]
+        if (able) {
+          const a = state.zAccounts.find((x) => x.id === able)
+          const maxLength = { twitter: a.paid ? 25_000 : 280, linkedin: 3000 }[a.platform as string]
+          return json({
+            accountType: a.platform === 'linkedin' ? 'personal' : null,
+            posting: { text: maxLength ? { maxLength } : null },
+          })
+        }
+        if (z === '/media/uploads') {
+          const key = req.headers.get('idempotency-key')
+          if (!key) return json({ error: { message: 'Idempotency-Key header is required' } }, 400)
+          if (zAnswers.has(key)) return json(zAnswers.get(key), 201)
+          const id = `up${++seq}`
+          zReserved.set(id, { name: body.filename, type: body.contentType, done: false })
+          const answer = {
+            id,
+            uploadUrl: `https://uploads.zernio.example/${id}?X-Amz-Signature=sig`,
+            url: `https://media.zernio.example/${id}`,
+            expiresIn: 3600,
+          }
+          zAnswers.set(key, answer)
+          return json(answer, 201)
+        }
+        const done = /^\/media\/uploads\/([^/]+)\/complete$/.exec(z)
+        if (done) {
+          const r = zReserved.get(done[1])
+          if (!r?.done) return json({ error: { message: 'Nothing was uploaded' } }, 400)
+          return json({
+            id: done[1],
+            url: `https://media.zernio.example/${done[1]}`,
+            status: 'completed',
+          })
+        }
+        if (z === '/posts' && req.method === 'POST') {
+          const key = req.headers.get('idempotency-key')
+          if (!key) return json({ error: { message: 'Idempotency-Key header is required' } }, 400)
+          const again = state.zPosts.find((x) => x.key === key)
+          if (again) return json(again, 202)
+          const post = {
+            id: `zpost${++seq}`,
+            key,
+            externalId: body.externalId ?? null,
+            content: body.content,
+            mediaItems: body.mediaItems ?? [],
+            platforms: body.platforms.map((d: any) => ({
+              ...d,
+              status: 'processing',
+              platformPostId: null,
+              platformPostUrl: null,
+              removedFromPlatformAt: null,
+              error: null,
+              publishAttempts: 1,
+            })),
+          }
+          state.zPosts.push(post)
+          return json(post, 202)
+        }
+        if (z === '/posts' && req.method === 'GET')
+          return json({
+            data: state.zPosts.filter((x) => x.externalId === q.get('externalId')).map(read),
+            pagination: { nextCursor: null, hasMore: false },
+          })
+        const one = /^\/posts\/([^/]+)(\/retries|\/platform-deletions)?$/.exec(z)
+        const post = one && state.zPosts.find((x) => x.id === one[1])
+        if (one && !post)
+          return json({ error: { code: 'post_not_found', message: 'Post not found' } }, 404)
+        if (one && !one[2]) return json(read(post))
+        if (one?.[2] === '/retries') {
+          for (const l of post.platforms)
+            if (l.status === 'failed')
+              Object.assign(l, { status: 'processing', publishAttempts: l.publishAttempts + 1 })
+          return json({ id: `job_post_${post.id}`, status: 'queued', type: 'post_publish' }, 202)
+        }
+        if (one?.[2] === '/platform-deletions') {
+          const key = req.headers.get('idempotency-key')
+          if (!key) return json({ error: { message: 'Idempotency-Key header is required' } }, 400)
+          if (zAnswers.has(key)) return json(zAnswers.get(key), 202)
+          const l = post.platforms.find((x: any) => x.accountId === body.accountId)
+          if (body.platform === 'instagram')
+            return json({ error: { message: 'Instagram does not let apps delete posts' } }, 400)
+          const job = { id: `job${++seq}`, status: 'queued', type: 'post_unpublish', leg: l }
+          state.zJobs[job.id] = job
+          const { leg: _, ...shown } = job
+          zAnswers.set(key, shown)
+          return json(shown, 202)
+        }
+        const job = /^\/jobs\/([^/]+)$/.exec(z)
+        if (job && state.zJobs[job[1]]) {
+          const j = state.zJobs[job[1]]
+          if (j.status === 'queued') j.status = state.zDeleteFails-- > 0 ? 'failed' : 'succeeded'
+          if (j.status === 'failed')
+            return json({
+              id: j.id,
+              status: 'failed',
+              errors: [{ message: 'The network is having trouble' }],
+            })
+          Object.assign(j.leg, {
+            status: 'cancelled',
+            removedFromPlatformAt: new Date().toISOString(),
+          })
+          const { leg: _, ...shown } = j
+          return json(shown)
+        }
+        if (z === '/comments/posts' && state.zUnread)
+          return json({
+            data: [],
+            pagination: { nextCursor: null, hasMore: false },
+            meta: { accountsQueried: 1, accountsFailed: 1, failedAccounts: [{}] },
+          })
+        if (z === '/comments/posts')
+          return json({
+            data: Object.keys(state.zComments).map((id) => ({
+              id,
+              accountId: q.get('accountId'),
+              commentCount: state.zComments[id].length,
+            })),
+            pagination: { nextCursor: null, hasMore: false },
+          })
+        if (z === '/comments')
+          return json({
+            // A comment's own replies (`allReplies` here) come in full only when asked for.
+            data: q.get('parentCommentId')
+              ? state.zComments[q.get('postId') ?? ''].find(
+                  (x: any) => x.id === q.get('parentCommentId'),
+                ).allReplies
+              : (state.zComments[q.get('postId') ?? ''] ?? []),
+            pagination: { nextCursor: null, hasMore: false },
+          })
+        const reply = /^\/comments\/([^/]+)\/replies$/.exec(z)
+        if (reply)
+          return json({ id: `${decodeURIComponent(reply[1])}:r${++seq}`, isReply: true }, 201)
+        if (z === '/metrics/posts')
+          return json({
+            data: (q.get('platformPostId') ?? '').split(',').flatMap((id) =>
+              state.zMetrics[id]
+                ? [
+                    {
+                      platformPostId: id,
+                      syncStatus: state.zMetrics[id] === 'pending' ? 'pending' : 'synced',
+                      metrics: state.zMetrics[id] === 'pending' ? {} : state.zMetrics[id],
+                    },
+                  ]
+                : [],
+            ),
+            pagination: { nextCursor: null, hasMore: false },
+          })
+      }
+
+      // Discord
+      if (host === 'discord.com' && p.startsWith('/api/webhooks/')) {
+        // A second webhook (112) has the same name, as webhooks named after the app do.
+        const hook = /^\/api\/webhooks\/(111|112)\/dc-secret$/.exec(p)?.[1]
+        const del = /^\/api\/webhooks\/(111|112)\/dc-secret\/messages\/\d+$/.test(p)
+        if (del && req.method === 'DELETE') return new Response(null, { status: 204 })
+        if (!hook) return json({ message: 'Invalid Webhook Token', code: 50027 }, 401)
+        if (req.method === 'GET')
+          return json({
+            id: hook,
+            name: 'Wingpost',
+            avatar: null, // Discord's default picture
+            channel_id: '222',
+            guild_id: '333',
+          })
+        if (state.dcForum) {
+          const payload = JSON.parse(String(body?.payload_json ?? '{}'))
+          const thread = u.searchParams.get('thread_id')
+          // A forum post opens a thread whose id is its first message's.
+          if (payload.thread_name) {
+            const id = String(9000 + ++seq)
+            return json({ id, channel_id: id })
+          }
+          if (!thread)
+            return json(
+              {
+                message: 'Webhooks posted to forum channels must have a thread_name or thread_id',
+                code: 220001,
+              },
+              400,
+            )
+          return json({ id: String(9000 + ++seq), channel_id: thread })
+        }
+        return json({ id: String(9000 + ++seq), channel_id: '222' })
+      }
+
+      // A public file host (also as files.example.com, a name typed without https://), with
+      // redirects that point inside the network
+      if (host === 'files.example' || host === 'files.example.com') {
+        // A picture, and the accounts' profile pictures.
+        if (p.startsWith('/avatars/') && state.avatar) return new Response(state.avatar)
+        if (p === '/dot.png' || p.startsWith('/avatars/')) return png()
+        if (p === '/article')
+          return new Response(
+            `<html><head><title>Fallback</title><meta property="og:title" content="Wingpost &amp; you&#x2014;at home &ndash; it&rsquo;s"><meta name="description" content="Self-hosted posting that's yours"><meta property="og:image" content="/dot.png"></head></html>`,
+            { headers: { 'content-type': 'text/html' } },
+          )
+        if (p === '/hero')
+          return new Response(
+            '<meta property="og:title" content="Hero"><meta property="og:image" content="/hero.png">',
+            { headers: { 'content-type': 'text/html' } },
+          )
+        if (p === '/hero.png' && state.heroPicture) return new Response(state.heroPicture)
+        // A page with a description and no title.
+        if (p === '/described')
+          return new Response(
+            `<html><head><meta name="description" content="Only a description"></head></html>`,
+            { headers: { 'content-type': 'text/html' } },
+          )
+        if (p === '/moved')
+          return new Response(null, { status: 302, headers: { location: '/dot.png' } })
+        if (p === '/to-metadata')
+          return new Response(null, {
+            status: 302,
+            headers: { location: 'http://169.254.169.254/latest/meta-data/' },
+          })
+        // The same, through NAT64 (64:ff9b::/96 holds the IPv4 address).
+        if (p === '/to-nat64')
+          return new Response(null, {
+            status: 302,
+            headers: { location: 'http://[64:ff9b::a9fe:a9fe]/latest/meta-data/' },
+          })
+        // A short link to an article on another site, whose picture's link is relative.
+        if (p === '/short')
+          return new Response(null, {
+            status: 301,
+            headers: { location: 'https://news.example/2026/post' },
+          })
+        const page = (body: BodyInit, type = 'text/html') =>
+          new Response(body, { headers: { 'content-type': type } })
+        // Over 1 MB: its tags are in the head, then a big body.
+        if (p === '/big')
+          return page(
+            `<html><head><meta property="og:title" content="Big page"></head><body>${'x'.repeat(1_500_000)}</body></html>`,
+          )
+        // An older site, in Windows-1252.
+        if (p === '/latin')
+          return page(
+            Buffer.from('<title>Caf\xe9 cr\xe8me br\xfbl\xe9e</title>', 'latin1'),
+            'text/html; charset=windows-1252',
+          )
+        // Minified: no quotes.
+        if (p === '/unquoted')
+          return page('<title>Fallback</title><meta property=og:title content=Unquoted>')
+      }
+      if (host === 'news.example') {
+        if (p === '/2026/post')
+          return new Response(
+            '<meta property="og:title" content="The real article"><meta property="og:image" content="/cover.png">',
+            { headers: { 'content-type': 'text/html' } },
+          )
+        if (p === '/cover.png') return png()
+      }
+
+      // Web push endpoints
+      if (host.includes('push.example')) return new Response(null, { status: 201 })
+
+      return json({ error: `mock: no route for ${req.method} ${host}${p}` }, 404)
+    }
+  }
+  const server = Bun.serve({
+    port: 0,
+    fetch: async (req) => onlyAsked(req, await answer(req)),
   })
 
   return {

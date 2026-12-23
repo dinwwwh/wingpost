@@ -312,7 +312,7 @@ export function Inbox() {
               aria-disabled={q.isPlaceholderData}
               onClick={() => {
                 if (q.isPlaceholderData) return
-                focusNew(threads.length)
+                focusNew()
                 setLimit(limit + PAGE)
               }}
             >
