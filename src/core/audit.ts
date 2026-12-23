@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, like, lt, type SQL } from 'drizzle-orm'
+import { and, desc, gte, like, lt, type SQL } from 'drizzle-orm'
 
 import type { Actor } from './auth/provider'
 import type { DB } from './db'
@@ -50,13 +50,10 @@ export class Audit {
       .run()
   }
 
-  list(
-    opts: { before?: number; limit?: number; action?: string; actorId?: string; q?: string } = {},
-  ): AuditEntry[] {
+  list(opts: { before?: number; limit?: number; action?: string; q?: string } = {}): AuditEntry[] {
     const limit = opts.limit ?? 50
     const where: (SQL | undefined)[] = [gte(audit.at, shift(this.now(), -AUDIT_RETENTION_MS))]
     if (opts.action) where.push(like(audit.action, opts.action.replace(/\*$/, '%')))
-    if (opts.actorId) where.push(eq(audit.actorId, opts.actorId))
     const page = (before: number | undefined, n: number) =>
       this.db
         .select()

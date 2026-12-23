@@ -1086,7 +1086,7 @@ export function startUpstream() {
           return json(
             {
               error: {
-                code: 'unauthorized',
+                code: 'invalid_credentials',
                 type: 'authentication_error',
                 message: 'Invalid API key',
               },
@@ -1170,7 +1170,6 @@ export function startUpstream() {
               platformPostUrl: null,
               removedFromPlatformAt: null,
               error: null,
-              publishAttempts: 1,
             })),
           }
           state.zPosts.push(post)
@@ -1187,9 +1186,7 @@ export function startUpstream() {
           return json({ error: { code: 'post_not_found', message: 'Post not found' } }, 404)
         if (one && !one[2]) return json(read(post))
         if (one?.[2] === '/retries') {
-          for (const l of post.platforms)
-            if (l.status === 'failed')
-              Object.assign(l, { status: 'processing', publishAttempts: l.publishAttempts + 1 })
+          for (const l of post.platforms) if (l.status === 'failed') l.status = 'processing'
           return json({ id: `job_post_${post.id}`, status: 'queued', type: 'post_publish' }, 202)
         }
         if (one?.[2] === '/platform-deletions') {

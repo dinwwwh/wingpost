@@ -17,7 +17,6 @@ export const coreRouter = {
       signedIn: !!context.actor,
       actor: context.actor,
       baseUrl: context.baseUrl.toString(),
-      product: BRAND.name,
       version: BRAND.version,
     })),
     redeem: pub
@@ -114,7 +113,6 @@ export const coreRouter = {
           before: z.number().optional(),
           limit: z.number().int().min(1).max(200).optional(),
           action: z.string().max(40).optional(),
-          actorId: z.string().optional(),
           q: z.string().max(100).optional(),
         }),
       )
