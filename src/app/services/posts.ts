@@ -29,7 +29,15 @@ import { jobs } from '../../core/schema'
 import { allows, type Scope } from '../../core/scopes'
 import { shift } from '../../core/time'
 import { platform } from '../platforms'
-import { bytesFor, countFor, linkCount, MAX_ALT, MAX_THREAD, textFor } from '../platforms/count'
+import {
+  bytesFor,
+  countFor,
+  linkCount,
+  MAX_ALT,
+  MAX_THREAD,
+  textFor,
+  X_CASHTAG,
+} from '../platforms/count'
 import { type LinkCard, loadCard } from '../platforms/link-card'
 import { needsPublicUrl, reachable } from '../platforms/meta'
 import { media, postMedia, posts, type PostStatus, postTargets } from '../schema'
@@ -442,6 +450,11 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
       const tags = text.match(/#[\p{L}\p{M}\p{N}_]+/gu)?.length ?? 0
       if (p.maxHashtags && tags > p.maxHashtags)
         out.push(`${what} has ${tags} hashtags; ${name} takes at most ${p.maxHashtags}.`)
+      const stocks = new Set(text.toUpperCase().match(X_CASHTAG)).size
+      if (p.maxCashtags && stocks > p.maxCashtags)
+        out.push(
+          `${what} names ${stocks} stocks with a $; ${name} takes at most ${p.maxCashtags} from an app. Write the others without the $.`,
+        )
       const mentions = text.match(/(?<![\w@])@[\w.]+/g)?.length ?? 0
       if (p.maxMentions && mentions > p.maxMentions)
         out.push(`${what} mentions ${mentions} accounts; ${name} takes at most ${p.maxMentions}.`)

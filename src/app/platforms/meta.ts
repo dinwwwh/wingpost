@@ -18,7 +18,12 @@ import {
 } from './types'
 
 /** Meta's "make a new container and try again" codes. */
-const TRY_AGAIN = [2207001, 2207003, 2207008, 2207032, 2207053]
+const TRY_AGAIN = [2207001, 2207003, 2207032, 2207053]
+/**
+ * Meta cannot publish what it was just given yet: Instagram's "not ready" and "does not exist",
+ * Threads' "Media Not Found".
+ */
+const NOT_READY = [2207027, 2207008, 4279009]
 
 /**
  * The JSON answer of Meta's Graph API (Facebook, Instagram, Threads), or the error to throw. Its
@@ -33,8 +38,7 @@ const TRY_AGAIN = [2207001, 2207003, 2207008, 2207032, 2207053]
  *   again, except on a call that `creates` what people see (a post, a comment), which may have
  *   gone out all the same: that is told as no clear answer (a 500).
  * - A rate limit waits as long as Meta's usage header says, 15 minutes at least.
- * - Not ready to publish yet (Instagram's 2207027, Threads' 4279009 "Media Not Found") sent
- *   nothing: tried again.
+ * - A post not ready to be published yet sent nothing: tried again.
  */
 export async function graphJson(
   res: Response,
@@ -65,9 +69,9 @@ export async function graphJson(
           : !creates && tryAgain
             ? 10
             : 0
-    if (sub === 2207027 || sub === 4279009) {
+    if (NOT_READY.includes(sub)) {
       const e: ApiError = await jsonOrThrow(res, what).catch((x) => x)
-      throw new NotReady(e.message, res.status)
+      throw Object.assign(new NotReady(e.message, res.status), { retryAfterMs: e.retryAfterMs })
     }
     // A post or comment Meta says to try again may be out all the same: told as no clear answer.
     if (creates && tryAgain) {

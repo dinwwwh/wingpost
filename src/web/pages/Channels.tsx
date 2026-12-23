@@ -744,7 +744,9 @@ function Perms({ c, onReconnect }: { c: Channel; onReconnect: () => void }) {
   const missing = c.connected && c.permissions.some((p) => p.granted === false)
   return (
     <div className="perms">
-      <ul className="perm-list">{c.permissions.filter((p) => p.need === 'required').map(row)}</ul>
+      <ul className="perm-list">
+        {c.permissions.filter((p) => p.need !== 'no' && !p.feature).map(row)}
+      </ul>
       {features.map((f) => (
         <div key={f} className={c.features[f] ? 'perm-group' : 'perm-group perm-group-off'}>
           <div className="perm-feat">

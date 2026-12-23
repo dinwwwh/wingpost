@@ -159,7 +159,7 @@ export const facebook: Platform = {
   limit: 63206,
   docs: 'https://developers.facebook.com/apps',
   about: 'Publish to a Facebook Page you manage.',
-  hint: 'Create a Business app in Meta for Developers and add Facebook Login for Business. Wingpost asks for the permissions below when you connect; you only need the required ones to post. Publish the app too: until then, only you can see its posts.',
+  hint: 'Create a Business app in Meta for Developers and add Facebook Login for Business. Wingpost asks for the permissions below when you connect; you only need the required ones to post. Publish the app too: until then, only you and others with a role in it can see its posts.',
   fields: [
     { key: 'appId', label: 'App ID', placeholder: '1234567890', secret: false, app: true },
     { key: 'appSecret', label: 'App secret', secret: true, app: true },
@@ -170,6 +170,12 @@ export const facebook: Platform = {
       label: 'pages_show_list',
       why: 'Find the Pages you manage.',
       need: 'required',
+    },
+    {
+      id: 'business_management',
+      label: 'business_management',
+      why: 'Find Pages kept in a business portfolio.',
+      need: 'optional',
     },
     {
       id: 'pages_manage_posts',
@@ -228,7 +234,7 @@ export const facebook: Platform = {
     },
     {
       title: 'Publish the app',
-      text: "Until the app is published, only you can see what it posts. Still in Basic, paste this under Privacy policy URL (or your own page's address), pick a category and save. Then open Publish and click Publish. It needs no App Review, as only you use it.",
+      text: 'Until the app is published, only you and others with a role in it can see what it posts. Still in Basic, paste this under Privacy policy URL and User data deletion, add an icon (a square picture of 512 px or more), pick a category and save. Then open Publish and click Publish. It needs no App Review, as only you use it.',
       copy: { label: 'Privacy policy URL', value: BRAND.privacy },
     },
   ],
@@ -252,7 +258,7 @@ export const facebook: Platform = {
     const list = await pagesOf(ctx, userToken)
     if (!list.length)
       throw new Error(
-        'This Facebook account does not manage any Pages, or you did not grant access to one.',
+        'This Facebook account does not manage any Pages, or you did not grant access to one. For a Page in a business portfolio, tick its business too.',
       )
     // Keep the Page chosen before, when signing in again: never post as another one unasked.
     const was = ctx.token as Token | undefined

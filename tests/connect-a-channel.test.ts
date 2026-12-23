@@ -943,8 +943,11 @@ describe('connecting a channel', () => {
     expect(guide).toContain(`${s.base}oauth/facebook/callback`)
     expect(guide).toContain('pages_manage_posts')
     expect(guide).not.toContain('read_insights')
-    // Facebook hides what an unpublished app posts from everyone but its owner.
-    expect(guide).toContain('Until the app is published, only you can see what it posts.')
+    // Facebook hides what an unpublished app posts from everyone without a role in it.
+    expect(guide).toContain('Until the app is published, only you')
+    // Asked for, to find Pages in a business portfolio, but nothing stops working without it.
+    expect(await scopes()).toContain('business_management')
+    expect(need('business_management').need).toBe('optional')
     expect(guide).toContain('PRIVACY.md')
     const xGuide = (await c.ok<any[]>('channels.list')).find((x) => x.id === 'x').guide
     expect(xGuide.find((g: any) => g.perms)?.copy.value).toBe(`${s.base}oauth/x/callback`)

@@ -256,6 +256,8 @@ export interface Platform {
   maxLinks?: number
   /** Hashtags one post may hold (Instagram: 30). */
   maxHashtags?: number
+  /** Different stocks ("$AAPL") one post may hold (X: 1). */
+  maxCashtags?: number
   /** @mentions one post may hold (Instagram: 20). */
   maxMentions?: number
   docs: string

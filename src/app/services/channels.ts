@@ -293,7 +293,7 @@ const scopesFor = (inst: Instance, r: Row) => {
   const want = features(inst, r)
   return platform(r.platform)
     .permissions.filter(
-      (x) => x.need === 'required' || (x.need === 'optional' && x.feature && want[x.feature]),
+      (x) => x.need === 'required' || (x.need === 'optional' && (!x.feature || want[x.feature])),
     )
     .map((x) => x.id)
 }
@@ -551,8 +551,12 @@ export function describe(inst: Instance, id: string, rows = all(inst)) {
     permissions: p.permissions.map((x) => ({
       ...x,
       feature: x.feature ?? null,
-      // Only what Wingpost asked for: not what to leave off, nor a feature that is off.
-      granted: granted && ctx.scopes.includes(x.id) ? granted.includes(x.id) : null,
+      // Only what Wingpost asked for and uses: not what to leave off, a feature that is off, or
+      // what works without it.
+      granted:
+        granted && ctx.scopes.includes(x.id) && (x.need === 'required' || x.feature)
+          ? granted.includes(x.id)
+          : null,
     })),
     features: features(inst, r),
     guide: p.guide({

@@ -67,7 +67,9 @@ const X_LINK = new RegExp(
 )
 /** A link typed without https:// ("wingpost.app/docs"), which bsky.app links too. */
 export const BARE_LINK = new RegExp(bare('a-z0-9'), 'giu')
-/** A stock in a post ("$AAPL"), which bsky.app and X link. */
+/** A stock in a post ("$AAPL") as X reads it: a word of its own, one to six letters ("$BRK.A" too). */
+export const X_CASHTAG = /(?<!\S)\$[a-z]{1,6}(?:[._][a-z]{1,2})?(?![^\s\p{P}\p{S}])/giu
+/** The same as bsky.app reads it. */
 export const CASHTAG = /(?<![^\s(])\$[a-z][a-z0-9]{0,4}(?![^\s.,;:!?)"'’])/giu
 /** What a #tag on Bluesky runs over: up to a space, also one that does not show (pasted text has some). */
 export const BSKY_TAG = '[^\\s\\u00AD\\u2060\\u200A-\\u200D\\u20E2]'
