@@ -1884,8 +1884,19 @@ describe('previews as each platform links, and an unchanged save', () => {
       page = await signedIn('Desk')
     })
 
-    test('a Bluesky name or hashtag with a hyphen shows linked whole in the preview, as the post gets it', async () => {
-      const text = 'We thank @jay-graber.bsky.social for #open-source work'
+    test.each([
+      [
+        'a Bluesky name or hashtag with a hyphen shows linked whole',
+        'We thank @jay-graber.bsky.social for #open-source work',
+        ['@jay-graber.bsky.social', '#open-source'],
+      ],
+      [
+        // Text copied from a chat or a document may hold spaces that do not show (U+200B).
+        'a stock ($AAPL) shows linked, and a link or hashtag ends at a space that does not show',
+        'We hold $AAPL for $5: https://a.example/b\u200b and #news\u200b',
+        ['$AAPL', 'a.example/b', '#news'],
+      ],
+    ])('%s in the Bluesky preview, as the post gets it', async (_, text, linked) => {
       up.clear()
       const p = await c.ok('posts.save', { channels: ['bluesky'], text, action: 'now' })
       await waitForPost(c, p.id, 'published')
@@ -1894,7 +1905,7 @@ describe('previews as each platform links, and an unchanged save', () => {
       const sent = record.facets.map((f: any) =>
         new TextDecoder().decode(bytes.slice(f.index.byteStart, f.index.byteEnd)),
       )
-      expect(sent).toEqual(['@jay-graber.bsky.social', '#open-source'])
+      expect(sent).toEqual(linked)
       const draft = await c.ok('posts.save', { channels: ['bluesky'], text, action: 'draft' })
       expect(await shownLinked(page, draft.id, 'Bluesky')).toEqual(sent)
       await page.keyboard.press('Escape')

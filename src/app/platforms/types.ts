@@ -90,11 +90,8 @@ export const named = (m: MediaFile) => new File([m.file], fileName(m), { type: m
 
 export type PublishPart = { text: string; media: MediaFile[] }
 
-/**
- * The post's remote id and link; each item's id is reported through `progress.created`. `note`:
- * the post is out, but the platform dropped a part of it, said for people.
- */
-export type PublishResult = { id: string; url?: string; note?: string }
+/** The post's remote id and link; each item's id is reported through `progress.created`. */
+export type PublishResult = { id: string; url?: string }
 
 /**
  * Where a publish stands, so a retry never sends a part twice. Items are the post's parts in
@@ -106,8 +103,8 @@ export type Progress = {
   key(i: number): string
   /** Call right before the request that creates item `i`. */
   sending(i: number): void
-  /** Call as soon as item `i` is live. */
-  created(i: number, id: string): void
+  /** Call as soon as item `i` is live. `note`: what the platform left out of it, said for people. */
+  created(i: number, id: string, note?: string): void
 }
 
 export type RemoveItem = { id: string; i: number; first: string; at: Date }

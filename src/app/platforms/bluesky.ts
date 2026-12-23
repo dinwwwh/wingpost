@@ -1,6 +1,6 @@
 import { sha256 } from '../../core/auth/tokens'
 import { errMsg } from '../../core/errors'
-import { BARE_LINK, firstLink, graphemes, LINK_RE, shortLink } from './count'
+import { BARE_LINK, BSKY_TAG, CASHTAG, firstLink, graphemes, LINK_RE, shortLink } from './count'
 import { loadCard } from './link-card'
 import {
   ApiError,
@@ -182,6 +182,8 @@ const DOING: Record<string, string> = {
 
 type Facet = { index: { byteStart: number; byteEnd: number }; features: any[] }
 
+const TAG = new RegExp(`(^|\\s)[#＃](?!\\uFE0F)(${BSKY_TAG}+)`, 'gu')
+
 /**
  * Post text and its rich-text facets (byte offsets in UTF-8): long links shown short, as bsky.app
  * does, with the full address kept in the link facet; then links typed without https://, #tags
@@ -228,12 +230,18 @@ async function richText(
   }
   // As bsky.app: trailing punctuation is not part of a tag, a tag has something besides digits and
   // punctuation ("#1" is not one), and it is at most 64 long.
-  for (const m of text.matchAll(/(^|\s)[#＃](?!\uFE0F)(\S+)/gu)) {
+  for (const m of text.matchAll(TAG)) {
     const tag = m[2].replace(/\p{P}+$/u, '')
     if (!/[^\d\p{P}]/u.test(tag) || graphemes(tag) > 64) continue
     const start = m.index + m[1].length
     add(start, start + 1 + tag.length, { $type: 'app.bsky.richtext.facet#tag', tag })
   }
+  // A stock's $AAPL is a tag there too.
+  for (const m of text.matchAll(CASHTAG))
+    add(m.index, m.index + m[0].length, {
+      $type: 'app.bsky.richtext.facet#tag',
+      tag: m[0].toUpperCase(),
+    })
   // A mention may follow a space or an opening bracket, as on bsky.app.
   for (const m of text.matchAll(/(^|\s|\()@([a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/g)) {
     try {

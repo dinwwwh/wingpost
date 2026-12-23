@@ -32,14 +32,15 @@ const TLD = TLDS.join('|')
 // around it; a closing bracket ends the link only when it opens inside it (Foo_(bar)). A name
 // without https:// is no link right after @, $, # or a slash (so an email address is text, as on X).
 // Chinese, Japanese or Korean text, or full-width punctuation, ends a link too: written right
-// after one with no space ("https://a.com/newsをご覧ください"), it is the sentence, not the address.
+// after one with no space ("https://a.com/newsをご覧ください"), it is the sentence, not the address. So
+// does a space that does not show (pasted text has some).
 const CJK =
-  '\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Hangul}\\u3000-\\u303f\\uff00-\\uffef'
+  '\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Hangul}\\u3000-\\u303f\\uff00-\\uffef\\u200b\\u2060'
 const END = `(?:[^\\s.,;:!?()\\[\\]'"“”‘’«»…${CJK}]|\\)(?<=/\\S*\\([^\\s()]*\\)))`
 // Not one right before @ either (hello.world@example.com is an email address), nor part of a
 // longer name (hello.com in hello.com.au@example.com).
 const bareHost = (ch: string) =>
-  `(?<![${ch}_@＠$#＃/.-])(?:[${ch}](?:[${ch}-]*[${ch}])?\\.)+(?:${TLD})\\b(?![@＠]|\\.[${ch}])`
+  `(?<![${ch}_@＠$#＃/.-])(?:[${ch}](?:[${ch}-]*[${ch}])?\\.)+(?:${TLD})(?![${ch}_@＠]|\\.[${ch}])`
 const bare = (ch: string) => `${bareHost(ch)}(?:/(?:[^\\s${CJK}]*${END})?)?`
 // X links a name with accented letters too (café.fr); bsky.app only plain ones. Not other
 // scripts or digits: Japanese right before example.com is text, and so is ١.fr.
@@ -63,6 +64,10 @@ const X_LINK = new RegExp(
 )
 /** A link typed without https:// ("wingpost.app/docs"), which bsky.app links too. */
 export const BARE_LINK = new RegExp(bare('a-z0-9'), 'giu')
+/** A stock in a post ("$AAPL"), which bsky.app and X link. */
+export const CASHTAG = /(?<![^\s(])\$[a-z][a-z0-9]{0,4}(?![^\s.,;:!?)"'’])/giu
+/** What a #tag on Bluesky runs over: up to a space, also one that does not show (pasted text has some). */
+export const BSKY_TAG = '[^\\s\\u00AD\\u2060\\u200A-\\u200D\\u20E2]'
 // An emoji shown as one (so © and ® are letters unless followed by the emoji sign U+FE0F).
 const EMOJI =
   /\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F|\p{Regional_Indicator}|\u20E3/u
@@ -193,8 +198,8 @@ export function discordText(text: string) {
   const esc = (s: string) =>
     s
       .replace(/[\\*_~|`]/g, '\\$&')
-      .replace(/^(\s*)([#>-])/gm, '$1\\$2')
-      .replace(/^(\s*\d+)\.(?=\s)/gm, '$1\\.')
+      .replace(/^([^\S\n]*)([#>-])/gm, '$1\\$2')
+      .replace(/^([^\S\n]*\d+)\.(?=\s)/gm, '$1\\.')
   let out = ''
   let at = 0
   for (const m of text.matchAll(LINK_RE)) {

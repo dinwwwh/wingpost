@@ -153,6 +153,9 @@ const fromPost = (p: posts.PostDTO): PostArgs => ({
   media_ids: p.media.map((m) => m.id),
 })
 
+const notesOf = (p: posts.PostDTO) =>
+  p.targets.flatMap((t) => (t.status === 'published' && !t.takedown && t.error) || [])
+
 /** Where a post being deleted stands on each channel: pending, done, hand, failed or manual. */
 const takedownOf = (p: posts.PostDTO) =>
   p.targets.map((t) => ({
@@ -187,7 +190,7 @@ const slim = (p: posts.PostDTO) => ({
   updated_at: p.updatedAt,
   ...(p.status === 'deleting' && { takedown: takedownOf(p) }),
   /** Out, but a platform dropped a part of it. */
-  ...(p.status === 'published' && { notes: p.targets.flatMap((t) => t.error ?? []) }),
+  ...(!!notesOf(p).length && { notes: notesOf(p) }),
 })
 
 /**
