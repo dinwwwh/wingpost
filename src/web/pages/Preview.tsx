@@ -356,8 +356,8 @@ function Gallery({ id, files }: { id: string; files: PvMedia[] }) {
         <Pic m={files[0]} alt={alt} />
       </div>
     )
-  // Bluesky shows five photos or more as a row too.
-  if (id === 'threads' || (id === 'bluesky' && files.length > 4))
+  // X and Bluesky show five photos or more as a row too.
+  if (id === 'threads' || (files.length > 4 && (id === 'x' || id === 'bluesky')))
     return (
       <div className="pvm pvm-row" aria-label="Photos, scroll sideways">
         {files.map((m) => (

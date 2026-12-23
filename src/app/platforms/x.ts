@@ -246,12 +246,12 @@ export const x: Platform = {
   // X takes MP4 and MOV video, not WebM.
   media: {
     maxAlt: 1000,
-    maxImages: 4,
+    maxImages: 20,
     maxImageBytes: 5_000_000,
     maxGifBytes: 15_000_000,
     gifAlone: true,
     videoTypes: ['video/mp4', 'video/quicktime'],
-    // 20 minutes for any account since September 2026 (125 with Premium); 2:20 is now for DMs only.
+    // 6 hours on a paid account (see test).
     maxVideoSeconds: 1200,
   },
 
@@ -264,7 +264,7 @@ export const x: Platform = {
     )
     const { request: _, ...t } = tokenOf(ctx)
     ctx.saveToken({ ...t, userId: r.data.id, username: r.data.username } satisfies Token)
-    // A paid account (Basic, Premium, PremiumPlus) may post up to 25,000 characters.
+    // A paid account (Basic, Premium, PremiumPlus) may post up to 25,000 characters and longer videos.
     const paid = !!r.data.subscription_type && r.data.subscription_type !== 'None'
     return {
       id: r.data.id,
@@ -273,6 +273,7 @@ export const x: Platform = {
       // The link is to a 48 px copy; this size is 200 px.
       picture: r.data.profile_image_url?.replace('_normal.', '_200x200.'),
       limit: paid ? 25_000 : undefined,
+      media: paid ? { maxVideoSeconds: 6 * 3600 } : undefined,
     }
   },
 

@@ -99,6 +99,7 @@ export function startUpstream() {
     mastoStatuses: new Map<string, any>(), // by idempotency key
     mastoOld: false, // a server before 4.3: no batch lookup of posts
     mastoMaxChars: 500, // characters per post the server allows
+    mastoMaxFiles: 4, // and files
     xSubscription: 'None', // the X account's paid plan
     mastoMaxImage: undefined as number | undefined, // bytes per image, when the server says
     // Threads (sign-in code good-code; containers and posts by id; replies by post id)
@@ -640,7 +641,10 @@ export function startUpstream() {
           if (p === '/api/v2/instance')
             return json({
               configuration: {
-                statuses: { max_characters: state.mastoMaxChars },
+                statuses: {
+                  max_characters: state.mastoMaxChars,
+                  max_media_attachments: state.mastoMaxFiles,
+                },
                 media_attachments: { image_size_limit: state.mastoMaxImage },
               },
             })

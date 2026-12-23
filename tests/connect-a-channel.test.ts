@@ -23,6 +23,7 @@ import {
   tmp,
   until,
   upload,
+  uploadPng,
   waitForPost,
 } from './harness'
 import { startUpstream } from './upstream'
@@ -327,6 +328,28 @@ describe('connecting a channel', () => {
     await connectMastodon(c)
     expect(await check()).toEqual([])
     await c.ok('media.remove', { id: img.id })
+  })
+
+  test('a Mastodon server that takes more photos in a post gets them all', async () => {
+    const c = await signIn(s)
+    const media: { id: string }[] = []
+    for (let i = 1; i <= 7; i++) media.push({ id: (await uploadPng(c, `m${i}.png`)).id })
+    const post = { channels: ['mastodon'], text: 'Our trip', action: 'now' }
+    up.state.mastoMaxFiles = 6
+    await connectMastodon(c)
+    expect(await c.err('posts.save', { ...post, media })).toBe(
+      '400 Mastodon takes at most 6 images.',
+    )
+    up.clear()
+    const p = await c.ok('posts.save', { ...post, media: media.slice(0, 6) })
+    await waitForPost(c, p.id, 'published')
+    const sent = up.find((x) => x.path === '/api/v1/statuses' && x.method === 'POST')
+    expect(sent[0].body.media_ids).toHaveLength(6)
+    up.state.mastoMaxFiles = 4
+    await connectMastodon(c)
+    expect(await c.err('posts.save', { ...post, media: media.slice(0, 5) })).toBe(
+      '400 Mastodon takes at most 4 images.',
+    )
   })
 
   test('Instagram connects by signing in there with an Instagram app, and asks only for what is on', async () => {

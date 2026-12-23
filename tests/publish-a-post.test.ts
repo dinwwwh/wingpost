@@ -158,17 +158,24 @@ describe('publishing a post', () => {
     expect(Object.keys(feed).filter((k) => k.startsWith('attached_media'))).toHaveLength(3)
   })
 
-  test('up to ten photos go out in one Bluesky post, in order', async () => {
+  test('up to 20 photos go out in one X post, and 10 in one Bluesky post, in order', async () => {
     const media = []
-    for (let i = 1; i <= 11; i++)
+    for (let i = 1; i <= 20; i++)
       media.push({ id: (await uploadPng(c, `b${i}.png`, `Photo ${i}`)).id })
-    const post = { channels: ['bluesky'], text: 'Our trip', action: 'now' }
-    expect(await c.err('posts.save', { ...post, media })).toBe(
+    const post = { text: 'Our trip', media, action: 'now' }
+    expect(await c.err('posts.save', { ...post, channels: ['x', 'bluesky'] })).toBe(
       '400 Bluesky takes at most 10 images.',
     )
     up.clear()
-    const p = await c.ok('posts.save', { ...post, media: media.slice(0, 10) })
-    await waitForPost(c, p.id, 'published')
+    for (const p of [
+      await c.ok('posts.save', { ...post, channels: ['x'] }),
+      await c.ok('posts.save', { ...post, channels: ['bluesky'], media: media.slice(0, 10) }),
+    ])
+      await waitForPost(c, p.id, 'published')
+    const tweet = up.find((x) => x.path === '/2/tweets' && x.method === 'POST')[0].body
+    expect(tweet.media.media_ids.map((id: string) => up.state.xMedia[id].alt)).toEqual(
+      Array.from({ length: 20 }, (_, i) => `Photo ${i + 1}`),
+    )
     const { embed } = up.find((x) => x.path.endsWith('createRecord'))[0].body.record
     expect(embed.$type).toBe('app.bsky.embed.gallery')
     expect(embed.items.map((i: any) => i.alt)).toEqual(
@@ -792,6 +799,21 @@ describe('publishing a post', () => {
     expect(
       (await c.ok('posts.check', { ...check, media: [{ id: talk.id }], action: 'now' })).problems,
     ).toContain('talk.mp4 is 21:40 long; X takes videos up to 20:00.')
+    // 6 hours on a paid account.
+    up.state.xSubscription = 'Premium'
+    await c.ok('channels.test', { id: 'x' })
+    expect(
+      (
+        await c.ok('posts.check', {
+          channels: ['x'],
+          text: 'Talk',
+          media: [{ id: talk.id }],
+          action: 'now',
+        })
+      ).problems,
+    ).toEqual([])
+    up.state.xSubscription = 'None'
+    await c.ok('channels.test', { id: 'x' })
     for (const m of [v, talk]) await c.ok('media.remove', { id: m.id })
   })
 

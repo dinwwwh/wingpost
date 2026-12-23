@@ -200,7 +200,7 @@ export const mastodon: Platform = {
       api(ctx, '/api/v1/accounts/verify_credentials', { what: 'Mastodon sign-in' }),
       // Mastodon 4.3+ says which scopes the token has; older servers do not.
       api(ctx, '/api/v1/apps/verify_credentials').catch(() => null),
-      // Some servers allow longer posts or larger files. Only an older server has no such page: one
+      // Some servers allow longer posts, or more or larger files. Only an older server has no such page: one
       // briefly down keeps the limits saved before.
       api(ctx, '/api/v2/instance').catch((e) => {
         keepLimits = !(e instanceof ApiError && e.status === 404)
@@ -221,6 +221,7 @@ export const mastodon: Platform = {
       limit: n(site?.configuration?.statuses?.max_characters),
       keepLimits,
       media: {
+        maxImages: n(site?.configuration?.statuses?.max_media_attachments),
         maxImageBytes: n(files?.image_size_limit),
         maxVideoBytes: n(files?.video_size_limit),
         maxPixels: n(files?.image_matrix_limit),
@@ -233,7 +234,8 @@ export const mastodon: Platform = {
     const ids = [...progress.done]
     for (const [i, part] of parts.entries()) {
       if (ids[i]) continue // already live from an earlier try
-      const media = pickMedia(part.media, this.media)
+      // As many as its server takes, checked when the post was saved.
+      const media = pickMedia(part.media, { maxImages: Infinity })
       const mediaIds = await Promise.all(media.map((m) => upload(ctx, m)))
       progress.sending(i)
       const { id } = await api(ctx, '/api/v1/statuses', {

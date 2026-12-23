@@ -9,6 +9,7 @@ import {
   connectDiscord,
   connectInstagram,
   connectLinkedIn,
+  connectMastodon,
   connectTelegram,
   cutOff,
   type Server,
@@ -33,6 +34,7 @@ beforeAll(async () => {
   c = await signIn(s, 'full', 'Writer')
   await connectAll(c)
   await connectLinkedIn(c)
+  await connectMastodon(c)
   await connectTelegram(c)
   await connectDiscord(c)
   await c.ok('settings.finishSetup')
@@ -205,26 +207,25 @@ describe('preview a post', () => {
     for (let i = 0; i < 6; i++) files.push(await uploadPng(c, `p${i}.png`, `Photo ${i}`))
     const pv = await preview(
       {
-        channels: ['x', 'linkedin', 'bluesky'],
+        channels: ['x', 'linkedin', 'mastodon'],
         text: 'Six photos https://files.example/article',
         media: files.map((m) => ({ id: m.id })),
       },
       'X',
     )
-    // X takes four, each marked as having alt text.
-    await see(pv.locator('.pvm img'))
-    expect(await pv.locator('.pvm img').count()).toBe(4)
-    expect(await pv.locator('.pvm-alt').count()).toBe(4)
+    // X shows five photos or more side by side, to scroll through, each marked as having alt text.
+    await see(pv.locator('.pvm-row img'))
+    expect(await pv.locator('.pvm-row img').count()).toBe(6)
+    expect(await pv.locator('.pvm-alt').count()).toBe(6)
     expect(await pv.locator('.pvc').count()).toBe(0)
     // LinkedIn shows one big and three small, the last with how many more.
     await page.getByRole('dialog').getByRole('button', { name: 'Preview on LinkedIn' }).click()
     await see(pv.locator('.pvm-n'), '+2')
     expect(await pv.locator('.pvm img').count()).toBe(4)
-    // Bluesky shows five photos or more side by side, to scroll through.
-    await page.getByRole('dialog').getByRole('button', { name: 'Preview on Bluesky' }).click()
-    await see(pv.locator('.pvm-row img'))
-    expect(await pv.locator('.pvm-row img').count()).toBe(6)
-    expect(await pv.locator('.pvm-alt').count()).toBe(6)
+    // Mastodon takes four.
+    await page.getByRole('dialog').getByRole('button', { name: 'Preview on Mastodon' }).click()
+    await see(pv.locator('.pvm-alt'))
+    expect(await pv.locator('.pvm img').count()).toBe(4)
     await close()
   }, 30_000)
 

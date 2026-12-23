@@ -21,7 +21,7 @@
     "@orpc/client": "2.0.0-beta.53",
     "@orpc/server": "2.0.0-beta.53",
     "@orpc/tanstack-query": "2.0.0-beta.53",
-    "@tanstack/react-query": "5.108.7",
+    "@tanstack/react-query": "5.108.9",
     "@ui-sdk/core": "0.1.0-beta.17",
     "@ui-sdk/react": "0.1.0-beta.17",
     "age-encryption": "0.3.1",
@@ -34,13 +34,13 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@modelcontextprotocol/client": "2.5.0",
+    "@modelcontextprotocol/client": "2.6.0",
     "@types/bun": "1.5.0",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "axe-core": "4.14.1",
     "drizzle-kit": "0.31.11",
     "playwright": "1.63.0",
-    "typescript": "7.0.2"
+    "typescript": "7.1.2"
   }
 }
