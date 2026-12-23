@@ -256,6 +256,8 @@ const HINTS: Record<string, string> = {
   CERT_HAS_EXPIRED: 'The endpoint’s certificate has expired.',
 }
 
+const NOT_S3 = 'The endpoint answered with a web page, not as S3 storage. Check it.'
+
 /** S3 errors are terse codes; say what to fix. */
 function explain(e: unknown): UserError {
   if (e instanceof UserError) return e
@@ -263,14 +265,19 @@ function explain(e: unknown): UserError {
   const msg = errMsg(e)
   const err = new UserError(
     HINTS[code] ??
-      (!code
-        ? msg
-        : code === msg
-          ? `The storage answered ${code}.`
-          : // Bun's network errors carry only a code.
-            /unexpected error/i.test(msg)
-            ? `Could not reach the storage (${code}).`
-            : `${msg} (${code})`),
+      // A web page (the storage's own site, or a sign-in page) is given back whole.
+      (/^\s*<(!doctype )?html/i.test(msg)
+        ? NOT_S3
+        : !code
+          ? msg
+          : code === msg
+            ? `The storage answered ${code}.`
+            : // Bun's network errors carry only a code.
+              /unexpected error/i.test(msg)
+              ? `Could not reach the storage (${code}).`
+              : code === 'UnknownError'
+                ? `The storage answered: ${msg}`
+                : `${msg} (${code})`),
   )
   err.cause = e
   return err
@@ -280,8 +287,7 @@ async function check(inst: Instance, s3: S3Client, prefix: string) {
   const key = `${prefix}.${BRAND.bin}-test`
   try {
     await inTime(inst, s3.write(key, 'ok'))
-    if ((await inTime(inst, s3.file(key).text())) !== 'ok')
-      throw new Error('The storage gave back other data')
+    if ((await inTime(inst, s3.file(key).text())) !== 'ok') throw new UserError(NOT_S3)
     await inTime(inst, s3.list({ prefix, maxKeys: 1 }))
     await inTime(inst, s3.delete(key))
   } catch (e) {
