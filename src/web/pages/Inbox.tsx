@@ -60,6 +60,7 @@ export function Inbox() {
     placeholderData: keepPreviousData,
   })
   const threads = q.data?.threads ?? []
+  // None until they load: 0 would say there are no replies.
   const counts = q.data?.counts
   // Side by side, the newest conversation opens at once. On a phone the conversation sits under
   // the list, so it opens only when tapped (opening one marks it read).
@@ -200,7 +201,7 @@ export function Inbox() {
             onClick={() => show(f)}
           >
             <span>{l}</span>
-            <span className="fcount">{counts?.[f] ?? 0}</span>
+            <span className="fcount">{counts?.[f]}</span>
           </button>
         ))}
         <div className="fsec">Channels</div>
@@ -215,7 +216,7 @@ export function Inbox() {
           >
             <Tile id={c.platform} short={c.short} size="sm" />
             <span className="one-line">{accountName(c)}</span>
-            <span className="fcount">{counts?.byChannel[c.id] ?? 0}</span>
+            <span className="fcount">{counts && (counts.byChannel[c.id] ?? 0)}</span>
           </button>
         ))}
         {canWrite && (

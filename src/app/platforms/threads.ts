@@ -1,11 +1,16 @@
 import { cut } from './count'
-import { mediaLink, metaApi, metaDelete, type MetaToken, NotThere } from './meta'
 import {
-  fewAtATime,
+  insights,
+  mediaLink,
+  metaApi,
+  metaDelete,
+  type MetaToken,
+  metricsOf,
+  NotThere,
+} from './meta'
+import {
   type MediaFile,
-  type Metrics,
   PartGoneError,
-  PartlyRead,
   pickMedia,
   type Platform,
   type PlatformCtx,
@@ -297,35 +302,17 @@ export const threads: Platform = {
     return { id: await publish(ctx, userId, c) }
   },
 
-  async metrics(ctx, ids) {
-    const out: Record<string, Metrics> = {}
-    // A few at a time: one by one, a few hundred posts take minutes.
-    await fewAtATime(ids, async (id) => {
-      try {
-        const r = await api(ctx, `${id}/insights`, {
-          metric: 'views,likes,replies,reposts,quotes',
-        })
-        const n = (name: string) => {
-          const m = (r.data ?? []).find((x: any) => x.name === name)
-          return Number(m?.total_value?.value ?? m?.values?.[0]?.value ?? 0)
-        }
-        out[id] = {
-          impressions: n('views'),
-          likes: n('likes'),
-          reposts: n('reposts') + n('quotes'),
-          replies: n('replies'),
-          clicks: 0,
-        }
-      } catch (e) {
-        // A post deleted on Meta only skips that post. Anything else (a retired metric, a
-        // permission taken away, a lost login, a rate limit) stops the read and is shown: never
-        // zeros that look fresh.
-        if (!(e instanceof NotThere)) throw e
-        ctx.log('threads metrics', e)
+  metrics: (ctx, ids) =>
+    metricsOf(ctx, 'threads', ids, async (id) => {
+      const n = insights(
+        await api(ctx, `${id}/insights`, { metric: 'views,likes,replies,reposts,quotes' }),
+      )
+      return {
+        impressions: n('views'),
+        likes: n('likes'),
+        reposts: n('reposts') + n('quotes'),
+        replies: n('replies'),
+        clicks: 0,
       }
-    }).catch((e) => {
-      throw new PartlyRead(out, e)
-    })
-    return out
-  },
+    }),
 }

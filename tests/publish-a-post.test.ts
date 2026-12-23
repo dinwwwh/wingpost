@@ -1129,7 +1129,9 @@ describe('publishing a post', () => {
     })
     const failed = await waitForPost(c, p.id, 'failed')
     expect(failed.attempts).toBe(1)
-    expect(failed.targets[0].error).toBe('X could not process clip.mp4: InvalidMedia')
+    expect(failed.targets[0].error).toBe(
+      'X could not process clip.mp4: InvalidMedia. Save it again as MP4 (H.264) and replace it.',
+    )
     await c.ok('posts.remove', { id: p.id })
   })
 

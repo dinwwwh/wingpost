@@ -1,13 +1,18 @@
 import { cut, withMention } from './count'
-import { mediaLink, type MetaApi, metaApi, type MetaToken, NotThere } from './meta'
+import {
+  insights,
+  mediaLink,
+  type MetaApi,
+  metaApi,
+  type MetaToken,
+  metricsOf,
+  NotThere,
+} from './meta'
 import {
   ApiError,
-  fewAtATime,
   type Media,
   type MediaFile,
-  type Metrics,
   PartGoneError,
-  PartlyRead,
   pickMedia,
   type Platform,
   type PlatformCtx,
@@ -356,34 +361,18 @@ export function instagramPosting(meta: MetaApi) {
       return { id: r.id }
     },
 
-    async metrics(ctx, ids) {
-      const out: Record<string, Metrics> = {}
-      // A few at a time: one by one, a few hundred posts take minutes.
-      await fewAtATime(ids, async (id) => {
-        try {
-          const r = await api(ctx, `${id}/insights`, { metric: 'views,likes,comments,shares' })
-          const n = (name: string) => {
-            const m = (r.data ?? []).find((x: any) => x.name === name)
-            return Number(m?.total_value?.value ?? m?.values?.[0]?.value ?? 0)
-          }
-          out[id] = {
-            impressions: n('views'),
-            likes: n('likes'),
-            reposts: n('shares'),
-            replies: n('comments'),
-            clicks: 0,
-          }
-        } catch (e) {
-          // A post deleted on Meta only skips that post. Anything else (a retired metric, a
-          // permission taken away, a lost login, a rate limit) stops the read and is shown: never
-          // zeros that look fresh.
-          if (!(e instanceof NotThere)) throw e
-          ctx.log('instagram metrics', e)
+    metrics: (ctx, ids) =>
+      metricsOf(ctx, 'instagram', ids, async (id) => {
+        const n = insights(
+          await api(ctx, `${id}/insights`, { metric: 'views,likes,comments,shares' }),
+        )
+        return {
+          impressions: n('views'),
+          likes: n('likes'),
+          reposts: n('shares'),
+          replies: n('comments'),
+          clicks: 0,
         }
-      }).catch((e) => {
-        throw new PartlyRead(out, e)
-      })
-      return out
-    },
+      }),
   } satisfies Partial<Platform>
 }
