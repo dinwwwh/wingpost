@@ -256,7 +256,7 @@ const HINTS: Record<string, string> = {
   CERT_HAS_EXPIRED: 'The endpoint’s certificate has expired.',
 }
 
-const NOT_S3 = 'The endpoint answered with a web page, not as S3 storage. Check it.'
+const NOT_S3 = 'The endpoint did not answer as S3 storage does. Check it.'
 
 /** S3 errors are terse codes; say what to fix. */
 function explain(e: unknown): UserError {
@@ -483,8 +483,10 @@ async function decrypt(src: ReadableStream<Uint8Array>, password: string, dest: 
   } catch (e) {
     rmSync(dest, { force: true })
     if (errMsg(e).includes('no identity matched')) return false
-    // The storage stopped answering: said as it is, not as a damaged backup.
+    // The storage stopped answering, or the disk is full: said as it is, not as a damaged backup.
     if (e instanceof UserError) throw e
+    const full = diskFull(dirname(dest), e)
+    if (full) throw full
     throw new UserError('The backup is cut short or damaged. Nothing was changed.')
   }
 }
@@ -560,7 +562,7 @@ export async function openBackup(
     return { file: tmp, done }
   } catch (e) {
     done()
-    throw explain(e)
+    throw diskFull(dataDir, e) ?? explain(e)
   }
 }
 
@@ -692,8 +694,8 @@ function checkBackup(dataDir: string, file: string, known: string[], name: strin
   try {
     extractTo(file, dbEntry, check)
     found = inspect(check, known)
-  } catch {
-    throw damaged()
+  } catch (e) {
+    throw diskFull(dataDir, e) ?? damaged()
   } finally {
     for (const f of dbFiles(check)) rmSync(f, { force: true })
   }
@@ -776,6 +778,8 @@ export function restoreBackup(
     renameSync(`${ready}.part`, ready)
     putInPlace(dataDir)
     return { kept }
+  } catch (e) {
+    throw diskFull(dataDir, e) ?? e
   } finally {
     if (!existsSync(ready)) rmSync(stage, { recursive: true, force: true })
   }

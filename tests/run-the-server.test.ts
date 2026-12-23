@@ -7,7 +7,9 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  rmSync,
   statSync,
+  truncateSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs'
@@ -552,8 +554,12 @@ describe('starting on a disk in trouble', () => {
     mounted.push(dir)
     return {
       dir,
-      /** Fills it up, as a disk full of downloads or logs. */
-      fill: () => Bun.spawnSync(['dd', 'if=/dev/zero', `of=${join(dir, 'fill')}`, 'bs=4k']),
+      /** Fills it up but for `kb`, as a disk full of downloads or logs. */
+      fill: (kb = 0) => {
+        const file = join(dir, 'fill')
+        Bun.spawnSync(['dd', 'if=/dev/zero', `of=${file}`, 'bs=4k'])
+        if (kb) truncateSync(file, statSync(file).size - kb * 1024)
+      },
       /** As the system does to a disk with errors (errors=remount-ro). */
       readOnly: () => {
         const x = Bun.spawnSync(['mount', '-o', 'remount,ro', dir])
@@ -608,6 +614,31 @@ describe('starting on a disk in trouble', () => {
         // chown and chmod cannot fix a read-only disk.
         expect(r.err).toMatch(/read-only/i)
         expect(r.err).not.toContain('read and write access')
+      },
+    )
+
+    test.skipIf(!root)(
+      'a backup restored or saved on a full disk says the disk is full, not that the backup is damaged',
+      async () => {
+        const disk = smallDisk(8)
+        const data = join(disk.dir, 'data')
+        const good = join(tmp('wp-backup'), 'good.tar')
+        expect((await cli(data, ['migrate'])).code).toBe(0)
+        expect((await cli(data, ['backup', good])).code).toBe(0)
+        // Room for part of the backup's database, not all of it.
+        disk.fill(100)
+        for (const [args, full] of [
+          [['restore', good, '--yes'], data],
+          [['backup', join(disk.dir, 'new.tar')], disk.dir],
+        ] as const) {
+          const r = await cli(data, [...args])
+          expect(r.code).toBe(1)
+          expect(r.err).toBe(`The disk holding ${full} is full. Free some space, then try again.\n`)
+        }
+        expect(readdirSync(disk.dir).toSorted()).toEqual(['data', 'fill'])
+        // With space again, the same backup restores.
+        rmSync(join(disk.dir, 'fill'))
+        expect((await cli(data, ['restore', good, '--yes'])).code).toBe(0)
       },
     )
 

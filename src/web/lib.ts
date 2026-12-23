@@ -16,13 +16,24 @@ export { addDays, fromZoned, isDate, zoned }
 export const BASE = new URL(document.baseURI).pathname
 export const url = (p: string) => new URL(p, document.baseURI).toString()
 
+/**
+ * `fetch` for the app's own calls. A Wi-Fi sign-in page, or a proxy's, answers any address with a
+ * web page: that is no answer from the server, so it fails as the network does (`unreachable`).
+ */
+export async function ask(to: string, init: RequestInit) {
+  const r = await fetch(to, init)
+  if (r.ok && r.headers.get('content-type')?.includes('text/html'))
+    throw new TypeError('Failed to fetch: a web page answered')
+  return r
+}
+
 let moving = false
 const link = new RPCLink({
   origin: location.origin,
   url: BASE + 'api/rpc',
   // The public URL moved to another path since this page opened: open the app there.
   fetch: async (to: string, init: RequestInit) => {
-    const r = await fetch(to, init)
+    const r = await ask(to, init)
     if (r.status === 404) {
       const e = (await r
         .clone()

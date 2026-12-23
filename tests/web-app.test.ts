@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { createECDH } from 'node:crypto'
 
-import { type Browser, chromium, devices, type Locator, type Page } from 'playwright'
+import { type Browser, chromium, devices, type Locator, type Page, type Route } from 'playwright'
 
 import type { Scope } from '../src/core/scopes'
 import { browser, errors, gone, login, openBrowser, s, see, shot, T, track, up } from './browser'
@@ -1212,6 +1212,37 @@ describe('the web app', () => {
     await strip.getByRole('button', { name: 'Try again' }).click()
     await gone(strip)
     await ctx.close()
+  }, 30_000)
+
+  test('when a Wi-Fi sign-in page answers instead of Wingpost, the app says it can’t reach it, and goes on once it can', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    const ctx = await browser.newContext()
+    const page = track(await ctx.newPage())
+    try {
+      await login(page, 'full', 'Cafe')
+      const wifi = (r: Route) =>
+        r.fulfill({ contentType: 'text/html', body: '<html>Sign in to Wi-Fi</html>' })
+      await page.route('**/api/**', wifi)
+      await page.getByRole('button', { name: /^Media/ }).click()
+      await see(page.locator('.fail-bar', { hasText: "Can't reach Wingpost" }))
+      await page
+        .locator('input[type=file]')
+        .first()
+        .setInputFiles({
+          name: 'cafe.png',
+          mimeType: 'image/png',
+          buffer: Buffer.from('x'),
+        })
+      await see(page.locator('.toast'), "Can't reach Wingpost")
+      // Opened again: not the sign-in screen, as this browser is still signed in.
+      await page.reload()
+      await see(page.getByRole('heading', { name: 'Can’t reach Wingpost' }))
+      await page.unroute('**/api/**', wifi)
+      await see(page.getByRole('heading', { name: 'Media' }))
+    } finally {
+      await ctx.close()
+    }
   }, 30_000)
 
   test('on a phone, a post tapped offline says so, a server down behind a proxy shows the strip, and tapping the open tab again adds no Back step', async () => {

@@ -1451,7 +1451,7 @@ describe('backup storage that goes wrong', () => {
       }
       for (status of [200, 404, 405])
         expect(await c.err('backup.test', typed)).toBe(
-          '400 The endpoint answered with a web page, not as S3 storage. Check it.',
+          '400 The endpoint did not answer as S3 storage does. Check it.',
         )
     } finally {
       await s.stop()

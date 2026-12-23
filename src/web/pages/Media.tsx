@@ -4,6 +4,7 @@ import * as React from 'react'
 import { useApp } from '../ctx'
 import {
   api,
+  ask,
   bytes,
   IMAGE_TYPES,
   isPhone,
@@ -53,7 +54,7 @@ export async function uploadFiles(
       const f = await heicAsJpeg(file)
       // The server stops larger ones before reading them, with no word on why.
       if (f.size > MAX_UPLOAD) throw new Error(`${f.name} is larger than 512 MB.`)
-      const r = await fetch(url(`api/media?name=${encodeURIComponent(f.name)}`), {
+      const r = await ask(url(`api/media?name=${encodeURIComponent(f.name)}`), {
         method: 'POST',
         body: f,
       })
