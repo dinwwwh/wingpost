@@ -325,7 +325,6 @@ function Storage({ b }: { b: BackupState }) {
       setWas(v)
       setSec({ secretAccessKey: '', password: '' })
       setEdit({ secretAccessKey: false, password: false })
-      setTest(null)
     })
   const runTest = async () => {
     const mine = {}

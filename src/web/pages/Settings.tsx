@@ -469,7 +469,7 @@ function Access() {
   const q = useQuery(orpc.access.sessions.queryOptions())
   const [scope, setScope] = React.useState<Scope>('draft')
   const cmd = `${codeCmd} --scope ${scope} --name "Phone"`
-  // A revoked row goes away with the button pressed: focus moves to the list's heading.
+  // A revoked row goes away with the button pressed: focus moves to the list's heading first.
   const heading = React.useRef<HTMLHeadingElement>(null)
   return (
     <>
@@ -528,10 +528,10 @@ function Access() {
                       again="Click again to sign it out and end its MCP tokens"
                       label={`Revoke ${x.name}`}
                       onConfirm={() =>
-                        void act(
-                          api.access.revoke({ id: x.id }),
-                          (r) => `Signed out ${x.name}${ended(r.tokens, 'it')}`,
-                        ).then((ok) => ok && heading.current?.focus())
+                        void act(api.access.revoke({ id: x.id }), (r) => {
+                          heading.current?.focus()
+                          return `Signed out ${x.name}${ended(r.tokens, 'it')}`
+                        })
                       }
                     >
                       Revoke

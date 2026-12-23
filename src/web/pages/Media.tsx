@@ -341,7 +341,10 @@ function Side({ m, onDeleted }: { m: MediaItem; onDeleted: () => void }) {
   // Leaving the file (Back, another page or file) saves what was typed, as clicking away does.
   React.useEffect(() => () => void saveAlt(), [])
   const del = async () => {
-    if (await act(api.media.remove({ id: m.id }), `Deleted ${m.name}`)) onDeleted()
+    await act(api.media.remove({ id: m.id }), () => {
+      onDeleted()
+      return `Deleted ${m.name}`
+    })
   }
   const side = React.useRef<HTMLElement>(null)
   React.useEffect(() => showDetail(side.current), [])

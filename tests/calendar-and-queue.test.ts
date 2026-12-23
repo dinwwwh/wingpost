@@ -1016,6 +1016,9 @@ describe('the Queue and Calendar with a keyboard and on a phone', () => {
     await c.ok('settings.setQueuePaused', { paused: true })
     const page = await open()
     await page.goto(s.base + 'queue')
+    await see(page.locator('.qpaused'))
+    // On a slow line the strip can go well before the rest of the page is up to date.
+    await page.route('**/api/rpc/posts/**', () => {})
     await page.locator('.qpaused').getByRole('button', { name: 'Resume' }).press('Enter')
     await page.locator('.qpaused').waitFor({ state: 'hidden', timeout: T })
     await Bun.sleep(300)

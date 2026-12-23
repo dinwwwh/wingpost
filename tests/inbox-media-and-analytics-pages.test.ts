@@ -616,7 +616,7 @@ describe('the inbox, media and analytics pages', () => {
       await page.goto(fresh.base)
       await page.locator('#code-in').fill(await fresh.code('full', 'Phone'))
       await page.getByRole('button', { name: 'Unlock workspace' }).click()
-      await page.goto(fresh.base + 'inbox')
+      await page.getByRole('button', { name: /^Inbox/ }).click()
       await page.locator('.th', { hasText: 'Dee' }).click()
       // 498 letters fit Mastodon's 500, but "@dee@other.example " goes first (counted as "@dee ").
       await page.locator('#reply-in').fill('a'.repeat(498))
@@ -1234,7 +1234,7 @@ describe('the Media page, from the keyboard and when it cannot load', () => {
           .locator('.med-tool input[type=file]')
           .setInputFiles({ name: 'keys.png', mimeType: 'image/png', buffer: PNG })
         await see(page.locator('.toast'), 'Uploaded keys.png')
-        expect(await focused(page)).toBe('Upload')
+        await until(async () => (await focused(page)) === 'Upload')
       } finally {
         await page.close()
       }
@@ -1252,6 +1252,8 @@ describe('the Media page, from the keyboard and when it cannot load', () => {
         const side = page.getByRole('complementary', { name: 'File details' })
         await see(side.locator('.med-name'), 'gone-soon.png')
         await side.getByRole('button', { name: 'Delete' }).focus()
+        // On a slow line the file can go well before the rest of the page is up to date.
+        await page.route('**/api/rpc/state', () => {})
         await page.keyboard.press('Enter')
         await page.keyboard.press('Enter')
         await see(page.locator('.toast'), 'Deleted gone-soon.png')
