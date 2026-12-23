@@ -118,7 +118,7 @@ export function Calendar() {
     return d && isDate(d) && d !== t ? d : null
   })
   const anchor = picked ?? t
-  const setAnchor = (d: string) => setPicked(d === t ? null : d)
+  const setAnchor = (d: string) => setPicked(d === today(tz) ? null : d)
   React.useEffect(() => {
     const u = new URL(location.href)
     if (picked) u.searchParams.set('d', picked)

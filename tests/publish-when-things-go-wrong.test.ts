@@ -1475,6 +1475,31 @@ describe('a failed Instagram, Threads or LinkedIn post says what failed', () => 
     )
   })
 
+  test('a Wingpost too old for LinkedIn asks for an update, and does not keep trying', async () => {
+    await failing(
+      'api.linkedin.com/rest/posts',
+      {
+        status: 426,
+        method: 'POST',
+        body: {
+          status: 426,
+          code: 'NONEXISTENT_VERSION',
+          message: 'Requested version 20250101 is not active',
+        },
+      },
+      async () => {
+        up.clear()
+        const p = await c2.ok('posts.save', {
+          channels: ['linkedin'],
+          text: 'Old version',
+          action: 'now',
+        })
+        expect((await waitForPost(c2, p.id, 'failed')).failReason).toContain('Update Wingpost')
+        expect(up.find((x) => x.path === '/rest/posts' && x.method === 'POST')).toHaveLength(1)
+      },
+    )
+  })
+
   test('a video LinkedIn could not process gives LinkedIn’s reason', async () => {
     const v = await uploadMp4(c2)
     await failing(

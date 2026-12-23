@@ -205,7 +205,7 @@ describe('preview a post', () => {
     for (let i = 0; i < 6; i++) files.push(await uploadPng(c, `p${i}.png`, `Photo ${i}`))
     const pv = await preview(
       {
-        channels: ['x', 'linkedin'],
+        channels: ['x', 'linkedin', 'bluesky'],
         text: 'Six photos https://files.example/article',
         media: files.map((m) => ({ id: m.id })),
       },
@@ -220,6 +220,11 @@ describe('preview a post', () => {
     await page.getByRole('dialog').getByRole('button', { name: 'Preview on LinkedIn' }).click()
     await see(pv.locator('.pvm-n'), '+2')
     expect(await pv.locator('.pvm img').count()).toBe(4)
+    // Bluesky shows five photos or more side by side, to scroll through.
+    await page.getByRole('dialog').getByRole('button', { name: 'Preview on Bluesky' }).click()
+    await see(pv.locator('.pvm-row img'))
+    expect(await pv.locator('.pvm-row img').count()).toBe(6)
+    expect(await pv.locator('.pvm-alt').count()).toBe(6)
     await close()
   }, 30_000)
 

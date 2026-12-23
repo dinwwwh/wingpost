@@ -158,6 +158,28 @@ describe('publishing a post', () => {
     expect(Object.keys(feed).filter((k) => k.startsWith('attached_media'))).toHaveLength(3)
   })
 
+  test('up to ten photos go out in one Bluesky post, in order', async () => {
+    const media = []
+    for (let i = 1; i <= 11; i++)
+      media.push({ id: (await uploadPng(c, `b${i}.png`, `Photo ${i}`)).id })
+    const post = { channels: ['bluesky'], text: 'Our trip', action: 'now' }
+    expect(await c.err('posts.save', { ...post, media })).toBe(
+      '400 Bluesky takes at most 10 images.',
+    )
+    up.clear()
+    const p = await c.ok('posts.save', { ...post, media: media.slice(0, 10) })
+    await waitForPost(c, p.id, 'published')
+    const { embed } = up.find((x) => x.path.endsWith('createRecord'))[0].body.record
+    expect(embed.$type).toBe('app.bsky.embed.gallery')
+    expect(embed.items.map((i: any) => i.alt)).toEqual(
+      Array.from({ length: 10 }, (_, i) => `Photo ${i + 1}`),
+    )
+    expect(embed.items[0]).toMatchObject({
+      $type: 'app.bsky.embed.gallery#image',
+      aspectRatio: { width: 1, height: 1 },
+    })
+  })
+
   test('a Bluesky post with a link and no image gets a link card, typed with https:// or not', async () => {
     up.clear()
     const p = await c.ok('posts.save', {
