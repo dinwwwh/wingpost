@@ -134,6 +134,7 @@ export function Analytics() {
               `. ${new Intl.ListFormat('en').format(r.noImpressions)} ${r.noImpressions.length > 1 ? 'do' : 'does'} not report impressions`}
             {r.noNumbers.length > 0 &&
               `. ${new Intl.ListFormat('en').format(r.noNumbers)} ${r.noNumbers.length > 1 ? 'have' : 'has'} no numbers, so ${r.noNumbers.length > 1 ? 'they are' : 'it is'} left out`}
+            .
           </span>
         </div>
         <div className="chart">

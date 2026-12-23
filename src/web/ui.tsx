@@ -388,6 +388,22 @@ export function useSettled(typed: string) {
   }, [typed])
   return v
 }
+/**
+ * For Show more: once the new rows are in, focus goes to the first of them, as the button may be
+ * gone with everything listed. Call what it returns with the number of rows listed before.
+ */
+export function useFocusNew(rows: string, loading: boolean) {
+  const from = React.useRef<number | null>(null)
+  React.useEffect(() => {
+    const n = from.current
+    if (n === null || loading) return
+    from.current = null
+    document.querySelectorAll<HTMLElement>(rows)[n]?.focus({ preventScroll: true })
+  })
+  return (n: number) => {
+    from.current = n
+  }
+}
 /** A box that finds things by their words. */
 export function Find({
   value,
