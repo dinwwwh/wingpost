@@ -149,6 +149,41 @@ describe('the inbox, media and analytics pages', () => {
     for (const m of made) await c.ok('media.remove', { id: m.id })
   })
 
+  test('with hundreds of files, Media shows the newest 100 and more on request, and the composer the newest 60', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    const before = (await c.ok('media.list')).items.length
+    const db = serverDb(s)
+    const add = db.prepare(
+      "insert into media (id, name, kind, mime, size, file_key, created_at) values (?, ?, 'image', 'image/png', 9, ?, ?)",
+    )
+    for (let i = before; i < 105; i++) add.run(`many${i}`, `many${i}.png`, `many${i}.png`, i)
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+    await login(page, 'full', 'Many')
+    await page.goto(s.base + 'media')
+    const tiles = page.locator('.mtile')
+    await see(page.locator('.qmore'), '100 of 105')
+    expect(await tiles.count()).toBe(100)
+    // From the keyboard: focus goes on to the first file it adds.
+    await page.getByRole('button', { name: 'Show more' }).press('Enter')
+    await gone(page.locator('.qmore'))
+    expect(await tiles.count()).toBe(105)
+    await until(() => tiles.nth(100).evaluate((el) => el === document.activeElement))
+    await page.getByRole('button', { name: 'New post' }).first().click()
+    await page.getByRole('button', { name: 'Library' }).click()
+    await see(page.locator('.lib-note'), 'The newest 60 of 105 files')
+    expect(await page.locator('.lib-item').count()).toBe(60)
+    await shot(page, '08e-library-many')
+    const find = page.locator('.lib').getByRole('searchbox')
+    await find.fill('many104')
+    await see(page.locator('.lib-item'), 'many104.png')
+    await gone(page.locator('.lib-note'))
+    await find.fill('no such file')
+    await see(page.locator('.lib-note'), 'No other file has these words.')
+    await page.close()
+    db.run("delete from media where id like 'many%'")
+  })
+
   test('alt text typed in Media is saved when you go Back', async () => {
     const c = await signIn(s, 'full', 'API')
     await c.ok('settings.finishSetup')
@@ -724,6 +759,7 @@ describe('the inbox, media and analytics pages', () => {
     }))
     await c.ok('inbox.sync')
     const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    await page.clock.install()
     await login(page, 'write', 'Finder')
     await page.goto(s.base + 'inbox')
     const rows = page.locator('.th')
@@ -732,13 +768,29 @@ describe('the inbox, media and analytics pages', () => {
     await see(page.getByRole('button', { name: 'Open 1' }))
     await see(rows, 'Quán mở cửa')
     expect(await rows.count()).toBe(1)
+    // Left out of the list by other words, the open conversation still gets what comes in.
+    await rows.click()
+    await see(page.locator('.msg'), 'Quán mở cửa')
+    await box.fill('parking')
+    await see(rows, 'Is parking free?')
+    up.state.xMentions.unshift({
+      ...up.state.xMentions[0],
+      id: 'find2',
+      text: 'Hello again',
+      created_at: new Date().toISOString(),
+    })
+    await c.ok('inbox.sync')
+    await page.clock.fastForward(61_000)
+    await see(page.locator('.msg'), 'Hello again')
+    await box.fill('mo cua')
+    await see(rows, 'Hello again')
     // Marked done, it is under Done: the counts say so.
     await rows.click()
     await see(page.locator('.msg'), 'Quán mở cửa')
     await page.locator('.ib-pane').getByRole('button', { name: 'Done' }).click()
     await see(page.locator('.empty'), 'No conversation here has these words.')
     await page.getByRole('button', { name: 'Done 1' }).click()
-    await see(rows, 'Quán mở cửa')
+    await see(rows, 'Hello again')
     await shot(page, '07b-inbox-find')
     await page.setViewportSize({ width: 390, height: 844 })
     await shot(page, '07c-phone-inbox-find')

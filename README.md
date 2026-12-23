@@ -13,7 +13,7 @@ No developer app of your own? X, Facebook, Instagram, Threads and LinkedIn also 
 </td>
 <td width="50%" valign="top">
 <h3>Calendar and queue</h3>
-<p>See the week at a glance, drag posts to a new time, let the queue fill your posting times, and find any post, reply or file by its words.</p>
+<p>See the week at a glance, drag posts to a new time, let the queue fill your posting times, and find any post by its words.</p>
 <img src="docs/images/calendar.png" alt="A week of scheduled posts on the calendar">
 </td>
 </tr>

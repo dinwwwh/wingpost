@@ -51,6 +51,8 @@ type Copy = Pick<Post, 'text' | 'thread' | 'firstComment' | 'overrides' | 'chann
 const ring = (r: number | null) =>
   r === null || r > 20 ? 'ring' : r < 0 ? 'ring ring-over' : 'ring ring-warn'
 const circ = 2 * Math.PI * 8
+/** Library files shown at once: thousands would make a phone wait. */
+const LIB = 60
 export type ComposeInit = {
   id?: string
   date?: string
@@ -429,6 +431,9 @@ function Editor({
   // With no channel picked the check is off, and its last answer is about channels no longer picked.
   const problems = blank || !sel.length ? [] : (check.data?.problems ?? [])
   const lib = useQuery({ ...orpc.media.list.queryOptions(), enabled: libOpen })
+  const libFiles = withWords(lib.data?.items ?? [], libWords).filter(
+    (l) => !media.some((m) => m.id === l.id),
+  )
   const editKey = JSON.stringify(input('draft'))
   const err = fail?.key === editKey ? fail.msg : ''
   React.useEffect(() => {
@@ -845,24 +850,30 @@ function Editor({
                     what="files"
                     by="name or alt text"
                   />
-                  {withWords(lib.data?.items ?? [], libWords)
-                    .filter((l) => !media.some((m) => m.id === l.id))
-                    .map((l) => (
-                      <button
-                        key={l.id}
-                        type="button"
-                        className="lib-item"
-                        title={l.name}
-                        onClick={() => add([l])}
-                      >
-                        <span className="lib-th">
-                          <Thumb m={l} size={20} />
-                        </span>
-                        <span>{l.name}</span>
-                      </button>
-                    ))}
-                  {lib.data && !lib.data.items.length && (
-                    <span className="muted small">The library is empty.</span>
+                  {libFiles.slice(0, LIB).map((l) => (
+                    <button
+                      key={l.id}
+                      type="button"
+                      className="lib-item"
+                      title={l.name}
+                      onClick={() => add([l])}
+                    >
+                      <span className="lib-th">
+                        <Thumb m={l} size={20} />
+                      </span>
+                      <span>{l.name}</span>
+                    </button>
+                  ))}
+                  {lib.data && (!libFiles.length || libFiles.length > LIB) && (
+                    <span className="muted small lib-note">
+                      {!lib.data.items.length
+                        ? 'The library is empty.'
+                        : libFiles.length
+                          ? `The newest ${LIB} of ${libFiles.length} files. Find older ones by name or alt text.`
+                          : libWords.trim()
+                            ? 'No other file has these words.'
+                            : 'Every file is in this post.'}
+                    </span>
                   )}
                 </div>
               )}
