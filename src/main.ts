@@ -511,6 +511,7 @@ async function run(cmd: string, args: string[], flags: Flags) {
       needData()
       // Held until the command exits, so a server cannot start while the database is replaced.
       lockData(cfg.dataDir)
+      dropOpened(cfg.dataDir)
       const { copiedAt } = rollbackCopy(cfg.dataDir, knownMigrations())
       if (
         ask &&
