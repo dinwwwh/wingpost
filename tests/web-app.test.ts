@@ -150,7 +150,7 @@ describe('the web app', () => {
     down = false
     await see(page.getByRole('heading', { name: 'Where do you post?' }))
     await ctx.close()
-  }, 30_000)
+  })
 
   describe('offline, with more than one address on a domain', () => {
     async function openHere(page: Page, server: Server, at: string) {
@@ -204,7 +204,7 @@ describe('the web app', () => {
         await a.stop()
         await b.stop()
       }
-    }, 60_000)
+    })
 
     test('the old address of an app moved to a sub-path says it cannot reach Wingpost when offline', async () => {
       const fresh = await startServer()
@@ -227,7 +227,7 @@ describe('the web app', () => {
         await ctx.close()
         await fresh.stop()
       }
-    }, 60_000)
+    })
   })
 
   test('sign in, set up Bluesky, write and schedule a post, see it on the calendar', async () => {
@@ -456,7 +456,7 @@ describe('the web app', () => {
     await see(row)
     expect(await row.locator('.av').textContent()).toBe('🌿')
     await page.close()
-  }, 30_000)
+  })
 
   test('signing out, here or from another device, goes back to the sign-in screen', async () => {
     await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')
@@ -488,7 +488,7 @@ describe('the web app', () => {
     await see(desk.locator('#code-in'))
     await desk.close()
     await page.close()
-  }, 30_000)
+  })
 
   test('notifications on a device follow its sign-in: off after signing out, back on after a sign-out elsewhere, and a subscription the browser replaces follows', async () => {
     const { ctx, sub } = await pushBrowser()
@@ -557,7 +557,7 @@ describe('the web app', () => {
     await c.ok('push.unsubscribe', { endpoint: 'https://push.example/renewed' })
     await c.ok('push.unsubscribe', { endpoint: 'https://push.example/desk' })
     await ctx.close()
-  }, 30_000)
+  })
 
   test('a failed post offers to set up its channel only to Full access, who can', async () => {
     const api = await signIn(s, 'full', 'API')
@@ -584,7 +584,7 @@ describe('the web app', () => {
     expect(await offered('write')).toBe(0)
     expect(await offered('full')).toBe(1)
     await api.ok('channels.remove', { id: 'linkedin' })
-  }, 40_000)
+  })
 
   test('tapping a notification opens its post, also after the open window was hard-reloaded', async () => {
     const c = await signIn(s, 'full', 'API')
@@ -611,7 +611,7 @@ describe('the web app', () => {
     await see(page.locator('#cm-text'))
     expect(await page.locator('#cm-text').inputValue()).toBe('Tapped open')
     await ctx.close()
-  }, 30_000)
+  })
 
   test('a device subscribed for an old server key (before a restore) is subscribed again, and a test that reaches nothing says so', async () => {
     const { ctx } = await pushBrowser()
@@ -636,7 +636,7 @@ describe('the web app', () => {
     await page.getByRole('button', { name: 'Send a test' }).click()
     await see(page.locator('.toast'), 'The test did not reach this device.')
     await ctx.close()
-  }, 30_000)
+  })
 
   test('notifications on an iPad in Safari say to add the app to the Home Screen first', async () => {
     await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')
@@ -673,7 +673,7 @@ describe('the web app', () => {
     } finally {
       await lan.close()
     }
-  }, 30_000)
+  })
 
   test('a tab left on the sign-in screen opens the app once signed in in another tab', async () => {
     await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')
@@ -687,7 +687,7 @@ describe('the web app', () => {
     await a.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
     await see(a.getByRole('heading', { name: 'Calendar' }))
     await ctx.close()
-  }, 30_000)
+  })
 
   test('on an iPhone, text fields are big enough that Safari does not zoom in on them', async () => {
     await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')
@@ -707,7 +707,7 @@ describe('the web app', () => {
     await see(page.locator('#cm-text'))
     expect(Math.min(...(await sizes()))).toBe(16)
     await ctx.close()
-  }, 30_000)
+  })
 
   test('a read-only session sees everything but cannot change it', async () => {
     const c = await signIn(s, 'full', 'API')
@@ -729,7 +729,7 @@ describe('the web app', () => {
     ).toBe(0)
     await page.keyboard.press('Escape')
     await page.close()
-  }, 30_000)
+  })
 
   test('every screen fits the smallest phone, with nothing cut off at the side', async () => {
     const api = await signIn(s, 'full', 'API')
@@ -816,7 +816,7 @@ describe('the web app', () => {
     expect(await page.locator('.bubble').first().innerText()).toEndWith('\nOn a second line')
     await ctx.close()
     await api.ok('groups.remove', { id: group.id })
-  }, 30_000)
+  })
 
   test('on a phone, many accounts with long names fit, and a post shows every channel it goes to', async () => {
     const s = await startServer({ upstream: up.url })
@@ -854,7 +854,7 @@ describe('the web app', () => {
     expect(await cut()).toEqual([])
     await ctx.close()
     await s.stop()
-  }, 30_000)
+  })
 
   test('with the page zoomed in four times, the buttons scroll away, so there is room to write', async () => {
     const api = await signIn(s, 'full', 'API')
@@ -876,7 +876,7 @@ describe('the web app', () => {
     await page.getByRole('button', { name: 'Save draft' }).click()
     await see(page.locator('.toast'), 'Draft saved')
     await ctx.close()
-  }, 30_000)
+  })
 
   test('on a phone, a posting time being added shows whole, and a week of dates in Analytics never run together', async () => {
     const api = await signIn(s, 'full', 'API')
@@ -919,7 +919,7 @@ describe('the web app', () => {
     })
     expect(overlaps).toEqual([])
     await ctx.close()
-  }, 30_000)
+  })
 
   test('between a phone and a laptop, the top bar fits, with New post in view', async () => {
     // A Draft session has the widest bar: its access label as well as New post.
@@ -959,7 +959,7 @@ describe('the web app', () => {
       await page.locator('.set-nav').evaluate((el) => getComputedStyle(el).borderBottomWidth),
     ).toBe('0px')
     await ctx.close()
-  }, 30_000)
+  })
 
   test("a post's unsaved words survive closing the composer by accident", async () => {
     const c = await signIn(s, 'full', 'API')
@@ -1046,7 +1046,7 @@ describe('the web app', () => {
     await see(page.getByRole('dialog').getByRole('heading', { name: 'Published post' }))
     expect(await page.locator('#cm-text').inputValue()).toBe('What went out')
     await ctx.close()
-  }, 50_000)
+  })
 
   test("the composer opens clean, lists every problem with a post, and drops a failed save's reason once it is fixed", async () => {
     const c = await signIn(s, 'full', 'API')
@@ -1095,7 +1095,7 @@ describe('the web app', () => {
     expect(await long.inputValue()).toBe('b'.repeat(320))
     await see(dialog.getByRole('button', { name: 'Remove post 2 (empty)' }))
     await ctx.close()
-  }, 30_000)
+  })
 
   test('when the app cannot load just after signing in, it says it cannot reach Wingpost, then opens by itself', async () => {
     const page = track(await browser.newPage())
@@ -1114,7 +1114,7 @@ describe('the web app', () => {
     } finally {
       await page.close()
     }
-  }, 30_000)
+  })
 
   test('an app or sign-in screen left open while the public URL moves elsewhere goes to the new address', async () => {
     const fresh = await startServer({ upstream: up.url })
@@ -1153,7 +1153,7 @@ describe('the web app', () => {
       await ctx.close()
       await fresh.stop()
     }
-  }, 45_000)
+  })
 
   test('moving the app from a sub-path to the root keeps this device signed in', async () => {
     const fresh = await startServer({ upstream: up.url })
@@ -1174,7 +1174,7 @@ describe('the web app', () => {
       await page.close()
       await fresh.stop()
     }
-  }, 30_000)
+  })
 
   test('after the server restarts (an upgrade, a restore), the next tab you open loads the app again', async () => {
     const one = await startServer({ upstream: up.url })
@@ -1221,7 +1221,7 @@ describe('the web app', () => {
       await page.close()
       await (two ?? one).stop()
     }
-  }, 60_000)
+  })
 
   test('an action with no connection says the server cannot be reached', async () => {
     await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')
@@ -1288,7 +1288,7 @@ describe('the web app', () => {
     expect(await err.locator('svg').innerHTML()).not.toBe(await ok.locator('svg').innerHTML())
     await ctx.setOffline(false)
     await ctx.close()
-  }, 30_000)
+  })
 
   test('with no connection, a page that cannot load says so instead of looking empty', async () => {
     const c = await signIn(s, 'full', 'API')
@@ -1321,7 +1321,7 @@ describe('the web app', () => {
     await strip.getByRole('button', { name: 'Try again' }).click()
     await gone(strip)
     await ctx.close()
-  }, 30_000)
+  })
 
   test('when a Wi-Fi sign-in page answers instead of Wingpost, the app says it can’t reach it, and goes on once it can', async () => {
     const c = await signIn(s, 'full', 'API')
@@ -1352,7 +1352,7 @@ describe('the web app', () => {
     } finally {
       await ctx.close()
     }
-  }, 30_000)
+  })
 
   test('on a phone, a post tapped offline says so, a server down behind a proxy shows the strip, and tapping the open tab again adds no Back step', async () => {
     const c = await signIn(s, 'full', 'API')
@@ -1404,7 +1404,7 @@ describe('the web app', () => {
       await c.ok('posts.remove', { id: draft.id })
       await ctx.close()
     }
-  }, 30_000)
+  })
 
   test('on a phone, Back closes an open post, toasts clear its buttons, and the week looked at and a reply being written are kept', async () => {
     const c = await signIn(s, 'full', 'API')
@@ -1495,7 +1495,7 @@ describe('the web app', () => {
       await c.ok('posts.remove', { id: draft.id })
       await ctx.close()
     }
-  }, 30_000)
+  })
 
   test('every screen passes an accessibility check, on a computer and on a phone', async () => {
     const c = await signIn(s, 'full', 'API')
@@ -1571,7 +1571,7 @@ describe('the web app', () => {
     delete up.fail['api.x.com/2/tweets/']
     await c.ok('posts.remove', { id: stuck.id })
     expect(found).toEqual([])
-  }, 60_000)
+  })
 
   test('in Windows high contrast, the open tab, what is picked and what is on still stand out', async () => {
     const c = await signIn(s, 'full', 'API')
@@ -1597,7 +1597,7 @@ describe('the web app', () => {
     await on.click()
     await until(async () => (await back(on)) === lit)
     await ctx.close()
-  }, 30_000)
+  })
 
   test('no errors in the browser console', () => {
     expect(errors).toEqual([])
@@ -1639,7 +1639,7 @@ describe('first-run setup, signing in and the installed app', () => {
         await page.close()
         await fresh.stop()
       }
-    }, 30_000)
+    })
 
     test('Setup finished on a second device that still showed it is not logged as finished twice', async () => {
       const fresh = await startServer()
@@ -1729,7 +1729,7 @@ describe('first-run setup, signing in and the installed app', () => {
         await ctx.close()
         await sub.stop()
       }
-    }, 40_000)
+    })
 
     test('the strip that says Wingpost cannot be reached goes away by itself once the server answers again', async () => {
       await (await signIn(s)).ok('settings.finishSetup')
@@ -1750,7 +1750,7 @@ describe('first-run setup, signing in and the installed app', () => {
       } finally {
         await ctx.close()
       }
-    }, 60_000)
+    })
   })
 })
 
@@ -1783,7 +1783,7 @@ describe('the app at an unusual address', () => {
       await ctx.close()
       await s.stop()
     }
-  }, 40_000)
+  })
 
   test('opened at a .localhost address, notifications can be turned on', async () => {
     const s = await startServer()
@@ -1824,5 +1824,5 @@ describe('the app at an unusual address', () => {
       await ctx.close()
       await s.stop()
     }
-  }, 40_000)
+  })
 })

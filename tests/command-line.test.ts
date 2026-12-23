@@ -177,7 +177,7 @@ test('restore from the menu on a new machine asks for the backup file', async ()
   await t.see('Restored')
   expect(await t.exit()).toBe(0)
   expect(existsSync(join(cwd, 'data', 'wingpost.sqlite'))).toBe(true)
-}, 30_000)
+})
 
 test('stopping a restore at its question leaves no opened copy of an encrypted backup', async () => {
   const s3 = startS3()
@@ -204,7 +204,7 @@ test('stopping a restore at its question leaves no opened copy of an encrypted b
   expect(await t.exit()).toBe(130)
   // The opened (decrypted) backup holds every key: it is removed, not left in the folder.
   expect(readdirSync(join(s.dataDir, 'backups')).filter((f) => f.startsWith('.open-'))).toEqual([])
-}, 30_000)
+})
 
 test('restore --yes in a terminal with an encrypted backup says to leave out --yes', async () => {
   const src = tmp('wp-src')
@@ -525,7 +525,7 @@ test('a data folder typed as ~/name at the prompt is in the home folder', async 
   await t.proc.exited
   expect(existsSync(join(cwd, '~'))).toBe(false)
   expect(existsSync(join(home, 'wingpost-data', 'wingpost.sqlite'))).toBe(true)
-}, 30_000)
+})
 
 test('a data folder it cannot write to says so, and how to fix it', async () => {
   // /sys refuses new folders, even to root.
@@ -711,7 +711,7 @@ test('Ctrl-C during a backup to a file leaves no part of it behind', async () =>
   expect(await p.exited).toBe(130)
   expect(existsSync(`${file}.part`)).toBe(false)
   expect(existsSync(file)).toBe(false)
-}, 30_000)
+})
 
 describe('the command line with odd input', () => {
   test('a backup or export to a folder that is not there, or with no file name, says so in plain words', async () => {
@@ -750,7 +750,7 @@ describe('the command line with odd input', () => {
     t.send(KEY.enter)
     expect(await t.exit()).toBe(0)
     expect(existsSync(join(data, 'wingpost.sqlite'))).toBe(true)
-  }, 30_000)
+  })
 
   test('help for a command that does not exist says so', async () => {
     const r = await runCli(tmp('wp-odd'), 'help', 'bogus')

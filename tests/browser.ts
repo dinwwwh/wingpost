@@ -25,8 +25,15 @@ export const track = (page: Page) => {
 
 // bun:test has no web-first assertions, so wait explicitly.
 export const T = 10_000
-export const see = (l: Locator, text?: string | RegExp) =>
-  (text ? l.filter({ hasText: text }) : l).first().waitFor({ timeout: T })
+export const see = async (l: Locator, text?: string | RegExp) => {
+  try {
+    await (text ? l.filter({ hasText: text }) : l).first().waitFor({ timeout: T })
+  } catch (e) {
+    // What the person saw instead, for a failure that cannot be repeated.
+    const saw = await l.page().locator('body').innerText({ timeout: 2000 }).catch(String)
+    throw new Error(`${String(e)}\nOn ${l.page().url()}:\n${saw}`, { cause: e })
+  }
+}
 // Hidden, and a closed dialog's Back step done (a page load during it is cut off).
 export const gone = async (l: Locator) => {
   await l.first().waitFor({ state: 'hidden', timeout: T })

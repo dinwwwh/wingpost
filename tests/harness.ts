@@ -503,6 +503,20 @@ export function memoryRise(s: Server) {
   return () => mb('VmHWM') - base
 }
 
+/**
+ * Starts counting the server's work (Linux): the returned function says how many ms of processor
+ * time it used since, so other tests running at the same time do not count.
+ */
+export function cpuUsed(s: Server) {
+  // User and system time are fields 14 and 15, in hundredths of a second; the name may have spaces.
+  const ms = () => {
+    const f = readFileSync(`/proc/${s.proc.pid}/stat`, 'utf8').split(') ')[1].split(' ')
+    return (Number(f[11]) + Number(f[12])) * 10
+  }
+  const base = ms()
+  return () => ms() - base
+}
+
 /** Sends a file to the media library the way the app does: the file as the body. */
 export const sendFile = (c: Client, data: BlobPart, name: string, alt = '') =>
   c.fetch(`api/media?name=${encodeURIComponent(name)}&alt=${encodeURIComponent(alt)}`, {

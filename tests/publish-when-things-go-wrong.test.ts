@@ -73,7 +73,7 @@ describe('a slow background task', () => {
       await s2.stop(true)
       void up2.stop()
     }
-  }, 60_000)
+  })
 })
 
 describe('a post is never sent twice', () => {
@@ -103,7 +103,7 @@ describe('a post is never sent twice', () => {
     const log = (await c.ok<any[]>('audit.list', { q: 'In flight' })).map((e) => e.action)
     expect(log).not.toContain('post.delete')
     expect(up.find((x) => x.path.endsWith('createRecord'))).toHaveLength(1)
-  }, 30_000)
+  })
 
   test('a scheduled post turned back into a draft, or deleted, never goes out', async () => {
     up.clear()
@@ -122,7 +122,7 @@ describe('a post is never sent twice', () => {
     await Bun.sleep(2500) // past their time
     expect((await c.ok('posts.get', { id: back.id })).status).toBe('draft')
     expect(up.find((x) => x.path.endsWith('createRecord'))).toHaveLength(0)
-  }, 30_000)
+  })
 
   test('an X post whose answer was lost is not sent again on a guess', async () => {
     up.fail['api.x.com/2/tweets'] = {
@@ -142,7 +142,7 @@ describe('a post is never sent twice', () => {
     await c.ok('posts.retry', { id: p.id })
     await final(p.id, 'published')
     expect(tweets('Lost answer')).toHaveLength(2)
-  }, 30_000)
+  })
 
   test('a post "Not sure X got" is not sent to X again when moved on the calendar', async () => {
     const lost = { status: 0, body: null, method: 'POST', lost: true, hangMs: 3000, times: 1 }
@@ -173,7 +173,7 @@ describe('a post is never sent twice', () => {
     expect(tweets('Moved one')).toHaveLength(1)
     expect(tweets('Moved two')).toHaveLength(1)
     delete up.fail['com.atproto.repo.createRecord']
-  }, 40_000)
+  })
 
   test('a Bluesky post whose answer was lost is found, not posted twice', async () => {
     up.clear()
@@ -193,7 +193,7 @@ describe('a post is never sent twice', () => {
     expect(up.find((x) => x.path.endsWith('createRecord')).length).toBe(1)
     expect(up.find((x) => x.path.endsWith('getRecord')).length).toBeGreaterThan(0)
     expect(done.targets[0].remoteId).toStartWith('at://did:plc:me/app.bsky.feed.post/')
-  }, 30_000)
+  })
 
   test('a Mastodon post whose answer was lost goes out once, even after Retry', async () => {
     up.clear()
@@ -219,7 +219,7 @@ describe('a post is never sent twice', () => {
     expect(sent[0].headers['idempotency-key']).toBe(sent[1].headers['idempotency-key'])
     const made = [...up.state.mastoStatuses.values()].filter((x) => x.status === 'Lost on Mastodon')
     expect(made).toHaveLength(1)
-  }, 30_000)
+  })
 
   test('a Bluesky post that could not be checked on any try says it may be out, and Retry does not send it twice', async () => {
     up.clear()
@@ -240,7 +240,7 @@ describe('a post is never sent twice', () => {
     // Bluesky makes one post for one key, however often it is asked.
     const keys = up.find((x) => x.path.endsWith('createRecord')).map((x) => x.body.rkey)
     expect(new Set(keys).size).toBe(1)
-  }, 30_000)
+  })
 
   test('a Mastodon or Bluesky post that may be out, then edited or with a part taken off, goes out as now written', async () => {
     up.clear()
@@ -314,7 +314,7 @@ describe('a post is never sent twice', () => {
       .find((x) => x.path.endsWith('createRecord'))
       .map((x) => x.body.record.text as string)
     expect(sky).toContain('Sky three')
-  }, 60_000)
+  })
 
   test('stopping the server (docker stop) while an Instagram post goes out lets Instagram still fetch its photo', async () => {
     const up2 = startUpstream()
@@ -352,7 +352,7 @@ describe('a post is never sent twice', () => {
       await a.stop()
       void up2.stop()
     }
-  }, 30_000)
+  })
 
   /** A post on X, and the power going out while X is answering it. `before` runs just before. */
   async function crashWhileSending(text: string, before?: (c: Client) => Promise<unknown>) {
@@ -395,7 +395,7 @@ describe('a post is never sent twice', () => {
       await b.stop()
       void up2.stop()
     }
-  }, 60_000)
+  })
 
   test('stopping the server starts no new send: posts still waiting their turn wait for the next start', async () => {
     const up2 = startUpstream()
@@ -434,7 +434,7 @@ describe('a post is never sent twice', () => {
     } finally {
       void up2.stop()
     }
-  }, 60_000)
+  })
 
   test('a post waiting on two busy channels takes one job slot back, not two', async () => {
     const up = startUpstream()
@@ -489,7 +489,7 @@ describe('a post is never sent twice', () => {
       await s.stop()
       void up.stop()
     }
-  }, 60_000)
+  })
 
   test('a post going out when the power went, with the queue paused, can still be changed', async () => {
     const { up2, env, dataDir, p } = await crashWhileSending('Paused crash', (c2) =>
@@ -505,7 +505,7 @@ describe('a post is never sent twice', () => {
       await b.stop()
       void up2.stop()
     }
-  }, 60_000)
+  })
 
   test('a post going out when the power went, then off for days, says it may be out already', async () => {
     const { up2, env, dataDir, p, sent } = await crashWhileSending('Long outage')
@@ -538,7 +538,7 @@ describe('a post is never sent twice', () => {
       await b.stop()
       void up2.stop()
     }
-  }, 60_000)
+  })
 
   test('a crash in the middle of sending does not send the post again', async () => {
     const { up2, env, dataDir, p } = await crashWhileSending('Crash test')
@@ -552,7 +552,7 @@ describe('a post is never sent twice', () => {
       await b.stop()
       void up2.stop()
     }
-  }, 60_000)
+  })
 
   test('a post that failed says so even when the server is cut off at that very moment', async () => {
     const up2 = startUpstream()
@@ -584,7 +584,7 @@ describe('a post is never sent twice', () => {
       await s2.stop()
       void up2.stop()
     }
-  }, 60_000)
+  })
 
   test('a thread partly out, then missed while Wingpost was off, says what is out already', async () => {
     const up2 = startUpstream()
@@ -628,7 +628,7 @@ describe('a post is never sent twice', () => {
       await b.stop()
       void up2.stop()
     }
-  }, 60_000)
+  })
 
   test('a thread that stopped halfway carries on from where it stopped', async () => {
     up.clear()
@@ -654,7 +654,7 @@ describe('a post is never sent twice', () => {
     )
     expect(first).toHaveLength(1)
     expect(sent[2].body.reply.in_reply_to_tweet_id).toBe(sent[1].body.reply.in_reply_to_tweet_id)
-  }, 30_000)
+  })
 
   test('a Facebook thread stopped at a comment carries on from that comment, without posting again', async () => {
     up.clear()
@@ -678,7 +678,7 @@ describe('a post is never sent twice', () => {
       'Part three',
       'Part three',
     ])
-  }, 30_000)
+  })
 
   test('a thread rejected halfway carries on from there after an edit', async () => {
     up.clear()
@@ -715,7 +715,7 @@ describe('a post is never sent twice', () => {
     await c.ok('posts.save', { ...fix, action: 'now' })
     await final(p.id, 'published')
     expect(tweets('Fix ').map((x) => x.body.text)).toEqual(['Fix one', 'Fix two', 'Fix two, fixed'])
-  }, 30_000)
+  })
 
   test('a channel taken off a half-sent post gets nothing more; a changed version goes out as changed', async () => {
     up.clear()
@@ -779,7 +779,7 @@ describe('a post is never sent twice', () => {
     expect(made.at(-1)).toBe('New Bluesky text')
     await Bun.sleep(1000) // time for any try on X
     expect(tweets('Old text')).toHaveLength(toX)
-  }, 30_000)
+  })
 
   test('a Bluesky post whose lookup fails is looked up again, and Retry never posts it twice', async () => {
     up.clear()
@@ -822,7 +822,7 @@ describe('a post is never sent twice', () => {
     expect(made).toHaveLength(2)
     expect(made[1].body.rkey).toBe(made[0].body.rkey)
     expect(done.targets[0].remoteId).toEndWith(`/${made[0].body.rkey}`)
-  }, 30_000)
+  })
 
   test('an edit after "Not sure X got the post" sends the edit, and a blank first comment is left out', async () => {
     up.clear()
@@ -847,7 +847,7 @@ describe('a post is never sent twice', () => {
     expect(edited.firstComment).toBeNull()
     await final(p.id, 'published')
     expect(tweets('Unsure').map((x) => x.body.text)).toEqual(['Unsure', 'Unsure, edited'])
-  }, 30_000)
+  })
 
   test('a thread partly out keeps its photos, and one whose post was deleted on Bluesky says so', async () => {
     up.clear()
@@ -922,7 +922,7 @@ describe('a post is never sent twice', () => {
     } finally {
       delete up.fail['com.atproto.repo.getRecord']
     }
-  }, 40_000)
+  })
 
   test('editing a post that is live on some channels does not send it there again', async () => {
     up.clear()
@@ -949,7 +949,7 @@ describe('a post is never sent twice', () => {
     expect(
       up.find((x) => x.path.endsWith('createRecord') && x.body?.record?.text === 'Edit me, fixed'),
     ).toHaveLength(1)
-  }, 30_000)
+  })
 })
 
 describe('each channel tries again on its own', () => {
@@ -1031,7 +1031,7 @@ describe('each channel tries again on its own', () => {
       await s2.stop()
       void up2.stop()
     }
-  }, 40_000)
+  })
 })
 
 describe('secrets stay secret when things go wrong', () => {
@@ -1145,7 +1145,7 @@ describe('a rate limit next to a short outage', () => {
       await s2.stop()
       void up2.stop()
     }
-  }, 40_000)
+  })
 })
 
 describe('when Wingpost was off', () => {
@@ -1251,7 +1251,7 @@ describe('when Wingpost was off', () => {
       await s1.stop()
       void up2.stop()
     }
-  }, 60_000)
+  })
 })
 
 describe('when a platform cannot be reached', () => {
@@ -1273,7 +1273,7 @@ describe('when a platform cannot be reached', () => {
     } finally {
       await s2.stop()
     }
-  }, 30_000)
+  })
 
   test('a post due while a platform cannot be reached waits, and says when it is tried again', async () => {
     const up2 = startUpstream()
@@ -1300,7 +1300,7 @@ describe('when a platform cannot be reached', () => {
     } finally {
       await b.stop()
     }
-  }, 30_000)
+  })
 
   test('a post outlives a platform that is down for a while', async () => {
     const up2 = startUpstream()
@@ -1316,7 +1316,7 @@ describe('when a platform cannot be reached', () => {
       await s2.stop()
       await up2.stop()
     }
-  }, 30_000)
+  })
 })
 
 test('"Trying again at" names the minute the post is tried again, also after a slow answer', async () => {
@@ -1354,7 +1354,7 @@ test('"Trying again at" names the minute the post is tried again, also after a s
     await s2.stop()
     void up2.stop()
   }
-}, 30_000)
+})
 
 test('in Greenland, a queue time the clocks skip past midnight is not offered on the day before', async () => {
   const up2 = startUpstream()
@@ -1463,7 +1463,7 @@ describe('a failed Instagram, Threads or LinkedIn post says what failed', () => 
         )
       },
     )
-  }, 45_000)
+  })
 
   test('a link preview picture in WebP goes to LinkedIn as a JPEG, a type it takes', async () => {
     up.state.heroPicture = WEBP
@@ -1594,7 +1594,7 @@ describe('a failed Instagram, Threads or LinkedIn post says what failed', () => 
         )
       },
     )
-  }, 30_000)
+  })
 
   test('a first comment whose answer was lost is called the first comment', async () => {
     const a = await addFile(c2, photo(40, 40), 'a.png', 'A')
@@ -1630,7 +1630,7 @@ describe('a failed Instagram, Threads or LinkedIn post says what failed', () => 
         )
       },
     )
-  }, 45_000)
+  })
 
   test('a carousel file Instagram cannot use is named', async () => {
     const a = await addFile(c2, photo(40, 40), 'beach.png', 'A')
@@ -1658,7 +1658,7 @@ describe('a failed Instagram, Threads or LinkedIn post says what failed', () => 
         )
       },
     )
-  }, 30_000)
+  })
 
   test('a carousel photo Instagram refuses as it is added is named', async () => {
     const a = await addFile(c2, photo(40, 40), 'beach.png')
@@ -1690,7 +1690,7 @@ describe('a failed Instagram, Threads or LinkedIn post says what failed', () => 
         )
       },
     )
-  }, 30_000)
+  })
 
   test('a video Instagram cannot process says why in words', async () => {
     const v = await uploadMp4(c2)
@@ -1717,7 +1717,7 @@ describe('a failed Instagram, Threads or LinkedIn post says what failed', () => 
         )
       },
     )
-  }, 30_000)
+  })
 
   test('a publish Instagram says to try again may be out, so it says to check first', async () => {
     const img = await addFile(c2, photo(40, 40), 'sq.png')
@@ -1747,7 +1747,7 @@ describe('a failed Instagram, Threads or LinkedIn post says what failed', () => 
         expect(err).toContain('Check your Instagram account')
       },
     )
-  }, 30_000)
+  })
 
   test('an Instagram post deleted before its first comment goes out says so', async () => {
     const img = await addFile(c2, photo(40, 40), 'sq.png')
@@ -1778,7 +1778,7 @@ describe('a failed Instagram, Threads or LinkedIn post says what failed', () => 
         )
       },
     )
-  }, 30_000)
+  })
 })
 
 describe('a platform that answers oddly', () => {
@@ -1893,7 +1893,7 @@ describe('a platform that answers oddly', () => {
     } finally {
       for (const k of Object.keys(up5.fail)) delete up5.fail[k]
     }
-  }, 30_000)
+  })
 
   test('Bluesky answering a new post with nothing is settled by looking the post up: one post', async () => {
     const key = 'com.atproto.repo.createRecord'
@@ -2079,7 +2079,7 @@ describe('a platform that answers oddly', () => {
     } finally {
       delete up5.fail[key]
     }
-  }, 40_000)
+  })
 })
 
 describe('a long pause', () => {
@@ -2120,7 +2120,7 @@ describe('a long pause', () => {
       return r.status !== 'scheduled' && r.status !== 'publishing' && r
     })
     expect([p.status, p.failReason]).toEqual(['published', null])
-  }, 30_000)
+  })
 
   test('a post due a minute before a weekend pause, not started yet, goes out on resume', async () => {
     await c.ok('settings.setQueuePaused', { paused: true })
@@ -2143,7 +2143,7 @@ describe('a long pause', () => {
       return x.status !== 'scheduled' && x.status !== 'publishing' && x
     })
     expect([r.status, r.failReason]).toEqual(['published', null])
-  }, 30_000)
+  })
 })
 
 describe('Threads when something goes wrong', () => {
@@ -2286,7 +2286,7 @@ describe('Mastodon and Bluesky when something goes wrong', () => {
       const tries = up.find((x) => x.path.endsWith('createSession'))
       expect(tries.length).toBe(2)
       expect(tries[1].at - tries[0].at).toBeGreaterThanOrEqual(1900)
-    }, 30_000)
+    })
 
     test('a Mastodon thread whose first post was deleted before the rest went out says so, and to take Mastodon off the post', async () => {
       // Mastodon refuses a reply to a post that is gone, as it does for any deleted post.
@@ -2386,7 +2386,7 @@ describe('stopping the server while posts catch up', () => {
       await s.stop()
       void up.stop()
     }
-  }, 60_000)
+  })
 })
 
 describe('starting again on an older data folder', () => {
@@ -2428,7 +2428,7 @@ describe('starting again on an older data folder', () => {
       await s.stop()
       void up.stop()
     }
-  }, 60_000)
+  })
 })
 
 describe('Instagram asks to try again', () => {
@@ -2606,7 +2606,7 @@ describe('Bluesky mentions and threads when something is off', () => {
     const sent = records()
     expect(sent).toHaveLength(1)
     expect(facets(sent[0])).toEqual([['@ann.bsky.social', 'did:plc:ann.bsky.social']])
-  }, 30_000)
+  })
 
   test('a Bluesky thread whose middle part was deleted still gets its first comment on Retry', async () => {
     // Parts 1-3 go out, the first comment is refused.
@@ -2644,7 +2644,7 @@ describe('Bluesky mentions and threads when something is off', () => {
     expect(comment.text).toBe('Middle comment')
     expect(comment.reply.root.uri).toBe(out[0])
     expect(comment.reply.parent.uri).toBe(out[2])
-  }, 30_000)
+  })
 })
 
 describe('a Threads file turned down', () => {

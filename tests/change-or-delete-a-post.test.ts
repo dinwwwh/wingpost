@@ -745,7 +745,7 @@ describe('deleting a published post', () => {
     delete up.fail[`facebook.com/v25.0/${id}`]
     await c.ok('posts.remove', { id: p.id })
     await gone(p.id)
-  }, 60_000)
+  })
 
   test('removing a channel where the post had failed leaves it being deleted, not published again', async () => {
     up.fail['social.example/api/v1/statuses'] = {
@@ -1016,7 +1016,7 @@ describe('LinkedIn photos and a deleted post', () => {
     await waitForPost(c, p.id, 'published', 30_000)
     const put = up.find((x) => x.method === 'PUT' && x.path.startsWith('/dms-uploads/'))[0]
     expect((await new Bun.Image(put.body).metadata()).width).toBe(6048)
-  }, 60_000)
+  })
 })
 
 describe('a Threads part deleted', () => {

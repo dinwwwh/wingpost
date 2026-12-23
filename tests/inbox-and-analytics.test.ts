@@ -15,6 +15,7 @@ import {
   connectTelegram,
   connectThreads,
   connectZernio,
+  cpuUsed,
   type Server,
   serverDb,
   signIn,
@@ -644,9 +645,9 @@ describe('checking for replies', () => {
         },
       }))
       // The app answers other requests meanwhile (the server does one thing at a time).
-      const t = performance.now()
+      const work = cpuUsed(s2)
       expect(await c2.ok('inbox.sync')).toMatchObject({ added: 300, failed: [] })
-      expect(performance.now() - t).toBeLessThan(300)
+      expect(work()).toBeLessThan(350)
       // Each is shown with the post it answers.
       const { threads } = await c2.ok('inbox.threads', { limit: 300 })
       expect(new Set(threads.map((x: any) => x.postText)).size).toBe(150)
@@ -655,7 +656,7 @@ describe('checking for replies', () => {
       await s2.stop()
       void up2.stop()
     }
-  }, 30_000)
+  })
 
   test('a failed check stops showing once the channel is reconnected, or its checks are off', async () => {
     const errorOn = async (id: string) =>
@@ -889,7 +890,7 @@ describe('analytics', () => {
     expect(r.failed).toEqual([])
     await s2.stop()
     void up2.stop()
-  }, 30_000)
+  })
 
   test('a channel with analytics turned off is left out, and the page says so', async () => {
     const up2 = startUpstream()
@@ -1029,7 +1030,7 @@ describe('phone notifications', () => {
     expect(pushes()).toHaveLength(4)
     await c.ok('push.unsubscribe', { endpoint: 'https://push.example/away' })
     await c.ok('posts.remove', { id: p.id })
-  }, 30_000)
+  })
 
   test('a failed post tells your phone', async () => {
     up.fail['api.x.com/2/tweets'] = {
@@ -1121,7 +1122,7 @@ describe('phone notifications', () => {
       await s2.stop()
       void up2.stop()
     }
-  }, 60_000)
+  })
 
   test('a missed post that may have gone out says which channel in its notification', async () => {
     const up2 = startUpstream()
@@ -1155,7 +1156,7 @@ describe('phone notifications', () => {
       await s2.stop()
       void up2.stop()
     }
-  }, 60_000)
+  })
 
   test('replies found by Check now on the laptop reach the phone too', async () => {
     const up2 = startUpstream()
@@ -1192,7 +1193,7 @@ describe('phone notifications', () => {
       await s2.stop()
       void up2.stop()
     }
-  }, 60_000)
+  })
 
   test('your phone hears a week before LinkedIn signs you out, once', async () => {
     await connectLinkedIn(c)
@@ -1268,7 +1269,7 @@ describe('phone notifications', () => {
       await s2.stop()
       void up2.stop()
     }
-  }, 60_000)
+  })
 
   test('moving the app to another address turns phone notifications off there, so none arrive twice', async () => {
     const s2 = await startServer({ path: '/wp' })
@@ -1540,7 +1541,7 @@ describe('Facebook asking to slow down', () => {
     )
     await s2.stop()
     void up2.stop()
-  }, 30_000)
+  })
 })
 
 describe('saving X credits', () => {
@@ -1621,7 +1622,7 @@ describe('saving X credits', () => {
       await s2.stop(true)
       void up2.stop()
     }
-  }, 30_000)
+  })
 
   test('an X channel moved to another account is checked as often as set, not as rarely as the old one was', async () => {
     const up2 = startUpstream()
@@ -1647,7 +1648,7 @@ describe('saving X credits', () => {
       await s2.stop(true)
       void up2.stop()
     }
-  }, 30_000)
+  })
 
   test('after the server clock ran ahead and was put right, replies are checked and none are missed', async () => {
     const up2 = startUpstream()
@@ -1685,7 +1686,7 @@ describe('saving X credits', () => {
     } finally {
       void up2.stop()
     }
-  }, 30_000)
+  })
 
   test('numbers are fetched only when someone looks, never in the background', async () => {
     const up2 = startUpstream()
@@ -1707,7 +1708,7 @@ describe('saving X credits', () => {
       await s2.stop(true)
       void up2.stop()
     }
-  }, 30_000)
+  })
 })
 
 describe('saving X credits on older posts', () => {
@@ -1765,7 +1766,7 @@ describe('saving X credits on older posts', () => {
       await s2.stop()
       void up2.stop()
     }
-  }, 30_000)
+  })
 
   test('numbers on posts older than two days are asked for at most once a day, and last week is there to compare', async () => {
     const up2 = startUpstream()
@@ -1828,7 +1829,7 @@ describe('saving X credits on older posts', () => {
     )
     await s5.stop()
     void up2.stop()
-  }, 30_000)
+  })
 
   test('numbers on a post over a month old are asked for one last time, then kept', async () => {
     const up2 = startUpstream()
@@ -1871,7 +1872,7 @@ describe('saving X credits on older posts', () => {
       await s2.stop()
       void up2.stop()
     }
-  }, 30_000)
+  })
 
   test('the week before is compared with its own numbers, even when Analytics was never opened then', async () => {
     const up2 = startUpstream()
@@ -1890,7 +1891,7 @@ describe('saving X credits on older posts', () => {
     expect(previous.impressions).toBeGreaterThan(0)
     await s3.stop()
     void up2.stop()
-  }, 30_000)
+  })
 })
 
 describe('Instagram', () => {
@@ -2629,7 +2630,7 @@ test('an account removed while its replies are being fetched leaves nothing behi
     await s2.stop()
     void up2.stop()
   }
-}, 30_000)
+})
 
 describe('answering who is on screen', () => {
   let s: Server
@@ -2772,7 +2773,7 @@ describe('answering who is on screen', () => {
       (t: any) => t.author,
     )
     expect(authors).toEqual(['Fay'])
-  }, 30_000)
+  })
 })
 
 test('changing the public URL says in the activity log that phones turn notifications on again', async () => {
@@ -2846,7 +2847,7 @@ describe('analytics numbers stay right', () => {
       await s.stop()
       void up.stop()
     }
-  }, 30_000)
+  })
 
   test('a channel removed while its numbers load leaves no numbers behind, in the export either', async () => {
     const up = startUpstream()
@@ -2875,7 +2876,7 @@ describe('analytics numbers stay right', () => {
       await s.stop()
       void up.stop()
     }
-  }, 30_000)
+  })
 
   test('a thread finished by Retry days later counts on the day its first post went out', async () => {
     const up = startUpstream()
@@ -2918,7 +2919,7 @@ describe('analytics numbers stay right', () => {
       await s.stop()
       void up.stop()
     }
-  }, 30_000)
+  })
 })
 
 describe('the activity log says only what changed', () => {
@@ -3136,7 +3137,7 @@ describe('a channel that moves to another account while replies come and go', ()
     delete up7.fail['app.bsky.notification.listNotifications']
     delete up7.fail['files.example/avatars']
     expect((await c7.ok('inbox.threads', {})).threads).toEqual([])
-  }, 30_000)
+  })
 
   test("a reply that went out as the channel moved to another account is not kept in the new account's inbox", async () => {
     await as('me.bsky.social')
@@ -3158,7 +3159,7 @@ describe('a channel that moves to another account while replies come and go', ()
     expect((await c7.ok('audit.list', { action: 'inbox.reply' }))[0].summary).toBe(
       'Replied to Ann on Bluesky: “Thanks Ann”',
     )
-  }, 30_000)
+  })
 
   test('a reply that went out as its channel was removed is still in Activity', async () => {
     const { id } = await c7.ok('channels.add', { platform: 'bluesky' })
@@ -3177,7 +3178,7 @@ describe('a channel that moves to another account while replies come and go', ()
     expect((await c7.ok('audit.list', { action: 'inbox.reply' }))[0].summary).toBe(
       `Replied to Ann on ${name}: “Bye now”`,
     )
-  }, 30_000)
+  })
 })
 
 describe('analytics when a read goes wrong', () => {
@@ -3220,7 +3221,7 @@ describe('analytics when a read goes wrong', () => {
     } finally {
       await stop()
     }
-  }, 30_000)
+  })
 
   test('a failure while looking at 30 days is not shown on 7 days, where every number is fresh', async () => {
     const { up, s, c, stop } = await fresh()
@@ -3243,7 +3244,7 @@ describe('analytics when a read goes wrong', () => {
     } finally {
       await stop()
     }
-  }, 30_000)
+  })
 
   test('Facebook without the insights permission says how to fix it, not that it has no numbers', async () => {
     const { c, stop } = await fresh((up) => {
@@ -3264,7 +3265,7 @@ describe('analytics when a read goes wrong', () => {
     } finally {
       await stop()
     }
-  }, 30_000)
+  })
 })
 
 describe('a Threads reply', () => {
@@ -3339,7 +3340,7 @@ describe('phone notifications', () => {
       await s.stop()
       void up.stop()
     }
-  }, 60_000)
+  })
 
   test('tapping "2 posts failed" opens the failed posts', async () => {
     const up = startUpstream()
@@ -3374,7 +3375,7 @@ describe('phone notifications', () => {
       await s.stop()
       void up.stop()
     }
-  }, 60_000)
+  })
 })
 
 describe('X replies and credits', () => {

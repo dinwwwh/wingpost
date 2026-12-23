@@ -284,7 +284,7 @@ describe('upgrading', () => {
     } finally {
       await s.stop()
     }
-  }, 30_000)
+  })
 
   test('rollback puts back the database from before the upgrade; who is signed out stays out', async () => {
     const dir = firstReleaseFolder()

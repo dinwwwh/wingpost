@@ -47,7 +47,7 @@ describe('the composer', () => {
     await page.keyboard.press('Escape')
     await page.close()
     await c.ok('posts.remove', { id: post.id })
-  }, 30_000)
+  })
 
   test('a new post starts in its text, and closing it puts focus back on New post', async () => {
     await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')
@@ -112,7 +112,7 @@ describe('the composer', () => {
       expect(await fits()).toBe(true)
       await ctx.close()
     }
-  }, 30_000)
+  })
 
   test('a screenshot pasted into the composer, or a photo dropped on it, is added to the post', async () => {
     const c = await signIn(s, 'full', 'API')
@@ -164,7 +164,7 @@ describe('the composer', () => {
       expect.arrayContaining(['beach.png', 'image.png']),
     )
     await page.close()
-  }, 30_000)
+  })
 
   test('clearing the date or time keeps the composer open; a bad file among several still adds the others', async () => {
     const c = await signIn(s, 'full', 'API')
@@ -193,7 +193,7 @@ describe('the composer', () => {
     await see(page.locator('.toast'), 'notes.pdf')
     await see(dialog.locator('.mname'), 'good.png')
     await page.close()
-  }, 30_000)
+  })
 
   test('a thread on a channel without threads is shown and kept, and a post with only channel versions shows their words', async () => {
     const c = await signIn(s, 'full', 'API')
@@ -231,7 +231,7 @@ describe('the composer', () => {
     await see(page.locator('.qr-text'), /^Launch day on/)
     await page.close()
     await c.ok('channels.remove', { id: 'telegram' }) // later tests list the channels
-  }, 30_000)
+  })
 
   test('a first comment switched off stays off after closing by accident, and an emptied channel list lists no problems', async () => {
     const c = await signIn(s, 'full', 'API')
@@ -266,7 +266,7 @@ describe('the composer', () => {
     await only(null)
     await gone(dialog.getByRole('alert'))
     await page.close()
-  }, 30_000)
+  })
 
   test('a new post written in one tab stays there: another tab starts empty and cannot overwrite it', async () => {
     const c = await signIn(s, 'full', 'API')
@@ -297,7 +297,7 @@ describe('the composer', () => {
     } finally {
       await ctx.close()
     }
-  }, 30_000)
+  })
 
   test('a right-to-left post reads right to left in the preview', async () => {
     const c = await signIn(s, 'full', 'API')
@@ -324,7 +324,7 @@ describe('the composer', () => {
     }, text)
     expect(bang).toBeLessThan(first)
     await page.close()
-  }, 30_000)
+  })
 
   test('the composer stays open until a slow save answers, and says when a post is going out or waiting to try again', async () => {
     const c = await signIn(s, 'full', 'API')
@@ -368,7 +368,7 @@ describe('the composer', () => {
     await c.ok('settings.setQueuePaused', { paused: false })
     await waitForPost(c, p.id, 'published', 15_000)
     await page.close()
-  }, 40_000)
+  })
 
   test('words copied from a spreadsheet or Word, which bring a picture of them too, paste as words', async () => {
     await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')
@@ -398,7 +398,7 @@ describe('the composer', () => {
     await page.waitForTimeout(500)
     expect(await page.locator('.mname').count()).toBe(0)
     await ctx.close()
-  }, 30_000)
+  })
 
   test('a post can be duplicated into a new post, with its thread, first comment and files, keeping words left in a new post', async () => {
     const api = await signIn(s, 'full', 'API')
@@ -466,7 +466,7 @@ describe('the composer', () => {
       await api.ok('channels.setEnabled', { id: 'bluesky', enabled: true })
     }
     await page.close()
-  }, 30_000)
+  })
 
   test('saving a post someone else changed after you opened it never writes over their change', async () => {
     const c = await signIn(s, 'full', 'Agent')
@@ -491,7 +491,7 @@ describe('the composer', () => {
     await see(page.getByText('This post changed since you opened it.', { exact: false }))
     expect((await c.ok('posts.get', { id: d.id })).text).toBe('Launch notes, agent version')
     await ctx.close()
-  }, 30_000)
+  })
 
   test('a post saved again after its answer was lost on a bad connection is saved once', async () => {
     const c = await signIn(s, 'full', 'API')
@@ -542,7 +542,7 @@ describe('the composer', () => {
     expect((await c.ok('posts.get', { id: d.id })).text).toBe('Plan B')
     expect(await mine('Plan B')).toHaveLength(1)
     await ctx.close()
-  }, 45_000)
+  })
 
   test('a big video shows how much of it is up, and Cancel stops it', async () => {
     const c = await signIn(s, 'full', 'API')
@@ -569,13 +569,13 @@ describe('the composer', () => {
     expect(names).toContain('right-one.png')
     expect(names).not.toContain('wrong-one.mp4')
     await page.close()
-  }, 40_000)
+  })
 
   test('a post waits for its video to finish uploading before it can be saved, and says so on a phone too', async () => {
     await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')
     for (const viewport of [{ width: 1280, height: 860 }, devices['iPhone 13'].viewport])
       await uploadSlowly(viewport)
-  }, 40_000)
+  })
 
   /** A slow connection: 1 MB a second. */
   async function slowUplink(page: Page) {
@@ -669,7 +669,7 @@ describe('the composer', () => {
       for (const id of others) await c.ok('channels.setEnabled', { id, enabled: true })
       await c.ok('channels.remove', { id: 'mastodon' })
     }
-  }, 30_000)
+  })
 
   test('a thread post fits when it fits every channel, and a post on a channel turned off since can be taken off it', async () => {
     const c = await signIn(s, 'full', 'API')
@@ -726,7 +726,7 @@ describe('the composer', () => {
         await c.ok('channels.setEnabled', { id, enabled: true })
       await c.ok('channels.remove', { id: 'mastodon' })
     }
-  }, 30_000)
+  })
 
   test('a channel removed elsewhere while the composer is open drops out, and the post still saves', async () => {
     const c = await signIn(s, 'full', 'API')
@@ -758,7 +758,7 @@ describe('the composer', () => {
     expect(saved.channels).not.toContain(b2.id)
     expect(saved.channels.length).toBeGreaterThan(0)
     await page.close()
-  }, 30_000)
+  })
 
   test('a post for a channel that is not connected says so while you write, on a phone too', async () => {
     const c = await signIn(s, 'full', 'API')
@@ -798,7 +798,7 @@ describe('the composer', () => {
       await c.ok('channels.test', { id })
       await c.ok('posts.remove', { id: p.id })
     }
-  }, 30_000)
+  })
 
   test('a post deleted elsewhere says so when opened, and leaves the list', async () => {
     const c = await signIn(s, 'full', 'API')
@@ -816,7 +816,7 @@ describe('the composer', () => {
     await gone(row)
     expect(await page.getByRole('dialog').count()).toBe(0)
     await page.close()
-  }, 30_000)
+  })
 
   test('an open post stays open when a check in the background fails', async () => {
     const c = await signIn(s, 'full', 'API')
@@ -844,7 +844,7 @@ describe('the composer', () => {
     await see(dialog)
     expect(await page.locator('#cm-text').inputValue()).toBe('Kept open, edited')
     await page.close()
-  }, 30_000)
+  })
 
   test('alt text typed in Media goes with the file into a new post', async () => {
     const c = await signIn(s, 'full', 'API')
@@ -865,7 +865,7 @@ describe('the composer', () => {
     expect(await dialog.getByLabel('Alt text for square.png').inputValue()).toBe('A red square')
     expect(await page.locator('#cm-text').inputValue()).toBe('Half an idea')
     await page.close()
-  }, 30_000)
+  })
 
   test('a group none of whose channels can post is never shown as chosen in the composer', async () => {
     const fresh = await startServer({ upstream: up.url })
@@ -896,7 +896,7 @@ describe('the composer', () => {
       await ctx.close()
       await fresh.stop()
     }
-  }, 30_000)
+  })
 
   test('a group is made in Settings, picked in the composer, and filters the queue', async () => {
     const api = await signIn(s, 'full', 'API')
@@ -1047,7 +1047,7 @@ describe('the composer', () => {
     expect(await page.getByLabel('Show posts for').inputValue()).toBe('all')
     await api.ok('channels.remove', { id: extra.id })
     await page.close()
-  }, 40_000)
+  })
 
   test('no errors in the browser console', () => {
     expect(errors).toEqual([])
@@ -1100,7 +1100,7 @@ describe('the composer keeps what was written and picked', () => {
       await dialog.getByLabel('Time').inputValue(),
     ]).toEqual([day, '15:45'])
     await page.close()
-  }, 30_000)
+  })
 
   test('a new post in a duplicated tab is a post of its own, not saved over the first', async () => {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } })
@@ -1129,7 +1129,7 @@ describe('the composer keeps what was written and picked', () => {
     expect(texts).toContain('Words from tab one')
     expect(texts).toContain('Words from tab two')
     await ctx.close()
-  }, 30_000)
+  })
 
   test('a post that went out, though its answer was lost, is not sent twice', async () => {
     const { page, dialog } = await open('Train wifi')
@@ -1158,7 +1158,7 @@ describe('the composer keeps what was written and picked', () => {
     )
     expect(same).toHaveLength(1)
     await page.close()
-  }, 30_000)
+  })
 
   test('a post that goes out while it is open shows the words that went out', async () => {
     const soon = await c.ok('posts.save', {
@@ -1176,7 +1176,7 @@ describe('the composer keeps what was written and picked', () => {
     await see(dialog.getByRole('heading', { name: 'Published post' }))
     expect(await page.locator('#cm-text').inputValue()).toBe('What went out')
     await page.close()
-  }, 40_000)
+  })
 
   test('unsaved words come back after the post was only moved on the calendar', async () => {
     const at = new Date(Date.now() + 3 * 86400_000)
@@ -1198,7 +1198,7 @@ describe('the composer keeps what was written and picked', () => {
     expect(await page.locator('#cm-text').inputValue()).toBe('Launch, with the long text I wrote')
     await c.ok('posts.remove', { id: p.id })
     await page.close()
-  }, 30_000)
+  })
 
   test('words being typed into a post someone deletes are kept in New post', async () => {
     const p = await c.ok('posts.save', { channels: ['x'], text: 'Team plan', action: 'draft' })
@@ -1215,7 +1215,7 @@ describe('the composer keeps what was written and picked', () => {
     await see(page.locator('#cm-text'))
     expect(await page.locator('#cm-text').inputValue()).toBe(mine)
     await page.close()
-  }, 30_000)
+  })
 
   test('a double-click on Retry now tries again once, with no error', async () => {
     up.fail['api.x.com/2/tweets'] = { status: 403, body: { detail: 'Nope, not now.' }, times: 4 }
@@ -1240,7 +1240,7 @@ describe('the composer keeps what was written and picked', () => {
       await c.ok('settings.setQueuePaused', { paused: false })
       await page.close()
     }
-  }, 40_000)
+  })
 
   test('Duplicate waits for a photo still uploading and for a save on its way', async () => {
     const p = await c.ok('posts.save', { channels: ['x'], text: 'Evergreen tip', action: 'draft' })
@@ -1266,7 +1266,7 @@ describe('the composer keeps what was written and picked', () => {
     await gone(dialog)
     await c.ok('posts.remove', { id: p.id })
     await page.close()
-  }, 30_000)
+  })
 })
 
 describe('a composer left open while another device changes things', () => {
@@ -1310,7 +1310,7 @@ describe('a composer left open while another device changes things', () => {
       await phone.ok('settings.setQueuePaused', { paused: false })
       await page.close()
     }
-  }, 30_000)
+  })
 
   test('a channel removed on another device says so, and the next try saves without it', async () => {
     const { page, dialog } = await compose('Picked everywhere')
@@ -1327,7 +1327,7 @@ describe('a composer left open while another device changes things', () => {
     expect(saved.channels).not.toContain('mastodon')
     expect(saved.channels).toContain('bluesky')
     await page.close()
-  }, 30_000)
+  })
 })
 
 describe('the composer when an answer is lost or the post is deleted', () => {
@@ -1384,7 +1384,7 @@ describe('the composer when an answer is lost or the post is deleted', () => {
     } finally {
       await page.close()
     }
-  }, 30_000)
+  })
 
   test('deleting a published post takes it down, says where it failed, and Try again finishes it', async () => {
     const p = await api.ok('posts.save', {
@@ -1423,7 +1423,7 @@ describe('the composer when an answer is lost or the post is deleted', () => {
     } finally {
       await page.close()
     }
-  }, 30_000)
+  })
 
   const waitForGone = (id: string) =>
     until(async () => (await api.call('posts.get', { id })).status === 404)
@@ -1465,7 +1465,7 @@ describe('the composer when an answer is lost or the post is deleted', () => {
       bluesky.resolve(null)
       await page.close()
     }
-  }, 30_000)
+  })
 
   test('words changed after Publish now lost its answer are not said saved when the post went out', async () => {
     const { page, dialog } = await open('Train')
@@ -1491,7 +1491,7 @@ describe('the composer when an answer is lost or the post is deleted', () => {
     } finally {
       await page.close()
     }
-  }, 40_000)
+  })
 
   test('an edit sent again after its answer was lost does not write over an agent change made meanwhile', async () => {
     const p = await api.ok('posts.save', { channels: ['x'], text: 'Shared plan', action: 'draft' })
@@ -1518,7 +1518,7 @@ describe('the composer when an answer is lost or the post is deleted', () => {
     } finally {
       await page.close()
     }
-  }, 40_000)
+  })
 })
 
 describe('the composer with groups, threads and a keyboard', () => {
@@ -1583,7 +1583,7 @@ describe('the composer with groups, threads and a keyboard', () => {
     expect(post.text).toBe('Hello everyone, and welcome')
     expect(post.overrides).toEqual({})
     await page.close()
-  }, 40_000)
+  })
 
   test('a saved post closed by accident comes back with the channels it had when closed', async () => {
     const at = new Date(Date.now() + 3 * 86400_000)
@@ -1613,7 +1613,7 @@ describe('the composer with groups, threads and a keyboard', () => {
     await page.waitForTimeout(500)
     expect(await page.locator('.toast').count()).toBe(0)
     await page.close()
-  }, 40_000)
+  })
 
   test('with a keyboard, removing a thread post or using the main text keeps focus in the composer', async () => {
     const x = await xName()
@@ -1631,7 +1631,7 @@ describe('the composer with groups, threads and a keyboard', () => {
     await gone(dialog.getByRole('button', { name: 'Use main text' }))
     expect(await focused(page)).toBe('elsewhere')
     await page.close()
-  }, 40_000)
+  })
 
   test('a draft with no time keeps none when only its words are changed', async () => {
     const d = await api.ok('posts.save', { channels: ['x'], text: 'Agent idea', action: 'draft' })
@@ -1644,7 +1644,7 @@ describe('the composer with groups, threads and a keyboard', () => {
     expect(after.text).toBe('Agent idea, fixed')
     expect(after.scheduledAt).toBeNull()
     await page.close()
-  }, 40_000)
+  })
 })
 
 // The composer: what it shows, against what the server takes and sends.
@@ -1715,7 +1715,7 @@ describe('composer against the server', () => {
         await c.ok('channels.setEnabled', { id: 'x', enabled: true })
         await page.close()
       }
-    }, 30_000)
+    })
 
     test('a post already out on X does not count new words against X, which never gets them', async () => {
       up.fail['com.atproto.repo.createRecord'] = { status: 400, body: {}, times: 4 }
@@ -1745,7 +1745,7 @@ describe('composer against the server', () => {
       } finally {
         await page.close()
       }
-    }, 30_000)
+    })
 
     test('a channel picked again brings back the main text, not the tab of a channel left picked', async () => {
       const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
@@ -1774,7 +1774,7 @@ describe('composer against the server', () => {
       } finally {
         await page.close()
       }
-    }, 30_000)
+    })
 
     test('with a keyboard, removing a thread post keeps focus in the text, not on the alt text of a photo added before', async () => {
       const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
@@ -1801,7 +1801,7 @@ describe('composer against the server', () => {
       } finally {
         await page.close()
       }
-    }, 30_000)
+    })
 
     test('a file deleted from the library while a post is open is named as a problem before saving', async () => {
       const file = await uploadPng(c, 'gone-soon.png', 'Soon gone')
@@ -1827,7 +1827,7 @@ describe('composer against the server', () => {
       } finally {
         await page.close()
       }
-    }, 30_000)
+    })
   })
 })
 
@@ -1896,7 +1896,7 @@ describe('previews as each platform links, and an unchanged save', () => {
       const draft = await c.ok('posts.save', { channels: ['bluesky'], text, action: 'draft' })
       expect(await shownLinked(page, draft.id, 'Bluesky')).toEqual(sent)
       await page.keyboard.press('Escape')
-    }, 40_000)
+    })
 
     test('a LinkedIn hashtag of only numbers shows as a hashtag in the preview, as LinkedIn gets it', async () => {
       const text = 'We turn #2026 into #launch'
@@ -1910,7 +1910,7 @@ describe('previews as each platform links, and an unchanged save', () => {
       const draft = await c.ok('posts.save', { channels: ['linkedin'], text, action: 'draft' })
       expect(await shownLinked(page, draft.id, 'LinkedIn')).toEqual(['#2026', '#launch'])
       await page.keyboard.press('Escape')
-    }, 40_000)
+    })
 
     test('on X, a hashtag in brackets shows linked in the preview, as X links it', async () => {
       const draft = await c.ok('posts.save', {
@@ -1920,7 +1920,7 @@ describe('previews as each platform links, and an unchanged save', () => {
       })
       expect(await shownLinked(page, draft.id, 'X')).toEqual(['#launch'])
       await page.keyboard.press('Escape')
-    }, 40_000)
+    })
 
     test('a post saved unchanged in one tab does not stop another tab from saving its change', async () => {
       const p = await c.ok('posts.save', {
@@ -1944,6 +1944,6 @@ describe('previews as each platform links, and an unchanged save', () => {
       expect((await c.ok('posts.get', { id: p.id })).text).toBe('Shared words, edited')
       await a.close()
       await b.close()
-    }, 40_000)
+    })
   })
 })

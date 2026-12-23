@@ -50,7 +50,7 @@ describe('the calendar and the queue', () => {
     await api.ok('posts.remove', { id: p.id })
     await api.ok('channels.remove', { id: 'linkedin' })
     await page.close()
-  }, 30_000)
+  })
 
   test('a failed post is reviewed from the strip, on the calendar or the queue, and retried; a paused queue says so until resumed', async () => {
     const api = await signIn(s, 'full', 'API')
@@ -111,7 +111,7 @@ describe('the calendar and the queue', () => {
     await gone(page.locator('.qpaused'))
     await waitForPost(api, held.id, 'published')
     await page.close()
-  }, 30_000)
+  })
 
   test('the queue shows open posting times for each day of the coming week, even days with no posts', async () => {
     const api = await signIn(s, 'full', 'API')
@@ -238,7 +238,7 @@ describe('the calendar and the queue', () => {
     await api.ok('channels.remove', { id: 'linkedin' })
     await api.ok('settings.saveGeneral', { timezone })
     await page.close()
-  }, 30_000)
+  })
 
   test('a busy day in the month view opens its week with every post in view, on a computer and on a phone', async () => {
     const api = await signIn(s, 'full', 'API')
@@ -323,7 +323,7 @@ describe('the calendar and the queue', () => {
     await ctx.close()
     for (const id of ids) await api.ok('posts.remove', { id })
     await api.ok('settings.saveGeneral', { timezone })
-  }, 30_000)
+  })
 
   test('a post early in the morning or late at night shows at its own hour in the week', async () => {
     const api = await signIn(s, 'full', 'API')
@@ -391,7 +391,7 @@ describe('the calendar and the queue', () => {
     expect(await page.locator('.qrow').count()).toBe(105)
     await page.close()
     for (const id of ids) await api.ok('posts.remove', { id })
-  }, 30_000)
+  })
 
   test('drafts are listed newest first, and a day in another year shows its year', async () => {
     const api = await signIn(s, 'full', 'API')
@@ -500,7 +500,7 @@ describe('the calendar and the queue', () => {
     await api.ok('posts.remove', { id: p.id })
     await api.ok('settings.saveGeneral', { timezone })
     await page.close()
-  }, 40_000)
+  })
 
   test('no errors in the browser console', () => {
     expect(errors).toEqual([])
@@ -553,7 +553,7 @@ describe('the calendar and queue over time', () => {
     await page.getByRole('button', { name: 'Today', exact: true }).click()
     await see(page.locator('.cal-range'), 'Dec 7 – 13, 2026')
     await page.context().close()
-  }, 30_000)
+  })
 
   test('late in the evening the now line still moves with the clock, and Week in the queue opens the week', async () => {
     await setUp('UTC')
@@ -573,7 +573,7 @@ describe('the calendar and queue over time', () => {
     await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Week' }).click()
     await see(page.locator('.calw'))
     await page.context().close()
-  }, 30_000)
+  })
 
   test('a post moved by someone else while you drag it ends the drag, and other posts still open', async () => {
     const api = await setUp('UTC')
@@ -611,7 +611,7 @@ describe('the calendar and queue over time', () => {
     await page.locator('.ev', { hasText: 'Other post' }).click()
     expect(await page.locator('#cm-text').inputValue()).toBe('Other post')
     await page.context().close()
-  }, 30_000)
+  })
 
   test('an open time in the queue taken meanwhile is offered no more', async () => {
     const api = await setUp('UTC')
@@ -636,7 +636,7 @@ describe('the calendar and queue over time', () => {
     for (const id of ['bluesky', 'x', 'facebook'])
       await api.ok('channels.setPostingTimes', { id, times: [] })
     await page.context().close()
-  }, 30_000)
+  })
 
   test('editing the words of a post at the second 1:30 AM, the night clocks go back, keeps its time', async () => {
     const api = await setUp('America/New_York')
@@ -657,7 +657,7 @@ describe('the calendar and queue over time', () => {
     expect(new Date((await api.ok('posts.get', { id: p.id })).scheduledAt)).toEqual(at)
     await api.ok('posts.remove', { id: p.id })
     await page.context().close()
-  }, 30_000)
+  })
 
   test('a time zone changed in Settings while a post is open does not move the post', async () => {
     const api = await setUp('Asia/Ho_Chi_Minh')
@@ -681,7 +681,7 @@ describe('the calendar and queue over time', () => {
     expect(new Date((await api.ok('posts.get', { id: p.id })).scheduledAt)).toEqual(at)
     await api.ok('posts.remove', { id: p.id })
     await page.context().close()
-  }, 30_000)
+  })
 
   test('a week over New Year names both years, and a new post on today after the default time starts at the next hour', async () => {
     await setUp('UTC')
@@ -693,7 +693,7 @@ describe('the calendar and queue over time', () => {
     expect(await dialog.getByLabel('Date').inputValue()).toBe('2026-12-30')
     expect(await dialog.getByLabel('Time').inputValue()).toBe('16:00')
     await page.context().close()
-  }, 30_000)
+  })
 
   test('a scheduled post with its date cleared asks for a date instead of keeping the old one', async () => {
     const api = await setUp('UTC')
@@ -714,7 +714,7 @@ describe('the calendar and queue over time', () => {
     await see(dialog.getByText('Pick a date and time.'))
     await api.ok('posts.remove', { id: p.id })
     await page.context().close()
-  }, 30_000)
+  })
   test('the queue counts and badge follow a post as it goes out, and another tab never shows this one’s posts', async () => {
     const api = await setUp('UTC')
     const soon = await api.ok('posts.save', {
@@ -758,7 +758,7 @@ describe('the calendar and queue over time', () => {
     expect(await page.locator('.qrow').count()).toBe(0)
     await api.ok('posts.remove', { id: later.id })
     await page.context().close()
-  }, 60_000)
+  })
 })
 
 describe('the Calendar and Queue screens', () => {
@@ -823,14 +823,14 @@ describe('the Calendar and Queue screens', () => {
     await shows(page.locator('.qrow', { hasText: 'Failed on X' }))
     await api.ok('posts.remove', { id })
     await page.context().close()
-  }, 30_000)
+  })
 
   test('a calendar link with a mistyped date opens this week', async () => {
     const page = await open({ time: new Date('2027-03-03T12:00:00Z') })
     await page.goto(s2.base + '?d=2027-13-01')
     await shows(page.locator('.cal-range'), 'Mar 1 – 7, 2027')
     await page.context().close()
-  }, 30_000)
+  })
 
   test('tapping Calendar or Queue again keeps the week or tab, in the address too, with no step for Back', async () => {
     const page = await open({ time: new Date('2027-03-03T12:00:00Z') })
@@ -852,7 +852,7 @@ describe('the Calendar and Queue screens', () => {
     await page.reload()
     await shows(tabs.getByRole('button', { name: /^Failed/, pressed: true }))
     await page.context().close()
-  }, 30_000)
+  })
 
   test('a screen reader hears a post’s channel by name, and its day in the month view', async () => {
     const api = await signIn(s2, 'full', 'API')
@@ -881,7 +881,7 @@ describe('the Calendar and Queue screens', () => {
     )
     await api.ok('posts.remove', { id: p.id })
     await page.context().close()
-  }, 30_000)
+  })
 
   test('a Draft session is not told to try a failed post again or to resume the queue', async () => {
     const { api, id } = await failOnX('Failed, seen by Draft')
@@ -892,7 +892,7 @@ describe('the Calendar and Queue screens', () => {
     await api.ok('settings.setQueuePaused', { paused: false })
     await api.ok('posts.remove', { id })
     await page.context().close()
-  }, 30_000)
+  })
 })
 
 describe('the Queue and Calendar with a keyboard and on a phone', () => {
@@ -1105,7 +1105,7 @@ describe('many posts at one time, and Back after a closed post', () => {
       await page.getByRole('dialog').waitFor({ timeout: T })
       await page.context().close()
       for (const id of ids) await api.ok('posts.remove', { id })
-    }, 30_000)
+    })
 
     test('after closing a post in the queue and picking another tab, Back leaves the queue in one press', async () => {
       const p = await api.ok('posts.save', {
@@ -1136,7 +1136,7 @@ describe('many posts at one time, and Back after a closed post', () => {
       expect(await page.locator('.cal-range').count()).toBe(1)
       await page.context().close()
       await api.ok('posts.remove', { id: p.id })
-    }, 30_000)
+    })
     test('Back from the queue returns to the week looked at, also after a post was opened and closed there', async () => {
       const p = await api.ok('posts.save', {
         channels: ['bluesky'],
@@ -1165,7 +1165,7 @@ describe('many posts at one time, and Back after a closed post', () => {
       expect(await range.textContent()).toBe(looked)
       await page.context().close()
       await api.ok('posts.remove', { id: p.id })
-    }, 30_000)
+    })
   })
 })
 
@@ -1228,7 +1228,7 @@ describe('what is next stays in view on a phone', () => {
       expect(await tappable(page, '#reply-in')).toBe(true)
       expect(await tappable(page, '.replybox button[type=submit]')).toBe(true)
       await ctx.close()
-    }, 30_000)
+    })
 
     test('a post that cannot be saved says why where it can be seen, not under the buttons', async () => {
       const { ctx, page } = await phone()
@@ -1243,7 +1243,7 @@ describe('what is next stays in view on a phone', () => {
       expect(await tappable(page, '.cm-dialog .err')).toBe(true)
       await ctx.setOffline(false)
       await ctx.close()
-    }, 30_000)
+    })
 
     test('a long message over the composer leaves its Close button free to tap', async () => {
       const { ctx, page } = await phone()
@@ -1260,7 +1260,7 @@ describe('what is next stays in view on a phone', () => {
       await page.waitForTimeout(300)
       expect(await tappable(page, '.cm-head button[aria-label=Close]')).toBe(true)
       await ctx.close()
-    }, 30_000)
+    })
 
     test('a day tapped in the month view opens its week at that day', async () => {
       const api = await signIn(s, 'full', 'API')
@@ -1303,7 +1303,7 @@ describe('what is next stays in view on a phone', () => {
         aboveTabBar: true,
       })
       await ctx.close()
-    }, 30_000)
+    })
   })
 })
 
@@ -1375,7 +1375,7 @@ describe('the Calendar and Queue from the keyboard and when dropping', () => {
       await page.context().close()
       for (const id of ids) await api.ok('posts.remove', { id })
     }
-  }, 40_000)
+  })
 
   test('after deleting a post opened from the queue with the keyboard, focus stays in the queue', async () => {
     const api = await signIn(s, 'full', 'API')
@@ -1413,7 +1413,7 @@ describe('the Calendar and Queue from the keyboard and when dropping', () => {
       await api.ok('posts.remove', { id: keep.id })
       await api.call('posts.remove', { id: p.id })
     }
-  }, 40_000)
+  })
 
   test('a post dropped on the "+2 more" of a busy hour in the week moves to that hour', async () => {
     const api = await signIn(s, 'full', 'API')
@@ -1452,7 +1452,7 @@ describe('the Calendar and Queue from the keyboard and when dropping', () => {
       await page.context().close()
       for (const id of ids) await api.ok('posts.remove', { id })
     }
-  }, 40_000)
+  })
 
   test('a post at 10:30 let go in its own hour of the week stays at 10:30', async () => {
     const api = await signIn(s, 'full', 'API')
@@ -1479,7 +1479,7 @@ describe('the Calendar and Queue from the keyboard and when dropping', () => {
       await page.context().close()
       await api.ok('posts.remove', { id: p.id })
     }
-  }, 40_000)
+  })
 
   test('after opening a post from "+2 more" with the keyboard and closing it, focus is back in the week', async () => {
     const api = await signIn(s, 'full', 'API')
@@ -1517,5 +1517,5 @@ describe('the Calendar and Queue from the keyboard and when dropping', () => {
       await page.context().close()
       for (const id of ids) await api.ok('posts.remove', { id })
     }
-  }, 40_000)
+  })
 })
