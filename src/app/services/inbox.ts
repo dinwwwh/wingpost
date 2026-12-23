@@ -389,15 +389,28 @@ export function markRead(inst: Instance, key: string, seen?: string) {
     .run()
 }
 /**
- * Finishes a conversation, or opens it again. One not seen yet stays unread, and keeps it open.
+ * Finishes a conversation, or opens it again. `seen`: its `latest` as last read. One that came in
+ * after it stays unread, and keeps it open.
  */
-export function setDone(inst: Instance, key: string, done: boolean, seen?: string) {
+export function setDone(inst: Instance, actor: Actor, key: string, done: boolean, seen?: string) {
+  const was = thread(inst, key).done
   inst.db
     .update(inbox)
     .set({ done })
     .where(and(byThread(key), done ? onScreen(inst, key, seen) : undefined))
     .run()
   markRead(inst, key, seen)
+  const t = thread(inst, key)
+  const who = `the conversation with ${t.author} on ${channels.nameOf(inst, t.channelId)}`
+  // Logged only when it changed.
+  if (t.done !== was)
+    inst.audit.add(
+      actor,
+      t.done ? 'inbox.done' : 'inbox.reopen',
+      t.done ? `Marked ${who} as done` : `Reopened ${who}`,
+      key,
+    )
+  return { ok: true, done: t.done }
 }
 
 /** Conversations with a reply on its way, per server. */

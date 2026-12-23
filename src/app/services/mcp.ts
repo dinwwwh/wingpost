@@ -7,7 +7,7 @@ import { errMsg, isFault, serverError, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { openPublic } from '../../core/public-fetch'
 import { allows, type Scope, SCOPE_LABEL, SCOPES } from '../../core/scopes'
-import { cut, MAX_UPLOAD } from '../platforms/count'
+import { cut, MAX_ALT, MAX_UPLOAD } from '../platforms/count'
 import { mcpLog } from '../schema'
 import { addDays, fromZoned, isDate, isTime } from '../time'
 import * as analytics from './analytics'
@@ -269,6 +269,30 @@ const postId = z
   .optional()
   .describe('Post id from list_posts: sends this draft or failed post instead of a new one')
 
+const mediaId = z.string().describe('File id from list_media or upload_media')
+/** An answer that comes with a picture for the agent to see. */
+class WithImage {
+  constructor(
+    readonly about: object,
+    readonly bytes: Uint8Array,
+    readonly mime: string,
+  ) {}
+}
+
+const conversation = z.strictObject({
+  thread_key: z.string().describe('The key of a conversation from read_inbox'),
+  last_read: z
+    .string()
+    .describe(
+      'The latest of the conversation in read_inbox when you read it: what came in since is not answered or marked done',
+    ),
+})
+/** An unknown id would read as "nothing seen yet", and the newest would be answered or marked done. */
+function checkRead(inst: Instance, a: z.infer<typeof conversation>) {
+  if (!inbox.thread(inst, a.thread_key).messages.some((m) => m.id === a.last_read))
+    throw new UserError('last_read is not a message in this conversation. Read it again.')
+}
+
 const ALL: Tool[] = [
   {
     id: 'list_channels',
@@ -432,20 +456,26 @@ const ALL: Tool[] = [
     desc: 'Reply to a comment as you',
     scope: 'write',
     hints: { openWorld: true },
-    input: z.strictObject({
-      thread_key: z.string().describe('The key of a conversation from read_inbox'),
-      last_read: z
-        .string()
-        .describe(
-          'The latest of the conversation in read_inbox when you read it: the reply answers what you read, not what came in since',
-        ),
-      text: z.string().max(10000),
+    input: conversation.extend({ text: z.string().max(10000) }),
+    run: (inst, a, actor) => {
+      checkRead(inst, a)
+      return inbox.reply(inst, actor, a.thread_key, a.text, a.last_read)
+    },
+  },
+  {
+    id: 'mark_done',
+    desc: 'Mark a conversation as done, so read_inbox leaves it out until a new reply comes; or open it again',
+    scope: 'draft',
+    hints: { idempotent: true },
+    input: conversation.extend({
+      done: z.boolean().optional().describe('false opens it again; true when left out'),
     }),
     run: (inst, a, actor) => {
-      // An unknown id would read as "nothing seen yet", and the reply would answer the newest.
-      if (!inbox.thread(inst, a.thread_key).messages.some((m) => m.id === a.last_read))
-        throw new UserError('last_read is not a message in this conversation. Read it again.')
-      return inbox.reply(inst, actor, a.thread_key, a.text, a.last_read)
+      checkRead(inst, a)
+      const r = inbox.setDone(inst, actor, a.thread_key, a.done ?? true, a.last_read)
+      return a.done !== false && !r.done
+        ? { ...r, note: 'A new reply came in since you read it, so it stays open. Read it again.' }
+        : r
     },
   },
   {
@@ -544,6 +574,33 @@ const ALL: Tool[] = [
         // Only when there are more files past these.
         ...(found.length > limit && { next: at(items.at(-1)!) }),
       }
+    },
+  },
+  {
+    id: 'view_media',
+    desc: 'Look at a photo in the library (a copy at most 640 px wide or high), to write about it or describe it',
+    scope: 'read',
+    input: z.strictObject({ media_id: mediaId }),
+    run: async (inst, a) => {
+      const { id, name, kind, alt, fileKey } = media.get(inst, a.media_id)
+      if (kind !== 'image') throw new UserError('Only photos can be viewed, not videos.')
+      const copy = await media.thumb(inst, fileKey)
+      if (!copy) throw new UserError('This photo could not be opened.')
+      return new WithImage({ id, name, alt }, await copy.bytes(), 'image/webp')
+    },
+  },
+  {
+    id: 'set_alt_text',
+    desc: 'Describe a file in the library for people who cannot see it. Drafts with the file follow; scheduled and sent posts keep the text they have',
+    scope: 'draft',
+    hints: { destructive: true, idempotent: true },
+    input: z.strictObject({
+      media_id: mediaId,
+      alt: z.string().max(MAX_ALT).describe('What the photo or video shows, in a sentence or two'),
+    }),
+    run: (inst, a, actor) => {
+      const { id, name, alt } = media.setAlt(inst, actor, a.media_id, a.alt)
+      return { id, name, alt }
     },
   },
   {
@@ -957,10 +1014,23 @@ async function handleOne(inst: Instance, actor: Actor, m: any, modern: boolean):
           ),
         )
       try {
-        const result = await tool.run(inst, parsed.data, actor, () => blocked()?.[1])
+        const answer = await tool.run(inst, parsed.data, actor, () => blocked()?.[1])
         log(inst, actor, tool.id, true, summarize(parsed.data))
+        const image = answer instanceof WithImage ? answer : null
+        const result = image ? image.about : answer
         return reply({
-          content: [{ type: 'text', text: JSON.stringify(result) }],
+          content: [
+            { type: 'text', text: JSON.stringify(result) },
+            ...(image
+              ? [
+                  {
+                    type: 'image',
+                    data: Buffer.from(image.bytes).toString('base64'),
+                    mimeType: image.mime,
+                  },
+                ]
+              : []),
+          ],
           structuredContent: Array.isArray(result) ? { items: result } : result,
         })
       } catch (e) {

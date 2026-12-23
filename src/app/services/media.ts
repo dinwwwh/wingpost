@@ -90,7 +90,7 @@ export function linkValid(inst: Instance, key: string, q: URLSearchParams): bool
   return sig.length === want.length && timingSafeEqual(sig, want)
 }
 
-function get(inst: Instance, id: string): MediaRow {
+export function get(inst: Instance, id: string): MediaRow {
   const m = inst.db.select().from(media).where(eq(media.id, id)).get()
   if (!m) throw new UserError('File not found', 'NOT_FOUND')
   return m

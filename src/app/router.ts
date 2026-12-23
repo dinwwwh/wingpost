@@ -407,21 +407,9 @@ const appRouter = {
     setDone: draft
       // `seen`: the thread's `latest` on screen, so one that came in meanwhile is not finished unseen.
       .input(z.object({ key: z.string(), done: z.boolean(), seen: z.string().optional() }))
-      .handler(({ input, context }) => {
-        const was = inbox.thread(context.inst, input.key).done
-        inbox.setDone(context.inst, input.key, input.done, input.seen)
-        const t = inbox.thread(context.inst, input.key)
-        const who = `the conversation with ${t.author} on ${channels.nameOf(context.inst, t.channelId)}`
-        // Logged only when it changed: a message that came in unseen keeps it open.
-        if (t.done !== was)
-          context.inst.audit.add(
-            context.actor,
-            t.done ? 'inbox.done' : 'inbox.reopen',
-            t.done ? `Marked ${who} as done` : `Reopened ${who}`,
-            input.key,
-          )
-        return { ok: true, done: t.done }
-      }),
+      .handler(({ input, context }) =>
+        inbox.setDone(context.inst, context.actor, input.key, input.done, input.seen),
+      ),
     reply: write
       // `seen`: as for setDone, so a message that came in while you wrote is not the one answered.
       .input(

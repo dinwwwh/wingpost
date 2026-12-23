@@ -13,6 +13,8 @@ import {
   signIn,
   startServer,
   until,
+  uploadMp4,
+  uploadPng,
   waitForPost,
 } from './harness'
 import { startUpstream } from './upstream'
@@ -47,6 +49,42 @@ const call = async (m: Agent, name: string, args: unknown) =>
   (await m('tools/call', { name, arguments: args })).body.result
 
 describe('AI agents over MCP', () => {
+  test('an agent looks at a photo and writes its alt text, and drafts with it follow', async () => {
+    const reader = await agent('read', 'Eyes')
+    const drafter = await agent('draft', 'Describer')
+    const pic = await uploadPng(c, 'beach.png', '')
+    const draft = await c.ok('posts.save', {
+      channels: ['x'],
+      text: 'Holiday',
+      media: [{ id: pic.id }],
+      action: 'draft',
+    })
+    const seen = await call(reader, 'view_media', { media_id: pic.id })
+    expect(seen.structuredContent).toEqual({ id: pic.id, name: 'beach.png', alt: '' })
+    const [, image] = seen.content
+    expect(image).toMatchObject({ type: 'image', mimeType: 'image/webp' })
+    const size = await new Bun.Image(Buffer.from(image.data, 'base64')).metadata()
+    expect(size.width).toBeGreaterThan(0)
+    const describe = (m: Agent, media_id: string, alt: string) =>
+      call(m, 'set_alt_text', { media_id, alt })
+    expect((await describe(reader, pic.id, 'No')).content[0].text).toContain('needs Draft access')
+    const set = await describe(drafter, pic.id, ' A beach at noon ')
+    expect(set.structuredContent).toEqual({ id: pic.id, name: 'beach.png', alt: 'A beach at noon' })
+    expect((await c.ok('posts.get', { id: draft.id })).media[0].alt).toBe('A beach at noon')
+    expect((await c.ok('audit.list', { action: 'media.alt' }))[0]).toMatchObject({
+      actor: 'Token “Describer” (Draft)',
+      summary: 'Changed the alt text of beach.png',
+    })
+    // A video, a file that is gone: said plainly.
+    const video = await uploadMp4(c)
+    expect((await call(reader, 'view_media', { media_id: video.id })).content[0].text).toBe(
+      'Only photos can be viewed, not videos.',
+    )
+    expect((await call(reader, 'view_media', { media_id: 'gone' })).content[0].text).toBe(
+      'File not found',
+    )
+  })
+
   test('an agent can add media by link, from public addresses only', async () => {
     const linker = await agent('draft', 'Linker')
     const add = (url: string) => call(linker, 'upload_media', { name: 'dot.png', url })
@@ -174,16 +212,17 @@ describe('AI agents over MCP', () => {
       'list_posts',
       'read_inbox',
       'list_media',
+      'view_media',
       'get_analytics',
     ])
     expect(await names(draftT)).toContain('create_draft')
     expect(await names(draftT)).not.toContain('publish_now')
-    expect(await names(fullT)).toHaveLength(13)
+    expect(await names(fullT)).toHaveLength(16)
     // Every id an agent passes says which tool it comes from.
     const tools = (await fullT('tools/list')).body.result.tools
     for (const tool of tools)
       for (const [key, prop] of Object.entries<any>(tool.inputSchema.properties ?? {}))
-        if (/^(id|thread_key|group|media_ids)$/.test(key))
+        if (/^(id|thread_key|group|media_id|media_ids)$/.test(key))
           expect(`${tool.name}.${key}: ${prop.description}`).toMatch(/from (list|read|upload)_/)
     // Clients that ask before a call can tell which tools only read, and which post or delete.
     const hints = Object.fromEntries(tools.map((t: any) => [t.name, t.annotations]))
@@ -458,10 +497,24 @@ describe('AI agents over MCP', () => {
       (await call(writer, 'read_inbox', { limit: 1, after: newest.next })).structuredContent,
     ).toEqual({ items: [expect.objectContaining({ key: gus.key })] })
     // Conversations marked done stay within reach, and one channel can be asked for.
-    await c.ok('inbox.setDone', { key: gus.key, done: true })
+    const finish = (last_read: string, more = {}) =>
+      call(drafter, 'mark_done', { thread_key: gus.key, last_read, ...more })
+    expect((await finish('nope')).content[0].text).toBe(
+      'last_read is not a message in this conversation. Read it again.',
+    )
+    expect((await finish(convo.latest)).structuredContent).toEqual({ ok: true, done: true })
     const done = await call(writer, 'read_inbox', { show: 'done' })
     expect(done.structuredContent.items.map((t: any) => t.key)).toEqual([gus.key])
-    await c.ok('inbox.setDone', { key: gus.key, done: false })
+    const open = await call(writer, 'read_inbox', {})
+    expect(open.structuredContent.items.map((t: any) => t.key)).not.toContain(gus.key)
+    expect((await c.ok('audit.list', { action: 'inbox.done' }))[0]).toMatchObject({
+      actor: 'Token “Drafter” (Draft)',
+      summary: 'Marked the conversation with Gus on Facebook as done',
+    })
+    expect((await finish(convo.latest, { done: false })).structuredContent).toEqual({
+      ok: true,
+      done: false,
+    })
     const fb = await call(writer, 'read_inbox', { channel: 'facebook' })
     expect(fb.structuredContent.items.every((t: any) => t.channelId === 'facebook')).toBe(true)
     expect((await call(writer, 'read_inbox', { channel: 'twitter' })).content[0].text).toBe(
