@@ -91,13 +91,14 @@ export function Inbox() {
   // Only one the person picked brings the page to it: on a tablet the conversation sits under the
   // list, and the newest one opening by itself would scroll the list away.
   const tapped = React.useRef(false)
-  React.useEffect(() => {
+  const reveal = () => {
     if (sel && tapped.current) showDetail(pane.current)
     // A long conversation opens at its newest message, with the reply box in view.
     const el = list.current
     if (el && phone && sel)
       (box.current ?? el.lastElementChild)?.scrollIntoView({ block: 'nearest' })
-  }, [sel, th?.key])
+  }
+  React.useEffect(reveal, [sel, th?.key])
   // Side by side, the conversation scrolls in its own pane: to the newest message, also when one is
   // sent or comes in.
   React.useEffect(() => {
@@ -260,6 +261,8 @@ export function Inbox() {
             aria-pressed={x.key === cur}
             onClick={() => {
               tapped.current = true
+              // Open already, but maybe out of view under the list.
+              if (x.key === sel) reveal()
               setSel(x.key)
             }}
           >

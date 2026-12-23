@@ -68,7 +68,9 @@ a.ghost {
   min-height: 0;
   overflow: auto;
 }
-@media (max-width: 640px) {
+/* On a phone, or a low screen (a phone held sideways, a page zoomed in), it fills the screen and
+   scrolls whole. */
+@media (max-width: 640px), (max-height: 480px) {
   .cm-dialog {
     top: 0;
     left: 0;
@@ -78,13 +80,14 @@ a.ghost {
     max-height: none;
     border-radius: 0;
     padding-bottom: env(safe-area-inset-bottom);
-    /* On a phone the whole sheet scrolls, and the buttons stick to the bottom. */
     overflow: auto;
   }
   .cm-dialog .cm-body {
     flex-shrink: 0;
     overflow: visible;
   }
+}
+@media (max-width: 640px) {
   .e-page {
     padding-bottom: calc(64px + env(safe-area-inset-bottom));
   }
@@ -488,6 +491,16 @@ select.input:disabled {
   .set-nav::after {
     content: '';
     flex: 0 0 36px;
+  }
+}
+/* A tablet: the Settings tabs are a row over the page, where a column would take a third of it. */
+@media (min-width: 641px) and (max-width: 827px) {
+  .set {
+    gap: 16px;
+  }
+  .set-nav {
+    flex: 1 1 100%;
+    flex-direction: row;
   }
 }
 .btn.bk-danger {
@@ -1860,7 +1873,9 @@ button.mday-more:hover {
     min-height: 0;
     overflow-y: auto;
   }
-  /* A file's details stay in view beside a long list of files. */
+}
+/* A file's details stay in view beside a long list of files (narrower, they sit under it). */
+@media (min-width: 944px) {
   .med-side {
     position: sticky;
     top: 77px;

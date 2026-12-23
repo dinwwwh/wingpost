@@ -104,7 +104,7 @@ function Signed() {
   const seenCounts = React.useRef(counts)
   React.useEffect(() => {
     if (seenCounts.current === counts) return
-    const first = seenCounts.current === undefined || seenCounts.current === 'undefined'
+    const first = seenCounts.current === undefined
     seenCounts.current = counts
     if (!first) void refresh(orpc.posts.key())
   }, [counts])

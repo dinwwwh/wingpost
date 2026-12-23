@@ -187,10 +187,9 @@ export function Media() {
   const deleted = (id: string) => {
     // Another one opened meanwhile stays open.
     if (selNow.current !== id) return
-    const i = shown.findIndex((m) => m.id === id)
-    const next = shown[i + 1] ?? shown[i - 1]
-    const tile = next && document.querySelector<HTMLElement>(`.mtile[data-id="${next.id}"]`)
-    ;(tile ?? uploadBtn.current)?.focus()
+    const tile = document.querySelector(`.mtile[data-id="${id}"]`)
+    const next = tile?.nextElementSibling ?? tile?.previousElementSibling ?? uploadBtn.current
+    ;(next as HTMLElement | null)?.focus()
     setSel(null)
   }
 
@@ -277,7 +276,11 @@ export function Media() {
               className={m.id === sel ? 'mtile mtile-on' : 'mtile'}
               data-id={m.id}
               aria-pressed={m.id === sel}
-              onClick={() => setSel(m.id)}
+              onClick={() => {
+                // Open already, but maybe out of view under the files.
+                if (m.id === sel) showDetail(document.querySelector('.med-side'))
+                setSel(m.id)
+              }}
             >
               <span className="mtile-th">
                 <Thumb m={m} />
