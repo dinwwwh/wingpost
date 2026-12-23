@@ -487,6 +487,9 @@ export const STATUS_LABEL: Record<Channel['status'], string> = {
   ok: 'Connected',
   expired: 'Reconnect',
 }
+/** Signed out, or its last connection test failed. One not set up is refused when a post is saved. */
+export const notConnected = (c: Pick<Channel, 'status' | 'lastError'>) =>
+  c.status === 'expired' || (c.status === 'ready' && !!c.lastError)
 /** `failed`: the last connection test failed, so "Not tested" would be wrong. */
 export const StatusChip = ({ st, failed }: { st: Channel['status']; failed?: boolean }) =>
   failed && st === 'ready' ? (

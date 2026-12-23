@@ -1903,3 +1903,9 @@ textarea,
 .ib-pane:focus {
   outline: none;
 }
+
+/* Under the composer's channels: one picked is not connected. */
+.chps-note {
+  margin: 10px 0 0;
+  color: var(--warn);
+}

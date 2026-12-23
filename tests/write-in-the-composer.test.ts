@@ -728,6 +728,46 @@ describe('the composer', () => {
     await page.close()
   }, 30_000)
 
+  test('a post for a channel that is not connected says so while you write, on a phone too', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    const id = 'bluesky'
+    if (!(await c.ok<any[]>('channels.list')).some((x) => x.id === id))
+      await c.ok('channels.add', { platform: id })
+    const setPassword = (appPassword: string) =>
+      c.ok('channels.saveKeys', { id, keys: { handle: 'me.bsky.social', appPassword } })
+    await setPassword('wrong')
+    expect((await c.ok('channels.test', { id })).ok).toBe(false)
+    const name = (await c.ok<any[]>('channels.list')).find((x) => x.id === id).name
+    const p = await c.ok('posts.save', { channels: [id], text: 'Soon', action: 'draft' })
+    try {
+      for (const scope of ['write', 'full'] as const) {
+        const page = track(await browser.newPage({ viewport: { width: 390, height: 844 } }))
+        await login(page, scope, 'Phone')
+        await page.goto(`${s.base}?post=${p.id}`)
+        const dialog = page.getByRole('dialog')
+        await see(dialog, `${name} is not connected. Connect it before this post goes out.`)
+        const fix = dialog.getByRole('button', { name: `Set up ${name}` })
+        // Only a Full session can set a channel up.
+        expect(await fix.count()).toBe(scope === 'full' ? 1 : 0)
+        if (scope === 'full') {
+          await fix.click()
+          await see(page.locator('.cd-title'), name)
+          await setPassword('app-pass-1234')
+          expect((await c.ok('channels.test', { id })).ok).toBe(true)
+          await page.goto(`${s.base}?post=${p.id}`)
+          await see(dialog, '1 of ')
+          expect(await dialog.getByText('is not connected').count()).toBe(0)
+        }
+        await page.close()
+      }
+    } finally {
+      await setPassword('app-pass-1234')
+      await c.ok('channels.test', { id })
+      await c.ok('posts.remove', { id: p.id })
+    }
+  }, 30_000)
+
   test('a post deleted elsewhere says so when opened, and leaves the list', async () => {
     const c = await signIn(s, 'full', 'API')
     await c.ok('settings.finishSetup')

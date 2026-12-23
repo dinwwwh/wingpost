@@ -452,6 +452,8 @@ function summary(
     short: p.short,
     enabled: r.enabled,
     status,
+    /** Why the last connection test failed, until one works. */
+    lastError: r.lastError,
     ...limitsOf(inst, r),
     threads: p.threads,
     firstComment: p.firstComment,
@@ -496,7 +498,6 @@ export function describe(inst: Instance, id: string, rows = all(inst)) {
     oauth: p.oauth,
     callbackUrl: p.oauth ? callbackUrl(inst, p.id) : null,
     callbackNote: callbackNote(inst, p),
-    lastError: r.lastError,
     lastTestAt: r.lastTestAt,
     /** Signed in on the platform's page; false when the keys were pasted. */
     connected: signedIn(p, keys, token),
