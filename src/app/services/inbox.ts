@@ -100,13 +100,11 @@ export async function sync(inst: Instance, opts: { due?: boolean } = {}) {
       run = check(inst, r, now).finally(() => busy.delete(id))
       busy.set(id, run)
     }
-    const n = await run
-    if (n === null) failed.push(channels.nameOf(inst, id))
-    else {
-      added += n
-      // The check that found them tells the phone; one that only waited for it does not again.
-      if (mine) found += n
-    }
+    const { n, ok } = await run
+    if (!ok) failed.push(channels.nameOf(inst, id))
+    added += n
+    // The check that found them tells the phone; one that only waited for it does not again.
+    if (mine) found += n
   }
   // Also when Check now found them: the phone hears of them all the same.
   if (found) void tellPhones(inst).catch((e) => inst.log.warn('push failed', errMsg(e)))
@@ -126,17 +124,19 @@ async function tellPhones(inst: Instance) {
   })
 }
 
-const checking = new WeakMap<Instance, Map<string, Promise<number | null>>>()
+/** How many new replies a check stored, and whether it read them all. */
+type Checked = { n: number; ok: boolean }
+const checking = new WeakMap<Instance, Map<string, Promise<Checked>>>()
 
 /**
- * Asks one channel for replies since its last check and stores the new ones; returns how many,
- * or null when the check failed (kept, to show in the Inbox, until one works).
+ * Asks one channel for replies since its last check and stores the new ones. Why a check failed is
+ * kept, to show in the Inbox, until one works.
  */
 async function check(
   inst: Instance,
   r: typeof channelTable.$inferSelect,
   now: number,
-): Promise<number | null> {
+): Promise<Checked> {
   const id = r.id
   const p = platform(r.platform)
   inst.settings.set(`inbox:last:${id}`, now)
@@ -146,6 +146,7 @@ async function check(
   const back = (p.inboxBackoff ? 1 : 7) * 86400_000
   const since = new Date(kept && kept <= now ? kept : now - back)
   const ctx = channels.ctxOf(inst, r)
+  let stored = 0
   try {
     // A later page that failed keeps the replies read before it (X charges for every read); the
     // check still counts as failed, and the next one starts from the same place.
@@ -214,20 +215,21 @@ async function check(
           .run()
       return false
     })
-    if (gone) return 0
+    if (gone) return { n: 0, ok: true }
+    stored = n
     if (partly) throw partly
     inst.settings.set(`inbox:since:${id}`, now - 10 * 60_000)
     inst.settings.delete(`inbox:error:${id}`)
     // Checks in a row that found nothing new: see channels.inboxWait.
     const quiet = inst.settings.get(`inbox:quiet:${id}`, 0)
     inst.settings.set(`inbox:quiet:${id}`, n ? 0 : Math.min(quiet + 1, 10))
-    return n
+    return { n, ok: true }
   } catch (caught) {
     const e = caught instanceof PartlyRead ? caught.cause : caught
     rest(inst, ctx, e)
     inst.log.warn(`inbox sync ${id}`, errMsg(e))
     inst.settings.set(`inbox:error:${id}`, errMsg(e))
-    return null
+    return { n: stored, ok: false }
   }
 }
 

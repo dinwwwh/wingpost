@@ -271,8 +271,21 @@ describe('the inbox, media and analytics pages', () => {
       body: { title: 'Server down' },
       times: 1,
     }
+    // What other channels brought is said too.
+    const at = new Date().toISOString()
+    up.state.bskyNotifications = [
+      {
+        uri: 'at://did:plc:ann/app.bsky.feed.post/n9',
+        cid: 'nc9',
+        reason: 'reply',
+        indexedAt: at,
+        author: { did: 'did:plc:ann', handle: 'ann.bsky.social', displayName: 'Ann' },
+        record: { text: 'From Bluesky', createdAt: at },
+      },
+    ]
     await page.getByRole('button', { name: 'Check for replies' }).click()
-    await see(page.locator('.toast'), 'X could not be checked.')
+    await see(page.locator('.toast'), '1 new reply. X could not be checked.')
+    up.state.bskyNotifications = []
     await see(page.locator('.ib-list .qpaused'), 'Replies on X could not be checked:')
     await page.getByRole('button', { name: 'Check for replies' }).click()
     await gone(page.locator('.ib-list .qpaused'))
