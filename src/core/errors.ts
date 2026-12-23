@@ -8,6 +8,9 @@ export class UserError extends Error {
   }
 }
 
+/** The request never left: no internet, no such host, or nothing listening there. Safe to send again. */
+export class Unreached extends Error {}
+
 export const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 /** An error in JavaScript's or the database's own words, for a developer. (A failed fetch has a code.) */

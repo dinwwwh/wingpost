@@ -227,6 +227,9 @@ export class Jobs {
       .run()
   }
 
+  /** How long a job waits after its try number `tries` failed. */
+  backoff = (tries: number) => Math.min(60 * 60_000, this.retryBaseMs * 2 ** (tries - 1))
+
   private failed(job: JobRow, attempts: number, e: unknown) {
     const msg = errMsg(e)
     // Waiting is not trying: a blip after a few rate-limit waits still gets every try. The waits
@@ -240,10 +243,7 @@ export class Jobs {
     // waiting for a job that never comes.
     if (final) this.onFailed?.({ ...job, attempts, status: 'failed', lastError: msg }, msg)
     // A rate limit that says when to come back wins over the usual backoff.
-    const backoff = Math.max(
-      Math.min(60 * 60_000, this.retryBaseMs * 2 ** (tries - 1)),
-      wait ? e.ms : 0,
-    )
+    const backoff = Math.max(this.backoff(tries), wait ? e.ms : 0)
     this.db
       .update(jobs)
       .set({

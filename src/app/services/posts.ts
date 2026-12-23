@@ -884,8 +884,11 @@ function store(inst: Instance, raw: SaveInput, createdBy: string): PostDTO {
   return get(inst, id)
 }
 
-/** Tries to publish this many times before the post shows as failed. */
-const PUBLISH_ATTEMPTS = 4
+/**
+ * Tries to publish this many times before the post shows as failed: over about an hour, so a post
+ * outlives an outage of its platform or of the server's own internet.
+ */
+const PUBLISH_ATTEMPTS = 8
 
 /** Queues the publish job for a post, replacing any queued one. */
 const queuePublish = (inst: Instance, id: string, at: Date) =>

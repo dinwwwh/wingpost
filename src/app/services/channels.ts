@@ -2,7 +2,7 @@ import { and, count, eq, gte, inArray, isNotNull, like, ne, notInArray, sql } fr
 
 import { BRAND } from '../../brand'
 import { newToken } from '../../core/auth/tokens'
-import { errMsg, UserError } from '../../core/errors'
+import { errMsg, Unreached, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { fetchPublic } from '../../core/public-fetch'
 import { settings as settingsTable } from '../../core/schema'
@@ -1010,13 +1010,12 @@ export const fromOther = (
  * may have made the post all the same.
  */
 export function answered(e: unknown): boolean {
-  const code = String((e as any)?.code ?? '')
   return (
+    e instanceof Unreached ||
     (e as { sentNothing?: boolean })?.sentNothing === true ||
     (e instanceof ApiError && ![500, 502, 504].includes(e.status)) ||
     // A setup problem or a refused sign-in is an answer too: nothing was posted.
-    e instanceof SetupError ||
-    ['ConnectionRefused', 'ECONNREFUSED', 'ENOTFOUND', 'FailedToOpenSocket'].includes(code)
+    e instanceof SetupError
   )
 }
 
