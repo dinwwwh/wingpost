@@ -257,11 +257,11 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
           })
           if (!note) return
           // Said at once: however the rest goes, this needs a look there.
-          left = note
-          inst.audit.add(null, 'post.incomplete', `${note} Post: “${snip(post.text)}”`, postId)
+          left = `${name}: ${note}`
+          inst.audit.add(null, 'post.incomplete', `${left} Post: “${snip(post.text)}”`, postId)
           notify(inst, {
             title: 'A post went out incomplete',
-            body: note,
+            body: left,
             url: inst.url(`?post=${postId}`),
             tag: `note-${postId}`,
           }).catch(() => {})

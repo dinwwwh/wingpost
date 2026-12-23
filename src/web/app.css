@@ -1424,12 +1424,41 @@ select.input:disabled {
   margin-right: 8px;
 }
 
-/* Queue: find a post */
-.qfind {
+/* Find by words */
+.qtool + .find {
   margin: -8px 0 20px;
 }
+.ib-list > .find {
+  flex: none;
+  width: auto;
+  margin: 12px 16px;
+}
+@media (max-width: 640px) {
+  .ib-list > .find {
+    margin: 12px 0;
+  }
+}
+/* The library in the composer: a few rows, and the rest on scrolling. */
+.lib {
+  max-height: 300px;
+  overflow-y: auto;
+}
+.lib-item {
+  width: 96px;
+  height: 88px;
+}
+.lib-th {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  display: grid;
+  place-items: center;
+}
+.lib-item .lib-th {
+  max-width: none;
+}
 /* The browser's own clear mark is blue. */
-.qfind::-webkit-search-cancel-button {
+.find::-webkit-search-cancel-button {
   filter: grayscale(1);
 }
 

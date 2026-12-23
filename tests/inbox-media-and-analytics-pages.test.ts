@@ -112,6 +112,43 @@ describe('the inbox, media and analytics pages', () => {
     await page.close()
   })
 
+  test('a file is found by its name or alt text, in Media and in the composer', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    const made = [
+      await uploadPng(c, 'IMG_1.png', 'Cà phê on a table'),
+      await uploadPng(c, 'IMG_2.png', 'A blue door'),
+    ]
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'full', 'Files')
+    await page.goto(s.base + 'media')
+    const box = page.getByRole('searchbox', { name: 'Find files' })
+    const tiles = page.locator('.mtile')
+    await see(tiles, 'IMG_1.png')
+    await box.fill('ca phe')
+    await until(async () => (await tiles.count()) === 1)
+    await see(tiles, 'IMG_1.png')
+    await see(page.getByRole('button', { name: /^Images/ }), 'Images 1')
+    await box.fill('img_2')
+    await see(tiles, 'IMG_2.png')
+    await shot(page, '08b-media-find')
+    await box.fill('nothing like it')
+    await see(page.locator('.empty'), 'No file here has these words.')
+
+    await page.getByRole('button', { name: 'New post' }).first().click()
+    await page.getByRole('button', { name: 'Library' }).click()
+    await see(page.locator('.lib-item'), 'IMG_1.png')
+    await shot(page, '08c-composer-library')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await shot(page, '08d-phone-composer-library')
+    await page.locator('.lib').getByRole('searchbox', { name: 'Find files' }).fill('door')
+    await until(async () => (await page.locator('.lib-item').count()) === 1)
+    await page.locator('.lib-item').click()
+    await see(page.locator('.mitem'), 'IMG_2.png')
+    await page.close()
+    for (const m of made) await c.ok('media.remove', { id: m.id })
+  })
+
   test('alt text typed in Media is saved when you go Back', async () => {
     const c = await signIn(s, 'full', 'API')
     await c.ok('settings.finishSetup')
@@ -669,6 +706,42 @@ describe('the inbox, media and analytics pages', () => {
     await file.setInputFiles(clip)
     await see(side.locator('.med-name'), 'walk.mp4')
     await see(side.locator('dd', { hasText: '1:15' }))
+    await page.close()
+  })
+
+  test('a conversation is found by what was said or who said it, and the filters say where it is', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    await connectAll(c)
+    const p = await c.ok('posts.save', { channels: ['x'], text: 'Findable', action: 'now' })
+    const { remoteId } = (await waitForPost(c, p.id, 'published')).targets[0]
+    up.state.xMentions = ['Quán mở cửa lúc mấy giờ?', 'Is parking free?'].map((text, i) => ({
+      id: `find${i}`,
+      text,
+      author_id: `7${i}`,
+      conversation_id: remoteId,
+      created_at: new Date(Date.now() - i * 1000).toISOString(),
+    }))
+    await c.ok('inbox.sync')
+    const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    await login(page, 'write', 'Finder')
+    await page.goto(s.base + 'inbox')
+    const rows = page.locator('.th')
+    const box = page.getByRole('searchbox', { name: 'Find conversations' })
+    await box.fill('mo cua')
+    await see(page.getByRole('button', { name: 'Open 1' }))
+    await see(rows, 'Quán mở cửa')
+    expect(await rows.count()).toBe(1)
+    // Marked done, it is under Done: the counts say so.
+    await rows.click()
+    await see(page.locator('.msg'), 'Quán mở cửa')
+    await page.locator('.ib-pane').getByRole('button', { name: 'Done' }).click()
+    await see(page.locator('.empty'), 'No conversation here has these words.')
+    await page.getByRole('button', { name: 'Done 1' }).click()
+    await see(rows, 'Quán mở cửa')
+    await shot(page, '07b-inbox-find')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await shot(page, '07c-phone-inbox-find')
     await page.close()
   })
 

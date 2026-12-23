@@ -124,7 +124,7 @@ describe('AI agents over MCP', () => {
     const newest = await call(linker, 'list_media', { limit: 1 })
     expect(newest.structuredContent.items.map((m: any) => m.id)).toEqual([gifId])
     expect(newest.structuredContent.next).toBeString() // told there are more past these
-    // Older files are reached from where the last answer ended, or found by part of their name. A
+    // Older files are reached from where the last answer ended, or found by the words in their name. A
     // file added meanwhile shifts nothing: none is listed twice.
     const all = files.structuredContent.items.map((m: any) => m.id)
     await call(linker, 'upload_media', {
@@ -136,7 +136,7 @@ describe('AI agents over MCP', () => {
       after: newest.structuredContent.next,
     })
     expect(next.structuredContent.items.map((m: any) => m.id)).toEqual([all[1]])
-    const named = await call(linker, 'list_media', { name: 'DOT.MP4' })
+    const named = await call(linker, 'list_media', { q: 'DOT.MP4' })
     expect(named.structuredContent.items.map((m: any) => m.id)).toEqual([gifId])
     // A file sent inline is held in memory whole: a big one is refused before it is read, and
     // goes by link instead.
@@ -514,6 +514,8 @@ describe('AI agents over MCP', () => {
       ok: true,
       done: false,
     })
+    const docs = await call(writer, 'read_inbox', { q: 'gus DOCS' })
+    expect(docs.structuredContent.items.map((t: any) => t.key)).toEqual([gus.key])
     const fb = await call(writer, 'read_inbox', { channel: 'facebook' })
     expect(fb.structuredContent.items.every((t: any) => t.channelId === 'facebook')).toBe(true)
     expect((await call(writer, 'read_inbox', { channel: 'twitter' })).content[0].text).toBe(

@@ -7,6 +7,7 @@ import { errMsg, isFault, serverError, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { openPublic } from '../../core/public-fetch'
 import { allows, type Scope, SCOPE_LABEL, SCOPES } from '../../core/scopes'
+import { hasWords } from '../../core/words'
 import { cut, MAX_ALT, MAX_UPLOAD } from '../platforms/count'
 import { mcpLog } from '../schema'
 import { addDays, fromZoned, isDate, isTime } from '../time'
@@ -284,6 +285,13 @@ class WithImage {
   ) {}
 }
 
+const wordsInput = (what: string) =>
+  z
+    .string()
+    .max(100)
+    .optional()
+    .describe(`Only ${what} all these words, in any case, with or without accents`)
+
 const conversation = z.strictObject({
   thread_key: z.string().describe('The key of a conversation from read_inbox'),
   last_read: z
@@ -347,11 +355,7 @@ const ALL: Tool[] = [
         .string()
         .optional()
         .describe('Group id from list_groups: only posts to its channels'),
-      q: z
-        .string()
-        .max(100)
-        .optional()
-        .describe('Only posts with all these words, in any case, with or without accents'),
+      q: wordsInput('posts with'),
       limit: z.number().int().min(1).max(200).optional(),
     }),
     run: (inst, { group, from, to, status, ...a }) => {
@@ -381,6 +385,7 @@ const ALL: Tool[] = [
         .optional()
         .describe('Open conversations (all, the default), unread ones, or those marked done'),
       channel: z.string().optional().describe('Only this channel id'),
+      q: wordsInput('conversations with'),
       limit: z.number().int().min(1).max(200).optional(),
       after: z
         .string()
@@ -393,6 +398,7 @@ const ALL: Tool[] = [
       const r = inbox.threads(inst, {
         filter: a.show ?? 'all',
         channel: a.channel,
+        q: a.q,
         withMessages: true,
         limit,
         after: a.after,
@@ -557,12 +563,12 @@ const ALL: Tool[] = [
   },
   {
     id: 'list_media',
-    desc: "See files in the media library, newest first. For older ones, pass the answer's next as after; find one by name",
+    desc: "See files in the media library, newest first. For older ones, pass the answer's next as after",
     scope: 'read',
     input: z.strictObject({
       limit: z.number().int().min(1).max(200).optional(),
       after: z.string().optional().describe('next from the last answer: the files after those'),
-      name: z.string().optional().describe('Part of the file name, in any case'),
+      q: wordsInput('files whose name or alt text has'),
     }),
     run: (inst, a) => {
       const limit = a.limit ?? 50
@@ -570,7 +576,7 @@ const ALL: Tool[] = [
       const at = (m: { createdAt: Date; id: string }) => `${m.createdAt.toISOString()}|${m.id}`
       const found = media
         .list(inst)
-        .filter((m) => !a.name || m.name.toLowerCase().includes(a.name.toLowerCase()))
+        .filter((m) => !a.q || hasWords(`${m.name} ${m.alt}`, a.q.trim()))
         .filter((m) => !a.after || at(m) < a.after)
       const items = found.slice(0, limit)
       return {

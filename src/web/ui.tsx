@@ -380,6 +380,30 @@ export function useSettled(typed: string) {
   }, [typed])
   return v
 }
+/** A box that finds things by their words. */
+export function Find({
+  value,
+  onChange,
+  what,
+  by = 'their words',
+}: {
+  value: string
+  onChange: (v: string) => void
+  what: string
+  by?: string
+}) {
+  return (
+    <input
+      type="search"
+      className="input find"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      maxLength={100}
+      placeholder={`Find ${what} by ${by}`}
+      aria-label={`Find ${what}`}
+    />
+  )
+}
 export const toastError = (e: unknown) => toaster.error(errMsg(e))
 
 /**

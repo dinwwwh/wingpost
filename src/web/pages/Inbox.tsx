@@ -16,7 +16,7 @@ import {
   when,
   withMention,
 } from '../lib'
-import { act, Icon, Tile, useOneAtATime } from '../ui'
+import { act, Find, Icon, Tile, useOneAtATime, useSettled } from '../ui'
 
 const FILTERS = [
   ['all', 'Open'],
@@ -53,9 +53,11 @@ export function Inbox() {
   }, [drafts])
   const [busy, setBusy] = React.useState(false)
   const [limit, setLimit] = React.useState(PAGE)
+  const [words, setWords] = React.useState('')
+  const find = useSettled(words).trim() || undefined
   // The list stays while more of it loads.
   const q = useQuery({
-    ...orpc.inbox.threads.queryOptions({ input: { filter, channel, limit } }),
+    ...orpc.inbox.threads.queryOptions({ input: { filter, channel, limit, q: find } }),
     refetchInterval: 60_000,
     placeholderData: keepPreviousData,
   })
@@ -232,6 +234,7 @@ export function Inbox() {
         )}
       </div>
       <div className="ib-list">
+        <Find value={words} onChange={setWords} what="conversations" />
         {listening
           .filter((c) => c.inboxError)
           .map((c) => (
@@ -271,7 +274,9 @@ export function Inbox() {
         ))}
         {q.data && !threads.length && (
           <div className="empty">
-            {filter === 'done' ? (
+            {find ? (
+              'No conversation here has these words.'
+            ) : filter === 'done' ? (
               'Nothing marked done.'
             ) : listening.length ? (
               'All caught up.'
