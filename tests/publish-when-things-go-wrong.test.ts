@@ -1431,8 +1431,8 @@ describe('a failed Instagram, Threads or LinkedIn post says what failed', () => 
         expect(t.targets[0].error).toContain(
           'Threads could not use clip.mp4: it could not download the video from this server.',
         )
-        expect(t.status).not.toBe('failed')
-        await c2.ok('posts.remove', { id: p.id })
+        // The next try finds the video.
+        await waitForPost(c2, p.id, 'published', 15_000)
       },
     )
   })
