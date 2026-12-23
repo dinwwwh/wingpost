@@ -1,0 +1,1045 @@
+// A post changed as it goes out or after, and deleted where it is out.
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { join } from 'node:path'
+
+import {
+  type Client,
+  connectAll,
+  connectDiscord,
+  connectInstagram,
+  connectInstagramFb,
+  connectLinkedIn,
+  connectMastodon,
+  connectTelegram,
+  connectThreads,
+  photo,
+  type Server,
+  serverDb,
+  signIn,
+  startServer,
+  until,
+  upload as addFile,
+  uploadMp4,
+  uploadPng,
+  waitForPost,
+} from './harness'
+import { startUpstream } from './upstream'
+
+let s: Server
+let up: ReturnType<typeof startUpstream>
+let c: Awaited<ReturnType<typeof signIn>>
+
+beforeAll(async () => {
+  up = startUpstream()
+  s = await startServer({ upstream: up.url, env: { WINGPOST_UPSTREAM_TIMEOUT_MS: '1000' } })
+  c = await signIn(s, 'full', 'Laptop')
+  await connectAll(c)
+})
+afterAll(async () => {
+  await s.stop()
+  void up.stop()
+})
+
+const upload = (name = 'shot.png') => uploadPng(c, name)
+
+describe('changing a post as it goes out', () => {
+  let s2: Server
+  let up2: ReturnType<typeof startUpstream>
+  let c2: Awaited<ReturnType<typeof signIn>>
+  beforeAll(async () => {
+    up2 = startUpstream()
+    s2 = await startServer({ upstream: up2.url })
+    c2 = await signIn(s2)
+    await connectAll(c2)
+  })
+  afterAll(async () => {
+    await s2.stop()
+    void up2.stop()
+  })
+
+  test('a fix saved from a composer opened before the post went out on one channel is refused, not lost there', async () => {
+    // Bluesky asks to wait 3 hours: the post goes out on X and waits for Bluesky.
+    up2.fail['com.atproto.repo.createRecord'] = {
+      status: 429,
+      body: { error: 'RateLimitExceeded', message: 'Rate Limit Exceeded' },
+      headers: { 'ratelimit-reset': String(Math.ceil((Date.now() + 3 * 3600_000) / 1000)) },
+    }
+    const opened = await c2.ok('posts.save', {
+      channels: ['x', 'bluesky'],
+      text: 'Big nwes',
+      action: 'schedule',
+      scheduledAt: new Date(Date.now() + 3000),
+    })
+    await until(async () => {
+      const r = await c2.ok('posts.get', { id: opened.id })
+      return r.failReason?.includes('Trying again at') && r
+    })
+    const said = await c2.err('posts.save', {
+      id: opened.id,
+      channels: ['x', 'bluesky'],
+      text: 'Big news',
+      action: 'schedule',
+      scheduledAt: opened.scheduledAt,
+      updatedAt: opened.updatedAt,
+    })
+    expect(said).toStartWith('409 This post changed since you opened it.')
+    await c2.ok('posts.remove', { id: opened.id })
+  })
+
+  test('Retry on a post whose channel was turned off says to turn it on, and changes nothing', async () => {
+    up2.fail['api.x.com/2/tweets'] = {
+      status: 403,
+      body: { title: 'Forbidden', detail: 'Nope' },
+      method: 'POST',
+    }
+    const p = await c2.ok('posts.save', {
+      channels: ['x', 'bluesky'],
+      text: 'Half out',
+      action: 'now',
+    })
+    const failed = await waitForPost(c2, p.id, 'failed')
+    await c2.ok('channels.setEnabled', { id: 'x', enabled: false })
+    expect(await c2.err('posts.retry', { id: p.id })).toBe('400 X is turned off.')
+    // Moving it to a later time on the calendar is refused the same way.
+    expect(await c2.err('posts.move', { id: p.id, at: new Date(Date.now() + 3600_000) })).toBe(
+      '400 X is turned off.',
+    )
+    expect((await c2.ok('posts.get', { id: p.id })).scheduledAt).toEqual(failed.scheduledAt)
+    await c2.ok('channels.setEnabled', { id: 'x', enabled: true })
+    await c2.ok('posts.remove', { id: p.id })
+  })
+
+  test('a post dragged on the calendar while it goes out says it is going out, not that it is published', async () => {
+    up2.fail['com.atproto.repo.createRecord'] = {
+      status: 400,
+      body: { error: 'InvalidRequest', message: 'Bad record' },
+      hangMs: 2000,
+    }
+    up2.clear()
+    const p = await c2.ok('posts.save', { channels: ['bluesky'], text: 'Slow one', action: 'now' })
+    await until(async () => up2.find((x) => x.path.endsWith('createRecord')).length > 0)
+    expect(await c2.err('posts.move', { id: p.id, at: new Date(Date.now() + 3600_000) })).toBe(
+      '409 This post is being published right now.',
+    )
+    await waitForPost(c2, p.id, 'failed')
+  })
+})
+
+describe('a thread or text left out after a change on Telegram or Discord', () => {
+  let s3: Server
+  let c3: Awaited<ReturnType<typeof signIn>>
+  beforeAll(async () => {
+    s3 = await startServer({ upstream: up.url, env: { WINGPOST_UPSTREAM_TIMEOUT_MS: '1000' } })
+    c3 = await signIn(s3, 'full', 'Laptop')
+    await connectTelegram(c3)
+    await connectDiscord(c3)
+  })
+  afterAll(() => s3.stop())
+
+  test('a Telegram post whose text failed after its photo sends the text when the photo is taken off', async () => {
+    const img = await uploadPng(c3, 'first.png')
+    up.fail['api.telegram.org/bot42:tg-secret/sendMessage'] = {
+      status: 403,
+      body: { ok: false, error_code: 403, description: 'Forbidden: bot is not a member' },
+      times: 1,
+    }
+    up.clear()
+    const long = 'a'.repeat(1500)
+    const p = await c3.ok('posts.save', {
+      channels: ['telegram'],
+      text: long,
+      media: [{ id: img.id }],
+      action: 'now',
+    })
+    const failed = await waitForPost(c3, p.id, 'failed')
+    expect(failed.targets[0].error).toStartWith('Part 2 of 2 failed (part 1 is out): ')
+    // The photo is out, so the person takes it off the post and sends the rest.
+    await c3.ok('posts.save', {
+      id: p.id,
+      channels: ['telegram'],
+      text: long,
+      media: [],
+      action: 'now',
+    })
+    await waitForPost(c3, p.id, 'published')
+    const sent = up
+      .find((x) => /\/send\w+$/.test(x.path))
+      .map((x) => [x.path.split('/').at(-1), x.body.caption ?? x.body.text ?? null])
+    // The text must go out: the post says published.
+    expect(sent).toEqual([
+      ['sendPhoto', null],
+      ['sendMessage', long],
+      ['sendMessage', long],
+    ])
+  })
+
+  test('a Discord thread whose webhook was deleted partway sends the rest once a new webhook is pasted', async () => {
+    up.fail['discord.com/api/webhooks/111/dc-secret'] = {
+      status: 404,
+      body: { message: 'Unknown Webhook', code: 10015 },
+      method: 'POST',
+      after: 1,
+      times: 1,
+    }
+    up.clear()
+    const p = await c3.ok('posts.save', {
+      channels: ['discord'],
+      text: 'Part one',
+      thread: ['Part two', 'Part three'],
+      action: 'now',
+    })
+    const failed = await waitForPost(c3, p.id, 'failed')
+    expect(failed.targets[0].error).toBe(
+      'Part 2 of 3 failed (part 1 is out): Discord says this webhook no longer exists. Paste a new webhook URL.',
+    )
+    // As told: a new webhook (in the same channel), then Retry.
+    await c3.ok('channels.saveKeys', {
+      id: 'discord',
+      keys: { webhook: 'https://discord.com/api/webhooks/112/dc-secret' },
+    })
+    await c3.ok('channels.test', { id: 'discord' })
+    await c3.ok('posts.retry', { id: p.id })
+    const done = await waitForPost(c3, p.id, 'published')
+    const posted = up
+      .find((x) => x.host === 'discord.com' && x.method === 'POST')
+      .map((x) => [x.path.split('/')[3], JSON.parse(x.body.payload_json).content])
+    expect(posted).toEqual([
+      ['111', 'Part one'],
+      ['111', 'Part two'],
+      ['112', 'Part two'],
+      ['112', 'Part three'],
+    ])
+    expect(done.targets[0].remoteUrl).toBe(
+      `https://discord.com/channels/333/222/${done.targets[0].remoteId}`,
+    )
+  })
+})
+
+describe('Telegram and Discord when something changed there', () => {
+  let s2: Server
+  let up2: ReturnType<typeof startUpstream>
+  let c2: Awaited<ReturnType<typeof signIn>>
+  beforeAll(async () => {
+    up2 = startUpstream()
+    s2 = await startServer({ upstream: up2.url })
+    c2 = await signIn(s2, 'full', 'Laptop')
+    await connectTelegram(c2)
+    await connectDiscord(c2)
+  })
+  afterAll(async () => {
+    await s2.stop()
+    void up2.stop()
+  })
+  const statusOf = async (id: string) =>
+    (await c2.ok<any[]>('channels.list')).find((x) => x.id === id)
+  const HOOK = 'discord.com/api/webhooks/111/dc-secret'
+
+  test('a Discord post saying @everyone or @here pings no one', async () => {
+    up2.clear()
+    const p = await c2.ok('posts.save', {
+      channels: ['discord'],
+      text: 'Thanks @everyone who came! Ask @here.',
+      action: 'now',
+    })
+    await waitForPost(c2, p.id, 'published')
+    const sent = up2
+      .find((x) => x.host === 'discord.com' && x.method === 'POST')
+      .map((x: any) => JSON.parse(x.body.payload_json))
+    expect(sent[0].allowed_mentions).toEqual({ parse: ['users'] })
+  })
+
+  test('a Telegram bot removed from its channel asks to add it back', async () => {
+    const key = 'api.telegram.org/bot42:tg-secret/sendMessage'
+    up2.fail[key] = {
+      status: 403,
+      body: {
+        ok: false,
+        error_code: 403,
+        description: 'Forbidden: bot was kicked from the channel chat',
+      },
+      times: 5,
+    }
+    try {
+      const p = await c2.ok('posts.save', { channels: ['telegram'], text: 'Hello', action: 'now' })
+      const done = await waitForPost(c2, p.id, 'failed')
+      expect(done.targets[0].error).toBe(
+        'Telegram says the bot can’t post in this channel (bot was kicked from the channel chat). Add the bot to the channel as an admin with Post messages on, then Test.',
+      )
+      expect((await statusOf('telegram')).status).toBe('expired')
+    } finally {
+      delete up2.fail[key]
+    }
+  })
+
+  test('a Discord forum post deleted before Retry says so, and keeps the webhook', async () => {
+    up2.state.dcForum = true
+    try {
+      // Part one opens the forum post; part two is refused.
+      up2.fail[HOOK] = {
+        status: 400,
+        body: { message: 'Cannot send an empty message', code: 50006 },
+        method: 'POST',
+        after: 2,
+        times: 1,
+      }
+      const p = await c2.ok('posts.save', {
+        channels: ['discord'],
+        text: 'Forum notes',
+        thread: ['More'],
+        action: 'now',
+      })
+      await waitForPost(c2, p.id, 'failed')
+      // A moderator deletes the forum post.
+      up2.fail[HOOK] = {
+        status: 404,
+        body: { message: 'Unknown Channel', code: 10003 },
+        method: 'POST',
+        times: 1,
+      }
+      await c2.ok('posts.retry', { id: p.id })
+      const again = await waitForPost(c2, p.id, 'failed')
+      expect(again.targets[0].error).toContain(
+        'The forum post was deleted on Discord, so the rest has nothing to go under.',
+      )
+      expect((await statusOf('discord')).status).toBe('ok')
+    } finally {
+      up2.state.dcForum = false
+      delete up2.fail[HOOK]
+    }
+  })
+})
+
+describe('saving a post that is partly out', () => {
+  let s: Server
+  let up: ReturnType<typeof startUpstream>
+  let c: Awaited<ReturnType<typeof signIn>>
+
+  beforeAll(async () => {
+    up = startUpstream()
+    s = await startServer({ upstream: up.url, env: { WINGPOST_UPSTREAM_TIMEOUT_MS: '1000' } })
+    c = await signIn(s, 'full', 'Laptop')
+    await connectAll(c)
+    await connectDiscord(c)
+  })
+  afterAll(async () => {
+    await s.stop()
+    void up.stop()
+  })
+
+  const HOOK = 'discord.com/api/webhooks/111/dc-secret'
+
+  describe('saving posts', () => {
+    test('a save sent again after a lost answer, with another channel added, is not taken as done when the post went out meanwhile', async () => {
+      const key = 'hunt126a-key-0000000001'
+      const p = await c.ok('posts.save', {
+        channels: ['bluesky'],
+        text: 'Lost answer, then a channel added',
+        action: 'now',
+        key,
+      })
+      await waitForPost(c, p.id, 'published')
+      // The person added X before the save was sent again with the same key.
+      const r = await c.call('posts.save', {
+        channels: ['bluesky', 'x'],
+        text: 'Lost answer, then a channel added',
+        overrides: { x: 'Written for X' },
+        action: 'now',
+        key,
+      })
+      // Never "saved" while X gets nothing.
+      expect(r.status).toBe(409)
+      expect(r.error?.message).toContain('went out meanwhile')
+    })
+
+    test('a failed post that went out on X with a first comment can be fixed for Discord without wiping the comment', async () => {
+      up.fail[HOOK] = {
+        status: 403,
+        body: { message: 'Missing Permissions', code: 50013 },
+        method: 'POST',
+        times: 1,
+      }
+      const p = await c.ok('posts.save', {
+        channels: ['x', 'discord'],
+        text: 'Out on X, not on Discord',
+        firstComment: 'Notes: https://example.com/notes',
+        action: 'now',
+      })
+      const failed = await waitForPost(c, p.id, 'failed')
+      expect(failed.targets.find((t: any) => t.channelId === 'x').status).toBe('published')
+      delete up.fail[HOOK]
+      // The person fixes the Discord version; the first comment (already out on X) stays as it is.
+      const r = await c.call('posts.save', {
+        id: p.id,
+        channels: ['x', 'discord'],
+        text: 'Out on X, not on Discord',
+        overrides: { discord: 'Out on X, now on Discord too' },
+        firstComment: 'Notes: https://example.com/notes',
+        action: 'now',
+        updatedAt: failed.updatedAt,
+      })
+      expect(r.error?.message ?? null).toBeNull()
+      await waitForPost(c, p.id, 'published')
+    })
+
+    test('a save key already used by another post is refused with a plain message, not a server error', async () => {
+      const key = 'hunt126a-key-0000000002'
+      await c.ok('posts.save', { channels: ['bluesky'], text: 'First', action: 'draft', key })
+      const other = await c.ok('posts.save', {
+        channels: ['bluesky'],
+        text: 'Second',
+        action: 'draft',
+      })
+      const r = await c.call('posts.save', {
+        id: other.id,
+        channels: ['bluesky'],
+        text: 'Second, edited',
+        action: 'draft',
+        key,
+      })
+      expect(r.status).toBeLessThan(500)
+    })
+
+    test('editing a post that failed on one channel keeps the text another channel got as it went out', async () => {
+      up.fail[HOOK] = {
+        status: 403,
+        body: { message: 'Missing Permissions', code: 50013 },
+        method: 'POST',
+        times: 1,
+      }
+      up.clear()
+      const p = await c.ok('posts.save', {
+        channels: ['x', 'discord'],
+        text: 'Typo in this pots',
+        action: 'now',
+      })
+      const failed = await waitForPost(c, p.id, 'failed')
+      delete up.fail[HOOK]
+      // The typo is fixed for Discord, which is still to go; X has the old words already.
+      await c.ok('posts.save', {
+        id: p.id,
+        channels: ['x', 'discord'],
+        text: 'Typo in this post',
+        action: 'now',
+        updatedAt: failed.updatedAt,
+      })
+      const done = await waitForPost(c, p.id, 'published')
+      const tweets = up.find((x) => x.path === '/2/tweets' && x.method === 'POST')
+      expect(tweets.map((t) => t.body.text)).toEqual(['Typo in this pots'])
+      // The post says what each channel got: X still shows the words it went out with.
+      expect(done.overrides.x ?? done.text).toBe('Typo in this pots')
+      expect(done.overrides.discord ?? done.text).toBe('Typo in this post')
+    })
+  })
+})
+
+describe('deleting a published post', () => {
+  let s: Server
+  let up: ReturnType<typeof startUpstream>
+  let c: Client
+  beforeAll(async () => {
+    up = startUpstream()
+    s = await startServer({ upstream: up.url })
+    c = await signIn(s, 'full', 'Laptop')
+    await connectAll(c)
+    await connectMastodon(c)
+    await connectThreads(c)
+    await connectLinkedIn(c)
+    await connectTelegram(c)
+    await connectDiscord(c)
+    await connectInstagram(c)
+  })
+  afterAll(async () => {
+    await s.stop()
+    void up.stop()
+  })
+  const upload = (name: string) => uploadPng(c, name)
+  const gone = (id: string) =>
+    until(async () => (await c.call('posts.get', { id })).error?.code === 'NOT_FOUND', 15_000)
+  const deletes = () => up.find((x) => x.method === 'DELETE' || /delete/i.test(x.path))
+
+  test('deleting a published post takes it down on every channel, then removes it from Wingpost', async () => {
+    const all = [
+      'x',
+      'facebook',
+      'bluesky',
+      'mastodon',
+      'threads',
+      'linkedin',
+      'telegram',
+      'discord',
+    ]
+    const p = await c.ok('posts.save', { channels: all, text: 'Out by mistake', action: 'now' })
+    const out = await waitForPost(c, p.id, 'published')
+    up.clear()
+    // X answers slowly, so the post can be seen meanwhile.
+    up.fail['api.x.com/2/tweets/'] = {
+      status: 200,
+      body: {},
+      lost: true,
+      hangMs: 1000,
+      method: 'DELETE',
+    }
+    expect(await c.ok('posts.remove', { id: p.id })).toEqual({ ok: true, deleted: false })
+    // Kept until it is down everywhere, so nothing gets lost.
+    expect((await c.ok('posts.get', { id: p.id })).status).toBe('deleting')
+    await gone(p.id)
+    const id = (ch: string) => out.targets.find((t: any) => t.channelId === ch).remoteId
+    const asked = deletes().map((x) => `${x.host}${x.path}`)
+    expect(asked).toEqual(
+      expect.arrayContaining([
+        `api.x.com/2/tweets/${id('x')}`,
+        `graph.facebook.com/v25.0/${id('facebook')}`,
+        'pds.example/xrpc/com.atproto.repo.deleteRecord',
+        `social.example/api/v1/statuses/${id('mastodon')}`,
+        `graph.threads.net/v1.0/${id('threads')}`,
+        `api.linkedin.com/rest/posts/${encodeURIComponent(id('linkedin'))}`,
+        'api.telegram.org/bot42:tg-secret/deleteMessage',
+        `discord.com/api/webhooks/111/dc-secret/messages/${id('discord')}`,
+      ]),
+    )
+    expect(asked).toHaveLength(8)
+    const [log] = await c.ok<any[]>('audit.list', { action: 'post.deleted' })
+    expect(log.summary).toBe(
+      'Took down and deleted the post “Out by mistake” on Bluesky, Discord, Facebook, LinkedIn, Mastodon, Telegram, Threads, and X',
+    )
+    const [start] = await c.ok<any[]>('audit.list', { action: 'post.takedown' })
+    expect(start.summary).toContain('taking it down there first')
+  })
+
+  test('a thread is taken down part by part, last part first', async () => {
+    const p = await c.ok('posts.save', {
+      channels: ['x', 'mastodon'],
+      text: 'Part one',
+      thread: ['Part two', 'Part three'],
+      action: 'now',
+    })
+    await waitForPost(c, p.id, 'published')
+    const parts = serverDb(s)
+      .query('SELECT channel_id, remote_parts FROM post_targets WHERE post_id = ?')
+      .all(p.id) as { channel_id: string; remote_parts: string }[]
+    up.clear()
+    await c.ok('posts.remove', { id: p.id })
+    await gone(p.id)
+    for (const [ch, path] of [
+      ['x', '/2/tweets/'],
+      ['mastodon', '/api/v1/statuses/'],
+    ]) {
+      const ids = JSON.parse(parts.find((r) => r.channel_id === ch)!.remote_parts) as string[]
+      expect(ids).toHaveLength(3)
+      const asked = deletes()
+        .filter((x) => x.path.startsWith(path))
+        .map((x) => x.path.slice(path.length))
+      expect(asked).toEqual(ids.toReversed())
+    }
+  })
+
+  test('a Telegram post with several photos is taken down in full', async () => {
+    const a = await upload('one.png')
+    const b = await upload('two.png')
+    const p = await c.ok('posts.save', {
+      channels: ['telegram'],
+      text: 'Album',
+      media: [{ id: a.id }, { id: b.id }],
+      action: 'now',
+    })
+    const out = await waitForPost(c, p.id, 'published')
+    // Each photo is a message of its own: all are kept, and the link is to the first.
+    const ids = out.targets[0].remoteId.split(',')
+    expect(ids).toHaveLength(2)
+    expect(out.targets[0].remoteUrl).toBe(`https://t.me/mychannel/${ids[0]}`)
+    up.clear()
+    await c.ok('posts.remove', { id: p.id })
+    await gone(p.id)
+    expect(
+      up.find((x) => x.path.endsWith('/deleteMessage')).map((x) => String(x.body.message_id)),
+    ).toEqual(ids.toReversed())
+  })
+
+  test('a Telegram post older than 48 hours has its media replaced and its text cleared', async () => {
+    const a = await upload('old.png')
+    const p = await c.ok('posts.save', {
+      channels: ['telegram'],
+      text: 'Old photo',
+      media: [{ id: a.id }],
+      action: 'now',
+    })
+    await waitForPost(c, p.id, 'published')
+    up.state.tgOld = true
+    try {
+      up.clear()
+      await c.ok('posts.remove', { id: p.id })
+      await gone(p.id)
+      const [edit] = up.find((x) => x.path.endsWith('/editMessageMedia'))
+      expect(JSON.parse(edit.body.media)).toEqual({
+        type: 'photo',
+        media: 'attach://removed',
+        caption: 'Removed',
+      })
+      expect(edit.body.removed).toStartWith('<file removed.png')
+      const [log] = await c.ok<any[]>('audit.list', { action: 'post.deleted' })
+      expect(log.summary).toContain('replaced with “Removed”')
+    } finally {
+      up.state.tgOld = false
+    }
+  })
+
+  test('an Instagram post says "Take down by hand", with its link, until you say it is done', async () => {
+    await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+    try {
+      const a = await upload('ig.png')
+      const p = await c.ok('posts.save', {
+        channels: ['instagram', 'bluesky'],
+        text: 'On Instagram',
+        media: [{ id: a.id }],
+        action: 'now',
+      })
+      const out = await waitForPost(c, p.id, 'published')
+      await c.ok('posts.remove', { id: p.id })
+      const stuck = await until(async () => {
+        const r = await c.ok('posts.get', { id: p.id })
+        return r.targets.every((t: any) => t.takedown !== 'pending') && r
+      })
+      const ig = stuck.targets.find((t: any) => t.channelId === 'instagram')
+      expect(ig).toMatchObject({
+        takedown: 'manual',
+        error: 'Instagram does not let Wingpost delete posts. Delete it in the Instagram app.',
+        remoteUrl: out.targets.find((t: any) => t.channelId === 'instagram').remoteUrl,
+      })
+      expect(stuck.targets.find((t: any) => t.channelId === 'bluesky').takedown).toBe('done')
+      const [log] = await c.ok<any[]>('audit.list', { action: 'post.takedown.failed' })
+      expect(log.summary).toContain(`Instagram: Instagram does not let Wingpost delete posts.`)
+      expect(log.summary).toContain(ig.remoteUrl)
+      // Nothing to try again; once deleted there by hand, it is deleted here too.
+      expect((await c.call('posts.remove', { id: p.id })).error?.message).toBe(
+        'Delete it on Instagram yourself, then say it is done.',
+      )
+      expect(await c.ok('posts.remove', { id: p.id, byHand: true })).toEqual({
+        ok: true,
+        deleted: true,
+      })
+      await gone(p.id)
+      const [hand] = await c.ok<any[]>('audit.list', { action: 'post.takedown.hand' })
+      expect(hand.summary).toEndWith('was taken down by hand. By hand: Instagram')
+    } finally {
+      await c.ok('settings.savePublicUrl', { url: s.base })
+    }
+  })
+
+  test('Instagram through Facebook publishes photos, a carousel and a reel, and takes them down', async () => {
+    await connectInstagramFb(c)
+    await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+    try {
+      const a = await upload('fb-one.png')
+      const b = await upload('fb-two.png')
+      const v = await uploadMp4(c)
+      up.state.igFbContainers.length = 0
+      const ids: string[] = []
+      for (const media of [[a], [a, b], [v]]) {
+        const p = await c.ok('posts.save', {
+          channels: ['instagram-fb'],
+          text: 'Through Facebook',
+          firstComment: '#first',
+          media: media.map((m) => ({ id: m.id })),
+          action: 'now',
+        })
+        const out = await waitForPost(c, p.id, 'published')
+        expect(out.targets[0].remoteUrl).toBe(
+          `https://www.instagram.com/p/${out.targets[0].remoteId}/`,
+        )
+        ids.push(p.id)
+      }
+      // Made on Facebook's Graph API, with the Page's token.
+      const made = up.state.igFbContainers
+      expect(made.map((x) => x.media_type ?? (x.is_carousel_item ? 'ITEM' : 'IMAGE'))).toEqual([
+        'IMAGE',
+        'ITEM',
+        'ITEM',
+        'CAROUSEL',
+        'REELS',
+      ])
+      expect(made[0]).toMatchObject({ caption: 'Through Facebook' })
+      const comments = up.find((x) => /\/igm\d+\/comments$/.test(x.path))
+      expect(comments.map((x) => x.body.message)).toEqual(['#first', '#first', '#first'])
+      expect(comments[0].headers.authorization).toBe('Bearer page-token')
+      // Deleting takes each down; Meta deletes a carousel whole, and the comment with the post.
+      up.clear()
+      for (const id of ids) await c.ok('posts.remove', { id })
+      for (const id of ids) await gone(id)
+      expect(deletes().map((x) => x.path)).toEqual(
+        expect.arrayContaining([expect.stringMatching(/^\/v25\.0\/igm\d+$/)]),
+      )
+      expect(deletes()).toHaveLength(3)
+    } finally {
+      await c.ok('settings.savePublicUrl', { url: s.base })
+    }
+  })
+
+  test('if one channel fails, the post stays in Wingpost, and Try again finishes the job', async () => {
+    const p = await c.ok('posts.save', {
+      channels: ['x', 'mastodon'],
+      text: 'Hard to remove',
+      action: 'now',
+    })
+    await waitForPost(c, p.id, 'published')
+    up.fail['social.example/api/v1/statuses/'] = {
+      status: 403,
+      body: { error: 'This action is not allowed' },
+      method: 'DELETE',
+    }
+    await c.ok('posts.remove', { id: p.id })
+    const stuck = await until(async () => {
+      const r = await c.ok('posts.get', { id: p.id })
+      return r.targets.every((t: any) => t.takedown !== 'pending') && r
+    })
+    expect(stuck.status).toBe('deleting')
+    const on = (ch: string) => stuck.targets.find((t: any) => t.channelId === ch)
+    expect(on('x').takedown).toBe('done')
+    expect(on('mastodon').takedown).toBe('failed')
+    expect(on('mastodon').error).toContain('This action is not allowed')
+    // Not editable meanwhile.
+    expect(
+      (await c.call('posts.save', { id: p.id, channels: ['x'], text: 'New', action: 'now' })).error
+        ?.message,
+    ).toBe('This post is being deleted.')
+    up.clear()
+    expect((await c.ok('posts.remove', { id: p.id })).deleted).toBe(false)
+    await gone(p.id)
+    // Only Mastodon is asked again.
+    expect(deletes().map((x) => x.host)).toEqual(['social.example'])
+  })
+
+  test('a Facebook post that Facebook says it cannot find, but still shows, is not counted as taken down', async () => {
+    const p = await c.ok('posts.save', { channels: ['facebook'], text: 'Still up', action: 'now' })
+    const id = (await waitForPost(c, p.id, 'published')).targets[0].remoteId
+    // Facebook answers "not found" for a post this login may not delete, too.
+    up.fail[`graph.facebook.com/v25.0/${id}`] = {
+      status: 400,
+      body: { error: { message: 'Unsupported delete request', code: 100, error_subcode: 33 } },
+      method: 'DELETE',
+      times: 9,
+    }
+    // Reading it back fails: unknown, so not done either.
+    up.fail[`facebook.com/v25.0/${id}`] = {
+      status: 400,
+      body: { error: { message: 'Permissions error', code: 200 } },
+      method: 'GET',
+      times: 9,
+    }
+    await c.ok('posts.remove', { id: p.id })
+    const failed = async () => {
+      const r = await c.ok('posts.get', { id: p.id })
+      return r.targets[0].takedown === 'failed' && r.targets[0]
+    }
+    expect((await until(failed, 20_000)).error).toContain('Permissions error')
+    // Read back fine: it is still there, so it says Facebook would not delete it.
+    up.fail[`facebook.com/v25.0/${id}`] = { status: 200, body: { id }, method: 'GET', times: 9 }
+    await c.ok('posts.remove', { id: p.id })
+    const still = await until(async () => {
+      const t = await failed()
+      return t && t.error.includes('would not delete') && t
+    })
+    expect(still.error).toContain('Facebook would not delete the post')
+    expect((await c.ok('posts.get', { id: p.id })).status).toBe('deleting')
+    // Facebook lets it go now: Try again finishes.
+    delete up.fail[`graph.facebook.com/v25.0/${id}`]
+    delete up.fail[`facebook.com/v25.0/${id}`]
+    await c.ok('posts.remove', { id: p.id })
+    await gone(p.id)
+  }, 60_000)
+
+  test('removing a channel where the post had failed leaves it being deleted, not published again', async () => {
+    up.fail['social.example/api/v1/statuses'] = {
+      status: 422,
+      body: { error: 'Validation failed' },
+      method: 'POST',
+    }
+    const p = await c.ok('posts.save', {
+      channels: ['x', 'mastodon'],
+      text: 'Half out',
+      action: 'now',
+    })
+    await waitForPost(c, p.id, 'failed')
+    delete up.fail['social.example/api/v1/statuses']
+    // X will not delete it for now.
+    up.fail['api.x.com/2/tweets/'] = {
+      status: 403,
+      body: { title: 'Forbidden', detail: 'Not allowed' },
+      method: 'DELETE',
+    }
+    await c.ok('posts.remove', { id: p.id })
+    const onX = async () =>
+      (await c.ok('posts.get', { id: p.id })).targets.find((t: any) => t.channelId === 'x')
+    await until(async () => (await onX()).takedown === 'failed')
+    await c.ok('channels.remove', { id: 'mastodon' })
+    const r = await c.ok('posts.get', { id: p.id })
+    expect(r.status).toBe('deleting')
+    expect(r.targets.map((t: any) => [t.channelId, t.takedown])).toEqual([['x', 'failed']])
+    delete up.fail['api.x.com/2/tweets/']
+    await c.ok('posts.remove', { id: p.id })
+    await gone(p.id)
+    await connectMastodon(c)
+  })
+
+  test('the job finishes after a restart part way through', async () => {
+    const p = await c.ok('posts.save', {
+      channels: ['x', 'bluesky'],
+      text: 'Down after a restart',
+      thread: ['Second part'],
+      action: 'now',
+    })
+    await waitForPost(c, p.id, 'published')
+    // The second X delete never answers: the server stops while it waits.
+    up.fail['api.x.com/2/tweets/'] = {
+      status: 200,
+      body: {},
+      method: 'DELETE',
+      after: 1,
+      hangMs: 30_000,
+    }
+    up.clear()
+    await c.ok('posts.remove', { id: p.id })
+    await until(async () => up.find((x) => x.method === 'DELETE').length === 2)
+    await s.stop(true)
+    delete up.fail['api.x.com/2/tweets/']
+    s = await startServer({ upstream: up.url, dataDir: s.dataDir })
+    c = await signIn(s, 'full', 'Laptop')
+    await gone(p.id)
+    // The part taken down before the stop is not asked again.
+    const x = up.find((r) => r.method === 'DELETE').map((r) => r.path)
+    expect(new Set(x).size).toBe(2)
+    expect(x).toHaveLength(3)
+  })
+
+  test('Draft access cannot delete a published post', async () => {
+    const p = await c.ok('posts.save', { channels: ['bluesky'], text: 'Mine', action: 'now' })
+    await waitForPost(c, p.id, 'published')
+    const drafter = await signIn(s, 'draft')
+    expect((await drafter.call('posts.remove', { id: p.id })).error?.message).toBe(
+      'Draft access can only delete drafts.',
+    )
+    expect((await c.ok('posts.get', { id: p.id })).status).toBe('published')
+  })
+})
+
+describe('Facebook after a permission left off or a Page picked back', () => {
+  /** A server of its own, with every channel connected (Facebook posting as My Page). */
+  async function fresh(setup?: (up: ReturnType<typeof startUpstream>) => void) {
+    const up = startUpstream()
+    setup?.(up)
+    const s = await startServer({ upstream: up.url, env: { WINGPOST_UPSTREAM_TIMEOUT_MS: '1000' } })
+    const c = await signIn(s, 'full', 'Laptop')
+    await connectAll(c)
+    return { up, c, stop: async () => (await s.stop(), void up.stop()) }
+  }
+
+  test('a Facebook thread without the permission to comment is refused before its first part goes out', async () => {
+    // pages_manage_engagement (thread parts and the first comment) unticked in Facebook's dialog.
+    const { c, stop } = await fresh((up) => {
+      up.state.fbDeclined = ['pages_manage_engagement']
+    })
+    try {
+      const fb = (await c.ok<any[]>('channels.list')).find((x) => x.id === 'facebook')
+      expect(fb.permissions.find((p: any) => p.id === 'pages_manage_engagement').granted).toBe(
+        false,
+      )
+      // Facebook would take the post and refuse every comment under it: half a thread goes out.
+      const { problems } = await c.ok('posts.check', {
+        channels: ['facebook'],
+        text: 'Part one',
+        thread: ['Part two'],
+        action: 'now',
+      })
+      expect(problems.join(' ')).toContain('Facebook')
+    } finally {
+      await stop()
+    }
+  })
+
+  test('a Facebook thread stopped partway goes on after picking another Page and back', async () => {
+    const { up, c, stop } = await fresh()
+    try {
+      // Part two is refused once: part one is out, the post fails until Retry.
+      up.fail['graph.facebook.com/v25.0/555_'] = {
+        status: 400,
+        method: 'POST',
+        body: { error: { message: '(#100) Invalid parameter', type: 'OAuthException', code: 100 } },
+        times: 1,
+      }
+      const p = await c.ok('posts.save', {
+        channels: ['facebook'],
+        text: 'Part one',
+        thread: ['Part two'],
+        action: 'now',
+      })
+      const failed = await waitForPost(c, p.id, 'failed')
+      expect(failed.targets[0].error).toContain('Part 2 of 2 failed (part 1 is out)')
+      // Side Page picked by mistake, then My Page again: the channel posts as the same Page.
+      await c.ok('channels.choose', { id: 'facebook', accountId: '777' })
+      await c.ok('channels.choose', { id: 'facebook', accountId: '555' })
+      up.clear()
+      await c.ok('posts.retry', { id: p.id })
+      const done = await waitForPost(c, p.id, 'published')
+      // The rest of the thread goes under the post, as My Page.
+      expect(up.find((x) => x.method === 'POST' && x.path.endsWith('/comments'))).toHaveLength(1)
+      expect(done.targets[0].remoteUrl).toStartWith('https://www.facebook.com/555/posts/')
+    } finally {
+      await stop()
+    }
+  })
+})
+
+describe('posting times after a post went out on some channels', () => {
+  let s: Server
+  let up: ReturnType<typeof startUpstream>
+  let c: Awaited<ReturnType<typeof signIn>>
+  beforeAll(async () => {
+    up = startUpstream()
+    s = await startServer({ upstream: up.url })
+    c = await signIn(s, 'full', 'Laptop')
+    await connectAll(c)
+  })
+  afterAll(async () => {
+    await s.stop()
+    void up.stop()
+  })
+  const hm = (ms: number) => new Date(ms).toISOString().slice(11, 16)
+  const day = (ms: number) => new Date(ms).toISOString().slice(0, 10)
+
+  test("a post already out on X does not take X's posting time when it goes again to Bluesky", async () => {
+    await c.ok('settings.saveGeneral', { timezone: 'UTC' })
+    const slot = hm(Date.now() + 2 * 3600_000)
+    await c.ok('channels.setPostingTimes', { id: 'x', times: [slot] })
+    await c.ok('channels.setPostingTimes', { id: 'bluesky', times: [slot] })
+    // Out on X, refused by Bluesky.
+    up.fail['com.atproto.repo.createRecord'] = { status: 400, body: { error: 'Nope' }, times: 1 }
+    const p = await c.ok('posts.save', {
+      channels: ['x', 'bluesky'],
+      text: 'Out on X only',
+      action: 'now',
+    })
+    const failed = await waitForPost(c, p.id, 'failed')
+    expect(failed.targets.find((t: any) => t.channelId === 'x').status).toBe('published')
+    // Add to queue: it goes again to Bluesky only, at Bluesky's next posting time.
+    const again = await c.ok('posts.save', {
+      id: p.id,
+      channels: ['x', 'bluesky'],
+      text: 'Out on X only',
+      action: 'queue',
+      updatedAt: failed.updatedAt,
+    })
+    const at = +new Date(again.scheduledAt)
+    expect(hm(at)).toBe(slot)
+    // Nothing goes to X then, so that time is still free for X.
+    const open = (await c.ok('posts.openTimes', { dates: [day(at)], channels: ['x'] }))[day(at)]
+    expect(open).toMatchObject([{ time: slot, channels: ['x'] }])
+    expect(+(await c.ok('posts.nextSlot', { channels: ['x'] })).at).toBe(at)
+    const q = await c.ok('posts.save', { channels: ['x'], text: 'X next', action: 'queue' })
+    expect(+new Date(q.scheduledAt)).toBe(at)
+  })
+})
+
+describe('LinkedIn photos and a deleted post', () => {
+  let s: Server
+  let up: ReturnType<typeof startUpstream>
+  let c: Awaited<ReturnType<typeof signIn>>
+  beforeAll(async () => {
+    up = startUpstream()
+    s = await startServer({ upstream: up.url, env: { WINGPOST_UPSTREAM_TIMEOUT_MS: '1000' } })
+    c = await signIn(s, 'full', 'Laptop')
+    await connectAll(c)
+    await connectLinkedIn(c)
+  })
+  afterAll(async () => {
+    await s.stop()
+    void up.stop()
+  })
+
+  test('a LinkedIn post deleted before its first comment goes out says so, and is not tried again', async () => {
+    // LinkedIn answers a comment on a post that is gone with 404.
+    up.fail['api.linkedin.com/rest/socialActions/'] = {
+      status: 404,
+      method: 'POST',
+      body: { status: 404, code: 'NOT_FOUND', message: 'Not Found' },
+    }
+    try {
+      const p = await c.ok('posts.save', {
+        channels: ['linkedin'],
+        text: 'Main post',
+        firstComment: 'Link in the comments',
+        action: 'now',
+      })
+      const failed = await waitForPost(c, p.id, 'failed')
+      expect(failed.targets[0].error).toBe(
+        'The post was deleted on LinkedIn, so the rest has nothing to go under. Take LinkedIn off this post, or delete the post.',
+      )
+      await c.ok('posts.remove', { id: p.id })
+    } finally {
+      delete up.fail['api.linkedin.com/rest/socialActions/']
+    }
+  })
+
+  test('a 24-megapixel camera photo goes to LinkedIn at full size, as LinkedIn takes up to 36 megapixels', async () => {
+    // A Nikon Z6 photo: 6048 x 4024, 24.3 megapixels, well under LinkedIn's 36,152,320 pixels.
+    const big = await addFile(c, photo(6048, 4024, false, true), 'camera.png')
+    up.clear()
+    const p = await c.ok('posts.save', {
+      channels: ['linkedin'],
+      text: 'Sharp',
+      media: [{ id: big.id }],
+      action: 'now',
+    })
+    await waitForPost(c, p.id, 'published', 30_000)
+    const put = up.find((x) => x.method === 'PUT' && x.path.startsWith('/dms-uploads/'))[0]
+    expect((await new Bun.Image(put.body).metadata()).width).toBe(6048)
+  }, 60_000)
+})
+
+describe('a Threads part deleted', () => {
+  let s: Server
+  let up: ReturnType<typeof startUpstream>
+  let c: Awaited<ReturnType<typeof signIn>>
+
+  beforeAll(async () => {
+    up = startUpstream()
+    s = await startServer({ upstream: up.url, env: { WINGPOST_UPSTREAM_TIMEOUT_MS: '1000' } })
+    c = await signIn(s, 'full', 'Laptop')
+    await connectThreads(c)
+  })
+  afterAll(async () => {
+    await s.stop()
+    void up.stop()
+  })
+
+  test('a thread whose second part was deleted on Threads says the second part is gone, not the post', async () => {
+    // Parts 1 and 2 go out (container and publish each); part 3's container answers that the post
+    // it replies to (part 2) is gone, in Meta's words.
+    up.fail['graph.threads.net/v1.0/77/threads'] = {
+      status: 400,
+      method: 'POST',
+      after: 4,
+      times: 1,
+      body: {
+        error: {
+          message: "Unsupported post request. Object with ID 'th9' does not exist.",
+          type: 'GraphMethodException',
+          code: 100,
+          error_subcode: 33,
+        },
+      },
+    }
+    try {
+      const p = await c.ok('posts.save', {
+        channels: ['threads'],
+        text: 'Main post',
+        thread: ['Second part', 'Third part'],
+        action: 'now',
+      })
+      const failed = await waitForPost(c, p.id, 'failed')
+      const error: string = failed.targets[0].error
+      // The main post is still on Threads: only part 2 was deleted.
+      expect(error).toContain('Part 2 was deleted on Threads')
+    } finally {
+      delete up.fail['graph.threads.net/v1.0/77/threads']
+    }
+  })
+})
