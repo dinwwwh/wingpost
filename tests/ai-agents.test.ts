@@ -277,13 +277,10 @@ describe('AI agents over MCP', () => {
     expect((await viaCookie.json()).error).toBe(
       'Send an access token as Authorization: Bearer <token>',
     )
-    // A client that then looks for a way to sign in (OAuth) is told there is none, not sent the app page.
-    for (const path of [
-      '.well-known/oauth-protected-resource',
-      '.well-known/oauth-protected-resource/mcp',
-      '.well-known/oauth-authorization-server',
-    ])
-      expect([path, (await fetch(new URL(path, s.base))).status]).toEqual([path, 404])
+    // An app that can sign in by itself is told where to start.
+    expect(viaCookie.headers.get('www-authenticate')).toBe(
+      `Bearer resource_metadata="${s.base}.well-known/oauth-protected-resource"`,
+    )
 
     await c.ok('mcp.setEnabled', { enabled: false })
     expect((await readT('ping')).status).toBe(503)
@@ -1418,47 +1415,6 @@ describe('what an agent client is told about its messages', () => {
     ).note as string
     expect(note).toStartWith('bluesky: aaa')
     expect([note.isWellFormed(), note.includes('�')]).toEqual([true, false])
-  })
-})
-
-describe('agents under a public URL with a path', () => {
-  let s: Server
-  let up: ReturnType<typeof startUpstream>
-  beforeAll(async () => {
-    up = startUpstream()
-    s = await startServer({ path: '/wp', upstream: up.url })
-  })
-  afterAll(async () => {
-    await s.stop()
-    void up.stop()
-  })
-
-  test('an AI agent with a wrong token under /wp/ is told there is no OAuth sign-in, not sent the app page', async () => {
-    const c = await signIn(s)
-    await c.ok('mcp.setEnabled', { enabled: true })
-    const origin = new URL(s.base).origin
-    // The token is wrong: the MCP endpoint answers 401, and the client looks for OAuth.
-    const r = await fetch(`${s.base}mcp`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'authorization': 'Bearer nope' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }),
-    })
-    expect(r.status).toBe(401)
-    // MCP clients look for it at the root of the host, with the path after it (RFC 9728, 8414),
-    // as they do for the app at / (where these are a plain 404).
-    for (const path of [
-      '/.well-known/oauth-protected-resource/wp/mcp',
-      '/.well-known/oauth-protected-resource',
-      '/.well-known/oauth-authorization-server/wp/mcp',
-      '/.well-known/oauth-authorization-server',
-    ]) {
-      const res = await fetch(origin + path)
-      expect([path, res.status, res.headers.get('content-type')?.includes('text/html')]).toEqual([
-        path,
-        404,
-        false,
-      ])
-    }
   })
 })
 

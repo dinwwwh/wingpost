@@ -9,7 +9,7 @@ import { UserError } from '../core/errors'
 import { dirSize } from '../core/files'
 import { coreRouter } from '../core/router'
 import { authed } from '../core/rpc'
-import { allows } from '../core/scopes'
+import { allows, SCOPES } from '../core/scopes'
 import { BOOT } from '../core/server'
 import { MAX_ALT } from './platforms/count'
 import { type Feature, FEATURES } from './platforms/types'
@@ -19,6 +19,7 @@ import * as channels from './services/channels'
 import * as groups from './services/groups'
 import * as inbox from './services/inbox'
 import * as mcp from './services/mcp'
+import * as signIn from './services/mcp-sign-in'
 import * as media from './services/media'
 import * as posts from './services/posts'
 import * as push from './services/push'
@@ -40,6 +41,8 @@ const storageInput = z.object({
   secretAccessKey: z.string().max(500).optional(),
   password: z.string().max(500).optional(),
 })
+
+const linkQuery = z.record(z.string(), z.string())
 
 const appRouter = {
   state: read.handler(({ context: { inst, actor } }) => {
@@ -448,6 +451,15 @@ const appRouter = {
       .handler(({ input, context }) =>
         mcp.setTool(context.inst, context.actor, input.id, input.on),
       ),
+    // An app asking to connect (oauth/authorize): `query` is what it added to the link.
+    asking: read
+      .input(z.object({ query: linkQuery }))
+      .handler(({ input, context }) => signIn.asking(context.inst, input.query)),
+    allow: draft
+      .input(z.object({ query: linkQuery, scope: z.enum(SCOPES) }))
+      .handler(({ input, context }) => ({
+        url: signIn.allow(context.inst, context.actor, input.query, input.scope),
+      })),
   },
 
   backup: {

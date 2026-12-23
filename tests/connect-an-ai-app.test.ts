@@ -1,0 +1,254 @@
+// Connecting an app that is given only the address, like Claude and ChatGPT on the web and phone:
+// it sends the person to Wingpost to allow it. Driven with the official MCP client.
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+
+import {
+  auth,
+  Client,
+  type OAuthClientProvider,
+  StreamableHTTPClientTransport,
+  UnauthorizedError,
+} from '@modelcontextprotocol/client'
+
+import { browser, errors, login, openBrowser, s, see, shot, track } from './browser'
+import { type Client as Session, cutOff, type Server, signIn, startServer } from './harness'
+
+openBrowser()
+
+const CLAUDE = 'https://claude.ai/api/mcp/auth_callback'
+
+/** An app that keeps what it is given in memory, and says where it sent the person. */
+function app(name: string, redirectUrl = CLAUDE) {
+  const kept: { info?: any; tokens?: any; verifier?: string; found?: any } = {}
+  let sentTo: URL | undefined
+  const provider: OAuthClientProvider = {
+    redirectUrl,
+    clientMetadata: { client_name: name, redirect_uris: [redirectUrl] },
+    state: () => 'st&te=1',
+    clientInformation: () => kept.info,
+    saveClientInformation: (i) => void (kept.info = i),
+    tokens: () => kept.tokens,
+    saveTokens: (t) => void (kept.tokens = t),
+    redirectToAuthorization: (u) => void (sentTo = u),
+    saveCodeVerifier: (v) => void (kept.verifier = v),
+    codeVerifier: () => kept.verifier!,
+    saveDiscoveryState: (d) => void (kept.found = d),
+    discoveryState: () => kept.found,
+  }
+  return {
+    kept,
+    provider,
+    /** Asks to connect, and gives the Wingpost page the person is sent to. */
+    async start(base = s.base) {
+      const url = new URL('mcp', base)
+      const client = new Client({ name, version: '1' })
+      const err = await client
+        .connect(new StreamableHTTPClientTransport(url, { authProvider: provider }))
+        .catch((e) => e)
+      expect(err).toBeInstanceOf(UnauthorizedError)
+      return sentTo!.href
+    },
+    /** The person came back to the app: it swaps the code for its token and connects. */
+    async finish(back: string, base = s.base) {
+      const url = new URL('mcp', base)
+      const q = new URL(back).searchParams
+      expect(q.get('state')).toBe('st&te=1')
+      await auth(provider, {
+        serverUrl: url,
+        authorizationCode: q.get('code')!,
+        iss: q.get('iss') ?? undefined,
+      })
+      const client = new Client({ name, version: '1' })
+      await client.connect(new StreamableHTTPClientTransport(url, { authProvider: provider }))
+      return client
+    },
+  }
+}
+
+/** Swaps a code for a token, as an app does. */
+const swap = (base: string, q: Record<string, string>) =>
+  fetch(new URL('oauth/token', base), {
+    method: 'POST',
+    body: new URLSearchParams({ grant_type: 'authorization_code', ...q }),
+  })
+
+describe('connecting Claude by the address alone', () => {
+  test('you are asked first, pick what it can do, and can take it back in Settings', async () => {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 900 } })
+    const page = track(await context.newPage())
+    await page.route('https://claude.ai/**', (r) => r.fulfill({ body: 'Back in Claude' }))
+    await (await signIn(s, 'full', 'Setup')).ok('settings.finishSetup')
+    await login(page, 'full', 'Laptop')
+    const claude = app('Claude')
+    await page.goto(await claude.start())
+    await see(page.getByRole('heading', { name: 'Let Claude use Wingpost?' }))
+    // What the app calls itself proves nothing: the site it goes back to is shown.
+    await see(page.locator('strong'), 'claude.ai')
+    await see(page.locator('main'), 'They cannot publish, schedule or reply.')
+    await shot(page, 'connect-app')
+    await page.getByRole('button', { name: 'Write' }).click()
+    await see(page.locator('main'), 'Agents can also schedule, publish, reply')
+    await page.getByRole('button', { name: 'Allow' }).click()
+    await page.waitForURL('https://claude.ai/**')
+
+    const client = await claude.finish(page.url())
+    expect((await client.listTools()).tools.map((t) => t.name)).toContain('schedule_post')
+    // An ordinary token of its own, with the access picked.
+    await page.goto(new URL('settings/mcp', s.base).href)
+    const row = page.locator('.tok', { hasText: 'Claude' })
+    await shot(page, 'mcp')
+    await see(row, 'Write')
+    await page.goto(new URL('settings/activity', s.base).href)
+    await see(page.locator('main'), 'Connected the app “Claude” to MCP (Write)')
+    await page.goto(new URL('settings/mcp', s.base).href)
+    await row.getByRole('button', { name: 'Revoke Claude' }).click()
+    await row.getByRole('button', { name: 'Click again to revoke' }).click()
+    await see(page.locator('.empty'), 'No tokens yet.')
+    expect(await client.listTools().catch((e) => e)).toBeInstanceOf(Error)
+    await context.close()
+  })
+
+  test('on a phone that is signed out, you sign in first and are then asked', async () => {
+    const context = await browser.newContext({ viewport: { width: 360, height: 740 } })
+    const page = track(await context.newPage())
+    await page.route('https://claude.ai/**', (r) => r.fulfill({ body: 'Back in Claude' }))
+    await page.goto(await app('Claude').start())
+    await see(page.getByRole('heading', { name: 'Sign in to Wingpost' }))
+    await page.locator('#code-in').fill(await s.code('draft', 'Phone'))
+    await page.getByRole('button', { name: 'Unlock workspace' }).click()
+    await see(page.getByRole('heading', { name: 'Let Claude use Wingpost?' }))
+    // No more than this session may do itself.
+    expect(
+      await page.getByRole('group', { name: 'Access' }).getByRole('button').allInnerTexts(),
+    ).toEqual(['Read', 'Draft'])
+    expect(await cutOff(page, 360)).toEqual([])
+    await shot(page, 'connect-app-phone')
+    // Cancel goes back to the app, which is told no.
+    await page.getByRole('link', { name: 'Cancel' }).click()
+    await page.waitForURL('https://claude.ai/**')
+    const q = new URL(page.url()).searchParams
+    expect([q.get('error'), q.get('code'), q.get('state')]).toEqual([
+      'access_denied',
+      null,
+      'st&te=1',
+    ])
+    await context.close()
+  })
+
+  test('a device with Read access is told it cannot let an app in', async () => {
+    const context = await browser.newContext()
+    const page = track(await context.newPage())
+    await login(page, 'read', 'Tablet')
+    await page.goto(await app('Claude').start())
+    await see(page.locator('main'), 'Connecting an app needs Draft or more.')
+    expect(await page.getByRole('button', { name: 'Allow' }).count()).toBe(0)
+    await context.close()
+  })
+
+  test('a link that was changed, or an MCP server that is off, says so and lets nothing in', async () => {
+    const context = await browser.newContext()
+    const page = track(await context.newPage())
+    await login(page, 'full', 'Laptop 2')
+    const link = new URL(await app('Claude').start())
+    const elsewhere = new URL(link)
+    elsewhere.searchParams.set('redirect_uri', 'https://evil.example/cb')
+    await page.goto(elsewhere.href)
+    await see(page.locator('main'), 'Start again from the app you are connecting.')
+    expect(await page.getByRole('button', { name: 'Allow' }).count()).toBe(0)
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('mcp.setEnabled', { enabled: false })
+    await page.goto(link.href)
+    await see(page.locator('main'), 'The MCP server is off.')
+    await c.ok('mcp.setEnabled', { enabled: true })
+    await context.close()
+  })
+
+  test('nothing went wrong on any page', () => expect(errors).toEqual([]))
+})
+
+describe('what an app is given', () => {
+  let c: Session
+  beforeAll(async () => void (c = await signIn(s, 'write', 'Desk')))
+
+  /** Allows an app, and gives what it needs to swap the code. */
+  async function allowed(scope = 'draft', from = c) {
+    const a = app('Claude')
+    const query = Object.fromEntries(new URL(await a.start()).searchParams)
+    const { url } = await from.ok('mcp.allow', { query, scope })
+    return {
+      code: new URL(url).searchParams.get('code')!,
+      client_id: a.kept.info.client_id as string,
+      redirect_uri: CLAUDE,
+      code_verifier: a.kept.verifier!,
+    }
+  }
+
+  test('its code works once, only for that app, and is never the token itself', async () => {
+    const good = await allowed()
+    const r = await swap(s.base, good)
+    expect(r.status).toBe(200)
+    const { access_token, scope } = await r.json()
+    expect(scope).toBe('draft')
+    expect(access_token).not.toBe(good.code)
+    const again = await swap(s.base, good)
+    expect([again.status, (await again.json()).error]).toEqual([400, 'invalid_grant'])
+    for (const wrong of [
+      { code_verifier: 'x'.repeat(43) },
+      { client_id: 'other' },
+      { redirect_uri: 'https://evil.example/cb' },
+      { code: 'wpc_guess' },
+    ]) {
+      const res = await swap(s.base, { ...(await allowed()), ...wrong })
+      expect([wrong, res.status]).toEqual([wrong, 400])
+    }
+  })
+
+  test('no more access than the device that allows it, and nothing once that device is signed out', async () => {
+    const query = Object.fromEntries(new URL(await app('Claude').start()).searchParams)
+    const over = await c.call('mcp.allow', { query, scope: 'full' })
+    expect([over.status, over.error.message]).toEqual([400, 'Full access needs a Full session.'])
+    const phone = await signIn(s, 'draft', 'Lost phone')
+    const code = await allowed('draft', phone)
+    await phone.ok('auth.signOut')
+    expect((await swap(s.base, code)).status).toBe(400)
+  })
+
+  test('an app may only go back to an https address, or to this computer on any port', async () => {
+    const register = async (...redirect_uris: unknown[]) =>
+      (
+        await fetch(new URL('oauth/register', s.base), {
+          method: 'POST',
+          body: JSON.stringify({ client_name: 'A', redirect_uris }),
+        })
+      ).status
+    expect(await register('http://claude.ai/cb')).toBe(400)
+    expect(await register('javascript:alert(1)')).toBe(400)
+    expect(await register(7)).toBe(400)
+    expect(await register()).toBe(400)
+    expect(await register('http://localhost:3118/callback')).toBe(201)
+    // The app's next start listens on another port.
+    const a = app('Terminal', 'http://localhost:3118/callback')
+    const query = Object.fromEntries(new URL(await a.start()).searchParams)
+    query.redirect_uri = 'http://localhost:4000/callback'
+    expect((await c.ok('mcp.asking', { query })).host).toBeNull()
+    query.redirect_uri = 'http://localhost:4000/other'
+    expect((await c.call('mcp.asking', { query })).status).toBe(400)
+  })
+})
+
+describe('Wingpost under a path (/wp/)', () => {
+  let sub: Server
+  beforeAll(async () => void (sub = await startServer({ path: '/wp' })))
+  afterAll(() => sub.stop())
+
+  test('an app finds the sign-in there too', async () => {
+    const c = await signIn(sub, 'full', 'Laptop')
+    const claude = app('Claude')
+    const link = await claude.start(sub.base)
+    expect(link).toStartWith(`${sub.base}oauth/authorize?`)
+    const query = Object.fromEntries(new URL(link).searchParams)
+    const { url } = await c.ok('mcp.allow', { query, scope: 'read' })
+    const client = await claude.finish(url, sub.base)
+    expect((await client.listTools()).tools.length).toBeGreaterThan(0)
+  })
+})

@@ -24,6 +24,10 @@ body.root {
 .tnote-err {
   color: var(--danger);
 }
+/* .lg is also the calendar legend's swatch: a large button has none. */
+.btn.lg::before {
+  content: none;
+}
 button:disabled,
 .btn:disabled {
   opacity: 0.55;

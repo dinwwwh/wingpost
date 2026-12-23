@@ -22,8 +22,11 @@ const plainHttp = (u: string) => {
   return x?.protocol === 'http:' && !['localhost', '127.0.0.1'].includes(x.hostname)
 }
 
+const WEB_NOTE =
+  'No token needed: it opens Wingpost, where you pick what it can do. For the web, desktop and phone apps. Their servers call yours, so this address must be https and open to the internet.'
+
 /** What an agent with each token can do: only the tools below, so Full adds nothing to Write. */
-const TOKEN_HELP: Record<Scope, string> = {
+export const TOKEN_HELP: Record<Scope, string> = {
   read: 'Agents can look at channels, posts, the inbox, media and analytics. They cannot change anything.',
   draft:
     'Agents can also write, change and delete drafts and upload media. They cannot publish, schedule or reply.',
@@ -41,7 +44,7 @@ export function Mcp() {
   const [made, setMade] = React.useState<{ id: string; name: string; token: string } | null>(null)
   // Done or a revoke takes away the button pressed: focus moves to the list's heading.
   const heading = React.useRef<HTMLHeadingElement>(null)
-  const [client, setClient] = React.useState('claude-code')
+  const [client, setClient] = React.useState('claude')
   const [creating, one] = useOneAtATime()
   const s = st.data
   // With its tokens, not before: they would push what is under them away.
@@ -49,7 +52,21 @@ export function Mcp() {
   // A revoked token (here or in another tab) is no longer shown.
   const fresh = made && toks.data?.some((k) => k.id === made.id) ? made : null
   const tok = fresh?.token ?? '<your-token>'
-  const CLIENTS = [
+  const CLIENTS: { id: string; label: string; where: string; code: string; note?: string }[] = [
+    {
+      id: 'claude',
+      label: 'Claude',
+      where: 'Customize › Connectors › Add custom connector',
+      code: s.url,
+      note: WEB_NOTE,
+    },
+    {
+      id: 'chatgpt',
+      label: 'ChatGPT',
+      where: 'chatgpt.com/plugins › + › Add custom MCP server',
+      code: s.url,
+      note: WEB_NOTE,
+    },
     {
       id: 'claude-code',
       label: 'Claude Code',
@@ -159,7 +176,7 @@ export function Mcp() {
               <CopyButton text={s.url} />
             </div>
             <span className="fhelp">
-              Streamable HTTP. Clients send a token in the Authorization header.
+              Streamable HTTP. Clients sign in, or send a token in the Authorization header.
             </span>
           </div>
         </div>
@@ -278,7 +295,7 @@ export function Mcp() {
       <section className="card">
         <div className="card-h">
           <h3>Connect a client</h3>
-          <p>Pick your app and paste this. A new token fills in here.</p>
+          <p>Pick your app and paste this. A new token fills in where one is needed.</p>
         </div>
         <div className="card-b">
           <div>
@@ -295,6 +312,7 @@ export function Mcp() {
             </div>
             <pre className="snip-code">{cl.code}</pre>
           </div>
+          {cl.note && <p className="muted small">{cl.note}</p>}
         </div>
       </section>
       <section className="card">

@@ -15,6 +15,7 @@ import { cut } from './platforms/count'
 import { inbox, metrics } from './schema'
 import * as channels from './services/channels'
 import * as mcp from './services/mcp'
+import { signInAt, signInRoute } from './services/mcp-sign-in'
 import * as media from './services/media'
 import * as posts from './services/posts'
 import { general } from './services/settings'
@@ -181,7 +182,9 @@ const routes: HttpRoute[] = [
 
 /** API tokens are for MCP only: every other route sees a token caller as signed out. */
 export const appRoutes: HttpRoute[] = [
-  ({ inst, path, req, actor }) => (path === 'mcp' ? mcp.handleMcp(inst, req, actor) : undefined),
+  ({ inst, path, req, actor }) =>
+    path === 'mcp' ? mcp.handleMcp(inst, req, actor, signInAt(inst)) : undefined,
+  signInRoute,
   ...routes.map(
     (r): HttpRoute =>
       (ctx) =>
