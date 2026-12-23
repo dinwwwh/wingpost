@@ -30,7 +30,7 @@ import {
   today,
   tzLabel,
 } from '../lib'
-import { act, Icon, Seg, Switch, Tile, useMinute } from '../ui'
+import { act, Icon, Seg, Switch, Tile, useMinute, useSettled } from '../ui'
 
 type OpenTime = { time: string; channels: string[] }
 type F = 'scheduled' | 'draft' | 'published' | 'failed'
@@ -52,8 +52,10 @@ export function Queue() {
     return FILTERS.find(([k]) => k === f)?.[0] ?? 'scheduled'
   })
   const [slotsOpen, setSlotsOpen] = React.useState(false)
+  const [words, setWords] = React.useState('')
+  const find = useSettled(words).trim() || undefined
   // How many posts are listed; another tab or other channels start again from the first page.
-  const listKey = `${filter} ${showChannels?.join() ?? ''}`
+  const listKey = `${filter} ${showChannels?.join() ?? ''} ${find}`
   const [shown, setShown] = React.useState({ key: listKey, limit: PAGE })
   const limit = shown.key === listKey ? shown.limit : PAGE
   // Drafts and published posts are listed newest first, days and posts alike.
@@ -69,6 +71,7 @@ export function Queue() {
               ? ['published', 'deleting']
               : [filter],
         channels: showChannels ?? undefined,
+        q: find,
         order: newest ? 'newest' : undefined,
         limit,
       },
@@ -94,7 +97,7 @@ export function Queue() {
   const last = [...byDay.keys()].at(-1) ?? t
   const all = !!q.data && q.data.length < limit
   const openDates =
-    filter === 'scheduled' && canDraft
+    filter === 'scheduled' && canDraft && !find
       ? [
           ...new Set([
             ...[...byDay.keys()].filter((d) => d >= t),
@@ -110,13 +113,14 @@ export function Queue() {
     // A time taken meanwhile (by an agent, in another tab) or passed is offered no more.
     refetchInterval: pollPosts(state),
   })
+  const some = !!showChannels || !!find
   const shownCounts = useQuery({
-    ...orpc.posts.counts.queryOptions({ input: { channels: showChannels ?? [] } }),
-    enabled: !!showChannels,
+    ...orpc.posts.counts.queryOptions({ input: { channels: showChannels ?? undefined, q: find } }),
+    enabled: some,
     refetchInterval: pollPosts(state),
   })
-  // Counts for the channels on show; none until they load, so no tab shows another scope's count.
-  const shownAll = showChannels ? shownCounts.data : state.counts
+  // Counts for the posts on show; none until they load, so no tab shows another scope's count.
+  const shownAll = some ? shownCounts.data : state.counts
   const counts = shownAll && {
     ...shownAll,
     scheduled: shownAll.scheduled + shownAll.publishing,
@@ -174,6 +178,15 @@ export function Queue() {
           }}
         />
       </div>
+      <input
+        type="search"
+        className="input qfind"
+        value={words}
+        onChange={(e) => setWords(e.target.value)}
+        maxLength={100}
+        placeholder="Find posts by their words"
+        aria-label="Find posts"
+      />
       {filter !== 'failed' && <FailBar review={() => pick('failed')} />}
       <ReconnectBar />
       <BackupBar />
@@ -204,7 +217,9 @@ export function Queue() {
       )}
       {q.data && !byDay.size && (
         <div className="empty">
-          {filter !== 'failed' ? (
+          {find ? (
+            `No ${PST[filter].toLowerCase()} post has these words.`
+          ) : filter !== 'failed' ? (
             'Nothing here yet.'
           ) : show !== 'all' && state.counts.failed ? (
             // Only some channels are shown: a post failed on another one.
@@ -217,7 +232,7 @@ export function Queue() {
           ) : (
             'Nothing failed. Good.'
           )}{' '}
-          {canDraft && filter !== 'failed' && (
+          {canDraft && !find && filter !== 'failed' && (
             <button type="button" className="link" onClick={() => compose()}>
               Write a post
             </button>

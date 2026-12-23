@@ -1,7 +1,7 @@
 import { and, desc, eq, gte, like, lt, type SQL } from 'drizzle-orm'
 
 import type { Actor } from './auth/provider'
-import type { DB } from './db'
+import { type DB, hasWords } from './db'
 import { audit } from './schema'
 import { SCOPE_LABEL } from './scopes'
 import { shift } from './time'
@@ -67,19 +67,12 @@ export class Audit {
         .map(({ actorLabel, ...r }) => ({ ...r, actor: actorLabel }))
     // Each word must appear, in any order: "full access " and "Searcher signed" both find
     // "Signed in with Full access" by Searcher.
-    const words = (opts.q ?? '').toLowerCase().split(/\s+/).filter(Boolean)
-    if (!words.length) return page(opts.before, limit)
-    // Words match in any case, in any language (SQLite's lower() knows only A to Z), and "50%"
-    // matches only itself. So the search runs here, a page of entries at a time.
+    const q = opts.q?.trim()
+    if (!q) return page(opts.before, limit)
     const out: AuditEntry[] = []
     for (let before = opts.before, rows; out.length < limit; before = rows.at(-1)!.id) {
       rows = page(before, 500)
-      out.push(
-        ...rows.filter((r) => {
-          const text = `${r.summary}\n${r.actor}`.toLowerCase()
-          return words.every((w) => text.includes(w))
-        }),
-      )
+      out.push(...rows.filter((r) => hasWords(`${r.summary}\n${r.actor}`, q)))
       if (rows.length < 500) break
     }
     return out.slice(0, limit)

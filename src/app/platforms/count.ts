@@ -3,6 +3,9 @@ import TLDS from 'tlds'
 
 const seg = new Intl.Segmenter()
 export const graphemes = (s: string) => {
+  // Latin letters, Vietnamese too, are one character each. Splitting is slow, and typing counts
+  // every part for every channel.
+  if (/^[\n\x20-\x7e\u00a1-\u02ff\u1e00-\u1eff]*$/.test(s)) return s.length
   let n = 0
   for (const _ of seg.segment(s)) n++
   return n

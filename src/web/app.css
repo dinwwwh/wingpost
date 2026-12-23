@@ -1424,6 +1424,15 @@ select.input:disabled {
   margin-right: 8px;
 }
 
+/* Queue: find a post */
+.qfind {
+  margin: -8px 0 20px;
+}
+/* The browser's own clear mark is blue. */
+.qfind::-webkit-search-cancel-button {
+  filter: grayscale(1);
+}
+
 /* Settings › Activity */
 .log-filters {
   gap: 10px;

@@ -150,9 +150,16 @@ const onChannels = (inst: Instance, ids: string[]) =>
       .where(inArray(postTargets.channelId, ids)),
   )
 
+/** Posts with every word of `q` in what they say on any channel, thread and first comment included. */
+const saying = (q: string | undefined) =>
+  q?.trim()
+    ? sql`has_words(concat_ws(' ', ${posts.text}, ${posts.thread}, ${posts.firstComment}, (select group_concat(${postTargets.textOverride}, ' ') from ${postTargets} where ${postTargets.postId} = ${posts.id})), ${q})`
+    : undefined
+
 export function list(
   inst: Instance,
   opts: {
+    q?: string
     from?: Date
     to?: Date
     status?: PostStatus[]
@@ -171,6 +178,7 @@ export function list(
   const t = inst.now()
   const where: (SQL | undefined)[] = []
   if (opts.channels) where.push(onChannels(inst, opts.channels))
+  where.push(saying(opts.q))
   if (opts.from !== undefined) where.push(gte(when, opts.from.getTime()))
   if (opts.to !== undefined) where.push(lt(when, opts.to.getTime()))
   if (opts.status?.length) where.push(inArray(posts.status, opts.status))
@@ -260,12 +268,12 @@ export const scheduledOn = (inst: Instance, channelId: string) =>
     )
     .get()!.n
 
-/** Posts by status; only those going to these channels when given. */
-export function counts(inst: Instance, channelIds?: string[]) {
+/** Posts by status; only those going to these channels, or with these words, when given. */
+export function counts(inst: Instance, channelIds?: string[], q?: string) {
   const rows = inst.db
     .select({ status: posts.status, n: sql<number>`count(*)` })
     .from(posts)
-    .where(channelIds ? onChannels(inst, channelIds) : undefined)
+    .where(and(channelIds && onChannels(inst, channelIds), saying(q)))
     .groupBy(posts.status)
     .all()
   const c: Record<PostStatus, number> = {

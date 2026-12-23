@@ -31,6 +31,7 @@ import {
   toast,
   toastError,
   useOneAtATime,
+  useSettled,
 } from '../ui'
 import { Backup } from './Backup'
 import { ChannelsPanel } from './Channels'
@@ -587,12 +588,7 @@ function Activity() {
   const heading = React.useRef<HTMLHeadingElement>(null)
   const [action, setAction] = React.useState('')
   const [qs, setQs] = React.useState('')
-  // Search once typing pauses, not on every key.
-  const [search, setSearch] = React.useState('')
-  React.useEffect(() => {
-    const t = setTimeout(() => setSearch(qs), 300)
-    return () => clearTimeout(t)
-  }, [qs])
+  const search = useSettled(qs)
   // The last results stay while a new search loads, so the list does not blank on each word.
   const q = useInfiniteQuery({
     ...orpc.audit.list.infiniteOptions({

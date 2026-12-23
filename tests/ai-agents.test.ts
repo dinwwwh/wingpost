@@ -843,6 +843,8 @@ test('an agent sees the text written for each channel and the first comment, and
   expect(all.more).toBe(false)
   const sale = all.items.find((x: any) => x.id === id)
   expect(sale.overrides).toEqual({ x: 'Our sale strats Monday #sale' })
+  const found = (await call(w, 'list_posts', { q: 'monday STRATS' })).structuredContent
+  expect(found.items.map((x: any) => x.id)).toEqual([id])
   expect(sale.first_comment).toBe('Details: strats at 9')
   for (const x of ids) await call(w, 'delete_post', { id: x })
 })
