@@ -171,6 +171,12 @@ const slim = (p: posts.PostDTO) => ({
   scheduled_at: p.scheduledAt,
   published_at: p.publishedAt,
   fail_reason: p.failReason,
+  /** Where it can be seen, by channel id: only channels it is out on. */
+  links: Object.fromEntries(
+    p.targets.flatMap((t) =>
+      t.status === 'published' && t.remoteUrl ? [[t.channelId, t.remoteUrl]] : [],
+    ),
+  ),
   thread: p.thread,
   /** Text written for one channel instead of the main text, by channel id. */
   overrides: p.overrides,
@@ -300,7 +306,7 @@ const ALL: Tool[] = [
   },
   {
     id: 'list_posts',
-    desc: 'Read posts: those still to come first, soonest first, then the rest newest first',
+    desc: 'Read posts: those still to come first, soonest first, then the rest newest first. links: where each is live',
     scope: 'read',
     input: z.strictObject({
       status: z.array(z.enum(['draft', 'scheduled', 'published', 'failed', 'deleting'])).optional(),

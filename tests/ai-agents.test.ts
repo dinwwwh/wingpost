@@ -806,6 +806,11 @@ test('deleting a post out on some channels takes it down there, and a file sent 
   const p = await call(w, 'publish_now', { channels: ['x', 'bluesky'], text: 'Half out' })
   await waitForPost(c, p.structuredContent.id, 'failed', 30_000)
   delete up.fail['api.x.com/2/tweets']
+  // The agent can say where the post is live, and where it is not.
+  const { items } = (await call(w, 'list_posts', { status: ['failed'] })).structuredContent
+  const half = items.find((x: any) => x.id === p.structuredContent.id)
+  expect(half.links).toEqual({ bluesky: expect.stringContaining('bsky.app') })
+  expect(half.fail_reason).toStartWith('X: ')
   const r = await call(w, 'delete_post', { id: p.structuredContent.id })
   expect(r.structuredContent.note).toStartWith('Being taken down on its channels')
   // Nothing to take down where it never went out.

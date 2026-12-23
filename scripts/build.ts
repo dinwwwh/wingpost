@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { $ } from 'bun'
 
 import { BRAND } from '../src/brand'
-import { buildWeb, PUBLIC_DIR, WEB_ASSETS, withPwaHead } from '../src/web/assets'
+import { buildWeb, fontFiles, PUBLIC_DIR, WEB_ASSETS, withPwaHead } from '../src/web/assets'
 
 const root = join(import.meta.dir, '..')
 const webOut = join(root, WEB_ASSETS)
@@ -19,6 +19,7 @@ rmSync(webOut, { recursive: true, force: true })
 mkdirSync(webOut, { recursive: true })
 
 await buildWeb(webOut)
+for (const [path, file] of fontFiles()) await Bun.write(join(webOut, path), file)
 const htmlPath = join(webOut, 'index.html')
 writeFileSync(htmlPath, withPwaHead(await Bun.file(htmlPath).text()))
 const version = `${BRAND.version}-${Date.now().toString(36)}`

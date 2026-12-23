@@ -544,16 +544,41 @@ describe('the composer', () => {
     await ctx.close()
   }, 45_000)
 
+  test('a big video shows how much of it is up, and Cancel stops it', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    const page = track(await browser.newPage())
+    await login(page, 'full', 'Wrong video')
+    await slowUplink(page)
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.locator('input[type=file][accept^="video"]').setInputFiles({
+      name: 'wrong-one.mp4',
+      mimeType: 'video/mp4',
+      buffer: Buffer.from(mp4(5, undefined, 4_000_000)),
+    })
+    await see(dialog.getByText(/^[1-9]\d?%$/))
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await gone(dialog.getByText('Uploading…'))
+    // Ready to go on: nothing was added, and another file can be.
+    await dialog
+      .locator('input[type=file][multiple]')
+      .setInputFiles({ name: 'right-one.png', mimeType: 'image/png', buffer: PNG })
+    await see(dialog.locator('.mname'), 'right-one.png')
+    const names = (await c.ok('media.list')).items.map((m: any) => m.name)
+    expect(names).toContain('right-one.png')
+    expect(names).not.toContain('wrong-one.mp4')
+    await page.close()
+  }, 40_000)
+
   test('a post waits for its video to finish uploading before it can be saved, and says so on a phone too', async () => {
     await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')
     for (const viewport of [{ width: 1280, height: 860 }, devices['iPhone 13'].viewport])
       await uploadSlowly(viewport)
   }, 40_000)
 
-  async function uploadSlowly(viewport: { width: number; height: number }) {
-    const page = track(await browser.newPage({ viewport }))
-    await login(page, 'full', 'Slow uplink')
-    // A slow connection: the 2 MB video takes about two seconds to send.
+  /** A slow connection: 1 MB a second. */
+  async function slowUplink(page: Page) {
     const cdp = await page.context().newCDPSession(page)
     await cdp.send('Network.emulateNetworkConditions', {
       offline: false,
@@ -561,6 +586,13 @@ describe('the composer', () => {
       downloadThroughput: -1,
       uploadThroughput: 1_000_000,
     })
+  }
+
+  async function uploadSlowly(viewport: { width: number; height: number }) {
+    const page = track(await browser.newPage({ viewport }))
+    await login(page, 'full', 'Slow uplink')
+    // The 2 MB video takes about two seconds to send.
+    await slowUplink(page)
     await page.getByRole('button', { name: 'New post', exact: true }).click()
     const dialog = page.getByRole('dialog')
     await dialog.getByLabel('Post text').fill('Our trip')

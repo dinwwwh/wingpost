@@ -46,11 +46,10 @@ const SECURITY_HEADERS = {
   'x-frame-options': 'DENY',
 }
 
-/** The app runs only its own scripts (no inline ones); fonts come from Google Fonts, link-card pictures as data: URLs. */
+/** The app runs only its own scripts (no inline ones), and loads nothing from other servers. Link-card pictures are data: URLs. */
 const APP_CSP = [
   "default-src 'self'",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", // UI parts add <style> tags
-  'font-src https://fonts.gstatic.com',
+  "style-src 'self' 'unsafe-inline'", // UI parts add <style> tags
   "img-src 'self' data:",
   "object-src 'none'",
   "base-uri 'self'",

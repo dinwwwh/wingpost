@@ -39,7 +39,7 @@ import {
   toast,
   toastError,
 } from '../ui'
-import { Thumb, uploadFiles } from './Media'
+import { Thumb, useUploads } from './Media'
 import { Preview } from './Preview'
 
 type M = { id: string; name: string; kind: string; alt: string; path?: string }
@@ -310,9 +310,8 @@ function Editor({
   // A failed save says why where the person can see it, not below the fold.
   const errBox = React.useRef<HTMLDivElement>(null)
   const [busy, setBusy] = React.useState(false)
-  // Uploads on their way: a file pasted or dropped while another uploads is added too.
-  const [uploads, setUploads] = React.useState(0)
-  const uploading = uploads > 0
+  const { percent, upload, cancel } = useUploads()
+  const uploading = percent !== null
   const held = busy || uploading
   const out = post?.status === 'published' || post?.status === 'publishing'
   // Out on some channel already: it can be changed and scheduled, but not be a draft again.
@@ -502,9 +501,7 @@ function Editor({
   async function onFiles(list: FileList | null | undefined) {
     if (!list?.length || readOnly) return
     // Saving waits for the upload: a post saved now would go out without the file.
-    setUploads((n) => n + 1)
-    await act(uploadFiles([...list]), add)
-    setUploads((n) => n - 1)
+    await upload([...list], add)
   }
   const picked = (e: React.ChangeEvent<HTMLInputElement>) =>
     void onFiles(e.target.files).then(() => (e.target.value = ''))
@@ -894,13 +891,28 @@ function Editor({
                   >
                     <Icon n="video" /> Video
                   </button>
-                  <span role="status" className="muted small ed-up">
-                    {uploading ? (
-                      'Uploading…'
-                    ) : added.length ? (
-                      <span className="sr">Added {added.map((m) => m.name).join(', ')}</span>
-                    ) : null}
+                  <span className="muted small ed-up">
+                    <span role="status">
+                      {uploading ? (
+                        'Uploading…'
+                      ) : added.length ? (
+                        <span className="sr">Added {added.map((m) => m.name).join(', ')}</span>
+                      ) : null}
+                    </span>{' '}
+                    {uploading && <span aria-hidden>{percent}%</span>}
                   </span>
+                  {uploading && (
+                    <button
+                      type="button"
+                      className="ghost"
+                      onClick={() => {
+                        cancel()
+                        document.getElementById('cm-text')?.focus()
+                      }}
+                    >
+                      Cancel
+                    </button>
+                  )}
                   {tab !== 'all' && ov[tab] !== undefined && (
                     <button
                       type="button"

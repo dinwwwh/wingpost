@@ -1035,6 +1035,26 @@ describe('the Media page, from the keyboard and when it cannot load', () => {
       }
     }, 30_000)
 
+    test('a file too large for the proxy in front of Wingpost says what to change', async () => {
+      const page = await browser.newPage()
+      try {
+        await login(page, 'Behind nginx')
+        await page.goto(s.base + 'media')
+        await page.route('**/api/media?*', (r) =>
+          r.fulfill({ status: 413, contentType: 'text/html', body: '<h1>413</h1>' }),
+        )
+        await page
+          .locator('.med-tool input[type=file]')
+          .setInputFiles({ name: 'big.png', mimeType: 'image/png', buffer: PNG })
+        await see(
+          page.locator('.toast'),
+          'The proxy in front of Wingpost refuses a file this large',
+        )
+      } finally {
+        await page.close()
+      }
+    }, 30_000)
+
     test('a library that cannot load says so, rather than showing no files and 0 B used', async () => {
       const c = await signIn(s, 'full', 'API')
       await uploadPng(c, 'there.png')
