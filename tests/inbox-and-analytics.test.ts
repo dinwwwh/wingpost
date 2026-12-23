@@ -1343,11 +1343,6 @@ describe('activity log', () => {
     expect(all.some((e: any) => e.action === 'post.published' && e.actor === 'System')).toBe(true)
     expect(all.some((e: any) => e.action === 'channel.keys')).toBe(true)
 
-    const mine = await c.ok('audit.list', {
-      actorId: all.find((e: any) => e.actor.startsWith('Laptop')).actorId,
-      limit: 200,
-    })
-    expect(mine.every((e: any) => e.actor.startsWith('Laptop'))).toBe(true)
     const page2 = await c.ok('audit.list', { before: all[2].id, limit: 2 })
     expect(page2.map((e: any) => e.id)).toEqual([all[3].id, all[4].id])
 

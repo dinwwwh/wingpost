@@ -51,9 +51,11 @@ type Leg = {
   platformPostUrl?: string | null
   removedFromPlatformAt?: string | null
   error?: { message: string; category?: string | null } | null
-  publishAttempts?: number
 }
 type ZPost = { id: string; platforms: Leg[] }
+
+/** What Zernio answers when an account lost its sign-in to the network. */
+const OFF = ['reconnect_required', 'account_reconnect_required', 'account_disconnected']
 
 async function call(
   ctx: PlatformCtx,
@@ -75,9 +77,17 @@ async function call(
     body = JSON.stringify(opts.body)
   }
   const res = await ctx.fetch(u, { method, headers, body })
+  const code = res.ok ? undefined : (await peekJson(res)).error?.code
+  // The key works, but the network turned the account down: a new key would not help.
+  if (OFF.includes(code) || (res.status === 401 && code === 'platform_api_error'))
+    throw new SetupError(
+      'Zernio needs this account reconnected. Reconnect it in Zernio, then try again.',
+    )
+  if (code === 'account_parked')
+    throw new SetupError('This account is parked in Zernio. Unpark it there, then try again.')
   if (res.status === 401)
     throw new AuthExpiredError('Zernio rejected the API key. Paste a new one from Zernio.')
-  const busy = !res.ok && !!opts.key && (await peekJson(res)).error?.code === 'idempotency_conflict'
+  const busy = code === 'idempotency_conflict'
   return jsonOrThrow(res, what).catch((e) => {
     // The same request, sent before with its answer lost, is still going there: look again later.
     if (busy && e instanceof ApiError) e.retryable = true
@@ -372,7 +382,6 @@ function through(
         const l = leg(post)!
         progress.sending(0)
         await call(ctx, `Zernio ${name} retry`, 'POST', `/posts/${post.id}/retries`, {
-          key: `${key}|retry|${l.publishAttempts ?? 0}`,
           body: { platforms: [{ platform: net, accountId: l.accountId }] },
         })
         post = await call(ctx, `Zernio ${name} post`, 'GET', `/posts/${post.id}`)

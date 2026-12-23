@@ -49,7 +49,6 @@ const appRouter = {
     const c = posts.counts(inst)
     const failing = allows(actor.scope, 'full') ? backup.status(inst) : null
     return {
-      product: BRAND.name,
       version: BRAND.version,
       boot: BOOT,
       actor,

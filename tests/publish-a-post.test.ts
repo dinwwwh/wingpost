@@ -3802,6 +3802,28 @@ describe('posting through Zernio', () => {
     await waitForPost(c, p.id, 'published', 20_000)
   })
 
+  test('an account that lost its sign-in in Zernio says to reconnect it there, not to paste a new key', async () => {
+    const answer = (status: number, code: string) => {
+      up.fail['api.zernio.com/v2/posts'] = {
+        status,
+        body: { error: { code, message: 'Refused' } },
+        method: 'POST',
+      }
+    }
+    answer(409, 'account_reconnect_required')
+    const p = await c.ok('posts.save', { channels: ['zernio-x'], text: 'Lost it', action: 'now' })
+    const why = 'Zernio needs this account reconnected. Reconnect it in Zernio, then try again.'
+    expect((await waitForPost(c, p.id, 'failed')).targets[0].error).toBe(why)
+    answer(401, 'reconnect_required')
+    await c.ok('posts.retry', { id: p.id })
+    expect((await waitForPost(c, p.id, 'failed')).targets[0].error).toBe(why)
+    // The key still works, so the channel stays connected and Retry is all it takes.
+    const x = (await c.ok('state')).channels.find((v: any) => v.id === 'zernio-x')
+    expect(x.status).toBe('ok')
+    await c.ok('posts.retry', { id: p.id })
+    await waitForPost(c, p.id, 'published')
+  })
+
   test('a photo whose upload link ran out before the next try is uploaded again', async () => {
     const a = await uploadPng(c, 'late.png')
     // Zernio takes the photo but not the post, and by the next try the photo's link has run out.
