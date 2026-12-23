@@ -400,7 +400,7 @@ export const bluesky: Platform = {
   // bsky.app plays only MP4: up to 300 MB and 10 minutes; photos up to 2 MB (the lexicons). A GIF
   // would show as a still photo, so it is refused (save it as an MP4).
   media: {
-    maxImages: 4,
+    maxImages: 10,
     imageTypes: ['image/jpeg', 'image/png', 'image/webp'],
     videoTypes: ['video/mp4'],
     maxImageBytes: 2_000_000,
@@ -470,7 +470,19 @@ export const bluesky: Platform = {
             ...shape(img),
           })),
         )
-        record.embed = { $type: 'app.bsky.embed.images', images }
+        // Up to 4 as before galleries came (June 2026), so older apps show them too. A gallery wants
+        // each photo's shape.
+        record.embed =
+          images.length <= 4
+            ? { $type: 'app.bsky.embed.images', images }
+            : {
+                $type: 'app.bsky.embed.gallery',
+                items: images.map((m) => ({
+                  $type: 'app.bsky.embed.gallery#image',
+                  aspectRatio: { width: 1, height: 1 },
+                  ...m,
+                })),
+              }
       } else {
         const card = await linkCard(ctx, part.text)
         if (card) record.embed = card

@@ -19,7 +19,7 @@ import {
 
 const API = 'https://api.linkedin.com'
 // LinkedIn keeps each monthly version for at least a year.
-const VERSION = '202605'
+const VERSION = '202611'
 
 /** The sign-in (60 days; LinkedIn gives personal apps no refresh token) and who it posts as. */
 type Token = { token: string; sub: string; exp: number; scopes?: string[] }
@@ -60,6 +60,12 @@ const DAY = 24 * 3600_000
 async function answer(res: Response, what: string): Promise<any> {
   if (res.status === 401)
     throw new AuthExpiredError('LinkedIn signed Wingpost out. Reconnect LinkedIn.')
+  // The version above was retired: only a newer Wingpost can post.
+  if (res.status === 426)
+    throw new ApiError(
+      'LinkedIn no longer works with this version of Wingpost. Update Wingpost, then try again.',
+      426,
+    )
   // A daily limit says no Retry-After: it resets at midnight UTC, so the post waits until then.
   if (res.status === 429 && /\b1 DAY limit/i.test(String((await peekJson(res))?.message)))
     return jsonOrThrow(res, what, DAY - (Date.now() % DAY))
