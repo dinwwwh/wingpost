@@ -1,0 +1,70 @@
+// What the browser tests share: the real server and the built web app, driven in Chromium.
+// Set SHOTS=<dir> to save screenshots of each screen (desktop and phone).
+import { afterAll, beforeAll } from 'bun:test'
+
+import { type Browser, chromium, type Locator, type Page } from 'playwright'
+
+import { type Scope, SCOPE_LABEL } from '../src/core/scopes'
+import { type Server, startServer } from './harness'
+import { startUpstream } from './upstream'
+
+export let s: Server, up: ReturnType<typeof startUpstream>, browser: Browser
+/** Errors the pages under `track` logged: a file's last test expects none. */
+export const errors: string[] = []
+export const shot = async (page: Page, name: string) => {
+  if (process.env.SHOTS)
+    await page.screenshot({ path: `${process.env.SHOTS}/${name}.png`, fullPage: true })
+}
+export const track = (page: Page) => {
+  page.on('pageerror', (e) => errors.push(String(e)))
+  page.on('console', (m) => {
+    if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text())
+  })
+  return page
+}
+
+// bun:test has no web-first assertions, so wait explicitly.
+export const T = 10_000
+export const see = (l: Locator, text?: string | RegExp) =>
+  (text ? l.filter({ hasText: text }) : l).first().waitFor({ timeout: T })
+// Hidden, and a closed dialog's Back step done (a page load during it is cut off).
+export const gone = async (l: Locator) => {
+  await l.first().waitFor({ state: 'hidden', timeout: T })
+  await l
+    .page()
+    .waitForFunction(
+      () => !history.state?.dialog || document.querySelector('dialog[open], [role=dialog]'),
+      null,
+      { timeout: T },
+    )
+}
+
+export async function login(page: Page, scope: Scope, name: string) {
+  await page.goto(s.base)
+  await page
+    .getByRole('button', {
+      name: SCOPE_LABEL[scope],
+      exact: true,
+    })
+    .click()
+  // As copied from the terminal: the whole line the CLI prints, spaces and all.
+  const code = await s.code(scope, name)
+  await page.locator('#code-in').fill(`  ${code.slice(0, 3)} ${code.slice(3)}  `)
+  await page.getByRole('button', { name: 'Unlock workspace' }).click()
+  // Signed in once the code screen is gone; a page.goto before then would land signed out.
+  await gone(page.locator('#code-in'))
+}
+
+/** Starts the server `s`, its mocked platforms `up` and Chromium for a test file, and stops them after. */
+export function openBrowser() {
+  beforeAll(async () => {
+    up = startUpstream()
+    s = await startServer({ upstream: up.url })
+    browser = await chromium.launch()
+  })
+  afterAll(async () => {
+    await browser?.close()
+    await s.stop()
+    void up.stop()
+  })
+}

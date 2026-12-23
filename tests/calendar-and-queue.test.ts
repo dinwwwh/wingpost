@@ -1,0 +1,1515 @@
+// The calendar and the queue in the browser: finding, moving and retrying posts.
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+
+import { type Browser, chromium, devices, type Locator, type Page } from 'playwright'
+
+import { type Scope, SCOPE_LABEL } from '../src/core/scopes'
+import { browser, errors, gone, login, openBrowser, s, see, T, track, up } from './browser'
+import {
+  type Client,
+  connectAll,
+  connectLinkedIn,
+  nextClockChange,
+  type Server,
+  signIn,
+  startServer,
+  until,
+  uploadPng,
+  waitForPost,
+  yearLike,
+} from './harness'
+import { startUpstream } from './upstream'
+
+openBrowser()
+
+describe('the calendar and the queue', () => {
+  test('a post that failed because its account was disconnected offers to set it up', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await connectLinkedIn(api)
+    await api.ok('settings.finishSetup')
+    const p = await api.ok('posts.save', {
+      channels: ['linkedin'],
+      text: 'Lost its account',
+      action: 'schedule',
+      scheduledAt: new Date(Date.now() + 1500),
+    })
+    await api.ok('channels.disconnect', { id: 'linkedin' })
+    await waitForPost(api, p.id, 'failed')
+    const page = track(await browser.newPage())
+    await login(page, 'full', 'Laptop')
+    // A link with an unknown list opens the scheduled posts.
+    await page.goto(s.base + 'queue?filter=nonsense')
+    await see(page.locator('.seg-on'), 'Scheduled')
+    await page.goto(s.base + 'queue?filter=failed')
+    await page.locator('.qrow', { hasText: 'Lost its account' }).click()
+    await see(page.locator('.fail-box'), 'Connect your LinkedIn account first')
+    await page.getByRole('button', { name: 'Set up LinkedIn' }).click()
+    // Settings opens on that account.
+    await see(page.locator('.cd-title'), /^LinkedIn$/)
+    expect(new URL(page.url()).pathname).toEndWith('settings/channels')
+    await api.ok('posts.remove', { id: p.id })
+    await api.ok('channels.remove', { id: 'linkedin' })
+    await page.close()
+  }, 30_000)
+
+  test('a failed post is reviewed from the strip, on the calendar or the queue, and retried; a paused queue says so until resumed', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    up.fail['api.x.com/2/tweets'] = {
+      status: 403,
+      body: { detail: 'You are not allowed to create a Tweet with duplicate content.' },
+      times: 2,
+    }
+    const p = await api.ok('posts.save', { channels: ['x'], text: 'Try me again', action: 'now' })
+    await waitForPost(api, p.id, 'failed')
+    const p2 = await api.ok('posts.save', { channels: ['x'], text: 'Try me too', action: 'now' })
+    await waitForPost(api, p2.id, 'failed')
+    const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    await login(page, 'full', 'Laptop')
+    await see(page.locator('.fail-bar'), 'posts failed to publish. Open each one to see why')
+    await api.ok('posts.remove', { id: p2.id })
+    // The strip on the calendar leads to the failed post, which says why: even while showing
+    // another channel's posts, since it counts them all.
+    await page.getByLabel('Show posts for').selectOption({ label: 'Bluesky' })
+    await page.getByRole('button', { name: 'Review' }).click()
+    const failed = page.locator('.qrow', { hasText: 'Try me again' })
+    await see(failed)
+    expect(await page.getByLabel('Show posts for').inputValue()).toBe('all')
+    // And on another tab of the queue, it opens the Failed tab.
+    await page.getByRole('button', { name: /^Scheduled/ }).click()
+    await gone(failed)
+    await page.getByRole('button', { name: 'Review' }).click()
+    await failed.click()
+    await see(page.locator('.fail-box'), 'duplicate content')
+    // Reworded so X takes it: Retry sends the new words, not the ones X refused.
+    await page.locator('#cm-text').fill('Try me again, reworded')
+    await page.getByRole('button', { name: 'Retry now' }).click()
+    await waitForPost(api, p.id, 'published')
+    const sent = up.find((x) => x.path === '/2/tweets' && x.method === 'POST').at(-1)!
+    expect(sent.body.text).toBe('Try me again, reworded')
+    await gone(page.locator('.qrow', { hasText: 'Try me again' }))
+
+    // Pausing from Posting times shows a strip; Resume says what goes out now.
+    await page.getByRole('button', { name: 'Posting times' }).click()
+    await page.getByRole('switch', { name: 'Queue is running' }).click()
+    await see(page.locator('.qpaused'), 'The queue is paused')
+    // Publish now says it waits for the queue.
+    const held = await api.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Held',
+      action: 'draft',
+    })
+    await page.getByRole('button', { name: /^Drafts/ }).click()
+    await page.locator('.qrow', { hasText: 'Held' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Publish now' }).click()
+    await see(page.locator('.toast'), 'The queue is paused: this post goes out when you resume it')
+    // The Calendar says so too, and resumes it.
+    await page.getByRole('button', { name: /^Calendar/ }).click()
+    await page.locator('.qpaused').getByRole('button', { name: 'Resume' }).click()
+    await see(page.locator('.toast, [role="status"]'), '1 post that came due goes out now')
+    await gone(page.locator('.qpaused'))
+    await waitForPost(api, held.id, 'published')
+    await page.close()
+  }, 30_000)
+
+  test('the queue shows open posting times for each day of the coming week, even days with no posts', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    const before = (await api.ok('state')).channels.find(
+      (c: any) => c.id === 'bluesky',
+    ).postingTimes
+    await api.ok('channels.setPostingTimes', { id: 'bluesky', times: ['15:47'] })
+    const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    await login(page, 'full', 'Laptop')
+    await page.getByRole('button', { name: /^Queue/ }).click()
+    const days = page.locator('.qg', { has: page.locator('.qopen', { hasText: '3:47 PM' }) })
+    await see(days)
+    // Today's time may have passed already.
+    expect(await days.count()).toBeGreaterThanOrEqual(6)
+    // A time opens the composer on that day and time.
+    // Each names its day, so a screen reader can tell them apart; the days are headings.
+    await see(page.getByRole('heading', { name: 'Tomorrow' }))
+    await days
+      .last()
+      .getByRole('button', { name: /^Write a post for .+ at 3:47 PM$/ })
+      .click()
+    expect(await page.getByRole('dialog').getByLabel('Time').inputValue()).toBe('15:47')
+    await page.close()
+    // A browser set to a 24-hour clock shows times that way, in the queue and the week.
+    const vi = track(
+      await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'vi-VN' }),
+    )
+    await login(vi, 'full', 'Laptop')
+    await see(vi.locator('.hours .hl'), '14:00')
+    await vi.getByRole('button', { name: /^Queue/ }).click()
+    await see(vi.locator('.qopen'), '15:47')
+    expect(await vi.locator('.qopen', { hasText: /[AP]M/ }).count()).toBe(0)
+    await vi.close()
+    await api.ok('channels.setPostingTimes', { id: 'bluesky', times: before })
+  })
+
+  test('a post dragged on the calendar moves to that hour, or to that day at the same time', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await connectLinkedIn(api)
+    await api.ok('settings.finishSetup')
+    const { timezone } = await api.ok('settings.saveGeneral', {})
+    await api.ok('settings.saveGeneral', { timezone: 'UTC' })
+    // Monday next week at 10:00 UTC: always in the future, and on the "Next week" page.
+    const now = new Date()
+    const ahead = (8 - now.getUTCDay()) % 7 || 7
+    const day = (n: number, hour: number) =>
+      new Date(
+        Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + ahead + n, hour),
+      )
+    const p = await api.ok('posts.save', {
+      channels: ['linkedin'],
+      text: 'Drag me',
+      action: 'schedule',
+      scheduledAt: day(0, 10),
+    })
+    const movedTo = (d: Date) =>
+      until(
+        async () =>
+          new Date((await api.ok('posts.get', { id: p.id })).scheduledAt).getTime() === d.getTime(),
+      )
+
+    // Another post already sits at Tuesday 2 PM, over that hour.
+    const tue = day(1, 14)
+    const there = await api.ok('posts.save', {
+      channels: ['linkedin'],
+      text: 'Already there',
+      action: 'schedule',
+      scheduledAt: tue,
+    })
+
+    // Tall enough for a month of six weeks: a drag that has to scroll the page is lost.
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 1100 } }))
+    await login(page, 'full', 'Laptop')
+    await page.getByRole('button', { name: 'Next week' }).click()
+    // Week view: drop it on Tuesday at 2 PM, onto the other post (force: no check of what is on top).
+    await page.locator('.ev', { hasText: 'Drag me' }).dragTo(
+      page.getByRole('button', {
+        name: `New post on Tue ${tue.getUTCDate()} at 2 PM`,
+        exact: true,
+      }),
+      { force: true },
+    )
+    await see(page.locator('.toast'), 'Moved to')
+    await movedTo(tue)
+
+    // Month view (the month of that week): drop it on Thursday, and it keeps 2 PM.
+    const thu = day(3, 14)
+    await page
+      .getByRole('group', { name: 'Calendar view' })
+      .getByRole('button', { name: 'Month' })
+      .click()
+    const mon = thu.toLocaleString('en', { month: 'short', timeZone: 'UTC' })
+    await page.locator('.mev', { hasText: 'Drag me' }).dragTo(
+      page.locator('.mday', {
+        has: page.getByRole('button', {
+          name: `New post on ${mon} ${thu.getUTCDate()}`,
+          exact: true,
+        }),
+      }),
+    )
+    await movedTo(thu)
+    // Let go on its own day: nothing moves, and Activity says nothing.
+    await page.mouse.move(0, 0)
+    await gone(page.locator('.toast'))
+    const moves = async () => (await api.ok<any[]>('audit.list', { action: 'post.move' })).length
+    const before = await moves()
+    const card = page.locator('.mev', { hasText: 'Drag me' })
+    await card.dragTo(page.locator('.mday', { has: card }), { targetPosition: { x: 10, y: 60 } })
+    await page.waitForTimeout(500)
+    expect(await page.locator('.toast').count()).toBe(0)
+    expect(await moves()).toBe(before)
+    // Nor when asked for the time it has already.
+    await api.ok('posts.move', { id: p.id, at: thu })
+    expect(await moves()).toBe(before)
+
+    await page
+      .getByRole('group', { name: 'Calendar view' })
+      .getByRole('button', { name: 'Week' })
+      .click()
+    await api.ok('posts.remove', { id: p.id })
+    await api.ok('posts.remove', { id: there.id })
+    await api.ok('channels.remove', { id: 'linkedin' })
+    await api.ok('settings.saveGeneral', { timezone })
+    await page.close()
+  }, 30_000)
+
+  test('a busy day in the month view opens its week with every post in view, on a computer and on a phone', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    const { timezone } = await api.ok('settings.saveGeneral', {})
+    await api.ok('settings.saveGeneral', { timezone: 'UTC' })
+    // Away from the hour now, where posts from other tests sit too.
+    const now = new Date()
+    const base = now.getUTCHours() < 12 ? 15 : 8
+    const at = (h: number) =>
+      new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), base + h))
+    const ids = []
+    for (const [h, text] of [
+      [0, 'Busy A'],
+      [1, 'Busy B'],
+      [2, 'Busy C'],
+      [3, 'Busy D'],
+      [3, 'Also with D'],
+    ] as const)
+      ids.push(
+        (
+          await api.ok('posts.save', {
+            channels: ['bluesky'],
+            text,
+            action: 'draft',
+            scheduledAt: at(h),
+          })
+        ).id,
+      )
+    const month = async (page: Page) => {
+      await page
+        .getByRole('group', { name: 'Calendar view' })
+        .getByRole('button', { name: 'Month' })
+        .click()
+    }
+    // On a computer a day shows three posts and "+N more", which opens the week with all of them.
+    const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    await login(page, 'full', 'Laptop')
+    await month(page)
+    // The grid shows the start of next month too; its posts count for next month only.
+    const sum = page.locator('.cal-range + span')
+    await see(sum.filter({ hasText: /\w/ }))
+    const before = await sum.textContent()
+    const next = await api.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Next month',
+      action: 'draft',
+      scheduledAt: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1, 12)),
+    })
+    ids.push(next.id)
+    await page.reload()
+    await month(page)
+    await see(sum.filter({ hasText: /\w/ }))
+    expect(await sum.textContent()).toBe(before)
+    await page.getByRole('button', { name: 'Next month', exact: true }).click()
+    await see(sum.filter({ hasText: /draft/ }))
+    await page.getByRole('button', { name: 'Previous month', exact: true }).click()
+    await page
+      .locator('.mday-today')
+      .getByRole('button', { name: /^\d+ more on [A-Z][a-z]{2} \d+$/ })
+      .click()
+    await see(page.locator('.ev', { hasText: 'Busy D' }))
+    // Two posts at the same time sit side by side, so neither hides the other.
+    const [a, b] = await Promise.all(
+      ['Busy D', 'Also with D'].map(
+        async (t) => (await page.locator('.ev', { hasText: t }).boundingBox())!,
+      ),
+    )
+    expect(a.x + a.width <= b.x || b.x + b.width <= a.x).toBe(true)
+    await page.close()
+    // On a phone the day shows dots: tapping it opens the week.
+    const ctx = await browser.newContext({ ...devices['iPhone 13'] })
+    const phone = track(await ctx.newPage())
+    await login(phone, 'full', 'iPhone')
+    await month(phone)
+    await phone
+      .locator('.mday-today')
+      .getByRole('button', { name: /posts\. Show its week$/ })
+      .click()
+    await see(phone.locator('.ag-row', { hasText: 'Busy D' }))
+    await ctx.close()
+    for (const id of ids) await api.ok('posts.remove', { id })
+    await api.ok('settings.saveGeneral', { timezone })
+  }, 30_000)
+
+  test('a post early in the morning or late at night shows at its own hour in the week', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    const { timezone } = await api.ok('settings.saveGeneral', {})
+    await api.ok('settings.saveGeneral', { timezone: 'UTC' })
+    // A day no other test posts on (52 weeks ahead): their posts near now would crowd the hour
+    // when the test runs between 5 and 7 AM UTC, folding these into "+N more".
+    const day = new Date(Date.now() + 364 * 86400_000)
+    const at = (h: number, m: number) =>
+      new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), h, m))
+    const ids = []
+    for (const [h, m, text] of [
+      [6, 30, 'Early bird'],
+      [22, 30, 'Night owl'],
+    ] as const)
+      ids.push(
+        (
+          await api.ok('posts.save', {
+            channels: ['bluesky'],
+            text,
+            action: 'draft',
+            scheduledAt: at(h, m),
+          })
+        ).id,
+      )
+    const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    await login(page, 'full', 'Laptop')
+    await page.goto(`${s.base}?d=${day.toISOString().slice(0, 10)}`)
+    for (const [text, hour] of [
+      ['Early bird', '6 AM'],
+      ['Night owl', '10 PM'],
+    ]) {
+      const card = page.locator('.ev', { hasText: text })
+      await card.scrollIntoViewIfNeeded()
+      const slot = (await page
+        .getByRole('button', { name: new RegExp(` ${day.getUTCDate()} at ${hour}$`) })
+        .boundingBox())!
+      const box = (await card.boundingBox())!
+      expect(box.y).toBeGreaterThan(slot.y)
+      expect(box.y).toBeLessThan(slot.y + slot.height)
+    }
+    await page.close()
+    for (const id of ids) await api.ok('posts.remove', { id })
+    await api.ok('settings.saveGeneral', { timezone })
+  })
+
+  test('a long list in the queue shows 100 posts, and more on request', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await api.ok('settings.finishSetup')
+    const before = (await api.ok('state')).counts.draft
+    const ids: string[] = []
+    for (let i = 0; i < 105 - before; i++)
+      ids.push(
+        (await api.ok('posts.save', { channels: [], text: `Idea ${i}`, action: 'draft' })).id,
+      )
+    const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    await login(page, 'full', 'Long list')
+    await page.goto(s.base + 'queue?filter=draft')
+    await see(page.locator('.qmore'), '100 of 105')
+    expect(await page.locator('.qrow').count()).toBe(100)
+    await page.getByRole('button', { name: 'Show more' }).click()
+    await gone(page.locator('.qmore'))
+    expect(await page.locator('.qrow').count()).toBe(105)
+    await page.close()
+    for (const id of ids) await api.ok('posts.remove', { id })
+  }, 30_000)
+
+  test('drafts are listed newest first, and a day in another year shows its year', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await api.ok('settings.finishSetup')
+    const year = new Date().getFullYear() + 2
+    const draft = async (text: string, at: string) =>
+      (
+        await api.ok('posts.save', {
+          channels: [],
+          text,
+          action: 'draft',
+          scheduledAt: new Date(`${year}-${at}Z`),
+        })
+      ).id
+    const ids = [
+      await draft('Far off, early', '03-10T08:00:00'),
+      await draft('Far off', '03-10T12:00:00'),
+      await draft('Further off', '03-12T12:00:00'),
+    ]
+    const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    await login(page, 'full', 'Far ahead')
+    await page.goto(s.base + 'queue?filter=draft')
+    const day = page.locator('.qg', { hasText: 'Far off' }).locator('.qg-label')
+    await see(day, `Mar 10, ${year}`)
+    const texts = await page.locator('.qrow .qr-text').allInnerTexts()
+    expect(texts.filter((t) => t.includes(' off'))).toEqual([
+      'Further off',
+      'Far off',
+      'Far off, early',
+    ])
+    await page.close()
+    for (const id of ids) await api.ok('posts.remove', { id })
+  })
+
+  test('with a keyboard and a screen reader: posts say their status, focus stays in place, and results are said', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    const { timezone } = await api.ok('settings.saveGeneral', {})
+    await api.ok('settings.saveGeneral', { timezone: 'UTC' })
+    const now = new Date()
+    const ahead = (8 - now.getUTCDay()) % 7 || 7
+    // Sunday next week: the last day, behind every hour of the week before it.
+    const sunday = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + ahead + 6, 18),
+    )
+    const p = await api.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Say my status',
+      action: 'schedule',
+      scheduledAt: sunday,
+    })
+    await uploadPng(api, 'keyboard.png')
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 860 } }))
+    await login(page, 'full', 'Keyboard')
+    const lost = () => page.evaluate(() => document.activeElement === document.body)
+    await page.getByRole('button', { name: 'Next week' }).click()
+    // A card says what the colour shows, and its day.
+    await see(
+      page.getByRole('button', {
+        name: new RegExp(`Say my status Scheduled, Sun ${sunday.getUTCDate()}$`),
+      }),
+    )
+    // Tab reaches it without stopping at every empty hour of the week.
+    await page.getByRole('button', { name: 'Today' }).focus()
+    let tabs = 0
+    while (tabs < 40) {
+      await page.keyboard.press('Tab')
+      tabs++
+      if (await page.evaluate(() => document.activeElement?.textContent?.includes('Say my status')))
+        break
+    }
+    expect(tabs).toBeLessThan(40)
+
+    // The composer: a file picked from the library leaves focus on its alt text; a file removed,
+    // on the text.
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: 'Library' }).click()
+    const lib = dialog.getByRole('group', { name: 'Media library' })
+    await lib.locator('.lib-item', { hasText: 'keyboard.png' }).first().press('Enter')
+    await see(dialog.getByLabel('Alt text for keyboard.png'))
+    await until(async () => !(await lost()))
+    expect(await page.evaluate(() => document.activeElement?.id)).toStartWith('alt-')
+    await dialog.getByRole('button', { name: 'Remove keyboard.png' }).press('Enter')
+    await gone(dialog.getByLabel('Alt text for keyboard.png'))
+    await until(async () => (await page.evaluate(() => document.activeElement?.id)) === 'cm-text')
+    await page.keyboard.press('Escape')
+    await gone(dialog)
+
+    // Testing a channel keeps focus on the button, and says how it went.
+    await page.goto(s.base + 'settings/channels?ch=bluesky')
+    const testIt = page.getByRole('button', { name: 'Test connection' })
+    await testIt.press('Enter')
+    await see(page.getByRole('status').filter({ hasText: 'Connected as' }))
+    expect(await lost()).toBe(false)
+    // Each step of a guide is read out: focus moves to its title, also going Back.
+    await page.getByRole('button', { name: 'Step-by-step guide' }).click()
+    const guide = page.getByRole('dialog')
+    await guide.getByRole('button', { name: 'Next' }).press('Enter')
+    await until(async () => page.evaluate(() => document.activeElement?.classList.contains('gd-t')))
+    await guide.getByRole('button', { name: 'Back' }).press('Enter')
+    await until(async () => page.evaluate(() => document.activeElement?.classList.contains('gd-t')))
+    await page.keyboard.press('Escape')
+    await api.ok('posts.remove', { id: p.id })
+    await api.ok('settings.saveGeneral', { timezone })
+    await page.close()
+  }, 40_000)
+
+  test('no errors in the browser console', () => {
+    expect(errors).toEqual([])
+  })
+})
+
+describe('the calendar and queue over time', () => {
+  let s2: Server
+  let up2: ReturnType<typeof startUpstream>
+  beforeAll(async () => {
+    up2 = startUpstream()
+    s2 = await startServer({ upstream: up2.url })
+  })
+  afterAll(async () => {
+    await s2.stop()
+    void up2.stop()
+  })
+  /** A signed-in page in a new browser, its clock faked from `time` on (null: the real clock). */
+  async function open(time?: Date | null) {
+    const page = await (
+      await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: 'UTC' })
+    ).newPage()
+    if (time !== null) await page.clock.install(time ? { time } : {})
+    await page.goto(s2.base)
+    await page.getByRole('button', { name: SCOPE_LABEL.full, exact: true }).click()
+    await page.locator('#code-in').fill(await s2.code('full', 'Laptop'))
+    await page.getByRole('button', { name: 'Unlock workspace' }).click()
+    await gone(page.locator('#code-in'))
+    return page
+  }
+  async function setUp(timezone: string) {
+    const api = await signIn(s2, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    await api.ok('settings.saveGeneral', { timezone })
+    return api
+  }
+
+  test('a calendar left open past midnight moves on to the new day, and Today shows this week', async () => {
+    await setUp('UTC')
+    const page = await open(new Date('2026-12-06T23:57:00Z'))
+    await see(page.locator('.cal-range'), 'Nov 30 – Dec 6, 2026')
+    await page.clock.fastForward('05:00')
+    await page.getByRole('button', { name: 'Today', exact: true }).click()
+    await see(page.locator('.cal-range'), 'Dec 7 – 13, 2026')
+    await page.context().close()
+  }, 30_000)
+
+  test('late in the evening the now line still moves with the clock, and Week in the queue opens the week', async () => {
+    await setUp('UTC')
+    const page = await open(new Date('2026-12-02T21:45:00Z'))
+    const today = page.locator('.dcol-today')
+    await see(today.locator('.now'))
+    const nine = (await today.getByRole('button', { name: / at 9 PM$/ }).boundingBox())!
+    const line = (await today.locator('.now').boundingBox())!
+    // 9:45 PM is three quarters down the 9 PM row.
+    expect(line.y).toBeGreaterThan(nine.y + nine.height / 2)
+    // The Calendar opens in the view it had last, but Week in the queue asks for the week.
+    const views = page.getByRole('group', { name: 'Calendar view' })
+    await views.getByRole('button', { name: 'Month' }).click()
+    await see(page.locator('.calm'))
+    await views.getByRole('button', { name: 'List' }).click()
+    await see(page.locator('.queue'))
+    await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Week' }).click()
+    await see(page.locator('.calw'))
+    await page.context().close()
+  }, 30_000)
+
+  test('a post moved by someone else while you drag it ends the drag, and other posts still open', async () => {
+    const api = await setUp('UTC')
+    const now = new Date()
+    const ahead = (8 - now.getUTCDay()) % 7 || 7 // next Monday
+    const day = (n: number, hour: number) =>
+      new Date(
+        Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + ahead + n, hour),
+      )
+    const p = await api.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Drag me',
+      action: 'schedule',
+      scheduledAt: day(1, 10),
+    })
+    await api.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Other post',
+      action: 'schedule',
+      scheduledAt: day(3, 11),
+    })
+    const page = await open()
+    await page.getByRole('button', { name: 'Next week' }).click()
+    const card = page.locator('.ev', { hasText: 'Drag me' })
+    const b = (await card.boundingBox())!
+    await page.mouse.move(b.x + 10, b.y + 10)
+    await page.mouse.down()
+    await page.mouse.move(b.x + 30, b.y + 30, { steps: 5 })
+    // An agent moves it two weeks on; the calendar hears of it on its next refresh.
+    await api.ok('posts.move', { id: p.id, at: day(15, 10) })
+    await page.clock.fastForward('00:31')
+    await card.waitFor({ state: 'detached' })
+    await page.mouse.move(5, 5, { steps: 10 })
+    await page.mouse.up()
+    await page.locator('.ev', { hasText: 'Other post' }).click()
+    expect(await page.locator('#cm-text').inputValue()).toBe('Other post')
+    await page.context().close()
+  }, 30_000)
+
+  test('an open time in the queue taken meanwhile is offered no more', async () => {
+    const api = await setUp('UTC')
+    for (const id of ['bluesky', 'x', 'facebook'])
+      await api.ok('channels.setPostingTimes', { id, times: ['15:47'] })
+    const page = await open()
+    await page.getByRole('button', { name: /^Queue/ }).click()
+    const tomorrow = page.locator('.qg', { hasText: 'Tomorrow' })
+    await see(tomorrow.locator('.qopen'))
+    const d = new Date()
+    await api.ok('posts.save', {
+      channels: ['bluesky', 'x', 'facebook'],
+      text: 'Agent took it',
+      action: 'schedule',
+      scheduledAt: new Date(
+        Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1, 15, 47),
+      ),
+    })
+    await page.clock.fastForward('00:31')
+    await see(tomorrow.locator('.qrow', { hasText: 'Agent took it' }))
+    await gone(tomorrow.locator('.qopen'))
+    for (const id of ['bluesky', 'x', 'facebook'])
+      await api.ok('channels.setPostingTimes', { id, times: [] })
+    await page.context().close()
+  }, 30_000)
+
+  test('editing the words of a post at the second 1:30 AM, the night clocks go back, keeps its time', async () => {
+    const api = await setUp('America/New_York')
+    // 1:30 AM EST, after 1:30 AM EDT: half an hour after the clocks go back.
+    const at = new Date(+nextClockChange('America/New_York', false) + 30 * 60_000)
+    const p = await api.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Second half hour',
+      action: 'schedule',
+      scheduledAt: at,
+    })
+    const page = await open()
+    await page.goto(s2.base + `?post=${p.id}`)
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Post text').fill('Second half hour, typo fixed')
+    await dialog.getByRole('button', { name: 'Schedule' }).click()
+    await gone(dialog)
+    expect(new Date((await api.ok('posts.get', { id: p.id })).scheduledAt)).toEqual(at)
+    await api.ok('posts.remove', { id: p.id })
+    await page.context().close()
+  }, 30_000)
+
+  test('a time zone changed in Settings while a post is open does not move the post', async () => {
+    const api = await setUp('Asia/Ho_Chi_Minh')
+    const at = new Date(`${new Date().getUTCFullYear() + 1}-01-05T02:00:00Z`) // 9:00 AM in Saigon
+    const p = await api.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Typo heer',
+      action: 'schedule',
+      scheduledAt: at,
+    })
+    const page = await open()
+    await page.goto(s2.base + `?post=${p.id}`)
+    const dialog = page.getByRole('dialog')
+    await see(dialog.getByLabel('Post text'))
+    // Changed in another tab; this one learns of it at its next look at the server.
+    await api.ok('settings.saveGeneral', { timezone: 'UTC' })
+    await page.clock.fastForward('00:31')
+    await dialog.getByLabel('Post text').fill('Typo here')
+    await dialog.getByRole('button', { name: 'Schedule' }).click()
+    await gone(dialog)
+    expect(new Date((await api.ok('posts.get', { id: p.id })).scheduledAt)).toEqual(at)
+    await api.ok('posts.remove', { id: p.id })
+    await page.context().close()
+  }, 30_000)
+
+  test('a week over New Year names both years, and a new post on today after the default time starts at the next hour', async () => {
+    await setUp('UTC')
+    const page = await open(new Date('2026-12-30T15:20:00Z'))
+    await see(page.locator('.cal-range'), 'Dec 28, 2026 – Jan 3, 2027')
+    await page.getByRole('button', { name: 'Month', exact: true }).click()
+    await page.getByRole('button', { name: 'New post on Dec 30', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    expect(await dialog.getByLabel('Date').inputValue()).toBe('2026-12-30')
+    expect(await dialog.getByLabel('Time').inputValue()).toBe('16:00')
+    await page.context().close()
+  }, 30_000)
+
+  test('a scheduled post with its date cleared asks for a date instead of keeping the old one', async () => {
+    const api = await setUp('UTC')
+    const at = new Date(Date.now() + 3 * 86400_000)
+    at.setUTCHours(10, 0, 0, 0)
+    const p = await api.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Clear my date',
+      action: 'schedule',
+      scheduledAt: at,
+    })
+    const page = await open()
+    await page.goto(s2.base + `?post=${p.id}`)
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Date', { exact: true }).click()
+    await page.keyboard.press('Backspace')
+    await dialog.getByRole('button', { name: 'Schedule' }).click()
+    await see(dialog.getByText('Pick a date and time.'))
+    await api.ok('posts.remove', { id: p.id })
+    await page.context().close()
+  }, 30_000)
+  test('the queue counts and badge follow a post as it goes out, and another tab never shows this one’s posts', async () => {
+    const api = await setUp('UTC')
+    const soon = await api.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Going out soon',
+      action: 'schedule',
+      scheduledAt: new Date(Date.now() + 8_000),
+    })
+    const page = await open(null)
+    await page.goto(s2.base + 'queue')
+    const tabs = page.getByRole('group', { name: 'Filter posts' })
+    const tab = async (name: string) =>
+      (await tabs.getByRole('button', { name: new RegExp(`^${name}`) }).innerText()).replace(
+        /\s+/g,
+        ' ',
+      )
+    await see(page.locator('.qrow'), 'Going out soon')
+    const scheduled = Number((await tab('Scheduled')).split(' ')[1])
+    // It goes out: the count and the badge drop with the list, not half a minute later.
+    await waitForPost(api, soon.id, 'published', 20_000)
+    await page
+      .locator('.qrow', { hasText: 'Going out soon' })
+      .waitFor({ state: 'hidden', timeout: 8_000 })
+    await until(async () => (await tab('Scheduled')) === `Scheduled ${scheduled - 1}`, 6_000)
+    await api.ok('posts.remove', { id: soon.id })
+    // On a slow line, the Failed tab starts empty while it loads, not with the scheduled posts.
+    const later = await api.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Next week',
+      action: 'schedule',
+      scheduledAt: new Date(Date.now() + 7 * 86400_000),
+    })
+    await page.reload()
+    await see(page.locator('.qrow'), 'Next week')
+    await page.route('**/api/rpc/posts/list', async (r) => {
+      await new Promise((ok) => setTimeout(ok, 2000))
+      await r.continue()
+    })
+    await tabs.getByRole('button', { name: /^Failed/ }).click()
+    await page.waitForTimeout(500)
+    expect(await page.locator('.qrow').count()).toBe(0)
+    await api.ok('posts.remove', { id: later.id })
+    await page.context().close()
+  }, 60_000)
+})
+
+describe('the Calendar and Queue screens', () => {
+  const up2 = startUpstream()
+  let s2: Server
+  let browser2: Browser
+  const T = 10_000
+  const shows = (l: Locator, text?: string | RegExp) =>
+    (text ? l.filter({ hasText: text }) : l).first().waitFor({ timeout: T })
+  beforeAll(async () => {
+    s2 = await startServer({ upstream: up2.url })
+    browser2 = await chromium.launch()
+    const api = await signIn(s2, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    await api.ok('settings.saveGeneral', { timezone: 'UTC' })
+  })
+  afterAll(async () => {
+    await browser2?.close()
+    await s2.stop()
+    void up2.stop()
+  })
+  /** A signed-in page, the browser in UTC, its clock faked from `time` when given. */
+  async function open(opts: { time?: Date; scope?: Scope } = {}) {
+    const ctx = await browser2.newContext({
+      viewport: { width: 1440, height: 900 },
+      timezoneId: 'UTC',
+    })
+    const page = await ctx.newPage()
+    if (opts.time) await page.clock.install({ time: opts.time })
+    await page.goto(s2.base)
+    const scope = opts.scope ?? 'full'
+    await page.getByRole('button', { name: SCOPE_LABEL[scope], exact: true }).click()
+    await page.locator('#code-in').fill(await s2.code(scope, 'Laptop'))
+    await page.getByRole('button', { name: 'Unlock workspace' }).click()
+    await page.locator('#code-in').waitFor({ state: 'hidden', timeout: T })
+    return page
+  }
+  const failOnX = async (text: string) => {
+    const api = await signIn(s2, 'full', 'API')
+    up2.fail['api.x.com/2/tweets'] = {
+      status: 403,
+      body: { detail: 'Duplicate content.' },
+      times: 1,
+    }
+    const p = await api.ok('posts.save', { channels: ['x'], text, action: 'now' })
+    await waitForPost(api, p.id, 'failed')
+    return { api, id: p.id }
+  }
+
+  test('the Failed tab showing other channels says a post failed on another one, and shows all', async () => {
+    const { api, id } = await failOnX('Failed on X')
+    const page = await open()
+    await page.goto(s2.base + 'queue')
+    await page.getByLabel('Show posts for').selectOption({ label: 'Bluesky' })
+    await page
+      .getByRole('group', { name: 'Filter posts' })
+      .getByRole('button', { name: /^Failed/ })
+      .click()
+    await shows(page.locator('.empty'), '1 post failed on other channels.')
+    await page.getByRole('button', { name: 'Show all channels' }).click()
+    await shows(page.locator('.qrow', { hasText: 'Failed on X' }))
+    await api.ok('posts.remove', { id })
+    await page.context().close()
+  }, 30_000)
+
+  test('a calendar link with a mistyped date opens this week', async () => {
+    const page = await open({ time: new Date('2027-03-03T12:00:00Z') })
+    await page.goto(s2.base + '?d=2027-13-01')
+    await shows(page.locator('.cal-range'), 'Mar 1 – 7, 2027')
+    await page.context().close()
+  }, 30_000)
+
+  test('tapping Calendar or Queue again keeps the week or tab, in the address too, with no step for Back', async () => {
+    const page = await open({ time: new Date('2027-03-03T12:00:00Z') })
+    const nav = page.getByRole('navigation', { name: 'Main' })
+    const range = page.locator('.cal-range')
+    await page.getByRole('button', { name: 'Next week' }).click()
+    await shows(range, 'Mar 8 – 14, 2027')
+    const steps = await page.evaluate(() => history.length)
+    await nav.getByRole('button', { name: /^Calendar/ }).click()
+    expect(new URL(page.url()).search).toBe('?d=2027-03-10')
+    expect(await page.evaluate(() => history.length)).toBe(steps)
+    await page.reload()
+    await shows(range, 'Mar 8 – 14, 2027')
+    await nav.getByRole('button', { name: /^Queue/ }).click()
+    const tabs = page.getByRole('group', { name: 'Filter posts' })
+    await tabs.getByRole('button', { name: /^Failed/ }).click()
+    await nav.getByRole('button', { name: /^Queue/ }).click()
+    expect(new URL(page.url()).search).toBe('?filter=failed')
+    await page.reload()
+    await shows(tabs.getByRole('button', { name: /^Failed/, pressed: true }))
+    await page.context().close()
+  }, 30_000)
+
+  test('a screen reader hears a post’s channel by name, and its day in the month view', async () => {
+    const api = await signIn(s2, 'full', 'API')
+    // A year to come with March 10 on a Wednesday.
+    const y = yearLike(2027)
+    const p = await api.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Name my day',
+      action: 'schedule',
+      scheduledAt: new Date(`${y}-03-10T14:00:00Z`),
+    })
+    const page = await open({ time: new Date(`${y}-03-03T12:00:00Z`) })
+    await page.getByRole('button', { name: 'Next week' }).click()
+    await shows(
+      page.getByRole('button', {
+        name: '2:00 PM Bluesky Name my day Scheduled, Wed 10',
+        exact: true,
+      }),
+    )
+    await page
+      .getByRole('group', { name: 'Calendar view' })
+      .getByRole('button', { name: 'Month' })
+      .click()
+    await shows(
+      page.getByRole('button', { name: '2:00 PM Name my day Scheduled, Wed Mar 10', exact: true }),
+    )
+    await api.ok('posts.remove', { id: p.id })
+    await page.context().close()
+  }, 30_000)
+
+  test('a Draft session is not told to try a failed post again or to resume the queue', async () => {
+    const { api, id } = await failOnX('Failed, seen by Draft')
+    await api.ok('settings.setQueuePaused', { paused: true })
+    const page = await open({ scope: 'draft' })
+    await shows(page.locator('.fail-bar'), '1 post failed to publish. Open it to see why.')
+    await shows(page.locator('.qpaused'), 'Nothing will be published until it is resumed.')
+    await api.ok('settings.setQueuePaused', { paused: false })
+    await api.ok('posts.remove', { id })
+    await page.context().close()
+  }, 30_000)
+})
+
+describe('the Queue and Calendar with a keyboard and on a phone', () => {
+  let s: Server, up: ReturnType<typeof startUpstream>, browser: Browser
+  let c: Awaited<ReturnType<typeof signIn>>
+  beforeAll(async () => {
+    up = startUpstream()
+    s = await startServer({ upstream: up.url })
+    c = await signIn(s, 'full', 'API')
+    await connectAll(c)
+    await c.ok('settings.finishSetup')
+    await c.ok('settings.saveGeneral', { timezone: 'UTC' })
+    browser = await chromium.launch()
+  })
+  afterAll(async () => {
+    await browser?.close()
+    await s.stop()
+    void up.stop()
+  })
+  /** A signed-in page, the browser in UTC like the workspace. */
+  async function open(scope: Scope = 'full', viewport = { width: 1440, height: 900 }) {
+    const page = await (await browser.newContext({ viewport, timezoneId: 'UTC' })).newPage()
+    await page.goto(s.base)
+    await page.getByRole('button', { name: SCOPE_LABEL[scope], exact: true }).click()
+    await page.locator('#code-in').fill(await s.code(scope, 'Laptop'))
+    await page.getByRole('button', { name: 'Unlock workspace' }).click()
+    await gone(page.locator('#code-in'))
+    return page
+  }
+  /** Focus fell to the page itself: a keyboard user starts again from the top. */
+  const lost = (page: Page) => page.evaluate(() => document.activeElement === document.body)
+
+  test('Add to queue while the queue is paused says the post waits', async () => {
+    await c.ok('settings.setQueuePaused', { paused: true })
+    const page = await open()
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.locator('#cm-text').fill('Queued while paused')
+    const add = dialog.getByRole('button', { name: 'Add to queue' })
+    await until(async () => add.isEnabled())
+    await add.click()
+    const toast = page.locator('.toast').first()
+    await toast.waitFor({ timeout: T })
+    const said = await toast.innerText()
+    await page.context().close()
+    await c.ok('settings.setQueuePaused', { paused: false })
+    for (const x of await c.ok<any[]>('posts.list', { status: ['scheduled'] }))
+      if (x.text === 'Queued while paused') await c.ok('posts.remove', { id: x.id })
+    // As Publish now does, and as an agent is told: nothing goes out until it is resumed.
+    expect(said).toMatch(/paused/i)
+  })
+
+  test('Resume pressed with the keyboard keeps focus on the page', async () => {
+    await c.ok('settings.setQueuePaused', { paused: true })
+    const page = await open()
+    await page.goto(s.base + 'queue')
+    await page.locator('.qpaused').getByRole('button', { name: 'Resume' }).press('Enter')
+    await page.locator('.qpaused').waitFor({ state: 'hidden', timeout: T })
+    await Bun.sleep(300)
+    const gone = await lost(page)
+    await page.context().close()
+    await c.ok('settings.setQueuePaused', { paused: false })
+    expect(gone).toBe(false)
+  })
+
+  test('removing a posting time keeps focus in the posting times', async () => {
+    await c.ok('channels.setPostingTimes', { id: 'x', times: ['07:30', '12:00'] })
+    const page = await open()
+    await page.goto(s.base + 'queue')
+    await page.getByRole('button', { name: 'Posting times' }).click()
+    await page.getByRole('button', { name: /^Remove 7:30 AM/ }).press('Enter')
+    await page.getByRole('button', { name: /^Remove 7:30 AM/ }).waitFor({ state: 'hidden' })
+    await Bun.sleep(300)
+    const gone = await lost(page)
+    await page.context().close()
+    await c.ok('channels.setPostingTimes', { id: 'x', times: [] })
+    expect(gone).toBe(false)
+  })
+
+  for (const how of ['Escape', 'Cancel', 'Add'] as const)
+    test(`closing a new posting time with ${how} puts focus back on Add time`, async () => {
+      const page = await open()
+      await page.goto(s.base + 'queue')
+      await page.getByRole('button', { name: 'Posting times' }).click()
+      const row = page.locator('.qs-row', { hasText: 'Bluesky' })
+      await row.getByRole('button', { name: 'Add time' }).press('Enter')
+      const input = row.locator('input[type=time]')
+      if (how === 'Escape') await input.press('Escape')
+      else {
+        await input.fill('21:15')
+        await row.getByRole('button', { name: how, exact: true }).press('Enter')
+      }
+      await row.getByRole('button', { name: 'Add time' }).waitFor({ timeout: T })
+      await Bun.sleep(300)
+      const gone = await lost(page)
+      await page.context().close()
+      await c.ok('channels.setPostingTimes', { id: 'bluesky', times: [] })
+      expect(gone).toBe(false)
+    })
+
+  test('a day in the month view says a post on it failed', async () => {
+    up.fail['api.x.com/2/tweets'] = {
+      status: 403,
+      body: { detail: 'Duplicate content.' },
+      times: 1,
+    }
+    const p = await c.ok('posts.save', { channels: ['x'], text: 'Failed on X', action: 'now' })
+    await waitForPost(c, p.id, 'failed')
+    const page = await open('full', { width: 390, height: 844 })
+    await page
+      .getByRole('group', { name: 'Calendar view' })
+      .getByRole('button', { name: 'Month' })
+      .click()
+    // The red dot is the only sign: a screen reader hears "1 post", not that it failed. (Waits
+    // for the post: before the month loads the day says "0 posts".)
+    const day = page.locator('.mday-today').getByRole('button', { name: /^\w+ \d+: 1 post\b/ })
+    await day.waitFor({ timeout: T })
+    const name = await day.getAttribute('aria-label')
+    await page.context().close()
+    await c.ok('posts.remove', { id: p.id })
+    expect(name).toMatch(/failed/i)
+  })
+})
+
+describe('many posts at one time, and Back after a closed post', () => {
+  let s: Server, up: ReturnType<typeof startUpstream>, browser: Browser, api: Client
+  const T = 10_000
+
+  beforeAll(async () => {
+    up = startUpstream()
+    s = await startServer({ upstream: up.url })
+    browser = await chromium.launch()
+    api = await signIn(s, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    await api.ok('settings.saveGeneral', { timezone: 'UTC' })
+  })
+  afterAll(async () => {
+    await browser?.close()
+    await s.stop()
+    void up.stop()
+  })
+
+  async function open(name: string): Promise<Page> {
+    const ctx = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      timezoneId: 'UTC',
+    })
+    const page = await ctx.newPage()
+    await page.goto(s.base)
+    await page.getByRole('button', { name: SCOPE_LABEL.full, exact: true }).click()
+    await page.locator('#code-in').fill(await s.code('full', name))
+    await page.getByRole('button', { name: 'Unlock workspace' }).click()
+    await page.locator('#code-in').waitFor({ state: 'hidden', timeout: T })
+    return page
+  }
+
+  /** Monday next week, at this hour (UTC): always in the future, on the "Next week" page. */
+  function nextWeek(n: number, hour: number) {
+    const now = new Date()
+    const ahead = (8 - now.getUTCDay()) % 7 || 7
+    return new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + ahead + n, hour),
+    )
+  }
+
+  describe('calendar and queue', () => {
+    test('six posts at the same time in the week show two with their whole time, and list the rest', async () => {
+      const at = nextWeek(2, 10)
+      const ids: string[] = []
+      const save = async (ch: string, text: string, scheduledAt: Date) =>
+        ids.push(
+          (await api.ok('posts.save', { channels: [ch], text, action: 'schedule', scheduledAt }))
+            .id,
+        )
+      for (const ch of ['bluesky', 'x', 'facebook', 'bluesky', 'x', 'facebook'])
+        await save(ch, `Launch on ${ch}`, at)
+      // The hour after is crowded too.
+      for (const ch of ['bluesky', 'x', 'facebook'])
+        await save(ch, `Recap on ${ch}`, nextWeek(2, 11))
+      const page = await open('Laptop')
+      await page.getByRole('button', { name: 'Next week' }).click()
+      const cards = page.locator('.ev', { hasText: 'Launch on' })
+      await cards.nth(1).waitFor({ timeout: T })
+      // Each card's time ("10:00 AM") fits inside the card, not cut off at its edge.
+      const cut = await cards.evaluateAll((els) =>
+        els.map((ev) => {
+          const t = ev.querySelector('.ev-time')!
+          const r = document.createRange()
+          r.selectNodeContents(t)
+          return r.getBoundingClientRect().right > ev.getBoundingClientRect().right
+        }),
+      )
+      expect(cut).toEqual([false, false])
+      // The other four are a tap away, each opening its post.
+      const more = page.getByRole('button', { name: /^4 more posts from 10:00 AM/ })
+      await more.click()
+      const items = page.locator('.ev-more-item')
+      expect(await items.count()).toBe(4)
+      // The open list sits over the next hour's "+1 more", and each post in it can be dragged.
+      const onTop = await items.evaluateAll((els) =>
+        els.map((el) => {
+          const r = el.getBoundingClientRect()
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+          return el.contains(hit) && el.getAttribute('draggable') === 'true'
+        }),
+      )
+      expect(onTop).toEqual([true, true, true, true])
+      await items.first().click()
+      await page.getByRole('dialog').waitFor({ timeout: T })
+      await page.context().close()
+      for (const id of ids) await api.ok('posts.remove', { id })
+    }, 30_000)
+
+    test('after closing a post in the queue and picking another tab, Back leaves the queue in one press', async () => {
+      const p = await api.ok('posts.save', {
+        channels: ['bluesky'],
+        text: 'Open and close me',
+        action: 'schedule',
+        scheduledAt: nextWeek(1, 11),
+      })
+      const page = await open('Laptop')
+      const nav = page.getByRole('navigation', { name: 'Main' })
+      await nav.getByRole('button', { name: /^Queue/ }).click()
+      await page.locator('.qrow', { hasText: 'Open and close me' }).click()
+      const dialog = page.getByRole('dialog')
+      await dialog.waitFor({ timeout: T })
+      await page.keyboard.press('Escape')
+      await dialog.waitFor({ state: 'hidden', timeout: T })
+      const tabs = page.getByRole('group', { name: 'Filter posts' })
+      await tabs.getByRole('button', { name: /^Drafts/ }).click()
+      await nav.getByRole('button', { name: /^Calendar/ }).click()
+      await page.locator('.cal-range').waitFor({ timeout: T })
+      // Back: the queue, on the Drafts tab it was left on.
+      await page.goBack()
+      await tabs.getByRole('button', { name: /^Drafts/, pressed: true }).waitFor({ timeout: T })
+      // Back again: the calendar the queue was opened from, not the queue a second time.
+      await page.goBack()
+      await page.waitForTimeout(300)
+      expect(new URL(page.url()).pathname).toBe(new URL(s.base).pathname)
+      expect(await page.locator('.cal-range').count()).toBe(1)
+      await page.context().close()
+      await api.ok('posts.remove', { id: p.id })
+    }, 30_000)
+    test('Back from the queue returns to the week looked at, also after a post was opened and closed there', async () => {
+      const p = await api.ok('posts.save', {
+        channels: ['bluesky'],
+        text: 'Peek at me',
+        action: 'schedule',
+        scheduledAt: nextWeek(1, 12),
+      })
+      const page = await open('Laptop')
+      const range = page.locator('.cal-range')
+      await page.getByRole('button', { name: 'Next week' }).click()
+      await page.locator('.ev', { hasText: 'Peek at me' }).click()
+      const dialog = page.getByRole('dialog')
+      await dialog.waitFor({ timeout: T })
+      await page.keyboard.press('Escape')
+      await dialog.waitFor({ state: 'hidden', timeout: T })
+      await page.getByRole('button', { name: 'Next week' }).click()
+      const looked = await range.textContent()
+      await page
+        .getByRole('navigation', { name: 'Main' })
+        .getByRole('button', { name: /^Queue/ })
+        .click()
+      await page.locator('.queue').waitFor({ timeout: T })
+      await page.goBack()
+      await range.waitFor({ timeout: T })
+      await page.waitForTimeout(300)
+      expect(await range.textContent()).toBe(looked)
+      await page.context().close()
+      await api.ok('posts.remove', { id: p.id })
+    }, 30_000)
+  })
+})
+
+// On a phone: what a person needs next is on screen, not under the tab bar, the composer's
+// buttons or a message.
+describe('what is next stays in view on a phone', () => {
+  let s: Server, up: ReturnType<typeof startUpstream>, browser: Browser
+  beforeAll(async () => {
+    up = startUpstream()
+    s = await startServer({ upstream: up.url })
+    browser = await chromium.launch()
+    const api = await signIn(s, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    await api.ok('settings.saveGeneral', { timezone: 'UTC' })
+  })
+  afterAll(async () => {
+    await browser?.close()
+    await s.stop()
+    void up.stop()
+  })
+
+  async function phone(device = 'iPhone 13') {
+    const ctx = await browser.newContext({ ...devices[device] })
+    const page = await ctx.newPage()
+    await page.goto(s.base)
+    await page.locator('#code-in').fill(await s.code('full', 'Phone'))
+    await page.getByRole('button', { name: 'Unlock workspace' }).click()
+    await page.locator('#code-in').waitFor({ state: 'hidden', timeout: T })
+    return { ctx, page }
+  }
+  /** What a tap in the middle of the element lands on: true when it is the element itself. */
+  const tappable = (page: Page, selector: string) =>
+    page.evaluate((sel) => {
+      const e = document.querySelector(sel)!
+      const r = e.getBoundingClientRect()
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+      return !!hit && (hit === e || e.contains(hit))
+    }, selector)
+
+  describe('on a phone', () => {
+    test('a long conversation opens with its reply box and Send above the tab bar', async () => {
+      const api = await signIn(s, 'full', 'API')
+      const p = await api.ok('posts.save', { channels: ['x'], text: 'Long talk', action: 'now' })
+      const conv = (await waitForPost(api, p.id, 'published')).targets[0].remoteId
+      up.state.xMentions = Array.from({ length: 12 }, (_, i) => ({
+        id: String(500 + i),
+        text: `Message ${i}, long enough to take two lines on a phone screen like this one`,
+        author_id: '7',
+        conversation_id: conv,
+        created_at: new Date(Date.now() - (20 - i) * 60_000).toISOString(),
+      }))
+      await api.ok('inbox.sync')
+      const { ctx, page } = await phone()
+      await page.goto(s.base + 'inbox')
+      await page.locator('.th', { hasText: 'Message 11' }).click()
+      await page.locator('#reply-in').waitFor({ timeout: T })
+      await page.waitForTimeout(500)
+      // Tapping the reply box or Send reaches them, not the tab bar over them.
+      expect(await tappable(page, '#reply-in')).toBe(true)
+      expect(await tappable(page, '.replybox button[type=submit]')).toBe(true)
+      await ctx.close()
+    }, 30_000)
+
+    test('a post that cannot be saved says why where it can be seen, not under the buttons', async () => {
+      const { ctx, page } = await phone()
+      await page.getByRole('button', { name: 'New post' }).first().click()
+      await page.locator('#cm-text').fill('Written on the train')
+      await page.waitForTimeout(600)
+      await ctx.setOffline(true)
+      await page.getByRole('button', { name: 'Save draft' }).click()
+      const err = page.locator('.cm-dialog .err', { hasText: "Can't reach Wingpost" })
+      await err.waitFor({ timeout: T })
+      await page.waitForTimeout(1000) // the smooth scroll to it
+      expect(await tappable(page, '.cm-dialog .err')).toBe(true)
+      await ctx.setOffline(false)
+      await ctx.close()
+    }, 30_000)
+
+    test('a long message over the composer leaves its Close button free to tap', async () => {
+      const { ctx, page } = await phone()
+      await page.getByRole('button', { name: 'New post' }).first().click()
+      await page
+        .locator('.cm-dialog input[type=file]')
+        .first()
+        .setInputFiles({
+          name: 'IMG_0001 from the holiday at the beach.HEIC',
+          mimeType: 'image/heic',
+          buffer: Buffer.from('not a photo a browser can read'),
+        })
+      await page.locator('.toast').waitFor({ timeout: T })
+      await page.waitForTimeout(300)
+      expect(await tappable(page, '.cm-head button[aria-label=Close]')).toBe(true)
+      await ctx.close()
+    }, 30_000)
+
+    test('a day tapped in the month view opens its week at that day', async () => {
+      const api = await signIn(s, 'full', 'API')
+      // A post on each day of a week ahead, so the week is longer than the screen.
+      const now = new Date()
+      const toMonday = (8 - now.getUTCDay()) % 7 || 7
+      const d = now.getUTCDate() + toMonday + 7
+      const monday = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), d, 10)
+      for (let i = 0; i < 7; i++)
+        await api.ok('posts.save', {
+          channels: ['bluesky'],
+          text: `Day ${i} of the week`,
+          action: 'draft',
+          scheduledAt: new Date(monday + i * 86_400_000),
+        })
+      const sunday = new Date(monday + 6 * 86_400_000)
+      const { ctx, page } = await phone()
+      await page
+        .getByRole('group', { name: 'Calendar view' })
+        .getByRole('button', { name: 'Month' })
+        .click()
+      if (sunday.getUTCMonth() !== now.getUTCMonth())
+        await page.getByRole('button', { name: 'Next month', exact: true }).click()
+      const mon = sunday.toLocaleString('en', { month: 'short', timeZone: 'UTC' })
+      await page
+        .getByRole('button', { name: new RegExp(`^${mon} ${sunday.getUTCDate()}: 1 post`) })
+        .click()
+      const row = page.locator('.ag-row', { hasText: 'Day 6 of the week' })
+      await row.waitFor({ timeout: T })
+      await page.waitForTimeout(500)
+      // The day tapped is on screen, under the top bar and above the tab bar.
+      const r = (await row.boundingBox())!
+      const top = (await page.locator('.e-top').boundingBox())!
+      const nav = (await page.locator('.e-nav').boundingBox())!
+      expect({
+        belowTopBar: r.y >= top.y + top.height,
+        aboveTabBar: r.y + r.height <= nav.y,
+      }).toEqual({
+        belowTopBar: true,
+        aboveTabBar: true,
+      })
+      await ctx.close()
+    }, 30_000)
+  })
+})
+
+describe('the Calendar and Queue from the keyboard and when dropping', () => {
+  const T = 10_000
+  const up = startUpstream()
+  let s: Server
+  let browser: Browser
+  const see = (l: Locator, text?: string | RegExp) =>
+    (text ? l.filter({ hasText: text }) : l).first().waitFor({ timeout: T })
+  const onBody = (page: Page) => page.evaluate(() => document.activeElement === document.body)
+
+  beforeAll(async () => {
+    s = await startServer({ upstream: up.url })
+    browser = await chromium.launch()
+    const api = await signIn(s, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    await api.ok('settings.saveGeneral', { timezone: 'UTC' })
+  })
+  afterAll(async () => {
+    await browser?.close()
+    await s.stop()
+    void up.stop()
+  })
+
+  async function open(path = '') {
+    const ctx = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      timezoneId: 'UTC',
+    })
+    const page = await ctx.newPage()
+    await page.goto(s.base)
+    await page.getByRole('button', { name: SCOPE_LABEL.full, exact: true }).click()
+    await page.locator('#code-in').fill(await s.code('full', 'Laptop'))
+    await page.getByRole('button', { name: 'Unlock workspace' }).click()
+    await page.locator('#code-in').waitFor({ state: 'hidden', timeout: T })
+    if (path) await page.goto(s.base + path)
+    return page
+  }
+
+  /** Monday next week (UTC) at `hour`, plus `n` days: always ahead, and on the "Next week" page. */
+  const nextWeek = (n: number, hour: number, min = 0) => {
+    const now = new Date()
+    const ahead = (8 - now.getUTCDay()) % 7 || 7
+    return new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + ahead + n, hour, min),
+    )
+  }
+
+  test('after Show more loads the last posts with the keyboard, focus stays in the queue', async () => {
+    const api = await signIn(s, 'full', 'API')
+    const before = (await api.ok('state')).counts.draft
+    const ids: string[] = []
+    for (let i = 0; i < 101 - before; i++)
+      ids.push(
+        (await api.ok('posts.save', { channels: [], text: `Paged idea ${i}`, action: 'draft' })).id,
+      )
+    const page = await open('queue?filter=draft')
+    try {
+      await see(page.locator('.qmore'), '100 of 101')
+      await page.getByRole('button', { name: 'Show more' }).focus()
+      await page.keyboard.press('Enter')
+      await page.locator('.qmore').waitFor({ state: 'hidden', timeout: T })
+      expect(await page.locator('.qrow').count()).toBe(101)
+      await page.waitForTimeout(300)
+      expect(await onBody(page)).toBe(false)
+    } finally {
+      await page.context().close()
+      for (const id of ids) await api.ok('posts.remove', { id })
+    }
+  }, 40_000)
+
+  test('after deleting a post opened from the queue with the keyboard, focus stays in the queue', async () => {
+    const api = await signIn(s, 'full', 'API')
+    const keep = await api.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Stays in the queue',
+      action: 'schedule',
+      scheduledAt: nextWeek(1, 11),
+    })
+    const p = await api.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Delete me from the queue',
+      action: 'schedule',
+      scheduledAt: nextWeek(1, 12),
+    })
+    const page = await open('queue')
+    try {
+      const row = page.locator('.qrow', { hasText: 'Delete me from the queue' })
+      await see(row)
+      await row.focus()
+      await page.keyboard.press('Enter')
+      const dialog = page.getByRole('dialog')
+      await see(dialog)
+      const del = dialog.getByRole('button', { name: /Delete/ })
+      await del.waitFor({ timeout: T })
+      await del.focus()
+      await page.keyboard.press('Enter')
+      await dialog.getByRole('button', { name: /Click again/ }).press('Enter')
+      await see(page.locator('.toast'), 'Post deleted')
+      await row.waitFor({ state: 'hidden', timeout: T })
+      await page.waitForTimeout(300)
+      expect(await onBody(page)).toBe(false)
+    } finally {
+      await page.context().close()
+      await api.ok('posts.remove', { id: keep.id })
+      await api.call('posts.remove', { id: p.id })
+    }
+  }, 40_000)
+
+  test('a post dropped on the "+2 more" of a busy hour in the week moves to that hour', async () => {
+    const api = await signIn(s, 'full', 'API')
+    const busy = nextWeek(0, 10)
+    const ids: string[] = []
+    for (const t of ['Busy one', 'Busy two', 'Busy three', 'Busy four']) {
+      ids.push(
+        (
+          await api.ok('posts.save', {
+            channels: ['bluesky'],
+            text: t,
+            action: 'schedule',
+            scheduledAt: busy,
+          })
+        ).id,
+      )
+    }
+    const mover = await api.ok('posts.save', {
+      channels: ['x'],
+      text: 'Move me to the busy hour',
+      action: 'schedule',
+      scheduledAt: nextWeek(1, 15),
+    })
+    ids.push(mover.id)
+    const page = await open()
+    try {
+      await page.getByRole('button', { name: 'Next week' }).click()
+      const more = page.locator('.ev-more-btn', { hasText: '+2 more' })
+      await see(more)
+      await page.locator('.ev', { hasText: 'Move me to the busy hour' }).dragTo(more)
+      await see(page.locator('.toast'), 'Moved to')
+      await until(
+        async () => +new Date((await api.ok('posts.get', { id: mover.id })).scheduledAt) === +busy,
+      )
+    } finally {
+      await page.context().close()
+      for (const id of ids) await api.ok('posts.remove', { id })
+    }
+  }, 40_000)
+
+  test('a post at 10:30 let go in its own hour of the week stays at 10:30', async () => {
+    const api = await signIn(s, 'full', 'API')
+    const at = nextWeek(2, 10, 30)
+    const p = await api.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Half past',
+      action: 'schedule',
+      scheduledAt: at,
+    })
+    const page = await open()
+    try {
+      await page.getByRole('button', { name: 'Next week' }).click()
+      const card = page.locator('.ev', { hasText: 'Half past' })
+      await see(card)
+      const slot = page.getByRole('button', {
+        name: `New post on Wed ${at.getUTCDate()} at 10 AM`,
+        exact: true,
+      })
+      await card.dragTo(slot, { force: true, targetPosition: { x: 10, y: 5 } })
+      await page.waitForTimeout(800)
+      expect(+new Date((await api.ok('posts.get', { id: p.id })).scheduledAt)).toBe(+at)
+    } finally {
+      await page.context().close()
+      await api.ok('posts.remove', { id: p.id })
+    }
+  }, 40_000)
+
+  test('after opening a post from "+2 more" with the keyboard and closing it, focus is back in the week', async () => {
+    const api = await signIn(s, 'full', 'API')
+    const busy = nextWeek(3, 16)
+    const ids: string[] = []
+    for (const t of ['Crowd one', 'Crowd two', 'Crowd three', 'Crowd four'])
+      ids.push(
+        (
+          await api.ok('posts.save', {
+            channels: ['bluesky'],
+            text: t,
+            action: 'schedule',
+            scheduledAt: busy,
+          })
+        ).id,
+      )
+    const page = await open()
+    try {
+      await page.getByRole('button', { name: 'Next week' }).click()
+      const more = page.locator('.ev-more-btn', { hasText: '+2 more' })
+      await see(more)
+      await more.focus()
+      await page.keyboard.press('Enter')
+      const item = page.locator('.ev-more-item').first()
+      await see(item)
+      await item.focus()
+      await page.keyboard.press('Enter')
+      const dialog = page.getByRole('dialog')
+      await see(dialog)
+      await page.keyboard.press('Escape')
+      await dialog.waitFor({ state: 'hidden', timeout: T })
+      await page.waitForTimeout(300)
+      expect(await onBody(page)).toBe(false)
+    } finally {
+      await page.context().close()
+      for (const id of ids) await api.ok('posts.remove', { id })
+    }
+  }, 40_000)
+})

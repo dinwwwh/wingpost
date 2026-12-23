@@ -35,7 +35,7 @@ Before finishing, run `bun run format`, `bun run check` and the tests you touche
 
 - Keep it clear, concise and simple (owner's preference): plain words in UI copy, errors and docs; the simplest logic that works; no abstraction until it pays for itself.
 - Bun only (runtime, tests, bundler, compile). Pin dependency versions exactly. Use a well-known library before building something yourself.
-- Tests: **end-to-end only** (owner's rule). Start the real server with `startServer()` from `tests/harness.ts`, and mock only external services in `tests/upstream.ts`. No unit tests.
+- Tests: **end-to-end only** (owner's rule). Start the real server with `startServer()` from `tests/harness.ts`, and mock only external services in `tests/upstream.ts`. No unit tests. Browser tests start with `openBrowser()` from `tests/browser.ts`; keep each file under about 3 minutes, as the longest one sets how long CI takes.
 - Name and group tests for the end user, not the code (owner's rule): one file per thing a person does (`sign-in-and-access`, `connect-a-channel`, `publish-a-post`, `back-up-and-restore`, `ai-agents`...), and test names that say what the person sees ("a Draft session cannot publish", "a failed post can be retried"), never internals (router, scope check, migration ids). Put a new test in the file whose task it belongs to.
 - Secrets are write-only (owner's rule): never return a stored secret from any API, MCP tool, export, log or audit entry, whatever the scope. Return set/not set and updatedAt only. Add an e2e check when you touch secrets.
 - Every user-visible change that someone makes goes in the audit log (`inst.audit.add` / `auditPost`) as a short plain sentence. Kept 90 days.

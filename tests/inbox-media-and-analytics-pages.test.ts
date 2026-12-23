@@ -1,0 +1,1270 @@
+// The Inbox, Media and Analytics pages in the browser.
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+
+import { type Browser, chromium, devices, type Locator, type Page } from 'playwright'
+
+import { type Scope, SCOPE_LABEL } from '../src/core/scopes'
+import { browser, errors, gone, login, openBrowser, s, see, shot, T, track, up } from './browser'
+import {
+  connectAll,
+  connectMastodon,
+  connectTelegram,
+  mp4,
+  PNG,
+  type Server,
+  serverDb,
+  signIn,
+  startServer,
+  until,
+  upload,
+  uploadPng,
+  waitForPost,
+} from './harness'
+import { startUpstream } from './upstream'
+
+openBrowser()
+
+describe('the inbox, media and analytics pages', () => {
+  test('inbox, media and analytics show real data', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    await connectAll(c)
+    const m = await uploadPng(c, 'cover.png', '')
+    const p = await c.ok('posts.save', {
+      channels: ['x', 'bluesky'],
+      text: 'Analytics day',
+      media: [{ id: m.id, alt: 'A cover' }],
+      action: 'now',
+    })
+    const hourAgo = new Date(Date.now() - 61 * 60_000).toISOString()
+    const got = await waitForPost(c, p.id, 'published')
+    up.state.xMentions = [
+      {
+        id: '901',
+        text: 'Nice one',
+        author_id: '7',
+        conversation_id: got.targets.find((t: any) => t.channelId === 'x').remoteId,
+        created_at: hourAgo,
+      },
+    ]
+    await c.ok('inbox.sync')
+
+    const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    await login(page, 'full', 'Desk')
+    await page.getByRole('button', { name: /^Inbox/ }).click()
+    await see(page.locator('.th'), 'Xavier')
+    await see(page.locator('.th', { hasText: 'Xavier' }).locator('.th-time'), /^1 hour ago$/)
+    // A reply says when it is close to the channel's limit, and can't be sent past it.
+    const box = page.locator('#reply-in')
+    await box.fill('a'.repeat(281))
+    await see(page.locator('.reply-left'), /^1 over$/)
+    expect(await page.getByRole('button', { name: 'Send' }).isDisabled()).toBe(true)
+    // Enter sends; Shift+Enter starts a new line.
+    await box.fill('Thanks!')
+    await box.press('Shift+Enter')
+    await box.pressSequentially('See you')
+    await box.press('Enter')
+    await see(page.locator('.msg-me'), 'See you')
+    expect(await page.locator('.msg-me .bubble').last().textContent()).toBe('Thanks!\nSee you')
+    await shot(page, '07-inbox')
+    await page.getByRole('button', { name: 'Media' }).click()
+    await see(page.locator('.mtile'), 'cover.png')
+    await page.locator('.mtile').first().click()
+    await shot(page, '08-media')
+    await page.getByRole('button', { name: 'Analytics' }).click()
+    await see(page.locator('.kpi').nth(1), '500')
+    await shot(page, '09-analytics')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await see(page.locator('.kpi').nth(1), '500')
+    await shot(page, '09b-phone-analytics')
+    await page.close()
+  }, 60_000)
+
+  test('analytics offers only channels with numbers, and shows all channels again when the one picked is removed', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    await connectAll(c)
+    await connectTelegram(c)
+    await connectMastodon(c)
+    const name = async (id: string) => {
+      const ch = (await c.ok<any[]>('channels.list')).find((x) => x.id === id)
+      return ch.account?.name ?? ch.name
+    }
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'full', 'Numbers')
+    await page.goto(s.base + 'analytics')
+    const chips = page.locator('.an-chs .anch')
+    await see(chips, await name('mastodon'))
+    // Telegram reports no numbers, so there is nothing to pick it for.
+    expect(await chips.allInnerTexts()).not.toContain(await name('telegram'))
+    await chips.filter({ hasText: await name('mastodon') }).click()
+    await see(page.locator('.anch-on'), await name('mastodon'))
+    await c.ok('channels.remove', { id: 'mastodon' })
+    // The app checks again when its window comes back into focus.
+    await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+    await see(page.locator('.anch-on'), 'All channels')
+    await page.close()
+  })
+
+  test('alt text typed in Media is saved when you go Back', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    const m = await uploadPng(c, 'back.png', '')
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'full', 'Alt')
+    await page.goto(s.base + 'calendar')
+    await page.getByRole('button', { name: 'Media' }).click()
+    await page.locator('.mtile', { hasText: 'back.png' }).click()
+    await page.getByLabel('Alt text').fill('A blue square')
+    await page.goBack()
+    await until(
+      async () =>
+        (await c.ok('media.list')).items.find((x: any) => x.id === m.id).alt === 'A blue square',
+    )
+    await c.ok('media.remove', { id: m.id })
+    await page.close()
+  })
+
+  test('a reply being written stays with its conversation', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    await connectAll(c)
+    const p = await c.ok('posts.save', { channels: ['x'], text: 'Two replies', action: 'now' })
+    const conv = (await waitForPost(c, p.id, 'published')).targets[0].remoteId
+    const mention = (id: string, author: string, text: string) => ({
+      id,
+      text,
+      author_id: author,
+      conversation_id: conv,
+      created_at: new Date().toISOString(),
+    })
+    up.state.xMentions = [mention('960', '7', 'First to reply')]
+    await c.ok('inbox.sync')
+    const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    await login(page, 'full', 'Desk')
+    await page.getByRole('button', { name: /^Inbox/ }).click()
+    await see(page.locator('.ib-pane'), 'First to reply')
+    const box = page.locator('#reply-in')
+    await box.fill('Thanks, first!')
+    // A newer conversation comes in: the open one stays open, with its words.
+    up.state.xMentions = [mention('961', '8', 'Second to reply')]
+    await page.getByRole('button', { name: 'Check for replies' }).click()
+    await see(page.locator('.th').first(), 'Second to reply')
+    await see(page.locator('.ib-pane'), 'First to reply')
+    expect(await box.inputValue()).toBe('Thanks, first!')
+    // Another filter: the newer conversation, never opened, stays unread.
+    await page.locator('.ib-filters .fi', { hasText: 'Bluesky' }).click()
+    await gone(page.locator('.th', { hasText: 'Second to reply' }))
+    await page.waitForLoadState('networkidle')
+    const second = (await c.ok('inbox.threads', {})).threads.find(
+      (t: any) => t.snippet === 'Second to reply',
+    )
+    expect(second.unread).toBe(true)
+    await page.locator('.ib-filters .fi').first().click()
+    await see(page.locator('.th').first(), 'Second to reply')
+    // Each conversation keeps its own unsent reply.
+    await page.locator('.th', { hasText: 'Second to reply' }).click()
+    await see(page.locator('.ib-pane'), 'Second to reply')
+    expect(await box.inputValue()).toBe('')
+    await page.locator('.th', { hasText: 'First to reply' }).click()
+    expect(await box.inputValue()).toBe('Thanks, first!')
+    // Done on the open conversation opens the next one.
+    await page.locator('.th', { hasText: 'Second to reply' }).click()
+    await see(page.locator('.ib-pane .bubble'), 'Second to reply')
+    await page.locator('.ib-head').getByRole('button', { name: 'Done' }).click()
+    await see(page.locator('.ib-pane .bubble'), 'First to reply')
+    await see(page.locator('.ib-head').getByRole('button', { name: 'Done' }))
+    await page.close()
+  }, 30_000)
+
+  test('on a phone, Return in a reply starts a new line, and Send sends it', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    await connectAll(c)
+    const p = await c.ok('posts.save', { channels: ['x'], text: 'Where to buy', action: 'now' })
+    const conv = (await waitForPost(c, p.id, 'published')).targets[0].remoteId
+    up.state.xMentions = [
+      {
+        id: '962',
+        text: 'Where can I buy it?',
+        author_id: '7',
+        conversation_id: conv,
+        created_at: new Date().toISOString(),
+      },
+    ]
+    await c.ok('inbox.sync')
+    const ctx = await browser.newContext({ ...devices['iPhone 13'], deviceScaleFactor: 1 })
+    const page = track(await ctx.newPage())
+    await login(page, 'full', 'Phone')
+    await page.goto(s.base + 'inbox')
+    await page.locator('.th', { hasText: 'Where can I buy it?' }).click()
+    const box = page.locator('#reply-in')
+    await box.tap()
+    await box.pressSequentially('Two ways:')
+    await page.keyboard.press('Enter')
+    await box.pressSequentially('the shop or the site.')
+    const sent = () => up.seen.filter((x) => JSON.stringify(x.body ?? '').includes('Two ways'))
+    expect(sent()).toHaveLength(0)
+    expect(await box.inputValue()).toBe('Two ways:\nthe shop or the site.')
+    await page.getByRole('button', { name: 'Send', exact: true }).tap()
+    await see(page.locator('.toast'), 'Reply sent')
+    expect(JSON.stringify(sent()[0].body)).toContain('Two ways:\\nthe shop or the site.')
+    await ctx.close()
+  }, 30_000)
+
+  test('a new reply in the open conversation shows there, and a channel that could not be checked or was left out says so', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    await connectAll(c)
+    const p = await c.ok('posts.save', { channels: ['x'], text: 'Open one', action: 'now' })
+    const conv = (await waitForPost(c, p.id, 'published')).targets[0].remoteId
+    const mention = (id: string, text: string) => ({
+      id,
+      text,
+      author_id: '7',
+      conversation_id: conv,
+      created_at: new Date().toISOString(),
+    })
+    up.state.xMentions = [mention('970', 'First question')]
+    await c.ok('inbox.sync')
+    const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    await page.clock.install()
+    await login(page, 'full', 'Desk')
+    await page.getByRole('button', { name: /^Inbox/ }).click()
+    await see(page.locator('.ib-pane .bubble'), 'First question')
+    // A background check brings the next message; the list's next look shows it in the pane too.
+    up.state.xMentions = [mention('971', 'Second question'), mention('970', 'First question')]
+    await c.ok('inbox.sync')
+    await page.clock.fastForward(61_000)
+    await see(page.locator('.ib-pane'), 'Second question')
+    await gone(page.locator('.th .udot'))
+    // Done just as a third comes in, not yet on screen: that one keeps it open, and it shows.
+    up.state.xMentions = [mention('972', 'Third question'), ...up.state.xMentions]
+    await c.ok('inbox.sync')
+    await page.locator('.ib-head').getByRole('button', { name: 'Done' }).click()
+    await see(page.locator('.toast'), 'A new message came in, so it stays open')
+    await see(page.locator('.ib-pane .bubble'), 'Third question')
+    expect((await c.ok('inbox.threads', {})).threads.map((t: any) => t.snippet)).toContain(
+      'Third question',
+    )
+    // Answered from another device, and a message written just before that comes in late: both
+    // show here, so Done finishes it.
+    const key = (await c.ok('inbox.threads', {})).threads.find(
+      (t: any) => t.snippet === 'Third question',
+    ).key
+    await c.ok('inbox.reply', { key, text: 'Answering all' })
+    up.state.xMentions = [
+      { ...mention('973', 'Late one'), created_at: new Date(Date.now() - 30_000).toISOString() },
+      ...up.state.xMentions,
+    ]
+    await c.ok('inbox.sync')
+    await page.clock.fastForward(61_000)
+    await see(page.locator('.ib-pane'), 'Late one')
+    await see(page.locator('.ib-pane'), 'Answering all')
+    await page.locator('.ib-head').getByRole('button', { name: 'Done' }).click()
+    await see(page.locator('.toast'), 'Marked as done')
+    await until(async () => (await c.ok('inbox.thread', { key })).done)
+
+    // A check that fails says so, and why, until one works.
+    up.fail['api.x.com/2/users/42/mentions'] = {
+      status: 500,
+      body: { title: 'Server down' },
+      times: 1,
+    }
+    await page.getByRole('button', { name: 'Check for replies' }).click()
+    await see(page.locator('.toast'), 'X could not be checked.')
+    await see(page.locator('.ib-list .qpaused'), 'Replies on X could not be checked:')
+    await page.getByRole('button', { name: 'Check for replies' }).click()
+    await gone(page.locator('.ib-list .qpaused'))
+    // Reply checks on X turned off: checking now says X was left out.
+    await c.ok('channels.setInboxEvery', { id: 'x', minutes: 0 })
+    await page.getByRole('button', { name: 'Check for replies' }).click()
+    await see(page.locator('.toast'), /\. X was not checked: its reply checks are off\.$/)
+    await c.ok('channels.setInboxEvery', { id: 'x', minutes: 30 })
+    await page.close()
+  }, 30_000)
+
+  test('on a phone, what you open comes into view, and a listed conversation stays unread', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    await connectAll(c)
+    const p = await c.ok('posts.save', { channels: ['x'], text: 'Phone day', action: 'now' })
+    const got = await waitForPost(c, p.id, 'published')
+    up.state.xMentions = [
+      {
+        id: '950',
+        text: 'Seen on my phone',
+        author_id: '7',
+        conversation_id: got.targets[0].remoteId,
+        created_at: new Date().toISOString(),
+      },
+    ]
+    await c.ok('inbox.sync')
+    const unread = async () =>
+      (await c.ok('inbox.threads', {})).threads.find((t: any) => t.snippet === 'Seen on my phone')
+        .unread
+    const ctx = await browser.newContext({ ...devices['iPhone 13'] })
+    const page = track(await ctx.newPage())
+    await login(page, 'full', 'iPhone')
+    await page.getByRole('button', { name: /^Inbox/ }).click()
+    const row = page.locator('.th', { hasText: 'Seen on my phone' })
+    await see(row)
+    // Listing it does not open it, so it stays unread, and no empty pane sits under the list.
+    expect(await page.locator('.ib-head').count()).toBe(0)
+    expect(await page.locator('.ib-pane').count()).toBe(0)
+    expect(await unread()).toBe(true)
+    await row.click()
+    await see(page.locator('.ib-head'), 'Xavier')
+    await until(async () => {
+      const b = (await page.locator('.ib-head').boundingBox())!
+      return b.y > 0 && b.y < page.viewportSize()!.height / 2
+    })
+    expect(await unread()).toBe(false)
+    // An uploaded file's details open under the files, in view, to add its alt text.
+    await page.getByRole('button', { name: 'Media' }).click()
+    await page
+      .locator('.med input[type=file]')
+      .setInputFiles({ name: 'pocket.png', mimeType: 'image/png', buffer: PNG })
+    const side = page.getByRole('complementary', { name: 'File details' })
+    await see(side.locator('.med-name'), 'pocket.png')
+    await until(async () => {
+      const b = (await side.boundingBox())!
+      return b.y > 0 && b.y < page.viewportSize()!.height / 2
+    })
+    // An account tapped in Settings › Channels opens under the list, in view.
+    await page.getByRole('button', { name: 'Settings' }).click()
+    await page.locator('.set-nav').getByRole('button', { name: 'Channels' }).click()
+    await page.locator('.prow-main').last().click()
+    await until(async () => {
+      const b = (await page.locator('.cd-title').boundingBox())!
+      return b.y > 0 && b.y < page.viewportSize()!.height / 2
+    })
+    await ctx.close()
+  }, 30_000)
+
+  test('on a tablet the inbox opens at the top of its list, and a long conversation keeps its newest message in view', async () => {
+    const fresh = await startServer({ upstream: up.url })
+    const at = (min: number) => new Date(Date.now() - min * 60_000).toISOString()
+    const mention = (id: string, text: string, convo: string, min: number) => ({
+      id,
+      text,
+      author_id: '7',
+      conversation_id: convo,
+      created_at: at(min),
+    })
+    try {
+      const c = await signIn(fresh, 'full', 'API')
+      await c.ok('settings.finishSetup')
+      await connectAll(c)
+      // The newest conversation is a long one; 30 more people wrote before it.
+      up.state.xMentions = [
+        ...Array.from({ length: 30 }, (_, i) =>
+          mention(`long${i}`, `Message ${i}`, 'long', 30 - i),
+        ),
+        ...Array.from({ length: 30 }, (_, i) => mention(`m${i}`, `hi ${i}`, `c${i}`, 40 + i)),
+      ]
+      await c.ok('inbox.sync')
+      const open = async (viewport: { width: number; height: number }) => {
+        const page = track(await browser.newPage({ viewport }))
+        await page.goto(`${fresh.base}inbox`)
+        await page.locator('#code-in').fill(await fresh.code('full', 'Laptop'))
+        await page.getByRole('button', { name: 'Unlock workspace' }).click()
+        await see(page.locator('.bubble'), 'Message 29')
+        return page
+      }
+      // On a tablet the conversation sits under the list: the one opened by itself leaves the
+      // page where it is.
+      const tablet = await open({ width: 820, height: 1180 })
+      await Bun.sleep(300)
+      expect(await tablet.evaluate(() => scrollY)).toBe(0)
+      await tablet.close()
+      // Side by side, a reply sent and one that comes in both show at the bottom of the pane.
+      const page = await open({ width: 1280, height: 800 })
+      const inView = async (text: string) => {
+        const pane = (await page.locator('.ib-thread').boundingBox())!
+        const b = (await page.locator('.bubble', { hasText: text }).boundingBox())!
+        return b.y + b.height <= pane.y + pane.height + 1
+      }
+      expect(await inView('Message 29')).toBe(true)
+      await page.getByLabel('Reply').fill('Thanks, all')
+      await page.getByRole('button', { name: 'Send' }).click()
+      await see(page.locator('.bubble'), 'Thanks, all')
+      await until(() => inView('Thanks, all'))
+      up.state.xMentions.push(mention('long30', 'One more', 'long', 0))
+      await page.getByRole('button', { name: 'Check for replies' }).click()
+      await see(page.locator('.bubble'), 'One more')
+      await until(() => inView('One more'))
+      await page.close()
+    } finally {
+      up.state.xMentions = []
+      await fresh.stop()
+    }
+  }, 30_000)
+
+  test('with no channel set up, the inbox says how to start getting replies', async () => {
+    const fresh = await startServer({ upstream: up.url })
+    const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    try {
+      await (await signIn(fresh, 'full', 'API')).ok('settings.finishSetup')
+      await page.goto(fresh.base)
+      await page.locator('#code-in').fill(await fresh.code('full', 'Laptop'))
+      await page.getByRole('button', { name: 'Unlock workspace' }).click()
+      await page.getByRole('button', { name: /^Inbox/ }).click()
+      await see(page.locator('.empty'), 'No channel gets replies yet.')
+      await page.locator('.empty').getByRole('button', { name: 'Set up channels' }).click()
+      await until(async () => page.url().endsWith('/settings/channels'))
+    } finally {
+      await page.close()
+      await fresh.stop()
+    }
+  }, 30_000)
+
+  test('a Mastodon reply counts the name it starts with, so Send is off when that makes it too long', async () => {
+    // Its own server: the tests after this one need Mastodon not set up.
+    const fresh = await startServer({ upstream: up.url })
+    const page = track(await browser.newPage({ ...devices['iPhone 13'] }))
+    try {
+      const c = await signIn(fresh, 'full', 'API')
+      await c.ok('settings.finishSetup')
+      await connectMastodon(c)
+      const p = await c.ok('posts.save', { channels: ['mastodon'], text: 'Name me', action: 'now' })
+      const id = (await waitForPost(c, p.id, 'published')).targets[0].remoteId
+      up.state.mastoNotifications = [
+        {
+          id: 'dee1',
+          type: 'mention',
+          created_at: new Date().toISOString(),
+          account: { id: '14', username: 'dee', acct: 'dee@other.example', display_name: 'Dee' },
+          status: { id: 'dee-s1', in_reply_to_id: id, content: '<p>Hi</p>', visibility: 'public' },
+        },
+      ]
+      await c.ok('inbox.sync')
+      await page.goto(fresh.base)
+      await page.locator('#code-in').fill(await fresh.code('full', 'Phone'))
+      await page.getByRole('button', { name: 'Unlock workspace' }).click()
+      await page.goto(fresh.base + 'inbox')
+      await page.locator('.th', { hasText: 'Dee' }).click()
+      // 498 letters fit Mastodon's 500, but "@dee@other.example " goes first (counted as "@dee ").
+      await page.locator('#reply-in').fill('a'.repeat(498))
+      await see(page.locator('.reply-left'), /^3 over$/)
+      expect(await page.getByRole('button', { name: 'Send' }).isDisabled()).toBe(true)
+      // Naming them yourself counts once.
+      await page.locator('#reply-in').fill(`@dee@other.example ${'a'.repeat(490)}`)
+      await see(page.locator('.reply-left'), /^5 left$/)
+    } finally {
+      up.state.mastoNotifications = []
+      await page.close()
+      await fresh.stop()
+    }
+  }, 30_000)
+
+  test('with long lists, what you open is in view: a conversation with its reply box, a file with its details', async () => {
+    const fresh = await startServer({ upstream: up.url })
+    try {
+      const api = await signIn(fresh, 'full', 'API')
+      await connectAll(api)
+      await api.ok('settings.finishSetup')
+      up.state.xMentions = Array.from({ length: 30 }, (_, i) => ({
+        id: String(7000 + i),
+        text: `@me question ${i}`,
+        author_id: '7',
+        conversation_id: String(7500 + i),
+        created_at: new Date(Date.now() - i * 60_000).toISOString(),
+      }))
+      // One long conversation: it opens at its newest message.
+      for (let i = 1; i <= 40; i++)
+        up.state.xMentions.push({
+          id: String(8000 + i),
+          text: `@me and another thing, number ${i}`,
+          author_id: '7',
+          conversation_id: '7525',
+          created_at: new Date(Date.now() - 25 * 60_000 + i * 1000).toISOString(),
+        })
+      await api.ok('inbox.sync')
+      for (let i = 0; i < 40; i++) await uploadPng(api, `file-${i}.png`)
+      const inView = async (l: Locator) => {
+        await until(async () => {
+          const b = (await l.boundingBox())!
+          return b.y >= 0 && b.y + b.height <= 800
+        })
+      }
+      // A laptop, where the list and the detail sit side by side, and a tablet, where the detail
+      // wraps under the list.
+      for (const width of [1280, 800]) {
+        const page = track(await browser.newPage({ viewport: { width, height: 800 } }))
+        await page.goto(fresh.base)
+        await page.locator('#code-in').fill(await fresh.code('full', 'Laptop'))
+        await page.getByRole('button', { name: 'Unlock workspace' }).click()
+        await page.getByRole('button', { name: /^Inbox/ }).click()
+        await page.locator('.th', { hasText: 'number 40' }).click()
+        await see(page.locator('.bubble'), 'question 25')
+        await inView(page.locator('.bubble', { hasText: 'number 40' }))
+        await inView(page.locator('.replybox'))
+        if (width === 1280) {
+          // The list scrolls by itself, so the page is no longer than the window and its margins.
+          expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThan(
+            1000,
+          )
+        }
+        await page.getByRole('button', { name: 'Media' }).click()
+        await page.locator('.mtile').last().click()
+        await inView(page.locator('.med-side .med-name'))
+        await page.close()
+      }
+    } finally {
+      up.state.xMentions = []
+      await fresh.stop()
+    }
+  }, 60_000)
+
+  test('a file uploaded on the Media page gets alt text, and can be deleted; an iPhone photo goes as a JPEG', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await api.ok('settings.finishSetup')
+    const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    await login(page, 'full', 'Laptop')
+    await page.getByRole('button', { name: 'Media' }).click()
+    // The picker offers only the types Wingpost takes, so an iPhone sends HEIC photos as JPEG.
+    expect(await page.locator('.med input[type=file]').getAttribute('accept')).toBe(
+      'image/jpeg,image/png,image/gif,image/webp,video/mp4,video/quicktime,video/webm',
+    )
+    await page
+      .locator('.med input[type=file]')
+      .setInputFiles({ name: 'sunrise.png', mimeType: 'image/png', buffer: PNG })
+    await see(page.locator('.toast'), 'Uploaded sunrise.png')
+    const tile = page.locator('.mtile', { hasText: 'sunrise.png' })
+    await see(tile, 'No alt text')
+    // The new file opens on the side, where its alt text is saved on leaving the box.
+    const side = page.getByRole('complementary', { name: 'File details' })
+    await see(side.locator('.med-name'), 'sunrise.png')
+    await side.getByLabel('Alt text').fill('The sun over the sea')
+    await side.getByLabel('Alt text').blur()
+    await see(page.locator('.toast'), 'Alt text saved')
+    await gone(tile.locator('.mtile-warn'))
+    const { items } = await api.ok('media.list')
+    expect(items.find((m: any) => m.name === 'sunrise.png').alt).toBe('The sun over the sea')
+
+    // Deleting asks once: the first click only arms the button.
+    await side.getByRole('button', { name: 'Delete' }).click()
+    expect(await tile.count()).toBe(1)
+    await side.getByRole('button', { name: 'Click again to delete' }).click()
+    await see(page.locator('.toast'), 'Deleted sunrise.png')
+    await gone(tile)
+
+    // An iPhone photo (HEIC) goes as a JPEG where the browser can read it (Safari; here a photo
+    // Chromium can read stands in), and the server says what to do where it cannot.
+    const file = page.locator('.med input[type=file]')
+    await file.setInputFiles({ name: 'IMG_7.HEIC', mimeType: 'image/heic', buffer: PNG })
+    await see(page.locator('.toast'), 'Uploaded IMG_7.jpg')
+    const heic = Buffer.from('\0\0\0\x18ftypheic\0\0\0\0mif1heic')
+    await file.setInputFiles({ name: 'IMG_8.HEIC', mimeType: 'image/heic', buffer: heic })
+    await see(page.locator('.toast'), 'IMG_8.HEIC is an iPhone photo (HEIC).')
+    const after = (await api.ok('media.list')).items.map((m: any) => [m.name, m.mime])
+    expect(after).toContainEqual(['IMG_7.jpg', 'image/jpeg'])
+    expect(after.map((m: any) => m[0])).not.toContain('IMG_8.HEIC')
+    // A file picked while another still goes up goes up too.
+    await file.setInputFiles({ name: 'one.png', mimeType: 'image/png', buffer: PNG })
+    await file.setInputFiles({ name: 'two.png', mimeType: 'image/png', buffer: PNG })
+    await until(async () => {
+      const names = (await api.ok('media.list')).items.map((m: any) => m.name)
+      return names.includes('one.png') && names.includes('two.png')
+    })
+    await gone(page.getByRole('button', { name: 'Uploading…' }))
+    // A video shows how long it is.
+    const clip = { name: 'walk.mp4', mimeType: 'video/mp4', buffer: Buffer.from(mp4(75)) }
+    await file.setInputFiles(clip)
+    await see(side.locator('.med-name'), 'walk.mp4')
+    await see(side.locator('dd', { hasText: '1:15' }))
+    await page.close()
+  }, 30_000)
+
+  test('no errors in the browser console', () => {
+    expect(errors).toEqual([])
+  })
+})
+
+describe('a file opened in a tab of its own', () => {
+  /** A real WebM video: 32 x 24 pixels, red, 0.4 seconds. */
+  const WEBM = Buffer.from(
+    'GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAIUEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHYTbuMU6uEElTDZ1OsggEeTbuMU6uEHFO7a1OsggH+7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsirXsYMPQkBNgI1MYXZmNjAuMTYuMTAwV0GNTGF2ZjYwLjE2LjEwMESJiEB5AAAAAAAAFlSua8GuAQAAAAAAADjXgQFzxYgIvorIioVTdJyBACK1nIN1bmSIgQCGhVZfVlA4g4EBI+ODhAvrwgDgibCBILqBGJqBAhJUw2f8c3OgY8CAZ8iaRaOHRU5DT0RFUkSHjUxhdmY2MC4xNi4xMDBzc9ZjwItjxYgIvorIioVTdGfIoUWjh0VOQ09ERVJEh5RMYXZjNjAuMzEuMTAyIGxpYnZweGfIoUWjiERVUkFUSU9ORIeTMDA6MDA6MDAuNDAwMDAwMDAwAB9DtnXa54EAo76BAACAEAMAnQEqIAAYAABHCIWFiIWEiAICAnWqA/gD+gIIWQy9AP79bvP/45k3MMT/jm3/8WE8DijI//FRAKOVgQDIALEBAAEQEAAYABhYL/QACHAAHFO7a5G7j7OBALeK94EB8YIBn/CBAw==',
+    'base64',
+  )
+
+  test('a video from the library plays, with nothing blocked', async () => {
+    const c = await signIn(s, 'full', 'API')
+    const v = await upload(c, WEBM, 'clip.webm')
+    const ctx = await browser.newContext()
+    const [name, value] = c.cookie.split('=')
+    await ctx.addCookies([{ name, value, url: s.base }])
+    const page = await ctx.newPage()
+    const blocked: string[] = []
+    page.on('console', (m) => {
+      if (m.text().includes('Content Security Policy')) blocked.push(m.text())
+    })
+    // As "Open video in new tab", or a pasted "Copy video address".
+    await page.goto(s.base + v.path)
+    await page.waitForFunction(() => document.querySelector('video')?.videoWidth, null, {
+      timeout: T,
+    })
+    expect(blocked).toEqual([])
+    await ctx.close()
+  })
+})
+
+describe('the Inbox screen', () => {
+  let browser2: Browser
+  const live: { s: Server; up: ReturnType<typeof startUpstream> }[] = []
+  beforeAll(async () => {
+    browser2 = await chromium.launch()
+  })
+  afterAll(async () => {
+    await browser2?.close()
+    for (const x of live) {
+      await x.s.stop()
+      void x.up.stop()
+    }
+  })
+  /** A server of its own with a post out on `channels`, and a page signed in, its clock faked. */
+  async function fresh(channels: string[]) {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url })
+    live.push({ s: s2, up: up2 })
+    const api = await signIn(s2, 'full', 'API')
+    await api.ok('settings.finishSetup')
+    await connectAll(api)
+    const p = await api.ok('posts.save', { channels, text: 'Launch day', action: 'now' })
+    const post = await waitForPost(api, p.id, 'published')
+    const remote = (ch: string) => post.targets.find((t: any) => t.channelId === ch).remoteId
+    const open = async () => {
+      const page = await browser2.newPage({ viewport: { width: 1440, height: 900 } })
+      await page.clock.install()
+      await page.goto(s2.base)
+      await page.getByRole('button', { name: SCOPE_LABEL.full, exact: true }).click()
+      await page.locator('#code-in').fill(await s2.code('full', 'Desk'))
+      await page.getByRole('button', { name: 'Unlock workspace' }).click()
+      await gone(page.locator('#code-in'))
+      return page
+    }
+    return { up2, api, remote, open, base: s2.base }
+  }
+  const xMention = (conv: string, id: string, text: string, at = new Date()) => ({
+    id,
+    text,
+    author_id: '7',
+    conversation_id: conv,
+    created_at: at.toISOString(),
+  })
+
+  test('a message dated before your answer that comes in late shows in the open conversation', async () => {
+    const { up2, api, remote, open, base } = await fresh(['x'])
+    up2.state.xMentions = [xMention(remote('x'), '910', 'Is it out?')]
+    await api.ok('inbox.sync')
+    const page = await open()
+    await page.goto(base + 'inbox')
+    await see(page.locator('.ib-pane .bubble'), 'Is it out?')
+    await page.locator('#reply-in').fill('Yes, today!')
+    await page.getByRole('button', { name: 'Send', exact: true }).click()
+    await see(page.locator('.ib-pane .bubble'), 'Yes, today!')
+    // Written just before the answer, it comes with X's next check.
+    up2.state.xMentions = [
+      xMention(remote('x'), '911', 'Where can I buy it?', new Date(Date.now() - 20_000)),
+      ...up2.state.xMentions,
+    ]
+    expect((await api.ok('inbox.sync')).added).toBe(1)
+    await page.clock.fastForward(61_000)
+    await see(page.locator('.ib-pane .bubble'), 'Where can I buy it?')
+    await page.close()
+  }, 45_000)
+
+  test('a conversation whose channel was removed on another device closes', async () => {
+    const { up2, api, remote, open, base } = await fresh(['x'])
+    up2.state.xMentions = [xMention(remote('x'), '920', 'Old account question')]
+    await api.ok('inbox.sync')
+    const page = await open()
+    await page.goto(base + 'inbox')
+    await see(page.locator('.ib-pane .bubble'), 'Old account question')
+    await api.ok('channels.remove', { id: 'x' })
+    await page.clock.fastForward(61_000)
+    await see(page.locator('.ib-list .empty'), 'All caught up.')
+    await gone(page.locator('.ib-pane .bubble'))
+    expect(await page.locator('#reply-in').count()).toBe(0)
+    await page.close()
+  }, 45_000)
+
+  test('a screen reader hears which channel each conversation is on, and the Inbox count as unread', async () => {
+    const { up2, api, remote, open, base } = await fresh(['bluesky', 'facebook'])
+    const now = new Date().toISOString()
+    up2.state.bskyNotifications = [
+      {
+        uri: 'at://did:plc:ann/app.bsky.feed.post/r1',
+        cid: 'rc1',
+        reason: 'reply',
+        indexedAt: now,
+        author: { did: 'did:plc:ann', handle: 'ann.bsky.social', displayName: 'Ann' },
+        record: {
+          text: 'Congrats!',
+          createdAt: now,
+          reply: {
+            root: { uri: remote('bluesky'), cid: 'cid1' },
+            parent: { uri: remote('bluesky'), cid: 'cid1' },
+          },
+        },
+      },
+    ]
+    up2.state.fbComments = [
+      { id: '555_1_c1', from: { id: '77', name: 'Fiona' }, message: 'Love it', created_time: now },
+    ]
+    await api.ok('inbox.sync')
+    const page = await open()
+    expect(await page.locator('.e-nav .nav', { hasText: 'Inbox' }).ariaSnapshot()).toStartWith(
+      '- button "Inbox 2 unread"',
+    )
+    await page.goto(base + 'inbox')
+    await see(page.locator('.th'), 'Love it')
+    const names = await Promise.all(
+      ['Congrats!', 'Love it'].map((t) => page.locator('.th', { hasText: t }).ariaSnapshot()),
+    )
+    const channels = await api.ok<any[]>('channels.list')
+    const name = (id: string) => channels.find((x) => x.id === id).name
+    expect(names[0]).toStartWith(`- button "${name('bluesky')} Ann`)
+    expect(names[1]).toStartWith(`- button "${name('facebook')} Fiona`)
+    await page.close()
+  }, 45_000)
+})
+
+describe('the Analytics screen', () => {
+  let s: Server, up: ReturnType<typeof startUpstream>, browser: Browser
+  async function login(page: Page, srv: Server, scope: Scope, name: string) {
+    await page.goto(srv.base)
+    await page.getByRole('button', { name: SCOPE_LABEL[scope], exact: true }).click()
+    await page.locator('#code-in').fill(await srv.code(scope, name))
+    await page.getByRole('button', { name: 'Unlock workspace' }).click()
+    await gone(page.locator('#code-in'))
+  }
+  beforeAll(async () => {
+    up = startUpstream()
+    s = await startServer({ upstream: up.url })
+    browser = await chromium.launch()
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    await connectAll(c)
+    const p = await c.ok('posts.save', {
+      channels: ['x', 'facebook'],
+      text: 'Numbers',
+      action: 'now',
+    })
+    await waitForPost(c, p.id, 'published')
+    // X counted 9,960 views and one like; the numbers are fresh, so opening Analytics asks no one.
+    const db = serverDb(s)
+    db.run(
+      `INSERT OR REPLACE INTO metrics (post_id, channel_id, impressions, likes, reposts, replies, clicks, fetched_at)
+       VALUES (?, 'x', 9960, 1, 0, 0, 0, ?), (?, 'facebook', 0, 0, 0, 0, 0, ?)`,
+      [p.id, Date.now(), p.id, Date.now()],
+    )
+    db.close()
+  })
+  afterAll(async () => {
+    await browser?.close()
+    await s.stop()
+    void up.stop()
+  })
+
+  test('9,960 views show as 10K everywhere, as the chart scale says', async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+    await login(page, s, 'full', 'Desk')
+    await page.goto(new URL('analytics', s.base).toString())
+    const impressions = page.locator('.kpi').nth(1).locator('.kpi-v')
+    await impressions.waitFor({ timeout: T })
+    expect(await impressions.innerText()).toBe('10K')
+    expect(await page.locator('.yax span').first().innerText()).toBe('10K')
+    const xRow = page.locator('.chrow').filter({ hasText: 'Me on X' })
+    expect(await xRow.locator(':scope > span').nth(2).innerText()).toBe('10K')
+    await page.close()
+  }, 30_000)
+
+  test('a time of week with one engagement is read out as "1 engagement"', async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+    await login(page, s, 'full', 'Reader')
+    await page.goto(new URL('analytics', s.base).toString())
+    await page.locator('.hm').first().waitFor({ timeout: T })
+    const busy = (await page.locator('.hmap .hm .sr').allInnerTexts()).filter(
+      (t) => !t.endsWith(': 0 engagements'),
+    )
+    expect(busy).toHaveLength(1)
+    expect(busy[0]).toMatch(/^\w{3} \d+–\d+h: 1 engagement$/)
+    expect(await page.locator('.hmap .hm[title$=": 1 engagement"]').count()).toBe(1)
+    await page.close()
+  }, 30_000)
+
+  test('on a 320px phone the heat map’s hours each stay on one line', async () => {
+    const ctx = await browser.newContext({ ...devices['iPhone SE'], locale: 'en-US' })
+    const page = await ctx.newPage()
+    await login(page, s, 'full', 'Small phone')
+    await page.goto(new URL('analytics', s.base).toString())
+    await page.locator('.hm-head span').nth(1).waitFor({ timeout: T })
+    const lines = await page.evaluate(() =>
+      Object.fromEntries(
+        [...document.querySelectorAll('.hm-head span')]
+          .filter((e) => e.textContent.trim())
+          .map((e) => {
+            const r = document.createRange()
+            r.selectNodeContents(e)
+            return [e.textContent, r.getClientRects().length]
+          }),
+      ),
+    )
+    expect(Object.values(lines).every((n) => n === 1)).toBe(true)
+    expect(Object.keys(lines)).toHaveLength(8)
+    await ctx.close()
+  }, 30_000)
+
+  test('Analytics says it is loading while the numbers are fetched', async () => {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url })
+    const c2 = await signIn(s2, 'full', 'API')
+    await c2.ok('settings.finishSetup')
+    await connectAll(c2)
+    const p = await c2.ok('posts.save', { channels: ['bluesky'], text: 'Slow', action: 'now' })
+    await waitForPost(c2, p.id, 'published')
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+    await login(page, s2, 'full', 'Desk')
+    // Bluesky takes 5 seconds to give the numbers (a few hundred Facebook posts take as long).
+    up2.fail['app.bsky.feed.getPosts'] = { status: 200, body: null, lost: true, hangMs: 5000 }
+    await page.goto(new URL('analytics', s2.base).toString())
+    await page.getByRole('button', { name: 'Analytics' }).first().waitFor({ timeout: T })
+    await Bun.sleep(2000)
+    await see(page.getByRole('status'), 'Loading the numbers…')
+    await page.locator('.an').waitFor({ timeout: T })
+    await page.close()
+    await s2.stop()
+    void up2.stop()
+  }, 40_000)
+
+  test('a week of Telegram posts does not say that nothing went out', async () => {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url })
+    const c2 = await signIn(s2, 'full', 'API')
+    await c2.ok('settings.finishSetup')
+    await connectTelegram(c2)
+    for (const text of ['Monday news', 'Tuesday news']) {
+      const p = await c2.ok('posts.save', { channels: ['telegram'], text, action: 'now' })
+      await waitForPost(c2, p.id, 'published')
+    }
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+    await login(page, s2, 'full', 'Desk')
+    await page.goto(new URL('analytics', s2.base).toString())
+    await page.locator('.tops .empty').waitFor({ timeout: T })
+    expect(await page.locator('.tops .empty').innerText()).toBe(
+      'No posts with numbers in this range.',
+    )
+    await page.close()
+    await s2.stop()
+    void up2.stop()
+  }, 40_000)
+})
+
+// Media library: what a person sees on the Media page.
+describe('the Media page, from the keyboard and when it cannot load', () => {
+  let s: Server, browser: Browser
+  const up = startUpstream()
+
+  async function login(page: Page, name: string) {
+    await page.goto(s.base)
+    await page.getByRole('button', { name: 'Full', exact: true }).click()
+    await page.locator('#code-in').fill(await s.code('full', name))
+    await page.getByRole('button', { name: 'Unlock workspace' }).click()
+    await page.locator('#code-in').waitFor({ state: 'hidden', timeout: T })
+  }
+
+  /** What has the keyboard focus: a button's text, or BODY when focus fell to the top of the page. */
+  const focused = (page: Page) =>
+    page.evaluate(() =>
+      document.activeElement === document.body || !document.activeElement
+        ? 'BODY'
+        : (document.activeElement.textContent ?? '').trim(),
+    )
+
+  beforeAll(async () => {
+    s = await startServer({ upstream: up.url })
+    await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')
+    browser = await chromium.launch()
+  })
+  afterAll(async () => {
+    await browser?.close()
+    await s.stop()
+    void up.stop()
+  })
+
+  describe('the Media page', () => {
+    test('alt text written in Media goes into a new post that already had the file', async () => {
+      const c = await signIn(s, 'full', 'API')
+      await uploadPng(c, 'kept.png', '')
+      const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+      try {
+        await login(page, 'Alt writer')
+        // A new post with the file, left unsent.
+        await page.getByRole('button', { name: 'New post', exact: true }).click()
+        await page.locator('#cm-text').fill('Half an idea')
+        await page.getByRole('button', { name: 'Library' }).click()
+        await page.locator('.lib-item', { hasText: 'kept.png' }).click()
+        await see(page.getByLabel('Alt text for kept.png'))
+        await page.keyboard.press('Escape')
+        await page.getByRole('dialog').waitFor({ state: 'hidden', timeout: T })
+        // The alt text is written in Media, then the file is used in a new post.
+        await page.goto(s.base + 'media')
+        await page.locator('.mtile', { hasText: 'kept.png' }).click()
+        await page.locator('.med-alt').fill('A green leaf')
+        await page.getByRole('button', { name: 'Use in new post' }).click()
+        const alt = page.getByRole('dialog').getByLabel('Alt text for kept.png')
+        await see(alt)
+        expect(await alt.inputValue()).toBe('A green leaf')
+      } finally {
+        await page.close()
+      }
+    }, 30_000)
+
+    test('with a keyboard, uploading a file keeps focus on the Upload button', async () => {
+      const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+      try {
+        await login(page, 'Keyboard uploader')
+        await page.goto(s.base + 'media')
+        // Loaded, so nothing takes the focus after it is put on Upload.
+        await see(page.getByText(/ used$/))
+        const button = page.getByRole('button', { name: 'Upload' })
+        // The upload takes a moment, as on a real connection.
+        await page.route('**/api/media?*', async (r) => {
+          await new Promise((ok) => setTimeout(ok, 500))
+          await r.continue()
+        })
+        await button.focus()
+        // The file picked in the window Upload opens.
+        await page
+          .locator('.med-tool input[type=file]')
+          .setInputFiles({ name: 'keys.png', mimeType: 'image/png', buffer: PNG })
+        await see(page.locator('.toast'), 'Uploaded keys.png')
+        expect(await focused(page)).toBe('Upload')
+      } finally {
+        await page.close()
+      }
+    }, 30_000)
+
+    test('with a keyboard, deleting a file leaves focus in the library, not at the top of the page', async () => {
+      const c = await signIn(s, 'full', 'API')
+      await upload(c, PNG, 'gone-soon.png', 'A dot')
+      const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+      try {
+        await login(page, 'Keyboard deleter')
+        await page.goto(s.base + 'media')
+        await page.locator('.mtile', { hasText: 'gone-soon.png' }).focus()
+        await page.keyboard.press('Enter')
+        const side = page.getByRole('complementary', { name: 'File details' })
+        await see(side.locator('.med-name'), 'gone-soon.png')
+        await side.getByRole('button', { name: 'Delete' }).focus()
+        await page.keyboard.press('Enter')
+        await page.keyboard.press('Enter')
+        await see(page.locator('.toast'), 'Deleted gone-soon.png')
+        await side.waitFor({ state: 'hidden', timeout: T })
+        expect(await focused(page)).not.toBe('BODY')
+      } finally {
+        await page.close()
+      }
+    }, 30_000)
+
+    test('a file added while another uploads is uploaded too', async () => {
+      const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+      try {
+        await login(page, 'Two at once')
+        await page.goto(s.base + 'media')
+        await see(page.getByText(/ used$/))
+        await page.route('**/api/media?*', async (r) => {
+          await new Promise((ok) => setTimeout(ok, 800))
+          await r.continue()
+        })
+        const input = page.locator('.med-tool input[type=file]')
+        await input.setInputFiles({ name: 'first.png', mimeType: 'image/png', buffer: PNG })
+        await see(page.getByRole('button', { name: 'Uploading…' }))
+        await input.setInputFiles({ name: 'second.png', mimeType: 'image/png', buffer: PNG })
+        await see(page.locator('.mtile', { hasText: 'first.png' }))
+        await see(page.locator('.mtile', { hasText: 'second.png' }))
+        await see(page.getByRole('button', { name: 'Upload', exact: true }))
+      } finally {
+        await page.close()
+      }
+    }, 30_000)
+
+    test('a library that cannot load says so, rather than showing no files and 0 B used', async () => {
+      const c = await signIn(s, 'full', 'API')
+      await uploadPng(c, 'there.png')
+      const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+      try {
+        await login(page, 'Patchy')
+        await page.route('**/api/rpc/media/list*', (r) => r.abort('internetdisconnected'))
+        await page.goto(s.base + 'media')
+        await see(page.locator('.med-tool'))
+        // Asked three times (two retries), then given up.
+        await page.waitForTimeout(5000)
+        const text = await page.locator('.med').innerText()
+        expect(text).not.toContain('0 B used')
+        expect(text).toContain('Could not load the files. Try again in a moment.')
+      } finally {
+        await page.close()
+      }
+    }, 30_000)
+  })
+})
+
+// The Inbox on a computer: keyboard use, replies being written, and counts that agree.
+describe('the Inbox on a computer', () => {
+  let browser: Browser
+  const live: { s: Server; up: ReturnType<typeof startUpstream> }[] = []
+  beforeAll(async () => {
+    browser = await chromium.launch()
+  })
+  afterAll(async () => {
+    await browser?.close()
+    for (const x of live) {
+      await x.s.stop()
+      void x.up.stop()
+    }
+  })
+
+  /** A server of its own with a post out on X, and a way to open a signed-in page on a computer. */
+  async function fresh() {
+    const up = startUpstream()
+    const s = await startServer({ upstream: up.url })
+    live.push({ s, up })
+    const api = await signIn(s, 'full', 'API')
+    await api.ok('settings.finishSetup')
+    await connectAll(api)
+    const p = await api.ok('posts.save', { channels: ['x'], text: 'Launch day', action: 'now' })
+    const conv = (await waitForPost(api, p.id, 'published')).targets[0].remoteId
+    /** A reply on X from `author`, the newest one when `ago` is 0. */
+    const mention = (id: string, author: string, text: string, ago = 0) => ({
+      id,
+      text,
+      author_id: author,
+      conversation_id: conv,
+      created_at: new Date(Date.now() - ago).toISOString(),
+    })
+    const open = async (clock = false) => {
+      const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+      if (clock) await page.clock.install()
+      await page.goto(s.base)
+      await page.getByRole('button', { name: SCOPE_LABEL.full, exact: true }).click()
+      await page.locator('#code-in').fill(await s.code('full', 'Desk'))
+      await page.getByRole('button', { name: 'Unlock workspace' }).click()
+      await page.locator('#code-in').waitFor({ state: 'hidden', timeout: T })
+      return page
+    }
+    return { up, s, api, mention, open }
+  }
+
+  const onBody = (l: Locator) => l.page().evaluate(() => document.activeElement === document.body)
+
+  describe('the Inbox with a keyboard', () => {
+    test('after Send pressed with the keyboard, focus stays in the reply box', async () => {
+      const { up, s, api, mention, open } = await fresh()
+      up.state.xMentions = [mention('801', '7', 'Is it out yet?')]
+      await api.ok('inbox.sync')
+      const page = await open()
+      await page.goto(s.base + 'inbox')
+      await see(page.locator('.ib-pane .bubble'), 'Is it out yet?')
+      await page.locator('#reply-in').fill('Yes, since this morning.')
+      // Tab from the reply to Send, and press it.
+      await page.locator('#reply-in').focus()
+      await page.keyboard.press('Tab')
+      expect(await page.evaluate(() => document.activeElement?.textContent?.trim())).toBe('Send')
+      await page.keyboard.press('Enter')
+      await see(page.locator('.toast'), 'Reply sent')
+      await see(page.locator('.ib-pane .bubble'), 'Yes, since this morning.')
+      // The person can go on from where they were, not from the top of the page.
+      expect(await onBody(page.locator('body'))).toBe(false)
+      await page.close()
+    }, 45_000)
+
+    test('after Done pressed with the keyboard, focus stays in the conversation that opens next', async () => {
+      const { up, s, api, mention, open } = await fresh()
+      up.state.xMentions = [
+        mention('811', '8', 'Second person asks', 0),
+        mention('810', '7', 'First person asks', 60_000),
+      ]
+      await api.ok('inbox.sync')
+      const page = await open()
+      await page.goto(s.base + 'inbox')
+      await see(page.locator('.ib-pane .bubble'), 'Second person asks')
+      await page.locator('.ib-head').getByRole('button', { name: 'Done' }).focus()
+      await page.keyboard.press('Enter')
+      await see(page.locator('.toast'), 'Marked as done')
+      await see(page.locator('.ib-pane .bubble'), 'First person asks')
+      expect(await onBody(page.locator('body'))).toBe(false)
+      await page.close()
+    }, 45_000)
+  })
+
+  describe('the Inbox while a reply is on its way', () => {
+    test('words written while a reply is on its way are kept', async () => {
+      const { up, s, api, mention, open } = await fresh()
+      up.state.xMentions = [mention('821', '7', 'Two questions: price and date?')]
+      await api.ok('inbox.sync')
+      const page = await open()
+      await page.goto(s.base + 'inbox')
+      await see(page.locator('.ib-pane .bubble'), 'Two questions')
+      // X takes a while to answer.
+      up.fail['api.x.com/2/tweets'] = {
+        status: 200,
+        body: null,
+        lost: true,
+        hangMs: 2000,
+        method: 'POST',
+      }
+      const box = page.locator('#reply-in')
+      await box.fill('It is 20 euros.')
+      await box.press('Enter')
+      // Meanwhile the person starts on the second answer.
+      await box.press('End')
+      await box.pressSequentially(' Out on Friday.')
+      expect(await box.inputValue()).toBe('It is 20 euros. Out on Friday.')
+      await see(page.locator('.toast'), 'Reply sent')
+      await see(page.locator('.ib-pane .bubble'), 'It is 20 euros.')
+      expect(await box.inputValue()).toContain('Out on Friday.')
+      await page.close()
+    }, 45_000)
+  })
+
+  describe('the Inbox counts', () => {
+    test('a new conversation the Inbox badge counts is also in the Inbox list', async () => {
+      const { up, s, api, mention, open } = await fresh()
+      up.state.xMentions = [mention('831', '7', 'Already read')]
+      await api.ok('inbox.sync')
+      const page = await open(true)
+      await page.goto(s.base + 'inbox')
+      await see(page.locator('.ib-pane .bubble'), 'Already read')
+      const badge = page.locator('.e-nav .nav', { hasText: 'Inbox' }).locator('.nav-b')
+      await badge.waitFor({ state: 'hidden', timeout: T })
+      // The background check brings a new conversation.
+      up.state.xMentions = [mention('832', '8', 'Brand new question'), ...up.state.xMentions]
+      expect((await api.ok('inbox.sync')).added).toBe(1)
+      for (let i = 0; i < 40 && !(await badge.isVisible()); i++) await page.clock.fastForward(1000)
+      expect(await badge.textContent()).toBe('1')
+      // The badge says one is unread: the list says so too (it looks again as soon as the badge
+      // changes), and shows it.
+      const unread = page.locator('.ib-filters .fi', { hasText: 'Unread' }).locator('.fcount')
+      await see(unread, /^1$/)
+      await see(page.locator('.th', { hasText: 'Brand new question' }))
+      await page.close()
+    }, 45_000)
+  })
+
+  describe('the Inbox while a reply is on its way', () => {
+    test('a conversation marked done while its reply was still on its way stays done', async () => {
+      const { up, s, api, mention, open } = await fresh()
+      up.state.xMentions = [
+        mention('841', '7', 'Thanks for the launch!', 0),
+        mention('840', '8', 'Older question', 60_000),
+      ]
+      await api.ok('inbox.sync')
+      const page = await open()
+      await page.goto(s.base + 'inbox')
+      await see(page.locator('.ib-pane .bubble'), 'Thanks for the launch!')
+      const key = (await api.ok('inbox.threads', {})).threads.find(
+        (t: any) => t.snippet === 'Thanks for the launch!',
+      ).key
+      // X takes a while to answer; the person answers, then marks it done.
+      up.fail['api.x.com/2/tweets'] = {
+        status: 200,
+        body: null,
+        lost: true,
+        hangMs: 1500,
+        method: 'POST',
+      }
+      await page.locator('#reply-in').fill('You are welcome!')
+      await page.locator('#reply-in').press('Enter')
+      await page.locator('.ib-head').getByRole('button', { name: 'Done' }).click()
+      await see(page.locator('.toast'), 'Marked as done')
+      await see(page.locator('.toast'), 'Reply sent')
+      await page.waitForLoadState('networkidle')
+      // Finished, as the person asked: not back in the list.
+      expect((await api.ok('inbox.threads', {})).threads.map((t: any) => t.key)).not.toContain(key)
+      expect(await page.locator('.th', { hasText: 'You are welcome!' }).count()).toBe(0)
+      await page.close()
+    }, 45_000)
+  })
+
+  describe('the Inbox with a mouse', () => {
+    test('a double-click on Done finishes one conversation, not the next one too', async () => {
+      const { up, s, api, mention, open } = await fresh()
+      up.state.xMentions = [
+        mention('851', '7', 'Newest question', 0),
+        mention('850', '8', 'Older question', 60_000),
+      ]
+      await api.ok('inbox.sync')
+      const page = await open()
+      await page.goto(s.base + 'inbox')
+      // Both looked at, the newest open again.
+      await page.locator('.th', { hasText: 'Older question' }).click()
+      await see(page.locator('.ib-pane .bubble'), 'Older question')
+      await page.locator('.th', { hasText: 'Newest question' }).click()
+      await see(page.locator('.ib-pane .bubble'), 'Newest question')
+      // A double-click as a person makes one.
+      const b = (await page
+        .locator('.ib-head')
+        .getByRole('button', { name: 'Done' })
+        .boundingBox())!
+      await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2)
+      await page.mouse.down()
+      await page.waitForTimeout(60)
+      await page.mouse.up()
+      await page.waitForTimeout(150)
+      await page.mouse.down({ clickCount: 2 })
+      await page.waitForTimeout(60)
+      await page.mouse.up({ clickCount: 2 })
+      await page.waitForTimeout(1000)
+      await page.waitForLoadState('networkidle')
+      const open2 = (await api.ok('inbox.threads', {})).threads.map((t: any) => t.snippet)
+      expect(open2).toEqual(['Older question'])
+      await page.close()
+    }, 45_000)
+  })
+
+  describe('the Inbox with a screen reader', () => {
+    test('a screen reader hears that a reply is too long', async () => {
+      const { up, s, api, mention, open } = await fresh()
+      up.state.xMentions = [mention('861', '7', 'Tell me everything')]
+      await api.ok('inbox.sync')
+      const page = await open()
+      await page.goto(s.base + 'inbox')
+      await see(page.locator('.ib-pane .bubble'), 'Tell me everything')
+      await page.locator('#reply-in').fill('a'.repeat(290))
+      await see(page.locator('.reply-left'), '10 over')
+      // What the reply box is described by, or a live region, says it.
+      const heard = await page.evaluate(() => {
+        const box = document.getElementById('reply-in')!
+        const ids = (box.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean)
+        const described = ids.map((id) => document.getElementById(id)?.textContent ?? '')
+        const live = [
+          ...document.querySelectorAll('[aria-live], [role=status], [role=alert], [role=log]'),
+        ].map((e) => e.textContent ?? '')
+        return [...described, ...live].join(' | ')
+      })
+      expect(heard).toContain('10 over')
+      await page.close()
+    }, 45_000)
+
+    test('a screen reader hears a new message in the open conversation', async () => {
+      const { up, s, api, mention, open } = await fresh()
+      up.state.xMentions = [mention('871', '7', 'First message')]
+      await api.ok('inbox.sync')
+      const page = await open(true)
+      await page.goto(s.base + 'inbox')
+      await see(page.locator('.ib-pane .bubble'), 'First message')
+      up.state.xMentions = [mention('872', '7', 'Second message'), ...up.state.xMentions]
+      await api.ok('inbox.sync')
+      await page.clock.fastForward(61_000)
+      await see(page.locator('.ib-pane .bubble'), 'Second message')
+      const live = await page
+        .locator('.ib-pane .bubble', { hasText: 'Second message' })
+        .evaluate((el) => !!el.closest('[aria-live], [role=log], [role=status], [role=alert]'))
+      expect(live).toBe(true)
+      await page.close()
+    }, 45_000)
+  })
+})
