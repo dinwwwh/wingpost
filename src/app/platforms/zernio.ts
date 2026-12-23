@@ -271,6 +271,7 @@ function through(
     callback: undefined,
     granted: undefined,
     renew: undefined,
+    signInEnds: undefined,
     replyMention: undefined,
     replyWarning: undefined,
     // Zernio bills each X read, as X does.
