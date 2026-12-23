@@ -323,6 +323,37 @@ describe('the inbox, media and analytics pages', () => {
     await page.close()
   })
 
+  test('after Show older loads the last conversations with the keyboard, focus goes to the first of them', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    await connectAll(c)
+    const x = (await c.ok('state')).channels.find((ch: any) => ch.platform === 'x').id
+    const db = serverDb(s)
+    const add = db.prepare(
+      "insert into inbox (id, channel_id, remote_id, thread_key, author_name, text, created_at, read) values (?1, ?2, ?1, ?1, 'Old Friend', ?1, ?3, 1)",
+    )
+    for (let i = 100; i < 205; i++) add.run(`older${i}`, x, Date.UTC(2026, 0, 1) - i * 60_000)
+    const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    try {
+      await login(page, 'full', 'Desk')
+      await page.goto(s.base + 'inbox')
+      await page.locator('.ib-list').getByRole('searchbox').fill('older')
+      const rows = page.locator('.th')
+      // The search is in once other tests' conversations are gone.
+      await until(async () => (await rows.first().innerText()).includes('older100'))
+      expect(await rows.count()).toBe(100)
+      const more = page.getByRole('button', { name: 'Show older' })
+      await more.press('Enter')
+      await gone(more)
+      expect(await rows.count()).toBe(105)
+      await until(() => rows.nth(100).evaluate((el) => el === document.activeElement))
+      await see(page.locator('.th:focus'), 'older200')
+    } finally {
+      await page.close()
+      db.run("delete from inbox where id like 'older%'")
+    }
+  })
+
   test('a new reply in the open conversation shows there, and a channel that could not be checked or was left out says so', async () => {
     const c = await signIn(s, 'full', 'API')
     await c.ok('settings.finishSetup')

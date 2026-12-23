@@ -20,7 +20,7 @@ import {
   url,
   VIDEO_TYPES,
 } from '../lib'
-import { act, ConfirmButton, Find, Icon, Seg, toastError } from '../ui'
+import { act, ConfirmButton, Find, Icon, Seg, toastError, useFocusNew } from '../ui'
 
 /**
  * An iPhone photo (HEIC) as a JPEG, where the browser can read it (Safari): the server cannot.
@@ -178,11 +178,7 @@ export function Media() {
   const shown = items.filter(matches(f))
   const cur = all.find((m) => m.id === sel) ?? null
   const uploadBtn = React.useRef<HTMLButtonElement>(null)
-  // Focus goes to the first new file: the button may be gone, with every file shown.
-  React.useEffect(() => {
-    if (limit > PAGE)
-      document.querySelectorAll<HTMLElement>('.mtile')[limit - PAGE]?.focus({ preventScroll: true })
-  }, [limit])
+  const focusNew = useFocusNew('.mtile', false)
   // The details close with the file: the keyboard goes on to the next file, not the top of the page.
   const deleted = (id: string) => {
     // Another one opened meanwhile stays open.
@@ -298,7 +294,14 @@ export function Media() {
         </div>
         {shown.length > limit && (
           <div className="qmore">
-            <button type="button" className="btn sm" onClick={() => setLimit(limit + PAGE)}>
+            <button
+              type="button"
+              className="btn sm"
+              onClick={() => {
+                focusNew(limit)
+                setLimit(limit + PAGE)
+              }}
+            >
               Show more
             </button>
             <span className="muted small">

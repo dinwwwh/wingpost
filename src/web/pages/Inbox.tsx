@@ -17,7 +17,7 @@ import {
   when,
   withMention,
 } from '../lib'
-import { act, Find, Icon, Tile, useOneAtATime, useSettled } from '../ui'
+import { act, Find, Icon, Tile, useFocusNew, useOneAtATime, useSettled } from '../ui'
 
 const FILTERS = [
   ['all', 'Open'],
@@ -63,6 +63,7 @@ export function Inbox() {
     placeholderData: keepPreviousData,
   })
   const threads = q.data?.threads ?? []
+  const focusNew = useFocusNew('.th', q.isPlaceholderData)
   // None until they load: 0 would say there are no replies.
   const counts = q.data?.counts
   // Side by side, the newest conversation opens at once. On a phone the conversation sits under
@@ -309,7 +310,11 @@ export function Inbox() {
               className="btn sm"
               // Not disabled while loading: that would drop the focus.
               aria-disabled={q.isPlaceholderData}
-              onClick={() => !q.isPlaceholderData && setLimit(limit + PAGE)}
+              onClick={() => {
+                if (q.isPlaceholderData) return
+                focusNew(threads.length)
+                setLimit(limit + PAGE)
+              }}
             >
               Show older
             </button>

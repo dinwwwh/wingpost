@@ -30,7 +30,7 @@ import {
   today,
   tzLabel,
 } from '../lib'
-import { act, Find, Icon, Seg, Switch, Tile, useMinute, useSettled } from '../ui'
+import { act, Find, Icon, Seg, Switch, Tile, useFocusNew, useMinute, useSettled } from '../ui'
 
 type OpenTime = { time: string; channels: string[] }
 type F = 'scheduled' | 'draft' | 'published' | 'failed'
@@ -81,15 +81,7 @@ export function Queue() {
     // The list stays while more of it loads; another tab or channel starts empty.
     placeholderData: limit > PAGE ? keepPreviousData : undefined,
   })
-  // Show more from the keyboard: once the rows are in, focus goes to the first new one (the button
-  // may be gone, with everything listed).
-  const firstNew = React.useRef<number | null>(null)
-  React.useEffect(() => {
-    const n = firstNew.current
-    if (n === null || q.isPlaceholderData) return
-    firstNew.current = null
-    document.querySelectorAll<HTMLElement>('.qrow')[n]?.focus()
-  }, [q.data, q.isPlaceholderData])
+  const focusNew = useFocusNew('.qrow', q.isPlaceholderData)
   const byDay = postsByDay(q.data ?? [], tz)
   const t = today(tz)
   // Free posting times in the Scheduled list, in one request: under each coming day with posts,
@@ -294,7 +286,7 @@ export function Queue() {
             aria-disabled={q.isPlaceholderData}
             onClick={() => {
               if (q.isPlaceholderData) return
-              firstNew.current = q.data.length
+              focusNew(q.data.length)
               setShown({ key: listKey, limit: limit + PAGE })
             }}
           >
