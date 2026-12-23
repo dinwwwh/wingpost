@@ -1431,6 +1431,34 @@ describe('backup storage that goes wrong', () => {
     }
   }, 30_000)
 
+  test('an endpoint that is a web page, not storage, says so instead of showing the page', async () => {
+    const page = '<!doctype html><html><body>Sign in</body></html>'
+    let status = 200
+    const web = Bun.serve({
+      port: 0,
+      fetch: () => new Response(page, { status, headers: { 'content-type': 'text/html' } }),
+    })
+    const s = await startServer()
+    try {
+      const c = await signIn(s, 'full', 'Owner')
+      const typed = {
+        endpoint: `http://127.0.0.1:${web.port}`,
+        bucket: 'b',
+        region: '',
+        prefix: '',
+        accessKeyId: 'a',
+        secretAccessKey: 'b',
+      }
+      for (status of [200, 404, 405])
+        expect(await c.err('backup.test', typed)).toBe(
+          '400 The endpoint answered with a web page, not as S3 storage. Check it.',
+        )
+    } finally {
+      await s.stop()
+      void web.stop(true)
+    }
+  })
+
   test('storage that refuses with a bare code says the storage answered it', async () => {
     const s3 = startS3()
     const s = await startServer()
