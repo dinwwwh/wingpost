@@ -1145,6 +1145,20 @@ describe('the web app', () => {
     }
   })
 
+  test('opened while the server is down, the app says so at the first failure, not after a blank wait', async () => {
+    const page = track(await browser.newPage())
+    try {
+      // The first ask fails; the next one hangs.
+      let asked = 0
+      await page.route('**/api/rpc/auth/me', (r) => (asked++ ? undefined : r.abort()))
+      await page.goto(s.base)
+      await see(page.getByRole('heading', { name: 'Can’t reach Wingpost' }))
+      await page.unrouteAll({ behavior: 'ignoreErrors' })
+    } finally {
+      await page.close()
+    }
+  })
+
   test('an app or sign-in screen left open while the public URL moves elsewhere goes to the new address', async () => {
     const fresh = await startServer({ upstream: up.url })
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })

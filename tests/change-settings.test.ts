@@ -417,7 +417,17 @@ describe('settings and setup', () => {
     await page.getByLabel('Bucket').fill('wrong-bucket')
     await test.click()
     await see(note, 'The bucket does not exist.')
+    // A slow answer about what was typed before is not shown for what is typed now.
+    const answer = Promise.withResolvers<void>()
+    await page.route('**/api/rpc/backup/test', (r) => answer.promise.then(() => r.continue()))
+    await test.click()
+    await see(page.getByRole('button', { name: 'Testing…' }))
     await page.getByLabel('Bucket').fill(s3.bucket)
+    const answered = page.waitForResponse('**/api/rpc/backup/test')
+    answer.resolve()
+    await answered
+    await Bun.sleep(200)
+    expect(await note.count()).toBe(0)
     await page.getByRole('button', { name: 'Back up now' }).click()
     await see(page.locator('.bk-list .drow'), /^wingpost-\d{8}-\d{6}\.tar/)
     expect(await page.content()).not.toContain('s3-secret-value')
