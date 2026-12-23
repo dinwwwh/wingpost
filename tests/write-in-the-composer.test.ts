@@ -355,16 +355,18 @@ describe('the composer', () => {
     await page.goto(`${s.base}?post=${p.id}`)
     await see(dialog.getByRole('heading', { name: 'Publishing post' }))
     await see(dialog, 'This post is going out now.')
+    // Away before its status changes: the open composer would draw again, and its Back step can
+    // undo a page load made just then.
+    await page.goto(s.base + 'queue')
     // Held to try again later: the composer and the queue say why.
     // Paused before the first try ends, so the retry waits while we look.
     await c.ok('settings.setQueuePaused', { paused: true })
     await waitForPost(c, p.id, 'scheduled', 15_000)
     const held = await c.ok('posts.get', { id: p.id })
     expect(held.failReason).toBeTruthy()
+    await see(page.locator('.qrow', { hasText: 'On its way' }), held.failReason)
     await page.goto(`${s.base}?post=${p.id}`)
     await see(dialog.locator('.nochs'), held.failReason)
-    await page.goto(s.base + 'queue')
-    await see(page.locator('.qrow', { hasText: 'On its way' }), held.failReason)
     await c.ok('settings.setQueuePaused', { paused: false })
     await waitForPost(c, p.id, 'published', 15_000)
     await page.close()
