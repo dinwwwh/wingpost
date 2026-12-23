@@ -20,6 +20,9 @@ import * as media from './services/media'
 import * as posts from './services/posts'
 import { general } from './services/settings'
 
+/** The largest still of a video: one 640 px wide is about 100 KB. */
+const MAX_STILL = 2 * 1024 ** 2
+
 const deny = (status: number, msg: string) => Response.json({ error: msg }, { status })
 
 /** App routes outside oRPC: OAuth callbacks, media files, downloads and the PWA manifest. */
@@ -72,6 +75,25 @@ const routes: HttpRoute[] = [
     }
   },
 
+  // A still of a video just uploaded, taken by the browser.
+  async ({ inst, path, req, actor }) => {
+    const id = path.match(/^api\/media\/([^/]+)\/still$/)?.[1]
+    if (!id || req.method !== 'POST') return
+    if (!actor || !allows(actor.scope, 'draft'))
+      return deny(actor ? 403 : 401, 'Uploading needs draft access')
+    if (!(Number(req.headers.get('content-length')) <= MAX_STILL))
+      return deny(413, 'This picture is too large.')
+    try {
+      await media.setStill(inst, id, await req.blob())
+      return Response.json({ ok: true })
+    } catch (e) {
+      return deny(
+        400,
+        said(e, (m, x) => inst.log.warn(`still: ${m}`, x)),
+      )
+    }
+  },
+
   async ({ inst, path, req, actor }) => {
     if (!path.startsWith('media/')) return
     const key = path.slice('media/'.length)
@@ -82,13 +104,15 @@ const routes: HttpRoute[] = [
       const row = media.byKey(inst, key)
       const f = inst.files.file(key)
       if (!row || !f.size) return deny(404, 'Not found')
+      // A video without a still is no fault: an empty answer, and the page shows an icon.
+      if (row.kind === 'video' && q.has('thumb') && !(await media.still(inst, key)))
+        return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } })
       // A small copy for tiles and previews, or a JPEG one for Instagram; a GIF comes whole, so it
       // keeps moving.
-      const copy = !media.shrinks(row.mime)
-        ? null
-        : q.has('thumb')
+      const copy =
+        q.has('thumb') && (row.kind === 'video' || media.shrinks(row.mime))
           ? { file: await media.thumb(inst, key), type: 'image/webp' }
-          : q.has('jpeg')
+          : q.has('jpeg') && media.shrinks(row.mime)
             ? { file: await media.asJpeg(inst, key), type: 'image/jpeg' }
             : null
       // A link for the JPEG copy never gets the original, even when the copy cannot be made.

@@ -71,10 +71,18 @@ const linkOf = (m: any) =>
     ? `https://t.me/${m.chat.username}/${m.message_id}`
     : `https://t.me/c/${String(m.chat?.id ?? '').replace(/^-100/, '')}/${m.message_id}`
 
-/** A video's size, so Telegram shows it in shape and plays it while it loads (not square). */
+/**
+ * A video's size and length, so Telegram shows it in shape and plays it while it loads: over 10 MB
+ * it reads neither itself, and shows an empty square of 0:00.
+ */
 const videoShape = (m: MediaFile) =>
   m.kind === 'video' && m.width && m.height
-    ? { width: m.width, height: m.height, supports_streaming: true }
+    ? {
+        width: m.width,
+        height: m.height,
+        duration: m.seconds ? Math.ceil(m.seconds) : undefined,
+        supports_streaming: true,
+      }
     : {}
 
 /** Sends one file or an album of up to ten, with an optional caption. Returns its messages. */
@@ -91,10 +99,13 @@ async function sendMedia(ctx: PlatformCtx, media: MediaFile[], caption?: string)
           ? ['animation', 'sendAnimation']
           : ['photo', 'sendPhoto']
     fd.set(field, named(m))
-    for (const [k, v] of Object.entries(videoShape(m))) fd.set(k, String(v))
+    for (const [k, v] of Object.entries(videoShape(m))) if (v) fd.set(k, String(v))
+    const still = m.kind === 'video' && (await m.still())
+    if (still) fd.set('thumbnail', still, 'still.jpg')
     if (caption) fd.set('caption', caption)
     return [await bot(ctx, method, fd, 'Telegram post')]
   }
+  const stills = await Promise.all(media.map(async (m) => (m.kind === 'video' ? m.still() : null)))
   fd.set(
     'media',
     JSON.stringify(
@@ -103,10 +114,12 @@ async function sendMedia(ctx: PlatformCtx, media: MediaFile[], caption?: string)
         media: `attach://f${i}`,
         caption: i === 0 ? caption : undefined,
         ...videoShape(m),
+        thumbnail: stills[i] ? `attach://t${i}` : undefined,
       })),
     ),
   )
   for (const [i, m] of media.entries()) fd.set(`f${i}`, named(m))
+  for (const [i, s] of stills.entries()) if (s) fd.set(`t${i}`, s, 'still.jpg')
   return bot(ctx, 'sendMediaGroup', fd, 'Telegram post')
 }
 

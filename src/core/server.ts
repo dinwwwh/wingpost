@@ -51,6 +51,8 @@ const APP_CSP = [
   "default-src 'self'",
   "style-src 'self' 'unsafe-inline'", // UI parts add <style> tags
   "img-src 'self' data:",
+  // blob: a video picked for upload, to take its still.
+  "media-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",

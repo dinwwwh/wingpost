@@ -8,7 +8,9 @@ import {
   connectDiscord,
   mcpClient,
   mp4,
+  photo,
   PNG,
+  sendStill,
   type Server,
   signIn,
   startServer,
@@ -75,11 +77,17 @@ describe('AI agents over MCP', () => {
       actor: 'Token “Describer” (Draft)',
       summary: 'Changed the alt text of beach.png',
     })
-    // A video, a file that is gone: said plainly.
+    // A video from the browser comes with a still; without one, or a file that is gone: said plainly.
     const video = await uploadMp4(c)
     expect((await call(reader, 'view_media', { media_id: video.id })).content[0].text).toBe(
-      'Only photos can be viewed, not videos.',
+      'This video has no still to look at: only one uploaded in the browser does.',
     )
+    expect((await sendStill(c, video.id, photo(640, 360))).status).toBe(200)
+    const [, frame] = (await call(reader, 'view_media', { media_id: video.id })).content
+    expect(await new Bun.Image(Buffer.from(frame.data, 'base64')).metadata()).toMatchObject({
+      width: 640,
+      height: 360,
+    })
     expect((await call(reader, 'view_media', { media_id: 'gone' })).content[0].text).toBe(
       'File not found',
     )
