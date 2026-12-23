@@ -5,6 +5,8 @@ import * as React from 'react'
 
 import {
   BARE_LINK,
+  BSKY_TAG,
+  CASHTAG,
   cut as cutTo,
   firstLink,
   graphemes,
@@ -128,9 +130,9 @@ function stamp(id: string, at: Date, tz: string) {
 // sentence's full stop; on Bluesky it is a whole handle ("@jay-graber.bsky.social").
 const TAG = '#(?=[\\p{N}_]*[\\p{L}\\p{M}])[\\p{L}\\p{M}\\p{N}_]+'
 const TAGS: Record<string, string> = {
-  x: `(?<![\\p{L}\\p{M}\\p{N}_&])${TAG}`,
+  x: `(?<![\\p{L}\\p{M}\\p{N}_&])${TAG}|${CASHTAG.source}`,
   linkedin: '(?:^|(?<=\\s))#[\\p{L}\\p{M}\\p{N}_]+',
-  bluesky: '(?:^|(?<=\\s))[#＃](?!\\uFE0F)(?=\\S*[^\\d\\p{P}\\s])\\S*[^\\s\\p{P}]',
+  bluesky: `(?:^|(?<=\\s))[#＃](?!\\uFE0F)(?=${BSKY_TAG}*(?![\\d\\p{P}])${BSKY_TAG})${BSKY_TAG}*(?!\\p{P})${BSKY_TAG}|${CASHTAG.source}`,
 }
 const NAMES: Record<string, string> = { bluesky: '@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}' }
 const tokens = new Map<string, RegExp>()

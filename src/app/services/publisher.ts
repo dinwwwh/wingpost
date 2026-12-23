@@ -19,7 +19,7 @@ import {
 import { textFor } from '../platforms/count'
 import { posts, postTargets } from '../schema'
 import { zoned } from '../time'
-import { auditPost } from './audit'
+import { auditPost, snip } from './audit'
 import * as channels from './channels'
 import * as media from './media'
 import { get as getPost, mediaOf, missed, missingFile, row as postRow } from './posts'
@@ -231,6 +231,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
       let inflight: number | null = null
       // Something was sent with the sign-in in this run (not only parts saved before a restart).
       let sent = false
+      let left: string | undefined
       const progress: Progress = {
         done,
         key,
@@ -238,7 +239,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
           inflight = i
           set({ sending: i })
         },
-        created(i, id) {
+        created(i, id, note) {
           // An answer with no id: it may be out, but cannot be found or linked to.
           if (!id) throw new Error(`${name} answered without the post's id`)
           sent = true
@@ -254,6 +255,16 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
             remoteId: done[0],
             ...(i === 0 && { publishedAt: from, accountId: r.accountId }),
           })
+          if (!note) return
+          // Said at once: however the rest goes, this needs a look there.
+          left = note
+          inst.audit.add(null, 'post.incomplete', `${note} Post: “${snip(post.text)}”`, postId)
+          notify(inst, {
+            title: 'A post went out incomplete',
+            body: note,
+            url: inst.url(`?post=${postId}`),
+            tag: `note-${postId}`,
+          }).catch(() => {})
         },
       }
       try {
@@ -269,7 +280,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
           remoteId: res.id,
           remoteUrl: res.url ?? null,
           remoteParts: done,
-          error: res.note ?? null,
+          error: left ?? null,
           retryAt: null,
           // When its first part went out (on an earlier try, for a thread finished by Retry).
           publishedAt: tg.publishedAt ?? from,
@@ -331,17 +342,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
       .set({ status: 'published', publishedAt: now, failReason: null })
       .where(eq(posts.id, postId))
       .run()
-    const p = getPost(inst, postId)
-    // Out, but a platform dropped a part of it: the person is told, as it needs a look there.
-    const notes = p.targets.flatMap((t) => t.error ?? []).join(' ')
-    auditPost(inst, null, 'post.published', p, notes)
-    if (notes)
-      notify(inst, {
-        title: 'A post went out incomplete',
-        body: notes,
-        url: inst.url(`?post=${postId}`),
-        tag: `note-${postId}`,
-      }).catch(() => {})
+    auditPost(inst, null, 'post.published', getPost(inst, postId))
     return
   }
   const msg = errors.join('\n')

@@ -13,6 +13,7 @@ import {
   connectTelegram,
   connectThreads,
   connectZernio,
+  cpuUsed,
   dayIn,
   DISCORD_HOOK,
   GIF,
@@ -496,19 +497,25 @@ describe('publishing a post', () => {
     await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
     up.state.igNoCaption = true
     try {
-      const p = await c.ok('posts.save', {
+      const post = {
         channels: ['instagram'],
         text: 'Lost words',
         media: [{ id: (await upload()).id }],
         action: 'now',
-      })
+      }
+      const p = await c.ok('posts.save', post)
       const done = await waitForPost(c, p.id, 'published')
       const note = 'Instagram left the caption off. Add it in the Instagram app.'
       expect(done.targets[0].error).toBe(note)
-      const [log] = await c.ok<any[]>('audit.list', { action: 'post.published' })
-      expect(log.summary).toBe(`Published “Lost words” on Instagram. ${note}`)
+      // Also when what comes after it fails.
+      up.fail['/comments'] = { status: 400, body: { error: { message: 'No', code: 1 } } }
+      const q = await c.ok('posts.save', { ...post, firstComment: 'More' })
+      await waitForPost(c, q.id, 'failed')
+      const log = await c.ok<any[]>('audit.list', { action: 'post.incomplete' })
+      expect(log.map((e) => e.summary)).toEqual(Array(2).fill(`${note} Post: “Lost words”`))
     } finally {
       up.state.igNoCaption = false
+      delete up.fail['/comments']
       await c.ok('settings.savePublicUrl', { url: s.base })
     }
   })
@@ -1537,6 +1544,14 @@ describe('publishing a post', () => {
     } finally {
       delete up.fail['discord.com/api/webhooks/111/dc-secret']
     }
+  })
+
+  test('a post with a great many empty lines does not hold up the server', async () => {
+    await connectDiscord(c)
+    const work = cpuUsed(s)
+    const text = '\n'.repeat(60_000) + 'end'
+    await c.ok('posts.check', { action: 'now', channels: ['discord'], text })
+    expect(work()).toBeLessThan(2000)
   })
 
   test('Discord gets each thread post as its own message, with the images and their alt text, up to 25 MB', async () => {
@@ -3248,6 +3263,9 @@ describe('publishing to X', () => {
     ])
     expect(await check('x'.repeat(258) + ' https://新华网.中国')).toEqual([
       expect.stringContaining('X version is 2 characters too long'),
+    ])
+    expect(await check('x'.repeat(260) + ' shop.рф')).toEqual([
+      expect.stringContaining('X version is 4 characters too long'),
     ])
   })
 
