@@ -962,6 +962,56 @@ describe('the web app', () => {
     await page.close()
   })
 
+  test('on a phone held sideways or a tablet, there is room to write and what you open comes into view', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    await connectAll(c)
+    const p = await c.ok('posts.save', { channels: ['x'], text: 'Hello', action: 'now' })
+    up.state.xMentions = [
+      {
+        id: '975',
+        text: 'Hello from the side',
+        author_id: '7',
+        conversation_id: (await waitForPost(c, p.id, 'published')).targets[0].remoteId,
+        created_at: new Date().toISOString(),
+      },
+    ]
+    await c.ok('inbox.sync')
+    await uploadPng(c, 'side.png', '')
+    const page = track(await browser.newPage({ viewport: { width: 740, height: 330 } }))
+    await login(page, 'full', 'Sideways')
+    // How much of it is on screen.
+    const inView = (l: Locator) =>
+      l.evaluate((el) => {
+        const b = el.getBoundingClientRect()
+        const to = document.elementFromPoint(b.x + b.width / 2, Math.max(b.y, 0) + 10)
+        return el.contains(to) ? Math.min(b.bottom, innerHeight) - Math.max(b.top, 0) : 0
+      })
+    await page.getByRole('button', { name: 'New post' }).first().click()
+    await page.locator('#cm-text').click()
+    await until(async () => (await inView(page.locator('#cm-text'))) > 150)
+    const send = page.getByRole('dialog').getByRole('button', { name: 'Publish now' })
+    await send.scrollIntoViewIfNeeded()
+    expect(await inView(send)).toBeGreaterThan(20)
+    await page.keyboard.press('Escape')
+    // The newest conversation is open already, under the list: a tap on it brings it into view.
+    await page.getByRole('button', { name: /^Inbox/ }).click()
+    await page.locator('.th', { hasText: 'Hello from the side' }).click()
+    await until(async () => (await inView(page.locator('.ib-head'))) > 40)
+    await page.getByRole('button', { name: 'Media' }).click()
+    const file = page.locator('.mtile', { hasText: 'side.png' })
+    await file.click()
+    await until(async () => (await inView(page.locator('.med-prev'))) > 100)
+    await file.click()
+    await until(async () => (await inView(page.locator('.med-prev'))) > 100)
+    // On a tablet the Settings tabs sit in one row, not a column over the page.
+    await page.setViewportSize({ width: 768, height: 1024 })
+    await page.getByRole('button', { name: 'Settings' }).click()
+    await see(page.locator('.set-body .card'))
+    expect((await page.locator('.set-nav').boundingBox())!.height).toBeLessThan(60)
+    await page.close()
+  })
+
   test('phone layout uses the bottom tab bar', async () => {
     const ctx = await browser.newContext({ ...devices['iPhone 13'] })
     const page = track(await ctx.newPage())

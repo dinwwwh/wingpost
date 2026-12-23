@@ -277,7 +277,11 @@ export function Media() {
               className={m.id === sel ? 'mtile mtile-on' : 'mtile'}
               data-id={m.id}
               aria-pressed={m.id === sel}
-              onClick={() => setSel(m.id)}
+              onClick={() => {
+                // Open already, but maybe out of view under the files.
+                if (m.id === sel) showDetail(document.querySelector('.med-side'))
+                setSel(m.id)
+              }}
             >
               <span className="mtile-th">
                 <Thumb m={m} />
