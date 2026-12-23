@@ -401,6 +401,31 @@ describe('the inbox, media and analytics pages', () => {
     }
   }, 30_000)
 
+  test('Check for replies says it is checking until every channel answered, and a second click does not check twice', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await connectAll(c)
+    await c.ok('settings.finishSetup')
+    const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    await login(page, 'full', 'Desk')
+    await page.goto(s.base + 'inbox')
+    let checks = 0
+    let answer = () => {}
+    const held = new Promise<void>((r) => (answer = r))
+    await page.route('**/api/rpc/inbox/sync', async (r) => {
+      checks++
+      await held
+      await r.continue()
+    })
+    await page.getByRole('button', { name: 'Check for replies' }).click()
+    const busy = page.getByRole('button', { name: 'Checking…' })
+    await see(busy)
+    await busy.click({ force: true })
+    answer()
+    await see(page.getByRole('button', { name: 'Check for replies' }))
+    expect(checks).toBe(1)
+    await page.close()
+  }, 30_000)
+
   test('with no channel set up, the inbox says how to start getting replies', async () => {
     const fresh = await startServer({ upstream: up.url })
     const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))

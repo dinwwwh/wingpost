@@ -16,7 +16,7 @@ import {
   when,
   withMention,
 } from '../lib'
-import { act, Icon, Tile } from '../ui'
+import { act, Icon, Tile, useOneAtATime } from '../ui'
 
 const FILTERS = [
   ['all', 'Open'],
@@ -166,6 +166,8 @@ export function Inbox() {
       ) -
       countFor(replyC.look, th?.warning ?? '')
     : Infinity
+  // It asks every platform, so it can take a while: it says so, and a second click waits for it.
+  const [checking, one] = useOneAtATime()
   const sync = () =>
     act(api.inbox.sync(), (r) => {
       const said = r.failed.length
@@ -215,9 +217,14 @@ export function Inbox() {
           </button>
         ))}
         {canWrite && (
-          <button type="button" className="fi" onClick={sync}>
+          <button
+            type="button"
+            className="fi"
+            aria-disabled={checking}
+            onClick={() => void one(sync)}
+          >
             <Icon n="undo" />
-            <span>Check for replies</span>
+            <span>{checking ? 'Checking…' : 'Check for replies'}</span>
           </button>
         )}
       </div>

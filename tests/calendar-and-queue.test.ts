@@ -544,6 +544,12 @@ describe('the calendar and queue over time', () => {
     const page = await open(new Date('2026-12-06T23:57:00Z'))
     await see(page.locator('.cal-range'), 'Nov 30 – Dec 6, 2026')
     await page.clock.fastForward('05:00')
+    await see(page.locator('.cal-range'), 'Dec 7 – 13, 2026')
+    // A week picked stays, and Today comes back to this one.
+    await page.getByRole('button', { name: 'Previous week' }).click()
+    await see(page.locator('.cal-range'), 'Nov 30 – Dec 6, 2026')
+    await page.clock.fastForward('05:00')
+    await see(page.locator('.cal-range'), 'Nov 30 – Dec 6, 2026')
     await page.getByRole('button', { name: 'Today', exact: true }).click()
     await see(page.locator('.cal-range'), 'Dec 7 – 13, 2026')
     await page.context().close()
