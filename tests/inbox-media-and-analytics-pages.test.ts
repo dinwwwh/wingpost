@@ -1,7 +1,7 @@
 // The Inbox, Media and Analytics pages in the browser.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
-import { type Browser, chromium, devices, type Locator, type Page } from 'playwright'
+import { type Browser, chromium, devices, type Locator, type Page, type Route } from 'playwright'
 
 import { type Scope, SCOPE_LABEL } from '../src/core/scopes'
 import { browser, errors, gone, login, openBrowser, s, see, shot, T, track, up } from './browser'
@@ -1262,6 +1262,40 @@ describe('the Media page, from the keyboard and when it cannot load', () => {
       }
     })
 
+    test('a file opened while another uploads or is being deleted stays open', async () => {
+      const c = await signIn(s, 'full', 'API')
+      await upload(c, PNG, 'reading.png', '')
+      await upload(c, PNG, 'leaving.png', '')
+      const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+      try {
+        await login(page, 'Fast clicker')
+        await page.goto(s.base + 'media')
+        const tile = (name: string) => page.locator('.mtile', { hasText: name })
+        const name = page.locator('.med-name')
+        const slow = async (r: Route) => {
+          await Bun.sleep(700)
+          await r.continue()
+        }
+        await page.route('**/api/media?*', slow)
+        await page.route('**/api/rpc/media/remove', slow)
+        await see(tile('leaving.png'))
+        await page
+          .locator('.med-tool input[type=file]')
+          .setInputFiles({ name: 'arriving.png', mimeType: 'image/png', buffer: PNG })
+        await tile('leaving.png').click()
+        await see(tile('arriving.png'))
+        await see(name, 'leaving.png')
+        const del = page.getByRole('complementary').getByRole('button', { name: 'Delete' })
+        await del.click()
+        await page.getByRole('complementary').getByRole('button', { name: /again/i }).click()
+        await tile('reading.png').click()
+        await gone(tile('leaving.png'))
+        await see(name, 'reading.png')
+      } finally {
+        await page.close()
+      }
+    })
+
     test('a file added while another uploads is uploaded too', async () => {
       const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
       try {
@@ -1503,6 +1537,30 @@ describe('the Inbox on a computer', () => {
   })
 
   describe('the Inbox with a mouse', () => {
+    test('a conversation opened just after Done on another one stays open', async () => {
+      const { up, s, api, mention, open } = await fresh()
+      up.state.xMentions = [
+        mention('881', '7', 'Newest question', 0),
+        mention('882', '8', 'Middle question', 60_000),
+        mention('883', '9', 'Oldest question', 120_000),
+      ]
+      await api.ok('inbox.sync')
+      const page = await open()
+      await page.route('**/api/rpc/inbox/setDone', async (r) => {
+        await Bun.sleep(700)
+        await r.continue()
+      })
+      await page.goto(s.base + 'inbox')
+      await see(page.locator('.ib-pane .bubble'), 'Newest question')
+      await page.locator('.ib-head').getByRole('button', { name: 'Done' }).click()
+      await page.locator('.th', { hasText: 'Oldest question' }).click()
+      await see(page.locator('.toast'), 'Marked as done')
+      await gone(page.locator('.th', { hasText: 'Newest question' }))
+      await page.waitForLoadState('networkidle')
+      await see(page.locator('.ib-pane .bubble'), 'Oldest question')
+      await page.close()
+    })
+
     test('a double-click on Done finishes one conversation, not the next one too', async () => {
       const { up, s, api, mention, open } = await fresh()
       up.state.xMentions = [

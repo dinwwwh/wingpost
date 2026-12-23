@@ -1,7 +1,7 @@
 import { BRAND } from '../../brand'
 import { errMsg } from '../../core/errors'
 import type { Instance } from '../../core/instance'
-import { ApiError, AuthExpiredError, platform, type PlatformCtx } from '../platforms'
+import { ApiError, AuthExpiredError, platform, type PlatformCtx, said } from '../platforms'
 import * as channels from './channels'
 import { notify } from './push'
 
@@ -32,10 +32,25 @@ export function rest(inst: Instance, ctx: PlatformCtx, e: unknown) {
     return
   }
   if (!(e instanceof ApiError) || (e.status !== 402 && e.status !== 429)) return
+  if (channels.testedSince(inst, ctx)) return
   const { status } = e
   const ms = Math.max(e.retryAfterMs ?? 0, status === 402 ? 6 * 3600_000 : 15 * 60_000)
   inst.settings.set(key(ch), inst.now().getTime() + ms)
   inst.log.info(`${ch}: background syncs rest for ${Math.round(ms / 60_000)} min (${status})`)
+}
+
+/** A background read with `ctx` failed: why is kept, to show on its page until one works. */
+export function readFailed(
+  inst: Instance,
+  ctx: PlatformCtx,
+  what: 'inbox' | 'analytics',
+  e: unknown,
+) {
+  rest(inst, ctx, e)
+  const ch = channels.channelOf(ctx)
+  const msg = said(e, ctx.log)
+  inst.log.warn(`${what} ${ch}`, msg)
+  if (!channels.testedSince(inst, ctx)) inst.settings.set(`${what}:error:${ch}`, msg)
 }
 
 const DAY = 86400_000

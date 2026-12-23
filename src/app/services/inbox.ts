@@ -4,11 +4,11 @@ import type { Actor } from '../../core/auth/provider'
 import { newId } from '../../core/auth/tokens'
 import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
-import { PartlyRead, platform, said } from '../platforms'
+import { PartlyRead, platform } from '../platforms'
 import { bytesFor, countFor, cut, linkCount, withMention } from '../platforms/count'
 import { channels as channelTable, inbox, posts, postTargets } from '../schema'
 import { auditReply } from './audit'
-import { rest, resting } from './background'
+import { readFailed, rest, resting } from './background'
 import * as channels from './channels'
 import { channelText, tooLong } from './posts'
 import { notify } from './push'
@@ -234,11 +234,7 @@ async function check(
     inst.settings.set(`inbox:quiet:${id}`, n ? 0 : Math.min(quiet + 1, 10))
     return { n, ok: true }
   } catch (caught) {
-    const e = caught instanceof PartlyRead ? caught.cause : caught
-    rest(inst, ctx, e)
-    const msg = said(e, ctx.log)
-    inst.log.warn(`inbox sync ${id}`, msg)
-    inst.settings.set(`inbox:error:${id}`, msg)
+    readFailed(inst, ctx, 'inbox', caught instanceof PartlyRead ? caught.cause : caught)
     return { n: stored, ok: false }
   }
 }

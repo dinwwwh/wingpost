@@ -158,8 +158,11 @@ describe('settings and setup', () => {
     await page.getByRole('button', { name: 'Save changes' }).click()
     await see(page.locator('.toast'), 'Settings saved')
     expect(await page.getByLabel('Workspace name').inputValue()).toBe('Brand new name')
+    // Something else changed meanwhile stays changed, to save next.
+    await page.getByLabel('Time zone').selectOption('Asia/Tokyo')
     await Bun.sleep(2000)
     expect(await page.getByLabel('Workspace name').inputValue()).toBe('Brand new name')
+    expect(await page.getByLabel('Time zone').inputValue()).toBe('Asia/Tokyo')
     await c.ok('settings.saveGeneral', { workspaceName: before.workspaceName })
     await ctx.close()
   })
@@ -417,17 +420,26 @@ describe('settings and setup', () => {
     await page.getByLabel('Bucket').fill('wrong-bucket')
     await test.click()
     await see(note, 'The bucket does not exist.')
-    // A slow answer about what was typed before is not shown for what is typed now.
-    const answer = Promise.withResolvers<void>()
-    await page.route('**/api/rpc/backup/test', (r) => answer.promise.then(() => r.continue()))
+    // A slow answer about what was typed before is not shown for what is typed now, nor taken for
+    // the answer to a test of that.
+    const answers = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+    let asked = 0
+    await page.route('**/api/rpc/backup/test', (r) =>
+      answers[asked++].promise.then(() => r.continue()),
+    )
     await test.click()
     await see(page.getByRole('button', { name: 'Testing…' }))
     await page.getByLabel('Bucket').fill(s3.bucket)
+    await test.click()
+    await until(async () => asked === 2)
     const answered = page.waitForResponse('**/api/rpc/backup/test')
-    answer.resolve()
+    answers[0].resolve()
     await answered
     await Bun.sleep(200)
     expect(await note.count()).toBe(0)
+    answers[1].resolve()
+    await see(note, 'Connected. Wingpost can write to this bucket.')
+    await page.unroute('**/api/rpc/backup/test')
     await page.getByRole('button', { name: 'Back up now' }).click()
     await see(page.locator('.bk-list .drow'), /^wingpost-\d{8}-\d{6}\.tar/)
     expect(await page.content()).not.toContain('s3-secret-value')

@@ -112,7 +112,9 @@ function General() {
     )
   // Kept until the saved values are on screen, so the old ones never show in between.
   const save = async () => {
-    if (await act(api.settings.saveGeneral(edits), 'Settings saved')) setEdits({})
+    if (await act(api.settings.saveGeneral(edits), 'Settings saved'))
+      // What was typed while it was on its way stays, to save next.
+      setEdits((now) => (now === edits ? {} : now))
   }
   return (
     <>

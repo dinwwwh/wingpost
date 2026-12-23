@@ -1159,6 +1159,26 @@ describe('the web app', () => {
     }
   })
 
+  test('opened on a connection that hangs, the app says so after 15 seconds and opens once it works', async () => {
+    const page = track(await browser.newPage())
+    try {
+      let asked = 0
+      await page.route('**/api/rpc/auth/me', () => {
+        asked++
+      })
+      await page.clock.install()
+      await page.goto(s.base)
+      await until(async () => asked > 0)
+      await page.clock.fastForward(15_000)
+      await see(page.getByRole('heading', { name: 'Can’t reach Wingpost' }))
+      await page.unrouteAll({ behavior: 'ignoreErrors' })
+      await page.clock.fastForward(15_000)
+      await see(page.getByLabel('Access code'))
+    } finally {
+      await page.close()
+    }
+  })
+
   test('an app or sign-in screen left open while the public URL moves elsewhere goes to the new address', async () => {
     const fresh = await startServer({ upstream: up.url })
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })

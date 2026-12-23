@@ -170,6 +170,8 @@ export function Media() {
   const [f, setF] = React.useState<Filter>('all')
   const [limit, setLimit] = React.useState(PAGE)
   const [sel, setSel] = React.useState<string | null>(null)
+  const selNow = React.useRef(sel)
+  React.useEffect(() => void (selNow.current = sel), [sel])
   const { percent, upload, cancel } = useUploads()
   const uploading = percent !== null
   const input = React.useRef<HTMLInputElement>(null)
@@ -183,6 +185,8 @@ export function Media() {
   }, [limit])
   // The details close with the file: the keyboard goes on to the next file, not the top of the page.
   const deleted = (id: string) => {
+    // Another one opened meanwhile stays open.
+    if (selNow.current !== id) return
     const i = shown.findIndex((m) => m.id === id)
     const next = shown[i + 1] ?? shown[i - 1]
     const tile = next && document.querySelector<HTMLElement>(`.mtile[data-id="${next.id}"]`)
@@ -196,7 +200,8 @@ export function Media() {
     if (input.current) input.current.value = ''
     await upload(files, (r) => {
       if (!r.length) return
-      setSel(r[0].id)
+      // Another one opened while it went up stays open.
+      setSel((now) => (now === sel ? r[0].id : now))
       return r.length === 1 ? `Uploaded ${r[0].name}` : `Uploaded ${r.length} files`
     })
   }
