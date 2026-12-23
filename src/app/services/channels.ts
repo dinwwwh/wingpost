@@ -415,7 +415,6 @@ export const channelOf = (ctx: PlatformCtx) => started.get(ctx)!.id
 export const callbackUrl = (inst: Instance, platformId: string) =>
   inst.url(`oauth/${platformId}/callback`)
 
-/** What every screen needs about a channel. */
 /** Why the platform will refuse this server's callback URL, if it will. */
 function callbackNote(inst: Instance, p: Platform): string | null {
   const u = inst.baseUrl
@@ -435,6 +434,7 @@ const pictureLink = (inst: Instance, id: string) => {
   return v ? `picture/${id}?v=${v}` : null
 }
 
+/** What every screen needs about a channel. */
 function summary(
   inst: Instance,
   r: Row,
@@ -920,10 +920,14 @@ export function saveKeys(inst: Instance, id: string, input: Record<string, strin
   const touched = appChanged ? all(inst).filter((x) => x.appId === r.appId) : ownChanged ? [r] : []
   for (const t of touched) {
     bump(inst, t.id)
-    // A sign-in belongs to the keys it was made with (Facebook keeps it: its Page token still works).
-    if (p.oauth !== true) inst.secrets.delete(tokenName(t.id))
-    // A sign-in kept stays expired: new app keys don't renew it.
-    else if (t.status === 'expired') continue
+    // Facebook keeps its sign-in: its Page token still works. One that expired stays so, as new
+    // app keys don't renew it.
+    if (p.oauth === true) {
+      if (t.status === 'expired') continue
+    }
+    // Any other sign-in belongs to the keys it was made with. Zernio's is only which account to
+    // post as: it stays, so the other channels on the key keep posting.
+    else if (!p.appOf) inst.secrets.delete(tokenName(t.id))
     setStatus(inst, t.id, 'ready', { lastError: null })
   }
   return { channel: describe(inst, id), changes }

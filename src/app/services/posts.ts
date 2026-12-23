@@ -359,7 +359,6 @@ const someOut = (inst: Instance, id: string) =>
     )
     .get()
 
-/** Checks a post can go out on its channels; returns human-readable problems. */
 /** A file gone from the data folder (a backup made while it was being deleted, a change by hand). */
 export const missingFile = (inst: Instance, m: { name: string; fileKey: string }) =>
   existsSync(inst.files.path(m.fileKey))
@@ -369,6 +368,7 @@ export const missingFile = (inst: Instance, m: { name: string; fileKey: string }
 const NOT_IN_LIBRARY =
   'A file in this post is not in the media library: it was deleted, or its id is wrong. Take it off the post.'
 
+/** Checks a post can go out on its channels; returns human-readable problems. */
 export function problems(inst: Instance, raw: SaveInput): string[] {
   const input = once(raw)
   const done = outOn(inst, input.id)
@@ -545,8 +545,7 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
 /** 10_000_000 -> 10, in MB with at most one decimal. */
 const mb = (bytes: number) => +(bytes / 1_000_000).toFixed(1)
 
-/** 130 -> "2:10". */
-/** A length as m:ss, rounded up: a limit is passed as soon as it is passed. */
+/** A length as m:ss (130 -> "2:10"), rounded up: a limit is passed as soon as it is passed. */
 const clock = (s: number) =>
   `${Math.floor(Math.ceil(s) / 60)}:${String(Math.ceil(s) % 60).padStart(2, '0')}`
 

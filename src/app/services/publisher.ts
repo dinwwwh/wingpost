@@ -391,7 +391,6 @@ export function putBackPublishing(inst: Instance) {
   inst.db.update(posts).set({ status: 'scheduled' }).where(eq(posts.status, 'publishing')).run()
 }
 
-/** Called when the job gives up: the post shows as failed with the reason. */
 /** Names of the channels a post failed on. */
 export function failedOn(inst: Instance, postId: string): string[] {
   const rows = inst.db
@@ -405,6 +404,7 @@ export function failedOn(inst: Instance, postId: string): string[] {
   )
 }
 
+/** Called when the job gives up: the post shows as failed with the reason. */
 export function markFailed(inst: Instance, postId: string, reason: string) {
   const r = inst.db.transaction((tx) => {
     tx.update(postTargets)

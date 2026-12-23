@@ -153,7 +153,6 @@ const fromPost = (p: posts.PostDTO): PostArgs => ({
   media_ids: p.media.map((m) => m.id),
 })
 
-// Dates go out as ISO strings through JSON.
 /** Where a post being deleted stands on each channel: pending, done, hand, failed or manual. */
 const takedownOf = (p: posts.PostDTO) =>
   p.targets.map((t) => ({
@@ -163,6 +162,7 @@ const takedownOf = (p: posts.PostDTO) =>
     ...(t.remoteUrl && { url: t.remoteUrl }),
   }))
 
+// Dates go out as ISO strings through JSON.
 const slim = (p: posts.PostDTO) => ({
   id: p.id,
   status: p.status,

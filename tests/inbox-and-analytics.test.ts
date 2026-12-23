@@ -3906,4 +3906,35 @@ describe('channels through Zernio', () => {
       platformPostId: out.remoteId,
     })
   })
+
+  test('every reply under a busy comment comes in, not only the few sent with it', async () => {
+    const reply = (n: number) => ({
+      id: `zl1:busy:r${n}`,
+      message: `Reply ${n}`,
+      createdTime: new Date().toISOString(),
+      from: { id: `fan${n}`, name: `Fan ${n}`, username: null, isOwner: false },
+      replies: [],
+    })
+    up.state.zComments = {
+      busy: [
+        {
+          ...reply(0),
+          replies: [reply(1)],
+          repliesHasMore: true,
+          allReplies: [reply(1), reply(2), reply(3)],
+        },
+      ],
+    }
+    expect(await c.ok('inbox.sync')).toEqual({ added: 4, failed: [], off: [] })
+  })
+
+  test('comments Zernio could not read are not taken for no new replies', async () => {
+    up.state.zUnread = true
+    expect(await c.ok('inbox.sync')).toEqual({
+      added: 0,
+      failed: ['LinkedIn via Zernio'],
+      off: [],
+    })
+    up.state.zUnread = false
+  })
 })

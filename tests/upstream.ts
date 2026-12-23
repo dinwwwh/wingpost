@@ -75,7 +75,12 @@ export function startUpstream() {
   const records = new Map<string, { uri: string; cid: string }>()
   const usedRefresh = new Set<string>()
   // Zernio uploads reserved, by id, until the file is put there.
-  const zReserved = new Map<string, { name: string; type: string; done: boolean }>()
+  const zReserved = new Map<
+    string,
+    { name: string; type: string; done: boolean; expired?: boolean }
+  >()
+  // Zernio's answers to an upload or a delete, by idempotency key: the key sent again gets them back.
+  const zAnswers = new Map<string, any>()
   // Bluesky access tokens: the newest one given out, and the ones expireBluesky() ran out.
   let blueskyAccess = 'acc'
   const expiredAccess = new Set<string>()
@@ -120,7 +125,7 @@ export function startUpstream() {
     // and Pages left unticked in the sign-in dialog.
     fbMorePages: false,
     fbUnticked: [] as string[],
-    // Zernio (API key sk_test): its accounts, posts, uploads and comments
+    // Zernio (API key sk_test, or sk_test2 made later): its accounts, posts, uploads and comments
     zAccounts: [
       { id: 'zx1', platform: 'twitter', username: 'me_x', displayName: 'Me on X' },
       { id: 'zx2', platform: 'twitter', username: 'second_x', displayName: 'Second on X' },
@@ -141,6 +146,14 @@ export function startUpstream() {
     /** Numbers by the network's post id; `pending` when Zernio has not read them yet. */
     zMetrics: {} as Record<string, any>,
     zJobs: {} as Record<string, any>,
+    /** Deletes that end failed, from now on. */
+    zDeleteFails: 0,
+    /** The network cannot be read: the comments come back empty, with the account named as failed. */
+    zUnread: false,
+    /** The links of the uploads reserved so far have run out. */
+    expireZernioUploads() {
+      for (const r of zReserved.values()) r.expired = true
+    },
     /** The accounts' profile picture (a 1 px PNG when unset). */
     avatar: null as Blob | null,
     /** The picture of the page at files.example/hero, when set. */
@@ -978,7 +991,7 @@ export function startUpstream() {
         // Zernio's storage, where a reserved upload is put
         if (host === 'uploads.zernio.example' && req.method === 'PUT') {
           const r = zReserved.get(p.slice(1))
-          if (!r || ct !== r.type)
+          if (!r || r.expired || ct !== r.type)
             return new Response('<Error>SignatureDoesNotMatch</Error>', { status: 403 })
           r.done = true
           state.zUploads.push({
@@ -991,7 +1004,7 @@ export function startUpstream() {
 
         // Zernio
         if (host === 'api.zernio.com' && p.startsWith('/v2/')) {
-          if (req.headers.get('authorization') !== 'Bearer sk_test')
+          if (!/^Bearer sk_test2?$/.test(req.headers.get('authorization') ?? ''))
             return json(
               {
                 error: {
@@ -1028,19 +1041,19 @@ export function startUpstream() {
               pagination: { nextCursor: null, hasMore: false },
             })
           if (z === '/media/uploads') {
-            if (!req.headers.get('idempotency-key'))
-              return json({ error: { message: 'Idempotency-Key header is required' } }, 400)
+            const key = req.headers.get('idempotency-key')
+            if (!key) return json({ error: { message: 'Idempotency-Key header is required' } }, 400)
+            if (zAnswers.has(key)) return json(zAnswers.get(key), 201)
             const id = `up${++seq}`
             zReserved.set(id, { name: body.filename, type: body.contentType, done: false })
-            return json(
-              {
-                id,
-                uploadUrl: `https://uploads.zernio.example/${id}?X-Amz-Signature=sig`,
-                url: `https://media.zernio.example/${id}`,
-                expiresIn: 3600,
-              },
-              201,
-            )
+            const answer = {
+              id,
+              uploadUrl: `https://uploads.zernio.example/${id}?X-Amz-Signature=sig`,
+              url: `https://media.zernio.example/${id}`,
+              expiresIn: 3600,
+            }
+            zAnswers.set(key, answer)
+            return json(answer, 201)
           }
           const done = /^\/media\/uploads\/([^/]+)\/complete$/.exec(z)
           if (done) {
@@ -1093,18 +1106,28 @@ export function startUpstream() {
             return json({ id: `job_post_${post.id}`, status: 'queued', type: 'post_publish' }, 202)
           }
           if (one?.[2] === '/platform-deletions') {
+            const key = req.headers.get('idempotency-key')
+            if (!key) return json({ error: { message: 'Idempotency-Key header is required' } }, 400)
+            if (zAnswers.has(key)) return json(zAnswers.get(key), 202)
             const l = post.platforms.find((x: any) => x.accountId === body.accountId)
             if (body.platform === 'instagram')
               return json({ error: { message: 'Instagram does not let apps delete posts' } }, 400)
             const job = { id: `job${++seq}`, status: 'queued', type: 'post_unpublish', leg: l }
             state.zJobs[job.id] = job
             const { leg: _, ...shown } = job
+            zAnswers.set(key, shown)
             return json(shown, 202)
           }
           const job = /^\/jobs\/([^/]+)$/.exec(z)
           if (job && state.zJobs[job[1]]) {
             const j = state.zJobs[job[1]]
-            j.status = 'succeeded'
+            if (j.status === 'queued') j.status = state.zDeleteFails-- > 0 ? 'failed' : 'succeeded'
+            if (j.status === 'failed')
+              return json({
+                id: j.id,
+                status: 'failed',
+                errors: [{ message: 'The network is having trouble' }],
+              })
             Object.assign(j.leg, {
               status: 'cancelled',
               removedFromPlatformAt: new Date().toISOString(),
@@ -1112,6 +1135,12 @@ export function startUpstream() {
             const { leg: _, ...shown } = j
             return json(shown)
           }
+          if (z === '/comments/posts' && state.zUnread)
+            return json({
+              data: [],
+              pagination: { nextCursor: null, hasMore: false },
+              meta: { accountsQueried: 1, accountsFailed: 1, failedAccounts: [{}] },
+            })
           if (z === '/comments/posts')
             return json({
               data: Object.keys(state.zComments).map((id) => ({
@@ -1123,7 +1152,12 @@ export function startUpstream() {
             })
           if (z === '/comments')
             return json({
-              data: state.zComments[q.get('postId') ?? ''] ?? [],
+              // A comment's own replies (`allReplies` here) come in full only when asked for.
+              data: q.get('parentCommentId')
+                ? state.zComments[q.get('postId') ?? ''].find(
+                    (x: any) => x.id === q.get('parentCommentId'),
+                  ).allReplies
+                : (state.zComments[q.get('postId') ?? ''] ?? []),
               pagination: { nextCursor: null, hasMore: false },
             })
           const reply = /^\/comments\/([^/]+)\/replies$/.exec(z)
