@@ -1739,7 +1739,7 @@ describe('first-run setup, signing in and the installed app', () => {
       await page.getByRole('button', { name: 'Send' }).click()
       await see(page.locator('.toast'), 'Reply sent')
       await page.keyboard.type('And more')
-      expect(await page.locator('#reply-in').inputValue()).toBe('And more')
+      await until(async () => (await page.locator('#reply-in').inputValue()) === 'And more')
 
       await page.goto(fresh.base + 'settings/mcp')
       await page.getByLabel('Token name').fill('Notes app')
