@@ -3793,4 +3793,34 @@ describe('posting through Zernio', () => {
     const del = up.find((x) => x.path.endsWith('/platform-deletions'))
     expect(del.map((x) => x.body)).toEqual([{ platform: 'twitter', accountId: 'zx1' }])
   })
+
+  test('photos go through Zernio in a size and type it takes for each network', async () => {
+    up.state.zAccounts.push(
+      { ...up.state.zAccounts[0], id: 'zf1', platform: 'facebook', displayName: 'My Page' },
+      { ...up.state.zAccounts[0], id: 'zt1', platform: 'threads', displayName: 'Me on Threads' },
+    )
+    for (const platform of ['zernio-facebook', 'zernio-threads']) {
+      await c.ok('channels.add', { platform, app: 'zernio' })
+      await c.ok('channels.test', { id: platform })
+    }
+    // About 5 MB: over the 4 MB Zernio takes for Facebook, under its 8 MB for LinkedIn.
+    const large = await addFile(c, photo(1300, 1300), 'large.png')
+    const webp = await addFile(c, await new Bun.Image(photo(40, 30)).webp().blob(), 'small.webp')
+    const sent = async (channel: string, id: string) => {
+      up.state.zUploads = []
+      const p = await c.ok('posts.save', {
+        channels: [channel],
+        text: 'Look',
+        media: [{ id }],
+        action: 'now',
+      })
+      await waitForPost(c, p.id, 'published')
+      return up.state.zUploads[0]
+    }
+    const facebook = await sent('zernio-facebook', large.id)
+    expect(facebook.type).toBe('image/jpeg')
+    expect(facebook.size).toBeLessThan(4_000_000)
+    expect((await sent('zernio-linkedin', large.id)).type).toBe('image/png')
+    expect((await sent('zernio-threads', webp.id)).type).toBe('image/jpeg')
+  })
 })

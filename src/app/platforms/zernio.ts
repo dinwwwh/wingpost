@@ -149,7 +149,7 @@ function through(
   }
 
   /** Saves `a` as the account to post as, when Zernio can post as it. */
-  function use(ctx: PlatformCtx, a: ZAccount, list: ZAccount[]): Account {
+  async function use(ctx: PlatformCtx, a: ZAccount, list: ZAccount[]): Promise<Account> {
     if (a.status === 'disconnected' || a.needsReconnection)
       throw new SetupError(
         `Zernio needs ${label(a)} reconnected. Reconnect it in Zernio, then test again.`,
@@ -160,7 +160,20 @@ function through(
       accountId: a.id,
       accounts: list.map((x) => ({ id: x.id, name: label(x) })),
     } satisfies Token)
-    return asAccount(a)
+    // What this account may post: a paid X account has longer posts.
+    const can = await call(ctx, 'Zernio limits', 'GET', `/accounts/${a.id}/capabilities`).catch(
+      () => null,
+    )
+    return {
+      ...asAccount(a),
+      keepLimits: !can,
+      limit: can?.posting?.text?.maxLength,
+      // LinkedIn takes 30 minutes of video from a company page, but 10 from a person.
+      media:
+        net === 'linkedin' && can?.accountType === 'personal'
+          ? { maxVideoSeconds: 600 }
+          : undefined,
+    }
   }
 
   // Each Zernio post Wingpost makes goes to one account.
@@ -512,14 +525,19 @@ function through(
 
 /** The networks Wingpost reaches through Zernio, where an app of one's own needs review. */
 export const ZERNIO_PLATFORMS: Platform[] = [
-  through(x, 'twitter', { handles: true }),
-  through(facebook, 'facebook', { handles: false }),
+  // The media limits are Zernio's own, where they are lower than the network's.
+  through(x, 'twitter', { handles: true, media: { maxVideoBytes: 512_000_000 } }),
+  through(facebook, 'facebook', { handles: false, media: { maxImageBytes: 4_000_000 } }),
   through(instagram, 'instagram', {
     handles: true,
     noRemove: 'Instagram does not let Zernio delete posts. Delete it in the Instagram app.',
     // Instagram takes only JPEG photos: others go as JPEG copies.
     media: { imageTypes: ['image/jpeg'], maxImageBytes: 8_000_000 },
   }),
-  through(threads, 'threads', { handles: true }),
-  through(linkedin, 'linkedin', { handles: false }),
+  // A WebP photo may fail there.
+  through(threads, 'threads', {
+    handles: true,
+    media: { imageTypes: ['image/jpeg', 'image/png'] },
+  }),
+  through(linkedin, 'linkedin', { handles: false, media: { maxImageBytes: 8_000_000 } }),
 ]

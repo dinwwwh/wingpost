@@ -678,12 +678,17 @@ describe('connecting a channel', () => {
     const zl = (await c.ok<any[]>('channels.platforms')).find((x) => x.id === 'zernio-linkedin')
     expect(zl).toMatchObject({ appOf: 'Zernio', apps: [{ id: 'zernio', accounts: ['@me_x'] }] })
     const li = await c.ok('channels.add', { platform: 'zernio-linkedin', app: 'zernio' })
-    expect((await c.ok('channels.test', { id: li.id })).account).toMatchObject({
-      name: 'Me on LinkedIn',
-    })
+    const linked = await c.ok('channels.test', { id: li.id })
+    expect(linked.account).toMatchObject({ name: 'Me on LinkedIn' })
+    // LinkedIn takes 10 minutes of video from a person through Zernio, not 30.
+    expect(linked.channel.media.maxVideoSeconds).toBe(600)
     // A second X channel takes the account no other channel posts as; a third finds none left.
     const two = await c.ok('channels.add', { platform: 'zernio-x', app: 'zernio' })
-    expect((await c.ok('channels.test', { id: two.id })).account.handle).toBe('@second_x')
+    up.state.zAccounts[1].paid = true
+    const second = await c.ok('channels.test', { id: two.id })
+    expect(second.account.handle).toBe('@second_x')
+    // A paid X account may write longer posts through Zernio too.
+    expect(second.channel.limit).toBe(25_000)
     const three = await c.ok('channels.add', { platform: 'zernio-x', app: 'zernio' })
     expect((await c.ok('channels.test', { id: three.id })).error).toEndWith(
       'To add another account, connect another X account in Zernio first.',
