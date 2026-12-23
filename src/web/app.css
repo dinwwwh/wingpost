@@ -699,12 +699,12 @@ select.input:disabled {
   }
 }
 
-/* More channels than fit on a calendar card: "+3". */
 /* A post to many channels and its previews show every channel, in rows. */
 .chs,
 .pvtabs {
   flex-wrap: wrap;
 }
+/* More channels than fit on a calendar card: "+3". */
 .ch-more {
   font-size: 10px;
   font-weight: 600;

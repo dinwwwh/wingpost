@@ -379,6 +379,8 @@ export function useMinute() {
 }
 
 export const toast = (msg: string) => toaster(msg)
+export const toastError = (e: unknown) => toaster.error(errMsg(e))
+
 /** What was typed, once typing pauses: a search does not run on every key. */
 export function useSettled(typed: string) {
   const [v, setV] = React.useState(typed)
@@ -390,18 +392,25 @@ export function useSettled(typed: string) {
 }
 /**
  * For Show more: once the new rows are in, focus goes to the first of them, as the button may be
- * gone with everything listed. Call what it returns with the number of rows listed before.
+ * gone with everything listed. Call what it returns when the button is pressed.
  */
 export function useFocusNew(rows: string, loading: boolean) {
-  const from = React.useRef<number | null>(null)
+  const all = () => [...document.querySelectorAll<HTMLElement>(rows)]
+  const from = React.useRef<{ last?: HTMLElement; had: Element | null } | null>(null)
   React.useEffect(() => {
-    const n = from.current
-    if (n === null || loading) return
+    if (!from.current || loading) return
+    const { last, had } = from.current
     from.current = null
-    document.querySelectorAll<HTMLElement>(rows)[n]?.focus({ preventScroll: true })
+    // Gone on to something else meanwhile (a reply): the focus stays there.
+    const now = document.activeElement
+    if (now !== had && now !== document.body) return
+    const list = all()
+    const next = last && list[list.indexOf(last) + 1]
+    next?.focus({ preventScroll: true })
+    next?.scrollIntoView({ block: 'nearest' })
   })
-  return (n: number) => {
-    from.current = n
+  return () => {
+    from.current = { last: all().at(-1), had: document.activeElement }
   }
 }
 /** A box that finds things by their words. */
@@ -428,7 +437,6 @@ export function Find({
     />
   )
 }
-export const toastError = (e: unknown) => toaster.error(errMsg(e))
 
 /**
  * One change at a time from a button or form: a second click while the first is on its way does

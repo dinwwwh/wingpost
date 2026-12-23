@@ -323,7 +323,7 @@ describe('the inbox, media and analytics pages', () => {
     await page.close()
   })
 
-  test('after Show older loads the last conversations with the keyboard, focus goes to the first of them', async () => {
+  test('after Show older with the keyboard, focus goes to the first conversation it adds, unless a reply is being written', async () => {
     const c = await signIn(s, 'full', 'API')
     await c.ok('settings.finishSetup')
     await connectAll(c)
@@ -332,7 +332,7 @@ describe('the inbox, media and analytics pages', () => {
     const add = db.prepare(
       "insert into inbox (id, channel_id, remote_id, thread_key, author_name, text, created_at, read) values (?1, ?2, ?1, ?1, 'Old Friend', ?1, ?3, 1)",
     )
-    for (let i = 100; i < 205; i++) add.run(`older${i}`, x, Date.UTC(2026, 0, 1) - i * 60_000)
+    for (let i = 100; i < 305; i++) add.run(`older${i}`, x, Date.UTC(2026, 0, 1) - i * 60_000)
     const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
     try {
       await login(page, 'full', 'Desk')
@@ -344,10 +344,20 @@ describe('the inbox, media and analytics pages', () => {
       expect(await rows.count()).toBe(100)
       const more = page.getByRole('button', { name: 'Show older' })
       await more.press('Enter')
-      await gone(more)
-      expect(await rows.count()).toBe(105)
-      await until(() => rows.nth(100).evaluate((el) => el === document.activeElement))
       await see(page.locator('.th:focus'), 'older200')
+      expect(await rows.count()).toBe(200)
+      // Gone on to write a reply while the last ones load: the keyboard stays there.
+      const held = Promise.withResolvers<void>()
+      await page.route('**/api/rpc/inbox/threads', async (route) => {
+        await held.promise
+        await route.continue()
+      })
+      await more.press('Enter')
+      await page.locator('#reply-in').focus()
+      held.resolve()
+      await gone(more)
+      expect(await rows.count()).toBe(205)
+      expect(await page.evaluate(() => document.activeElement?.id)).toBe('reply-in')
     } finally {
       await page.close()
       db.run("delete from inbox where id like 'older%'")

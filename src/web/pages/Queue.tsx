@@ -286,7 +286,7 @@ export function Queue() {
             aria-disabled={q.isPlaceholderData}
             onClick={() => {
               if (q.isPlaceholderData) return
-              focusNew(q.data.length)
+              focusNew()
               setShown({ key: listKey, limit: limit + PAGE })
             }}
           >
