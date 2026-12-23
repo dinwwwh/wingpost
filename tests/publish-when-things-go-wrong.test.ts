@@ -1146,6 +1146,46 @@ describe('a rate limit next to a short outage', () => {
       void up2.stop()
     }
   })
+
+  test('a channel still down after its last try is given up on, while one waiting out a longer limit goes out', async () => {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url })
+    try {
+      const c2 = await signIn(s2, 'full', 'Laptop')
+      await connectAll(c2)
+      await connectMastodon(c2)
+      // Mastodon's eight tries take about 7 seconds; X says to wait 12.
+      up2.fail['api.x.com/2/tweets'] = {
+        status: 429,
+        body: { title: 'Too Many Requests' },
+        method: 'POST',
+        times: 1,
+        headers: {
+          'x-rate-limit-remaining': '0',
+          'x-rate-limit-reset': String(Math.ceil((Date.now() + 12_000) / 1000)),
+        },
+      }
+      up2.fail['social.example/api/v1/statuses'] = {
+        status: 503,
+        body: { error: 'Service Unavailable' },
+        method: 'POST',
+        times: 99,
+      }
+      const p = await c2.ok('posts.save', {
+        channels: ['x', 'mastodon'],
+        text: 'Long limit, long outage',
+        action: 'now',
+      })
+      const { targets } = await waitForPost(c2, p.id, 'failed', 30_000)
+      const status = Object.fromEntries(targets.map((t: any) => [t.channelId, t.status]))
+      expect(status).toEqual({ x: 'published', mastodon: 'failed' })
+      expect(up2.find((x) => x.path === '/2/tweets' && x.method === 'POST')).toHaveLength(2)
+      expect(up2.find((x) => x.path === '/api/v1/statuses' && x.method === 'POST')).toHaveLength(8)
+    } finally {
+      await s2.stop()
+      void up2.stop()
+    }
+  })
 })
 
 describe('when Wingpost was off', () => {
@@ -2647,7 +2687,7 @@ describe('Bluesky mentions and threads when something is off', () => {
   })
 })
 
-describe('a Threads file turned down', () => {
+describe('a part or a file turned down by Threads or Instagram', () => {
   let s: Server
   let up: ReturnType<typeof startUpstream>
   let c: Awaited<ReturnType<typeof signIn>>
@@ -2662,6 +2702,34 @@ describe('a Threads file turned down', () => {
   afterAll(async () => {
     await s.stop()
     void up.stop()
+  })
+
+  test('Retry sends only what is missing: the rest of a Threads thread, the first comment on Instagram', async () => {
+    await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+    const no = { status: 400, body: { error: { message: 'Not now', code: 1 } }, method: 'POST' }
+    up.fail['graph.threads.net/v1.0/77/threads_publish'] = { ...no, after: 1, times: 1 }
+    up.fail['/comments'] = { ...no, times: 1 }
+    const p = await c.ok('posts.save', {
+      channels: ['threads', 'instagram'],
+      text: 'Part one',
+      thread: ['Part two'],
+      firstComment: 'Link in bio',
+      media: [await uploadPng(c, 'resume.png')],
+      action: 'now',
+    })
+    const failed = await waitForPost(c, p.id, 'failed')
+    expect(failed.failReason).toContain('Threads: Part 2 of 2 failed (part 1 is out)')
+    expect(failed.failReason).toContain('Instagram: The first comment failed (the post is out)')
+    up.clear()
+    await c.ok('posts.retry', { id: p.id })
+    await waitForPost(c, p.id, 'published')
+    await c.ok('settings.savePublicUrl', { url: s.base })
+    const said = (host: string) =>
+      up
+        .find((x) => x.host === host && x.method === 'POST')
+        .flatMap((x) => x.body.text ?? x.body.message ?? [])
+    expect(said('graph.threads.net')).toEqual(['Part two', 'Link in bio'])
+    expect(said('graph.instagram.com')).toEqual(['Link in bio'])
   })
 
   test('a photo Threads turns down in a carousel says which photo to replace', async () => {

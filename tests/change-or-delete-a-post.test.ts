@@ -213,6 +213,42 @@ describe('a thread or text left out after a change on Telegram or Discord', () =
       `https://discord.com/channels/333/222/${done.targets[0].remoteId}`,
     )
   })
+
+  test('in a Discord forum too, the rest goes in the forum post already opened', async () => {
+    up.state.dcForum = true
+    // Part one is refused for want of a title, then opens the forum post; part two finds no webhook.
+    up.fail['discord.com/api/webhooks/112/dc-secret'] = {
+      status: 404,
+      body: { message: 'Unknown Webhook', code: 10015 },
+      method: 'POST',
+      after: 2,
+      times: 1,
+    }
+    const p = await c3.ok('posts.save', {
+      channels: ['discord'],
+      text: 'Forum one',
+      thread: ['Forum two', 'Forum three'],
+      action: 'now',
+    })
+    const first = (await waitForPost(c3, p.id, 'failed')).targets[0].remoteId
+    await c3.ok('channels.saveKeys', {
+      id: 'discord',
+      keys: { webhook: 'https://discord.com/api/webhooks/111/dc-secret' },
+    })
+    await c3.ok('channels.test', { id: 'discord' })
+    up.clear()
+    await c3.ok('posts.retry', { id: p.id })
+    await waitForPost(c3, p.id, 'published')
+    up.state.dcForum = false
+    const posted = up
+      .find((x) => x.host === 'discord.com' && x.method === 'POST')
+      .map((x) => [x.query.thread_id, JSON.parse(x.body.payload_json).content])
+    expect(posted).toEqual([
+      [undefined, 'Forum two'],
+      [first, 'Forum two'],
+      [first, 'Forum three'],
+    ])
+  })
 })
 
 describe('Telegram and Discord when something changed there', () => {
@@ -1066,5 +1102,108 @@ describe('a Threads part deleted', () => {
     } finally {
       delete up.fail['graph.threads.net/v1.0/77/threads']
     }
+  })
+})
+
+describe('deleting a post while a platform is down, signed out or never answered', () => {
+  const gone = (id: string) =>
+    until(async () => (await c.call('posts.get', { id })).error?.code === 'NOT_FOUND', 15_000)
+  const settled = (id: string) =>
+    until(async () => {
+      const [t] = (await c.ok('posts.get', { id })).targets
+      return t.takedown !== 'pending' && t
+    }, 30_000)
+  const out = async (channel: string, text: string) => {
+    const p = await c.ok('posts.save', { channels: [channel], text, action: 'now' })
+    await waitForPost(c, p.id, 'published')
+    up.clear()
+    return p.id as string
+  }
+  const deletes = () => up.find((x) => x.method === 'DELETE' || /delete/i.test(x.path)).length
+
+  test('a platform down for a moment is asked again by itself, no sooner than it says', async () => {
+    const id = await out('x', 'Down for a moment')
+    const x = { body: { title: 'Try later' }, method: 'DELETE' }
+    up.fail['api.x.com/2/tweets/'] = { ...x, status: 503, times: 2 }
+    await c.ok('posts.remove', { id })
+    await gone(id)
+    expect(deletes()).toBe(3)
+    const busy = await out('x', 'Busy for two seconds')
+    up.fail['api.x.com/2/tweets/'] = {
+      ...x,
+      status: 429,
+      headers: { 'retry-after': '2' },
+      times: 1,
+    }
+    const from = Date.now()
+    await c.ok('posts.remove', { id: busy })
+    await gone(busy)
+    expect(Date.now() - from).toBeGreaterThan(1900)
+    expect(deletes()).toBe(2)
+  })
+
+  test('a platform that stays down is given up on after a while, and Try again finishes it', async () => {
+    const other = await out('x', 'Stays where it is')
+    const id = await out('x', 'Down all day')
+    up.fail['api.x.com/2/tweets/'] = {
+      status: 503,
+      body: { title: 'Down' },
+      method: 'DELETE',
+      times: 99,
+    }
+    await c.ok('posts.remove', { id })
+    expect(await settled(id)).toMatchObject({
+      takedown: 'failed',
+      error: expect.stringContaining('Down'),
+    })
+    expect(deletes()).toBe(8)
+    delete up.fail['api.x.com/2/tweets/']
+    await c.ok('posts.remove', { id })
+    const [log] = await c.ok<any[]>('audit.list', { action: 'post.takedown.retry' })
+    expect(log.summary).toContain('Again: X')
+    await gone(id)
+    expect((await c.ok('posts.get', { id: other })).targets[0].takedown).toBeNull()
+  })
+
+  test('a channel signed out meanwhile says to reconnect, and the post is deleted after that', async () => {
+    const id = await out('bluesky', 'Signed out before deleting')
+    up.fail['com.atproto.server.'] = {
+      status: 401,
+      body: { error: 'AuthenticationRequired' },
+      times: 99,
+    }
+    up.fail['com.atproto.repo.deleteRecord'] = {
+      status: 401,
+      body: { error: 'ExpiredToken' },
+      times: 99,
+    }
+    await c.ok('posts.remove', { id })
+    expect((await settled(id)).takedown).toBe('failed')
+    const { channels } = await c.ok('state')
+    expect(channels.find((x: any) => x.id === 'bluesky').status).toBe('expired')
+    delete up.fail['com.atproto.server.']
+    delete up.fail['com.atproto.repo.deleteRecord']
+    await connectAll(c)
+    await c.ok('posts.remove', { id })
+    await gone(id)
+  })
+
+  test('a post the platform never answered for says to look there yourself', async () => {
+    up.fail['api.x.com/2/tweets'] = {
+      status: 0,
+      body: null,
+      method: 'POST',
+      lost: true,
+      hangMs: 3000,
+      times: 1,
+    }
+    const p = await c.ok('posts.save', { channels: ['x'], text: 'Out or not?', action: 'now' })
+    await waitForPost(c, p.id, 'failed')
+    await c.ok('posts.remove', { id: p.id })
+    expect(await settled(p.id)).toMatchObject({
+      takedown: 'manual',
+      error: expect.stringContaining('so it may be out. Check your X account.'),
+    })
+    expect((await c.ok('posts.remove', { id: p.id, byHand: true })).deleted).toBe(true)
   })
 })
