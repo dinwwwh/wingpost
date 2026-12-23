@@ -1920,3 +1920,45 @@ textarea,
   margin: 10px 0 0;
   color: var(--warn);
 }
+
+/* High contrast (Windows): the person's own colours. What is on or picked takes their highlight
+   colour, and marks that are only a background keep one. */
+@media (forced-colors: active) {
+  [aria-current],
+  .e-nav .nav[aria-current],
+  [aria-pressed='true'],
+  .switch[aria-checked='true'] {
+    background: SelectedItem;
+  }
+  [aria-current],
+  [aria-current] *,
+  [aria-pressed='true'],
+  [aria-pressed='true'] * {
+    color: SelectedItemText;
+  }
+  .e-nav .nav,
+  .ctab {
+    border-color: Canvas;
+  }
+  .switch {
+    border: 1px solid ButtonText;
+  }
+  .switch .knob {
+    top: 1px;
+    left: 1px;
+    background: ButtonText;
+  }
+  .switch[aria-checked='true'] .knob {
+    background: SelectedItemText;
+  }
+  .now,
+  .now-dot,
+  .udot,
+  .bar-fill {
+    background: Highlight;
+  }
+  /* Here the colour is the number. */
+  .hm {
+    forced-color-adjust: none;
+  }
+}
