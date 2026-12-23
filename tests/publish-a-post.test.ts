@@ -844,6 +844,40 @@ describe('publishing a post', () => {
     await waitForPost(c, q.id, 'published')
     const sent = up.find((x) => x.path.endsWith('createRecord'))[0].body.record.embed
     expect(sent.aspectRatio).toEqual({ width: 1080, height: 1920 })
+    // The same file again: Bluesky still has it, and the post goes out with it.
+    const again = await c.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Upright again',
+      media: [{ id: upright.id }],
+      action: 'now',
+    })
+    await waitForPost(c, again.id, 'published')
+    // What Bluesky has against the video or the account is said, and nothing goes out.
+    const refused = async (text: string) => {
+      up.clear()
+      const r = await c.ok('posts.save', {
+        channels: ['bluesky'],
+        text,
+        media: [{ id: v.id }],
+        action: 'now',
+      })
+      const got = await waitForPost(c, r.id, 'failed')
+      expect(up.find((x) => x.path.endsWith('createRecord'))).toEqual([])
+      return got.targets[0].error
+    }
+    try {
+      up.state.bskyNoVideo = 'Confirm your email address to upload videos'
+      expect(await refused('No email')).toBe(
+        'Bluesky takes no video from this account now: Confirm your email address to upload videos',
+      )
+      up.state.bskyNoVideo = ''
+      up.state.bskyBadVideo = 'Video is longer than 10 minutes.'
+      expect(await refused('Bad film')).toBe(
+        'Bluesky could not process clip.mp4: Video is longer than 10 minutes.',
+      )
+    } finally {
+      Object.assign(up.state, { bskyNoVideo: '', bskyBadVideo: '' })
+    }
     const webm = await addFile(
       c,
       new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0x87, 0x42, 0x82, 0x84, 0x77, 0x65, 0x62, 0x6d]),

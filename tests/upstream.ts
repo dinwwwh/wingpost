@@ -120,12 +120,17 @@ export function startUpstream() {
   >()
   // Zernio's answers to an upload or a delete, by idempotency key: the key sent again gets them back.
   const zAnswers = new Map<string, any>()
+  // Bluesky videos sent, and how often each was asked about.
+  const videoJobs = new Map<string, number>()
   // Bluesky access tokens: the newest one given out, and the ones expireBluesky() ran out.
   let blueskyAccess = 'acc'
   const expiredAccess = new Set<string>()
   let seq = 0
   const state = {
     bskyNotifications: [] as any[],
+    /** Why Bluesky takes no videos from it, and what is wrong with one. */
+    bskyNoVideo: '',
+    bskyBadVideo: '',
     xMentions: [] as any[],
     /** What each account posted on X, newest first. */
     xPosts: [] as any[],
@@ -341,6 +346,58 @@ export function startUpstream() {
         return json({
           blob: { $type: 'blob', ref: { $link: `bafy${++seq}` }, mimeType: ct, size: 10 },
         })
+      // Its token is for one server and one method.
+      if (p.endsWith('com.atproto.server.getServiceAuth'))
+        return json({ token: `${u.searchParams.get('aud')} ${u.searchParams.get('lxm')}` })
+      if (host === 'video.bsky.app') {
+        const auth = req.headers.get('authorization')
+        const may = (aud: string, lxm: string) => auth === `Bearer ${aud} ${lxm}`
+        if (p.endsWith('getUploadLimits')) {
+          if (!may('did:web:video.bsky.app', 'app.bsky.video.getUploadLimits'))
+            return json({ canUpload: false, error: 'invalid_token' }, 401)
+          return state.bskyNoVideo
+            ? json(
+                { canUpload: false, error: 'unconfirmed_email', message: state.bskyNoVideo },
+                401,
+              )
+            : json({ canUpload: true, remainingDailyVideos: 25 })
+        }
+        if (p.endsWith('uploadVideo')) {
+          if (
+            !may('did:web:pds.example', 'com.atproto.repo.uploadBlob') ||
+            !u.searchParams.get('did')
+          )
+            return json({ error: 'invalid_token' }, 401)
+          // A file sent before is refused, naming its job.
+          const jobId = `job-${body}`
+          if (videoJobs.has(jobId))
+            return json({ jobId, state: 'JOB_STATE_COMPLETED', error: 'already_exists' }, 409)
+          videoJobs.set(jobId, 0)
+          return json({ jobStatus: { jobId, did: 'did:plc:me', state: 'JOB_STATE_CREATED' } })
+        }
+        const jobId = u.searchParams.get('jobId')!
+        const looks = (videoJobs.get(jobId) ?? 0) + 1
+        videoJobs.set(jobId, looks)
+        const job = { jobId, did: 'did:plc:me' }
+        if (state.bskyBadVideo)
+          return json({
+            jobStatus: { ...job, state: 'JOB_STATE_FAILED', message: state.bskyBadVideo },
+          })
+        if (looks < 2)
+          return json({ jobStatus: { ...job, state: 'JOB_STATE_ENCODING', progress: 40 } })
+        return json({
+          jobStatus: {
+            ...job,
+            state: 'JOB_STATE_COMPLETED',
+            blob: {
+              $type: 'blob',
+              ref: { $link: `bafy-${jobId}` },
+              mimeType: 'video/mp4',
+              size: 10,
+            },
+          },
+        })
+      }
       if (p.endsWith('com.atproto.repo.createRecord')) {
         const n = ++seq,
           rkey = body?.rkey ?? `p${n}`
