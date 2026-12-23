@@ -127,6 +127,8 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
       ? `${/[.!?]$/.test(msg) ? msg : `${msg}.`} Trying again at ${when(inst, at)}.`
       : msg
 
+  // No try comes after this one to look up a post whose answer was lost.
+  const last = job.attempts - job.waits >= job.maxAttempts
   const names = channels.namesOf(
     inst,
     targets.map((t) => t.channelId),
@@ -184,6 +186,9 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
         set({ status: 'published', sending: null, error: null, retryAt: null })
         return
       }
+      /** An error after which item `i` may be out all the same. */
+      const doubt = (msg: string, i: number) =>
+        `${msg.replace(/\.$/, '')}. ${unsure(name, itemName(inst, post, tg, i), done.length, '')}`
       const main = tg.textOverride ?? post.text
       const texts = textFor(p.threads, main, post.thread)
       const comment = !!(p.firstComment && post.firstComment?.trim())
@@ -200,9 +205,10 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
           found = await p.findByKey?.(ctx, key(tg.sending))
         } catch (e) {
           // The lookup itself failed: look again on the next try.
+          const msg = last ? doubt(errMsg(e), tg.sending) : errMsg(e)
           waits.set(id, 0)
-          set({ error: errMsg(e) })
-          return `${name}: ${errMsg(e)}`
+          set({ error: msg })
+          return `${name}: ${msg}`
         }
         // Never resend on a guess; Retry is the person's call.
         if (found === undefined)
@@ -272,8 +278,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
         // settles it on the next try; anywhere else it is never sent again on a guess.
         const lost = inflight !== null && !channels.answered(e)
         const settleLater = lost && !!p.findByKey
-        if (lost && !settleLater)
-          msg = `${msg.replace(/\.$/, '')}. ${unsure(name, itemName(inst, post, tg, inflight!), done.length, '')}`
+        if (lost && (!settleLater || last)) msg = doubt(msg, inflight!)
         if (!lost && inflight !== null) set({ sending: null })
         if (e instanceof AuthExpiredError) channels.markExpired(inst, ctx, msg)
         // A thread that stops partway says which part, and that the parts before it are out.
@@ -325,7 +330,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
   const msg = errors.join('\n')
   // On the last try a channel that only had a blip is done; one waiting out a known reset (a rate
   // limit) waits on, so a quick retry elsewhere never uses up its tries.
-  if (job.attempts - job.waits >= job.maxAttempts && [...waits.values()].some(Boolean)) {
+  if (last && [...waits.values()].some(Boolean)) {
     const blips = [...waits].filter(([, ms]) => !ms).map(([id]) => id)
     for (const id of blips) waits.delete(id)
     inst.db
