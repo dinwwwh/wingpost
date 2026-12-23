@@ -212,6 +212,13 @@ export async function upload(
       )
     }
     const video = kind === 'video' ? await videoInfo(dest).catch(() => null) : null
+    // A download that stopped, or a recording cut off: refused now, not hours later by the channels.
+    if (mime !== 'video/webm' && video?.cut) {
+      rmSync(dest, { force: true })
+      throw new UserError(
+        `${fileName} cannot be read as a video. It may be cut short: save it again.`,
+      )
+    }
     // Tracks, none with a picture: a voice memo or podcast clip saved as .mp4 or .m4a.
     if (video?.tracks && !video.width) {
       rmSync(dest, { force: true })
@@ -319,7 +326,8 @@ export async function measureOld(inst: Instance) {
 /**
  * A video's length in seconds (to the millisecond) and its size as shown, from the header of an MP4
  * or MOV (the `mvhd` and track `tkhd` boxes inside `moov`), which may sit at either end of the file.
- * Each is null when it cannot be found (WebM). Reads only box headers, never the video itself.
+ * Each is null when it cannot be found (WebM). `cut`: the header or the end of the video is missing.
+ * Reads only box headers, never the video itself.
  */
 async function videoInfo(path: string) {
   const info = {
@@ -327,28 +335,38 @@ async function videoInfo(path: string) {
     width: null as number | null,
     height: null as number | null,
     tracks: 0,
+    cut: false,
   }
   const f = Bun.file(path)
   const read = async (at: number, n: number) => {
     const b = await f.slice(at, at + n).bytes()
     return { b, v: new DataView(b.buffer, b.byteOffset, b.byteLength) }
   }
-  // The box of this type between `from` and `to`: where its insides start and end.
-  const find = async (type: string, from: number, to: number) => {
+  // The boxes between `from` and `to`: each one's type, and where its insides start and end.
+  async function* boxes(from: number, to: number) {
     for (let at = from, n = 0; at + 8 <= to && n < 1000; n++) {
       const { b, v } = await read(at, 16)
       let size = v.getUint32(0)
       let head = 8
       if (size === 1 && b.length === 16) [size, head] = [Number(v.getBigUint64(8)), 16]
       else if (size === 0) size = to - at
-      if (size < head) return null
-      if (String.fromCharCode(...b.subarray(4, 8)) === type) return [at + head, at + size]
+      if (size < head) return
+      yield { type: String.fromCharCode(...b.subarray(4, 8)), in: [at + head, at + size] }
       at += size
     }
+  }
+  const find = async (type: string, from: number, to: number) => {
+    for await (const x of boxes(from, to)) if (x.type === type) return x.in
     return null
   }
-  const moov = await find('moov', 0, f.size)
-  if (!moov) return info
+  let moov: number[] | null = null
+  for await (const x of boxes(0, f.size)) {
+    if (x.type === 'moov') moov ??= x.in
+    // Only these two: some cameras add bytes of their own after the last box.
+    if ((x.type === 'moov' || x.type === 'mdat') && x.in[1] > f.size) info.cut = true
+  }
+  if (!moov) info.cut = true
+  if (!moov || info.cut) return info
   const mvhd = await find('mvhd', moov[0], moov[1])
   if (mvhd) {
     const { b, v } = await read(mvhd[0], 32)

@@ -2,10 +2,9 @@ import { and, eq, gt, gte, inArray, isNotNull, isNull, lt, or, sql } from 'drizz
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core'
 import { z } from 'zod'
 
-import { errMsg } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { shift } from '../../core/time'
-import { PartlyRead, platform } from '../platforms'
+import { PartlyRead, platform, said } from '../platforms'
 import type { Metrics } from '../platforms/types'
 import { channels as channelRows, metrics, posts, postTargets } from '../schema'
 import { addDays, fromZoned, zoned } from '../time'
@@ -158,8 +157,9 @@ async function refresh(inst: Instance, since: Date, channel?: string): Promise<S
       inst.settings.delete(`analytics:error:${ch}`)
     } catch (e) {
       rest(inst, ctx, e)
-      inst.log.warn(`metrics ${ch}`, errMsg(e))
-      inst.settings.set(`analytics:error:${ch}`, errMsg(e))
+      const msg = said(e, ctx.log)
+      inst.log.warn(`metrics ${ch}`, msg)
+      inst.settings.set(`analytics:error:${ch}`, msg)
     }
   }
   const due = Map.groupBy(rows, (r) => r.channelId)

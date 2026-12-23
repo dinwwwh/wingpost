@@ -10,6 +10,14 @@ export class UserError extends Error {
 
 export const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
+/** An error in JavaScript's or the database's own words, for a developer. (A failed fetch has a code.) */
+export function isFault(e: unknown) {
+  const code = (e as { code?: unknown } | null)?.code
+  return code
+    ? typeof code === 'string' && code.startsWith('SQLITE_CONSTRAINT')
+    : e instanceof TypeError || e instanceof RangeError || e instanceof ReferenceError
+}
+
 /** What the person is told about an error that is not theirs to fix, such as a full disk. */
 export function serverError(e: unknown): string {
   const code = (e as { code?: unknown } | null)?.code

@@ -3,7 +3,7 @@ import { z } from 'zod'
 
 import { BRAND } from '../../brand'
 import type { Actor } from '../../core/auth/provider'
-import { errMsg, serverError, UserError } from '../../core/errors'
+import { errMsg, isFault, serverError, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { openPublic } from '../../core/public-fetch'
 import { allows, type Scope, SCOPE_LABEL, SCOPES } from '../../core/scopes'
@@ -964,9 +964,6 @@ async function handleOne(inst: Instance, actor: Actor, m: any, modern: boolean):
       return rpcErr(id, -32601, `Method not found: ${m.method}`)
   }
 }
-
-const isFault = (e: unknown) =>
-  e instanceof TypeError || e instanceof RangeError || e instanceof ReferenceError
 
 function summarize(a: any): string {
   if (a?.text) return `${a.channels ? `${a.channels.join(', ')}: ` : ''}${cut(String(a.text), 80)}`

@@ -7,6 +7,7 @@ import {
   connectAll,
   connectDiscord,
   mcpClient,
+  mp4,
   PNG,
   type Server,
   signIn,
@@ -815,25 +816,20 @@ test('deleting a post out on some channels takes it down there, and a file sent 
 
 test('a big file added by link keeps downloading past the time limit while it keeps coming, and stops when it stalls', async () => {
   // A file host that sends a 3 MB video over 3 seconds, or stops after its first bytes.
-  const head = new Uint8Array([
-    0,
-    0,
-    0,
-    0x18,
-    ...new TextEncoder().encode('ftypisom'),
-    ...new Uint8Array(12),
-  ])
+  const video = mp4(5, undefined, 3_000_000)
   const host = Bun.serve({
     port: 0,
     fetch: (req) =>
       new Response(
         new ReadableStream({
           async start(out) {
-            out.enqueue(head)
-            if (req.url.includes('stuck')) return await Bun.sleep(5000)
+            if (req.url.includes('stuck')) {
+              out.enqueue(video.subarray(0, 1000))
+              return await Bun.sleep(5000)
+            }
             for (let i = 0; i < 30; i++) {
               await Bun.sleep(100)
-              out.enqueue(new Uint8Array(100_000))
+              out.enqueue(video.subarray(i * 100_000, (i + 1) * 100_000))
             }
             out.close()
           },
@@ -855,7 +851,7 @@ test('a big file added by link keeps downloading past the time limit while it ke
         .result
     const ok = await add('https://videos.example/launch.mp4')
     expect(ok.isError).toBeFalsy()
-    expect(ok.structuredContent.size).toBe(3_000_024)
+    expect(ok.structuredContent.size).toBe(3_000_000)
     const stuck = await add('https://videos.example/stuck.mp4')
     expect(stuck.isError).toBe(true)
     expect(stuck.content[0].text).toContain('stopped sending for 2 s')
@@ -866,14 +862,7 @@ test('a big file added by link keeps downloading past the time limit while it ke
 }, 30_000)
 
 test('a file an agent was adding by link when its token was revoked is not added, and the agent is told why', async () => {
-  const head = new Uint8Array([
-    0,
-    0,
-    0,
-    0x18,
-    ...new TextEncoder().encode('ftypisom'),
-    ...new Uint8Array(12),
-  ])
+  const video = mp4(5, undefined, 2_000_000)
   // A big video that takes a few seconds to come in.
   const host = Bun.serve({
     port: 0,
@@ -881,10 +870,9 @@ test('a file an agent was adding by link when its token was revoked is not added
       new Response(
         new ReadableStream({
           async start(out) {
-            out.enqueue(head)
             for (let i = 0; i < 20; i++) {
               await Bun.sleep(100)
-              out.enqueue(new Uint8Array(100_000))
+              out.enqueue(video.subarray(i * 100_000, (i + 1) * 100_000))
             }
             out.close()
           },

@@ -1,5 +1,7 @@
 import { decodeHTML } from 'entities/decode'
 
+import { BRAND } from '../../brand'
+import { errMsg, isFault } from '../../core/errors'
 import type { PublicFile } from '../../core/public-fetch'
 
 export type KeyField = {
@@ -359,6 +361,16 @@ export class ApiError extends Error {
   ) {
     super(message)
   }
+}
+
+/**
+ * What to tell the person of a platform call that failed. One whose answer lacked what it should
+ * have (the platform changed its API, say) fails in code: that goes in the log.
+ */
+export function said(e: unknown, log: PlatformCtx['log']): string {
+  if (!isFault(e)) return errMsg(e)
+  log('an answer that could not be read', e)
+  return `The answer could not be read. If this goes on, look for a newer ${BRAND.name}.`
 }
 
 /** An error answer's JSON, read without using up the body, or {}. */
