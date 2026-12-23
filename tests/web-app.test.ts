@@ -1512,6 +1512,32 @@ describe('the web app', () => {
     expect(found).toEqual([])
   }, 60_000)
 
+  test('in Windows high contrast, the open tab, what is picked and what is on still stand out', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    await connectAll(c)
+    const ctx = await browser.newContext({ forcedColors: 'active' })
+    const page = track(await ctx.newPage())
+    await login(page, 'full', 'High contrast')
+    const back = (l: Locator) => l.first().evaluate((e) => getComputedStyle(e).backgroundColor)
+    const tab = (name: RegExp) => page.locator('.nav').filter({ hasText: name })
+    await see(tab(/Calendar/))
+    expect(await back(tab(/Calendar/))).not.toBe(await back(tab(/Media/)))
+    const view = (name: string) => page.locator('.seg-btn', { hasText: name })
+    expect(await back(view('Week'))).not.toBe(await back(view('Month')))
+    await page.goto(s.base + 'settings/channels')
+    const on = page.getByRole('switch', { name: 'Use Bluesky' })
+    await see(on)
+    const lit = await back(on)
+    await on.click()
+    await until(async () => (await back(on)) !== lit)
+    // Off, it keeps an edge to be seen by.
+    expect(await on.evaluate((e) => getComputedStyle(e).borderTopWidth)).toBe('1px')
+    await on.click()
+    await until(async () => (await back(on)) === lit)
+    await ctx.close()
+  }, 30_000)
+
   test('no errors in the browser console', () => {
     expect(errors).toEqual([])
   })
