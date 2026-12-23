@@ -595,14 +595,18 @@ const ALL: Tool[] = [
   },
   {
     id: 'view_media',
-    desc: 'Look at a photo in the library (a copy at most 640 px wide or high), to write about it or describe it',
+    desc: 'Look at a photo in the library, or a still of a video (at most 640 px wide or high), to write about it or describe it',
     scope: 'read',
     input: z.strictObject({ media_id: mediaId }),
     run: async (inst, a) => {
       const { id, name, kind, alt, fileKey } = media.get(inst, a.media_id)
-      if (kind !== 'image') throw new UserError('Only photos can be viewed, not videos.')
-      const copy = await media.thumb(inst, fileKey)
-      if (!copy) throw new UserError('This photo could not be opened.')
+      const copy = await (kind === 'video' ? media.still : media.thumb)(inst, fileKey)
+      if (!copy)
+        throw new UserError(
+          kind === 'video'
+            ? 'This video has no still to look at: only one uploaded in the browser does.'
+            : 'This photo could not be opened.',
+        )
       return new WithImage({ id, name, alt }, await copy.bytes(), 'image/webp')
     },
   },

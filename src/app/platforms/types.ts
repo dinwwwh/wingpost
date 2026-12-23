@@ -55,6 +55,10 @@ export type MediaFile = {
   file: Blob
   width?: number | null
   height?: number | null
+  /** A video's length, when its header says. */
+  seconds?: number | null
+  /** A small JPEG of a video, when it has one. */
+  still(): Promise<Blob | null>
   /**
    * A link the platform can download the file from for a day, for platforms that take media by URL.
    * `jpeg`: a JPEG copy of a photo, at most 1440 px wide (Instagram takes no other type).

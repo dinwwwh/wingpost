@@ -335,7 +335,15 @@ function Pic({ m, more, alt }: { m: PvMedia; more?: number; alt: boolean }) {
           <Icon n={m.kind === 'video' ? 'video' : 'image'} size={22} />
         </span>
       ) : m.kind === 'video' ? (
-        <video src={src} muted playsInline preload="metadata" aria-label={m.alt || 'Video'} />
+        // iPhones show nothing of a video before it plays, except its poster.
+        <video
+          src={src}
+          poster={`${src}?thumb`}
+          muted
+          playsInline
+          preload="metadata"
+          aria-label={m.alt || 'Video'}
+        />
       ) : (
         <img src={`${src}?thumb`} alt={m.alt} loading="lazy" />
       )}

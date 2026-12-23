@@ -24,6 +24,7 @@ import {
   phonePhoto,
   photo,
   PNG,
+  sendStill,
   type Server,
   serverDb,
   signIn,
@@ -1479,8 +1480,23 @@ describe('publishing a post', () => {
     await send('Watch', [{ id: clip.id }])
     expect(sent()[0]).toMatchObject({
       method: 'sendVideo',
-      body: { width: '1280', height: '720', supports_streaming: 'true' },
+      body: { width: '1280', height: '720', duration: '3', supports_streaming: 'true' },
     })
+    expect(sent()[0].body.thumbnail).toBeUndefined()
+    // With its picture: Telegram makes none of its own for a video over 10 MB.
+    expect((await sendStill(c, clip.id, photo(640, 360))).status).toBe(200)
+    await send('Watch', [{ id: clip.id }])
+    const still = sent()[0].body.thumbnail
+    expect(await new Bun.Image(await still.bytes()).metadata()).toMatchObject({
+      format: 'jpeg',
+      width: 320,
+      height: 180,
+    })
+    await send('Watch', [{ id: a.id }, { id: clip.id }])
+    const mixed = JSON.parse(sent()[0].body.media)
+    expect(mixed[0].thumbnail).toBeUndefined()
+    expect(mixed[1].thumbnail).toBe('attach://t1')
+    expect(sent()[0].body.t1).toBeDefined()
   })
 
   test('a Telegram post whose text failed after its photo sends the text, even edited short', async () => {

@@ -220,7 +220,10 @@ export function startUpstream() {
       body = Object.fromEntries(
         [...f.entries()].map(([k, v]) => [
           k,
-          typeof v === 'string' ? v : `<file ${(v as File).name ?? 'blob'} ${(v as File).size}>`,
+          // A video's still is kept whole, to look at.
+          typeof v === 'string' || k === 'thumbnail'
+            ? v
+            : `<file ${(v as File).name ?? 'blob'} ${(v as File).size}>`,
         ]),
       )
     } else if (req.method === 'POST' || req.method === 'PUT') {

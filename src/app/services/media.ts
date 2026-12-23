@@ -582,6 +582,44 @@ export async function thumb(inst: Instance, key: string) {
 }
 
 /**
+ * Keeps a still of a video as its small copy (the browser that uploads it takes one, as nothing here
+ * reads video). The first one stays: browsers keep a copy they have seen.
+ */
+export async function setStill(inst: Instance, id: string, picture: Blob) {
+  const m = get(inst, id)
+  const name = `${m.fileKey}.thumb.webp`
+  if (m.kind !== 'video' || (await inst.files.file(name).exists())) return
+  const out = await oneAtATime(async () =>
+    new Bun.Image(await picture.bytes(), LIMIT)
+      .resize(640, 640, { fit: 'inside', withoutEnlargement: true })
+      .webp({ quality: 75 })
+      .blob()
+      .catch(() => null),
+  )
+  if (!out) throw new UserError('This picture cannot be read.')
+  await inst.files.put(name, out)
+  // The video was deleted meanwhile: no copy of it stays behind.
+  if (!byKey(inst, m.fileKey)) inst.files.remove(name)
+}
+
+/** A video's still, when it has one. */
+export async function still(inst: Instance, key: string) {
+  const f = inst.files.file(`${key}.thumb.webp`)
+  return (await f.exists()) ? f : null
+}
+
+/** A video's still as Telegram takes it: a JPEG at most 320 px on its long side. */
+export async function stillAsJpeg(inst: Instance, key: string) {
+  const f = await still(inst, key)
+  if (!f) return null
+  return new Bun.Image(await f.bytes())
+    .resize(320, 320, { fit: 'inside', withoutEnlargement: true })
+    .jpeg({ quality: 80 })
+    .blob()
+    .catch(() => null)
+}
+
+/**
  * A JPEG copy of a photo, at most 1440 px wide, as Threads and Instagram take it. Made each time it
  * is asked for; null if unreadable.
  */

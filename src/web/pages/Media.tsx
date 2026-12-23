@@ -42,6 +42,43 @@ async function heicAsJpeg(f: File): Promise<File> {
   }
 }
 
+/**
+ * A picture from early in a video, for the library and for Telegram: nothing on the server reads
+ * video. Null where the browser cannot play it, or takes too long.
+ */
+async function stillOf(f: File): Promise<Blob | null> {
+  const v = document.createElement('video')
+  v.muted = true
+  v.playsInline = true
+  v.preload = 'auto'
+  v.src = URL.createObjectURL(f)
+  const heard = (event: string) =>
+    new Promise((ok, fail) => {
+      v.addEventListener(event, ok, { once: true })
+      v.addEventListener('error', fail, { once: true })
+      setTimeout(fail, 10_000)
+    })
+  try {
+    await heard('loadeddata')
+    // Many videos start black.
+    const seeked = heard('seeked')
+    v.currentTime = Math.min(1, v.duration / 2 || 0)
+    await seeked
+    const small = Math.min(1, 640 / Math.max(v.videoWidth, v.videoHeight))
+    const c = document.createElement('canvas')
+    c.width = Math.round(v.videoWidth * small)
+    c.height = Math.round(v.videoHeight * small)
+    c.getContext('2d')!.drawImage(v, 0, 0, c.width, c.height)
+    return await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.85))
+  } catch {
+    return null
+  } finally {
+    URL.revokeObjectURL(v.src)
+    v.removeAttribute('src')
+    v.load()
+  }
+}
+
 type Uploaded = Pick<MediaItem, 'id' | 'name' | 'kind' | 'alt' | 'path'>
 
 /**
@@ -75,7 +112,14 @@ async function uploadFiles(
         )
       if (!r.ok)
         throw new Error((await r.json().catch(() => null))?.error ?? `Upload failed (${r.status})`)
-      out.push(await r.json())
+      const got: Uploaded = await r.json()
+      // Before the file shows, so its picture is there; without one it shows an icon.
+      const still = got.kind === 'video' && (await stillOf(f))
+      if (still)
+        await fetch(url(`api/media/${got.id}/still`), { method: 'POST', body: still }).catch(
+          () => {},
+        )
+      out.push(got)
     } catch (e) {
       if (signal.aborted) break
       toastError(e)
@@ -138,10 +182,23 @@ export function Thumb({
   m: { kind: string; path?: string; name: string }
   size?: number
 }) {
-  if (m.kind === 'image' && m.path)
-    // A small copy (the server sends a GIF whole, so it keeps moving).
-    return <img className="thumb" src={url(`${m.path}?thumb`)} alt="" loading="lazy" />
-  return <Icon n={m.kind === 'video' ? 'video' : 'image'} size={size} />
+  // A video from an AI agent has no still.
+  const [none, setNone] = React.useState(!m.path)
+  const icon = <Icon n={m.kind === 'video' ? 'video' : 'image'} size={size} />
+  if (none) return icon
+  return (
+    <>
+      {/* A small copy (the server sends a GIF whole, so it keeps moving). */}
+      <img
+        className="thumb"
+        src={url(`${m.path}?thumb`)}
+        alt=""
+        loading="lazy"
+        onError={() => setNone(true)}
+      />
+      {m.kind === 'video' && <span className="thumb-video">{icon}</span>}
+    </>
+  )
 }
 
 type Filter = 'all' | 'image' | 'video' | 'unused'
@@ -358,9 +415,15 @@ function Side({ m, onDeleted }: { m: MediaItem; onDeleted: () => void }) {
     <aside className="med-side" aria-label="File details" ref={side}>
       <div className="med-prev">
         {m.kind === 'video' ? (
-          <video src={url(m.path)} controls preload="metadata" />
+          <video
+            key={m.id}
+            src={url(m.path)}
+            poster={url(`${m.path}?thumb`)}
+            controls
+            preload="metadata"
+          />
         ) : (
-          <Thumb m={m} />
+          <Thumb key={m.id} m={m} />
         )}
       </div>
       <h3 className="med-name">{m.name}</h3>

@@ -86,6 +86,7 @@ export const mediaOf = (inst: Instance, ids: string[]) =>
       size: media.size,
       width: media.width,
       height: media.height,
+      seconds: media.seconds,
       alt: sql<string>`COALESCE(${postMedia.alt}, ${media.alt})`,
       fileKey: media.fileKey,
     })

@@ -534,6 +534,10 @@ export async function upload(c: Client, data: BlobPart, name: string, alt = '') 
 export const uploadPng = (c: Client, name = 'shot.png', alt = 'A tiny test image') =>
   upload(c, PNG, name, alt)
 
+/** Sends a video's still, as the browser does after uploading it. */
+export const sendStill = (c: Client, id: string, picture: BlobPart) =>
+  c.fetch(`api/media/${id}/still`, { method: 'POST', body: new Blob([picture]) })
+
 /** Uploads a tiny MP4, its length and size not known, as clip.mp4. */
 export const uploadMp4 = (c: Client) => upload(c, mp4(0), 'clip.mp4')
 

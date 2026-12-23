@@ -31,6 +31,7 @@ const mediaFiles = (inst: Instance, rows: ReturnType<typeof mediaOf>): MediaFile
     ...m,
     file: inst.files.file(fileKey),
     publicUrl: (jpeg) => media.publicLink(inst, fileKey, jpeg),
+    still: () => media.stillAsJpeg(inst, fileKey),
   }))
 
 // Posts being published right now: a safety net so two jobs for one post can never send it twice.

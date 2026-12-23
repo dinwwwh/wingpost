@@ -797,6 +797,48 @@ describe('the inbox, media and analytics pages', () => {
     await file.setInputFiles(clip)
     await see(side.locator('.med-name'), 'walk.mp4')
     await see(side.locator('dd', { hasText: '1:15' }))
+    // One the browser can play gets a picture in the library; this one keeps the icon.
+    const tileOf = (name: string) => page.locator('.mtile', { hasText: name })
+    await see(tileOf('walk.mp4').locator('svg'))
+    expect(await tileOf('walk.mp4').locator('img').count()).toBe(0)
+    const film = await page.evaluate(async () => {
+      const c = document.createElement('canvas')
+      c.width = 320
+      c.height = 180
+      const g = c.getContext('2d')!
+      const rec = new MediaRecorder(c.captureStream(20), { mimeType: 'video/webm' })
+      const parts: Blob[] = []
+      rec.ondataavailable = (e) => parts.push(e.data)
+      const over = new Promise((ok) => (rec.onstop = ok))
+      rec.start()
+      for (let i = 0; i < 30; i++) {
+        g.fillStyle = i < 5 ? '#000' : '#0a0'
+        g.fillRect(0, 0, 320, 180)
+        await new Promise((ok) => setTimeout(ok, 50))
+      }
+      rec.stop()
+      await over
+      return [...new Uint8Array(await new Blob(parts).arrayBuffer())]
+    })
+    await file.setInputFiles({
+      name: 'green.webm',
+      mimeType: 'video/webm',
+      buffer: Buffer.from(film),
+    })
+    await see(side.locator('.med-name'), 'green.webm')
+    const pic = tileOf('green.webm').locator('img')
+    await see(pic)
+    // Not its black start.
+    const [r, green] = await pic.evaluate(async (img: HTMLImageElement) => {
+      await img.decode()
+      const c = document.createElement('canvas')
+      const g = c.getContext('2d')!
+      g.drawImage(img, 0, 0)
+      return g.getImageData(20, 20, 1, 1).data
+    })
+    expect(r).toBeLessThan(60)
+    expect(green).toBeGreaterThan(120)
+    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT })
     await page.close()
   })
 
