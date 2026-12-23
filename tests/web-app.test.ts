@@ -856,6 +856,28 @@ describe('the web app', () => {
     await s.stop()
   }, 30_000)
 
+  test('with the page zoomed in four times, the buttons scroll away, so there is room to write', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    // What a window of 1280 by 1024 holds at 400%.
+    const ctx = await browser.newContext({ viewport: { width: 320, height: 256 } })
+    const page = track(await ctx.newPage())
+    await login(page, 'full', 'Zoomed in')
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const text = page.locator('#cm-text')
+    await text.fill('Hello')
+    await text.evaluate((e) => e.scrollIntoView({ block: 'center' }))
+    const seen = await text.evaluate((e) => {
+      const r = e.getBoundingClientRect()
+      return [r.top + 5, r.bottom - 5].map((y) => document.elementFromPoint(r.left + 20, y) === e)
+    })
+    expect(seen).toEqual([true, true])
+    await page.getByRole('button', { name: 'Save draft' }).click()
+    await see(page.locator('.toast'), 'Draft saved')
+    await ctx.close()
+  }, 30_000)
+
   test('on a phone, a posting time being added shows whole, and a week of dates in Analytics never run together', async () => {
     const api = await signIn(s, 'full', 'API')
     await connectAll(api)

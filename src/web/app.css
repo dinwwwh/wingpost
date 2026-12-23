@@ -1937,6 +1937,14 @@ textarea,
   color: var(--warn);
 }
 
+/* A low screen (a phone held sideways, a page zoomed in): bars scroll away, so there is room to write. */
+@media (max-height: 480px) {
+  .e-top,
+  .cm-foot {
+    position: static;
+  }
+}
+
 /* High contrast (Windows): the person's own colours. What is on or picked takes their highlight
    colour, and marks that are only a background keep one. */
 @media (forced-colors: active) {
