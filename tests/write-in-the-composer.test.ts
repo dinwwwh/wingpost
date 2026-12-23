@@ -1029,7 +1029,7 @@ describe('the composer', () => {
     await page.goto(s.base + 'settings/channels')
     await page.getByRole('button', { name: 'Edit' }).click()
     await page.getByRole('button', { name: 'Delete group' }).click()
-    await page.getByRole('button', { name: 'Click again to delete' }).click()
+    await page.getByRole('button', { name: 'Click again to delete' }).click({ delay: 500 })
     await see(page.locator('.toast, [role=status]'), 'Group deleted')
     await see(page.locator('.grp-card'), 'No groups yet.')
     await page.goto(s.base + 'queue?filter=draft')
@@ -1374,7 +1374,7 @@ describe('the composer when an answer is lost or the post is deleted', () => {
       await see(dialog.getByRole('heading', { name: 'Edit draft' }))
       await dialog.getByLabel('Post text').fill('Old plan, half rewritten')
       await dialog.getByRole('button', { name: 'Delete' }).click()
-      await dialog.getByRole('button', { name: 'Click again to delete' }).click()
+      await dialog.getByRole('button', { name: 'Click again to delete' }).click({ delay: 500 })
       await gone(dialog)
       await see(page.locator('.toast'), 'Post deleted')
       await page.waitForTimeout(500)
@@ -1404,7 +1404,9 @@ describe('the composer when an answer is lost or the post is deleted', () => {
     try {
       await see(dialog.getByRole('heading', { name: 'Published post' }))
       await dialog.getByRole('button', { name: 'Delete' }).click()
-      await dialog.getByRole('button', { name: 'Click again to take it down everywhere' }).click()
+      await dialog
+        .getByRole('button', { name: 'Click again to take it down everywhere' })
+        .click({ delay: 500 })
       await gone(dialog)
       await see(page.locator('.toast'), 'Taking the post down')
       // Opened again, it says where it is down and where it is still up.

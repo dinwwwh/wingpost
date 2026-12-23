@@ -2045,6 +2045,7 @@ textarea,
   [aria-current],
   .e-nav .nav[aria-current],
   [aria-pressed='true'],
+  [aria-pressed='true'] .tile,
   .switch[aria-checked='true'] {
     background: SelectedItem;
   }

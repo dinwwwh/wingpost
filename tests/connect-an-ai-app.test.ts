@@ -102,7 +102,7 @@ describe('connecting Claude by the address alone', () => {
     await see(page.locator('main'), 'Connected the app “Claude” to MCP (Write)')
     await page.goto(new URL('settings/mcp', s.base).href)
     await row.getByRole('button', { name: 'Revoke Claude' }).click()
-    await row.getByRole('button', { name: 'Click again to revoke' }).click()
+    await row.getByRole('button', { name: 'Click again to revoke' }).click({ delay: 500 })
     await see(page.locator('.empty'), 'No tokens yet.')
     expect(await client.listTools().catch((e) => e)).toBeInstanceOf(Error)
     await context.close()

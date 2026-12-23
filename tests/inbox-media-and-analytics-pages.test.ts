@@ -728,7 +728,7 @@ describe('the inbox, media and analytics pages', () => {
     // Deleting asks once: the first click only arms the button.
     await side.getByRole('button', { name: 'Delete' }).click()
     expect(await tile.count()).toBe(1)
-    await side.getByRole('button', { name: 'Click again to delete' }).click()
+    await side.getByRole('button', { name: 'Click again to delete' }).click({ delay: 500 })
     await see(page.locator('.toast'), 'Deleted sunrise.png')
     await gone(tile)
 
@@ -1297,7 +1297,10 @@ describe('the Media page, from the keyboard and when it cannot load', () => {
         await see(name, 'leaving.png')
         const del = page.getByRole('complementary').getByRole('button', { name: 'Delete' })
         await del.click()
-        await page.getByRole('complementary').getByRole('button', { name: /again/i }).click()
+        await page
+          .getByRole('complementary')
+          .getByRole('button', { name: /again/i })
+          .click({ delay: 500 })
         await tile('reading.png').click()
         await gone(tile('leaving.png'))
         await see(name, 'reading.png')

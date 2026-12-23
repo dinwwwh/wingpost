@@ -428,7 +428,7 @@ describe('the web app', () => {
       .locator('.tok', { hasText: 'Notes app' })
       .getByRole('button', { name: 'Revoke' })
       .click()
-    await page.getByRole('button', { name: 'Click again to revoke' }).click()
+    await page.getByRole('button', { name: 'Click again to revoke' }).click({ delay: 500 })
     await gone(page.locator('.newtok'))
     expect(await page.getByText(/wpt_/).count()).toBe(0)
     await page.close()
@@ -482,7 +482,7 @@ describe('the web app', () => {
     // Its MCP tokens end with it, and the button says so.
     await row
       .getByRole('button', { name: 'Click again to sign it out and end its MCP tokens' })
-      .click()
+      .click({ delay: 500 })
     await see(desk.locator('.toast, [role=status]'), 'Signed out Old phone')
     await page.getByRole('button', { name: /^Queue/ }).click()
     await see(page.locator('#code-in'))
@@ -1110,7 +1110,10 @@ describe('the web app', () => {
     await see(page.locator('#cm-text'))
     expect(await page.getByText('Restored your unsaved changes').count()).toBe(0)
     await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
-    await page.getByRole('dialog').getByRole('button', { name: 'Click again to delete' }).click()
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Click again to delete' })
+      .click({ delay: 500 })
     await gone(page.getByRole('dialog'))
     // A post that goes out meanwhile shows the words that went out, not the ones left unsaved.
     const soon = await c.ok('posts.save', {
@@ -1706,6 +1709,11 @@ describe('the web app', () => {
     await page.goto(s.base + 'settings/channels')
     const on = page.getByRole('switch', { name: 'Use Bluesky' })
     await see(on)
+    // The open account's letters stand out from their tile.
+    const tile = page.locator('.prow-main[aria-pressed=true] .tile')
+    expect(await tile.evaluate((e) => getComputedStyle(e.children[0]).color)).not.toBe(
+      await back(tile),
+    )
     const lit = await back(on)
     await on.click()
     await until(async () => (await back(on)) !== lit)
