@@ -371,6 +371,15 @@ export function useMinute() {
 }
 
 export const toast = (msg: string) => toaster(msg)
+/** What was typed, once typing pauses: a search does not run on every key. */
+export function useSettled(typed: string) {
+  const [v, setV] = React.useState(typed)
+  React.useEffect(() => {
+    const t = setTimeout(() => setV(typed), 300)
+    return () => clearTimeout(t)
+  }, [typed])
+  return v
+}
 export const toastError = (e: unknown) => toaster.error(errMsg(e))
 
 /**

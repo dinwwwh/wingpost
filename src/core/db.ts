@@ -14,8 +14,25 @@ export const orm = (sqlite: Database): DB => drizzle({ client: sqlite, casing: '
 
 export type Migration = { id: string; up: string | ((db: Database) => void) }
 
+/** As people search: any case, and accents may be left out ("ca phe" finds "Cà phê", "do" "đỏ"). */
+const plain = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replaceAll('đ', 'd')
+/** Each word of `q` is in `text`, in any order. */
+export function hasWords(text: string, q: string) {
+  const t = plain(text)
+  return plain(q)
+    .split(/\s+/)
+    .every((w) => t.includes(w))
+}
+
 export function openDatabase(file: string): Database {
   const db = new Database(file, { create: true, strict: true })
+  // For SQL: its own lower() and LIKE know only A to Z.
+  db.function('has_words', (text: string, q: string) => Number(hasWords(text, q)))
   try {
     db.exec(
       'PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA synchronous = FULL;',

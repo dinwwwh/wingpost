@@ -393,6 +393,39 @@ describe('the calendar and the queue', () => {
     for (const id of ids) await api.ok('posts.remove', { id })
   })
 
+  test('a post is found by its words in the queue, with or without accents, and each tab says how many it has', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await api.ok('settings.finishSetup')
+    const draft = async (text: string, more = {}) =>
+      (await api.ok('posts.save', { channels: [], text, action: 'draft', ...more })).id
+    const ids = [
+      await draft('Cà phê sáng ở Đà Lạt'),
+      await draft('Opening hours', { thread: ['Fresh CÀ PHÊ all day'] }),
+      await draft('Tea only, 50% off'),
+    ]
+    const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    await login(page, 'read', 'Finder')
+    await page.goto(s.base + 'queue?filter=draft')
+    const rows = page.locator('.qrow')
+    const box = page.getByRole('searchbox', { name: 'Find posts' })
+    const tab = page.getByRole('button', { name: /^Drafts/ })
+    await box.fill('phe ca')
+    await until(async () => (await rows.count()) === 2)
+    await see(tab, 'Drafts 2')
+    await box.fill('da lat')
+    await until(async () => (await rows.count()) === 1)
+    await see(rows, 'Cà phê sáng ở Đà Lạt')
+    await box.fill('50%')
+    await see(rows, 'Tea only')
+    expect(await rows.count()).toBe(1)
+    await box.fill('coffee')
+    await see(page.locator('.empty'), 'No draft post has these words.')
+    await box.fill('')
+    await until(async () => (await rows.count()) >= 3)
+    await page.close()
+    for (const id of ids) await api.ok('posts.remove', { id })
+  })
+
   test('drafts are listed newest first, and a day in another year shows its year', async () => {
     const api = await signIn(s, 'full', 'API')
     await api.ok('settings.finishSetup')

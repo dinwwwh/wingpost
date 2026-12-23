@@ -347,6 +347,11 @@ const ALL: Tool[] = [
         .string()
         .optional()
         .describe('Group id from list_groups: only posts to its channels'),
+      q: z
+        .string()
+        .max(100)
+        .optional()
+        .describe('Only posts with all these words, in any case, with or without accents'),
       limit: z.number().int().min(1).max(200).optional(),
     }),
     run: (inst, { group, from, to, status, ...a }) => {

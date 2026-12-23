@@ -314,16 +314,23 @@ const appRouter = {
           status: z.array(z.enum(POST_STATUSES)).optional(),
           /** Only posts to any of these channels (Show posts for: a group or one channel). */
           channels: z.array(z.string()).max(100).optional(),
+          /** Only posts with all these words. */
+          q: z.string().max(100).optional(),
           order: z.enum(['newest', 'next']).optional(),
           /** Default 1000, or no cap with both from and to. */
           limit: z.number().int().min(1).optional(),
         }),
       )
       .handler(({ input, context }) => posts.list(context.inst, input)),
-    /** Posts by status to any of these channels (`state` has the counts for all). */
+    /** Posts by status to any of these channels, with these words (`state` has the counts for all). */
     counts: read
-      .input(z.object({ channels: z.array(z.string()).max(100) }))
-      .handler(({ input, context }) => posts.counts(context.inst, input.channels)),
+      .input(
+        z.object({
+          channels: z.array(z.string()).max(100).optional(),
+          q: z.string().max(100).optional(),
+        }),
+      )
+      .handler(({ input, context }) => posts.counts(context.inst, input.channels, input.q)),
     get: read
       .input(z.object({ id: z.string() }))
       .handler(({ input, context }) => posts.get(context.inst, input.id)),
