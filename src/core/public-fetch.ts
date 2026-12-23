@@ -7,7 +7,7 @@ import type { Instance } from './instance'
 export function isPrivateAddress(ip: string): boolean {
   const v4 = ip.startsWith('::ffff:') && isIP(ip.slice(7)) === 4 ? ip.slice(7) : ip
   if (isIP(v4) === 4) {
-    const [a, b] = v4.split('.').map(Number)
+    const [a, b, c] = v4.split('.').map(Number)
     return (
       a === 0 ||
       a === 10 ||
@@ -15,7 +15,7 @@ export function isPrivateAddress(ip: string): boolean {
       a >= 224 ||
       (a === 169 && b === 254) ||
       (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168) ||
+      (a === 192 && (b === 168 || (b === 0 && c === 0))) ||
       (a === 100 && b >= 64 && b <= 127) ||
       (a === 198 && (b === 18 || b === 19))
     )
@@ -34,7 +34,7 @@ export function isPrivateAddress(ip: string): boolean {
     x === '::' ||
     x === '::1' ||
     /^f[cd]/.test(x) ||
-    /^fe[89ab]/.test(x) ||
+    /^fe[89a-f]/.test(x) ||
     x.startsWith('ff') ||
     x.startsWith('::ffff:')
   )

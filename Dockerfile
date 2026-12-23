@@ -3,17 +3,18 @@
 # Build the binary first (bun run build), then: docker build -t wingpost:dev .
 
 # The target platform's C library. Only copied from, never run.
-FROM gcr.io/distroless/base-nossl-debian12:nonroot@sha256:be40c00dfabd86576d92666e87e406714d5618342de1a0c213ad232de255172e AS libc
+FROM gcr.io/distroless/base-nossl-debian13:nonroot@sha256:a6d287ece9070d33e24682f426e24c95f3ee30ca5a5ffc0826d6be87aba0441b AS libc
 
 # Picks the files the binary needs (see `ldd dist/wingpost`) and an empty /data owned by the
 # non-root user, so a new volume is writable. It runs on the build machine, so an arm64 image
 # builds on x64 without emulation.
-FROM --platform=$BUILDPLATFORM gcr.io/distroless/base-nossl-debian12:debug@sha256:51c3587676d971b6744b1ac93bc7f64c6604e14b70ed87d1f353a6c060407e8a AS pick
+FROM --platform=$BUILDPLATFORM gcr.io/distroless/base-nossl-debian13:debug@sha256:d0b92a0ed3f5cd6430fbf5405097b6973a043af058a30ff18461d8977022d14d AS pick
 COPY --from=libc / /libc/
 SHELL ["/busybox/sh", "-eu", "-c"]
 RUN cd /libc && \
-    { ls -d lib/*-linux-gnu/ld-linux-* lib/*-linux-gnu/libc.so.6 lib/*-linux-gnu/libm.so.6 \
-      lib/*-linux-gnu/libpthread.so.0 lib/*-linux-gnu/libdl.so.2 lib64 lib/ld-linux-* \
+    { ls -d lib lib64 usr/lib/*-linux-gnu/ld-linux-* usr/lib/*-linux-gnu/libc.so.6 \
+      usr/lib/*-linux-gnu/libm.so.6 usr/lib/*-linux-gnu/libpthread.so.0 \
+      usr/lib/*-linux-gnu/libdl.so.2 usr/lib64/ld-linux-* usr/lib/ld-linux-* \
       etc/passwd etc/group etc/nsswitch.conf 2>/dev/null || true; } > /files && \
     mkdir /out && tar -cf - $(cat /files) | tar -xf - -C /out && \
     mkdir -p /out/data /out/tmp && chown 65532:65532 /out/data && chmod 1777 /out/tmp

@@ -435,7 +435,11 @@ export async function jsonOrThrow(res: Response, what: string, waitMs = 0): Prom
           body?.title ??
           (typeof body?.error === 'string' ? body.error : JSON.stringify(body)))
         : body),
-  ).slice(0, 300)
+  )
+    // It may repeat the key it was sent ("Malformed access token EAAG..."), which is never shown:
+    // a long run of letters and digits is one, or an id nobody misses.
+    .replace(/[\w.:%-]{32,}/g, (s) => (/\d/.test(s) ? '…' : s))
+    .slice(0, 300)
   const err = new ApiError(`${what} failed (${res.status}): ${msg}`, res.status)
   const ra = res.headers.get('retry-after')
   let wait = waitMs
