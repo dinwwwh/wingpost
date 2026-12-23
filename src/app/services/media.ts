@@ -1,5 +1,6 @@
 import { timingSafeEqual } from 'node:crypto'
 import { mkdirSync, renameSync, rmSync, statSync } from 'node:fs'
+import { open } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { inflateSync } from 'node:zlib'
 
@@ -192,6 +193,9 @@ export async function upload(
     const key = `${inst.now().toISOString().slice(0, 7)}/${id}.${EXT[mime]}`
     const dest = inst.files.path(key)
     mkdirSync(dirname(dest), { recursive: true })
+    // On the disk before the library lists it: a power cut soon after would leave an empty file.
+    const file = await open(part, 'r+')
+    await file.sync().finally(() => file.close())
     renameSync(part, dest)
     // As the photo shows: a phone photo turned by its EXIF orientation reports its turned size.
     // Only the header is read: one past the limit still says its size, not that it is damaged.
