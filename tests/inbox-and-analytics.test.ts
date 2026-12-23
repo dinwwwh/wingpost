@@ -15,6 +15,7 @@ import {
   connectTelegram,
   connectThreads,
   connectZernio,
+  cpuUsed,
   type Server,
   serverDb,
   signIn,
@@ -644,9 +645,9 @@ describe('checking for replies', () => {
         },
       }))
       // The app answers other requests meanwhile (the server does one thing at a time).
-      const t = performance.now()
+      const work = cpuUsed(s2)
       expect(await c2.ok('inbox.sync')).toMatchObject({ added: 300, failed: [] })
-      expect(performance.now() - t).toBeLessThan(300)
+      expect(work()).toBeLessThan(350)
       // Each is shown with the post it answers.
       const { threads } = await c2.ok('inbox.threads', { limit: 300 })
       expect(new Set(threads.map((x: any) => x.postText)).size).toBe(150)
