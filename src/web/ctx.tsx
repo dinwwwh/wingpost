@@ -144,14 +144,15 @@ export function BackupBar() {
 }
 
 /** Pauses or resumes publishing. On resume, says how many posts that came due go out now. */
-export const setQueuePaused = (paused: boolean) =>
-  act(api.settings.setQueuePaused({ paused }), (r) =>
-    r.paused
+export const setQueuePaused = (paused: boolean, done?: () => void) =>
+  act(api.settings.setQueuePaused({ paused }), (r) => {
+    done?.()
+    return r.paused
       ? 'Queue paused'
       : r.due
         ? `Queue resumed: ${plural(r.due, 'post')} that came due ${r.due === 1 ? 'goes' : 'go'} out now`
-        : 'Queue resumed',
-  )
+        : 'Queue resumed'
+  })
 
 /** Shown on Calendar and Queue while the queue is paused, so nobody waits for posts that won't go. */
 export function PausedBar() {
@@ -171,9 +172,7 @@ export function PausedBar() {
           className="btn sm"
           // The bar goes away with the button: focus moves to the page title.
           onClick={() =>
-            void setQueuePaused(false).then(
-              (ok) => ok && document.getElementById('page-title')?.focus(),
-            )
+            void setQueuePaused(false, () => document.getElementById('page-title')?.focus())
           }
         >
           Resume

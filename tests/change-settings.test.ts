@@ -413,9 +413,11 @@ describe('settings and setup', () => {
     await gone(note)
     await test.click()
     await see(note, 'Connected. Wingpost can write to this bucket.')
+    // What the test said still holds once the same is saved.
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     await see(card.locator('.st'), 'Connected')
     await see(card.locator('.sec-st'), 'Saved')
+    await see(note, 'Connected. Wingpost can write to this bucket.')
     // Once saved, the secret is not typed again to test a change.
     await page.getByLabel('Bucket').fill('wrong-bucket')
     await test.click()
@@ -1155,6 +1157,8 @@ describe('the Access screen', () => {
       await page.goto(s.base + 'settings/access')
       const row = page.locator('.sess-row', { hasText: 'Lost laptop' })
       await row.getByRole('button').first().focus()
+      // On a slow line the row can go well before the rest of the page is up to date.
+      await page.route('**/api/rpc/state', () => {})
       await page.keyboard.press('Enter')
       await page.keyboard.press('Enter')
       await row.waitFor({ state: 'hidden', timeout: 10_000 })
@@ -1314,6 +1318,8 @@ describe('Settings from the keyboard', () => {
       try {
         const row = page.locator('.tok', { hasText: 'Old agent' })
         await row.getByRole('button').first().focus()
+        // On a slow line the row can go well before the rest of the page is up to date.
+        await page.route('**/api/rpc/state', () => {})
         await page.keyboard.press('Enter')
         await page.keyboard.press('Enter')
         await row.waitFor({ state: 'hidden', timeout: T })

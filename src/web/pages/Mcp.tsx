@@ -271,9 +271,10 @@ export function Mcp() {
                     again="Click again to revoke"
                     label={`Revoke ${k.name}`}
                     onConfirm={() =>
-                      void act(api.tokens.revoke({ id: k.id }), `Revoked ${k.name}`).then(
-                        (ok) => ok && heading.current?.focus(),
-                      )
+                      void act(api.tokens.revoke({ id: k.id }), () => {
+                        heading.current?.focus()
+                        return `Revoked ${k.name}`
+                      })
                     }
                   >
                     Revoke
