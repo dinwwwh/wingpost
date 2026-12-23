@@ -3071,16 +3071,12 @@ describe('a post is never sent twice', () => {
           (await c.ok('posts.save', { channels: [ch], text: `Job P ${ch}`, action: 'now' })).id,
         )
       for (const id of ids) await waitForPost(c, id, 'published', 30_000)
-      // At most 4 posts sending at once (the job limit).
+      // While it waits, only its own slot is free: H1, H2 and two others send (the limit is 4), and
+      // the other two start once some are done.
       const at = starts()
       expect(new Set(at.map((x) => x.job)).size).toBe(7)
-      const peak = Math.max(
-        ...at.map(
-          (a) =>
-            new Set(at.filter((b) => b.at <= a.at && b.at > a.at - 2800).map((b) => b.job)).size,
-        ),
-      )
-      expect(peak).toBeLessThanOrEqual(4)
+      const first = Math.min(...at.filter((x) => x.job === 'Job M').map((x) => x.at))
+      expect(at.filter((x) => x.at < first)).toHaveLength(4)
     } finally {
       await s.stop()
       void up.stop()
@@ -7059,7 +7055,12 @@ describe('posting through Zernio', () => {
     up = startUpstream()
     s = await startServer({ upstream: up.url, env: { WINGPOST_UPSTREAM_TIMEOUT_MS: '1000' } })
     c = await signIn(s, 'full', 'Laptop')
-    for (const p of ['zernio-x', 'zernio-linkedin', 'zernio-instagram']) await connectZernio(c, p)
+    // One API key for all of them, as the page offers.
+    await connectZernio(c)
+    for (const platform of ['zernio-linkedin', 'zernio-instagram']) {
+      await c.ok('channels.add', { platform, app: 'zernio' })
+      await c.ok('channels.test', { id: platform })
+    }
   })
   afterAll(async () => {
     await s.stop()
@@ -7192,6 +7193,93 @@ describe('posting through Zernio', () => {
     } finally {
       delete up.fail['api.zernio.com/v2/posts']
     }
+  })
+
+  test('a post Zernio is still taking in is looked for again, not called failed', async () => {
+    up.fail['api.zernio.com/v2/posts'] = {
+      status: 409,
+      body: {
+        error: {
+          code: 'idempotency_conflict',
+          message: 'A request with this Idempotency-Key is still being processed.',
+        },
+      },
+      method: 'POST',
+    }
+    const p = await c.ok('posts.save', { channels: ['zernio-x'], text: 'Busy', action: 'now' })
+    await waitForPost(c, p.id, 'published', 20_000)
+  })
+
+  test('a photo whose upload link ran out before the next try is uploaded again', async () => {
+    const a = await uploadPng(c, 'late.png')
+    // Zernio takes the photo but not the post, and by the next try the photo's link has run out.
+    up.fail['api.zernio.com/v2/posts'] = {
+      status: 402,
+      body: { error: { code: 'insufficient_balance', message: 'Add a card' } },
+      method: 'POST',
+    }
+    const p = await c.ok('posts.save', {
+      channels: ['zernio-x'],
+      text: 'With a late photo',
+      media: [{ id: a.id }],
+      action: 'now',
+    })
+    await waitForPost(c, p.id, 'failed')
+    up.state.expireZernioUploads()
+    await c.ok('posts.retry', { id: p.id })
+    await waitForPost(c, p.id, 'published')
+  })
+
+  test('a failed post tried again after picking another account goes out as that account', async () => {
+    up.clear()
+    up.state.zFail.push({ message: 'Not allowed here', category: 'user_content' })
+    const p = await c.ok('posts.save', { channels: ['zernio-x'], text: 'Who am I', action: 'now' })
+    await waitForPost(c, p.id, 'failed')
+    await c.ok('channels.choose', { id: 'zernio-x', accountId: 'zx2' })
+    try {
+      await c.ok('posts.retry', { id: p.id })
+      await waitForPost(c, p.id, 'published')
+      expect(zPosts().map((x) => x.body.platforms[0].accountId)).toEqual(['zx1', 'zx2'])
+      expect(up.find((x) => x.path.endsWith('/retries'))).toHaveLength(0)
+    } finally {
+      await c.ok('channels.choose', { id: 'zernio-x', accountId: 'zx1' })
+    }
+  })
+
+  test('a new Zernio API key saved on one channel keeps the others posting', async () => {
+    await c.ok('channels.saveKeys', { id: 'zernio-x', keys: { apiKey: 'sk_test2' } })
+    up.clear()
+    const p = await c.ok('posts.save', {
+      channels: ['zernio-linkedin'],
+      text: 'After the new key',
+      action: 'now',
+    })
+    await waitForPost(c, p.id, 'published')
+    expect(zPosts()[0].headers.authorization).toBe('Bearer sk_test2')
+
+    // The same once the key stopped working: a new one brings every channel back.
+    const status = async () =>
+      (await c.ok<any[]>('channels.list')).find((x) => x.id === 'zernio-linkedin').status
+    await c.ok('channels.saveKeys', { id: 'zernio-x', keys: { apiKey: 'sk_revoked' } })
+    const refused = await c.ok('posts.save', {
+      channels: ['zernio-linkedin'],
+      text: 'With a dead key',
+      action: 'now',
+    })
+    await waitForPost(c, refused.id, 'failed')
+    expect(await status()).toBe('expired')
+    await c.ok('channels.saveKeys', { id: 'zernio-x', keys: { apiKey: 'sk_test' } })
+    expect(await status()).toBe('ready')
+    await c.ok('posts.retry', { id: refused.id })
+    await waitForPost(c, refused.id, 'published')
+  })
+
+  test('a post Zernio could not delete is deleted by a later try', async () => {
+    const p = await c.ok('posts.save', { channels: ['zernio-x'], text: 'Stubborn', action: 'now' })
+    await waitForPost(c, p.id, 'published')
+    up.state.zDeleteFails = 1
+    await c.ok('posts.remove', { id: p.id })
+    await until(async () => (await c.call('posts.get', { id: p.id })).status === 404, 20_000)
   })
 
   test('deleting a post takes it down through Zernio; Instagram there is taken down by hand', async () => {

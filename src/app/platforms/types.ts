@@ -380,7 +380,6 @@ export function pickMedia<T extends { kind: string }>(
 /** Text from HTML: every named entity (&eacute;, &middot;...) and numeric one (&#8217; is ’). */
 export const decode = (s: string) => decodeHTML(s)
 
-/** The JSON answer, or an ApiError. `waitMs` is a platform's own idea of when to try again. */
 /**
  * The sign-in page sent back an error instead of a code. Facebook's text for a cancel is only
  * "Permissions error.", so a cancel is named as one.
@@ -393,6 +392,7 @@ export function signInRefused(params: URLSearchParams, name: string) {
   throw new Error(`${name} sign-in failed: ${params.get('error_description') ?? e}`)
 }
 
+/** The JSON answer, or an ApiError. `waitMs` is a platform's own idea of when to try again. */
 export async function jsonOrThrow(res: Response, what: string, waitMs = 0): Promise<any> {
   const text = await res.text()
   let body: any = text

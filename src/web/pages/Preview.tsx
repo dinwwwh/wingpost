@@ -169,7 +169,6 @@ function Rich({ id, text }: { id: string; text: string }) {
   return <>{out}</>
 }
 
-/** Text cut after a few lines, with the platform's "See more" to open it. */
 /** Text cut after `chars` characters with a button that shows the rest (X, Instagram). */
 function Short({
   id,
@@ -199,6 +198,7 @@ function Short({
   )
 }
 
+/** Text cut after a few lines, with the platform's "See more" to open it. */
 function Clamp({
   id,
   text,

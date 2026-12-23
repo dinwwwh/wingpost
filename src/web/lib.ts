@@ -146,14 +146,14 @@ export const PST: Record<string, string> = {
   deleting: 'Deleting',
 }
 
-/**
- * What went wrong, in words. A request that never reached the server is a TypeError whose
- * message each browser words its own way ("Failed to fetch", "Load failed"), so say it plainly.
- */
 /** No answer: offline, or the server down behind a proxy that answers for it (502, 503, 504). */
 export const unreachable = (e: unknown) =>
   (e instanceof TypeError && /fetch|load failed|network/i.test(e.message)) ||
   [502, 503, 504].includes((e as any)?.response?.status)
+/**
+ * What went wrong, in words. A request that never reached the server is a TypeError whose
+ * message each browser words its own way ("Failed to fetch", "Load failed"), so say it plainly.
+ */
 export const errMsg = (e: unknown) =>
   unreachable(e)
     ? `Can't reach ${BRAND.name}. Check your connection, then try again.`
@@ -234,7 +234,6 @@ const letters = new Intl.Segmenter()
 export const initial = (name: string) =>
   letters.segment(name.trim()).containing(0)?.segment.toUpperCase() ?? '?'
 
-/** "1 post", "3 posts". */
 /** The file types the media library takes (see src/app/services/media.ts). Listing them steers file
  * pickers to these, and makes iPhones send HEIC photos as JPEG. */
 export const IMAGE_TYPES = 'image/jpeg,image/png,image/gif,image/webp'
@@ -252,6 +251,7 @@ export function showDetail(el: HTMLElement | null) {
   if (el && (isPhone() || top < 0 || top > innerHeight / 2)) el.scrollIntoView({ block: 'start' })
 }
 
+/** "1 post", "3 posts". */
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 /** In the units channel limits use (1 MB = 1,000,000 bytes), so a file over one never looks under. */
 export function bytes(n: number) {

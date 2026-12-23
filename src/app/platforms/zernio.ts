@@ -11,6 +11,7 @@ import {
   type MediaFile,
   type Metrics,
   PartlyRead,
+  peekJson,
   pickMedia,
   type Platform,
   type PlatformCtx,
@@ -76,7 +77,12 @@ async function call(
   const res = await ctx.fetch(u, { method, headers, body })
   if (res.status === 401)
     throw new AuthExpiredError('Zernio rejected the API key. Paste a new one from Zernio.')
-  return jsonOrThrow(res, what)
+  const busy = !res.ok && !!opts.key && (await peekJson(res)).error?.code === 'idempotency_conflict'
+  return jsonOrThrow(res, what).catch((e) => {
+    // The same request, sent before with its answer lost, is still going there: look again later.
+    if (busy && e instanceof ApiError) e.retryable = true
+    throw e
+  })
 }
 
 const tokenOf = (ctx: PlatformCtx): Token => {
@@ -90,15 +96,17 @@ const tokenOf = (ctx: PlatformCtx): Token => {
  * only up to 4.48 MB, so every file goes the same way: a reserved upload, the file, then done.
  */
 async function upload(ctx: PlatformCtx, m: MediaFile, key: string): Promise<string> {
-  const up = await call(ctx, 'Zernio upload', 'POST', '/media/uploads', {
-    key,
-    body: { filename: fileName(m), contentType: m.mime, size: m.size },
-  })
-  const res = await ctx.fetch(up.uploadUrl, {
-    method: 'PUT',
-    headers: { 'content-type': m.mime },
-    body: m.file,
-  })
+  const send = async (key: string) => {
+    const up = await call(ctx, 'Zernio upload', 'POST', '/media/uploads', {
+      key,
+      body: { filename: fileName(m), contentType: m.mime, size: m.size },
+    })
+    const headers = { 'content-type': m.mime }
+    return { up, res: await ctx.fetch(up.uploadUrl, { method: 'PUT', headers, body: m.file }) }
+  }
+  let { up, res } = await send(key)
+  // A try long after the first gets the same upload back, its link run out: reserve another.
+  if (res.status === 403) ({ up, res } = await send(`${key}|${crypto.randomUUID()}`))
   if (!res.ok) await jsonOrThrow(res, 'Zernio upload')
   await call(ctx, 'Zernio upload', 'POST', `/media/uploads/${up.id}/complete`)
   return up.url
@@ -301,9 +309,9 @@ function through(
 
     async publish(ctx, parts, progress) {
       const t = tokenOf(ctx)
-      // The key changes with any part, file or alt text, so an edited post is a new Zernio post;
-      // the same post tried again finds the one made before.
-      const whole = parts.map((p) => [p.text, p.media.map((m) => [m.id, m.alt])])
+      // The key changes with the account and any part, file or alt text, so an edited post, or one
+      // tried again as another account, is a new Zernio post; the same one finds the one made before.
+      const whole = [t.accountId, parts.map((p) => [p.text, p.media.map((m) => [m.id, m.alt])])]
       const key = `${progress.key(0)}|${Bun.hash(JSON.stringify(whole)).toString(36)}`
       // A post made on an earlier try (its answer lost, or Zernio still busy) is the same post.
       let post: ZPost | undefined = progress.done[0]
@@ -383,7 +391,9 @@ function through(
               'POST',
               `/posts/${id}/platform-deletions`,
               {
-                key: `delete|${id}`,
+                // A key of its own each time: Zernio answers one used before with that first
+                // delete, even one that failed.
+                key: `delete|${crypto.randomUUID()}`,
                 body: { platform: net, accountId: l.accountId },
               },
             )
@@ -407,40 +417,53 @@ function through(
       const posts = await call(ctx, 'Zernio comments', 'GET', '/comments/posts', {
         query: { accountId: t.accountId, limit: '10' },
       })
+      // Answered with no posts, but because the network could not be read: not "no new replies".
+      if (posts.meta?.accountsFailed)
+        throw new ApiError(
+          `Zernio could not read the ${name} comments. Wingpost will look again.`,
+          503,
+        )
       const out: RemoteReply[] = []
       try {
         for (const post of posts.data ?? []) {
-          let cursor: string | undefined
-          for (let n = 0; n < 5; n++) {
-            const r = await call(ctx, 'Zernio comments', 'GET', '/comments', {
-              query: {
-                accountId: t.accountId,
-                postId: post.id,
-                limit: '100',
-                ...(cursor && { cursor }),
-              },
-            })
-            const walk = (list: any[], parent?: string) => {
-              for (const c of list ?? []) {
-                const at = new Date(c.createdTime)
-                if (!c.from?.isOwner && !c.isHidden && at >= since)
-                  out.push({
-                    remoteId: c.id,
-                    threadKey: `zernio:${c.from?.id ?? c.from?.username ?? c.id}:${post.id}`,
-                    postRemoteId: c.parentId ?? parent ?? post.id,
-                    authorName: c.from?.name || c.from?.username || 'Someone',
-                    authorHandle: c.from?.username ? `@${c.from.username}` : undefined,
-                    text: c.message ?? '',
-                    createdAt: at,
-                    replyRef: c.id,
-                  })
-                walk(c.replies, c.id)
-              }
+          /** Reads the post's comments, or all the replies under one. */
+          const read = async (under?: string) => {
+            let cursor: string | undefined
+            for (let n = 0; n < 5; n++) {
+              const r = await call(ctx, 'Zernio comments', 'GET', '/comments', {
+                query: {
+                  accountId: t.accountId,
+                  postId: post.id,
+                  limit: '100',
+                  ...(under && { parentCommentId: under }),
+                  ...(cursor && { cursor }),
+                },
+              })
+              await walk(r.data, under)
+              cursor = r.pagination?.nextCursor ?? undefined
+              if (!cursor) break
             }
-            walk(r.data)
-            cursor = r.pagination?.nextCursor ?? undefined
-            if (!cursor) break
           }
+          const walk = async (list: any[], parent?: string) => {
+            for (const c of list ?? []) {
+              const at = new Date(c.createdTime)
+              if (!c.from?.isOwner && !c.isHidden && at >= since)
+                out.push({
+                  remoteId: c.id,
+                  threadKey: `zernio:${c.from?.id ?? c.from?.username ?? c.id}:${post.id}`,
+                  postRemoteId: c.parentId ?? parent ?? post.id,
+                  authorName: c.from?.name || c.from?.username || 'Someone',
+                  authorHandle: c.from?.username ? `@${c.from.username}` : undefined,
+                  text: c.message ?? '',
+                  createdAt: at,
+                  replyRef: c.id,
+                })
+              // Facebook sends only a few of a comment's replies with it.
+              if (c.repliesHasMore && !parent) await read(c.id)
+              else await walk(c.replies, c.id)
+            }
+          }
+          await read()
         }
       } catch (e) {
         throw new PartlyRead(out, e)

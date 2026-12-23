@@ -151,7 +151,9 @@ const appRouter = {
           context.actor,
           'channel.add',
           `Added a new account on ${ch.platformName}` +
-            (ch.app?.shared.length ? `, on the same app as ${ch.app.shared.join(', ')}` : ''),
+            (ch.app?.shared.length
+              ? `, on the same app as ${new Intl.ListFormat('en').format(ch.app.shared)}`
+              : ''),
           ch.id,
         )
         return ch

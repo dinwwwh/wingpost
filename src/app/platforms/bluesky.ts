@@ -269,10 +269,6 @@ const newPost = async (ctx: PlatformCtx, text: string): Promise<any> => ({
 const S32 = '234567abcdefghijklmnopqrstuvwxyz'
 
 /**
- * A record key (TID) that is the same on every try. Keys look like `<ms>|<seed>|<i>|<words>`: the
- * time part gives a normal-looking TID, the rest picks the clock bits.
- */
-/**
  * A reply's text with each link that bsky.app shows cut short ("example.com/docs/getti...") put back
  * whole from its facet. Link text that is not the address itself stays.
  */
@@ -297,6 +293,10 @@ function fullText(r: { text?: string; facets?: any[] } | undefined): string {
   return new TextDecoder().decode(b)
 }
 
+/**
+ * A record key (TID) that is the same on every try. Keys look like `<ms>|<seed>|<i>|<words>`: the
+ * time part gives a normal-looking TID, the rest picks the clock bits.
+ */
 function rkeyFor(key: string): string {
   const [ms, seed, i, words] = key.split('|')
   const h = Number(BigInt('0x' + sha256(`${seed}-${i}-${words}`).slice(0, 8)) % 1024n)

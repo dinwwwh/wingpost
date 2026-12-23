@@ -19,7 +19,6 @@ import { startS3, startUpstream } from './upstream'
 const ROOT = resolve(import.meta.dir, '..')
 const sql = (f: string) => readFileSync(join(ROOT, f), 'utf8')
 
-/** A data folder as the first release left it: only the first core and app migrations. */
 /** Rollback runs with the older version: here this one stands in, with the folder made newer. */
 function rollbackFromNewer(dir: string) {
   const db = new Database(join(dir, 'wingpost.sqlite'))
@@ -28,6 +27,7 @@ function rollbackFromNewer(dir: string) {
   return runCli(dir, 'rollback')
 }
 
+/** A data folder as the first release left it: only the first core and app migrations. */
 function firstReleaseFolder() {
   const dir = tmp('wp-old')
   const db = new Database(join(dir, 'wingpost.sqlite'))

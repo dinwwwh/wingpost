@@ -501,7 +501,6 @@ export function remove(inst: Instance, actor: Actor, id: string) {
 export const MAX_PIXELS = 60_000_000
 const LIMIT = { maxPixels: MAX_PIXELS }
 
-/** Photos that can be made smaller to fit a channel's limit (not GIFs: they would stop moving). */
 /** The most pixels `takes` allows for this file, when it has a limit. */
 export const maxPixels = (m: { kind: string; mime: string }, takes: Media) =>
   m.kind === 'video'
@@ -520,6 +519,7 @@ export const tooLarge = (
   )
 }
 
+/** Photos that can be made smaller to fit a channel's limit (not GIFs: they would stop moving). */
 export const shrinks = (mime: string) =>
   mime === 'image/jpeg' || mime === 'image/png' || mime === 'image/webp'
 
