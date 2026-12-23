@@ -2722,6 +2722,34 @@ describe('a busy month', () => {
   })
 })
 
+describe('many posts at once', () => {
+  test('Publish now sends right away, and so does each of many posts published together', async () => {
+    const up2 = startUpstream()
+    // The clock is looked at only once a minute here, so nothing goes out by waiting for that.
+    const s2 = await startServer({
+      upstream: up2.url,
+      env: { WINGPOST_JOB_INTERVAL_MS: '60000' },
+    })
+    try {
+      const c2 = await signIn(s2, 'full', 'API')
+      await connectDiscord(c2)
+      const ids: string[] = []
+      for (let i = 1; i <= 12; i++) {
+        const p = await c2.ok('posts.save', {
+          channels: ['discord'],
+          text: `Post ${i}`,
+          action: 'now',
+        })
+        ids.push(p.id)
+      }
+      for (const id of ids) await waitForPost(c2, id, 'published')
+    } finally {
+      await s2.stop()
+      await up2.stop()
+    }
+  }, 30_000)
+})
+
 describe('channels and limits', () => {
   test('a channel turned off after scheduling gets nothing', async () => {
     up.clear()

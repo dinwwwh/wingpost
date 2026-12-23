@@ -92,6 +92,7 @@ export class Jobs {
     opts: { runAt?: Date; maxAttempts?: number; dedupeKey?: string } = {},
   ): number {
     const t = this.now()
+    if (!opts.runAt || opts.runAt <= t) this.soon()
     // One write to disk for the whole change.
     return this.db.transaction((tx) => {
       if (opts.dedupeKey) {
@@ -140,12 +141,26 @@ export class Jobs {
   /** A running job waiting on `p` (its turn on a channel) frees its slot meanwhile, once however many it waits on. */
   async aside<T>(jobId: number, p: Promise<T>): Promise<T> {
     this.waiting.set(jobId, (this.waiting.get(jobId) ?? 0) + 1)
+    this.soon()
     try {
       return await p
     } finally {
       const n = this.waiting.get(jobId)! - 1
       if (n) this.waiting.set(jobId, n)
       else this.waiting.delete(jobId)
+    }
+  }
+
+  /** Starts what is due without waiting for the next tick: a job was queued for now, or a slot came free. */
+  private soon() {
+    if (this.timer) setTimeout(() => this.timer && this.tryTick(), 0)
+  }
+
+  private tryTick() {
+    try {
+      this.tick()
+    } catch (e) {
+      this.log.error('Could not start due jobs', e)
     }
   }
 
@@ -181,7 +196,10 @@ export class Jobs {
       if (!claimed) continue
       const run = this.run(job)
         .catch((e) => this.log.error(`${job.kind} job could not finish`, e))
-        .finally(() => this.inflight.delete(run))
+        .finally(() => {
+          this.inflight.delete(run)
+          this.soon()
+        })
       this.inflight.add(run)
     }
   }
@@ -282,13 +300,7 @@ export class Jobs {
     this.db.update(jobs).set({ status: 'pending' }).where(eq(jobs.status, 'running')).run()
     this.onStart?.()
     this.catchUp()
-    this.timer = setInterval(() => {
-      try {
-        this.tick()
-      } catch (e) {
-        this.log.error('Could not start due jobs', e)
-      }
-    }, intervalMs)
+    this.timer = setInterval(() => this.tryTick(), intervalMs)
   }
 
   stop() {
