@@ -309,7 +309,13 @@ export function metaApi(o: {
    */
   async function ready(ctx: PlatformCtx, id: string, file = 'the file') {
     for (let n = 0; n < o.tries; n++) {
-      const c = await api(ctx, id, { fields: o.statusFields }, 'GET', `${o.name} upload`)
+      const c = await api(ctx, id, { fields: o.statusFields }, 'GET', `${o.name} upload`).catch(
+        (e) => {
+          // One just made can take some seconds to be found.
+          if (n < 4 && (e instanceof NotThere || e instanceof NotReady)) return {}
+          throw e
+        },
+      )
       const code = c.status_code ?? c.status
       if (code === 'FINISHED' || code === 'PUBLISHED') return
       if (code === 'ERROR' || code === 'EXPIRED') {

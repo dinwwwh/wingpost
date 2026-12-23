@@ -743,7 +743,7 @@ describe('publishing a post', () => {
 
   test('a Threads post Threads cannot find yet, right after taking it in, goes out a moment later', async () => {
     up.clear()
-    up.fail['graph.threads.net/v1.0/77/threads_publish'] = {
+    const notFound = {
       status: 400,
       body: {
         error: {
@@ -756,14 +756,24 @@ describe('publishing a post', () => {
           error_user_msg: 'The media with id 1 cannot be found.',
         },
       },
-      method: 'POST',
-      times: 2,
     }
+    const call = 'graph.threads.net/v1.0/77/threads_publish'
+    up.fail[call] = { ...notFound, times: 2 }
+    // Nor its state, the first time it is asked.
+    up.fail['graph.threads.net/v1.0/tc'] = { ...notFound, times: 1 }
     const p = await c.ok('posts.save', { channels: ['threads'], text: 'Too soon', action: 'now' })
     const out = await waitForPost(c, p.id, 'published')
     expect(out.attempts).toBe(1)
     // The same post each time, not a new one.
     expect(up.find((x) => x.path === '/v1.0/77/threads')).toHaveLength(1)
+    // Said of one that is out all the same: not sent again.
+    up.clear()
+    up.fail[call] = { ...notFound, times: 1, done: true }
+    const q = await c.ok('posts.save', { channels: ['threads'], text: 'Out', action: 'now' })
+    expect((await waitForPost(c, q.id, 'failed')).targets[0].error).toContain(
+      'Not sure Threads got the post',
+    )
+    expect(up.find((x) => x.path.endsWith('/threads_publish'))).toHaveLength(1)
   })
 
   test('accents pasted as separate characters (from a PDF, a Mac file name) go out as normal letters', async () => {
