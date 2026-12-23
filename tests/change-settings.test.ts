@@ -1,0 +1,1234 @@
+// Setup and Settings in the browser: channels, groups, backups, access and activity.
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+
+import { type Browser, chromium, devices, type Page } from 'playwright'
+
+import { type Scope, SCOPE_LABEL } from '../src/core/scopes'
+import { browser, errors, gone, login, openBrowser, s, see, shot, T, track, up } from './browser'
+import {
+  connectAll,
+  connectMastodon,
+  connectTelegram,
+  connectZernio,
+  cutOff,
+  type Server,
+  signIn,
+  signInOn,
+  startServer,
+  until,
+  waitForPost,
+} from './harness'
+import { startS3, startUpstream } from './upstream'
+
+openBrowser()
+
+describe('settings and setup', () => {
+  test('on a phone, an account added during setup opens in view, ready for its keys', async () => {
+    const fresh = await startServer({ upstream: up.url })
+    const ctx = await browser.newContext({ ...devices['iPhone SE'] })
+    try {
+      const page = track(await ctx.newPage())
+      await page.goto(fresh.base)
+      await page.locator('#code-in').fill(await fresh.code('full', 'iPhone'))
+      await page.getByRole('button', { name: 'Unlock workspace' }).click()
+      // Discord is last in the list of platforms, far down the page.
+      await page.getByRole('button', { name: 'Discord' }).click()
+      await see(page.locator('.cd-title'), 'Discord')
+      await until(async () => {
+        const b = (await page.locator('.cd-title').boundingBox())!
+        return b.y > 60 && b.y < page.viewportSize()!.height / 2
+      })
+    } finally {
+      await ctx.close()
+      await fresh.stop()
+    }
+  }, 30_000)
+
+  test('a double-click adds one account, one token and one group, and Delete still asks first', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'full', 'Quick fingers')
+    await page.goto(s.base + 'settings/channels')
+    const before = (await c.ok<any[]>('channels.list')).length
+    // With no account yet the platforms are on the page; otherwise behind Add account.
+    await see(page.locator('.add-plats, .chan-add'))
+    if (await page.locator('.chan-add').count()) await page.locator('.chan-add').click()
+    await page.locator('.add-plats').getByRole('button', { name: 'Mastodon' }).dblclick()
+    await until(async () => (await c.ok<any[]>('channels.list')).length > before)
+    await page.waitForTimeout(500)
+    const added = (await c.ok<any[]>('channels.list')).slice(before)
+    expect(added).toHaveLength(1)
+    await page.goto(s.base + 'settings/channels')
+
+    await page.getByRole('button', { name: 'New group' }).click()
+    await page.locator('.grp-edit').getByLabel('Name').fill('Quick')
+    await page.locator('.grp-edit input[type=checkbox]').first().check()
+    await page.locator('.grp-edit').getByRole('button', { name: 'Done' }).dblclick()
+    await see(page.locator('.toast'), 'Saved Quick')
+    await page.waitForTimeout(500)
+    expect(await page.locator('.toast', { hasText: 'already a group' }).count()).toBe(0)
+    const quick = (await c.ok('state')).groups.filter((g: any) => g.name === 'Quick')
+    expect(quick).toHaveLength(1)
+    await c.ok('groups.remove', { id: quick[0].id })
+
+    await page.goto(s.base + 'settings/mcp')
+    // A Full token gets no tool a Write token lacks, and the help says so.
+    await page.locator('.tok-scope select').selectOption('full')
+    await see(page.locator('.mcp p', { hasText: 'The same tools as Write' }))
+    await page.getByLabel('Token name').fill('Twice')
+    await page.getByRole('button', { name: 'Create token' }).dblclick()
+    await see(page.locator('.newtok code'), 'wpt_')
+    await page.waitForTimeout(500)
+    expect((await c.ok<any[]>('tokens.list')).filter((t) => t.name === 'Twice')).toHaveLength(1)
+
+    // Delete arms on the first click; the second click of a double-click is not a yes.
+    const p = await c.ok('posts.save', {
+      channels: [],
+      text: 'Kept on a double-click',
+      action: 'draft',
+    })
+    await page.goto(`${s.base}?post=${p.id}`)
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: 'Delete' }).dblclick()
+    await see(dialog.getByRole('button', { name: /again/ }))
+    expect((await c.call('posts.get', { id: p.id })).status).toBe(200)
+    await dialog.getByRole('button', { name: /again/ }).click()
+    await gone(dialog)
+    expect((await c.call('posts.get', { id: p.id })).status).toBe(404)
+
+    await c.ok('channels.remove', { id: added[0].id })
+    await page.close()
+  }, 30_000)
+
+  test('saving General in a tab left open keeps a change made meanwhile in another', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    const before = (await c.ok('state')).general
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } })
+    const a = track(await ctx.newPage())
+    await login(a, 'full', 'Two tabs')
+    const b = track(await ctx.newPage())
+    await b.goto(s.base + 'settings/general')
+    await a.goto(s.base + 'settings/general')
+    await a.getByLabel('Time zone').selectOption('Asia/Tokyo')
+    await a.getByRole('button', { name: 'Save changes' }).click()
+    await see(a.locator('.toast'), 'Settings saved')
+    await b.bringToFront()
+    await b.getByLabel('Workspace name').fill('Acme')
+    await b.getByRole('button', { name: 'Save changes' }).click()
+    await see(b.locator('.toast'), 'Settings saved')
+    expect((await c.ok('state')).general).toMatchObject({
+      workspaceName: 'Acme',
+      timezone: 'Asia/Tokyo',
+    })
+    await c.ok('settings.saveGeneral', {
+      workspaceName: before.workspaceName,
+      timezone: before.timezone,
+    })
+    await ctx.close()
+  }, 30_000)
+
+  test('saved General values stay on screen on a slow line, and closing the notification question keeps its switch', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    const before = (await c.ok('state')).general
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } })
+    // The person closes the browser's question without answering.
+    await ctx.addInitScript(() => {
+      Object.defineProperty(Notification, 'permission', { get: () => 'default' })
+      Notification.requestPermission = async () => 'default'
+    })
+    const page = track(await ctx.newPage())
+    await login(page, 'full', 'Slow line')
+    await page.goto(s.base + 'settings/general')
+    const sw = page.getByRole('switch', { name: 'Notifications on this device' })
+    await sw.click()
+    await Bun.sleep(300)
+    expect(await sw.count()).toBe(1)
+    expect(await page.getByText('Notifications are blocked').count()).toBe(0)
+    // The app state comes back slowly: the new name shows all along, not the old one in between.
+    await page.route('**/api/rpc/state', async (r) => {
+      await Bun.sleep(1500)
+      await r.continue()
+    })
+    await page.getByLabel('Workspace name').fill('Brand new name')
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    await see(page.locator('.toast'), 'Settings saved')
+    expect(await page.getByLabel('Workspace name').inputValue()).toBe('Brand new name')
+    await Bun.sleep(2000)
+    expect(await page.getByLabel('Workspace name').inputValue()).toBe('Brand new name')
+    await c.ok('settings.saveGeneral', { workspaceName: before.workspaceName })
+    await ctx.close()
+  }, 30_000)
+
+  test('the time zone can be UTC, and Enter saves General', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    const before = (await c.ok('state')).general
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'full', 'Laptop')
+    await page.goto(s.base + 'settings/general')
+    await page.getByLabel('Time zone').selectOption('UTC')
+    await page.getByLabel('Workspace name').fill('Night shift')
+    await page.getByLabel('Workspace name').press('Enter')
+    await see(page.locator('.toast'), 'Settings saved')
+    expect((await c.ok('state')).general).toMatchObject({
+      workspaceName: 'Night shift',
+      timezone: 'UTC',
+    })
+    await c.ok('settings.saveGeneral', {
+      workspaceName: before.workspaceName,
+      timezone: before.timezone,
+    })
+    await page.close()
+  })
+
+  test('on a phone, Settings stays where you scrolled when something changes', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    await connectAll(c)
+    const before = (await c.ok('state')).general
+    const ctx = await browser.newContext({ ...devices['iPhone 13'] })
+    const page = track(await ctx.newPage())
+    await login(page, 'full', 'Phone settings')
+    await page.goto(s.base + 'settings/channels?ch=facebook')
+    await until(async () => (await page.evaluate(() => scrollY)) > 0)
+    const y = await page.evaluate(() => scrollY)
+    // Renamed on another device: the next look brings it, and the page does not jump.
+    const fresh = page.waitForResponse('**/api/rpc/state')
+    await c.ok('settings.saveGeneral', { workspaceName: 'Moved', timezone: before.timezone })
+    await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+    await fresh
+    await page.waitForTimeout(300)
+    expect(await page.evaluate(() => scrollY)).toBe(y)
+    await c.ok('settings.saveGeneral', {
+      workspaceName: before.workspaceName,
+      timezone: before.timezone,
+    })
+    await ctx.close()
+  }, 30_000)
+
+  test('Setup saves a typed public URL once, when you leave the field, and another path only on Save', async () => {
+    const fresh = await startServer({ upstream: up.url })
+    const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    try {
+      await page.goto(fresh.base)
+      await page.locator('#code-in').fill(await fresh.code('full', 'Laptop'))
+      await page.getByRole('button', { name: 'Unlock workspace' }).click()
+      await see(page.getByRole('heading', { name: 'Where do you post?' }))
+      const c = await signIn(fresh, 'full', 'Check')
+      await until(async () => (await c.ok('state')).urlSource === 'saved')
+      const field = page.locator('#public-url')
+      await field.fill('')
+      // A pause while typing saves nothing half typed.
+      await field.pressSequentially('https://post', { delay: 20 })
+      await Bun.sleep(1200)
+      await field.pressSequentially('.example.com', { delay: 20 })
+      await field.blur()
+      const saved = async () =>
+        (await c.ok('audit.list', { action: 'settings.url' })).map((e: any) => e.summary)
+      await until(async () => (await saved()).at(0)?.includes('post.example.com'))
+      await Bun.sleep(1500)
+      // The typed address is saved once, after the one the server started with.
+      expect(await saved()).toEqual([
+        'Changed the public URL to https://post.example.com/',
+        expect.stringContaining('Changed the public URL to http://'),
+      ])
+      // Another path would move the app away from this page, maybe half typed: it waits for Save.
+      await page.locator('#public-url').fill('https://post.example.com/w')
+      await see(page.getByRole('button', { name: 'Save' }))
+      await Bun.sleep(1500)
+      expect(await saved()).toHaveLength(2)
+    } finally {
+      await page.close()
+      await fresh.stop()
+    }
+  }, 30_000)
+
+  test('a public URL typed or saved on Setup while offline offers Save, and is saved once back online', async () => {
+    const fresh = await startServer({ upstream: up.url })
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+    try {
+      const page = track(await ctx.newPage())
+      await page.goto(fresh.base)
+      await page.locator('#code-in').fill(await fresh.code('full', 'Laptop'))
+      await page.getByRole('button', { name: 'Unlock workspace' }).click()
+      await see(page.getByRole('heading', { name: 'Where do you post?' }))
+      const c = await signIn(fresh, 'full', 'Check')
+      await until(async () => (await c.ok('state')).urlSource === 'saved')
+      await ctx.setOffline(true)
+      await page.locator('#public-url').fill('https://post.example.com')
+      await see(page.getByRole('button', { name: 'Save' }))
+      // Save pressed while still offline says so, and keeps Save and the retry.
+      await page.getByRole('button', { name: 'Save' }).click()
+      await see(page.locator('.toast'), "Can't reach Wingpost")
+      await see(page.getByRole('button', { name: 'Save' }))
+      await ctx.setOffline(false)
+      await until(async () => (await c.ok('state')).baseUrl === 'https://post.example.com/')
+      await gone(page.getByRole('button', { name: 'Save' }))
+    } finally {
+      await ctx.close()
+      await fresh.stop()
+    }
+  }, 30_000)
+
+  test('Setup at the address the server assumes saves it, and a URL saved elsewhere meanwhile stays', async () => {
+    const fresh = await startServer({ upstream: up.url, noUrl: true })
+    const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    try {
+      // The Docker default: the browser is at http://localhost:8080, as the server assumes.
+      await page.goto(`http://localhost:${fresh.port}/`)
+      await page.locator('#code-in').fill(await fresh.code('full', 'Laptop'))
+      await page.getByRole('button', { name: 'Unlock workspace' }).click()
+      await see(page.getByRole('heading', { name: 'Where do you post?' }))
+      const c = await signIn(fresh, 'full', 'Other device')
+      await until(async () => (await c.ok('state')).urlSource === 'saved')
+      // Saved on another device (or with `wingpost url`) while Setup is still open here.
+      await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+      // As when you come back to the tab.
+      await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+      await until(
+        async () =>
+          (await page.locator('#public-url').inputValue()) === 'https://post.example.com/',
+      )
+      await Bun.sleep(1500)
+      expect((await c.ok('state')).baseUrl).toBe('https://post.example.com/')
+    } finally {
+      await page.close()
+      await fresh.stop()
+    }
+  }, 30_000)
+
+  test('a key pasted here leaves a channel changed on another device meanwhile as it is', async () => {
+    const fresh = await startServer({ upstream: up.url })
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    try {
+      const c = await signIn(fresh, 'full', 'API')
+      await c.ok('settings.finishSetup')
+      await connectTelegram(c)
+      await page.goto(`${fresh.base}settings/channels?ch=telegram`)
+      await page.locator('#code-in').fill(await fresh.code('full', 'Laptop'))
+      await page.getByRole('button', { name: 'Unlock workspace' }).click()
+      await see(page.getByLabel('Channel'))
+      expect(await page.getByLabel('Channel').inputValue()).toBe('@mychannel')
+      // Another device moves the channel; here a new bot token is pasted.
+      await c.ok('channels.saveKeys', {
+        id: 'telegram',
+        keys: { chat: '@second', botToken: '42:tg-secret' },
+      })
+      await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+      await page.getByLabel('Bot token').fill('42:tg-secret')
+      await page.getByRole('button', { name: 'Save and test' }).click()
+      await see(page.locator('.tnote-ok'), 'Connected as')
+      const tg = (await c.ok<any[]>('channels.list')).find((x) => x.id === 'telegram')
+      expect(tg.fields.find((f: any) => f.key === 'chat').value).toBe('@second')
+      expect(await page.getByLabel('Channel').inputValue()).toBe('@second')
+    } finally {
+      await page.close()
+      await fresh.stop()
+    }
+  }, 30_000)
+
+  test('a Mastodon account saved with Enter and a stray space stays saved; a revoked token asks for a new one; removing it says where its posts went', async () => {
+    const fresh = await startServer({ upstream: up.url })
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    try {
+      const c = await signIn(fresh, 'full', 'API')
+      await c.ok('settings.finishSetup')
+      await c.ok('channels.add', { platform: 'mastodon' })
+      await page.goto(`${fresh.base}settings/channels?ch=mastodon`)
+      await page.locator('#code-in').fill(await fresh.code('full', 'Laptop'))
+      await page.getByRole('button', { name: 'Unlock workspace' }).click()
+      await page.getByLabel('Server').fill('social.example ')
+      // Enter saves and tests, as in every other form.
+      await page.getByLabel('Access token').fill('masto-token')
+      await page.getByLabel('Access token').press('Enter')
+      await see(page.locator('.tnote-ok'), 'Connected as')
+      // Saved as typed, less the space: nothing asks for the token again.
+      await see(page.getByRole('button', { name: 'Test connection' }))
+      expect(await page.getByLabel('Access token').getAttribute('placeholder')).not.toBe(
+        'Paste it again',
+      )
+
+      // The token is revoked: no sign-in can fix that, a new token can.
+      up.fail['social.example/api/v1/statuses'] = {
+        status: 401,
+        method: 'POST',
+        body: { error: 'The access token was revoked' },
+        times: 1,
+      }
+      const p = await c.ok('posts.save', { channels: ['mastodon'], text: 'Hi', action: 'now' })
+      await waitForPost(c, p.id, 'failed')
+      await page.reload()
+      await see(page.locator('.fail-box'), 'Mastodon rejected the access token. Paste a new one.')
+      await see(page.locator('.fail-box'), 'Posts will fail until you save new keys below.')
+      expect(await page.locator('.fail-box').getByRole('button').count()).toBe(0)
+
+      await page.getByRole('button', { name: 'Remove account' }).click()
+      await page.getByRole('button', { name: 'Remove Mastodon' }).click()
+      await see(
+        page.locator('.toast'),
+        'Removed Mastodon. 1 post with no other channel went back to drafts',
+      )
+    } finally {
+      await page.close()
+      await fresh.stop()
+    }
+  }, 30_000)
+
+  test('backup storage is tested as typed, then saved, and backs up from Settings', async () => {
+    const s3 = startS3()
+    const c = await signIn(s, 'full', 'Backups')
+    await c.ok('settings.finishSetup')
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'full', 'Owner')
+    await page.goto(s.base + 'settings/backup')
+    const card = page.locator('.card', { hasText: 'Backup storage' })
+    await see(card, 'Not set up')
+    await page.getByLabel('Endpoint').fill(s3.endpoint)
+    await page.getByLabel('Bucket').fill('wrong-bucket')
+    await page.getByLabel('Access key ID').fill(s3.accessKeyId)
+    await page.getByLabel('Secret access key').fill('s3-secret-value')
+    const test = page.getByRole('button', { name: 'Test connection' })
+    const note = card.locator('.tnote')
+    // The test checks what is typed, even before it is saved.
+    await test.click()
+    await see(note, 'The bucket does not exist.')
+    await page.getByLabel('Bucket').fill(s3.bucket)
+    await gone(note)
+    await test.click()
+    await see(note, 'Connected. Wingpost can write to this bucket.')
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await see(card.locator('.st'), 'Connected')
+    await see(card.locator('.sec-st'), 'Saved')
+    // Once saved, the secret is not typed again to test a change.
+    await page.getByLabel('Bucket').fill('wrong-bucket')
+    await test.click()
+    await see(note, 'The bucket does not exist.')
+    await page.getByLabel('Bucket').fill(s3.bucket)
+    await page.getByRole('button', { name: 'Back up now' }).click()
+    await see(page.locator('.bk-list .drow'), /^wingpost-\d{8}-\d{6}\.tar/)
+    expect(await page.content()).not.toContain('s3-secret-value')
+    // A tab left open keeps a schedule change made in another tab.
+    const other = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(other, 'full', 'Other tab')
+    await other.goto(s.base + 'settings/backup')
+    await see(other.getByRole('combobox', { name: /^Keep/ }))
+    await page.getByRole('combobox', { name: /^Back up/ }).selectOption({ label: 'Every week' })
+    await see(page.locator('.toast'), 'Saved')
+    await other.getByRole('combobox', { name: /^Keep/ }).selectOption({ label: 'The last 30' })
+    await until(async () => (await c.ok('backup.state')).schedule.keep === 30)
+    expect((await c.ok('backup.state')).schedule).toEqual({ every: 168, keep: 30 })
+    await other.close()
+    await page.close()
+    await c.ok('backup.saveSchedule', { every: 24, keep: 14 })
+    await c.ok('backup.removeStorage')
+    void s3.stop()
+  }, 30_000)
+
+  test('after Restore the page waits for the restarted server, however long the old one takes to finish', async () => {
+    const s3 = startS3()
+    const fresh = await startServer({ upstream: up.url })
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    let back: Awaited<ReturnType<typeof startServer>> | null = null
+    try {
+      const c = await signIn(fresh, 'full', 'API')
+      await c.ok('settings.finishSetup')
+      await connectAll(c)
+      await c.ok('backup.saveStorage', {
+        endpoint: s3.endpoint,
+        bucket: s3.bucket,
+        region: '',
+        prefix: '',
+        accessKeyId: s3.accessKeyId,
+        secretAccessKey: 's3-secret-value',
+      })
+      const b = await c.ok('backup.now')
+      await page.goto(`${fresh.base}settings/backup`)
+      await page.locator('#code-in').fill(await fresh.code('full', 'Laptop'))
+      await page.getByRole('button', { name: 'Unlock workspace' }).click()
+      // A post is going out and Bluesky is slow to answer: the server finishes it before stopping.
+      up.fail['com.atproto.repo.createRecord'] = {
+        status: 200,
+        body: { uri: 'at://did:plc:me/app.bsky.feed.post/slow', cid: 'c1' },
+        hangMs: 18_000,
+        times: 1,
+      }
+      await c.ok('posts.save', { channels: ['bluesky'], text: 'Slow', action: 'now' })
+      await until(async () => up.seen.some((x) => x.path.endsWith('createRecord')))
+      let loads = 0
+      page.on('load', () => loads++)
+      await page
+        .locator('.bk-list .drow', { hasText: b.name })
+        .getByRole('button', { name: 'Restore' })
+        .click()
+      await page.getByRole('button', { name: 'Restore this backup' }).click()
+      await see(page.getByRole('status'), 'Restoring…')
+      expect(await fresh.proc.exited).toBe(0)
+      // The old server answered all along: the page did not reload onto it.
+      expect(loads).toBe(0)
+      back = await startServer({ upstream: up.url, dataDir: fresh.dataDir, port: fresh.port })
+      await until(async () => loads > 0)
+      await gone(page.getByRole('status').filter({ hasText: 'Restoring…' }))
+    } finally {
+      delete up.fail['com.atproto.repo.createRecord']
+      await page.close()
+      await (back ?? fresh).stop()
+      void s3.stop()
+    }
+  }, 60_000)
+
+  test('a channel whose test failed says so, and the calendar opens at the top after setup', async () => {
+    const fresh = await startServer({ upstream: up.url })
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 600 } })
+    const page = track(await ctx.newPage())
+    try {
+      await page.goto(fresh.base)
+      await page.locator('#code-in').fill(await fresh.code('full', 'Laptop'))
+      await page.getByRole('button', { name: 'Unlock workspace' }).click()
+      await see(page.getByRole('heading', { name: 'Where do you post?' }))
+      // A webhook Discord no longer knows: the account says its test failed, not "Not tested".
+      await page.locator('.add-plats').getByRole('button', { name: 'Discord' }).click()
+      await page
+        .getByPlaceholder('https://discord.com/api/webhooks/...')
+        .fill('https://discord.com/api/webhooks/111/old')
+      await page.getByRole('button', { name: 'Save and test' }).click()
+      await see(page.locator('.prow .st'), 'Test failed')
+      await page.mouse.wheel(0, 2000)
+      await until(() => page.evaluate(() => scrollY > 0))
+      await page.getByRole('button', { name: 'Skip for now' }).click()
+      await see(page.getByRole('heading', { name: 'Calendar' }))
+      expect(await page.evaluate(() => scrollY)).toBe(0)
+    } finally {
+      await ctx.close()
+      await fresh.stop()
+    }
+  }, 30_000)
+
+  test('a Zernio channel whose account left Zernio can pick the one left under Post as', async () => {
+    const zup = startUpstream()
+    const fresh = await startServer({ upstream: zup.url })
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } })
+    const page = track(await ctx.newPage())
+    try {
+      const c = await signIn(fresh)
+      await c.ok('settings.finishSetup')
+      await connectZernio(c, 'zernio-x')
+      // Its account is removed in Zernio: one other X account is left there.
+      zup.state.zAccounts.splice(0, 1)
+      expect((await c.ok('channels.test', { id: 'zernio-x' })).channel.choices).toEqual([
+        { id: 'zx2', name: '@second_x' },
+      ])
+      await page.goto(fresh.base)
+      await page.locator('#code-in').fill(await fresh.code('full', 'Laptop'))
+      await page.getByRole('button', { name: 'Unlock workspace' }).click()
+      await gone(page.locator('#code-in'))
+      await page.goto(fresh.base + 'settings/channels?ch=zernio-x')
+      const pick = page.getByLabel('Post as')
+      await see(pick)
+      expect(await pick.locator('option:checked').textContent()).toBe('Pick an account')
+      await pick.selectOption('zx2')
+      await see(page.locator('.toast, [role=status]'), 'posts as Second on X')
+      expect((await c.ok<any[]>('channels.list'))[0].account.handle).toBe('@second_x')
+    } finally {
+      await ctx.close()
+      await fresh.stop()
+      void zup.stop()
+    }
+  }, 30_000)
+
+  test('failing backups show a strip to Full sessions only', async () => {
+    const s3 = startS3()
+    const c = await signIn(s, 'full', 'Backups')
+    await c.ok('settings.finishSetup')
+    await c.ok('backup.saveStorage', {
+      endpoint: s3.endpoint,
+      bucket: s3.bucket,
+      region: '',
+      prefix: '',
+      accessKeyId: s3.accessKeyId,
+      secretAccessKey: 's3-secret-value',
+    })
+    await c.ok('backup.now')
+    s3.state.fail = 100
+    expect((await c.call('backup.now')).status).toBe(400)
+
+    const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    await login(page, 'full', 'Owner')
+    const strip = page.locator('.fail-bar', { hasText: 'Backups are failing.' })
+    await see(strip, /The last good one is from today, \d+:\d\d [AP]M\./)
+    await page.getByRole('button', { name: /^Queue/ }).click()
+    await see(strip)
+    await strip.getByRole('button', { name: 'Open Backups' }).click()
+    await see(page.getByRole('heading', { name: 'Settings' }))
+    expect(new URL(page.url()).pathname).toEndWith('/settings/backup')
+    await page.close()
+
+    const viewer = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    await login(viewer, 'read', 'Viewer')
+    await see(viewer.getByRole('heading', { name: 'Calendar' }))
+    expect(await viewer.locator('.fail-bar', { hasText: 'Backups are failing.' }).count()).toBe(0)
+    await viewer.close()
+
+    s3.state.fail = 0
+    await c.ok('backup.removeStorage')
+    void s3.stop()
+  }, 30_000)
+
+  test('a second X account can share the X app already set up, and be removed', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await api.ok('settings.finishSetup')
+    await connectAll(api)
+    const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    await login(page, 'full', 'Owner')
+    await page.goto(s.base + 'settings/channels')
+    await page.getByRole('button', { name: 'Add account' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: 'X', exact: true }).click()
+    expect(await dialog.getByLabel('X app').locator('option').allInnerTexts()).toEqual([
+      'Same app as @me_x',
+      'A new app, with its own keys',
+    ])
+    await shot(page, '03a-add-account-dialog')
+    await dialog.getByRole('button', { name: 'Add X account' }).click()
+    await gone(dialog)
+    // The app keys are already there; this account only signs in.
+    await see(page.locator('.cd-title'), 'X (account 2)')
+    await see(page.locator('.chan-detail'), 'The app keys are shared with X (@me_x)')
+    await see(page.getByRole('button', { name: 'Save and connect X' }))
+    await shot(page, '03-add-account')
+    // Next to the platform tile, lists show the account's own name on one line, and leave out
+    // an account that was never connected.
+    const inbox = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    await login(inbox, 'full', 'Inbox')
+    await inbox.goto(s.base + 'inbox')
+    const names = inbox.locator('.fi .one-line')
+    await see(names.first())
+    expect(await names.allInnerTexts()).toContain('Me on X')
+    expect(await names.allInnerTexts()).not.toContain('X (account 2)')
+    for (const n of await names.all()) expect((await n.boundingBox())!.height).toBeLessThan(24)
+    await inbox.close()
+    await page.getByRole('button', { name: 'Remove account' }).click()
+    // A double-click removes it once, with no error for the second click.
+    await page.getByRole('button', { name: 'Remove X (account 2)' }).dblclick()
+    await see(page.locator('.toast, [role=status]'), 'Removed X (account 2)')
+    await see(page.locator('.cd-title'), /^X$/)
+    await page.waitForTimeout(500)
+    expect(await page.locator('.toast', { hasText: 'Unknown channel' }).count()).toBe(0)
+    await page.close()
+  }, 30_000)
+
+  test('posting times changed quickly on a slow connection keep every change, and a channel with none says it uses the default time', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    const was = Object.fromEntries(
+      (await api.ok<any[]>('channels.list')).map((x) => [x.id, x.postingTimes]),
+    )
+    await api.ok('channels.setPostingTimes', { id: 'x', times: ['07:30', '12:00', '18:00'] })
+    await api.ok('channels.setPostingTimes', { id: 'bluesky', times: [] })
+    const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    await login(page, 'full', 'Laptop')
+    await page.getByRole('button', { name: /^Queue/ }).click()
+    await page.getByRole('button', { name: 'Posting times' }).click()
+    const bs = page.locator('.qs-row', { hasText: 'Bluesky' })
+    await see(bs, 'Default time: 9:00 AM')
+    // A server a few hundred milliseconds away.
+    await page.route('**/api/rpc/**', async (r) => {
+      await new Promise((res) => setTimeout(res, 300))
+      await r.continue()
+    })
+    await page.getByRole('button', { name: /^Remove 7:30 AM/ }).click()
+    await page.getByRole('button', { name: /^Remove 6:00 PM/ }).click()
+    for (const t of ['08:00', '20:00']) {
+      await bs.getByRole('button', { name: 'Add time' }).click()
+      await bs.locator('input[type=time]').fill(t)
+      await bs.locator('input[type=time]').press('Enter')
+    }
+    // Escape closes the form without adding.
+    await bs.getByRole('button', { name: 'Add time' }).click()
+    await bs.locator('input[type=time]').press('Escape')
+    await see(bs.getByRole('button', { name: 'Add time' }))
+    await until(async () => {
+      const ch = await api.ok<any[]>('channels.list')
+      const times = (id: string) => ch.find((c) => c.id === id).postingTimes.join()
+      return times('x') === '12:00' && times('bluesky') === '08:00,20:00'
+    })
+    await see(bs, '8:00 AM')
+    expect(await bs.innerText()).not.toContain('Default time')
+    await page.close()
+    for (const id of ['x', 'bluesky'])
+      await api.ok('channels.setPostingTimes', { id, times: was[id] })
+  }, 30_000)
+
+  test('the activity log finds entries by kind and by words, and says when nothing matches', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    const g = await api.ok('groups.save', { name: 'Findable group', channels: ['x'] })
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 800 } }))
+    await login(page, 'full', 'Laptop')
+    await page.goto(new URL('settings/activity', s.base).toString())
+    await page.getByLabel('Kind of activity').selectOption({ label: 'Groups' })
+    // The last list stays while the filtered one loads: wait for it.
+    await until(async () => (await page.locator('.drow', { hasNotText: /group/i }).count()) === 0)
+    await see(page.locator('.drow'), 'Findable group')
+    await page.getByLabel('Search activity').fill('no such words here')
+    await see(page.locator('.empty'), 'Nothing matches.')
+    await page.getByLabel('Search activity').fill('Findable')
+    await see(page.locator('.drow'), 'Findable group')
+    await page.close()
+    await api.ok('groups.remove', { id: g.id })
+  })
+
+  test('a failed platform sign-in says why once, not again after a reload', async () => {
+    await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')
+    const page = track(await browser.newPage())
+    await login(page, 'full', 'Laptop')
+    // An expired sign-in link comes back with no channel to open.
+    await page.goto(s.base + 'oauth/facebook/callback?code=x&state=gone')
+    await see(page.locator('.toast'), 'This sign-in link expired')
+    expect(new URL(page.url()).search).toBe('')
+    await page.reload()
+    await see(page.locator('.chan'))
+    expect(await page.locator('.toast').count()).toBe(0)
+    await page.close()
+  }, 30_000)
+
+  test('no errors in the browser console', () => {
+    expect(errors).toEqual([])
+  })
+})
+
+describe('settings saved from a page left open', () => {
+  let s8: Server
+  const up8 = startUpstream()
+  beforeAll(async () => {
+    s8 = await startServer({ upstream: up8.url })
+    await (await signIn(s8)).ok('settings.finishSetup')
+  })
+  afterAll(async () => {
+    await s8.stop()
+    void up8.stop()
+  })
+  const open = async (path: string) => {
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await page.goto(s8.base)
+    await page.getByRole('button', { name: 'Full', exact: true }).click()
+    await page.locator('#code-in').fill(await s8.code('full', 'Laptop'))
+    await page.getByRole('button', { name: 'Unlock workspace' }).click()
+    await gone(page.locator('#code-in'))
+    await page.goto(s8.base + path)
+    return page
+  }
+
+  test('a backup password set in a tab left open keeps the folder changed elsewhere, and a double-click saves once', async () => {
+    const s3 = startS3()
+    const c = await signIn(s8, 'full', 'API')
+    const storage = {
+      endpoint: s3.endpoint,
+      bucket: s3.bucket,
+      region: '',
+      prefix: 'old/',
+      accessKeyId: s3.accessKeyId,
+    }
+    try {
+      await c.ok('backup.saveStorage', { ...storage, secretAccessKey: 's3-secret-value' })
+      const page = await open('settings/backup')
+      await see(page.getByLabel('Folder'))
+      // Meanwhile, on another device, backups move to another folder.
+      await c.ok('backup.saveStorage', { ...storage, prefix: 'new/' })
+      const since = (await c.ok<any[]>('audit.list', { limit: 1 }))[0].id
+      // Here only a password is added, with a double-click on a slow line.
+      await page.locator('[aria-labelledby=s3-password]').fill('a-long-backup-password')
+      s3.state.slowMs = 300
+      await page.getByRole('button', { name: 'Save', exact: true }).dblclick()
+      await see(page.locator('.toast'), 'Backup storage saved')
+      await see(page.getByRole('button', { name: 'Save', exact: true }))
+      s3.state.slowMs = 0
+      const after = await c.ok('backup.state')
+      expect(after.storage.prefix).toBe('new/')
+      expect(after.passwordUpdatedAt).not.toBeNull()
+      const log = (await c.ok<any[]>('audit.list', { action: 'backup.*' }))
+        .filter((e) => e.id > since)
+        .map((e) => e.summary)
+      expect(log.toReversed()).toEqual([
+        `Saved the backup storage: ${s3.bucket} at ${s3.endpoint}`,
+        'Set a backup password',
+      ])
+      await page.close()
+    } finally {
+      await c.ok('backup.removeStorage')
+      void s3.stop()
+    }
+  }, 30_000)
+
+  test('backup storage removed and typed in again the same saves', async () => {
+    const s3 = startS3()
+    const c = await signIn(s8, 'full', 'API')
+    try {
+      const page = await open('settings/backup')
+      const fill = async () => {
+        await page.getByLabel('Endpoint').fill(s3.endpoint)
+        await page.getByLabel('Bucket').fill(s3.bucket)
+        await page.getByLabel('Access key ID').fill(s3.accessKeyId)
+        await page.locator('[aria-labelledby=s3-secretAccessKey]').fill('s3-secret-value')
+        await page.getByRole('button', { name: 'Save', exact: true }).click()
+        await see(page.locator('.toast'), 'Backup storage saved')
+      }
+      await fill()
+      await page.getByRole('button', { name: 'Remove storage' }).click()
+      await page.getByRole('button', { name: 'Click again to remove' }).click()
+      await see(page.locator('.toast'), 'Storage removed')
+      await page.locator('.toast').first().waitFor({ state: 'detached', timeout: 15_000 })
+      await fill()
+      expect((await c.ok('backup.state')).storage.bucket).toBe(s3.bucket)
+      await page.close()
+    } finally {
+      await c.ok('backup.removeStorage')
+      void s3.stop()
+    }
+  }, 40_000)
+
+  test('a key being pasted for one account stays when another account is turned on', async () => {
+    const c = await signIn(s8, 'full', 'API')
+    await connectAll(c)
+    const m = await c.ok('channels.add', { platform: 'mastodon' })
+    await c.ok('channels.setEnabled', { id: 'bluesky', enabled: false })
+    const page = await open(`settings/channels?ch=${m.id}`)
+    await see(page.locator('.cd-title'), 'Mastodon')
+    await page.getByLabel('Server').fill('social.example')
+    await page.getByRole('switch', { name: 'Use Bluesky' }).click()
+    await until(
+      async () => (await c.ok<any[]>('channels.list')).find((x) => x.id === 'bluesky').enabled,
+    )
+    await page.waitForTimeout(500)
+    expect(await page.locator('.chan-detail .cd-title').innerText()).toBe('Mastodon')
+    expect(await page.getByLabel('Server').inputValue()).toBe('social.example')
+    await page.close()
+  }, 30_000)
+})
+
+describe('the Channels settings screen', () => {
+  const up2 = startUpstream()
+  let browser2: Browser
+  const servers: Server[] = []
+  beforeAll(async () => {
+    browser2 = await chromium.launch()
+  })
+  afterAll(async () => {
+    await browser2?.close()
+    for (const x of servers) await x.stop()
+    void up2.stop()
+  })
+  /** A server of its own, set up, and an API client on it. */
+  async function fresh() {
+    const srv = await startServer({ upstream: up2.url })
+    servers.push(srv)
+    const api = await signIn(srv, 'full', 'Phone')
+    await api.ok('settings.finishSetup')
+    return { srv, api }
+  }
+  async function open(srv: Server, path: string, scope: Scope = 'full') {
+    const page = await browser2.newPage({ viewport: { width: 1280, height: 900 } })
+    await page.goto(srv.base + path)
+    await page.getByRole('button', { name: SCOPE_LABEL[scope], exact: true }).click()
+    await page.locator('#code-in').fill(await srv.code(scope, 'Laptop'))
+    await page.getByRole('button', { name: 'Unlock workspace' }).click()
+    await gone(page.locator('#code-in'))
+    return page
+  }
+
+  test('an account with its keys saved but not signed in says "Not set up", not that keys are missing', async () => {
+    const { srv, api } = await fresh()
+    await api.ok('channels.add', { platform: 'facebook' })
+    await api.ok('channels.saveKeys', { id: 'facebook', keys: { appId: '123', appSecret: 'sec' } })
+    const page = await open(srv, 'settings/channels?ch=facebook')
+    await see(page.getByRole('button', { name: 'Save and connect Facebook' }))
+    expect(await page.locator('.chan-list .st').innerText()).toBe('Not set up')
+    expect(await page.locator('.cd-head .st').innerText()).toBe('Not set up')
+    await signInOn(api, 'facebook')
+    await page.reload()
+    await see(page.locator('.cd-head .st'), 'Connected')
+    await page.close()
+  }, 45_000)
+
+  test('two accounts on one platform not connected yet are told apart by name', async () => {
+    const { srv, api } = await fresh()
+    await api.ok('channels.add', { platform: 'mastodon' })
+    await api.ok('channels.add', { platform: 'mastodon' })
+    const page = await open(srv, 'settings/channels')
+    const rows = page.locator('.chan-list .prow-main')
+    await see(rows)
+    const names = (await api.ok<any[]>('channels.list')).map((x) => x.name)
+    expect(new Set(names).size).toBe(2)
+    for (const [i, n] of names.entries()) expect(await rows.nth(i).innerText()).toContain(n)
+    await page.close()
+  }, 45_000)
+
+  test('a page left open shows an account removed on another device gone', async () => {
+    const { srv, api } = await fresh()
+    await connectTelegram(api)
+    await connectMastodon(api)
+    const page = await open(srv, 'settings/channels?ch=telegram')
+    await see(page.getByRole('switch', { name: 'Use Mastodon' }))
+    await api.ok('channels.remove', { id: 'mastodon' })
+    // The page looks every 30 seconds.
+    await page
+      .getByRole('switch', { name: 'Use Mastodon' })
+      .waitFor({ state: 'hidden', timeout: 35_000 })
+    await page.close()
+  }, 58_000)
+
+  test('a Read session with no accounts is told only a Full session can add one', async () => {
+    const { srv } = await fresh()
+    const page = await open(srv, 'settings/channels', 'read')
+    await see(page.getByRole('heading', { name: 'No accounts yet' }))
+    await see(page.locator('.add-acc'), 'Only a Full session can add accounts.')
+    await page.close()
+  }, 45_000)
+
+  test('with a keyboard, Remove account, its Cancel and Turn on keep focus where the person is', async () => {
+    const { srv, api } = await fresh()
+    await connectTelegram(api)
+    const page = await open(srv, 'settings/channels?ch=telegram')
+    const focused = () => page.evaluate(() => document.activeElement?.className ?? '')
+    await page.getByRole('button', { name: 'Remove account' }).press('Enter')
+    await see(page.getByRole('button', { name: 'Remove Telegram' }))
+    // On the warning, so it is read out.
+    expect(await focused()).toBe('bk-restore')
+    await page.getByRole('button', { name: 'Cancel' }).press('Enter')
+    await see(page.getByRole('button', { name: 'Remove account' }))
+    expect(await focused()).toBe('ghost danger')
+    await api.ok('channels.setEnabled', { id: 'telegram', enabled: false })
+    await page.reload()
+    await page.getByRole('button', { name: 'Turn on Telegram' }).press('Enter')
+    await see(page.getByRole('button', { name: 'Test connection' }))
+    expect(await focused()).toBe('cd-title')
+    await page.close()
+  }, 45_000)
+})
+
+describe('the Backups screen', () => {
+  const s3 = startS3()
+  let s2: Server
+  let browser2: Browser
+  const where = (extra: object = {}) => ({
+    endpoint: s3.endpoint,
+    bucket: s3.bucket,
+    region: '',
+    prefix: '',
+    accessKeyId: s3.accessKeyId,
+    ...extra,
+  })
+  beforeAll(async () => {
+    s2 = await startServer()
+    browser2 = await chromium.launch()
+    const api = await signIn(s2, 'full', 'API')
+    await api.ok('settings.finishSetup')
+    await api.ok(
+      'backup.saveStorage',
+      where({ secretAccessKey: 's3-secret-value', password: 'correct horse battery' }),
+    )
+    await api.ok('backup.now')
+    await Bun.sleep(1100) // names carry the second
+    await api.ok('backup.now')
+  })
+  afterAll(async () => {
+    await browser2?.close()
+    await s2?.stop()
+    void s3.stop()
+  })
+  async function open(scope: Scope = 'full', srv = s2) {
+    const page = await browser2.newPage({ viewport: { width: 1280, height: 900 } })
+    await page.goto(srv.base)
+    await page.getByRole('button', { name: SCOPE_LABEL[scope], exact: true }).click()
+    await page.locator('#code-in').fill(await srv.code(scope, 'Laptop'))
+    await page.getByRole('button', { name: 'Unlock workspace' }).click()
+    await gone(page.locator('#code-in'))
+    await page.goto(srv.base + 'settings/backup')
+    return page
+  }
+
+  test('a screen reader hears the Test connection result, and which backup each Restore restores', async () => {
+    const page = await open()
+    const card = page.locator('.card', { hasText: 'Backup storage' })
+    await page.getByRole('button', { name: 'Test connection' }).click()
+    await see(card.getByRole('status'), 'Connected.')
+    const names = [...s3.objects.keys()].map((k) => k.replace(/^.*\//, ''))
+    for (const n of names) await see(page.getByRole('button', { name: `Restore ${n}` }))
+    await page.close()
+  })
+
+  test('Replace pressed with the keyboard puts the cursor in the new field', async () => {
+    const page = await open()
+    await page.getByRole('button', { name: 'Replace Secret access key' }).press('Enter')
+    await see(page.getByLabel('Secret access key'))
+    expect(await page.evaluate(() => document.activeElement?.getAttribute('aria-labelledby'))).toBe(
+      's3-secretAccessKey',
+    )
+    await page.close()
+  })
+
+  test('a Read session is not told about a Download it does not have', async () => {
+    const page = await open('read')
+    await see(page.getByText('Only a Full session can change backups.'))
+    expect(await page.getByText('Download works without storage.').count()).toBe(0)
+    await page.close()
+  })
+
+  test('a backup the storage refuses says so in a sentence of its own', async () => {
+    const api = await signIn(s2, 'full', 'API')
+    s3.state.fail = 100
+    try {
+      await api.err('backup.now')
+    } finally {
+      s3.state.fail = 0
+    }
+    const page = await open()
+    const strip = page.locator('.bk-failbar', { hasText: 'The last backup failed' })
+    await see(strip)
+    expect(await strip.innerText()).toBe(
+      'The last backup failed just now: The storage answered InternalError. Check the storage above, then back up now.',
+    )
+    await page.close()
+    await Bun.sleep(1100)
+    await api.ok('backup.now')
+  })
+
+  test('Restore this backup says it is getting the backup, and a second click restores once', async () => {
+    const slow = startS3()
+    const fresh = await startServer()
+    let back: Server | null = null
+    try {
+      const c = await signIn(fresh, 'full', 'API')
+      await c.ok('settings.finishSetup')
+      await c.ok('backup.saveStorage', {
+        endpoint: slow.endpoint,
+        bucket: slow.bucket,
+        region: '',
+        prefix: '',
+        accessKeyId: slow.accessKeyId,
+        secretAccessKey: 's3-secret-value',
+      })
+      const b = await c.ok('backup.now')
+      const page = await open('full', fresh)
+      await page.getByRole('button', { name: `Restore ${b.name}` }).click()
+      // A large backup on a slow line.
+      slow.state.slowMs = 1500
+      const go = page.getByRole('button', { name: 'Restore this backup' })
+      await go.click()
+      await see(page.getByRole('button', { name: 'Getting the backup…' }))
+      expect(await page.getByRole('button', { name: 'Getting the backup…' }).isDisabled()).toBe(
+        true,
+      )
+      expect(await fresh.proc.exited).toBe(0)
+      await page.close()
+      slow.state.slowMs = 0
+      back = await startServer({ dataDir: fresh.dataDir })
+      const c2 = signIn(back, 'full', 'API')
+      const started = await until(async () => {
+        const t = (await (await c2).ok<any[]>('audit.list', { action: 'backup.restore' })).map(
+          (e) => e.summary,
+        )
+        return t.some((x) => x.startsWith('Restored')) && t
+      })
+      expect(started.filter((x) => x.startsWith('Started restoring'))).toHaveLength(1)
+    } finally {
+      await (back ?? fresh).stop()
+      void slow.stop()
+    }
+  }, 60_000)
+})
+
+describe('the Access screen', () => {
+  let s: Server, browser: Browser
+  beforeAll(async () => {
+    s = await startServer()
+    browser = await chromium.launch()
+    await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')
+  })
+  afterAll(async () => {
+    await browser?.close()
+    await s.stop()
+  })
+  async function login(page: Page, name: string) {
+    await page.goto(s.base)
+    await page.locator('#code-in').fill(await s.code('full', name))
+    await page.getByRole('button', { name: 'Unlock workspace' }).click()
+    await gone(page.locator('#code-in'))
+  }
+
+  test('each Revoke button says which device it signs out', async () => {
+    await signIn(s, 'read', 'Kitchen iPad')
+    await signIn(s, 'draft', 'Work phone')
+    const page = await browser.newPage()
+    try {
+      await login(page, 'Desk')
+      await page.goto(s.base + 'settings/access')
+      await page.locator('.sess-row', { hasText: 'Work phone' }).waitFor()
+      // A screen reader lists the buttons: "Revoke, Revoke, Revoke" does not say which is which.
+      expect(await page.getByRole('button', { name: /Revoke.*Kitchen iPad/ }).count()).toBe(1)
+      expect(await page.getByRole('button', { name: /Revoke.*Work phone/ }).count()).toBe(1)
+    } finally {
+      await page.close()
+    }
+  }, 30_000)
+
+  test('after revoking a device with the keyboard, focus stays in the Sessions card', async () => {
+    await signIn(s, 'read', 'Lost laptop')
+    const page = await browser.newPage()
+    try {
+      await login(page, 'Keyboard desk')
+      await page.goto(s.base + 'settings/access')
+      const row = page.locator('.sess-row', { hasText: 'Lost laptop' })
+      await row.getByRole('button').first().focus()
+      await page.keyboard.press('Enter')
+      await page.keyboard.press('Enter')
+      await row.waitFor({ state: 'hidden', timeout: 10_000 })
+      // The button pressed is gone: focus must not fall back to the top of the page.
+      expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false)
+    } finally {
+      await page.close()
+    }
+  }, 30_000)
+
+  test('the "Click again" confirmations fit the smallest phone', async () => {
+    await signIn(s, 'read', 'Old tablet')
+    const phone = devices['iPhone SE']
+    const ctx = await browser.newContext({ ...phone })
+    try {
+      const page = await ctx.newPage()
+      await login(page, 'Small phone')
+      await page.goto(s.base + 'settings/access')
+      await page
+        .locator('.sess-row', { hasText: 'Old tablet' })
+        .getByRole('button', { name: /Revoke/ })
+        .click()
+      expect(await cutOff(page, phone.viewport.width)).toEqual([])
+      await page.getByRole('button', { name: 'Sign out other devices' }).click()
+      expect(await cutOff(page, phone.viewport.width)).toEqual([])
+    } finally {
+      await ctx.close()
+    }
+  }, 30_000)
+})
+
+describe('Settings from the keyboard', () => {
+  const T = 10_000
+  let s: Server, browser: Browser
+  const s3 = startS3()
+
+  beforeAll(async () => {
+    s = await startServer()
+    browser = await chromium.launch()
+    await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')
+  })
+  afterAll(async () => {
+    await browser?.close()
+    await s.stop()
+    void s3.stop()
+  })
+
+  async function open(path: string, scope: Scope = 'full', name = 'Laptop') {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+    await page.goto(s.base)
+    await page.getByRole('button', { name: SCOPE_LABEL[scope], exact: true }).click()
+    await page.locator('#code-in').fill(await s.code(scope, name))
+    await page.getByRole('button', { name: 'Unlock workspace' }).click()
+    await page.locator('#code-in').waitFor({ state: 'hidden', timeout: T })
+    await page.goto(s.base + path)
+    return page
+  }
+  const onBody = (page: Page) => page.evaluate(() => document.activeElement === document.body)
+
+  describe('MCP tokens', () => {
+    test('each token’s Revoke button says which token it revokes', async () => {
+      const api = await signIn(s, 'full', 'API')
+      await api.ok('tokens.create', { name: 'Claude Desktop', scope: 'draft' })
+      await api.ok('tokens.create', { name: 'Cursor', scope: 'read' })
+      const page = await open('settings/mcp')
+      try {
+        await page.locator('.tok', { hasText: 'Cursor' }).waitFor({ timeout: T })
+        // A screen reader lists the buttons: "Revoke, Revoke" does not say which is which.
+        expect(await page.getByRole('button', { name: /Revoke.*Claude Desktop/ }).count()).toBe(1)
+        expect(await page.getByRole('button', { name: /Revoke.*Cursor/ }).count()).toBe(1)
+      } finally {
+        await page.close()
+      }
+    }, 30_000)
+
+    test('after revoking a token with the keyboard, focus stays in the token list', async () => {
+      const api = await signIn(s, 'full', 'API')
+      await api.ok('tokens.create', { name: 'Old agent', scope: 'read' })
+      const page = await open('settings/mcp')
+      try {
+        const row = page.locator('.tok', { hasText: 'Old agent' })
+        await row.getByRole('button').first().focus()
+        await page.keyboard.press('Enter')
+        await page.keyboard.press('Enter')
+        await row.waitFor({ state: 'hidden', timeout: T })
+        expect(await onBody(page)).toBe(false)
+      } finally {
+        await page.close()
+      }
+    }, 30_000)
+
+    test('after Done on a new token with the keyboard, focus stays in Access tokens', async () => {
+      const page = await open('settings/mcp')
+      try {
+        await page.getByLabel('Token name').fill('Keyboard agent')
+        await page.keyboard.press('Enter')
+        const done = page.locator('.newtok').getByRole('button', { name: 'Done' })
+        await done.waitFor({ timeout: T })
+        await done.focus()
+        await page.keyboard.press('Enter')
+        await page.locator('.newtok').waitFor({ state: 'hidden', timeout: T })
+        expect(await onBody(page)).toBe(false)
+      } finally {
+        await page.close()
+      }
+    }, 30_000)
+  })
+
+  describe('Backup storage', () => {
+    test('Enter in the backup storage form saves it', async () => {
+      const page = await open('settings/backup')
+      try {
+        const card = page.locator('.card', { hasText: 'Backup storage' })
+        const field = (n: string) => card.locator('.field', { hasText: n }).locator('input')
+        await field('Endpoint').fill(s3.endpoint)
+        await field('Bucket').fill(s3.bucket)
+        await field('Access key ID').fill(s3.accessKeyId)
+        await card.getByLabel('Secret access key').fill('s3-secret-value')
+        await page.keyboard.press('Enter')
+        // As in General, a new post or a Mastodon account: Enter in a field saves the form.
+        const api = await signIn(s, 'full', 'API')
+        await until(async () => (await api.ok('backup.state')).storage, 5000)
+      } finally {
+        await page.close()
+      }
+    }, 30_000)
+  })
+
+  describe('Activity', () => {
+    test('after Show older loads the last entries with the keyboard, focus stays in the log', async () => {
+      const api = await signIn(s, 'full', 'API')
+      // More than one page of the log (50): each token made is an entry.
+      for (let i = 0; i < 55; i++)
+        await api.ok('tokens.create', { name: `Agent ${i}`, scope: 'read' })
+      const page = await open('settings/activity')
+      try {
+        const more = page.getByRole('button', { name: 'Show older' })
+        await more.waitFor({ timeout: T })
+        await more.focus()
+        await page.keyboard.press('Enter')
+        await more.waitFor({ state: 'hidden', timeout: T })
+        expect(await onBody(page)).toBe(false)
+      } finally {
+        await page.close()
+      }
+    }, 30_000)
+  })
+})
