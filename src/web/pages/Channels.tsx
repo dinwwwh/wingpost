@@ -67,6 +67,9 @@ export function ChannelsPanel() {
     reveal.current = id
     setSel(id)
   }
+  // The account's name where the title already has its handle: "X (@handle)".
+  const subtitle = ({ name, account: a }: Channel) =>
+    (a?.handle && !name.includes(a.handle) ? a.handle : a?.name || a?.handle) ?? 'Not connected'
   if (!q.data) return null
   if (!cur)
     return (
@@ -94,9 +97,7 @@ export function ChannelsPanel() {
               <Tile id={c.platform} short={c.short} size="sm" />
               <span className="prow-name">
                 {c.name}
-                <span className="prow-sub">
-                  {c.account?.handle ?? c.account?.name ?? 'Not connected'}
-                </span>
+                <span className="prow-sub">{subtitle(c)}</span>
               </span>
               <StatusChip st={c.status} failed={!!c.lastError} />
             </button>

@@ -12,6 +12,7 @@ import {
   cutOff,
   freePort,
   type Server,
+  serverDb,
   signIn,
   startServer,
   until,
@@ -815,6 +816,66 @@ describe('the web app', () => {
     expect(await page.locator('.bubble').first().innerText()).toEndWith('\nOn a second line')
     await ctx.close()
     await api.ok('groups.remove', { id: group.id })
+  }, 30_000)
+
+  test('on a phone, many accounts with long names fit, and a post shows every channel it goes to', async () => {
+    const s = await startServer({ upstream: up.url })
+    const api = await signIn(s, 'full', 'API')
+    await api.ok('settings.finishSetup')
+    for (let i = 0; i < 15; i++) await api.ok('channels.add', { platform: 'bluesky' })
+    const db = serverDb(s)
+    db.run(
+      `UPDATE channels SET account_name = 'Me', account_handle = '@' || replace(hex(zeroblob(20)), '0', 'y')
+       WHERE platform = 'bluesky'`,
+    )
+    db.close()
+    const ids = (await api.ok('state')).channels.map((c: { id: string }) => c.id)
+    await api.ok('groups.save', { name: 'Everyone', channels: ids })
+    await api.ok('posts.save', { channels: ids, text: 'To everyone', action: 'draft' })
+    const phone = devices['iPhone SE']
+    const ctx = await browser.newContext({ ...phone })
+    const page = track(await ctx.newPage())
+    await page.goto(s.base)
+    await page.locator('#code-in').fill(await s.code('full', 'Phone'))
+    await page.getByRole('button', { name: 'Unlock workspace' }).click()
+    await gone(page.locator('#code-in'))
+    const cut = () => cutOff(page, phone.viewport.width)
+    await page.goto(new URL('queue', s.base).toString())
+    await page.getByRole('button', { name: /^Drafts/ }).click()
+    await see(page.locator('.qr-meta .tile'))
+    expect(await cut()).toEqual([])
+    // The composer, and why the post cannot go out yet.
+    await page.locator('.qrow').click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Schedule' }).click()
+    await see(page.getByRole('alert'), 'is not set up yet')
+    expect(await cut()).toEqual([])
+    await page.goto(new URL('settings/channels', s.base).toString())
+    await see(page.locator('.prow-name'))
+    expect(await cut()).toEqual([])
+    await ctx.close()
+    await s.stop()
+  }, 30_000)
+
+  test('with the page zoomed in four times, the buttons scroll away, so there is room to write', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    // What a window of 1280 by 1024 holds at 400%.
+    const ctx = await browser.newContext({ viewport: { width: 320, height: 256 } })
+    const page = track(await ctx.newPage())
+    await login(page, 'full', 'Zoomed in')
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const text = page.locator('#cm-text')
+    await text.fill('Hello')
+    await text.evaluate((e) => e.scrollIntoView({ block: 'center' }))
+    const seen = await text.evaluate((e) => {
+      const r = e.getBoundingClientRect()
+      return [r.top + 5, r.bottom - 5].map((y) => document.elementFromPoint(r.left + 20, y) === e)
+    })
+    expect(seen).toEqual([true, true])
+    await page.getByRole('button', { name: 'Save draft' }).click()
+    await see(page.locator('.toast'), 'Draft saved')
+    await ctx.close()
   }, 30_000)
 
   test('on a phone, a posting time being added shows whole, and a week of dates in Analytics never run together', async () => {
