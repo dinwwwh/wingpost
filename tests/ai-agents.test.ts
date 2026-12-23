@@ -811,8 +811,12 @@ test('deleting a post out on some channels takes it down there, and a file sent 
   const half = items.find((x: any) => x.id === p.structuredContent.id)
   expect(half.links).toEqual({ bluesky: expect.stringContaining('bsky.app') })
   expect(half.fail_reason).toStartWith('X: ')
+  up.fail['com.atproto.repo.deleteRecord'] = { status: 503, body: {}, hangMs: 1000, times: 1 }
   const r = await call(w, 'delete_post', { id: p.structuredContent.id })
   expect(r.structuredContent.note).toStartWith('Being taken down on its channels')
+  // Why it failed, with "use Retry", is no longer what to do.
+  const deleting = (await call(w, 'list_posts', { status: ['deleting'] })).structuredContent.items
+  expect(deleting.find((x: any) => x.id === p.structuredContent.id).fail_reason).toBeNull()
   // Nothing to take down where it never went out.
   expect(r.structuredContent.takedown).toEqual(
     expect.arrayContaining([

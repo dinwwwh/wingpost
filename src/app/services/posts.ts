@@ -918,7 +918,7 @@ export function remove(inst: Instance, actor: Actor, id: string, byHand = false)
   }
   inst.db.transaction((tx) => {
     tx.update(posts)
-      .set({ status: 'deleting', updatedAt: inst.now() })
+      .set({ status: 'deleting', failReason: null, updatedAt: inst.now() })
       .where(eq(posts.id, id))
       .run()
     for (const t of targets)

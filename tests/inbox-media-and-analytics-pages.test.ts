@@ -367,19 +367,20 @@ describe('the inbox, media and analytics pages', () => {
     await login(page, 'full', 'Desk')
     // The list is read before the upload, and its answer comes in after it.
     const uploaded = page.waitForResponse((r) => r.url().includes('/api/media?name='))
+    const read = Promise.withResolvers<void>()
     await page.route(
       '**/api/rpc/media/list*',
       async (r) => {
         const before = await r.fetch()
+        read.resolve()
         await uploaded
         await Bun.sleep(500)
         await r.fulfill({ response: before }).catch(() => {})
       },
       { times: 1 },
     )
-    const asked = page.waitForRequest((r) => r.url().includes('/api/rpc/media/list'))
     await page.getByRole('button', { name: 'Media' }).click()
-    await asked
+    await read.promise
     await page
       .locator('.med input[type=file]')
       .setInputFiles({ name: 'early.png', mimeType: 'image/png', buffer: PNG })
@@ -758,24 +759,25 @@ describe('the Inbox screen', () => {
     const tag = older.locator('.udot')
     await see(tag)
     // Picking a channel loads its list. It is read before the conversation opens, and comes after.
-    let answer = () => {}
-    const opened = new Promise<void>((ok) => (answer = ok))
+    const [read, opened, answered] = [0, 0, 0].map(() => Promise.withResolvers<void>())
     await page.route(
       '**/api/rpc/inbox/threads*',
       async (r) => {
         const before = await r.fetch()
-        await opened
+        read.resolve()
+        await opened.promise
         await r.fulfill({ response: before }).catch(() => {})
+        answered.resolve()
       },
       { times: 1 },
     )
-    const asked = page.waitForRequest((r) => r.url().includes('/api/rpc/inbox/threads'))
     await page.getByRole('button', { name: /Me on X/ }).click()
-    await asked
+    await read.promise
     await older.click()
     await see(page.locator('.ib-pane .bubble'), 'An older one')
     await page.waitForTimeout(500)
-    answer()
+    opened.resolve()
+    await answered.promise
     await page.waitForTimeout(300)
     await gone(tag)
     await page.close()
