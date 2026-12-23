@@ -290,24 +290,29 @@ export const channelText = sql<string>`COALESCE(${postTargets.textOverride}, ${p
 /** Files one post may hold: as many as the platform that takes the most (LinkedIn, Threads). */
 export const MAX_FILES = 20
 
+/**
+ * Text as written, each letter with its accents as one character: text copied from a Mac's file name
+ * or a PDF may hold them apart, and a #tag written so is another tag.
+ */
+const words = z.string().normalize('NFC')
+
 /** What a saved post may hold, the same for the app and for AI agents. */
 export const saveInput = z.object({
   id: z.string().optional(),
   // As many as a channel group may hold.
   channels: z.array(z.string()).max(100, 'A post goes to at most 100 channels.'),
-  text: z.string().max(70000),
-  overrides: z.record(z.string(), z.string().max(70000).nullable()).optional(),
+  text: words.max(70000),
+  overrides: z.record(z.string(), words.max(70000).nullable()).optional(),
   thread: z
-    .array(z.string().max(10000))
+    .array(words.max(10000))
     .max(MAX_THREAD, `A thread takes at most ${MAX_THREAD + 1} posts.`)
     .optional(),
-  firstComment: z.string().max(10000).nullable().optional(),
+  firstComment: words.max(10000).nullable().optional(),
   media: z
     .array(
       z.object({
         id: z.string(),
-        alt: z
-          .string()
+        alt: words
           .trim()
           .max(MAX_ALT, `Alt text takes at most ${MAX_ALT} characters.`)
           .nullable()

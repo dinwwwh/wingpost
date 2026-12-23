@@ -413,8 +413,7 @@ export const ctxFor = (inst: Instance, id: string, signIn = false) =>
 export const channelOf = (ctx: PlatformCtx) => started.get(ctx)!.id
 
 /** One per platform: every app and account of that platform signs in through it. */
-export const callbackUrl = (inst: Instance, platformId: string) =>
-  inst.url(`oauth/${platformId}/callback`)
+const callbackUrl = (inst: Instance, platformId: string) => inst.url(`oauth/${platformId}/callback`)
 
 /** Why the platform will refuse this server's callback URL, if it will. */
 function callbackNote(inst: Instance, p: Platform): string | null {

@@ -83,14 +83,13 @@ function weigh(text: string): number {
 }
 
 function countX(text: string): number {
-  const t = text.normalize('NFC')
   let n = 0,
     last = 0
-  for (const m of t.matchAll(X_LINK)) {
-    n += weigh(t.slice(last, m.index)) + 23
+  for (const m of text.matchAll(X_LINK)) {
+    n += weigh(text.slice(last, m.index)) + 23
     last = m.index + m[0].length
   }
-  return n + weigh(t.slice(last))
+  return n + weigh(text.slice(last))
 }
 
 /**
@@ -207,7 +206,7 @@ export function discordText(text: string) {
 
 /**
  * How each platform counts characters, by id; the rest count graphemes. The server and the
- * composer (in the browser) both count here.
+ * composer (in the browser) both count here, the text as it is saved (NFC).
  */
 const COUNT: Record<string, (text: string) => number> = {
   x: countX,
@@ -218,7 +217,8 @@ const COUNT: Record<string, (text: string) => number> = {
   // As sent: escaped (discordText).
   discord: (text) => discordText(text).length,
 }
-export const countFor = (id: string, text: string) => (COUNT[id] ?? graphemes)(text)
+export const countFor = (id: string, text: string) =>
+  (COUNT[id] ?? graphemes)(text.normalize('NFC'))
 
 /** A channel without threads gets the post and every thread post joined into one. */
 const joinThread = (main: string, thread: string[]) =>

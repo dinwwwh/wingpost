@@ -27,7 +27,7 @@ import { x } from './x'
 // their own: one API key reaches every account they connected there. Each network is a platform
 // of its own here, as its posts follow that network's rules (length, files, threads, preview).
 
-export const ZERNIO = 'https://api.zernio.com/v2'
+const ZERNIO = 'https://api.zernio.com/v2'
 
 /** The account this channel posts as, and the others of its network to choose from. */
 type Token = { accountId: string; accounts: { id: string; name: string }[] }

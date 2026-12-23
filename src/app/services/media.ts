@@ -89,7 +89,7 @@ export function linkValid(inst: Instance, key: string, q: URLSearchParams): bool
   return sig.length === want.length && timingSafeEqual(sig, want)
 }
 
-export function get(inst: Instance, id: string): MediaRow {
+function get(inst: Instance, id: string): MediaRow {
   const m = inst.db.select().from(media).where(eq(media.id, id)).get()
   if (!m) throw new UserError('File not found', 'NOT_FOUND')
   return m
@@ -154,8 +154,10 @@ export async function upload(
     inst.auth.active(actor) ? undefined : 'This sign-in was ended, so the file was not added.',
 ) {
   if (!fileName.trim()) throw new UserError('Give the file a name.')
+  // A Mac may keep a letter and its accents apart in a file's name: as one, it can be found.
+  fileName = fileName.normalize('NFC')
   // Only spaces is no alt text; counted by characters, as everywhere else.
-  alt = alt.trim()
+  alt = alt.trim().normalize('NFC')
   if (Array.from(alt).length > MAX_ALT)
     throw new UserError(`Alt text takes at most ${MAX_ALT} characters.`)
   const id = newId()
@@ -452,7 +454,7 @@ const DUE = ['scheduled', 'publishing', 'failed'] as const
  */
 export function setAlt(inst: Instance, actor: Actor, id: string, typed: string) {
   // Only spaces is no alt text.
-  const alt = typed.trim()
+  const alt = typed.trim().normalize('NFC')
   const m = inst.db.transaction((tx) => {
     const old = tx.select({ alt: media.alt }).from(media).where(eq(media.id, id)).get()
     if (!old) throw new UserError('File not found', 'NOT_FOUND')
@@ -516,7 +518,7 @@ export function remove(inst: Instance, actor: Actor, id: string) {
  * The most pixels a photo may have (a 50-megapixel phone photo fits). Opening one takes about
  * 4 bytes a pixel, so a small file that says it is 16000 × 16000 would take a gigabyte.
  */
-export const MAX_PIXELS = 60_000_000
+const MAX_PIXELS = 60_000_000
 const LIMIT = { maxPixels: MAX_PIXELS }
 
 /** The most pixels `takes` allows for this file, when it has a limit. */
