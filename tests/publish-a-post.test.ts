@@ -711,6 +711,28 @@ describe('publishing a post', () => {
     }
   })
 
+  test('accents pasted as separate characters (from a PDF, a Mac file name) go out as normal letters', async () => {
+    const apart = (t: string) => t.normalize('NFD')
+    const photo = await addFile(c, PNG, apart('Ảnh Đà Nẵng.png'))
+    expect(photo.name).toBe('Ảnh Đà Nẵng.png')
+    up.clear()
+    const p = await c.ok('posts.save', {
+      channels: ['bluesky'],
+      text: apart('Chào buổi sáng #ĐàNẵng'),
+      thread: [apart('Hẹn gặp lại')],
+      media: [{ id: photo.id, alt: apart('Biển lúc sáng sớm') }],
+      action: 'now',
+    })
+    await waitForPost(c, p.id, 'published')
+    const [first, second] = up
+      .find((x) => x.path.endsWith('createRecord'))
+      .map((x) => x.body.record)
+    expect(first.text).toBe('Chào buổi sáng #ĐàNẵng')
+    expect(first.facets[0].features[0].tag).toBe('ĐàNẵng')
+    expect(first.embed.images[0].alt).toBe('Biển lúc sáng sớm')
+    expect(second.text).toBe('Hẹn gặp lại')
+  })
+
   test('Bluesky links the hashtags and mentions its own app would, and no others', async () => {
     up.clear()
     const text = 'We are #1 (#launch) and #ship. #café! #2024goals (@ann.bsky.social) me@mail.com'

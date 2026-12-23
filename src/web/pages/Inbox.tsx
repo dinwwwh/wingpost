@@ -359,12 +359,14 @@ export function Inbox() {
                     onChange={(e) => setReply(e.target.value)}
                     aria-describedby={left <= 20 ? 'reply-left' : undefined}
                     // Enter sends, Shift+Enter starts a new line. A touch keyboard has no Shift+Enter:
-                    // there Return starts a new line and the Send button sends.
+                    // there Return starts a new line and the Send button sends. The Enter that ends a
+                    // word being composed (Vietnamese, Japanese) only ends it; Safari marks it 229.
                     onKeyDown={(e) => {
                       if (
                         e.key === 'Enter' &&
                         !e.shiftKey &&
                         !e.nativeEvent.isComposing &&
+                        e.keyCode !== 229 &&
                         !matchMedia('(pointer: coarse)').matches
                       ) {
                         e.preventDefault()

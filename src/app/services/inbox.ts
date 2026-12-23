@@ -410,6 +410,7 @@ export async function reply(
   seen?: string,
 ) {
   if (!text.trim()) throw new UserError('Write a reply first.')
+  text = text.normalize('NFC') // as posts are saved
   const to = inst.db
     .select()
     .from(inbox)

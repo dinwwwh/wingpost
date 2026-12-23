@@ -63,6 +63,12 @@ describe('the inbox, media and analytics pages', () => {
     await box.fill('Thanks!')
     await box.press('Shift+Enter')
     await box.pressSequentially('See you')
+    // The Enter that ends a word typed with a Vietnamese or Japanese keyboard, as Safari sends it.
+    await box.evaluate((el) =>
+      el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229, bubbles: true })),
+    )
+    await Bun.sleep(500)
+    expect(await page.locator('.msg-me').count()).toBe(0)
     await box.press('Enter')
     await see(page.locator('.msg-me'), 'See you')
     expect(await page.locator('.msg-me .bubble').last().textContent()).toBe('Thanks!\nSee you')
