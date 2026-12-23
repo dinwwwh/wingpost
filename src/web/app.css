@@ -583,6 +583,11 @@ select.input:disabled {
   --c: #5865f2;
 }
 
+/* Its room is kept while the posts load, so the calendar does not move down when they come. */
+.cal-sum {
+  flex: 1 1 180px;
+}
+
 /* Channel groups and "Show posts for", from the design canvas (v56). */
 .showfor {
   display: inline-flex;

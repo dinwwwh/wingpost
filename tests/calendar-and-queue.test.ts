@@ -825,6 +825,36 @@ describe('the Calendar and Queue screens', () => {
     await page.context().close()
   })
 
+  test('on a slow line, the week stays where it is when its posts come in', async () => {
+    const api = await signIn(s2, 'full', 'API')
+    for (const [day, action] of [
+      [15, 'schedule'],
+      [16, 'schedule'],
+      [17, 'draft'],
+    ] as const)
+      await api.ok('posts.save', {
+        channels: ['x'],
+        text: `June ${day}`,
+        action,
+        scheduledAt: new Date(`2027-06-${day}T12:00:00Z`),
+      })
+    const page = await open()
+    await page.setViewportSize({ width: 1200, height: 900 })
+    const answer = Promise.withResolvers<void>()
+    await page.route('**/api/rpc/posts/list', async (r) => {
+      await answer.promise
+      await r.continue()
+    })
+    await page.goto(s2.base + '?d=2027-06-16')
+    await shows(page.locator('.cal-range'), 'Jun 14 – 20, 2027')
+    const top = async () => (await page.locator('.calw').boundingBox())!.y
+    const before = await top()
+    answer.resolve()
+    await shows(page.locator('.cal-tool'), '2 scheduled · 1 draft')
+    expect(await top()).toBe(before)
+    await page.context().close()
+  })
+
   test('a calendar link with a mistyped date opens this week', async () => {
     const page = await open({ time: new Date('2027-03-03T12:00:00Z') })
     await page.goto(s2.base + '?d=2027-13-01')
