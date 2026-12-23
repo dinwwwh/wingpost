@@ -173,7 +173,9 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
         held.add(id)
         return
       }
-      if (!channels.row(inst, id).enabled) return off()
+      // As it is now: turned off, or moved to another account, while this waited its turn.
+      const r = channels.row(inst, id)
+      if (!r.enabled) return off()
       const ctx = channels.ctxOf(inst, r)
       // What is sent with ctx goes out from the account the channel has now: one it moves to
       // later starts after this.

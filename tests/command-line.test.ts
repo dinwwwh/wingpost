@@ -11,7 +11,7 @@ import {
   truncateSync,
   writeFileSync,
 } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 
 import { Encrypter } from 'age-encryption'
 
@@ -680,7 +680,9 @@ test('a backup file or folder this user cannot use says so, and how to fix it', 
     )
     expect(p.exitCode).toBe(1)
     err = p.stderr.toString()
-    expect(err).toContain(`(a file from the host: sudo chown 65532:65532 ${file})`)
+    expect(err).toContain(
+      `(on the host, in the file's folder: sudo chown 65532:65532 ${basename(file)})`,
+    )
   } else {
     chmodSync(file, 0o000)
     const r = await runCli(data, 'restore', file)
