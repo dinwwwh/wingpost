@@ -745,6 +745,42 @@ describe('the Inbox screen', () => {
     await page.close()
   }, 45_000)
 
+  test('a conversation opened while the list is still loading does not go back to unread', async () => {
+    const { up2, api, open, base } = await fresh(['x'])
+    up2.state.xMentions = [
+      xMention('701', '931', 'The newest one'),
+      xMention('702', '932', 'An older one', new Date(Date.now() - 60_000)),
+    ]
+    await api.ok('inbox.sync')
+    const page = await open()
+    await page.goto(base + 'inbox')
+    const older = page.locator('.th', { hasText: 'An older one' })
+    const tag = older.locator('.udot')
+    await see(tag)
+    // Picking a channel loads its list. It is read before the conversation opens, and comes after.
+    let answer = () => {}
+    const opened = new Promise<void>((ok) => (answer = ok))
+    await page.route(
+      '**/api/rpc/inbox/threads*',
+      async (r) => {
+        const before = await r.fetch()
+        await opened
+        await r.fulfill({ response: before }).catch(() => {})
+      },
+      { times: 1 },
+    )
+    const asked = page.waitForRequest((r) => r.url().includes('/api/rpc/inbox/threads'))
+    await page.getByRole('button', { name: /Me on X/ }).click()
+    await asked
+    await older.click()
+    await see(page.locator('.ib-pane .bubble'), 'An older one')
+    await page.waitForTimeout(500)
+    answer()
+    await page.waitForTimeout(300)
+    await gone(tag)
+    await page.close()
+  }, 30_000)
+
   test('a conversation whose channel was removed on another device closes', async () => {
     const { up2, api, remote, open, base } = await fresh(['x'])
     up2.state.xMentions = [xMention(remote('x'), '920', 'Old account question')]
