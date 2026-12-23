@@ -19,6 +19,7 @@ import {
   platform,
   type PlatformCtx,
   PLATFORMS,
+  said,
   SetupError,
 } from '../platforms'
 import { streamForm } from '../platforms/stream-form'
@@ -950,7 +951,7 @@ export async function test(inst: Instance, id: string) {
     const { picture: _, ...account } = acc // a file, at times: the channel has its link
     return { ok: true as const, account, channel: describe(inst, id) }
   } catch (e) {
-    const msg = errMsg(e)
+    const msg = said(e, ctx.log)
     // Another channel's account: what signed this one in goes, or every post would go out twice.
     if (e instanceof TwinError) {
       inst.secrets.delete(tokenName(id))
@@ -1020,11 +1021,11 @@ export function answered(e: unknown): boolean {
 }
 
 /** A platform call someone waits on: whatever goes wrong is shown to them as the platform said it. */
-export async function told<T>(run: Promise<T>): Promise<T> {
+export async function told<T>(ctx: PlatformCtx, run: Promise<T>): Promise<T> {
   try {
     return await run
   } catch (e) {
-    throw e instanceof UserError ? e : new UserError(errMsg(e))
+    throw e instanceof UserError ? e : new UserError(said(e, ctx.log))
   }
 }
 
@@ -1036,7 +1037,7 @@ export async function startOAuth(inst: Instance, id: string): Promise<string> {
   const state = newToken()
   // The platform takes the code back only with the same address, even if the public URL moves.
   const back = callbackUrl(inst, p.id)
-  const { url, key } = await told(p.authorize(ctx, back, state))
+  const { url, key } = await told(ctx, p.authorize(ctx, back, state))
   const now = inst.now().getTime()
   // Sign-ins started and never finished: gone once expired, not kept forever.
   inst.db
@@ -1172,8 +1173,9 @@ export async function choose(inst: Instance, id: string, accountId: string) {
   if (twin) throw new UserError(`${nameOf(inst, twin.id)} already posts as ${pick.name}.`)
   // A Test still running now finds the account this replaces: it must not put it back.
   bump(inst, id)
+  const ctx = ctxFor(inst, id, true)
   await keepingSignIn(inst, id, async () =>
-    connectedAs(inst, id, await told(p.choose!(ctxFor(inst, id, true), accountId))),
+    connectedAs(inst, id, await told(ctx, p.choose!(ctx, accountId))),
   )
   return describe(inst, id)
 }

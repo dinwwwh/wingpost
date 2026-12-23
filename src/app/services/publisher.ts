@@ -2,7 +2,6 @@ import { and, eq, inArray, ne } from 'drizzle-orm'
 
 import { BRAND } from '../../brand'
 import { sha256 } from '../../core/auth/tokens'
-import { errMsg } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { type JobRow, NotNow, PermanentError, RetryLater } from '../../core/jobs'
 import { LONGEST_WAIT_MS, shift } from '../../core/time'
@@ -15,6 +14,7 @@ import {
   platform,
   type Progress,
   type PublishPart,
+  said,
 } from '../platforms'
 import { textFor } from '../platforms/count'
 import { posts, postTargets } from '../schema'
@@ -205,7 +205,8 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
           found = await p.findByKey?.(ctx, key(tg.sending))
         } catch (e) {
           // The lookup itself failed: look again on the next try.
-          const msg = last ? doubt(errMsg(e), tg.sending) : errMsg(e)
+          const why = said(e, ctx.log)
+          const msg = last ? doubt(why, tg.sending) : why
           waits.set(id, 0)
           set({ error: msg })
           return `${name}: ${msg}`
@@ -273,7 +274,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
         })
         if (sent) channels.worked(inst, id)
       } catch (e) {
-        let msg = errMsg(e)
+        let msg = said(e, ctx.log)
         // No answer to a create request: it may have gone through. A platform that can look it up
         // settles it on the next try; anywhere else it is never sent again on a guess.
         const lost = inflight !== null && !channels.answered(e)

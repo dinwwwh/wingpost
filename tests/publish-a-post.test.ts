@@ -821,8 +821,7 @@ describe('publishing a post', () => {
     await connectMastodon(c)
     // 90 MB, sent from a file. A form used to hold all of it in memory, plus a copy.
     const file = join(tmp('video'), 'trip.mp4')
-    const head = new TextEncoder().encode('\0\0\0\x18ftypisom')
-    await Bun.write(file, new Blob([head, new Uint8Array(90_000_000 - head.length)]))
+    await Bun.write(file, mp4(5, undefined, 90_000_000))
     const r = await c.fetch('api/media?name=trip.mp4', { method: 'POST', body: Bun.file(file) })
     const video = await r.json()
     rmSync(file)
@@ -1011,7 +1010,9 @@ describe('publishing a post', () => {
     // A WebP photo goes as a JPEG copy where the channel takes no WebP.
     expect(await problems(webp.id)).toEqual([])
     // An iPhone video is a MOV.
-    const mov = await addFile(c, '\0\0\0\x14ftypqt  ', 'clip.mov')
+    const qt = mp4(0)
+    qt.set(new TextEncoder().encode('qt  '), 8)
+    const mov = await addFile(c, qt, 'clip.mov')
     expect(await problems(mov.id)).toEqual(['clip.mov: LinkedIn takes only MP4 videos.'])
     // LinkedIn takes videos of 3 s or more.
     const blink = await addFile(c, mp4(2), 'blink.mp4')
@@ -1518,11 +1519,7 @@ describe('publishing a post', () => {
       'The Discord version is 1 character too long.',
     ])
     // Each file up to 20 MB, and 25 MB in one message.
-    const clip = (size = 9_000_000) => {
-      const b = new Uint8Array(size)
-      b.set([0, 0, 0, 0x18, ...new TextEncoder().encode('ftypmp42')])
-      return addFile(c, b, 'clip.mp4')
-    }
+    const clip = (size = 9_000_000) => addFile(c, mp4(0, undefined, size), 'clip.mp4')
     const clips = [await clip(), await clip(), await clip()]
     // Videos and photos go together, as Discord takes any files.
     expect(
@@ -1628,7 +1625,7 @@ describe('publishing a post', () => {
       return addFile(c, bytes, name)
     }
     const photo = await send('big.png', PNG, 1.1)
-    const clip = await send('big.mp4', [0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70], 21)
+    const clip = await addFile(c, mp4(0, undefined, 21_000_000), 'big.mp4')
     const problems = async (channel: string, ...ids: string[]) =>
       (
         await c.ok('posts.check', {

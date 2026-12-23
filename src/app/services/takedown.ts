@@ -2,10 +2,10 @@ import { and, eq, inArray } from 'drizzle-orm'
 
 import { BRAND } from '../../brand'
 import type { Actor } from '../../core/auth/provider'
-import { errMsg, UserError } from '../../core/errors'
+import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { type JobRow, RetryLater } from '../../core/jobs'
-import { ApiError, AuthExpiredError, isRetryable, platform } from '../platforms'
+import { ApiError, AuthExpiredError, isRetryable, platform, said } from '../platforms'
 import { posts, postTargets, type Takedown } from '../schema'
 import { auditPost } from './audit'
 import * as channels from './channels'
@@ -108,7 +108,7 @@ async function runOnce(inst: Instance, postId: string, job: JobRow) {
           set({ remoteParts: ids.slice(0, i), ...(replaced && { error: note }) })
         }
       } catch (e) {
-        const msg = errMsg(e)
+        const msg = said(e, ctx.log)
         if (e instanceof AuthExpiredError) channels.markExpired(inst, ctx, msg)
         if (!last && isRetryable(e)) {
           again.push(msg)

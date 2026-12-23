@@ -520,16 +520,20 @@ export async function upload(c: Client, data: BlobPart, name: string, alt = '') 
 export const uploadPng = (c: Client, name = 'shot.png', alt = 'A tiny test image') =>
   upload(c, PNG, name, alt)
 
-/** Uploads a tiny MP4 (just its header) as clip.mp4. */
-export const uploadMp4 = (c: Client) =>
-  upload(c, new Uint8Array([0, 0, 0, 0x18, ...new TextEncoder().encode('ftypmp42')]), 'clip.mp4')
+/** Uploads a tiny MP4, its length and size not known, as clip.mp4. */
+export const uploadMp4 = (c: Client) => upload(c, mp4(0), 'clip.mp4')
 
 /**
  * A small MP4 that says it is `seconds` long, with its header (moov) after the video data, as many
  * cameras write it, and that data in a box with a 64-bit size. With `size`, a sound track and then
- * a picture track of that size (`turned`: stored sideways, as phones film upright video).
+ * a picture track of that size (`turned`: stored sideways, as phones film upright video). `bytes`:
+ * how big the file is.
  */
-export function mp4(seconds: number, size?: { width: number; height: number; turned?: boolean }) {
+export function mp4(
+  seconds: number,
+  size?: { width: number; height: number; turned?: boolean },
+  bytes = 0,
+) {
   const box = (type: string, ...parts: Uint8Array[]) => {
     const body = Buffer.concat(parts)
     const head = Buffer.alloc(8)
@@ -540,10 +544,6 @@ export function mp4(seconds: number, size?: { width: number; height: number; tur
   const mvhd = Buffer.alloc(100) // version 0: times, then the time scale and length at 12 and 16
   mvhd.writeUInt32BE(600, 12)
   mvhd.writeUInt32BE(Math.round(seconds * 600), 16)
-  const mdat = Buffer.alloc(16 + 1000)
-  mdat.writeUInt32BE(1)
-  mdat.write('mdat', 4, 'latin1')
-  mdat.writeBigUInt64BE(BigInt(mdat.length), 8)
   // A track header (version 0): its matrix at 40, then width and height at 76 and 80 (16.16).
   const track = (w: number, h: number, turned = false) => {
     const tkhd = Buffer.alloc(84)
@@ -556,13 +556,13 @@ export function mp4(seconds: number, size?: { width: number; height: number; tur
     return box('trak', box('tkhd', tkhd))
   }
   const tracks = size ? [track(0, 0), track(size.width, size.height, size.turned)] : []
-  return new Uint8Array(
-    Buffer.concat([
-      box('ftyp', Buffer.from('isom\0\0\0\0')),
-      mdat,
-      box('moov', box('mvhd', mvhd), ...tracks),
-    ]),
-  )
+  const ftyp = box('ftyp', Buffer.from('isom\0\0\0\0'))
+  const moov = box('moov', box('mvhd', mvhd), ...tracks)
+  const mdat = Buffer.alloc(bytes ? bytes - ftyp.length - moov.length : 1016)
+  mdat.writeUInt32BE(1)
+  mdat.write('mdat', 4, 'latin1')
+  mdat.writeBigUInt64BE(BigInt(mdat.length), 8)
+  return new Uint8Array(Buffer.concat([ftyp, mdat, moov]))
 }
 
 /** Calls the MCP endpoint with a bearer token. */

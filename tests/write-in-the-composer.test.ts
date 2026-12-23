@@ -564,11 +564,11 @@ describe('the composer', () => {
     await page.getByRole('button', { name: 'New post', exact: true }).click()
     const dialog = page.getByRole('dialog')
     await dialog.getByLabel('Post text').fill('Our trip')
-    const mp4 = new Uint8Array(2_000_000)
-    mp4.set([0, 0, 0, 0x18, ...new TextEncoder().encode('ftypisom')])
-    await dialog
-      .locator('input[type=file][accept^="video"]')
-      .setInputFiles({ name: 'trip.mp4', mimeType: 'video/mp4', buffer: Buffer.from(mp4) })
+    await dialog.locator('input[type=file][accept^="video"]').setInputFiles({
+      name: 'trip.mp4',
+      mimeType: 'video/mp4',
+      buffer: Buffer.from(mp4(5, undefined, 2_000_000)),
+    })
     await see(dialog.getByText('Uploading…', { exact: true }))
     for (const name of ['Save draft', 'Publish now', 'Schedule', 'Video'])
       expect([name, await dialog.getByRole('button', { name }).isDisabled()]).toEqual([name, true])

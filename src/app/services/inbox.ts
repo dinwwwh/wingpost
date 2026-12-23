@@ -4,7 +4,7 @@ import type { Actor } from '../../core/auth/provider'
 import { newId } from '../../core/auth/tokens'
 import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
-import { PartlyRead, platform } from '../platforms'
+import { PartlyRead, platform, said } from '../platforms'
 import { bytesFor, countFor, cut, linkCount, withMention } from '../platforms/count'
 import { channels as channelTable, inbox, posts, postTargets } from '../schema'
 import { auditReply } from './audit'
@@ -227,8 +227,9 @@ async function check(
   } catch (caught) {
     const e = caught instanceof PartlyRead ? caught.cause : caught
     rest(inst, ctx, e)
-    inst.log.warn(`inbox sync ${id}`, errMsg(e))
-    inst.settings.set(`inbox:error:${id}`, errMsg(e))
+    const msg = said(e, ctx.log)
+    inst.log.warn(`inbox sync ${id}`, msg)
+    inst.settings.set(`inbox:error:${id}`, msg)
     return { n: stored, ok: false }
   }
 }
@@ -483,6 +484,7 @@ async function send(
   const ctx = channels.ctxFor(inst, id)
   const account = channels.find(inst, id)?.accountId
   const r = await channels.told(
+    ctx,
     p.reply(ctx, ref, text).catch((e) => {
       rest(inst, ctx, e)
       // It may be out: sent again, it would be there twice.

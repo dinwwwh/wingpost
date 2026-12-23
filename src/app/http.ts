@@ -5,12 +5,12 @@ import { asc, sql } from 'drizzle-orm'
 import { BRAND } from '../brand'
 import type { Actor } from '../core/auth/provider'
 import { backupTar } from '../core/backup'
-import { errMsg, serverError, UserError } from '../core/errors'
+import { serverError, UserError } from '../core/errors'
 import type { Instance } from '../core/instance'
 import { allows } from '../core/scopes'
 import type { HttpRoute } from '../core/server'
 import { type TarSource, tarStream } from '../core/tar'
-import { PLATFORMS } from './platforms'
+import { PLATFORMS, said } from './platforms'
 import { cut } from './platforms/count'
 import { inbox, metrics } from './schema'
 import * as channels from './services/channels'
@@ -45,7 +45,7 @@ const routes: HttpRoute[] = [
       inst.audit.add(actor, 'channel.connect', `Connected ${name} as ${r.account.name}`, r.id)
       return back('connected=1')
     } catch (e) {
-      const msg = errMsg(e)
+      const msg = said(e, (m, x) => inst.log.warn(`oauth ${pid}: ${m}`, x))
       inst.log.warn(`oauth ${pid}`, msg)
       // Whole characters: half an emoji cannot go in a link.
       return back(`error=${encodeURIComponent(cut(msg, 300))}`)

@@ -1828,6 +1828,30 @@ describe('a platform that answers oddly', () => {
     }
   })
 
+  test('an answer that makes no sense (the platform changed, say) is told in plain words, not in code', async () => {
+    const plain = 'The answer could not be read. If this goes on, look for a newer Wingpost.'
+    const photo = await uploadPng(c5)
+    const odd = (body: unknown) => ({ status: 200, body, times: 99 })
+    up5.fail['/media/upload/initialize'] = odd({})
+    up5.fail['/mentions'] = odd({ data: [null] })
+    up5.fail['discord.com/api/webhooks/111/dc-secret'] = odd(null)
+    try {
+      const p = await c5.ok('posts.save', {
+        channels: ['x'],
+        text: 'Odd',
+        media: [{ id: photo.id }],
+        action: 'now',
+      })
+      expect((await settled(p.id)).targets[0].error).toBe(plain)
+      expect((await c5.ok('inbox.sync')).failed).toContain('X')
+      const x = (await c5.ok<any[]>('channels.list')).find((ch) => ch.id === 'x')
+      expect(x.inboxError).toBe(plain)
+      expect((await c5.ok('channels.test', { id: 'discord' })).error).toBe(plain)
+    } finally {
+      for (const k of Object.keys(up5.fail)) delete up5.fail[k]
+    }
+  }, 30_000)
+
   test('Bluesky answering a new post with nothing is settled by looking the post up: one post', async () => {
     const key = 'com.atproto.repo.createRecord'
     up5.fail[key] = { status: 200, body: '', method: 'POST', times: 1 }

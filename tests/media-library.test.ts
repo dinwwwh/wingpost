@@ -1,5 +1,13 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  rmSync,
+  truncateSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 import { crc32 } from 'node:zlib'
 
@@ -117,6 +125,17 @@ describe('media library', () => {
       expect((await (await sendFile(c, bytes, name)).json()).error).toBe(
         `${name} cannot be read as a photo. It may be damaged: save it again.`,
       )
+    // So is a video cut off: its header comes last, as a camera saves it, or first, as for the web.
+    const clip = mp4(5)
+    const web = await video(5, 5000).bytes()
+    for (const [bytes, name] of [
+      [clip.subarray(0, clip.length - 50), 'header.mp4'],
+      [clip.subarray(0, 500), 'camera.mp4'],
+      [web.subarray(0, 4000), 'web.mp4'],
+    ] as const)
+      expect((await (await sendFile(c, bytes, name)).json()).error).toBe(
+        `${name} cannot be read as a video. It may be cut short: save it again.`,
+      )
     // Any other file is refused with what is taken.
     const audio = await sendFile(c, '\0\0\0\x18ftypM4A \0\0\0\0', 'song.m4a')
     expect((await audio.json()).error).toBe(
@@ -195,16 +214,10 @@ describe('media library', () => {
     const s2 = await startServer()
     try {
       const c2 = await signIn(s2)
-      // A video whose header is cut short, then a logo with see-through parts.
-      const head = (type: string, size: number) => {
-        const b = Buffer.alloc(8)
-        b.writeUInt32BE(size)
-        b.write(type, 4, 'latin1')
-        return b
-      }
-      const ftyp = Buffer.concat([head('ftyp', 16), Buffer.from('isom\0\0\0\0')])
-      const cut = Buffer.concat([ftyp, head('moov', 116), head('mvhd', 108), Buffer.alloc(4)])
-      await upload(c2, cut, 'cut.mp4')
+      // A video whose header is cut short (once taken all the same), then a logo with see-through
+      // parts.
+      const cut = await upload(c2, mp4(0), 'cut.mp4')
+      truncateSync(join(s2.dataDir, cut.path), 1050)
       const logo = await upload(c2, photo(40, 40, true), 'logo.png')
       await s2.stop()
       // As uploaded before see-through parts were looked for.
@@ -228,8 +241,7 @@ describe('media library', () => {
   test('a large video uploads without the server holding it in memory', async () => {
     // 200 MB, sent from a file.
     const file = join(tmp('video'), 'long.mp4')
-    const head = new TextEncoder().encode('\0\0\0\x18ftypisom')
-    await Bun.write(file, new Blob([head, new Uint8Array(200 * 1024 * 1024 - head.length)]))
+    await Bun.write(file, mp4(5, undefined, 200 * 1024 * 1024))
     const rise = memoryRise(s)
     const r = await c.fetch('api/media?name=long.mp4', { method: 'POST', body: Bun.file(file) })
     expect(await r.json()).toMatchObject({ kind: 'video', size: 200 * 1024 * 1024 })
