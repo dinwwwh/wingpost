@@ -9,4 +9,5 @@ export const BRAND = {
   /** From package.json, so a release bumps one file. */
   version,
   image: 'ghcr.io/dinwwwh/wingpost',
+  privacy: 'https://github.com/dinwwwh/wingpost/blob/main/PRIVACY.md',
 } as const

@@ -33,7 +33,7 @@ function tokenOf(ctx: PlatformCtx): Token {
 }
 const author = (ctx: PlatformCtx) => `urn:li:person:${tokenOf(ctx).sub}`
 
-/** Calls the LinkedIn REST API; returns the answer and the id LinkedIn gives a new item. */
+/** Calls LinkedIn (only /rest has monthly versions); returns the answer and the id LinkedIn gives a new item. */
 async function api(
   ctx: PlatformCtx,
   path: string,
@@ -45,7 +45,7 @@ async function api(
     method,
     headers: {
       'authorization': `Bearer ${tokenOf(ctx).token}`,
-      'linkedin-version': VERSION,
+      ...(path.startsWith('/rest/') && { 'linkedin-version': VERSION }),
       'x-restli-protocol-version': '2.0.0',
       ...(json !== undefined && { 'content-type': 'application/json' }),
     },
@@ -148,9 +148,19 @@ async function uploadVideo(ctx: PlatformCtx, m: MediaFile): Promise<string> {
     'LinkedIn upload',
   )
   for (let n = 0; n < POLLS_10_MIN; n++) {
-    const v = (
-      await api(ctx, `/rest/videos/${encodeURIComponent(video)}`, undefined, 'LinkedIn upload')
-    ).body
+    const v = await api(
+      ctx,
+      `/rest/videos/${encodeURIComponent(video)}`,
+      undefined,
+      'LinkedIn upload',
+    ).then(
+      (r) => r.body,
+      (e) => {
+        // Some apps may post a video but not look at it: the post itself will tell.
+        if (e instanceof ApiError && e.status === 403) return { status: 'AVAILABLE' }
+        throw e
+      },
+    )
     if (v.status === 'AVAILABLE') return video
     if (v.status === 'PROCESSING_FAILED')
       throw new ApiError(
@@ -355,9 +365,10 @@ export const linkedin: Platform = {
     for (const [i, part] of parts.entries()) {
       if (!i || progress.done[i]) continue
       progress.sending(i)
+      // Not /rest/socialActions: that one answers 403 unless LinkedIn has reviewed the app.
       const r = await api(
         ctx,
-        `/rest/socialActions/${encodeURIComponent(urn)}/comments`,
+        `/v2/socialActions/${encodeURIComponent(urn)}/comments`,
         { actor: author(ctx), object: urn, message: { text: part.text } },
         'LinkedIn comment',
       ).catch((e) => {

@@ -1,3 +1,4 @@
+import { BRAND } from '../../brand'
 import { graphJson, insights, metaDelete, metricsOf, NotThere } from './meta'
 import {
   jsonOrThrow,
@@ -158,7 +159,7 @@ export const facebook: Platform = {
   limit: 63206,
   docs: 'https://developers.facebook.com/apps',
   about: 'Publish to a Facebook Page you manage.',
-  hint: 'Create a Business app in Meta for Developers and add Facebook Login for Business. Wingpost asks for the permissions below when you connect; you only need the required ones to post.',
+  hint: 'Create a Business app in Meta for Developers and add Facebook Login for Business. Wingpost asks for the permissions below when you connect; you only need the required ones to post. Publish the app too: until then, only you can see its posts.',
   fields: [
     { key: 'appId', label: 'App ID', placeholder: '1234567890', secret: false, app: true },
     { key: 'appSecret', label: 'App secret', secret: true, app: true },
@@ -223,7 +224,12 @@ export const facebook: Platform = {
     },
     {
       title: 'Copy the App ID and App secret',
-      text: 'Open App settings, then Basic, and copy both (click Show for the secret). Leave the app in development mode: you are its only user, so it needs no App Review. Then paste both under Paste your keys.',
+      text: 'Open App settings, then Basic, and copy both (click Show for the secret). Then paste both under Paste your keys.',
+    },
+    {
+      title: 'Publish the app',
+      text: "Until the app is published, only you can see what it posts. Still in Basic, paste this under Privacy policy URL (or your own page's address), pick a category and save. Then open Publish and click Publish. It needs no App Review, as only you use it.",
+      copy: { label: 'Privacy policy URL', value: BRAND.privacy },
     },
   ],
   granted: (ctx) => (ctx.token as Token | undefined)?.granted,

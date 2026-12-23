@@ -740,6 +740,31 @@ describe('publishing a post', () => {
     }
   })
 
+  test('a Threads post Threads cannot find yet, right after taking it in, goes out a moment later', async () => {
+    up.clear()
+    up.fail['graph.threads.net/v1.0/77/threads_publish'] = {
+      status: 400,
+      body: {
+        error: {
+          message: 'The requested resource does not exist',
+          type: 'OAuthException',
+          code: 24,
+          error_subcode: 4279009,
+          is_transient: false,
+          error_user_title: 'Media Not Found',
+          error_user_msg: 'The media with id 1 cannot be found.',
+        },
+      },
+      method: 'POST',
+      times: 2,
+    }
+    const p = await c.ok('posts.save', { channels: ['threads'], text: 'Too soon', action: 'now' })
+    const out = await waitForPost(c, p.id, 'published')
+    expect(out.attempts).toBe(1)
+    // The same post each time, not a new one.
+    expect(up.find((x) => x.path === '/v1.0/77/threads')).toHaveLength(1)
+  })
+
   test('accents pasted as separate characters (from a PDF, a Mac file name) go out as normal letters', async () => {
     const apart = (t: string) => t.normalize('NFD')
     const photo = await addFile(c, PNG, apart('Ảnh Đà Nẵng.png'))
@@ -1228,6 +1253,9 @@ describe('publishing a post', () => {
         message: { text: 'Notes: https://example.com' },
       },
     ])
+    // The one address that takes comments from an app LinkedIn has not reviewed, sent with no version.
+    expect(comment[0].path).toBe(`/v2/socialActions/${encodeURIComponent(t.remoteId)}/comments`)
+    expect(comment[0].headers['linkedin-version']).toBeUndefined()
     // LinkedIn takes up to 20 images in one post; a post takes no more than that.
     const many = []
     for (let i = 0; i < 21; i++) many.push({ id: (await upload(`p${i}.png`)).id })
@@ -1262,6 +1290,19 @@ describe('publishing a post', () => {
     expect(fin.finalizeUploadRequest.uploadedPartIds).toEqual(['etag-v1a', 'etag-v1b'])
     expect(up.find((x) => x.path.startsWith('/rest/videos/'))).toHaveLength(2)
     expect(posted().at(-1).content).toEqual({ media: { id: 'urn:li:video:V1' } })
+    // LinkedIn may not let the app look at the video: it is posted all the same.
+    up.fail['api.linkedin.com/rest/videos/'] = {
+      status: 403,
+      body: { status: 403, message: 'Accessing this video resource is forbidden.' },
+      method: 'GET',
+    }
+    const unseen = await c.ok('posts.save', {
+      channels: ['linkedin'],
+      text: 'Unseen',
+      media: [{ id: v.id }],
+      action: 'now',
+    })
+    await waitForPost(c, unseen.id, 'published')
     // Signed out while an image goes up: the channel asks to reconnect, as for the post itself.
     up.fail['www.linkedin.com/dms-uploads/'] = { status: 401, body: {}, method: 'PUT' }
     const out = await c.ok('posts.save', {

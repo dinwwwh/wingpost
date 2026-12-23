@@ -1004,7 +1004,17 @@ export function startUpstream() {
           const id = `urn:li:share:${++seq}`
           return new Response(null, { status: 201, headers: { 'x-restli-id': id } })
         }
-        if (/^\/rest\/socialActions\/[^/]+\/comments$/.test(p))
+        // Only an app LinkedIn has reviewed may comment under /rest; /v2 takes every app's.
+        if (p.startsWith('/rest/socialActions/'))
+          return json(
+            {
+              status: 403,
+              code: 'ACCESS_DENIED',
+              message: 'Not enough permissions to access: partnerApiSocialActions.CREATE.20261101',
+            },
+            403,
+          )
+        if (/^\/v2\/socialActions\/[^/]+\/comments$/.test(p))
           return json({ id: `${++seq}`, object: body.object }, 201)
       }
 
