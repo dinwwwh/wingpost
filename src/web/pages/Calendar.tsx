@@ -1,7 +1,16 @@
 import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
-import { BackupBar, Chips, FailBar, PausedBar, ShowFor, useApp, useRoute } from '../ctx'
+import {
+  BackupBar,
+  Chips,
+  FailBar,
+  PausedBar,
+  ReconnectBar,
+  ShowFor,
+  useApp,
+  useRoute,
+} from '../ctx'
 import {
   addDays,
   addMonths,
@@ -295,6 +304,7 @@ export function Calendar() {
         />
       </div>
       <FailBar />
+      <ReconnectBar />
       <BackupBar />
       <PausedBar />
       {view === 'week' ? (

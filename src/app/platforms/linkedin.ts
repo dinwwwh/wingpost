@@ -293,7 +293,10 @@ export const linkedin: Platform = {
   },
 
   async renew(ctx) {
-    const { exp } = tokenOf(ctx)
+    tokenOf(ctx)
+  },
+  signInEnds(ctx) {
+    const exp = (ctx.token as Token | undefined)?.exp
     return exp ? new Date(exp) : undefined
   },
 

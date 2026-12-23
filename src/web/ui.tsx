@@ -490,6 +490,12 @@ export const STATUS_LABEL: Record<Channel['status'], string> = {
 /** Signed out, or its last connection test failed. One not set up is refused when a post is saved. */
 export const notConnected = (c: Pick<Channel, 'status' | 'lastError'>) =>
   c.status === 'expired' || (c.status === 'ready' && !!c.lastError)
+/** Days until its sign-in runs out, in the last week of one that cannot be renewed (LinkedIn). */
+export function daysLeft(c: Pick<Channel, 'status' | 'signInEnds'>) {
+  if (c.status !== 'ok' || !c.signInEnds) return null
+  const days = Math.max(1, Math.ceil((+c.signInEnds - Date.now()) / 86400_000))
+  return days <= 7 ? days : null
+}
 /** `failed`: the last connection test failed, so "Not tested" would be wrong. */
 export const StatusChip = ({ st, failed }: { st: Channel['status']; failed?: boolean }) =>
   failed && st === 'ready' ? (

@@ -100,7 +100,11 @@ export const queryClient = new QueryClient({
   },
 })
 /** After any change, refetch what is on screen. The app is small, so this is cheap and always right. */
-export const refresh = () => queryClient.invalidateQueries()
+export async function refresh() {
+  // A first load on its way may have been read before the change, and is not asked again by itself.
+  await queryClient.cancelQueries({ predicate: (q) => q.state.data === undefined })
+  await queryClient.invalidateQueries()
+}
 
 export type State = Awaited<ReturnType<typeof api.state>>
 export type Post = Awaited<ReturnType<typeof api.posts.get>>

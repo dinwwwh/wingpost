@@ -49,11 +49,12 @@ export async function renewSignIns(inst: Instance) {
     const p = platform(r.platform)
     if (!p.renew || !r.enabled || r.status === 'expired') continue
     const ctx = channels.ctxOf(inst, r)
-    const ends = await p.renew(ctx).catch((e) => {
+    await p.renew(ctx).catch((e) => {
       inst.log.warn(`renew ${r.id} failed`, errMsg(e))
       rest(inst, ctx, e)
     })
-    if (!ends) continue
+    const ends = p.signInEnds?.(ctx)
+    if (!ends || +ends < +inst.now()) continue
     const left = Math.ceil((ends.getTime() - inst.now().getTime()) / DAY)
     const warned = `renew:warned:${r.id}`
     if (left > 7 || inst.settings.get(warned, 0) === ends.getTime()) continue

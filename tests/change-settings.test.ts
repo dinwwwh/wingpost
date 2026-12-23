@@ -7,11 +7,13 @@ import { type Scope, SCOPE_LABEL } from '../src/core/scopes'
 import { browser, errors, gone, login, openBrowser, s, see, shot, T, track, up } from './browser'
 import {
   connectAll,
+  connectLinkedIn,
   connectMastodon,
   connectTelegram,
   connectZernio,
   cutOff,
   type Server,
+  serverDb,
   signIn,
   signInOn,
   startServer,
@@ -574,6 +576,44 @@ describe('settings and setup', () => {
     s3.state.fail = 0
     await c.ok('backup.removeStorage')
     void s3.stop()
+  }, 30_000)
+
+  test('a LinkedIn sign-in about to run out says so on the Calendar, and can be renewed in one click', async () => {
+    const c = await signIn(s, 'full', 'LinkedIn')
+    await c.ok('settings.finishSetup')
+    await connectLinkedIn(c)
+    const signInEnds = (days: number) => {
+      const db = serverDb(s)
+      const q = "SELECT value FROM secrets WHERE name = 'channel:linkedin:token'"
+      const t = JSON.parse((db.query(q).get() as any).value)
+      db.query("UPDATE secrets SET value = ? WHERE name = 'channel:linkedin:token'").run(
+        JSON.stringify({ ...t, exp: Date.now() + days * 86400_000 }),
+      )
+      db.close()
+    }
+    const page = track(await browser.newPage())
+    await login(page, 'full', 'Desk')
+    // Nothing to say until its last week.
+    await see(page.getByRole('heading', { name: 'Calendar' }))
+    const strip = page.locator('.fail-bar', { hasText: 'LinkedIn' })
+    expect(await strip.count()).toBe(0)
+    signInEnds(4.5)
+    await page.reload()
+    await see(strip, 'LinkedIn signs Wingpost out in 5 days. Reconnect it before then')
+    await strip.getByRole('button', { name: 'Reconnect' }).click()
+    // Its page has the button that signs in again: without it, only Disconnect was there.
+    const box = page.locator('.fail-box', { hasText: 'LinkedIn signs Wingpost out in 5 days' })
+    const [ask] = await Promise.all([
+      page.waitForRequest((r) => r.url().startsWith('https://www.linkedin.com/oauth/')),
+      box.getByRole('button', { name: 'Reconnect LinkedIn' }).click(),
+    ])
+    expect(ask.url()).toContain('client_id=')
+    await page.close()
+    // Signed in again: nothing left to say.
+    await signInOn(c, 'linkedin')
+    const li = (await c.ok('state')).channels.find((x: any) => x.id === 'linkedin')
+    expect(+new Date(li.signInEnds) - Date.now()).toBeGreaterThan(50 * 86400_000)
+    await c.ok('channels.remove', { id: 'linkedin' })
   }, 30_000)
 
   test('a second X account can share the X app already set up, and be removed', async () => {

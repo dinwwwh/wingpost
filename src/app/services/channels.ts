@@ -454,6 +454,8 @@ function summary(
     status,
     /** Why the last connection test failed, until one works. */
     lastError: r.lastError,
+    /** When its sign-in runs out, if it cannot be renewed (LinkedIn): reconnect it before then. */
+    signInEnds: p.signInEnds?.(ctxOf(inst, r)) ?? null,
     ...limitsOf(inst, r),
     threads: p.threads,
     firstComment: p.firstComment,

@@ -6,6 +6,7 @@ import {
   Chips,
   FailBar,
   PausedBar,
+  ReconnectBar,
   setQueuePaused,
   ShowFor,
   useApp,
@@ -174,6 +175,7 @@ export function Queue() {
         />
       </div>
       {filter !== 'failed' && <FailBar review={() => pick('failed')} />}
+      <ReconnectBar />
       <BackupBar />
       <PausedBar />
       {slotsOpen && (

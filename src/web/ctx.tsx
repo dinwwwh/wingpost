@@ -3,7 +3,7 @@ import * as React from 'react'
 import { BRAND } from '../brand'
 import { api, plural, queryClient, type Scope, type State, unreachable, whenInText } from './lib'
 import type { ComposeInit } from './pages/Composer'
-import { act, Icon, Tile } from './ui'
+import { act, daysLeft, Icon, Tile } from './ui'
 
 export const RouteCtx = React.createContext<{ path: string; go: (p: string) => void }>({
   path: '',
@@ -105,6 +105,26 @@ export function FailBar({ review }: { review?: () => void }) {
         if (review) review()
         else go('queue?filter=failed')
       }}
+    />
+  )
+}
+
+/** Shown to Full sessions while a channel is signed out, or in the last week before it will be. */
+export function ReconnectBar() {
+  const { state, canFull } = useApp()
+  const on = state.channels.filter((c) => c.enabled)
+  const c = on.find((x) => x.status === 'expired') ?? on.find(daysLeft)
+  if (!c || !canFull) return null
+  const days = daysLeft(c)
+  return (
+    <Bar
+      text={
+        days
+          ? `${c.name} signs ${BRAND.name} out in ${plural(days, 'day')}. Reconnect it before then, or posts there will fail.`
+          : `${c.name} signed ${BRAND.name} out. Posts there will fail until you reconnect it.`
+      }
+      button="Reconnect"
+      to={`settings/channels?ch=${c.id}`}
     />
   )
 }

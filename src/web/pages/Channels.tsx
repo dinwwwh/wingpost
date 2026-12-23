@@ -3,12 +3,14 @@ import { DialogTitle } from '@ui-sdk/react/dialog'
 import * as React from 'react'
 
 import { type Feature, FEATURES } from '../../app/platforms/types'
+import { BRAND } from '../../brand'
 import { useApp } from '../ctx'
 import { api, type Channel, orpc, plural, showDetail, whenInText } from '../lib'
 import {
   act,
   ConfirmButton,
   CopyButton,
+  daysLeft,
   Icon,
   Modal,
   StatusChip,
@@ -289,6 +291,7 @@ function Detail({
     else await api.channels.test({ id: c.id })
   }
   const reconnect = () => goConnect(c).catch(toastError)
+  const days = daysLeft(c)
   const disconnect = () =>
     act(api.channels.disconnect({ id: c.id }), (r) =>
       r.scheduled
@@ -349,6 +352,26 @@ function Detail({
             </>
           )}
           {canFull && c.connected && (
+            <div className="fail-acts">
+              <button type="button" className="btn primary sm" onClick={reconnect}>
+                Reconnect {c.name}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+      {c.enabled && days && (
+        <div className="fail-box">
+          <h3>
+            <Icon n="warn" />
+            <span>
+              {c.name} signs {BRAND.name} out in {plural(days, 'day')}
+            </span>
+          </h3>
+          <p>
+            {c.platformName} cannot renew a sign-in. Reconnect it before then, or posts will fail.
+          </p>
+          {canFull && (
             <div className="fail-acts">
               <button type="button" className="btn primary sm" onClick={reconnect}>
                 Reconnect {c.name}
