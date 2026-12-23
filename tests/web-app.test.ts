@@ -147,6 +147,10 @@ describe('the web app', () => {
     )
     await page.reload()
     await see(away)
+    // It stays on the screen while it tries again, which takes a few seconds.
+    await page.getByRole('button', { name: 'Try again' }).click()
+    await Bun.sleep(500)
+    expect(await away.count()).toBe(1)
     down = false
     await see(page.getByRole('heading', { name: 'Where do you post?' }))
     await ctx.close()
@@ -1737,7 +1741,7 @@ describe('first-run setup, signing in and the installed app', () => {
       }
     })
 
-    test('the strip that says Wingpost cannot be reached goes away by itself once the server answers again', async () => {
+    test('the strip that says Wingpost cannot be reached stays while it tries again, and goes away by itself once the server answers', async () => {
       await (await signIn(s)).ok('settings.finishSetup')
       const ctx = await browser.newContext()
       const page = await ctx.newPage()
@@ -1749,9 +1753,10 @@ describe('first-run setup, signing in and the installed app', () => {
         await page.getByRole('button', { name: 'MCP', exact: true }).click()
         const bar = page.locator('.fail-bar', { hasText: "Can't reach Wingpost" })
         await see(bar)
+        await page.waitForRequest('**/api/rpc/**')
+        await Bun.sleep(500)
+        expect(await bar.count()).toBe(1)
         await page.unroute('**/api/rpc/**')
-        // It is back, and the app state loads again, but the strip stays, saying the page may be
-        // empty or out of date, until Try again or leaving the tab.
         await hidden(bar, 40_000)
       } finally {
         await ctx.close()

@@ -68,7 +68,8 @@ function Root() {
     refetchOnWindowFocus: (q) => (q.state.data?.signedIn ? false : 'always'),
     refetchInterval: (q) => (q.state.status === 'error' ? 5000 : false),
   })
-  if (me.isLoading) return null
+  // Kept while it asks again: a query with no data has no error during a retry.
+  if (me.isLoading && !me.errorUpdateCount) return null
   return (
     <RouteCtx.Provider value={{ path, go }}>
       {me.data?.signedIn ? (
@@ -136,7 +137,7 @@ function Signed() {
   const tab = useRoute().path.split('/')[0]
   // The first load failed (a bad connection, a restarting server): say so, not a blank page.
   if (!st.data)
-    // Kept while it asks again: a query with no data has no error during a retry.
+    // Kept while it asks again, as for `me`.
     return st.errorUpdateCount > 0 || st.isPaused ? (
       <Unreachable retry={() => void st.refetch()} />
     ) : null
