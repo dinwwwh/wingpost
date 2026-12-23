@@ -52,16 +52,19 @@ function Bar({ text, button, to }: { text: string; button: string; to: string | 
  */
 export function OfflineBar() {
   const cache = queryClient.getQueryCache()
+  const was = React.useRef(false)
   const off = React.useSyncExternalStore(
     (f) => cache.subscribe(f),
     () =>
-      cache.getAll().some(
+      (was.current = cache.getAll().some(
         (q) =>
           q.getObserversCount() > 0 &&
           // Paused: the browser knows it is offline, so it waits to ask.
           (q.state.fetchStatus === 'paused' ||
-            (q.state.status === 'error' && unreachable(q.state.error))),
-      ),
+            (q.state.status === 'error' && unreachable(q.state.error)) ||
+            // Kept while it asks again: a query with no data has no error during a retry.
+            (was.current && q.state.status === 'pending' && q.state.errorUpdateCount > 0)),
+      )),
   )
   // A restart or an upgrade: what failed is asked again until the server answers, and the bar goes.
   React.useEffect(() => {
