@@ -218,6 +218,23 @@ describe('the inbox, media and analytics pages', () => {
     await ctx.close()
   })
 
+  test('the Inbox shows no counts until it has loaded, rather than 0', async () => {
+    await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')
+    const page = track(await browser.newPage())
+    await login(page, 'full', 'Slow line')
+    const list = Promise.withResolvers<void>()
+    await page.route('**/api/rpc/inbox/threads', async (r) => {
+      await list.promise
+      await r.continue()
+    })
+    await page.goto(s.base + 'inbox')
+    await see(page.locator('.ib-filters'), 'Unread')
+    expect(await page.locator('.ib-filters .fcount').allInnerTexts()).not.toContain('0')
+    list.resolve()
+    await see(page.locator('.ib-filters .fcount'), /^\d+$/)
+    await page.close()
+  })
+
   test('a new reply in the open conversation shows there, and a channel that could not be checked or was left out says so', async () => {
     const c = await signIn(s, 'full', 'API')
     await c.ok('settings.finishSetup')

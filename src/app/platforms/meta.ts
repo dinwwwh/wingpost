@@ -4,8 +4,11 @@ import { isPrivateAddress } from '../../core/public-fetch'
 import {
   ApiError,
   AuthExpiredError,
+  fewAtATime,
   jsonOrThrow,
   type MediaFile,
+  type Metrics,
+  PartlyRead,
   peekJson,
   type PlatformCtx,
   pollWait,
@@ -374,3 +377,34 @@ export function metaApi(o: {
   return { tokenOf, fresh, api, newest, ready, authorize, signIn }
 }
 export type MetaApi = ReturnType<typeof metaApi>
+
+/** One number by its name, from an answer of Meta's insights. */
+export const insights = (r: any) => (name: string) => {
+  const m = (r?.data ?? []).find((x: any) => x.name === name)
+  return Number(m?.total_value?.value ?? m?.values?.[0]?.value ?? 0)
+}
+
+/**
+ * The numbers of each post, a few at a time: one by one, a few hundred posts take minutes. A post
+ * deleted on Meta only skips that post. Anything else (a retired metric, a permission taken away, a
+ * lost login, a rate limit) stops the read and is shown: never zeros that look fresh.
+ */
+export async function metricsOf(
+  ctx: PlatformCtx,
+  name: string,
+  ids: string[],
+  read: (id: string) => Promise<Metrics>,
+) {
+  const out: Record<string, Metrics> = {}
+  await fewAtATime(ids, async (id) => {
+    try {
+      out[id] = await read(id)
+    } catch (e) {
+      if (!(e instanceof NotThere)) throw e
+      ctx.log(`${name} metrics`, e)
+    }
+  }).catch((e) => {
+    throw new PartlyRead(out, e)
+  })
+  return out
+}

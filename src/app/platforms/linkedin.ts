@@ -154,7 +154,7 @@ async function uploadVideo(ctx: PlatformCtx, m: MediaFile): Promise<string> {
     if (v.status === 'AVAILABLE') return video
     if (v.status === 'PROCESSING_FAILED')
       throw new ApiError(
-        `LinkedIn could not process ${m.name}${v.processingFailureReason ? `: ${v.processingFailureReason}` : ''}`,
+        `LinkedIn could not process ${m.name}${v.processingFailureReason ? `: ${v.processingFailureReason}` : '. Save it again as MP4 (H.264) and replace it.'}`,
         400,
       )
     await pollWait(n)

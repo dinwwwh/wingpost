@@ -1,12 +1,9 @@
-import { graphJson, metaDelete, NotThere } from './meta'
+import { graphJson, insights, metaDelete, metricsOf, NotThere } from './meta'
 import {
-  fewAtATime,
   jsonOrThrow,
   type MediaFile,
-  type Metrics,
   named,
   PartGoneError,
-  PartlyRead,
   type Platform,
   type PlatformCtx,
   type RemoteReply,
@@ -402,38 +399,22 @@ export const facebook: Platform = {
     return { id: r.id }
   },
 
-  async metrics(ctx, ids) {
-    const out: Record<string, Metrics> = {}
-    // A few at a time: one by one, a few hundred posts take minutes.
-    await fewAtATime(ids, async (id) => {
-      try {
-        const r = await graph(ctx, id, {
-          params: {
-            fields:
-              'reactions.summary(total_count),comments.summary(total_count),shares,insights.metric(post_media_view,post_clicks)',
-          },
-        })
-        const ins = Object.fromEntries(
-          (r.insights?.data ?? []).map((m: any) => [m.name, m.values?.[0]?.value ?? 0]),
-        )
-        out[id] = {
-          // Views: Meta retired post_impressions in November 2025, and asking for it fails the call.
-          impressions: ins.post_media_view ?? 0,
-          likes: r.reactions?.summary?.total_count ?? 0,
-          reposts: r.shares?.count ?? 0,
-          replies: r.comments?.summary?.total_count ?? 0,
-          clicks: ins.post_clicks ?? 0,
-        }
-      } catch (e) {
-        // A post deleted on Meta only skips that post. Anything else (a retired metric, a
-        // permission taken away, a lost login, a rate limit) stops the read and is shown: never
-        // zeros that look fresh.
-        if (!(e instanceof NotThere)) throw e
-        ctx.log('facebook metrics', e)
+  metrics: (ctx, ids) =>
+    metricsOf(ctx, 'facebook', ids, async (id) => {
+      const r = await graph(ctx, id, {
+        params: {
+          fields:
+            'reactions.summary(total_count),comments.summary(total_count),shares,insights.metric(post_media_view,post_clicks)',
+        },
+      })
+      const n = insights(r.insights)
+      return {
+        // Views: Meta retired post_impressions in November 2025, and asking for it fails the call.
+        impressions: n('post_media_view'),
+        likes: r.reactions?.summary?.total_count ?? 0,
+        reposts: r.shares?.count ?? 0,
+        replies: r.comments?.summary?.total_count ?? 0,
+        clicks: n('post_clicks'),
       }
-    }).catch((e) => {
-      throw new PartlyRead(out, e)
-    })
-    return out
-  },
+    }),
 }

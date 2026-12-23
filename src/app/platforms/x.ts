@@ -157,10 +157,12 @@ async function uploadMedia(ctx: PlatformCtx, m: MediaFile): Promise<string> {
   // At most 10 minutes, whatever X says to wait: posts after this one on X wait for it.
   const until = Date.now() + 10 * 60_000
   while (info && info.state !== 'succeeded') {
-    // A file X turns down fails the same way every time, so it is not tried again.
+    // A file X turns down fails the same way every time, so it is not tried again. Mostly it is the
+    // video's format (iPhones film in HEVC, X takes H.264), and X does not say what to do.
     if (info.state === 'failed')
       throw new ApiError(
-        `X could not process ${m.name}: ${info.error?.message ?? 'unknown error'}`,
+        `X could not process ${m.name}: ${(info.error?.message ?? 'unknown error').replace(/\.$/, '')}.` +
+          (m.kind === 'video' ? ' Save it again as MP4 (H.264) and replace it.' : ''),
         400,
       )
     const secs = Math.min(Math.max(Number(info.check_after_secs) || 2, 1), 10)
