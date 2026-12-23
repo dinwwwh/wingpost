@@ -1164,6 +1164,83 @@ describe('the Access screen', () => {
   })
 })
 
+describe('what each control in Settings saves', () => {
+  const s3 = startS3()
+  let c: Awaited<ReturnType<typeof signIn>>
+  let page: Page
+  beforeAll(async () => {
+    c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    await connectAll(c)
+    await c.ok('backup.saveStorage', {
+      endpoint: s3.endpoint,
+      bucket: s3.bucket,
+      region: '',
+      prefix: '',
+      accessKeyId: s3.accessKeyId,
+      secretAccessKey: 's3-secret-value',
+      password: 'correct horse battery',
+    })
+    page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'full', 'Settings laptop')
+  })
+  afterAll(async () => {
+    await page.close()
+    void s3.stop()
+  })
+
+  test('how many backups to keep, how often, and a password taken off', async () => {
+    await page.goto(s.base + 'settings/backup')
+    await page.getByLabel('Keep').selectOption('30')
+    await see(page.locator('.toast'), 'Saved')
+    await page.getByLabel('Every').selectOption('6')
+    await until(async () => {
+      const { schedule } = await c.ok('backup.state')
+      return schedule.keep === 30 && schedule.every === 6
+    })
+    await page.getByRole('button', { name: 'Remove the backup password' }).click()
+    await see(page.locator('.toast'), 'New backups are unencrypted')
+    expect((await c.ok('backup.state')).passwordUpdatedAt).toBeNull()
+  })
+
+  test('the Facebook Page to post as, and Inbox off for a channel', async () => {
+    await page.goto(s.base + 'settings/channels?ch=facebook')
+    const as = page.getByLabel('Post as')
+    const other = await as.locator('option:not(:checked)').first().innerText()
+    await as.selectOption({ label: other })
+    await see(page.locator('.toast'), `Facebook posts as ${other}`)
+    const fb = async () => (await c.ok<any[]>('channels.list')).find((x) => x.id === 'facebook')
+    expect((await fb()).account.name).toBe(other)
+    await page.getByRole('switch', { name: 'Use Inbox' }).click()
+    await see(page.locator('.toast'), 'Turned off the inbox for Facebook')
+    expect((await fb()).features.inbox).toBe(false)
+  })
+
+  test('a tool turned off for AI agents', async () => {
+    await page.goto(s.base + 'settings/mcp')
+    const tool = page.getByRole('switch', { name: 'Allow delete_post' })
+    await tool.click()
+    await until(async () => (await tool.getAttribute('aria-checked')) === 'false')
+    const { tools } = await c.ok('mcp.state')
+    expect(tools.find((t: any) => t.id === 'delete_post').on).toBe(false)
+  })
+
+  test('disconnecting an account, and signing out the other devices', async () => {
+    await page.goto(s.base + 'settings/channels?ch=facebook')
+    await page.getByRole('button', { name: 'Disconnect' }).click()
+    await page.getByRole('button', { name: 'Click again to disconnect' }).click()
+    await see(page.locator('.toast'), 'Facebook')
+    const { channels } = await c.ok('state')
+    expect(channels.find((x: any) => x.id === 'facebook').status).toBe('need')
+    await page.goto(s.base + 'settings/access')
+    await page.getByRole('button', { name: 'Sign out other devices' }).click()
+    await page.getByRole('button', { name: /^Click again to sign them out/ }).click()
+    await see(page.locator('.toast'), 'Signed out every other device')
+    expect((await c.call('state')).status).toBe(401)
+    await see(page.locator('.sess-row', { hasText: 'Settings laptop' }))
+  })
+})
+
 describe('Settings from the keyboard', () => {
   const T = 10_000
   let s: Server, browser: Browser
