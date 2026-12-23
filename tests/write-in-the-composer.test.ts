@@ -1749,6 +1749,27 @@ describe('composer against the server', () => {
       }
     })
 
+    test('the first words of a new post show no error, not even for a moment', async () => {
+      const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+      try {
+        await login(page, 'full', 'First words')
+        await page.getByRole('button', { name: 'New post', exact: true }).click()
+        await only(page.getByRole('dialog'), ['X', 'Bluesky'])
+        await page.waitForTimeout(600) // the empty post would have been checked by now
+        await page.evaluate(() => {
+          const said: string[] = ((window as any).said = [])
+          new MutationObserver(() => {
+            for (const e of document.querySelectorAll('.err')) said.push(e.textContent)
+          }).observe(document.body, { childList: true, subtree: true, characterData: true })
+        })
+        await page.locator('#cm-text').pressSequentially('Hi', { delay: 100 })
+        await page.waitForTimeout(1000)
+        expect(await page.evaluate(() => (window as any).said)).toEqual([])
+      } finally {
+        await page.close()
+      }
+    })
+
     test('a channel picked again brings back the main text, not the tab of a channel left picked', async () => {
       const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
       try {

@@ -996,6 +996,10 @@ describe('the Queue and Calendar with a keyboard and on a phone', () => {
     await dialog.locator('#cm-text').fill('Queued while paused')
     const add = dialog.getByRole('button', { name: 'Add to queue' })
     await until(async () => add.isEnabled())
+    // When that is, also on a phone, where nothing shows on hovering over the button.
+    expect(await dialog.locator('.when').innerText()).toMatch(
+      /Add to queue takes the next free posting time: .*\d:\d\d [AP]M\./,
+    )
     await add.click()
     const toast = page.locator('.toast').first()
     await toast.waitFor({ timeout: T })

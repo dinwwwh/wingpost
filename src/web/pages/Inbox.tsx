@@ -408,7 +408,8 @@ export function Inbox() {
               )}
             </>
           ) : (
-            !phone && <div className="empty">Pick a conversation.</div>
+            // The open one is gone. Not while one loads: the newest opens by itself.
+            t.isError && !phone && <div className="empty">Pick a conversation.</div>
           )}
         </div>
       )}

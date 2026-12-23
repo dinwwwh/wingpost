@@ -6,7 +6,7 @@ import { accountName, fmtN, orpc, parts, plural, shortDate, whenInText } from '.
 import { Icon, Seg, Tile } from '../ui'
 
 export function Analytics() {
-  const { state, tz } = useApp()
+  const { state, tz, compose } = useApp()
   const [days, setDays] = React.useState<7 | 30 | 90>(30)
   // The day under a finger on the chart: a bar is too thin to tap, so it follows the finger.
   const [touched, setTouched] = React.useState<string>()
@@ -283,7 +283,13 @@ export function Analytics() {
             <div key={t.postId + t.channelId} className="trow">
               <span className="muted">{i + 1}</span>
               <span className="tpost">
-                <span className="tpost-text">{t.text}</span>
+                <button
+                  type="button"
+                  className="tpost-text"
+                  onClick={() => compose({ id: t.postId })}
+                >
+                  {t.text}
+                </button>
                 <span className="tpost-meta">
                   <span className="chs">
                     <Chips ids={[t.channelId]} />
