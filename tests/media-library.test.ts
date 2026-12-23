@@ -236,7 +236,7 @@ describe('media library', () => {
     } finally {
       await s2.stop()
     }
-  }, 30_000)
+  })
 
   test('a large video uploads without the server holding it in memory', async () => {
     // 200 MB, sent from a file.

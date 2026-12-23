@@ -361,7 +361,7 @@ describe('after the clock ran ahead and was put right', () => {
       await s.stop()
       void up.stop()
     }
-  }, 30_000)
+  })
 
   test('Analytics asks for new numbers again', async () => {
     const up = startUpstream()
@@ -386,7 +386,7 @@ describe('after the clock ran ahead and was put right', () => {
       await s.stop()
       void up.stop()
     }
-  }, 30_000)
+  })
 
   test('a post whose next try was set then goes out soon after a restart', async () => {
     const up = startUpstream()
@@ -423,7 +423,7 @@ describe('after the clock ran ahead and was put right', () => {
       await s.stop()
       void up.stop()
     }
-  }, 60_000)
+  })
 
   test('a post more than a day late after a restart still waits for you, though the queue was resumed then', async () => {
     const up = startUpstream()
@@ -461,7 +461,7 @@ describe('after the clock ran ahead and was put right', () => {
       await s.stop()
       void up.stop()
     }
-  }, 60_000)
+  })
 })
 
 describe('the public URL', () => {

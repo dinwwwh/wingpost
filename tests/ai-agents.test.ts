@@ -933,7 +933,7 @@ test('a big file added by link keeps downloading past the time limit while it ke
     await s2.stop()
     void host.stop(true)
   }
-}, 30_000)
+})
 
 test('a file an agent was adding by link when its token was revoked is not added, and the agent is told why', async () => {
   const video = mp4(5, undefined, 2_000_000)
@@ -976,7 +976,7 @@ test('a file an agent was adding by link when its token was revoked is not added
     await s2.stop()
     void host.stop(true)
   }
-}, 30_000)
+})
 
 describe('an agent and the queue', () => {
   test('an agent listing scheduled posts also sees one going out right now', async () => {
@@ -987,7 +987,7 @@ describe('an agent and the queue', () => {
     const r = await call(m, 'list_posts', { status: ['scheduled'] })
     expect(JSON.parse(r.content[0].text).items.map((x: any) => x.id)).toContain(p.id)
     await waitForPost(c, p.id, 'published', 20_000)
-  }, 30_000)
+  })
 
   test('an agent moving a post while the queue is paused is told it waits', async () => {
     const m = await agent('write', 'Mover')
@@ -1087,7 +1087,7 @@ describe('a batch from an agent', () => {
     expect(said).toBe('This token was revoked. Make a new one in Settings › MCP.')
     const posts = await owner.ok<any[]>('posts.list', {})
     expect(posts.filter((p) => p.text === 'After the revoke')).toHaveLength(0)
-  }, 30_000)
+  })
 
   test('the MCP server turned off while a batch runs does nothing more from it', async () => {
     const said = await batch(
@@ -1099,7 +1099,7 @@ describe('a batch from an agent', () => {
     expect(said).toBe('The MCP server was turned off.')
     const posts = await owner.ok<any[]>('posts.list', {})
     expect(posts.filter((p) => p.text === 'After turning off')).toHaveLength(0)
-  }, 30_000)
+  })
 })
 
 test('an agent giving a failed post only a new time moves it as the app does: one Discord may have is not sent again', async () => {
@@ -1177,7 +1177,7 @@ describe('what an agent is told', () => {
       await c.ok('mcp.setEnabled', { enabled: true })
       await c.ok('mcp.setTool', { id: 'upload_media', on: true })
     }
-  }, 30_000)
+  })
 
   test('a file sent as data that is not base64, or sent both ways, is refused in words', async () => {
     const d = await agent('draft', 'Not base64')

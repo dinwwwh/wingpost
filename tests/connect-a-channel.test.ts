@@ -1454,7 +1454,7 @@ describe('switching accounts on a channel', () => {
       .find((x) => x.path.endsWith('createRecord'))
       .find((x: any) => x.body.record.text === 'New one') as any
     expect(made.body.repo).toBe('did:plc:work')
-  }, 30_000)
+  })
 
   test('a thread half out from one X account is not carried on from another', async () => {
     const c = await signIn(s2)
@@ -1486,7 +1486,7 @@ describe('switching accounts on a channel', () => {
     expect(fromSecond()).toHaveLength(0)
     await c.ok('channels.saveKeys', { id: 'x', keys: { accessToken: 'at', accessSecret: 'ats' } })
     await c.ok('channels.test', { id: 'x' })
-  }, 30_000)
+  })
 })
 
 describe('a sign-in that stops working', () => {
@@ -1545,7 +1545,7 @@ describe('a sign-in that stops working', () => {
     }
     await c.ok('channels.test', { id: 'facebook' })
     expect(await statusOf(c, 'facebook')).toBe('expired')
-  }, 30_000)
+  })
 
   test('a post that goes out clears Reconnect, and replies are checked again', async () => {
     const c = await signIn(s)
@@ -1568,7 +1568,7 @@ describe('a sign-in that stops working', () => {
     up.clear()
     await c.ok('inbox.sync')
     expect(up.find((r) => r.path === '/2/users/42/mentions')).toHaveLength(1)
-  }, 30_000)
+  })
 
   test('a week-old Threads sign-in that cannot be renewed now is asked to renew once a run, not before every call', async () => {
     const c = await signIn(s)
@@ -1611,7 +1611,7 @@ describe('a sign-in that stops working', () => {
     expect(renewals()).toBe(1)
     delete up.fail['graph.threads.net/refresh_access_token']
     await c.ok('settings.savePublicUrl', { url: s.base })
-  }, 30_000)
+  })
 
   test('reconnecting Facebook while a post with the old sign-in is refused keeps the new sign-in', async () => {
     const c = await signIn(s)
@@ -1634,7 +1634,7 @@ describe('a sign-in that stops working', () => {
     expect(await statusOf(c, 'facebook')).toBe('ok')
     await waitForPost(c, p.id, 'failed')
     expect(await statusOf(c, 'facebook')).toBe('ok')
-  }, 30_000)
+  })
 })
 
 describe('switching accounts and starting over', () => {
@@ -1905,7 +1905,7 @@ test('the same account tested on two channels at once connects only one of them'
     await s2.stop()
     void up2.stop()
   }
-}, 30_000)
+})
 
 describe('signing in with a platform goes wrong', () => {
   let s2: Server

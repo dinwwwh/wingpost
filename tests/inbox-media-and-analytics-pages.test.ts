@@ -84,7 +84,7 @@ describe('the inbox, media and analytics pages', () => {
     await see(page.locator('.kpi').nth(1), '500')
     await shot(page, '09b-phone-analytics')
     await page.close()
-  }, 60_000)
+  })
 
   test('analytics offers only channels with numbers, and shows all channels again when the one picked is removed', async () => {
     const c = await signIn(s, 'full', 'API')
@@ -181,7 +181,7 @@ describe('the inbox, media and analytics pages', () => {
     await see(page.locator('.ib-pane .bubble'), 'First to reply')
     await see(page.locator('.ib-head').getByRole('button', { name: 'Done' }))
     await page.close()
-  }, 30_000)
+  })
 
   test('on a phone, Return in a reply starts a new line, and Send sends it', async () => {
     const c = await signIn(s, 'full', 'API')
@@ -216,7 +216,7 @@ describe('the inbox, media and analytics pages', () => {
     await see(page.locator('.toast'), 'Reply sent')
     expect(JSON.stringify(sent()[0].body)).toContain('Two ways:\\nthe shop or the site.')
     await ctx.close()
-  }, 30_000)
+  })
 
   test('a new reply in the open conversation shows there, and a channel that could not be checked or was left out says so', async () => {
     const c = await signIn(s, 'full', 'API')
@@ -301,7 +301,7 @@ describe('the inbox, media and analytics pages', () => {
     await see(page.locator('.toast'), /\. X was not checked: its reply checks are off\.$/)
     await c.ok('channels.setInboxEvery', { id: 'x', minutes: 30 })
     await page.close()
-  }, 30_000)
+  })
 
   test('on a phone, what you open comes into view, and a listed conversation stays unread', async () => {
     const c = await signIn(s, 'full', 'API')
@@ -359,7 +359,7 @@ describe('the inbox, media and analytics pages', () => {
       return b.y > 0 && b.y < page.viewportSize()!.height / 2
     })
     await ctx.close()
-  }, 30_000)
+  })
 
   test('a file uploaded while the Media page is still loading shows once it is up', async () => {
     await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')
@@ -386,7 +386,7 @@ describe('the inbox, media and analytics pages', () => {
       .setInputFiles({ name: 'early.png', mimeType: 'image/png', buffer: PNG })
     await see(page.locator('.med-name'), 'early.png')
     await page.close()
-  }, 30_000)
+  })
 
   test('on a tablet the inbox opens at the top of its list, and a long conversation keeps its newest message in view', async () => {
     const fresh = await startServer({ upstream: up.url })
@@ -445,7 +445,7 @@ describe('the inbox, media and analytics pages', () => {
       up.state.xMentions = []
       await fresh.stop()
     }
-  }, 30_000)
+  })
 
   test('Check for replies says it is checking until every channel answered, and a second click does not check twice', async () => {
     const c = await signIn(s, 'full', 'API')
@@ -470,7 +470,7 @@ describe('the inbox, media and analytics pages', () => {
     await see(page.getByRole('button', { name: 'Check for replies' }))
     expect(checks).toBe(1)
     await page.close()
-  }, 30_000)
+  })
 
   test('with no channel set up, the inbox says how to start getting replies', async () => {
     const fresh = await startServer({ upstream: up.url })
@@ -488,7 +488,7 @@ describe('the inbox, media and analytics pages', () => {
       await page.close()
       await fresh.stop()
     }
-  }, 30_000)
+  })
 
   test('a Mastodon reply counts the name it starts with, so Send is off when that makes it too long', async () => {
     // Its own server: the tests after this one need Mastodon not set up.
@@ -527,7 +527,7 @@ describe('the inbox, media and analytics pages', () => {
       await page.close()
       await fresh.stop()
     }
-  }, 30_000)
+  })
 
   test('with long lists, what you open is in view: a conversation with its reply box, a file with its details', async () => {
     const fresh = await startServer({ upstream: up.url })
@@ -586,7 +586,7 @@ describe('the inbox, media and analytics pages', () => {
       up.state.xMentions = []
       await fresh.stop()
     }
-  }, 60_000)
+  })
 
   test('a file uploaded on the Media page gets alt text, and can be deleted; an iPhone photo goes as a JPEG', async () => {
     const api = await signIn(s, 'full', 'API')
@@ -646,7 +646,7 @@ describe('the inbox, media and analytics pages', () => {
     await see(side.locator('.med-name'), 'walk.mp4')
     await see(side.locator('dd', { hasText: '1:15' }))
     await page.close()
-  }, 30_000)
+  })
 
   test('no errors in the browser console', () => {
     expect(errors).toEqual([])
@@ -744,7 +744,7 @@ describe('the Inbox screen', () => {
     await page.clock.fastForward(61_000)
     await see(page.locator('.ib-pane .bubble'), 'Where can I buy it?')
     await page.close()
-  }, 45_000)
+  })
 
   test('a conversation opened while the list is still loading does not go back to unread', async () => {
     const { up2, api, open, base } = await fresh(['x'])
@@ -781,7 +781,7 @@ describe('the Inbox screen', () => {
     await page.waitForTimeout(300)
     await gone(tag)
     await page.close()
-  }, 30_000)
+  })
 
   test('a conversation whose channel was removed on another device closes', async () => {
     const { up2, api, remote, open, base } = await fresh(['x'])
@@ -796,7 +796,7 @@ describe('the Inbox screen', () => {
     await gone(page.locator('.ib-pane .bubble'))
     expect(await page.locator('#reply-in').count()).toBe(0)
     await page.close()
-  }, 45_000)
+  })
 
   test('a screen reader hears which channel each conversation is on, and the Inbox count as unread', async () => {
     const { up2, api, remote, open, base } = await fresh(['bluesky', 'facebook'])
@@ -836,7 +836,7 @@ describe('the Inbox screen', () => {
     expect(names[0]).toStartWith(`- button "${name('bluesky')} Ann`)
     expect(names[1]).toStartWith(`- button "${name('facebook')} Fiona`)
     await page.close()
-  }, 45_000)
+  })
 })
 
 describe('the Analytics screen', () => {
@@ -887,7 +887,7 @@ describe('the Analytics screen', () => {
     const xRow = page.locator('.chrow').filter({ hasText: 'Me on X' })
     expect(await xRow.locator(':scope > span').nth(2).innerText()).toBe('10K')
     await page.close()
-  }, 30_000)
+  })
 
   test('a time of week with one engagement is read out as "1 engagement"', async () => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
@@ -901,7 +901,7 @@ describe('the Analytics screen', () => {
     expect(busy[0]).toMatch(/^\w{3} \d+–\d+h: 1 engagement$/)
     expect(await page.locator('.hmap .hm[title$=": 1 engagement"]').count()).toBe(1)
     await page.close()
-  }, 30_000)
+  })
 
   test('on a 320px phone the heat map’s hours each stay on one line', async () => {
     const ctx = await browser.newContext({ ...devices['iPhone SE'], locale: 'en-US' })
@@ -923,7 +923,7 @@ describe('the Analytics screen', () => {
     expect(Object.values(lines).every((n) => n === 1)).toBe(true)
     expect(Object.keys(lines)).toHaveLength(8)
     await ctx.close()
-  }, 30_000)
+  })
 
   test('Analytics says it is loading while the numbers are fetched', async () => {
     const up2 = startUpstream()
@@ -945,7 +945,7 @@ describe('the Analytics screen', () => {
     await page.close()
     await s2.stop()
     void up2.stop()
-  }, 40_000)
+  })
 
   test('a week of Telegram posts does not say that nothing went out', async () => {
     const up2 = startUpstream()
@@ -967,7 +967,7 @@ describe('the Analytics screen', () => {
     await page.close()
     await s2.stop()
     void up2.stop()
-  }, 40_000)
+  })
 })
 
 // Media library: what a person sees on the Media page.
@@ -1028,7 +1028,7 @@ describe('the Media page, from the keyboard and when it cannot load', () => {
       } finally {
         await page.close()
       }
-    }, 30_000)
+    })
 
     test('with a keyboard, uploading a file keeps focus on the Upload button', async () => {
       const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
@@ -1053,7 +1053,7 @@ describe('the Media page, from the keyboard and when it cannot load', () => {
       } finally {
         await page.close()
       }
-    }, 30_000)
+    })
 
     test('with a keyboard, deleting a file leaves focus in the library, not at the top of the page', async () => {
       const c = await signIn(s, 'full', 'API')
@@ -1075,7 +1075,7 @@ describe('the Media page, from the keyboard and when it cannot load', () => {
       } finally {
         await page.close()
       }
-    }, 30_000)
+    })
 
     test('a file added while another uploads is uploaded too', async () => {
       const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
@@ -1097,7 +1097,7 @@ describe('the Media page, from the keyboard and when it cannot load', () => {
       } finally {
         await page.close()
       }
-    }, 30_000)
+    })
 
     test('a file too large for the proxy in front of Wingpost says what to change', async () => {
       const page = await browser.newPage()
@@ -1117,7 +1117,7 @@ describe('the Media page, from the keyboard and when it cannot load', () => {
       } finally {
         await page.close()
       }
-    }, 30_000)
+    })
 
     test('a library that cannot load says so, rather than showing no files and 0 B used', async () => {
       const c = await signIn(s, 'full', 'API')
@@ -1136,7 +1136,7 @@ describe('the Media page, from the keyboard and when it cannot load', () => {
       } finally {
         await page.close()
       }
-    }, 30_000)
+    })
   })
 })
 
@@ -1207,7 +1207,7 @@ describe('the Inbox on a computer', () => {
       // The person can go on from where they were, not from the top of the page.
       expect(await onBody(page.locator('body'))).toBe(false)
       await page.close()
-    }, 45_000)
+    })
 
     test('after Done pressed with the keyboard, focus stays in the conversation that opens next', async () => {
       const { up, s, api, mention, open } = await fresh()
@@ -1225,7 +1225,7 @@ describe('the Inbox on a computer', () => {
       await see(page.locator('.ib-pane .bubble'), 'First person asks')
       expect(await onBody(page.locator('body'))).toBe(false)
       await page.close()
-    }, 45_000)
+    })
   })
 
   describe('the Inbox while a reply is on its way', () => {
@@ -1255,7 +1255,7 @@ describe('the Inbox on a computer', () => {
       await see(page.locator('.ib-pane .bubble'), 'It is 20 euros.')
       expect(await box.inputValue()).toContain('Out on Friday.')
       await page.close()
-    }, 45_000)
+    })
   })
 
   describe('the Inbox counts', () => {
@@ -1279,7 +1279,7 @@ describe('the Inbox on a computer', () => {
       await see(unread, /^1$/)
       await see(page.locator('.th', { hasText: 'Brand new question' }))
       await page.close()
-    }, 45_000)
+    })
   })
 
   describe('the Inbox while a reply is on its way', () => {
@@ -1314,7 +1314,7 @@ describe('the Inbox on a computer', () => {
       expect((await api.ok('inbox.threads', {})).threads.map((t: any) => t.key)).not.toContain(key)
       expect(await page.locator('.th', { hasText: 'You are welcome!' }).count()).toBe(0)
       await page.close()
-    }, 45_000)
+    })
   })
 
   describe('the Inbox with a mouse', () => {
@@ -1350,7 +1350,7 @@ describe('the Inbox on a computer', () => {
       const open2 = (await api.ok('inbox.threads', {})).threads.map((t: any) => t.snippet)
       expect(open2).toEqual(['Older question'])
       await page.close()
-    }, 45_000)
+    })
   })
 
   describe('the Inbox with a screen reader', () => {
@@ -1375,7 +1375,7 @@ describe('the Inbox on a computer', () => {
       })
       expect(heard).toContain('10 over')
       await page.close()
-    }, 45_000)
+    })
 
     test('a screen reader hears a new message in the open conversation', async () => {
       const { up, s, api, mention, open } = await fresh()
@@ -1393,6 +1393,6 @@ describe('the Inbox on a computer', () => {
         .evaluate((el) => !!el.closest('[aria-live], [role=log], [role=status], [role=alert]'))
       expect(live).toBe(true)
       await page.close()
-    }, 45_000)
+    })
   })
 })

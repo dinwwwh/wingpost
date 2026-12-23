@@ -44,7 +44,7 @@ describe('settings and setup', () => {
       await ctx.close()
       await fresh.stop()
     }
-  }, 30_000)
+  })
 
   test('a double-click adds one account, one token and one group, and Delete still asks first', async () => {
     const c = await signIn(s, 'full', 'API')
@@ -101,7 +101,7 @@ describe('settings and setup', () => {
 
     await c.ok('channels.remove', { id: added[0].id })
     await page.close()
-  }, 30_000)
+  })
 
   test('saving General in a tab left open keeps a change made meanwhile in another', async () => {
     const c = await signIn(s, 'full', 'API')
@@ -129,7 +129,7 @@ describe('settings and setup', () => {
       timezone: before.timezone,
     })
     await ctx.close()
-  }, 30_000)
+  })
 
   test('saved General values stay on screen on a slow line, and closing the notification question keeps its switch', async () => {
     const c = await signIn(s, 'full', 'API')
@@ -162,7 +162,7 @@ describe('settings and setup', () => {
     expect(await page.getByLabel('Workspace name').inputValue()).toBe('Brand new name')
     await c.ok('settings.saveGeneral', { workspaceName: before.workspaceName })
     await ctx.close()
-  }, 30_000)
+  })
 
   test('the time zone can be UTC, and Enter saves General', async () => {
     const c = await signIn(s, 'full', 'API')
@@ -209,7 +209,7 @@ describe('settings and setup', () => {
       timezone: before.timezone,
     })
     await ctx.close()
-  }, 30_000)
+  })
 
   test('Setup saves a typed public URL once, when you leave the field, and another path only on Save', async () => {
     const fresh = await startServer({ upstream: up.url })
@@ -246,7 +246,7 @@ describe('settings and setup', () => {
       await page.close()
       await fresh.stop()
     }
-  }, 30_000)
+  })
 
   test('a public URL typed or saved on Setup while offline offers Save, and is saved once back online', async () => {
     const fresh = await startServer({ upstream: up.url })
@@ -273,7 +273,7 @@ describe('settings and setup', () => {
       await ctx.close()
       await fresh.stop()
     }
-  }, 30_000)
+  })
 
   test('Setup at the address the server assumes saves it, and a URL saved elsewhere meanwhile stays', async () => {
     const fresh = await startServer({ upstream: up.url, noUrl: true })
@@ -300,7 +300,7 @@ describe('settings and setup', () => {
       await page.close()
       await fresh.stop()
     }
-  }, 30_000)
+  })
 
   test('a key pasted here leaves a channel changed on another device meanwhile as it is', async () => {
     const fresh = await startServer({ upstream: up.url })
@@ -330,7 +330,7 @@ describe('settings and setup', () => {
       await page.close()
       await fresh.stop()
     }
-  }, 30_000)
+  })
 
   test('a Mastodon account saved with Enter and a stray space stays saved; a revoked token asks for a new one; removing it says where its posts went', async () => {
     const fresh = await startServer({ upstream: up.url })
@@ -377,7 +377,7 @@ describe('settings and setup', () => {
       await page.close()
       await fresh.stop()
     }
-  }, 30_000)
+  })
 
   test('backup storage is tested as typed, then saved, and backs up from Settings', async () => {
     const s3 = startS3()
@@ -427,7 +427,7 @@ describe('settings and setup', () => {
     await c.ok('backup.saveSchedule', { every: 24, keep: 14 })
     await c.ok('backup.removeStorage')
     void s3.stop()
-  }, 30_000)
+  })
 
   test('after Restore the page waits for the restarted server, however long the old one takes to finish', async () => {
     const s3 = startS3()
@@ -479,7 +479,7 @@ describe('settings and setup', () => {
       await (back ?? fresh).stop()
       void s3.stop()
     }
-  }, 60_000)
+  })
 
   test('a channel whose test failed says so, and the calendar opens at the top after setup', async () => {
     const fresh = await startServer({ upstream: up.url })
@@ -506,7 +506,7 @@ describe('settings and setup', () => {
       await ctx.close()
       await fresh.stop()
     }
-  }, 30_000)
+  })
 
   test('a Zernio channel whose account left Zernio can pick the one left under Post as', async () => {
     const zup = startUpstream()
@@ -538,7 +538,7 @@ describe('settings and setup', () => {
       await fresh.stop()
       void zup.stop()
     }
-  }, 30_000)
+  })
 
   test('failing backups show a strip to Full sessions only', async () => {
     const s3 = startS3()
@@ -576,7 +576,7 @@ describe('settings and setup', () => {
     s3.state.fail = 0
     await c.ok('backup.removeStorage')
     void s3.stop()
-  }, 30_000)
+  })
 
   test('a LinkedIn sign-in about to run out says so on the Calendar, and can be renewed in one click', async () => {
     const c = await signIn(s, 'full', 'LinkedIn')
@@ -614,7 +614,7 @@ describe('settings and setup', () => {
     const li = (await c.ok('state')).channels.find((x: any) => x.id === 'linkedin')
     expect(+new Date(li.signInEnds) - Date.now()).toBeGreaterThan(50 * 86400_000)
     await c.ok('channels.remove', { id: 'linkedin' })
-  }, 30_000)
+  })
 
   test('a second X account can share the X app already set up, and be removed', async () => {
     const api = await signIn(s, 'full', 'API')
@@ -657,7 +657,7 @@ describe('settings and setup', () => {
     await page.waitForTimeout(500)
     expect(await page.locator('.toast', { hasText: 'Unknown channel' }).count()).toBe(0)
     await page.close()
-  }, 30_000)
+  })
 
   test('posting times changed quickly on a slow connection keep every change, and a channel with none says it uses the default time', async () => {
     const api = await signIn(s, 'full', 'API')
@@ -700,7 +700,7 @@ describe('settings and setup', () => {
     await page.close()
     for (const id of ['x', 'bluesky'])
       await api.ok('channels.setPostingTimes', { id, times: was[id] })
-  }, 30_000)
+  })
 
   test('the activity log finds entries by kind and by words, and says when nothing matches', async () => {
     const api = await signIn(s, 'full', 'API')
@@ -734,7 +734,7 @@ describe('settings and setup', () => {
     await see(page.locator('.chan'))
     expect(await page.locator('.toast').count()).toBe(0)
     await page.close()
-  }, 30_000)
+  })
 
   test('no errors in the browser console', () => {
     expect(errors).toEqual([])
@@ -802,7 +802,7 @@ describe('settings saved from a page left open', () => {
       await c.ok('backup.removeStorage')
       void s3.stop()
     }
-  }, 30_000)
+  })
 
   test('backup storage removed and typed in again the same saves', async () => {
     const s3 = startS3()
@@ -829,7 +829,7 @@ describe('settings saved from a page left open', () => {
       await c.ok('backup.removeStorage')
       void s3.stop()
     }
-  }, 40_000)
+  })
 
   test('a key being pasted for one account stays when another account is turned on', async () => {
     const c = await signIn(s8, 'full', 'API')
@@ -847,7 +847,7 @@ describe('settings saved from a page left open', () => {
     expect(await page.locator('.chan-detail .cd-title').innerText()).toBe('Mastodon')
     expect(await page.getByLabel('Server').inputValue()).toBe('social.example')
     await page.close()
-  }, 30_000)
+  })
 })
 
 describe('the Channels settings screen', () => {
@@ -892,7 +892,7 @@ describe('the Channels settings screen', () => {
     await page.reload()
     await see(page.locator('.cd-head .st'), 'Connected')
     await page.close()
-  }, 45_000)
+  })
 
   test('two accounts on one platform not connected yet are told apart by name', async () => {
     const { srv, api } = await fresh()
@@ -905,7 +905,7 @@ describe('the Channels settings screen', () => {
     expect(new Set(names).size).toBe(2)
     for (const [i, n] of names.entries()) expect(await rows.nth(i).innerText()).toContain(n)
     await page.close()
-  }, 45_000)
+  })
 
   test('a page left open shows an account removed on another device gone', async () => {
     const { srv, api } = await fresh()
@@ -919,7 +919,7 @@ describe('the Channels settings screen', () => {
       .getByRole('switch', { name: 'Use Mastodon' })
       .waitFor({ state: 'hidden', timeout: 35_000 })
     await page.close()
-  }, 58_000)
+  })
 
   test('a Read session with no accounts is told only a Full session can add one', async () => {
     const { srv } = await fresh()
@@ -927,7 +927,7 @@ describe('the Channels settings screen', () => {
     await see(page.getByRole('heading', { name: 'No accounts yet' }))
     await see(page.locator('.add-acc'), 'Only a Full session can add accounts.')
     await page.close()
-  }, 45_000)
+  })
 
   test('with a keyboard, Remove account, its Cancel and Turn on keep focus where the person is', async () => {
     const { srv, api } = await fresh()
@@ -947,7 +947,7 @@ describe('the Channels settings screen', () => {
     await see(page.getByRole('button', { name: 'Test connection' }))
     expect(await focused()).toBe('cd-title')
     await page.close()
-  }, 45_000)
+  })
 })
 
 describe('the Backups screen', () => {
@@ -1079,7 +1079,7 @@ describe('the Backups screen', () => {
       await (back ?? fresh).stop()
       void slow.stop()
     }
-  }, 60_000)
+  })
 })
 
 describe('the Access screen', () => {
@@ -1114,7 +1114,7 @@ describe('the Access screen', () => {
     } finally {
       await page.close()
     }
-  }, 30_000)
+  })
 
   test('after revoking a device with the keyboard, focus stays in the Sessions card', async () => {
     await signIn(s, 'read', 'Lost laptop')
@@ -1132,7 +1132,7 @@ describe('the Access screen', () => {
     } finally {
       await page.close()
     }
-  }, 30_000)
+  })
 
   test('the "Click again" confirmations fit the smallest phone', async () => {
     await signIn(s, 'read', 'Old tablet')
@@ -1152,7 +1152,7 @@ describe('the Access screen', () => {
     } finally {
       await ctx.close()
     }
-  }, 30_000)
+  })
 })
 
 describe('Settings from the keyboard', () => {
@@ -1197,7 +1197,7 @@ describe('Settings from the keyboard', () => {
       } finally {
         await page.close()
       }
-    }, 30_000)
+    })
 
     test('after revoking a token with the keyboard, focus stays in the token list', async () => {
       const api = await signIn(s, 'full', 'API')
@@ -1213,7 +1213,7 @@ describe('Settings from the keyboard', () => {
       } finally {
         await page.close()
       }
-    }, 30_000)
+    })
 
     test('after Done on a new token with the keyboard, focus stays in Access tokens', async () => {
       const page = await open('settings/mcp')
@@ -1229,7 +1229,7 @@ describe('Settings from the keyboard', () => {
       } finally {
         await page.close()
       }
-    }, 30_000)
+    })
   })
 
   describe('Backup storage', () => {
@@ -1249,7 +1249,7 @@ describe('Settings from the keyboard', () => {
       } finally {
         await page.close()
       }
-    }, 30_000)
+    })
   })
 
   describe('Activity', () => {
@@ -1269,6 +1269,6 @@ describe('Settings from the keyboard', () => {
       } finally {
         await page.close()
       }
-    }, 30_000)
+    })
   })
 })

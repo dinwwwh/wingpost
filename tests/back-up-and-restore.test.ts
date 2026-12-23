@@ -280,7 +280,7 @@ describe('backups', () => {
     expect((await runCli(other, 'restore', plainFile)).code).toBe(0)
     void up.stop()
     void s3.stop()
-  }, 60_000)
+  })
 
   test('the export holds every post, however many there are', async () => {
     const s = await startServer({})
@@ -298,7 +298,7 @@ describe('backups', () => {
     expect(texts.size).toBe(n)
     expect(texts.has(`Post ${n - 1}`)).toBe(true)
     await s.stop()
-  }, 60_000)
+  })
 
   test('exporting years of posts, replies and numbers keeps the app answering', async () => {
     const s = await startServer({})
@@ -368,7 +368,7 @@ describe('backups', () => {
     } finally {
       await s.stop()
     }
-  }, 60_000)
+  })
 
   test('a wrong password restores nothing; removing the password or the storage leaves no secret', async () => {
     const s3 = startS3()
@@ -442,7 +442,7 @@ describe('backups', () => {
     expect(new Date(moved.nextAt).getTime()).toBeLessThanOrEqual(Date.now())
     await s.stop()
     void s3.stop()
-  }, 60_000)
+  })
 
   test('old backups are pruned among this server’s own, never another server’s or the one just made', async () => {
     const s3 = startS3()
@@ -477,7 +477,7 @@ describe('backups', () => {
       await b.stop()
       void s3.stop()
     }
-  }, 60_000)
+  })
 
   test('a backup is kept even when old ones are slow to delete, and a refused delete is tried again', async () => {
     const s3 = startS3()
@@ -507,7 +507,7 @@ describe('backups', () => {
       await s.stop()
       void s3.stop()
     }
-  }, 30_000)
+  })
 
   test('a backup from the command line made while the server prunes old ones is pruned later too', async () => {
     const s3 = startS3()
@@ -535,7 +535,7 @@ describe('backups', () => {
       await s.stop()
       void s3.stop()
     }
-  }, 60_000)
+  })
 
   test('a backup still going up when the storage changes says nothing about the new storage', async () => {
     const s3 = startS3()
@@ -570,7 +570,7 @@ describe('backups', () => {
       await s.stop()
       void s3.stop()
     }
-  }, 30_000)
+  })
 
   test('a last backup dated in the future (the clock was ahead) does not stop automatic backups', async () => {
     const s3 = startS3()
@@ -595,7 +595,7 @@ describe('backups', () => {
       await s2.stop()
       void s3.stop()
     }
-  }, 30_000)
+  })
 
   test('a large media library goes up to the storage without filling the server memory', async () => {
     const s3 = startS3()
@@ -613,7 +613,7 @@ describe('backups', () => {
     expect(rise()).toBeLessThan(150)
     await s.stop()
     void s3.stop()
-  }, 60_000)
+  })
 
   test('clicking Back up now twice makes one backup', async () => {
     const s3 = startS3()
@@ -710,7 +710,7 @@ describe('backups', () => {
       void up.stop()
       void s3.stop()
     }
-  }, 60_000)
+  })
 
   test('a command run while a restore waits for the restart leaves the database alone', async () => {
     const s3 = startS3()
@@ -734,7 +734,7 @@ describe('backups', () => {
     expect(existsSync(file)).toBe(false)
     await s2.stop()
     void s3.stop()
-  }, 30_000)
+  })
 
   test('a backup restored from the command line wins over a restore from Settings still waiting for the start', async () => {
     const s3 = startS3()
@@ -757,7 +757,7 @@ describe('backups', () => {
       await s2.stop()
       void s3.stop()
     }
-  }, 60_000)
+  })
 
   test('a restore from Settings that fails at the restart says so in Activity', async () => {
     const s = await startServer()
@@ -776,7 +776,7 @@ describe('backups', () => {
     expect((await c2.ok('state')).queuePaused).toBe(false)
     expect(existsSync(file)).toBe(false)
     await s2.stop()
-  }, 30_000)
+  })
 
   test('restoring from Settings checks the backup, then puts it in place after a restart, keeping the backup setup', async () => {
     const s3 = startS3()
@@ -858,7 +858,7 @@ describe('backups', () => {
     expect(left.filter((f) => f.includes('restore-pending') || f.startsWith('.'))).toEqual([])
     await s2.stop()
     void s3.stop()
-  }, 60_000)
+  })
 
   test('restore, rollback and a second server refuse while the server is running, and work once it stops', async () => {
     const s = await startServer({})
@@ -872,7 +872,7 @@ describe('backups', () => {
     }
     await s.stop()
     expect((await runCli(s.dataDir, 'restore', file)).code).toBe(0)
-  }, 30_000)
+  })
 
   test('a backup saved from the command line is for its owner only, and restores over a damaged database', async () => {
     const dir = tmp('wp-damaged')
@@ -923,7 +923,7 @@ describe('backups', () => {
     } finally {
       await s.stop()
     }
-  }, 30_000)
+  })
 
   test('restoring an older backup keeps the MCP server off and a blocked tool blocked, and the owner signed in, also after a wrong backup first and a move of the folder', async () => {
     let dir = tmp('wp-mcp-off')
@@ -957,7 +957,7 @@ describe('backups', () => {
     } finally {
       await s.stop()
     }
-  }, 30_000)
+  })
 
   test('a file deleted from Media while an export downloads is left out, and the rest arrives whole', async () => {
     const s = await startServer()
@@ -1145,7 +1145,6 @@ describe('backups', () => {
         [],
       )
     },
-    30_000,
   )
 
   test.skipIf(process.platform === 'win32')(
@@ -1183,7 +1182,6 @@ describe('backups', () => {
       await s2.stop()
       void up.stop()
     },
-    20_000,
   )
 })
 
@@ -1213,7 +1211,7 @@ test('restoring an older backup keeps the activity log since then, and the publi
   } finally {
     await s.stop()
   }
-}, 60_000)
+})
 
 test('a post already days late in a restored backup waits for you after the queue is resumed', async () => {
   const up = startUpstream()
@@ -1252,7 +1250,7 @@ test('a post already days late in a restored backup waits for you after the queu
     await s.stop()
     void up.stop()
   }
-}, 60_000)
+})
 
 test('a restore from Settings stopped while it is put in place is finished at the next start', async () => {
   const s = await startServer()
@@ -1377,7 +1375,7 @@ test('a session signed out while its restore or storage change runs changes noth
     void s3.stop?.()
     void theirs.stop?.()
   }
-}, 30_000)
+})
 
 describe('backup storage that goes wrong', () => {
   const where = (s3: ReturnType<typeof startS3>, extra: object = {}) => ({
@@ -1409,7 +1407,7 @@ describe('backup storage that goes wrong', () => {
       await s.stop()
       void s3.stop()
     }
-  }, 30_000)
+  })
 
   test('an encrypted backup restored from Settings with no password saved says none is saved', async () => {
     const s3 = startS3()
@@ -1429,7 +1427,7 @@ describe('backup storage that goes wrong', () => {
       await s.stop()
       void s3.stop()
     }
-  }, 30_000)
+  })
 
   test('an endpoint that is a web page, not storage, says so instead of showing the page', async () => {
     const page = '<!doctype html><html><body>Sign in</body></html>'
@@ -1471,7 +1469,7 @@ describe('backup storage that goes wrong', () => {
       await s.stop()
       void s3.stop()
     }
-  }, 30_000)
+  })
 
   test('a restore whose download stops answering gives up as a backup does, and changes nothing', async () => {
     const s3 = startS3()
@@ -1497,7 +1495,7 @@ describe('backup storage that goes wrong', () => {
       await s.stop(true)
       void s3.stop()
     }
-  }, 60_000)
+  })
 
   test('an encrypted backup whose download stops answering says so, not that it is damaged', async () => {
     const s3 = startS3()
@@ -1526,7 +1524,7 @@ describe('backup storage that goes wrong', () => {
       await s.stop(true)
       void s3.stop()
     }
-  }, 60_000)
+  })
 })
 
 describe('an export made while things change', () => {
@@ -1584,7 +1582,7 @@ describe('an export made while things change', () => {
       (id) => !counts.has(id),
     )
     expect({ twice: twice.length, missing: missing.length }).toEqual({ twice: 0, missing: 0 })
-  }, 60_000)
+  })
 })
 
 const KEY = { secretAccessKey: 's3-secret-value' }
@@ -1613,7 +1611,7 @@ describe('backup storage errors in plain words', () => {
       await s.stop()
       void s3.stop()
     }
-  }, 30_000)
+  })
 })
 
 describe('restoring a backup that is not whole', () => {
@@ -1650,5 +1648,5 @@ describe('restoring a backup that is not whole', () => {
       await s.stop()
       void s3.stop()
     }
-  }, 30_000)
+  })
 })

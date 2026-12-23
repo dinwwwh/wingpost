@@ -85,7 +85,7 @@ describe('preview a post', () => {
     expect(await pv.locator('.pvf-item').first().innerText()).toContain('@me_x')
     expect(await pv.locator('.pv-link').innerText()).toBe('#launch')
     await close()
-  }, 30_000)
+  })
 
   test('an address typed without https:// shows as a link where the platform links it', async () => {
     const post = {
@@ -101,7 +101,7 @@ describe('preview a post', () => {
     await see(pv, 'Docs at wingpost.app/docs')
     expect(await pv.locator('.pv-link').count()).toBe(0)
     await close()
-  }, 30_000)
+  })
 
   test('Facebook shows the thread and the first comment as comments by the Page', async () => {
     const pv = await preview(
@@ -121,7 +121,7 @@ describe('preview a post', () => {
     // A short post with nothing attached shows in large type, as Facebook does.
     expect(await pv.locator('.pv-big').innerText()).toBe('Big news today')
     await close()
-  }, 30_000)
+  })
 
   test('Telegram shows the thread joined in one message, and Discord as messages', async () => {
     let pv = await preview(
@@ -137,7 +137,7 @@ describe('preview a post', () => {
     expect(await pv.locator('.pv-text').allInnerTexts()).toEqual(['One', 'Two'])
     expect(await pv.innerText()).toContain('9:00 AM') // the post's time, like Discord shows it
     await close()
-  }, 30_000)
+  })
 
   test('a long post on LinkedIn is cut with "…more", which opens it', async () => {
     const long = Array.from({ length: 12 }, (_, i) => `Line ${i + 1} of a long story.`).join(' ')
@@ -148,7 +148,7 @@ describe('preview a post', () => {
     expect(await more.count()).toBe(0)
     expect(await pv.locator('.pv-text').innerText()).toBe(long)
     await close()
-  }, 30_000)
+  })
 
   test('a link with no photo shows the link card the page asks for', async () => {
     const pv = await preview(
@@ -162,7 +162,7 @@ describe('preview a post', () => {
     await page.getByRole('dialog').getByRole('button', { name: 'Preview on Telegram' }).click()
     await see(page.getByRole('dialog').locator('.pvc'), 'Self-hosted posting')
     await close()
-  }, 30_000)
+  })
 
   test('each thread post shows its own link card, and a card shows beside files where the platform shows one', async () => {
     const pv = await preview(
@@ -200,7 +200,7 @@ describe('preview a post', () => {
     await see(page.getByRole('dialog').locator('.pv-p-linkedin'))
     expect(await pv3.locator('.pvc').count()).toBe(0)
     await close()
-  }, 30_000)
+  })
 
   test('photos are laid out as each platform does, and push out the link card', async () => {
     const files = []
@@ -227,7 +227,7 @@ describe('preview a post', () => {
     await see(pv.locator('.pvm-alt'))
     expect(await pv.locator('.pvm img').count()).toBe(4)
     await close()
-  }, 30_000)
+  })
 
   test('a video goes alone, with a play button', async () => {
     const v = await uploadMp4(c)
@@ -240,7 +240,7 @@ describe('preview a post', () => {
     expect(await pv.locator('.pvm img').count()).toBe(0)
     expect(await pv.locator('.pvm-play').count()).toBe(1)
     await close()
-  }, 30_000)
+  })
 
   test('each account shows its own profile picture, or its first letter when it has none', async () => {
     const chans = await c.ok('channels.list')
@@ -266,7 +266,7 @@ describe('preview a post', () => {
     await see(pv.locator('.pv-av'))
     expect(await pv.locator('.pv-av img').count()).toBe(0)
     await close()
-  }, 30_000)
+  })
 
   test('a link card follows short links, and reads big pages and older ones', async () => {
     const card = (path: string) => c.ok('posts.linkCard', { url: `https://files.example${path}` })
@@ -317,7 +317,7 @@ describe('preview a post', () => {
     ]).toEqual([1, 0])
     await close()
     await c.ok('channels.remove', { id: 'x-2' })
-  }, 30_000)
+  })
 
   test('on the smallest phone, a long word stays inside every preview', async () => {
     const word = 'y'.repeat(80)
@@ -349,7 +349,7 @@ describe('preview a post', () => {
       expect({ path, cut: await cutOff(small, phone.viewport.width) }).toEqual({ path, cut: [] })
     }
     await ctx.close()
-  }, 30_000)
+  })
 
   test('no errors in the browser console', () => {
     expect(errors).toEqual([])
@@ -408,14 +408,14 @@ describe('the preview shows what is sent, and link cards read safely', () => {
         '@ann.bsky.social',
       ])
       await close()
-    }, 30_000)
+    })
 
     test('on X, a mention at the end of a sentence is linked without its full stop', async () => {
       const pv = await preview({ channels: ['x'], text: 'Thanks @me_x.' }, 'X')
       await see(pv, 'Thanks')
       expect(await pv.locator('.pv-link').allInnerTexts()).toEqual(['@me_x'])
       await close()
-    }, 30_000)
+    })
 
     test('a long post from a paid X account is cut with "Show more", as X shows it', async () => {
       const long = Array.from({ length: 30 }, (_, i) => `Sentence ${i + 1} of a long post.`).join(
@@ -429,7 +429,7 @@ describe('the preview shows what is sent, and link cards read safely', () => {
       expect(more.y).toBeGreaterThanOrEqual(text.y)
       expect(more.y + more.height).toBeLessThanOrEqual(text.y + text.height + 2)
       await close()
-    }, 30_000)
+    })
 
     test('a long Instagram caption is cut with "more", as Instagram shows it', async () => {
       const pic = await uploadPng(c, 'ig.png', 'A dot')
@@ -443,7 +443,7 @@ describe('the preview shows what is sent, and link cards read safely', () => {
       await see(pv, 'Line 1 ')
       await see(pv.getByRole('button', { name: /more/i }))
       await close()
-    }, 30_000)
+    })
   })
 
   describe('preview a post: link cards', () => {
@@ -540,7 +540,7 @@ describe('the preview shows what is sent, and link cards read safely', () => {
       ).toContain('Wingpost')
       const r = await within(15_000, c2.ok('posts.linkCard', { url: 'https://slow.example/page' }))
       expect(r.done).toBe(true)
-    }, 30_000)
+    })
 
     test('a Bluesky post with a link to a page that keeps sending still goes out', async () => {
       // Through the same proxy, a post with an ordinary link goes out at once.
@@ -560,6 +560,6 @@ describe('the preview shows what is sent, and link cards read safely', () => {
         waitForPost(c2, p.id, 'published', 20_000).catch(() => null),
       )
       expect(r.done && r.v).toBeTruthy()
-    }, 30_000)
+    })
   })
 })

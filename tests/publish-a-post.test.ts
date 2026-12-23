@@ -884,7 +884,7 @@ describe('publishing a post', () => {
     for (const p of posts) await waitForPost(c, p.id, 'published', 30_000)
     // One photo is opened at a time (about 100 MB, up to 190 on a busy machine), not all 24.
     expect(rise()).toBeLessThan(300)
-  }, 40_000)
+  })
 
   test('a Threads post with more than five links is refused before anything is sent', async () => {
     await connectThreads(c)
@@ -1718,7 +1718,7 @@ describe('publishing a post', () => {
     expect((await c.ok('posts.get', { id: p.id })).status).toBe('scheduled')
     const done = await waitForPost(c, p.id, 'published', 10_000)
     expect(done.publishedAt.getTime()).toBeGreaterThanOrEqual(at.getTime())
-  }, 20_000)
+  })
 
   test('a post that is too long, in the past or has no channels is refused with a reason', async () => {
     const save = (input: object) => c.err('posts.save', { channels: ['x'], text: 'hi', ...input })
@@ -1792,7 +1792,7 @@ describe('publishing a post', () => {
     const log = (await c.ok<any[]>('audit.list', { q: 'Flaky' })).map((e) => e.summary)
     expect(log).toContain('Retried “Flaky” on X')
     expect(log.some((e) => e.startsWith('Could not publish “Flaky” on X.'))).toBe(true)
-  }, 30_000)
+  })
 
   test('a failed post dragged to a later time goes out then', async () => {
     // A web page from a firewall in front of X shows as its title, not as HTML.
@@ -1949,7 +1949,7 @@ describe('publishing a post', () => {
     expect(calls()).toBe(5)
     // Two tries: the blip and the one that went out.
     expect(done.attempts).toBe(2)
-  }, 30_000)
+  })
 
   test("a Mastodon limit waits for the server's reset time", async () => {
     up.fail['social.example/api/v1/statuses'] = {
@@ -2054,7 +2054,7 @@ describe('publishing a post', () => {
     expect((await c.ok('audit.list', { action: 'post.takedown' }))[0].summary).toMatch(
       /^Deleting the post “Daily cap” on .+, taking it down there first$/,
     )
-  }, 30_000)
+  })
 
   test('a big upload on a slow line gets more time', async () => {
     // A valid PNG with 2 MB of padding after it, on a line where the answer takes 2.5 s.
@@ -2079,7 +2079,7 @@ describe('publishing a post', () => {
     expect([done.status, done.failReason]).toEqual(['published', null])
     // In one try: the first did not time out.
     expect(up.find((x) => x.path.endsWith('/555/photos'))).toHaveLength(1)
-  }, 20_000)
+  })
 
   test('a platform that never answers times out and is retried', async () => {
     up.fail['com.atproto.repo.createRecord'] = { status: 200, body: {}, hangMs: 40_000, times: 1 }
@@ -2097,7 +2097,7 @@ describe('publishing a post', () => {
       action: 'now',
     })
     await waitForPost(c, q.id, 'published')
-  }, 30_000)
+  })
 
   test('a slow channel does not hold up the others', async () => {
     // Bluesky goes first and answers just inside the time limit.
@@ -2137,7 +2137,7 @@ describe('publishing a post', () => {
     await waitForPost(c, x.id, 'published', 1500)
     expect((await c.ok('posts.get', { id: slow[5].id })).status).not.toBe('published')
     for (const p of slow) await waitForPost(c, p.id, 'published', 8000)
-  }, 20_000)
+  })
 
   test('pausing the queue stops posts still waiting their turn on a channel', async () => {
     up.fail['com.atproto.repo.createRecord'] = {
@@ -2170,7 +2170,7 @@ describe('publishing a post', () => {
       .find((x) => x.path.endsWith('createRecord'))
       .map((x: any) => x.body.record.text)
     expect(texts).toEqual(['Lined up 1', 'Lined up 2', 'Lined up 3'])
-  }, 20_000)
+  })
 
   test('an expired sign-in fails at once, says to reconnect, and marks the channel', async () => {
     up.fail['graph.facebook.com/v25.0/555/feed'] = {
@@ -2769,7 +2769,7 @@ describe('many posts at once', () => {
       await s2.stop()
       await up2.stop()
     }
-  }, 30_000)
+  })
 })
 
 describe('channels and limits', () => {
@@ -3290,7 +3290,7 @@ describe('publishing to X', () => {
     } finally {
       delete up2.fail['api.x.com/2/tweets']
     }
-  }, 30_000)
+  })
 
   test('alt text X turns away for a moment is sent again, so the photo goes out with it', async () => {
     const m = await uploadPng(c2, 'alt.png', 'A chart of sales by month')
