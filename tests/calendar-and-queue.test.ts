@@ -869,7 +869,7 @@ describe('the Calendar and Queue screens', () => {
         channels: ['x'],
         text: `June ${day}`,
         action,
-        scheduledAt: new Date(`2027-06-${day}T12:00:00Z`),
+        scheduledAt: new Date(`2099-06-${day}T12:00:00Z`),
       })
     const page = await open()
     await page.setViewportSize({ width: 1200, height: 900 })
@@ -878,8 +878,8 @@ describe('the Calendar and Queue screens', () => {
       await answer.promise
       await r.continue()
     })
-    await page.goto(s2.base + '?d=2027-06-16')
-    await shows(page.locator('.cal-range'), 'Jun 14 – 20, 2027')
+    await page.goto(s2.base + '?d=2099-06-16')
+    await shows(page.locator('.cal-range'), 'Jun 15 – 21, 2099')
     const top = async () => (await page.locator('.calw').boundingBox())!.y
     const before = await top()
     answer.resolve()

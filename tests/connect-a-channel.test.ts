@@ -1833,6 +1833,27 @@ describe('switching accounts and starting over', () => {
     const made = up.find((x) => x.path.endsWith('createRecord')).map((x: any) => x.body.repo)
     expect(made).toEqual(['did:plc:work'])
 
+    // A Test of wrong keys, refused only after the right ones connected, takes nothing back.
+    up.fail['com.atproto.server.createSession'] = {
+      status: 401,
+      body: { error: 'AuthenticationRequired', message: 'Invalid identifier or password' },
+      hangMs: 700,
+      times: 1,
+    }
+    up.clear()
+    const wrong = c.ok('channels.test', { id: 'bluesky' })
+    await until(async () => up.find((x) => x.path.endsWith('createSession')).length > 0)
+    await c.ok('channels.saveKeys', {
+      id: 'bluesky',
+      keys: { handle: 'me.bsky.social', appPassword: BSKY },
+    })
+    expect((await c.ok('channels.test', { id: 'bluesky' })).ok).toBe(true)
+    expect((await wrong).error).toBe('The channel changed while this test ran. Test again.')
+    expect((await c.ok<any[]>('channels.list')).find((x) => x.id === 'bluesky')).toMatchObject({
+      status: 'ok',
+      lastError: null,
+    })
+
     up.fail['graph.threads.net/v1.0/me'] = { ...slow }
     up.clear()
     const again = c.ok('channels.test', { id: 'threads' })
