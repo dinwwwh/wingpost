@@ -191,7 +191,7 @@ export type Account = {
   limit?: number
   /** The server's limits could not be read this time: the saved ones stay. */
   keepLimits?: boolean
-  media?: Pick<Media, 'maxImageBytes' | 'maxVideoBytes' | 'maxPixels' | 'maxVideoPixels'>
+  media?: Partial<Media>
 }
 
 /** Stored state for a connection. `keys` are what the user pasted, `token` is what OAuth or login returned. */
