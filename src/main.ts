@@ -36,7 +36,7 @@ import {
 import { errMsg } from './core/errors'
 import { shellArg } from './core/files'
 import { allMigrations, Instance } from './core/instance'
-import { lockData, makeDataDir } from './core/running'
+import { diskFull, lockData, makeDataDir } from './core/running'
 import { type Scope, SCOPE_LABEL, SCOPES } from './core/scopes'
 import { createFetchHandler } from './core/server'
 import { loadWebAssets } from './web/assets'
@@ -280,7 +280,7 @@ async function run(cmd: string, args: string[], flags: Flags) {
       renameSync(part, file)
     } catch (e) {
       rmSync(part, { force: true })
-      throw e
+      throw diskFull(dirname(file), e) ?? e
     } finally {
       process.off('SIGINT', stop)
       process.off('SIGTERM', stop)

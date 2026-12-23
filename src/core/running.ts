@@ -3,6 +3,7 @@ import { accessSync, constants, existsSync, mkdirSync, rmSync, statfsSync, statS
 import { join } from 'node:path'
 
 import { BRAND } from '../brand'
+import { UserError } from './errors'
 
 /**
  * Takes the data folder for a command that must be alone on it: the server, restore or rollback.
@@ -70,7 +71,7 @@ export function makeDataDir(dataDir: string) {
 }
 
 /** A write failed for want of space (SQLite says only "disk I/O error" when it cannot grow a file). */
-export function diskFull(dir: string, e: any): Error | null {
+export function diskFull(dir: string, e: any): UserError | null {
   const code = String(e?.code ?? '')
   let full = code === 'SQLITE_FULL' || code === 'ENOSPC'
   if (!full && code.startsWith('SQLITE_IOERR'))
@@ -79,7 +80,7 @@ export function diskFull(dir: string, e: any): Error | null {
       full = fs.bavail * fs.bsize < 1024 * 1024
     } catch {}
   return full
-    ? new Error(`The disk holding ${dir} is full. Free some space, then try again.`, { cause: e })
+    ? new UserError(`The disk holding ${dir} is full. Free some space, then try again.`)
     : null
 }
 

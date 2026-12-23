@@ -128,8 +128,8 @@ export function extractTo(file: string, e: TarIndexEntry, dest: string, mode?: n
     for (let done = 0; done < e.size;) {
       const n = readSync(src, buf, 0, Math.min(buf.length, e.size - done), e.offset + done)
       if (n <= 0) throw new Error('The archive is cut short')
-      writeSync(out, buf, 0, n)
-      done += n
+      // A disk that fills up can take only part of a piece: the rest is tried again, which says so.
+      done += writeSync(out, buf, 0, n)
     }
   } finally {
     closeSync(src)
