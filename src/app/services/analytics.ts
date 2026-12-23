@@ -77,6 +77,8 @@ async function refresh(inst: Instance, since: Date, channel?: string): Promise<S
         ),
       ),
     )
+    // In the order they went out: X is asked for a stretch of time.
+    .orderBy(postTargets.publishedAt)
     .all()
     .filter(ownedNow(inst))
   // Channels at the same time: each platform answers at its own pace.
