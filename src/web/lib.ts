@@ -99,11 +99,14 @@ export const queryClient = new QueryClient({
     },
   },
 })
-/** After any change, refetch what is on screen. The app is small, so this is cheap and always right. */
-export async function refresh() {
+/**
+ * After any change, refetch what is on screen, or only the queries under `queryKey`. The app is
+ * small, so this is cheap and always right.
+ */
+export async function refresh(queryKey?: readonly unknown[]) {
   // A first load on its way may have been read before the change, and is not asked again by itself.
-  await queryClient.cancelQueries({ predicate: (q) => q.state.data === undefined })
-  await queryClient.invalidateQueries()
+  await queryClient.cancelQueries({ queryKey, predicate: (q) => q.state.data === undefined })
+  await queryClient.invalidateQueries({ queryKey })
 }
 
 export type State = Awaited<ReturnType<typeof api.state>>

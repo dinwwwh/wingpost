@@ -11,7 +11,7 @@ import {
   initial,
   isPhone,
   orpc,
-  queryClient,
+  refresh,
   showDetail,
   when,
   withMention,
@@ -109,11 +109,11 @@ export function Inbox() {
   React.useEffect(() => {
     if (th?.key === cur) void t.refetch()
   }, [listed?.at.getTime(), listed?.count])
-  // Reading an unread one marks it read (Draft and up): update the badge and the list, not the thread just loaded.
+  // Reading one marks it read (Draft and up): update the badge and the list, not the thread just loaded.
   React.useEffect(() => {
-    if (!t.data || !canDraft || !threads.find((x) => x.key === t.data.key)?.unread) return
-    void queryClient.invalidateQueries({ queryKey: orpc.state.key() })
-    void queryClient.invalidateQueries({ queryKey: orpc.inbox.threads.key() })
+    if (!t.data || !canDraft) return
+    void refresh(orpc.state.key())
+    if (listed?.unread) void refresh(orpc.inbox.threads.key())
   }, [t.dataUpdatedAt])
 
   async function send(e: React.FormEvent) {

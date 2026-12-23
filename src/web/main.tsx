@@ -3,7 +3,17 @@ import * as React from 'react'
 import { createRoot } from 'react-dom/client'
 
 import { type AppCtx, channelsFor, Ctx, OfflineBar, RouteCtx, useApp, useRoute } from './ctx'
-import { allows, BASE, errMsg, orpc, pollPosts, pushAgain, queryClient, SCOPE_LABEL } from './lib'
+import {
+  allows,
+  BASE,
+  errMsg,
+  orpc,
+  pollPosts,
+  pushAgain,
+  queryClient,
+  refresh,
+  SCOPE_LABEL,
+} from './lib'
 import { Analytics } from './pages/Analytics'
 import { Calendar } from './pages/Calendar'
 import { type ComposeInit, Composer } from './pages/Composer'
@@ -91,7 +101,7 @@ function Signed() {
     if (seenCounts.current === counts) return
     const first = seenCounts.current === undefined || seenCounts.current === 'undefined'
     seenCounts.current = counts
-    if (!first) void queryClient.invalidateQueries({ queryKey: orpc.posts.key() })
+    if (!first) void refresh(orpc.posts.key())
   }, [counts])
   // A reply the badge counts is in the Inbox list too, not only at its next poll.
   const unread = st.data?.unread
@@ -99,7 +109,7 @@ function Signed() {
   React.useEffect(() => {
     if (seenUnread.current === unread) return
     seenUnread.current = unread
-    void queryClient.invalidateQueries({ queryKey: orpc.inbox.threads.key() })
+    void refresh(orpc.inbox.threads.key())
   }, [unread])
   const boot = st.data?.boot
   React.useEffect(() => {
