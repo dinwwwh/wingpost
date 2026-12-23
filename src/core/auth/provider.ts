@@ -62,6 +62,8 @@ export class SingleUserProvider implements AuthProvider {
   route(req: Request) {
     const p = new URL(req.url).pathname
     const base = this.inst.basePath
+    // Read at the host's root, whatever path the app is under (RFC 8414, 9728).
+    if (p.startsWith('/.well-known/')) return { inst: this.inst, path: p.slice(1) }
     // "/wp" (no last slash) is outside the app's scope and its service worker: it goes to "/wp/".
     if (!p.startsWith(base)) return null
     return { inst: this.inst, path: p.slice(base.length) }

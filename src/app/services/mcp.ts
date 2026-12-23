@@ -784,6 +784,8 @@ export async function handleMcp(
   inst: Instance,
   req: Request,
   actor: Actor | null,
+  /** The WWW-Authenticate header for a caller without a token. */
+  signIn: string,
 ): Promise<Response> {
   if (req.method === 'DELETE') return new Response(null, { status: 204 })
   if (req.method !== 'POST')
@@ -797,7 +799,7 @@ export async function handleMcp(
           ? 'This token is wrong or was revoked. Make a new one in Settings › MCP.'
           : 'Send an access token as Authorization: Bearer <token>',
       },
-      { status: 401, headers: { 'www-authenticate': 'Bearer' } },
+      { status: 401, headers: { 'www-authenticate': signIn } },
     )
   inst.auth.touchApiToken(actor.id)
 
@@ -917,7 +919,7 @@ const MAX_BODY = 20 * 1024 * 1024
 const MAX_BATCH = 20
 
 /** The body as text, or null past `max` bytes (stops reading there). */
-async function readCapped(req: Request, max: number): Promise<string | null> {
+export async function readCapped(req: Request, max: number): Promise<string | null> {
   const parts: Uint8Array[] = []
   let size = 0
   for await (const part of req.body ?? []) {

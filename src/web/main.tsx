@@ -17,6 +17,7 @@ import {
 import { Analytics } from './pages/Analytics'
 import { Calendar } from './pages/Calendar'
 import { type ComposeInit, Composer } from './pages/Composer'
+import { Connect } from './pages/Connect'
 import { Inbox } from './pages/Inbox'
 import { Media } from './pages/Media'
 import { Queue } from './pages/Queue'
@@ -134,7 +135,8 @@ function Signed() {
   }, [show])
   // A group or channel deleted is forgotten: a new channel may get the same id later.
   if (st.data && show !== 'all' && !channelsFor(st.data, show)) setShowState('all')
-  const tab = useRoute().path.split('/')[0]
+  const { path } = useRoute()
+  const tab = path.split('/')[0]
   // The first load failed (a bad connection, a restarting server): say so, not a blank page.
   if (!st.data)
     // Kept while it asks again, as for `me`.
@@ -163,7 +165,9 @@ function Signed() {
   }
   return (
     <Ctx.Provider value={ctx}>
-      {!s.setupDone && scope === 'full' ? (
+      {path === 'oauth/authorize' ? (
+        <Connect />
+      ) : !s.setupDone && scope === 'full' ? (
         <Setup />
       ) : (
         <>

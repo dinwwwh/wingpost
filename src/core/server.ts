@@ -142,8 +142,7 @@ export function createFetchHandler(opts: {
       const home = opts.provider.home?.(req)
       const { pathname } = new URL(req.url)
       if (home && pathname.includes('/api/rpc/')) return moved(home)
-      // Machine-read addresses at the host's root (an MCP client asking for OAuth) get a plain 404.
-      return home && ['GET', 'HEAD'].includes(req.method) && !pathname.startsWith('/.well-known/')
+      return home && ['GET', 'HEAD'].includes(req.method)
         ? new Response(null, { status: 302, headers: { location: home } })
         : new Response('Not found', { status: 404 })
     }
@@ -222,7 +221,7 @@ export function createFetchHandler(opts: {
       // HEAD too: uptime monitors and curl -I ask that way.
       (req.method === 'GET' || req.method === 'HEAD') &&
       !path.startsWith('api/') &&
-      // Machine-read addresses (an MCP client asking for OAuth after a 401) get a plain 404.
+      // Machine-read addresses the app does not have get a plain 404.
       !path.startsWith('.well-known/') &&
       !/\.[a-z0-9]{2,5}$/i.test(path)
     ) {
