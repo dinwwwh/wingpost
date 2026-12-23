@@ -181,27 +181,23 @@ export const discord: Platform = {
         msg = await call(ctx, 'Discord post', form(), thread)
       } catch (e) {
         if (!(e instanceof ApiError) || e.status !== 400 || !/thread_name/.test(e.message)) throw e
+        if (!token?.forum) ctx.saveToken({ ...token, forum: true } satisfies Token)
         if (i) {
-          // A forum post picked up again after its first part went out: a forum thread's id is
-          // its first message's.
+          // Picked up again with a new webhook, after the first part opened the forum post.
           thread = ids[0]
           msg = await call(ctx, 'Discord post', form(), thread)
-          channel = msg.channel_id ?? thread
-          ids[i] = String(msg.id ?? '')
-          progress.created(i, ids[i])
-          continue
+        } else {
+          // A new forum post needs a title: its first line.
+          const title =
+            part.text
+              .trim()
+              .split('\n')[0]
+              .trim()
+              .slice(0, 100)
+              .replace(/[\uD800-\uDBFF]$/, '') || 'New post'
+          msg = await call(ctx, 'Discord post', form(title))
+          thread = msg.channel_id
         }
-        // A webhook in a forum channel needs a title for the new forum post: its first line.
-        if (!token?.forum) ctx.saveToken({ ...token, forum: true } satisfies Token)
-        const title =
-          part.text
-            .trim()
-            .split('\n')[0]
-            .trim()
-            .slice(0, 100)
-            .replace(/[\uD800-\uDBFF]$/, '') || 'New post'
-        msg = await call(ctx, 'Discord post', form(title))
-        thread = msg.channel_id
       }
       channel = msg.channel_id ?? channel
       ids[i] = String(msg.id ?? '')
