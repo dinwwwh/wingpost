@@ -369,7 +369,13 @@ export function Calendar() {
                           )
                         })}
                         {d === t && nowH >= hStart && nowH < hEnd && (
-                          <div className="now" style={{ top: (hoursIn(nowZ.time) - hStart) * HH }}>
+                          <div
+                            className="now"
+                            // Its dot stays inside: past the end, the calendar would scroll by a hair.
+                            style={{
+                              top: Math.min((nowH - hStart) * HH, (hEnd - hStart) * HH - 6),
+                            }}
+                          >
                             <span className="now-dot"></span>
                           </div>
                         )}

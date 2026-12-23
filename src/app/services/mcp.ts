@@ -473,7 +473,7 @@ const ALL: Tool[] = [
     desc: 'Reply to a comment as you',
     scope: 'write',
     hints: { openWorld: true },
-    input: conversation.extend({ text: z.string().max(10000) }),
+    input: conversation.extend({ text: posts.words.max(10000) }),
     run: (inst, a, actor) => {
       checkRead(inst, a)
       return inbox.reply(inst, actor, a.thread_key, a.text, a.last_read)

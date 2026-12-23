@@ -950,7 +950,10 @@ describe('the web app', () => {
   test('between a phone and a laptop, the top bar fits, with New post in view', async () => {
     // A Draft session has the widest bar: its access label as well as New post.
     const page = track(await browser.newPage({ viewport: { width: 1024, height: 700 } }))
+    // Just before the last hour the calendar shows ends: the line for now stays inside it.
+    await page.clock.setFixedTime(new Date(new Date().toISOString().slice(0, 10) + 'T21:54+07:00'))
     await login(page, 'draft', 'Tablet')
+    await see(page.locator('.now'))
     for (const width of [641, 700, 768, 834, 900, 1000]) {
       await page.setViewportSize({ width, height: 700 })
       await see(page.getByRole('button', { name: 'New post', exact: true }))
@@ -1696,6 +1699,61 @@ describe('first-run setup, signing in and the installed app', () => {
         await fresh.stop()
       }
     })
+  })
+
+  test('in Safari, which does not focus a clicked button: Save on Setup says it saved, "Click again" goes when you click elsewhere, and after Send you can type on', async () => {
+    const fresh = await startServer({ upstream: up.url })
+    const page = await browser.newPage()
+    await page.addInitScript(() =>
+      addEventListener('mousedown', (e) => {
+        if (e.defaultPrevented || !(e.target as Element).closest('button')) return
+        e.preventDefault()
+        ;(document.activeElement as HTMLElement).blur()
+      }),
+    )
+    try {
+      await unlock(page, fresh)
+      await see(page.getByRole('heading', { name: 'Where do you post?' }))
+      await page.locator('#public-url').fill('https://post.example.com')
+      await page.getByRole('button', { name: 'Save' }).click()
+      await see(page.locator('.toast'), 'Public URL saved')
+
+      const c = await signIn(fresh, 'full', 'API')
+      await c.ok('settings.finishSetup')
+      await connectAll(c)
+      const p = await c.ok('posts.save', { channels: ['x'], text: 'Out now', action: 'now' })
+      const conv = (await waitForPost(c, p.id, 'published')).targets[0].remoteId
+      up.state.xMentions = [
+        {
+          id: '985',
+          text: 'Is it out?',
+          author_id: '7',
+          conversation_id: conv,
+          created_at: new Date().toISOString(),
+        },
+      ]
+      await c.ok('inbox.sync')
+      await page.goto(fresh.base + 'inbox')
+      await see(page.locator('.ib-pane .bubble'), 'Is it out?')
+      await page.locator('#reply-in').fill('Yes')
+      await page.getByRole('button', { name: 'Send' }).click()
+      await see(page.locator('.toast'), 'Reply sent')
+      await page.keyboard.type('And more')
+      expect(await page.locator('#reply-in').inputValue()).toBe('And more')
+
+      await page.goto(fresh.base + 'settings/mcp')
+      await page.getByLabel('Token name').fill('Notes app')
+      await page.getByRole('button', { name: 'Create token' }).click()
+      await page.getByRole('button', { name: 'Revoke' }).click()
+      await see(page.getByRole('button', { name: 'Click again to revoke' }))
+      await page.getByLabel('Token name').click()
+      await page
+        .getByRole('button', { name: 'Click again to revoke' })
+        .waitFor({ state: 'hidden', timeout: 2000 })
+    } finally {
+      await page.close()
+      await fresh.stop()
+    }
   })
 
   describe('signing in', () => {

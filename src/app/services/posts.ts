@@ -300,9 +300,13 @@ export const MAX_FILES = 20
 
 /**
  * Text as written, each letter with its accents as one character: text copied from a Mac's file name
- * or a PDF may hold them apart, and a #tag written so is another tag.
+ * or a PDF may hold them apart, and a #tag written so is another tag. An agent on Windows ends lines
+ * with two characters, which would count twice.
  */
-const words = z.string().normalize('NFC')
+export const words = z
+  .string()
+  .normalize('NFC')
+  .overwrite((s) => s.replace(/\r\n?/g, '\n'))
 
 /** What a saved post may hold, the same for the app and for AI agents. */
 export const saveInput = z.object({

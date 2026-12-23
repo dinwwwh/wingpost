@@ -125,6 +125,8 @@ export function Inbox() {
     e.preventDefault()
     if (!cur || !reply.trim() || busy || left < 0) return
     setBusy(true)
+    // Send is off while it sends: the keyboard goes back to the reply box, not the top of the page.
+    document.getElementById('reply-in')?.focus()
     const key = cur
     const text = reply
     if (await act(api.inbox.reply({ key, text, seen: th?.latest }), 'Reply sent'))
@@ -134,8 +136,6 @@ export function Inbox() {
         return more ? { ...rest, [key]: more } : rest
       })
     setBusy(false)
-    // Send is off while it sends: the keyboard goes back to the reply box, not the top of the page.
-    if (document.activeElement === document.body) document.getElementById('reply-in')?.focus()
   }
   async function done() {
     if (!th) return

@@ -156,7 +156,13 @@ export function PublicUrl({
             onBlur={saveOnLeave}
           />
           {(!setup || typed !== null || failed) && changed && (
-            <button type="submit" className="btn" disabled={busy}>
+            <button
+              type="submit"
+              className="btn"
+              disabled={busy}
+              // Safari does not say that the field was left for this button: stay in it.
+              onMouseDown={(e) => e.preventDefault()}
+            >
               Save
             </button>
           )}
