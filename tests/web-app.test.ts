@@ -980,13 +980,17 @@ describe('the web app', () => {
     await uploadPng(c, 'side.png', '')
     const page = track(await browser.newPage({ viewport: { width: 740, height: 330 } }))
     await login(page, 'full', 'Sideways')
-    // How much of it is on screen.
+    // How much of it is on screen, not counting what a box that scrolls hides.
     const inView = (l: Locator) =>
-      l.evaluate((el) => {
-        const b = el.getBoundingClientRect()
-        const to = document.elementFromPoint(b.x + b.width / 2, Math.max(b.y, 0) + 10)
-        return el.contains(to) ? Math.min(b.bottom, innerHeight) - Math.max(b.top, 0) : 0
-      })
+      l.evaluate(
+        (el) =>
+          new Promise<number>((ok) =>
+            new IntersectionObserver(([x], o) => {
+              o.disconnect()
+              ok(x.intersectionRect.height)
+            }).observe(el),
+          ),
+      )
     await page.getByRole('button', { name: 'New post' }).first().click()
     await page.locator('#cm-text').click()
     await until(async () => (await inView(page.locator('#cm-text'))) > 150)
