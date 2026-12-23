@@ -286,7 +286,7 @@ export function Analytics() {
                 <button
                   type="button"
                   className="tpost-text"
-                  onClick={() => compose({ id: t.postId })}
+                  onClick={() => compose({ id: t.postId, show: t.channelId })}
                 >
                   {t.text}
                 </button>

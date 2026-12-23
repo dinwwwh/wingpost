@@ -69,8 +69,7 @@ function Root() {
     refetchOnWindowFocus: (q) => (q.state.data?.signedIn ? false : 'always'),
     refetchInterval: (q) => (q.state.status === 'error' ? 5000 : false),
   })
-  // Kept while it asks again: a query with no data has no error during a retry.
-  if (me.isLoading && !me.errorUpdateCount) return null
+  if (me.isLoading && !unanswered(me)) return null
   return (
     <RouteCtx.Provider value={{ path, go }}>
       {me.data?.signedIn ? (
@@ -84,6 +83,10 @@ function Root() {
     </RouteCtx.Provider>
   )
 }
+
+/** Failed at least once: said from the first failure, and kept while it asks again. */
+const unanswered = (q: { failureCount: number; errorUpdateCount: number }) =>
+  q.failureCount > 0 || q.errorUpdateCount > 0
 
 function Signed() {
   // Coming back to the tab always asks again, so a restarted server (an upgrade, a restore) is seen.
@@ -139,10 +142,7 @@ function Signed() {
   const tab = path.split('/')[0]
   // The first load failed (a bad connection, a restarting server): say so, not a blank page.
   if (!st.data)
-    // Kept while it asks again, as for `me`.
-    return st.errorUpdateCount > 0 || st.isPaused ? (
-      <Unreachable retry={() => void st.refetch()} />
-    ) : null
+    return unanswered(st) || st.isPaused ? <Unreachable retry={() => void st.refetch()} /> : null
   const s = st.data
   const scope = s.actor.scope
   const showChannels = channelsFor(s, show)

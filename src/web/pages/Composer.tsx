@@ -58,6 +58,8 @@ export type ComposeInit = {
   date?: string
   time?: string
   channels?: string[]
+  /** Opens on what this channel got: its version and its preview. */
+  show?: string
   media?: M[]
   /** A post to start from, as a new post ("Duplicate"). */
   copy?: Copy
@@ -287,8 +289,10 @@ function Editor({
         : { ...words, channels: chosen, date, time, key },
     )
   }, [opened, text, thread, fc, fcOn, ov, media, chosen, date, time, tried])
-  const [tabPick, setTab] = React.useState<string>('all')
-  const [pv, setPv] = React.useState<string | null>(null)
+  const [tabPick, setTab] = React.useState<string>(
+    init.show && ov[init.show] !== undefined ? init.show : 'all',
+  )
+  const [pv, setPv] = React.useState<string | null>(init.show ?? null)
   const [libOpen, setLibOpen] = React.useState(false)
   const [libWords, setLibWords] = React.useState('')
   // Said once files are in: the newest, whose alt text is next.

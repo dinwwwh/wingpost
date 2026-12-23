@@ -33,6 +33,7 @@ describe('the inbox, media and analytics pages', () => {
     const p = await c.ok('posts.save', {
       channels: ['x', 'bluesky'],
       text: 'Analytics day',
+      overrides: { bluesky: 'Analytics day in the sky' },
       media: [{ id: m.id, alt: 'A cover' }],
       action: 'now',
     })
@@ -80,9 +81,10 @@ describe('the inbox, media and analytics pages', () => {
     await page.getByRole('button', { name: 'Analytics' }).click()
     await see(page.locator('.kpi').nth(1), '500')
     await shot(page, '09-analytics')
-    // A top post opens, to read it whole or use it again.
-    await page.getByRole('button', { name: 'Analytics day' }).first().click()
+    // A top post opens as its channel got it, to read it whole or use it again.
+    await page.getByRole('button', { name: 'Analytics day in the sky' }).click()
     await see(page.getByRole('dialog'), 'Duplicate')
+    expect(await page.getByLabel('Post text').inputValue()).toBe('Analytics day in the sky')
     await page.keyboard.press('Escape')
     await gone(page.getByRole('dialog'))
     await page.setViewportSize({ width: 390, height: 844 })

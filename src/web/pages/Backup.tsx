@@ -328,12 +328,12 @@ function Storage({ b }: { b: BackupState }) {
     })
   const runTest = async () => {
     setTest('busy')
-    try {
-      await api.backup.test(input())
-      setTest({ ok: true, note: 'Connected. Wingpost can write to this bucket.' })
-    } catch (e) {
-      setTest({ ok: false, note: errMsg(e) })
-    }
+    const got = await api.backup.test(input()).then(
+      () => ({ ok: true, note: 'Connected. Wingpost can write to this bucket.' }),
+      (e) => ({ ok: false, note: errMsg(e) }),
+    )
+    // A field changed meanwhile: the answer is about what was there before.
+    setTest((t) => (t === 'busy' ? got : t))
   }
   const remove = async () => {
     if (
