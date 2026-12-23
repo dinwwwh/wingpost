@@ -356,9 +356,9 @@ describe('the composer', () => {
     await see(dialog.getByRole('heading', { name: 'Publishing post' }))
     await see(dialog, 'This post is going out now.')
     // Held to try again later: the composer and the queue say why.
-    await waitForPost(c, p.id, 'scheduled', 15_000)
-    // Paused, so the retry waits while we look.
+    // Paused before the first try ends, so the retry waits while we look.
     await c.ok('settings.setQueuePaused', { paused: true })
+    await waitForPost(c, p.id, 'scheduled', 15_000)
     const held = await c.ok('posts.get', { id: p.id })
     expect(held.failReason).toBeTruthy()
     await page.goto(`${s.base}?post=${p.id}`)

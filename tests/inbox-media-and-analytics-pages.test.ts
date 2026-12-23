@@ -361,6 +361,32 @@ describe('the inbox, media and analytics pages', () => {
     await ctx.close()
   }, 30_000)
 
+  test('a file uploaded while the Media page is still loading shows once it is up', async () => {
+    await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')
+    const page = track(await browser.newPage())
+    await login(page, 'full', 'Desk')
+    // The list is read before the upload, and its answer comes in after it.
+    const uploaded = page.waitForResponse((r) => r.url().includes('/api/media?name='))
+    await page.route(
+      '**/api/rpc/media/list*',
+      async (r) => {
+        const before = await r.fetch()
+        await uploaded
+        await Bun.sleep(500)
+        await r.fulfill({ response: before }).catch(() => {})
+      },
+      { times: 1 },
+    )
+    const asked = page.waitForRequest((r) => r.url().includes('/api/rpc/media/list'))
+    await page.getByRole('button', { name: 'Media' }).click()
+    await asked
+    await page
+      .locator('.med input[type=file]')
+      .setInputFiles({ name: 'early.png', mimeType: 'image/png', buffer: PNG })
+    await see(page.locator('.med-name'), 'early.png')
+    await page.close()
+  }, 30_000)
+
   test('on a tablet the inbox opens at the top of its list, and a long conversation keeps its newest message in view', async () => {
     const fresh = await startServer({ upstream: up.url })
     const at = (min: number) => new Date(Date.now() - min * 60_000).toISOString()
