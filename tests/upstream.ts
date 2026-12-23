@@ -75,7 +75,7 @@ function fieldsOf(list: string) {
 function pick(v: any, fields: Record<string, string>): any {
   if (Array.isArray(v)) return v.map((x) => pick(x, fields))
   if (!v || typeof v !== 'object') return v
-  if (Array.isArray(v.data)) return { ...v, data: pick(v.data, fields) }
+  if (v.data) return { ...v, data: pick(v.data, fields) }
   return Object.fromEntries(
     Object.entries(v)
       .filter(([k]) => k === 'id' || k in fields)
