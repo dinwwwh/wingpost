@@ -164,12 +164,20 @@ describe('the inbox, media and analytics pages', () => {
     const add = db.prepare(
       "insert into media (id, name, kind, mime, size, file_key, created_at) values (?, ?, 'image', 'image/png', 9, ?, ?)",
     )
-    for (let i = before; i < 105; i++) add.run(`many${i}`, `many${i}.png`, `many${i}.png`, i)
+    for (let i = before; i < 106; i++) add.run(`many${i}`, `many${i}.png`, `many${i}.png`, i)
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
     await login(page, 'full', 'Many')
     await page.goto(s.base + 'media')
     const tiles = page.locator('.mtile')
+    await see(page.locator('.qmore'), '100 of 106')
+    // The last one listed deleted from the keyboard: focus goes to the file before it.
+    const name = await tiles.nth(98).locator('.mtile-name').innerText()
+    await tiles.nth(99).press('Enter')
+    const del = page.getByRole('complementary').getByRole('button', { name: /delete/i })
+    await del.press('Enter')
+    await del.press('Enter')
     await see(page.locator('.qmore'), '100 of 105')
+    expect(await page.evaluate(() => document.activeElement?.textContent)).toContain(name)
     expect(await tiles.count()).toBe(100)
     // From the keyboard: focus goes on to the first file it adds.
     await page.getByRole('button', { name: 'Show more' }).press('Enter')
