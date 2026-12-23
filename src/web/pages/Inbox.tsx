@@ -170,14 +170,16 @@ export function Inbox() {
   const [checking, one] = useOneAtATime()
   const sync = () =>
     act(api.inbox.sync(), (r) => {
-      const said = r.failed.length
-        ? `${r.failed.join(' and ')} could not be checked.`
-        : r.added
-          ? `${r.added} new ${r.added === 1 ? 'reply' : 'replies'}`
-          : 'No new replies'
-      if (!r.off.length) return said
       const one = r.off.length === 1
-      return `${said.replace(/\.?$/, '.')} ${r.off.join(' and ')} ${one ? 'was' : 'were'} not checked: ${one ? 'its' : 'their'} reply checks are off.`
+      const said = [
+        r.added
+          ? `${r.added} new ${r.added === 1 ? 'reply' : 'replies'}`
+          : !r.failed.length && 'No new replies',
+        r.failed.length && `${r.failed.join(' and ')} could not be checked`,
+        r.off.length &&
+          `${r.off.join(' and ')} ${one ? 'was' : 'were'} not checked: ${one ? 'its' : 'their'} reply checks are off`,
+      ].filter(Boolean)
+      return said.join('. ') + (r.failed.length || r.off.length ? '.' : '')
     })
 
   const show = (f: typeof filter, c?: string) => {

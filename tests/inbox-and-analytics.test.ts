@@ -1319,7 +1319,8 @@ describe('X API credits', () => {
     expect(up.find((x) => x.path.startsWith('/2/users/42/mentions'))).toHaveLength(1)
   })
 
-  test('replies X sent before a later page failed are kept, and the rest come with the next check', async () => {
+  test('replies X sent before a later page failed are kept and reach your phone, and the rest come with the next check', async () => {
+    up.clear()
     up.state.xMentions = Array.from({ length: 150 }, (_, i) => ({
       id: `pg${i}`,
       text: `paged ${i}`,
@@ -1338,8 +1339,9 @@ describe('X API credits', () => {
         t.snippet.startsWith('paged '),
       ).length
     // X sent (and charged for) the first page: its 100 replies are in the Inbox.
-    expect((await c.ok('inbox.sync')).failed).toEqual(['X'])
+    expect(await c.ok('inbox.sync')).toMatchObject({ added: 100, failed: ['X'] })
     expect(await paged()).toBe(100)
+    await until(async () => up.find((x) => x.path === '/live' && x.headers.topic === 'inbox')[0])
     expect((await c.ok('inbox.sync')).failed).toEqual([])
     expect(await paged()).toBe(150)
   })
