@@ -30,7 +30,7 @@ import {
   today,
   tzLabel,
 } from '../lib'
-import { act, Icon, Seg, Switch, Tile, useMinute, useSettled } from '../ui'
+import { act, Find, Icon, Seg, Switch, Tile, useMinute, useSettled } from '../ui'
 
 type OpenTime = { time: string; channels: string[] }
 type F = 'scheduled' | 'draft' | 'published' | 'failed'
@@ -178,15 +178,7 @@ export function Queue() {
           }}
         />
       </div>
-      <input
-        type="search"
-        className="input qfind"
-        value={words}
-        onChange={(e) => setWords(e.target.value)}
-        maxLength={100}
-        placeholder="Find posts by their words"
-        aria-label="Find posts"
-      />
+      <Find value={words} onChange={setWords} what="posts" />
       {filter !== 'failed' && <FailBar review={() => pick('failed')} />}
       <ReconnectBar />
       <BackupBar />

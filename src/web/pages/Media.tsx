@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import { BRAND } from '../../brand'
+import { hasWords } from '../../core/words'
 import { useApp } from '../ctx'
 import {
   api,
@@ -19,7 +20,7 @@ import {
   url,
   VIDEO_TYPES,
 } from '../lib'
-import { act, ConfirmButton, Icon, Seg, toastError } from '../ui'
+import { act, ConfirmButton, Find, Icon, Seg, toastError } from '../ui'
 
 /**
  * An iPhone photo (HEIC) as a JPEG, where the browser can read it (Safari): the server cannot.
@@ -153,17 +154,23 @@ const FILTERS: [Filter, string][] = [
 const matches = (k: Filter) => (m: MediaItem) =>
   k === 'all' || (k === 'unused' ? !m.used : m.kind === k)
 
+/** Files with all these words in their name or alt text. */
+export const withWords = (items: MediaItem[], q: string) =>
+  q.trim() ? items.filter((m) => hasWords(`${m.name} ${m.alt}`, q.trim())) : items
+
 export function Media() {
   const { canDraft } = useApp()
   const q = useQuery(orpc.media.list.queryOptions())
-  const items = q.data?.items ?? []
+  const [words, setWords] = React.useState('')
+  const all = q.data?.items ?? []
+  const items = withWords(all, words)
   const [f, setF] = React.useState<Filter>('all')
   const [sel, setSel] = React.useState<string | null>(null)
   const { percent, upload, cancel } = useUploads()
   const uploading = percent !== null
   const input = React.useRef<HTMLInputElement>(null)
   const shown = items.filter(matches(f))
-  const cur = items.find((m) => m.id === sel) ?? null
+  const cur = all.find((m) => m.id === sel) ?? null
   const uploadBtn = React.useRef<HTMLButtonElement>(null)
   // The details close with the file: the keyboard goes on to the next file, not the top of the page.
   const deleted = (id: string) => {
@@ -247,6 +254,7 @@ export function Media() {
             </>
           )}
         </div>
+        <Find value={words} onChange={setWords} what="files" by="name or alt text" />
         <div className="med-grid">
           {shown.map((m) => (
             <button
@@ -278,8 +286,10 @@ export function Media() {
         )}
         {q.data && !shown.length && (
           <div className="empty">
-            {items.length
-              ? 'Nothing here.'
+            {all.length
+              ? words.trim()
+                ? 'No file here has these words.'
+                : 'Nothing here.'
               : canDraft
                 ? `No files yet. Upload an image or a video${isPhone() ? '' : ', or drop files here'}.`
                 : 'No files yet.'}

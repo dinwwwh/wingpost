@@ -505,7 +505,7 @@ describe('publishing a post', () => {
       }
       const p = await c.ok('posts.save', post)
       const done = await waitForPost(c, p.id, 'published')
-      const note = 'Instagram left the caption off. Add it in the Instagram app.'
+      const note = 'Instagram: The caption was left off. Add it in the Instagram app.'
       expect(done.targets[0].error).toBe(note)
       // Also when what comes after it fails.
       up.fail['/comments'] = { status: 400, body: { error: { message: 'No', code: 1 } } }

@@ -275,6 +275,8 @@ export function threads(
   opts: {
     filter?: 'all' | 'unread' | 'done'
     channel?: string
+    /** Only conversations with all these words, in a message or a name. The counts too. */
+    q?: string
     withMessages?: boolean
     limit?: number
     /** `next` from an earlier page: the conversations after it, whatever moved to the top since. */
@@ -283,6 +285,7 @@ export function threads(
 ) {
   // One row per conversation, worked out in SQL: the inbox only grows, and this runs every minute.
   const last = sql<number>`max(${inbox.createdAt})`
+  const q = opts.q?.trim()
   const all = inst.db
     .select({
       key: inbox.threadKey,
@@ -293,6 +296,11 @@ export function threads(
     })
     .from(inbox)
     .groupBy(inbox.threadKey)
+    .having(
+      q
+        ? sql`has_words(group_concat(concat_ws(' ', ${inbox.authorName}, ${inbox.authorHandle}, ${inbox.text}), ' '), ${q})`
+        : undefined,
+    )
     .orderBy(desc(last), desc(inbox.threadKey))
     .all()
   const open = all.filter((t) => !t.done)

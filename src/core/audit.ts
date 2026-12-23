@@ -1,10 +1,11 @@
 import { and, desc, eq, gte, like, lt, type SQL } from 'drizzle-orm'
 
 import type { Actor } from './auth/provider'
-import { type DB, hasWords } from './db'
+import type { DB } from './db'
 import { audit } from './schema'
 import { SCOPE_LABEL } from './scopes'
 import { shift } from './time'
+import { hasWords } from './words'
 
 const AUDIT_RETENTION_MS = 90 * 86400_000
 

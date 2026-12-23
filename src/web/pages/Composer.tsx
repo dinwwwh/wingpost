@@ -30,6 +30,7 @@ import {
 import {
   act,
   ConfirmButton,
+  Find,
   Icon,
   Modal,
   notConnected,
@@ -39,7 +40,7 @@ import {
   toast,
   toastError,
 } from '../ui'
-import { Thumb, useUploads } from './Media'
+import { Thumb, useUploads, withWords } from './Media'
 import { Preview } from './Preview'
 
 type M = { id: string; name: string; kind: string; alt: string; path?: string }
@@ -287,6 +288,7 @@ function Editor({
   const [tabPick, setTab] = React.useState<string>('all')
   const [pv, setPv] = React.useState<string | null>(null)
   const [libOpen, setLibOpen] = React.useState(false)
+  const [libWords, setLibWords] = React.useState('')
   // Said once files are in: the newest, whose alt text is next.
   const [added, setAdded] = React.useState<M[]>([])
   // The file just added, whose alt text field takes the focus once (not on later changes).
@@ -837,7 +839,13 @@ function Editor({
               )}
               {libOpen && (
                 <div className="lib" role="group" aria-label="Media library">
-                  {(lib.data?.items ?? [])
+                  <Find
+                    value={libWords}
+                    onChange={setLibWords}
+                    what="files"
+                    by="name or alt text"
+                  />
+                  {withWords(lib.data?.items ?? [], libWords)
                     .filter((l) => !media.some((m) => m.id === l.id))
                     .map((l) => (
                       <button
@@ -847,7 +855,9 @@ function Editor({
                         title={l.name}
                         onClick={() => add([l])}
                       >
-                        <Icon n={l.kind === 'video' ? 'video' : 'image'} />
+                        <span className="lib-th">
+                          <Thumb m={l} size={20} />
+                        </span>
                         <span>{l.name}</span>
                       </button>
                     ))}

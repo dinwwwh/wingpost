@@ -270,7 +270,7 @@ export function instagramPosting(meta: MetaApi) {
         progress.created(
           0,
           ids[0],
-          bare ? 'Instagram left the caption off. Add it in the Instagram app.' : undefined,
+          bare ? 'The caption was left off. Add it in the Instagram app.' : undefined,
         )
       }
       // The first comment, under the post.
