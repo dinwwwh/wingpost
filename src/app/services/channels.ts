@@ -335,10 +335,7 @@ export function setFeature(inst: Instance, id: string, f: Feature, on: boolean) 
   return describe(inst, id)
 }
 
-/**
- * Fetch for platforms. A form streams its files from disk. A network error keeps the address it
- * tried, which can hold a token (Telegram, Discord): it is dropped.
- */
+/** Fetch for platforms. A form streams its files from disk. */
 const quiet =
   (f: typeof fetch): typeof fetch =>
   // @ts-expect-error Bun's fetch type also has preconnect(), which platforms never use.
@@ -352,8 +349,9 @@ const quiet =
     try {
       return await f(input, init)
     } catch (e) {
-      // A network error keeps the address it tried, which can hold a key (Telegram's bot token).
-      // Bun makes some of these fixed in place: clear them, so the real error (and its code) stays.
+      // A network error keeps the address it tried, which can hold a key (Telegram's bot token,
+      // Discord's webhook). Bun makes some of these fixed in place: clear them, so the real error
+      // (and its code) stays.
       if (e && typeof e === 'object' && !Reflect.deleteProperty(e, 'path'))
         Reflect.set(e, 'path', undefined)
       throw e
@@ -378,6 +376,11 @@ const replaced = (inst: Instance, ctx: PlatformCtx) => {
   const s = started.get(ctx)!
   return signInOf(inst, s.id) !== s.signIn
 }
+/** Since the Test or sign-in `ctx` is for began, someone changed the account: what it finds is not wanted. */
+const outdated = (inst: Instance, ctx: PlatformCtx) => {
+  const s = started.get(ctx)!
+  return genOf(inst, s.id) !== s.gen
+}
 
 /**
  * What a platform call needs. `signIn`: the call signs the channel in (Test, Connect), so its token
@@ -390,10 +393,9 @@ export function ctxOf(inst: Instance, r: Row, signIn = false): PlatformCtx {
     scopes: scopesFor(inst, r),
     saveToken: (t) => {
       ctx.token = t
-      const s = started.get(ctx)!
-      if (signIn ? genOf(inst, r.id) !== s.gen : replaced(inst, ctx)) return
+      if (signIn ? outdated(inst, ctx) : replaced(inst, ctx)) return
       inst.secrets.set(tokenName(r.id), t)
-      started.set(ctx, { ...s, signIn: signInOf(inst, r.id) })
+      started.set(ctx, { ...started.get(ctx)!, signIn: signInOf(inst, r.id) })
     },
     fetch: quiet(inst.fetch),
     fetchPublic: (url, max, cut) => fetchPublic(inst, url, max, cut),
@@ -939,20 +941,19 @@ export function saveKeys(inst: Instance, id: string, input: Record<string, strin
 export async function test(inst: Instance, id: string) {
   const p = platformOf(inst, id)
   const ctx = ctxFor(inst, id, true)
+  const changed = () => ({
+    ok: false as const,
+    error: 'The channel changed while this test ran. Test again.',
+    channel: describe(inst, id),
+  })
   try {
     const acc = await settle(inst, row(inst, id), p, ctx, await p.test(ctx))
-    // Other keys saved, another account picked, or disconnected while this ran: the account it
-    // found is not wanted.
-    if (genOf(inst, id) !== started.get(ctx)!.gen)
-      return {
-        ok: false as const,
-        error: 'The channel changed while this test ran. Test again.',
-        channel: describe(inst, id),
-      }
+    if (outdated(inst, ctx)) return changed()
     await connectedAs(inst, id, acc)
     const { picture: _, ...account } = acc // a file, at times: the channel has its link
     return { ok: true as const, account, channel: describe(inst, id) }
   } catch (e) {
+    if (outdated(inst, ctx)) return changed()
     const msg = said(e, ctx.log)
     // Another channel's account: what signed this one in goes, or every post would go out twice.
     if (e instanceof TwinError) {
@@ -1115,18 +1116,16 @@ async function settle(
 ): Promise<Account> {
   // With the sign-in's own context: one replaced meanwhile (other keys, another account picked)
   // saves nothing, and the caller says the channel changed.
-  if (!p.choose || replacedSignIn(inst, ctx)) return acc
+  if (!p.choose || outdated(inst, ctx)) return acc
   const has = (id: string) => !!p.choices?.(ctx).some((c) => c.id === id)
   if (r.accountId && acc.id !== r.accountId && !twinOf(inst, r.id, r.accountId) && has(r.accountId))
     acc = await p.choose(ctx, r.accountId)
-  if (twinOf(inst, r.id, acc.id) && !replacedSignIn(inst, ctx)) {
+  if (twinOf(inst, r.id, acc.id) && !outdated(inst, ctx)) {
     const free = p.choices?.(ctx).find((c) => !twinOf(inst, r.id, c.id))
     if (free) acc = await p.choose(ctx, free.id)
   }
   return acc
 }
-const replacedSignIn = (inst: Instance, ctx: PlatformCtx) =>
-  genOf(inst, channelOf(ctx)) !== started.get(ctx)!.gen
 
 /**
  * Runs a sign-in step, which saves the channel's token as it goes. When it fails (the account is

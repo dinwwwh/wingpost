@@ -1335,7 +1335,7 @@ describe('when a platform cannot be reached', () => {
       })
       expect(got.status).toBe('scheduled')
       expect(got.failReason).toMatch(
-        /^Telegram: Could not reach api\.telegram\.org\. Trying again at \d/,
+        /^Telegram: Could not reach api\.telegram\.org\. Trying again at (\w+ \d+, )?\d/,
       )
     } finally {
       await b.stop()
