@@ -9,6 +9,7 @@ import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { allows, type Scope, SCOPE_LABEL } from '../../core/scopes'
 import type { HttpRoute } from '../../core/server'
+import { cut } from '../platforms/count'
 import { mcpEnabled, readCapped } from './mcp'
 
 /** How long an app has to swap the code it is sent back with for its token. */
@@ -38,24 +39,29 @@ const redirect = z
     return !!u && !u.hash && (u.protocol === 'https:' || isLocal(u))
   }, 'Use an https address, or http on this computer.')
 
+const redirects = z.array(redirect).min(1).max(5)
+/** What an app calls itself, without hidden characters, which could make it read as another name. */
+const appName = z
+  .string()
+  .transform((s) => cut(s.replace(/\p{C}/gu, '').trim(), 80))
+  .catch('')
+
 const registration = z.object({
-  client_name: z
-    .string()
-    .transform((s) => s.replace(/\p{C}/gu, '').trim().slice(0, 80))
-    .catch(''),
-  redirect_uris: z.array(redirect).min(1).max(5),
+  client_name: appName,
+  redirect_uris: redirects,
 })
 type App = { name: string; redirects: string[] }
 
 /**
  * Anyone may register an app, so its id only holds what it said about itself: nothing to store, or
- * to fill the database with. What the person allows is decided on the page they are sent to.
+ * to fill the database with. Anyone can also write an id by hand, so it is checked again when read.
+ * What the app may do is decided by the person, on the page they are sent to.
  */
 const idOf = (app: App) => Buffer.from(JSON.stringify(app)).toString('base64url')
 function appOf(id: string): App | null {
   try {
     const app = z
-      .object({ name: z.string().max(80), redirects: z.array(redirect).min(1).max(5) })
+      .object({ name: appName, redirects })
       .safeParse(JSON.parse(Buffer.from(id, 'base64url').toString()))
     return app.success ? app.data : null
   } catch {

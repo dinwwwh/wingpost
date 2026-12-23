@@ -135,6 +135,23 @@ describe('connecting Claude by the address alone', () => {
     await context.close()
   })
 
+  test('an app with a long or disguised name or address is shown as it is, on a phone too', async () => {
+    const context = await browser.newContext({ viewport: { width: 360, height: 740 } })
+    const page = track(await context.newPage())
+    await login(page, 'full', 'Phone 2')
+    const link = new URL(await app('Claude').start())
+    const site = `https://claude.ai.${'long'.repeat(12)}.evil.example/cb`
+    // An app can write its own id: this one hides a character that turns the text around.
+    const id = JSON.stringify({ name: `Cla\u202eude${'W'.repeat(60)}`, redirects: [site] })
+    link.searchParams.set('client_id', Buffer.from(id).toString('base64url'))
+    link.searchParams.set('redirect_uri', site)
+    await page.goto(link.href)
+    await see(page.getByRole('heading'), `Let Claude${'W'.repeat(60)} use Wingpost?`)
+    await see(page.locator('strong'), '.evil.example')
+    expect(await cutOff(page, 360)).toEqual([])
+    await context.close()
+  })
+
   test('a device with Read access is told it cannot let an app in', async () => {
     const context = await browser.newContext()
     const page = track(await context.newPage())
