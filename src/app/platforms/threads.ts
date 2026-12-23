@@ -10,6 +10,7 @@ import {
   NotThere,
 } from './meta'
 import {
+  ApiError,
   type MediaFile,
   PartGoneError,
   pickMedia,
@@ -97,7 +98,11 @@ async function publish(ctx: PlatformCtx, user: string, creationId: string): Prom
       return (await api(ctx, path, { creation_id: creationId }, 'POST', 'Threads post')).id
     } catch (e) {
       // Even one it called finished may take Threads some seconds to find.
-      if (!(e instanceof NotReady) || n === 4) throw e
+      if (!(e instanceof NotReady)) throw e
+      const { status } = await api(ctx, creationId, { fields: 'status' }).catch(() => ({}))
+      // A 500: it may be out, so check before sending it again.
+      if (status === 'PUBLISHED') throw new ApiError(e.message, 500)
+      if (n === 4) throw e
       await pollWait(n)
     }
 }

@@ -107,6 +107,8 @@ export function startUpstream() {
       /** With `lost`: answers once this settles, instead of after hangMs. */
       until?: Promise<unknown>
       lost?: boolean
+      /** The call does its work all the same, then answers this error. */
+      done?: boolean
       method?: string
       after?: number
     }
@@ -271,6 +273,7 @@ export function startUpstream() {
         return real
       }
       if (f[1].hangMs) await Bun.sleep(f[1].hangMs)
+      if (f[1].done) await route()
       const { body, status, headers } = f[1]
       // A string is a web page, as a proxy in front of an API may send.
       return typeof body === 'string'
@@ -903,7 +906,11 @@ export function startUpstream() {
           // Like Threads: a video is still processing the first time it is asked about.
           const c = state.thContainers[one[1]]
           const busy = c.media_type === 'VIDEO' && c.checks++ === 0
-          return json({ id: one[1], status: busy ? 'IN_PROGRESS' : 'FINISHED' })
+          const out = state.thPosts.some((x) => x.container === one[1])
+          return json({
+            id: one[1],
+            status: busy ? 'IN_PROGRESS' : out ? 'PUBLISHED' : 'FINISHED',
+          })
         }
         if (one && state.thPosts.some((x) => x.id === one[1]))
           return json({ permalink: `https://www.threads.net/@me.threads/post/${one[1]}` })
