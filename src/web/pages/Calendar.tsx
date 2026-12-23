@@ -111,17 +111,20 @@ export function Calendar() {
     } catch {}
   }
   // The day looked at is in the address (?d=), so Back from another page and a reload return to it.
-  const [anchor, setAnchor] = React.useState(() => {
+  // Today is not kept as a date: a calendar left open overnight moves on with it.
+  const [picked, setPicked] = React.useState(() => {
     const d = new URLSearchParams(location.search).get('d')
     // A mistyped date (2026-13-01) in a link opens this week.
-    return d && isDate(d) ? d : t
+    return d && isDate(d) && d !== t ? d : null
   })
+  const anchor = picked ?? t
+  const setAnchor = (d: string) => setPicked(d === t ? null : d)
   React.useEffect(() => {
     const u = new URL(location.href)
-    if (anchor === t) u.searchParams.delete('d')
-    else u.searchParams.set('d', anchor)
+    if (picked) u.searchParams.set('d', picked)
+    else u.searchParams.delete('d')
     if (u.href !== location.href) history.replaceState(history.state, '', u)
-  }, [anchor])
+  }, [picked])
   // The "+N more" list open in the week, as "day:group".
   const [more, setMore] = React.useState<string | null>(null)
   const [dragId, setDragId] = React.useState<string | null>(null)

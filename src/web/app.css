@@ -1855,6 +1855,7 @@ textarea,
 
 /* Busy but still focusable (aria-disabled): looks off, so focus is not lost to the page top. */
 .ghost[aria-disabled='true'],
+.fi[aria-disabled='true'],
 .btn[aria-disabled='true'] {
   opacity: 0.5;
   cursor: not-allowed;
