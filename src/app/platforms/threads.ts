@@ -260,7 +260,7 @@ export const threads: Platform = {
     // Replies come per post: look at the 10 newest posts, each with its replies at any depth.
     const posts = await api(ctx, 'me/threads', { fields: 'id,timestamp', limit: '10' })
     const out: RemoteReply[] = []
-    for (const post of posts.data ?? []) {
+    const read = async (post: { id: string }) => {
       const replies = await newest(
         ctx,
         `${post.id}/conversation`,
@@ -284,6 +284,7 @@ export const threads: Platform = {
         })
       }
     }
+    await Promise.all((posts.data ?? []).map(read))
     return out
   },
 

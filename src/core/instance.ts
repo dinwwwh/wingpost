@@ -231,8 +231,11 @@ function withTimeout(f: typeof fetch, base: number): typeof fetch {
     // A streamed body (a form with files) says its size in content-length.
     const size = Number(new Headers(init.headers).get('content-length')) || bodySize(init.body)
     const ms = base + Math.ceil(size / UPLOAD_BYTES_PER_SEC) * 1000
+    // A request to an address checked first (fetchPublicOnce) has the name in its Host header.
     const host =
-      URL.parse(input instanceof Request ? input.url : String(input))?.host ?? 'the server'
+      new Headers(init.headers).get('host') ??
+      URL.parse(input instanceof Request ? input.url : String(input))?.host ??
+      'the server'
     const stop = new AbortController()
     let timer: ReturnType<typeof setTimeout> | undefined
     const giveUpIn = (t: number, why: string) => {

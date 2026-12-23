@@ -885,17 +885,17 @@ function store(inst: Instance, raw: SaveInput, createdBy: string): PostDTO {
 }
 
 /**
- * Tries to publish this many times before the post shows as failed: over about an hour, so a post
- * outlives an outage of its platform or of the server's own internet.
+ * Tries to publish (or take down) a post this many times before it shows as failed: over about an
+ * hour, so it outlives an outage of its platform or of the server's own internet.
  */
-const PUBLISH_ATTEMPTS = 8
+export const ATTEMPTS = 8
 
 /** Queues the publish job for a post, replacing any queued one. */
 const queuePublish = (inst: Instance, id: string, at: Date) =>
   inst.jobs.enqueue(
     'post.publish',
     { postId: id },
-    { runAt: at, dedupeKey: `post:${id}`, maxAttempts: PUBLISH_ATTEMPTS },
+    { runAt: at, dedupeKey: `post:${id}`, maxAttempts: ATTEMPTS },
   )
 
 /**

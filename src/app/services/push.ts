@@ -14,6 +14,7 @@ import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { fetchPublicOnce } from '../../core/public-fetch'
 import { sessions } from '../../core/schema'
+import { shift } from '../../core/time'
 import { pushSubs } from '../schema'
 
 type Vapid = { publicKey: string; privateJwk: JsonWebKey }
@@ -129,49 +130,99 @@ type PushMessage = {
   tag?: string
 }
 
-/**
- * Sends to every subscribed device, or only to those of `session`, and says how many took it.
- * Dead subscriptions, and those of signed-out sessions, are removed.
- */
-export async function notify(inst: Instance, msg: PushMessage, session?: string): Promise<number> {
+type Sub = typeof pushSubs.$inferSelect
+
+/** Devices of signed-out sessions get nothing more. */
+function dropSignedOut(inst: Instance) {
   const live = inst.db.select({ id: sessions.id }).from(sessions)
   inst.db
     .delete(pushSubs)
     .where(or(isNull(pushSubs.sessionId), notInArray(pushSubs.sessionId, live)))
     .run()
+}
+
+/** Sends to one device. `later`: its push service could not be reached or is busy. */
+async function send(
+  inst: Instance,
+  s: Sub,
+  msg: PushMessage,
+  jwt: ReturnType<typeof vapidSigner>,
+): Promise<'sent' | 'refused' | 'later'> {
+  try {
+    const u = new URL(s.endpoint)
+    // Endpoints come from the browser, so only public addresses, and no redirects.
+    const res = await fetchPublicOnce(inst, u, {
+      method: 'POST',
+      headers: {
+        'content-encoding': 'aes128gcm',
+        'content-type': 'application/octet-stream',
+        'ttl': '86400',
+        'urgency': 'normal',
+        'authorization': `vapid t=${jwt(u.origin)}, k=${publicKey(inst)}`,
+        ...(msg.tag ? { topic: msg.tag.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32) } : {}),
+      },
+      body: encryptPayload(
+        s.p256dh,
+        s.auth,
+        new TextEncoder().encode(JSON.stringify({ ...msg, url: msg.url ?? inst.url('') })),
+      ),
+    })
+    if (res.ok) return 'sent'
+    if (res.status === 404 || res.status === 410) {
+      unsubscribe(inst, s.endpoint)
+      return 'refused'
+    }
+    inst.log.warn(`push ${res.status}`, await res.text().catch(() => ''))
+    return res.status === 429 || res.status >= 500 ? 'later' : 'refused'
+  } catch (e) {
+    inst.log.warn('push failed', errMsg(e))
+    return 'later'
+  }
+}
+
+/**
+ * Sends to every subscribed device, or only to those of `session`, and says how many got it or will.
+ * Dead subscriptions, and those of signed-out sessions, are removed. A device that could not be
+ * reached gets it later (`again`): the outage that failed a post often stops the news of it too.
+ */
+export async function notify(inst: Instance, msg: PushMessage, session?: string): Promise<number> {
+  dropSignedOut(inst)
   const subs = inst.db
     .select()
     .from(pushSubs)
     .where(session ? eq(pushSubs.sessionId, session) : undefined)
     .all()
-  const v = vapid(inst)
-  const jwt = vapidSigner(inst, v)
-  const data = new TextEncoder().encode(JSON.stringify({ ...msg, url: msg.url ?? inst.url('') }))
-  let sent = 0
+  const jwt = vapidSigner(inst, vapid(inst))
+  let n = 0
   await Promise.all(
     subs.map(async (s) => {
-      try {
-        const u = new URL(s.endpoint)
-        // Endpoints come from the browser, so only public addresses, and no redirects.
-        const res = await fetchPublicOnce(inst, u, {
-          method: 'POST',
-          headers: {
-            'content-encoding': 'aes128gcm',
-            'content-type': 'application/octet-stream',
-            'ttl': '86400',
-            'urgency': 'normal',
-            'authorization': `vapid t=${jwt(u.origin)}, k=${v.publicKey}`,
-            ...(msg.tag ? { topic: msg.tag.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32) } : {}),
-          },
-          body: encryptPayload(s.p256dh, s.auth, data),
-        })
-        if (res.ok) sent++
-        else if (res.status === 404 || res.status === 410) unsubscribe(inst, s.endpoint)
-        else inst.log.warn(`push ${res.status}`, await res.text().catch(() => ''))
-      } catch (e) {
-        inst.log.warn('push failed', errMsg(e))
+      const r = await send(inst, s, msg, jwt)
+      if (r === 'sent') n++
+      if (session) return
+      // One of these still waiting is old news now.
+      const dedupeKey = `push:${msg.tag}:${s.endpoint}`
+      inst.jobs.cancel(dedupeKey)
+      if (r === 'later') {
+        n++
+        inst.jobs.enqueue(
+          'push.again',
+          { endpoint: s.endpoint, msg },
+          // About five hours of tries.
+          { runAt: shift(inst.now(), inst.jobs.backoff(1)), maxAttempts: 12, dedupeKey },
+        )
       }
     }),
   )
-  return sent
+  return n
+}
+
+/** Job handler for "push.again": one device's notification that could not be sent before. */
+export async function again(
+  inst: Instance,
+  { endpoint, msg }: { endpoint: string; msg: PushMessage },
+) {
+  dropSignedOut(inst)
+  const s = inst.db.select().from(pushSubs).where(eq(pushSubs.endpoint, endpoint)).get()
+  if (s && (await send(inst, s, msg, vapidSigner(inst, vapid(inst)))) === 'later')
+    throw new Error('Could not send a notification')
 }

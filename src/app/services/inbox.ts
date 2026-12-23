@@ -68,27 +68,28 @@ const earlier = (inst: Instance, channelId: string, remoteId: string) =>
 export async function sync(inst: Instance, opts: { due?: boolean } = {}) {
   let added = 0,
     found = 0
-  const failed: string[] = []
-  // Named when asked for now, so "no new replies" is not taken to cover them.
-  const off: string[] = []
-  for (const r of channels.all(inst)) {
+  // Channels whose check failed, or is off when asked for now: named, so "no new replies" is not
+  // taken to cover them.
+  const failed = new Set<string>()
+  const off = new Set<string>()
+  const one = async (r: typeof channelTable.$inferSelect) => {
     const id = r.id
-    if (!platform(r.platform).fetchReplies) continue
+    if (!platform(r.platform).fetchReplies) return
     const wait = channels.inboxWait(inst, r)
     if (!wait) {
-      if (!opts.due && !channels.cannot(inst, id, 'inbox')) off.push(channels.nameOf(inst, id))
-      continue
+      if (!opts.due && !channels.cannot(inst, id, 'inbox')) off.add(id)
+      return
     }
     // A minute of slack so a 5-minute setting is not skipped by a tick that comes a little early.
     const now = inst.now().getTime()
     const last = channels.lastInboxCheck(inst, id)
-    if (opts.due && now - last < wait * 60_000 - 60_000) continue
-    if (channels.cannot(inst, id, 'inbox')) continue
+    if (opts.due && now - last < wait * 60_000 - 60_000) return
+    if (channels.cannot(inst, id, 'inbox')) return
     // Resting after the platform asked to slow down (a limit hit by another feature too): a check
     // asked for now says it could not, rather than "no new replies".
     if (resting(inst, id)) {
-      if (!opts.due) failed.push(channels.nameOf(inst, id))
-      continue
+      if (!opts.due) failed.add(id)
+      return
     }
     // A check of this channel already under way (Check now during a background check, or twice
     // at once) is waited for, not asked again: X charges for every read.
@@ -101,14 +102,22 @@ export async function sync(inst: Instance, opts: { due?: boolean } = {}) {
       busy.set(id, run)
     }
     const { n, ok } = await run
-    if (!ok) failed.push(channels.nameOf(inst, id))
+    if (!ok) failed.add(id)
     added += n
     // The check that found them tells the phone; one that only waited for it does not again.
     if (mine) found += n
   }
+  // All at once, so a slow channel holds up no other.
+  const rows = channels.all(inst)
+  await Promise.all(rows.map(one))
   // Also when Check now found them: the phone hears of them all the same.
   if (found) void tellPhones(inst).catch((e) => inst.log.warn('push failed', errMsg(e)))
-  return { added, failed, off }
+  const named = (ids: Set<string>) =>
+    channels.namesOf(
+      inst,
+      rows.map((r) => r.id).filter((id) => ids.has(id)),
+    )
+  return { added, failed: named(failed), off: named(off) }
 }
 
 /** One notification for all new replies: each replaces the last, so it says how many wait. */
