@@ -158,8 +158,11 @@ describe('settings and setup', () => {
     await page.getByRole('button', { name: 'Save changes' }).click()
     await see(page.locator('.toast'), 'Settings saved')
     expect(await page.getByLabel('Workspace name').inputValue()).toBe('Brand new name')
+    // Something else changed meanwhile stays changed, to save next.
+    await page.getByLabel('Time zone').selectOption('Asia/Tokyo')
     await Bun.sleep(2000)
     expect(await page.getByLabel('Workspace name').inputValue()).toBe('Brand new name')
+    expect(await page.getByLabel('Time zone').inputValue()).toBe('Asia/Tokyo')
     await c.ok('settings.saveGeneral', { workspaceName: before.workspaceName })
     await ctx.close()
   })

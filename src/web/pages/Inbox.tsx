@@ -1,5 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import * as React from 'react'
+import { flushSync } from 'react-dom'
 
 import { useApp, useRoute } from '../ctx'
 import {
@@ -130,11 +131,14 @@ export function Inbox() {
     const key = cur
     const text = reply
     if (await act(api.inbox.reply({ key, text, seen: th?.latest }), 'Reply sent'))
-      // Words typed while it was on its way stay.
-      setDrafts(({ [key]: now = '', ...rest }) => {
-        const more = now.startsWith(text) ? now.slice(text.length).trimStart() : now
-        return more ? { ...rest, [key]: more } : rest
-      })
+      // Words typed while it was on its way stay. At once: a key pressed before the box shows it
+      // would put the sent words back.
+      flushSync(() =>
+        setDrafts(({ [key]: now = '', ...rest }) => {
+          const more = now.startsWith(text) ? now.slice(text.length).trimStart() : now
+          return more ? { ...rest, [key]: more } : rest
+        }),
+      )
     setBusy(false)
   }
   async function done() {
@@ -150,7 +154,8 @@ export function Inbox() {
     // The list without it first: else the one just moved would open again.
     await q.refetch()
     if (!moved) return
-    setSel(null)
+    // Another one opened meanwhile stays open.
+    setSel((s) => (s === th.key ? null : s))
     // The next conversation opens in its place, and Done goes while it loads: the keyboard stays
     // in the pane, not at the top of the page.
     if (
@@ -299,8 +304,9 @@ export function Inbox() {
             <button
               type="button"
               className="btn sm"
-              disabled={q.isPlaceholderData}
-              onClick={() => setLimit(limit + PAGE)}
+              // Not disabled while loading: that would drop the focus.
+              aria-disabled={q.isPlaceholderData}
+              onClick={() => !q.isPlaceholderData && setLimit(limit + PAGE)}
             >
               Show older
             </button>
