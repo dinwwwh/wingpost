@@ -91,7 +91,7 @@ export const instagramFb: Platform = {
       id: 'business_management',
       label: 'business_management',
       why: 'Find Pages kept in a business portfolio.',
-      need: 'required',
+      need: 'optional',
     },
     {
       id: 'instagram_basic',

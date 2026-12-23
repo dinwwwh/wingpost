@@ -234,7 +234,7 @@ export const linkedin: Platform = {
     },
     {
       title: 'Add the two products',
-      text: 'Open Products and click Request access on Share on LinkedIn and on Sign In with LinkedIn using OpenID Connect. Both are granted at once.',
+      text: 'Open Products and click Request access on Share on LinkedIn and on Sign In with LinkedIn using OpenID Connect. Both are granted at once. If they are not, open Settings and verify the app with your Page first.',
       perms: true,
     },
     {

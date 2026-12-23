@@ -2495,10 +2495,13 @@ describe('Instagram asks to try again', () => {
       return (p.status === 'published' || p.status === 'failed') && p
     }, 30_000)
 
-  test('a post Instagram says is not ready to publish yet goes out on the next try, once', async () => {
+  test.each([
+    ['is not ready to publish yet', 9007, 2207027],
+    ['does not exist or has expired', 24, 2207008],
+  ])('a post Instagram says %s goes out on the next try, once', async (_, code, sub) => {
     const img = await addFile(c, photo(40, 40), 'square.png')
     up.state.igPosts.length = 0
-    // Instagram's answer when media_publish comes a moment too early: nothing was posted.
+    // Instagram's answers when media_publish comes a moment too early: nothing was posted.
     up.fail['graph.instagram.com/v26.0/88/media_publish'] = {
       status: 400,
       method: 'POST',
@@ -2507,8 +2510,8 @@ describe('Instagram asks to try again', () => {
         error: {
           message: 'Media ID is not available',
           type: 'OAuthException',
-          code: 9007,
-          error_subcode: 2207027,
+          code,
+          error_subcode: sub,
           error_user_title: 'Media not ready for publishing',
           error_user_msg: 'The media is not ready for publishing, please wait for a moment',
         },

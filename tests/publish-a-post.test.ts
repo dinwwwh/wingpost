@@ -940,6 +940,20 @@ describe('publishing a post', () => {
     expect(rise()).toBeLessThan(300)
   })
 
+  test('an X post naming two stocks with a $ is refused before anything is sent, as X would', async () => {
+    const problems = async (text: string, channel = 'x', thread: string[] = []) =>
+      (await c.ok('posts.check', { channels: [channel], text, thread, action: 'now' })).problems
+    const why = (what: string) =>
+      `${what} names 2 stocks with a $; X takes at most 1 from an app. Write the others without the $.`
+    expect(await problems('Bought $AAPL and $brk.a')).toEqual([why('The X version')])
+    // The same stock again, an amount or a word joined to something else is not another one.
+    expect(await problems('$AAPL up, $aapl again, for $100 or US$MSFT')).toEqual([])
+    // Each post of a thread has its own.
+    expect(await problems('$AAPL', 'x', ['$MSFT'])).toEqual([])
+    expect(await problems('$AAPL', 'x', ['$MSFT, $TSLA'])).toEqual([why('Thread post 2')])
+    expect(await problems('Bought $AAPL and $MSFT', 'bluesky')).toEqual([])
+  })
+
   test('a Threads post with more than five links is refused before anything is sent', async () => {
     await connectThreads(c)
     const links = (n: number) =>

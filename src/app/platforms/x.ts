@@ -196,6 +196,7 @@ export const x: Platform = {
   name: 'X',
   short: 'X',
   limit: 280,
+  maxCashtags: 1,
   inboxEvery: 30,
   inboxNote:
     'Each check spends X API credits, so checks slow down (to every 4 hours at most) while no replies come in, and go back to this setting when one does or you post on X.',
