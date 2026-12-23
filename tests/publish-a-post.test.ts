@@ -2834,6 +2834,27 @@ describe('a post is never sent twice', () => {
     expect(made).toHaveLength(1)
   }, 30_000)
 
+  test('a Bluesky post that could not be checked on any try says it may be out, and Retry does not send it twice', async () => {
+    up.clear()
+    up.fail['com.atproto.repo.createRecord'] = {
+      status: 0,
+      body: null,
+      lost: true,
+      hangMs: 5000,
+      times: 1,
+    }
+    const down = { status: 502, body: { error: 'BadGateway' }, times: 99 }
+    up.fail['com.atproto.repo.getRecord'] = down
+    const p = await c.ok('posts.save', { channels: ['bluesky'], text: 'Unchecked', action: 'now' })
+    expect((await final(p.id, 'failed')).failReason).toContain('Not sure Bluesky got the post')
+    delete up.fail['com.atproto.repo.getRecord']
+    await c.ok('posts.retry', { id: p.id })
+    await final(p.id, 'published')
+    // Bluesky makes one post for one key, however often it is asked.
+    const keys = up.find((x) => x.path.endsWith('createRecord')).map((x) => x.body.rkey)
+    expect(new Set(keys).size).toBe(1)
+  }, 30_000)
+
   test('a Mastodon or Bluesky post that may be out, then edited or with a part taken off, goes out as now written', async () => {
     up.clear()
     const lost = (after = 0) =>
@@ -3142,6 +3163,38 @@ describe('a post is never sent twice', () => {
       expect(up2.find((x) => x.path === '/2/tweets' && x.method === 'POST')).toHaveLength(1)
     } finally {
       await b.stop()
+      void up2.stop()
+    }
+  }, 60_000)
+
+  test('a post that failed says so even when the server is cut off at that very moment', async () => {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url })
+    try {
+      const c2 = await signIn(s2, 'full', 'Laptop')
+      await connectAll(c2)
+      // The server gets no further than this: that its work on the post ended is never written.
+      const db = serverDb(s2)
+      db.run(`CREATE TRIGGER cut_off BEFORE UPDATE ON jobs WHEN NEW.status = 'failed'
+        BEGIN SELECT RAISE(ABORT, 'cut off'); END`)
+      up2.fail['api.x.com/2/tweets'] = { status: 403, body: { title: 'No' }, method: 'POST' }
+      const p = await c2.ok('posts.save', { channels: ['x'], text: 'Cut off', action: 'now' })
+      await waitForPost(c2, p.id, 'failed')
+      await s2.stop(true)
+      db.run('DROP TRIGGER cut_off')
+      db.close()
+      // The next start leaves it failed, and sends nothing.
+      const s3 = await startServer({ upstream: up2.url, dataDir: s2.dataDir })
+      try {
+        const c3 = await signIn(s3, 'full', 'Laptop')
+        await Bun.sleep(1000)
+        expect((await c3.ok('posts.get', { id: p.id })).status).toBe('failed')
+        expect(up2.find((x) => x.path === '/2/tweets' && x.method === 'POST')).toHaveLength(1)
+      } finally {
+        await s3.stop()
+      }
+    } finally {
+      await s2.stop()
       void up2.stop()
     }
   }, 60_000)

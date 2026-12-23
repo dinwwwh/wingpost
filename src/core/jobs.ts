@@ -218,6 +218,9 @@ export class Jobs {
     const final =
       e instanceof PermanentError ||
       (wait ? attempts >= job.maxAttempts * 2 : tries >= job.maxAttempts)
+    // Told first: after a crash in between, the job runs again, and what it was for is not left
+    // waiting for a job that never comes.
+    if (final) this.onFailed?.({ ...job, attempts, status: 'failed', lastError: msg }, msg)
     // A rate limit that says when to come back wins over the usual backoff.
     const backoff = Math.max(
       Math.min(60 * 60_000, this.retryBaseMs * 2 ** (tries - 1)),
@@ -235,7 +238,6 @@ export class Jobs {
       .where(eq(jobs.id, job.id))
       .run()
     this.log.warn(`${job.kind} failed${final ? '' : ', will retry'}`, msg)
-    if (final) this.onFailed?.({ ...job, attempts, status: 'failed', lastError: msg }, msg)
   }
 
   /** Removes finished jobs older than a week: nothing reads them, and every backup copies them. */
