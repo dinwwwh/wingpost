@@ -55,13 +55,28 @@ export async function sendFile(
   )
 }
 
+/**
+ * Who you are and the app's state are small, and nothing shows before them. A connection that
+ * hangs (a phone changing networks) gives no error for a minute or more: no answer in 15 seconds
+ * is none, so the page says so and asks again.
+ */
+function inTime(to: string, init: RequestInit): RequestInit {
+  if (!/\/api\/rpc\/(auth\/me|state)$/.test(to)) return init
+  const late = new AbortController()
+  setTimeout(() => late.abort(new TypeError('Failed to fetch: no answer')), 15_000)
+  return {
+    ...init,
+    signal: init.signal ? AbortSignal.any([init.signal, late.signal]) : late.signal,
+  }
+}
+
 let moving = false
 const link = new RPCLink({
   origin: location.origin,
   url: BASE + 'api/rpc',
   // The public URL moved to another path since this page opened: open the app there.
   fetch: async (to: string, init: RequestInit) => {
-    const r = await ask(to, init)
+    const r = await ask(to, inTime(to, init))
     if (r.status === 404) {
       const e = (await r
         .clone()

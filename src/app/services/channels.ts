@@ -359,7 +359,7 @@ const quiet =
   }
 
 /** The sign-in each context started with: when the channel's token and keys were saved. */
-const started = new WeakMap<PlatformCtx, { id: string; signIn: string; gen: number }>()
+const started = new WeakMap<PlatformCtx, { id: string; signIn: string; gen: number; at: Date }>()
 /**
  * Counts the times someone gave the channel other keys, disconnected it, or signed it in or
  * switched it to an account: a Test that started before then signs in an account no longer wanted.
@@ -380,6 +380,13 @@ const replaced = (inst: Instance, ctx: PlatformCtx) => {
 const outdated = (inst: Instance, ctx: PlatformCtx) => {
   const s = started.get(ctx)!
   return genOf(inst, s.id) !== s.gen
+}
+
+/** Since `ctx` was made, the channel was removed, or a Test or sign-in answered: a failure from before is old news. */
+export const testedSince = (inst: Instance, ctx: PlatformCtx) => {
+  const s = started.get(ctx)!
+  const r = find(inst, s.id)
+  return !r || (!!r.lastTestAt && r.lastTestAt > s.at)
 }
 
 /**
@@ -406,7 +413,12 @@ export function ctxOf(inst: Instance, r: Row, signIn = false): PlatformCtx {
       set: (v) => !replaced(inst, ctx) && inst.settings.set(`memo:${r.id}`, v),
     },
   }
-  started.set(ctx, { id: r.id, signIn: signInOf(inst, r.id), gen: genOf(inst, r.id) })
+  started.set(ctx, {
+    id: r.id,
+    signIn: signInOf(inst, r.id),
+    gen: genOf(inst, r.id),
+    at: inst.now(),
+  })
   return ctx
 }
 export const ctxFor = (inst: Instance, id: string, signIn = false) =>

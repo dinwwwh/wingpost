@@ -1781,6 +1781,29 @@ describe('saving X credits on older posts', () => {
     }
   })
 
+  test('numbers X gave from the timeline are kept when asking for the rest fails', async () => {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url })
+    try {
+      const c2 = await signIn(s2)
+      await connectAll(c2)
+      const ids: string[] = []
+      for (const text of ['Listed', 'Left out']) {
+        const p = await c2.ok('posts.save', { channels: ['x'], text, action: 'now' })
+        ids.push((await waitForPost(c2, p.id, 'published')).targets[0].remoteId)
+      }
+      // The timeline leaves one out, and X is out of credits by the time it is asked for by id.
+      up2.state.xPosts = up2.state.xPosts.filter((t) => t.id === ids[0])
+      up2.fail['api.x.com/2/tweets'] = { status: 402, body: {}, method: 'GET' }
+      const r = await c2.ok('analytics.report', { days: 7 })
+      expect(r.failed).toHaveLength(1)
+      expect(r.byChannel.find((x: any) => x.id === 'x').impressions).toBe(500)
+    } finally {
+      await s2.stop()
+      void up2.stop()
+    }
+  })
+
   test('the account that owns the X app reads its own posts at the low price, one that signed in reads them by id', async () => {
     const up2 = startUpstream()
     const s2 = await startServer({ upstream: up2.url })

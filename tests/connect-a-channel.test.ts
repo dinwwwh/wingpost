@@ -1719,6 +1719,25 @@ describe('switching accounts and starting over', () => {
     expect(up.find((x) => x.path.endsWith('/mentions')).length).toBe(1)
   })
 
+  test('a reply check that fails late does not stop X again after a Test worked', async () => {
+    const { c, up } = await fresh()
+    await connectAll(c)
+    // The check started before the person added credits, and X says no only after the Test.
+    up.fail['api.x.com/2/users/42/mentions'] = {
+      status: 402,
+      body: { title: 'CreditsDepleted' },
+      hangMs: 700,
+      times: 1,
+    }
+    up.clear()
+    const checking = c.ok('inbox.sync')
+    await until(async () => up.find((x) => x.path.endsWith('/mentions')).length > 0)
+    expect((await c.ok('channels.test', { id: 'x' })).ok).toBe(true)
+    expect((await checking).failed).toEqual(['X'])
+    expect((await c.ok<any[]>('channels.list')).find((x) => x.id === 'x').inboxError).toBeNull()
+    expect(await c.ok('inbox.sync')).toEqual({ added: 0, failed: [], off: [] })
+  })
+
   test("a channel switched to another account never keeps the old account's profile picture", async () => {
     const { c, up } = await fresh()
     await connectAll(c)

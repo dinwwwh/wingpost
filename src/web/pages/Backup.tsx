@@ -297,7 +297,8 @@ function Storage({ b }: { b: BackupState }) {
   const [v, setV] = React.useState(was)
   const [sec, setSec] = React.useState({ secretAccessKey: '', password: '' })
   const [edit, setEdit] = React.useState({ secretAccessKey: false, password: false })
-  const [test, setTest] = React.useState<{ ok: boolean; note: string } | 'busy' | null>(null)
+  const [test, setTest] = React.useState<{ ok?: boolean; note?: string } | null>(null)
+  const testing = !!test && !test.note
   const secrets = [
     ['secretAccessKey', 'Secret access key', 'Paste the secret key', '', b.secretUpdatedAt],
     [
@@ -327,13 +328,14 @@ function Storage({ b }: { b: BackupState }) {
       setTest(null)
     })
   const runTest = async () => {
-    setTest('busy')
+    const mine = {}
+    setTest(mine)
     const got = await api.backup.test(input()).then(
       () => ({ ok: true, note: 'Connected. Wingpost can write to this bucket.' }),
       (e) => ({ ok: false, note: errMsg(e) }),
     )
     // A field changed meanwhile: the answer is about what was there before.
-    setTest((t) => (t === 'busy' ? got : t))
+    setTest((t) => (t === mine ? got : t))
   }
   const remove = async () => {
     if (
@@ -454,7 +456,7 @@ function Storage({ b }: { b: BackupState }) {
             </div>
           ))}
         </div>
-        {test && test !== 'busy' && (
+        {test?.note && (
           <p className={test.ok ? 'tnote tnote-ok' : 'tnote danger'} role="status">
             {test.note}
           </p>
@@ -483,10 +485,10 @@ function Storage({ b }: { b: BackupState }) {
           <button
             type="button"
             className="btn sm"
-            disabled={test === 'busy'}
+            disabled={testing}
             onClick={() => void runTest()}
           >
-            {test === 'busy' ? 'Testing…' : 'Test connection'}
+            {testing ? 'Testing…' : 'Test connection'}
           </button>
           <button type="submit" className="btn primary sm" disabled={saving}>
             {saving ? 'Saving…' : 'Save'}

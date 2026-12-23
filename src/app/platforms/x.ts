@@ -436,29 +436,33 @@ export const x: Platform = {
       }
     }
     const left = () => ids.filter((id) => !out[id])
-    const { token, userId } = tokenOf(ctx)
-    // An account that signed in does not own the app, so X bills it the full price either way.
-    if (!token && userId) {
-      const order = ids.map(BigInt).toSorted((a, b) => (a < b ? -1 : 1))
-      const base = `${API}/users/${userId}/tweets?max_results=100&exclude=replies,retweets&tweet.fields=public_metrics&since_id=${order[0] - 1n}&until_id=${order.at(-1)! + 1n}`
-      let next: string | undefined
-      // At most 5 pages: with more posts made elsewhere between them, asking by id costs less.
-      for (let page = 0; page < 5 && left().length; page++) {
-        const url = next ? `${base}&pagination_token=${encodeURIComponent(next)}` : base
-        const r = await call(ctx, 'X metrics', 'GET', url).catch((e) => {
-          // The timeline is not to be had, but the posts may be. Told to wait, it waits.
-          if (e instanceof ApiError && [400, 403, 404].includes(e.status)) return null
-          throw page ? new PartlyRead(out, e) : e
-        })
-        keep(r?.data)
-        next = r?.meta?.next_token
-        if (!next) break
+    try {
+      const { token, userId } = tokenOf(ctx)
+      // An account that signed in does not own the app, so X bills it the full price either way.
+      if (!token && userId) {
+        const order = ids.map(BigInt).toSorted((a, b) => (a < b ? -1 : 1))
+        const base = `${API}/users/${userId}/tweets?max_results=100&exclude=replies,retweets&tweet.fields=public_metrics&since_id=${order[0] - 1n}&until_id=${order.at(-1)! + 1n}`
+        let next: string | undefined
+        // At most 5 pages: with more posts made elsewhere between them, asking by id costs less.
+        for (let page = 0; page < 5 && left().length; page++) {
+          const url = next ? `${base}&pagination_token=${encodeURIComponent(next)}` : base
+          const r = await call(ctx, 'X metrics', 'GET', url).catch((e) => {
+            // The timeline is not to be had, but the posts may be. Told to wait, it waits.
+            if (e instanceof ApiError && [400, 403, 404].includes(e.status)) return null
+            throw e
+          })
+          keep(r?.data)
+          next = r?.meta?.next_token
+          if (!next) break
+        }
       }
-    }
-    const rest = left()
-    for (let i = 0; i < rest.length; i += 100) {
-      const url = `${API}/tweets?ids=${rest.slice(i, i + 100).join(',')}&tweet.fields=public_metrics`
-      keep((await call(ctx, 'X metrics', 'GET', url)).data)
+      const rest = left()
+      for (let i = 0; i < rest.length; i += 100) {
+        const url = `${API}/tweets?ids=${rest.slice(i, i + 100).join(',')}&tweet.fields=public_metrics`
+        keep((await call(ctx, 'X metrics', 'GET', url)).data)
+      }
+    } catch (e) {
+      throw new PartlyRead(out, e)
     }
     return out
   },
