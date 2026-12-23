@@ -537,7 +537,7 @@ export async function openBackup(
           if (e?.code !== 'EACCES' && e?.code !== 'EPERM') throw e
           const uid = process.getuid?.()
           throw new UserError(
-            `Cannot read ${from.file}. Give ${uid === undefined ? 'this user' : `user ${uid}`} read access to it${uid === 65532 ? ` (a file from the host: sudo chown 65532:65532 ${shellArg(from.file)})` : ''}.`,
+            `Cannot read ${from.file}. Give ${uid === undefined ? 'this user' : `user ${uid}`} read access to it${uid === 65532 ? ` (on the host, in the file's folder: sudo chown 65532:65532 ${shellArg(basename(from.file))})` : ''}.`,
           )
         })
       if (head !== AGE) return { file: from.file, done }

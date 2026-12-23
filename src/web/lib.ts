@@ -289,7 +289,7 @@ export const canChangePost = (scope: Scope, status: Post['status']) =>
   (allows(scope, 'write') || (allows(scope, 'draft') && status === 'draft'))
 
 /** Posts change by themselves only around publish time: lists look every 5 s then, else every 30 s. */
-export const pollPosts = (s: State) => (s.publishingSoon ? 5000 : 30_000)
+export const pollPosts = (s: State) => (s.publishingSoon ? 2000 : 30_000)
 
 /** Post time: scheduled or published, else last edit (drafts). */
 export const postAt = (p: Post) => p.publishedAt ?? p.scheduledAt ?? p.updatedAt

@@ -51,10 +51,10 @@ One file, one data folder, no database server, no Redis. The `--aot` build is th
 
 |                   | `--aot` | `--no-aot` |
 | ----------------- | ------- | ---------- |
-| Binary            | 73 MB   | 110 MB     |
-| Cold start        | ~40 ms  | ~55 ms     |
-| Memory, idle      | 46 MB   | 60 MB      |
-| Memory, peak load | 53 MB   | 96 MB      |
+| Binary            | 74 MB   | 159 MB     |
+| Cold start        | ~50 ms  | ~170 ms    |
+| Memory, idle      | 47 MB   | 69 MB      |
+| Memory, peak load | 55 MB   | 136 MB     |
 
 Run it yourself: `bun scripts/footprint.ts dist/wingpost` (memory is RSS from `/proc`).
 

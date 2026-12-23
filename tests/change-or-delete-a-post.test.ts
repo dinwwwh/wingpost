@@ -886,6 +886,31 @@ describe('Facebook after a permission left off or a Page picked back', () => {
       await stop()
     }
   })
+
+  test('a post that waited its turn while another Page was picked can still be deleted from that Page', async () => {
+    const { up, c, stop } = await fresh()
+    try {
+      const release = Promise.withResolvers<void>()
+      up.fail['/555/feed'] = { status: 200, body: {}, lost: true, until: release.promise }
+      const post = (text: string) =>
+        c.ok('posts.save', { channels: ['facebook'], text, action: 'now' })
+      const first = await post('Slow first')
+      await until(async () => up.seen.some((x) => x.path.endsWith('/555/feed')))
+      const behind = await post('Behind it')
+      await waitForPost(c, behind.id, 'publishing')
+      await c.ok('channels.choose', { id: 'facebook', accountId: '777' })
+      release.resolve()
+      await waitForPost(c, first.id, 'published')
+      const { remoteId } = (await waitForPost(c, behind.id, 'published')).targets[0]
+      expect(up.find((x) => x.path.endsWith('/777/feed'))).toHaveLength(1)
+      await c.ok('posts.remove', { id: behind.id })
+      await until(async () =>
+        up.seen.some((x) => x.method === 'DELETE' && x.path.endsWith(`/${remoteId}`)),
+      )
+    } finally {
+      await stop()
+    }
+  })
 })
 
 describe('posting times after a post went out on some channels', () => {
