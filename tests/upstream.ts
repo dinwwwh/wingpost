@@ -1044,6 +1044,17 @@ export function startUpstream() {
               data: state.zAccounts.filter((a) => a.platform === q.get('platform')),
               pagination: { nextCursor: null, hasMore: false },
             })
+          const able = z.match(/^\/accounts\/(\w+)\/capabilities$/)?.[1]
+          if (able) {
+            const a = state.zAccounts.find((x) => x.id === able)
+            const maxLength = { twitter: a.paid ? 25_000 : 280, linkedin: 3000 }[
+              a.platform as string
+            ]
+            return json({
+              accountType: a.platform === 'linkedin' ? 'personal' : null,
+              posting: { text: maxLength ? { maxLength } : null },
+            })
+          }
           if (z === '/media/uploads') {
             const key = req.headers.get('idempotency-key')
             if (!key) return json({ error: { message: 'Idempotency-Key header is required' } }, 400)
