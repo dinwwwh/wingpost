@@ -1655,7 +1655,7 @@ describe('a failed Instagram, Threads or LinkedIn post says what failed', () => 
       },
     )
     await failing(
-      'api.linkedin.com/rest/socialActions',
+      'api.linkedin.com/v2/socialActions',
       { status: 0, method: 'POST', body: null, lost: true, hangMs: 3000, after: 2, times: 1 },
       async () => {
         const p = await c2.ok('posts.save', {

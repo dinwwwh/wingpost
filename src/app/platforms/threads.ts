@@ -6,6 +6,7 @@ import {
   metaDelete,
   type MetaToken,
   metricsOf,
+  NotReady,
   NotThere,
 } from './meta'
 import {
@@ -14,6 +15,7 @@ import {
   pickMedia,
   type Platform,
   type PlatformCtx,
+  pollWait,
   type RemoteReply,
   sentNothing,
   SetupError,
@@ -66,6 +68,7 @@ async function container(
   const base = { text: text || undefined, reply_to_id: replyTo }
   if (!media.length) {
     const { id } = await api(ctx, `${user}/threads`, { media_type: 'TEXT', ...base }, 'POST')
+    await ready(ctx, id, 'the text')
     return id
   }
   if (media.length === 1) {
@@ -87,9 +90,17 @@ async function container(
   return id
 }
 
-const publish = async (ctx: PlatformCtx, user: string, creationId: string): Promise<string> =>
-  (await api(ctx, `${user}/threads_publish`, { creation_id: creationId }, 'POST', 'Threads post'))
-    .id
+async function publish(ctx: PlatformCtx, user: string, creationId: string): Promise<string> {
+  for (let n = 0; ; n++)
+    try {
+      const path = `${user}/threads_publish`
+      return (await api(ctx, path, { creation_id: creationId }, 'POST', 'Threads post')).id
+    } catch (e) {
+      // Even one it called finished may take Threads some seconds to find.
+      if (!(e instanceof NotReady) || n === 4) throw e
+      await pollWait(n)
+    }
+}
 
 export const threads: Platform = {
   id: 'threads',

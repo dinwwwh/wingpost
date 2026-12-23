@@ -1021,7 +1021,7 @@ describe('LinkedIn photos and a deleted post', () => {
 
   test('a LinkedIn post deleted before its first comment goes out says so, and is not tried again', async () => {
     // LinkedIn answers a comment on a post that is gone with 404.
-    up.fail['api.linkedin.com/rest/socialActions/'] = {
+    up.fail['api.linkedin.com/v2/socialActions/'] = {
       status: 404,
       method: 'POST',
       body: { status: 404, code: 'NOT_FOUND', message: 'Not Found' },
@@ -1039,7 +1039,7 @@ describe('LinkedIn photos and a deleted post', () => {
       )
       await c.ok('posts.remove', { id: p.id })
     } finally {
-      delete up.fail['api.linkedin.com/rest/socialActions/']
+      delete up.fail['api.linkedin.com/v2/socialActions/']
     }
   })
 

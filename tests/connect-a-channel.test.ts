@@ -943,6 +943,9 @@ describe('connecting a channel', () => {
     expect(guide).toContain(`${s.base}oauth/facebook/callback`)
     expect(guide).toContain('pages_manage_posts')
     expect(guide).not.toContain('read_insights')
+    // Facebook hides what an unpublished app posts from everyone but its owner.
+    expect(guide).toContain('Until the app is published, only you can see what it posts.')
+    expect(guide).toContain('PRIVACY.md')
     const xGuide = (await c.ok<any[]>('channels.list')).find((x) => x.id === 'x').guide
     expect(xGuide.find((g: any) => g.perms)?.copy.value).toBe(`${s.base}oauth/x/callback`)
     expect((await c.ok<any[]>('audit.list')).map((e: any) => e.summary)).toContain(
