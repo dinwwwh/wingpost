@@ -213,7 +213,8 @@ function Notifications() {
     ;(async () => {
       await pushAgain(state.actor.id)
       const reg = await navigator.serviceWorker.getRegistration()
-      if (await reg?.pushManager.getSubscription()) setStatus('on')
+      if (Notification.permission === 'granted' && (await reg?.pushManager.getSubscription()))
+        setStatus('on')
     })().catch(() => {})
   }, [])
   async function turnOn() {

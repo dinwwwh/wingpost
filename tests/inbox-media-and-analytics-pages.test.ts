@@ -80,6 +80,11 @@ describe('the inbox, media and analytics pages', () => {
     await page.getByRole('button', { name: 'Analytics' }).click()
     await see(page.locator('.kpi').nth(1), '500')
     await shot(page, '09-analytics')
+    // A top post opens, to read it whole or use it again.
+    await page.getByRole('button', { name: 'Analytics day' }).first().click()
+    await see(page.getByRole('dialog'), 'Duplicate')
+    await page.keyboard.press('Escape')
+    await gone(page.getByRole('dialog'))
     await page.setViewportSize({ width: 390, height: 844 })
     await see(page.locator('.kpi').nth(1), '500')
     await shot(page, '09b-phone-analytics')

@@ -1437,6 +1437,18 @@ select.input:disabled {
   }
 }
 
+.tpost-text {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.tpost-text:hover {
+  text-decoration: underline;
+}
+
 /* Find by words */
 .qtool + .find {
   margin: -8px 0 20px;

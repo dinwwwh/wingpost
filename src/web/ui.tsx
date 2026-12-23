@@ -291,7 +291,11 @@ export function ConfirmButton({
       type="button"
       className={className}
       onClick={(e) => {
-        if (!armed) return setArmed(true)
+        if (!armed) {
+          // Safari does not focus a clicked button, so leaving it would not be noticed.
+          e.currentTarget.focus()
+          return setArmed(true)
+        }
         // The second click of a double-click is not a yes: "Click again" is always seen first.
         if (e.detail > 1) return
         setArmed(false)

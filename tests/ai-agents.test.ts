@@ -426,7 +426,9 @@ describe('AI agents over MCP', () => {
     expect((await call(drafter, 'delete_post', { id })).content[0].text).toBe(
       'Draft access can only delete drafts.',
     )
-    const gone = await call(drafter, 'create_draft', { channels: ['x'], text: 'Throwaway' })
+    const gone = await call(drafter, 'create_draft', { channels: ['x'], text: 'Throw\r\naway' })
+    // Lines from an agent on Windows end as everyone's do.
+    expect((await c.ok('posts.get', { id: gone.structuredContent.id })).text).toBe('Throw\naway')
     expect(
       (await call(drafter, 'delete_post', { id: gone.structuredContent.id })).isError,
     ).toBeFalsy()
@@ -441,7 +443,7 @@ describe('AI agents over MCP', () => {
     const deletes = await c.ok('audit.list', { action: 'post.delete' })
     expect(deletes.map((e: any) => e.summary)).toEqual([
       'Deleted the post “Agent edited” on Bluesky',
-      'Deleted the post “Throwaway” on X',
+      'Deleted the post “Throw away” on X',
       'Deleted the post “Draft two” on Bluesky and X',
     ])
 

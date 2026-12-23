@@ -16,7 +16,14 @@ export const snip = (t: string) => {
 function when(inst: Instance, d: Date | null) {
   if (!d) return 'no time'
   const timeZone = tz(inst)
-  const at = d.toLocaleString('en-US', { timeZone, dateStyle: 'medium', timeStyle: 'short' })
+  const at = d.toLocaleString('en-US', {
+    timeZone,
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  })
   return `${at.replace(/\s/g, ' ')} (${timeZone})`
 }
 

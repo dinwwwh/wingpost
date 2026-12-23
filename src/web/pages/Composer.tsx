@@ -415,6 +415,10 @@ function Editor({
   // Ask the server what is wrong once typing pauses, not on every key. The time cannot make a
   // problem, so changing it asks nothing.
   const now = { ...input('schedule'), scheduledAt: undefined }
+  // Nothing written yet: a new post does not open on a list of what is missing, nor flash "Write
+  // the post first" at the first key.
+  const blank = (p: typeof now) =>
+    !p.media.length && ![p.text, ...p.thread, ...Object.values(p.overrides)].some((t) => t?.trim())
   const [checked, setChecked] = React.useState(now)
   const nowKey = JSON.stringify(now)
   React.useEffect(() => {
@@ -423,13 +427,11 @@ function Editor({
   }, [nowKey])
   const check = useQuery({
     ...orpc.posts.check.queryOptions({ input: checked }),
-    enabled: sel.length > 0 && !readOnly,
+    enabled: sel.length > 0 && !readOnly && !blank(checked),
     placeholderData: (p) => p,
   })
-  // Nothing written yet: a new post does not open on a list of what is missing.
-  const blank = !media.length && ![text, ...thread, ...Object.values(ov)].some((t) => t.trim())
   // With no channel picked the check is off, and its last answer is about channels no longer picked.
-  const problems = blank || !sel.length ? [] : (check.data?.problems ?? [])
+  const problems = blank(now) || !sel.length ? [] : (check.data?.problems ?? [])
   const lib = useQuery({ ...orpc.media.list.queryOptions(), enabled: libOpen })
   const libFiles = withWords(lib.data?.items ?? [], libWords).filter(
     (l) => !media.some((m) => m.id === l.id),
@@ -1095,6 +1097,16 @@ function Editor({
                     />
                   </label>
                 </div>
+                {slot.isEnabled && (
+                  <p className="muted small">
+                    {/* Its line is there while it loads, so nothing moves. */}
+                    {!slot.data
+                      ? '\u00a0'
+                      : slot.data.at
+                        ? `Add to queue takes the next free posting time: ${whenInText(slot.data.at, tz)}.`
+                        : slot.data.reason}
+                  </p>
+                )}
               </div>
             </div>
           )}
@@ -1197,11 +1209,6 @@ function Editor({
                   type="button"
                   className="btn"
                   disabled={held || !slot.data?.at}
-                  title={
-                    slot.data?.at
-                      ? `Next free slot: ${whenInText(slot.data.at, tz)}`
-                      : (slot.data?.reason ?? undefined)
-                  }
                   onClick={() => save('queue')}
                 >
                   <Icon n="clock" /> Add to queue
