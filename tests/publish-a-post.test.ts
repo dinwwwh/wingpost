@@ -982,8 +982,38 @@ describe('publishing a post', () => {
     // Each got the whole file under its name (never its path on the server), with the text.
     const [fb] = up.find((x) => x.path.endsWith('/555/videos'))
     expect(fb.body).toEqual({ source: '<file trip.mp4 90000000>', description: 'Our trip' })
+    // Facebook's video is in a post with an id of its own.
+    const { targets } = await c.ok('posts.get', { id: p.id })
+    expect(targets.find((t: any) => t.channelId === 'facebook').remoteId).toBe(
+      up.state.fbPosts[0].id,
+    )
     const [mast] = up.find((x) => x.host === 'social.example' && x.path === '/api/v2/media')
     expect(mast.body.file).toBe('<file trip.mp4 90000000>')
+  })
+
+  test('a video Facebook takes but cannot process fails with the reason, and nothing else goes out', async () => {
+    const m = await addFile(c, mp4(5), 'tiny.mp4')
+    const message = 'Resolution too low. Video must have a minimum resolution of 540p.'
+    up.state.fbVideoStatus = {
+      video_status: 'error',
+      processing_phase: { status: 'error', errors: [{ code: 1363128, message }] },
+    }
+    up.clear()
+    try {
+      const p = await c.ok('posts.save', {
+        channels: ['facebook'],
+        text: 'Too small',
+        media: [{ id: m.id }],
+        firstComment: 'Never sent',
+        action: 'now',
+      })
+      const failed = await waitForPost(c, p.id, 'failed')
+      expect(failed.targets[0].error).toBe(`Facebook could not process tiny.mp4: ${message}`)
+      expect(up.find((x) => x.path.endsWith('/comments') && x.method === 'POST')).toEqual([])
+      await c.ok('posts.remove', { id: p.id })
+    } finally {
+      up.state.fbVideoStatus = { video_status: 'ready' }
+    }
   })
 
   test('two posts with four big photos each do not run a small server out of memory', async () => {
