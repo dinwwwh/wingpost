@@ -1353,15 +1353,73 @@ describe('phone notifications', () => {
           url: `${s2.base}queue`,
         },
       ])
-      // Another pause is another matter.
+      // Another pause is another matter. A phone that joins during it hears of it too.
       await pause(false)
       await look()
       await pause(true)
+      const endpoint = 'https://push.example/phone'
+      await c2.ok('push.unsubscribe', { endpoint })
       for (const text of ['One', 'Two']) await save(text, 'schedule', new Date(Date.now() + 300))
       await Bun.sleep(400)
       await look()
+      await c2.ok('push.subscribe', { endpoint, keys: phone.keys })
+      await look()
       await until(async () => heard().length > 1)
       expect(heard()[1].body).toStartWith('2 posts came due and were not published.')
+    } finally {
+      await s2.stop()
+      void up2.stop()
+    }
+  })
+
+  test('your phone hears once when replies from a channel could not be read for a day, and why', async () => {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url })
+    try {
+      const c2 = await signIn(s2)
+      await connectAll(c2)
+      const phone = phoneKeys()
+      await c2.ok('push.subscribe', { endpoint: 'https://push.example/phone', keys: phone.keys })
+      const heard = () => up2.find((x) => x.path === '/phone').map((x) => phone.read(x.body))
+      const fail = () => {
+        const body = { detail: 'Not allowed to read mentions' }
+        up2.fail['api.x.com/2/users/42/mentions'] = { status: 403, body, times: 9 }
+      }
+      /** As if everything the server remembers of X's checks was `hours` earlier. */
+      const later = (hours: number) => {
+        const db = serverDb(s2)
+        db.run(
+          "UPDATE settings SET value = value - ? WHERE key IN ('inbox:bad:x', 'inbox:last:x')",
+          [hours * 3600_000],
+        )
+        db.close()
+      }
+      const check = () => c2.ok('inbox.sync')
+      fail()
+      await check()
+      later(23)
+      await check()
+      // It worked in between: the day starts again.
+      delete up2.fail['api.x.com/2/users/42/mentions']
+      expect((await check()).failed).toEqual([])
+      fail()
+      await check()
+      later(23)
+      await check()
+      expect(heard()).toEqual([])
+      later(2)
+      await check()
+      await until(async () => heard().length > 0)
+      later(1)
+      await check()
+      later(30)
+      await check()
+      await Bun.sleep(300)
+      expect(heard()).toMatchObject([
+        { title: 'No replies from X for a day', url: `${s2.base}inbox` },
+      ])
+      expect(heard()[0].body).toStartWith('They could not be checked: ')
+      expect(heard()[0].body).toContain('Not allowed to read mentions')
     } finally {
       await s2.stop()
       void up2.stop()

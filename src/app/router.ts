@@ -62,6 +62,7 @@ const appRouter = {
       queuePaused: settings.queuePaused(inst),
       /** Posts that came due while it is paused. */
       held: settings.queuePaused(inst) ? posts.overdue(inst).length : 0,
+      diskFull: inst.diskFull,
       counts: c,
       undated: posts.undated(inst),
       publishingSoon: posts.publishingSoon(inst),

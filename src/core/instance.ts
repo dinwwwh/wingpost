@@ -18,7 +18,7 @@ import { Files } from './files'
 import { Jobs } from './jobs'
 import { createLogger, type Logger } from './log'
 import { coreMigrations } from './migrations'
-import { diskFull, makeDataDir, noAccess } from './running'
+import { diskFull, hasRoom, makeDataDir, noAccess } from './running'
 import { Secrets } from './secrets'
 import { Settings } from './settings'
 
@@ -139,6 +139,7 @@ export class Instance {
     this.secrets = new Secrets(this.db)
     this.files = new Files(this.dataDir)
     this.jobs = new Jobs(this.db, this.now, this.log)
+    this.jobs.ready = (again) => this.#room(again)
     this.auth = new AuthStore(this.db, this.now)
     this.audit = new Audit(this.db, this.now)
     this.jobs.every('audit.prune', 60 * 60_000, 60_000, async () => this.audit.prune())
@@ -147,6 +148,26 @@ export class Instance {
     this.restored = !!restored?.restored
     if (restored) this.audit.add(null, 'backup.restore', restored.text)
     opts.app?.setup?.(this)
+  }
+
+  /** The disk has no room left: jobs wait, as what they did could not be saved. */
+  diskFull = false
+  onDiskFull?: () => void
+  #lookedAt = -Infinity
+
+  /** Looks at the disk once a minute, and more often while it is full. */
+  #room(again: boolean): boolean {
+    const t = performance.now()
+    if (!again && t - this.#lookedAt < (this.diskFull ? 15_000 : 60_000)) return !this.diskFull
+    this.#lookedAt = t
+    const full = !hasRoom(this.dataDir)
+    if (full !== this.diskFull) {
+      this.diskFull = full
+      if (full) this.log.error('The disk is full: nothing is published until there is room')
+      else this.log.info('The disk has room again')
+      if (full) this.onDiskFull?.()
+    }
+    return !full
   }
 
   /** The public URL: fixed, else saved in Settings, else the default. Read each time, so a change from the CLI applies at once. */

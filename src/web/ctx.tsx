@@ -171,6 +171,20 @@ export function BackupBar() {
   return <Bar text={`Backups are failing. ${last}`} button="Open Backups" to="settings/backup" />
 }
 
+/** The server cannot save anything, so it publishes nothing. */
+export function DiskFullBar() {
+  if (!useApp().state.diskFull) return null
+  return (
+    <div className="qpaused" role="status">
+      <Icon n="warn" />
+      <span className="grow">
+        The server’s disk is full. Nothing is published until there is room: free some space on it,
+        and what is due goes out by itself.
+      </span>
+    </div>
+  )
+}
+
 /**
  * Pauses or resumes publishing. On resume, says what happens to the posts that came due: they go
  * out now, or `later`, at the next free posting times.

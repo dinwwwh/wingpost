@@ -4,6 +4,7 @@ import * as React from 'react'
 import {
   BackupBar,
   Chips,
+  DiskFullBar,
   FailBar,
   PausedBar,
   ReconnectBar,
@@ -210,6 +211,7 @@ export function Queue() {
       <Find value={words} onChange={setWords} what="posts" />
       {filter !== 'failed' && <FailBar review={() => pick('failed')} />}
       <ReconnectBar />
+      <DiskFullBar />
       <BackupBar />
       <PausedBar />
       {sheet && <Sheet onClose={() => setSheet(false)} />}

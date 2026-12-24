@@ -149,6 +149,18 @@ async function tellPhones(inst: Instance) {
   })
 }
 
+const DAY = 86400_000
+const tellBad = (inst: Instance, id: string) =>
+  notify(inst, {
+    title: `No replies from ${channels.nameOf(inst, id)} for a day`,
+    body: cut(
+      `They could not be checked: ${inst.settings.get(`inbox:error:${id}`, 'see the server log')}`,
+      160,
+    ),
+    url: inst.url('inbox'),
+    tag: `inbox-bad-${id}`,
+  })
+
 /** How many new replies a check stored, and whether it read them all. */
 type Checked = { n: number; ok: boolean }
 const checking = new WeakMap<Instance, Map<string, Promise<Checked>>>()
@@ -164,6 +176,7 @@ async function check(
 ): Promise<Checked> {
   const id = r.id
   const p = platform(r.platform)
+  const before = channels.lastInboxCheck(inst, id)
   inst.settings.set(`inbox:last:${id}`, now)
   // From the last check, or the last week (a day where each read costs money: X) when there was
   // none or it is dated later than now (the clock was ahead): replies already here are not added twice.
@@ -245,12 +258,19 @@ async function check(
     if (partly) throw partly
     inst.settings.set(`inbox:since:${id}`, now - 10 * 60_000)
     inst.settings.delete(`inbox:error:${id}`)
+    inst.settings.delete(`inbox:bad:${id}`)
     // Checks in a row that found nothing new: see channels.inboxWait.
     const quiet = inst.settings.get(`inbox:quiet:${id}`, 0)
     inst.settings.set(`inbox:quiet:${id}`, n ? 0 : Math.min(quiet + 1, 10))
     return { n, ok: true }
   } catch (caught) {
     readFailed(inst, ctx, 'inbox', caught instanceof PartlyRead ? caught.cause : caught)
+    // When the failures in a row began. A day of them is told once, by the check that completes it:
+    // someone who waits for notifications would only think that nobody answers.
+    const bad = inst.settings.get(`inbox:bad:${id}`, 0) || now
+    inst.settings.set(`inbox:bad:${id}`, bad)
+    if (now - bad >= DAY && before - bad < DAY && !channels.cannot(inst, id, 'inbox'))
+      void tellBad(inst, id).catch((e) => inst.log.warn('push failed', errMsg(e)))
     return { n: stored, ok: false }
   }
 }

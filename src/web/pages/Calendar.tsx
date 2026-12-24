@@ -4,6 +4,7 @@ import * as React from 'react'
 import {
   BackupBar,
   Chips,
+  DiskFullBar,
   FailBar,
   PausedBar,
   ReconnectBar,
@@ -332,6 +333,7 @@ export function Calendar() {
       </div>
       <FailBar />
       <ReconnectBar />
+      <DiskFullBar />
       <BackupBar />
       <PausedBar />
       {view === 'week' ? (
