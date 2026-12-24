@@ -1972,42 +1972,64 @@ describe('a platform that answers oddly', () => {
     }
   })
 
+  const blocked = { message: 'We restrict certain activity.', code: 4, error_subcode: 2207051 }
+  const over = { message: 'Application request limit reached', code: 4 }
+  const odd = { message: 'An unexpected error has occurred.', code: 2 }
   test.each([
-    ['blocked', 403, { message: 'We restrict certain activity.', code: 4, error_subcode: 2207051 }],
-    ['over its limit', 400, { message: 'Application request limit reached', code: 4 }],
-    ['an unexpected error', 500, { message: 'An unexpected error has occurred.', code: 2 }],
+    ['Instagram', 'blocked', 403, blocked],
+    ['Instagram', 'over its limit', 400, over],
+    ['Instagram', 'an unexpected error', 500, odd],
+    ['Threads', 'over its limit', 400, over],
+    ['Threads', 'an unexpected error', 500, odd],
   ])(
-    'a post that went out though Instagram said %s shows as published, and goes out once',
-    async (_, status, error) => {
-      up5.state.igPosts.length = 0
-      after['/media_publish'] = { status, body: { error }, times: 1 }
+    'a post that went out though %s said %s shows as published, and goes out once',
+    async (name, _, status, error) => {
+      const posts = name === 'Threads' ? up5.state.thPosts : up5.state.igPosts
+      posts.length = 0
+      after['_publish'] = { status, body: { error }, times: 1 }
       await c5.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
       try {
         const m = await uploadPng(c5, 'out.png')
         const p = await c5.ok('posts.save', {
-          channels: ['instagram'],
+          channels: [name.toLowerCase()],
           text: 'Out all the same',
           media: [{ id: m.id }],
           action: 'now',
         })
         const t = (await settled(p.id)).targets[0]
         expect(t.error).toBeNull()
-        expect(up5.state.igPosts).toHaveLength(1)
-        expect(t.remoteUrl).toContain(up5.state.igPosts[0].id)
+        expect(posts).toHaveLength(1)
+        expect(t.remoteUrl).toContain(posts[0].id)
       } finally {
-        delete after['/media_publish']
+        delete after['_publish']
         await c5.ok('settings.savePublicUrl', { url: s5.base })
       }
     },
   )
+
+  test('a later part of a Threads thread that went out though Threads answered with an error is found too', async () => {
+    up5.state.thPosts.length = 0
+    after['_publish'] = { status: 500, body: { error: odd }, times: 1, skip: 1 }
+    const p = await c5.ok('posts.save', {
+      channels: ['threads'],
+      text: 'One',
+      thread: ['Two', 'Three'],
+      action: 'now',
+    })
+    expect((await settled(p.id)).status).toBe('published')
+    const [three, two, one] = up5.state.thPosts
+    expect(up5.state.thPosts).toHaveLength(3)
+    const under = (x: { container: string }) => up5.state.thContainers[x.container].reply_to_id
+    expect([under(two), under(three)]).toEqual([one.id, two.id])
+  })
 
   for (const [name, path, posts] of [
     ['Instagram', '/media_publish', 'igPosts'],
     ['Threads', '/threads_publish', 'thPosts'],
   ] as const)
     test(`a post Meta answered "unexpected error" for after it went out on ${name} is not sent twice`, async () => {
-      // Instagram does not say what became of it either: read once before publishing, then refused.
-      const read = 'graph.instagram.com/v26.0/ic'
+      // Meta does not say what became of it either: read once before publishing, then refused.
+      const read = name === 'Threads' ? 'graph.threads.net/v1.0/tc' : 'graph.instagram.com/v26.0/ic'
       up5.fail[read] = { status: 500, method: 'GET', after: 1, times: 9, body: {} }
       ;(up5.state as any)[posts].length = 0
       after[path] = {

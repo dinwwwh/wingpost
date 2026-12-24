@@ -350,10 +350,13 @@ describe('backups', () => {
       })()
       const rise = memoryRise(s)
       const file = join(tmp('wp-ex'), 'export.tar')
+      const start = performance.now()
       await Bun.write(file, await c.fetch('api/export'))
+      const took = performance.now() - start
       done.abort()
       await other
-      expect(worst).toBeLessThan(300)
+      // An export that kept the server busy would hold an answer for as long as it takes.
+      expect(worst).toBeLessThan(took / 3)
       expect(rise()).toBeLessThan(200)
       const out = JSON.parse(tarCat(file, 'export.json'))
       expect([out.posts.length, out.inbox.length, out.metrics.length]).toEqual([

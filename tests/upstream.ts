@@ -93,6 +93,9 @@ async function onlyAsked(req: Request, res: Response) {
   return Response.json(pick(await res.json(), fieldsOf(asked)), { headers: res.headers })
 }
 
+/** A time as Meta writes it: whole seconds. */
+const metaTime = (at = 0) => new Date(at).toISOString().replace(/\.\d+Z$/, '+0000')
+
 export function startUpstream() {
   const seen: Seen[] = []
   // `lost: true` does the real work first, then hangs: the request went through but the answer is lost.
@@ -156,7 +159,7 @@ export function startUpstream() {
     mastoMaxImage: undefined as number | undefined, // bytes per image, when the server says
     // Threads (sign-in code good-code; containers and posts by id; replies by post id)
     thContainers: {} as Record<string, any>,
-    thPosts: [] as { id: string; container: string }[], // newest first
+    thPosts: [] as { id: string; container: string; at?: number }[], // newest first
     thReplies: {} as Record<string, any[]>,
     thTokens: new Set(['th-long']),
     // Instagram (sign-in code good-code, app secret ig-secret; account 88, @me.insta)
@@ -877,11 +880,17 @@ export function startUpstream() {
         }
         if (p === '/v1.0/77/threads_publish') {
           const id = `th${++seq}`
-          state.thPosts.unshift({ id, container: body.creation_id })
+          state.thPosts.unshift({ id, container: body.creation_id, at: Date.now() })
           return json({ id })
         }
-        if (p === '/v1.0/me/threads')
-          return json({ data: state.thPosts.map((x) => ({ id: x.id, timestamp: 'x' })) })
+        if (p === '/v1.0/me/threads' || p === '/v1.0/me/replies') {
+          const replies = p.endsWith('/replies')
+          return json({
+            data: state.thPosts
+              .filter((x) => !!state.thContainers[x.container]?.reply_to_id === replies)
+              .map((x) => ({ id: x.id, timestamp: metaTime(x.at) })),
+          })
+        }
         const conv = p.match(/^\/v1\.0\/(\w+)\/conversation$/)
         if (conv) {
           // Stored oldest first; Threads pages 25 at a time, newest first unless reverse=false.
@@ -965,8 +974,7 @@ export function startUpstream() {
           return json({
             data: state.igPosts.map((x) => ({
               id: x.id,
-              // As Instagram writes it: whole seconds.
-              timestamp: new Date(x.at ?? 0).toISOString().replace(/\.\d+Z$/, '+0000'),
+              timestamp: metaTime(x.at),
               comments_count: (state.igComments[x.id] ?? []).reduce(
                 (n, c) => n + 1 + (c.replies?.data.length ?? 0),
                 0,

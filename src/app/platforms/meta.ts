@@ -340,6 +340,33 @@ export function metaApi(o: {
     throw new Error(`${o.name} is still processing the file. Try again later.`)
   }
 
+  /**
+   * Publishes a container. Meta may answer with an error, or not at all, though the post went out:
+   * then its container says PUBLISHED, and the post is the newest in `list`, made since the call.
+   */
+  async function publish(ctx: PlatformCtx, path: string, id: string, list: string, what: string) {
+    const from = Math.floor(Date.now() / 1000) * 1000 // Meta's times are in whole seconds
+    try {
+      return await api(ctx, path, { creation_id: id }, 'POST', what)
+    } catch (e) {
+      if (e instanceof AuthExpiredError) throw e
+      let out = false
+      // "Not ready" is near always true: one look, so it is soon published again.
+      const looks = e instanceof NotReady ? 1 : 3
+      for (let n = 0; n < looks; n++) {
+        await pollWait(n)
+        const c = await api(ctx, id, { fields: o.statusFields }).catch(() => ({}))
+        out ||= (c.status_code ?? c.status) === 'PUBLISHED'
+        if (!out) continue
+        const r = await api(ctx, list, { fields: 'id,timestamp', limit: '1' }).catch(() => ({}))
+        const post = r.data?.[0]
+        if (new Date(post?.timestamp).getTime() >= from) return post
+      }
+      // Out, but not in the list yet: told as no clear answer (a 500), so it is not sent again.
+      throw out ? new ApiError(e instanceof Error ? e.message : String(e), 500) : e
+    }
+  }
+
   /** Where the person signs in, asking for `ctx.scopes`. */
   async function authorize(ctx: PlatformCtx, redirectUri: string, state: string) {
     if (!ctx.keys.appId) throw new SetupError(`Add the ${o.name} App ID first`)
@@ -398,7 +425,7 @@ export function metaApi(o: {
     })
   }
 
-  return { tokenOf, fresh, api, newest, ready, authorize, signIn }
+  return { tokenOf, fresh, api, newest, ready, publish, authorize, signIn }
 }
 export type MetaApi = ReturnType<typeof metaApi>
 

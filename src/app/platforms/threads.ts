@@ -10,7 +10,6 @@ import {
   NotThere,
 } from './meta'
 import {
-  ApiError,
   type MediaFile,
   PartGoneError,
   pickMedia,
@@ -23,7 +22,7 @@ import {
 } from './types'
 
 const GRAPH = 'https://graph.threads.net'
-const { tokenOf, fresh, api, newest, ready, authorize, signIn } = metaApi({
+const { tokenOf, fresh, api, newest, ready, publish, authorize, signIn } = metaApi({
   name: 'Threads',
   graph: GRAPH,
   api: `${GRAPH}/v1.0`,
@@ -91,18 +90,15 @@ async function container(
   return id
 }
 
-async function publish(ctx: PlatformCtx, user: string, creationId: string): Promise<string> {
+/** Publishes a container: a post, or a reply. */
+async function send(ctx: PlatformCtx, user: string, id: string, reply = true): Promise<string> {
+  const list = reply ? 'me/replies' : 'me/threads'
   for (let n = 0; ; n++)
     try {
-      const path = `${user}/threads_publish`
-      return (await api(ctx, path, { creation_id: creationId }, 'POST', 'Threads post')).id
+      return (await publish(ctx, `${user}/threads_publish`, id, list, 'Threads post')).id
     } catch (e) {
       // Even one it called finished may take Threads some seconds to find.
-      if (!(e instanceof NotReady)) throw e
-      const { status } = await api(ctx, creationId, { fields: 'status' }).catch(() => ({}))
-      // A 500: it may be out, so check before sending it again.
-      if (status === 'PUBLISHED') throw new ApiError(e.message, 500)
-      if (n === 4) throw e
+      if (!(e instanceof NotReady) || n === 4) throw e
       await pollWait(n)
     }
 }
@@ -253,7 +249,7 @@ export const threads: Platform = {
       }
       const c = await container(ctx, userId, part.text, media, ids[i - 1]).catch(gone)
       progress.sending(i)
-      ids[i] = await publish(ctx, userId, c).catch(gone)
+      ids[i] = await send(ctx, userId, c, i > 0).catch(gone)
       progress.created(i, ids[i])
     }
     const link = await api(ctx, ids[0], { fields: 'permalink' }).catch(() => null)
@@ -315,7 +311,7 @@ export const threads: Platform = {
     const c = await container(ctx, userId, text, [], replyRef).catch((e) => {
       throw sentNothing(e)
     })
-    return { id: await publish(ctx, userId, c) }
+    return { id: await send(ctx, userId, c) }
   },
 
   metrics: (ctx, ids) =>
