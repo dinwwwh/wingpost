@@ -1,6 +1,7 @@
 import { and, eq, inArray, ne } from 'drizzle-orm'
 
 import { BRAND } from '../../brand'
+import { errMsg } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { type JobRow, NotNow, PermanentError, RetryLater } from '../../core/jobs'
 import { LONGEST_WAIT_MS, shift } from '../../core/time'
@@ -16,13 +17,13 @@ import {
   said,
 } from '../platforms'
 import { textFor } from '../platforms/count'
-import { posts, postTargets } from '../schema'
+import { channels as channelTable, posts, postTargets } from '../schema'
 import { zoned } from '../time'
 import { auditPost, snip } from './audit'
 import * as channels from './channels'
 import { find as findLost, foundAs, itemsOf, keyOf } from './lost'
 import * as media from './media'
-import { get as getPost, mediaOf, missed, missingFile, row as postRow } from './posts'
+import { counts, get as getPost, mediaOf, missed, missingFile, row as postRow } from './posts'
 import { notify } from './push'
 import { queuePaused, tz } from './settings'
 
@@ -339,6 +340,9 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
       .where(eq(posts.id, postId))
       .run()
     auditPost(inst, null, 'post.published', getPost(inst, postId))
+    // A post sent at once did not come from the queue: its time is when it was saved.
+    if (post.scheduledAt && +post.scheduledAt > +post.updatedAt + 1000)
+      void tellEmpty(inst, postId).catch((e) => inst.log.warn('push failed', errMsg(e)))
     return
   }
   const msg = errors.join('\n')
@@ -366,6 +370,32 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
     : soonest
       ? new RetryLater(msg, soonest)
       : new Error(msg)
+}
+
+/**
+ * The last post of the queue went out: phones hear of it, so someone who posts at set times can
+ * plan the next one.
+ */
+async function tellEmpty(inst: Instance, postId: string) {
+  const { scheduled, publishing, draft } = counts(inst)
+  if (scheduled || publishing) return
+  const targets = inst.db
+    .select({ times: channelTable.postingTimes })
+    .from(postTargets)
+    .innerJoin(channelTable, eq(channelTable.id, postTargets.channelId))
+    .where(eq(postTargets.postId, postId))
+    .all()
+  if (!targets.some((t) => t.times.length)) return
+  await notify(inst, {
+    title: 'Your queue is empty',
+    body: `Your last scheduled post went out. ${
+      draft
+        ? `${draft === 1 ? '1 draft is' : `${draft} drafts are`} waiting to be scheduled.`
+        : 'Write the next one to keep your posting times.'
+    }`,
+    url: inst.url(draft ? 'queue?filter=draft' : 'queue'),
+    tag: 'queue-empty',
+  })
 }
 
 /** As the app shows times: "2:00 PM" today, else "Nov 29, 2:00 PM". */

@@ -673,9 +673,9 @@ describe('the inbox, media and analytics pages', () => {
       },
     ]
     await c.ok('inbox.sync')
-    const unread = async () =>
+    const seen = async () =>
       (await c.ok('inbox.threads', {})).threads.find((t: any) => t.snippet === 'Seen on my phone')
-        .unread
+    const unread = async () => (await seen()).unread
     const ctx = await browser.newContext({ ...devices['iPhone 13'] })
     const page = track(await ctx.newPage())
     await login(page, 'full', 'iPhone')
@@ -686,13 +686,23 @@ describe('the inbox, media and analytics pages', () => {
     expect(await page.locator('.ib-head').count()).toBe(0)
     expect(await page.locator('.ib-pane').count()).toBe(0)
     expect(await unread()).toBe(true)
+    const opened = async () => {
+      await see(page.locator('.ib-head'), 'Xavier')
+      await until(async () => {
+        const b = (await page.locator('.ib-head').boundingBox())!
+        return b.y > 0 && b.y < page.viewportSize()!.height / 2
+      })
+    }
     await row.click()
-    await see(page.locator('.ib-head'), 'Xavier')
-    await until(async () => {
-      const b = (await page.locator('.ib-head').boundingBox())!
-      return b.y > 0 && b.y < page.viewportSize()!.height / 2
-    })
+    await opened()
     expect(await unread()).toBe(false)
+    // The notification of a new reply opens that conversation, once: a reload shows the list.
+    await page.goto(`${s.base}inbox?c=${encodeURIComponent((await seen()).key)}`)
+    await opened()
+    expect(page.url()).toBe(`${s.base}inbox`)
+    await page.reload()
+    await see(row)
+    expect(await page.locator('.ib-pane').count()).toBe(0)
     // An uploaded file's details open under the files, in view, to add its alt text.
     await page.getByRole('button', { name: 'Media' }).click()
     await page

@@ -310,8 +310,8 @@ function Notifications() {
               'needs-install':
                 'On iPhone and iPad, add Wingpost to your Home Screen first (Share › Add to Home Screen), then open it from there to turn on notifications.',
               'off':
-                'Get a notification when someone replies, a post fails to publish, or an AI assistant wrote something for you to look over. The app icon shows how many replies are unread.',
-              'on': 'This device gets a notification for new replies, failed posts, and what AI assistants write for you to look over.',
+                'Get a notification when someone replies, a post fails to publish, your queue is empty, or an AI assistant wrote something for you to look over. The app icon shows how many replies are unread.',
+              'on': 'This device gets a notification for new replies, failed posts, an empty queue, and what AI assistants write for you to look over.',
               'denied':
                 'Notifications are blocked for this site. Allow them in your browser settings to turn them on.',
             }[status]
