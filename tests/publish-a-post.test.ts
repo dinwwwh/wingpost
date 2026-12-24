@@ -723,8 +723,10 @@ describe('publishing a post', () => {
     const tall = await addFile(c, photo(30, 60), 'tall.png')
     const wide = await addFile(c, photo(60, 20), 'wide.png')
     expect(await check('Photos', [tall])).toEqual([
-      'tall.png is too tall for Instagram, which takes photos up to 4:5. Crop it first.',
+      'tall.png is too tall for Instagram, which takes photos up to 3:4. Crop it first.',
     ])
+    // As phones take them.
+    expect(await check('Photos', [await addFile(c, photo(30, 40), 'phone.png')])).toEqual([])
     expect(await check('Photos', [wide])).toEqual([
       'wide.png is too wide for Instagram, which takes photos up to 1.91:1. Crop it first.',
     ])
@@ -2408,7 +2410,8 @@ describe('publishing a post', () => {
     expect(fb.status).toBe('expired')
     // X and LinkedIn say so with a 401, and say what to do.
     await connectLinkedIn(c)
-    up.fail['api.x.com/2/tweets'] = { status: 401, body: {}, times: 2, method: 'POST' }
+    up.fail['api.x.com/2/tweets'] = { status: 401, body: {}, times: 1, method: 'POST' }
+    up.fail['api.x.com/2/oauth2/token'] = { status: 400, body: { error: 'invalid_request' } }
     up.fail['api.linkedin.com/rest/posts'] = { status: 401, body: {}, times: 1, method: 'POST' }
     const both = await c.ok('posts.save', {
       channels: ['x', 'linkedin'],
@@ -2418,7 +2421,7 @@ describe('publishing a post', () => {
     const out = await waitForPost(c, both.id, 'failed')
     expect(out.attempts).toBe(1)
     expect(Object.fromEntries(out.targets.map((t: any) => [t.channelId, t.error]))).toEqual({
-      x: 'X refused the sign-in. Reconnect X.',
+      x: 'X signed Wingpost out. Reconnect X.',
       linkedin: 'LinkedIn signed Wingpost out. Reconnect LinkedIn.',
     })
     const list = await c.ok<any[]>('channels.list')
@@ -3485,6 +3488,22 @@ describe('publishing to X', () => {
     } finally {
       delete up2.fail['api.x.com/2/tweets']
     }
+  })
+
+  test('a post X refuses without a reason says what to try', async () => {
+    up2.fail['api.x.com/2/tweets'] = {
+      status: 403,
+      body: {
+        title: 'Forbidden',
+        detail: 'You are not permitted to perform this action.',
+        type: 'about:blank',
+      },
+      method: 'POST',
+    }
+    const p = await c2.ok('posts.save', { channels: ['x'], text: 'Buy now!', action: 'now' })
+    expect((await waitForPost(c2, p.id, 'failed')).targets[0].error).toBe(
+      'X refused this post without saying why. Often it looks like spam to X, or there were too many posts in a short time. Try it by hand on x.com, or wait a while and press Retry.',
+    )
   })
 
   test('alt text X turns away for a moment is sent again, so the photo goes out with it', async () => {

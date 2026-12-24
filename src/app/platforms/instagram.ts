@@ -203,7 +203,8 @@ export function instagramPosting(meta: MetaApi) {
     byUrl: true,
     jpeg: true,
     needed: true,
-    aspect: ['4:5', '1.91:1'],
+    // Meta's docs still say 4:5, but it takes 3:4, a phone's own shape (other schedulers post it).
+    aspect: ['3:4', '1.91:1'],
   }
   return {
     limit: 2200,

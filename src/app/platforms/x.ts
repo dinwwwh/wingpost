@@ -137,7 +137,14 @@ async function send(
   const t = await fresh(ctx).catch(no)
   let res = await go(t)
   if (res.status === 401) res = await go(await renew(ctx, t).catch(no))
-  if (res.status === 401) throw new AuthExpiredError('X refused the sign-in. Reconnect X.')
+  // X renewed the sign-in and still refuses it: that is X's fault (it had 2 hours of it in July 2026).
+  if (res.status === 401)
+    throw sentNothing(
+      new ApiError(
+        'X is turning sign-ins away right now, even one it has just renewed. If that goes on, reconnect X.',
+        503,
+      ),
+    )
   if (res.status === 402)
     throw new ApiError(
       `${what} failed: your X API credits are used up. Add credits at console.x.com.`,
@@ -384,6 +391,11 @@ export const x: Platform = {
         if (i && e instanceof ApiError && /deleted or not visible/i.test(e.message))
           throw new PartGoneError(
             `${i > 1 ? `Part ${i}` : 'The post'} was deleted on X, so the rest has nothing to reply to. Take X off this post, or delete the post.`,
+          )
+        if (e instanceof ApiError && /you are not permitted to perform/i.test(e.message))
+          throw new ApiError(
+            'X refused this post without saying why. Often it looks like spam to X, or there were too many posts in a short time. Try it by hand on x.com, or wait a while and press Retry.',
+            403,
           )
         throw e
       })
