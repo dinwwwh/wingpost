@@ -1165,7 +1165,7 @@ describe('phone notifications', () => {
         const x = up2.find((x) => x.path === '/phone')
         return x.length > 0 && x
       })
-      expect(keys.read(sent[0].body)).toMatchObject({ title: 'New replies', badge: 1 })
+      expect(keys.read(sent[0].body)).toMatchObject({ title: 'Ann on Bluesky', badge: 1 })
     } finally {
       await s2.stop()
       void up2.stop()
@@ -1235,13 +1235,77 @@ describe('phone notifications', () => {
         return x.length > 0 && x
       })
       expect(sent.map((x) => x.headers.topic)).toEqual(['inbox'])
-      // A later one replaces it on the phone, so it says how many wait in all.
+      const [ann] = (await c2.ok('inbox.threads', {})).threads
       expect(phone.read(sent[0].body)).toMatchObject({
-        title: 'New replies',
-        body: '1 unread conversation in your inbox',
+        title: 'Ann on Bluesky',
+        body: 'Hello!',
+        url: `${s2.base}inbox?c=${encodeURIComponent(ann.key)}`,
         badge: 1,
       })
-      expect((await c2.ok('inbox.threads', {})).threads.map((t: any) => t.author)).toEqual(['Ann'])
+      // A later one replaces it on the phone, so it says how many wait in all.
+      const later = new Date().toISOString()
+      up2.state.bskyNotifications = [
+        {
+          uri: 'at://did:plc:bo/app.bsky.feed.post/n2',
+          cid: 'nc2',
+          reason: 'reply',
+          indexedAt: later,
+          author: { did: 'did:plc:bo', handle: 'bo.bsky.social', displayName: 'Bo' },
+          record: { text: 'Nice!', createdAt: later },
+        },
+      ]
+      up2.clear()
+      expect((await c2.ok('inbox.sync')).added).toBe(1)
+      const [next] = await until(async () => {
+        const x = up2.find((x) => x.path === '/phone')
+        return x.length > 0 && x
+      })
+      expect(phone.read(next.body)).toMatchObject({
+        title: '2 unread conversations',
+        body: 'Bo on Bluesky: Nice!',
+        url: `${s2.base}inbox`,
+        badge: 2,
+      })
+    } finally {
+      await s2.stop()
+      void up2.stop()
+    }
+  })
+
+  test('your phone hears when the last post of your queue has gone out', async () => {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url })
+    try {
+      const c2 = await signIn(s2)
+      await connectAll(c2)
+      const phone = phoneKeys()
+      await c2.ok('push.subscribe', { endpoint: 'https://push.example/phone', keys: phone.keys })
+      const heard = () => up2.find((x) => x.path === '/phone').map((x) => phone.read(x.body))
+      const save = async (text: string, channels: string[], ms: number) => {
+        const scheduledAt = new Date(Date.now() + ms)
+        const p = { channels, text, action: 'schedule', scheduledAt }
+        return (await c2.ok('posts.save', p)).id
+      }
+      await c2.ok('channels.setPostingTimes', { id: 'x', times: ['09:00'] })
+      // Not on a channel without posting times, nor after a post sent at once, nor while others wait.
+      await waitForPost(c2, await save('No set times', ['bluesky'], 1500), 'published')
+      const now = await c2.ok('posts.save', { channels: ['x'], text: 'At once', action: 'now' })
+      await waitForPost(c2, now.id, 'published')
+      const last = await save('The last one', ['x', 'bluesky'], 6000)
+      await waitForPost(c2, await save('One before', ['x'], 1500), 'published')
+      expect(heard()).toEqual([])
+      await c2.ok('posts.save', { channels: ['x'], text: 'An idea', action: 'draft' })
+      // Bluesky takes it on the second try, when X has it already.
+      up2.fail['com.atproto.repo.createRecord'] = { status: 503, body: {}, times: 1 }
+      await waitForPost(c2, last, 'published')
+      await until(async () => heard().length > 0)
+      expect(heard()).toMatchObject([
+        {
+          title: 'Your queue is empty',
+          body: 'Your last scheduled post went out. 1 draft is waiting to be scheduled.',
+          url: `${s2.base}queue?filter=draft`,
+        },
+      ])
     } finally {
       await s2.stop()
       void up2.stop()

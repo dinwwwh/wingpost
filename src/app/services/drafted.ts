@@ -5,6 +5,7 @@ import { errMsg } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { cut } from '../platforms/count'
 import { posts } from '../schema'
+import { linkTo } from './inbox'
 import { notify } from './push'
 
 /** What an agent has just written, by its name. */
@@ -44,7 +45,11 @@ async function tell(inst: Instance, name: string, { post, reply }: Written) {
   await notify(inst, {
     title: `${name} wrote ${what.join(' and ')}`,
     body: (one && !reply.size && cut(one.text, 160)) || 'Look over what it wrote, then send it.',
-    url: inst.url(!left.length ? 'inbox' : one ? `?post=${one.id}` : 'queue?filter=draft'),
+    url: left.length
+      ? inst.url(one ? `?post=${one.id}` : 'queue?filter=draft')
+      : reply.size === 1
+        ? linkTo(inst, [...reply][0])
+        : inst.url('inbox'),
     tag: 'drafted',
   })
 }

@@ -43,7 +43,12 @@ export function Inbox() {
   const listening = state.channels.filter((c) => c.enabled && c.replies && c.account)
   const [filter, setFilter] = React.useState<(typeof FILTERS)[number][0]>('all')
   const [channel, setChannel] = React.useState<string | undefined>()
-  const [sel, setSel] = React.useState<string | null>(null)
+  // A notification opens its conversation: ?c=<key>. Opened once: a reload keeps the page.
+  const [asked] = React.useState(() => new URLSearchParams(location.search).get('c'))
+  React.useEffect(() => {
+    if (asked) history.replaceState(history.state, '', location.pathname)
+  }, [])
+  const [sel, setSel] = React.useState<string | null>(asked)
   // Each conversation keeps its own unsent reply, so words meant for one never go to another. Kept
   // in this tab while another page is open, or the page is reloaded.
   const [drafts, setDrafts] = React.useState<Record<string, string>>(readReplies)
@@ -91,7 +96,7 @@ export function Inbox() {
   const box = React.useRef<HTMLFormElement>(null)
   // Only one the person picked brings the page to it: on a tablet the conversation sits under the
   // list, and the newest one opening by itself would scroll the list away.
-  const tapped = React.useRef(false)
+  const tapped = React.useRef(!!asked)
   const reveal = () => {
     if (sel && tapped.current) showDetail(pane.current)
     // A long conversation opens at its newest message, with the reply box in view.
@@ -99,7 +104,8 @@ export function Inbox() {
     if (el && phone && sel)
       (box.current ?? el.lastElementChild)?.scrollIntoView({ block: 'nearest' })
   }
-  React.useEffect(reveal, [sel, th?.key])
+  // And once the list has: opened from a notification, the conversation can be there before it.
+  React.useEffect(reveal, [sel, th?.key, !!q.data])
   // Side by side, the conversation scrolls in its own pane: to the newest message, also when one is
   // sent or comes in.
   React.useEffect(() => {

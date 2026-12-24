@@ -120,14 +120,30 @@ export async function sync(inst: Instance, opts: { due?: boolean } = {}) {
   return { added, failed: named(failed), off: named(off) }
 }
 
-/** One notification for all new replies: each replaces the last, so it says how many wait. */
+/** Where one conversation opens. */
+export const linkTo = (inst: Instance, key: string) =>
+  inst.url(`inbox?c=${encodeURIComponent(key)}`)
+
+/**
+ * One notification for all new replies: each replaces the last, so it says how many wait, with the
+ * newest one's words.
+ */
 async function tellPhones(inst: Instance) {
   const unread = unreadCount(inst)
-  if (!unread) return
+  const newest = inst.db
+    .select()
+    .from(inbox)
+    .where(sql`${inbox.mine} = 0 AND ${inbox.read} = 0`)
+    .orderBy(desc(inbox.createdAt))
+    .limit(1)
+    .get()
+  if (!unread || !newest) return
+  const who = `${cut(newest.authorName, 60)} on ${channels.nameOf(inst, newest.channelId)}`
+  const text = cut(newest.text, 160)
   await notify(inst, {
-    title: 'New replies',
-    body: `${unread} unread ${unread === 1 ? 'conversation' : 'conversations'} in your inbox`,
-    url: inst.url('inbox'),
+    title: unread === 1 ? who : `${unread} unread conversations`,
+    body: unread === 1 ? text : `${who}: ${text}`,
+    url: unread === 1 ? linkTo(inst, newest.threadKey) : inst.url('inbox'),
     badge: unread,
     tag: 'inbox',
   })

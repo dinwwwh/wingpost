@@ -1693,6 +1693,11 @@ test('your phone hears once what an AI assistant wrote for you to look over', as
       body: 'Look over what it wrote, then send it.',
       url: `${s2.base}queue?filter=draft`,
     })
+    await call(m, 'draft_reply', { ...reply, text: 'Yes, four!' })
+    expect(await heard()).toMatchObject({
+      title: 'Claude wrote a reply',
+      url: `${s2.base}inbox?c=${encodeURIComponent(t.key)}`,
+    })
   } finally {
     await s2.stop()
     void up2.stop()
