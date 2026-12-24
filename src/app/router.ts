@@ -25,6 +25,7 @@ import * as media from './services/media'
 import * as posts from './services/posts'
 import * as push from './services/push'
 import * as settings from './services/settings'
+import * as texts from './services/texts'
 import { isDate, zoneName } from './time'
 
 const read = authed('read')
@@ -313,6 +314,17 @@ const appRouter = {
     remove: full
       .input(z.object({ id: z.string() }))
       .handler(({ input, context }) => groups.remove(context.inst, context.actor, input.id)),
+  },
+
+  /** Saved texts: words to use again in posts and replies. */
+  texts: {
+    list: read.handler(({ context }) => texts.list(context.inst)),
+    save: draft
+      .input(z.object({ text: z.string().trim().min(1).max(5000) }))
+      .handler(({ input, context }) => texts.save(context.inst, context.actor, input.text)),
+    remove: draft
+      .input(z.object({ text: z.string() }))
+      .handler(({ input, context }) => texts.remove(context.inst, context.actor, input.text)),
   },
 
   posts: {

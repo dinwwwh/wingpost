@@ -18,6 +18,7 @@ import {
   withMention,
 } from '../lib'
 import { act, Find, Icon, Tile, useFocusNew, useOneAtATime, useSettled } from '../ui'
+import { SavedTexts } from './SavedTexts'
 
 const FILTERS = [
   ['all', 'Open'],
@@ -58,6 +59,7 @@ export function Inbox() {
     } catch {} // private browsing with storage off: kept until the Inbox closes
   }, [drafts])
   const [busy, setBusy] = React.useState(false)
+  const [savedOpen, setSavedOpen] = React.useState(false)
   const [limit, setLimit] = React.useState(PAGE)
   const [words, setWords] = React.useState('')
   const find = useSettled(words).trim() || undefined
@@ -459,6 +461,12 @@ export function Inbox() {
                     }}
                     placeholder="Write a reply…"
                   />
+                  {savedOpen && (
+                    <SavedTexts
+                      into={() => document.querySelector<HTMLTextAreaElement>('#reply-in')}
+                      onDone={() => setSavedOpen(false)}
+                    />
+                  )}
                   <div className="replybar">
                     <span className="muted small">
                       Replies as {chan(th.channelId)?.account?.name ?? state.general.workspaceName}{' '}
@@ -478,6 +486,17 @@ export function Inbox() {
                       disabled={busy || !reply.trim() || left < 0}
                     >
                       <Icon n="plane" /> Send
+                    </button>
+                    {/* After Send, so that one Tab still goes from the reply to Send. Shown before it. */}
+                    <button
+                      type="button"
+                      className="ghost icon"
+                      title="Saved texts"
+                      aria-label="Saved texts"
+                      aria-expanded={savedOpen}
+                      onClick={() => setSavedOpen(!savedOpen)}
+                    >
+                      <Icon n="bookmark" />
                     </button>
                   </div>
                 </form>

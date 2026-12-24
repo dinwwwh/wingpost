@@ -2257,3 +2257,47 @@ textarea,
 .qheld .grow {
   flex: 1 1 240px;
 }
+
+/* Saved texts, in the composer and under a reply: one line each, and a box for a new one. */
+.saved {
+  padding: 6px 10px 10px;
+  border-top: 1px solid var(--line);
+}
+/* A few rows, and the rest on scrolling. */
+.saved-list {
+  max-height: 180px;
+  overflow-y: auto;
+}
+.saved-row {
+  display: flex;
+  align-items: center;
+}
+.saved-text {
+  flex: 1;
+  min-width: 0;
+  color: var(--text);
+}
+.saved-row .ghost.icon {
+  width: auto;
+  min-width: 30px;
+  padding: 0 6px;
+}
+.saved-new {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin-top: 6px;
+}
+.saved-new textarea.input,
+.replybox .saved-new textarea.input {
+  flex: 1;
+  min-width: 0;
+  min-height: 56px;
+  height: auto;
+  padding: 8px 10px;
+  border: 1px solid var(--line2);
+  background: var(--field);
+}
+.replybar .btn {
+  order: 1;
+}
