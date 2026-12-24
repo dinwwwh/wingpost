@@ -1625,6 +1625,10 @@ describe('switching accounts on a channel', () => {
     expect(await mine()).toHaveLength(1)
     const counted = await c.ok('analytics.report', { days: 7, channel: 'bluesky' })
     expect(counted.byChannel.find((x: any) => x.id === 'bluesky').posts).toBe(1)
+    // One from a version that did not keep which account a post went out as.
+    const older = await c.ok('posts.save', { channels: ['bluesky'], text: 'Old', action: 'now' })
+    await waitForPost(c, older.id, 'published')
+    serverDb(s2).run('update post_targets set account_id = null where post_id = ?', [older.id])
     // Now as another account: Ann wrote to the old one, so this one cannot answer her.
     up2.state.bskyNotifications = []
     await c.ok('channels.saveKeys', {
@@ -1639,6 +1643,14 @@ describe('switching accounts on a channel', () => {
     expect(r.byChannel.find((x: any) => x.id === 'bluesky').posts).toBe(0)
     expect(r.top).toEqual([])
     expect(up2.find((x) => x.path.endsWith('getPosts'))).toHaveLength(0)
+    // Back as the first one: its posts count again.
+    await c.ok('channels.saveKeys', {
+      id: 'bluesky',
+      keys: { handle: 'me.bsky.social', appPassword: BSKY_SECRET },
+    })
+    expect((await c.ok('channels.test', { id: 'bluesky' })).ok).toBe(true)
+    const back = await c.ok('analytics.report', { days: 7, channel: 'bluesky' })
+    expect(back.top.map((x: any) => x.text)).toEqual(['Launch'])
   })
 
   test('a Bluesky channel switched to another account while a post signs in posts as the new account after', async () => {

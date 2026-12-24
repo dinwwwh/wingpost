@@ -19,7 +19,7 @@ import { BRAND } from '../brand'
 import type { Actor } from './auth/provider'
 import { openDatabase } from './db'
 import { errMsg, httpUrl, UserError } from './errors'
-import { listFiles, shellArg } from './files'
+import { dirSize, listFiles, shellArg } from './files'
 import type { Instance } from './instance'
 import { diskFull, noAccess } from './running'
 import { extractTo, indexTar, type TarSource, tarStream } from './tar'
@@ -62,8 +62,12 @@ const SCRYPT_LOG_N = 16
 
 const stamp = (t: Date) => t.toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-')
 
-/** The size of each piece of an upload to the backup storage. */
-const PART = 8 * 1024 * 1024
+/**
+ * The size of each piece of an upload to the backup storage. S3 takes at most 10,000 of them, so
+ * they are larger than 8 MB once the media library is over some 70 GB.
+ */
+const partSize = (inst: Instance) =>
+  Math.max(8, Math.ceil(dirSize(inst.files.root) / 9000 / 1024 / 1024)) * 1024 * 1024
 
 /** The database (a consistent copy taken now) and media, as a tar stream. */
 export function backupTar(inst: Instance): ReadableStream<Uint8Array> {
@@ -413,7 +417,8 @@ async function makeBackup(inst: Instance): Promise<RemoteBackup> {
       body = await e.encrypt(body)
     }
     // A multipart upload, so a large media library never has to fit in memory.
-    const w = c.s3.file(c.prefix + name).writer({ partSize: PART, retry: 3 })
+    const part = partSize(inst)
+    const w = c.s3.file(c.prefix + name).writer({ partSize: part, retry: 3 })
     let size = 0
     let held = 0
     for await (const chunk of body) {
@@ -422,7 +427,7 @@ async function makeBackup(inst: Instance): Promise<RemoteBackup> {
       await inTime(inst, w.write(chunk))
       // write() only buffers: wait for each part to go out before reading more (two parts held
       // at once doubled the memory a backup takes).
-      if (held >= PART) {
+      if (held >= part) {
         await inTime(inst, w.flush())
         held = 0
       }
