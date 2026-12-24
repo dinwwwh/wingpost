@@ -206,10 +206,22 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
         // The last try sent this item and never heard back (a timeout or a crash): it may be live.
         let found: string | null | undefined
         try {
-          found = await p.findByKey?.(ctx, key(tg.sending))
+          const i = tg.sending
+          found = await p.find?.(ctx, {
+            i,
+            key: key(i),
+            text: texts[i] ?? '',
+            files: !i && files.length > 0,
+            // A minute before: the two clocks may differ.
+            since: shift(post.scheduledAt ?? post.createdAt, -60_000),
+            done,
+          })
         } catch (e) {
-          // The lookup itself failed: look again on the next try.
           const why = said(e, ctx.log)
+          if (e instanceof AuthExpiredError) channels.markExpired(inst, ctx, why)
+          // Not allowed to look (signed out, a permission, no credits left): it stays unknown.
+          if (!isRetryable(e)) return fail(doubt(why, tg.sending))
+          // The lookup itself failed: look again on the next try.
           const msg = last ? doubt(why, tg.sending) : why
           waits.set(id, 0)
           set({ error: msg })
@@ -217,7 +229,11 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
         }
         // Never resend on a guess; Retry is the person's call.
         if (found === undefined)
-          return fail(unsure(name, itemName(inst, post, tg, tg.sending), done.length))
+          return fail(
+            tg.error
+              ? doubt(tg.error, tg.sending)
+              : unsure(name, itemName(inst, post, tg, tg.sending), done.length),
+          )
         if (found) done[tg.sending] = found
         set({
           sending: null,
@@ -293,7 +309,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
         // No answer to a create request: it may have gone through. A platform that can look it up
         // settles it on the next try; anywhere else it is never sent again on a guess.
         const lost = inflight !== null && !channels.answered(e)
-        const settleLater = lost && !!p.findByKey
+        const settleLater = lost && !!p.find
         if (lost && (!settleLater || last)) msg = doubt(msg, inflight!)
         if (!lost && inflight !== null) set({ sending: null })
         if (e instanceof AuthExpiredError) channels.markExpired(inst, ctx, msg)

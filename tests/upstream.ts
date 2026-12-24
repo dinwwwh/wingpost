@@ -87,7 +87,7 @@ async function onlyAsked(req: Request, res: Response) {
   const q = new URL(req.url).searchParams
   const host = req.headers.get('x-upstream-host') ?? ''
   const x = host === 'api.x.com' && /\/(tweets|mentions)$/.test(new URL(req.url).pathname)
-  const asked = x ? `text,${q.get('tweet.fields') ?? ''}` : q.get('fields')
+  const asked = x ? ['text', q.get('tweet.fields')].filter(Boolean).join() : q.get('fields')
   if (req.method !== 'GET' || !res.ok || !asked) return res
   if (!x && !host.startsWith('graph.')) return res
   return Response.json(pick(await res.json(), fieldsOf(asked)), { headers: res.headers })
@@ -139,6 +139,9 @@ export function startUpstream() {
     xMentions: [] as any[],
     /** What each account posted on X, newest first. */
     xPosts: [] as any[],
+    /** X and Facebook do not list new posts yet. */
+    behind: false,
+    fbPosts: [] as any[], // newest first
     xPeople: { 7: { name: 'Xavier', username: 'xav' } } as Record<
       string,
       { name: string; username: string }
@@ -478,7 +481,13 @@ export function startUpstream() {
           const id = String(1800000000000000000n + BigInt(++seq))
           // The account's own posts, for its timeline.
           const by = auth.includes('oauth_token="at2"') ? '43' : '42'
-          state.xPosts.unshift({ id, by, reply: !!body.reply })
+          state.xPosts.unshift({
+            id,
+            by,
+            reply: !!body.reply,
+            text: body.media ? `${body.text} https://x.com/pic` : body.text,
+            at: Date.now(),
+          })
           return json({ data: { id, text: body.text } })
         }
         if (p.startsWith('/2/tweets/') && req.method === 'DELETE')
@@ -501,13 +510,24 @@ export function startUpstream() {
           const all = state.xPosts.filter(
             (t: any) =>
               t.by === own[1] &&
+              !(state.behind && t.text) &&
+              (t.at ?? 0) >= Date.parse(q.get('start_time') ?? '1970-01-01T00:00:00Z') &&
               !(t.reply && q.get('exclude')?.includes('replies')) &&
               BigInt(t.id) > BigInt(q.get('since_id') ?? 0) &&
               BigInt(t.id) < BigInt(q.get('until_id') ?? '9000000000000000000'),
           )
           const page = all.slice(from, from + n)
           return json({
-            data: page.length ? page.map((t: any) => ({ id: t.id, ...xNumbers })) : undefined,
+            data: page.length
+              ? page.map((t: any) => ({
+                  id: t.id,
+                  // As X writes it: links made short, and signs as HTML.
+                  text: t.text
+                    ?.replace(/https?:\/\/\S+/g, 'https://t.co/abc')
+                    .replaceAll('&', '&amp;'),
+                  ...xNumbers,
+                }))
+              : undefined,
             meta: from + n < all.length ? { next_token: String(from + n) } : {},
           })
         }
@@ -695,7 +715,16 @@ export function startUpstream() {
             username: 'mypage',
             picture: { data: { url: 'https://files.example/avatars/facebook.jpg' } },
           })
-        if (p.endsWith('/555/feed') && req.method === 'POST') return json({ id: `555_${++seq}` })
+        if (p.endsWith('/555/feed') && req.method === 'POST') {
+          const id = `555_${++seq}`
+          state.fbPosts.unshift({
+            id,
+            message: body.message,
+            created_time: metaTime(Date.now()),
+            from: { id: '555' },
+          })
+          return json({ id })
+        }
         if (p.endsWith('/555/videos')) return json({ id: `v${++seq}` })
         if (p.endsWith('/555/photos'))
           return json({
@@ -717,6 +746,13 @@ export function startUpstream() {
           const m = (u.searchParams.get('fields') ?? '').match(
             /comments(\.filter\(stream\))?(\.order\((\w+)\))?\.limit\((\d+)\)/,
           )
+          // The posts made here only where they are looked for: the others are the Inbox's.
+          if (since)
+            return json({
+              data: state.fbPosts.filter(
+                (x) => !state.behind && Date.parse(x.created_time) >= since,
+              ),
+            })
           return json({
             data: posts
               .filter((x) => Date.parse(x.created_time) >= since)
@@ -739,7 +775,14 @@ export function startUpstream() {
             ),
           )
         }
-        if (p.endsWith('/comments')) return json({ id: `c${++seq}` })
+        const under = p.match(/\/(555_\d+)\/comments$/)?.[1]
+        if (under && req.method === 'GET')
+          return json({ data: state.behind ? [] : state.fbPosts.filter((x) => x.under === under) })
+        if (p.endsWith('/comments')) {
+          const id = `c${++seq}`
+          state.fbPosts.unshift({ id, under, message: body?.message, from: { id: '555' } })
+          return json({ id })
+        }
         if (/\/555_\d+$/.test(p)) {
           // Meta retired post_impressions (Nov 2025): asking for it fails the whole request.
           if (/\bpost_impressions\b/.test(u.searchParams.get('fields') ?? ''))

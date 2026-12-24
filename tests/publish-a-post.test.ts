@@ -617,6 +617,30 @@ describe('publishing a post', () => {
     }
   })
 
+  test('a Facebook post with a link shows its preview, or goes out as words when Facebook will not take the link', async () => {
+    const sent = async (text: string) => {
+      up.clear()
+      const p = await c.ok('posts.save', { channels: ['facebook'], text, action: 'now' })
+      await waitForPost(c, p.id, 'published')
+      return up
+        .find((x) => x.path.endsWith('/555/feed') && x.method === 'POST')
+        .map((x) => [x.body.message, x.body.link])
+    }
+    const text = 'New menu: https://example.com/menu.'
+    expect(await sent(text)).toEqual([[text, 'https://example.com/menu']])
+    expect(await sent('No link')).toEqual([['No link', undefined]])
+    up.fail['graph.facebook.com/v25.0/555/feed'] = {
+      status: 400,
+      method: 'POST',
+      times: 1,
+      body: { error: { message: 'The url you supplied is invalid', code: 1500 } },
+    }
+    expect(await sent('See https://example.com/gone')).toEqual([
+      ['See https://example.com/gone', 'https://example.com/gone'],
+      ['See https://example.com/gone', undefined],
+    ])
+  })
+
   test('a Facebook post deleted before the rest of its thread goes out says so, and is not tried again', async () => {
     // What Meta answers when the post a comment goes under is gone.
     up.fail['graph.facebook.com/v25.0/555_'] = {
