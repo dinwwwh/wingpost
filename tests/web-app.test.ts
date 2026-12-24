@@ -1203,6 +1203,58 @@ describe('the web app', () => {
     }
   })
 
+  test('on an iPhone that stops at iOS 16, the app opens and every screen shows', async () => {
+    const page = await browser.newPage(devices['iPhone X'])
+    // What Safari got after 16.4, as far as an app may use it.
+    await page.addInitScript(() => {
+      const newer: [any, string[]][] = [
+        [URL, ['parse', 'canParse']],
+        [Map, ['groupBy']],
+        [Object, ['groupBy']],
+        [Promise, ['withResolvers', 'try']],
+        [AbortSignal, ['any']],
+        [RegExp, ['escape']],
+        [Set.prototype, ['union', 'intersection', 'difference', 'isSubsetOf']],
+        [Object.getPrototypeOf(Object.getPrototypeOf([].values())), ['map', 'filter', 'toArray']],
+        [Uint8Array.prototype, ['toHex', 'toBase64']],
+        [Uint8Array, ['fromHex', 'fromBase64']],
+        [Response.prototype, ['bytes']],
+        [Blob.prototype, ['bytes']],
+        [ReadableStream.prototype, ['values', Symbol.asyncIterator as any]],
+        [Element.prototype, ['checkVisibility']],
+        [HTMLElement.prototype, ['showPopover', 'hidePopover', 'togglePopover', 'popover']],
+        [HTMLDialogElement.prototype, ['requestClose']],
+        [Document.prototype, ['startViewTransition']],
+        [window, ['Iterator', 'CloseWatcher', 'navigation', 'scheduler', 'requestIdleCallback']],
+      ]
+      for (const [on, names] of newer) for (const n of names) delete on[n]
+    })
+    const wrong: string[] = []
+    page.on('pageerror', (e) => wrong.push(String(e)))
+    try {
+      await (await signIn(s)).ok('settings.finishSetup')
+      await login(page, 'full', 'Old iPhone')
+      for (const [path, shows] of [
+        ['calendar', '.cal-agenda'],
+        ['queue', '.queue'],
+        ['inbox', '.ib'],
+        ['analytics', '.an'],
+        ['media', '.med'],
+        ['settings/general', '.set'],
+        ['settings/mcp', '.set'],
+      ]) {
+        await page.goto(s.base + path)
+        await see(page.locator(shows))
+      }
+      await page.goto(s.base + 'calendar?view=week')
+      await page.getByRole('button', { name: 'New post' }).first().click()
+      await see(page.getByRole('dialog'))
+      expect(wrong).toEqual([])
+    } finally {
+      await page.close()
+    }
+  })
+
   test('when a sign-in page in front of Wingpost ends its session, the open app offers to sign in there again', async () => {
     // As Cloudflare Access does: every request is sent to its own site.
     let ended = false
