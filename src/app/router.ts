@@ -398,6 +398,10 @@ const appRouter = {
     remove: write
       .input(z.object({ id: z.string() }))
       .handler(({ input, context }) => media.remove(context.inst, context.actor, input.id)),
+    /** Of these files, those no post uses. */
+    removeUnused: write
+      .input(z.object({ ids: z.array(z.string()).min(1).max(10_000) }))
+      .handler(({ input, context }) => media.removeUnused(context.inst, context.actor, input.ids)),
   },
 
   inbox: {
@@ -421,6 +425,11 @@ const appRouter = {
       .input(z.object({ key: z.string(), done: z.boolean(), seen: z.string().optional() }))
       .handler(({ input, context }) =>
         inbox.setDone(context.inst, context.actor, input.key, input.done, input.seen),
+      ),
+    markAllRead: draft
+      .input(z.object({ newest: z.string() }))
+      .handler(({ input, context }) =>
+        inbox.markAllRead(context.inst, context.actor, input.newest),
       ),
     reply: write
       // `seen`: as for setDone, so a message that came in while you wrote is not the one answered.

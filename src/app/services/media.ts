@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { inflateSync } from 'node:zlib'
 
-import { and, desc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull, ne, notInArray, or, sql } from 'drizzle-orm'
 
 import type { Actor } from '../../core/auth/provider'
 import { newId, newToken } from '../../core/auth/tokens'
@@ -531,10 +531,34 @@ export function remove(inst: Instance, actor: Actor, id: string) {
       'CONFLICT',
     )
   inst.db.delete(media).where(eq(media.id, id)).run()
-  inst.files.remove(m.fileKey)
-  inst.files.remove(`${m.fileKey}.thumb.webp`)
+  dropFiles(inst, m)
   inst.audit.add(actor, 'media.delete', `Deleted the file ${m.name}`, id)
   return { ok: true }
+}
+
+/** Deletes those of these files that no post uses (one put in a post meanwhile stays), and logs it. */
+export function removeUnused(inst: Instance, actor: Actor, ids: string[]) {
+  const used = inst.db.select({ id: postMedia.mediaId }).from(postMedia)
+  const gone = inst.db
+    .delete(media)
+    .where(and(inArray(media.id, ids), notInArray(media.id, used)))
+    .returning()
+    .all()
+  for (const m of gone) dropFiles(inst, m)
+  if (gone.length)
+    inst.audit.add(
+      actor,
+      'media.delete',
+      gone.length === 1
+        ? `Deleted the file ${gone[0].name}`
+        : `Deleted ${gone.length} files no post used`,
+    )
+  return { deleted: gone.length }
+}
+
+function dropFiles(inst: Instance, m: MediaRow) {
+  inst.files.remove(m.fileKey)
+  inst.files.remove(`${m.fileKey}.thumb.webp`)
 }
 
 /**
