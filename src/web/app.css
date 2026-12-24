@@ -1652,6 +1652,11 @@ select.input:disabled {
 .qretry {
   padding: 0 0 20px;
 }
+/* On a phone, what does not fit beside the channels goes under them. */
+.qr-meta {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
 
 /* With no account list beside it (no accounts yet), the detail lines up with the page. */
 .chan-detail:only-child {

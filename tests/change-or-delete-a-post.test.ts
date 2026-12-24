@@ -914,7 +914,7 @@ describe('deleting a published post', () => {
       const failed = await until(async () => {
         const [t] = (await c.ok('posts.get', { id: p.id })).targets
         return t.takedown === 'failed' && t
-      }, 15_000)
+      })
       expect(failed.error).toBe(
         'Discord says this webhook no longer exists. Paste a new webhook URL.',
       )

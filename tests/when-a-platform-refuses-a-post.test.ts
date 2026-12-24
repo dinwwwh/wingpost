@@ -45,7 +45,7 @@ describe('a failed Instagram, Threads or LinkedIn post says what failed', () => 
     until(async () => {
       const x = await c2.ok('posts.get', { id })
       return x.status === 'failed' && x
-    }, 20_000)
+    })
   // Each test sets one failure on the mock and takes it off after.
   const failing = async (key: string, f: (typeof up.fail)[string], run: () => Promise<void>) => {
     up.fail[key] = f
@@ -76,12 +76,12 @@ describe('a failed Instagram, Threads or LinkedIn post says what failed', () => 
         const t = await until(async () => {
           const x = await c2.ok('posts.get', { id: p.id })
           return x.targets[0].error && x
-        }, 20_000)
+        })
         expect(t.targets[0].error).toContain(
           'Threads could not use clip.mp4: it could not download the file from this server.',
         )
         // The next try finds the video.
-        await waitForPost(c2, p.id, 'published', 15_000)
+        await waitForPost(c2, p.id, 'published')
       },
     )
   })
@@ -1120,7 +1120,7 @@ describe('Mastodon and Bluesky when something goes wrong', () => {
         text: 'Signed in later',
         action: 'now',
       })
-      await waitForPost(c, p.id, 'published', 20_000)
+      await waitForPost(c, p.id, 'published')
       const tries = up.find((x) => x.path.endsWith('createSession'))
       expect(tries.length).toBe(2)
       expect(tries[1].at - tries[0].at).toBeGreaterThanOrEqual(1900)
@@ -1355,7 +1355,7 @@ describe('Bluesky mentions and threads when something is off', () => {
       text: 'Thanks @ann.bsky.social for the help',
       action: 'now',
     })
-    await waitForPost(c, p.id, 'published', 20_000)
+    await waitForPost(c, p.id, 'published')
     const sent = records()
     expect(sent).toHaveLength(1)
     expect(facets(sent[0])).toEqual([['@ann.bsky.social', 'did:plc:ann.bsky.social']])
@@ -1390,7 +1390,7 @@ describe('Bluesky mentions and threads when something is off', () => {
     const done = await until(async () => {
       const x = await c.ok('posts.get', { id: p.id })
       return (x.status === 'published' || x.failReason?.includes('deleted')) && x
-    }, 15_000)
+    })
     expect(done.failReason ?? null).toBeNull()
     expect(done.status).toBe('published')
     const [comment] = records()
@@ -1472,7 +1472,7 @@ describe('a part or a file turned down by Threads or Instagram', () => {
       const failed = await until(async () => {
         const x = await c.ok('posts.get', { id: p.id })
         return x.status === 'failed' && x
-      }, 20_000)
+      })
       expect(failed.targets[0].error).toMatch(/one\.png|two\.png/)
     } finally {
       delete up.fail['graph.threads.net/v1.0/77/threads']

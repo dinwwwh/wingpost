@@ -1263,7 +1263,7 @@ test('a post already days late in a restored backup waits for you after the queu
     const got = await until(async () => {
       const r = await c.ok('posts.get', { id: p.id })
       return (r.status === 'failed' || r.status === 'published') && r
-    }, 15_000)
+    })
     expect(got.failReason).toStartWith('Missed its time')
     expect(up.find((x) => x.body?.record?.text === 'Flash sale today only')).toHaveLength(0)
   } finally {

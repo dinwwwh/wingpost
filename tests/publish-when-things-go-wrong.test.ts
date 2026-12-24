@@ -83,7 +83,7 @@ test('a post sent now goes out at once, and so does one that waits for others on
     const sent = (x: any) => x.method === 'POST' && paths.some((p) => x.path.endsWith(p))
     await until(async () => up2.find(sent).length === 4)
     all.resolve()
-    for (const id of ids) await waitForPost(c2, id, 'published', 10_000)
+    for (const id of ids) await waitForPost(c2, id, 'published')
   } finally {
     all.resolve()
     await s2.stop()
@@ -130,7 +130,7 @@ describe('a post is never sent twice', () => {
     until(async () => {
       const x = await c.ok('posts.get', { id })
       return x.status === status && x
-    }, 15_000)
+    })
 
   test('a post going out right now cannot be edited or deleted until it is out', async () => {
     up.clear()
@@ -276,7 +276,7 @@ describe('a post is never sent twice', () => {
     const held = await until(async () => {
       const x = await c.ok('posts.get', { id: waiting.id })
       return x.failReason?.includes('Not sure X got the post') && x
-    }, 15_000)
+    })
     expect(held.status).toBe('scheduled')
     for (const p of [failed, waiting])
       await c.ok('posts.move', { id: p.id, at: new Date(Date.now() + 1000) })
@@ -412,7 +412,7 @@ describe('a post is never sent twice', () => {
     await until(async () => {
       const x = await c.ok('posts.get', { id: b.id })
       return x.status === 'scheduled' && !!x.failReason
-    }, 15_000)
+    })
     // Part 2 is known on Bluesky by a short code made from its words. These new words once got the
     // same code as the old ones (1 in 1024 do), so Bluesky seemed to have them, and they never went out.
     const code = (text: string) =>
@@ -506,7 +506,7 @@ describe('a post is never sent twice', () => {
     const b = await startServer({ upstream: up2.url, dataDir, env })
     try {
       const c3 = await signIn(b, 'full', 'Laptop')
-      const failed = await waitForPost(c3, p.id, 'failed', 15_000)
+      const failed = await waitForPost(c3, p.id, 'failed')
       expect(failed.failReason).toContain('Not sure X got the post')
       expect(failed.failReason).toContain('Turned off. Turn it on in Settings › Channels')
     } finally {
@@ -544,7 +544,7 @@ describe('a post is never sent twice', () => {
       const s2 = await startServer({ upstream: up2.url, dataDir: s1.dataDir, env })
       try {
         const c2 = await signIn(s2, 'full', 'Laptop')
-        for (const id of ids.slice(1)) await waitForPost(c2, id, 'published', 15_000)
+        for (const id of ids.slice(1)) await waitForPost(c2, id, 'published')
         expect(tweets()).toHaveLength(3)
       } finally {
         await s2.stop()
@@ -636,7 +636,7 @@ describe('a post is never sent twice', () => {
     const b = await startServer({ upstream: up2.url, dataDir, env })
     try {
       const c3 = await signIn(b, 'full', 'Laptop')
-      const failed = await waitForPost(c3, p.id, 'failed', 15_000)
+      const failed = await waitForPost(c3, p.id, 'failed')
       // It names the post's own time, not the time it would have tried again.
       const timeZone = (await c3.ok('state')).general.timezone
       const at = new Date(t)
@@ -663,7 +663,7 @@ describe('a post is never sent twice', () => {
     const b = await startServer({ upstream: up2.url, dataDir, env })
     try {
       const c3 = await signIn(b, 'full', 'Laptop')
-      await waitForPost(c3, p.id, 'published', 15_000)
+      await waitForPost(c3, p.id, 'published')
       expect(up2.find((x) => x.path === '/2/tweets' && x.method === 'POST')).toHaveLength(1)
     } finally {
       await b.stop()
@@ -737,7 +737,7 @@ describe('a post is never sent twice', () => {
     const b = await startServer({ upstream: up2.url, dataDir: a.dataDir, env })
     try {
       const c3 = await signIn(b, 'full', 'Laptop')
-      const missed = await waitForPost(c3, p.id, 'failed', 15_000)
+      const missed = await waitForPost(c3, p.id, 'failed')
       // Not written again as a new post: Retry, or a new time, sends only the rest.
       expect(missed.failReason).toStartWith('Missed its time')
       expect(missed.failReason).toContain('X: part 1 is out already; Retry sends the rest.')
@@ -1091,7 +1091,7 @@ describe('each channel tries again on its own', () => {
         text: 'Mixed luck',
         action: 'now',
       })
-      const end = await waitForPost(c2, p.id, 'failed', 15_000)
+      const end = await waitForPost(c2, p.id, 'failed')
       expect(Object.fromEntries(end.targets.map((t: any) => [t.channelId, t.status]))).toEqual({
         facebook: 'failed',
         bluesky: 'published',
@@ -1275,7 +1275,7 @@ describe('a rate limit next to a short outage', () => {
         text: 'Limit and outage',
         action: 'now',
       })
-      await waitForPost(c2, p.id, 'published', 20_000)
+      await waitForPost(c2, p.id, 'published')
       expect(up2.find((x) => x.path === '/2/tweets' && x.method === 'POST')).toHaveLength(2)
       expect(up2.find((x) => x.path === '/api/v1/statuses' && x.method === 'POST')).toHaveLength(4)
     } finally {
@@ -1360,19 +1360,19 @@ describe('when Wingpost was off', () => {
         c1 = await signIn(s1, 'full', 'Laptop')
       }
       await offFor({ [old.id]: 2 * 86400_000, [recent.id]: 2 * 3600_000 })
-      await waitForPost(c1, recent.id, 'published', 20_000)
-      const missed = await waitForPost(c1, old.id, 'failed', 20_000)
+      await waitForPost(c1, recent.id, 'published')
+      const missed = await waitForPost(c1, old.id, 'failed')
       expect(missed.failReason).toMatch(
         /^Missed its time \(.+\) while Wingpost was off\. Use Retry/,
       )
       expect(up2.find((x) => x.body?.record?.text === 'Sale ends today')).toHaveLength(0)
       await c1.ok('posts.retry', { id: old.id })
-      await waitForPost(c1, old.id, 'published', 20_000)
+      await waitForPost(c1, old.id, 'published')
       // A paused queue holds posts on purpose: resumed, they go out however late.
       await c1.ok('settings.setQueuePaused', { paused: true })
       await offFor({ [held.id]: 2 * 86400_000 }, 3 * 86400_000)
       await c1.ok('settings.setQueuePaused', { paused: false })
-      await waitForPost(c1, held.id, 'published', 20_000)
+      await waitForPost(c1, held.id, 'published')
     } finally {
       await s1.stop()
       void up2.stop()
@@ -1431,7 +1431,7 @@ describe('when Wingpost was off', () => {
       db.close()
       s1 = await startServer({ upstream: up2.url, dataDir: s1.dataDir })
       c1 = await signIn(s1, 'full', 'Laptop')
-      const { failReason } = await waitForPost(c1, missed.id, 'failed', 20_000)
+      const { failReason } = await waitForPost(c1, missed.id, 'failed')
       expect(failReason).toContain('Not sure X got the post')
       expect(await c1.ok('posts.get', { id })).toEqual(before)
       expect(await c1.ok('audit.list', { action: 'post.failed' })).toHaveLength(2)
@@ -1478,7 +1478,7 @@ describe('when Wingpost was off', () => {
       up2.clear()
       s1 = await startServer({ upstream: up2.url, dataDir: s1.dataDir })
       c1 = await signIn(s1, 'full', 'Laptop')
-      for (const id of ids) await waitForPost(c1, id, 'published', 20_000)
+      for (const id of ids) await waitForPost(c1, id, 'published')
       const order = ['First', 'Second', 'Third', 'Fourth']
       expect(
         up2.find((x) => x.path === '/2/tweets' && x.method === 'POST').map((x) => x.body.text),
@@ -1550,7 +1550,7 @@ describe('when a platform cannot be reached', () => {
       // Down for the first seven tries: about an hour with the real waits.
       up2.fail['/sendMessage'] = { status: 503, body: { ok: false }, times: 7 }
       const p = await c2.ok('posts.save', { channels: ['telegram'], text: 'Hello', action: 'now' })
-      expect((await waitForPost(c2, p.id, 'published', 20_000)).attempts).toBe(8)
+      expect((await waitForPost(c2, p.id, 'published')).attempts).toBe(8)
     } finally {
       await s2.stop()
       await up2.stop()
@@ -1579,7 +1579,7 @@ test('"Trying again at" names the minute the post is tried again, also after a s
     const held = await until(async () => {
       const r = await c2.ok('posts.get', { id: p.id })
       return r.failReason?.includes('Trying again at') && r
-    }, 15_000)
+    })
     const said = new Date(reset).toLocaleTimeString('en-US', {
       timeZone: 'UTC',
       hour: 'numeric',
@@ -1635,7 +1635,7 @@ describe('a long pause', () => {
     await until(async () => up.find((x) => x.path.endsWith('createRecord')).length > 0)
     // Paused while the second one waits its turn: it is held, as scheduled.
     await c.ok('settings.setQueuePaused', { paused: true })
-    await waitForPost(c, first.id, 'published', 5000)
+    await waitForPost(c, first.id, 'published')
     await Bun.sleep(1000)
     expect((await c.ok('posts.get', { id: held.id })).status).toBe('scheduled')
     // The pause lasts 25 hours (a weekend): the pause, the post's time and its turn all move back.
@@ -1736,7 +1736,7 @@ describe('stopping the server while posts catch up', () => {
       expect(records()).toEqual(['In order 1'])
       s = await startServer({ upstream: up.url, dataDir: s.dataDir, env })
       c = await signIn(s, 'full', 'Laptop')
-      for (const p of [b1, b2, b3]) await waitForPost(c, p.id, 'published', 20_000)
+      for (const p of [b1, b2, b3]) await waitForPost(c, p.id, 'published')
       // Written first, sent first: the third never jumps ahead of the second.
       expect(records()).toEqual(['In order 1', 'In order 2', 'In order 3'])
     } finally {
@@ -1777,7 +1777,7 @@ describe('starting again on an older data folder', () => {
       const got = await until(async () => {
         const r = await c.ok('posts.get', { id: p.id })
         return (r.status === 'failed' || r.status === 'published') && r
-      }, 15_000)
+      })
       expect(got.failReason).toStartWith('Missed its time')
       // It did not go out, so it is not counted as going out now.
       expect(resumed).toEqual({ paused: false, due: 0 })
