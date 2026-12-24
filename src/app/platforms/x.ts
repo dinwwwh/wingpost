@@ -242,7 +242,6 @@ export const x: Platform = {
   inboxNote:
     'Each check spends X API credits, so checks slow down (to every 4 hours at most) while no replies come in, and go back to this setting when one does or you post on X.',
   inboxBackoff: true,
-  docs: 'https://console.x.com',
   about: 'Post text, images and threads to your X account.',
   hint: 'Create an app at console.x.com, turn on sign-in for it as a Web App, and paste its Client ID and Client Secret.',
   fields: [

@@ -276,6 +276,10 @@ describe('the web app', () => {
       page.locator('.perm', { hasText: 'Allow access to your direct messages' }),
       'Leave off',
     )
+    // The page where the password is made is one click away.
+    expect(
+      await page.getByRole('link', { name: 'Open Bluesky app passwords' }).getAttribute('href'),
+    ).toBe('https://bsky.app/settings/app-passwords')
     // A step-by-step guide opens in a popup.
     await page.getByRole('button', { name: 'Step-by-step guide' }).click()
     await see(page.getByRole('dialog'), 'Set up Bluesky')

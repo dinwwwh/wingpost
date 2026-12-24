@@ -206,6 +206,14 @@ describe('media library', () => {
     expect(
       (await (await sendFile(c, mp4(30, { width: 0, height: 0 }), 'Voice 001.m4a')).json()).error,
     ).toBe('Voice 001.m4a has sound only, no picture. Pick a video or a photo.')
+    // Nothing of a refused file stays on the disk.
+    const kept = (await c.ok('media.list')).items.map((m: any) => m.path)
+    const onDisk = readdirSync(join(s.dataDir, 'media'), { recursive: true, withFileTypes: true })
+      .filter((f) => f.isFile())
+      .map((f) => join(f.parentPath, f.name).slice(s.dataDir.length + 1))
+    expect(
+      onDisk.map((f) => f.replace('.thumb.webp', '')).filter((f) => !kept.includes(f)),
+    ).toEqual([])
     // A photo with see-through parts is marked, one without is not.
     expect((await upload(c, photo(40, 40, true), 'logo.png')).seeThrough).toBe(true)
     expect((await upload(c, photo(40, 40), 'flat.png')).seeThrough).toBe(false)

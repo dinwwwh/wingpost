@@ -111,7 +111,6 @@ export const instagramFb: Platform = {
   name: 'Instagram',
   short: 'I',
   look: 'instagram',
-  docs: 'https://developers.facebook.com/documentation/instagram-platform/overview',
   about:
     'Post to an Instagram Business or Creator account, with a new or an older Meta app. Wingpost can delete its posts.',
   hint: 'Put your Instagram account in a business portfolio, create a Meta app with a login configuration, and paste the App ID, App secret and Configuration ID. With an app that has no configuration, link the account to a Facebook Page and leave Configuration ID empty.',

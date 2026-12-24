@@ -327,6 +327,10 @@ a.ghost {
   letter-spacing: 0;
 }
 
+.ttab {
+  display: flex;
+  align-items: center;
+}
 /* Sign-in: the command wraps between words; the 6 code boxes share one width, with an empty column as the gap */
 .term-body {
   white-space: pre-wrap;

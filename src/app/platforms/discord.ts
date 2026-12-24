@@ -79,7 +79,6 @@ export const discord: Platform = {
   name: 'Discord',
   short: 'D',
   limit: 2000,
-  docs: 'https://support.discord.com/hc/en-us/articles/228383668',
   about: 'Post to a Discord channel through a webhook.',
   hint: 'No review needed. Make a webhook in the channel settings and paste its URL.',
   fields: [

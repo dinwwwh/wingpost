@@ -508,7 +508,6 @@ export function describe(inst: Instance, id: string, rows = all(inst)) {
     appOf: p.appOf ?? null,
     about: p.about,
     hint: p.hint,
-    docs: p.docs,
     oauth: p.oauth,
     callbackUrl: p.oauth ? callbackUrl(inst, p.id) : null,
     callbackNote: callbackNote(inst, p),

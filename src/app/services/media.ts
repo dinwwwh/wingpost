@@ -179,8 +179,9 @@ export async function upload(
   if (Array.from(alt).length > MAX_ALT)
     throw new UserError(`Alt text takes at most ${MAX_ALT} characters.`)
   const id = newId()
-  // Gone whatever happens here.
   const part = partOf(inst, typeof data === 'string' ? data : id)
+  // Where it goes, until it is in the library: refused, no file stays behind.
+  let dest = ''
   try {
     if (typeof data !== 'string') await Bun.write(part, data)
     else if (!existsSync(part)) throw new UserError('This file is missing. Upload it again.')
@@ -210,7 +211,7 @@ export async function upload(
     // Never cut an emoji in half.
     const name = fileName.slice(0, 200).replace(/[\uD800-\uDBFF]$/, '')
     const key = `${inst.now().toISOString().slice(0, 7)}/${id}.${EXT[mime]}`
-    const dest = inst.files.path(key)
+    dest = inst.files.path(key)
     mkdirSync(dirname(dest), { recursive: true })
     // On the disk before the library lists it: a power cut soon after would leave an empty file.
     const file = await open(part, 'r+')
@@ -224,77 +225,54 @@ export async function upload(
             .metadata()
             .catch(() => null)
         : null
-    if (kind === 'image' && !dims) {
-      rmSync(dest, { force: true })
-      throw new UserError(
-        `${fileName} cannot be read as a photo. It may be damaged: save it again.`,
-      )
-    }
-    if (dims && dims.width * dims.height > MAX_PIXELS) {
-      rmSync(dest, { force: true })
+    const damaged = () =>
+      new UserError(`${fileName} cannot be read as a photo. It may be damaged: save it again.`)
+    if (kind === 'image' && !dims) throw damaged()
+    if (dims && dims.width * dims.height > MAX_PIXELS)
       throw new UserError(
         `${fileName} is ${dims.width} × ${dims.height} pixels; the most is ${MAX_PIXELS / 1_000_000} megapixels. Save a smaller copy first.`,
       )
-    }
     const video = kind === 'video' ? await videoInfo(dest).catch(() => null) : null
     // A download that stopped, or a recording cut off: refused now, not hours later by the channels.
-    if (mime !== 'video/webm' && video?.cut) {
-      rmSync(dest, { force: true })
+    if (mime !== 'video/webm' && video?.cut)
       throw new UserError(
         `${fileName} cannot be read as a video. It may be cut short: save it again.`,
       )
-    }
     // Tracks, none with a picture: a voice memo or podcast clip saved as .mp4 or .m4a.
-    if (video?.tracks && !video.width) {
-      rmSync(dest, { force: true })
+    if (video?.tracks && !video.width)
       throw new UserError(`${fileName} has sound only, no picture. Pick a video or a photo.`)
-    }
     const clear = mime === 'image/png' || mime === 'image/webp'
     // A PNG or WebP cut off half way (a download that stopped) still has its size in its header:
     // making its small copy now reads all of it, and is the copy the library shows first anyway. (A
     // cut JPEG still shows, grey where it stops.)
-    if (clear && !(await thumb(inst, key))) {
-      rmSync(dest, { force: true })
-      throw new UserError(
-        `${fileName} cannot be read as a photo. It may be damaged: save it again.`,
-      )
-    }
+    if (clear && !(await thumb(inst, key))) throw damaged()
     const see = clear && (await oneAtATime(() => seeThrough(dest)).catch(() => false))
     // Signed out (or its token revoked) while the file came in: nothing changes after that.
     const why = stopped()
-    if (why) {
-      rmSync(dest, { force: true })
-      rmSync(`${dest}.thumb.webp`, { force: true })
-      throw new UserError(why, 'FORBIDDEN')
-    }
-    try {
-      inst.db
-        .insert(media)
-        .values({
-          id,
-          name,
-          kind,
-          mime,
-          size,
-          width: dims?.width ?? video?.width ?? null,
-          height: dims?.height ?? video?.height ?? null,
-          seconds: video?.seconds ?? null,
-          seeThrough: see,
-          alt,
-          fileKey: key,
-          createdAt: inst.now(),
-        })
-        .run()
-    } catch (e) {
-      // Not in the library (say the disk is full), so not kept on disk either.
-      rmSync(dest, { force: true })
-      rmSync(`${dest}.thumb.webp`, { force: true })
-      throw e
-    }
+    if (why) throw new UserError(why, 'FORBIDDEN')
+    inst.db
+      .insert(media)
+      .values({
+        id,
+        name,
+        kind,
+        mime,
+        size,
+        width: dims?.width ?? video?.width ?? null,
+        height: dims?.height ?? video?.height ?? null,
+        seconds: video?.seconds ?? null,
+        seeThrough: see,
+        alt,
+        fileKey: key,
+        createdAt: inst.now(),
+      })
+      .run()
+    dest = ''
     inst.audit.add(actor, 'media.upload', `Uploaded ${name}`, id)
     return dto({ ...get(inst, id), used: 0 })
   } finally {
     rmSync(part, { force: true })
+    if (dest) for (const f of [dest, `${dest}.thumb.webp`]) rmSync(f, { force: true })
   }
 }
 

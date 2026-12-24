@@ -114,6 +114,30 @@ describe('the calendar and the queue', () => {
     await page.close()
   })
 
+  test('on a phone, Today brings today into view, also late in the week', async () => {
+    await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')
+    const page = track(await browser.newPage(devices['iPhone 13']))
+    // The next Sunday: the last day of the week, under six others.
+    const sunday = new Date()
+    sunday.setUTCDate(sunday.getUTCDate() + ((7 - sunday.getUTCDay()) % 7))
+    sunday.setUTCHours(12)
+    await page.clock.install({ time: sunday })
+    await login(page, 'full', 'iPhone')
+    const top = () => page.locator('.ag-today').evaluate((e) => e.getBoundingClientRect().top)
+    const height = page.viewportSize()!.height
+    await see(page.locator('.ag-today'), 'No posts')
+    expect(await top()).toBeGreaterThan(height)
+    await page.getByRole('button', { name: 'Today', exact: true }).click()
+    expect(await top()).toBeLessThan(height - 100)
+    // From another week too.
+    await page.getByRole('button', { name: 'Next week' }).click()
+    await page.getByRole('button', { name: 'Today', exact: true }).click()
+    await until(
+      async () => (await page.locator('.ag-today').count()) === 1 && (await top()) < height,
+    )
+    await page.close()
+  })
+
   test('failed posts can be tried again all at once, except one that may be out already', async () => {
     const api = await signIn(s, 'full', 'API')
     await connectAll(api)

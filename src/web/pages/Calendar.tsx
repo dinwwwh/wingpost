@@ -157,6 +157,11 @@ export function Calendar() {
   // A day in the month opens in the week view, where every post on it shows.
   // On a phone the week is a long list: it opens at the day tapped.
   const jump = React.useRef<string | null>(null)
+  const showDay = (d: string) => {
+    const day = document.querySelector(`.ag-day[data-day="${d}"]`)
+    day?.scrollIntoView()
+    return !!day
+  }
   const openWeek = (d: string) => {
     setAnchor(d)
     pickView('week')
@@ -167,7 +172,7 @@ export function Calendar() {
     const d = jump.current
     if (!d || !q.data) return
     jump.current = null
-    if (isPhone()) document.querySelector(`.ag-day[data-day="${d}"]`)?.scrollIntoView()
+    if (isPhone()) showDay(d)
   }, [view, anchor, q.data])
   // Moving on (arrows, Today) drops a jump to a day picked in the month not yet made.
   const moveTo = (d: string) => {
@@ -269,7 +274,16 @@ export function Calendar() {
           >
             <Icon n="back" />
           </button>
-          <button type="button" className="btn sm" onClick={() => moveTo(today(tz))}>
+          <button
+            type="button"
+            className="btn sm"
+            onClick={() => {
+              const d = today(tz)
+              moveTo(d)
+              // On a phone the week is a long list: today may be far down.
+              if (view === 'week' && isPhone() && !showDay(d)) jump.current = d
+            }}
+          >
             Today
           </button>
           <button

@@ -278,7 +278,6 @@ export interface Platform {
   maxCashtags?: number
   /** @mentions one post may hold (Instagram: 20). */
   maxMentions?: number
-  docs: string
   about: string
   hint: string
   fields: KeyField[]

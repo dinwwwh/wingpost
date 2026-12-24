@@ -238,7 +238,6 @@ export const facebook: Platform = {
   name: 'Facebook',
   short: 'f',
   limit: 63206,
-  docs: 'https://developers.facebook.com/apps',
   about: 'Publish to a Facebook Page you manage.',
   hint: 'Create a Business app in Meta for Developers and add Facebook Login for Business. Wingpost asks for the permissions below when you connect; you only need the required ones to post. Publish the app too: until then, only you and others with a role in it can see its posts.',
   fields: [

@@ -170,7 +170,6 @@ export const telegram: Platform = {
   name: 'Telegram',
   short: 'T',
   limit: 4096,
-  docs: 'https://core.telegram.org/bots/features#botfather',
   about: 'Post to a Telegram channel through your own bot.',
   hint: 'No review needed. Make a bot with @BotFather, add it to your channel as an admin that can post, and paste its token.',
   fields: [
