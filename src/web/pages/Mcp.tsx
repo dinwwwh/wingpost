@@ -29,7 +29,7 @@ const WEB_NOTE = `${SIGN_IN_NOTE} For the web, desktop and phone apps. Their ser
 export const TOKEN_HELP: Record<Scope, string> = {
   read: 'Agents can look at channels, posts, the inbox, media and analytics. They cannot change anything.',
   draft:
-    'Agents can also write, change and delete drafts and upload media. They cannot publish, schedule or reply.',
+    'Agents can also write drafts and replies for you to look over, and upload media. They cannot publish, schedule or send a reply.',
   write: 'Agents can also schedule, publish, reply, and change or delete scheduled posts.',
   full: 'The same tools as Write: no tool changes settings, channels, access or backups.',
 }

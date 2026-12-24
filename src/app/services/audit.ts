@@ -69,10 +69,12 @@ export const auditReply = (
   key: string,
   r: { author: string; channel: string },
   text: string,
+  /** Only written, for a person to send. */
+  draft = false,
 ) =>
   inst.audit.add(
     actor,
-    'inbox.reply',
-    `Replied to ${r.author} on ${r.channel}: “${snip(text)}”`,
+    draft ? 'inbox.draft' : 'inbox.reply',
+    `${draft ? 'Drafted a reply' : 'Replied'} to ${r.author} on ${r.channel}: “${snip(text)}”`,
     key,
   )

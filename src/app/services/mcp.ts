@@ -490,6 +490,17 @@ const ALL: Tool[] = [
     },
   },
   {
+    id: 'draft_reply',
+    desc: 'Write a reply to a comment for you to look over and send in the Inbox',
+    scope: 'draft',
+    hints: { idempotent: true },
+    input: conversation.extend({ text: posts.words.max(10000) }),
+    run: (inst, a, actor) => ({
+      ...inbox.suggest(inst, actor, a.thread_key, a.text, a.last_read),
+      review_url: inst.url('inbox'),
+    }),
+  },
+  {
     id: 'mark_done',
     desc: 'Mark a conversation as done, so read_inbox leaves it out until a new reply comes; or open it again',
     scope: 'draft',

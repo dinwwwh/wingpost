@@ -14,6 +14,7 @@ import {
   connectMastodon,
   connectTelegram,
   connectThreads,
+  mcpClient,
   signIn,
   startServer,
   upload,
@@ -51,7 +52,7 @@ try {
   await c.ok('groups.save', { name: 'Community', channels: ['bluesky', 'mastodon', 'telegram'] })
   await c.ok('settings.saveGeneral', { workspaceName: 'Northwind Studio' })
   await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
-  await c.ok('tokens.create', { name: 'Claude Desktop', scope: 'write' })
+  const claude = await c.ok('tokens.create', { name: 'Claude Desktop', scope: 'write' })
   await c.ok('tokens.create', { name: 'Research agent', scope: 'read' })
   await c.ok('backup.saveStorage', {
     endpoint: s3.endpoint,
@@ -142,6 +143,15 @@ try {
     { id: 'ic1', text: 'That orange is perfect.', username: 'lena.designs', timestamp: at(8) },
   ]
   await c.ok('inbox.sync')
+  const [newest] = (await c.ok('inbox.threads', {})).threads
+  await mcpClient(s.base, claude.token)('tools/call', {
+    name: 'draft_reply',
+    arguments: {
+      thread_key: newest.key,
+      last_read: newest.latest,
+      text: 'Thank you! It took us eleven tries to get it right.',
+    },
+  })
   await c.ok('analytics.report', { days: 7 }) // looking fetches the numbers
   // Spread the posts over the last week with different reach, so Analytics has a shape.
   // (The mocked platforms give every post the same numbers.)

@@ -84,7 +84,7 @@ describe('connecting Claude by the address alone', () => {
     await see(page.getByRole('heading', { name: 'Let Claude use Wingpost?' }))
     // What the app calls itself proves nothing: the site it goes back to is shown.
     await see(page.locator('strong'), 'claude.ai')
-    await see(page.locator('main'), 'They cannot publish, schedule or reply.')
+    await see(page.locator('main'), 'They cannot publish, schedule or send a reply.')
     await shot(page, 'connect-app')
     await page.getByRole('button', { name: 'Write' }).click()
     await see(page.locator('main'), 'Agents can also schedule, publish, reply')

@@ -1,0 +1,1 @@
+ALTER TABLE `inbox` ADD `suggestion` text;

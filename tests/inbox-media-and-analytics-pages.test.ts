@@ -24,6 +24,7 @@ import {
   connectAll,
   connectMastodon,
   connectTelegram,
+  mcpClient,
   mp4,
   PNG,
   proxyTo,
@@ -488,6 +489,75 @@ describe('the inbox, media and analytics pages', () => {
       await page.close()
       db.run("delete from inbox where id like 'older%'")
     }
+  })
+
+  test('a reply an AI agent wrote waits in the Inbox, for you to look over and send', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    await connectAll(c)
+    const p = await c.ok('posts.save', { channels: ['x'], text: 'New menu', action: 'now' })
+    const conv = (await waitForPost(c, p.id, 'published')).targets[0].remoteId
+    const mention = (id: string, text: string) => ({
+      id,
+      text,
+      author_id: '7',
+      conversation_id: conv,
+      created_at: new Date().toISOString(),
+    })
+    up.state.xMentions = [mention('6001', 'Is there a vegan dish?')]
+    await c.ok('inbox.sync')
+    const { token } = await c.ok('tokens.create', { name: 'Claude', scope: 'draft' })
+    const agent = mcpClient(s.base, token)
+    const call = async (name: string, args: object) =>
+      (await agent('tools/call', { name, arguments: args })).body.result
+    const read = async () => (await call('read_inbox', { q: 'vegan' })).structuredContent.items[0]
+    const t = await read()
+    const draft = (text: string, last_read = t.latest) =>
+      call('draft_reply', { thread_key: t.key, last_read, text })
+    // One the channel would not take is refused while the agent can still change it.
+    expect((await draft('a'.repeat(300))).content[0].text).toContain('The reply is')
+    const d = (await draft('Yes, three of them!')).structuredContent
+    expect(d.suggestion).toEqual({ text: 'Yes, three of them!', by: 'Claude' })
+    expect(d.review_url).toBe(`${s.base}inbox`)
+    // Nothing went out.
+    expect((await read()).messages).toHaveLength(1)
+
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await page.clock.install()
+    await login(page, 'write', 'Desk')
+    await page.goto(s.base + 'inbox')
+    await see(page.locator('.th', { hasText: 'vegan dish' }), 'Claude wrote a reply')
+    await page.locator('.th', { hasText: 'vegan dish' }).click()
+    await see(page.locator('.sug'), 'Yes, three of them!')
+    await shot(page, '08g-inbox-drafted-reply')
+    // Written anew while it is open here.
+    await draft('Yes, four of them!')
+    await nextLook(page.locator('.sug'), 'Yes, four of them!')
+    await draft('Yes, three of them!')
+    await nextLook(page.locator('.sug'), 'Yes, three of them!')
+    await page.getByRole('button', { name: 'Use this reply' }).click()
+    const box = page.getByRole('textbox', { name: 'Reply' })
+    expect(await box.inputValue()).toBe('Yes, three of them!')
+    await box.fill('Yes, three of them! See you soon.')
+    await page.getByRole('button', { name: 'Send', exact: true }).click()
+    await see(page.locator('.ib-pane .bubble'), 'See you soon.')
+    await gone(page.locator('.sug'))
+    expect((await c.ok<any[]>('audit.list', { action: 'inbox.*' })).map((e) => e.summary)).toEqual(
+      expect.arrayContaining([
+        'Drafted a reply to Xavier on X: “Yes, three of them!”',
+        'Replied to Xavier on X: “Yes, three of them! See you soon.”',
+      ]),
+    )
+    // Answered: there is nothing left to write to, until they write again.
+    expect((await draft('Again', (await read()).latest)).content[0].text).toBe(
+      'This conversation is answered already.',
+    )
+    up.state.xMentions = [mention('6002', 'Which vegan one is best?'), ...up.state.xMentions]
+    await c.ok('inbox.sync')
+    expect((await draft('Late')).content[0].text).toContain('A new message came in')
+    await c.ok('inbox.setDone', { key: t.key, done: true })
+    await page.close()
+    await c.ok('posts.remove', { id: p.id })
   })
 
   test('a new reply in the open conversation shows there, and a channel that could not be checked or was left out says so', async () => {

@@ -164,6 +164,8 @@ export const inbox = sqliteTable(
     createdAt: integer({ mode: 'timestamp_ms' }).notNull(),
     read: integer({ mode: 'boolean' }).notNull().default(false),
     done: integer({ mode: 'boolean' }).notNull().default(false),
+    /** An answer to this message an AI agent wrote, for a person to look over and send. */
+    suggestion: text({ mode: 'json' }).$type<{ text: string; by: string }>(),
   },
   (t) => [
     unique().on(t.channelId, t.remoteId),
