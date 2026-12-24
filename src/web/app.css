@@ -1618,12 +1618,18 @@ select.input:disabled {
   border-top: 1px solid var(--line);
 }
 
+.qs-times {
+  align-items: center;
+}
 /* A long Queue list shows the first posts; more load on request. */
 .qmore {
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 4px 4px 24px;
+}
+.qretry {
+  padding: 0 0 20px;
 }
 
 /* With no account list beside it (no accounts yet), the detail lines up with the page. */

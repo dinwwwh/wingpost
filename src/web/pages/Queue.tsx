@@ -30,7 +30,18 @@ import {
   today,
   tzLabel,
 } from '../lib'
-import { act, Find, Icon, Seg, Switch, Tile, useFocusNew, useMinute, useSettled } from '../ui'
+import {
+  act,
+  ConfirmButton,
+  Find,
+  Icon,
+  Seg,
+  Switch,
+  Tile,
+  useFocusNew,
+  useMinute,
+  useSettled,
+} from '../ui'
 
 type OpenTime = { time: string; channels: string[] }
 type F = 'scheduled' | 'draft' | 'published' | 'failed'
@@ -44,7 +55,7 @@ const FILTERS: [F, string][] = [
 ]
 
 export function Queue() {
-  const { state, tz, compose, canFull, canDraft, showChannels, show, setShow } = useApp()
+  const { state, tz, compose, canFull, canWrite, canDraft, showChannels, show, setShow } = useApp()
   const { go } = useRoute()
   useMinute()
   const [filter, setFilter] = React.useState<F>(() => {
@@ -129,6 +140,17 @@ export function Queue() {
     setFilter(f)
     history.replaceState(null, '', location.pathname + (f === 'scheduled' ? '' : `?filter=${f}`))
   }
+  const retryAll = (ids: string[]) =>
+    act(api.posts.retryAll({ ids }), ({ retried, why }) =>
+      [
+        !retried
+          ? 'No post is tried again.'
+          : state.queuePaused
+            ? `The queue is paused: ${plural(retried, 'post')} will go out when you resume it.`
+            : `Trying ${plural(retried, 'post')} again.`,
+        ...why,
+      ].join(' '),
+    )
   return (
     <div className="queue">
       <div className="qtool">
@@ -191,6 +213,22 @@ export function Queue() {
               disabled={!canFull}
             />
           </div>
+          {canFull && on.length > 1 && (
+            <div className="qs-row">
+              <span className="qs-ch">{showChannels ? 'These channels' : 'All channels'}</span>
+              <div className="qs-times">
+                <AddTime
+                  name={showChannels ? 'these channels' : 'all channels'}
+                  onAdd={(add) =>
+                    void act(
+                      Promise.all(on.map(({ id }) => api.channels.setPostingTimes({ id, add }))),
+                      `Added ${clock(add)} to ${on.length} channels`,
+                    )
+                  }
+                />
+              </div>
+            </div>
+          )}
           {on.map((c) => (
             <SlotRow key={c.id} c={c} />
           ))}
@@ -221,6 +259,18 @@ export function Queue() {
               Write a post
             </button>
           )}
+        </div>
+      )}
+      {filter === 'failed' && canWrite && byDay.size > 0 && q.data!.length > 1 && (
+        <div className="qmore qretry">
+          <ConfirmButton
+            className="btn sm"
+            again={`Click again to publish ${q.data!.length} posts now`}
+            onConfirm={() => void retryAll(q.data!.map((p) => p.id))}
+          >
+            Retry these {q.data!.length}
+          </ConfirmButton>
+          <span className="muted small">Once what was wrong is fixed.</span>
         </div>
       )}
       {days.map(([date, list]) => (
@@ -332,15 +382,7 @@ function SlotRow({ c }: { c: State['channels'][number] }) {
   const { id, platform, short, postingTimes } = c
   const name = accountName(c)
   const { state, canFull } = useApp()
-  const [adding, setAdding] = React.useState(false)
-  // Focus goes back to Add time when the new-time form closes or a time is removed.
   const addBtn = React.useRef<HTMLButtonElement>(null)
-  const wasAdding = React.useRef(false)
-  React.useEffect(() => {
-    if (!adding && wasAdding.current) addBtn.current?.focus()
-    wasAdding.current = adding
-  }, [adding])
-  const [v, setV] = React.useState('09:00')
   // Quick edits show at once and are saved one after another, so a later one never undoes an
   // earlier one. The saved times show again once the last one is saved.
   const [mine, setMine] = React.useState<string[] | null>(null)
@@ -383,6 +425,7 @@ function SlotRow({ c }: { c: State['channels'][number] }) {
                 aria-label={`Remove ${clock(t)} for ${name}`}
                 onClick={() => {
                   save({ remove: t })
+                  // Its button went with it.
                   addBtn.current?.focus()
                 }}
               >
@@ -394,40 +437,71 @@ function SlotRow({ c }: { c: State['channels'][number] }) {
         {!times.length && (
           <span className="muted small">Default time: {clock(state.general.defaultTime)}</span>
         )}
-        {canFull &&
-          (adding ? (
-            <form
-              className="row"
-              style={{ gap: 6 }}
-              onSubmit={(e) => {
-                e.preventDefault()
-                setAdding(false)
-                if (!times.includes(v)) save({ add: v })
-              }}
-            >
-              <input
-                className="input"
-                type="time"
-                value={v}
-                onChange={(e) => setV(e.target.value)}
-                aria-label={`New time for ${name}`}
-                onKeyDown={(e) => e.key === 'Escape' && setAdding(false)}
-                style={{ height: 30 }}
-                autoFocus
-              />
-              <button className="btn sm primary" type="submit" disabled={!v}>
-                Add
-              </button>
-              <button className="btn sm" type="button" onClick={() => setAdding(false)}>
-                Cancel
-              </button>
-            </form>
-          ) : (
-            <button ref={addBtn} type="button" className="slot-add" onClick={() => setAdding(true)}>
-              <Icon n="plus" size={14} /> Add time
-            </button>
-          ))}
+        {canFull && (
+          <AddTime
+            name={name}
+            btn={addBtn}
+            onAdd={(add) => {
+              if (!times.includes(add)) save({ add })
+            }}
+          />
+        )}
       </div>
     </div>
+  )
+}
+
+function AddTime({
+  name,
+  btn,
+  onAdd,
+}: {
+  name: string
+  btn?: React.RefObject<HTMLButtonElement | null>
+  onAdd: (time: string) => void
+}) {
+  const [adding, setAdding] = React.useState(false)
+  // Focus goes back to Add time when the form closes.
+  const own = React.useRef<HTMLButtonElement>(null)
+  const addBtn = btn ?? own
+  const wasAdding = React.useRef(false)
+  React.useEffect(() => {
+    if (!adding && wasAdding.current) addBtn.current?.focus()
+    wasAdding.current = adding
+  }, [adding])
+  const [v, setV] = React.useState('09:00')
+  if (!adding)
+    return (
+      <button ref={addBtn} type="button" className="slot-add" onClick={() => setAdding(true)}>
+        <Icon n="plus" size={14} /> Add time
+      </button>
+    )
+  return (
+    <form
+      className="row"
+      style={{ gap: 6 }}
+      onSubmit={(e) => {
+        e.preventDefault()
+        setAdding(false)
+        onAdd(v)
+      }}
+    >
+      <input
+        className="input"
+        type="time"
+        value={v}
+        onChange={(e) => setV(e.target.value)}
+        aria-label={`New time for ${name}`}
+        onKeyDown={(e) => e.key === 'Escape' && setAdding(false)}
+        style={{ height: 30 }}
+        autoFocus
+      />
+      <button className="btn sm primary" type="submit" disabled={!v}>
+        Add
+      </button>
+      <button className="btn sm" type="button" onClick={() => setAdding(false)}>
+        Cancel
+      </button>
+    </form>
   )
 }

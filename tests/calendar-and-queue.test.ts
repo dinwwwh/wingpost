@@ -4,13 +4,14 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { type Browser, chromium, devices, type Locator, type Page } from 'playwright'
 
 import { type Scope, SCOPE_LABEL } from '../src/core/scopes'
-import { browser, errors, gone, login, openBrowser, s, see, T, track, up } from './browser'
+import { browser, errors, gone, login, openBrowser, s, see, shot, T, track, up } from './browser'
 import {
   type Client,
   connectAll,
   connectLinkedIn,
   nextClockChange,
   type Server,
+  serverDb,
   signIn,
   startServer,
   until,
@@ -111,6 +112,51 @@ describe('the calendar and the queue', () => {
     await gone(page.locator('.qpaused'))
     await waitForPost(api, held.id, 'published')
     await page.close()
+  })
+
+  test('failed posts can be tried again all at once, except one that may be out already', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    up.fail['api.x.com/2/tweets'] = { status: 403, body: { detail: 'Nope' }, times: 3 }
+    const ids: string[] = []
+    for (const text of ['Weekend one', 'Weekend two', 'Maybe out']) {
+      const p = await api.ok('posts.save', { channels: ['x'], text, action: 'now' })
+      await waitForPost(api, p.id, 'failed')
+      ids.push(p.id)
+    }
+    // As after an answer that never came.
+    const db = serverDb(s)
+    db.run('update post_targets set sending = 0 where post_id = ?', [ids[2]])
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 800 } }))
+    await login(page, 'full', 'Monday')
+    await page.goto(s.base + 'queue?filter=failed')
+    await see(page.locator('.qrow'), 'Weekend one')
+    await shot(page, '04b-queue-failed')
+    await page.getByRole('button', { name: 'Retry these 3' }).click()
+    await page.waitForTimeout(600)
+    await page.getByRole('button', { name: 'Click again to publish 3 posts now' }).click()
+    await see(
+      page.locator('.toast'),
+      'Trying 2 posts again. A post that may be out already is left: open it to check.',
+    )
+    for (const id of ids.slice(0, 2)) await waitForPost(api, id, 'published')
+    expect((await api.ok('posts.get', { id: ids[2] })).status).toBe('failed')
+    // One left: it is opened and retried as before.
+    await until(async () => (await page.locator('.qrow').count()) === 1)
+    expect(await page.getByRole('button', { name: /^Retry these/ }).count()).toBe(0)
+
+    // Why the others are left is said once.
+    await api.ok('channels.setEnabled', { id: 'x', enabled: false })
+    db.run("update post_targets set sending = null, status = 'failed' where channel_id = 'x'")
+    db.run("update posts set status = 'failed' where id in (?, ?)", ids.slice(0, 2))
+    expect(await api.ok('posts.retryAll', { ids })).toEqual({
+      retried: 0,
+      why: ['X is turned off.'],
+    })
+    await api.ok('channels.setEnabled', { id: 'x', enabled: true })
+    await page.close()
+    for (const id of ids) await api.ok('posts.remove', { id })
   })
 
   test('the queue shows open posting times for each day of the coming week, even days with no posts', async () => {

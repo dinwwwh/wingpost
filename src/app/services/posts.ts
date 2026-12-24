@@ -22,7 +22,7 @@ import { z } from 'zod'
 
 import type { Actor } from '../../core/auth/provider'
 import { newId } from '../../core/auth/tokens'
-import { UserError } from '../../core/errors'
+import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { fetchPublic } from '../../core/public-fetch'
 import { jobs } from '../../core/schema'
@@ -1002,7 +1002,7 @@ export function move(inst: Instance, actor: Actor, id: string, at: Date) {
  * Tries a failed post again now, for `actor`, and logs it. What may be out already is looked for
  * first: found, it is not sent twice.
  */
-export async function retry(inst: Instance, actor: Actor, id: string) {
+export async function retry(inst: Instance, actor: Actor, id: string, unsure = true) {
   const failed = () => {
     if (must(inst, id).status !== 'failed')
       throw new UserError('Only failed posts can be retried.', 'CONFLICT')
@@ -1011,10 +1011,20 @@ export async function retry(inst: Instance, actor: Actor, id: string) {
   // A platform that is slow to answer holds up no Retry.
   await Promise.race([findLost(inst, id), Bun.sleep(10_000)])
   failed()
+  const maybeOut = and(eq(postTargets.postId, id), isNotNull(postTargets.sending))
+  if (!unsure && inst.db.select().from(postTargets).where(maybeOut).get())
+    throw new UserError('A post that may be out already is left: open it to check.')
   reschedule(inst, id, inst.now())
   const p = get(inst, id)
   auditPost(inst, actor, 'post.retry', p)
   return p
+}
+
+/** Tries these failed posts again now. One that may be out already is left: it needs a look first. */
+export async function retryAll(inst: Instance, actor: Actor, ids: string[]) {
+  const all = await Promise.allSettled(ids.map((id) => retry(inst, actor, id, false)))
+  const left = all.flatMap((r) => (r.status === 'rejected' ? [errMsg(r.reason)] : []))
+  return { retried: ids.length - left.length, why: [...new Set(left)] }
 }
 
 /** Marks as out what a platform has after all, though its answer never came. */
