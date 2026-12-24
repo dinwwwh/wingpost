@@ -166,6 +166,54 @@ describe('the inbox, media and analytics pages', () => {
     for (const m of made) await c.ok('media.remove', { id: m.id })
   })
 
+  test('files no post uses can be deleted all at once, and one just put in a post stays', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    const [one, two, three, other] = [
+      await uploadPng(c, 'spare-1.png'),
+      await uploadPng(c, 'spare-2.png'),
+      await uploadPng(c, 'spare-3.png'),
+      await uploadPng(c, 'other.png'),
+    ]
+    const draft = (id: string) =>
+      c.ok('posts.save', { channels: [], text: 'With a file', media: [{ id }], action: 'draft' })
+    const used = await draft(one.id)
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'full', 'Tidy')
+    await page.goto(s.base + 'media')
+    await page.getByRole('searchbox', { name: 'Find files' }).fill('spare')
+    await until(async () => (await page.locator('.mtile').count()) === 3)
+    // Offered only among the unused ones, and only for those shown.
+    expect(await page.getByRole('button', { name: /^Delete all/ }).count()).toBe(0)
+    await page.getByRole('button', { name: /^Unused/ }).click()
+    const all = page.getByRole('button', { name: 'Delete all 2' })
+    await see(all)
+    await shot(page, '08e-media-unused')
+    // Another device puts one in a post before the page hears of it.
+    await page.route('**/api/rpc/media/list*', (r) => r.abort())
+    const late = await draft(two.id)
+    await all.click()
+    await page.waitForTimeout(600)
+    await page.getByRole('button', { name: 'Click again to delete 2 files' }).click()
+    await see(page.locator('.toast'), 'Deleted 1 file')
+    const left = (await c.ok('media.list')).items.map((m: any) => m.id)
+    for (const m of [one, two, other]) expect(left).toContain(m.id)
+    expect(left).not.toContain(three.id)
+    expect((await c.fetch(three.path)).status).toBe(404)
+
+    // Several at once are one line in Activity.
+    const more = [await uploadPng(c, 'spare-4.png'), await uploadPng(c, 'spare-5.png')]
+    expect(await c.ok('media.removeUnused', { ids: more.map((m) => m.id) })).toEqual({ deleted: 2 })
+    const log = await c.ok<any[]>('audit.list', { q: 'deleted' })
+    expect(log.slice(0, 2).map((e) => e.summary)).toEqual([
+      'Deleted 2 files no post used',
+      'Deleted the file spare-3.png',
+    ])
+    await page.close()
+    for (const p of [used, late]) await c.ok('posts.remove', { id: p.id })
+    await c.ok('media.removeUnused', { ids: [one.id, two.id, other.id] })
+  })
+
   test('with hundreds of files, Media shows the newest 100 and more on request, and the composer the newest 60', async () => {
     const c = await signIn(s, 'full', 'API')
     await c.ok('settings.finishSetup')
@@ -277,6 +325,53 @@ describe('the inbox, media and analytics pages', () => {
     await page.locator('.ib-head').getByRole('button', { name: 'Done' }).click()
     await see(page.locator('.ib-pane .bubble'), 'First to reply')
     await see(page.locator('.ib-head').getByRole('button', { name: 'Done' }))
+    await page.close()
+  })
+
+  test('many unread conversations can be marked as read at once, and one that came in meanwhile stays unread', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    await connectAll(c)
+    const p = await c.ok('posts.save', { channels: ['x'], text: 'A busy day', action: 'now' })
+    const conv = (await waitForPost(c, p.id, 'published')).targets[0].remoteId
+    const mention = (n: number) => ({
+      id: String(5000 + n),
+      text: `Busy comment ${n}`,
+      author_id: String(700 + n),
+      conversation_id: conv,
+      created_at: new Date(Date.now() + n).toISOString(),
+    })
+    const unread = async () => (await c.ok('inbox.threads', { filter: 'unread' })).threads
+    // Whatever the tests above left.
+    const { newest } = await c.ok('inbox.threads', {})
+    if (newest) await c.ok('inbox.markAllRead', { newest })
+    up.state.xMentions = [4, 3, 2, 1].map(mention)
+    await c.ok('inbox.sync')
+    expect(await unread()).toHaveLength(4)
+
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'full', 'Busy')
+    await page.goto(s.base + 'inbox')
+    // The newest one opens by itself, which reads it.
+    await see(page.locator('.ib-pane .bubble'), 'Busy comment 4')
+    const all = page.getByRole('button', { name: 'Mark all as read' })
+    expect(await all.count()).toBe(0)
+    await page.getByRole('button', { name: /^Unread/ }).click()
+    await see(all)
+    await shot(page, '08f-inbox-unread')
+    // Comes in before the page has looked again.
+    await page.route('**/api/rpc/inbox/threads*', (r) => r.abort())
+    up.state.xMentions = [mention(5)]
+    await c.ok('inbox.sync')
+    await all.click()
+    await see(page.locator('.toast'), 'All marked as read')
+    expect((await unread()).map((t: any) => t.snippet)).toEqual(['Busy comment 5'])
+    await page.unroute('**/api/rpc/inbox/threads*')
+    await page.reload()
+    await see(page.locator('.th').first(), 'Busy comment 5')
+    expect((await c.ok<any[]>('audit.list', {}))[0].summary).toBe(
+      'Marked every conversation as read',
+    )
     await page.close()
   })
 
@@ -885,7 +980,7 @@ describe('the inbox, media and analytics pages', () => {
     const rows = page.locator('.th')
     const box = page.getByRole('searchbox', { name: 'Find conversations' })
     await box.fill('mo cua')
-    await see(page.getByRole('button', { name: 'Open 1' }))
+    await see(page.getByRole('button', { name: 'Open 1', exact: true }))
     await see(rows, 'Quán mở cửa')
     expect(await rows.count()).toBe(1)
     // Left out of the list by other words, the open conversation still gets what comes in.
@@ -909,7 +1004,7 @@ describe('the inbox, media and analytics pages', () => {
     await see(page.locator('.msg'), 'Quán mở cửa')
     await page.locator('.ib-pane').getByRole('button', { name: 'Done' }).click()
     await see(page.locator('.empty'), 'No conversation here has these words.')
-    await page.getByRole('button', { name: 'Done 1' }).click()
+    await page.getByRole('button', { name: 'Done 1', exact: true }).click()
     await see(rows, 'Hello again')
     await shot(page, '07b-inbox-find')
     await page.setViewportSize({ width: 390, height: 844 })

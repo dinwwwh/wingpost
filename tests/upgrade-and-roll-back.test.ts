@@ -364,6 +364,8 @@ describe('upgrading', () => {
     const rb = await runCli(dir, 'rollback')
     expect(rb.code).toBe(0)
     expect(existsSync(pending)).toBe(false)
+    // The copy is used up: the next upgrade makes its own.
+    expect(readdirSync(join(dir, 'backups')).some((f) => f.startsWith('pre-migrate-'))).toBe(false)
     expect(rb.out).toContain('Put back the database from')
     expect(rb.out).toContain('pre-rollback-')
     expect(readdirSync(join(dir, 'backups')).some((f) => f.startsWith('pre-rollback-'))).toBe(true)

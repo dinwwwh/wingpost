@@ -270,7 +270,7 @@ export const withWords = (items: MediaItem[], q: string) =>
 const PAGE = 100
 
 export function Media() {
-  const { canDraft } = useApp()
+  const { canDraft, canWrite } = useApp()
   const q = useQuery(orpc.media.list.queryOptions())
   const [words, setWords] = React.useState('')
   const all = q.data?.items ?? []
@@ -296,6 +296,13 @@ export function Media() {
     ;(next as HTMLElement | null)?.focus()
     setSel(null)
   }
+
+  const deleteAll = () =>
+    act(api.media.removeUnused({ ids: shown.map((m) => m.id) }), ({ deleted }) => {
+      // The button goes with the files.
+      uploadBtn.current?.focus()
+      return `Deleted ${plural(deleted, 'file')}`
+    })
 
   async function onFiles(list: FileList | null) {
     if (!list?.length) return
@@ -372,6 +379,18 @@ export function Media() {
           )}
         </div>
         <Find value={words} onChange={setWords} what="files" by="name or alt text" />
+        {f === 'unused' && canWrite && shown.length > 1 && (
+          <div className="row">
+            <span className="muted small grow">No post uses these files.</span>
+            <ConfirmButton
+              className="btn sm"
+              again={`Click again to delete ${shown.length} files`}
+              onConfirm={() => void deleteAll()}
+            >
+              Delete all {shown.length}
+            </ConfirmButton>
+          </div>
+        )}
         <div className="med-grid">
           {shown.slice(0, limit).map((m) => (
             <button

@@ -943,7 +943,7 @@ export function rollbackCopy(dataDir: string, known: string[]): { file: string; 
     )
   // A version that opens the folder as it is has no upgrade to undo: the copy may be months old.
   const current = join(dataDir, BRAND.dbFile)
-  const now = existsSync(current) ? inspect(current, known, true) : { sound: false, newer: [] }
+  const now = inspect(current, known, true)
   if (now.sound && !now.newer.length)
     throw new Error(
       `${BRAND.name} ${BRAND.version} already opens this data folder: there is no upgrade to undo. Run rollback with the older version you want to go back to.`,
@@ -980,17 +980,14 @@ export function rollback(
   }
   const before = waiting(dataDir)
   writeFileSync(join(dir, NOTE), JSON.stringify(note))
-  const had = existsSync(current)
   const kept = before ? before.access : keepCopy(dataDir, 'pre-rollback', Date.now())
   replaceDatabase(dataDir, `${current}.rollback`)
   // Like a restore: ended sign-ins and tokens stay ended, and the next start logs the rollback.
-  if (had) {
-    const db = openDatabase(current)
-    try {
-      keepAccess(db, kept, keep)
-    } finally {
-      db.close()
-    }
+  const db = openDatabase(current)
+  try {
+    keepAccess(db, kept, keep)
+  } finally {
+    db.close()
   }
   // Versions before plain secrets need the key that sealed them (kept by the upgrade).
   const key = join(dir, 'secret.key')

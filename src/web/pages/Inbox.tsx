@@ -167,6 +167,12 @@ export function Inbox() {
     )
       pane.current?.focus()
   }
+  /** Every unread conversation, also those not listed yet; one that came in since stays unread. */
+  async function readAll() {
+    if (await act(api.inbox.markAllRead({ newest: q.data!.newest! }), 'All marked as read'))
+      // The button went with the list.
+      pane.current?.focus()
+  }
   // Characters left in the reply, shown once it gets close to the channel's limit.
   const replyC = th ? chan(th.channelId) : undefined
   // Counted as sent: some platforms name the person first.
@@ -254,6 +260,13 @@ export function Inbox() {
               </span>
             </div>
           ))}
+        {filter === 'unread' && !find && canDraft && threads.length > 1 && (
+          <div className="ib-more">
+            <button type="button" className="btn sm" onClick={() => void readAll()}>
+              Mark all as read
+            </button>
+          </div>
+        )}
         {threads.map((x) => (
           <button
             key={x.key}

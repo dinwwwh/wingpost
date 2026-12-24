@@ -345,7 +345,12 @@ export function threads(
     }
   })
   const more = shown.length > from + list.length
-  return { threads: list, counts, more, next: more ? cursor(page.at(-1)!) : undefined }
+  const newest = inst.db
+    .select({ id: inbox.id })
+    .from(inbox)
+    .orderBy(desc(sql`rowid`))
+    .get()?.id
+  return { threads: list, counts, more, next: more ? cursor(page.at(-1)!) : undefined, newest }
 }
 
 /** The message that came in last (a late one can be dated earlier): what Done sends as `seen`. */
@@ -392,6 +397,22 @@ export function markRead(inst: Instance, key: string, seen?: string) {
     .where(and(byThread(key), onScreen(inst, key, seen)))
     .run()
 }
+/** Marks every conversation read, up to the message that came in last (`newest`) when it was asked. */
+export function markAllRead(inst: Instance, actor: Actor, newest: string) {
+  const upTo = inst.db
+    .select({ n: sql`rowid` })
+    .from(inbox)
+    .where(eq(inbox.id, newest))
+  const read = inst.db
+    .update(inbox)
+    .set({ read: true })
+    .where(and(eq(inbox.mine, false), eq(inbox.read, false), sql`rowid <= ${upTo}`))
+    .returning({ id: inbox.id })
+    .all()
+  if (read.length) inst.audit.add(actor, 'inbox.read', 'Marked every conversation as read')
+  return { ok: true }
+}
+
 /**
  * Finishes a conversation, or opens it again. `seen`: its `latest` as last read. One that came in
  * after it stays unread, and keeps it open.
