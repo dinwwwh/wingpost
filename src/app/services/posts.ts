@@ -44,6 +44,7 @@ import { media, postMedia, posts, type PostStatus, postTargets } from '../schema
 import { addDays, fromZoned, zoned } from '../time'
 import { auditPost } from './audit'
 import * as channels from './channels'
+import * as lost from './lost'
 import { maxPixels, shrinks, tooLarge } from './media'
 import { general, queuePaused, tz } from './settings'
 import * as takedown from './takedown'
@@ -996,14 +997,49 @@ export function move(inst: Instance, actor: Actor, id: string, at: Date) {
   return moved
 }
 
-/** Tries a failed post again now, for `actor`, and logs it. */
-export function retry(inst: Instance, actor: Actor, id: string) {
-  if (must(inst, id).status !== 'failed')
-    throw new UserError('Only failed posts can be retried.', 'CONFLICT')
+/**
+ * Tries a failed post again now, for `actor`, and logs it. What may be out already is looked for
+ * first: found, it is not sent twice.
+ */
+export async function retry(inst: Instance, actor: Actor, id: string) {
+  const failed = () => {
+    if (must(inst, id).status !== 'failed')
+      throw new UserError('Only failed posts can be retried.', 'CONFLICT')
+  }
+  failed()
+  // A platform that is slow to answer holds up no Retry.
+  await Promise.race([findLost(inst, id), Bun.sleep(10_000)])
+  failed()
   reschedule(inst, id, inst.now())
   const p = get(inst, id)
   auditPost(inst, actor, 'post.retry', p)
   return p
+}
+
+/** Marks as out what a platform has after all, though its answer never came. */
+async function findLost(inst: Instance, id: string) {
+  const post = row(inst, id)!
+  const targets = inst.db.select().from(postTargets).where(eq(postTargets.postId, id)).all()
+  await Promise.all(
+    targets.map(async (tg) => {
+      const r = channels.row(inst, tg.channelId)
+      if (tg.sending == null || tg.status !== 'failed' || !r.enabled) return
+      const found = await lost.find(inst, channels.ctxOf(inst, r), post, tg).catch(() => null)
+      if (!found) return
+      inst.db
+        .update(postTargets)
+        .set(lost.foundAs(inst, tg, found))
+        .where(
+          and(
+            eq(postTargets.postId, id),
+            eq(postTargets.channelId, tg.channelId),
+            eq(postTargets.status, 'failed'),
+            eq(postTargets.sending, tg.sending),
+          ),
+        )
+        .run()
+    }),
+  )
 }
 
 /**

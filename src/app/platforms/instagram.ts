@@ -163,7 +163,7 @@ export const instagram: Platform = {
  * login and through Facebook login, only the host and the token differ.
  */
 export function instagramPosting(meta: MetaApi) {
-  const { tokenOf, fresh, api, newest, ready, publish } = meta
+  const { tokenOf, fresh, api, newest, ready, publish, lost } = meta
   /** A photo's container fields: its JPEG copy, and its alt text. */
   const photo = (m: MediaFile) => ({
     image_url: mediaLink(m, 'Instagram', true),
@@ -295,6 +295,10 @@ export function instagramPosting(meta: MetaApi) {
       const link = await api(ctx, ids[0], { fields: 'permalink' }).catch(() => null)
       return { id: ids[0], url: link?.permalink }
     },
+
+    // The first comment is not looked for.
+    find: async (ctx, item) =>
+      item.i ? undefined : lost(ctx, `${tokenOf(ctx).userId}/media`, 'caption', item),
 
     async fetchReplies(ctx, since) {
       const { userId, username } = tokenOf(ctx)

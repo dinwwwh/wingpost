@@ -29,6 +29,11 @@ body.root {
 .e-lead {
   overflow-wrap: anywhere;
 }
+/* What a platform said may hold a long link. */
+.fail-box,
+.nochs {
+  overflow-wrap: anywhere;
+}
 /* .lg is also the calendar legend's swatch: a large button has none. */
 .btn.lg::before {
   content: none;

@@ -163,6 +163,18 @@ export const Brand = () => (
   </div>
 )
 
+/** A message, with the links in it to tap. */
+export const Linked = ({ text }: { text: string }) =>
+  text.split(/(https?:\/\/\S+[^\s.,;:!?)\]"'”])/).map((s, i) =>
+    i % 2 ? (
+      <a key={i} className="link" href={s} target="_blank" rel="noreferrer">
+        {s}
+      </a>
+    ) : (
+      s
+    ),
+  )
+
 export function Tile({
   id,
   short,

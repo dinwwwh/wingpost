@@ -22,7 +22,7 @@ import {
 } from './types'
 
 const GRAPH = 'https://graph.threads.net'
-const { tokenOf, fresh, api, newest, ready, publish, authorize, signIn } = metaApi({
+const { tokenOf, fresh, api, newest, ready, publish, lost, authorize, signIn } = metaApi({
   name: 'Threads',
   graph: GRAPH,
   api: `${GRAPH}/v1.0`,
@@ -255,6 +255,8 @@ export const threads: Platform = {
     const link = await api(ctx, ids[0], { fields: 'permalink' }).catch(() => null)
     return { id: ids[0], url: link?.permalink }
   },
+
+  find: (ctx, item) => lost(ctx, item.i ? 'me/replies' : 'me/threads', 'text', item),
 
   async remove(ctx, { id }) {
     // Signed in before Wingpost asked for it.

@@ -819,8 +819,7 @@ describe('a post is never sent twice', () => {
     await c.ok('posts.retry', { id: q.id })
     const done = await final(q.id, 'published')
     const made = up.find((x) => x.path.endsWith('createRecord'))
-    expect(made).toHaveLength(2)
-    expect(made[1].body.rkey).toBe(made[0].body.rkey)
+    expect(made).toHaveLength(1)
     expect(done.targets[0].remoteId).toEndWith(`/${made[0].body.rkey}`)
   })
 
@@ -2013,6 +2012,7 @@ describe('a platform that answers oddly', () => {
     async (name, _, status, error) => {
       const posts = name === 'Threads' ? up5.state.thPosts : up5.state.igPosts
       posts.length = 0
+      up5.state.behind = false
       after['_publish'] = { status, body: { error }, times: 1 }
       await c5.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
       try {
@@ -2028,6 +2028,7 @@ describe('a platform that answers oddly', () => {
         expect(posts).toHaveLength(1)
         expect(t.remoteUrl).toContain(posts[0].id)
       } finally {
+        up5.state.behind = true
         delete after['_publish']
         await c5.ok('settings.savePublicUrl', { url: s5.base })
       }
@@ -2036,6 +2037,7 @@ describe('a platform that answers oddly', () => {
 
   test('a later part of a Threads thread that went out though Threads answered with an error is found too', async () => {
     up5.state.thPosts.length = 0
+    up5.state.behind = false
     after['_publish'] = { status: 500, body: { error: odd }, times: 1, skip: 1 }
     const p = await c5.ok('posts.save', {
       channels: ['threads'],
@@ -2043,7 +2045,9 @@ describe('a platform that answers oddly', () => {
       thread: ['Two', 'Three'],
       action: 'now',
     })
-    expect((await settled(p.id)).status).toBe('published')
+    const done = await settled(p.id)
+    up5.state.behind = true
+    expect(done.status).toBe('published')
     const [three, two, one] = up5.state.thPosts
     expect(up5.state.thPosts).toHaveLength(3)
     const under = (x: { container: string }) => up5.state.thContainers[x.container].reply_to_id
@@ -2152,6 +2156,43 @@ describe('a platform that answers oddly', () => {
         up5.state.behind = true
         delete after[path]
         delete after['/comments']
+      }
+    },
+  )
+
+  test.each([
+    ['x', '/2/tweets'],
+    ['facebook', '/555/feed'],
+    ['threads', '/threads_publish'],
+    ['instagram', '/media_publish'],
+  ])(
+    'a post %s was not sure of, listed there by the time of Retry, is not sent twice',
+    async (ch, path) => {
+      const sent = () => up5.find((x) => x.method === 'POST' && x.path.endsWith(path))
+      const error = { status: 500, body: { error: { message: 'Oops', code: 1 } }, times: 1 }
+      // Meta fetches the photo itself: by a public address.
+      await c5.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+      try {
+        up5.clear()
+        after[path] = { ...error }
+        const m = await uploadPng(c5, 'late.png')
+        const p = await c5.ok('posts.save', {
+          channels: [ch],
+          text: `Listed late on ${ch}`,
+          media: [{ id: m.id }],
+          action: 'now',
+        })
+        expect((await settled(p.id)).failReason).toContain('Not sure')
+        up5.state.behind = false
+        await c5.ok('posts.retry', { id: p.id })
+        const [t] = (await settled(p.id)).targets
+        expect(t).toMatchObject({ status: 'published', error: null })
+        expect(t.remoteUrl).toStartWith('https://')
+        expect(sent()).toHaveLength(1)
+      } finally {
+        up5.state.behind = true
+        delete after[path]
+        await c5.ok('settings.savePublicUrl', { url: s5.base })
       }
     },
   )

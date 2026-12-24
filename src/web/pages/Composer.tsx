@@ -32,6 +32,7 @@ import {
   ConfirmButton,
   Find,
   Icon,
+  Linked,
   Modal,
   notConnected,
   STATUS_LABEL,
@@ -569,7 +570,9 @@ function Editor({
                 <Icon n="warn" />
                 This post failed to publish
               </h3>
-              <p>{post.failReason ?? failCh?.error}</p>
+              <p>
+                <Linked text={post.failReason ?? failCh?.error ?? ''} />
+              </p>
               <div className="fail-meta">
                 <span>
                   {post.attempts} {post.attempts === 1 ? 'try' : 'tries'}
@@ -609,7 +612,7 @@ function Editor({
           )}
           {note && (
             <div className="nochs">
-              {note}{' '}
+              <Linked text={note} />{' '}
               {post!.targets.map((t) => t.status === 'published' && t.error && `${t.error} `)}
               {post!.targets
                 .filter((t) => t.remoteUrl)
@@ -1273,7 +1276,9 @@ function TakedownBox({
         {ts.map((t) => (
           <li key={t.channelId}>
             <strong>{name(t.channelId)}</strong>: {TAKEDOWN[t.takedown!]}
-            {t.error && (t.takedown === 'pending' ? `. Trying again: ${t.error}` : `. ${t.error}`)}
+            {t.error && (
+              <Linked text={`. ${t.takedown === 'pending' ? 'Trying again: ' : ''}${t.error}`} />
+            )}
             {(t.takedown === 'failed' || t.takedown === 'manual') && t.remoteUrl && (
               <>
                 {' '}

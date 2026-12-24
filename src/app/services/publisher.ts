@@ -1,7 +1,6 @@
 import { and, eq, inArray, ne } from 'drizzle-orm'
 
 import { BRAND } from '../../brand'
-import { sha256 } from '../../core/auth/tokens'
 import type { Instance } from '../../core/instance'
 import { type JobRow, NotNow, PermanentError, RetryLater } from '../../core/jobs'
 import { LONGEST_WAIT_MS, shift } from '../../core/time'
@@ -21,6 +20,7 @@ import { posts, postTargets } from '../schema'
 import { zoned } from '../time'
 import { auditPost, snip } from './audit'
 import * as channels from './channels'
+import { find as findLost, foundAs, itemsOf, keyOf } from './lost'
 import * as media from './media'
 import { get as getPost, mediaOf, missed, missingFile, row as postRow } from './posts'
 import { notify } from './push'
@@ -193,29 +193,14 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
       /** An error after which item `i` may be out all the same. */
       const doubt = (msg: string, i: number) =>
         `${msg.replace(/\.$/, '')}. ${unsure(name, itemName(inst, post, tg, i), done.length, '')}`
-      const main = tg.textOverride ?? post.text
-      const texts = textFor(p.threads, main, post.thread)
+      const texts = itemsOf(p, post, tg)
       const comment = !!(p.firstComment && post.firstComment?.trim())
-      if (comment) texts.push(post.firstComment!)
-      // The same on every try of an item, and new once its words change: an item edited, or another
-      // moved into its place (one taken off), is a new post, not the one sent before at that place.
-      const key = (i: number) =>
-        `${post.createdAt.getTime()}|${postId}.${id}|${i}|${sha256(texts[i] ?? '').slice(0, 12)}`
 
       if (tg.sending != null) {
         // The last try sent this item and never heard back (a timeout or a crash): it may be live.
         let found: string | null | undefined
         try {
-          const i = tg.sending
-          found = await p.find?.(ctx, {
-            i,
-            key: key(i),
-            text: texts[i] ?? '',
-            files: !i && files.length > 0,
-            // A minute before: the two clocks may differ.
-            since: shift(post.scheduledAt ?? post.createdAt, -60_000),
-            done,
-          })
+          found = await findLost(inst, ctx, post, tg)
         } catch (e) {
           const why = said(e, ctx.log)
           if (e instanceof AuthExpiredError) channels.markExpired(inst, ctx, why)
@@ -235,13 +220,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
               : unsure(name, itemName(inst, post, tg, tg.sending), done.length),
           )
         if (found) done[tg.sending] = found
-        set({
-          sending: null,
-          remoteParts: done,
-          remoteId: done[0] ?? null,
-          // Found with this account: the first part is this account's.
-          ...(found && tg.sending === 0 && { publishedAt: from, accountId: r.accountId }),
-        })
+        set(found ? foundAs(inst, tg, found) : { sending: null })
       }
 
       const { media: takes } = channels.limitsOf(inst, r)
@@ -251,7 +230,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
       let left: string | undefined
       const progress: Progress = {
         done,
-        key,
+        key: (i) => keyOf(post, id, i, texts[i]),
         sending(i) {
           inflight = i
           set({ sending: i })
