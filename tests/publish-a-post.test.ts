@@ -1457,14 +1457,26 @@ describe('publishing a post', () => {
       action: 'now',
     })
     await waitForPost(c, unseen.id, 'published')
+    // An upload link that ran out is LinkedIn's 401 too: the next try gets a new one.
+    const photo = { channels: ['linkedin'], media: [{ id: a.id }], action: 'now' }
+    const late = { status: 401, body: {}, method: 'PUT' }
+    up.fail['www.linkedin.com/dms-uploads/'] = { ...late }
+    const slow = await c.ok('posts.save', { ...photo, text: 'Slow line' })
+    expect((await waitForPost(c, slow.id, 'published')).attempts).toBe(2)
+    // An account LinkedIn restricted says so: connecting it again would not help.
+    up.fail['api.linkedin.com/rest/posts'] = {
+      status: 401,
+      body: { status: 401, code: 'UNAUTHORIZED', message: 'Member is restricted' },
+      method: 'POST',
+    }
+    const shut = await c.ok('posts.save', { ...photo, text: 'Restricted' })
+    expect((await waitForPost(c, shut.id, 'failed')).targets[0].error).toBe(
+      'LinkedIn restricted this account. Sign in at linkedin.com to see why, then try again.',
+    )
     // Signed out while an image goes up: the channel asks to reconnect, as for the post itself.
-    up.fail['www.linkedin.com/dms-uploads/'] = { status: 401, body: {}, method: 'PUT' }
-    const out = await c.ok('posts.save', {
-      channels: ['linkedin'],
-      text: 'Photo',
-      media: [{ id: a.id }],
-      action: 'now',
-    })
+    up.fail['www.linkedin.com/dms-uploads/'] = { ...late }
+    up.fail['api.linkedin.com/rest/images'] = { status: 401, body: {}, after: 1 }
+    const out = await c.ok('posts.save', { ...photo, text: 'Photo' })
     expect((await waitForPost(c, out.id, 'failed')).targets[0].error).toBe(
       'LinkedIn signed Wingpost out. Reconnect LinkedIn.',
     )

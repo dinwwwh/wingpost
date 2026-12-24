@@ -21,10 +21,11 @@ import {
 /** Meta's "make a new container and try again" codes. */
 const TRY_AGAIN = [2207001, 2207003, 2207032, 2207053]
 /**
- * A clear no among codes that mean something else: a link against Facebook's rules, words or a link
- * people reported, an identity still to confirm, a role on the Page that may not post.
+ * A clear no among codes that mean something else: a link or words against Facebook's rules, ones
+ * people reported, an identity still to confirm (two codes), an account restricted for some days, a
+ * role on the Page that may not post.
  */
-const REFUSED = [1404102, 1346003, 1404078, 2853006]
+const REFUSED = [1404102, 1404132, 1346003, 1404078, 4854002, 1404112, 2853006]
 /**
  * Meta cannot publish what it was just given yet: Instagram's "not ready" and "does not exist",
  * Threads' "Media Not Found".

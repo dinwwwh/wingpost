@@ -58,8 +58,14 @@ const postUrl = (urn: string) => `https://www.linkedin.com/feed/update/${urn}/`
 
 const DAY = 24 * 3600_000
 
-/** LinkedIn's answer, or why it failed: a 401 anywhere means the sign-in is gone. */
+/** LinkedIn's answer, or why it failed: a 401 means the sign-in is gone. */
 async function answer(res: Response, what: string): Promise<any> {
+  // LinkedIn restricted the person's account: signing in again would not help.
+  if (res.status === 401 && /restricted/i.test(String((await peekJson(res))?.message)))
+    throw new ApiError(
+      'LinkedIn restricted this account. Sign in at linkedin.com to see why, then try again.',
+      401,
+    )
   if (res.status === 401)
     throw new AuthExpiredError('LinkedIn signed Wingpost out. Reconnect LinkedIn.')
   // The version above was retired: only a newer Wingpost can post.
@@ -91,6 +97,8 @@ async function put(ctx: PlatformCtx, url: string, body: Blob): Promise<string> {
     headers: { authorization: `Bearer ${tokenOf(ctx).token}` },
     body,
   })
+  // The link ran out, not the sign-in: the call that gave it was just let in.
+  if (res.status === 401) throw new ApiError('The LinkedIn upload link ran out.', 503)
   await answer(res, 'LinkedIn upload')
   return res.headers.get('etag') ?? ''
 }
