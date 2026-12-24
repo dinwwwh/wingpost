@@ -872,8 +872,15 @@ test('an agent is told when its first comment cannot go out, and nothing is post
 test('an agent sends a draft at the time it planned, and a date without a time of day is refused', async () => {
   const drafter = await agent('draft', 'Planner')
   const writer = await agent('write', 'Sender')
-  const d = await call(drafter, 'create_draft', { channels: ['bluesky'], text: 'Friday post' })
-  const id = d.structuredContent.id
+  const d = await call(drafter, 'create_draft', {
+    channels: ['bluesky'],
+    text: 'Friday post',
+    at: '2031-02-07T08:00Z',
+  })
+  const { id, status, scheduled_at, review_url } = d.structuredContent
+  expect([status, scheduled_at]).toEqual(['draft', '2031-02-07T08:00:00.000Z'])
+  // The person is sent straight to it.
+  expect(review_url).toBe(`${s.base}?post=${id}`)
   await call(drafter, 'update_post', { id, at: '2031-02-07T09:00Z' })
   const sent = await call(writer, 'schedule_post', { id })
   expect(sent.structuredContent.status).toBe('scheduled')
