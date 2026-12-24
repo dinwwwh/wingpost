@@ -124,14 +124,10 @@ export function Inbox() {
     if (listed?.unread) void refresh(orpc.inbox.threads.key())
   }, [t.dataUpdatedAt])
 
-  async function send(e: React.FormEvent) {
-    e.preventDefault()
-    if (!cur || !reply.trim() || busy || left < 0) return
+  async function send(text: string) {
+    if (!cur || !text.trim() || busy) return
     setBusy(true)
-    // Send is off while it sends: the keyboard goes back to the reply box, not the top of the page.
-    document.getElementById('reply-in')?.focus()
     const key = cur
-    const text = reply
     if (await act(api.inbox.reply({ key, text, seen: th?.latest }), 'Reply sent'))
       // Words typed while it was on its way stay. At once: a key pressed before the box shows it
       // would put the sent words back.
@@ -385,27 +381,52 @@ export function Inbox() {
                   </div>
                 ))}
               </div>
-              {/* Written by an AI agent: looked over here, then sent as it is or changed. */}
+              {/* Written by an AI agent: looked over here, then sent as it is or changed first. */}
               {th.suggestion && !reply && (
                 <div className="ctx sug">
                   <div className="ctx-l">{th.suggestion.by} wrote a reply</div>
                   <p>{th.suggestion.text}</p>
                   {canWrite && (
-                    <button
-                      type="button"
-                      className="btn sm"
-                      onClick={() => {
-                        setReply(th.suggestion!.text)
-                        document.getElementById('reply-in')?.focus()
-                      }}
-                    >
-                      Use this reply
-                    </button>
+                    <div className="row">
+                      <button
+                        type="button"
+                        className="btn primary sm"
+                        disabled={busy}
+                        onClick={() => {
+                          // Not the reply box: a phone would open its keyboard.
+                          pane.current?.focus()
+                          void send(th.suggestion!.text)
+                        }}
+                      >
+                        <Icon n="plane" /> Send this reply
+                      </button>
+                      <button
+                        type="button"
+                        className="btn sm"
+                        onClick={() => {
+                          setReply(th.suggestion!.text)
+                          document.getElementById('reply-in')?.focus()
+                        }}
+                      >
+                        Change it
+                      </button>
+                    </div>
                   )}
                 </div>
               )}
               {canWrite && (
-                <form className="replybox" ref={box} onSubmit={send}>
+                <form
+                  className="replybox"
+                  ref={box}
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    if (left < 0) return
+                    // Send is off while it sends: the keyboard goes back to the reply box, not the
+                    // top of the page.
+                    document.getElementById('reply-in')?.focus()
+                    void send(reply)
+                  }}
+                >
                   <label className="sr" htmlFor="reply-in">
                     Reply
                   </label>

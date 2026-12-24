@@ -535,7 +535,7 @@ describe('the inbox, media and analytics pages', () => {
     await nextLook(page.locator('.sug'), 'Yes, four of them!')
     await draft('Yes, three of them!')
     await nextLook(page.locator('.sug'), 'Yes, three of them!')
-    await page.getByRole('button', { name: 'Use this reply' }).click()
+    await page.getByRole('button', { name: 'Change it' }).click()
     const box = page.getByRole('textbox', { name: 'Reply' })
     expect(await box.inputValue()).toBe('Yes, three of them!')
     await box.fill('Yes, three of them! See you soon.')
@@ -555,6 +555,14 @@ describe('the inbox, media and analytics pages', () => {
     up.state.xMentions = [mention('6002', 'Which vegan one is best?'), ...up.state.xMentions]
     await c.ok('inbox.sync')
     expect((await draft('Late')).content[0].text).toContain('A new message came in')
+    // One that needs no change is sent as it is.
+    await draft('The lentil pie.', (await read()).latest)
+    await nextLook(page.locator('.sug'), 'The lentil pie.')
+    await page.getByRole('button', { name: 'Send this reply' }).click()
+    await see(page.locator('.ib-pane .bubble'), 'The lentil pie.')
+    await gone(page.locator('.sug'))
+    // The keyboard stays in the conversation, not at the top of the page.
+    expect(await page.evaluate(() => document.activeElement?.className)).toBe('ib-pane')
     await c.ok('inbox.setDone', { key: t.key, done: true })
     await page.close()
     await c.ok('posts.remove', { id: p.id })
