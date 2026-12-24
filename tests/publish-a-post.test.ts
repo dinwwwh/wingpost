@@ -2886,6 +2886,8 @@ describe('publishing a post', () => {
     const out = await c.ok('posts.save', { channels: ['bluesky'], text: 'Is out', action: 'now' })
     await waitForPost(c, out.id, 'published')
     expect(await said('Is out')).toMatch(/^Published “Is out” on /)
+    const [entry] = await c.ok<any[]>('audit.list', { q: 'Is out' })
+    expect(Math.abs(Date.now() - +entry.at)).toBeLessThan(60_000)
     for (const x of [p, d, out]) await c.ok('posts.remove', { id: x.id })
   })
 

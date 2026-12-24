@@ -748,6 +748,45 @@ describe('deleting a published post', () => {
     }
   })
 
+  test('a post taken down by hand on Instagram stays until it is down on X too', async () => {
+    await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+    const answer = Promise.withResolvers<void>()
+    try {
+      const a = await upload('ig.png')
+      const p = await c.ok('posts.save', {
+        channels: ['instagram', 'x'],
+        text: 'On both',
+        media: [{ id: a.id }],
+        action: 'now',
+      })
+      await waitForPost(c, p.id, 'published')
+      up.clear()
+      up.fail['api.x.com/2/tweets/'] = {
+        status: 200,
+        body: {},
+        lost: true,
+        until: answer.promise,
+        method: 'DELETE',
+      }
+      await c.ok('posts.remove', { id: p.id })
+      const still = async (channelId: string) =>
+        (await c.ok('posts.get', { id: p.id })).targets.find((t: any) => t.channelId === channelId)
+          .takedown
+      await until(async () => (await still('instagram')) === 'manual')
+      const kept = { ok: true, deleted: false }
+      expect(await c.ok('posts.remove', { id: p.id, byHand: true })).toEqual(kept)
+      // Delete pressed once more meanwhile.
+      expect(await c.ok('posts.remove', { id: p.id })).toEqual(kept)
+      expect(await still('x')).toBe('pending')
+      answer.resolve()
+      await gone(p.id)
+      expect(deletes()).toHaveLength(1)
+    } finally {
+      answer.resolve()
+      await c.ok('settings.savePublicUrl', { url: s.base })
+    }
+  })
+
   test('Instagram through Facebook publishes photos, a carousel and a reel, and takes them down', async () => {
     await connectInstagramFb(c)
     await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
