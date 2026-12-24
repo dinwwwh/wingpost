@@ -1170,14 +1170,29 @@ describe('connecting a channel', () => {
     ])
     expect(x2.callbackUrl).toBe(`${s.base}oauth/x/callback`)
     // X refuses the app's secret: the person is told what to check.
-    up.fail['api.x.com/2/oauth2/token'] = {
-      status: 401,
-      body: { error: 'unauthorized_client' },
+    for (const [status, error] of [
+      [401, 'unauthorized_client'],
+      [400, 'invalid_client'],
+    ] as const) {
+      up.fail['api.x.com/2/oauth2/token'] = { status, body: { error }, times: 1 }
+      const refused = await signInOn(c, 'x-2', 'x', 'code-2')
+      expect(new URL(refused.headers.get('location')!).searchParams.get('error')).toBe(
+        "X sign-in failed: X refused the Client ID or Client Secret. Copy both again from your app's Keys and tokens.",
+      )
+    }
+    // An app made outside X's paid package signs in, but may not call X.
+    up.fail['api.x.com/2/users/me'] = {
+      status: 403,
+      body: {
+        title: 'Client Forbidden',
+        reason: 'client-not-enrolled',
+        detail: 'When authenticating requests to the Twitter API v2 endpoints, you must use keys…',
+      },
       times: 1,
     }
-    const refused = await signInOn(c, 'x-2', 'x', 'code-2')
-    expect(new URL(refused.headers.get('location')!).searchParams.get('error')).toBe(
-      "X sign-in failed: X refused the Client ID or Client Secret. Copy both again from your app's Keys and tokens.",
+    const outside = await signInOn(c, 'x-2', 'x', 'code-2')
+    expect(new URL(outside.headers.get('location')!).searchParams.get('error')).toBe(
+      'X account check failed: your X app is not in the Pay Per Use package. At console.x.com, open the app and move it to Pay Per Use, Production. Then try again.',
     )
     // Cancelled on X's page, or the tab closed: the account is still not set up.
     const cancel = await cancelX(c)

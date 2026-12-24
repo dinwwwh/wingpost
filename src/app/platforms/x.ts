@@ -143,6 +143,12 @@ async function send(
       `${what} failed: your X API credits are used up. Add credits at console.x.com.`,
       402,
     )
+  // X's own words name a "Project", not the package to choose.
+  if (res.status === 403 && (await res.clone().text()).includes('client-not-enrolled'))
+    throw new ApiError(
+      `${what} failed: your X app is not in the Pay Per Use package. At console.x.com, open the app and move it to Pay Per Use, Production. Then try again.`,
+      403,
+    )
   return jsonOrThrow(res, what, resetWait(res))
 }
 
@@ -272,7 +278,7 @@ export const x: Platform = {
   guide: ({ baseUrl, callbackUrl }) => [
     {
       title: 'Create an app',
-      text: 'Sign in at console.x.com. The X API is pay-per-use, so buy a few credits under Credits: posts (one with a link costs far more), reply checks and analytics spend them (you can turn reply checks off in Wingpost). Then open Apps and create one. Any name works:',
+      text: 'Sign in at console.x.com. The X API is pay-per-use, so buy a few credits under Credits: posts (one with a link costs far more), reply checks and analytics spend them (you can turn reply checks off in Wingpost). Then open Apps and create one, with Pay Per Use and Production chosen. Any name works:',
       copy: { label: 'App name', value: 'Wingpost' },
       link: { href: 'https://console.x.com', label: 'Open console.x.com' },
     },
