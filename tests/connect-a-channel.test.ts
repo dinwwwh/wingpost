@@ -25,6 +25,7 @@ import {
   upload,
   uploadPng,
   waitForPost,
+  X_KEYS,
 } from './harness'
 import { startUpstream } from './upstream'
 
@@ -40,19 +41,14 @@ afterAll(async () => {
 })
 
 const BSKY_SECRET = 'app-pass-1234'
-const X_SECRETS = {
-  apiKey: 'ck',
-  apiSecret: 'cs-very-secret',
-  accessToken: 'at-very-secret',
-  accessSecret: 'ats-very-secret',
-}
+const X_SECRET = 'x-very-secret'
 
 /** Every key and token the tests above paste or get back: none may ever be shown again. */
 const SECRETS = [
   BSKY_SECRET,
-  X_SECRETS.apiSecret,
-  X_SECRETS.accessToken,
-  X_SECRETS.accessSecret,
+  X_SECRET,
+  'x-acc-4',
+  'x-ref-4',
   'fb-app-secret',
   'page-token',
   'side-token',
@@ -181,15 +177,40 @@ describe('connecting a channel', () => {
     expect(await c.ok('audit.list', { q: 'myspace' })).toEqual([])
   })
 
-  test('X connects with four keys', async () => {
+  test('X connects by signing in there, and asks only for what Wingpost needs', async () => {
     const c = await signIn(s)
     await c.ok('channels.add', { platform: 'x' })
-    await c.ok('channels.saveKeys', { id: 'x', keys: X_SECRETS })
-    const r = await c.ok('channels.test', { id: 'x' })
-    expect(r).toMatchObject({ ok: true, account: { name: 'Me on X', handle: '@me_x' } })
-    const call = up.find((x) => x.path === '/2/users/me').at(-1)!
-    expect(call.headers.authorization).toMatch(/oauth_signature_method="HMAC-SHA1"/)
-    expect(call.headers.authorization).toMatch(/oauth_token="at-very-secret"/)
+    await c.ok('channels.saveKeys', {
+      id: 'x',
+      keys: { clientId: 'x-id', clientSecret: X_SECRET },
+    })
+    const before = await c.ok('channels.test', { id: 'x' })
+    expect(before.error).toBe('Connect your X account first')
+    const auth = new URL((await c.ok('channels.connect', { id: 'x' })).url)
+    expect(auth.origin + auth.pathname).toBe('https://x.com/i/oauth2/authorize')
+    expect(auth.searchParams.get('scope')).toBe(
+      'tweet.read tweet.write users.read media offline.access',
+    )
+    expect(auth.searchParams.get('code_challenge_method')).toBe('S256')
+    const res = await c.fetch(
+      `oauth/x/callback?code=good-code&state=${auth.searchParams.get('state')}`,
+      { redirect: 'manual' },
+    )
+    expect(res.headers.get('location')).toContain('ch=x&connected=1')
+    // The code comes with the secret whose hash went to X's page (PKCE).
+    const sent = up.find((x) => x.path === '/2/oauth2/token').at(-1)!
+    expect(sent.headers.authorization).toBe(`Basic ${btoa(`x-id:${X_SECRET}`)}`)
+    expect(sent.body.redirect_uri).toBe(`${s.base}oauth/x/callback`)
+    expect(new Bun.CryptoHasher('sha256').update(sent.body.code_verifier).digest('base64url')).toBe(
+      auth.searchParams.get('code_challenge')!,
+    )
+    const x = (await c.ok<any[]>('channels.list')).find((ch) => ch.id === 'x')
+    expect(x).toMatchObject({
+      status: 'ok',
+      connected: true,
+      account: { name: 'Me on X', handle: '@me_x' },
+    })
+    expect(x.permissions.every((p: any) => p.granted !== false)).toBe(true)
   })
 
   test('Mastodon connects with a server and an access token, never shown again', async () => {
@@ -1131,25 +1152,11 @@ describe('connecting a channel', () => {
     await signInOn(c, 'facebook')
   })
 
-  test('a read-only X access token gets a message that says how to fix it', async () => {
-    const c = await signIn(s)
-    up.fail['api.x.com/2/tweets'] = {
-      status: 403,
-      method: 'POST',
-      times: 1,
-      body: {
-        title: 'Forbidden',
-        type: 'https://api.twitter.com/2/problems/oauth1-permissions',
-        detail:
-          'Your client app is not configured with the appropriate oauth1 app permissions for this endpoint.',
-      },
-    }
-    const p = await c.ok('posts.save', { channels: ['x'], text: 'Hello', action: 'now' })
-    const got = await waitForPost(c, p.id, 'failed')
-    expect(got.targets[0].error).toContain('the access token is read-only')
-    // X answered, so the post surely did not go out.
-    expect(got.targets[0].error).not.toContain('Not sure')
-  })
+  const cancelX = async (c: Client) => {
+    const { url } = await c.ok('channels.connect', { id: 'x-2' })
+    const state = new URL(url).searchParams.get('state')
+    return c.fetch(`oauth/x/callback?error=access_denied&state=${state}`, { redirect: 'manual' })
+  }
 
   test('a second X account on the same app signs in with X, and posts go to each account', async () => {
     const c = await signIn(s)
@@ -1158,29 +1165,40 @@ describe('connecting a channel', () => {
     expect(x2).toMatchObject({ id: 'x-2', platform: 'x', status: 'need', connected: false })
     expect(x2.app).toEqual({ id: 'x', shared: ['X (@me_x)'] })
     expect(x2.fields.filter((f: any) => f.set).map((f: any) => f.key)).toEqual([
-      'apiKey',
-      'apiSecret',
+      'clientId',
+      'clientSecret',
     ])
     expect(x2.callbackUrl).toBe(`${s.base}oauth/x/callback`)
-    // X refuses the key (or the callback URL is missing in the X app): the person is told what to check.
-    up.fail['api.x.com/oauth/request_token'] = { status: 401, body: {}, times: 1 }
-    expect(await c.err('channels.connect', { id: 'x-2' })).toBe(
-      "400 X sign-in failed: X refused the API key. Check the key and secret, and that the callback URL is in the app's User authentication settings.",
-    )
-    // The callback URL is not in the X app: said plainly, not as X's JSON.
-    up.fail['api.x.com/oauth/request_token'] = {
+    // X refuses the app's secret: the person is told what to check.
+    for (const [status, error] of [
+      [401, 'unauthorized_client'],
+      [400, 'invalid_client'],
+    ] as const) {
+      up.fail['api.x.com/2/oauth2/token'] = { status, body: { error }, times: 1 }
+      const refused = await signInOn(c, 'x-2', 'x', 'code-2')
+      expect(new URL(refused.headers.get('location')!).searchParams.get('error')).toBe(
+        "X sign-in failed: X refused the Client ID or Client Secret. Copy both again from your app's Keys and tokens.",
+      )
+    }
+    // An app made outside X's paid package signs in, but may not call X.
+    up.fail['api.x.com/2/users/me'] = {
       status: 403,
       body: {
-        errors: [{ code: 415, message: 'Callback URL not approved for this client application.' }],
+        title: 'Client Forbidden',
+        reason: 'client-not-enrolled',
+        detail: 'When authenticating requests to the Twitter API v2 endpoints, you must use keys…',
       },
       times: 1,
     }
-    expect(await c.err('channels.connect', { id: 'x-2' })).toBe(
-      "400 X sign-in failed: X does not know this callback URL. Add it to the app's User authentication settings.",
+    const outside = await signInOn(c, 'x-2', 'x', 'code-2')
+    expect(new URL(outside.headers.get('location')!).searchParams.get('error')).toBe(
+      'X account check failed: your X app is not in the Pay Per Use package. At console.x.com, open the app and move it to Pay Per Use, Production. Then try again.',
     )
     // Cancelled on X's page, or the tab closed: the account is still not set up.
-    await c.ok('channels.connect', { id: 'x-2' })
-    await c.fetch('oauth/x/callback?denied=rt1', { redirect: 'manual' })
+    const cancel = await cancelX(c)
+    expect(new URL(cancel.headers.get('location')!).searchParams.get('error')).toBe(
+      'X sign-in was cancelled. Connect again to finish.',
+    )
     expect((await c.ok<any[]>('channels.list')).find((x) => x.id === 'x-2')).toMatchObject({
       status: 'need',
       connected: false,
@@ -1188,16 +1206,17 @@ describe('connecting a channel', () => {
     expect(await c.err('posts.save', { channels: ['x-2'], text: 'Hi', action: 'now' })).toContain(
       'is not set up yet',
     )
-    const { url } = await c.ok('channels.connect', { id: 'x-2' })
-    expect(url).toBe('https://api.x.com/oauth/authorize?oauth_token=rt1')
-    const asked = up.find((x) => x.path === '/oauth/request_token').at(-1)!
-    expect(asked.headers.authorization).toContain(
-      `oauth_callback="${encodeURIComponent(`${s.base}oauth/x/callback`)}"`,
+    // The browser is still signed in to X as the first account. X ends a sign-in when the same
+    // account signs in again, so the first channel takes this one, and keeps posting.
+    const same = await signInOn(c, 'x-2', 'x')
+    expect(decodeURIComponent(same.headers.get('location')!)).toContain(
+      'To add another account, sign out of it on X first.',
     )
-    // X sends the browser back with its own token, not our state.
-    const res = await c.fetch('oauth/x/callback?oauth_token=rt1&oauth_verifier=v1', {
-      redirect: 'manual',
-    })
+    const still = await c.ok('posts.save', { channels: ['x'], text: 'Still here', action: 'now' })
+    await waitForPost(c, still.id, 'published')
+    const { url } = await c.ok('channels.connect', { id: 'x-2' })
+    const back = `oauth/x/callback?code=code-2&state=${new URL(url).searchParams.get('state')}`
+    const res = await c.fetch(back, { redirect: 'manual' })
     expect(res.headers.get('location')).toContain('ch=x-2&connected=1')
     const list = await c.ok<any[]>('channels.list')
     expect(list.filter((x) => x.platform === 'x').map((x) => [x.id, x.name, x.status])).toEqual([
@@ -1214,17 +1233,12 @@ describe('connecting a channel', () => {
     await waitForPost(c, p.id, 'published')
     const sent = up.find((x) => x.path === '/2/tweets' && x.method === 'POST')
     expect(
-      sent.map((x) => x.headers.authorization.match(/oauth_token="([^"]+)"/)![1]).toSorted(),
-    ).toEqual(['at-very-secret', 'at2'])
+      new Set(sent.map((x) => x.headers.authorization.match(/^Bearer x-acc-(\d+)/)![1])),
+    ).toEqual(new Set(['42', '43']))
     // A sign-in that X sends back twice, or after Cancel, connects nothing.
-    const again = await c.fetch('oauth/x/callback?oauth_token=rt1&oauth_verifier=v1', {
-      redirect: 'manual',
-    })
+    const again = await c.fetch(back, { redirect: 'manual' })
     expect(again.headers.get('location')).toContain('error=')
-    await c.ok('channels.connect', { id: 'x-2' })
-    const cancel = await c.fetch('oauth/x/callback?denied=rt1', { redirect: 'manual' })
-    const error = new URL(cancel.headers.get('location')!).searchParams.get('error')
-    expect(error).toBe('X sign-in was cancelled. Connect again to finish.')
+    await cancelX(c)
     expect((await c.ok<any[]>('channels.list')).find((x) => x.id === 'x-2').account.name).toBe(
       'Second on X',
     )
@@ -1246,15 +1260,22 @@ describe('connecting a channel', () => {
     expect(await c.err('channels.add', { platform: 'x', app: 'facebook' })).toBe(
       '404 No such X app',
     )
-    // New keys for the shared app: both accounts on it are tested again, the other app is not.
-    await c.ok('channels.saveKeys', { id: 'x', keys: { apiSecret: 'cs-new' } })
-    const st = Object.fromEntries((await c.ok<any[]>('channels.list')).map((x) => [x.id, x.status]))
-    // The signed-in account's token belonged to the old keys: it signs in again.
-    expect([st.x, st['x-2'], st['x-3']]).toEqual(['ready', 'need', 'need'])
+    // A new secret for the shared app: both accounts on it are tested again, the other app is not.
+    const statuses = async () =>
+      Object.fromEntries((await c.ok<any[]>('channels.list')).map((x) => [x.id, x.status]))
+    await c.ok('channels.saveKeys', { id: 'x', keys: { clientSecret: 'x-new' } })
+    expect(await statuses()).toMatchObject({ 'x': 'ready', 'x-2': 'ready', 'x-3': 'need' })
     expect((await c.ok('channels.test', { id: 'x' })).ok).toBe(true)
-    await c.ok('channels.connect', { id: 'x-2' })
-    await c.fetch('oauth/x/callback?oauth_token=rt1&oauth_verifier=v1', { redirect: 'manual' })
-    expect((await c.ok<any[]>('channels.list')).find((x) => x.id === 'x-2').status).toBe('ok')
+    // Another app altogether: the sign-ins belonged to the one before.
+    const keys = { clientId: 'x-id2', clientSecret: X_SECRET }
+    await c.ok('channels.saveKeys', { id: 'x', keys })
+    expect((await c.ok('channels.test', { id: 'x' })).error).toBe(
+      'This sign-in belongs to another X app. Reconnect X.',
+    )
+    expect(await statuses()).toMatchObject({ 'x': 'expired', 'x-2': 'ready' })
+    await signInOn(c, 'x')
+    await signInOn(c, 'x-2', 'x', 'code-2')
+    expect(await statuses()).toMatchObject({ 'x': 'ok', 'x-2': 'ok' })
     await c.ok('channels.remove', { id: 'x-3' })
   })
 
@@ -1502,10 +1523,7 @@ describe('switching accounts on a channel', () => {
     void up2.stop()
   })
   const xSignIn = async (c: any, id: string) => {
-    await c.ok('channels.connect', { id })
-    const r = await c.fetch('oauth/x/callback?oauth_token=rt1&oauth_verifier=v1', {
-      redirect: 'manual',
-    })
+    const r = await signInOn(c, id, 'x', 'code-2')
     return decodeURIComponent(r.headers.get('location') ?? '')
   }
 
@@ -1640,7 +1658,7 @@ describe('switching accounts on a channel', () => {
     await connectAll(c)
     const mine = () => up2.find((x) => x.path === '/2/tweets' && x.method === 'POST')
     const fromSecond = () =>
-      mine().filter((x: any) => x.headers.authorization?.includes('oauth_token="at2"'))
+      mine().filter((x: any) => x.headers.authorization?.startsWith('Bearer x-acc-43'))
     up2.clear()
     up2.fail['api.x.com/2/tweets'] = {
       status: 503,
@@ -1657,14 +1675,15 @@ describe('switching accounts on a channel', () => {
     })
     // While part two is on its way (and then fails), the channel is switched to the other account.
     await until(async () => mine().some((x: any) => x.body.text === 'Part two'))
-    await c.ok('channels.saveKeys', { id: 'x', keys: { accessToken: 'at2', accessSecret: 'ats2' } })
+    await c.ok('channels.disconnect', { id: 'x' })
+    await signInOn(c, 'x', 'x', 'code-2')
     expect((await c.ok('channels.test', { id: 'x' })).account.handle).toBe('@second_x')
     const done = await waitForPost(c, p.id, 'published', 20_000)
     // What went out stays; part two never goes out from the other account as a reply.
     expect(done.targets[0].remoteId).toBeTruthy()
     expect(fromSecond()).toHaveLength(0)
-    await c.ok('channels.saveKeys', { id: 'x', keys: { accessToken: 'at', accessSecret: 'ats' } })
-    await c.ok('channels.test', { id: 'x' })
+    await c.ok('channels.disconnect', { id: 'x' })
+    await signInOn(c, 'x')
   })
 })
 
@@ -1683,6 +1702,86 @@ describe('a sign-in that stops working', () => {
     (await c.ok<{ id: string; status: string }[]>('channels.list')).find((ch) => ch.id === id)!
       .status
 
+  test('X signs in for 2 hours at a time, and Wingpost renews that by itself', async () => {
+    const c = await signIn(s)
+    await connectAll(c)
+    const post = (text: string) => c.ok('posts.save', { channels: ['x'], text, action: 'now' })
+    const renewals = () =>
+      up.find((x) => x.path === '/2/oauth2/token' && x.body.grant_type === 'refresh_token')
+    // X takes each renewal token once: a post and a reply check at the same moment share one.
+    up.state.xExpires = 30
+    await signInOn(c, 'x')
+    up.state.xExpires = 7200
+    up.clear()
+    const [p] = await Promise.all([post('Two hours later'), c.ok('inbox.sync')])
+    await waitForPost(c, p.id, 'published')
+    expect(renewals()).toHaveLength(1)
+    // X ended it early.
+    up.state.xAccess.clear()
+    await waitForPost(c, (await post('Ended early')).id, 'published')
+    expect(renewals()).toHaveLength(2)
+    // X is down as it is renewed: nothing went out, so the post is tried again.
+    up.state.xAccess.clear()
+    up.fail['api.x.com/2/oauth2/token'] = { status: 502, body: {}, times: 1 }
+    const late = await waitForPost(c, (await post('X was down')).id, 'published', 30_000)
+    expect(late.attempts).toBe(2)
+    expect(up.state.xPosts.filter((x) => x.text === 'X was down')).toHaveLength(1)
+    // The person took Wingpost's access away on X.
+    up.state.xAccess.clear()
+    up.state.xRefresh.clear()
+    const gone = await waitForPost(c, (await post('Taken away')).id, 'failed')
+    expect(gone.targets[0].error).toBe('X signed Wingpost out. Reconnect X.')
+    expect(await statusOf(c, 'x')).toBe('expired')
+    // Adding another account while the browser is signed in as this one: that brings it back too.
+    const other = await c.ok('channels.add', { platform: 'x', app: 'x' })
+    await signInOn(c, other.id, 'x')
+    expect(await statusOf(c, 'x')).toBe('ok')
+    await waitForPost(c, (await post('Back')).id, 'published')
+    await c.ok('channels.remove', { id: other.id })
+    // X refused the sign-in: the one before still works.
+    up.fail['api.x.com/2/oauth2/token'] = {
+      status: 400,
+      body: { error: 'invalid_request' },
+      times: 1,
+    }
+    await signInOn(c, 'x')
+    expect(await statusOf(c, 'x')).toBe('ok')
+    // X signed the person in, which ends the sign-in before, then broke down.
+    up.fail['api.x.com/2/users/me'] = { status: 503, body: { title: 'Down' }, times: 1 }
+    await signInOn(c, 'x')
+    expect(await statusOf(c, 'x')).toBe('expired')
+    await signInOn(c, 'x')
+    expect(await statusOf(c, 'x')).toBe('ok')
+  })
+
+  test('a post going out while someone else signs in goes out as the old account', async () => {
+    const c = await signIn(s)
+    await connectAll(c)
+    const { url } = await c.ok('channels.connect', { id: 'x' })
+    // Signed in to X as the second account; X takes a while to say so.
+    up.fail['api.x.com/2/users/me'] = {
+      status: 200,
+      body: { data: { id: '43', name: 'Second on X', username: 'second_x' } },
+      hangMs: 3000,
+      times: 1,
+    }
+    up.clear()
+    const back = c.fetch(
+      `oauth/x/callback?code=code-2&state=${new URL(url).searchParams.get('state')}`,
+      { redirect: 'manual' },
+    )
+    while (!up.find((x) => x.path === '/2/users/me').length) await Bun.sleep(20)
+    const p = await c.ok('posts.save', { channels: ['x'], text: 'Meanwhile', action: 'now' })
+    await waitForPost(c, p.id, 'published')
+    const [sent] = up.find((x) => x.path === '/2/tweets' && x.method === 'POST')
+    expect(sent.headers.authorization).toStartWith('Bearer x-acc-42')
+    const res = await back
+    expect(new URL(res.headers.get('location')!).searchParams.get('error')).toStartWith(
+      'You signed in to X as @second_x, but this channel is @me_x.',
+    )
+    expect((await c.ok('channels.test', { id: 'x' })).ok).toBe(true)
+  })
+
   test('a failed Test leaves Reconnect in place, and a signed-in X account is told to sign in again', async () => {
     const c = await signIn(s)
     await connectAll(c)
@@ -1692,8 +1791,7 @@ describe('a sign-in that stops working', () => {
       body: { data: { id: '44', name: 'Third', username: 'third_x' } },
       times: 1,
     }
-    await c.ok('channels.connect', { id: 'x-2' })
-    await c.fetch('oauth/x/callback?oauth_token=rt1&oauth_verifier=v1', { redirect: 'manual' })
+    await signInOn(c, 'x-2', 'x', 'code-2')
     // The account took its permission back on X: the reply check is refused.
     up.fail['api.x.com/2/users/44/mentions'] = {
       status: 401,
@@ -1702,7 +1800,7 @@ describe('a sign-in that stops working', () => {
     }
     await c.ok('inbox.sync')
     expect(await statusOf(c, 'x-2')).toBe('expired')
-    up.fail['api.x.com/2/users/me'] = { status: 401, body: { title: 'Unauthorized' }, times: 1 }
+    up.fail['api.x.com/2/users/me'] = { status: 401, body: { title: 'Unauthorized' }, times: 2 }
     const t = await c.ok('channels.test', { id: 'x-2' })
     expect(t.error).toBe('X refused the sign-in. Reconnect X.')
     expect(await statusOf(c, 'x-2')).toBe('expired')
@@ -1733,12 +1831,12 @@ describe('a sign-in that stops working', () => {
     up.fail['api.x.com/2/users/42/mentions'] = {
       status: 401,
       body: { title: 'Unauthorized' },
-      times: 1,
+      times: 2,
     }
     await c.ok('inbox.sync')
     expect(await statusOf(c, 'x')).toBe('expired')
-    // A Test refused again keeps it so, with keys pasted too.
-    up.fail['api.x.com/2/users/me'] = { status: 401, body: { title: 'Unauthorized' }, times: 1 }
+    // A Test refused again keeps it so.
+    up.fail['api.x.com/2/users/me'] = { status: 401, body: { title: 'Unauthorized' }, times: 2 }
     await c.ok('channels.test', { id: 'x' })
     expect(await statusOf(c, 'x')).toBe('expired')
     const p = await c.ok('posts.save', { channels: ['x'], text: 'Still works', action: 'now' })
@@ -2189,32 +2287,12 @@ describe('signing in with a platform goes wrong', () => {
 
   test('X being down during sign-in shows the page title, not its HTML', async () => {
     await c.ok('channels.add', { platform: 'x' })
-    await c.ok('channels.saveKeys', { id: 'x', keys: { apiKey: 'ck', apiSecret: 'cs' } })
+    await c.ok('channels.saveKeys', { id: 'x', keys: X_KEYS })
     const page =
       '<!DOCTYPE html><html><head><title>Over capacity</title></head><body>Something is wrong with the callback.</body></html>'
-    up2.fail['api.x.com/oauth/request_token'] = { status: 503, body: page, times: 1 }
-    expect(await c.err('channels.connect', { id: 'x' })).toBe(
-      '400 X sign-in failed (503): Over capacity',
-    )
-    await c.ok('channels.connect', { id: 'x' })
-    up2.fail['api.x.com/oauth/access_token'] = { status: 503, body: page, times: 1 }
-    const res = await c.fetch('oauth/x/callback?oauth_token=rt1&oauth_verifier=v1', {
-      redirect: 'manual',
-    })
+    up2.fail['api.x.com/2/oauth2/token'] = { status: 503, body: page, times: 1 }
+    const res = await signInOn(c, 'x')
     expect(back(res).get('error')).toBe('X sign-in failed (503): Over capacity')
-  })
-
-  test('an expired X sign-in says to start again, not that the keys are wrong', async () => {
-    await c.ok('channels.connect', { id: 'x' })
-    up2.fail['api.x.com/oauth/access_token'] = {
-      status: 401,
-      body: { errors: [{ code: 89, message: 'Invalid or expired token.' }] },
-      times: 1,
-    }
-    const res = await c.fetch('oauth/x/callback?oauth_token=rt1&oauth_verifier=v1', {
-      redirect: 'manual',
-    })
-    expect(back(res).get('error')).toBe('This X sign-in expired. Start it again.')
   })
 
   test('an Instagram permission the person did not allow shows as not granted', async () => {

@@ -433,7 +433,7 @@ export function metaApi(o: {
     u.searchParams.set('scope', ctx.scopes.join(','))
     u.searchParams.set('response_type', 'code')
     u.searchParams.set('state', state)
-    return { url: u.toString() }
+    return u.toString()
   }
 
   /** Trades the code from the sign-in for a 60-day token, and keeps it. */

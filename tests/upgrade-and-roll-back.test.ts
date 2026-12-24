@@ -13,7 +13,19 @@ import {
 import { join, resolve } from 'node:path'
 
 import { version } from '../package.json'
-import { mcpClient, mp4, photo, runCli, signIn, startServer, tmp, until } from './harness'
+import {
+  mcpClient,
+  mp4,
+  photo,
+  runCli,
+  signIn,
+  signInOn,
+  startServer,
+  tmp,
+  until,
+  waitForPost,
+  X_KEYS,
+} from './harness'
 import { startS3, startUpstream } from './upstream'
 
 const ROOT = resolve(import.meta.dir, '..')
@@ -102,7 +114,7 @@ describe('upgrading', () => {
     expect(readFileSync(join(dir, 'secret.key'), 'utf8').trim()).toBe(key.toString('base64'))
   })
 
-  test('a channel from before several accounts keeps its keys, posts and stats; its app keys move to its app', async () => {
+  test('a channel from before several accounts keeps its keys, posts and stats, and X asks for its new sign-in', async () => {
     const dir = firstReleaseFolder()
     const key = randomBytes(32)
     writeFileSync(join(dir, 'secret.key'), key.toString('base64') + '\n', { mode: 0o600 })
@@ -130,14 +142,20 @@ describe('upgrading', () => {
         ['facebook', 'facebook', 'facebook'],
         ['bluesky', 'bluesky', null],
       ])
+      // X ended the sign-in it used: its old keys are gone, and it says what to do.
       const x = list.find((ch) => ch.id === 'x')
-      expect(x.fields.map((f: any) => [f.key, f.app, f.set])).toEqual([
-        ['apiKey', true, true],
-        ['apiSecret', true, true],
-        ['accessToken', false, true],
-        ['accessSecret', false, true],
+      expect(x).toMatchObject({ status: 'expired', name: 'X', connected: false })
+      expect(x.fields.map((f: any) => [f.key, f.set])).toEqual([
+        ['clientId', false],
+        ['clientSecret', false],
       ])
-      expect(x).toMatchObject({ status: 'ok', name: 'X' })
+      expect(x.lastError).toContain('paste its Client ID and Client Secret and connect')
+      const early = await c.ok('posts.save', { channels: ['x'], text: 'Hi', action: 'now' })
+      expect((await waitForPost(c, early.id, 'failed')).targets[0].error).toBe(
+        'Connect your X account first',
+      )
+      await c.ok('channels.saveKeys', { id: 'x', keys: X_KEYS })
+      await signInOn(c, 'x')
       expect((await c.ok('channels.test', { id: 'x' })).ok).toBe(true)
       expect(list.find((ch) => ch.id === 'facebook').fields[0]).toMatchObject({
         key: 'appId',
@@ -153,9 +171,8 @@ describe('upgrading', () => {
     const after = new Database(join(dir, 'wingpost.sqlite'))
     expect(after.query('SELECT name, value FROM secrets ORDER BY name').all()).toEqual([
       { name: 'app:facebook:keys', value: '{"appId":"123","appSecret":"fb-secret"}' },
-      { name: 'app:x:keys', value: '{"apiKey":"ck","apiSecret":"cs"}' },
-      { name: 'channel:x:keys', value: '{"accessToken":"at","accessSecret":"ats"}' },
-      { name: 'channel:x:token', value: '{"userId":"42","username":"me_x"}' },
+      { name: 'app:x:keys', value: '{"clientId":"x-id","clientSecret":"x-secret"}' },
+      { name: 'channel:x:token', value: expect.stringContaining('"username":"me_x"') },
     ])
     after.close()
   })

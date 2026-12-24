@@ -284,7 +284,7 @@ export const linkedin: Platform = {
     u.searchParams.set('redirect_uri', redirectUri)
     u.searchParams.set('state', state)
     u.searchParams.set('scope', ctx.scopes.join(' '))
-    return { url: u.toString() }
+    return u.toString()
   },
 
   async callback(ctx, params, redirectUri) {

@@ -266,9 +266,7 @@ function Detail({
   const changed = c.fields.filter((f) => vals[f.key] !== base[f.key])
   const dirty = changed.length > 0
   const own = c.fields.filter((f) => !f.app)
-  // X: the app owner pastes the access token; any other account signs in.
-  const needsOAuth =
-    !c.connected && (c.oauth === true || (c.oauth === 'optional' && !own.every(filled)))
+  const needsOAuth = c.oauth && !c.connected
   const appFields = c.fields.filter((f) => f.app)
 
   async function save() {
@@ -343,15 +341,9 @@ function Detail({
             <Icon n="warn" />
             <span>{c.name} needs to be reconnected</span>
           </h3>
-          {c.connected ? (
-            <p>The sign-in expired, so posts will fail. Your keys are fine.</p>
-          ) : (
-            // Pasted keys: signing in again cannot help, new keys can.
-            <>
-              {c.lastError && <p>{c.lastError}</p>}
-              <p>Posts will fail until you save new keys below.</p>
-            </>
-          )}
+          {c.lastError && <p>{c.lastError}</p>}
+          {/* With keys pasted, signing in again cannot help: new keys can. */}
+          <p>Posts will fail until you {c.connected ? 'reconnect it' : 'save new keys below'}.</p>
           {canFull && c.connected && (
             <div className="fail-acts">
               <button type="button" className="btn primary sm" onClick={reconnect}>

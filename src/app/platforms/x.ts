@@ -1,6 +1,7 @@
+import { createHash, createHmac } from 'node:crypto'
+
 import { errMsg } from '../../core/errors'
 import { cut } from './count'
-import { oauth1Header, type OAuth1Keys } from './oauth1'
 import {
   ApiError,
   AuthExpiredError,
@@ -15,55 +16,95 @@ import {
   type PlatformCtx,
   type RemoteReply,
   REPLY_PAGES,
+  sentNothing,
   SetupError,
+  signInRefused,
 } from './types'
 
 const API = 'https://api.x.com/2'
 
-/** What X sign-in keeps: the account's token, and the account itself once tested. */
+/** What X sign-in keeps: the account's tokens (OAuth 2.0), and the account itself once tested. */
 type Token = {
-  token?: string
-  tokenSecret?: string
+  token: string
+  /** Good for one renewal, which brings the next one. */
+  refresh: string
+  /** When `token` runs out: 2 hours after it was made. */
+  exp: number
+  /** The app it belongs to. */
+  clientId: string
+  scopes?: string[]
   userId?: string
   username?: string
-  /** A sign-in in progress (OAuth 1 request token). */
-  request?: { token: string; secret: string }
 }
-const tokenOf = (ctx: PlatformCtx) => (ctx.token ?? {}) as Token
-
-const appKeys = (ctx: PlatformCtx) => {
-  const k = ctx.keys
-  if (!k.apiKey || !k.apiSecret) throw new SetupError('Add the X API key and secret')
-  return { consumerKey: k.apiKey.trim(), consumerSecret: k.apiSecret.trim() }
+const tokenOf = (ctx: PlatformCtx): Token => {
+  const t = ctx.token as Token | undefined
+  if (!t?.token) throw new SetupError('Connect your X account first')
+  if (t.clientId !== appOf(ctx).id)
+    throw new AuthExpiredError('This sign-in belongs to another X app. Reconnect X.')
+  return t
 }
 
-/** The app's keys, with the signed-in account's token, else the pasted one (the app owner's). */
-const keysOf = (ctx: PlatformCtx): OAuth1Keys => {
-  const k = ctx.keys
+const appOf = ({ keys }: PlatformCtx) => {
+  if (!keys.clientId || !keys.clientSecret)
+    throw new SetupError('Add the X Client ID and Client Secret')
+  return { id: keys.clientId.trim(), secret: keys.clientSecret.trim() }
+}
+
+/** Asks X for tokens, with a code from its sign-in page or the last refresh token. */
+async function getToken(ctx: PlatformCtx, what: string, form: Record<string, string>) {
+  const { id, secret } = appOf(ctx)
+  const res = await ctx.fetch(`${API}/oauth2/token`, {
+    method: 'POST',
+    headers: { authorization: `Basic ${btoa(`${id}:${secret}`)}` },
+    body: new URLSearchParams(form),
+  })
+  if ([400, 401].includes(res.status)) {
+    const e = await peekJson(res)
+    if (res.status === 401 || /client/.test(e?.error ?? ''))
+      throw new AuthExpiredError(
+        `${what} failed: X refused the Client ID or Client Secret. Copy both again from your app's Keys and tokens.`,
+      )
+    if (form.grant_type === 'refresh_token')
+      throw new AuthExpiredError('X signed Wingpost out. Reconnect X.')
+  }
+  const r = await jsonOrThrow(res, what)
+  if (!r.access_token || !r.refresh_token) throw new Error(`${what} failed: X sent no token`)
+  return {
+    token: r.access_token,
+    refresh: r.refresh_token,
+    exp: Date.now() + Number(r.expires_in ?? 7200) * 1000,
+    clientId: id,
+    // `media` was called media.write.
+    scopes: r.scope?.split(' ').map((x: string) => (x === 'media.write' ? 'media' : x)),
+  } satisfies Token
+}
+
+// One renewal per refresh token, as X takes each only once. A call that started with the old one
+// (a reply sent while a long video goes up) finds the new one here for as long as it may run.
+const renewed = new Map<string, Promise<Token>>()
+
+function renew(ctx: PlatformCtx, old: Token): Promise<Token> {
+  let p = renewed.get(old.refresh)
+  if (!p) {
+    p = getToken(ctx, 'X sign-in renewal', {
+      grant_type: 'refresh_token',
+      refresh_token: old.refresh,
+    }).then((next) => {
+      const t = { ...old, ...next }
+      ctx.saveToken(t)
+      return t
+    })
+    renewed.set(old.refresh, p)
+    const forget = () => renewed.delete(old.refresh)
+    p.then(() => setTimeout(forget, 3 * 3600_000).unref(), forget)
+  }
+  return p.then((t) => (ctx.token = t))
+}
+
+/** The account's token, renewed when it has less than a minute left. */
+async function fresh(ctx: PlatformCtx) {
   const t = tokenOf(ctx)
-  const token = t.token ?? k.accessToken?.trim()
-  const tokenSecret = t.tokenSecret ?? k.accessSecret?.trim()
-  if (!token || !tokenSecret)
-    throw new SetupError('Sign in with X, or paste the access token and secret')
-  return { ...appKeys(ctx), token, tokenSecret }
-}
-
-/** OAuth 1 sign-in calls answer with form fields. */
-async function formOrThrow(res: Response, what: string) {
-  if (res.ok) return new URLSearchParams(await res.text())
-  const e: Error = await jsonOrThrow(res, what).catch((x: Error) => x)
-  // A 401 is wrong keys, or (on the way back) a sign-in token X no longer takes.
-  if (res.status === 401)
-    throw new Error(
-      /expired token/i.test(e.message)
-        ? 'This X sign-in expired. Start it again.'
-        : `${what} failed: X refused the API key. Check the key and secret, and that the callback URL is in the app's User authentication settings.`,
-    )
-  if (/callback url/i.test(e.message))
-    throw new Error(
-      `${what} failed: X does not know this callback URL. Add it to the app's User authentication settings.`,
-    )
-  throw e
+  return t.exp - Date.now() < 60_000 ? renew(ctx, t) : t
 }
 
 /** When X says a limit resets (epoch seconds): per 15-minute window, and per day. */
@@ -78,62 +119,46 @@ function resetWait(res: Response) {
   return wait
 }
 
-const REJECTED = 'X rejected the keys. Check them or regenerate the access token.'
-
-async function call(
+/** Any call, signed as the account. A token X drops early is renewed once. */
+async function send(
   ctx: PlatformCtx,
   what: string,
   method: string,
   url: string,
-  body?: unknown,
+  body?: BodyInit,
+  headers?: Record<string, string>,
 ): Promise<any> {
-  const headers: Record<string, string> = { authorization: oauth1Header(method, url, keysOf(ctx)) }
-  if (body !== undefined) headers['content-type'] = 'application/json'
-  const res = await ctx.fetch(url, {
-    method,
-    headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
-  })
-  return answer(ctx, res, what, method)
-}
-
-/** X's answer to any call: what to fix for a refused key, a read-only token or no credits. */
-async function answer(ctx: PlatformCtx, res: Response, what: string, method: string): Promise<any> {
-  if (res.status === 401)
-    throw new AuthExpiredError(
-      tokenOf(ctx).token ? 'X refused the sign-in. Reconnect X.' : REJECTED,
-    )
-  if (res.status === 403 && method !== 'GET') {
-    const body = await peekJson(res)
-    if (String(body?.type ?? '').includes('oauth1-permissions')) {
-      // Only the app owner's token is made in the portal: an account signed in with X signs in again.
-      throw new ApiError(
-        tokenOf(ctx).token
-          ? 'X refused: this sign-in is read-only. Set App permissions to Read and write at console.x.com, then reconnect X.'
-          : 'X refused: the access token is read-only. Set App permissions to Read and write, then regenerate the access token and secret and paste them here.',
-        403,
-      )
-    }
+  const go = (t: Token) =>
+    ctx.fetch(url, { method, headers: { ...headers, authorization: `Bearer ${t.token}` }, body })
+  // Nothing goes out while the token is renewed, so a failure there is safe to try again.
+  const no = (e: unknown) => {
+    throw sentNothing(e)
   }
+  const t = await fresh(ctx).catch(no)
+  let res = await go(t)
+  if (res.status === 401) res = await go(await renew(ctx, t).catch(no))
+  if (res.status === 401) throw new AuthExpiredError('X refused the sign-in. Reconnect X.')
   if (res.status === 402)
     throw new ApiError(
       `${what} failed: your X API credits are used up. Add credits at console.x.com.`,
       402,
     )
+  // X's own words name a "Project", not the package to choose.
+  if (res.status === 403 && (await res.clone().text()).includes('client-not-enrolled'))
+    throw new ApiError(
+      `${what} failed: your X app is not in the Pay Per Use package. At console.x.com, open the app and move it to Pay Per Use, Production. Then try again.`,
+      403,
+    )
   return jsonOrThrow(res, what, resetWait(res))
 }
 
+const call = (ctx: PlatformCtx, what: string, method: string, url: string, body?: unknown) =>
+  body === undefined
+    ? send(ctx, what, method, url)
+    : send(ctx, what, method, url, JSON.stringify(body), { 'content-type': 'application/json' })
+
 // Media goes up through the v2 chunked endpoints (v1.1 upload is deprecated): initialize,
 // append each piece, finalize, then wait while X processes it.
-async function send(ctx: PlatformCtx, url: string, body: FormData, what: string): Promise<any> {
-  const res = await ctx.fetch(url, {
-    method: 'POST',
-    headers: { authorization: oauth1Header('POST', url, keysOf(ctx)) },
-    body,
-  })
-  return answer(ctx, res, what, 'POST')
-}
-
 const categoryOf = (m: MediaFile) =>
   m.kind === 'video' ? 'tweet_video' : m.mime === 'image/gif' ? 'tweet_gif' : 'tweet_image'
 
@@ -150,7 +175,7 @@ async function uploadMedia(ctx: PlatformCtx, m: MediaFile): Promise<string> {
     fd.append('segment_index', String(seg))
     // Never past the end: Bun reports such a slice of a file on disk at the full chunk size.
     fd.append('media', m.file.slice(i, Math.min(i + CHUNK, m.size)), m.name)
-    await send(ctx, `${API}/media/upload/${id}/append`, fd, 'X media upload')
+    await send(ctx, 'X media upload', 'POST', `${API}/media/upload/${id}/append`, fd)
   }
   let info = (await call(ctx, 'X media upload', 'POST', `${API}/media/upload/${id}/finalize`)).data
     ?.processing_info
@@ -195,6 +220,10 @@ const unescape = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').re
  */
 const fullText = (t: any): string => unescape((t.note_tweet ?? t.note_post)?.text ?? t.text)
 
+/** The secret that ties a sign-in to its answer (PKCE), made again from `state` rather than kept. */
+const verifier = (ctx: PlatformCtx, state: string) =>
+  createHmac('sha256', appOf(ctx).secret).update(state).digest('base64url')
+
 /** X counts every URL as 23 characters. */
 export const x: Platform = {
   id: 'x',
@@ -208,18 +237,35 @@ export const x: Platform = {
   inboxBackoff: true,
   docs: 'https://console.x.com',
   about: 'Post text, images and threads to your X account.',
-  hint: 'Create an app at console.x.com. In User authentication settings, set App permissions to Read and write. For the account that owns the app, paste its access token and secret; any other account signs in with X.',
+  hint: 'Create an app at console.x.com, turn on sign-in for it as a Web App, and paste its Client ID and Client Secret.',
   fields: [
-    { key: 'apiKey', label: 'API key', secret: true, app: true },
-    { key: 'apiSecret', label: 'API key secret', secret: true, app: true },
-    { key: 'accessToken', label: 'Access token', secret: true, optional: true },
-    { key: 'accessSecret', label: 'Access token secret', secret: true, optional: true },
+    { key: 'clientId', label: 'Client ID', secret: false, app: true },
+    { key: 'clientSecret', label: 'Client Secret', secret: true, app: true },
   ],
   permissions: [
     {
-      id: 'read-write',
-      label: 'App permissions: Read and write',
-      why: 'Publish posts and threads. Regenerate the access token after changing this, or it stays read-only.',
+      id: 'tweet.read',
+      label: 'tweet.read',
+      why: 'Read replies for the inbox and numbers for analytics.',
+      need: 'required',
+    },
+    {
+      id: 'tweet.write',
+      label: 'tweet.write',
+      why: 'Publish and delete posts, threads and replies.',
+      need: 'required',
+    },
+    {
+      id: 'users.read',
+      label: 'users.read',
+      why: 'Show which account Wingpost posts as, and who replied.',
+      need: 'required',
+    },
+    { id: 'media', label: 'media', why: 'Upload images and videos.', need: 'required' },
+    {
+      id: 'offline.access',
+      label: 'offline.access',
+      why: 'Stay signed in: without it X signs Wingpost out after 2 hours.',
       need: 'required',
     },
     {
@@ -232,22 +278,24 @@ export const x: Platform = {
   guide: ({ baseUrl, callbackUrl }) => [
     {
       title: 'Create an app',
-      text: 'Sign in at console.x.com with the X account you post from. The X API is pay-per-use, so buy a few credits under Credits: posts (one with a link costs far more), reply checks and analytics spend them (you can turn reply checks off in Wingpost). Then open Apps and create one. Any name works:',
+      text: 'Sign in at console.x.com. The X API is pay-per-use, so buy a few credits under Credits: posts (one with a link costs far more), reply checks and analytics spend them (you can turn reply checks off in Wingpost). Then open Apps and create one, with Pay Per Use and Production chosen. Any name works:',
       copy: { label: 'App name', value: 'Wingpost' },
       link: { href: 'https://console.x.com', label: 'Open console.x.com' },
     },
     {
-      title: 'Set up user authentication',
-      text: `In the app, open User authentication settings, then Set up. Choose Web App, Automated App or Bot, and set App permissions to Read and write. Paste this Callback URI, which signs other accounts in, and your Wingpost address (${baseUrl}) as the Website URL.`,
+      title: 'Turn on sign-in',
+      text: `In the app, open User authentication settings, then Set up. Choose Web App, Automated App or Bot. If it asks for App permissions, choose Read and write. Paste this Callback URI, and your Wingpost address (${baseUrl}) as the Website URL, then save. Wingpost asks for the permissions below when you connect.`,
       copy: { label: 'Callback URI', value: callbackUrl },
       perms: true,
     },
     {
-      title: 'Make the keys',
-      text: 'Open Keys and tokens and generate the API key and secret. To post as the account that owns the app, also generate its access token and secret, after step 2 or they stay read-only. X shows each one once. Paste them under Paste your keys. Any other account leaves the access token empty and signs in with X.',
+      title: 'Copy the Client ID and Client Secret',
+      text: 'X shows both once you save (later under Keys and tokens, where a lost secret can be made again). Not the API key or the access token. Paste them under Paste your keys, then Connect. Every X account you add on this app signs in the same way.',
     },
   ],
-  oauth: 'optional',
+  oauth: true,
+  oneSignIn: true,
+  granted: (ctx) => (ctx.token as Token | undefined)?.scopes,
   noLocalhost: true,
   threads: 'replies',
   firstComment: true,
@@ -270,8 +318,11 @@ export const x: Platform = {
       'GET',
       `${API}/users/me?user.fields=subscription_type,profile_image_url`,
     )
-    const { request: _, ...t } = tokenOf(ctx)
-    ctx.saveToken({ ...t, userId: r.data.id, username: r.data.username } satisfies Token)
+    // Renewed by another call meanwhile: the token this one began with is used up.
+    const t = await (renewed.get(tokenOf(ctx).refresh) ?? tokenOf(ctx))
+    const who = { userId: r.data.id, username: r.data.username }
+    // Saved only when new: a call running meanwhile could not save the token it renews.
+    if (t.userId !== who.userId || t.username !== who.username) ctx.saveToken({ ...t, ...who })
     // A paid account (Basic, Premium, PremiumPlus) may post up to 25,000 characters and longer videos.
     const paid = !!r.data.subscription_type && r.data.subscription_type !== 'None'
     return {
@@ -285,50 +336,37 @@ export const x: Platform = {
     }
   },
 
-  // OAuth 1.0a: a request token, X's page, then the account's own token.
-  async authorize(ctx, redirectUri) {
-    const url = 'https://api.x.com/oauth/request_token'
-    const keys = { ...appKeys(ctx), token: '', tokenSecret: '' }
-    const q = await formOrThrow(
-      await ctx.fetch(url, {
-        method: 'POST',
-        headers: {
-          authorization: oauth1Header('POST', url, keys, { oauth_callback: redirectUri }),
-        },
-      }),
-      'X sign-in',
-    )
-    const token = q.get('oauth_token')
-    const secret = q.get('oauth_token_secret')
-    if (!token || !secret) throw new Error('X sign-in failed: X sent no request token')
-    ctx.saveToken({ ...tokenOf(ctx), request: { token, secret } } satisfies Token)
-    return {
-      url: `https://api.x.com/oauth/authorize?oauth_token=${encodeURIComponent(token)}`,
-      key: token,
-    }
+  // OAuth 2.0 with PKCE.
+  async authorize(ctx, redirectUri, state) {
+    const u = new URL('https://x.com/i/oauth2/authorize')
+    u.search = new URLSearchParams({
+      response_type: 'code',
+      client_id: appOf(ctx).id,
+      redirect_uri: redirectUri,
+      scope: ctx.scopes.join(' '),
+      state,
+      code_challenge: createHash('sha256').update(verifier(ctx, state)).digest('base64url'),
+      code_challenge_method: 'S256',
+    }).toString()
+    return u.toString()
   },
 
-  async callback(ctx, params) {
-    const req = tokenOf(ctx).request
-    if (params.get('denied')) throw new Error('X sign-in was cancelled. Connect again to finish.')
-    const verifier = params.get('oauth_verifier')
-    if (!req || req.token !== params.get('oauth_token') || !verifier)
-      throw new Error('This X sign-in expired. Start it again.')
-    const url = 'https://api.x.com/oauth/access_token'
-    const keys = { ...appKeys(ctx), token: req.token, tokenSecret: req.secret }
-    const q = await formOrThrow(
-      await ctx.fetch(url, {
-        method: 'POST',
-        headers: { authorization: oauth1Header('POST', url, keys, { oauth_verifier: verifier }) },
+  async callback(ctx, params, redirectUri) {
+    signInRefused(params, 'X')
+    const code = params.get('code')
+    if (!code) throw new Error('X did not return a code')
+    ctx.saveToken(
+      await getToken(ctx, 'X sign-in', {
+        grant_type: 'authorization_code',
+        code,
+        redirect_uri: redirectUri,
+        code_verifier: verifier(ctx, params.get('state')!),
       }),
-      'X sign-in',
     )
-    const token = q.get('oauth_token')
-    const tokenSecret = q.get('oauth_token_secret')
-    if (!token || !tokenSecret) throw new Error('X sign-in failed: X sent no access token')
-    ctx.saveToken({ token, tokenSecret } satisfies Token)
     return this.test(ctx)
   },
+
+  renew: fresh,
 
   async publish(ctx, parts, progress) {
     const ids = [...progress.done]
@@ -440,8 +478,9 @@ export const x: Platform = {
   },
 
   /**
-   * The app owner's posts come from their own timeline: X bills a post there a fifth of one asked
-   * for by its id ($0.001 and $0.005 in December 2026). Any it leaves out are asked for by id.
+   * Posts come from the account's own timeline first: when it owns the app, X bills a post there a
+   * fifth of one asked for by its id ($0.001 and $0.005 in December 2026). For another account it
+   * is the same price, so at most twice the posts wanted are read there; the rest are asked for by id.
    */
   async metrics(ctx, ids) {
     const out: Record<string, Metrics> = {}
@@ -459,14 +498,17 @@ export const x: Platform = {
     }
     const left = () => ids.filter((id) => !out[id])
     try {
-      const { token, userId } = tokenOf(ctx)
-      // An account that signed in does not own the app, so X bills it the full price either way.
-      if (!token && userId) {
+      const { userId } = tokenOf(ctx)
+      if (userId) {
         const order = ids.map(BigInt).toSorted((a, b) => (a < b ? -1 : 1))
-        const base = `${API}/users/${userId}/tweets?max_results=100&exclude=replies,retweets&tweet.fields=public_metrics&since_id=${order[0] - 1n}&until_id=${order.at(-1)! + 1n}`
+        const size = Math.min(100, Math.max(5, ids.length * 2))
+        const base = `${API}/users/${userId}/tweets?max_results=${size}&exclude=replies,retweets&tweet.fields=public_metrics&since_id=${order[0] - 1n}&until_id=${order.at(-1)! + 1n}`
         let next: string | undefined
-        // At most 5 pages: with more posts made elsewhere between them, asking by id costs less.
-        for (let page = 0; page < 5 && left().length; page++) {
+        for (
+          let read = 0;
+          left().length && (!read || read + size <= ids.length * 2);
+          read += size
+        ) {
           const url = next ? `${base}&pagination_token=${encodeURIComponent(next)}` : base
           const r = await call(ctx, 'X metrics', 'GET', url).catch((e) => {
             // The timeline is not to be had, but the posts may be. Told to wait, it waits.

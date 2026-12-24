@@ -137,6 +137,10 @@ export function startUpstream() {
     bskyNoVideo: '',
     bskyBadVideo: '',
     xMentions: [] as any[],
+    /** X's tokens that work, and whose they are. */
+    xAccess: new Map<string, string>(),
+    xRefresh: new Map<string, string>(),
+    xExpires: 7200, // seconds a new one lasts
     /** What each account posted on X, newest first. */
     xPosts: [] as any[],
     /** X and Facebook do not list new posts yet. */
@@ -453,27 +457,45 @@ export function startUpstream() {
 
       // X
       if (host.includes('x.com') || host.includes('twitter.com')) {
-        if (
-          !req.headers.get('authorization')?.startsWith('OAuth ') ||
-          !req.headers.get('authorization')!.includes('oauth_consumer_key="ck"')
-        )
-          return json({ title: 'Unauthorized' }, 401)
-        const auth = req.headers.get('authorization')!
-        // Sign in with X (OAuth 1.0a): a request token, then the account's own token.
-        if (p === '/oauth/request_token')
-          return auth.includes('oauth_callback=') && !auth.includes('oauth_token=')
-            ? new Response('oauth_token=rt1&oauth_token_secret=rts1&oauth_callback_confirmed=true')
-            : json({ errors: [{ message: 'Bad request token call' }] }, 400)
-        if (p === '/oauth/access_token')
-          return auth.includes('oauth_token="rt1"') && auth.includes('oauth_verifier="v1"')
-            ? new Response(
-                'oauth_token=at2&oauth_token_secret=ats2&user_id=43&screen_name=second_x',
-              )
-            : json({ errors: [{ message: 'Invalid verifier' }] }, 401)
+        const auth = req.headers.get('authorization') ?? ''
+        // Sign in with X (OAuth 2.0): `good-code` is @me_x, `code-2` is @second_x. A refresh token
+        // is good once, and brings a new pair.
+        if (p === '/2/oauth2/token') {
+          if (!/^x-id\d?:./.test(atob(auth.replace('Basic ', ''))))
+            return json({ error: 'unauthorized_client', error_description: 'Bad client' }, 401)
+          const old = body?.refresh_token
+          const by =
+            body?.grant_type === 'refresh_token'
+              ? state.xRefresh.get(old)
+              : { 'good-code': '42', 'code-2': '43' }[body?.code as string]
+          if (!by || (!old && !(body.code_verifier && body.redirect_uri)))
+            return json(
+              {
+                error: 'invalid_request',
+                error_description: 'Value passed for the token was invalid.',
+              },
+              400,
+            )
+          // The last pair goes: X keeps one per account and app.
+          for (const m of [state.xAccess, state.xRefresh])
+            for (const [k, v] of m) if (v === by) m.delete(k)
+          const n = ++seq
+          state.xAccess.set(`x-acc-${by}-${n}`, by)
+          state.xRefresh.set(`x-ref-${by}-${n}`, by)
+          return json({
+            token_type: 'bearer',
+            expires_in: state.xExpires,
+            access_token: `x-acc-${by}-${n}`,
+            refresh_token: `x-ref-${by}-${n}`,
+            scope: 'tweet.read tweet.write users.read media.write offline.access',
+          })
+        }
+        const me = state.xAccess.get(auth.replace('Bearer ', ''))
+        if (!me) return json({ title: 'Unauthorized', status: 401 }, 401)
         if (p === '/2/users/me')
           return json({
             data: {
-              ...(auth.includes('oauth_token="at2"')
+              ...(me === '43'
                 ? { id: '43', name: 'Second on X', username: 'second_x' }
                 : { id: '42', name: 'Me on X', username: 'me_x' }),
               ...(u.searchParams.get('user.fields')?.includes('subscription_type')
@@ -487,10 +509,9 @@ export function startUpstream() {
         if (p === '/2/tweets' && req.method === 'POST') {
           const id = String(1800000000000000000n + BigInt(++seq))
           // The account's own posts, for its timeline.
-          const by = auth.includes('oauth_token="at2"') ? '43' : '42'
           state.xPosts.unshift({
             id,
-            by,
+            by: me,
             reply: !!body.reply,
             text: body.media ? `${body.text} https://x.com/pic` : body.text,
             at: Date.now(),

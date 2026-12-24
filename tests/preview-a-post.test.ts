@@ -14,6 +14,7 @@ import {
   cutOff,
   type Server,
   signIn,
+  signInOn,
   startServer,
   until,
   uploadMp4,
@@ -298,8 +299,7 @@ describe('preview a post', () => {
 
   test('two accounts on one platform are told apart by their pictures in the composer', async () => {
     await c.ok('channels.add', { platform: 'x', app: 'x' })
-    await c.ok('channels.connect', { id: 'x-2' })
-    await c.fetch('oauth/x/callback?oauth_token=rt1&oauth_verifier=v1', { redirect: 'manual' })
+    await signInOn(c, 'x-2', 'x', 'code-2')
     await page.goto(s.base)
     await page.getByRole('button', { name: 'New post' }).first().click()
     const dialog = page.getByRole('dialog')

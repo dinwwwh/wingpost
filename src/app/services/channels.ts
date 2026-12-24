@@ -126,17 +126,8 @@ const tokenOf = (inst: Instance, id: string) => inst.secrets.get<any>(tokenName(
 function hasKeys(p: Platform, keys: Record<string, string>) {
   return p.fields.every((f) => f.optional || (keys[f.key] ?? '').trim().length > 0)
 }
-/** The account's own keys are pasted (X: the app owner's access token), so no sign-in is needed. */
-const pasted = (p: Platform, keys: Record<string, string>) => {
-  const own = p.fields.filter((f) => !f.app)
-  return own.length > 0 && own.every((f) => (keys[f.key] ?? '').trim().length > 0)
-}
 /** Signed in on the platform's page (OAuth), rather than with pasted keys. */
-const signedIn = (p: Platform, keys: Record<string, string>, token: unknown) =>
-  !!p.oauth &&
-  !!token &&
-  // A sign-in left halfway (X keeps its request token here until X answers) is not one.
-  (p.oauth === true || (!pasted(p, keys) && !!(token as { token?: string }).token))
+const signedIn = (p: Platform, token: unknown) => p.oauth && !!token
 
 function computeStatus(
   inst: Instance,
@@ -148,8 +139,7 @@ function computeStatus(
   if (!r.enabled) return 'off'
   if (r.status === 'expired') return 'expired'
   if (!hasKeys(p, keys)) return 'need'
-  if (p.oauth === true && !token) return 'need'
-  if (p.oauth === 'optional' && !pasted(p, keys) && !signedIn(p, keys, token)) return 'need'
+  if (p.oauth && !token) return 'need'
   return r.status === 'ok' ? 'ok' : 'ready'
 }
 
@@ -187,7 +177,8 @@ const twinOf = (inst: Instance, id: string, accountId: string | undefined) =>
 /** The account is already another channel's. */
 class TwinError extends UserError {}
 
-async function connectedAs(inst: Instance, id: string, acc: Account) {
+/** `keep` saves the sign-in, once it is known not to be another channel's. */
+async function connectedAs(inst: Instance, id: string, acc: Account, keep?: () => void) {
   // The same account twice would get every post twice. The platform's page often is still signed
   // in as the first one.
   const twin = twinOf(inst, id, acc.id)
@@ -199,13 +190,14 @@ async function connectedAs(inst: Instance, id: string, acc: Account) {
       ? p.addAnother
       : p.choose
         ? `connect again and tick another Page in ${p.name}'s dialog`
-        : p.oauth && !pasted(p, keysOf(inst, row(inst, id)))
+        : p.oauth
           ? `sign out of it on ${p.name} first`
           : `use that account's own keys`
     throw new TwinError(
       `${nameOf(inst, twin.id)} is already connected as ${acc.handle ?? acc.name}. To add another account, ${how}.`,
     )
   }
+  keep?.()
   // Now another account: what the old one was sent and said is not this one's to answer.
   const was = row(inst, id).accountId
   if (was && was !== acc.id) {
@@ -522,7 +514,7 @@ export function describe(inst: Instance, id: string, rows = all(inst)) {
     callbackNote: callbackNote(inst, p),
     lastTestAt: r.lastTestAt,
     /** Signed in on the platform's page; false when the keys were pasted. */
-    connected: signedIn(p, keys, token),
+    connected: signedIn(p, token),
     /** The app this account uses, and the other accounts that share it (their app keys are the same). */
     app: r.appId
       ? {
@@ -949,7 +941,7 @@ export function saveKeys(inst: Instance, id: string, input: Record<string, strin
     bump(inst, t.id)
     // Facebook keeps its sign-in: its Page token still works. One that expired stays so, as new
     // app keys don't renew it.
-    if (p.oauth === true) {
+    if (p.oauth) {
       if (t.status === 'expired') continue
     }
     // Any other sign-in belongs to the keys it was made with. Zernio's is only which account to
@@ -980,13 +972,13 @@ export async function test(inst: Instance, id: string) {
     // Another channel's account: what signed this one in goes, or every post would go out twice.
     if (e instanceof TwinError) {
       inst.secrets.delete(tokenName(id))
-      if (!p.oauth || pasted(p, ctx.keys)) inst.secrets.delete(keysName(id))
+      if (!p.oauth) inst.secrets.delete(keysName(id))
     }
     // A refused sign-in needs one again; a test that fails another way (the platform is down)
     // leaves a sign-in known to be dead as it is.
     const expired =
       find(inst, id)?.status === 'expired' ||
-      (e instanceof AuthExpiredError && signedIn(p, ctx.keys, ctx.token))
+      (e instanceof AuthExpiredError && signedIn(p, ctx.token))
     setStatus(inst, id, expired ? 'expired' : 'ready', {
       lastError: msg,
       lastTestAt: inst.now(),
@@ -1061,7 +1053,7 @@ export async function startOAuth(inst: Instance, id: string): Promise<string> {
   const state = newToken()
   // The platform takes the code back only with the same address, even if the public URL moves.
   const back = callbackUrl(inst, p.id)
-  const { url, key } = await told(ctx, p.authorize(ctx, back, state))
+  const url = await told(ctx, p.authorize(ctx, back, state))
   const now = inst.now().getTime()
   // Sign-ins started and never finished: gone once expired, not kept forever.
   inst.db
@@ -1074,7 +1066,7 @@ export async function startOAuth(inst: Instance, id: string): Promise<string> {
     )
     .run()
   // What was asked for: a feature turned on meanwhile was not, so it is not granted.
-  inst.settings.set(`oauth:${key ?? state}`, {
+  inst.settings.set(`oauth:${state}`, {
     id,
     exp: now + 15 * 60_000,
     scopes: ctx.scopes,
@@ -1083,17 +1075,15 @@ export async function startOAuth(inst: Instance, id: string): Promise<string> {
   return url
 }
 
-/** What the platform sends back to find the sign-in: our state, or its own token (OAuth 1). */
-const oauthKey = (params: URLSearchParams) =>
-  params.get('state') ?? params.get('oauth_token') ?? params.get('denied') ?? ''
+const oauthKey = (params: URLSearchParams) => `oauth:${params.get('state')}`
 
 /** The channel a sign-in callback is for, without using it up. */
 export const oauthChannel = (inst: Instance, params: URLSearchParams) =>
-  inst.settings.get<{ id: string } | null>(`oauth:${oauthKey(params)}`, null)?.id
+  inst.settings.get<{ id: string } | null>(oauthKey(params), null)?.id
 
 export async function finishOAuth(inst: Instance, platformId: string, params: URLSearchParams) {
   const saved = inst.settings.take<{ id: string; exp: number; scopes?: string[]; back?: string }>(
-    `oauth:${oauthKey(params)}`,
+    oauthKey(params),
   )
   const r = saved && find(inst, saved.id)
   if (!saved || !r || r.platform !== platformId || saved.exp < inst.now().getTime())
@@ -1101,23 +1091,32 @@ export async function finishOAuth(inst: Instance, platformId: string, params: UR
   const p = platform(platformId)
   // A Test still running now finds the account this replaces: it must not put it back.
   bump(inst, r.id)
-  const account = await keepingSignIn(inst, r.id, async () => {
-    const ctx = ctxOf(inst, r, true)
+  const account = await signIn(inst, r, async (ctx) => {
     if (saved.scopes) ctx.scopes = saved.scopes
-    const acc = await settle(
-      inst,
-      r,
-      p,
-      ctx,
-      await p.callback!(ctx, params, saved.back ?? callbackUrl(inst, p.id)),
-    )
+    const was = ctx.token
+    let acc: Account
+    try {
+      acc = await p.callback!(ctx, params, saved.back ?? callbackUrl(inst, p.id))
+    } catch (e) {
+      // Signed in, but whose it is could not be read: the sign-in before may have ended with it.
+      if (p.oneSignIn && was && ctx.token !== was && !outdated(inst, ctx))
+        setStatus(inst, r.id, 'expired', { lastError: said(e, ctx.log) })
+      throw e
+    }
+    acc = await settle(inst, r, p, ctx, acc)
     // Signed in as someone else (the platform's page was still signed in to another account):
     // posts made for this account must not go out as that one. Disconnect first to switch.
-    if (r.accountName && r.accountId && acc.id !== r.accountId && !twinOf(inst, r.id, acc.id))
+    const twin = twinOf(inst, r.id, acc.id)
+    if (r.accountName && r.accountId && acc.id !== r.accountId && !twin)
       throw new UserError(
         `You signed in to ${p.name} as ${acc.handle ?? acc.name}, but this channel is ${r.accountHandle ?? r.accountName}. Sign out of ${p.name}, then connect again as ${r.accountHandle ?? r.accountName}. To switch accounts, disconnect this channel first.`,
       )
-    await connectedAs(inst, r.id, acc)
+    // Adding an account while the browser is still signed in as the one another channel has: that
+    // channel's sign-in just ended, so it gets this one.
+    if (p.oneSignIn && twin && keysOf(inst, row(inst, twin.id)).clientId === ctx.keys.clientId) {
+      inst.secrets.set(tokenName(twin.id), ctx.token)
+      worked(inst, twin.id)
+    }
     return acc
   })
   return { id: r.id, account }
@@ -1150,18 +1149,20 @@ async function settle(
 }
 
 /**
- * Runs a sign-in step, which saves the channel's token as it goes. When it fails (the account is
- * connected on another channel already), the channel keeps the sign-in it had.
+ * Signs a channel in. The new sign-in is kept only once `find` says whose it is and that is fine:
+ * a post going out meanwhile must not go out as someone else, and one refused leaves the old one.
  */
-async function keepingSignIn<T>(inst: Instance, id: string, fn: () => Promise<T>): Promise<T> {
-  const was = tokenOf(inst, id)
-  try {
-    return await fn()
-  } catch (e) {
-    if (was) inst.secrets.set(tokenName(id), was)
-    else inst.secrets.delete(tokenName(id))
-    throw e
+async function signIn(inst: Instance, r: Row, find: (ctx: PlatformCtx) => Promise<Account>) {
+  const ctx = ctxOf(inst, r, true)
+  const save = ctx.saveToken
+  ctx.saveToken = (t) => {
+    ctx.token = t
   }
+  const acc = await find(ctx)
+  if (outdated(inst, ctx))
+    throw new UserError('The channel changed while you signed in. Connect it again.')
+  await connectedAs(inst, r.id, acc, () => save(ctx.token))
+  return acc
 }
 
 /** Sets a channel's posting times, or adds or removes one of the times it has now. */
@@ -1195,10 +1196,7 @@ export async function choose(inst: Instance, id: string, accountId: string) {
   if (twin) throw new UserError(`${nameOf(inst, twin.id)} already posts as ${pick.name}.`)
   // A Test still running now finds the account this replaces: it must not put it back.
   bump(inst, id)
-  const ctx = ctxFor(inst, id, true)
-  await keepingSignIn(inst, id, async () =>
-    connectedAs(inst, id, await told(ctx, p.choose!(ctx, accountId))),
-  )
+  await signIn(inst, row(inst, id), (ctx) => told(ctx, p.choose!(ctx, accountId)))
   return describe(inst, id)
 }
 

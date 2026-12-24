@@ -123,7 +123,7 @@ Then use `wingpost:dev` in place of `ghcr.io/dinwwwh/wingpost:<version>` in the 
 
 In Settings › Backup, add S3-compatible storage: AWS S3, Cloudflare R2, Backblaze B2, or your own MinIO, Garage or SeaweedFS. Wingpost then backs up every day and keeps the last 14 (change both there), or when you click Back up now.
 
-- A backup holds everything, saved channel keys and tokens included, so a restore works at once on any server.
+- A backup holds everything, saved channel keys and tokens included, so a restore works at once on any server. Only X may ask you to reconnect: it accepts each sign-in's renewal just once.
 - With a backup password, backups are encrypted before they leave the server, in the [age](https://age-encryption.org) format (`age -d` opens them too).
 - A failed backup shows in the app, sends a notification and is tried again every hour.
 - Leave Region empty to have it worked out. Your own server may want the one in its settings (`garage` on Garage).
