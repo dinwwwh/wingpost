@@ -712,6 +712,36 @@ export function save(inst: Instance, actor: Actor, input: SaveInput): PostDTO {
   return p
 }
 
+/**
+ * Schedules these drafts: one planned for a time still to come goes out then, the others at the
+ * next free posting times, the one written first the soonest. One not ready to go out is left.
+ */
+export function scheduleAll(inst: Instance, actor: Actor, ids: string[]) {
+  const drafts = load(
+    inst,
+    inst.db
+      .select()
+      .from(posts)
+      .where(and(inArray(posts.id, ids), eq(posts.status, 'draft')))
+      .orderBy(asc(posts.createdAt), asc(posts.id))
+      .all(),
+  )
+  const left: string[] = []
+  for (const p of drafts)
+    try {
+      const planned = p.scheduledAt && p.scheduledAt > inst.now()
+      save(inst, actor, {
+        ...p,
+        media: p.media.map(({ id, alt }) => ({ id, alt })),
+        action: planned ? 'schedule' : 'queue',
+      })
+    } catch (e) {
+      if (!(e instanceof UserError)) throw e
+      left.push(e.message)
+    }
+  return { scheduled: drafts.length - left.length, why: [...new Set(left)] }
+}
+
 /** The parts of a thread already out on a channel cannot change: the rest is matched to them by position. */
 function keepLiveParts(inst: Instance, post: PostRow, input: SaveInput) {
   const sent = inst.db.select().from(postTargets).where(eq(postTargets.postId, post.id)).all()

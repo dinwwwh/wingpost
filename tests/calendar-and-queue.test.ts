@@ -201,6 +201,51 @@ describe('the calendar and the queue', () => {
     for (const id of ids) await api.ok('posts.remove', { id })
   })
 
+  test('all drafts can be scheduled at once: at their own time, or the next free posting times', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    await api.ok('channels.setPostingTimes', { id: 'x', times: ['09:00'] })
+    const later = new Date(Date.now() + 10 * 86400_000)
+    const ids: string[] = []
+    for (const d of [
+      { channels: ['x'], text: 'Written first' },
+      { channels: ['x'], text: 'Written second' },
+      { channels: ['x'], text: 'Has its own time', scheduledAt: later },
+      {
+        channels: ['x'],
+        text: 'Its time has passed',
+        scheduledAt: new Date(Date.now() - 3600_000),
+      },
+      { channels: [], text: 'Not ready' },
+    ])
+      ids.push((await api.ok('posts.save', { ...d, action: 'draft' })).id)
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 800 } }))
+    await login(page, 'write', 'Drafts')
+    await page.goto(s.base + 'queue?filter=draft')
+    await see(page.locator('.qrow'), 'Written first')
+    await shot(page, '04c-queue-drafts')
+    await page.getByRole('button', { name: 'Schedule these 5' }).click()
+    await page.waitForTimeout(600)
+    await page.getByRole('button', { name: 'Click again to schedule 5 posts' }).click()
+    await see(page.locator('.toast'), 'Scheduled 4 posts. Pick at least one channel.')
+    // The one not ready is left, to open and finish.
+    await until(async () => (await page.locator('.qrow').count()) === 1)
+    await see(page.locator('.qrow'), 'Not ready')
+    const at = []
+    for (const id of ids.slice(0, 4)) {
+      const p = await api.ok('posts.get', { id })
+      expect(p.status).toBe('scheduled')
+      at.push(+p.scheduledAt)
+    }
+    // A day apart, the one written first the soonest.
+    expect(at[1] - at[0]).toBe(86400_000)
+    expect(at[3] - at[1]).toBe(86400_000)
+    expect(at[2]).toBe(+later)
+    await page.close()
+    for (const id of ids) await api.ok('posts.remove', { id })
+  })
+
   test('the queue shows open posting times for each day of the coming week, even days with no posts', async () => {
     const api = await signIn(s, 'full', 'API')
     await connectAll(api)
@@ -472,10 +517,10 @@ describe('the calendar and the queue', () => {
     const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
     await login(page, 'full', 'Long list')
     await page.goto(s.base + 'queue?filter=draft')
-    await see(page.locator('.qmore'), '100 of 105')
+    await see(page.locator('.qmore:not(.qretry)'), '100 of 105')
     expect(await page.locator('.qrow').count()).toBe(100)
     await page.getByRole('button', { name: 'Show more' }).click()
-    await gone(page.locator('.qmore'))
+    await gone(page.locator('.qmore:not(.qretry)'))
     expect(await page.locator('.qrow').count()).toBe(105)
     await page.close()
     for (const id of ids) await api.ok('posts.remove', { id })
@@ -1522,10 +1567,10 @@ describe('the Calendar and Queue from the keyboard and when dropping', () => {
       )
     const page = await open('queue?filter=draft')
     try {
-      await see(page.locator('.qmore'), '100 of 101')
+      await see(page.locator('.qmore:not(.qretry)'), '100 of 101')
       await page.getByRole('button', { name: 'Show more' }).focus()
       await page.keyboard.press('Enter')
-      await page.locator('.qmore').waitFor({ state: 'hidden', timeout: T })
+      await page.locator('.qmore:not(.qretry)').waitFor({ state: 'hidden', timeout: T })
       expect(await page.locator('.qrow').count()).toBe(101)
       await page.waitForTimeout(300)
       expect(await onBody(page)).toBe(false)
