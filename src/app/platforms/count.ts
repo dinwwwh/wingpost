@@ -240,6 +240,8 @@ export const MAX_THREAD = 25
 export const MAX_ALT = 1500
 /** The largest file the media library takes. */
 export const MAX_UPLOAD = 512 * 1024 * 1024
+/** Larger files are sent in pieces of this size: Cloudflare, for one, refuses more than 100 MB at once. */
+export const PIECE = 50_000_000
 
 /** What one channel is sent, part by part: the post and its thread posts, or all of it joined in one. */
 export const textFor = (threads: string | false, main: string, thread: string[]) =>

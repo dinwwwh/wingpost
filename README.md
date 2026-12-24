@@ -99,7 +99,7 @@ Links and sign-in callbacks are built from Wingpost's public URL. Change it in S
 
 - **Facebook, Instagram and Threads** sign in only over https (`localhost` aside).
 - **Instagram and Threads** download your photos and videos from Wingpost, so it must be reachable from the internet. Wingpost refuses such a post when its address is clearly private, but it cannot see a firewall.
-- **Behind a proxy**, let large uploads through: files can be up to 512 MB, and nginx stops them at 1 MB unless you set `client_max_body_size 512m`.
+- **Behind a proxy**, let uploads of 50 MB through (larger files go up in pieces): nginx stops them at 1 MB unless you set `client_max_body_size 50m`. A Cloudflare tunnel needs no change.
 - **Under a path**, such as `https://example.com/wingpost`, set that whole address and have the proxy pass the path on unchanged.
 
 ### The image
