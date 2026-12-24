@@ -114,7 +114,7 @@ describe('signing in with a code from the server', () => {
       expect(done).toEqual([])
     }
     const needDraft = `posts.save posts.saveDrafts posts.remove posts.removeDrafts posts.move
-      posts.linkCard media.setAlt inbox.setDone inbox.markAllRead mcp.setTool mcp.allow tokens.create tokens.revoke`
+      posts.linkCard texts.save texts.remove media.setAlt inbox.setDone inbox.markAllRead mcp.setTool mcp.allow tokens.create tokens.revoke`
     const needWrite =
       'posts.retry posts.retryAll posts.scheduleAll media.remove media.removeUnused inbox.reply inbox.sync'
     const needFull = `settings.saveGeneral settings.savePublicUrl settings.finishSetup

@@ -1,0 +1,75 @@
+import { useQuery } from '@tanstack/react-query'
+import * as React from 'react'
+
+import { api, orpc } from '../lib'
+import { act, ConfirmButton, Icon } from '../ui'
+
+/** Words used again and again (hashtags, a link, a usual answer): one click puts them `into` a box. */
+export function SavedTexts({
+  into,
+  onDone,
+}: {
+  into: () => HTMLTextAreaElement | null
+  onDone: () => void
+}) {
+  const q = useQuery(orpc.texts.list.queryOptions())
+  const [text, setText] = React.useState('')
+  const [busy, setBusy] = React.useState(false)
+  const insert = (t: string) => {
+    const box = into()
+    if (!box) return
+    // Where the cursor was. A box never clicked has it at the start: the words go at the end.
+    const at = box.selectionEnd ? box.selectionStart : box.value.length
+    const before = box.value.slice(0, at)
+    box.focus()
+    if (!box.selectionEnd) box.setSelectionRange(at, at)
+    // As if typed, so the browser's own undo takes it back.
+    document.execCommand('insertText', false, before && !/\s$/.test(before) ? ` ${t}` : t)
+    onDone()
+  }
+  return (
+    <div className="saved" role="group" aria-label="Saved texts">
+      <div className="saved-list">
+        {q.data?.map((t) => (
+          <div key={t} className="saved-row">
+            <button type="button" className="ghost saved-text" title={t} onClick={() => insert(t)}>
+              <span className="one-line">{t}</span>
+            </button>
+            <ConfirmButton
+              className="ghost icon"
+              again="Delete?"
+              label={`Delete the saved text ${t}`}
+              onConfirm={() => void act(api.texts.remove({ text: t }), 'Saved text deleted')}
+            >
+              <Icon n="trash" />
+            </ConfirmButton>
+          </div>
+        ))}
+      </div>
+      <div className="saved-new">
+        <textarea
+          className="input"
+          aria-label="New saved text"
+          rows={2}
+          maxLength={5000}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="Words you often use: hashtags, a link, a usual answer"
+        />
+        <button
+          type="button"
+          className="btn sm"
+          aria-disabled={busy || !text.trim()}
+          onClick={async () => {
+            if (busy || !text.trim()) return
+            setBusy(true)
+            if (await act(api.texts.save({ text }), 'Text saved')) setText('')
+            setBusy(false)
+          }}
+        >
+          Save
+        </button>
+      </div>
+    </div>
+  )
+}

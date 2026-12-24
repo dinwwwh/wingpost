@@ -42,6 +42,7 @@ import {
 } from '../ui'
 import { Thumb, useUploads, withWords } from './Media'
 import { Preview } from './Preview'
+import { SavedTexts } from './SavedTexts'
 
 type M = {
   id: string
@@ -306,6 +307,9 @@ function Editor({
   const [pv, setPv] = React.useState<string | null>(init.show ?? null)
   const [libOpen, setLibOpen] = React.useState(false)
   const [libWords, setLibWords] = React.useState('')
+  const [savedOpen, setSavedOpen] = React.useState(false)
+  // The box last typed in (the post, a thread part, the first comment): a saved text goes there.
+  const typedIn = React.useRef<HTMLTextAreaElement>(null)
   // Said once files are in: the newest, whose alt text is next.
   const [added, setAdded] = React.useState<M[]>([])
   // The file just added, whose alt text field takes the focus once (not on later changes).
@@ -574,7 +578,14 @@ function Editor({
         </button>
       </div>
       <div className="cm-body">
-        <div className="cm-edit">
+        <div
+          className="cm-edit"
+          onFocus={(e) => {
+            const box = e.target
+            if (box instanceof HTMLTextAreaElement && box.classList.contains('ed-text'))
+              typedIn.current = box
+          }}
+        >
           {post?.status === 'failed' && (
             <div className="fail-box" role="alert">
               <h3>
@@ -847,6 +858,16 @@ function Editor({
                   )}
                 </div>
               )}
+              {savedOpen && !readOnly && (
+                <SavedTexts
+                  into={() =>
+                    typedIn.current?.isConnected
+                      ? typedIn.current
+                      : document.querySelector<HTMLTextAreaElement>('#cm-text')
+                  }
+                  onDone={() => setSavedOpen(false)}
+                />
+              )}
               {!readOnly && (
                 <div className="ed-bar">
                   <input
@@ -882,6 +903,14 @@ function Editor({
                     onClick={() => uploading || fileVid.current?.click()}
                   >
                     <Icon n="video" /> Video
+                  </button>
+                  <button
+                    type="button"
+                    className="ghost"
+                    aria-expanded={savedOpen}
+                    onClick={() => setSavedOpen(!savedOpen)}
+                  >
+                    <Icon n="bookmark" /> Saved texts
                   </button>
                   <span className="muted small ed-up">
                     <span role="status">
