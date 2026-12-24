@@ -2123,6 +2123,7 @@ describe('Instagram', () => {
       const p = await c.ok('posts.save', {
         channels: ['instagram-fb'],
         text: 'Hi from the Page',
+        firstComment: 'Link in bio',
         media: [{ id: img.id }],
         action: 'now',
       })
@@ -2136,6 +2137,8 @@ describe('Instagram', () => {
     expect(await c.ok('inbox.sync')).toMatchObject({ failed: [] })
     const t = (await c.ok('inbox.threads', { channel: 'instagram-fb' })).threads[0]
     expect(t).toMatchObject({ author: 'cam', postText: 'Hi from the Page' })
+    // Their own comment is answered: no name to put first.
+    expect((await c.ok('inbox.thread', { key: t.key })).mention).toBeNull()
     up.clear()
     await c.ok('inbox.reply', { key: t.key, text: 'Thank you' })
     const sent = up.find((x) => x.path.endsWith('/replies') && x.method === 'POST')
@@ -2145,7 +2148,7 @@ describe('Instagram', () => {
     const r = await c.ok('analytics.report', { days: 7, channel: 'instagram-fb' })
     expect(r.byChannel.find((x: any) => x.id === 'instagram-fb')).toMatchObject({
       impressions: 500,
-      engagements: 25,
+      engagements: 24, // your own first comment left out
     })
   })
 
@@ -2316,42 +2319,54 @@ describe('Threads', () => {
     expect(await c.ok('inbox.sync')).toMatchObject({ added: 30, failed: [] })
   })
 
-  test('a Threads sign-in is renewed when it is a week old, even with nothing posted, and an expired one asks to reconnect', async () => {
-    const db = serverDb(s)
-    const age = (days: number) => {
-      const row: any = db
-        .query("SELECT value FROM secrets WHERE name = 'channel:threads:token'")
-        .get()
-      const t = JSON.parse(row.value)
-      t.at = Date.now() - days * 86400_000
-      db.query("UPDATE secrets SET value = ? WHERE name = 'channel:threads:token'").run(
-        JSON.stringify(t),
-      )
-    }
-    age(8)
-    up.clear()
-    await c.ok('channels.test', { id: 'threads' })
-    expect(up.find((x) => x.path === '/refresh_access_token')).toHaveLength(1)
-    up.clear()
-    await c.ok('channels.test', { id: 'threads' })
-    expect(up.find((x) => x.path === '/refresh_access_token')).toHaveLength(0) // fresh now
-    // The daily check renews it too, so it does not run out while nothing is posted.
-    age(8)
-    up.clear()
-    db.run(`UPDATE jobs SET run_at = 0 WHERE kind = 'channels.renew' AND status = 'pending'`)
-    await until(async () => up.find((x) => x.path === '/refresh_access_token').length === 1)
-    // Past 60 days Threads refuses to renew it.
-    up.state.thTokens.clear()
-    age(61)
-    const r = await c.ok('channels.test', { id: 'threads' })
-    expect(r.error).toBe('The Threads sign-in expired. Reconnect Threads.')
-    expect((await c.ok<any[]>('channels.list')).find((x) => x.id === 'threads').status).toBe(
-      'expired',
-    )
-    db.close()
-    up.state.thTokens.add('th-long')
-    await connectThreads(c)
-  })
+  test.each([
+    { name: 'Threads', id: 'threads', tokens: 'thTokens', token: 'th-long' },
+    { name: 'Instagram', id: 'instagram', tokens: 'igTokens', token: 'ig-long' },
+  ] as const)(
+    'a $name sign-in is renewed when it is a week old, even with nothing posted, and an expired one asks to reconnect',
+    async ({ name, id, tokens, token }) => {
+      const connect = id === 'threads' ? connectThreads : connectInstagram
+      await connect(c)
+      const renewed = () =>
+        up.find(
+          (x) =>
+            x.host === `graph.${id}.${id === 'threads' ? 'net' : 'com'}` &&
+            x.path === '/refresh_access_token',
+        )
+      const db = serverDb(s)
+      const age = (days: number) => {
+        const row: any = db
+          .query(`SELECT value FROM secrets WHERE name = 'channel:${id}:token'`)
+          .get()
+        const t = JSON.parse(row.value)
+        t.at = Date.now() - days * 86400_000
+        db.query(`UPDATE secrets SET value = ? WHERE name = 'channel:${id}:token'`).run(
+          JSON.stringify(t),
+        )
+      }
+      age(8)
+      up.clear()
+      await c.ok('channels.test', { id })
+      expect(renewed()).toHaveLength(1)
+      up.clear()
+      await c.ok('channels.test', { id })
+      expect(renewed()).toHaveLength(0) // fresh now
+      // The daily check renews it too, so it does not run out while nothing is posted.
+      age(8)
+      up.clear()
+      db.run(`UPDATE jobs SET run_at = 0 WHERE kind = 'channels.renew' AND status = 'pending'`)
+      await until(async () => renewed().length === 1)
+      // Past 60 days the platform refuses to renew it.
+      up.state[tokens].clear()
+      age(61)
+      const r = await c.ok('channels.test', { id })
+      expect(r.error).toBe(`The ${name} sign-in expired. Reconnect ${name}.`)
+      expect((await c.ok<any[]>('channels.list')).find((x) => x.id === id).status).toBe('expired')
+      db.close()
+      up.state[tokens].add(token)
+      await connect(c)
+    },
+  )
 })
 
 describe('Mastodon', () => {
@@ -4176,6 +4191,15 @@ describe('channels through Zernio', () => {
     expect(up.find((x) => x.path === '/v2/metrics/posts')[0].query).toEqual({
       platformPostId: out.remoteId,
     })
+
+    // Zernio is still reading the network again: the last numbers stay, not zeros.
+    up.state.zMetrics[out.remoteId] = 'pending'
+    const db = serverDb(s)
+    db.run('UPDATE metrics SET fetched_at = 0')
+    db.close()
+    up.clear()
+    expect((await c.ok('analytics.report', { days: 7 })).kpis.current.impressions).toBe(120)
+    expect(up.find((x) => x.path === '/v2/metrics/posts')).toHaveLength(1)
   })
 
   test('every reply under a busy comment comes in, not only the few sent with it', async () => {
@@ -4197,6 +4221,24 @@ describe('channels through Zernio', () => {
       ],
     }
     expect(await c.ok('inbox.sync')).toEqual({ added: 4, failed: [], off: [] })
+  })
+
+  test('all of a long list of comments through Zernio comes in, with the replies under each', async () => {
+    const at = new Date().toISOString()
+    const say = (id: string, replies: any[] = []) => ({
+      id: `zl1:long:${id}`,
+      message: `Comment ${id}`,
+      createdTime: at,
+      from: { id: `long-${id}`, name: null, username: `long.${id}`, isOwner: false },
+      replies,
+    })
+    const list = Array.from({ length: 120 }, (_, n) => say(`c${n}`))
+    list[119] = say('last', [say('under')])
+    up.state.zComments = { long: list }
+    expect(await c.ok('inbox.sync')).toEqual({ added: 121, failed: [], off: [] })
+    const { threads } = await c.ok('inbox.threads', { q: 'Comment under' })
+    // Someone with no name shown goes by their handle.
+    expect(threads.map((t: any) => t.author)).toEqual(['long.under'])
   })
 
   test('comments Zernio could not read are not taken for no new replies', async () => {
