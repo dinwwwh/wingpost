@@ -574,6 +574,11 @@ select.input:disabled {
   grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
   gap: 6px;
 }
+.add-way {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
 .add-plats .prow-main {
   border: 1px solid var(--line);
 }

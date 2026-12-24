@@ -699,6 +699,8 @@ export const platforms = (inst: Instance) => {
       name: p.addAs ?? p.name,
       short: p.short,
       about: p.about,
+      /** Signing in takes a developer app on the platform. */
+      oauth: p.oauth,
       /** Its apps are another service's (Zernio), shared with that service's other platforms. */
       appOf: p.appOf ?? null,
       /** Null when the platform has no app keys (Bluesky, Mastodon): each account brings its own. */

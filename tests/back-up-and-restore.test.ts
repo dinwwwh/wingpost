@@ -1033,10 +1033,20 @@ describe('backups', () => {
     expect(rb.code).not.toBe(0)
     expect(rb.err).toContain('Nothing was changed')
     expect(readFileSync(join(dir, 'wingpost.sqlite')).equals(before)).toBe(true)
+    // Another app's database, sound but not Wingpost's.
+    const { Database } = await import('bun:sqlite')
+    const other = join(tmp('wp-other'), 'other.sqlite')
+    const odb = new Database(other)
+    odb.exec('CREATE TABLE notes (id)')
+    odb.close()
+    await Bun.write(bad, writeTar([{ name: 'wingpost.sqlite', data: readFileSync(other) }]))
+    const ro = await runCli(dir, 'restore', bad)
+    expect(ro.code).not.toBe(0)
+    expect(ro.err).toContain('bad.tar is not a Wingpost backup or is damaged. Nothing was changed.')
+    expect(readFileSync(join(dir, 'wingpost.sqlite')).equals(before)).toBe(true)
     // A backup from a newer Wingpost: refused here too, not only in Settings.
     const future = join(tmp('wp-future'), 'wingpost.sqlite')
     await Bun.write(future, Bun.file(join(src, 'wingpost.sqlite')))
-    const { Database } = await import('bun:sqlite')
     const fdb = new Database(future)
     fdb.exec("INSERT INTO _migrations VALUES ('app:9999_future', 1)")
     fdb.close()
@@ -1076,6 +1086,13 @@ describe('backups', () => {
     // The replaced database is kept and still opens.
     const kept = r2.out.match(/kept at (\S+\.sqlite)/)![1]
     expect(readFileSync(kept).subarray(0, 15).toString()).toBe('SQLite format 3')
+    // Only the last replaced database is kept, or they would fill the disk.
+    await (await startServer({ dataDir: dir })).stop()
+    const again = (await runCli(dir, 'restore', real)).out.match(/kept at (\S+\.sqlite)/)![1]
+    expect(again).not.toBe(kept)
+    expect(readdirSync(join(dir, 'backups')).filter((f) => f.startsWith('pre-restore-'))).toEqual([
+      basename(again),
+    ])
   })
 
   // Windows has no SIGTERM: stopping a process there always kills it at once.

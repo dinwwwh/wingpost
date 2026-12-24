@@ -262,6 +262,12 @@ describe('the web app', () => {
 
     // Setup: add a Bluesky account, paste keys, test.
     await see(page.getByRole('heading', { name: 'Where do you post?' }))
+    // Which platforms are quick, which need a developer app, and the way without one.
+    const way = (text: string) =>
+      page.locator('.add-way', { hasText: text }).locator('.prow-name').allInnerTexts()
+    expect(await way('Quick to connect')).toEqual(['Bluesky', 'Mastodon', 'Telegram', 'Discord'])
+    expect(await way('With a developer app of your own')).toContain('LinkedIn')
+    expect(await way('Without a developer app')).toContain('LinkedIn via Zernio')
     await page.locator('.add-plats').getByRole('button', { name: 'Bluesky' }).click()
     await see(page.locator('.stp-t').first(), 'Create an app password')
     // Setup says what to allow and what to leave off.

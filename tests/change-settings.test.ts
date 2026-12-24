@@ -33,9 +33,9 @@ describe('settings and setup', () => {
       await page.goto(fresh.base)
       await page.locator('#code-in').fill(await fresh.code('full', 'iPhone'))
       await page.getByRole('button', { name: 'Unlock workspace' }).click()
-      // Discord is last in the list of platforms, far down the page.
-      await page.getByRole('button', { name: 'Discord' }).click()
-      await see(page.locator('.cd-title'), 'Discord')
+      // The last in the list of platforms, far down the page.
+      await page.getByRole('button', { name: 'LinkedIn via Zernio' }).click()
+      await see(page.locator('.cd-title'), 'LinkedIn via Zernio')
       await until(async () => {
         const b = (await page.locator('.cd-title').boundingBox())!
         return b.y > 60 && b.y < page.viewportSize()!.height / 2
