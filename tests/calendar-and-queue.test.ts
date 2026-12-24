@@ -223,7 +223,8 @@ describe('the calendar and the queue', () => {
     const page = track(await browser.newPage({ viewport: { width: 1280, height: 800 } }))
     await login(page, 'write', 'Drafts')
     await page.goto(s.base + 'queue?filter=draft')
-    await see(page.locator('.qrow'), 'Written first')
+    // Who wrote each, as it was not this device: an AI agent goes by its token's name.
+    await see(page.locator('.qrow', { hasText: 'Written first' }), 'Written by API')
     await shot(page, '04c-queue-drafts')
     await page.getByRole('button', { name: 'Schedule these 5' }).click()
     await page.waitForTimeout(600)

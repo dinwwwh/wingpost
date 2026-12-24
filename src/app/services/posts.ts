@@ -70,7 +70,7 @@ function toDTO(
     height: number | null
   }[],
 ) {
-  const { createdBy: _, saveKey: _k, ...rest } = p
+  const { saveKey: _, ...rest } = p
   return {
     ...rest,
     channels: targets.map((t) => t.channelId),
