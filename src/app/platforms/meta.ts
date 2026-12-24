@@ -58,6 +58,8 @@ export async function graphJson(
     }
     if (err.code === 190 || (err.type === 'OAuthException' && res.status === 401))
       throw new AuthExpiredError(expired)
+    if (err.code === 9004 || sub === 2207052)
+      throw new ApiError(`${what} failed: ${NO_DOWNLOAD}`, 400)
     const limited =
       sub !== 2207051 &&
       ([4, 17, 32, 341, 613].includes(err.code) || (err.code >= 80000 && err.code < 80100))
@@ -109,13 +111,17 @@ function regainIn(res: Response): number {
   }
 }
 
+/** Meta could not fetch a photo or video: it says so of a page it got instead, too (code 9004). */
+const NO_DOWNLOAD =
+  "it could not download the file from this server. Something in front of it may be stopping Meta, such as a sign-in page or Cloudflare's Bot Fight Mode."
+
 /**
  * What Threads' media codes and Instagram's numbered ones mean, as their troubleshooting pages
  * list them.
  */
 const META_WHY: Record<string, string> = {
-  FAILED_DOWNLOADING_VIDEO: 'it could not download the video from this server.',
-  FAILED_DOWNLOADING_IMAGE: 'it could not download the photo from this server.',
+  FAILED_DOWNLOADING_VIDEO: NO_DOWNLOAD,
+  FAILED_DOWNLOADING_IMAGE: NO_DOWNLOAD,
   FAILED_PROCESSING_VIDEO:
     'it could not process the video. Save it again as MP4 (H.264) and replace it.',
   FAILED_PROCESSING_IMAGE: 'it could not process the photo. Save it again as JPEG and replace it.',
@@ -134,7 +140,7 @@ const META_WHY: Record<string, string> = {
   2207005: 'its format is not one Instagram takes. Save it again as JPEG.',
   2207009: 'it is too wide or too tall.',
   2207026: 'its format is not one Instagram takes. Save it again as MP4 (H.264).',
-  2207052: 'it could not download the file from this server.',
+  2207052: NO_DOWNLOAD,
 }
 
 /** Calls whose POST shows at once: not a photo upload, or a container (Instagram, Threads). */

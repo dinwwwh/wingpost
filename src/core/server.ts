@@ -238,7 +238,8 @@ export function createFetchHandler(opts: {
       )
       const headers = {
         'content-type': 'text/html; charset=utf-8',
-        'cache-control': 'no-cache',
+        // no-transform: Cloudflare's Rocket Loader rewrites the script tag, which leaves a blank page.
+        'cache-control': 'no-cache, no-transform',
         'content-security-policy': APP_CSP,
         ...SECURITY_HEADERS,
       }
