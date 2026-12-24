@@ -1499,7 +1499,7 @@ describe('a failed Instagram, Threads or LinkedIn post says what failed', () => 
           return x.status === 'failed' && x
         }, 40_000)
         expect(done.targets[0].error).toBe(
-          "Threads could not use beach.png: it could not download the file from this server. Something in front of it may be stopping Meta, such as a sign-in page or Cloudflare's Bot Fight Mode.",
+          "Threads could not use beach.png: it could not download the file from this server. Check that its address is open to the internet, with no sign-in page or bot check (Cloudflare's Bot Fight Mode) in the way.",
         )
       },
     )
@@ -1972,11 +1972,43 @@ describe('a platform that answers oddly', () => {
     }
   })
 
+  test.each([
+    ['blocked', 403, { message: 'We restrict certain activity.', code: 4, error_subcode: 2207051 }],
+    ['over its limit', 400, { message: 'Application request limit reached', code: 4 }],
+    ['an unexpected error', 500, { message: 'An unexpected error has occurred.', code: 2 }],
+  ])(
+    'a post that went out though Instagram said %s shows as published, and goes out once',
+    async (_, status, error) => {
+      up5.state.igPosts.length = 0
+      after['/media_publish'] = { status, body: { error }, times: 1 }
+      await c5.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+      try {
+        const m = await uploadPng(c5, 'out.png')
+        const p = await c5.ok('posts.save', {
+          channels: ['instagram'],
+          text: 'Out all the same',
+          media: [{ id: m.id }],
+          action: 'now',
+        })
+        const t = (await settled(p.id)).targets[0]
+        expect(t.error).toBeNull()
+        expect(up5.state.igPosts).toHaveLength(1)
+        expect(t.remoteUrl).toContain(up5.state.igPosts[0].id)
+      } finally {
+        delete after['/media_publish']
+        await c5.ok('settings.savePublicUrl', { url: s5.base })
+      }
+    },
+  )
+
   for (const [name, path, posts] of [
     ['Instagram', '/media_publish', 'igPosts'],
     ['Threads', '/threads_publish', 'thPosts'],
   ] as const)
     test(`a post Meta answered "unexpected error" for after it went out on ${name} is not sent twice`, async () => {
+      // Instagram does not say what became of it either: read once before publishing, then refused.
+      const read = 'graph.instagram.com/v26.0/ic'
+      up5.fail[read] = { status: 500, method: 'GET', after: 1, times: 9, body: {} }
       ;(up5.state as any)[posts].length = 0
       after[path] = {
         status: 500,
@@ -2005,6 +2037,7 @@ describe('a platform that answers oddly', () => {
         )
         expect((up5.state as any)[posts]).toHaveLength(1)
       } finally {
+        delete up5.fail[read]
         delete after[path]
         await c5.ok('settings.savePublicUrl', { url: s5.base })
       }

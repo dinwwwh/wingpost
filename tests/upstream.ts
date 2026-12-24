@@ -162,7 +162,7 @@ export function startUpstream() {
     // Instagram (sign-in code good-code, app secret ig-secret; account 88, @me.insta)
     igContainers: {} as Record<string, any>,
     igNoCaption: false, // the next Instagram posts go out without their caption
-    igPosts: [] as { id: string; container: string }[], // newest first
+    igPosts: [] as { id: string; container: string; at?: number }[], // newest first
     igComments: {} as Record<string, any[]>, // by post id, newest first, each with its replies
     igTokens: new Set(['ig-long']),
     // Instagram through Facebook (account 99 on Page 555): containers made, in order
@@ -965,6 +965,8 @@ export function startUpstream() {
           return json({
             data: state.igPosts.map((x) => ({
               id: x.id,
+              // As Instagram writes it: whole seconds.
+              timestamp: new Date(x.at ?? 0).toISOString().replace(/\.\d+Z$/, '+0000'),
               comments_count: (state.igComments[x.id] ?? []).reduce(
                 (n, c) => n + 1 + (c.replies?.data.length ?? 0),
                 0,
@@ -973,7 +975,7 @@ export function startUpstream() {
           })
         if (p === '/v26.0/88/media_publish') {
           const id = `ig${++seq}`
-          state.igPosts.unshift({ id, container: body.creation_id })
+          state.igPosts.unshift({ id, container: body.creation_id, at: Date.now() })
           return json({ id, ...(state.igNoCaption && { config_issue: 'CAPTION_NOT_ATTACHED' }) })
         }
         const comments = p.match(/^\/v26\.0\/(\w+)\/(comments|replies)$/)
@@ -1002,7 +1004,11 @@ export function startUpstream() {
           // Like Instagram: a video is still processing the first time it is asked about.
           const c = state.igContainers[one[1]]
           const busy = !!c.video_url && c.checks++ === 0
-          return json({ id: one[1], status_code: busy ? 'IN_PROGRESS' : 'FINISHED' })
+          const out = state.igPosts.some((x) => x.container === one[1])
+          return json({
+            id: one[1],
+            status_code: busy ? 'IN_PROGRESS' : out ? 'PUBLISHED' : 'FINISHED',
+          })
         }
         if (one && state.igPosts.some((x) => x.id === one[1]))
           return json({ permalink: `https://www.instagram.com/p/${one[1]}/` })

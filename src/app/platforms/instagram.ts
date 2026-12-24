@@ -10,6 +10,7 @@ import {
 } from './meta'
 import {
   ApiError,
+  AuthExpiredError,
   type Media,
   type MediaFile,
   PartGoneError,
@@ -17,6 +18,7 @@ import {
   type Platform,
   type PlatformCtx,
   POLLS_10_MIN,
+  pollWait,
   type RemoteReply,
 } from './types'
 
@@ -186,6 +188,32 @@ export function instagramPosting(meta: MetaApi) {
         `Instagram upload${file ? ` of ${file}` : ''}`,
       )
     ).id
+  /**
+   * Publishes a container. Instagram may answer with an error, or not at all, though the post went
+   * out: then its container says PUBLISHED, and the post is the newest one, made since the call.
+   */
+  const send = async (ctx: PlatformCtx, user: string, id: string): Promise<any> => {
+    const from = Date.now() - 5000 // the two clocks may differ a little
+    try {
+      return await api(ctx, `${user}/media_publish`, { creation_id: id }, 'POST', 'Instagram post')
+    } catch (e) {
+      if (e instanceof AuthExpiredError) throw e
+      let out = false
+      for (let n = 0; n < 3; n++) {
+        await pollWait(n)
+        const c = await api(ctx, id, { fields: 'status_code' }).catch(() => null)
+        out ||= c?.status_code === 'PUBLISHED'
+        if (!out) continue
+        const list = await api(ctx, `${user}/media`, { fields: 'id,timestamp', limit: '1' }).catch(
+          () => null,
+        )
+        const post = list?.data?.[0]
+        if (new Date(post?.timestamp).getTime() >= from) return post
+      }
+      // Out, but not in the list yet: told as no clear answer (a 500), so it is not sent again.
+      throw out ? new ApiError(e instanceof Error ? e.message : String(e), 500) : e
+    }
+  }
   // Photos go as JPEG copies Instagram can take. A video alone goes as a reel; with other files, a carousel.
   const MEDIA: Media = {
     maxAlt: 1000,
@@ -258,13 +286,7 @@ export function instagramPosting(meta: MetaApi) {
           )
         await ready(ctx, id, media.length > 1 ? undefined : one.name)
         progress.sending(0)
-        const r = await api(
-          ctx,
-          `${userId}/media_publish`,
-          { creation_id: id },
-          'POST',
-          'Instagram post',
-        )
+        const r = await send(ctx, userId, id)
         ids[0] = r.id
         const bare = r.config_issue === 'CAPTION_NOT_ATTACHED'
         progress.created(

@@ -31,14 +31,15 @@ const NOT_READY = [2207027, 2207008, 4279009]
  * - 190 is a lost sign-in (`expired` says what to do).
  * - 4, 17, 32, 341, 613 and 80000-80099 (per Page or Instagram account) are rate limits, sent as
  *   400 or 403 and treated as a 429, so background work rests instead of trying every few minutes.
- *   Not Instagram's 4/2207051: that publish looks like spam, and sending it again makes it worse.
+ *   Not Instagram's 4/2207051 ("we restrict certain activity"): sending it again makes it worse,
+ *   and people have seen it for posts that went out.
  * - 368 ("temporarily blocked from posting") and 1390008 ("posting too fast") pass with time.
  * - Instagram's 2207042 is its 24-hour publishing limit: tried again some hours later.
  * - Instagram's "try again" errors (Meta slow to fetch the file, a container not made) are tried
  *   again, except on a call that `creates` what people see (a post, a comment), which may have
  *   gone out all the same: that is told as no clear answer (a 500).
  * - 1 and 2 are "something went wrong": Instagram has said so of posts that went out, so on such a
- *   call they are no clear answer either.
+ *   call they (and 2207051) are no clear answer either.
  * - A rate limit waits as long as Meta's usage header says, 15 minutes at least.
  * - A post not ready to be published yet sent nothing: tried again.
  */
@@ -78,7 +79,7 @@ export async function graphJson(
       throw Object.assign(new NotReady(e.message, res.status), { retryAfterMs: e.retryAfterMs })
     }
     // A post or comment Meta says to try again may be out all the same: told as no clear answer.
-    if (creates && (tryAgain || [1, 2].includes(err.code))) {
+    if (creates && (tryAgain || sub === 2207051 || [1, 2].includes(err.code))) {
       const e: ApiError = await jsonOrThrow(res, what).catch((x) => x)
       // A 503 is a clear no, whatever it says.
       if (e.status !== 503) e.status = 500
@@ -113,7 +114,7 @@ function regainIn(res: Response): number {
 
 /** Meta could not fetch a photo or video: it says so of a page it got instead, too (code 9004). */
 const NO_DOWNLOAD =
-  "it could not download the file from this server. Something in front of it may be stopping Meta, such as a sign-in page or Cloudflare's Bot Fight Mode."
+  "it could not download the file from this server. Check that its address is open to the internet, with no sign-in page or bot check (Cloudflare's Bot Fight Mode) in the way."
 
 /**
  * What Threads' media codes and Instagram's numbered ones mean, as their troubleshooting pages
