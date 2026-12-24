@@ -2352,13 +2352,13 @@ describe('Threads', () => {
       await c.ok('channels.test', { id })
       expect(renewed()).toHaveLength(0) // fresh now
       // The daily check renews it too, day after day, so it does not run out while nothing is posted.
+      const next = `kind = 'channels.renew' AND status = 'pending'`
       for (let day = 0; day < 2; day++) {
+        // The next check is there once the one before is done.
+        await until(async () => db.query(`SELECT id FROM jobs WHERE ${next}`).get())
         age(8)
         up.clear()
-        const due = db.prepare(
-          `UPDATE jobs SET run_at = 0 WHERE kind = 'channels.renew' AND status = 'pending'`,
-        )
-        await until(async () => due.run().changes === 1)
+        db.run(`UPDATE jobs SET run_at = 0 WHERE ${next}`)
         await until(async () => renewed().length === 1)
       }
       // Past 60 days the platform refuses to renew it.
