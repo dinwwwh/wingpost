@@ -1137,6 +1137,7 @@ describe('each channel tries again on its own', () => {
       // But not a refusal of the link, or of the person's role: those say so at once.
       for (const [code, error_subcode, message] of [
         [368, 1404102, 'This link goes against our Community Standards'],
+        [368, 4854002, 'Confirm your identity before you can publish as this Page'],
         [1, 2853006, 'Your role on the Page does not allow this action'],
       ] as const) {
         up2.fail['graph.facebook.com/v25.0/555/feed'] = {
