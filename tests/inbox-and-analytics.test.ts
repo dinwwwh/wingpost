@@ -1281,20 +1281,22 @@ describe('phone notifications', () => {
       const phone = phoneKeys()
       await c2.ok('push.subscribe', { endpoint: 'https://push.example/phone', keys: phone.keys })
       const heard = () => up2.find((x) => x.path === '/phone').map((x) => phone.read(x.body))
-      const save = async (text: string, channel: string, ms: number) => {
+      const save = async (text: string, channels: string[], ms: number) => {
         const scheduledAt = new Date(Date.now() + ms)
-        const p = { channels: [channel], text, action: 'schedule', scheduledAt }
+        const p = { channels, text, action: 'schedule', scheduledAt }
         return (await c2.ok('posts.save', p)).id
       }
       await c2.ok('channels.setPostingTimes', { id: 'x', times: ['09:00'] })
       // Not on a channel without posting times, nor after a post sent at once, nor while others wait.
-      await waitForPost(c2, await save('No set times', 'bluesky', 1500), 'published')
+      await waitForPost(c2, await save('No set times', ['bluesky'], 1500), 'published')
       const now = await c2.ok('posts.save', { channels: ['x'], text: 'At once', action: 'now' })
       await waitForPost(c2, now.id, 'published')
-      const last = await save('The last one', 'x', 6000)
-      await waitForPost(c2, await save('One before', 'x', 1500), 'published')
+      const last = await save('The last one', ['x', 'bluesky'], 6000)
+      await waitForPost(c2, await save('One before', ['x'], 1500), 'published')
       expect(heard()).toEqual([])
       await c2.ok('posts.save', { channels: ['x'], text: 'An idea', action: 'draft' })
+      // Bluesky takes it on the second try, when X has it already.
+      up2.fail['com.atproto.repo.createRecord'] = { status: 503, body: {}, times: 1 }
       await waitForPost(c2, last, 'published')
       await until(async () => heard().length > 0)
       expect(heard()).toMatchObject([

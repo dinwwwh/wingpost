@@ -340,8 +340,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
       .where(eq(posts.id, postId))
       .run()
     auditPost(inst, null, 'post.published', getPost(inst, postId))
-    // A post sent at once did not come from the queue: its time is when it was saved.
-    if (post.scheduledAt && +post.scheduledAt > +post.updatedAt + 1000)
+    if (!(job.payload as { atOnce?: boolean }).atOnce)
       void tellEmpty(inst, postId).catch((e) => inst.log.warn('push failed', errMsg(e)))
     return
   }

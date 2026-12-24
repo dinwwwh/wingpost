@@ -981,7 +981,7 @@ function store(inst: Instance, raw: SaveInput, createdBy: string): PostDTO {
   })
 
   // A kept time that has passed goes as soon as it can (never counted as missed).
-  if (status === 'scheduled') queuePublish(inst, id, at! < t ? t : at!)
+  if (status === 'scheduled') queuePublish(inst, id, at! < t ? t : at!, input.action === 'now')
   else inst.jobs.cancel(`post:${id}`)
   return get(inst, id)
 }
@@ -992,11 +992,11 @@ function store(inst: Instance, raw: SaveInput, createdBy: string): PostDTO {
  */
 export const ATTEMPTS = 8
 
-/** Queues the publish job for a post, replacing any queued one. */
-const queuePublish = (inst: Instance, id: string, at: Date) =>
+/** Queues the publish job for a post, replacing any queued one. `atOnce`: not from the queue. */
+const queuePublish = (inst: Instance, id: string, at: Date, atOnce = false) =>
   inst.jobs.enqueue(
     'post.publish',
-    { postId: id },
+    { postId: id, atOnce },
     { runAt: at, dedupeKey: `post:${id}`, maxAttempts: ATTEMPTS },
   )
 
@@ -1175,7 +1175,7 @@ function reschedule(inst: Instance, id: string, at: Date, unsure = true) {
       .where(eq(posts.id, id))
       .run()
   })
-  queuePublish(inst, id, at)
+  queuePublish(inst, id, at, true)
 }
 
 /** The posting times of these channels together; a channel with none uses the default time. */

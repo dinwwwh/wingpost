@@ -104,7 +104,8 @@ export function Inbox() {
     if (el && phone && sel)
       (box.current ?? el.lastElementChild)?.scrollIntoView({ block: 'nearest' })
   }
-  React.useEffect(reveal, [sel, th?.key])
+  // And once the list has: opened from a notification, the conversation can be there before it.
+  React.useEffect(reveal, [sel, th?.key, !!q.data])
   // Side by side, the conversation scrolls in its own pane: to the newest message, also when one is
   // sent or comes in.
   React.useEffect(() => {
