@@ -2,17 +2,21 @@ import * as React from 'react'
 
 import { BRAND } from '../brand'
 import {
+  accountName,
   api,
   BASE,
+  canPost,
+  initial,
   plural,
   queryClient,
   type Scope,
   type State,
   unreachable,
+  url,
   whenInText,
 } from './lib'
 import type { ComposeInit } from './pages/Composer'
-import { act, daysLeft, Icon, Tile } from './ui'
+import { act, daysLeft, Icon, STATUS_LABEL, Tile } from './ui'
 
 export const RouteCtx = React.createContext<{ path: string; go: (p: string) => void }>({
   path: '',
@@ -235,6 +239,86 @@ export function channelsFor(s: State, show: string): string[] | null {
   if (kind === 'g') return s.groups.find((g) => g.id === id)?.channels ?? null
   if (kind === 'ch') return s.channels.some((c) => c.id === id) ? [id] : null
   return null
+}
+
+/** Picks the channels of a post among `from`: groups in one click, then a tile each. */
+export function PickChannels({
+  from,
+  sel,
+  onChange,
+  disabled,
+}: {
+  from: State['channels']
+  sel: string[]
+  onChange: (ids: string[]) => void
+  disabled?: boolean
+}) {
+  const { state } = useApp()
+  // Two accounts on one platform look alike: those show the account's picture, with the platform's.
+  const shared = (platform: string) => from.filter((c) => c.platform === platform).length > 1
+  return (
+    <>
+      {!disabled && state.groups.length > 0 && (
+        <div className="grp-row" role="group" aria-label="Groups">
+          {state.groups.map((g) => {
+            const ids = from.filter((c) => canPost(c) && g.channels.includes(c.id)).map((c) => c.id)
+            // A group none of whose channels can post is never chosen, even with nothing picked.
+            const on =
+              ids.length > 0 && ids.length === sel.length && ids.every((id) => sel.includes(id))
+            return (
+              <button
+                key={g.id}
+                type="button"
+                className={on ? 'grp-btn grp-on' : 'grp-btn'}
+                aria-pressed={on}
+                title={ids.length ? `Post to ${g.name}` : `No channel in ${g.name} can post yet`}
+                disabled={!ids.length}
+                onClick={() => onChange(ids)}
+              >
+                <Icon n="grid" size={14} />
+                <span className="one-line">{g.name}</span>
+              </button>
+            )
+          })}
+        </div>
+      )}
+      <div className="chps">
+        {from.map((c) => {
+          const on = sel.includes(c.id)
+          return (
+            <button
+              key={c.id}
+              type="button"
+              className={on ? 'chp chp-on' : 'chp'}
+              aria-pressed={on}
+              aria-label={c.name}
+              title={
+                !c.enabled
+                  ? `${accountName(c)} (turned off)`
+                  : c.status === 'ok'
+                    ? accountName(c)
+                    : `${accountName(c)} (${STATUS_LABEL[c.status]})`
+              }
+              disabled={disabled}
+              onClick={() => onChange(on ? sel.filter((x) => x !== c.id) : [...sel, c.id])}
+            >
+              {shared(c.platform) ? (
+                <span className="chp-acc">
+                  {c.picture ? <img src={url(c.picture)} alt="" /> : initial(accountName(c))}
+                  <Tile id={c.platform} short={c.short} size="xs" />
+                </span>
+              ) : (
+                <Tile id={c.platform} short={c.short} />
+              )}
+              <span className="chp-check">
+                <Icon n="check" />
+              </span>
+            </button>
+          )
+        })}
+      </div>
+    </>
+  )
 }
 
 /** The channel tiles of a post: at most `max` tiles, then "+N" for the rest. */

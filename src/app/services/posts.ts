@@ -712,6 +712,32 @@ export function save(inst: Instance, actor: Actor, input: SaveInput): PostDTO {
   return p
 }
 
+/** Many posts at once, as drafts (rows of a spreadsheet): all of them, or none. */
+export const draftsInput = z.object({
+  channels: saveInput.shape.channels,
+  posts: z
+    .array(z.object({ text: saveInput.shape.text, scheduledAt: z.date().nullable() }))
+    .min(1)
+    .max(500, 'Add at most 500 posts at once.'),
+  /** Sent again with the same key after a lost answer, they are not added twice. */
+  key: z.string().min(16).max(60),
+})
+export function saveDrafts(inst: Instance, actor: Actor, input: z.infer<typeof draftsInput>) {
+  const added = input.posts.length
+  if (byKey(inst, `${input.key}-0`)) return { added }
+  inst.db.transaction(() => {
+    for (const [i, p] of input.posts.entries())
+      store(
+        inst,
+        { ...p, channels: input.channels, action: 'draft', key: `${input.key}-${i}` },
+        actor.name,
+      )
+  })
+  const what = added === 1 ? 'a draft' : `${added} drafts`
+  inst.audit.add(actor, 'post.drafts', `Added ${what} from a spreadsheet`)
+  return { added }
+}
+
 /**
  * Schedules these drafts: one planned for a time still to come goes out then, the others at the
  * next free posting times, the one written first the soonest. One not ready to go out is left.

@@ -13,7 +13,7 @@ No developer app of your own? X, Facebook, Instagram, Threads and LinkedIn also 
 </td>
 <td width="50%" valign="top">
 <h3>Calendar and queue</h3>
-<p>See the week at a glance, drag posts to a new time, let the queue fill your posting times, and find any post by its words.</p>
+<p>See the week at a glance, drag posts to a new time, let the queue fill your posting times, and find any post by its words. A plan in a spreadsheet becomes drafts in one paste.</p>
 <img src="docs/images/calendar.png" alt="A week of scheduled posts on the calendar">
 </td>
 </tr>
@@ -32,7 +32,7 @@ No developer app of your own? X, Facebook, Instagram, Threads and LinkedIn also 
 <tr>
 <td width="50%" valign="top">
 <h3>Analytics</h3>
-<p>Reach and engagement per day, per channel, and the hours your audience is around.</p>
+<p>Reach and engagement per day, per channel, and the hours your audience is around. Download every post's numbers for a spreadsheet.</p>
 <img src="docs/images/analytics.png" alt="Impressions per day for the last week">
 </td>
 <td width="50%" valign="top">

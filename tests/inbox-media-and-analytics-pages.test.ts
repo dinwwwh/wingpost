@@ -1455,6 +1455,41 @@ describe('the Analytics screen', () => {
     await s2.stop()
     void up2.stop()
   })
+
+  test('every post can be downloaded with its link and numbers, for a spreadsheet', async () => {
+    const c = await signIn(s, 'full', 'API')
+    const text = '=1+1 is "two", với dấu'
+    const p = await c.ok('posts.save', { channels: ['x'], text, action: 'now' })
+    const { publishedAt } = await waitForPost(c, p.id, 'published')
+    const { url } = (await c.ok('analytics.report', { days: 7, all: true })).top.find(
+      (t: any) => t.postId === p.id,
+    )
+    expect(url).toStartWith('https://x.com/')
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+    await login(page, s, 'read', 'Accountant')
+    await page.goto(new URL('analytics', s.base).toString())
+    await see(page.locator('.trow', { hasText: text }))
+    const [file] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: 'Download all as CSV' }).click(),
+    ])
+    expect(file.suggestedFilename()).toMatch(/^posts-\d{4}-\d\d-\d\d\.csv$/)
+    const csv = await Bun.file(await file.path()).text()
+    const [head, ...rows] = csv.split('\r\n')
+    expect(head).toEndWith(
+      'Date,Channel,Account,Post,Link,Impressions,Engagements,Likes,Reposts,Replies,Clicks',
+    )
+    expect(rows).toHaveLength(3)
+    expect(rows.find((r) => r.includes('9960'))).toMatch(
+      /,X,Me on X,Numbers,https:.*,9960,1,1,0,0,0$/,
+    )
+    // Text that starts with "=" is no formula to a spreadsheet.
+    const at = new Date(publishedAt).toISOString().slice(0, 16).replace('T', ' ')
+    expect(rows.find((r) => r.includes('two'))).toStartWith(
+      `${at},X,Me on X,"'=1+1 is ""two"", với dấu",${url},`,
+    )
+    await page.close()
+  })
 })
 
 // Media library: what a person sees on the Media page.

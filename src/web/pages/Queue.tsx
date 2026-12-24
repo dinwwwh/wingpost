@@ -42,6 +42,7 @@ import {
   useMinute,
   useSettled,
 } from '../ui'
+import { Sheet } from './Sheet'
 
 type OpenTime = { time: string; channels: string[] }
 type F = 'scheduled' | 'draft' | 'published' | 'failed'
@@ -63,6 +64,7 @@ export function Queue() {
     return FILTERS.find(([k]) => k === f)?.[0] ?? 'scheduled'
   })
   const [slotsOpen, setSlotsOpen] = React.useState(false)
+  const [sheet, setSheet] = React.useState(false)
   const [words, setWords] = React.useState('')
   const find = useSettled(words).trim() || undefined
   // How many posts are listed; another tab or other channels start again from the first page.
@@ -205,6 +207,7 @@ export function Queue() {
       <ReconnectBar />
       <BackupBar />
       <PausedBar />
+      {sheet && <Sheet onClose={() => setSheet(false)} />}
       {slotsOpen && (
         <section className="qslots" aria-label="Posting times">
           <div className="qs-head">
@@ -279,6 +282,13 @@ export function Queue() {
             Retry these {q.data!.length}
           </ConfirmButton>
           <span className="muted small">Once what was wrong is fixed.</span>
+        </div>
+      )}
+      {filter === 'draft' && canDraft && q.data && !find && (
+        <div className="qmore qretry">
+          <button type="button" className="btn sm" onClick={() => setSheet(true)}>
+            <Icon n="grid" /> Add from a spreadsheet
+          </button>
         </div>
       )}
       {filter === 'draft' && canWrite && byDay.size > 0 && q.data!.length > 1 && (

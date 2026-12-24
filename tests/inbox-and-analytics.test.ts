@@ -1767,6 +1767,10 @@ describe('saving X credits on older posts', () => {
       expect((await c2.ok('analytics.report', { days: 7 })).failed).toEqual([])
       expect(asked()).toHaveLength(21)
       expect(kept()).toBe(121)
+      // The page shows the best five; a download has them all.
+      const top = async (more = {}) =>
+        (await c2.ok('analytics.report', { days: 7, ...more })).top.length
+      expect([await top(), await top({ all: true })]).toEqual([5, 121])
       // A post with no text says so in Top posts.
       db.run("UPDATE metrics SET likes = 1000 WHERE post_id = 'many0'")
       expect((await c2.ok('analytics.report', { days: 7 })).top[0]).toMatchObject({

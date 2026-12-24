@@ -2,8 +2,20 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import { Chips, useApp } from '../ctx'
-import { accountName, fmtN, orpc, parts, plural, shortDate, whenInText } from '../lib'
-import { Icon, Seg, Tile } from '../ui'
+import {
+  accountName,
+  api,
+  fmtN,
+  orpc,
+  parts,
+  plural,
+  shortDate,
+  today,
+  whenInText,
+  zoned,
+} from '../lib'
+import { saveSheet } from '../sheet'
+import { Icon, Seg, Tile, toastError, useOneAtATime } from '../ui'
 
 export function Analytics() {
   const { state, tz, compose } = useApp()
@@ -20,6 +32,30 @@ export function Analytics() {
     ...orpc.analytics.report.queryOptions({ input: { days, channel: ch } }),
     placeholderData: keepPreviousData,
   })
+  const [saving, one] = useOneAtATime()
+  const save = () =>
+    one(async () => {
+      const { top } = await api.analytics.report({ days, channel: ch, all: true })
+      const rows = top.map((t) => {
+        const c = state.channels.find((x) => x.id === t.channelId)
+        const at = zoned(t.at, tz)
+        return {
+          Date: `${at.date} ${at.time}`,
+          Channel: c?.name,
+          Account: c && accountName(c),
+          Post: t.text,
+          Link: t.url,
+          // Not every platform reports them.
+          Impressions: t.impressions || null,
+          Engagements: t.engagements,
+          Likes: t.likes,
+          Reposts: t.reposts,
+          Replies: t.replies,
+          Clicks: t.clicks,
+        }
+      })
+      saveSheet(`posts-${today(tz)}.csv`, rows)
+    }).catch(toastError)
   const r = q.data
   if (!r)
     return (
@@ -275,7 +311,12 @@ export function Analytics() {
       </div>
       <section className="an-sec">
         <div className="an-h">
-          <h3>Top posts</h3>
+          <h3 className="grow">Top posts</h3>
+          {r.top.length > 0 && (
+            <button type="button" className="btn sm" disabled={saving} onClick={() => void save()}>
+              <Icon n="download" /> Download all as CSV
+            </button>
+          )}
         </div>
         <div className="tops">
           <div className="trow trow-h">

@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
 import { type Browser, chromium, devices, type Locator, type Page } from 'playwright'
 
+import { fromZoned } from '../src/app/time'
 import { type Scope, SCOPE_LABEL } from '../src/core/scopes'
 import { browser, errors, gone, login, openBrowser, s, see, shot, T, track, up } from './browser'
 import {
@@ -245,6 +246,88 @@ describe('the calendar and the queue', () => {
     expect(at[2]).toBe(+later)
     await page.close()
     for (const id of ids) await api.ok('posts.remove', { id })
+  })
+
+  test('posts planned in a spreadsheet are added as drafts, pasted or from a CSV file', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    const tz = (await api.ok('state')).timezone
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'draft', 'Planner')
+    await page.goto(s.base + 'queue?filter=draft')
+    const open = () => page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+    const found = page.getByRole('list', { name: 'Posts found' }).getByRole('listitem')
+    const rows = page.getByLabel('Rows')
+
+    // Copied cells: the text, then its date and time.
+    await open()
+    await rows.fill(
+      'Hello, planned world\t2031-03-04 14:30\n"Two lines,\nstill one post"\t\nAnd another\tWed, Mar 5, 2031',
+    )
+    await until(async () => (await found.count()) === 3)
+    await see(found.nth(0), /Mar 4.*2:30 PM/)
+    await see(found.nth(1), 'No time')
+    await see(found.nth(2), /Mar 5.*9:00 AM/)
+    // Lines of text alone are a post each, commas and all.
+    await rows.fill('Hello, you\nBye, you')
+    await until(async () => (await found.count()) === 2)
+    await see(found.nth(0), 'Hello, you')
+    await rows.fill('')
+
+    // A file: its first row says which column is what, and a date may have its day first.
+    const file = page.locator('.gd input[type=file]')
+    const csv = (name: string, buffer: Buffer) => ({ name, mimeType: 'text/csv', buffer })
+    await file.setInputFiles(csv('old.csv', Buffer.from([0x54, 0xe9, 0x74, 0xe9])))
+    await see(
+      page.locator('.toast'),
+      'Wingpost cannot read old.csv. Save it as “CSV UTF-8” and try again.',
+    )
+    await file.setInputFiles(
+      csv(
+        'plan.csv',
+        Buffer.from(
+          'Date,Time,Status,Caption\r\n04/03/2031,2:30 PM,ok,"First, from a file"\r\n25/03/2031,08:05,ok,Second from a file\r\n,,later,Third from a file\r\n',
+        ),
+      ),
+    )
+    await until(async () => (await found.count()) === 3)
+    await see(found.nth(0), 'First, from a file')
+    await shot(page, '04d-queue-spreadsheet')
+    // Only to X.
+    for (const c of (await api.ok('state')).channels)
+      if (c.enabled && c.id !== 'x')
+        await page.locator('.gd').getByRole('button', { name: c.name, exact: true }).click()
+    await page.getByRole('button', { name: 'Add 3 drafts' }).click()
+    await see(page.locator('.toast'), 'Added 3 drafts')
+    await until(async () => (await page.locator('.qrow', { hasText: 'from a file' }).count()) === 3)
+
+    const made = (await api.ok('posts.list', { status: ['draft'], q: 'from a file' })).toSorted(
+      (a: any, b: any) => (a.id < b.id ? -1 : 1),
+    )
+    expect(made.map((p: any) => [p.text, p.channels, p.scheduledAt && +p.scheduledAt])).toEqual([
+      ['First, from a file', ['x'], +fromZoned('2031-03-04', '14:30', tz)],
+      ['Second from a file', ['x'], +fromZoned('2031-03-25', '08:05', tz)],
+      ['Third from a file', ['x'], null],
+    ])
+    expect((await api.ok('audit.list', { limit: 1 }))[0].summary).toBe(
+      'Added 3 drafts from a spreadsheet',
+    )
+    await page.close()
+
+    // Sent again after its answer was lost, nothing is added twice. With one bad row, none is.
+    const key = 'spreadsheet-key-1'
+    const more = { channels: [], posts: [{ text: 'Only once', scheduledAt: null }], key }
+    await api.ok('posts.saveDrafts', more)
+    await api.ok('posts.saveDrafts', more)
+    expect(await api.ok('posts.list', { q: 'Only once' })).toHaveLength(1)
+    const bad = [...more.posts, { text: 'x', scheduledAt: new Date(NaN) }]
+    await api.call('posts.saveDrafts', { ...more, posts: bad, key: key + 'a' })
+    expect(await api.ok('posts.list', { q: 'Only once' })).toHaveLength(1)
+    const reader = await signIn(s, 'read', 'Reader')
+    expect((await reader.call('posts.saveDrafts', { ...more, key: key + 'b' })).status).toBe(403)
+    for (const p of await api.ok('posts.list', { status: ['draft'] }))
+      await api.ok('posts.remove', { id: p.id })
   })
 
   test('the queue shows open posting times for each day of the coming week, even days with no posts', async () => {

@@ -2,19 +2,20 @@ import { useQuery } from '@tanstack/react-query'
 import { DialogTitle } from '@ui-sdk/react/dialog'
 import * as React from 'react'
 
-import { useApp, useRoute } from '../ctx'
+import { PickChannels, useApp, useRoute } from '../ctx'
 import {
   accountName,
   addDays,
   api,
   BASE,
   canChangePost,
+  canPost,
   countFor,
   errMsg,
   fromZoned,
-  initial,
   MAX_ALT,
   MAX_THREAD,
+  newKey,
   orpc,
   PHOTO_TYPES,
   type Post,
@@ -22,7 +23,6 @@ import {
   refresh,
   textFor,
   tzLabel,
-  url,
   VIDEO_TYPES,
   whenInText,
   zoned,
@@ -35,7 +35,6 @@ import {
   Linked,
   Modal,
   notConnected,
-  STATUS_LABEL,
   Switch,
   Tile,
   toast,
@@ -216,11 +215,7 @@ function Editor({
   const { go } = useRoute()
   // A channel turned off since the post was saved still shows, so it can be taken off the post.
   const chans = state.channels.filter((c) => c.enabled || post?.channels.includes(c.id))
-  // Two accounts on one platform look alike: those show the account's picture, with the platform's.
-  const shared = new Set(chans.map((c) => c.platform).filter((p, i, a) => a.indexOf(p) !== i))
-  const usable = chans.filter(
-    (c) => c.status === 'ok' || c.status === 'ready' || c.status === 'expired',
-  )
+  const usable = chans.filter(canPost)
   const z0 = post?.scheduledAt ? zoned(post.scheduledAt, tz) : null
   // A duplicate keeps no unsent words: it shares the new post's place for them, and those words
   // cannot be made again, while a copy can.
@@ -245,13 +240,7 @@ function Editor({
   // The post as opened: a save says which version it changes, and unsent words belong to it.
   const [opened] = React.useState(post)
   // Sent with each save: a save sent again after a lost answer changes the post it made.
-  const [saveKey] = React.useState(
-    () =>
-      restored?.key ??
-      Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
-        b.toString(16).padStart(2, '0'),
-      ).join(''),
-  )
+  const [saveKey] = React.useState(() => restored?.key ?? newKey())
   // Kept with the words only once a save was sent: a tab duplicated before then (which copies
   // them) writes a post of its own, not over this one.
   const [tried, setTried] = React.useState(!!restored?.key)
@@ -653,82 +642,17 @@ function Editor({
                 {selC.length} of {chans.length} selected
               </span>
             </div>
-            {!readOnly && state.groups.length > 0 && (
-              <div className="grp-row" role="group" aria-label="Groups">
-                {state.groups.map((g) => {
-                  const ids = usable.filter((c) => g.channels.includes(c.id)).map((c) => c.id)
-                  // A group none of whose channels can post is never chosen, even with nothing picked.
-                  const on =
-                    ids.length > 0 &&
-                    ids.length === sel.length &&
-                    ids.every((id) => sel.includes(id))
-                  return (
-                    <button
-                      key={g.id}
-                      type="button"
-                      className={on ? 'grp-btn grp-on' : 'grp-btn'}
-                      aria-pressed={on}
-                      title={
-                        ids.length ? `Post to ${g.name}` : `No channel in ${g.name} can post yet`
-                      }
-                      disabled={!ids.length}
-                      onClick={() => {
-                        // As with a chip taken off: a tab left out stops taking typing.
-                        if (!ids.includes(tabPick)) setTab('all')
-                        setSel(ids)
-                      }}
-                    >
-                      <Icon n="grid" size={14} />
-                      <span className="one-line">{g.name}</span>
-                    </button>
-                  )
-                })}
-              </div>
-            )}
             {chans.length ? (
-              <div className="chps">
-                {chans.map((c) => {
-                  const on = sel.includes(c.id)
-                  return (
-                    <button
-                      key={c.id}
-                      type="button"
-                      className={on ? 'chp chp-on' : 'chp'}
-                      aria-pressed={on}
-                      aria-label={c.name}
-                      title={
-                        !c.enabled
-                          ? `${accountName(c)} (turned off)`
-                          : c.status === 'ok'
-                            ? accountName(c)
-                            : `${accountName(c)} (${STATUS_LABEL[c.status]})`
-                      }
-                      disabled={readOnly}
-                      onClick={() => {
-                        // A channel taken off leaves its tab: put back, it does not take typing again.
-                        if (on && tabPick === c.id) setTab('all')
-                        setSel(on ? sel.filter((x) => x !== c.id) : [...sel, c.id])
-                      }}
-                    >
-                      {shared.has(c.platform) ? (
-                        <span className="chp-acc">
-                          {c.picture ? (
-                            <img src={url(c.picture)} alt="" />
-                          ) : (
-                            initial(accountName(c))
-                          )}
-                          <Tile id={c.platform} short={c.short} size="xs" />
-                        </span>
-                      ) : (
-                        <Tile id={c.platform} short={c.short} />
-                      )}
-                      <span className="chp-check">
-                        <Icon n="check" />
-                      </span>
-                    </button>
-                  )
-                })}
-              </div>
+              <PickChannels
+                from={chans}
+                sel={sel}
+                disabled={readOnly}
+                onChange={(ids) => {
+                  // A tab left out stops taking typing, also when its channel is put back.
+                  if (!ids.includes(tabPick)) setTab('all')
+                  setSel(ids)
+                }}
+              />
             ) : (
               <div className="nochs">
                 No channels are on yet.{' '}

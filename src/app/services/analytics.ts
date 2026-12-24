@@ -180,7 +180,8 @@ export const DAYS = z.union([z.literal(7), z.literal(30), z.literal(90)], {
 
 export async function report(
   inst: Instance,
-  opts: { days: z.infer<typeof DAYS>; channel?: string },
+  /** `all`: every post in `top`, not only the first five (to download them). */
+  opts: { days: z.infer<typeof DAYS>; channel?: string; all?: boolean },
 ) {
   const zone = tz(inst)
   const now = inst.now()
@@ -206,6 +207,7 @@ export async function report(
       platform: channelRows.platform,
       publishedAt: sql`${postTargets.publishedAt}`.mapWith(postTargets.publishedAt),
       accountId: postTargets.accountId,
+      url: postTargets.remoteUrl,
       text: channelText,
       impressions: n(metrics.impressions),
       likes: n(metrics.likes),
@@ -300,14 +302,19 @@ export async function report(
 
   const top = cur
     .toSorted((a, b) => eng(b) - eng(a) || b.impressions - a.impressions)
-    .slice(0, 5)
+    .slice(0, opts.all ? undefined : 5)
     .map((r) => ({
       postId: r.postId,
       channelId: r.channelId,
       text: r.text.trim() || '(no text)',
       at: r.publishedAt,
+      url: r.url,
       impressions: r.impressions,
       engagements: eng(r),
+      likes: r.likes,
+      reposts: r.reposts,
+      replies: r.replies,
+      clicks: r.clicks,
     }))
   const fetched = cur.flatMap((r) => (r.fetchedAt ? [r.fetchedAt.getTime()] : []))
   // Channels with posts in this period whose numbers are not read.
