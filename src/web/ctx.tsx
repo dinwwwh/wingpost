@@ -171,40 +171,57 @@ export function BackupBar() {
   return <Bar text={`Backups are failing. ${last}`} button="Open Backups" to="settings/backup" />
 }
 
-/** Pauses or resumes publishing. On resume, says how many posts that came due go out now. */
-export const setQueuePaused = (paused: boolean, done?: () => void) =>
-  act(api.settings.setQueuePaused({ paused }), (r) => {
+/**
+ * Pauses or resumes publishing. On resume, says what happens to the posts that came due: they go
+ * out now, or `later`, at the next free posting times.
+ */
+export const setQueuePaused = (paused: boolean, held?: 'now' | 'later', done?: () => void) =>
+  act(api.settings.setQueuePaused({ paused, held }), (r) => {
     done?.()
-    return r.paused
-      ? 'Queue paused'
-      : r.due
-        ? `Queue resumed: ${plural(r.due, 'post')} that came due ${r.due === 1 ? 'goes' : 'go'} out now`
-        : 'Queue resumed'
+    if (r.paused) return 'Queue paused'
+    if (r.moved)
+      return `Queue resumed: ${plural(r.moved, 'post')} that came due ${r.moved === 1 ? 'has a new time' : 'have new times'}`
+    return r.due
+      ? `Queue resumed: ${plural(r.due, 'post')} that came due ${r.due === 1 ? 'goes' : 'go'} out now`
+      : 'Queue resumed'
   })
 
 /** Shown on Calendar and Queue while the queue is paused, so nobody waits for posts that won't go. */
 export function PausedBar() {
   const { state, canFull } = useApp()
   if (!state.queuePaused) return null
+  const { held } = state
+  const resume = (label: string, how?: 'now' | 'later') => (
+    <button
+      type="button"
+      className="btn sm"
+      // The bar goes away with the button: focus moves to the page title.
+      onClick={() =>
+        void setQueuePaused(false, how, () => document.getElementById('page-title')?.focus())
+      }
+    >
+      {label}
+    </button>
+  )
   return (
-    <div className="qpaused" role="status">
+    <div className={held ? 'qpaused qheld' : 'qpaused'} role="status">
       <Icon n="pause" />
       <span className="grow">
         {canFull
           ? 'The queue is paused. Nothing will be published until you resume it.'
           : 'The queue is paused. Nothing will be published until it is resumed.'}
+        {held > 0 && ` ${plural(held, 'post')} came due meanwhile`}
+        {held > 0 &&
+          (canFull
+            ? `: publish ${held === 1 ? 'it' : 'them'} now, or at the next free posting ${held === 1 ? 'time' : 'times'}.`
+            : '.')}
       </span>
-      {canFull && (
-        <button
-          type="button"
-          className="btn sm"
-          // The bar goes away with the button: focus moves to the page title.
-          onClick={() =>
-            void setQueuePaused(false, () => document.getElementById('page-title')?.focus())
-          }
-        >
-          Resume
-        </button>
+      {canFull && !held && resume('Resume')}
+      {canFull && held > 0 && (
+        <>
+          {resume(`Resume with ${held === 1 ? 'a new time' : 'new times'}`, 'later')}
+          {resume('Resume and publish now', 'now')}
+        </>
       )}
     </div>
   )

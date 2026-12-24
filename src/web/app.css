@@ -2249,3 +2249,11 @@ textarea,
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Two ways to resume: on a phone they go under the words. */
+.qheld {
+  flex-wrap: wrap;
+}
+.qheld .grow {
+  flex: 1 1 240px;
+}

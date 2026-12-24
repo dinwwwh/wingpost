@@ -108,11 +108,66 @@ describe('the calendar and the queue', () => {
     await see(page.locator('.toast'), 'The queue is paused: this post goes out when you resume it')
     // The Calendar says so too, and resumes it.
     await page.getByRole('button', { name: /^Calendar/ }).click()
-    await page.locator('.qpaused').getByRole('button', { name: 'Resume' }).click()
+    await see(page.locator('.qpaused'), '1 post came due meanwhile: publish it now, or at')
+    await page
+      .locator('.qpaused')
+      .getByRole('button', { name: 'Resume and publish now', exact: true })
+      .click()
     await see(page.locator('.toast, [role="status"]'), '1 post that came due goes out now')
     await gone(page.locator('.qpaused'))
     await waitForPost(api, held.id, 'published')
     await page.close()
+  })
+
+  test('after a pause, the posts that came due can take the next free posting times instead of all going out at once', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    await api.ok('channels.setPostingTimes', { id: 'bluesky', times: ['09:00', '17:00'] })
+    await api.ok('settings.setQueuePaused', { paused: true })
+    const ids: string[] = []
+    for (const text of ['Holiday one', 'Holiday two', 'Holiday three'])
+      ids.push((await api.ok('posts.save', { channels: ['bluesky'], text, action: 'now' })).id)
+    // They came due over a week away, a day apart.
+    const db = serverDb(s)
+    const day = 86400_000
+    for (const [i, id] of ids.entries()) {
+      const t = Date.now() - (7 - i) * day
+      db.run('UPDATE posts SET scheduled_at = ? WHERE id = ?', [t, id])
+      db.run("UPDATE jobs SET run_at = ? WHERE dedupe_key = 'post:' || ?", [t, id])
+    }
+    db.run("UPDATE settings SET value = ? WHERE key = 'queuePausedAt'", [
+      String(Date.now() - 8 * day),
+    ])
+    const page = track(await browser.newPage(devices['iPhone 13']))
+    try {
+      await login(page, 'full', 'Phone')
+      const bar = page.locator('.qpaused')
+      await see(
+        bar,
+        '3 posts came due meanwhile: publish them now, or at the next free posting times.',
+      )
+      await shot(page, '05e-phone-resume')
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
+      await bar.getByRole('button', { name: 'Resume with new times' }).click()
+      await see(page.locator('.toast'), 'Queue resumed: 3 posts that came due have new times')
+      await gone(bar)
+      const at = await Promise.all(
+        ids.map(async (id) => (await api.ok('posts.get', { id })).scheduledAt),
+      )
+      // Each at its own posting time still to come, in the order they were due.
+      expect(at.map((t) => t.getUTCHours()).every((h) => h === 9 || h === 17)).toBe(true)
+      expect(+at[0]).toBeGreaterThan(Date.now())
+      expect(+at[1]).toBeGreaterThan(+at[0])
+      expect(+at[2]).toBeGreaterThan(+at[1])
+      await Bun.sleep(600)
+      expect((await api.ok('posts.get', { id: ids[0] })).status).toBe('scheduled')
+    } finally {
+      await page.close()
+      await api.ok('settings.setQueuePaused', { paused: false })
+      for (const id of ids) await api.ok('posts.remove', { id })
+      await api.ok('channels.setPostingTimes', { id: 'bluesky', times: [] })
+    }
   })
 
   test('on a phone, the week starts at the days that matter, and Today brings today into view', async () => {

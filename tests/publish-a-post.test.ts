@@ -2797,6 +2797,7 @@ describe('publishing a post', () => {
     // Resuming says how many posts came due and go out now.
     expect(await c.ok('settings.setQueuePaused', { paused: false })).toEqual({
       paused: false,
+      moved: 0,
       due: 1,
     })
     expect((await waitForPost(c, p.id, 'published')).text).toBe('Held, fixed')

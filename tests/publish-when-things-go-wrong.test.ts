@@ -1780,7 +1780,7 @@ describe('starting again on an older data folder', () => {
       })
       expect(got.failReason).toStartWith('Missed its time')
       // It did not go out, so it is not counted as going out now.
-      expect(resumed).toEqual({ paused: false, due: 0 })
+      expect(resumed).toEqual({ paused: false, moved: 0, due: 0 })
     } finally {
       await s.stop()
       void up.stop()
