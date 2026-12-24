@@ -265,7 +265,7 @@ const MISSED_MS = 24 * 3600_000
 /** Scheduled posts whose next try has come, the oldest first: they go out now (not held as missed). */
 export const overdue = (inst: Instance) =>
   inst.db
-    .select({ id: posts.id, at: jobs.runAt })
+    .select({ id: posts.id, text: posts.text, at: jobs.runAt, job: jobs.payload })
     .from(posts)
     .innerJoin(jobs, eq(jobs.dedupeKey, sql`'post:' || ${posts.id}`))
     .where(

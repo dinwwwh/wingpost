@@ -23,7 +23,15 @@ import { auditPost, snip } from './audit'
 import * as channels from './channels'
 import { find as findLost, foundAs, itemsOf, keyOf } from './lost'
 import * as media from './media'
-import { counts, get as getPost, mediaOf, missed, missingFile, row as postRow } from './posts'
+import {
+  counts,
+  get as getPost,
+  mediaOf,
+  missed,
+  missingFile,
+  overdue,
+  row as postRow,
+} from './posts'
 import { notify } from './push'
 import { queuePaused, tz } from './settings'
 
@@ -394,6 +402,25 @@ async function tellEmpty(inst: Instance, postId: string) {
     }`,
     url: inst.url(draft ? 'queue?filter=draft' : 'queue'),
     tag: 'queue-empty',
+  })
+}
+
+/**
+ * A post came due while the queue is paused: phones hear of it, once per pause, so a pause someone
+ * forgot (or the one after a restore) does not stop everything in silence.
+ */
+export async function tellHeld(inst: Instance) {
+  const pause = inst.settings.get('queuePausedAt', 0)
+  if (!queuePaused(inst) || inst.settings.get('heldTold', 0) === pause) return
+  // Publish now has said so already.
+  const [first, ...more] = overdue(inst).filter((p) => !(p.job as { atOnce?: boolean }).atOnce)
+  if (!first) return
+  inst.settings.set('heldTold', pause)
+  await notify(inst, {
+    title: 'The queue is paused',
+    body: `${more.length ? `${more.length + 1} posts` : `“${snip(first.text)}”`} came due and ${more.length ? 'were' : 'was'} not published. Resume the queue when you are ready.`,
+    url: inst.url('queue'),
+    tag: 'queue-held',
   })
 }
 

@@ -23,6 +23,7 @@ import {
   pty,
   runCli,
   type Server,
+  serverDb,
   signIn,
   startServer,
   tmp,
@@ -494,7 +495,7 @@ test('a damaged database, or one this user cannot open, says which file and what
 test('a command from a newer version never upgrades the database under a running server', async () => {
   const s = await startServer()
   // The running server is a version behind: its database lacks the newest change.
-  const db = new Database(join(s.dataDir, 'wingpost.sqlite'))
+  const db = serverDb(s)
   db.exec(
     "DROP INDEX posts_saveKey_unique; ALTER TABLE posts DROP COLUMN save_key; DELETE FROM _migrations WHERE id = 'app:0012_post_save_key'",
   )
@@ -502,7 +503,7 @@ test('a command from a newer version never upgrades the database under a running
   const r = await runCli(s.dataDir, 'sessions')
   expect(r.code).not.toBe(0)
   expect(r.err).toContain('Wingpost is already running on')
-  const after = new Database(join(s.dataDir, 'wingpost.sqlite'))
+  const after = serverDb(s)
   const ids = after.query<{ id: string }, []>('SELECT id FROM _migrations').all()
   after.close()
   await s.stop()

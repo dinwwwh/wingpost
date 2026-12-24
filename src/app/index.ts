@@ -6,7 +6,13 @@ import { cut } from './platforms/count'
 import { renewSignIns } from './services/background'
 import * as inbox from './services/inbox'
 import * as media from './services/media'
-import { failedOn, markFailed, publishPost, putBackPublishing } from './services/publisher'
+import {
+  failedOn,
+  markFailed,
+  publishPost,
+  putBackPublishing,
+  tellHeld,
+} from './services/publisher'
 import * as push from './services/push'
 import { queuePaused, setQueuePaused } from './services/settings'
 import * as takedown from './services/takedown'
@@ -40,6 +46,7 @@ export const wingpostApp: AppModule = {
     inst.jobs.every('inbox.sync', 5 * MINUTE, 10_000, async () => {
       await inbox.sync(inst, { due: true })
     })
+    inst.jobs.every('queue.held', 5 * MINUTE, MINUTE, () => tellHeld(inst))
     inst.jobs.every('channels.renew', 24 * HOUR, MINUTE, () => renewSignIns(inst))
     // Checks every hour; backs up once the last good backup is older than the schedule says.
     // A failed backup is tried again the next hour, and the owner is told once.

@@ -283,7 +283,7 @@ describe('keeping the data folder small', () => {
       new Date(Date.now() - 2 * 3600_000),
     )
     writeFileSync(join(media, 'now.part'), 'x')
-    const db = new Database(join(s.dataDir, 'wingpost.sqlite'))
+    const db = serverDb(s)
     const old = Date.now() - 8 * 86400_000
     const add = db.prepare(
       `INSERT INTO jobs (kind, payload, run_at, status, created_at, updated_at) VALUES ('post.publish', '{}', ?, ?, ?, ?)`,
@@ -317,7 +317,7 @@ describe('keeping the data folder small', () => {
     const s = await startServer({ env })
     await s.stop()
     // What runs leave behind while the clock reads a month ahead: every next run a month out.
-    const db = new Database(join(s.dataDir, 'wingpost.sqlite'))
+    const db = serverDb(s)
     const farOff = `SELECT count(*) n FROM jobs WHERE status = 'pending' AND dedupe_key = kind AND run_at > ?`
     db.run(`UPDATE jobs SET run_at = ? WHERE status = 'pending' AND dedupe_key = kind`, [
       Date.now() + 30 * 86400_000,
