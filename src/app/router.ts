@@ -60,6 +60,7 @@ const appRouter = {
       setupDone: settings.setupDone(inst),
       queuePaused: settings.queuePaused(inst),
       counts: c,
+      undated: posts.undated(inst),
       publishingSoon: posts.publishingSoon(inst),
       unread: inbox.unreadCount(inst),
       // For Full sessions, who can fix it: backups set up and the last try failed, with when the
@@ -347,6 +348,9 @@ const appRouter = {
       .handler(({ input, context }) =>
         posts.remove(context.inst, context.actor, input.id, input.byHand),
       ),
+    removeDrafts: draft
+      .input(z.object({ ids: z.array(z.string()).min(1).max(1000) }))
+      .handler(({ input, context }) => posts.removeDrafts(context.inst, context.actor, input.ids)),
     move: draft
       .input(z.object({ id: z.string(), at: z.date() }))
       .handler(({ input, context }) => posts.move(context.inst, context.actor, input.id, input.at)),

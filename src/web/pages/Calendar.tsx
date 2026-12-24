@@ -150,9 +150,13 @@ export function Calendar() {
     ...orpc.posts.list.queryOptions({ input: { from, to, channels: showChannels ?? undefined } }),
     refetchInterval: pollPosts(state),
   })
-  const posts = q.data ?? []
+  // A draft with no time yet is on no day.
+  const posts = React.useMemo(
+    () => (q.data ?? []).filter((p) => p.status !== 'draft' || p.scheduledAt),
+    [q.data],
+  )
   // Work out each post's day and time once, not on every render (dragging re-renders a lot).
-  const byDay = React.useMemo(() => postsByDay(q.data ?? [], tz), [q.data, tz])
+  const byDay = React.useMemo(() => postsByDay(posts, tz), [posts, tz])
 
   // A day in the month opens in the week view, where every post on it shows.
   // On a phone the week is a long list: it opens at the day tapped.
@@ -296,7 +300,17 @@ export function Calendar() {
           </button>
         </div>
         <div className="cal-range">{label}</div>
-        <span className="muted small cal-sum">{q.data && sum}</span>
+        <span className="muted small cal-sum">
+          {q.data && sum}
+          {state.undated > 0 && !showChannels && (
+            <>
+              {' · '}
+              <button type="button" className="link" onClick={() => go('queue?filter=draft')}>
+                {plural(state.undated, 'draft')} with no time
+              </button>
+            </>
+          )}
+        </span>
         <ShowFor />
         <div className="legend">
           <span className="lg lg-s">Scheduled</span>
