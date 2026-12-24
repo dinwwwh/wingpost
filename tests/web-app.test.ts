@@ -146,19 +146,23 @@ describe('the web app', () => {
     await see(page.getByRole('heading', { name: 'Where do you post?' }))
     // A proxy in front answers 502 while the server restarts: the app opens and says so, not the
     // proxy's error page.
-    let down = true
+    let down = 530
     await ctx.route('**/*', (r) =>
       down
-        ? r.fulfill({ status: 502, contentType: 'text/html', body: '<h1>502 Bad Gateway</h1>' })
+        ? r.fulfill({ status: down, contentType: 'text/html', body: '<h1>Bad gateway</h1>' })
         : r.continue(),
     )
+    // Cloudflare's own number for a tunnel that is down.
+    await page.reload()
+    await see(away)
+    down = 502
     await page.reload()
     await see(away)
     // It stays on the screen while it tries again, which takes a few seconds.
     await page.getByRole('button', { name: 'Try again' }).click()
     await Bun.sleep(500)
     expect(await away.count()).toBe(1)
-    down = false
+    down = 0
     await see(page.getByRole('heading', { name: 'Where do you post?' }))
     await ctx.close()
   })

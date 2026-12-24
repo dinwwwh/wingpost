@@ -1139,7 +1139,8 @@ describe('the Backups screen', () => {
       const page = await open('full', fresh)
       // Cloudflare waits 100 seconds; here one.
       await page.route(/api\/rpc\/backup\/(now|restore)/, async (r) => {
-        const res = await Promise.race([r.fetch(), Bun.sleep(1000)])
+        // A server that restarted refuses it: the proxy has no answer either.
+        const res = await Promise.race([r.fetch().catch(() => null), Bun.sleep(1000)])
         await (res ? r.fulfill({ response: res }) : r.fulfill({ status: 524, body: 'A timeout' }))
       })
       slow.state.slowMs = 1500

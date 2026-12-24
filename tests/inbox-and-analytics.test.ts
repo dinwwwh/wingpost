@@ -3854,6 +3854,28 @@ describe('Instagram and Threads replies when something is off', () => {
         delete up.fail['graph.threads.net/v1.0/77/threads']
       }
     })
+
+    test('a Threads reply that went out though Threads answered with an error counts as sent', async () => {
+      const p = await c.ok('posts.save', { channels: ['threads'], text: 'Ask on', action: 'now' })
+      const id = (await waitForPost(c, p.id, 'published')).targets[0].remoteId
+      up.state.thReplies[id] = [
+        { id: 'q2', text: 'And this?', username: 'jon', timestamp: new Date().toISOString() },
+      ]
+      await c.ok('inbox.sync')
+      const t = (await c.ok('inbox.threads', { channel: 'threads' })).threads.find(
+        (x: any) => x.author === 'jon',
+      )
+      up.fail['graph.threads.net/v1.0/77/threads_publish'] = {
+        status: 500,
+        body: { error: { message: 'An unexpected error has occurred.', code: 2 } },
+        times: 1,
+        done: true,
+      }
+      up.clear()
+      await Bun.sleep(1000) // not in the same second as the post
+      await c.ok('inbox.reply', { key: t.key, text: 'Yes, this too' })
+      expect(up.find((x) => x.path === '/v1.0/77/threads_publish')).toHaveLength(1)
+    })
   })
 })
 

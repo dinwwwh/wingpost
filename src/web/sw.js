@@ -67,14 +67,15 @@ self.addEventListener('fetch', (e) => {
     return
   }
   // Pages: network first, fall back to the cached shell when offline, or when a proxy in front
-  // answers for a server that is down (502-504): the app then says so and comes back by itself.
+  // answers for a server that is down (502-504, Cloudflare 520-530): the app then says so and comes back by itself.
   if (req.mode === 'navigate') {
     const shell = async (r) =>
       (await (await caches.open(SHELL)).match(BASE)) ?? r ?? Response.error()
     e.respondWith(
       fetch(req)
         .then((r) => {
-          if (r.status >= 502 && r.status <= 504) return shell(r)
+          if ((r.status >= 502 && r.status <= 504) || (r.status >= 520 && r.status <= 530))
+            return shell(r)
           // Clone now: the browser starts reading the body as soon as this returns.
           if (r.ok && r.headers.get('content-type')?.includes('text/html')) {
             const copy = r.clone()
