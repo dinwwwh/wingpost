@@ -202,7 +202,6 @@ async function connectedAs(inst: Instance, id: string, acc: Account, keep?: () =
   const was = row(inst, id).accountId
   if (was && was !== acc.id) {
     inst.db.delete(inbox).where(eq(inbox.channelId, id)).run()
-    inst.db.delete(metrics).where(eq(metrics.channelId, id)).run()
     // The picture too: the new one may not download, and the old face must not stay.
     for (const k of ['inbox:last', 'inbox:since', 'inbox:quiet', 'memo', 'picture'])
       inst.settings.delete(`${k}:${id}`)
