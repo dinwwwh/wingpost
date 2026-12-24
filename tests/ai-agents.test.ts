@@ -1073,7 +1073,7 @@ describe('an agent and the queue', () => {
     await until(async () => (await c.ok('posts.get', { id: p.id })).status === 'publishing')
     const r = await call(m, 'list_posts', { status: ['scheduled'] })
     expect(JSON.parse(r.content[0].text).items.map((x: any) => x.id)).toContain(p.id)
-    await waitForPost(c, p.id, 'published', 20_000)
+    await waitForPost(c, p.id, 'published')
   })
 
   test('an agent moving a post while the queue is paused is told it waits', async () => {
@@ -1205,7 +1205,7 @@ test('an agent giving a failed post only a new time moves it as the app does: on
   })
   expect(r.isError).toBeFalsy()
   // Only Retry (publish_now with its id) sends it there again.
-  await waitForPost(c, p.id, 'failed', 15_000)
+  await waitForPost(c, p.id, 'failed')
   expect(up.find((x) => x.host === 'discord.com' && x.method === 'POST')).toHaveLength(0)
   await c.ok('posts.remove', { id: p.id })
 })

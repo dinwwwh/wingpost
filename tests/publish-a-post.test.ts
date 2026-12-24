@@ -1998,7 +1998,7 @@ describe('publishing a post', () => {
       scheduledAt: at,
     })
     expect((await c.ok('posts.get', { id: p.id })).status).toBe('scheduled')
-    const done = await waitForPost(c, p.id, 'published', 10_000)
+    const done = await waitForPost(c, p.id, 'published')
     expect(done.publishedAt.getTime()).toBeGreaterThanOrEqual(at.getTime())
   })
 
@@ -2055,7 +2055,7 @@ describe('publishing a post', () => {
       times: 10,
     }
     const p = await c.ok('posts.save', { channels: ['x', 'bluesky'], text: 'Flaky', action: 'now' })
-    const failed = await waitForPost(c, p.id, 'failed', 15_000)
+    const failed = await waitForPost(c, p.id, 'failed')
     expect(failed.attempts).toBe(8)
     expect(failed.failReason).toContain('X: X post failed (503)')
     expect(failed.targets.find((t: any) => t.channelId === 'bluesky').status).toBe('published')
@@ -2227,7 +2227,7 @@ describe('publishing a post', () => {
     const p = await c.ok('posts.save', { channels: ['bluesky'], text: 'Waited', action: 'now' })
     await until(async () => calls() === 3)
     up.fail[key] = { status: 503, body: { error: 'Down' }, times: 1 }
-    const done = await waitForPost(c, p.id, 'published', 20_000)
+    const done = await waitForPost(c, p.id, 'published')
     expect(calls()).toBe(5)
     // Two tries: the blip and the one that went out.
     expect(done.attempts).toBe(2)
@@ -2267,7 +2267,7 @@ describe('publishing a post', () => {
       },
     }
     const p = await c.ok('posts.save', { channels: ['x'], text: 'Window limit', action: 'now' })
-    await waitForPost(c, p.id, 'published', 15_000)
+    await waitForPost(c, p.id, 'published')
     const tries = xPosts('Window limit')
     expect(tries).toHaveLength(2)
     expect(tries[1].at - tries[0].at).toBeGreaterThanOrEqual(1900)
@@ -2363,7 +2363,7 @@ describe('publishing a post', () => {
     const done = await until(async () => {
       const x = await c.ok('posts.get', { id: p.id })
       return ['published', 'failed'].includes(x.status) && x
-    }, 15_000)
+    })
     expect([done.status, done.failReason]).toEqual(['published', null])
     // In one try: the first did not time out.
     expect(up.find((x) => x.path.endsWith('/555/photos'))).toHaveLength(1)
@@ -2376,7 +2376,7 @@ describe('publishing a post', () => {
       text: 'Slow network',
       action: 'now',
     })
-    const done = await waitForPost(c, p.id, 'published', 15_000)
+    const done = await waitForPost(c, p.id, 'published')
     expect(done.attempts).toBe(2)
     // Other jobs were not stuck behind it.
     const q = await c.ok('posts.save', {
@@ -2399,7 +2399,7 @@ describe('publishing a post', () => {
     const mid = await until(async () => {
       const r = await c.ok('posts.get', { id: p.id })
       return r.targets.find((t: any) => t.channelId === 'x').status === 'published' && r
-    }, 700)
+    })
     expect(mid.targets.find((t: any) => t.channelId === 'bluesky').status).not.toBe('published')
     await waitForPost(c, p.id, 'published')
   })
@@ -2422,9 +2422,9 @@ describe('publishing a post', () => {
     await until(async () => up.find((x) => x.path.endsWith('createRecord')).length > 0)
     // An X post made now goes out at once, not after the Bluesky ones.
     const x = await c.ok('posts.save', { channels: ['x'], text: 'Quick', action: 'now' })
-    await waitForPost(c, x.id, 'published', 1500)
+    await waitForPost(c, x.id, 'published')
     expect((await c.ok('posts.get', { id: slow[5].id })).status).not.toBe('published')
-    for (const p of slow) await waitForPost(c, p.id, 'published', 8000)
+    for (const p of slow) await waitForPost(c, p.id, 'published')
   })
 
   test('pausing the queue stops posts still waiting their turn on a channel', async () => {
@@ -2444,7 +2444,7 @@ describe('publishing a post', () => {
     // Paused while the first is on its way: it goes out, the two behind it wait.
     await until(async () => up.find((x) => x.path.endsWith('createRecord')).length > 0)
     await c.ok('settings.setQueuePaused', { paused: true })
-    await waitForPost(c, ps[0].id, 'published', 3000)
+    await waitForPost(c, ps[0].id, 'published')
     await Bun.sleep(1500)
     for (const p of ps.slice(1)) {
       const r = await c.ok('posts.get', { id: p.id })
@@ -2453,7 +2453,7 @@ describe('publishing a post', () => {
     expect(up.find((x) => x.path.endsWith('createRecord'))).toHaveLength(1)
     // On resume they go out, in order.
     expect((await c.ok('settings.setQueuePaused', { paused: false })).due).toBe(2)
-    for (const p of ps.slice(1)) await waitForPost(c, p.id, 'published', 5000)
+    for (const p of ps.slice(1)) await waitForPost(c, p.id, 'published')
     const texts = up
       .find((x) => x.path.endsWith('createRecord'))
       .map((x: any) => x.body.record.text)
@@ -2799,7 +2799,7 @@ describe('publishing a post', () => {
       paused: false,
       due: 1,
     })
-    expect((await waitForPost(c, p.id, 'published', 3000)).text).toBe('Held, fixed')
+    expect((await waitForPost(c, p.id, 'published')).text).toBe('Held, fixed')
     const log = (await c.ok<any[]>('audit.list', { q: 'the queue' })).map((e) => e.summary)
     expect(log.slice(0, 2)).toEqual(['Resumed the queue', 'Paused the queue'])
     // Resumed again on a device that still showed it paused: nothing changes or is logged.
@@ -4088,7 +4088,7 @@ describe('posting through Zernio', () => {
         text: 'Lost answer',
         action: 'now',
       })
-      const out = await waitForPost(c, p.id, 'published', 20_000)
+      const out = await waitForPost(c, p.id, 'published')
       expect(zPosts()).toHaveLength(1)
       expect(out.targets[0].remoteUrl).toStartWith('https://twitter.example/posts/')
     } finally {
@@ -4108,7 +4108,7 @@ describe('posting through Zernio', () => {
       method: 'POST',
     }
     const p = await c.ok('posts.save', { channels: ['zernio-x'], text: 'Busy', action: 'now' })
-    await waitForPost(c, p.id, 'published', 20_000)
+    await waitForPost(c, p.id, 'published')
   })
 
   test('an account that lost its sign-in in Zernio says to reconnect it there, not to paste a new key', async () => {

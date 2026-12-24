@@ -427,7 +427,7 @@ describe('after the clock ran ahead and was put right', () => {
       db.close()
       s = await startServer({ upstream: up.url, dataDir: s.dataDir })
       c = await signIn(s)
-      await waitForPost(c, p.id, 'published', 20_000)
+      await waitForPost(c, p.id, 'published')
     } finally {
       await s.stop()
       void up.stop()
@@ -463,7 +463,7 @@ describe('after the clock ran ahead and was put right', () => {
       const done = await until(async () => {
         const r = await c.ok('posts.get', { id: p.id })
         return (r.status === 'failed' || r.status === 'published') && r
-      }, 20_000)
+      })
       expect(done.status).toBe('failed')
       expect(up.find((x) => x.body?.record?.text === 'Sale ends today')).toHaveLength(0)
     } finally {

@@ -397,7 +397,7 @@ describe('the composer', () => {
     // A post still going out says so, not that it went out.
     up.fail['com.atproto.repo.createRecord'] = { status: 503, body: {}, hangMs: 4000, times: 1 }
     const p = await c.ok('posts.save', { channels: ['bluesky'], text: 'On its way', action: 'now' })
-    await waitForPost(c, p.id, 'publishing', 5000)
+    await waitForPost(c, p.id, 'publishing')
     await page.goto(`${s.base}?post=${p.id}`)
     await see(dialog.getByRole('heading', { name: 'Publishing post' }))
     await see(dialog, 'This post is going out now.')
@@ -407,14 +407,14 @@ describe('the composer', () => {
     // Held to try again later: the composer and the queue say why.
     // Paused before the first try ends, so the retry waits while we look.
     await c.ok('settings.setQueuePaused', { paused: true })
-    await waitForPost(c, p.id, 'scheduled', 15_000)
+    await waitForPost(c, p.id, 'scheduled')
     const held = await c.ok('posts.get', { id: p.id })
     expect(held.failReason).toBeTruthy()
     await see(page.locator('.qrow', { hasText: 'On its way' }), held.failReason)
     await page.goto(`${s.base}?post=${p.id}`)
     await see(dialog.locator('.nochs'), held.failReason)
     await c.ok('settings.setQueuePaused', { paused: false })
-    await waitForPost(c, p.id, 'published', 15_000)
+    await waitForPost(c, p.id, 'published')
     await page.close()
   })
 
@@ -1237,7 +1237,7 @@ describe('the composer keeps what was written and picked', () => {
     await page.goto(`${s.base}?post=${soon.id}`)
     await see(dialog.getByRole('heading', { name: 'Edit post' }))
     await page.locator('#cm-text').fill('Words I never sent')
-    await waitForPost(c, soon.id, 'published', 20_000)
+    await waitForPost(c, soon.id, 'published')
     await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
     await see(dialog.getByRole('heading', { name: 'Published post' }))
     expect(await page.locator('#cm-text').inputValue()).toBe('What went out')
@@ -1286,7 +1286,7 @@ describe('the composer keeps what was written and picked', () => {
   test('a double-click on Retry now tries again once, with no error', async () => {
     up.fail['api.x.com/2/tweets'] = { status: 403, body: { detail: 'Nope, not now.' }, times: 4 }
     const p = await c.ok('posts.save', { channels: ['x'], text: 'Retry me twice', action: 'now' })
-    await waitForPost(c, p.id, 'failed', 20_000)
+    await waitForPost(c, p.id, 'failed')
     delete up.fail['api.x.com/2/tweets']
     await c.ok('settings.setQueuePaused', { paused: true })
     const { page, dialog } = await open()
@@ -1550,7 +1550,7 @@ describe('the composer when an answer is lost or the post is deleted', () => {
       await dialog.getByRole('button', { name: 'Publish now' }).click()
       await see(dialog.getByRole('alert'), "Can't reach Wingpost")
       const p = (await api.ok<any[]>('posts.list', {})).find((x) => x.text === 'Flash sale v1')
-      await waitForPost(api, p.id, 'published', 20_000)
+      await waitForPost(api, p.id, 'published')
       // Not sure it went, the person rewrites it as a draft: told it went out, the words stay.
       await dialog.getByLabel('Post text').fill('Flash sale v2')
       await dialog.getByRole('button', { name: 'Save draft' }).click()

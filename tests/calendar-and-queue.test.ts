@@ -901,7 +901,7 @@ describe('the calendar and queue over time', () => {
     await see(page.locator('.qrow'), 'Going out soon')
     const scheduled = Number((await tab('Scheduled')).split(' ')[1])
     // It goes out: the count and the badge drop with the list, not half a minute later.
-    await waitForPost(api, soon.id, 'published', 20_000)
+    await waitForPost(api, soon.id, 'published')
     await page
       .locator('.qrow', { hasText: 'Going out soon' })
       .waitFor({ state: 'hidden', timeout: 8_000 })

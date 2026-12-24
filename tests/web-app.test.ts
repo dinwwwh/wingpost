@@ -1143,7 +1143,7 @@ describe('the web app', () => {
     await page.locator('#cm-text').fill('Words I never sent')
     await page.keyboard.press('Escape')
     await gone(page.getByRole('dialog'))
-    await waitForPost(c, soon.id, 'published', 20_000)
+    await waitForPost(c, soon.id, 'published')
     await page.goto(`${s.base}?post=${soon.id}`)
     await see(page.getByRole('dialog').getByRole('heading', { name: 'Published post' }))
     expect(await page.locator('#cm-text').inputValue()).toBe('What went out')

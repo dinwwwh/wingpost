@@ -1113,7 +1113,7 @@ describe('phone notifications', () => {
       const sent = await until(async () => {
         const x = up2.find((x) => x.path === '/phone')
         return x.length > 0 && x
-      }, 15_000)
+      })
       await Bun.sleep(1500)
       expect(sent).toHaveLength(1)
       expect(phone.read(sent[0].body)).toMatchObject({ title: '4 posts failed' })
@@ -1148,7 +1148,7 @@ describe('phone notifications', () => {
       const sent = await until(async () => {
         const x = up2.find((x) => x.path === '/phone')
         return x.length > 0 && x
-      }, 15_000)
+      })
       // Its first line holds a time ("7:14 AM"), whose colon is not where a channel name ends.
       expect(phone.read(sent[0].body).body).toStartWith('Failed on X. Missed its time (')
     } finally {
@@ -1255,7 +1255,7 @@ describe('phone notifications', () => {
       const sent = await until(async () => {
         const x = up2.find((x) => x.path === '/phone')
         return x.length > 0 && x
-      }, 20_000)
+      })
       expect(sent.map((x) => x.headers.topic)).toEqual(['inbox'])
       // A later one replaces it on the phone, so it says how many wait in all.
       expect(phone.read(sent[0].body)).toMatchObject({

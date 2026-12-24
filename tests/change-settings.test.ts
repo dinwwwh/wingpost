@@ -978,12 +978,16 @@ describe('the Channels settings screen', () => {
     await connectTelegram(api)
     await connectMastodon(api)
     const page = await open(srv, 'settings/channels?ch=telegram')
-    await see(page.getByRole('switch', { name: 'Use Mastodon' }))
+    await page.clock.install()
+    await page.reload()
+    const mastodon = page.getByRole('switch', { name: 'Use Mastodon' })
+    await see(mastodon)
     await api.ok('channels.remove', { id: 'mastodon' })
     // The page looks every 30 seconds.
-    await page
-      .getByRole('switch', { name: 'Use Mastodon' })
-      .waitFor({ state: 'hidden', timeout: 35_000 })
+    await until(async () => {
+      await page.clock.fastForward(31_000)
+      return !(await mastodon.isVisible())
+    })
     await page.close()
   })
 

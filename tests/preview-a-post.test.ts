@@ -583,7 +583,7 @@ describe('the preview shows what is sent, and link cards read safely', () => {
         text: 'Read https://files.example/article',
         action: 'now',
       })
-      await waitForPost(c2, ok.id, 'published', 10_000)
+      await waitForPost(c2, ok.id, 'published')
       const p = await c2.ok('posts.save', {
         channels: ['bluesky'],
         text: 'Read https://slow.example/post',
@@ -591,7 +591,7 @@ describe('the preview shows what is sent, and link cards read safely', () => {
       })
       const r = await within(
         20_000,
-        waitForPost(c2, p.id, 'published', 20_000).catch(() => null),
+        waitForPost(c2, p.id, 'published').catch(() => null),
       )
       expect(r.done && r.v).toBeTruthy()
     })
