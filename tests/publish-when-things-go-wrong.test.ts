@@ -416,7 +416,7 @@ describe('a post is never sent twice', () => {
     // Part 2 is known on Bluesky by a short code made from its words. These new words once got the
     // same code as the old ones (1 in 1024 do), so Bluesky seemed to have them, and they never went out.
     const code = (text: string) =>
-      parseInt(sha(`${b.id}.bluesky-1-${sha(text).slice(0, 12)}`).slice(0, 8), 16) % 1024
+      parseInt(sha(`${b.id}.bluesky-1-${sha(text).slice(0, 12)}`).slice(0, 12), 16) % 1024
     let three = 'Sky three'
     for (let n = 0; code(three) !== code('Sky two'); n++) three = `Sky three ${n}`
     // Refused in the moments a try is running, as it should be: saved again right after.
