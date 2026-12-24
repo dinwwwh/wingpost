@@ -76,8 +76,14 @@ async function stillOf(f: File): Promise<Blob | null> {
     v.pause()
     // Many videos start black.
     const seeked = heard('seeked')
+    // "seeked" can come a moment before the new picture does.
+    const shown = new Promise((ok) => {
+      v.requestVideoFrameCallback?.(ok)
+      setTimeout(ok, 1000)
+    })
     v.currentTime = Math.min(1, v.duration / 2 || 0)
     await seeked
+    await shown
     const small = Math.min(1, 640 / Math.max(v.videoWidth, v.videoHeight))
     const c = document.createElement('canvas')
     c.width = Math.round(v.videoWidth * small)
