@@ -9,6 +9,7 @@ import {
   PartGoneError,
   type Platform,
   type PlatformCtx,
+  pollWait,
   type RemoteReply,
   REPLY_PAGES,
   SetupError,
@@ -113,6 +114,32 @@ async function uploadPhoto(ctx: PlatformCtx, pageId: string, m: MediaFile): Prom
   if (m.alt) fd.set('alt_text_custom', m.alt)
   return (await graph(ctx, `${pageId}/photos`, { form: fd, what: `Facebook upload of ${m.name}` }))
     .id
+}
+
+/**
+ * The post a video sent to a Page is in, once Facebook has processed it. Facebook takes any file at
+ * first; one it cannot use never shows, and only its status says so.
+ */
+async function videoPost(ctx: PlatformCtx, pageId: string, id: string, file: string) {
+  let v: any
+  // About 3 minutes: a long video still processing then is out all the same.
+  for (let n = 0; n < 38; n++) {
+    await pollWait(n)
+    v = await graph(ctx, id, { params: { fields: 'status,post_id' } }).catch(() => null)
+    const phases = [v?.status?.uploading_phase, v?.status?.processing_phase]
+    const state = v?.status?.video_status
+    if (state === 'error' || phases.some((p) => p?.status === 'error')) {
+      const why = phases.flatMap((p) => [p?.error, ...(p?.errors ?? [])]).find((e) => e?.message)
+      throw new ApiError(
+        `Facebook could not process ${file}: ${why?.message ?? 'save it again as MP4 (H.264) and replace it.'}`,
+        400,
+      )
+    }
+    if (!state || state === 'ready') break
+  }
+  // The post has its own id, not the video's.
+  const post = String(v?.post_id ?? id)
+  return post.includes('_') ? post : `${pageId}_${post}`
 }
 
 /** Where to sign in with Facebook, asking for `ctx.scopes`. */
@@ -315,8 +342,8 @@ export const facebook: Platform = {
         fd.set('source', named(video))
         fd.set('description', text)
         progress.sending(0)
-        const url = `https://graph-video.facebook.com/${V}/${t.pageId}/videos`
-        postId = `${t.pageId}_${(await graph(ctx, url, { form: fd })).id}`
+        const { id } = await graph(ctx, `${t.pageId}/videos`, { form: fd })
+        postId = await videoPost(ctx, t.pageId, id, video.name)
       } else {
         // Photos go up unpublished, then one feed post carries them: one path for one image or ten,
         // and the post id is always a feed post (a published photo's id is not).

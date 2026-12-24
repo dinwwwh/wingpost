@@ -141,6 +141,9 @@ export function startUpstream() {
     xPosts: [] as any[],
     /** X and Facebook do not list new posts yet. */
     behind: false,
+    fbVideos: {} as Record<string, { post: string; checks: number }>,
+    /** What Facebook says of a video once it has looked at it. */
+    fbVideoStatus: { video_status: 'ready' } as any,
     fbPosts: [] as any[], // newest first
     xPeople: { 7: { name: 'Xavier', username: 'xav' } } as Record<
       string,
@@ -725,7 +728,26 @@ export function startUpstream() {
           })
           return json({ id })
         }
-        if (p.endsWith('/555/videos')) return json({ id: `v${++seq}` })
+        // Facebook takes a video at once and processes it after; its post has an id of its own.
+        if (p.endsWith('/555/videos')) {
+          const id = `555_${++seq}`
+          state.fbVideos[`v${++seq}`] = { post: id, checks: 0 }
+          state.fbPosts.unshift({
+            id,
+            message: body.description,
+            created_time: metaTime(Date.now()),
+            from: { id: '555' },
+          })
+          return json({ id: `v${seq}` })
+        }
+        const fbVideo = state.fbVideos[p.split('/').pop()!]
+        if (fbVideo)
+          return json({
+            status: fbVideo.checks++
+              ? state.fbVideoStatus
+              : { video_status: 'processing', processing_phase: { status: 'in_progress' } },
+            post_id: fbVideo.post.split('_')[1],
+          })
         if (p.endsWith('/555/photos'))
           return json({
             id: `ph${++seq}`,
