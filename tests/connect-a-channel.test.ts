@@ -1782,6 +1782,41 @@ describe('a sign-in that stops working', () => {
     expect((await c.ok('channels.test', { id: 'x' })).ok).toBe(true)
   })
 
+  test('a sign-in is dropped when its channel is disconnected or removed before it ends', async () => {
+    const c = await signIn(s)
+    await connectAll(c)
+    const start = async (id: string) => {
+      const { url } = await c.ok('channels.connect', { id })
+      return `oauth/x/callback?code=code-2&state=${new URL(url).searchParams.get('state')}`
+    }
+    const errorOf = (res: Response) =>
+      new URL(res.headers.get('location')!).searchParams.get('error')
+    const { id } = await c.ok('channels.add', { platform: 'x', app: 'x' })
+    const slow = () => {
+      up.fail['api.x.com/2/users/me'] = { status: 0, body: {}, lost: true, hangMs: 1000 }
+      up.clear()
+    }
+    const asked = () => until(async () => up.find((x) => x.path === '/2/users/me').length > 0)
+    slow()
+    const going = c.fetch(await start(id), { redirect: 'manual' })
+    await asked()
+    await c.ok('channels.disconnect', { id })
+    expect(errorOf(await going)).toBe('The channel changed while you signed in. Connect it again.')
+    expect(await statusOf(c, id)).toBe('need')
+    // A Test still running as someone signs in says so, and leaves the sign-in alone.
+    slow()
+    const testing = c.ok('channels.test', { id: 'x' })
+    await asked()
+    await signInOn(c, 'x')
+    expect((await testing).error).toBe('The channel changed while this test ran. Test again.')
+    expect(await statusOf(c, 'x')).toBe('ok')
+    const back = await start(id)
+    await c.ok('channels.remove', { id })
+    expect(errorOf(await c.fetch(back, { redirect: 'manual' }))).toBe(
+      'This sign-in link expired. Start the connection again from Settings.',
+    )
+  })
+
   test('a failed Test leaves Reconnect in place, and a signed-in X account is told to sign in again', async () => {
     const c = await signIn(s)
     await connectAll(c)
