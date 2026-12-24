@@ -978,7 +978,8 @@ describe('publishing a post', () => {
       action: 'now',
     })
     await waitForPost(c, p.id, 'published')
-    expect(rise()).toBeLessThan(50)
+    // About 40 MB for two sends at once, more on a busy machine; held in memory, one alone is over 110.
+    expect(rise()).toBeLessThan(80)
     // Each got the whole file under its name (never its path on the server), with the text.
     const [fb] = up.find((x) => x.path.endsWith('/555/videos'))
     expect(fb.body).toEqual({ source: '<file trip.mp4 90000000>', description: 'Our trip' })

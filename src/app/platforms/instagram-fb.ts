@@ -51,7 +51,7 @@ async function linked(ctx: PlatformCtx, userToken: string): Promise<Found[]> {
 /** The accounts shared through a configuration. */
 async function shared(ctx: PlatformCtx, s: SignedIn): Promise<Found[]> {
   const read = (path: string, fields: string) =>
-    graph(ctx, path, { token: s.userToken, params: { fields } }).catch((e) => {
+    graph(ctx, path, { token: s.userToken, params: { fields, limit: '100' } }).catch((e) => {
       ctx.log(`Instagram accounts: ${path}`, e)
     })
   const ids = async (path: string): Promise<string[]> =>

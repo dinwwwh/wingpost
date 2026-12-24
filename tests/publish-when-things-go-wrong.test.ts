@@ -145,6 +145,32 @@ describe('a post is never sent twice', () => {
     expect(tweets('Lost answer')).toHaveLength(2)
   })
 
+  test('an X post with a photo whose answer was lost is found there, not posted twice', async () => {
+    const photo = await uploadPng(c, 'lost.png')
+    up.fail['api.x.com/2/tweets'] = {
+      status: 0,
+      body: null,
+      method: 'POST',
+      lost: true,
+      hangMs: 3000,
+      times: 1,
+    }
+    up.state.behind = false
+    try {
+      const p = await c.ok('posts.save', {
+        channels: ['x'],
+        text: 'Lost photo at example.com/shop',
+        media: [{ id: photo.id }],
+        action: 'now',
+      })
+      const { targets } = await final(p.id, 'published')
+      expect(targets[0].remoteUrl).toContain(up.state.xPosts[0].id)
+      expect(tweets('Lost photo')).toHaveLength(1)
+    } finally {
+      up.state.behind = true
+    }
+  })
+
   test('a post "Not sure X got" is not sent to X again when moved on the calendar', async () => {
     const lost = { status: 0, body: null, method: 'POST', lost: true, hangMs: 3000, times: 1 }
     // Alone it fails; next to Bluesky waiting out a rate limit it waits.
