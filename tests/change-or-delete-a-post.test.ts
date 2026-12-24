@@ -470,6 +470,67 @@ describe('saving a post that is partly out', () => {
       expect(done.overrides.discord ?? done.text).toBe('Typo in this post')
     })
   })
+
+  test('changing, retrying, moving or deleting a post leaves the other posts as they were', async () => {
+    const files = [await uploadPng(c, 'one.png'), await uploadPng(c, 'two.png')]
+    const later = (days: number) => new Date(Date.now() + days * 86400_000)
+    const post = {
+      channels: ['x', 'discord'],
+      text: 'Another post',
+      thread: ['Its second part'],
+      overrides: { discord: 'Its Discord version' },
+      media: files.map((f) => ({ id: f.id, alt: `Alt of ${f.name}` })),
+    }
+    const others = [
+      await c.ok('posts.save', { ...post, action: 'schedule', scheduledAt: later(9) }),
+      await c.ok('posts.save', { ...post, action: 'draft' }),
+      await c.ok('posts.save', { ...post, action: 'now' }),
+    ]
+    await waitForPost(c, others[2].id, 'published')
+    const all = () => Promise.all(others.map((o) => c.ok('posts.get', { id: o.id })))
+    const before = await all()
+    const same = async () => expect(await all()).toEqual(before)
+
+    // One that is out on X only.
+    const refuse = { status: 403, body: { message: 'Missing Permissions', code: 50013 } }
+    up.fail[HOOK] = { ...refuse, method: 'POST', times: 3 }
+    const words = { channels: ['x', 'discord'], text: 'Mine', thread: ['Mine, part two'] }
+    const p = await c.ok('posts.save', { ...words, action: 'now' })
+    await waitForPost(c, p.id, 'failed')
+    await same()
+    await c.ok('posts.retry', { id: p.id })
+    await same()
+    await waitForPost(c, p.id, 'failed')
+    const plan = { action: 'schedule', scheduledAt: later(3) }
+    await c.ok('posts.save', { ...words, ...plan, id: p.id, text: 'Mine, better' })
+    await same()
+
+    // One with only its first part out on X.
+    up.fail['api.x.com/2/tweets'] = { status: 403, body: {}, method: 'POST', after: 1 }
+    const q = await c.ok('posts.save', { ...words, text: 'Mine too', action: 'now' })
+    await waitForPost(c, q.id, 'failed')
+    await c.ok('posts.move', { id: q.id, at: later(2) })
+    await same()
+    const fixed = { ...words, ...plan, id: q.id, text: 'Mine too' }
+    await c.ok('posts.save', { ...fixed, thread: ['Better part two'] })
+    await same()
+    await c.ok('posts.save', { ...fixed, channels: ['discord'] })
+    await same()
+    await c.ok('posts.move', { id: q.id, at: later(4) })
+    await same()
+
+    for (const { id } of [p, q]) {
+      await c.ok('posts.remove', { id })
+      await same()
+      await until(async () => (await c.call('posts.get', { id })).status === 404)
+      await same()
+    }
+    // The planned one still goes out.
+    const db = serverDb(s)
+    const job = db.query('SELECT status FROM jobs WHERE dedupe_key = ?')
+    expect(job.all(`post:${others[0].id}`)).toEqual([{ status: 'pending' }])
+    db.close()
+  })
 })
 
 describe('deleting a published post', () => {

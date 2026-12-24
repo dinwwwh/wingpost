@@ -60,7 +60,9 @@ test('a post sent now goes out at once, and so does one that waits for others on
     await connectAll(c2)
     await connectMastodon(c2)
     await connectLinkedIn(c2)
-    const slow = { status: 200, body: {}, lost: true, hangMs: 700, method: 'POST' }
+    // Four go out at a time: none gets its answer before the fifth is sent too.
+    const all = Promise.withResolvers<void>()
+    const slow = { status: 200, body: {}, lost: true, until: all.promise, method: 'POST' }
     for (const path of ['2/tweets', '555/feed', 'createRecord', 'v1/statuses', 'rest/posts'])
       up2.fail[path] = { ...slow }
     const ids: string[] = []
@@ -69,6 +71,7 @@ test('a post sent now goes out at once, and so does one that waits for others on
         (await c2.ok('posts.save', { channels: [channel], text: `To ${channel}`, action: 'now' }))
           .id,
       )
+    all.resolve()
     for (const id of ids) await waitForPost(c2, id, 'published', 10_000)
   } finally {
     await s2.stop()
@@ -133,6 +136,42 @@ describe('a post is never sent twice', () => {
     const log = (await c.ok<any[]>('audit.list', { q: 'In flight' })).map((e) => e.action)
     expect(log).not.toContain('post.delete')
     expect(up.find((x) => x.path.endsWith('createRecord'))).toHaveLength(1)
+  })
+
+  test('a post edited before Wingpost knows if X got it is not sent to X twice', async () => {
+    up.clear()
+    up.state.behind = false
+    up.fail['api.x.com/2/tweets'] = { status: 0, body: null, method: 'POST', lost: true }
+    const text = 'Did X get this'
+    const p = await c.ok('posts.save', { channels: ['x'], text, action: 'now' })
+    await until(async () => tweets(text).length === 1)
+    await c.ok('settings.setQueuePaused', { paused: true })
+    const waiting = await final(p.id, 'scheduled')
+    expect(waiting.targets[0].error).toBeTruthy()
+    // Bluesky is added while the post waits.
+    await c.ok('posts.save', { id: p.id, channels: ['x', 'bluesky'], text, action: 'now' })
+    await c.ok('settings.setQueuePaused', { paused: false })
+    const out = await final(p.id, 'published')
+    expect(out.targets.map((t: any) => t.status)).toEqual(['published', 'published'])
+    expect(tweets(text)).toHaveLength(1)
+    up.state.behind = true
+  })
+
+  test('a post edited while X asks to wait still waits as long as X says', async () => {
+    up.clear()
+    const reset = Math.ceil((Date.now() + 3000) / 1000)
+    up.fail['api.x.com/2/tweets'] = {
+      status: 429,
+      body: {},
+      method: 'POST',
+      headers: { 'x-rate-limit-remaining': '0', 'x-rate-limit-reset': String(reset) },
+    }
+    const p = await c.ok('posts.save', { channels: ['x'], text: 'Too fast', action: 'now' })
+    await until(async () => (await c.ok('posts.get', { id: p.id })).targets[0].retryAt)
+    await c.ok('posts.save', { id: p.id, channels: ['x'], text: 'Too fast, fixed', action: 'now' })
+    await final(p.id, 'published')
+    const [again] = tweets('fixed')
+    expect(again.at).toBeGreaterThanOrEqual(reset * 1000)
   })
 
   test('a scheduled post turned back into a draft, or deleted, never goes out', async () => {
