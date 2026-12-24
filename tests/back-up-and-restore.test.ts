@@ -1474,6 +1474,33 @@ describe('backup storage that goes wrong', () => {
     }
   })
 
+  test('storage whose key may not write, read, list or delete is not saved, and says what it needs; every backup there is listed', async () => {
+    const s3 = startS3()
+    const s = await startServer()
+    try {
+      const c = await signIn(s, 'full', 'Owner')
+      const storage = where(s3, { secretAccessKey: 's3-secret-value' })
+      for (const deny of ['write', 'read', 'list', 'delete'] as const) {
+        s3.state.deny = deny
+        expect(await c.err('backup.saveStorage', storage), deny).toBe(
+          '400 Access denied. Give the key permission to read, write, list and delete.',
+        )
+      }
+      s3.state.deny = null
+      expect((await c.ok('backup.state')).storage).toBeNull()
+      await c.ok('backup.saveStorage', storage)
+      expect([...s3.objects.keys()], 'the test file is gone').toEqual([])
+      // Many backups come from the storage in pages: Settings lists them all, newest first.
+      const names = [1, 2, 3, 4, 5].map((day) => `wingpost-2026010${day}-000000.tar`)
+      for (const name of names) s3.objects.set(name, new Uint8Array([1]))
+      const { backups } = await c.ok('backup.state')
+      expect(backups.map((b: any) => b.name)).toEqual(names.toReversed())
+    } finally {
+      await s.stop()
+      void s3.stop()
+    }
+  })
+
   test('storage that refuses says why, in its own words or in plain ones', async () => {
     const s3 = startS3()
     const s = await startServer()

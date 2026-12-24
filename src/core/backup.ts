@@ -485,7 +485,6 @@ async function decrypt(src: ReadableStream<Uint8Array>, password: string, dest: 
     await Bun.write(dest, new Response(await d.decrypt(src)))
     return true
   } catch (e) {
-    rmSync(dest, { force: true })
     if (errMsg(e).includes('no identity matched')) return false
     // The storage stopped answering, or the disk is full: said as it is, not as a damaged backup.
     if (e instanceof UserError) throw e

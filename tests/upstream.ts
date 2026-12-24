@@ -1639,7 +1639,7 @@ export function startS3(accessKeyId = 'AKTEST', region?: string) {
   const uploads = new Map<string, Map<number, Uint8Array>>()
   // writes: objects stored, in one request or as a finished multipart upload. slowMs: a slow line.
   // failDeletes: deletes refused next; deleteMs: how long a delete takes.
-  // refuse: the code and words every request is refused with.
+  // refuse: the code and words every request is refused with. deny: what the key may not do.
   const state = {
     fail: 0,
     requests: 0,
@@ -1648,6 +1648,7 @@ export function startS3(accessKeyId = 'AKTEST', region?: string) {
     failDeletes: 0,
     deleteMs: 0,
     refuse: null as [code: string, message: string] | null,
+    deny: null as 'write' | 'read' | 'list' | 'delete' | null,
   }
   const xml = (body: string, status = 200) =>
     new Response(`<?xml version="1.0" encoding="UTF-8"?>${body}`, {
@@ -1676,13 +1677,20 @@ export function startS3(accessKeyId = 'AKTEST', region?: string) {
       const key = decodeURIComponent(rest.join('/'))
       if (bucket !== 'wp-backups') return error('NoSuchBucket', 404)
       const id = u.searchParams.get('uploadId')
-      if (req.method === 'GET' && !key) {
+      const lists = req.method === 'GET' && !key
+      const does = { GET: lists ? 'list' : 'read', HEAD: 'read', DELETE: 'delete' }[req.method]
+      if (state.deny === (does ?? 'write')) return error('AccessDenied', 403, 'Access Denied')
+      if (lists) {
         const prefix = u.searchParams.get('prefix') ?? ''
-        const items = [...objects]
+        const all = [...objects]
           .filter(([k]) => k.startsWith(prefix))
           .toSorted(([a], [b]) => a.localeCompare(b))
+        // A long list comes in pages (of 1000 in real storage).
+        const from = Number(u.searchParams.get('continuation-token') ?? 0)
+        const items = all.slice(from, from + 2)
+        const more = from + 2 < all.length
         return xml(
-          `<ListBucketResult><Name>${bucket}</Name><Prefix>${esc(prefix)}</Prefix><KeyCount>${items.length}</KeyCount><MaxKeys>1000</MaxKeys><IsTruncated>false</IsTruncated>${items
+          `<ListBucketResult><Name>${bucket}</Name><Prefix>${esc(prefix)}</Prefix><KeyCount>${items.length}</KeyCount><MaxKeys>2</MaxKeys><IsTruncated>${more}</IsTruncated>${more ? `<NextContinuationToken>${from + 2}</NextContinuationToken>` : ''}${items
             .map(
               ([k, v]) =>
                 `<Contents><Key>${esc(k)}</Key><LastModified>${new Date().toISOString()}</LastModified><Size>${v.length}</Size><StorageClass>STANDARD</StorageClass></Contents>`,
