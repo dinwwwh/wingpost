@@ -356,7 +356,8 @@ export const linkedin: Platform = {
         '/rest/posts',
         {
           author: author(ctx),
-          commentary: littleText(text),
+          // LinkedIn refuses empty words, though a photo needs none.
+          commentary: littleText(text) || ' ',
           visibility: 'PUBLIC',
           distribution: {
             feedDistribution: 'MAIN_FEED',
