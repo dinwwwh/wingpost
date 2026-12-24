@@ -1619,6 +1619,21 @@ select.input:disabled {
   margin-left: auto;
   font-size: 12px;
 }
+/* A reply an AI agent wrote, above the box it is sent from. */
+.sug {
+  margin: 0 20px 12px;
+}
+.sug p {
+  margin: 0 0 10px;
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 760px) {
+  .sug {
+    margin: 0 0 12px;
+  }
+}
 /* A long word or link in a listed reply wraps, so its two lines end with "…". */
 .th-snip {
   overflow-wrap: anywhere;

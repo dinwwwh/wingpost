@@ -112,11 +112,11 @@ export function Inbox() {
     const c = chan(id)
     return <Tile id={c?.platform ?? id} short={c?.short ?? id} size="sm" title={c?.name} />
   }
-  // A new message in the open conversation, seen in the list: load it here too (a late one can be
-  // dated before the last, so its count says it came).
+  // A new message in the open conversation, or a reply an agent wrote, seen in the list: load it
+  // here too (a late one can be dated before the last, so its count says it came).
   React.useEffect(() => {
     if (th?.key === cur) void t.refetch()
-  }, [listed?.at.getTime(), listed?.count])
+  }, [listed?.at.getTime(), listed?.count, listed?.suggestion?.text])
   // Reading one marks it read (Draft and up): update the badge and the list, not the thread just loaded.
   React.useEffect(() => {
     if (!t.data || !canDraft) return
@@ -287,6 +287,9 @@ export function Inbox() {
                 <span className="th-time">{ago(x.at)}</span>
               </span>
               <span className="th-snip">{x.snippet}</span>
+              {x.suggestion && (
+                <span className="muted small one-line">{x.suggestion.by} wrote a reply</span>
+              )}
             </span>
             {x.unread && (
               <>
@@ -382,6 +385,25 @@ export function Inbox() {
                   </div>
                 ))}
               </div>
+              {/* Written by an AI agent: looked over here, then sent as it is or changed. */}
+              {th.suggestion && !reply && (
+                <div className="ctx sug">
+                  <div className="ctx-l">{th.suggestion.by} wrote a reply</div>
+                  <p>{th.suggestion.text}</p>
+                  {canWrite && (
+                    <button
+                      type="button"
+                      className="btn sm"
+                      onClick={() => {
+                        setReply(th.suggestion!.text)
+                        document.getElementById('reply-in')?.focus()
+                      }}
+                    >
+                      Use this reply
+                    </button>
+                  )}
+                </div>
+              )}
               {canWrite && (
                 <form className="replybox" ref={box} onSubmit={send}>
                   <label className="sr" htmlFor="reply-in">

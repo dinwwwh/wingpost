@@ -257,6 +257,8 @@ function summary(key: string, msgs: Row[]) {
     count: msgs.length,
     done: msgs.every((m) => m.done),
     postText: first.postText,
+    // Once answered, or once they wrote again, it no longer fits.
+    suggestion: last.mine ? null : last.suggestion,
   }
 }
 const messages = (msgs: Row[]) =>
@@ -498,14 +500,32 @@ export async function reply(
   }
 }
 
-async function send(
-  inst: Instance,
-  actor: Actor,
-  key: string,
-  text: string,
-  target: Row,
-  seen?: string,
-) {
+/** Keeps a reply an AI agent wrote to their newest message, for a person to look over and send. */
+export function suggest(inst: Instance, actor: Actor, key: string, raw: string, seen: string) {
+  const text = raw.trim().normalize('NFC')
+  if (!text) throw new UserError('Write a reply first.')
+  if (thread(inst, key).latest !== seen)
+    throw new UserError('A new message came in since you read it. Read it again.', 'CONFLICT')
+  const last = inst.db
+    .select()
+    .from(inbox)
+    .where(byThread(key))
+    .orderBy(desc(inbox.createdAt))
+    .limit(1)
+    .get()!
+  if (last.mine) throw new UserError('This conversation is answered already.')
+  const { name } = checkReply(inst, last, text)
+  inst.db
+    .update(inbox)
+    .set({ suggestion: { text, by: actor.name } })
+    .where(eq(inbox.id, last.id))
+    .run()
+  auditReply(inst, actor, key, { author: last.authorName, channel: name }, text, true)
+  return thread(inst, key)
+}
+
+/** Refuses a reply its channel would not take. */
+function checkReply(inst: Instance, target: Row, text: string) {
   const ref = target.replyRef!
   const id = target.channelId
   const p = channels.platformOf(inst, id)
@@ -529,11 +549,25 @@ async function send(
   const links = linkCount(sent)
   if (p.maxLinks && links > p.maxLinks)
     throw new UserError(`The reply has ${links} links; ${name} takes at most ${p.maxLinks}.`)
+  return { name, reply: p.reply.bind(p) }
+}
+
+async function send(
+  inst: Instance,
+  actor: Actor,
+  key: string,
+  text: string,
+  target: Row,
+  seen?: string,
+) {
+  const ref = target.replyRef!
+  const id = target.channelId
+  const { name, reply } = checkReply(inst, target, text)
   const ctx = channels.ctxFor(inst, id)
   const account = channels.find(inst, id)?.accountId
   const r = await channels.told(
     ctx,
-    p.reply(ctx, ref, text).catch((e) => {
+    reply(ctx, ref, text).catch((e) => {
       rest(inst, ctx, e)
       // It may be out: sent again, it would be there twice.
       if (!channels.answered(e))

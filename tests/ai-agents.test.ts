@@ -247,7 +247,7 @@ describe('AI agents over MCP', () => {
     ])
     expect(await names(draftT)).toContain('create_draft')
     expect(await names(draftT)).not.toContain('publish_now')
-    expect(await names(fullT)).toHaveLength(16)
+    expect(await names(fullT)).toHaveLength(17)
     // Every id an agent passes says which tool it comes from.
     const tools = (await fullT('tools/list')).body.result.tools
     for (const tool of tools)
@@ -271,6 +271,7 @@ describe('AI agents over MCP', () => {
     expect(saying('destructiveHint')).toEqual(['delete_post', 'set_alt_text', 'update_post'])
     expect(saying('idempotentHint')).toEqual([
       'delete_post',
+      'draft_reply',
       'mark_done',
       'set_alt_text',
       'update_post',
