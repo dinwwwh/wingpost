@@ -1311,6 +1311,64 @@ describe('phone notifications', () => {
     }
   })
 
+  test('your phone hears once that a paused queue holds a post back, so a forgotten pause is noticed', async () => {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url })
+    try {
+      const c2 = await signIn(s2)
+      await connectAll(c2)
+      const phone = phoneKeys()
+      await c2.ok('push.subscribe', { endpoint: 'https://push.example/phone', keys: phone.keys })
+      const heard = () => up2.find((x) => x.path === '/phone').map((x) => phone.read(x.body))
+      // The server looks every five minutes: here, now.
+      const look = async () => {
+        const db = serverDb(s2)
+        const next = "FROM jobs WHERE kind = 'queue.held' AND status = 'pending'"
+        const { id } = db.query(`SELECT id ${next}`).get() as { id: number }
+        db.run('UPDATE jobs SET run_at = 0 WHERE id = ?', [id])
+        await until(async () => {
+          const row = db.query(`SELECT id ${next}`).get() as { id: number } | null
+          return row && row.id !== id
+        })
+        db.close()
+      }
+      const save = (text: string, action: string, scheduledAt?: Date) =>
+        c2.ok('posts.save', { channels: ['bluesky'], text, action, scheduledAt })
+      const pause = (paused: boolean) =>
+        c2.ok('settings.setQueuePaused', { paused, held: 'later' as const })
+      await pause(true)
+      await save('For next week', 'schedule', new Date(Date.now() + 7 * 86400_000))
+      // Publish now says itself that it waits.
+      await save('Sent by hand', 'now')
+      await look()
+      expect(heard()).toEqual([])
+      await save('Lunch menu', 'schedule', new Date(Date.now() + 300))
+      await Bun.sleep(400)
+      await look()
+      await look()
+      await until(async () => heard().length > 0)
+      expect(heard()).toMatchObject([
+        {
+          title: 'The queue is paused',
+          body: '“Lunch menu” came due and was not published. Resume the queue when you are ready.',
+          url: `${s2.base}queue`,
+        },
+      ])
+      // Another pause is another matter.
+      await pause(false)
+      await look()
+      await pause(true)
+      for (const text of ['One', 'Two']) await save(text, 'schedule', new Date(Date.now() + 300))
+      await Bun.sleep(400)
+      await look()
+      await until(async () => heard().length > 1)
+      expect(heard()[1].body).toStartWith('2 posts came due and were not published.')
+    } finally {
+      await s2.stop()
+      void up2.stop()
+    }
+  })
+
   test('moving the app to another address turns phone notifications off there, so none arrive twice', async () => {
     const s2 = await startServer({ path: '/wp' })
     try {
