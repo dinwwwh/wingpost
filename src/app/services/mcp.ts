@@ -411,9 +411,19 @@ const ALL: Tool[] = [
     id: 'create_draft',
     desc: 'Write a draft for you to review',
     scope: 'draft',
-    input: postInput.extend({ key: keyInput }),
-    run: (inst, { key, ...a }, actor) =>
-      save(inst, actor, toSave(a, 'draft', { key: saveKey(actor, key) })),
+    input: postInput.extend({
+      at: isoAt
+        .optional()
+        .describe(
+          "When it is meant to go out: an ISO 8601 date-time (without Z or an offset like +07:00 it is in the workspace's time zone). It stays a draft until it is scheduled",
+        ),
+      key: keyInput,
+    }),
+    run: (inst, { at, key, ...a }, actor) => {
+      const more = { scheduledAt: timeIn(inst, at), key: saveKey(actor, key) }
+      const d = save(inst, actor, toSave(a, 'draft', more))
+      return { ...d, review_url: inst.url(`?post=${d.id}`) }
+    },
   },
   {
     id: 'schedule_post',
@@ -425,7 +435,7 @@ const ALL: Tool[] = [
       at: isoAt
         .optional()
         .describe(
-          "When to post: an ISO 8601 date-time (without Z or an offset like +07:00 it is in the workspace's time zone). Omit to use the time a draft was given with update_post, else the next free queue time",
+          "When to post: an ISO 8601 date-time (without Z or an offset like +07:00 it is in the workspace's time zone). Omit to use the time a draft has, else the next free queue time",
         ),
       updated_at: updatedAtInput,
       key: keyInput,
