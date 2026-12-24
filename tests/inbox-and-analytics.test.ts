@@ -4182,6 +4182,28 @@ describe('channels through Zernio', () => {
     expect(sent.path).toBe(`/v2/comments/${encodeURIComponent(`zl1:${out.remoteId}:c1`)}/replies`)
     expect(sent.body).toEqual({ text: 'Glad you like it' })
 
+    // Done, then Lena writes again: it is open again. An answer sent twice at once goes out once.
+    await c.ok('inbox.setDone', { key: th.key, done: true })
+    expect((await c.ok('inbox.threads', {})).threads).toEqual([])
+    up.state.zComments[out.remoteId].push({
+      id: `zl1:${out.remoteId}:c4`,
+      message: 'One more thing',
+      createdTime: new Date().toISOString(),
+      from: from('Lena'),
+      replies: [],
+    })
+    expect(await c.ok('inbox.sync')).toMatchObject({ added: 1 })
+    const [open] = (await c.ok('inbox.threads', {})).threads
+    expect(open).toMatchObject({ key: th.key, snippet: 'One more thing', done: false })
+    up.clear()
+    up.fail['/replies'] = { status: 200, body: {}, lost: true, hangMs: 500 }
+    const both = await Promise.all(
+      [1, 2].map(() => c.call('inbox.reply', { key: th.key, text: 'Go on' })),
+    )
+    const codes = both.map((r) => r.status).toSorted((x, y) => x - y)
+    expect(codes).toEqual([200, 409])
+    expect(up.find((x) => x.path.endsWith('/replies'))).toHaveLength(1)
+
     up.state.zMetrics[out.remoteId] = {
       impressions: 120,
       likes: 9,

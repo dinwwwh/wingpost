@@ -55,25 +55,28 @@ test('a post sent now goes out at once, and so does one that waits for others on
   const up2 = startUpstream()
   // Wingpost looks for posts that are due once a minute here.
   const s2 = await startServer({ upstream: up2.url, env: { WINGPOST_JOB_INTERVAL_MS: '60000' } })
+  // Four go out at a time: none gets its answer before the fifth is sent too.
+  const all = Promise.withResolvers<void>()
   try {
     const c2 = await signIn(s2, 'full', 'Laptop')
     await connectAll(c2)
     await connectMastodon(c2)
     await connectLinkedIn(c2)
-    // Four go out at a time: none gets its answer before the fifth is sent too.
-    const all = Promise.withResolvers<void>()
     const slow = { status: 200, body: {}, lost: true, until: all.promise, method: 'POST' }
-    for (const path of ['2/tweets', '555/feed', 'createRecord', 'v1/statuses', 'rest/posts'])
-      up2.fail[path] = { ...slow }
+    const paths = ['2/tweets', '555/feed', 'createRecord', 'v1/statuses', 'rest/posts']
+    for (const path of paths) up2.fail[path] = { ...slow }
     const ids: string[] = []
     for (const channel of ['x', 'facebook', 'bluesky', 'mastodon', 'linkedin'])
       ids.push(
         (await c2.ok('posts.save', { channels: [channel], text: `To ${channel}`, action: 'now' }))
           .id,
       )
+    const sent = (x: any) => x.method === 'POST' && paths.some((p) => x.path.endsWith(p))
+    await until(async () => up2.find(sent).length === 4)
     all.resolve()
     for (const id of ids) await waitForPost(c2, id, 'published', 10_000)
   } finally {
+    all.resolve()
     await s2.stop()
     void up2.stop()
   }
@@ -143,18 +146,22 @@ describe('a post is never sent twice', () => {
     up.state.behind = false
     up.fail['api.x.com/2/tweets'] = { status: 0, body: null, method: 'POST', lost: true }
     const text = 'Did X get this'
-    const p = await c.ok('posts.save', { channels: ['x'], text, action: 'now' })
-    await until(async () => tweets(text).length === 1)
-    await c.ok('settings.setQueuePaused', { paused: true })
-    const waiting = await final(p.id, 'scheduled')
-    expect(waiting.targets[0].error).toBeTruthy()
-    // Bluesky is added while the post waits.
-    await c.ok('posts.save', { id: p.id, channels: ['x', 'bluesky'], text, action: 'now' })
-    await c.ok('settings.setQueuePaused', { paused: false })
-    const out = await final(p.id, 'published')
-    expect(out.targets.map((t: any) => t.status)).toEqual(['published', 'published'])
-    expect(tweets(text)).toHaveLength(1)
-    up.state.behind = true
+    try {
+      const p = await c.ok('posts.save', { channels: ['x'], text, action: 'now' })
+      await until(async () => tweets(text).length === 1)
+      await c.ok('settings.setQueuePaused', { paused: true })
+      const waiting = await final(p.id, 'scheduled')
+      expect(waiting.targets[0].error).toBeTruthy()
+      // Bluesky is added while the post waits.
+      await c.ok('posts.save', { id: p.id, channels: ['x', 'bluesky'], text, action: 'now' })
+      await c.ok('settings.setQueuePaused', { paused: false })
+      const out = await final(p.id, 'published')
+      expect(out.targets.map((t: any) => t.status)).toEqual(['published', 'published'])
+      expect(tweets(text)).toHaveLength(1)
+    } finally {
+      await c.ok('settings.setQueuePaused', { paused: false })
+      up.state.behind = true
+    }
   })
 
   test('a post edited while X asks to wait still waits as long as X says', async () => {
