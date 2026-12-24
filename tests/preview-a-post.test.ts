@@ -539,7 +539,7 @@ describe('the preview shows what is sent, and link cards read safely', () => {
         (await c2.ok('posts.linkCard', { url: 'https://files.example/article' })).title,
       ).toContain('Wingpost')
       const r = await within(15_000, c2.ok('posts.linkCard', { url: 'https://slow.example/page' }))
-      expect(r.done).toBe(true)
+      expect(r.v?.title).toBe('Slow page')
     })
 
     test('a Bluesky post with a link to a page that keeps sending still goes out', async () => {

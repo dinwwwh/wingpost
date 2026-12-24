@@ -146,6 +146,11 @@ describe('serving under a sub-path', () => {
       body: JSON.stringify({ json: { paused: true } }),
     })
     expect(csrf.status).toBe(403)
+    // Nor can a link on another page change anything: it would come with the sign-in cookie.
+    const pause = encodeURIComponent(JSON.stringify({ json: { paused: true } }))
+    const link = await authed.fetch(`api/rpc/settings/setQueuePaused?data=${pause}`)
+    expect(link.status).toBe(404)
+    expect((await authed.ok('state')).queuePaused).toBe(false)
     await s.stop()
   })
 })
