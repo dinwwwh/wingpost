@@ -2210,3 +2210,37 @@ textarea,
     forced-color-adjust: none;
   }
 }
+
+/* Posts found in a spreadsheet's rows, before they are added. */
+.sheet-in {
+  height: auto;
+  padding: 10px 11px;
+  resize: vertical;
+}
+.sheet-rows {
+  flex: none;
+  max-height: 260px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  border: 1px solid var(--line);
+  list-style: none;
+}
+.sheet-rows li {
+  display: flex;
+  gap: 12px;
+  padding: 8px 11px;
+}
+.sheet-rows li + li {
+  border-top: 1px solid var(--line);
+}
+.sheet-rows .small {
+  flex: 0 0 130px;
+}
+.sheet-text {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

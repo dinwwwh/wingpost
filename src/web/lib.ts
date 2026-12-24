@@ -348,6 +348,16 @@ export const fmtN = (n: number) =>
         ? (n / 1e3).toFixed(1) + 'K'
         : String(n)
 
+/** Channels a post can go to: connected, or about to be. */
+export const canPost = (c: Pick<Channel, 'status'>) =>
+  c.status === 'ok' || c.status === 'ready' || c.status === 'expired'
+
+/** A save key: a save sent again with it makes nothing twice. */
+export const newKey = () =>
+  Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
+    b.toString(16).padStart(2, '0'),
+  ).join('')
+
 /** The server's rule: a post that went out is fixed; Write changes any other post, Draft only drafts. */
 export const canChangePost = (scope: Scope, status: Post['status']) =>
   status !== 'published' &&

@@ -339,6 +339,9 @@ const appRouter = {
       // As it is now: another device may have paused the queue since this page last looked.
       queuePaused: settings.queuePaused(context.inst),
     })),
+    saveDrafts: draft
+      .input(posts.draftsInput)
+      .handler(({ input, context }) => posts.saveDrafts(context.inst, context.actor, input)),
     remove: draft
       .input(z.object({ id: z.string(), byHand: z.boolean().optional() }))
       .handler(({ input, context }) =>
@@ -454,6 +457,7 @@ const appRouter = {
         z.object({
           days: analytics.DAYS,
           channel: z.string().optional(),
+          all: z.boolean().optional(),
         }),
       )
       .handler(({ input, context }) => analytics.report(context.inst, input)),

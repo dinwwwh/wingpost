@@ -1,0 +1,106 @@
+import { DialogTitle } from '@ui-sdk/react/dialog'
+import * as React from 'react'
+
+import { PickChannels, useApp } from '../ctx'
+import { api, canPost, newKey, plural, tzLabel, whenInText } from '../lib'
+import { readSheet } from '../sheet'
+import { act, Icon, Modal, toastError, useOneAtATime } from '../ui'
+
+/** Rows shown before they are added. */
+const SHOWN = 50
+
+/** Adds the rows of a spreadsheet as drafts, one post each. */
+export function Sheet({ onClose }: { onClose: () => void }) {
+  const { state, tz } = useApp()
+  const chans = state.channels.filter((c) => c.enabled)
+  const [sel, setSel] = React.useState(() => chans.filter(canPost).map((c) => c.id))
+  const [raw, setRaw] = React.useState('')
+  const posts = React.useMemo(() => readSheet(raw, tz), [raw, tz])
+  const [key] = React.useState(newKey)
+  const [busy, one] = useOneAtATime()
+  const file = React.useRef<HTMLInputElement>(null)
+  const open = async (f?: File) => {
+    if (!f) return
+    const text = await f.text().catch(toastError)
+    if (typeof text !== 'string') return
+    if (/[\uFFFD\0]/.test(text))
+      toastError(new Error(`Wingpost cannot read ${f.name}. Save it as “CSV UTF-8” and try again.`))
+    else setRaw(text)
+  }
+  const add = () =>
+    one(async () => {
+      const channels = sel.filter((id) => chans.some((c) => c.id === id))
+      const done = `Added ${plural(posts.length, 'draft')}`
+      if (await act(api.posts.saveDrafts({ channels, posts, key }), done)) onClose()
+    })
+  return (
+    <Modal onClose={onClose} className="cm-dialog gd">
+      <div className="gd-head">
+        <div className="grow">
+          <DialogTitle>Add from a spreadsheet</DialogTitle>
+        </div>
+        <button type="button" className="ghost icon" aria-label="Close" onClick={onClose}>
+          <Icon n="x" />
+        </button>
+      </div>
+      <div className="gd-body">
+        <label className="field">
+          <span className="cm-label">Rows</span>
+          <textarea
+            className="input sheet-in"
+            rows={6}
+            value={raw}
+            placeholder={'Our winter menu is here\t2026-12-31 09:00'}
+            onChange={(e) => setRaw(e.target.value)}
+          />
+          <span className="muted small">
+            Copy the cells and paste them here: one post in each row, with its date and time if it
+            has one. Times are in {tzLabel(tz)}.
+          </span>
+        </label>
+        <input
+          ref={file}
+          type="file"
+          accept=".csv,.tsv,.txt,text/csv"
+          hidden
+          onChange={(e) => {
+            void open(e.target.files?.[0])
+            // The same file can be picked again, once corrected.
+            e.target.value = ''
+          }}
+        />
+        <button type="button" className="btn sm gd-link" onClick={() => file.current?.click()}>
+          <Icon n="upload" /> Open a CSV file
+        </button>
+        <div className="cm-label">Post to</div>
+        <PickChannels from={chans} sel={sel} onChange={setSel} />
+        {posts.length > 0 && (
+          <ol className="sheet-rows" aria-label="Posts found">
+            {posts.slice(0, SHOWN).map((p, i) => (
+              <li key={i}>
+                <span className="muted small">
+                  {p.scheduledAt ? whenInText(p.scheduledAt, tz) : 'No time'}
+                </span>
+                <span className="sheet-text">{p.text}</span>
+              </li>
+            ))}
+            {posts.length > SHOWN && (
+              <li className="muted small">and {plural(posts.length - SHOWN, 'more post')}</li>
+            )}
+          </ol>
+        )}
+      </div>
+      <div className="gd-foot">
+        <button
+          type="button"
+          className="btn primary"
+          disabled={!posts.length || busy}
+          onClick={() => void add()}
+        >
+          {posts.length ? `Add ${plural(posts.length, 'draft')}` : 'Add drafts'}
+        </button>
+        <span className="muted small">You look them over before they are scheduled.</span>
+      </div>
+    </Modal>
+  )
+}
