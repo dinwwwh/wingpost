@@ -32,7 +32,7 @@ No developer app of your own? X, Facebook, Instagram, Threads and LinkedIn also 
 <tr>
 <td width="50%" valign="top">
 <h3>Analytics</h3>
-<p>Reach and engagement per day, per channel, and the hours your audience is around. Download every post's numbers for a spreadsheet.</p>
+<p>Reach and engagement per day, per channel, and the hours your posts do best. Download every post's numbers for a spreadsheet.</p>
 <img src="docs/images/analytics.png" alt="Impressions per day for the last week">
 </td>
 <td width="50%" valign="top">

@@ -171,6 +171,10 @@ const refreshing = new WeakMap<Instance, Promise<unknown>>()
 const DOWS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 /** The heat map's 3-hour blocks, the whole day: night posts count too (an audience far away). */
 const BLOCKS = [0, 3, 6, 9, 12, 15, 18, 21].map((h) => `${h}–${h + 3}`)
+/** The posts that went out in a block, and what people did with them on all channels together. */
+const slot = () => ({ posts: new Set<string>(), eng: 0 })
+const perPost = (x: ReturnType<typeof slot>) =>
+  x.posts.size ? Math.round((x.eng / x.posts.size) * 10) / 10 : 0
 const n = (c: SQLiteColumn) => sql<number>`COALESCE(${c}, 0)`
 
 /** The periods a report covers, in days. */
@@ -262,7 +266,9 @@ export async function report(
   for (let i = 0; i < opts.days; i++)
     days.push({ date: addDays(first, i), impressions: 0, engagements: 0 })
   const dayIdx = new Map(days.map((d, i) => [d.date, i]))
-  const heat = DOWS.map(() => BLOCKS.map(() => 0))
+  // By when posts went out. Per post, so the time most posts go out at does not look the best.
+  const sent = DOWS.map(() => BLOCKS.map(() => slot()))
+  const hours = BLOCKS.map(() => slot())
   for (const r of cur) {
     const z = zoned(r.publishedAt, zone)
     const i = dayIdx.get(z.date)
@@ -270,18 +276,17 @@ export async function report(
       days[i].impressions += r.impressions
       days[i].engagements += eng(r)
     }
-    heat[DOWS.indexOf(z.weekday)][Math.floor(z.hour / 3)] += eng(r)
+    const block = Math.floor(z.hour / 3)
+    for (const x of [sent[DOWS.indexOf(z.weekday)][block], hours[block]]) {
+      x.posts.add(r.postId)
+      x.eng += eng(r)
+    }
   }
 
-  // The day and time block with the most engagement, or null before there is any.
-  const cells = heat.flat()
-  const topCell = cells.indexOf(Math.max(...cells))
-  const best = cells[topCell]
-    ? {
-        dow: DOWS[Math.floor(topCell / BLOCKS.length)],
-        block: BLOCKS[topCell % BLOCKS.length],
-      }
-    : null
+  // The hours whose posts did best, on any day. Null until two have enough posts to compare.
+  const known = hours.map((x, i) => ({ ...x, i })).filter((x) => x.posts.size >= 3)
+  const best =
+    known.length > 1 ? BLOCKS[known.reduce((a, b) => (perPost(b) > perPost(a) ? b : a)).i] : null
 
   const curBy = Map.groupBy(cur, (r) => r.channelId)
   const byChannel = summaries
@@ -325,7 +330,14 @@ export async function report(
   return {
     kpis: { current, previous: kpi(prev) },
     days,
-    heat: { dows: DOWS, blocks: BLOCKS, cells: heat, best },
+    /** Engagements per post, by when it went out, and how many posts that was. */
+    heat: {
+      dows: DOWS,
+      blocks: BLOCKS,
+      cells: sent.map((row) => row.map(perPost)),
+      posts: sent.map((row) => row.map((x) => x.posts.size)),
+      best,
+    },
     byChannel,
     top,
     hasImpressions: current.impressions > 0,

@@ -797,13 +797,12 @@ describe('analytics', () => {
     // The rate leaves out Bluesky, which has likes but no views to divide them by.
     expect(r.kpis.current.rate).toBeCloseTo((by.x.engagements + by.facebook.engagements) / 800)
     expect(r.top[0].text).toBe('Launch day')
-    expect(r.heat.cells.flat().reduce((a: number, b: number) => a + b, 0)).toBeGreaterThan(0)
-    // The best time is the busiest cell, so the page and agents give the same answer.
-    const { dows, blocks, cells, best } = r.heat
-    expect(cells[dows.indexOf(best.dow)][blocks.indexOf(best.block)]).toBe(
-      Math.max(...cells.flat()),
-    )
-    expect(best.block).toBe('3–6')
+    // It went out at about 4 AM, once, on three channels. One post cannot say which hours are best.
+    const { blocks, cells, posts: sent, best } = r.heat
+    const at4 = (rows: number[][]) => rows.map((row) => row[blocks.indexOf('3–6')])
+    expect(at4(sent).filter(Boolean)).toEqual([1])
+    expect(Math.max(...at4(cells))).toBe(r.kpis.current.engagements)
+    expect(best).toBeNull()
     expect(xReads(up)).toEqual([1, 0])
     // Looking again within 15 minutes shows the same numbers without asking X again.
     const only = await c.ok('analytics.report', { days: 30, channel: 'x' })

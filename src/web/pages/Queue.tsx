@@ -63,7 +63,10 @@ export function Queue() {
     const f = new URLSearchParams(location.search).get('filter')
     return FILTERS.find(([k]) => k === f)?.[0] ?? 'scheduled'
   })
-  const [slotsOpen, setSlotsOpen] = React.useState(false)
+  // Analytics opens them, next to the hours that do best.
+  const [slotsOpen, setSlotsOpen] = React.useState(() =>
+    new URLSearchParams(location.search).has('times'),
+  )
   const [sheet, setSheet] = React.useState(false)
   const [words, setWords] = React.useState('')
   const find = useSettled(words).trim() || undefined
