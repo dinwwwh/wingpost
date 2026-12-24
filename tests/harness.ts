@@ -156,7 +156,10 @@ export async function startServer(
   const flags = ['--data', dataDir, '--port', String(port), '--host', '127.0.0.1']
   if (!opts.noUrl) {
     const set = Bun.spawnSync([...BIN, 'url', url, '--data', dataDir], { env })
-    if (set.exitCode !== 0) throw new Error(`url failed: ${set.stderr.toString()}`)
+    if (set.exitCode !== 0)
+      throw new Error(
+        `url failed (${set.signalCode ?? set.exitCode}): ${set.stdout.toString()}${set.stderr.toString()}`,
+      )
   }
   const proc = Bun.spawn(opts.cmd ?? [...BIN, 'serve', ...flags], {
     env,

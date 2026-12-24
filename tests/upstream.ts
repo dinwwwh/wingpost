@@ -814,6 +814,16 @@ export function startUpstream() {
               },
               400,
             )
+          if (state.fbDeclined.includes('pages_read_user_content'))
+            return json(
+              {
+                error: {
+                  code: 10,
+                  message: "(#10) This endpoint requires the 'pages_read_user_content' permission",
+                },
+              },
+              400,
+            )
           return json({
             reactions: { summary: { total_count: 4 } },
             comments: { summary: { total_count: 1 } },

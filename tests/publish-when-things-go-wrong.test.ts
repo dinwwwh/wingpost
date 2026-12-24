@@ -2197,6 +2197,21 @@ describe('a platform that answers oddly', () => {
     },
   )
 
+  test('a permission taken away on Threads says to reconnect', async () => {
+    const message = '(#10) Application does not have permission for this action'
+    up5.fail['graph.threads.net/v1.0/77/threads'] = {
+      status: 403,
+      method: 'POST',
+      body: { error: { message, type: 'THApiException', code: 10 } },
+    }
+    try {
+      const p = await c5.ok('posts.save', { channels: ['threads'], text: 'Hi', action: 'now' })
+      expect((await settled(p.id)).targets[0].error).toEndWith(`${message}. Reconnect Threads.`)
+    } finally {
+      delete up5.fail['graph.threads.net/v1.0/77/threads']
+    }
+  })
+
   test('a post that may be out, on an account signed out meanwhile, says so and asks to reconnect', async () => {
     after['/555/feed'] = { status: 500, body: { error: { message: 'Oops', code: 1 } }, times: 1 }
     const read = 'graph.facebook.com/v25.0/555/feed'

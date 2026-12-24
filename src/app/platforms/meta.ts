@@ -58,6 +58,8 @@ export async function graphJson(
       const e: ApiError = await jsonOrThrow(res, what).catch((x) => x)
       throw new NotThere(e.message, res.status)
     }
+    if (err.code === 2874008 || sub === 2874008)
+      throw new NoInsights('Views need a Page with 100 followers', res.status)
     if (err.code === 190 || (err.type === 'OAuthException' && res.status === 401))
       throw new AuthExpiredError(expired)
     if (err.code === 9004 || sub === 2207052)
@@ -65,6 +67,12 @@ export async function graphJson(
     const limited =
       sub !== 2207051 &&
       ([4, 17, 32, 341, 613].includes(err.code) || (err.code >= 80000 && err.code < 80100))
+    // A permission never given, or taken away since (on Threads, a private profile's end after 90 days).
+    if (err.code === 10 || (err.code >= 200 && err.code < 300)) {
+      const e: ApiError = await jsonOrThrow(res, what).catch((x) => x)
+      e.message = `${e.message.replace(/\.$/, '')}. ${expired.split('. ')[1]}`
+      throw e
+    }
     const tryAgain = TRY_AGAIN.includes(sub)
     const wait = limited
       ? Math.max(15, regainIn(res))
@@ -150,6 +158,8 @@ export const SHOWS = /\/(\w+_publish|comments|replies|feed|videos)$/
 
 /** Meta says the object asked for is not there: deleted, or never this login's. */
 export class NotThere extends ApiError {}
+/** The Page is too small for Meta to count its views. */
+export class NoInsights extends ApiError {}
 /** Meta says a post it was just given cannot be published yet: nothing went out. */
 export class NotReady extends ApiError {
   override retryable = true
