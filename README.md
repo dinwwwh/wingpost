@@ -75,6 +75,7 @@ Prefer Compose? Use [`compose.yaml`](compose.yaml): `docker compose up -d`.
 - The image is `ghcr.io/dinwwwh/wingpost`, on GitHub's registry, not Docker Hub. While it is private, run `docker login ghcr.io` first.
 - In `docker exec … wingpost wingpost …`, the first `wingpost` is the container and the second is the command in it. `docker exec -it wingpost wingpost help` lists the others.
 - Wingpost comes back after a crash or a reboot, as long as Docker starts on boot (`sudo systemctl enable docker`).
+- Keep `/data` on the server's own disk, not on a network share (SMB, NFS): many of those cannot lock files, which damages a database. To have your data on a NAS, [back up](#back-up) to it.
 - `--stop-timeout 60` lets a post being sent finish when the container stops.
 - There is nothing to configure: no environment variables, no config file.
 

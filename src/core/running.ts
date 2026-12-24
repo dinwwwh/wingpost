@@ -41,7 +41,11 @@ export function lockData(dataDir: string, again = true): () => void {
     if (e?.code !== 'SQLITE_BUSY')
       throw new Error(`Cannot lock ${file}: ${e?.message}`, { cause: e })
     throw new Error(
-      `${BRAND.name} is already running on ${dataDir}, or a restore or rollback is. Stop it first (docker stop ${BRAND.bin}), then run this again.`,
+      `${BRAND.name} is already running on ${dataDir}, or a restore or rollback is. Stop it first (docker stop ${BRAND.bin}), then run this again.${
+        onShare(dataDir)
+          ? " If none is, this network share cannot lock files: keep the data folder on this machine's own disk."
+          : ''
+      }`,
       { cause: e },
     )
   }
@@ -51,6 +55,10 @@ export function lockData(dataDir: string, again = true): () => void {
     db.close()
   }
 }
+
+/** Whether a folder is on a network share, by its file system: NFS, SMB (three kinds). */
+const onShare = (dir: string) =>
+  [0x6969, 0x517b, 0xff534d42, 0xfe534d42].includes(statfsSync(dir).type >>> 0)
 
 /** Makes the data folder if needed, and says plainly when this process cannot write to it. */
 export function makeDataDir(dataDir: string) {

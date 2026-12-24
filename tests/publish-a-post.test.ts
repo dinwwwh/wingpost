@@ -770,9 +770,8 @@ describe('publishing a post', () => {
     up.clear()
     up.fail[call] = { ...notFound, times: 1, done: true }
     const q = await c.ok('posts.save', { channels: ['threads'], text: 'Out', action: 'now' })
-    expect((await waitForPost(c, q.id, 'failed')).targets[0].error).toContain(
-      'Not sure Threads got the post',
-    )
+    const [t] = (await waitForPost(c, q.id, 'published')).targets
+    expect(t.remoteUrl).toEndWith(up.state.thPosts[0].id)
     expect(up.find((x) => x.path.endsWith('/threads_publish'))).toHaveLength(1)
   })
 

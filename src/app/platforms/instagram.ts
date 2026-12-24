@@ -163,7 +163,7 @@ export const instagram: Platform = {
  * login and through Facebook login, only the host and the token differ.
  */
 export function instagramPosting(meta: MetaApi) {
-  const { tokenOf, fresh, api, newest, ready } = meta
+  const { tokenOf, fresh, api, newest, ready, publish } = meta
   /** A photo's container fields: its JPEG copy, and its alt text. */
   const photo = (m: MediaFile) => ({
     image_url: mediaLink(m, 'Instagram', true),
@@ -258,11 +258,11 @@ export function instagramPosting(meta: MetaApi) {
           )
         await ready(ctx, id, media.length > 1 ? undefined : one.name)
         progress.sending(0)
-        const r = await api(
+        const r = await publish(
           ctx,
           `${userId}/media_publish`,
-          { creation_id: id },
-          'POST',
+          id,
+          `${userId}/media`,
           'Instagram post',
         )
         ids[0] = r.id

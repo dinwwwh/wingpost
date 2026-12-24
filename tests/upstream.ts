@@ -93,6 +93,9 @@ async function onlyAsked(req: Request, res: Response) {
   return Response.json(pick(await res.json(), fieldsOf(asked)), { headers: res.headers })
 }
 
+/** A time as Meta writes it: whole seconds. */
+const metaTime = (at = 0) => new Date(at).toISOString().replace(/\.\d+Z$/, '+0000')
+
 export function startUpstream() {
   const seen: Seen[] = []
   // `lost: true` does the real work first, then hangs: the request went through but the answer is lost.
@@ -156,13 +159,13 @@ export function startUpstream() {
     mastoMaxImage: undefined as number | undefined, // bytes per image, when the server says
     // Threads (sign-in code good-code; containers and posts by id; replies by post id)
     thContainers: {} as Record<string, any>,
-    thPosts: [] as { id: string; container: string }[], // newest first
+    thPosts: [] as { id: string; container: string; at?: number }[], // newest first
     thReplies: {} as Record<string, any[]>,
     thTokens: new Set(['th-long']),
     // Instagram (sign-in code good-code, app secret ig-secret; account 88, @me.insta)
     igContainers: {} as Record<string, any>,
     igNoCaption: false, // the next Instagram posts go out without their caption
-    igPosts: [] as { id: string; container: string }[], // newest first
+    igPosts: [] as { id: string; container: string; at?: number }[], // newest first
     igComments: {} as Record<string, any[]>, // by post id, newest first, each with its replies
     igTokens: new Set(['ig-long']),
     // Instagram through Facebook (account 99 on Page 555): containers made, in order
@@ -877,11 +880,17 @@ export function startUpstream() {
         }
         if (p === '/v1.0/77/threads_publish') {
           const id = `th${++seq}`
-          state.thPosts.unshift({ id, container: body.creation_id })
+          state.thPosts.unshift({ id, container: body.creation_id, at: Date.now() })
           return json({ id })
         }
-        if (p === '/v1.0/me/threads')
-          return json({ data: state.thPosts.map((x) => ({ id: x.id, timestamp: 'x' })) })
+        if (p === '/v1.0/me/threads' || p === '/v1.0/me/replies') {
+          const replies = p.endsWith('/replies')
+          return json({
+            data: state.thPosts
+              .filter((x) => !!state.thContainers[x.container]?.reply_to_id === replies)
+              .map((x) => ({ id: x.id, timestamp: metaTime(x.at) })),
+          })
+        }
         const conv = p.match(/^\/v1\.0\/(\w+)\/conversation$/)
         if (conv) {
           // Stored oldest first; Threads pages 25 at a time, newest first unless reverse=false.
@@ -965,6 +974,7 @@ export function startUpstream() {
           return json({
             data: state.igPosts.map((x) => ({
               id: x.id,
+              timestamp: metaTime(x.at),
               comments_count: (state.igComments[x.id] ?? []).reduce(
                 (n, c) => n + 1 + (c.replies?.data.length ?? 0),
                 0,
@@ -973,7 +983,7 @@ export function startUpstream() {
           })
         if (p === '/v26.0/88/media_publish') {
           const id = `ig${++seq}`
-          state.igPosts.unshift({ id, container: body.creation_id })
+          state.igPosts.unshift({ id, container: body.creation_id, at: Date.now() })
           return json({ id, ...(state.igNoCaption && { config_issue: 'CAPTION_NOT_ATTACHED' }) })
         }
         const comments = p.match(/^\/v26\.0\/(\w+)\/(comments|replies)$/)
@@ -1002,7 +1012,11 @@ export function startUpstream() {
           // Like Instagram: a video is still processing the first time it is asked about.
           const c = state.igContainers[one[1]]
           const busy = !!c.video_url && c.checks++ === 0
-          return json({ id: one[1], status_code: busy ? 'IN_PROGRESS' : 'FINISHED' })
+          const out = state.igPosts.some((x) => x.container === one[1])
+          return json({
+            id: one[1],
+            status_code: busy ? 'IN_PROGRESS' : out ? 'PUBLISHED' : 'FINISHED',
+          })
         }
         if (one && state.igPosts.some((x) => x.id === one[1]))
           return json({ permalink: `https://www.instagram.com/p/${one[1]}/` })
