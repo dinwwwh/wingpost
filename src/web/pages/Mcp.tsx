@@ -22,8 +22,8 @@ const plainHttp = (u: string) => {
   return x?.protocol === 'http:' && !['localhost', '127.0.0.1'].includes(x.hostname)
 }
 
-const WEB_NOTE =
-  'No token needed: it opens Wingpost, where you pick what it can do. For the web, desktop and phone apps. Their servers call yours, so this address must be https and open to the internet. On Cloudflare, turn off Block AI bots.'
+const SIGN_IN_NOTE = 'No token needed: it opens Wingpost, where you pick what it can do.'
+const WEB_NOTE = `${SIGN_IN_NOTE} For the web, desktop and phone apps. Their servers call yours, so this address must be https and open to the internet. On Cloudflare, turn off Block AI bots.`
 
 /** What an agent with each token can do: only the tools below, so Full adds nothing to Write. */
 export const TOKEN_HELP: Record<Scope, string> = {
@@ -71,7 +71,22 @@ export function Mcp() {
       id: 'claude-code',
       label: 'Claude Code',
       where: 'Run in your terminal',
-      code: `claude mcp add --transport http ${BRAND.bin} ${s.url} \\\n  --header "Authorization: Bearer ${tok}"`,
+      // It signs in only over https, or on this computer.
+      ...(plainHttp(s.url)
+        ? {
+            code: `claude mcp add --transport http ${BRAND.bin} ${s.url} \\\n  --header "Authorization: Bearer ${tok}"`,
+          }
+        : {
+            code: `claude mcp add --transport http ${BRAND.bin} ${s.url}\nclaude mcp login ${BRAND.bin}`,
+            note: SIGN_IN_NOTE,
+          }),
+    },
+    {
+      id: 'codex',
+      label: 'Codex',
+      where: 'Run in your terminal',
+      code: `codex mcp add ${BRAND.bin} --url ${s.url}`,
+      note: SIGN_IN_NOTE,
     },
     {
       id: 'claude-desktop',
@@ -186,7 +201,10 @@ export function Mcp() {
           <h3 ref={heading} tabIndex={-1}>
             Access tokens
           </h3>
-          <p>Make one token per app, so you can revoke them one at a time.</p>
+          <p>
+            For apps that cannot sign in by themselves. Make one per app, so you can revoke them one
+            at a time.
+          </p>
         </div>
         <div className="card-b">
           {canDraft && (

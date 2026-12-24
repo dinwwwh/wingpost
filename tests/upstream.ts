@@ -1639,14 +1639,23 @@ export function startS3(accessKeyId = 'AKTEST', region?: string) {
   const uploads = new Map<string, Map<number, Uint8Array>>()
   // writes: objects stored, in one request or as a finished multipart upload. slowMs: a slow line.
   // failDeletes: deletes refused next; deleteMs: how long a delete takes.
-  const state = { fail: 0, requests: 0, writes: 0, slowMs: 0, failDeletes: 0, deleteMs: 0 }
+  // refuse: the code and words every request is refused with.
+  const state = {
+    fail: 0,
+    requests: 0,
+    writes: 0,
+    slowMs: 0,
+    failDeletes: 0,
+    deleteMs: 0,
+    refuse: null as [code: string, message: string] | null,
+  }
   const xml = (body: string, status = 200) =>
     new Response(`<?xml version="1.0" encoding="UTF-8"?>${body}`, {
       status,
       headers: { 'content-type': 'application/xml' },
     })
-  const error = (code: string, status: number) =>
-    xml(`<Error><Code>${code}</Code><Message>${code}</Message></Error>`, status)
+  const error = (code: string, status: number, message = code) =>
+    xml(`<Error><Code>${code}</Code><Message>${message}</Message></Error>`, status)
   const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
   const server = Bun.serve({
     port: 0,
@@ -1658,6 +1667,7 @@ export function startS3(accessKeyId = 'AKTEST', region?: string) {
         return error('InvalidAccessKeyId', 403)
       if (region && !req.headers.get('authorization')!.includes(`/${region}/s3/`))
         return error('AuthorizationHeaderMalformed', 400)
+      if (state.refuse) return error(state.refuse[0], 403, state.refuse[1])
       if (state.fail > 0) {
         state.fail--
         return error('InternalError', 500)
@@ -1695,6 +1705,9 @@ export function startS3(accessKeyId = 'AKTEST', region?: string) {
       }
       if (req.method === 'POST' && id) {
         const parts = [...uploads.get(id)!].toSorted(([a], [b]) => a - b).map(([, v]) => v)
+        // Cloudflare R2 takes only parts of one size, but for the last.
+        if (parts.slice(1, -1).some((p) => p.length !== parts[0].length))
+          return error('InvalidPart', 400)
         objects.set(key, new Uint8Array(Buffer.concat(parts)))
         state.writes++
         uploads.delete(id)

@@ -246,6 +246,7 @@ const HINTS: Record<string, string> = {
   InvalidAccessKeyId: 'The access key ID is not valid.',
   SignatureDoesNotMatch: 'The secret access key does not match the access key ID.',
   AccessDenied: 'Access denied. Give the key permission to read, write, list and delete.',
+  RequestTimeTooSkewed: 'This server’s clock is wrong. Set its time, then try again.',
   AuthorizationHeaderMalformed: 'Wrong region. Enter the bucket’s region, such as eu-west-1.',
   ConnectionRefused: 'Could not reach the endpoint.',
   DNSResolveFailed: 'Could not find the endpoint’s host. Check the endpoint.',
@@ -264,7 +265,10 @@ function explain(e: unknown): UserError {
   const code = (e as { code?: string })?.code ?? ''
   const msg = errMsg(e)
   const err = new UserError(
-    HINTS[code] ??
+    // Backblaze refuses this way too when its free 10 GB are full: "storage cap exceeded".
+    (code === 'AccessDenied' && !/^access ?denied\.?$/i.test(msg)
+      ? `The storage refused: ${msg.replace(/\.?$/, '.')} If its key is the reason, let it read, write, list and delete.`
+      : HINTS[code]) ??
       // A web page (the storage's own site, or a sign-in page) is given back whole.
       (/^\s*<(!doctype )?html/i.test(msg)
         ? NOT_S3

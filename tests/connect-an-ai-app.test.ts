@@ -183,6 +183,33 @@ describe('connecting Claude by the address alone', () => {
     await context.close()
   })
 
+  test('Settings › MCP shows how to connect Claude Code and Codex, with a token only where one is needed', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } })
+    const page = track(await ctx.newPage())
+    await login(page, 'full', 'Phone')
+    const shown = async (app: string) => {
+      await page.goto(s.base + 'settings/mcp')
+      await page.getByRole('button', { name: app, exact: true }).click()
+      return page.locator('.snip-code').innerText()
+    }
+    const at = `${s.base}mcp`
+    expect(await shown('Codex')).toBe(`codex mcp add wingpost --url ${at}`)
+    await see(page.getByText('No token needed: it opens Wingpost, where you pick what it can do.'))
+    await shot(page, 'connect-codex-phone')
+    expect(await shown('Claude Code')).toBe(
+      `claude mcp add --transport http wingpost ${at}\nclaude mcp login wingpost`,
+    )
+    // Claude Code signs in only over https, or on the same computer.
+    const c = await signIn(s, 'full', 'Laptop')
+    await c.ok('settings.savePublicUrl', { url: 'http://192.168.1.20:8080' })
+    try {
+      expect(await shown('Claude Code')).toContain('--header "Authorization: Bearer <your-token>"')
+    } finally {
+      await c.ok('settings.savePublicUrl', { url: s.base })
+      await ctx.close()
+    }
+  })
+
   test('nothing went wrong on any page', () => expect(errors).toEqual([]))
 })
 

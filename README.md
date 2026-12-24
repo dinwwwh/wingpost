@@ -90,7 +90,7 @@ There are no passwords. A code works once, for 10 minutes, and signs in one brow
 | `write` | Also schedule, publish and reply                           |
 | `full`  | Also change channels, sessions, backups and other settings |
 
-AI assistants get the same levels, and a session can never give more access than it has. Claude and ChatGPT on the web and phone need only the address in Settings › MCP: they open Wingpost, where you pick what they can do.
+AI assistants get the same levels, and a session can never give more access than it has. Claude, ChatGPT, Claude Code and Codex need no token: they open Wingpost, where you pick what they can do. Settings › MCP shows how to connect each.
 
 See and end sessions in Settings › Access, or with `docker exec -it wingpost wingpost sessions` and `reset-access`.
 
