@@ -112,7 +112,10 @@ async function sendWhole(f: File, signal: AbortSignal, sent: (part: number) => v
       } catch (e) {
         // A phone changing networks: only this piece goes again.
         if (tries === 4 || signal.aborted || !unreachable(e)) throw e
-        await new Promise((ok) => setTimeout(ok, tries * 2000))
+        await new Promise((ok) => {
+          setTimeout(ok, tries * 2000)
+          signal.addEventListener('abort', ok)
+        })
       }
     }
   }

@@ -539,15 +539,17 @@ export function startUpstream() {
           const q = u.searchParams
           const from = Number(q.get('pagination_token') ?? 0),
             n = Number(q.get('max_results') ?? 10)
-          const all = state.xPosts.filter(
-            (t: any) =>
-              t.by === own[1] &&
-              !(state.behind && t.text) &&
-              (t.at ?? 0) >= Date.parse(q.get('start_time') ?? '1970-01-01T00:00:00Z') &&
-              !(t.reply && q.get('exclude')?.includes('replies')) &&
-              BigInt(t.id) > BigInt(q.get('since_id') ?? 0) &&
-              BigInt(t.id) < BigInt(q.get('until_id') ?? '9000000000000000000'),
-          )
+          const all = state.xPosts
+            .filter(
+              (t: any) =>
+                t.by === own[1] &&
+                !(state.behind && t.text) &&
+                (t.at ?? 0) >= Date.parse(q.get('start_time') ?? '1970-01-01T00:00:00Z') &&
+                !(t.reply && q.get('exclude')?.includes('replies')) &&
+                BigInt(t.id) > BigInt(q.get('since_id') ?? 0) &&
+                BigInt(t.id) < BigInt(q.get('until_id') ?? '9000000000000000000'),
+            )
+            .toSorted((a, b) => (BigInt(a.id) < BigInt(b.id) ? 1 : -1))
           const page = all.slice(from, from + n)
           return json({
             data: page.length
@@ -810,9 +812,9 @@ export function startUpstream() {
           // The posts made here only where they are looked for: the others are the Inbox's.
           if (since)
             return json({
-              data: state.fbPosts.filter(
-                (x) => !state.behind && Date.parse(x.created_time) >= since,
-              ),
+              data: state.fbPosts
+                .filter((x) => !state.behind && Date.parse(x.created_time) >= since)
+                .toSorted((a, b) => Date.parse(b.created_time) - Date.parse(a.created_time)),
             })
           return json({
             data: posts

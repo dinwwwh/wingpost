@@ -1487,6 +1487,29 @@ describe('the Media page, from the keyboard and when it cannot load', () => {
       }
     })
 
+    test('Cancel stops a large upload at once, also while it waits to try again', async () => {
+      const file = join(tmp('large'), 'cancelled.mp4')
+      await Bun.write(file, mp4(5, undefined, 60_000_000))
+      const page = await browser.newPage()
+      try {
+        await login(page, 'Tunnel down')
+        await page.goto(s.base + 'media')
+        let tries = 0
+        await page.route('**/api/media?*', (r) => {
+          tries++
+          return r.fulfill({ status: 530, contentType: 'text/html', body: '<h1>530</h1>' })
+        })
+        await page.locator('.med-tool input[type=file]').setInputFiles(file)
+        // The third try comes 4 seconds after the second.
+        await until(async () => tries === 2)
+        await page.getByRole('button', { name: 'Cancel' }).click()
+        await page.getByRole('button', { name: 'Upload', exact: true }).waitFor({ timeout: 2500 })
+      } finally {
+        await page.close()
+        rmSync(file)
+      }
+    })
+
     test('a library that cannot load says so, rather than showing no files and 0 B used', async () => {
       const c = await signIn(s, 'full', 'API')
       await uploadPng(c, 'there.png')
