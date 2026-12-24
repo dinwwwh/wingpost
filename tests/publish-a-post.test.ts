@@ -118,7 +118,11 @@ describe('publishing a post', () => {
 
     // One image: uploaded unpublished, then carried by a feed post (whose id is a real post id).
     const photo = up.find((x) => x.path.endsWith('/555/photos'))[0]
-    expect(photo.body.published).toBe('false')
+    expect(photo.body).toEqual({
+      source: `<file shot.png ${PNG.length}>`,
+      published: 'false',
+      alt_text_custom: 'A tiny test image',
+    })
     const feed = up.find((x) => x.path.endsWith('/555/feed') && x.method === 'POST')[0]
     expect(feed.body.message).toBe('Wingpost 0.1 is out. Read more: https://example.com')
     expect(JSON.parse(feed.body['attached_media[0]']).media_fbid).toMatch(/^ph\d+$/)
@@ -629,6 +633,8 @@ describe('publishing a post', () => {
     const text = 'New menu: https://example.com/menu.'
     expect(await sent(text)).toEqual([[text, 'https://example.com/menu']])
     expect(await sent('No link')).toEqual([['No link', undefined]])
+    const typed = 'New menu: www.example.com/menu'
+    expect(await sent(typed)).toEqual([[typed, 'https://www.example.com/menu']])
     up.fail['graph.facebook.com/v25.0/555/feed'] = {
       status: 400,
       method: 'POST',

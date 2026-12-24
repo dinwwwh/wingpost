@@ -2171,16 +2171,21 @@ describe('a platform that answers oddly', () => {
         expect(t.remoteUrl).toStartWith(url)
         expect(sent()).toEqual([text])
 
-        // With a photo, and next to a post by hand that starts the same and a visitor's on the Page.
+        // With a photo, and next to a newer post by hand that starts the same, and a visitor's on the Page.
         up5.clear()
         const later = Date.now() + 5000
-        up5.state.xPosts.unshift({ id: '19', by: '42', text: 'Sale tomorrow', at: later })
-        up5.state.fbPosts.unshift({
-          id: '555_19',
-          message: 'Sale',
-          created_time: new Date(later).toISOString(),
-          from: { id: '9' },
-        })
+        const id = '1900000000000000019'
+        up5.state.xPosts.unshift({ id, by: '42', text: 'Sale tomorrow', at: later })
+        for (const [message, by] of [
+          ['Sale', '9'],
+          ['Sale tomorrow', '555'],
+        ])
+          up5.state.fbPosts.unshift({
+            id: `555_${by}19`,
+            message,
+            created_time: new Date(later).toISOString(),
+            from: { id: by },
+          })
         after[path] = { ...error }
         const m = await uploadPng(c5, 'sale.png')
         const sale = await c5.ok('posts.save', {
@@ -2313,6 +2318,26 @@ describe('a platform that answers oddly', () => {
     })
     expect((await settled(p.id)).targets[0].error).toContain('Not sure Facebook got the post')
     expect(posted('/555/feed')).toEqual(['Once on FB'])
+
+    up5.clear()
+    // Nor one with a link, which goes out as words only when Facebook refuses the link.
+    after['/555/feed'] = unexpected()
+    const text = 'Our menu: https://example.com/menu'
+    const l = await c5.ok('posts.save', { channels: ['facebook'], text, action: 'now' })
+    expect((await settled(l.id)).targets[0].error).toContain('Not sure Facebook got the post')
+    expect(posted('/555/feed')).toEqual([text])
+
+    // Nor a video.
+    after['/555/videos'] = unexpected()
+    const clip = await uploadMp4(c5)
+    const v = await c5.ok('posts.save', {
+      channels: ['facebook'],
+      text: 'Clip on FB',
+      media: [{ id: clip.id }],
+      action: 'now',
+    })
+    expect((await settled(v.id)).targets[0].error).toContain('Not sure Facebook got the post')
+    expect(posted('/555/videos')).toHaveLength(1)
 
     up5.clear()
     after['/comments'] = unexpected()
