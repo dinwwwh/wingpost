@@ -324,9 +324,11 @@ export function Queue() {
                   <span className="qr-body">
                     <span className="qr-text">{postText(p)}</span>
                     <span className="qr-meta">
-                      <span className="chs">
-                        <Chips ids={p.channels} />
-                      </span>
+                      {p.channels.length > 0 && (
+                        <span className="chs">
+                          <Chips ids={p.channels} />
+                        </span>
+                      )}
                       {p.media.length > 0 && (
                         <span className="row" style={{ gap: 4 }}>
                           <Icon n="image" /> {mediaLabel(p.media)}
@@ -335,6 +337,10 @@ export function Queue() {
                       {/* Failed, or held to try again later ("Trying again at 3:22 AM"). */}
                       {(p.status === 'failed' || p.status === 'scheduled') && p.failReason && (
                         <span className="muted small">{p.failReason}</span>
+                      )}
+                      {/* An AI agent's, or another device's. */}
+                      {p.status === 'draft' && p.createdBy && p.createdBy !== state.actor.name && (
+                        <span className="muted small">Written by {p.createdBy}</span>
                       )}
                     </span>
                   </span>
