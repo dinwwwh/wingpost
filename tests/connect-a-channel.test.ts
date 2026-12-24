@@ -469,6 +469,8 @@ describe('connecting a channel', () => {
       // Meta keeps the permissions in the configuration, and refuses them in the link.
       expect(auth.searchParams.get('config_id')).toBe('777000')
       expect(auth.searchParams.has('scope')).toBe(false)
+      expect(auth.searchParams.get('client_id')).toBe('123')
+      expect(auth.searchParams.get('response_type')).toBe('code')
       const ig = await channel(c)
       expect(ig).toMatchObject({
         status: 'ok',
@@ -493,12 +495,12 @@ describe('connecting a channel', () => {
       const p = await c.ok('posts.save', { ...save, action: 'now' })
       await waitForPost(c, p.id, 'published')
       await c.ok('settings.savePublicUrl', { url: s.base })
+      await c.ok('posts.remove', { id: p.id })
+      await until(async () => (await c.call('posts.get', { id: p.id })).status === 404)
       const out = up.find((x) => x.path.endsWith('/media_publish') && x.host.includes('facebook'))
       expect(out.map((x) => [x.path, x.headers.authorization])).toEqual([
         ['/v25.0/98/media_publish', 'Bearer config-token'],
       ])
-      await c.ok('posts.remove', { id: p.id })
-      await until(async () => (await c.call('posts.get', { id: p.id })).status === 404)
       // Signing in again keeps the account picked.
       await signInOn(c, 'instagram-fb')
       expect((await channel(c)).account.handle).toBe('@shop.insta')
@@ -507,7 +509,12 @@ describe('connecting a channel', () => {
     test.each([
       [
         'the sign-in names it',
-        { granular_scopes: [{ scope: 'instagram_basic', target_ids: ['99'] }] },
+        {
+          granular_scopes: [
+            { scope: 'pages_show_list', target_ids: ['98'] },
+            { scope: 'instagram_basic', target_ids: ['99'] },
+          ],
+        },
         [],
       ],
       ['the business portfolio has it', {}, ['99']],
@@ -538,6 +545,27 @@ describe('connecting a channel', () => {
       await connect(c)
       expect(new Date((await channel(c)).signInEnds).getTime()).toBe(at * 1000)
     })
+  })
+
+  test('a Facebook configuration that signs in the person, not the business, lasts too', async () => {
+    const c = await signIn(s)
+    await c.ok('channels.add', { platform: 'facebook' })
+    await c.ok('channels.saveKeys', {
+      id: 'facebook',
+      keys: { appId: '123', appSecret: 'sec', configId: '777000' },
+    })
+    up.clear()
+    up.state.metaToken = { type: 'USER', expires_at: Math.floor(Date.now() / 1000) + 3600 }
+    try {
+      await signInOn(c, 'facebook')
+    } finally {
+      up.state.metaToken = undefined
+    }
+    // Its one-hour token was swapped for a long one.
+    expect(up.find((x) => x.query.grant_type === 'fb_exchange_token')).toHaveLength(1)
+    const fb = (await c.ok<any[]>('channels.list')).find((x) => x.id === 'facebook')
+    expect(fb).toMatchObject({ status: 'ok', account: { name: 'My Page' }, signInEnds: null })
+    await c.ok('channels.remove', { id: 'facebook' })
   })
 
   test('a sign-in started and never finished is forgotten once it expires', async () => {
