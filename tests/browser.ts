@@ -34,6 +34,18 @@ export const see = async (l: Locator, text?: string | RegExp) => {
     throw new Error(`${String(e)}\nOn ${l.page().url()}:\n${saw}`, { cause: e })
   }
 }
+/**
+ * What the page's next look at the server, a minute on, shows. A look while an older answer is
+ * still on its way shares that one, so there may be a second.
+ */
+export const nextLook = async (l: Locator, text: string) => {
+  const it = l.filter({ hasText: text }).first()
+  for (let i = 0; i < 5 && !(await it.isVisible()); i++) {
+    await l.page().clock.fastForward(61_000)
+    await it.waitFor({ timeout: 3000 }).catch(() => {})
+  }
+  await see(l, text)
+}
 // Hidden, and a closed dialog's Back step done (a page load during it is cut off).
 export const gone = async (l: Locator) => {
   await l.first().waitFor({ state: 'hidden', timeout: T })

@@ -6,7 +6,20 @@ import { join } from 'node:path'
 import { type Browser, chromium, devices, type Locator, type Page, type Route } from 'playwright'
 
 import { type Scope, SCOPE_LABEL } from '../src/core/scopes'
-import { browser, errors, gone, login, openBrowser, s, see, shot, T, track, up } from './browser'
+import {
+  browser,
+  errors,
+  gone,
+  login,
+  nextLook,
+  openBrowser,
+  s,
+  see,
+  shot,
+  T,
+  track,
+  up,
+} from './browser'
 import {
   connectAll,
   connectMastodon,
@@ -366,14 +379,15 @@ describe('the inbox, media and analytics pages', () => {
     await page.getByRole('button', { name: /^Unread/ }).click()
     await see(all)
     await shot(page, '08f-inbox-unread')
-    // Comes in before the page has looked again.
-    await page.route('**/api/rpc/inbox/threads*', (r) => r.abort())
-    up.state.xMentions = [mention(5)]
-    await c.ok('inbox.sync')
+    // Another comes in just after the click.
+    await page.route('**/api/rpc/inbox/markAllRead', async (r) => {
+      up.state.xMentions = [mention(5)]
+      await c.ok('inbox.sync')
+      await r.continue()
+    })
     await all.click()
     await see(page.locator('.toast'), 'All marked as read')
     expect((await unread()).map((t: any) => t.snippet)).toEqual(['Busy comment 5'])
-    await page.unroute('**/api/rpc/inbox/threads*')
     await page.reload()
     await see(page.locator('.th').first(), 'Busy comment 5')
     expect((await c.ok<any[]>('audit.list', {}))[0].summary).toBe(
@@ -499,8 +513,7 @@ describe('the inbox, media and analytics pages', () => {
     // A background check brings the next message; the list's next look shows it in the pane too.
     up.state.xMentions = [mention('971', 'Second question'), mention('970', 'First question')]
     await c.ok('inbox.sync')
-    await page.clock.fastForward(61_000)
-    await see(page.locator('.ib-pane'), 'Second question')
+    await nextLook(page.locator('.ib-pane'), 'Second question')
     await gone(page.locator('.th .udot'))
     // Done just as a third comes in, not yet on screen: that one keeps it open, and it shows.
     const list = Promise.withResolvers<void>()
@@ -528,8 +541,7 @@ describe('the inbox, media and analytics pages', () => {
       ...up.state.xMentions,
     ]
     await c.ok('inbox.sync')
-    await page.clock.fastForward(61_000)
-    await see(page.locator('.ib-pane'), 'Late one')
+    await nextLook(page.locator('.ib-pane'), 'Late one')
     await see(page.locator('.ib-pane'), 'Answering all')
     await page.locator('.ib-head').getByRole('button', { name: 'Done' }).click()
     await see(page.locator('.toast'), 'Marked as done')
@@ -1002,8 +1014,7 @@ describe('the inbox, media and analytics pages', () => {
       created_at: new Date().toISOString(),
     })
     await c.ok('inbox.sync')
-    await page.clock.fastForward(61_000)
-    await see(page.locator('.msg'), 'Hello again')
+    await nextLook(page.locator('.msg'), 'Hello again')
     await box.fill('mo cua')
     await see(rows, 'Hello again')
     // Marked done, it is under Done: the counts say so.
@@ -1112,8 +1123,7 @@ describe('the Inbox screen', () => {
       ...up2.state.xMentions,
     ]
     expect((await api.ok('inbox.sync')).added).toBe(1)
-    await page.clock.fastForward(61_000)
-    await see(page.locator('.ib-pane .bubble'), 'Where can I buy it?')
+    await nextLook(page.locator('.ib-pane .bubble'), 'Where can I buy it?')
     await page.close()
   })
 
@@ -1162,8 +1172,7 @@ describe('the Inbox screen', () => {
     await page.goto(base + 'inbox')
     await see(page.locator('.ib-pane .bubble'), 'Old account question')
     await api.ok('channels.remove', { id: 'x' })
-    await page.clock.fastForward(61_000)
-    await see(page.locator('.ib-list .empty'), 'All caught up.')
+    await nextLook(page.locator('.ib-list .empty'), 'All caught up.')
     await gone(page.locator('.ib-pane .bubble'))
     expect(await page.locator('#reply-in').count()).toBe(0)
     await page.close()
@@ -1903,8 +1912,7 @@ describe('the Inbox on a computer', () => {
       await see(page.locator('.ib-pane .bubble'), 'First message')
       up.state.xMentions = [mention('872', '7', 'Second message'), ...up.state.xMentions]
       await api.ok('inbox.sync')
-      await page.clock.fastForward(61_000)
-      await see(page.locator('.ib-pane .bubble'), 'Second message')
+      await nextLook(page.locator('.ib-pane .bubble'), 'Second message')
       const live = await page
         .locator('.ib-pane .bubble', { hasText: 'Second message' })
         .evaluate((el) => !!el.closest('[aria-live], [role=log], [role=status], [role=alert]'))

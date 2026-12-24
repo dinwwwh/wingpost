@@ -159,14 +159,17 @@ function AddAccount({ onAdded, first }: { onAdded: (id: string) => void; first?:
       }),
     )
   const all = q.data ?? []
-  const ways = [
-    ['Quick to connect', all.filter((x) => !x.oauth && !x.appOf)],
-    ['With a developer app of your own (each has a guide)', all.filter((x) => x.oauth)],
+  // A heading comes with its platforms, not before they have loaded.
+  const ways = (
     [
-      'Without a developer app: through Zernio, a paid service, with one API key',
-      all.filter((x) => x.appOf),
-    ],
-  ] as const
+      ['Quick to connect', all.filter((x) => !x.oauth && !x.appOf)],
+      ['With a developer app of your own (each has a guide)', all.filter((x) => x.oauth)],
+      [
+        'Without a developer app: through Zernio, a paid service, with one API key',
+        all.filter((x) => x.appOf),
+      ],
+    ] as const
+  ).filter(([, list]) => list.length)
   const choose = (x: NonNullable<typeof q.data>[number]) => {
     if (!x.apps?.length) return void add(x.id, null)
     setPick(x.id)
