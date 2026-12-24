@@ -246,8 +246,17 @@ export class PartlyRead<T = RemoteReply[]> extends Error {
 /** A part already out was deleted on the platform, so the rest has nothing to go under. */
 export class PartGoneError extends SetupError {}
 
-/** Item `i` of a post, sent with `progress.key(i)` some time after `since`; `done` went out before it. */
-export type LostItem = { i: number; key: string; text: string; since: Date; done: string[] }
+/** Item `i` of a post, sent with `progress.key(i)` some time after `since`. */
+export type LostItem = {
+  i: number
+  key: string
+  text: string
+  /** It has photos or a video. */
+  files: boolean
+  since: Date
+  /** What went out before it. */
+  done: string[]
+}
 
 export interface Platform {
   id: string

@@ -481,7 +481,13 @@ export function startUpstream() {
           const id = String(1800000000000000000n + BigInt(++seq))
           // The account's own posts, for its timeline.
           const by = auth.includes('oauth_token="at2"') ? '43' : '42'
-          state.xPosts.unshift({ id, by, reply: !!body.reply, text: body.text, at: Date.now() })
+          state.xPosts.unshift({
+            id,
+            by,
+            reply: !!body.reply,
+            text: body.media ? `${body.text} https://x.com/pic` : body.text,
+            at: Date.now(),
+          })
           return json({ data: { id, text: body.text } })
         }
         if (p.startsWith('/2/tweets/') && req.method === 'DELETE')
@@ -711,7 +717,12 @@ export function startUpstream() {
           })
         if (p.endsWith('/555/feed') && req.method === 'POST') {
           const id = `555_${++seq}`
-          state.fbPosts.unshift({ id, message: body.message, created_time: metaTime(Date.now()) })
+          state.fbPosts.unshift({
+            id,
+            message: body.message,
+            created_time: metaTime(Date.now()),
+            from: { id: '555' },
+          })
           return json({ id })
         }
         if (p.endsWith('/555/videos')) return json({ id: `v${++seq}` })
@@ -769,7 +780,7 @@ export function startUpstream() {
           return json({ data: state.behind ? [] : state.fbPosts.filter((x) => x.under === under) })
         if (p.endsWith('/comments')) {
           const id = `c${++seq}`
-          state.fbPosts.unshift({ id, under, message: body?.message })
+          state.fbPosts.unshift({ id, under, message: body?.message, from: { id: '555' } })
           return json({ id })
         }
         if (/\/555_\d+$/.test(p)) {

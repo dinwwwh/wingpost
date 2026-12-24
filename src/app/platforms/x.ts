@@ -189,6 +189,11 @@ async function uploadMedia(ctx: PlatformCtx, m: MediaFile): Promise<string> {
 
 /** X sends post text with &, < and > as HTML entities. */
 const unescape = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+/**
+ * A post's words. One over 280 characters comes cut off, with its whole text in note_tweet
+ * (note_post in X's newest API description, which says post for tweet).
+ */
+const fullText = (t: any): string => unescape((t.note_tweet ?? t.note_post)?.text ?? t.text)
 
 /** X counts every URL as 23 characters. */
 export const x: Platform = {
@@ -351,17 +356,21 @@ export const x: Platform = {
     return { id: ids[0], url: `https://x.com/${user}/status/${ids[0]}` }
   },
 
-  /** X changes links in the text, so the words before the first one are compared. */
-  async find(ctx, { text, since, done }) {
+  async find(ctx, { text, files, since, done }) {
     const { userId } = tokenOf(ctx)
-    const words = text
-      .split(/\S+\.\S/)[0]
-      .slice(0, 200)
-      .trim()
-    if (!userId || !words) return undefined
-    const url = `${API}/users/${userId}/tweets?max_results=10&exclude=retweets&start_time=${since.toISOString()}`
+    // X makes links short and adds one for the files: each counts as the same mark.
+    const plain = (t: string) =>
+      t
+        .replace(/\S+\.\S+/g, '🔗')
+        .split(/\s+/)
+        .join(' ')
+        .trim()
+    const words = plain(text)
+    if (!userId || !words.replace(/[🔗\s]/gu, '')) return undefined
+    const url = `${API}/users/${userId}/tweets?max_results=10&exclude=retweets&tweet.fields=note_tweet&start_time=${since.toISOString()}`
     const { data = [] } = await call(ctx, 'X posts', 'GET', url)
-    return data.find((t: any) => !done.includes(t.id) && unescape(t.text).startsWith(words))?.id
+    const same = (t: string) => t === words || (files && t === `${words} 🔗`)
+    return data.find((t: any) => !done.includes(t.id) && same(plain(fullText(t))))?.id
   },
 
   async remove(ctx, { id }) {
@@ -408,9 +417,7 @@ export const x: Platform = {
           postRemoteId: t.conversation_id,
           authorName: u?.name ?? 'Someone',
           authorHandle: u?.username ? '@' + u.username : undefined,
-          // A reply over 280 characters comes cut off, with its whole text in note_tweet (note_post in
-          // X's newest API description, which says post for tweet).
-          text: unescape((t.note_tweet ?? t.note_post)?.text ?? t.text),
+          text: fullText(t),
           createdAt: new Date(t.created_at),
           replyRef: t.id,
         })

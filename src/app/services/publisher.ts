@@ -211,14 +211,16 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
             i,
             key: key(i),
             text: texts[i] ?? '',
+            files: !i && files.length > 0,
             // A minute before: the two clocks may differ.
             since: shift(post.scheduledAt ?? post.createdAt, -60_000),
             done,
           })
         } catch (e) {
           const why = said(e, ctx.log)
-          // Not allowed to look (a permission, no credits left): it stays unknown.
-          if (e instanceof ApiError && !isRetryable(e)) return fail(doubt(why, tg.sending))
+          if (e instanceof AuthExpiredError) channels.markExpired(inst, ctx, why)
+          // Not allowed to look (signed out, a permission, no credits left): it stays unknown.
+          if (!isRetryable(e)) return fail(doubt(why, tg.sending))
           // The lookup itself failed: look again on the next try.
           const msg = last ? doubt(why, tg.sending) : why
           waits.set(id, 0)

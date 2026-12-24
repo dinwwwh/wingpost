@@ -2114,6 +2114,29 @@ describe('a platform that answers oddly', () => {
         expect(t.remoteUrl).toStartWith(url)
         expect(sent()).toEqual([text])
 
+        // With a photo, and next to a post by hand that starts the same and a visitor's on the Page.
+        up5.clear()
+        const later = Date.now() + 5000
+        up5.state.xPosts.unshift({ id: '19', by: '42', text: 'Sale tomorrow', at: later })
+        up5.state.fbPosts.unshift({
+          id: '555_19',
+          message: 'Sale',
+          created_time: new Date(later).toISOString(),
+          from: { id: '9' },
+        })
+        after[path] = { ...error }
+        const m = await uploadPng(c5, 'sale.png')
+        const sale = await c5.ok('posts.save', {
+          channels: [ch],
+          text: 'Sale',
+          media: [{ id: m.id }],
+          action: 'now',
+        })
+        const s = (await settled(sale.id)).targets[0]
+        expect(s.error).toBeNull()
+        expect(s.remoteId).not.toEndWith('19')
+        expect(sent()).toEqual(['Sale'])
+
         // A later part too; the rest goes on under it.
         up5.clear()
         after[ch === 'x' ? path : '/comments'] = { ...error, skip: ch === 'x' ? 1 : 0 }
@@ -2132,6 +2155,30 @@ describe('a platform that answers oddly', () => {
       }
     },
   )
+
+  test('a post that may be out, on an account signed out meanwhile, says so and asks to reconnect', async () => {
+    after['/555/feed'] = { status: 500, body: { error: { message: 'Oops', code: 1 } }, times: 1 }
+    const read = 'graph.facebook.com/v25.0/555/feed'
+    up5.fail[read] = {
+      status: 400,
+      method: 'GET',
+      times: 9,
+      body: { error: { message: 'Session expired', type: 'OAuthException', code: 190 } },
+    }
+    try {
+      const p = await c5.ok('posts.save', { channels: ['facebook'], text: 'Out?', action: 'now' })
+      const { error } = (await settled(p.id)).targets[0]
+      expect(error).toContain('Reconnect Facebook')
+      expect(error).toContain('Not sure Facebook got the post')
+      expect(up5.fail[read].times).toBe(8) // not asked again
+      const list = await c5.ok<any[]>('channels.list')
+      expect(list.find((x) => x.id === 'facebook').status).toBe('expired')
+    } finally {
+      delete up5.fail[read]
+      delete after['/555/feed']
+      await connectAll(c5)
+    }
+  })
 
   test('a Facebook post, a Facebook thread comment or an Instagram first comment Meta answered "unexpected error" for is not sent twice', async () => {
     const unexpected = () => ({

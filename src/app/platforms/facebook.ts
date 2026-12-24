@@ -1,6 +1,8 @@
 import { BRAND } from '../../brand'
+import { firstLink } from './count'
 import { graphJson, insights, metaDelete, metricsOf, NotThere, SHOWS } from './meta'
 import {
+  ApiError,
   jsonOrThrow,
   type MediaFile,
   named,
@@ -324,8 +326,21 @@ export const facebook: Platform = {
         const params: Record<string, string> = { message: text }
         for (const [i, id] of ids.entries())
           params[`attached_media[${i}]`] = JSON.stringify({ media_fbid: id })
+        const post = (link?: string) =>
+          graph(ctx, `${t.pageId}/feed`, {
+            method: 'POST',
+            params: link ? { ...params, link } : params,
+          })
+        // Facebook shows a preview only for a link sent as one, not for one in the words.
+        const link = media.length ? undefined : firstLink(text, true)
         progress.sending(0)
-        postId = (await graph(ctx, `${t.pageId}/feed`, { method: 'POST', params })).id as string
+        const r = await post(link).catch((e) => {
+          // A page Facebook cannot read or show: the words go out without a preview.
+          if (link && e instanceof ApiError && [400, 403].includes(e.status) && !e.retryable)
+            return post()
+          throw e
+        })
+        postId = r.id as string
       }
       progress.created(0, postId)
     }
@@ -349,12 +364,20 @@ export const facebook: Platform = {
 
   async find(ctx, { i, text, since, done }) {
     if (!text) return undefined
-    const params: Record<string, string> = i
-      ? { fields: 'id,message', order: 'reverse_chronological' }
-      : { fields: 'id,message', since: String(Math.floor(since.getTime() / 1000)) }
-    const path = i ? `${done[0]}/comments` : `${page(ctx).pageId}/feed`
+    const { pageId } = page(ctx)
+    const params: Record<string, string> = {
+      fields: 'id,message,from',
+      ...(i
+        ? { order: 'reverse_chronological' }
+        : { since: String(Math.floor(since.getTime() / 1000)) }),
+    }
+    const path = i ? `${done[0]}/comments` : `${pageId}/feed`
     const { data = [] } = await graph(ctx, path, { params })
-    return data.find((x: any) => !done.includes(x.id) && x.message?.trim() === text.trim())?.id
+    // Not a reader's with the same words.
+    return data.find(
+      (x: any) =>
+        x.from?.id === pageId && !done.includes(x.id) && x.message?.trim() === text.trim(),
+    )?.id
   },
 
   async remove(ctx, { id, i }) {
