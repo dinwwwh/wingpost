@@ -311,6 +311,7 @@ export const x: Platform = {
     maxAlt: 1000,
     maxImages: 20,
     maxImageBytes: 5_000_000,
+    maxSide: 8192,
     maxGifBytes: 15_000_000,
     gifAlone: true,
     videoTypes: ['video/mp4', 'video/quicktime'],

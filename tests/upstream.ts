@@ -167,6 +167,7 @@ export function startUpstream() {
     mastoMaxFiles: 4, // and files
     xSubscription: 'None', // the X account's paid plan
     mastoMaxImage: undefined as number | undefined, // bytes per image, when the server says
+    mastoMaxPixels: undefined as number | undefined, // and pixels
     // Threads (sign-in code good-code; containers and posts by id; replies by post id)
     thContainers: {} as Record<string, any>,
     thPosts: [] as { id: string; container: string; at?: number }[], // newest first
@@ -244,8 +245,11 @@ export function startUpstream() {
       body = Object.fromEntries(
         [...f.entries()].map(([k, v]) => [
           k,
-          // A video's still is kept whole, to look at.
-          typeof v === 'string' || k === 'thumbnail'
+          // A video's still, a Mastodon photo and what goes to X are kept whole, to look at.
+          typeof v === 'string' ||
+          k === 'thumbnail' ||
+          u.pathname.startsWith('/2/media/') ||
+          (u.pathname === '/api/v2/media' && (v as File).type.startsWith('image/'))
             ? v
             : `<file ${(v as File).name ?? 'blob'} ${(v as File).size}>`,
         ]),
@@ -896,7 +900,10 @@ export function startUpstream() {
                 max_characters: state.mastoMaxChars,
                 max_media_attachments: state.mastoMaxFiles,
               },
-              media_attachments: { image_size_limit: state.mastoMaxImage },
+              media_attachments: {
+                image_size_limit: state.mastoMaxImage,
+                image_matrix_limit: state.mastoMaxPixels,
+              },
             },
           })
         if (p === '/api/v1/apps/verify_credentials')

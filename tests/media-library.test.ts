@@ -66,6 +66,11 @@ describe('media library', () => {
     // Made once and kept: the next ask gets the same copy, and the copy has no link of its own.
     expect(await (await c.fetch(`${m.path}?thumb`)).bytes()).toEqual(bytes)
     expect((await c.fetch(`${m.path}.thumb.webp`)).status).toBe(404)
+    // A long screenshot at 640 pixels would be only 64 wide: it stays larger.
+    const page = await upload(c, photo(900, 9000, false, true), 'whole page.png')
+    const long = await (await c.fetch(`${page.path}?thumb`)).bytes()
+    expect(await new Bun.Image(long).metadata()).toMatchObject({ width: 157, height: 1568 })
+    await c.ok('media.remove', { id: page.id })
     // A GIF comes whole, so it keeps moving.
     const g = await upload(c, 'GIF89a\x01\0\x01\0\0\0\0;', 'move.gif')
     const whole = await c.fetch(`${g.path}?thumb`)
@@ -561,6 +566,8 @@ describe('where a photo was taken', () => {
       await waitForPost(c, p.id, 'published')
       const sent: Uint8Array = up.find((x) => x.path.endsWith('uploadBlob'))[0].body
       expect(Buffer.from(sent).includes(gpsTiff())).toBe(false)
+      // It stays the type it was, so see-through parts do not turn black.
+      expect((await new Bun.Image(sent).metadata()).format).toBe(name.split('.')[1] as 'png')
     }
   })
 })

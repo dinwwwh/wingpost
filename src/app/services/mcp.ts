@@ -595,7 +595,7 @@ const ALL: Tool[] = [
   },
   {
     id: 'view_media',
-    desc: 'Look at a photo in the library, or a still of a video (at most 640 px wide or high), to write about it or describe it',
+    desc: 'Look at a photo in the library, or a still of a video (a small copy), to write about it or describe it',
     scope: 'read',
     input: z.strictObject({ media_id: mediaId }),
     run: async (inst, a) => {
