@@ -121,10 +121,10 @@ export function FailBar({ review }: { review?: () => void }) {
   const n = state.counts.failed
   if (!n) return null
   // Only Write access can try a post again.
-  const why = canWrite ? 'to see why and try again' : 'to see why'
+  const why = canWrite ? 'See why and try again' : 'See why'
   return (
     <Bar
-      text={`${plural(n, 'post')} failed to publish. Open ${n === 1 ? 'it' : 'each one'} ${why}.`}
+      text={`${plural(n, 'post')} failed to publish. ${why}.`}
       button="Review"
       to={() => {
         // The count is for every channel: show them all, or the failed post may not be listed.

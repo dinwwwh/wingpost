@@ -24,7 +24,14 @@ import { Icon } from '../ui'
 const LINKS_BARE = ['x', 'bluesky', 'threads', 'facebook', 'telegram']
 
 type Chan = State['channels'][number]
-type PvMedia = { id: string; kind: string; alt: string; path?: string }
+type PvMedia = {
+  id: string
+  kind: string
+  alt: string
+  path?: string
+  width: number | null
+  height: number | null
+}
 
 export function Preview({
   c,
@@ -659,7 +666,13 @@ function Discord({ p, parts: [text, ...more] }: { p: Look; parts: string[] }) {
 /** Instagram: the photo or reel first (a carousel one photo at a time), the caption after the name, the first comment under it. */
 function Instagram({ p, parts: [text, ...comments] }: { p: Look; parts: string[] }) {
   const user = p.handle.replace(/^@/, '') || p.name
-  const [first, ...rest] = p.files
+  const [picked, setAt] = React.useState(0)
+  const n = p.files.length
+  // Photos taken out meanwhile: the last one left.
+  const at = Math.min(picked, n - 1)
+  // Every photo is cut to the shape of the first, and shown so.
+  const shapes = p.files.map((m) => (m.width && m.height ? m.width / m.height : 0))
+  const cuts = shapes[0] > 0 && shapes.some((x) => x && Math.abs(x / shapes[0] - 1) > 0.02)
   return (
     <div className="pvi">
       <div className="pvi-h">
@@ -667,18 +680,48 @@ function Instagram({ p, parts: [text, ...comments] }: { p: Look; parts: string[]
         <span className="pv-name grow">{user}</span>
         <Icon n="more" />
       </div>
-      {first ? (
-        <div className="pvm pvm-one">
-          <Pic m={first} alt={false} />
+      {n ? (
+        <div className="pvm pvm-one pvi-pics">
+          <Pic m={p.files[0]} alt={false} />
+          {at > 0 && (
+            <div className="pvi-over">
+              <Pic key={p.files[at].id} m={p.files[at]} alt={false} />
+            </div>
+          )}
+          {at > 0 && (
+            <button
+              type="button"
+              className="pvi-go"
+              aria-label="Photo before"
+              onClick={() => setAt(at - 1)}
+            >
+              <Icon n="back" />
+            </button>
+          )}
+          {at < n - 1 && (
+            <button
+              type="button"
+              className="pvi-go pvi-next"
+              aria-label="Next photo"
+              onClick={() => setAt(at + 1)}
+            >
+              <Icon n="next" />
+            </button>
+          )}
         </div>
       ) : (
         <div className="pvi-none muted small">Instagram needs a photo or video.</div>
       )}
-      {rest.length > 0 && (
-        <div className="pvi-dots" aria-label={`${p.files.length} photos`}>
+      {n > 1 && (
+        <div className="pvi-dots" role="img" aria-label={`Photo ${at + 1} of ${n}`}>
           {p.files.map((m, i) => (
-            <span key={m.id} className={i ? '' : 'on'} />
+            <span key={m.id} className={i === at ? 'on' : ''} />
           ))}
+        </div>
+      )}
+      {cuts && (
+        <div className="pvi-cut muted small">
+          Instagram cuts every photo to the shape of the first one.
         </div>
       )}
       <Actions id="instagram" />

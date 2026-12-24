@@ -490,6 +490,8 @@ export function Calendar() {
             {days.map((d) => {
               const p = parts(d)
               const list = byDay.get(d) ?? []
+              // This week starts at today, after the days gone by that had posts.
+              if (q.data && !list.length && d < t && days.includes(t)) return null
               return (
                 <section key={d} data-day={d} className={d === t ? 'ag-day ag-today' : 'ag-day'}>
                   <div className="ag-h">

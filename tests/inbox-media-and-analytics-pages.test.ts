@@ -91,6 +91,12 @@ describe('the inbox, media and analytics pages', () => {
     await page.getByRole('button', { name: 'Analytics' }).click()
     await see(page.locator('.kpi').nth(1), '500')
     await shot(page, '09-analytics')
+    // By channel, Bluesky has no views to show, but its engagements count like X's.
+    const sky = page.locator('.chrow').filter({ has: page.locator('.t-bluesky') })
+    await see(sky.locator('.cheng'), '13')
+    expect(await sky.locator('.share-bar').boundingBox()).toMatchObject({
+      width: expect.toSatisfy((w: number) => w > 5),
+    })
     // A top post opens as its channel got it, to read it whole or use it again.
     await page.getByRole('button', { name: 'Analytics day in the sky' }).click()
     await see(page.getByRole('dialog'), 'Duplicate')
@@ -99,6 +105,7 @@ describe('the inbox, media and analytics pages', () => {
     await gone(page.getByRole('dialog'))
     await page.setViewportSize({ width: 390, height: 844 })
     await see(page.locator('.kpi').nth(1), '500')
+    await see(sky.locator('.cheng'), '13')
     await shot(page, '09b-phone-analytics')
     await page.close()
   })

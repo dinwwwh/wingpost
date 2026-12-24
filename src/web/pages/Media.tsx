@@ -99,7 +99,7 @@ async function stillOf(f: File): Promise<Blob | null> {
   }
 }
 
-type Uploaded = Pick<MediaItem, 'id' | 'name' | 'kind' | 'alt' | 'path'>
+type Uploaded = Pick<MediaItem, 'id' | 'name' | 'kind' | 'alt' | 'path' | 'width' | 'height'>
 
 /** Sends one file, a large one in pieces, and returns it as the library has it. */
 async function sendWhole(f: File, signal: AbortSignal, sent: (part: number) => void) {

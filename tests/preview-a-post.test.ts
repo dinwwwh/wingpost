@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
 import { type Browser, chromium, devices, type Locator, type Page } from 'playwright'
 
+import { gone, shot } from './browser'
 import {
   type Client,
   connectAll,
@@ -12,11 +13,13 @@ import {
   connectMastodon,
   connectTelegram,
   cutOff,
+  photo,
   type Server,
   signIn,
   signInOn,
   startServer,
   until,
+  upload,
   uploadMp4,
   uploadPng,
   waitForPost,
@@ -428,6 +431,34 @@ describe('the preview shows what is sent, and link cards read safely', () => {
       const text = (await pv.locator('.pv-text').first().boundingBox())!
       expect(more.y).toBeGreaterThanOrEqual(text.y)
       expect(more.y + more.height).toBeLessThanOrEqual(text.y + text.height + 2)
+      await close()
+    })
+
+    test('an Instagram carousel shows one photo at a time, each cut to the shape of the first', async () => {
+      const tall = await upload(c, photo(800, 1000), 'tall.png')
+      const wide = await upload(c, photo(1200, 800), 'wide.png')
+      const pv = await preview(
+        { channels: ['instagram'], text: 'Two', media: [{ id: tall.id }, { id: wide.id }] },
+        'Instagram',
+      )
+      const cut = pv.getByText('Instagram cuts every photo to the shape of the first one.')
+      await see(cut)
+      const shape = async (n: number) => {
+        const b = (await pv.locator('.pvi-pics img').nth(n).boundingBox())!
+        return b.width / b.height
+      }
+      await pv.getByRole('button', { name: 'Next photo' }).click()
+      await see(pv.getByRole('img', { name: 'Photo 2 of 2' }))
+      expect(await pv.locator('.pvi-pics img').nth(1).getAttribute('src')).toContain(wide.path)
+      await until(async () => Math.abs((await shape(0)) - 0.8) < 0.02)
+      expect(await shape(1)).toBeCloseTo(await shape(0), 2)
+      await shot(page, 'preview-carousel')
+      // The last one: only the way back is left.
+      expect(await pv.getByRole('button', { name: 'Next photo' }).count()).toBe(0)
+      // Without the wide one, nothing is cut.
+      await page.getByRole('dialog').getByRole('button', { name: 'Remove wide.png' }).click()
+      await gone(cut)
+      expect(await pv.getByRole('button', { name: 'Photo before' }).count()).toBe(0)
       await close()
     })
 

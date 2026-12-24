@@ -44,7 +44,15 @@ import {
 import { Thumb, useUploads, withWords } from './Media'
 import { Preview } from './Preview'
 
-type M = { id: string; name: string; kind: string; alt: string; path?: string }
+type M = {
+  id: string
+  name: string
+  kind: string
+  alt: string
+  path?: string
+  width: number | null
+  height: number | null
+}
 /** What a new post starts from: a post as shown. */
 type Copy = Pick<Post, 'text' | 'thread' | 'firstComment' | 'overrides' | 'channels'> & {
   media: M[]
@@ -131,7 +139,15 @@ type Unsent = {
 const unsentKey = (post: Post | null) => (post ? `${UNSENT}:${post.id}` : UNSENT)
 /** The files as kept with unsent words: what the composer shows of them. */
 const files = (ms: M[]) =>
-  ms.map(({ id, name, kind, alt, path }) => ({ id, name, kind, alt, path }))
+  ms.map(({ id, name, kind, alt, path, width, height }) => ({
+    id,
+    name,
+    kind,
+    alt,
+    path,
+    width,
+    height,
+  }))
 const asSaved = (post: Copy): Unsent => ({
   text: post.text,
   thread: post.thread,

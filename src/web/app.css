@@ -331,6 +331,14 @@ a.ghost {
   display: flex;
   align-items: center;
 }
+/* By channel: the number of engagements, then its share as a bar */
+.cheng {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+}
+
 /* Sign-in: the command wraps between words; the 6 code boxes share one width, with an empty column as the gap */
 .term-body {
   white-space: pre-wrap;
@@ -369,7 +377,16 @@ a.ghost {
     visibility: hidden;
   }
   .chrow {
-    grid-template-columns: minmax(0, 1fr) 92px 72px;
+    /* As wide as their headings, whatever the font. */
+    grid-template-columns: minmax(0, 1fr) 92px 96px;
+  }
+  /* By channel: engagements, which every platform reports, not the rate. */
+  .chrow > :nth-child(4),
+  .cheng .share {
+    display: none;
+  }
+  .chrow > :nth-child(5) {
+    display: block;
   }
   .trow {
     /* As wide as the ENGAGEMENTS heading, whatever the font. */
@@ -1710,6 +1727,45 @@ button.mday-more:hover {
   justify-content: flex-start;
   gap: 16px;
   padding: 10px 12px 4px;
+}
+/* A carousel, one photo at a time, each cut to the shape of the first */
+.pvi-pics {
+  position: relative;
+}
+.pvm-one.pvi-pics .pvm-t img {
+  max-height: none;
+}
+.pvi-over {
+  position: absolute;
+  inset: 0;
+  display: flex;
+}
+.pvm-one .pvi-over .pvm-t :is(img, video) {
+  height: 100%;
+  max-height: none;
+}
+.pvi-go {
+  position: absolute;
+  top: calc(50% - 16px);
+  left: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.9);
+  color: var(--text);
+  cursor: pointer;
+}
+.pvi-next {
+  right: 8px;
+  left: auto;
+}
+.pvi-cut {
+  padding: 8px 12px 0;
 }
 .pvi-dots {
   display: flex;

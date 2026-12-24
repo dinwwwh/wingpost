@@ -68,7 +68,7 @@ describe('the calendar and the queue', () => {
     await waitForPost(api, p2.id, 'failed')
     const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
     await login(page, 'full', 'Laptop')
-    await see(page.locator('.fail-bar'), 'posts failed to publish. Open each one to see why')
+    await see(page.locator('.fail-bar'), 'posts failed to publish. See why')
     await api.ok('posts.remove', { id: p2.id })
     // The strip on the calendar leads to the failed post, which says why: even while showing
     // another channel's posts, since it counts them all.
@@ -114,28 +114,46 @@ describe('the calendar and the queue', () => {
     await page.close()
   })
 
-  test('on a phone, Today brings today into view, also late in the week', async () => {
-    await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')
-    const page = track(await browser.newPage(devices['iPhone 13']))
-    // The next Sunday: the last day of the week, under six others.
+  test('on a phone, the week starts at the days that matter, and Today brings today into view', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await api.ok('settings.finishSetup')
+    // The next Sunday: the last day of the week.
     const sunday = new Date()
     sunday.setUTCDate(sunday.getUTCDate() + ((7 - sunday.getUTCDay()) % 7))
     sunday.setUTCHours(12)
+    const page = track(await browser.newPage(devices['iPhone 13']))
     await page.clock.install({ time: sunday })
     await login(page, 'full', 'iPhone')
-    const top = () => page.locator('.ag-today').evaluate((e) => e.getBoundingClientRect().top)
-    const height = page.viewportSize()!.height
+    // Days gone by without a post are left out: nothing can be planned there.
     await see(page.locator('.ag-today'), 'No posts')
+    const today = page.locator('.ag-today')
+    expect(await page.locator('.ag-day', { hasText: 'No posts' }).count()).toBe(1)
+    // A busy Saturday above it.
+    const drafts = []
+    for (let i = 0; i < 12; i++)
+      drafts.push(
+        await api.ok('posts.save', {
+          channels: [],
+          text: `Saturday ${i}`,
+          action: 'draft',
+          scheduledAt: new Date(+sunday - 86400_000),
+        }),
+      )
+    await page.reload()
+    await see(page.locator('.ag-row').first())
+    const top = () => today.evaluate((e) => e.getBoundingClientRect().top)
+    const height = page.viewportSize()!.height
     expect(await top()).toBeGreaterThan(height)
-    await page.getByRole('button', { name: 'Today', exact: true }).click()
+    const go = page.getByRole('button', { name: 'Today', exact: true })
+    await go.click()
     expect(await top()).toBeLessThan(height - 100)
-    // From another week too.
+    // From another week too, where every day is listed.
     await page.getByRole('button', { name: 'Next week' }).click()
-    await page.getByRole('button', { name: 'Today', exact: true }).click()
-    await until(
-      async () => (await page.locator('.ag-today').count()) === 1 && (await top()) < height,
-    )
+    await until(async () => (await page.locator('.ag-day').count()) === 7)
+    await go.click()
+    await until(async () => (await today.count()) === 1 && (await top()) < height)
     await page.close()
+    for (const p of drafts) await api.ok('posts.remove', { id: p.id })
   })
 
   test('failed posts can be tried again all at once, except one that may be out already', async () => {
@@ -1020,7 +1038,7 @@ describe('the Calendar and Queue screens', () => {
     const { api, id } = await failOnX('Failed, seen by Draft')
     await api.ok('settings.setQueuePaused', { paused: true })
     const page = await open({ scope: 'draft' })
-    await shows(page.locator('.fail-bar'), '1 post failed to publish. Open it to see why.')
+    await shows(page.locator('.fail-bar'), '1 post failed to publish. See why.')
     await shows(page.locator('.qpaused'), 'Nothing will be published until it is resumed.')
     await api.ok('settings.setQueuePaused', { paused: false })
     await api.ok('posts.remove', { id })

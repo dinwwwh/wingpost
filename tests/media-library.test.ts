@@ -232,17 +232,30 @@ describe('media library', () => {
       const cut = await upload(c2, mp4(0), 'cut.mp4')
       truncateSync(join(s2.dataDir, cut.path), 1050)
       const logo = await upload(c2, photo(40, 40, true), 'logo.png')
+      const plain = await upload(c2, photo(40, 40), 'plain.png')
+      const clip = await upload(c2, mp4(12.5), 'clip.mp4')
+      expect(clip.seconds).toBe(12.5)
       await s2.stop()
-      // As uploaded before see-through parts were looked for.
+      // As uploaded before see-through parts were looked for, and videos measured.
       const db = serverDb(s2)
-      db.query('UPDATE media SET see_through = 0').run()
+      db.query('UPDATE media SET see_through = 0, seconds = NULL').run()
       db.query("DELETE FROM settings WHERE key = 'mediaMeasured'").run()
       db.close()
       const s3 = await startServer({ dataDir: s2.dataDir })
       try {
         const c3 = await signIn(s3)
         const { items } = await c3.ok('media.list')
-        expect(items.find((m: any) => m.id === logo.id).seeThrough).toBe(true)
+        const now = (m: { id: string }) => items.find((x: any) => x.id === m.id)
+        expect(now(logo).seeThrough).toBe(true)
+        expect(now(plain).seeThrough).toBe(false)
+        expect(now(clip).seconds).toBe(12.5)
+        // The newest first.
+        expect(items.map((m: any) => m.name)).toEqual([
+          'clip.mp4',
+          'plain.png',
+          'logo.png',
+          'cut.mp4',
+        ])
       } finally {
         await s3.stop()
       }
@@ -409,6 +422,18 @@ describe('a link a platform downloads a photo from', () => {
       expect(Buffer.from(await copy.arrayBuffer()).includes('Exif')).toBe(false)
       // The same link without "&jpeg", as anyone who sees it can try.
       expect((await anyone(link.search.replace('&jpeg', ''))).status).toBe(401)
+      // Nor one that ran out, or that someone made without the key only this server has.
+      const db = serverDb(s)
+      const { value } = db
+        .query("SELECT value FROM secrets WHERE name = 'media:link-key'")
+        .get() as { value: string }
+      db.close()
+      const signed = (exp: number, key?: string) =>
+        `?exp=${exp}&sig=${new Bun.CryptoHasher('sha256', key).update(`${link.pathname.slice('/media/'.length)}|${exp}|jpeg`).digest('hex')}&jpeg`
+      const hour = 3600_000
+      expect((await anyone(signed(Date.now() + hour, JSON.parse(value)))).status).toBe(200)
+      expect((await anyone(signed(Date.now() - hour, JSON.parse(value)))).status).toBe(401)
+      expect((await anyone(signed(Date.now() + hour))).status).toBe(401)
       // A copy that cannot be made (the file was damaged on disk) never falls back to the original.
       writeFileSync(join(s.dataDir, m.path), Buffer.alloc(4096, 7))
       expect((await anyone(link.search)).status).toBe(404)
@@ -422,6 +447,7 @@ test('a file a crash left half added, never in Media, is cleared at the next sta
   const a = await startServer()
   const c1 = await signIn(a, 'full', 'Owner')
   const kept = await uploadPng(c1, 'kept.png')
+  await c1.fetch(`${kept.path}?thumb`)
   await a.stop()
   // The crash came after the photo was saved, before it was added to the library.
   const dir = join(a.dataDir, 'media', '2026-01')
@@ -429,6 +455,9 @@ test('a file a crash left half added, never in Media, is cleared at the next sta
   const hours = (n: number) => new Date(Date.now() - n * 3600_000)
   for (const f of ['lost.png', 'lost.png.thumb.webp', 'new.png']) writeFileSync(join(dir, f), 'x')
   for (const f of ['lost.png', 'lost.png.thumb.webp']) utimesSync(join(dir, f), hours(2), hours(2))
+  // Files in Media are older still, as most are.
+  for (const f of [kept.path, `${kept.path}.thumb.webp`])
+    utimesSync(join(a.dataDir, f), hours(99), hours(99))
   const b = await startServer({ dataDir: a.dataDir })
   try {
     const file = join(b.dataDir, 'b.tar')
@@ -437,8 +466,9 @@ test('a file a crash left half added, never in Media, is cleared at the next sta
     const names = indexTar(file).map((e) => e.name)
     // One just written may still be on its way in: it stays.
     expect(names.filter((n) => n.startsWith('media/2026-01/'))).toEqual(['media/2026-01/new.png'])
-    // Files in Media stay.
+    // Files in Media stay, with their small copies.
     expect(names).toContain(kept.path)
+    expect(existsSync(join(b.dataDir, `${kept.path}.thumb.webp`))).toBe(true)
   } finally {
     await b.stop()
   }
