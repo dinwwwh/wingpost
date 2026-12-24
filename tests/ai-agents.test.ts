@@ -98,14 +98,34 @@ describe('AI agents over MCP', () => {
     const add = (url: string) => call(linker, 'upload_media', { name: 'dot.png', url })
     up.clear()
     expect((await add('https://files.example/moved')).isError).toBeFalsy() // a public redirect is fine
+    // Private, link-local (cloud metadata), carrier, test and multicast ranges: their first and last.
+    const inside = `
+      0.0.0.1 10.0.0.7 100.64.0.1 100.127.0.1 127.0.0.1 169.254.169.254 172.16.0.1 172.31.0.1
+      192.0.0.192 192.168.1.1 198.18.0.1 198.19.0.1 224.0.0.1 255.255.255.255 [::] [::1]
+      [::ffff:127.0.0.1] [fc00::1] [fd12::1] [fe80::1] [fec0::1] [ff02::1] [64:ff9b::10.0.0.7]
+      [64:ff9b:1::a9fe:a9fe]`
+    for (const host of inside.trim().split(/\s+/)) {
+      const r = await add(`http://${host}/pic.png`)
+      expect([host, r.isError, r.content[0].text]).toEqual([
+        host,
+        true,
+        expect.stringContaining('is a private address'),
+      ])
+    }
+    expect(up.find((x) => x.path === '/pic.png')).toEqual([])
+    // The addresses right beside them are asked.
+    const beside = `
+      1.0.0.1 9.0.0.1 11.0.0.1 100.63.0.1 100.128.0.1 126.0.0.1 128.0.0.1 169.253.0.1 172.15.0.1
+      172.32.0.1 192.0.1.1 192.167.0.1 192.169.0.1 198.17.0.1 198.20.0.1 223.0.0.1 8.254.0.1
+      8.168.0.1 8.64.0.1 8.18.0.1 8.0.0.1 [2001:db8::1] [64:ff9b::8.8.8.8]`
+    for (const host of beside.trim().split(/\s+/)) {
+      up.clear()
+      await add(`http://${host}/pic.png`)
+      expect([host, up.find((x) => x.path === '/pic.png').length]).toEqual([host, 1])
+    }
+    up.clear()
     for (const url of [
       `http://127.0.0.1:${new URL(s.base).port}/manifest.webmanifest`,
-      'http://169.254.169.254/latest/meta-data/',
-      'http://192.0.0.192/latest/',
-      'http://[fec0::1]/',
-      'http://[::1]/',
-      'http://10.0.0.7/',
-      'http://[::ffff:127.0.0.1]/',
       'https://files.example/to-metadata',
       'file:///etc/passwd',
     ]) {

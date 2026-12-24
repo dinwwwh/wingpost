@@ -106,6 +106,26 @@ describe('signing in with a code from the server', () => {
       (await writer.ok('tokens.create', { name: 'Writer bot', scope: 'write' })).row.scope,
     ).toBe('write')
 
+    // Everything a session may not do is refused, whatever is sent with it.
+    const refused = async (who: typeof reader, names: string) => {
+      const done = []
+      for (const name of names.trim().split(/\s+/))
+        if ((await who.call(name, {})).status !== 403) done.push(name)
+      expect(done).toEqual([])
+    }
+    const needDraft = `posts.save posts.remove posts.move posts.linkCard media.setAlt inbox.setDone
+      mcp.setTool mcp.allow tokens.create tokens.revoke`
+    const needWrite = 'posts.retry media.remove inbox.reply inbox.sync'
+    const needFull = `settings.saveGeneral settings.savePublicUrl settings.finishSetup
+      settings.setQueuePaused channels.add channels.remove channels.setEnabled channels.saveKeys
+      channels.test channels.connect channels.setFeature channels.choose channels.disconnect
+      channels.setInboxEvery channels.setPostingTimes groups.save groups.remove mcp.setEnabled
+      backup.saveStorage backup.test backup.removePassword backup.removeStorage
+      backup.saveSchedule backup.now backup.restore access.revoke access.revokeOthers`
+    await refused(reader, `${needDraft} ${needWrite} ${needFull}`)
+    await refused(drafter, `${needWrite} ${needFull}`)
+    await refused(writer, needFull)
+
     expect((await client(s.base).call('state')).status).toBe(401)
   })
 
@@ -358,6 +378,8 @@ describe('signing in with a code from the server', () => {
     for (let n = 0; n < 10; n++)
       for (let i = 0; i < 10; i++) await redeem('ZZZZZZ', `198.51.100.${n}`)
     expect(await redeem(await s.code('full', 'Me again'), '192.0.2.7')).toBe(200)
+    // Activity says codes were ended only once they were (after hundreds of wrong ones).
+    expect(await me.ok('audit.list', { q: 'hundreds' })).toEqual([])
   })
 })
 
@@ -624,7 +646,17 @@ describe('guessers on IPv6 and devices left unused', () => {
       Date.now() - 500 * 86400_000,
       'Old laptop',
     ])
-    db.close()
     expect((await laptop.call('state')).status).toBe(401)
+    // One left for two days still works, and shows as used just now.
+    const phone = await signIn(s, 'full', 'Phone')
+    db.run('UPDATE sessions SET last_seen_at = ? WHERE name = ?', [
+      Date.now() - 2 * 86400_000,
+      'Phone',
+    ])
+    db.close()
+    await phone.ok('state')
+    const [row] = await phone.ok<any[]>('access.sessions')
+    expect(row.name).toBe('Phone')
+    expect(Date.now() - +new Date(row.lastSeenAt)).toBeLessThan(60_000)
   })
 })

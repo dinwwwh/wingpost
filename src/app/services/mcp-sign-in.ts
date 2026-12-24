@@ -171,7 +171,8 @@ async function token(inst: Instance, req: Request): Promise<Response> {
     p &&
     p.expires >= inst.now().getTime() &&
     p.clientId === q.get('client_id') &&
-    p.redirectUri === q.get('redirect_uri') &&
+    // OAuth 2.1 leaves it out here (the proof does its work); 2.0 sends it, and it must match.
+    [null, p.redirectUri].includes(q.get('redirect_uri')) &&
     p.challenge === proof &&
     inst.auth.createApiToken(p.name, p.scope, p.actor.id)
   if (!made) return fail('invalid_grant', 'This code is wrong, used or too old. Connect again.')

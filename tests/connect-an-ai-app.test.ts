@@ -221,6 +221,9 @@ describe('what an app is given', () => {
       const res = await swap(s.base, { ...(await allowed()), ...wrong })
       expect([wrong, res.status]).toEqual([wrong, 400])
     }
+    // An app that follows OAuth 2.1 leaves out the address it was sent back to.
+    const { redirect_uri: _, ...newer } = await allowed()
+    expect((await swap(s.base, newer)).status).toBe(200)
   })
 
   test('no more access than the device that allows it, and nothing once that device is signed out', async () => {
