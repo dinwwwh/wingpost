@@ -742,6 +742,8 @@ function Perms({ c, onReconnect }: { c: Channel; onReconnect: () => void }) {
   const features = Object.keys(c.features) as Feature[]
   // Only what Wingpost asked for has a granted answer.
   const missing = c.connected && c.permissions.some((p) => p.granted === false)
+  // A Meta configuration holds the permissions, so signing in again alone asks for the same ones.
+  const configured = c.fields.some((f) => f.key === 'configId' && f.value)
   return (
     <div className="perms">
       <ul className="perm-list">
@@ -769,7 +771,11 @@ function Perms({ c, onReconnect }: { c: Channel; onReconnect: () => void }) {
       )}
       {missing && canFull && (
         <div className="perm-acts">
-          <span className="muted small">Reconnect and allow the missing permissions.</span>
+          <span className="muted small">
+            {configured
+              ? 'Add the missing permissions to your configuration, then reconnect.'
+              : 'Reconnect and allow the missing permissions.'}
+          </span>
           <button type="button" className="btn sm" onClick={onReconnect}>
             Reconnect {c.name}
           </button>

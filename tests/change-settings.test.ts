@@ -1293,6 +1293,34 @@ describe('what each control in Settings saves', () => {
     expect((await fb()).features.inbox).toBe(false)
   })
 
+  test('what a Meta configuration leaves out is to be added there, before reconnecting', async () => {
+    up.state.metaToken = {
+      type: 'SYSTEM_USER',
+      expires_at: 0,
+      scopes: ['instagram_basic', 'instagram_content_publish', 'instagram_manage_comments'],
+    }
+    up.state.metaShared = ['99']
+    await c.ok('channels.add', { platform: 'instagram-fb' })
+    await page.goto(s.base + 'settings/channels?ch=instagram-fb')
+    // Meta's own page is not opened: the sign-in answers as if it had been.
+    await page.route('https://www.facebook.com/**', (r) => {
+      const u = new URL(r.request().url())
+      const back = `${u.searchParams.get('redirect_uri')}?code=good-code&state=${u.searchParams.get('state')}`
+      return r.fulfill({ status: 302, headers: { location: back } })
+    })
+    await page.getByLabel('App ID').fill('123')
+    await page.getByLabel('App secret').fill('sec')
+    await page.getByLabel('Configuration ID (if your app has one)').fill('777000')
+    await page.getByRole('button', { name: /^Save and connect/ }).click()
+    await see(page.locator('.chan-detail'), 'Connected as Me on Instagram (@me.insta)')
+    await see(
+      page.locator('.perm-acts'),
+      'Add the missing permissions to your configuration, then reconnect.',
+    )
+    await c.ok('channels.remove', { id: 'instagram-fb' })
+    Object.assign(up.state, { metaToken: undefined, metaShared: [] })
+  })
+
   test('a tool turned off for AI agents', async () => {
     await page.goto(s.base + 'settings/mcp')
     const tool = page.getByRole('switch', { name: 'Allow delete_post' })

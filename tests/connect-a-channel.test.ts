@@ -486,6 +486,19 @@ describe('connecting a channel', () => {
       expect((await c.ok('channels.test', { id: 'instagram-fb' })).account.handle).toBe(
         '@shop.insta',
       )
+      // The post goes to that account, with the configuration's own token.
+      await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+      const photo = await uploadPng(c, 'shop.png')
+      const save = { channels: ['instagram-fb'], text: 'From the shop', media: [{ id: photo.id }] }
+      const p = await c.ok('posts.save', { ...save, action: 'now' })
+      await waitForPost(c, p.id, 'published')
+      await c.ok('settings.savePublicUrl', { url: s.base })
+      const out = up.find((x) => x.path.endsWith('/media_publish') && x.host.includes('facebook'))
+      expect(out.map((x) => [x.path, x.headers.authorization])).toEqual([
+        ['/v25.0/98/media_publish', 'Bearer config-token'],
+      ])
+      await c.ok('posts.remove', { id: p.id })
+      await until(async () => (await c.call('posts.get', { id: p.id })).status === 404)
       // Signing in again keeps the account picked.
       await signInOn(c, 'instagram-fb')
       expect((await channel(c)).account.handle).toBe('@shop.insta')

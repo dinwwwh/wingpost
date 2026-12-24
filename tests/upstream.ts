@@ -693,12 +693,12 @@ export function startUpstream() {
           )
         // Instagram through Facebook: account 99, linked to Page 555, with its Page's token.
         if (p.endsWith('/99') && req.method === 'GET') return json(IG_ON_PAGE)
-        if (p.endsWith('/99/media') && req.method === 'POST') {
+        if (/\/9[89]\/media$/.test(p) && req.method === 'POST') {
           state.igFbContainers.push(body)
           return json({ id: `igc${++seq}` })
         }
         if (/\/igc\d+$/.test(p)) return json({ status_code: 'FINISHED' })
-        if (p.endsWith('/99/media_publish')) {
+        if (/\/9[89]\/media_publish$/.test(p)) {
           const id = `igm${++seq}`
           state.igFbPosts.unshift(id)
           return json({ id })
