@@ -17,10 +17,23 @@ import {
 import { saveSheet } from '../sheet'
 import { Icon, Seg, Tile, toastError, useOneAtATime } from '../ui'
 
+type Day = { date: string; impressions: number; engagements: number }
+/** Days added up by week, the last one ending today. The first takes the day left over. */
+function weeksOf(days: Day[]) {
+  const weeks: Day[] = []
+  days.forEach((d, i) => {
+    const w = weeks.at(-1)
+    if (!w || (i >= 7 && (days.length - i) % 7 === 0)) return weeks.push({ ...d })
+    w.impressions += d.impressions
+    w.engagements += d.engagements
+  })
+  return weeks
+}
+
 export function Analytics() {
   const { state, tz, compose } = useApp()
   const { go } = useRoute()
-  const [days, setDays] = React.useState<7 | 30 | 90>(30)
+  const [days, setDays] = React.useState<7 | 30 | 90 | 365>(30)
   // The day under a finger on the chart: a bar is too thin to tap, so it follows the finger.
   const [touched, setTouched] = React.useState<string>()
   const [pick, setCh] = React.useState<string | undefined>()
@@ -88,18 +101,21 @@ export function Analytics() {
     kpi('Replies', 'replies', fmtN(k.replies)),
   ]
   const metric = r.hasImpressions ? 'impressions' : 'engagements'
+  // A year in weeks: a bar for each day would be too thin.
+  const year = r.days.length > 90
+  const bars = year ? weeksOf(r.days) : r.days
   // A round, even top, so the middle line is a whole number (2, 1, 0 with no data).
-  const max = Math.max(2, ...r.days.map((d) => d[metric]))
+  const max = Math.max(2, ...bars.map((d) => d[metric]))
   const step = 10 ** Math.floor(Math.log10(max))
   const top = Math.ceil(max / step) * step
   const nice = top % 2 ? top + 1 : top
   const slide = (e: React.PointerEvent) => {
     if (e.pointerType !== 'touch') return
     const { left, width } = e.currentTarget.getBoundingClientRect()
-    const i = Math.floor(((e.clientX - left) / width) * r.days.length)
-    setTouched(r.days[Math.max(0, Math.min(i, r.days.length - 1))].date)
+    const i = Math.floor(((e.clientX - left) / width) * bars.length)
+    setTouched(bars[Math.max(0, Math.min(i, bars.length - 1))].date)
   }
-  const every = days === 7 ? 1 : days === 30 ? 5 : 15
+  const every = days === 7 ? 1 : days === 30 ? 5 : days === 90 ? 15 : 9
   const heatMax = Math.max(1, ...r.heat.cells.flat())
   const best = r.heat.best
   return (
@@ -107,7 +123,7 @@ export function Analytics() {
       <div className="an-tool">
         <Seg
           value={days}
-          options={([7, 30, 90] as const).map((d) => [d, `${d} days`])}
+          options={([7, 30, 90, 365] as const).map((d) => [d, d === 365 ? '1 year' : `${d} days`])}
           onChange={setDays}
           label="Time range"
         />
@@ -155,7 +171,10 @@ export function Analytics() {
           <div key={x.label} className="kpi">
             <div className="kpi-l">{x.label}</div>
             <div className="kpi-v">{x.value}</div>
-            <div className={x.cls} title={`Compared with the previous ${days} days`}>
+            <div
+              className={x.cls}
+              title={`Compared with the previous ${year ? 'year' : `${days} days`}`}
+            >
               {x.delta}
             </div>
           </div>
@@ -165,7 +184,7 @@ export function Analytics() {
         <div className="an-h">
           <h3>{r.hasImpressions ? 'Impressions' : 'Engagements'}</h3>
           <span className="muted small">
-            Per day, by the day each post went out
+            {year ? 'Per week, by the week' : 'Per day, by the day'} each post went out
             {r.noImpressions.length > 0 &&
               `. ${new Intl.ListFormat('en').format(r.noImpressions)} ${r.noImpressions.length > 1 ? 'do' : 'does'} not report impressions`}
             {r.noViews.map((why) => `. ${why}`)}
@@ -187,16 +206,16 @@ export function Analytics() {
               <span></span>
             </div>
             <div className="bars" onPointerDown={slide} onPointerMove={slide}>
-              {r.days.map((d, i) => {
+              {bars.map((d, i) => {
                 const pd = parts(d.date)
                 // Over its bar, and never past either end of the chart.
-                const at = (i / (r.days.length - 1)) * 100
+                const at = (i / (bars.length - 1)) * 100
                 return (
                   <button
                     key={d.date}
                     type="button"
                     className={d.date === touched ? 'bar bar-on' : 'bar'}
-                    aria-label={`${pd.mon} ${pd.num}: ${plural(d[metric], metric.slice(0, -1))}`}
+                    aria-label={`${year ? 'Week from ' : ''}${pd.mon} ${pd.num}: ${plural(d[metric], metric.slice(0, -1))}`}
                   >
                     <span
                       className="bar-fill"
@@ -208,7 +227,7 @@ export function Analytics() {
                     >
                       <strong>{fmtN(d[metric])}</strong>
                       <span>
-                        {pd.dow}, {pd.mon} {pd.num}
+                        {year ? 'Week from' : `${pd.dow},`} {pd.mon} {pd.num}
                       </span>
                     </span>
                   </button>
@@ -219,10 +238,10 @@ export function Analytics() {
           <div></div>
           {/* A week's dates on the smallest phones: every other one, so none run together. */}
           <div className={days === 7 ? 'xax xax-7' : 'xax'}>
-            {r.days.map((d, i) => {
+            {bars.map((d, i) => {
               const pd = parts(d.date)
               // Counted back from the newest day, so the last day always has its date.
-              const back = r.days.length - 1 - i
+              const back = bars.length - 1 - i
               const cls =
                 back === 0 ? 'xax-last' : back === every && every > 1 ? 'xax-prev' : undefined
               return (
@@ -291,9 +310,9 @@ export function Analytics() {
               <div key={i} className="hm-row">
                 <span className="hm-day">{r.heat.dows[i]}</span>
                 {row.map((v, j) => {
-                  const lv = v ? Math.min(4, Math.floor((v / heatMax) * 4.99)) : 0
+                  const lv = v ? Math.min(4, 1 + Math.floor((v / heatMax) * 4)) : 0
                   const of = r.heat.posts[i][j]
-                  const tip = `${r.heat.dows[i]} ${r.heat.blocks[j]}h: ${of ? `${plural(v, 'engagement')} per post, ${plural(of, 'post')}` : 'no posts'}`
+                  const tip = `${r.heat.dows[i]} ${r.heat.blocks[j]}h: ${of ? `typically ${plural(v, 'engagement')} (${plural(of, 'post')})` : 'no posts'}`
                   return (
                     <span key={j} className={`hm hm-${lv}`} title={tip}>
                       <span className="sr">{tip}</span>
@@ -310,7 +329,7 @@ export function Analytics() {
             <span className="hm hm-2"></span>
             <span className="hm hm-3"></span>
             <span className="hm hm-4"></span>
-            <span className="muted small">More engagement per post</span>
+            <span className="muted small">More engagement for a typical post</span>
           </div>
         </section>
       </div>

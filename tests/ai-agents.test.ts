@@ -599,7 +599,7 @@ describe('AI agents over MCP', () => {
       'Invalid arguments. limit: Too small: at least 1.',
     ])
     expect((await call(writer, 'get_analytics', { days: 14 })).content[0].text).toBe(
-      'Invalid arguments. days: Use 7, 30 or 90 days.',
+      'Invalid arguments. days: Use 7, 30, 90 or 365 days.',
     )
     // A misnamed argument is refused, not dropped: scheduled_at must not leave the post at the next slot.
     const misnamed = await call(writer, 'schedule_post', {

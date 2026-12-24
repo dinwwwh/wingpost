@@ -171,15 +171,19 @@ const refreshing = new WeakMap<Instance, Promise<unknown>>()
 const DOWS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 /** The heat map's 3-hour blocks, the whole day: night posts count too (an audience far away). */
 const BLOCKS = [0, 3, 6, 9, 12, 15, 18, 21].map((h) => `${h}–${h + 3}`)
-/** The posts that went out in a block, and what people did with them on all channels together. */
-const slot = () => ({ posts: new Set<string>(), eng: 0 })
-const perPost = (x: ReturnType<typeof slot>) =>
-  x.posts.size ? Math.round((x.eng / x.posts.size) * 10) / 10 : 0
+/** What people did with each post of a block, on all channels together. */
+const slot = () => new Map<string, number>()
+/** What a post of a block typically got: the middle one, so a single hit does not decide. */
+function typical(block: Map<string, number>) {
+  const all = [...block.values()].toSorted((a, b) => a - b)
+  const mid = all.length / 2
+  return all.length ? (all[Math.ceil(mid) - 1] + all[Math.floor(mid)]) / 2 : 0
+}
 const n = (c: SQLiteColumn) => sql<number>`COALESCE(${c}, 0)`
 
 /** The periods a report covers, in days. */
-export const DAYS = z.union([z.literal(7), z.literal(30), z.literal(90)], {
-  error: 'Use 7, 30 or 90 days.',
+export const DAYS = z.union([z.literal(7), z.literal(30), z.literal(90), z.literal(365)], {
+  error: 'Use 7, 30, 90 or 365 days.',
 })
 
 export async function report(
@@ -266,7 +270,7 @@ export async function report(
   for (let i = 0; i < opts.days; i++)
     days.push({ date: addDays(first, i), impressions: 0, engagements: 0 })
   const dayIdx = new Map(days.map((d, i) => [d.date, i]))
-  // By when posts went out. Per post, so the time most posts go out at does not look the best.
+  // By when posts went out. For a typical post, so the time most posts go out at does not look the best.
   const sent = DOWS.map(() => BLOCKS.map(() => slot()))
   const hours = BLOCKS.map(() => slot())
   for (const r of cur) {
@@ -277,16 +281,13 @@ export async function report(
       days[i].engagements += eng(r)
     }
     const block = Math.floor(z.hour / 3)
-    for (const x of [sent[DOWS.indexOf(z.weekday)][block], hours[block]]) {
-      x.posts.add(r.postId)
-      x.eng += eng(r)
-    }
+    for (const x of [sent[DOWS.indexOf(z.weekday)][block], hours[block]])
+      x.set(r.postId, (x.get(r.postId) ?? 0) + eng(r))
   }
 
   // The hours whose posts did best, on any day. Null until two have enough posts to compare.
-  const known = hours.map((x, i) => ({ ...x, i })).filter((x) => x.posts.size >= 3)
-  const best =
-    known.length > 1 ? BLOCKS[known.reduce((a, b) => (perPost(b) > perPost(a) ? b : a)).i] : null
+  const known = hours.flatMap((x, i) => (x.size >= 3 ? [{ i, got: typical(x) }] : []))
+  const best = known.length > 1 ? BLOCKS[known.reduce((a, b) => (b.got > a.got ? b : a)).i] : null
 
   const curBy = Map.groupBy(cur, (r) => r.channelId)
   const byChannel = summaries
@@ -330,12 +331,12 @@ export async function report(
   return {
     kpis: { current, previous: kpi(prev) },
     days,
-    /** Engagements per post, by when it went out, and how many posts that was. */
+    /** Engagements of a typical post, by when it went out, and how many posts that was. */
     heat: {
       dows: DOWS,
       blocks: BLOCKS,
-      cells: sent.map((row) => row.map(perPost)),
-      posts: sent.map((row) => row.map((x) => x.posts.size)),
+      cells: sent.map((row) => row.map(typical)),
+      posts: sent.map((row) => row.map((x) => x.size)),
       best,
     },
     byChannel,

@@ -683,7 +683,7 @@ const ALL: Tool[] = [
     desc: 'Read impressions and engagement: totals against the period before, by channel, by time of week, and the top posts',
     scope: 'read',
     input: z.strictObject({
-      days: analytics.DAYS.optional().describe('7, 30 or 90; 30 when left out'),
+      days: analytics.DAYS.optional().describe('7, 30, 90 or 365; 30 when left out'),
       channel: z.string().optional(),
     }),
     run: (inst, a) => {
