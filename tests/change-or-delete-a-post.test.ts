@@ -1069,7 +1069,9 @@ describe('Facebook after a permission left off or a Page picked back', () => {
         thread: ['Part two'],
         action: 'now',
       })
-      expect(problems.join(' ')).toContain('Facebook')
+      expect(problems).toEqual([
+        'Facebook was not given pages_manage_engagement. Connect it again and allow every permission it asks for.',
+      ])
     } finally {
       await stop()
     }

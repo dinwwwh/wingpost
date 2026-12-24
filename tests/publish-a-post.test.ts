@@ -807,7 +807,7 @@ describe('publishing a post', () => {
     expect(up.find((x) => x.path.endsWith('/threads_publish'))).toHaveLength(1)
   })
 
-  test('accents pasted as separate characters (from a PDF, a Mac file name) go out as normal letters', async () => {
+  test('accents pasted as separate characters (from a PDF, a Mac file name) and Windows line ends go out as normal ones', async () => {
     const apart = (t: string) => t.normalize('NFD')
     const photo = await addFile(c, PNG, apart('Ảnh Đà Nẵng.png'))
     expect(photo.name).toBe('Ảnh Đà Nẵng.png')
@@ -815,7 +815,7 @@ describe('publishing a post', () => {
     const p = await c.ok('posts.save', {
       channels: ['bluesky'],
       text: apart('Chào buổi sáng #ĐàNẵng'),
-      thread: [apart('Hẹn gặp lại')],
+      thread: [apart('Hẹn gặp\r\nlại')],
       media: [{ id: photo.id, alt: apart('Biển lúc sáng sớm') }],
       action: 'now',
     })
@@ -826,7 +826,7 @@ describe('publishing a post', () => {
     expect(first.text).toBe('Chào buổi sáng #ĐàNẵng')
     expect(first.facets[0].features[0].tag).toBe('ĐàNẵng')
     expect(first.embed.images[0].alt).toBe('Biển lúc sáng sớm')
-    expect(second.text).toBe('Hẹn gặp lại')
+    expect(second.text).toBe('Hẹn gặp\nlại')
   })
 
   test('Bluesky links the hashtags and mentions its own app would, and no others', async () => {
@@ -1163,6 +1163,10 @@ describe('publishing a post', () => {
     expect(await c.err('media.setAlt', { id: m.id, alt: 'a'.repeat(1501) })).toBe(
       '400 Alt text takes at most 1500 characters.',
     )
+    const long = { media: [{ id: m.id, alt: 'a'.repeat(1501) }], action: 'draft' }
+    expect(await c.err('posts.save', { channels: ['x'], text: 'a', ...long })).toBe(
+      '400 Alt text takes at most 1500 characters.',
+    )
     // Alt text longer than a channel keeps is flagged, not cut short unseen: the file's own, or
     // the one written for this post.
     const altCheck = async (alt?: string) =>
@@ -1265,6 +1269,13 @@ describe('publishing a post', () => {
       const got = await fetch(new URL(link.pathname.slice(1) + link.search, s.base))
       expect(got.headers.get('content-type')).toBe('image/jpeg')
       expect(jpeg(new Uint8Array(await got.arrayBuffer()))).toEqual([0xff, 0xd8, 0xff])
+      // One with see-through parts would show black there, so it is refused first.
+      const clear = await new Bun.Image(photo(40, 30, true)).webp().blob()
+      const logo = await addFile(c, clear, 'logo.webp')
+      const post = { channels: ['linkedin'], text: 'Logo', media: [{ id: logo.id }], action: 'now' }
+      expect((await c.ok('posts.check', post)).problems).toEqual([
+        'logo.webp has see-through parts, which would show black on LinkedIn. Save it with a background first.',
+      ])
     } finally {
       await c.ok('settings.savePublicUrl', { url: s.base })
       await c.ok('media.remove', { id: m.id }).catch(() => {})
@@ -3243,6 +3254,12 @@ describe('channels and limits', () => {
     expect(init.total_bytes).toBeLessThanOrEqual(5_000_000)
     expect((await c.ok('media.list')).items.find((x: any) => x.id === m.id).size).toBe(png.length)
     await c.ok('posts.remove', { id: p.id }).catch(() => {})
+    // Smaller is a JPEG, so one with see-through parts is refused first: they would show black.
+    const logo = await addFile(c, photo(1200, 1200, true), 'big-logo.png')
+    const post = { channels: ['x'], text: 'Logo', media: [{ id: logo.id }], action: 'now' }
+    expect((await c.ok('posts.check', post)).problems).toEqual([
+      'big-logo.png has see-through parts, which would show black on X. Save it with a background first.',
+    ])
   })
 
   test('a thread sent as comments is held to the comment limit, and Telegram counts it all in one post', async () => {
