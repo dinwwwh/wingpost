@@ -15,6 +15,12 @@ export function SavedTexts({
   const q = useQuery(orpc.texts.list.queryOptions())
   const [text, setText] = React.useState('')
   const [busy, setBusy] = React.useState(false)
+  // It opens above its button: on a phone, maybe out of view.
+  const panel = React.useRef<HTMLDivElement>(null)
+  const ready = !!q.data
+  React.useEffect(() => {
+    if (ready) panel.current?.scrollIntoView({ block: 'nearest' })
+  }, [ready])
   const insert = (t: string) => {
     const box = into()
     if (!box) return
@@ -28,7 +34,7 @@ export function SavedTexts({
     onDone()
   }
   return (
-    <div className="saved" role="group" aria-label="Saved texts">
+    <div ref={panel} className="saved" role="group" aria-label="Saved texts">
       <div className="saved-list">
         {q.data?.map((t) => (
           <div key={t} className="saved-row">

@@ -2301,3 +2301,7 @@ textarea,
 .replybar .btn {
   order: 1;
 }
+/* The buttons stay together at the end. */
+.replybar > .muted {
+  flex: 1;
+}

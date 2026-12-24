@@ -74,6 +74,10 @@ describe('saved texts', () => {
     const dialog = page.getByRole('dialog')
     await dialog.getByRole('button', { name: 'Saved texts' }).click()
     await see(dialog.getByRole('button', { name: '#weekend', exact: true }))
+    // What it opened is on the screen, not above it.
+    const box = (await dialog.getByRole('group', { name: 'Saved texts' }).boundingBox())!
+    expect(box.y).toBeGreaterThan(-1)
+    expect(box.y + box.height).toBeLessThan(page.viewportSize()!.height)
     await shot(page, '06g-saved-texts-phone')
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
     await dialog.getByRole('button', { name: '#weekend', exact: true }).click()
