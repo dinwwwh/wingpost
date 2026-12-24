@@ -196,6 +196,51 @@ describe('the composer', () => {
     await page.close()
   })
 
+  test('photos in a post can be put in another order, and are saved in it', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    const page = track(await browser.newPage())
+    await login(page, 'full', 'Holiday')
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Post text').fill('Three days by the sea')
+    await dialog.locator('input[type=file][multiple]').setInputFiles(
+      ['one', 'two', 'three'].map((n) => ({
+        name: `${n}.png`,
+        mimeType: 'image/png',
+        buffer: PNG,
+      })),
+    )
+    await see(dialog, 'three.png')
+    await dialog.getByLabel('Alt text for three.png').fill('Sunset')
+    const move = dialog.getByRole('button', { name: 'Move three.png earlier' })
+    await move.click()
+    expect(await dialog.locator('.mname').allTextContents()).toEqual([
+      'one.png',
+      'three.png',
+      'two.png',
+    ])
+    // With a keyboard, the same button moves it again. At the front it has nowhere to go.
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Enter')
+    expect(await move.evaluate((el) => el === document.activeElement)).toBe(true)
+    expect(await move.isDisabled()).toBe(true)
+    expect(await dialog.locator('.mname').allTextContents()).toEqual([
+      'three.png',
+      'one.png',
+      'two.png',
+    ])
+    await dialog.getByRole('button', { name: 'Save draft' }).click()
+    await gone(dialog)
+    const [post] = await c.ok('posts.list', { q: 'by the sea' })
+    expect(post.media.map((m: any) => [m.name, m.alt])).toEqual([
+      ['three.png', 'Sunset'],
+      ['one.png', ''],
+      ['two.png', ''],
+    ])
+    await page.close()
+  })
+
   test('a thread on a channel without threads is shown and kept, and a post with only channel versions shows their words', async () => {
     const c = await signIn(s, 'full', 'API')
     await connectAll(c)

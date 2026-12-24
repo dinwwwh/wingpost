@@ -819,6 +819,21 @@ function Editor({
                       <div className="mthumb">
                         <Thumb m={m} size={16} />
                         <span className="mname">{m.name}</span>
+                        {!readOnly && media.length > 1 && (
+                          <button
+                            type="button"
+                            className="mx mx-back"
+                            title="Move earlier"
+                            aria-label={`Move ${m.name} earlier`}
+                            // Not left out once it is first: focus would drop to the top of the page.
+                            aria-disabled={i === 0}
+                            onClick={() =>
+                              i && setMedia(media.with(i, media[i - 1]).with(i - 1, m))
+                            }
+                          >
+                            <Icon n="back" />
+                          </button>
+                        )}
                         {!readOnly && (
                           <button
                             type="button"
