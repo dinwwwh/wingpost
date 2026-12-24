@@ -333,10 +333,20 @@ function grid(id: string, n: number): Grid {
   return { groups: rows, ratio: ['r15', 'r1', 'r075'][rows.length - 2], more: 0 }
 }
 
-function Pic({ m, more, alt }: { m: PvMedia; more?: number; alt: boolean }) {
+function Pic({
+  m,
+  more,
+  alt,
+  covered = false,
+}: {
+  m: PvMedia
+  more?: number
+  alt: boolean
+  covered?: boolean
+}) {
   const src = m.path ? url(m.path) : null
   return (
-    <div className="pvm-t">
+    <div className="pvm-t" aria-hidden={covered}>
       {!src ? (
         <span className="pvm-ph">
           <Icon n={m.kind === 'video' ? 'video' : 'image'} size={22} />
@@ -682,7 +692,8 @@ function Instagram({ p, parts: [text, ...comments] }: { p: Look; parts: string[]
       </div>
       {n ? (
         <div className="pvm pvm-one pvi-pics">
-          <Pic m={p.files[0]} alt={false} />
+          {/* It gives the shape, also while another one covers it. */}
+          <Pic m={p.files[0]} alt={false} covered={at > 0} />
           {at > 0 && (
             <div className="pvi-over">
               <Pic key={p.files[at].id} m={p.files[at]} alt={false} />

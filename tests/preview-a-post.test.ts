@@ -435,8 +435,8 @@ describe('the preview shows what is sent, and link cards read safely', () => {
     })
 
     test('an Instagram carousel shows one photo at a time, each cut to the shape of the first', async () => {
-      const tall = await upload(c, photo(800, 1000), 'tall.png')
-      const wide = await upload(c, photo(1200, 800), 'wide.png')
+      const tall = await upload(c, photo(800, 1000), 'tall.png', 'A tower')
+      const wide = await upload(c, photo(1200, 800), 'wide.png', 'A beach')
       const pv = await preview(
         { channels: ['instagram'], text: 'Two', media: [{ id: tall.id }, { id: wide.id }] },
         'Instagram',
@@ -449,6 +449,9 @@ describe('the preview shows what is sent, and link cards read safely', () => {
       }
       await pv.getByRole('button', { name: 'Next photo' }).click()
       await see(pv.getByRole('img', { name: 'Photo 2 of 2' }))
+      // A screen reader hears only the one shown.
+      await see(pv.getByRole('img', { name: 'A beach' }))
+      expect(await pv.getByRole('img', { name: 'A tower' }).count()).toBe(0)
       expect(await pv.locator('.pvi-pics img').nth(1).getAttribute('src')).toContain(wide.path)
       await until(async () => Math.abs((await shape(0)) - 0.8) < 0.02)
       expect(await shape(1)).toBeCloseTo(await shape(0), 2)

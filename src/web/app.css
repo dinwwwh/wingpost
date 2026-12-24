@@ -1732,7 +1732,7 @@ button.mday-more:hover {
 .pvi-pics {
   position: relative;
 }
-.pvm-one.pvi-pics .pvm-t img {
+.pvm-one.pvi-pics .pvm-t :is(img, video) {
   max-height: none;
 }
 .pvi-over {
