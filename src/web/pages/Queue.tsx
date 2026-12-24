@@ -161,6 +161,8 @@ export function Queue() {
         ...why,
       ].join(' '),
     )
+  const removeDrafts = (ids: string[]) =>
+    act(api.posts.removeDrafts({ ids }), ({ deleted }) => `Deleted ${plural(deleted, 'draft')}`)
   return (
     <div className="queue">
       <div className="qtool">
@@ -284,25 +286,36 @@ export function Queue() {
           <span className="muted small">Once what was wrong is fixed.</span>
         </div>
       )}
-      {filter === 'draft' && canDraft && q.data && !find && (
+      {filter === 'draft' && canDraft && q.data && (
         <div className="qmore qretry">
-          <button type="button" className="btn sm" onClick={() => setSheet(true)}>
-            <Icon n="grid" /> Add from a spreadsheet
-          </button>
-        </div>
-      )}
-      {filter === 'draft' && canWrite && byDay.size > 0 && q.data!.length > 1 && (
-        <div className="qmore qretry">
-          <ConfirmButton
-            className="btn sm"
-            again={`Click again to schedule ${q.data!.length} posts`}
-            onConfirm={() => void scheduleAll(q.data!.map((p) => p.id))}
-          >
-            Schedule these {q.data!.length}
-          </ConfirmButton>
-          <span className="muted small">
-            Each at the time it has, or at the next free posting time.
-          </span>
+          {!find && (
+            <button type="button" className="btn sm" onClick={() => setSheet(true)}>
+              <Icon n="grid" /> Add from a spreadsheet
+            </button>
+          )}
+          {canWrite && q.data.length > 1 && (
+            <ConfirmButton
+              className="btn sm"
+              again={`Click again to schedule ${q.data.length} posts`}
+              onConfirm={() => void scheduleAll(q.data.map((p) => p.id))}
+            >
+              Schedule these {q.data.length}
+            </ConfirmButton>
+          )}
+          {q.data.length > 1 && (
+            <ConfirmButton
+              className="ghost danger"
+              again={`Click again to delete ${q.data.length} drafts`}
+              onConfirm={() => void removeDrafts(q.data.map((p) => p.id))}
+            >
+              Delete these {q.data.length}
+            </ConfirmButton>
+          )}
+          {canWrite && q.data.length > 1 && (
+            <span className="muted small">
+              Scheduled at the time each has, or at the next free posting time.
+            </span>
+          )}
         </div>
       )}
       {days.map(([date, list]) => (
@@ -330,7 +343,9 @@ export function Queue() {
                   className="qrow"
                   onClick={() => compose({ id: p.id })}
                 >
-                  <span className="qr-time">{clock(p.at.time)}</span>
+                  <span className="qr-time">
+                    {p.status === 'draft' && !p.scheduledAt ? 'No time' : clock(p.at.time)}
+                  </span>
                   <span className="qr-body">
                     <span className="qr-text">{postText(p)}</span>
                     <span className="qr-meta">

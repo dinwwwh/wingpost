@@ -1665,6 +1665,7 @@ select.input:disabled {
   padding: 4px 4px 24px;
 }
 .qretry {
+  flex-wrap: wrap;
   padding: 0 0 20px;
 }
 /* On a phone, what does not fit beside the channels goes under them. */

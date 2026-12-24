@@ -308,6 +308,14 @@ export function counts(inst: Instance, channelIds?: string[], q?: string) {
   return c
 }
 
+/** Drafts with no time yet: they are on no day of the calendar. */
+export const undated = (inst: Instance) =>
+  inst.db
+    .select({ n: sql<number>`count(*)` })
+    .from(posts)
+    .where(and(eq(posts.status, 'draft'), isNull(posts.scheduledAt)))
+    .get()!.n
+
 /** "The reply is 3 characters too long": every length check says by how much. */
 export const tooLong = (what: string, over: number) =>
   `${what} is ${over} character${over > 1 ? 's' : ''} too long`
@@ -1028,6 +1036,18 @@ export function remove(inst: Instance, actor: Actor, id: string, byHand = false)
   auditPost(inst, actor, 'post.takedown', p)
   takedown.queue(inst, id)
   return { ok: true, deleted: false }
+}
+
+/** Deletes these drafts. One scheduled meanwhile is left. */
+export function removeDrafts(inst: Instance, actor: Actor, ids: string[]) {
+  const gone = inst.db
+    .delete(posts)
+    .where(and(inArray(posts.id, ids), eq(posts.status, 'draft')))
+    .returning({ id: posts.id })
+    .all().length
+  if (gone)
+    inst.audit.add(actor, 'post.delete', `Deleted ${gone === 1 ? 'a draft' : `${gone} drafts`}`)
+  return { deleted: gone }
 }
 
 /** Moves a post to another time for `actor` (drag and drop on the calendar) and logs it. A failed post moved later is tried again then. */

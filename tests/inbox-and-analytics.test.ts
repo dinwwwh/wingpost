@@ -112,7 +112,8 @@ describe('the inbox', () => {
       { id: '555_1_c1', from: { id: '77', name: 'Fiona' }, message: 'Love it', created_time: now },
     ]
 
-    expect(await c.ok('inbox.sync')).toEqual({ added: 3, failed: [], off: [] })
+    // On a slow machine the server's own check, 10 seconds after its start, may have them already.
+    expect(await c.ok('inbox.sync')).toMatchObject({ failed: [], off: [] })
     expect(await c.ok('inbox.sync')).toEqual({ added: 0, failed: [], off: [] }) // no duplicates
     const { threads, counts } = await c.ok('inbox.threads', {})
     expect(counts).toMatchObject({

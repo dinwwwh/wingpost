@@ -113,8 +113,8 @@ describe('signing in with a code from the server', () => {
         if ((await who.call(name, {})).status !== 403) done.push(name)
       expect(done).toEqual([])
     }
-    const needDraft = `posts.save posts.remove posts.move posts.linkCard media.setAlt inbox.setDone
-      inbox.markAllRead mcp.setTool mcp.allow tokens.create tokens.revoke`
+    const needDraft = `posts.save posts.saveDrafts posts.remove posts.removeDrafts posts.move
+      posts.linkCard media.setAlt inbox.setDone inbox.markAllRead mcp.setTool mcp.allow tokens.create tokens.revoke`
     const needWrite =
       'posts.retry posts.retryAll posts.scheduleAll media.remove media.removeUnused inbox.reply inbox.sync'
     const needFull = `settings.saveGeneral settings.savePublicUrl settings.finishSetup

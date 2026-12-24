@@ -226,7 +226,11 @@ describe('the calendar and the queue', () => {
     await page.goto(s.base + 'queue?filter=draft')
     // Who wrote each, as it was not this device: an AI agent goes by its token's name.
     await see(page.locator('.qrow', { hasText: 'Written first' }), 'Written by API')
+    await see(page.locator('.qrow', { hasText: 'Written first' }), 'No time')
     await shot(page, '04c-queue-drafts')
+    await page.setViewportSize({ width: 375, height: 800 })
+    await shot(page, '04c-phone-queue-drafts')
+    await page.setViewportSize({ width: 1280, height: 800 })
     await page.getByRole('button', { name: 'Schedule these 5' }).click()
     await page.waitForTimeout(600)
     await page.getByRole('button', { name: 'Click again to schedule 5 posts' }).click()
@@ -246,6 +250,45 @@ describe('the calendar and the queue', () => {
     expect(at[2]).toBe(+later)
     await page.close()
     for (const id of ids) await api.ok('posts.remove', { id })
+  })
+
+  test('drafts added by mistake can be deleted at once, only those found by their words', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    const posts = ['Wrong plan, one', 'Wrong plan, two', 'Wrong plan, three', 'A good idea'].map(
+      (text) => ({ text, scheduledAt: null }),
+    )
+    await api.ok('posts.saveDrafts', { channels: ['x'], posts, key: 'added-by-mistake' })
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 800 } }))
+    await login(page, 'draft', 'Tidy')
+    // With no time yet, they are on no day of the calendar: it says where they are.
+    await see(page.locator('.cal-sum'), '4 drafts with no time')
+    expect(await page.getByText(/Wrong plan|A good idea/).count()).toBe(0)
+    await shot(page, '02b-calendar-undated')
+    await page.getByRole('button', { name: '4 drafts with no time' }).click()
+    await see(page.getByRole('button', { name: 'Delete these 4' }))
+    await page.getByLabel('Find posts').fill('wrong plan')
+    await page.getByRole('button', { name: 'Delete these 3' }).click()
+    // One of them is scheduled elsewhere just now: it stays.
+    const [kept] = await api.ok('posts.list', { q: 'wrong plan three' })
+    const at = new Date(Date.now() + 5 * 86400_000)
+    await api.ok('posts.save', { ...kept, media: [], action: 'schedule', scheduledAt: at })
+    await page.waitForTimeout(600)
+    await page.getByRole('button', { name: 'Click again to delete 3 drafts' }).click()
+    await see(page.locator('.toast'), 'Deleted 2 drafts')
+    await page.getByLabel('Find posts').fill('')
+    await see(page.locator('.qrow'), 'A good idea')
+    const left = [kept, ...(await api.ok('posts.list', { q: 'good idea' }))]
+    expect((await api.ok('posts.list', { q: 'wrong plan' })).map((p: any) => p.id)).toEqual([
+      kept.id,
+    ])
+    expect((await api.ok('audit.list', { limit: 1 }))[0]).toMatchObject({
+      summary: 'Deleted 2 drafts',
+      actor: 'Tidy (Draft)',
+    })
+    await page.close()
+    for (const p of left) await api.ok('posts.remove', { id: p.id })
   })
 
   test('posts planned in a spreadsheet are added as drafts, pasted or from a CSV file', async () => {

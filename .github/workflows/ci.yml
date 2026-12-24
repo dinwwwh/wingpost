@@ -31,7 +31,7 @@ jobs:
           bun run db:generate
           git status --porcelain src/core/drizzle src/app/drizzle | tee /dev/stderr | (! grep .)
 
-  # Half of the test files on each machine.
+  # A third of the test files on each machine.
   test:
     name: e2e from source (${{ matrix.part }}/3)
     runs-on: ubuntu-latest
@@ -49,7 +49,10 @@ jobs:
       # The browser only: the runner image already has the libraries it needs (it ships Chrome).
       # --with-deps also fetched fonts from security.ubuntu.com, which was down for over 30 minutes.
       - run: bunx playwright install chromium
+      # In memory: a machine's disk was once so slow after the installs that saves took up to a minute.
       - run: bun run test --shard=${{ matrix.part }}/3
+        env:
+          TMPDIR: /dev/shm
       # The README screenshots come from this script; it must keep working. Compare with docs/images.
       - if: matrix.part == 1
         run: bun run screenshots
@@ -99,3 +102,4 @@ jobs:
       - run: bun run test --shard=${{ matrix.part }}/3
         env:
           WINGPOST_BIN: dist/wingpost
+          TMPDIR: /dev/shm
