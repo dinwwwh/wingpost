@@ -226,6 +226,12 @@ describe('what an app is given', () => {
     expect((await swap(s.base, newer)).status).toBe(200)
   })
 
+  test('an app stays connected: it is told that its access lasts for years', async () => {
+    const { expires_in } = await (await swap(s.base, await allowed())).json()
+    // Claude Code takes an answer without it as one hour, then asks the person to sign in again.
+    expect(expires_in).toBeGreaterThan(5 * 365 * 86_400)
+  })
+
   test('no more access than the device that allows it, and nothing once that device is signed out', async () => {
     const query = Object.fromEntries(new URL(await app('Claude').start()).searchParams)
     const over = await c.call('mcp.allow', { query, scope: 'full' })

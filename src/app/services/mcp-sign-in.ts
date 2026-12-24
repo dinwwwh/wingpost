@@ -155,6 +155,9 @@ const fail = (error: string, error_description: string) =>
   Response.json({ error, error_description }, { status: 400, headers: NO_STORE })
 const NO_STORE = { 'cache-control': 'no-store' }
 
+/** The access never ends by itself, but Claude Code takes an answer that does not say so as one hour. */
+const TEN_YEARS_S = 315_360_000
+
 async function token(inst: Instance, req: Request): Promise<Response> {
   const q = new URLSearchParams((await readCapped(req, MAX_BODY)) ?? '')
   if (q.get('grant_type') !== 'authorization_code')
@@ -183,7 +186,7 @@ async function token(inst: Instance, req: Request): Promise<Response> {
     made.row.id,
   )
   return Response.json(
-    { access_token: made.token, token_type: 'Bearer', scope: p.scope },
+    { access_token: made.token, token_type: 'Bearer', expires_in: TEN_YEARS_S, scope: p.scope },
     { headers: NO_STORE },
   )
 }
