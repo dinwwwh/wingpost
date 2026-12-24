@@ -335,12 +335,12 @@ describe('a post is never sent twice', () => {
       parseInt(sha(`${b.id}.bluesky-1-${sha(text).slice(0, 12)}`).slice(0, 8), 16) % 1024
     let three = 'Sky three'
     for (let n = 0; code(three) !== code('Sky two'); n++) three = `Sky three ${n}`
-    await c.ok('posts.save', {
-      id: b.id,
-      channels: ['bluesky'],
-      text: 'Sky one',
-      thread: [three],
-      action: 'now',
+    // Refused in the moments a try is running, as it should be: saved again right after.
+    const edit = { id: b.id, channels: ['bluesky'], text: 'Sky one', thread: [three] }
+    await until(async () => {
+      const r = await c.call('posts.save', { ...edit, action: 'now' })
+      if (r.status !== 409) expect(r.status).toBe(200)
+      return r.status === 200
     })
     delete up.fail['com.atproto.repo.getRecord']
     await final(b.id, 'published')
