@@ -283,6 +283,12 @@ describe('the calendar and the queue', () => {
       page.locator('.toast'),
       'Wingpost cannot read old.csv. Save it as “CSV UTF-8” and try again.',
     )
+    // In a file, a comma ends a cell, also when nothing else says what is what.
+    await file.setInputFiles(
+      csv('links.csv', Buffer.from('First words,https://a.co/1\nSecond words,https://a.co/2\n')),
+    )
+    await until(async () => (await found.count()) === 2)
+    expect(await found.nth(0).innerText()).toEndWith('First words')
     await file.setInputFiles(
       csv(
         'plan.csv',

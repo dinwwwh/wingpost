@@ -35,7 +35,7 @@ export function Analytics() {
   const [saving, one] = useOneAtATime()
   const save = () =>
     one(async () => {
-      const { top } = await api.analytics.report({ days, channel: ch, all: true })
+      const { top, noImpressions } = await api.analytics.report({ days, channel: ch, all: true })
       const rows = top.map((t) => {
         const c = state.channels.find((x) => x.id === t.channelId)
         const at = zoned(t.at, tz)
@@ -45,8 +45,8 @@ export function Analytics() {
           Account: c && accountName(c),
           Post: t.text,
           Link: t.url,
-          // Not every platform reports them.
-          Impressions: t.impressions || null,
+          // Empty, not 0, for a platform that does not count them.
+          Impressions: c && noImpressions.includes(c.name) ? null : t.impressions,
           Engagements: t.engagements,
           Likes: t.likes,
           Reposts: t.reposts,

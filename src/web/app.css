@@ -2139,6 +2139,10 @@ textarea,
   min-height: 28px;
   padding-block: 4px;
 }
+/* Right under a card's words, with no fields between. */
+.card-h + .card-f {
+  padding-top: 12px;
+}
 .card-f {
   flex-wrap: wrap;
 }
