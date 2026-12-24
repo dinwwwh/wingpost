@@ -13,6 +13,7 @@ import {
   MAX_UPLOAD,
   type MediaItem,
   orpc,
+  PHOTO_TYPES,
   PIECE,
   plural,
   sendFile,
@@ -25,20 +26,26 @@ import {
 import { act, ConfirmButton, Find, Icon, Seg, toastError, useFocusNew } from '../ui'
 
 /**
- * An iPhone photo (HEIC) as a JPEG, where the browser can read it (Safari): the server cannot.
- * Elsewhere it goes as it is, and the server says what to do.
+ * A photo of a type the server cannot read, as a JPEG where the browser can read it: an iPhone
+ * photo (HEIC) in Safari, an AVIF saved from a web page in any. Elsewhere it goes as it is, and the
+ * server says what to do.
  */
-async function heicAsJpeg(f: File): Promise<File> {
-  if (!/^image\/hei[cf]$/.test(f.type) && !/\.hei[cf]$/i.test(f.name)) return f
+async function readable(f: File): Promise<File> {
+  const other = f.type.startsWith('image/') && !IMAGE_TYPES.split(',').includes(f.type)
+  if (!other && !/\.hei[cf]$/i.test(f.name)) return f
   try {
     const img = await createImageBitmap(f)
     const c = document.createElement('canvas')
     c.width = img.width
     c.height = img.height
-    c.getContext('2d')!.drawImage(img, 0, 0)
+    const draw = c.getContext('2d')!
+    // A JPEG has no see-through parts: they would turn black.
+    draw.fillStyle = '#fff'
+    draw.fillRect(0, 0, c.width, c.height)
+    draw.drawImage(img, 0, 0)
     img.close()
     const jpeg = await new Promise<Blob | null>((ok) => c.toBlob(ok, 'image/jpeg', 0.9))
-    return jpeg ? new File([jpeg], f.name.replace(/\.hei[cf]$/i, '') + '.jpg') : f
+    return jpeg ? new File([jpeg], f.name.replace(/\.(hei[cf]|avif)$/i, '') + '.jpg') : f
   } catch {
     return f
   }
@@ -142,7 +149,7 @@ async function uploadFiles(
       part = p
     }
     try {
-      const f = await heicAsJpeg(file)
+      const f = await readable(file)
       // The server stops larger ones before reading them, with no word on why.
       if (f.size > MAX_UPLOAD) throw new Error(`${f.name} is larger than 512 MB.`)
       if (signal.aborted) break
@@ -323,7 +330,7 @@ export function Media() {
               <input
                 ref={input}
                 type="file"
-                accept={`${IMAGE_TYPES},${VIDEO_TYPES}`}
+                accept={`${PHOTO_TYPES},${VIDEO_TYPES}`}
                 multiple
                 hidden
                 onChange={(e) => onFiles(e.target.files)}

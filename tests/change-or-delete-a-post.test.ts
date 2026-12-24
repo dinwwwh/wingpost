@@ -748,6 +748,37 @@ describe('deleting a published post', () => {
     expect(deletes().map((x) => x.host)).toEqual(['social.example'])
   })
 
+  test('a post you already deleted on its channels is deleted in Wingpost too', async () => {
+    const p = await c.ok('posts.save', {
+      channels: ['x', 'facebook', 'mastodon', 'linkedin', 'telegram', 'discord'],
+      text: 'Deleted there by hand',
+      action: 'now',
+    })
+    const out = await waitForPost(c, p.id, 'published')
+    const id = (ch: string) => out.targets.find((t: any) => t.channelId === ch).remoteId
+    const noObject = { error: { message: 'Object does not exist', code: 100, error_subcode: 33 } }
+    for (const [at, status, body] of [
+      ['api.x.com/2/tweets/', 404, { title: 'Not Found Error' }],
+      [`graph.facebook.com/v25.0/${id('facebook')}`, 400, noObject],
+      ['social.example/api/v1/statuses/', 404, { error: 'Record not found' }],
+      ['api.linkedin.com/rest/posts/', 404, { code: 'NOT_FOUND' }],
+      [
+        '/deleteMessage',
+        400,
+        { ok: false, description: 'Bad Request: message to delete not found' },
+      ],
+      ['/dc-secret/messages/', 404, { code: 10008, message: 'Unknown Message' }],
+    ] as const)
+      up.fail[at] = { status, body, times: 9 }
+    try {
+      await c.ok('posts.remove', { id: p.id })
+      await gone(p.id)
+      for (const ch of await c.ok<any[]>('channels.list')) expect(ch.status).not.toBe('expired')
+    } finally {
+      for (const k of Object.keys(up.fail)) delete up.fail[k]
+    }
+  })
+
   test('a Facebook post that Facebook says it cannot find, but still shows, is not counted as taken down', async () => {
     const p = await c.ok('posts.save', { channels: ['facebook'], text: 'Still up', action: 'now' })
     const id = (await waitForPost(c, p.id, 'published')).targets[0].remoteId

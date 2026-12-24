@@ -2539,7 +2539,7 @@ describe('Mastodon', () => {
     up.state.mastoOld = true
     const post = async (text: string) => {
       const p = await c.ok('posts.save', { channels: ['mastodon'], text, action: 'now' })
-      await waitForPost(c, p.id, 'published')
+      return (await waitForPost(c, p.id, 'published')).targets[0].remoteId as string
     }
     const reads = () => {
       const gets = up.find((x) => x.path.startsWith('/api/v1/statuses') && x.method === 'GET')
@@ -2555,6 +2555,19 @@ describe('Mastodon', () => {
     up.clear()
     await c.ok('analytics.report', { days: 7, channel: 'mastodon' })
     expect(reads()).toEqual({ bulk: 0, single: 1 })
+    // One deleted on Mastodon meanwhile does not hold up the numbers of the others.
+    const engagements = async () => {
+      const r = await c.ok('analytics.report', { days: 7, channel: 'mastodon' })
+      return r.byChannel.find((x: any) => x.id === 'mastodon').engagements
+    }
+    const before = await engagements()
+    up.fail[`/api/v1/statuses/${await post('Old server four')}`] = {
+      status: 404,
+      body: { error: 'Record not found' },
+      times: 9,
+    }
+    await post('Old server five')
+    expect(await engagements()).toBe(before + 1)
     up.state.mastoOld = false
   })
 

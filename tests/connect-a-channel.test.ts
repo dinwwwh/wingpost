@@ -944,8 +944,10 @@ describe('connecting a channel', () => {
 
     // Disconnect drops the login but keeps the app keys, so Connect works again. The account's
     // picture and last error go with it.
-    up.fail['graph.facebook.com/v25.0/555'] = { status: 500, body: {}, times: 1, method: 'GET' }
+    // Every read fails, not only the first: the Inbox check may come before this one.
+    up.fail['graph.facebook.com/v25.0/555'] = { status: 500, body: {}, times: 99, method: 'GET' }
     expect((await c.ok('channels.test', { id: 'facebook' })).ok).toBe(false)
+    delete up.fail['graph.facebook.com/v25.0/555']
     const off = await c.ok('channels.disconnect', { id: 'facebook' })
     expect(off).toMatchObject({ status: 'need', account: null, connected: false, lastError: null })
     expect(off.picture).toBeNull()
