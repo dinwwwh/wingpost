@@ -1458,6 +1458,23 @@ select.input:disabled {
 .mitem .mthumb {
   overflow: hidden;
 }
+/* Easy to hit with a finger, small to look at. */
+.mx::after {
+  content: '';
+  position: absolute;
+  inset: -5px -5px -10px -10px;
+}
+.mx-back {
+  right: auto;
+  left: 5px;
+}
+.mx-back[aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: default;
+}
+.mx-back::after {
+  inset: -5px -10px -10px -5px;
+}
 .out-link {
   margin-right: 8px;
 }

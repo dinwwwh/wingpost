@@ -275,7 +275,8 @@ describe('upgrading', () => {
 
   test('restoring a first-release backup keeps which device made each agent token, so signing that device out still ends them', async () => {
     const old = firstReleaseFolder()
-    Bun.spawnSync(['tar', '-cf', 'old.tar', 'wingpost.sqlite'], { cwd: old })
+    writeFileSync(join(old, 'secret.key'), randomBytes(32).toString('base64'))
+    Bun.spawnSync(['tar', '-cf', 'old.tar', 'wingpost.sqlite', 'secret.key'], { cwd: old })
     const dir = tmp('wp-now')
     let s = await startServer({ dataDir: dir })
     const phone = await signIn(s, 'write', 'Phone')
@@ -287,17 +288,29 @@ describe('upgrading', () => {
     for (const f of [
       backups,
       join(dir, 'wingpost.sqlite'),
+      join(dir, 'secret.key'),
       ...readdirSync(backups)
         .filter((f) => f.endsWith('.sqlite'))
         .map((f) => join(backups, f)),
     ])
       expect([f, statSync(f).mode & 0o077]).toEqual([f, 0])
+    // Whoever was signed in when the backup was made is not signed in here.
+    const db = new Database(join(dir, 'wingpost.sqlite'))
+    expect(db.query('SELECT id FROM sessions').all()).toEqual([])
+    db.close()
     s = await startServer({ dataDir: dir })
     try {
       expect((await mcpClient(s.base, token)('ping')).status).toBe(200)
       // The phone is lost.
-      await (await signIn(s, 'full', 'Desk')).ok('access.revokeOthers')
+      const desk = await signIn(s, 'full', 'Desk')
+      await desk.ok('access.revokeOthers')
       expect((await mcpClient(s.base, token)('ping')).status).toBe(401)
+      // The next start leaves it at that: the phone stays out, and the restore is noted once.
+      await s.stop()
+      s = await startServer({ dataDir: dir })
+      expect((await mcpClient(s.base, token)('ping')).status).toBe(401)
+      const log = await (await signIn(s)).ok<{ summary: string }[]>('audit.list', {})
+      expect(log.filter((e) => e.summary.startsWith('Restored '))).toHaveLength(1)
     } finally {
       await s.stop()
     }
@@ -345,8 +358,12 @@ describe('upgrading', () => {
     expect(readFileSync(file).equals(before)).toBe(true)
     rmSync(`${file}.rollback`, { recursive: true })
 
+    // A restore asked for in Settings that still waits for the start: the rollback replaces it.
+    const pending = join(dir, 'backups', 'restore-pending.tar')
+    writeFileSync(pending, 'a backup')
     const rb = await runCli(dir, 'rollback')
     expect(rb.code).toBe(0)
+    expect(existsSync(pending)).toBe(false)
     expect(rb.out).toContain('Put back the database from')
     expect(rb.out).toContain('pre-rollback-')
     expect(readdirSync(join(dir, 'backups')).some((f) => f.startsWith('pre-rollback-'))).toBe(true)
