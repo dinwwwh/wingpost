@@ -8,6 +8,7 @@ import {
   connectDiscord,
   mcpClient,
   mp4,
+  phoneKeys,
   photo,
   PNG,
   sendStill,
@@ -1636,4 +1637,64 @@ describe('an agent with replies, files and a paused queue', () => {
       }
     })
   })
+})
+
+test('your phone hears once what an AI assistant wrote for you to look over', async () => {
+  const up2 = startUpstream()
+  // How long it waits for the assistant to finish: 30 seconds for people.
+  const s2 = await startServer({ upstream: up2.url, env: { WINGPOST_RETRY_BASE_MS: '1500' } })
+  try {
+    const c2 = await signIn(s2)
+    await connectAll(c2)
+    const p = await c2.ok('posts.save', { channels: ['x'], text: 'New menu', action: 'now' })
+    up2.state.xMentions = [
+      {
+        id: '6001',
+        text: 'Is there a vegan dish?',
+        author_id: '7',
+        conversation_id: (await waitForPost(c2, p.id, 'published')).targets[0].remoteId,
+        created_at: new Date().toISOString(),
+      },
+    ]
+    await c2.ok('inbox.sync')
+    const { token } = await c2.ok('tokens.create', { name: 'Claude', scope: 'write' })
+    const m = mcpClient(s2.base, token)
+    const phone = phoneKeys()
+    await c2.ok('push.subscribe', { endpoint: 'https://push.example/phone', keys: phone.keys })
+    const heard = async () => {
+      up2.clear()
+      const sent = await until(async () => {
+        const x = up2.find((x) => x.path === '/phone')
+        return x.length > 0 && x
+      })
+      await Bun.sleep(2000)
+      expect(sent).toHaveLength(1)
+      return phone.read(sent[0].body)
+    }
+    const write = async (text: string) =>
+      (await call(m, 'create_draft', { channels: ['x'], text })).structuredContent
+
+    const one = await write('Soup of the day')
+    expect(await heard()).toMatchObject({
+      title: 'Claude wrote a draft',
+      body: 'Soup of the day',
+      url: one.review_url,
+    })
+    // Several in a row are one notification. One it scheduled itself needs no look.
+    await write('Monday')
+    await write('Tuesday')
+    const { id } = await write('Wednesday')
+    await call(m, 'schedule_post', { id })
+    const [t] = (await call(m, 'read_inbox', {})).structuredContent.items
+    const reply = { thread_key: t.key, last_read: t.latest, text: 'Yes, three!' }
+    expect((await call(m, 'draft_reply', reply)).isError).toBeFalsy()
+    expect(await heard()).toMatchObject({
+      title: 'Claude wrote 2 drafts and a reply',
+      body: 'Look over what it wrote, then send it.',
+      url: `${s2.base}queue?filter=draft`,
+    })
+  } finally {
+    await s2.stop()
+    void up2.stop()
+  }
 })

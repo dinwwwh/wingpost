@@ -25,7 +25,7 @@ No developer app of your own? X, Facebook, Instagram, Threads and LinkedIn also 
 </td>
 <td width="50%" valign="top">
 <h3>AI agents, on a short leash</h3>
-<p>A built-in MCP server. Each token gets only the access you pick: read, draft, write or full. With draft access it writes posts and replies for you to look over; you schedule and send them.</p>
+<p>A built-in MCP server. Each token gets only the access you pick: read, draft, write or full. With draft access it writes posts and replies and your phone tells you; you look them over, schedule and send them.</p>
 <img src="docs/images/mcp.png" alt="MCP settings with two scoped tokens">
 </td>
 </tr>
