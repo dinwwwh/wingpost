@@ -13,6 +13,7 @@ import {
   connectTelegram,
   mp4,
   PNG,
+  proxyTo,
   type Server,
   serverDb,
   signIn,
@@ -1441,30 +1442,17 @@ describe('the Media page, from the keyboard and when it cannot load', () => {
       const file = join(tmp('large'), 'holiday.mp4')
       await Bun.write(file, mp4(5, undefined, 120 * 1024 * 1024))
       const pieces: number[] = []
-      // Cloudflare takes 100 MB at once.
-      const tunnel = Bun.serve({
-        port: 0,
-        maxRequestBodySize: 100_000_000,
-        async fetch(req) {
-          const { pathname, search } = new URL(req.url)
-          const body = await req.arrayBuffer()
-          if (pathname === '/api/media') {
-            pieces.push(body.byteLength)
-            // Lost on the way, once.
-            if (pieces.length === 2) return new Response('Bad gateway', { status: 502 })
-          }
-          return fetch(new URL(pathname + search, s.base), {
-            method: req.method,
-            headers: req.headers,
-            body: body.byteLength ? body : undefined,
-            decompress: false,
-          })
-        },
+      const tunnel = proxyTo(s.base, (path, bytes) => {
+        if (path !== '/api/media') return
+        // Cloudflare takes 100 MB at once.
+        if (bytes > 100_000_000) return new Response('Too large', { status: 413 })
+        // One is lost on the way.
+        if (pieces.push(bytes) === 2) return new Response('Bad gateway', { status: 502 })
       })
       const page = await browser.newPage()
       try {
         await login(page, 'Tunnel')
-        await page.goto(`http://${new URL(s.base).hostname}:${tunnel.port}/media`)
+        await page.goto(tunnel.base + 'media')
         await page.locator('.med-tool input[type=file]').setInputFiles(file)
         await see(page.locator('.mtile', { hasText: 'holiday.mp4' }))
         expect(pieces).toEqual([50_000_000, 50_000_000, 50_000_000, 25_829_120, 0])
@@ -1476,7 +1464,7 @@ describe('the Media page, from the keyboard and when it cannot load', () => {
         )
       } finally {
         await page.close()
-        void tunnel.stop(true)
+        void tunnel.stop()
         rmSync(file)
       }
     })

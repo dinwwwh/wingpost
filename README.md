@@ -99,7 +99,9 @@ Links and sign-in callbacks are built from Wingpost's public URL. Change it in S
 
 - **Facebook, Instagram and Threads** sign in only over https (`localhost` aside).
 - **Instagram and Threads** download your photos and videos from Wingpost, so it must be reachable from the internet. Wingpost refuses such a post when its address is clearly private, but it cannot see a firewall.
-- **Behind a proxy**, let uploads of 50 MB through (larger files go up in pieces): nginx stops them at 1 MB unless you set `client_max_body_size 50m`. A Cloudflare tunnel needs no change.
+- **Behind a proxy**, let uploads of 50 MB through (larger files go up in pieces): nginx stops them at 1 MB unless you set `client_max_body_size 50m`.
+- **Behind Cloudflare** (a tunnel too), turn off Block AI bots if you connect Claude or ChatGPT, and Bot Fight Mode if Instagram or Threads cannot download your files.
+- **With a sign-in page in front**, such as Cloudflare Access, let `/media/`, `/mcp`, `/oauth/` and `/.well-known/` past it. Wingpost checks who is asking there itself.
 - **Under a path**, such as `https://example.com/wingpost`, set that whole address and have the proxy pass the path on unchanged.
 
 ### The image
@@ -176,7 +178,7 @@ Then start the old version as usual. An older version that finds a newer databas
 | Path              | What                                                                   |
 | ----------------- | ---------------------------------------------------------------------- |
 | `wingpost.sqlite` | Posts, channels, sessions, settings, job queue, activity log           |
-| `media/`          | Uploaded images and videos, and small copies of them for the app       |
+| `media/`          | Uploaded images and videos, and small pictures of them for the app     |
 | `backups/`        | The copy of the database made before the last upgrade (for `rollback`) |
 | `logs/`           | Server log (at 10 MB it moves to `wingpost.log.1`)                     |
 | `wingpost.lock`   | Marks the folder as in use, so two servers never share it              |

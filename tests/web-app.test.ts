@@ -11,6 +11,7 @@ import {
   connectLinkedIn,
   cutOff,
   freePort,
+  proxyTo,
   type Server,
   serverDb,
   signIn,
@@ -1199,6 +1200,35 @@ describe('the web app', () => {
       await gone(page.getByRole('heading', { name: 'Can’t reach Wingpost' }))
     } finally {
       await page.close()
+    }
+  })
+
+  test('when a sign-in page in front of Wingpost ends its session, the open app offers to sign in there again', async () => {
+    // As Cloudflare Access does: every request is sent to its own site.
+    let ended = false
+    const access = Bun.serve({
+      port: 0,
+      fetch: () =>
+        new Response('<h1>Sign in to your team</h1>', { headers: { 'content-type': 'text/html' } }),
+    })
+    const front = proxyTo(s.base, () =>
+      ended ? Response.redirect(`http://127.0.0.1:${access.port}/login`, 302) : undefined,
+    )
+    const page = await browser.newPage()
+    try {
+      await login(page, 'full', 'Behind Access')
+      await page.goto(front.base + 'queue')
+      await see(page.getByRole('button', { name: /^Inbox/ }))
+      ended = true
+      await page.getByRole('button', { name: /^Inbox/ }).click()
+      const bar = page.locator('.fail-bar', { hasText: 'asks you to sign in again' })
+      await see(bar, 'The sign-in page in front of Wingpost asks you to sign in again.')
+      await bar.getByRole('button', { name: 'Sign in' }).click()
+      await see(page.getByRole('heading', { name: 'Sign in to your team' }))
+    } finally {
+      await page.close()
+      void front.stop()
+      void access.stop(true)
     }
   })
 

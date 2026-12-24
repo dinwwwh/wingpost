@@ -1,7 +1,16 @@
 import * as React from 'react'
 
 import { BRAND } from '../brand'
-import { api, plural, queryClient, type Scope, type State, unreachable, whenInText } from './lib'
+import {
+  api,
+  BASE,
+  plural,
+  queryClient,
+  type Scope,
+  type State,
+  unreachable,
+  whenInText,
+} from './lib'
 import type { ComposeInit } from './pages/Composer'
 import { act, daysLeft, Icon, Tile } from './ui'
 
@@ -66,21 +75,36 @@ export function OfflineBar() {
             (was.current && q.state.status === 'pending' && q.state.errorUpdateCount > 0)),
       )),
   )
+  // A sign-in page in front of the server (Cloudflare Access, Authelia) sends every request to
+  // itself once its own session ends. Only a page load can show it.
+  const [signIn, setSignIn] = React.useState(false)
   // A restart or an upgrade: what failed is asked again until the server answers, and the bar goes.
   React.useEffect(() => {
     if (!off) return
-    const t = setInterval(
-      () =>
-        void queryClient.refetchQueries(
-          { type: 'active', predicate: (q) => !!q.state.error },
-          // A slow answer on its way is left to finish, not asked again.
-          { cancelRefetch: false },
-        ),
-      5000,
-    )
+    const look = () =>
+      fetch(BASE, { redirect: 'manual', cache: 'no-store' })
+        .then((r) => setSignIn(r.type === 'opaqueredirect'))
+        .catch(() => {})
+    void look()
+    const t = setInterval(() => {
+      void look()
+      void queryClient.refetchQueries(
+        { type: 'active', predicate: (q) => !!q.state.error },
+        // A slow answer on its way is left to finish, not asked again.
+        { cancelRefetch: false },
+      )
+    }, 5000)
     return () => clearInterval(t)
   }, [off])
   if (!off) return null
+  if (signIn)
+    return (
+      <Bar
+        text={`The sign-in page in front of ${BRAND.name} asks you to sign in again.`}
+        button="Sign in"
+        to={() => location.reload()}
+      />
+    )
   return (
     <Bar
       text={`Can't reach ${BRAND.name}, so this page may be empty or out of date. Check your connection.`}

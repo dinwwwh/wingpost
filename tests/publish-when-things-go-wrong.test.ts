@@ -1469,7 +1469,7 @@ describe('a failed Instagram, Threads or LinkedIn post says what failed', () => 
           return x.targets[0].error && x
         }, 20_000)
         expect(t.targets[0].error).toContain(
-          'Threads could not use clip.mp4: it could not download the video from this server.',
+          'Threads could not use clip.mp4: it could not download the file from this server.',
         )
         // The next try finds the video.
         await waitForPost(c2, p.id, 'published', 15_000)
@@ -1499,7 +1499,7 @@ describe('a failed Instagram, Threads or LinkedIn post says what failed', () => 
           return x.status === 'failed' && x
         }, 40_000)
         expect(done.targets[0].error).toBe(
-          'Threads could not use beach.png: it could not download the photo from this server.',
+          "Threads could not use beach.png: it could not download the file from this server. Something in front of it may be stopping Meta, such as a sign-in page or Cloudflare's Bot Fight Mode.",
         )
       },
     )
@@ -1712,7 +1712,7 @@ describe('a failed Instagram, Threads or LinkedIn post says what failed', () => 
         times: 1,
         body: {
           error: {
-            message: 'Media download has failed. The media URI doesn’t meet our requirements.',
+            message: 'Only photo or video can be accepted as media type.',
             code: 9004,
             error_subcode: 2207052,
           },
@@ -1726,7 +1726,7 @@ describe('a failed Instagram, Threads or LinkedIn post says what failed', () => 
           action: 'now',
         })
         expect((await failed(p.id)).targets[0].error).toMatch(
-          /^Instagram upload of (beach|sunset)\.png failed \(400\): Media download has failed/,
+          /^Instagram upload of (beach|sunset)\.png failed: it could not download the file from this server/,
         )
       },
     )

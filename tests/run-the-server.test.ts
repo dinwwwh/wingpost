@@ -168,6 +168,8 @@ describe('loading the app', () => {
     expect(Bun.gunzipSync(z)).toEqual(plain)
     // The service worker and icons keep their names, so a new version must reach the browser.
     expect((await get('sw.js')).headers.get('cache-control')).toBe('no-cache')
+    // Cloudflare must not rewrite the page either: its Rocket Loader would leave it blank.
+    expect((await get('')).headers.get('cache-control')).toBe('no-cache, no-transform')
     // Images are already compressed.
     expect((await get('apple-touch-icon.png')).headers.get('content-encoding')).toBeNull()
     // Answers from the API are compressed too.

@@ -538,6 +538,34 @@ export const uploadPng = (c: Client, name = 'shot.png', alt = 'A tiny test image
 export const sendStill = (c: Client, id: string, picture: BlobPart) =>
   c.fetch(`api/media/${id}/still`, { method: 'POST', body: new Blob([picture]) })
 
+/**
+ * A proxy in front of the server at `base`: `answers` may answer a request itself. Returns its
+ * address and how to stop it.
+ */
+export function proxyTo(base: string, answers: (path: string, bytes: number) => Response | void) {
+  const proxy = Bun.serve({
+    port: 0,
+    async fetch(req) {
+      const { pathname, search } = new URL(req.url)
+      const body = await req.arrayBuffer()
+      return (
+        answers(pathname, body.byteLength) ??
+        fetch(new URL(pathname + search, base), {
+          method: req.method,
+          headers: req.headers,
+          body: body.byteLength ? body : undefined,
+          decompress: false,
+        })
+      )
+    },
+  })
+  return {
+    // The server's own host name, so a sign-in there holds here.
+    base: `http://${new URL(base).hostname}:${proxy.port}/`,
+    stop: () => proxy.stop(true),
+  }
+}
+
 /** Uploads a tiny MP4, its length and size not known, as clip.mp4. */
 export const uploadMp4 = (c: Client) => upload(c, mp4(0), 'clip.mp4')
 

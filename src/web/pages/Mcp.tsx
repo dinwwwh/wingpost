@@ -23,7 +23,7 @@ const plainHttp = (u: string) => {
 }
 
 const WEB_NOTE =
-  'No token needed: it opens Wingpost, where you pick what it can do. For the web, desktop and phone apps. Their servers call yours, so this address must be https and open to the internet.'
+  'No token needed: it opens Wingpost, where you pick what it can do. For the web, desktop and phone apps. Their servers call yours, so this address must be https and open to the internet. On Cloudflare, turn off Block AI bots.'
 
 /** What an agent with each token can do: only the tools below, so Full adds nothing to Write. */
 export const TOKEN_HELP: Record<Scope, string> = {
