@@ -60,6 +60,10 @@ export function all(inst: Instance): Row[] {
     .toSorted((a, b) => order(a) - order(b))
 }
 
+/** Accounts on the same platform to a person: Instagram is one, however it signs in. */
+const alike = (rows: Row[], r: Row) =>
+  rows.filter((x) => platform(x.platform).name === platform(r.platform).name)
+
 /**
  * `pick` of each account, numbered when another account of the same platform has the same one:
  * two Discord webhooks both named "Wingpost" are "Wingpost 1" and "Wingpost 2".
@@ -67,7 +71,7 @@ export function all(inst: Instance): Row[] {
 function numbered(rows: Row[], pick: (r: Row) => string | null): Map<string, string | null> {
   const out = new Map<string, string | null>()
   for (const r of rows) {
-    const same = rows.filter((x) => x.platform === r.platform)
+    const same = alike(rows, r)
     const v = pick(r)
     const twin = v !== null && same.some((x) => x !== r && pick(x) === v)
     out.set(r.id, twin ? `${v} ${same.indexOf(r) + 1}` : v)
@@ -81,7 +85,7 @@ function labels(rows: Row[]): Map<string, string> {
   const out = new Map<string, string>()
   for (const r of rows) {
     const name = platform(r.platform).name
-    const same = rows.filter((x) => x.platform === r.platform)
+    const same = alike(rows, r)
     out.set(
       r.id,
       same.length === 1 ? name : `${name} (${who.get(r.id) ?? `account ${same.indexOf(r) + 1}`})`,
@@ -700,7 +704,7 @@ export const platforms = (inst: Instance) => {
     const apps = [...new Set(rows.filter((r) => sharesApps(p, r) && r.appId).map((r) => r.appId!))]
     return {
       id: p.id,
-      name: p.name,
+      name: p.addAs ?? p.name,
       short: p.short,
       about: p.about,
       /** Its apps are another service's (Zernio), shared with that service's other platforms. */

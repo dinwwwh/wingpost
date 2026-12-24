@@ -192,7 +192,7 @@ function AddAccount({ onAdded, first }: { onAdded: (id: string) => void; first?:
       {p?.apps?.length ? (
         <div className="add-app">
           <label className="field">
-            <span className="flabel">{p.appOf ? `${p.appOf} account` : `${p.name} app`}</span>
+            <span className="flabel">{p.appOf ? `${p.appOf} account` : 'App'}</span>
             <select className="input" value={app} onChange={(e) => setApp(e.target.value)}>
               {p.apps.map((a) => (
                 <option key={a.id} value={a.id}>

@@ -261,6 +261,8 @@ export type LostItem = {
 export interface Platform {
   id: string
   name: string
+  /** Its name where a person picks a platform to add, when another one has the same `name`. */
+  addAs?: string
   short: string
   /** Another platform whose posts look the same, for previews (Instagram through Facebook). */
   look?: string

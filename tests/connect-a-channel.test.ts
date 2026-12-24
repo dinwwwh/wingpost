@@ -396,6 +396,12 @@ describe('connecting a channel', () => {
   test('an Instagram account linked to a Facebook Page connects through Facebook, and only that way can Wingpost delete its posts', async () => {
     const c = await signIn(s)
     const platforms = await c.ok<any[]>('channels.platforms')
+    // The plain name is the one a new Meta app can use.
+    expect(platforms.filter((p) => p.name.startsWith('Instagram')).map((p) => p.name)).toEqual([
+      'Instagram',
+      'Instagram (older Meta app)',
+      'Instagram via Zernio',
+    ])
     expect(platforms.find((p) => p.id === 'instagram').about).toContain(
       'Wingpost cannot delete its posts',
     )
@@ -410,7 +416,7 @@ describe('connecting a channel', () => {
     const auth = new URL((await c.ok('channels.connect', { id: 'instagram-fb' })).url)
     expect(auth.host).toBe('www.facebook.com')
     expect(auth.searchParams.get('scope')).toBe(
-      'pages_show_list,pages_read_engagement,business_management,instagram_basic,instagram_content_publish,instagram_manage_comments,instagram_manage_contents,instagram_manage_insights',
+      'instagram_basic,instagram_content_publish,instagram_manage_comments,business_management,instagram_manage_contents,pages_show_list,pages_read_engagement,instagram_manage_insights',
     )
     // Only Pages with an Instagram account linked count: none ticked, none to post to.
     up.state.fbUnticked = ['555']
@@ -428,9 +434,14 @@ describe('connecting a channel', () => {
       status: 'ok',
       connected: true,
       look: 'instagram',
-      account: { name: 'Me on Instagram', handle: '@me.insta' },
+      account: { handle: '@me.insta' },
     })
     expect(ig.permissions.every((p: any) => p.granted !== false)).toBe(true)
+    // Beside the one from the test above, which signs in on Instagram, each says which it is.
+    const names = (await c.ok<any[]>('channels.list')).filter((x) => x.look === 'instagram')
+    expect(new Set(names.map((x) => x.name))).toEqual(
+      new Set(['Instagram (@me.insta 1)', 'Instagram (@me.insta 2)']),
+    )
     await c.ok('channels.remove', { id: 'instagram-fb' })
   })
 

@@ -668,10 +668,9 @@ describe('settings and setup', () => {
     await page.getByRole('button', { name: 'Add account' }).click()
     const dialog = page.getByRole('dialog')
     await dialog.getByRole('button', { name: 'X', exact: true }).click()
-    expect(await dialog.getByLabel('X app').locator('option').allInnerTexts()).toEqual([
-      'Same app as @me_x',
-      'A new app, with its own keys',
-    ])
+    expect(
+      await dialog.getByRole('combobox', { name: 'App' }).locator('option').allInnerTexts(),
+    ).toEqual(['Same app as @me_x', 'A new app, with its own keys'])
     await shot(page, '03a-add-account-dialog')
     await dialog.getByRole('button', { name: 'Add X account' }).click()
     await gone(dialog)

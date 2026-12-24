@@ -589,7 +589,7 @@ select.input:disabled {
   border-top: 1px solid var(--line);
   padding-top: 18px;
 }
-/* A long name ("Instagram (through Facebook)") wraps and the row grows, never into the next. */
+/* A long name ("Instagram (older Meta app)") wraps and the row grows, never into the next. */
 .prow-main {
   height: auto;
   min-height: 48px;
