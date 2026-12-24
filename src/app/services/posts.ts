@@ -253,7 +253,8 @@ export function publishingSoon(inst: Instance) {
 export function missed(inst: Instance, due: Date) {
   const now = +inst.now()
   const paused = inst.settings.get('queuePausedAt', 0)
-  const resumed = inst.settings.get('queueResumedAt', 0)
+  // Still paused: as if resumed now.
+  const resumed = queuePaused(inst) ? now : inst.settings.get('queueResumedAt', 0)
   let late = now - +due
   // A resume saved while the clock ran ahead is not one.
   if (paused <= resumed && resumed <= now) late -= Math.max(0, resumed - Math.max(paused, +due))
@@ -261,17 +262,29 @@ export function missed(inst: Instance, due: Date) {
 }
 const MISSED_MS = 24 * 3600_000
 
-/** Scheduled posts whose next try has come and that go out now (not held as missed). */
+/** Scheduled posts whose next try has come, the oldest first: they go out now (not held as missed). */
 export const overdue = (inst: Instance) =>
   inst.db
-    .select({ at: jobs.runAt })
+    .select({ id: posts.id, at: jobs.runAt })
     .from(posts)
     .innerJoin(jobs, eq(jobs.dedupeKey, sql`'post:' || ${posts.id}`))
     .where(
       and(eq(posts.status, 'scheduled'), eq(jobs.status, 'pending'), lte(jobs.runAt, inst.now())),
     )
+    .orderBy(jobs.runAt)
     .all()
-    .filter((j) => !missed(inst, j.at)).length
+    .filter((j) => !missed(inst, j.at))
+
+/**
+ * Gives the posts that came due while the queue was paused the next free posting times, the oldest
+ * the soonest, so they do not all go out at once. Says how many.
+ */
+export function spread(inst: Instance, actor: Actor) {
+  const due = overdue(inst)
+  for (const { id } of due)
+    move(inst, actor, id, nextSlot(inst, get(inst, id).channels, inst.now(), id))
+  return due.length
+}
 
 /** Scheduled posts still to go out on a channel. */
 export const scheduledOn = (inst: Instance, channelId: string) =>

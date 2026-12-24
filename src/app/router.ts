@@ -59,6 +59,8 @@ const appRouter = {
       general: settings.general(inst),
       setupDone: settings.setupDone(inst),
       queuePaused: settings.queuePaused(inst),
+      /** Posts that came due while it is paused. */
+      held: settings.queuePaused(inst) ? posts.overdue(inst).length : 0,
       counts: c,
       undated: posts.undated(inst),
       publishingSoon: posts.publishingSoon(inst),
@@ -129,19 +131,26 @@ const appRouter = {
         )
         return { ok: true }
       }),
-    setQueuePaused: full.input(z.object({ paused: z.boolean() })).handler(({ input, context }) => {
-      // Already so (another device did it): nothing changes, nothing is logged.
-      if (settings.queuePaused(context.inst) !== input.paused) {
-        settings.setQueuePaused(context.inst, input.paused)
-        context.inst.audit.add(
-          context.actor,
-          'queue.pause',
-          input.paused ? 'Paused the queue' : 'Resumed the queue',
-        )
-      }
-      // Posts that came due while paused go out at once: say how many.
-      return { paused: input.paused, due: input.paused ? 0 : posts.overdue(context.inst) }
-    }),
+    setQueuePaused: full
+      .input(
+        z.object({
+          paused: z.boolean(),
+          /** On resume, what came due meanwhile goes out now, or at the next free posting times. */
+          held: z.enum(['now', 'later']).default('now'),
+        }),
+      )
+      .handler(({ input: { paused, held }, context: { inst, actor } }) => {
+        // Already so (another device did it): nothing changes, nothing is logged.
+        const same = settings.queuePaused(inst) === paused
+        // Before it is resumed: none of them starts meanwhile.
+        const moved = !same && !paused && held === 'later' ? posts.spread(inst, actor) : 0
+        if (!same) {
+          settings.setQueuePaused(inst, paused)
+          inst.audit.add(actor, 'queue.pause', paused ? 'Paused the queue' : 'Resumed the queue')
+        }
+        // Posts that came due while paused go out at once: say how many.
+        return { paused, moved, due: paused ? 0 : posts.overdue(inst).length }
+      }),
   },
 
   channels: {

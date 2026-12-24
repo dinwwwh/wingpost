@@ -224,7 +224,8 @@ export function Queue() {
             <span className="muted small">{state.queuePaused ? 'Paused' : 'Running'}</span>
             <Switch
               on={!state.queuePaused}
-              onChange={() => void setQueuePaused(!state.queuePaused)}
+              // Not all at once: a post can still be published by hand.
+              onChange={() => void setQueuePaused(!state.queuePaused, 'later')}
               label="Queue is running"
               disabled={!canFull}
             />
