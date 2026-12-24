@@ -146,6 +146,7 @@ async function tellPhones(inst: Instance) {
     url: unread === 1 ? linkTo(inst, newest.threadKey) : inst.url('inbox'),
     badge: unread,
     tag: 'inbox',
+    news: true,
   })
 }
 

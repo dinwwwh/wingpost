@@ -591,6 +591,68 @@ describe('the web app', () => {
     await ctx.close()
   })
 
+  test('a device can hear only of what goes wrong, also after signing in again', async () => {
+    const own = await startServer({ upstream: up.url })
+    const { ctx, sub } = await pushBrowser()
+    try {
+      const c = await signIn(own)
+      await c.ok('settings.finishSetup')
+      await connectAll(c)
+      await c.ok('channels.setPostingTimes', { id: 'x', times: ['09:00'] })
+      await c.ok('push.subscribe', { endpoint: 'https://push.example/desk', keys: sub.keys })
+      const page = track(await ctx.newPage())
+      const enter = async () => {
+        await page.locator('#code-in').fill(await own.code('full', 'My phone'))
+        await page.getByRole('button', { name: 'Unlock workspace' }).click()
+        await gone(page.locator('#code-in'))
+      }
+      await page.goto(own.base + 'settings/general')
+      await enter()
+      const only = page.getByRole('switch', { name: 'Only when something goes wrong' })
+      await see(page.getByRole('switch', { name: 'Notifications on this device' }))
+      expect(await only.count()).toBe(0)
+      await page.getByRole('switch', { name: 'Notifications on this device' }).click()
+      await see(page.locator('.card-h p'), 'This device gets a notification for new replies')
+      await only.click()
+      await see(page.locator('.card-h p'), 'only when something goes wrong')
+      const log = async () => (await c.ok<any[]>('audit.list')).map((x) => x.summary)
+      await until(async () =>
+        (await log()).includes('Set notifications to only when something goes wrong'),
+      )
+
+      // The last post of the queue goes out: news, which only the other device hears.
+      const heard = (path: string) => up.find((x) => x.path === path).length
+      const lastPost = async () => {
+        up.clear()
+        const p = { channels: ['x'], text: 'The last one', action: 'schedule' }
+        await c.ok('posts.save', { ...p, scheduledAt: new Date(Date.now() + 1000) })
+        await until(async () => heard('/desk') === 1)
+        await Bun.sleep(300)
+        return heard('/this-browser')
+      }
+      expect(await lastPost()).toBe(0)
+      // Signed out from another device, and in again: still only problems.
+      const { id } = (await c.ok<any[]>('access.sessions')).find((x) => x.name === 'My phone')
+      await c.ok('access.revoke', { id })
+      await page.reload()
+      await enter()
+      await until(async () => (await only.getAttribute('aria-checked')) === 'true')
+      expect(await lastPost()).toBe(0)
+      up.fail['api.x.com/2/tweets'] = { status: 403, body: {}, method: 'POST', times: 1 }
+      up.clear()
+      await c.ok('posts.save', { channels: ['x'], text: 'Fails', action: 'now' })
+      await until(async () => heard('/desk') === 1 && heard('/this-browser') === 1)
+      // Everything again.
+      await only.click()
+      await see(page.locator('.card-h p'), 'This device gets a notification for new replies')
+      await until(async () => (await log()).includes('Set notifications to everything'))
+      expect(await lastPost()).toBe(1)
+    } finally {
+      await ctx.close()
+      await own.stop()
+    }
+  })
+
   test('a failed post offers to set up its channel only to Full access, who can', async () => {
     const api = await signIn(s, 'full', 'API')
     await connectLinkedIn(api)

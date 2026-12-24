@@ -1,0 +1,1 @@
+ALTER TABLE `push_subs` ADD `problems_only` integer DEFAULT false NOT NULL;

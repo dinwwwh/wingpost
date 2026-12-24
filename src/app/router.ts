@@ -612,11 +612,12 @@ const appRouter = {
         z.object({
           endpoint: z.string().url(),
           keys: z.object({ p256dh: z.string(), auth: z.string() }),
+          problemsOnly: z.boolean().optional(),
         }),
       )
       .handler(({ input, context }) => {
-        if (push.subscribe(context.inst, input, context.actor.id))
-          context.inst.audit.add(context.actor, 'settings.notifications', 'Turned on notifications')
+        const change = push.subscribe(context.inst, input, context.actor.id)
+        if (change) context.inst.audit.add(context.actor, 'settings.notifications', change)
         return { ok: true }
       }),
     unsubscribe: read.input(z.object({ endpoint: z.string() })).handler(({ input, context }) => {

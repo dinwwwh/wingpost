@@ -209,6 +209,8 @@ export const pushSubs = sqliteTable('push_subs', {
   p256dh: text().notNull(),
   auth: text().notNull(),
   sessionId: text(),
+  /** Hears only of what went wrong, not of news (see push.PushMessage). */
+  problemsOnly: integer({ mode: 'boolean' }).notNull().default(false),
   createdAt: integer({ mode: 'timestamp_ms' }).notNull(),
 })
 
