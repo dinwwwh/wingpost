@@ -1026,6 +1026,26 @@ describe('each channel tries again on its own', () => {
         'scheduled',
         expect.stringContaining('Trying again at'),
       ])
+      // But not a refusal of the link, or of the person's role: those say so at once.
+      for (const [code, error_subcode, message] of [
+        [368, 1404102, 'This link goes against our Community Standards'],
+        [1, 2853006, 'Your role on the Page does not allow this action'],
+      ] as const) {
+        up2.fail['graph.facebook.com/v25.0/555/feed'] = {
+          status: 400,
+          body: { error: { message, code, error_subcode } },
+          method: 'POST',
+          times: 1,
+        }
+        const no = await c2.ok('posts.save', {
+          channels: ['facebook'],
+          text: message,
+          action: 'now',
+        })
+        const end = await waitForPost(c2, no.id, 'failed')
+        expect(end.targets[0].error).toContain(message)
+        expect(end.targets[0].error).not.toContain('Not sure')
+      }
     } finally {
       await s2.stop()
       void up2.stop()

@@ -21,6 +21,11 @@ import {
 /** Meta's "make a new container and try again" codes. */
 const TRY_AGAIN = [2207001, 2207003, 2207032, 2207053]
 /**
+ * A clear no among codes that mean something else: a link against Facebook's rules, words or a link
+ * people reported, an identity still to confirm, a role on the Page that may not post.
+ */
+const REFUSED = [1404102, 1346003, 1404078, 2853006]
+/**
  * Meta cannot publish what it was just given yet: Instagram's "not ready" and "does not exist",
  * Threads' "Media Not Found".
  */
@@ -34,11 +39,13 @@ const NOT_READY = [2207027, 2207008, 4279009]
  *   400 or 403 and treated as a 429, so background work rests instead of trying every few minutes.
  *   Not Instagram's 4/2207051 ("we restrict certain activity"): sending it again makes it worse,
  *   and people have seen it for posts that went out.
- * - 368 ("temporarily blocked from posting") and 1390008 ("posting too fast") pass with time.
+ * - 368 ("temporarily blocked from posting") and 1390008 ("posting too fast") pass with time, but
+ *   not with a subcode of `REFUSED`: that is about the post, or who sends it.
  * - Instagram's 2207042 is its 24-hour publishing limit: tried again some hours later.
  * - Instagram's "try again" errors (Meta slow to fetch the file, a container not made) are tried
  *   again, except on a call that `creates` what people see (a post, a comment), which may have
  *   gone out all the same: that is told as no clear answer (a 500).
+ * - 1/2853006 says the person's role on the Page does not let them post: a clear no.
  * - 1 and 2 are "something went wrong": Instagram has said so of posts that went out, so on such a
  *   call they (and 2207051) are no clear answer either.
  * - A rate limit waits as long as Meta's usage header says, 15 minutes at least.
@@ -76,6 +83,7 @@ export async function graphJson(
       e.message = `${e.message.replace(/\.$/, '')}. ${expired.split('. ')[1]}`
       throw e
     }
+    if (REFUSED.includes(sub)) return jsonOrThrow(res, what)
     const tryAgain = TRY_AGAIN.includes(sub)
     const wait = limited
       ? Math.max(15, regainIn(res))
