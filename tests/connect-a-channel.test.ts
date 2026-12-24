@@ -1458,6 +1458,25 @@ describe('connecting a channel', () => {
     expect((await c.ok('channels.test', { id: 'bluesky' })).ok).toBe(true)
   })
 
+  test('on every platform, only names, IDs and addresses you saved are shown again', async () => {
+    const c = await signIn(s)
+    const shown = ['handle', 'pds', 'server', 'appId', 'configId', 'clientId', 'chat']
+    for (const { id: platform } of await c.ok<any[]>('channels.platforms')) {
+      const ch = await c.ok('channels.add', { platform })
+      const keys = Object.fromEntries(ch.fields.map((f: any) => [f.key, `my-${f.key}`]))
+      await c.ok('channels.saveKeys', { id: ch.id, keys })
+      const saved = (await c.ok<any[]>('channels.list')).find((x) => x.id === ch.id)
+      for (const f of saved.fields)
+        expect([platform, f.key, f.set, f.value]).toEqual([
+          platform,
+          f.key,
+          true,
+          shown.includes(f.key) ? `my-${f.key}` : null,
+        ])
+      await c.ok('channels.remove', { id: ch.id })
+    }
+  })
+
   test('saved keys never reach the log or the activity log', async () => {
     const c = await signIn(s)
     const log = readFileSync(join(s.dataDir, 'logs', 'wingpost.log'), 'utf8')

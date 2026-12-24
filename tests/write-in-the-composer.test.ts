@@ -89,15 +89,16 @@ describe('the composer', () => {
       const dialog = page.getByRole('dialog')
       await see(dialog.getByText('5/5'))
       await page.mouse.move(viewport.width / 3, viewport.height / 2)
-      await page.mouse.wheel(0, 5000)
-      // Wait until the scroll reaches the end: the post on a computer, the whole sheet on a phone.
-      await until(() =>
-        page.evaluate(() =>
+      // Until the end is reached: the post on a computer, the whole sheet on a phone. A scroll in the
+      // very moment the composer opens can be lost, as it brings its text into view.
+      await until(async () => {
+        await page.mouse.wheel(0, 5000)
+        return page.evaluate(() =>
           [...document.querySelectorAll('.cm-dialog, .cm-body')].some(
             (e) => e.scrollTop > 0 && e.scrollTop + e.clientHeight >= e.scrollHeight - 1,
           ),
-        ),
-      )
+        )
+      })
       // Save draft is still on screen.
       expect(
         await visible(dialog.getByRole('button', { name: 'Save draft' }), viewport.height),

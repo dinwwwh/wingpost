@@ -281,6 +281,7 @@ describe('a post is never sent twice', () => {
         after,
         times: 1,
       }) as const
+    const sha = (x: string) => new Bun.CryptoHasher('sha256').update(x).digest('hex')
     const masto = () => [...up.state.mastoStatuses.values()].map((x) => x.status as string)
     // Edited after "Not sure": the edit is sent, as on X.
     up.fail['social.example/api/v1/statuses'] = lost()
@@ -328,11 +329,17 @@ describe('a post is never sent twice', () => {
       const x = await c.ok('posts.get', { id: b.id })
       return x.status === 'scheduled' && !!x.failReason
     }, 15_000)
+    // Part 2 is known on Bluesky by a short code made from its words. These new words once got the
+    // same code as the old ones (1 in 1024 do), so Bluesky seemed to have them, and they never went out.
+    const code = (text: string) =>
+      parseInt(sha(`${b.id}.bluesky-1-${sha(text).slice(0, 12)}`).slice(0, 8), 16) % 1024
+    let three = 'Sky three'
+    for (let n = 0; code(three) !== code('Sky two'); n++) three = `Sky three ${n}`
     await c.ok('posts.save', {
       id: b.id,
       channels: ['bluesky'],
       text: 'Sky one',
-      thread: ['Sky three'],
+      thread: [three],
       action: 'now',
     })
     delete up.fail['com.atproto.repo.getRecord']
@@ -340,7 +347,7 @@ describe('a post is never sent twice', () => {
     const sky = up
       .find((x) => x.path.endsWith('createRecord'))
       .map((x) => x.body.record.text as string)
-    expect(sky).toContain('Sky three')
+    expect(sky).toContain(three)
   })
 
   test('stopping the server (docker stop) while an Instagram post goes out lets Instagram still fetch its photo', async () => {

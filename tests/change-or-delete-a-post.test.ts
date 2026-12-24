@@ -801,6 +801,33 @@ describe('deleting a published post', () => {
     }
   })
 
+  test('a Discord post whose webhook was deleted stays in Wingpost, which asks for a new one', async () => {
+    const p = await c.ok('posts.save', { channels: ['discord'], text: 'Still up', action: 'now' })
+    await waitForPost(c, p.id, 'published')
+    up.fail['/dc-secret/messages/'] = {
+      status: 404,
+      body: { message: 'Unknown Webhook', code: 10015 },
+      times: 9,
+    }
+    try {
+      await c.ok('posts.remove', { id: p.id })
+      const failed = await until(async () => {
+        const [t] = (await c.ok('posts.get', { id: p.id })).targets
+        return t.takedown === 'failed' && t
+      }, 15_000)
+      expect(failed.error).toBe(
+        'Discord says this webhook no longer exists. Paste a new webhook URL.',
+      )
+      const discord = (await c.ok<any[]>('channels.list')).find((x) => x.id === 'discord')
+      expect(discord.status).toBe('expired')
+    } finally {
+      delete up.fail['/dc-secret/messages/']
+      await connectDiscord(c)
+    }
+    await c.ok('posts.remove', { id: p.id })
+    await gone(p.id)
+  })
+
   test('a Facebook post that Facebook says it cannot find, but still shows, is not counted as taken down', async () => {
     const p = await c.ok('posts.save', { channels: ['facebook'], text: 'Still up', action: 'now' })
     const id = (await waitForPost(c, p.id, 'published')).targets[0].remoteId
