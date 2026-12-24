@@ -4084,9 +4084,17 @@ describe('posting through Zernio', () => {
     const p = await c.ok('posts.save', { channels: ['zernio-x'], text: 'Lost it', action: 'now' })
     const why = 'Zernio needs this account reconnected. Reconnect it in Zernio, then try again.'
     expect((await waitForPost(c, p.id, 'failed')).targets[0].error).toBe(why)
-    answer(401, 'reconnect_required')
+    for (const code of ['reconnect_required', 'platform_api_error']) {
+      answer(401, code)
+      await c.ok('posts.retry', { id: p.id })
+      expect((await waitForPost(c, p.id, 'failed')).targets[0].error).toBe(why)
+    }
+    // Zernio takes the post, then the network turns the account down.
+    up.state.zFail.push({ message: 'Sign-in expired', category: 'auth_expired' })
     await c.ok('posts.retry', { id: p.id })
-    expect((await waitForPost(c, p.id, 'failed')).targets[0].error).toBe(why)
+    expect((await waitForPost(c, p.id, 'failed')).targets[0].error).toBe(
+      'Zernio could not post to X: Sign-in expired. Fix the account in Zernio, then retry.',
+    )
     // The key still works, so the channel stays connected and Retry is all it takes.
     const x = (await c.ok('state')).channels.find((v: any) => v.id === 'zernio-x')
     expect(x.status).toBe('ok')
@@ -4163,7 +4171,34 @@ describe('posting through Zernio', () => {
     await waitForPost(c, p.id, 'published')
     up.state.zDeleteFails = 1
     await c.ok('posts.remove', { id: p.id })
-    await until(async () => (await c.call('posts.get', { id: p.id })).status === 404, 20_000)
+    const gone = (id: string) =>
+      until(async () => (await c.call('posts.get', { id })).status === 404, 20_000)
+    await gone(p.id)
+    expect(up.state.zPosts.at(-1).platforms[0].removedFromPlatformAt).toBeTruthy()
+
+    // One deleted in Zernio already is not deleted again.
+    const q = await c.ok('posts.save', { channels: ['zernio-x'], text: 'By hand', action: 'now' })
+    await waitForPost(c, q.id, 'published')
+    up.state.zPosts.at(-1).platforms[0].removedFromPlatformAt = new Date().toISOString()
+    up.clear()
+    await c.ok('posts.remove', { id: q.id })
+    await gone(q.id)
+    expect(up.find((x) => x.path.endsWith('/platform-deletions'))).toHaveLength(0)
+  })
+
+  test('a photo Zernio could not take in at first goes up again, and the post is not sent without it', async () => {
+    const a = await uploadPng(c, 'again.png')
+    up.clear()
+    up.fail['uploads.zernio.example'] = { status: 500, body: '<Error/>', method: 'PUT' }
+    const p = await c.ok('posts.save', {
+      channels: ['zernio-x'],
+      text: 'With its photo',
+      media: [{ id: a.id }],
+      action: 'now',
+    })
+    const out = await waitForPost(c, p.id, 'published')
+    expect(out.attempts).toBe(2)
+    expect(zPosts().map((x) => x.body.mediaItems.length)).toEqual([1])
   })
 
   test('deleting a post takes it down through Zernio; Instagram there is taken down by hand', async () => {

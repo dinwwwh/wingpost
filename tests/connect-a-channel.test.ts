@@ -866,6 +866,8 @@ describe('connecting a channel', () => {
       'Zernio needs @second_x reconnected. Reconnect it in Zernio, then test again.',
     )
     up.state.zAccounts[1].needsReconnection = false
+    // Tested again, it keeps its account.
+    expect((await c.ok('channels.test', { id: two.id })).account.handle).toBe('@second_x')
     // The account a channel posted as removed from Zernio: another can be picked under Post as.
     const gone = up.state.zAccounts.splice(1, 1)
     const after = await c.ok('channels.test', { id: two.id })

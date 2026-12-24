@@ -121,7 +121,7 @@ export function startUpstream() {
   // Zernio uploads reserved, by id, until the file is put there.
   const zReserved = new Map<
     string,
-    { name: string; type: string; done: boolean; expired?: boolean }
+    { name: string; type: string; done: boolean; completed?: boolean; expired?: boolean }
   >()
   // Zernio's answers to an upload or a delete, by idempotency key: the key sent again gets them back.
   const zAnswers = new Map<string, any>()
@@ -1373,6 +1373,7 @@ export function startUpstream() {
         if (done) {
           const r = zReserved.get(done[1])
           if (!r?.done) return json({ error: { message: 'Nothing was uploaded' } }, 400)
+          r.completed = true
           return json({
             id: done[1],
             url: `https://media.zernio.example/${done[1]}`,
@@ -1384,6 +1385,9 @@ export function startUpstream() {
           if (!key) return json({ error: { message: 'Idempotency-Key header is required' } }, 400)
           const again = state.zPosts.find((x) => x.key === key)
           if (again) return json(again, 202)
+          const files: { url: string }[] = body.mediaItems ?? []
+          if (!files.every((m) => zReserved.get(m.url.split('/').pop()!)?.completed))
+            return json({ error: { message: 'An upload is not complete' } }, 400)
           const post = {
             id: `zpost${++seq}`,
             key,
@@ -1461,16 +1465,20 @@ export function startUpstream() {
             })),
             pagination: { nextCursor: null, hasMore: false },
           })
-        if (z === '/comments')
+        if (z === '/comments') {
+          // A comment's own replies (`allReplies` here) come in full only when asked for.
+          const all: any[] = q.get('parentCommentId')
+            ? state.zComments[q.get('postId') ?? ''].find(
+                (x: any) => x.id === q.get('parentCommentId'),
+              ).allReplies
+            : (state.zComments[q.get('postId') ?? ''] ?? [])
+          const next = Number(q.get('cursor') ?? 0) + Number(q.get('limit') ?? 25)
+          const hasMore = next < all.length
           return json({
-            // A comment's own replies (`allReplies` here) come in full only when asked for.
-            data: q.get('parentCommentId')
-              ? state.zComments[q.get('postId') ?? ''].find(
-                  (x: any) => x.id === q.get('parentCommentId'),
-                ).allReplies
-              : (state.zComments[q.get('postId') ?? ''] ?? []),
-            pagination: { nextCursor: null, hasMore: false },
+            data: all.slice(next - Number(q.get('limit') ?? 25), next),
+            pagination: { nextCursor: hasMore ? String(next) : null, hasMore },
           })
+        }
         const reply = /^\/comments\/([^/]+)\/replies$/.exec(z)
         if (reply)
           return json({ id: `${decodeURIComponent(reply[1])}:r${++seq}`, isReply: true }, 201)

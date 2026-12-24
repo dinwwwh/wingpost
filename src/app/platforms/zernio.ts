@@ -220,7 +220,7 @@ function through(
       return new SetupError(`${msg}. Fix the account in Zernio, then retry.`)
     if (['user_content', 'user_abuse', 'platform_rejected'].includes(cat))
       return new ApiError(msg, 400)
-    return new ApiError(msg, cat === 'platform_rate_limit' || cat === 'quota_exhausted' ? 429 : 503)
+    return new ApiError(msg, 503)
   }
 
   return {
