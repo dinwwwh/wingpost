@@ -183,7 +183,7 @@ export type Media = {
   jpeg?: boolean
   /** A post needs a photo or video (Instagram). */
   needed?: boolean
-  /** The narrowest and widest a photo may be, as width:height (Instagram: '4:5' to '1.91:1'). */
+  /** The narrowest and widest a photo may be, as width:height (Instagram: '3:4' to '1.91:1'). */
   aspect?: [string, string]
 }
 

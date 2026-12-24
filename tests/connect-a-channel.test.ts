@@ -1726,6 +1726,11 @@ describe('a sign-in that stops working', () => {
     const late = await waitForPost(c, (await post('X was down')).id, 'published', 30_000)
     expect(late.attempts).toBe(2)
     expect(up.state.xPosts.filter((x) => x.text === 'X was down')).toHaveLength(1)
+    // X turns away the sign-in it has just renewed: its own fault, so the post waits for it.
+    up.fail['api.x.com/2/tweets'] = { status: 401, body: {}, times: 2, method: 'POST' }
+    const fault = await waitForPost(c, (await post('X turned it away')).id, 'published', 30_000)
+    expect(fault.attempts).toBe(2)
+    expect(await statusOf(c, 'x')).toBe('ok')
     // The person took Wingpost's access away on X.
     up.state.xAccess.clear()
     up.state.xRefresh.clear()
@@ -1828,18 +1833,17 @@ describe('a sign-in that stops working', () => {
     }
     await signInOn(c, 'x-2', 'x', 'code-2')
     // The account took its permission back on X: the reply check is refused.
-    up.fail['api.x.com/2/users/44/mentions'] = {
-      status: 401,
-      body: { title: 'Unauthorized' },
-      times: 5,
+    const signedOut = (call: string) => {
+      up.fail[`api.x.com/2/${call}`] = { status: 401, body: { title: 'Unauthorized' } }
+      up.fail['api.x.com/2/oauth2/token'] = { status: 400, body: { error: 'invalid_request' } }
     }
+    signedOut('users/44/mentions')
     await c.ok('inbox.sync')
     expect(await statusOf(c, 'x-2')).toBe('expired')
-    up.fail['api.x.com/2/users/me'] = { status: 401, body: { title: 'Unauthorized' }, times: 2 }
+    signedOut('users/me')
     const t = await c.ok('channels.test', { id: 'x-2' })
-    expect(t.error).toBe('X refused the sign-in. Reconnect X.')
+    expect(t.error).toBe('X signed Wingpost out. Reconnect X.')
     expect(await statusOf(c, 'x-2')).toBe('expired')
-    delete up.fail['api.x.com/2/users/44/mentions']
     // Facebook needs signing in again; a Test while Facebook is down does not hide that.
     up.fail['graph.facebook.com/v25.0/555'] = {
       status: 400,
@@ -1863,15 +1867,14 @@ describe('a sign-in that stops working', () => {
     const c = await signIn(s)
     await connectAll(c)
     // One refused call during an X outage.
-    up.fail['api.x.com/2/users/42/mentions'] = {
-      status: 401,
-      body: { title: 'Unauthorized' },
-      times: 2,
-    }
+    const refused = { status: 401, body: { title: 'Unauthorized' }, times: 1 }
+    up.fail['api.x.com/2/users/42/mentions'] = { ...refused }
+    up.fail['api.x.com/2/oauth2/token'] = { ...refused }
     await c.ok('inbox.sync')
     expect(await statusOf(c, 'x')).toBe('expired')
     // A Test refused again keeps it so.
-    up.fail['api.x.com/2/users/me'] = { status: 401, body: { title: 'Unauthorized' }, times: 2 }
+    up.fail['api.x.com/2/users/me'] = { ...refused }
+    up.fail['api.x.com/2/oauth2/token'] = { ...refused }
     await c.ok('channels.test', { id: 'x' })
     expect(await statusOf(c, 'x')).toBe('expired')
     const p = await c.ok('posts.save', { channels: ['x'], text: 'Still works', action: 'now' })

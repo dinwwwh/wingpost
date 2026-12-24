@@ -551,11 +551,12 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
       // A GIF goes as an animation (Telegram), not a photo: the photo shape rule is not its.
       const ratio =
         m.kind === 'image' && m.mime !== 'image/gif' && m.width && m.height ? m.width / m.height : 1
-      if (narrowest && ratio < shape(narrowest) * 0.99)
+      // A pixel more or less from cropping is fine.
+      if (narrowest && ratio < shape(narrowest) * 0.998)
         out.push(
           `${m.name} is too tall for ${name}, which takes photos up to ${narrowest}. Crop it first.`,
         )
-      if (widest && ratio > shape(widest) * 1.01)
+      if (widest && ratio > shape(widest) * 1.002)
         out.push(
           `${m.name} is too wide for ${name}, which takes photos up to ${widest}. Crop it first.`,
         )
