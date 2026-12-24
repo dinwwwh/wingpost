@@ -802,7 +802,7 @@ describe('the inbox, media and analytics pages', () => {
       const img = await createImageBitmap(await (await fetch(path)).blob())
       const draw = new OffscreenCanvas(img.width, img.height).getContext('2d')!
       draw.drawImage(img, 0, 0)
-      return [img.width, img.height, draw.getImageData(1, 1, 1, 1).data[0]]
+      return [img.width, img.height, Math.min(...draw.getImageData(1, 1, 1, 1).data)]
     }, logo.path)
     expect(corner.slice(0, 2)).toEqual([16, 12])
     expect(corner[2]).toBeGreaterThan(240)

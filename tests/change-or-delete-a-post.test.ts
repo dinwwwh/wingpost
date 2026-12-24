@@ -573,12 +573,12 @@ describe('deleting a published post', () => {
     }
   })
 
-  test('a Telegram post with several photos is taken down in full', async () => {
+  test('a Telegram post with several photos and a long text is taken down in full', async () => {
     const a = await upload('one.png')
     const b = await upload('two.png')
     const p = await c.ok('posts.save', {
       channels: ['telegram'],
-      text: 'Album',
+      text: 'Too long for a caption. '.repeat(60),
       media: [{ id: a.id }, { id: b.id }],
       action: 'now',
     })
@@ -590,26 +590,36 @@ describe('deleting a published post', () => {
     up.clear()
     await c.ok('posts.remove', { id: p.id })
     await gone(p.id)
-    expect(
-      up.find((x) => x.path.endsWith('/deleteMessage')).map((x) => String(x.body.message_id)),
-    ).toEqual(ids.toReversed())
+    const asked = up.find((x) => x.path.endsWith('/deleteMessage'))
+    // The text went out after the photos, as a message of its own.
+    expect(asked).toHaveLength(3)
+    expect(asked.slice(1).map((x) => String(x.body.message_id))).toEqual(ids.toReversed())
+    expect(Number(asked[0].body.message_id)).toBeGreaterThan(Number(ids[1]))
+    const [log] = await c.ok<any[]>('audit.list', { action: 'post.deleted' })
+    expect(log.summary).not.toContain('replaced')
   })
 
   test('a Telegram post older than 48 hours has its media replaced and its text cleared', async () => {
     const a = await upload('old.png')
-    const p = await c.ok('posts.save', {
-      channels: ['telegram'],
-      text: 'Old photo',
-      media: [{ id: a.id }],
-      action: 'now',
-    })
-    await waitForPost(c, p.id, 'published')
-    up.state.tgOld = true
+    const oldPost = async () => {
+      up.state.tgOld = false
+      const p = await c.ok('posts.save', {
+        channels: ['telegram'],
+        text: 'Old photo',
+        media: [{ id: a.id }],
+        action: 'now',
+      })
+      const id = (await waitForPost(c, p.id, 'published')).targets[0].remoteId
+      up.state.tgOld = true
+      return { p, id }
+    }
+    const { p, id } = await oldPost()
     try {
       up.clear()
       await c.ok('posts.remove', { id: p.id })
       await gone(p.id)
       const [edit] = up.find((x) => x.path.endsWith('/editMessageMedia'))
+      expect(edit.body.message_id).toBe(id)
       expect(JSON.parse(edit.body.media)).toEqual({
         type: 'photo',
         media: 'attach://removed',
@@ -618,6 +628,18 @@ describe('deleting a published post', () => {
       expect(edit.body.removed).toStartWith('<file removed.png')
       const [log] = await c.ok<any[]>('audit.list', { action: 'post.deleted' })
       expect(log.summary).toContain('replaced with “Removed”')
+      // One replaced on an earlier try is done too; one deleted by hand meanwhile was not replaced.
+      for (const [description, was] of [
+        ['Bad Request: message is not modified', true],
+        ['Bad Request: message to edit not found', false],
+      ] as const) {
+        const again = await oldPost()
+        up.fail['/editMessageMedia'] = { status: 400, body: { ok: false, description } }
+        await c.ok('posts.remove', { id: again.p.id })
+        await gone(again.p.id)
+        const [said] = await c.ok<any[]>('audit.list', { action: 'post.deleted' })
+        expect(said.summary.includes('replaced')).toBe(was)
+      }
     } finally {
       up.state.tgOld = false
     }
