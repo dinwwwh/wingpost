@@ -33,13 +33,13 @@ jobs:
 
   # Half of the test files on each machine.
   test:
-    name: e2e from source (${{ matrix.half }}/2)
+    name: e2e from source (${{ matrix.part }}/3)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        half: [1, 2]
+        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
@@ -49,18 +49,18 @@ jobs:
       # The browser only: the runner image already has the libraries it needs (it ships Chrome).
       # --with-deps also fetched fonts from security.ubuntu.com, which was down for over 30 minutes.
       - run: bunx playwright install chromium
-      - run: bun run test --shard=${{ matrix.half }}/2
+      - run: bun run test --shard=${{ matrix.part }}/3
       # The README screenshots come from this script; it must keep working. Compare with docs/images.
-      - if: matrix.half == 1
+      - if: matrix.part == 1
         run: bun run screenshots
-      - if: matrix.half == 1
+      - if: matrix.part == 1
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: readme-screenshots
           path: docs/images
 
   binary:
-    name: --aot binary and e2e against it (${{ matrix.arch }}, ${{ matrix.half }}/2)
+    name: --aot binary and e2e against it (${{ matrix.arch }}, ${{ matrix.part }}/3)
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     # Both that a release publishes, each on its own kind of machine.
@@ -68,7 +68,7 @@ jobs:
       fail-fast: false
       matrix:
         arch: [amd64, arm64]
-        half: [1, 2]
+        part: [1, 2, 3]
         include:
           - { arch: amd64, os: ubuntu-latest }
           - { arch: arm64, os: ubuntu-24.04-arm }
@@ -85,7 +85,7 @@ jobs:
       - run: bun run build
       - run: ls -la dist/wingpost && ./dist/wingpost version
       - name: The Docker image starts and makes a code
-        if: matrix.half == 1
+        if: matrix.part == 1
         run: |
           docker build -t wingpost:ci .
           docker run -d --name wingpost -p 8090:8080 -v wingpost:/data wingpost:ci
@@ -96,6 +96,6 @@ jobs:
           docker inspect -f '{{.State.Health.Status}}' wingpost | grep -x healthy
           docker images wingpost:ci
           docker rm -f wingpost
-      - run: bun run test --shard=${{ matrix.half }}/2
+      - run: bun run test --shard=${{ matrix.part }}/3
         env:
           WINGPOST_BIN: dist/wingpost
