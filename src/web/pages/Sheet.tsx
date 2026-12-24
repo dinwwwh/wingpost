@@ -3,7 +3,7 @@ import * as React from 'react'
 
 import { PickChannels, useApp } from '../ctx'
 import { api, canPost, newKey, plural, tzLabel, whenInText } from '../lib'
-import { readSheet } from '../sheet'
+import { asCells, readSheet } from '../sheet'
 import { act, Icon, Modal, toastError, useOneAtATime } from '../ui'
 
 /** Rows shown before they are added. */
@@ -16,7 +16,13 @@ export function Sheet({ onClose }: { onClose: () => void }) {
   const [sel, setSel] = React.useState(() => chans.filter(canPost).map((c) => c.id))
   const [raw, setRaw] = React.useState('')
   const posts = React.useMemo(() => readSheet(raw, tz), [raw, tz])
-  const [key] = React.useState(newKey)
+  // Sent again after a lost answer, the same rows are added once. Changed rows are new ones.
+  const [key, setKey] = React.useState(newKey)
+  const change = (rows: string, channels = sel) => {
+    setRaw(rows)
+    setSel(channels)
+    setKey(newKey())
+  }
   const [busy, one] = useOneAtATime()
   const file = React.useRef<HTMLInputElement>(null)
   const open = async (f?: File) => {
@@ -25,13 +31,16 @@ export function Sheet({ onClose }: { onClose: () => void }) {
     if (typeof text !== 'string') return
     if (/[\uFFFD\0]/.test(text))
       toastError(new Error(`Wingpost cannot read ${f.name}. Save it as “CSV UTF-8” and try again.`))
-    else setRaw(text)
+    // Shown as copied cells, so a comma in it always means the next cell.
+    else change(/\.csv$/i.test(f.name) ? asCells(text) : text)
   }
   const add = () =>
     one(async () => {
       const channels = sel.filter((id) => chans.some((c) => c.id === id))
       const done = `Added ${plural(posts.length, 'draft')}`
-      if (await act(api.posts.saveDrafts({ channels, posts, key }), done)) onClose()
+      const added = await act(api.posts.saveDrafts({ channels, posts, key }), done)
+      // Closed meanwhile: another one may be open now.
+      if (added && file.current) onClose()
     })
   return (
     <Modal onClose={onClose} className="cm-dialog gd">
@@ -51,7 +60,7 @@ export function Sheet({ onClose }: { onClose: () => void }) {
             rows={6}
             value={raw}
             placeholder={'Our winter menu is here\t2026-12-31 09:00'}
-            onChange={(e) => setRaw(e.target.value)}
+            onChange={(e) => change(e.target.value)}
           />
           <span className="muted small">
             Copy the cells and paste them here: one post in each row, with its date and time if it
@@ -73,7 +82,7 @@ export function Sheet({ onClose }: { onClose: () => void }) {
           <Icon n="upload" /> Open a CSV file
         </button>
         <div className="cm-label">Post to</div>
-        <PickChannels from={chans} sel={sel} onChange={setSel} />
+        <PickChannels from={chans} sel={sel} onChange={(ids) => change(raw, ids)} />
         {posts.length > 0 && (
           <ol className="sheet-rows" aria-label="Posts found">
             {posts.slice(0, SHOWN).map((p, i) => (

@@ -345,6 +345,81 @@ describe('the composer', () => {
     }
   })
 
+  test('a page being read starts a post with its title and link, from a bookmark or an iPhone shortcut', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await connectAll(c)
+    await c.ok('settings.finishSetup')
+    const site = Bun.serve({
+      port: 0,
+      fetch: () =>
+        new Response('<title>Bánh mì & more: 100%</title><p id=q>Crisp outside. 🥖</p>', {
+          headers: { 'content-type': 'text/html; charset=utf-8' },
+        }),
+    })
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } })
+    try {
+      const page = track(await ctx.newPage())
+      await login(page, 'draft', 'Reader')
+      await page.goto(s.base + 'settings')
+      const bookmark = page.getByRole('link', { name: 'Post with Wingpost' })
+      await see(bookmark)
+      await shot(page, '14g-settings-any-page')
+      const code = (await bookmark.getAttribute('href'))!.replace('javascript:', '')
+      await bookmark.click()
+      await see(page.locator('.toast'), 'Drag it to your bookmarks bar')
+
+      const from = `${site.url}menu?day=1#today`
+      await page.goto(from)
+      const press = async () => {
+        const [tab] = await Promise.all([ctx.waitForEvent('page'), page.evaluate(code)])
+        await see(track(tab).locator('#cm-text'))
+        return tab
+      }
+      const tab = await press()
+      const words = tab.locator('#cm-text')
+      expect(await words.inputValue()).toBe(`Bánh mì & more: 100%\n\n${from}`)
+      // The address is clean again. A reload brings the words back once, not twice.
+      expect(tab.url()).toBe(s.base)
+      await tab.reload()
+      await tab.getByRole('button', { name: 'New post', exact: true }).click()
+      expect(await words.inputValue()).toBe(`Bánh mì & more: 100%\n\n${from}`)
+      // Another page's words go after the ones already there.
+      await tab.goto('about:blank')
+      await tab.goto(`${s.base}#new=https://example.com/a%20b?c=100%`)
+      await until(async () => (await words.inputValue()).endsWith('a%20b?c=100%'))
+      expect(await words.inputValue()).toBe(
+        `Bánh mì & more: 100%\n\n${from}\n\nhttps://example.com/a%20b?c=100%`,
+      )
+
+      // The words selected on the page, when there are some.
+      await page.evaluate(() => getSelection()!.selectAllChildren(document.querySelector('#q')!))
+      expect(await (await press()).locator('#cm-text').inputValue()).toBe(
+        `Crisp outside. 🥖\n\n${from}`,
+      )
+    } finally {
+      await ctx.close()
+      await site.stop(true)
+    }
+
+    // On an iPhone: what to put in a shortcut. Signed out, the words wait for the sign-in.
+    const phone = await browser.newContext(devices['iPhone 13'])
+    try {
+      const page = track(await phone.newPage())
+      await page.goto(`${s.base}#new=${encodeURIComponent('Kept until I sign in')}`)
+      await page.getByRole('button', { name: 'Draft', exact: true }).click()
+      await page.locator('#code-in').fill(await s.code('draft', 'Phone'))
+      await page.getByRole('button', { name: 'Unlock workspace' }).click()
+      await until(
+        async () => (await page.locator('#cm-text').inputValue()) === 'Kept until I sign in',
+      )
+      await page.goto(s.base + 'settings')
+      await see(page.locator('.cb-row code', { hasText: `${s.base}#new=` }))
+      await shot(page, '14h-phone-settings-any-page')
+    } finally {
+      await phone.close()
+    }
+  })
+
   test('a right-to-left post reads right to left in the preview', async () => {
     const c = await signIn(s, 'full', 'API')
     await connectAll(c)

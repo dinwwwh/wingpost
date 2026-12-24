@@ -87,11 +87,16 @@ export function readSheet(raw: string, tz: string): SheetPost[] {
     .filter((p) => p.text)
 }
 
+/** A CSV file as the cells copied from a spreadsheet would paste. */
+export const asCells = (csv: string) =>
+  unparse(parse<string[]>(csv, { skipEmptyLines: 'greedy' }).data, { delimiter: '\t' })
+
 /** Saves rows as a CSV file, one that Excel opens with its accents right. */
 export function saveSheet(name: string, rows: Record<string, unknown>[]) {
   const a = document.createElement('a')
-  // A post that starts with "=" stays text in a spreadsheet.
-  const csv = `\uFEFF${unparse(rows, { escapeFormulae: true })}`
+  // A post that starts with "=" stays text in a spreadsheet. (Papa Parse's own check, `true`,
+  // misses one of several lines.)
+  const csv = `\uFEFF${unparse(rows, { escapeFormulae: /^[=+\-@\t\r]/ })}`
   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }))
   a.download = name
   a.click()

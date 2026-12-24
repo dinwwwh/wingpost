@@ -1458,7 +1458,7 @@ describe('the Analytics screen', () => {
 
   test('every post can be downloaded with its link and numbers, for a spreadsheet', async () => {
     const c = await signIn(s, 'full', 'API')
-    const text = '=1+1 is "two", với dấu'
+    const text = '=1+1 is\n"two", với dấu'
     const p = await c.ok('posts.save', { channels: ['x'], text, action: 'now' })
     const { publishedAt } = await waitForPost(c, p.id, 'published')
     const { url } = (await c.ok('analytics.report', { days: 7, all: true })).top.find(
@@ -1468,7 +1468,7 @@ describe('the Analytics screen', () => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
     await login(page, s, 'read', 'Accountant')
     await page.goto(new URL('analytics', s.base).toString())
-    await see(page.locator('.trow', { hasText: text }))
+    await see(page.locator('.trow', { hasText: 'với dấu' }))
     const [file] = await Promise.all([
       page.waitForEvent('download'),
       page.getByRole('button', { name: 'Download all as CSV' }).click(),
@@ -1486,7 +1486,7 @@ describe('the Analytics screen', () => {
     // Text that starts with "=" is no formula to a spreadsheet.
     const at = new Date(publishedAt).toISOString().slice(0, 16).replace('T', ' ')
     expect(rows.find((r) => r.includes('two'))).toStartWith(
-      `${at},X,Me on X,"'=1+1 is ""two"", với dấu",${url},`,
+      `${at},X,Me on X,"'=1+1 is\n""two"", với dấu",${url},`,
     )
     await page.close()
   })

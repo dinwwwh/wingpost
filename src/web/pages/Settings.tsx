@@ -8,6 +8,7 @@ import {
   api,
   codeCmd,
   initial,
+  NEW_POST,
   orpc,
   pushAgain,
   type Scope,
@@ -25,6 +26,7 @@ import {
   act,
   CmdLine,
   ConfirmButton,
+  CopyButton,
   Seg,
   Switch,
   Tile,
@@ -99,7 +101,7 @@ const ZONE_OPTIONS = ZONES.map((z) => (
 ))
 
 function General() {
-  const { state, canFull } = useApp()
+  const { state, canDraft, canFull } = useApp()
   // Only what was changed here is saved: a field changed meanwhile in another tab or on another
   // device is not put back. The rest shows as saved now, a name trimmed or the default for an empty one.
   const [edits, setEdits] = React.useState<Partial<typeof state.general>>({})
@@ -184,7 +186,50 @@ function General() {
         )}
       </section>
       <Notifications />
+      {canDraft && <AnyPage />}
     </>
+  )
+}
+
+// Runs on the page it is clicked on: the words selected there, else its title, and its address.
+const BOOKMARK = `javascript:void open('${NEW_POST}'+encodeURIComponent((String(getSelection()).trim()||document.title)+'\\n\\n'+location.href))`
+
+/** React leaves out addresses that are scripts, so this is set by hand. A click here only says how. */
+function asBookmark(a: HTMLAnchorElement | null) {
+  if (!a) return
+  a.href = BOOKMARK
+  a.addEventListener('click', (e) => {
+    e.preventDefault()
+    toast('Drag it to your bookmarks bar')
+  })
+}
+
+/** Ways to start a post from a page being read: a bookmark, or the share sheet on an iPhone. */
+function AnyPage() {
+  const [touch] = React.useState(() => matchMedia('(pointer: coarse)').matches)
+  return (
+    <section className="card">
+      <div className="card-h">
+        <h3>Post from any page</h3>
+        <p>
+          {touch
+            ? 'On iPhone and iPad, a shortcut can open New post from the Share button. In Shortcuts, make one that is shown in the share sheet and takes URLs. Give it the action Open URLs, with this address and Shortcut Input right after it.'
+            : 'Drag this button to your bookmarks bar. Click it on a page you are reading: New post opens with the words you selected there, or its title, and its link.'}
+        </p>
+      </div>
+      <div className={touch ? 'card-b' : 'card-f'}>
+        {touch ? (
+          <div className="cb-row">
+            <code>{NEW_POST}</code>
+            <CopyButton text={NEW_POST} />
+          </div>
+        ) : (
+          <a href={NEW_POST} ref={asBookmark} className="btn sm">
+            Post with Wingpost
+          </a>
+        )}
+      </div>
+    </section>
   )
 }
 

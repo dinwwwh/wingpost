@@ -14,6 +14,18 @@ export { addDays, fromZoned, isDate, zoned }
 
 /** The app's base path, from the <base href> the server injects ("/" or "/wp/"). */
 export const BASE = new URL(document.baseURI).pathname
+/** Opens New post with the words after it. After a "#", so they are never sent to the server or logged. */
+export const NEW_POST = `${location.origin}${BASE}#new=`
+/** The words such an address brings. An iPhone shortcut may add them as they are, not encoded. */
+export function wordsFrom(hash: string) {
+  if (!hash.startsWith('#new=')) return ''
+  const raw = hash.slice(5)
+  try {
+    return raw.includes('://') ? raw : decodeURIComponent(raw)
+  } catch {
+    return raw
+  }
+}
 export const url = (p: string) => new URL(p, document.baseURI).toString()
 
 /**

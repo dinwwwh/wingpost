@@ -69,6 +69,8 @@ export type ComposeInit = {
   /** Opens on what this channel got: its version and its preview. */
   show?: string
   media?: M[]
+  /** Words brought from another page (see `newPostUrl`). */
+  text?: string
   /** A post to start from, as a new post ("Duplicate"). */
   copy?: Copy
 }
@@ -246,7 +248,10 @@ function Editor({
   const [tried, setTried] = React.useState(!!restored?.key)
   const from = post ?? init.copy
   const start = restored ?? (from ? asSaved(from) : null)
-  const [text, setText] = React.useState<string>(start?.text ?? '')
+  // Words brought from another page go after the ones kept here.
+  const [text, setText] = React.useState<string>(() =>
+    [start?.text, init.text].filter(Boolean).join('\n\n'),
+  )
   const [ov, setOv] = React.useState<Record<string, string>>(() => start?.ov ?? {})
   const [thread, setThread] = React.useState<string[]>(start?.thread ?? [])
   const [fcOn, setFcOn] = React.useState<boolean>(!!start?.fc)

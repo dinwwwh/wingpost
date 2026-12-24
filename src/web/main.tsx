@@ -15,6 +15,7 @@ import {
   queryClient,
   refresh,
   SCOPE_LABEL,
+  wordsFrom,
 } from './lib'
 import { Analytics } from './pages/Analytics'
 import { Calendar } from './pages/Calendar'
@@ -206,6 +207,11 @@ function Shell() {
   }, [state.unread])
   // Opened from a notification or a deep link: ?post=<id>. Opened once: a reload keeps the page.
   React.useEffect(() => {
+    const words = wordsFrom(location.hash)
+    if (words) {
+      if (canDraft) compose({ text: words })
+      return history.replaceState(history.state, '', location.pathname + location.search)
+    }
     const q = new URLSearchParams(location.search)
     const id = q.get('post')
     if (!id) return
