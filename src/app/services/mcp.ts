@@ -525,16 +525,11 @@ const ALL: Tool[] = [
         const to = timeIn(inst, at)!
         const same =
           cur.scheduledAt && Math.floor(+cur.scheduledAt / 60_000) === Math.floor(+to / 60_000)
-        const r = slim(posts.move(inst, actor, id, same ? cur.scheduledAt! : to))
-        return cur.status === 'draft' ? r : waits(inst, r)
+        return waits(inst, slim(posts.move(inst, actor, id, same ? cur.scheduledAt! : to)))
       }
       const action = cur.status === 'draft' ? 'draft' : 'schedule'
       const scheduledAt = timeIn(inst, at) ?? cur.scheduledAt
-      return (action === 'draft' ? save : send)(
-        inst,
-        actor,
-        toSave(next, action, { ...more, scheduledAt }),
-      )
+      return send(inst, actor, toSave(next, action, { ...more, scheduledAt }))
     },
   },
   {

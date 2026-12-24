@@ -264,8 +264,24 @@ describe('AI agents over MCP', () => {
       destructiveHint: false,
       openWorldHint: false,
     })
-    expect(hints.publish_now).toMatchObject({ destructiveHint: false, openWorldHint: true })
-    expect(hints.delete_post).toMatchObject({ destructiveHint: true, openWorldHint: true })
+    const saying = (hint: string) =>
+      Object.keys(hints)
+        .filter((name) => hints[name][hint])
+        .toSorted()
+    expect(saying('destructiveHint')).toEqual(['delete_post', 'set_alt_text', 'update_post'])
+    expect(saying('idempotentHint')).toEqual([
+      'delete_post',
+      'mark_done',
+      'set_alt_text',
+      'update_post',
+    ])
+    expect(saying('openWorldHint')).toEqual([
+      'delete_post',
+      'publish_now',
+      'reply_to_comment',
+      'schedule_post',
+      'upload_media',
+    ])
     // Settings › MCP shows when each token was last used.
     const used = (await c.ok<any[]>('tokens.list')).find((t) => t.name === 'Reader')
     expect(used.lastUsedAt).toBeInstanceOf(Date)
@@ -330,6 +346,20 @@ describe('AI agents over MCP', () => {
     await c.ok('mcp.setEnabled', { enabled: true })
     await c.ok('mcp.setTool', { id: 'list_posts', on: true })
     expect((await c.ok<any[]>('audit.list', {})).length).toBe(before)
+    // Each one that did change is there, newest first.
+    await c.ok('mcp.setTool', { id: 'list_posts', on: false })
+    await c.ok('mcp.setTool', { id: 'list_posts', on: true })
+    const lines = await c.ok<any[]>('audit.list', { q: 'MCP' })
+    expect(lines.slice(0, 4).map((l) => l.summary)).toEqual([
+      'Allowed the MCP tool list_posts',
+      'Blocked the MCP tool list_posts',
+      'Turned on the MCP server',
+      'Turned off the MCP server',
+    ])
+    // Settings › MCP lists the last 20 calls.
+    const { token: busy } = await c.ok('tokens.create', { name: 'Busy', scope: 'read' })
+    for (let i = 0; i < 21; i++) await call(mcpClient(s.base, busy), 'list_channels', {})
+    expect((await c.ok('mcp.state')).activity).toHaveLength(20)
   })
 
   test('agents can schedule, edit and delete posts and answer comments', async () => {
@@ -449,6 +479,13 @@ describe('AI agents over MCP', () => {
     )
     await call(writer, 'publish_now', { id: flop, text: 'Fixed' })
     expect((await waitForPost(c, flop, 'published')).text).toBe('Fixed')
+    // Once out it says only where to see it, and is not sent twice.
+    const out = await call(writer, 'list_posts', { q: 'Fixed' })
+    const [seen] = out.structuredContent.items
+    expect(seen.links.x).toContain('https://')
+    expect(seen).not.toContainAnyKeys(['takedown', 'notes'])
+    const twice = await call(writer, 'publish_now', { id: flop })
+    expect(twice.content[0].text).toBe('This post is published: it cannot be sent again.')
 
     // Draft tokens delete drafts only, as Draft sessions do; published posts stay.
     expect((await call(drafter, 'delete_post', { id })).content[0].text).toBe(
@@ -702,6 +739,16 @@ describe('AI agents over MCP', () => {
       text: 'Nine in Saigon',
       status: 'scheduled',
       scheduled_at: '2030-03-02T03:30:00.000Z',
+    })
+    // Or move and change it in one call.
+    const both = await call(writer, 'update_post', {
+      id: local.structuredContent.id,
+      at: '2030-03-02T11:30',
+      text: 'Later in Saigon',
+    })
+    expect(both.structuredContent).toMatchObject({
+      text: 'Later in Saigon',
+      scheduled_at: '2030-03-02T04:30:00.000Z',
     })
     // Seconds count the same with a zone or without one.
     for (const [at, utc] of [
@@ -1434,6 +1481,12 @@ describe('what an agent client is told about its messages', () => {
       },
     )
     expect(code(many)).toEqual([400, -32600])
+    const headers = { 'mcp-protocol-version': '2026-07-28' }
+    for (const body of ['hello', null, { jsonrpc: '2.0' }])
+      expect(code(await send(t, body, headers))).toEqual([400, -32600])
+    // A notification needs no answer.
+    const told = { jsonrpc: '2.0', method: 'notifications/cancelled' }
+    expect(await send(t, told, headers)).toEqual({ status: 202, body: null })
   })
 
   test('the recent activity in Settings › MCP never shows half an emoji', async () => {
