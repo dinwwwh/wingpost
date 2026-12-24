@@ -2408,7 +2408,7 @@ describe('publishing a post', () => {
     expect(fb.status).toBe('expired')
     // X and LinkedIn say so with a 401, and say what to do.
     await connectLinkedIn(c)
-    up.fail['api.x.com/2/tweets'] = { status: 401, body: {}, times: 1, method: 'POST' }
+    up.fail['api.x.com/2/tweets'] = { status: 401, body: {}, times: 2, method: 'POST' }
     up.fail['api.linkedin.com/rest/posts'] = { status: 401, body: {}, times: 1, method: 'POST' }
     const both = await c.ok('posts.save', {
       channels: ['x', 'linkedin'],
@@ -2418,7 +2418,7 @@ describe('publishing a post', () => {
     const out = await waitForPost(c, both.id, 'failed')
     expect(out.attempts).toBe(1)
     expect(Object.fromEntries(out.targets.map((t: any) => [t.channelId, t.error]))).toEqual({
-      x: 'X rejected the keys. Check them or regenerate the access token.',
+      x: 'X refused the sign-in. Reconnect X.',
       linkedin: 'LinkedIn signed Wingpost out. Reconnect LinkedIn.',
     })
     const list = await c.ok<any[]>('channels.list')
@@ -3448,32 +3448,6 @@ describe('publishing to X', () => {
     ])
   })
 
-  test('an X account signed in with X whose sign-in is read-only is told to reconnect, not to paste a token', async () => {
-    await c2.ok('channels.add', { platform: 'x', app: 'x' })
-    await c2.ok('channels.connect', { id: 'x-2' })
-    await c2.fetch('oauth/x/callback?oauth_token=rt1&oauth_verifier=v1', { redirect: 'manual' })
-    up2.fail['api.x.com/2/tweets'] = {
-      status: 403,
-      method: 'POST',
-      times: 1,
-      body: {
-        title: 'Unsupported Authentication',
-        type: 'https://api.twitter.com/2/problems/oauth1-permissions',
-        detail: 'Your client app is not configured with the appropriate oauth1 app permissions.',
-      },
-    }
-    try {
-      const p = await c2.ok('posts.save', { channels: ['x-2'], text: 'Read only', action: 'now' })
-      const got = await waitForPost(c2, p.id, 'failed')
-      expect(got.targets[0].error).toBe(
-        'X refused: this sign-in is read-only. Set App permissions to Read and write at console.x.com, then reconnect X.',
-      )
-      await c2.ok('posts.remove', { id: p.id })
-    } finally {
-      delete up2.fail['api.x.com/2/tweets']
-    }
-  })
-
   test('a thread whose first part was deleted on X says so, and to take X off the post', async () => {
     up2.fail['api.x.com/2/tweets'] = {
       status: 400,
@@ -3506,7 +3480,7 @@ describe('publishing to X', () => {
       )
       const got = await waitForPost(c2, p.id, 'failed')
       expect(got.failReason).toBe(
-        'X (@me_x): The post was deleted on X, so the rest has nothing to reply to. Take X off this post, or delete the post.',
+        'X: The post was deleted on X, so the rest has nothing to reply to. Take X off this post, or delete the post.',
       )
     } finally {
       delete up2.fail['api.x.com/2/tweets']

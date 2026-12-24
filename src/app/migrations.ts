@@ -16,6 +16,7 @@ import postSaveKey from './drizzle/0012_post_save_key.sql' with { type: 'text' }
 import replyLookup from './drizzle/0013_reply_lookup_indexes.sql' with { type: 'text' }
 import takedown from './drizzle/0014_post_takedown.sql' with { type: 'text' }
 import targetAccount from './drizzle/0015_target_account.sql' with { type: 'text' }
+import xNewSignIn from './drizzle/0016_x_new_sign_in.sql' with { type: 'text' }
 
 export const appMigrations: Migration[] = [
   { id: 'app:0000_init', up: init },
@@ -34,4 +35,5 @@ export const appMigrations: Migration[] = [
   { id: 'app:0013_reply_lookup_indexes', up: replyLookup },
   { id: 'app:0014_post_takedown', up: takedown },
   { id: 'app:0015_target_account', up: targetAccount },
+  { id: 'app:0016_x_new_sign_in', up: xNewSignIn },
 ]

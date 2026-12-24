@@ -1637,8 +1637,7 @@ describe('saving X credits', () => {
       expect(await gap()).toBe(240)
       // Disconnected, then signed in to X as @second_x: a new account, with no quiet run behind it.
       await c2.ok('channels.disconnect', { id: 'x' })
-      await c2.ok('channels.connect', { id: 'x' })
-      await c2.fetch('oauth/x/callback?oauth_token=rt1&oauth_verifier=v1', { redirect: 'manual' })
+      await signInOn(c2, 'x', 'x', 'code-2')
       const now = (await c2.ok<any[]>('channels.list')).find((x) => x.id === 'x')
       expect(now.account.handle).toBe('@second_x')
       await c2.ok('inbox.sync')
@@ -1804,22 +1803,21 @@ describe('saving X credits on older posts', () => {
     }
   })
 
-  test('the account that owns the X app reads its own posts at the low price, one that signed in reads them by id', async () => {
+  test('X post numbers come from the own timeline of each account, at a fifth of the price for the owner of the X app', async () => {
     const up2 = startUpstream()
     const s2 = await startServer({ upstream: up2.url })
     try {
       const c2 = await signIn(s2)
       await connectAll(c2)
       const second = await c2.ok('channels.add', { platform: 'x', app: 'x' })
-      await c2.ok('channels.connect', { id: second.id })
-      await c2.fetch('oauth/x/callback?oauth_token=rt1&oauth_verifier=v1', { redirect: 'manual' })
+      await signInOn(c2, second.id, 'x', 'code-2')
       const p = await c2.ok('posts.save', { channels: ['x', second.id], text: 'Hi', action: 'now' })
       const { targets } = await waitForPost(c2, p.id, 'published')
       const mine = targets.find((t: any) => t.channelId === 'x').remoteId
       up2.clear()
       const r = await c2.ok('analytics.report', { days: 7 })
       expect(r.byChannel.map((x: any) => x.impressions).filter(Boolean)).toEqual([500, 500])
-      expect(xReads(up2)).toEqual([1, 1])
+      expect(xReads(up2)).toEqual([2, 0])
       expect(xAsked(up2)).toEqual([mine])
     } finally {
       await s2.stop()
@@ -1854,7 +1852,7 @@ describe('saving X credits on older posts', () => {
     }
   })
 
-  test('with hundreds of posts made on X itself between yours, the rest are asked for by id', async () => {
+  test('with hundreds of posts made on X itself between yours, X is not paid to read them all', async () => {
     const up2 = startUpstream()
     const s2 = await startServer({ upstream: up2.url })
     try {
@@ -1875,7 +1873,7 @@ describe('saving X credits on older posts', () => {
       up2.clear()
       const r = await c2.ok('analytics.report', { days: 7 })
       expect(r.kpis.current.impressions).toBe(1000)
-      expect(xReads(up2)).toEqual([5, 1])
+      expect(xReads(up2)).toEqual([1, 1])
       expect(up2.find((x) => x.method === 'GET' && x.path === '/2/tweets')[0].query.ids).toBe(
         ids[0],
       )
@@ -3605,8 +3603,7 @@ describe('X replies and credits', () => {
   test('after the X credits run out and a Test works again, every account on that X app is checked for replies', async () => {
     // A second account on the same X app, signed in with X.
     await c.ok('channels.add', { platform: 'x', app: 'x' })
-    await c.ok('channels.connect', { id: 'x-2' })
-    await c.fetch('oauth/x/callback?oauth_token=rt1&oauth_verifier=v1', { redirect: 'manual' })
+    await signInOn(c, 'x-2', 'x', 'code-2')
     up.state.xMentions = []
     // The credits belong to the X app (the developer account), so both its accounts find them used up.
     up.fail['api.x.com/2/users/4'] = { status: 402, body: { title: 'CreditsDepleted' }, times: 2 }

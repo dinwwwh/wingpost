@@ -335,11 +335,13 @@ async function have(c: Client, platform: string) {
 }
 
 /** Clicks Connect and gets through the platform's sign-in page, as a person would. */
-export async function signInOn(c: Client, id: string, platform = id) {
+export async function signInOn(c: Client, id: string, platform = id, code = 'good-code') {
   const { url } = await c.ok('channels.connect', { id })
   const state = new URL(url).searchParams.get('state')
-  return c.fetch(`oauth/${platform}/callback?code=good-code&state=${state}`, { redirect: 'manual' })
+  return c.fetch(`oauth/${platform}/callback?code=${code}&state=${state}`, { redirect: 'manual' })
 }
+
+export const X_KEYS = { clientId: 'x-id', clientSecret: 'x-secret' }
 
 /** Connects the three mock channels the way a person would in Settings › Channels. */
 export async function connectAll(c: Client) {
@@ -350,11 +352,8 @@ export async function connectAll(c: Client) {
   })
   await c.ok('channels.test', { id: 'bluesky' })
   await have(c, 'x')
-  await c.ok('channels.saveKeys', {
-    id: 'x',
-    keys: { apiKey: 'ck', apiSecret: 'cs', accessToken: 'at', accessSecret: 'ats' },
-  })
-  await c.ok('channels.test', { id: 'x' })
+  await c.ok('channels.saveKeys', { id: 'x', keys: X_KEYS })
+  await signInOn(c, 'x')
   await have(c, 'facebook')
   await c.ok('channels.saveKeys', { id: 'facebook', keys: { appId: '123', appSecret: 'sec' } })
   await signInOn(c, 'facebook')

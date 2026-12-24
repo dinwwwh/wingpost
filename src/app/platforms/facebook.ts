@@ -166,7 +166,7 @@ export async function facebookAuthorize(ctx: PlatformCtx, redirectUri: string, s
   if (config) u.searchParams.set('config_id', config)
   else u.searchParams.set('scope', ctx.scopes.join(','))
   u.searchParams.set('response_type', 'code')
-  return { url: u.toString() }
+  return u.toString()
 }
 
 /** What a sign-in gave: its token, and what the person allowed. */

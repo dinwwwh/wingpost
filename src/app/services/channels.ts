@@ -126,17 +126,8 @@ const tokenOf = (inst: Instance, id: string) => inst.secrets.get<any>(tokenName(
 function hasKeys(p: Platform, keys: Record<string, string>) {
   return p.fields.every((f) => f.optional || (keys[f.key] ?? '').trim().length > 0)
 }
-/** The account's own keys are pasted (X: the app owner's access token), so no sign-in is needed. */
-const pasted = (p: Platform, keys: Record<string, string>) => {
-  const own = p.fields.filter((f) => !f.app)
-  return own.length > 0 && own.every((f) => (keys[f.key] ?? '').trim().length > 0)
-}
 /** Signed in on the platform's page (OAuth), rather than with pasted keys. */
-const signedIn = (p: Platform, keys: Record<string, string>, token: unknown) =>
-  !!p.oauth &&
-  !!token &&
-  // A sign-in left halfway (X keeps its request token here until X answers) is not one.
-  (p.oauth === true || (!pasted(p, keys) && !!(token as { token?: string }).token))
+const signedIn = (p: Platform, token: unknown) => p.oauth && !!token
 
 function computeStatus(
   inst: Instance,
@@ -148,8 +139,7 @@ function computeStatus(
   if (!r.enabled) return 'off'
   if (r.status === 'expired') return 'expired'
   if (!hasKeys(p, keys)) return 'need'
-  if (p.oauth === true && !token) return 'need'
-  if (p.oauth === 'optional' && !pasted(p, keys) && !signedIn(p, keys, token)) return 'need'
+  if (p.oauth && !token) return 'need'
   return r.status === 'ok' ? 'ok' : 'ready'
 }
 
@@ -199,7 +189,7 @@ async function connectedAs(inst: Instance, id: string, acc: Account) {
       ? p.addAnother
       : p.choose
         ? `connect again and tick another Page in ${p.name}'s dialog`
-        : p.oauth && !pasted(p, keysOf(inst, row(inst, id)))
+        : p.oauth
           ? `sign out of it on ${p.name} first`
           : `use that account's own keys`
     throw new TwinError(
@@ -522,7 +512,7 @@ export function describe(inst: Instance, id: string, rows = all(inst)) {
     callbackNote: callbackNote(inst, p),
     lastTestAt: r.lastTestAt,
     /** Signed in on the platform's page; false when the keys were pasted. */
-    connected: signedIn(p, keys, token),
+    connected: signedIn(p, token),
     /** The app this account uses, and the other accounts that share it (their app keys are the same). */
     app: r.appId
       ? {
@@ -949,7 +939,7 @@ export function saveKeys(inst: Instance, id: string, input: Record<string, strin
     bump(inst, t.id)
     // Facebook keeps its sign-in: its Page token still works. One that expired stays so, as new
     // app keys don't renew it.
-    if (p.oauth === true) {
+    if (p.oauth) {
       if (t.status === 'expired') continue
     }
     // Any other sign-in belongs to the keys it was made with. Zernio's is only which account to
@@ -980,13 +970,13 @@ export async function test(inst: Instance, id: string) {
     // Another channel's account: what signed this one in goes, or every post would go out twice.
     if (e instanceof TwinError) {
       inst.secrets.delete(tokenName(id))
-      if (!p.oauth || pasted(p, ctx.keys)) inst.secrets.delete(keysName(id))
+      if (!p.oauth) inst.secrets.delete(keysName(id))
     }
     // A refused sign-in needs one again; a test that fails another way (the platform is down)
     // leaves a sign-in known to be dead as it is.
     const expired =
       find(inst, id)?.status === 'expired' ||
-      (e instanceof AuthExpiredError && signedIn(p, ctx.keys, ctx.token))
+      (e instanceof AuthExpiredError && signedIn(p, ctx.token))
     setStatus(inst, id, expired ? 'expired' : 'ready', {
       lastError: msg,
       lastTestAt: inst.now(),
@@ -1061,7 +1051,7 @@ export async function startOAuth(inst: Instance, id: string): Promise<string> {
   const state = newToken()
   // The platform takes the code back only with the same address, even if the public URL moves.
   const back = callbackUrl(inst, p.id)
-  const { url, key } = await told(ctx, p.authorize(ctx, back, state))
+  const url = await told(ctx, p.authorize(ctx, back, state))
   const now = inst.now().getTime()
   // Sign-ins started and never finished: gone once expired, not kept forever.
   inst.db
@@ -1074,7 +1064,7 @@ export async function startOAuth(inst: Instance, id: string): Promise<string> {
     )
     .run()
   // What was asked for: a feature turned on meanwhile was not, so it is not granted.
-  inst.settings.set(`oauth:${key ?? state}`, {
+  inst.settings.set(`oauth:${state}`, {
     id,
     exp: now + 15 * 60_000,
     scopes: ctx.scopes,
@@ -1083,17 +1073,15 @@ export async function startOAuth(inst: Instance, id: string): Promise<string> {
   return url
 }
 
-/** What the platform sends back to find the sign-in: our state, or its own token (OAuth 1). */
-const oauthKey = (params: URLSearchParams) =>
-  params.get('state') ?? params.get('oauth_token') ?? params.get('denied') ?? ''
+const oauthKey = (params: URLSearchParams) => `oauth:${params.get('state')}`
 
 /** The channel a sign-in callback is for, without using it up. */
 export const oauthChannel = (inst: Instance, params: URLSearchParams) =>
-  inst.settings.get<{ id: string } | null>(`oauth:${oauthKey(params)}`, null)?.id
+  inst.settings.get<{ id: string } | null>(oauthKey(params), null)?.id
 
 export async function finishOAuth(inst: Instance, platformId: string, params: URLSearchParams) {
   const saved = inst.settings.take<{ id: string; exp: number; scopes?: string[]; back?: string }>(
-    `oauth:${oauthKey(params)}`,
+    oauthKey(params),
   )
   const r = saved && find(inst, saved.id)
   if (!saved || !r || r.platform !== platformId || saved.exp < inst.now().getTime())
@@ -1117,6 +1105,11 @@ export async function finishOAuth(inst: Instance, platformId: string, params: UR
       throw new UserError(
         `You signed in to ${p.name} as ${acc.handle ?? acc.name}, but this channel is ${r.accountHandle ?? r.accountName}. Sign out of ${p.name}, then connect again as ${r.accountHandle ?? r.accountName}. To switch accounts, disconnect this channel first.`,
       )
+    // Adding an account while the browser is still signed in as the one another channel has: that
+    // channel's sign-in just ended, so it gets this one.
+    const twin = twinOf(inst, r.id, acc.id)
+    if (p.oneSignIn && twin && row(inst, twin.id).appId === r.appId)
+      inst.secrets.set(tokenName(twin.id), ctx.token)
     await connectedAs(inst, r.id, acc)
     return acc
   })

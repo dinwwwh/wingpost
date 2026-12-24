@@ -295,11 +295,10 @@ export interface Platform {
   guide(env: GuideEnv): GuideStep[]
   /** Permission ids the platform says were granted, when it can tell. */
   granted?(ctx: PlatformCtx): string[] | undefined
-  /**
-   * OAuth platforms show a callback URL and a "Connect" step. 'optional': the account's own keys
-   * can be pasted instead (X: the app owner's access token); other accounts sign in.
-   */
-  oauth: boolean | 'optional'
+  /** OAuth platforms show a callback URL and a "Connect" step. */
+  oauth: boolean
+  /** Signing in again ends the sign-in before it, for the same account and app, as on X. */
+  oneSignIn?: boolean
   /** Takes only an https callback URL (a loopback address aside), as Meta does. */
   httpsCallback?: boolean
   /** Refuses `localhost` in a callback URL, though it takes 127.0.0.1, as X does. */
@@ -316,15 +315,8 @@ export interface Platform {
 
   /** Checks the keys (and token) and returns the account. */
   test(ctx: PlatformCtx): Promise<Account>
-  /**
-   * Where to send the person to sign in. `key` is what the callback brings back to find this
-   * sign-in, when the platform sends its own token instead of `state` (OAuth 1).
-   */
-  authorize?(
-    ctx: PlatformCtx,
-    redirectUri: string,
-    state: string,
-  ): Promise<{ url: string; key?: string }>
+  /** Where to send the person to sign in. The callback brings `state` back. */
+  authorize?(ctx: PlatformCtx, redirectUri: string, state: string): Promise<string>
   /** Finishes OAuth; must call ctx.saveToken. */
   callback?(ctx: PlatformCtx, params: URLSearchParams, redirectUri: string): Promise<Account>
 
