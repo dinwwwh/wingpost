@@ -32,7 +32,7 @@ function fromServer(r: Response) {
 /** `ask` for sending a file: `sent` hears how much of it is up (0 to 1), which fetch cannot say. */
 export async function sendFile(
   to: string,
-  file: File,
+  file: Blob,
   signal: AbortSignal,
   sent: (part: number) => void,
 ) {
@@ -366,6 +366,7 @@ export {
   MAX_ALT,
   MAX_THREAD,
   MAX_UPLOAD,
+  PIECE,
   textFor,
   withMention,
 } from '../app/platforms/count'

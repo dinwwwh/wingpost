@@ -13,10 +13,12 @@ import {
   MAX_UPLOAD,
   type MediaItem,
   orpc,
+  PIECE,
   plural,
   sendFile,
   shortDate,
   showDetail,
+  unreachable,
   url,
   VIDEO_TYPES,
 } from '../lib'
@@ -56,10 +58,14 @@ async function stillOf(f: File): Promise<Blob | null> {
     new Promise((ok, fail) => {
       v.addEventListener(event, ok, { once: true })
       v.addEventListener('error', fail, { once: true })
-      setTimeout(fail, 10_000)
+      setTimeout(fail, 5000)
     })
   try {
-    await heard('loadeddata')
+    const loaded = heard('loadeddata')
+    // An iPhone loads no picture of a video before it plays (muted, so it may).
+    v.play().catch(() => {})
+    await loaded
+    v.pause()
     // Many videos start black.
     const seeked = heard('seeked')
     v.currentTime = Math.min(1, v.duration / 2 || 0)
@@ -80,6 +86,43 @@ async function stillOf(f: File): Promise<Blob | null> {
 }
 
 type Uploaded = Pick<MediaItem, 'id' | 'name' | 'kind' | 'alt' | 'path'>
+
+/** Sends one file, a large one in pieces, and returns it as the library has it. */
+async function sendWhole(f: File, signal: AbortSignal, sent: (part: number) => void) {
+  const to = `api/media?name=${encodeURIComponent(f.name)}`
+  if (f.size <= PIECE) return send(url(to), f, signal, sent)
+  const id = crypto.getRandomValues(new Uint8Array(16)).join('-')
+  const whole = `${to}&whole=${id}`
+  for (let from = 0; from < f.size; from += PIECE) {
+    const piece = f.slice(from, from + PIECE)
+    const up = (p: number) => sent((from + p * piece.size) / f.size)
+    for (let tries = 1; ; tries++) {
+      signal.throwIfAborted()
+      try {
+        await send(url(`${whole}&from=${from}`), piece, signal, up)
+        break
+      } catch (e) {
+        // A phone changing networks: only this piece goes again.
+        if (tries === 4 || signal.aborted || !unreachable(e)) throw e
+        await new Promise((ok) => setTimeout(ok, tries * 2000))
+      }
+    }
+  }
+  return send(url(whole), new Blob(), signal, () => {})
+}
+async function send(to: string, body: Blob, signal: AbortSignal, sent: (part: number) => void) {
+  const r = await sendFile(to, body, signal, sent)
+  // The proxy could not reach the server just then.
+  if ([502, 503, 504].includes(r.status)) throw new TypeError(`Failed to fetch: ${r.status}`)
+  // Not the server's own answer: it takes any file this far.
+  if (r.status === 413)
+    throw new Error(
+      `The proxy in front of ${BRAND.name} refuses ${bytes(body.size)} at once. Raise its upload limit to ${bytes(PIECE)}.`,
+    )
+  if (!r.ok)
+    throw new Error((await r.json().catch(() => null))?.error ?? `Upload failed (${r.status})`)
+  return r.json()
+}
 
 /**
  * Uploads files one at a time, each as the body (oRPC is JSON only), and returns the ones that
@@ -103,16 +146,7 @@ async function uploadFiles(
       // The server stops larger ones before reading them, with no word on why.
       if (f.size > MAX_UPLOAD) throw new Error(`${f.name} is larger than 512 MB.`)
       if (signal.aborted) break
-      const to = url(`api/media?name=${encodeURIComponent(f.name)}`)
-      const r = await sendFile(to, f, signal, upTo)
-      // Not the server's own answer: it takes any file this far.
-      if (r.status === 413)
-        throw new Error(
-          `The proxy in front of ${BRAND.name} refuses a file this large (${bytes(f.size)}). Raise its upload limit.`,
-        )
-      if (!r.ok)
-        throw new Error((await r.json().catch(() => null))?.error ?? `Upload failed (${r.status})`)
-      const got: Uploaded = await r.json()
+      const got: Uploaded = await sendWhole(f, signal, upTo)
       // Before the file shows, so its picture is there; without one it shows an icon.
       const still = got.kind === 'video' && (await stillOf(f))
       if (still)

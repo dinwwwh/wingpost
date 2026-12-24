@@ -1,5 +1,7 @@
 // The Inbox, Media and Analytics pages in the browser.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { rmSync } from 'node:fs'
+import { join } from 'node:path'
 
 import { type Browser, chromium, devices, type Locator, type Page, type Route } from 'playwright'
 
@@ -15,6 +17,7 @@ import {
   serverDb,
   signIn,
   startServer,
+  tmp,
   until,
   upload,
   uploadPng,
@@ -1427,10 +1430,54 @@ describe('the Media page, from the keyboard and when it cannot load', () => {
           .setInputFiles({ name: 'big.png', mimeType: 'image/png', buffer: PNG })
         await see(
           page.locator('.toast'),
-          'The proxy in front of Wingpost refuses a file this large',
+          /The proxy in front of Wingpost refuses \d+ B at once. Raise its upload limit to 50\.0 MB/,
         )
       } finally {
         await page.close()
+      }
+    })
+
+    test('a large video goes up in pieces, past a Cloudflare tunnel even when one is lost', async () => {
+      const file = join(tmp('large'), 'holiday.mp4')
+      await Bun.write(file, mp4(5, undefined, 120 * 1024 * 1024))
+      const pieces: number[] = []
+      // Cloudflare takes 100 MB at once.
+      const tunnel = Bun.serve({
+        port: 0,
+        maxRequestBodySize: 100_000_000,
+        async fetch(req) {
+          const { pathname, search } = new URL(req.url)
+          const body = await req.arrayBuffer()
+          if (pathname === '/api/media') {
+            pieces.push(body.byteLength)
+            // Lost on the way, once.
+            if (pieces.length === 2) return new Response('Bad gateway', { status: 502 })
+          }
+          return fetch(new URL(pathname + search, s.base), {
+            method: req.method,
+            headers: req.headers,
+            body: body.byteLength ? body : undefined,
+            decompress: false,
+          })
+        },
+      })
+      const page = await browser.newPage()
+      try {
+        await login(page, 'Tunnel')
+        await page.goto(`http://${new URL(s.base).hostname}:${tunnel.port}/media`)
+        await page.locator('.med-tool input[type=file]').setInputFiles(file)
+        await see(page.locator('.mtile', { hasText: 'holiday.mp4' }))
+        expect(pieces).toEqual([50_000_000, 50_000_000, 50_000_000, 25_829_120, 0])
+        const c = await signIn(s, 'full', 'API')
+        const got = (await c.ok('media.list')).items.find((m: any) => m.name === 'holiday.mp4')
+        const hash = (b: ArrayBuffer) => Bun.SHA256.hash(b, 'hex')
+        expect(hash(await (await c.fetch(got.path)).arrayBuffer())).toBe(
+          hash(await Bun.file(file).arrayBuffer()),
+        )
+      } finally {
+        await page.close()
+        void tunnel.stop(true)
+        rmSync(file)
       }
     })
 

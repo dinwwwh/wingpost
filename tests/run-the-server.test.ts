@@ -264,16 +264,16 @@ describe('several people on one server', () => {
 })
 
 describe('keeping the data folder small', () => {
-  test('finished background work is forgotten after a week, and uploads cut off by a crash after a day', async () => {
+  test('finished background work is forgotten after a week, and uploads left unfinished after an hour', async () => {
     const s = await startServer()
     await s.stop()
-    // Half-written files: one a crash left yesterday, one being written now.
+    // Half-written files: one left two hours ago, one being written now.
     const media = join(s.dataDir, 'media')
     writeFileSync(join(media, 'cut.part'), 'x')
     utimesSync(
       join(media, 'cut.part'),
-      new Date(Date.now() - 2 * 86400_000),
-      new Date(Date.now() - 2 * 86400_000),
+      new Date(Date.now() - 2 * 3600_000),
+      new Date(Date.now() - 2 * 3600_000),
     )
     writeFileSync(join(media, 'now.part'), 'x')
     const db = new Database(join(s.dataDir, 'wingpost.sqlite'))
@@ -287,8 +287,10 @@ describe('keeping the data folder small', () => {
       ['done', Date.now()],
     ] as const)
       add.run(at, status, at, at)
-    // The daily clean-up is due.
-    db.run(`UPDATE jobs SET run_at = 0 WHERE kind = 'jobs.prune' AND status = 'pending'`)
+    // The clean-ups are due.
+    db.run(
+      `UPDATE jobs SET run_at = 0 WHERE kind IN ('jobs.prune', 'files.sweep') AND status = 'pending'`,
+    )
     db.close()
 
     const s2 = await startServer({ dataDir: s.dataDir })
@@ -298,6 +300,7 @@ describe('keeping the data folder small', () => {
         .all()
     await until(async () => left().length === 1)
     expect(left()).toEqual([{ status: 'done' }])
+    await until(async () => readdirSync(media).length === 1)
     expect(readdirSync(media)).toEqual(['now.part'])
     await s2.stop()
   })

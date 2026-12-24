@@ -64,9 +64,24 @@ const routes: HttpRoute[] = [
     const q = new URL(req.url).searchParams
     const name = q.get('name')
     if (!name) return deny(400, 'Send the file as the body and its name as ?name=')
+    // A large file comes in pieces (`from` says where each starts), then once more without one.
+    const whole = q.get('whole')
+    const from = q.get('from')
+    if (whole && !/^[\w-]{16,64}$/.test(whole)) return deny(400, 'Bad ?whole=')
+    if (from && !/^\d{1,10}$/.test(from)) return deny(400, 'Bad ?from=')
     try {
+      if (whole && from) {
+        await media.addPiece(inst, whole, Number(from), req)
+        return Response.json({ ok: true })
+      }
       return Response.json(
-        await media.upload(inst, actor, new Response(req.body ?? ''), name, q.get('alt') ?? ''),
+        await media.upload(
+          inst,
+          actor,
+          whole ?? new Response(req.body ?? ''),
+          name,
+          q.get('alt') ?? '',
+        ),
       )
     } catch (e) {
       if (e instanceof UserError) return deny(400, e.message)

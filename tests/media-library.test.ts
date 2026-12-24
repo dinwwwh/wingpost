@@ -239,15 +239,44 @@ describe('media library', () => {
   })
 
   test('a large video uploads without the server holding it in memory', async () => {
-    // 200 MB, sent from a file.
+    // 200 MB, sent from a file: at once, then in two pieces as the web app does.
     const file = join(tmp('video'), 'long.mp4')
     await Bun.write(file, mp4(5, undefined, 200 * 1024 * 1024))
     const rise = memoryRise(s)
-    const r = await c.fetch('api/media?name=long.mp4', { method: 'POST', body: Bun.file(file) })
-    expect(await r.json()).toMatchObject({ kind: 'video', size: 200 * 1024 * 1024 })
+    const send = (q = '', body?: Blob) =>
+      c.fetch(`api/media?name=long.mp4${q}`, { method: 'POST', body })
+    const video = { kind: 'video', size: 200 * 1024 * 1024 }
+    expect(await (await send('', Bun.file(file))).json()).toMatchObject(video)
+    const half = video.size / 2
+    await send('&whole=two-large-pieces&from=0', Bun.file(file).slice(0, half))
+    await send(`&whole=two-large-pieces&from=${half}`, Bun.file(file).slice(half))
+    expect(await (await send('&whole=two-large-pieces')).json()).toMatchObject(video)
     // Before, the whole upload was read into memory: about 1.8 times its size.
     expect(rise()).toBeLessThan(100)
     rmSync(file)
+  })
+
+  test('a file sent in pieces is only added whole, and never outside the library', async () => {
+    const send = (q: string, body = '') =>
+      c.fetch(`api/media?name=pieces.png&${q}`, { method: 'POST', body })
+    const whole = 'a-file-in-pieces'
+    for (const [q, says] of [
+      [`whole=${whole}`, 'This file is missing. Upload it again.'],
+      [`whole=${whole}&from=10`, 'Part of this file is missing. Upload it again.'],
+      ['whole=../../wingpost.sqlite&from=0', 'Bad ?whole='],
+      [`whole=${whole}&from=-1`, 'Bad ?from='],
+      [`whole=${whole}&from=9999999999`, 'Part of this file is missing. Upload it again.'],
+    ]) {
+      const r = await send(q)
+      expect([r.status, (await r.json()).error]).toEqual([400, says])
+    }
+    // Pieces of something else: refused once whole, like any other file.
+    expect((await send(`whole=${whole}&from=0`, 'plain ')).status).toBe(200)
+    expect((await send(`whole=${whole}&from=6`, 'text')).status).toBe(200)
+    expect((await (await send(`whole=${whole}`)).json()).error).toContain('only JPEG, PNG')
+    const reader = await signIn(s, 'read', 'Looks only')
+    const no = await reader.fetch(`api/media?name=a.png&whole=${whole}&from=0`, { method: 'POST' })
+    expect(no.status).toBe(403)
   })
 
   test('a page of new big photos makes its small copies without running the server out of memory', async () => {

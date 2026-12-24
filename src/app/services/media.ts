@@ -1,7 +1,8 @@
 import { timingSafeEqual } from 'node:crypto'
-import { mkdirSync, renameSync, rmSync, statSync } from 'node:fs'
+import { createWriteStream, existsSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs'
 import { open } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { pipeline } from 'node:stream/promises'
 import { inflateSync } from 'node:zlib'
 
 import { and, desc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm'
@@ -141,13 +142,29 @@ const NOT_VIDEO = new Set([
 ])
 
 /**
+ * Keeps bytes `from` on of a large file sent in pieces, until `upload` takes the whole. A piece sent
+ * again (its answer got lost) lands on itself.
+ */
+export async function addPiece(inst: Instance, whole: string, from: number, req: Request) {
+  const path = partOf(inst, whole)
+  if (from && !(existsSync(path) && statSync(path).size >= from))
+    throw new UserError('Part of this file is missing. Upload it again.')
+  if (from > MAX_UPLOAD) throw new UserError('This file is larger than 512 MB.')
+  if (req.body)
+    await pipeline(req.body, createWriteStream(path, { flags: from ? 'r+' : 'w', start: from }))
+}
+/** Where a file is while it comes in: left out of backups, and swept up when it never gets whole. */
+const partOf = (inst: Instance, id: string) => inst.files.path(`${id}.part`)
+
+/**
  * Adds a file to the library for `actor` and logs it. The bytes go straight to disk as they
  * arrive, so a large video never sits in memory; the type comes from the bytes, never the name.
  */
 export async function upload(
   inst: Instance,
   actor: Actor,
-  data: Response,
+  /** The file, or the id its pieces were sent under. */
+  data: Response | string,
   fileName: string,
   alt = '',
   // Why the file may no longer be added once it is in: an agent's tool blocked meanwhile, say.
@@ -162,10 +179,12 @@ export async function upload(
   if (Array.from(alt).length > MAX_ALT)
     throw new UserError(`Alt text takes at most ${MAX_ALT} characters.`)
   const id = newId()
-  // A .part file is left out of backups, and gone whatever happens here.
-  const part = inst.files.path(`${id}.part`)
+  // Gone whatever happens here.
+  const part = partOf(inst, typeof data === 'string' ? data : id)
   try {
-    const size = await Bun.write(part, data)
+    if (typeof data !== 'string') await Bun.write(part, data)
+    else if (!existsSync(part)) throw new UserError('This file is missing. Upload it again.')
+    const { size } = statSync(part)
     if (size > MAX_UPLOAD) throw new UserError(`${fileName} is larger than 512 MB.`)
     if (!size) throw new UserError(`${fileName} is empty.`)
     const head = await Bun.file(part).slice(0, 64).bytes()
