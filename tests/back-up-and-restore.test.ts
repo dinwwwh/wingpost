@@ -1390,7 +1390,7 @@ describe('backup storage that goes wrong', () => {
     ...extra,
   })
 
-  test('removing the storage says its backup password goes too', async () => {
+  test('removing the storage takes its backup password with it, and leaves the backups there', async () => {
     const s3 = startS3()
     const s = await startServer()
     try {
@@ -1399,6 +1399,8 @@ describe('backup storage that goes wrong', () => {
         'backup.saveStorage',
         where(s3, { secretAccessKey: 's3-secret-value', password: 'correct horse battery' }),
       )
+      const old = await c.ok('backup.now')
+      expect(old.name).toEndWith('.age')
       await c.ok('backup.removeStorage')
       const texts = (await c.ok<any[]>('audit.list', { action: 'backup.storage' })).map(
         (e) => e.summary,
@@ -1406,6 +1408,18 @@ describe('backup storage that goes wrong', () => {
       expect(texts[0]).toBe(
         'Removed the backup storage and its backup password. Backups already in it are left there.',
       )
+      // Set up again without a password, the new backup is a plain one, and the old one stays.
+      expect(await c.ok('backup.state')).toMatchObject({
+        storage: null,
+        secretUpdatedAt: null,
+        passwordUpdatedAt: null,
+        last: null,
+      })
+      await c.ok('backup.saveSchedule', { every: 24, keep: 1 })
+      await c.ok('backup.saveStorage', where(s3, { secretAccessKey: 's3-secret-value' }))
+      const plain = await c.ok('backup.now')
+      expect(plain.name).toEndWith('.tar')
+      expect([...s3.objects.keys()].filter((k) => k.endsWith('.age'))).toEqual([old.name])
     } finally {
       await s.stop()
       void s3.stop()
@@ -1460,7 +1474,34 @@ describe('backup storage that goes wrong', () => {
     }
   })
 
-  test('storage that refuses with a bare code says the storage answered it', async () => {
+  test('storage whose key may not write, read, list or delete is not saved, and says what it needs; every backup there is listed', async () => {
+    const s3 = startS3()
+    const s = await startServer()
+    try {
+      const c = await signIn(s, 'full', 'Owner')
+      const storage = where(s3, { secretAccessKey: 's3-secret-value' })
+      for (const deny of ['write', 'read', 'list', 'delete'] as const) {
+        s3.state.deny = deny
+        expect(await c.err('backup.saveStorage', storage), deny).toBe(
+          '400 Access denied. Give the key permission to read, write, list and delete.',
+        )
+      }
+      s3.state.deny = null
+      expect((await c.ok('backup.state')).storage).toBeNull()
+      await c.ok('backup.saveStorage', storage)
+      expect([...s3.objects.keys()], 'the test file is gone').toEqual([])
+      // Many backups come from the storage in pages: Settings lists them all, newest first.
+      const names = [1, 2, 3, 4, 5].map((day) => `wingpost-2026010${day}-000000.tar`)
+      for (const name of names) s3.objects.set(name, new Uint8Array([1]))
+      const { backups } = await c.ok('backup.state')
+      expect(backups.map((b: any) => b.name)).toEqual(names.toReversed())
+    } finally {
+      await s.stop()
+      void s3.stop()
+    }
+  })
+
+  test('storage that refuses says why, in its own words or in plain ones', async () => {
     const s3 = startS3()
     const s = await startServer()
     try {
@@ -1468,6 +1509,28 @@ describe('backup storage that goes wrong', () => {
       await c.ok('backup.saveStorage', where(s3, { secretAccessKey: 's3-secret-value' }))
       s3.state.fail = 100
       expect(await c.err('backup.now')).toBe('400 The storage answered InternalError.')
+      s3.state.fail = 0
+      // Why it refused: a full free plan (Backblaze) is no fault of the key.
+      for (const [code, words, said] of [
+        [
+          'AccessDenied',
+          'Cannot upload files, storage cap exceeded.',
+          'The storage refused: Cannot upload files, storage cap exceeded. If its key is the reason, let it read, write, list and delete.',
+        ],
+        [
+          'AccessDenied',
+          'Access Denied.',
+          'Access denied. Give the key permission to read, write, list and delete.',
+        ],
+        [
+          'RequestTimeTooSkewed',
+          'The difference between the request time and the current time is too large.',
+          'This server’s clock is wrong. Set its time, then try again.',
+        ],
+      ]) {
+        s3.state.refuse = [code, words]
+        expect(await c.err('backup.now')).toBe(`400 ${said}`)
+      }
     } finally {
       await s.stop()
       void s3.stop()

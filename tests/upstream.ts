@@ -1639,14 +1639,24 @@ export function startS3(accessKeyId = 'AKTEST', region?: string) {
   const uploads = new Map<string, Map<number, Uint8Array>>()
   // writes: objects stored, in one request or as a finished multipart upload. slowMs: a slow line.
   // failDeletes: deletes refused next; deleteMs: how long a delete takes.
-  const state = { fail: 0, requests: 0, writes: 0, slowMs: 0, failDeletes: 0, deleteMs: 0 }
+  // refuse: the code and words every request is refused with. deny: what the key may not do.
+  const state = {
+    fail: 0,
+    requests: 0,
+    writes: 0,
+    slowMs: 0,
+    failDeletes: 0,
+    deleteMs: 0,
+    refuse: null as [code: string, message: string] | null,
+    deny: null as 'write' | 'read' | 'list' | 'delete' | null,
+  }
   const xml = (body: string, status = 200) =>
     new Response(`<?xml version="1.0" encoding="UTF-8"?>${body}`, {
       status,
       headers: { 'content-type': 'application/xml' },
     })
-  const error = (code: string, status: number) =>
-    xml(`<Error><Code>${code}</Code><Message>${code}</Message></Error>`, status)
+  const error = (code: string, status: number, message = code) =>
+    xml(`<Error><Code>${code}</Code><Message>${message}</Message></Error>`, status)
   const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
   const server = Bun.serve({
     port: 0,
@@ -1658,6 +1668,7 @@ export function startS3(accessKeyId = 'AKTEST', region?: string) {
         return error('InvalidAccessKeyId', 403)
       if (region && !req.headers.get('authorization')!.includes(`/${region}/s3/`))
         return error('AuthorizationHeaderMalformed', 400)
+      if (state.refuse) return error(state.refuse[0], 403, state.refuse[1])
       if (state.fail > 0) {
         state.fail--
         return error('InternalError', 500)
@@ -1666,13 +1677,20 @@ export function startS3(accessKeyId = 'AKTEST', region?: string) {
       const key = decodeURIComponent(rest.join('/'))
       if (bucket !== 'wp-backups') return error('NoSuchBucket', 404)
       const id = u.searchParams.get('uploadId')
-      if (req.method === 'GET' && !key) {
+      const lists = req.method === 'GET' && !key
+      const does = { GET: lists ? 'list' : 'read', HEAD: 'read', DELETE: 'delete' }[req.method]
+      if (state.deny === (does ?? 'write')) return error('AccessDenied', 403, 'Access Denied')
+      if (lists) {
         const prefix = u.searchParams.get('prefix') ?? ''
-        const items = [...objects]
+        const all = [...objects]
           .filter(([k]) => k.startsWith(prefix))
           .toSorted(([a], [b]) => a.localeCompare(b))
+        // A long list comes in pages (of 1000 in real storage).
+        const from = Number(u.searchParams.get('continuation-token') ?? 0)
+        const items = all.slice(from, from + 2)
+        const more = from + 2 < all.length
         return xml(
-          `<ListBucketResult><Name>${bucket}</Name><Prefix>${esc(prefix)}</Prefix><KeyCount>${items.length}</KeyCount><MaxKeys>1000</MaxKeys><IsTruncated>false</IsTruncated>${items
+          `<ListBucketResult><Name>${bucket}</Name><Prefix>${esc(prefix)}</Prefix><KeyCount>${items.length}</KeyCount><MaxKeys>2</MaxKeys><IsTruncated>${more}</IsTruncated>${more ? `<NextContinuationToken>${from + 2}</NextContinuationToken>` : ''}${items
             .map(
               ([k, v]) =>
                 `<Contents><Key>${esc(k)}</Key><LastModified>${new Date().toISOString()}</LastModified><Size>${v.length}</Size><StorageClass>STANDARD</StorageClass></Contents>`,
@@ -1695,6 +1713,9 @@ export function startS3(accessKeyId = 'AKTEST', region?: string) {
       }
       if (req.method === 'POST' && id) {
         const parts = [...uploads.get(id)!].toSorted(([a], [b]) => a - b).map(([, v]) => v)
+        // Cloudflare R2 takes only parts of one size, but for the last.
+        if (parts.slice(1, -1).some((p) => p.length !== parts[0].length))
+          return error('InvalidPart', 400)
         objects.set(key, new Uint8Array(Buffer.concat(parts)))
         state.writes++
         uploads.delete(id)

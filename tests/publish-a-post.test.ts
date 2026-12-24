@@ -1043,7 +1043,7 @@ describe('publishing a post', () => {
       ),
     )
     for (const p of posts) await waitForPost(c, p.id, 'published', 30_000)
-    // One photo is opened at a time (about 100 MB, up to 190 on a busy machine), not all 24.
+    // One photo is opened at a time (60 to 100 MB), not all 24, and none of their files (430 MB) stay.
     expect(rise()).toBeLessThan(300)
   })
 

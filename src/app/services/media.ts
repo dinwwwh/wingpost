@@ -693,16 +693,16 @@ export async function fit(m: MediaFile, takes: Media): Promise<MediaFile> {
   const max = takes.maxImageBytes
   const over = !!max && m.size > max
   const type = !!takes.imageTypes && !takes.imageTypes.includes(m.mime)
-  const big = tooLarge(m, takes)
-  if (m.kind !== 'image' || !shrinks(m.mime) || !(over || type || big || takes.keepsExif)) return m
-  // One photo at a time from here, its bytes too: a carousel to four channels is forty of them.
+  const must = over || type || tooLarge(m, takes)
+  if (m.kind !== 'image' || !shrinks(m.mime) || !(must || takes.keepsExif)) return m
+  // One photo at a time from here: a carousel to four channels is forty of them. Opened by its
+  // path: bytes read here would stay in memory until the next garbage collection.
+  const path = (m.file as Bun.BunFile).name!
   return oneAtATime(async () => {
-    const src = await m.file.bytes()
-    const exif = !!takes.keepsExif && (m.mime === 'image/jpeg' || hasExifChunk(src, m.mime))
-    if (!(over || exif || type || big)) return m
-    // Only its EXIF must go: a PNG or WebP stays one, so see-through parts do not turn black.
-    if (!(over || type || big) && m.mime !== 'image/jpeg') {
-      const img = new Bun.Image(src, LIMIT)
+    if (!must && m.mime !== 'image/jpeg') {
+      if (!hasExifChunk(await m.file.bytes(), m.mime)) return m
+      // Only its EXIF must go: a PNG or WebP stays one, so see-through parts do not turn black.
+      const img = new Bun.Image(path, LIMIT)
       const out = await (m.mime === 'image/png' ? img.png() : img.webp()).blob().catch(() => null)
       if (out && (!max || out.size <= max)) return { ...m, size: out.size, file: out }
     }
@@ -716,7 +716,7 @@ export async function fit(m: MediaFile, takes: Media): Promise<MediaFile> {
       [1024, 60],
     ]) {
       const side = Math.min(longSide(Math.min(size, most), m), takes.maxSide ?? Infinity)
-      const img = new Bun.Image(src, LIMIT)
+      const img = new Bun.Image(path, LIMIT)
         .resize(side, side, { fit: 'inside', withoutEnlargement: true })
         .jpeg({ quality })
       const out = await img.blob().catch(() => null)
