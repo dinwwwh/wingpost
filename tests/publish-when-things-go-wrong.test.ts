@@ -1,5 +1,4 @@
 // Posts when something goes wrong: lost answers, rate limits, outages, crashes and restarts.
-import { Database } from 'bun:sqlite'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 
@@ -627,7 +626,7 @@ describe('a post is never sent twice', () => {
 
   test('a post going out when the power went, then off for days, says it may be out already', async () => {
     const { up2, env, dataDir, p, sent } = await crashWhileSending('Long outage')
-    const db = new Database(join(dataDir, 'wingpost.sqlite'))
+    const db = serverDb({ dataDir })
     // Its time was three days ago; it was then waiting to try again until two days ago.
     const t = Math.floor((Date.now() - 3 * 86400_000) / 60_000) * 60_000
     db.run(`UPDATE jobs SET run_at = ? WHERE kind = 'post.publish'`, [t + 86400_000 + 5 * 3600_000])
@@ -729,7 +728,7 @@ describe('a post is never sent twice', () => {
     })
     await a.stop()
     // Off for two days.
-    const db = new Database(join(a.dataDir, 'wingpost.sqlite'))
+    const db = serverDb(a)
     const t = Date.now() - 2 * 86400_000
     db.run(`UPDATE jobs SET run_at = ? WHERE kind = 'post.publish' AND status = 'pending'`, [t])
     db.run('UPDATE posts SET scheduled_at = ? WHERE id = ?', [t, p.id])
@@ -1341,7 +1340,7 @@ describe('when Wingpost was off', () => {
       // Off for two days past the first one's time, two hours past the second's.
       const offFor = async (ms: Record<string, number>, pausedFor = 0) => {
         await s1.stop()
-        const db = new Database(join(s1.dataDir, 'wingpost.sqlite'))
+        const db = serverDb(s1)
         // Paused before the post came due.
         if (pausedFor)
           db.run("UPDATE settings SET value = ? WHERE key = 'queuePausedAt'", [
@@ -1418,7 +1417,7 @@ describe('when Wingpost was off', () => {
       await waitForPost(c1, down.id, 'failed', 30_000)
       // The server stopped while one was on its way to X, and was off for two days.
       await s1.stop()
-      const db = new Database(join(s1.dataDir, 'wingpost.sqlite'))
+      const db = serverDb(s1)
       const t = Date.now() - 2 * 86400_000
       db.run('UPDATE posts SET scheduled_at = ? WHERE id = ?', [t, missed.id])
       db.run(
@@ -1465,7 +1464,7 @@ describe('when Wingpost was off', () => {
         )
       // Off for five hours past the first one's time, an hour apart.
       await s1.stop()
-      const db = new Database(join(s1.dataDir, 'wingpost.sqlite'))
+      const db = serverDb(s1)
       for (const [i, id] of ids.entries()) {
         const t = Date.now() - (2 + i) * 3600_000
         db.run('UPDATE posts SET scheduled_at = ? WHERE id = ?', [t, id])

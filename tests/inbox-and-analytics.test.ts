@@ -1,4 +1,3 @@
-import { Database } from 'bun:sqlite'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { createDecipheriv, createECDH, hkdfSync, randomBytes } from 'node:crypto'
 import { dirname, join } from 'node:path'
@@ -1834,7 +1833,7 @@ describe('saving X credits on older posts', () => {
       const p = await c2.ok('posts.save', { channels: ['x'], text: 'First', action: 'now' })
       await waitForPost(c2, p.id, 'published')
       // 120 more posts on X this week; one is a photo with no text.
-      const db = new Database(join(s2.dataDir, 'wingpost.sqlite'))
+      const db = serverDb(s2)
       const now = Date.now()
       for (let i = 0; i < 120; i++) {
         const id = String(1900000000000000000n + BigInt(i))
@@ -2037,7 +2036,7 @@ describe('saving X credits on older posts', () => {
     await c2.ok('analytics.report', { days: 7 })
     await s2.stop()
     // Three days on for the old post, and both were last looked at an hour ago.
-    const db = new Database(join(s2.dataDir, 'wingpost.sqlite'))
+    const db = serverDb(s2)
     const hour = 3600_000
     db.run('UPDATE metrics SET fetched_at = ?', [Date.now() - hour])
     db.run('UPDATE post_targets SET published_at = ? WHERE remote_id = ?', [
@@ -2052,7 +2051,7 @@ describe('saving X credits on older posts', () => {
     expect(xAsked(up2)).toEqual([ids[1]])
     await s3.stop()
     // Ten days on, the old post counts toward the week before, which the page compares with.
-    const db2 = new Database(join(s2.dataDir, 'wingpost.sqlite'))
+    const db2 = serverDb(s2)
     db2.run('UPDATE post_targets SET published_at = ? WHERE remote_id = ?', [
       Date.now() - 10 * 24 * hour,
       ids[0],
@@ -2068,7 +2067,7 @@ describe('saving X credits on older posts', () => {
     // Seven days ago, but before the first day the chart shows: the week totals leave it out
     // too, so they always add up to the chart.
     const firstDay = new Date().setUTCHours(0, 0, 0, 0) - 6 * 24 * hour
-    const db3 = new Database(join(s2.dataDir, 'wingpost.sqlite'))
+    const db3 = serverDb(s2)
     db3.run('UPDATE post_targets SET published_at = ? WHERE remote_id = ?', [
       (Date.now() - 7 * 24 * hour + firstDay) / 2,
       ids[0],
@@ -2099,7 +2098,7 @@ describe('saving X credits on older posts', () => {
       // Both 40 days old: the first was last looked at two days ago (38 days old), the second
       // two weeks ago (26 days old, when its numbers still moved).
       const day = 86400_000
-      const db = new Database(join(s2.dataDir, 'wingpost.sqlite'))
+      const db = serverDb(s2)
       db.run('UPDATE post_targets SET published_at = ?', [Date.now() - 40 * day])
       const fetched = (at: number, id: string) =>
         db.run(
@@ -2132,7 +2131,7 @@ describe('saving X credits on older posts', () => {
     const p = await c2.ok('posts.save', { channels: ['x'], text: 'Last week', action: 'now' })
     await waitForPost(c2, p.id, 'published')
     await s2.stop()
-    const db = new Database(join(s2.dataDir, 'wingpost.sqlite'))
+    const db = serverDb(s2)
     db.run('UPDATE post_targets SET published_at = ?', [Date.now() - 10 * 24 * 3600_000])
     db.close()
     const s3 = await startServer({ upstream: up2.url, dataDir: s2.dataDir })
