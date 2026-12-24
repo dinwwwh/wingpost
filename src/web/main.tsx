@@ -1,3 +1,5 @@
+import './older-browsers'
+
 import { QueryClientProvider, useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 import { createRoot } from 'react-dom/client'
