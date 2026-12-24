@@ -566,6 +566,8 @@ describe('where a photo was taken', () => {
       await waitForPost(c, p.id, 'published')
       const sent: Uint8Array = up.find((x) => x.path.endsWith('uploadBlob'))[0].body
       expect(Buffer.from(sent).includes(gpsTiff())).toBe(false)
+      // It stays the type it was, so see-through parts do not turn black.
+      expect((await new Bun.Image(sent).metadata()).format).toBe(name.split('.')[1] as 'png')
     }
   })
 })

@@ -584,7 +584,7 @@ function oneAtATime<T>(work: () => Promise<T>): Promise<T> {
 function longSide(size: number, m: { width?: number | null; height?: number | null }) {
   const [w, h] = [m.width || 1, m.height || 1]
   const long = Math.max(w / h, h / w)
-  return long > 3 ? Math.round(size * Math.sqrt(long)) : size
+  return Math.floor(long > 3 ? size * Math.sqrt(long) : size)
 }
 
 /**
@@ -706,6 +706,8 @@ export async function fit(m: MediaFile, takes: Media): Promise<MediaFile> {
       const out = await (m.mime === 'image/png' ? img.png() : img.webp()).blob().catch(() => null)
       if (out && (!max || out.size <= max)) return { ...m, size: out.size, file: out }
     }
+    // The side of a square with the most pixels it takes, a little less as sides are rounded.
+    const most = Math.sqrt(maxPixels(m, takes) ?? Infinity) * 0.99
     for (const [size, quality] of [
       [2048, 85],
       [2048, 70],
@@ -713,7 +715,7 @@ export async function fit(m: MediaFile, takes: Media): Promise<MediaFile> {
       [1200, 70],
       [1024, 60],
     ]) {
-      const side = Math.min(longSide(size, m), takes.maxSide ?? Infinity)
+      const side = Math.min(longSide(Math.min(size, most), m), takes.maxSide ?? Infinity)
       const img = new Bun.Image(src, LIMIT)
         .resize(side, side, { fit: 'inside', withoutEnlargement: true })
         .jpeg({ quality })

@@ -3124,6 +3124,34 @@ describe('channels and limits', () => {
     await c.ok('posts.remove', { id: p.id }).catch(() => {})
   })
 
+  test('a Mastodon server that takes only small photos gets them small enough', async () => {
+    up.state.mastoMaxPixels = 1_000_000
+    await connectMastodon(c)
+    try {
+      for (const [w, h] of [
+        [1500, 1500],
+        [900, 9000],
+      ] as const) {
+        const m = await addFile(c, photo(w, h, false, true), 'photo.png')
+        up.clear()
+        const p = await c.ok('posts.save', {
+          channels: ['mastodon'],
+          text: 'Small server',
+          media: [{ id: m.id }],
+          action: 'now',
+        })
+        await waitForPost(c, p.id, 'published')
+        const [sent] = up.find((x) => x.path === '/api/v2/media')
+        const { width, height } = await new Bun.Image(await sent.body.file.bytes()).metadata()
+        expect(width * height).toBeLessThanOrEqual(1_000_000)
+        expect(width * height).toBeGreaterThan(900_000)
+      }
+    } finally {
+      up.state.mastoMaxPixels = undefined
+      await connectMastodon(c)
+    }
+  })
+
   test('a photo too big for X and Bluesky goes out smaller there, and the library keeps it whole', async () => {
     // A photo of noise: 5.4 MB, over X's 5 MB and Bluesky's 2 MB.
     const png = photo(1800, 1000)
@@ -3439,7 +3467,7 @@ describe('what the composer says matches what is sent', () => {
     })
     await waitForPost(c4, p.id, 'published')
     const [sent] = up4.find((x) => x.path === '/api/v2/media')
-    expect(sent.body.file).not.toContain(` ${big.size}>`)
+    expect(sent.body.file.size).toBeLessThan(big.size)
   })
 })
 
