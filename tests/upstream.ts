@@ -991,6 +991,12 @@ export function startUpstream() {
           })
         if (req.method === 'DELETE') return json({ success: true, deleted_id: p.split('/').pop() })
         if (p === '/v1.0/77/threads' && req.method === 'POST') {
+          // A video in a carousel must be processed first.
+          const items = String(body.children ?? '').split(',')
+          if (
+            items.some((x) => state.thContainers[x]?.video_url && state.thContainers[x].checks < 2)
+          )
+            return json({ error: { message: 'Invalid parameter', code: 100 } }, 400)
           const id = `tc${++seq}`
           state.thContainers[id] = { ...body, checks: 0 }
           return json({ id })
@@ -1085,7 +1091,12 @@ export function startUpstream() {
           })
         if (p === '/v26.0/88/media' && req.method === 'POST') {
           // As the real API: a carousel holds at most 20 items.
-          if (String(body.children ?? '').split(',').length > 20)
+          const items = String(body.children ?? '').split(',')
+          // A video in it must be processed first.
+          const early = items.some(
+            (x) => state.igContainers[x]?.video_url && state.igContainers[x].checks < 2,
+          )
+          if (items.length > 20 || early)
             return json({ error: { message: 'Invalid parameter', code: 100 } }, 400)
           const id = `ic${++seq}`
           state.igContainers[id] = { ...body, checks: 0 }

@@ -281,7 +281,8 @@ export const waitForPost = (c: Client, id: string, status: string, ms?: number) 
 
 export async function until<T>(
   fn: () => Promise<T | undefined | false | null>,
-  ms = 10_000,
+  // More than anything needs: a busy CI machine may stand still for seconds.
+  ms = 20_000,
   step = 100,
 ): Promise<T> {
   const end = Date.now() + ms

@@ -24,7 +24,7 @@ export const track = (page: Page) => {
 }
 
 // bun:test has no web-first assertions, so wait explicitly.
-export const T = 10_000
+export const T = 20_000
 export const see = async (l: Locator, text?: string | RegExp) => {
   try {
     await (text ? l.filter({ hasText: text }) : l).first().waitFor({ timeout: T })

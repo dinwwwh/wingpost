@@ -1281,6 +1281,39 @@ describe('publishing a post', () => {
     const check = up.find((x) => x.path === '/2/media/upload' && x.method === 'GET')
     expect(check).toHaveLength(1)
     expect(tweet.at).toBeGreaterThanOrEqual(check[0].at)
+    // Asked no sooner than X said: 1 second.
+    const end = up.find((x) => x.path.endsWith('/finalize'))[0]
+    expect(check[0].at - end.at).toBeGreaterThanOrEqual(900)
+  })
+
+  test('a big video arrives on X and LinkedIn whole, though it goes up in pieces', async () => {
+    await connectLinkedIn(c)
+    const film = mp4(5, undefined, 9_000_000)
+    // No two pieces alike.
+    crypto.getRandomValues(film.subarray(1000, 60_000))
+    for (let i = 60_000; i < 8_900_000; i += 50_000)
+      film.set(film.subarray(1000 + i / 50_000, 51_000), i)
+    const v = await addFile(c, film, 'film.mp4')
+    up.clear()
+    const p = await c.ok('posts.save', {
+      channels: ['x', 'linkedin'],
+      text: 'The film',
+      media: [{ id: v.id }],
+      action: 'now',
+    })
+    await waitForPost(c, p.id, 'published')
+    const onX = up
+      .find((x) => /^\/2\/media\/upload\/[^/]+\/append$/.test(x.path))
+      .map((x) => x.body)
+      .toSorted((a, b) => Number(a.segment_index) - Number(b.segment_index))
+    expect(onX.map((x) => x.segment_index)).toEqual(['0', '1', '2'])
+    // X takes at most 5 MB at once.
+    expect(Math.max(...onX.map((x) => x.media.size))).toBeLessThanOrEqual(5_000_000)
+    const same = async (parts: BlobPart[]) =>
+      Buffer.from(film).equals(Buffer.from(await new Blob(parts).arrayBuffer()))
+    expect(await same(onX.map((x) => x.media))).toBe(true)
+    const onLinkedIn = up.find((x) => x.path.startsWith('/dms-uploads/')).map((x) => x.body)
+    expect(await same(onLinkedIn)).toBe(true)
   })
 
   test('a video X cannot process fails at once, without spending more tries', async () => {
@@ -2196,7 +2229,13 @@ describe('publishing a post', () => {
       body: { title: 'Too Many Requests' },
       method: 'POST',
       times: 1,
-      headers: { 'x-rate-limit-remaining': '0', 'x-rate-limit-reset': secs(3000) },
+      // The daily limit, not used up, is no reason to wait until tomorrow.
+      headers: {
+        'x-rate-limit-remaining': '0',
+        'x-rate-limit-reset': secs(3000),
+        'x-user-limit-24hour-remaining': '90',
+        'x-user-limit-24hour-reset': secs(80_000_000),
+      },
     }
     const p = await c.ok('posts.save', { channels: ['x'], text: 'Window limit', action: 'now' })
     await waitForPost(c, p.id, 'published', 15_000)

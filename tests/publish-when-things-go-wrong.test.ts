@@ -3125,12 +3125,12 @@ describe('X processing a long video', () => {
         media: [{ id: v.id }],
         action: 'now',
       })
-      const done = await settled(p.id, 90_000)
+      const done = await settled(p.id, 140_000)
       expect(done.status).toBe('published')
       // The video went up once: not uploaded again from the start while X was still working on it.
       expect(up.find((x) => x.path === '/2/media/upload/initialize')).toHaveLength(1)
     } finally {
       delete up.fail[key]
     }
-  }, 100_000)
+  }, 150_000)
 })

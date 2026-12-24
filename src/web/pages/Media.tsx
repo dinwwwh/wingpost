@@ -7,6 +7,7 @@ import { useApp } from '../ctx'
 import {
   api,
   bytes,
+  downStatus,
   IMAGE_TYPES,
   isPhone,
   MAX_ALT,
@@ -120,7 +121,7 @@ async function sendWhole(f: File, signal: AbortSignal, sent: (part: number) => v
 async function send(to: string, body: Blob, signal: AbortSignal, sent: (part: number) => void) {
   const r = await sendFile(to, body, signal, sent)
   // The proxy could not reach the server just then.
-  if ([502, 503, 504].includes(r.status)) throw new TypeError(`Failed to fetch: ${r.status}`)
+  if (downStatus(r.status)) throw new TypeError(`Failed to fetch: ${r.status}`)
   // Not the server's own answer: it takes any file this far.
   if (r.status === 413)
     throw new Error(
