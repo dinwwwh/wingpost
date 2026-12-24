@@ -1703,6 +1703,7 @@ describe('switching accounts on a channel', () => {
     expect((await c.ok('channels.test', { id: 'x' })).account.handle).toBe('@second_x')
     const done = await waitForPost(c, p.id, 'published', 20_000)
     // What went out stays; part two never goes out from the other account as a reply.
+    expect(done.targets[0]).toMatchObject({ status: 'published', error: null })
     expect(done.targets[0].remoteId).toBeTruthy()
     expect(fromSecond()).toHaveLength(0)
     await c.ok('channels.disconnect', { id: 'x' })

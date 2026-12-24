@@ -51,6 +51,35 @@ afterAll(async () => {
 
 const upload = (name = 'shot.png') => uploadPng(c, name)
 
+test('a post sent now goes out at once, and so does one that waits for others on their way', async () => {
+  const up2 = startUpstream()
+  // Wingpost looks for posts that are due once a minute here.
+  const s2 = await startServer({ upstream: up2.url, env: { WINGPOST_JOB_INTERVAL_MS: '60000' } })
+  try {
+    const c2 = await signIn(s2, 'full', 'Laptop')
+    await connectAll(c2)
+    await connectMastodon(c2)
+    await connectLinkedIn(c2)
+    const slow = { status: 200, body: {}, lost: true, hangMs: 700, method: 'POST' }
+    for (const path of ['2/tweets', '555/feed', 'createRecord', 'v1/statuses', 'rest/posts'])
+      up2.fail[path] = { ...slow }
+    const ids: string[] = []
+    for (const channel of ['x', 'facebook', 'bluesky', 'mastodon', 'linkedin'])
+      ids.push(
+        (await c2.ok('posts.save', { channels: [channel], text: `To ${channel}`, action: 'now' }))
+          .id,
+      )
+    for (const id of ids) await waitForPost(c2, id, 'published', 10_000)
+  } finally {
+    await s2.stop()
+    void up2.stop()
+  }
+  // Nothing is left to do again at the next start.
+  const db = serverDb(s2)
+  expect(db.query(`SELECT kind FROM jobs WHERE status = 'running'`).all()).toEqual([])
+  db.close()
+})
+
 describe('a slow background task', () => {
   test('never holds up a post that is due', async () => {
     const up2 = startUpstream()
@@ -1294,6 +1323,68 @@ describe('when Wingpost was off', () => {
     }
   }, 90_000)
 
+  test('posts going out, failing or missed leave the other posts as they were', async () => {
+    const up2 = startUpstream()
+    let s1 = await startServer({ upstream: up2.url })
+    try {
+      let c1 = await signIn(s1, 'full', 'Laptop')
+      await connectAll(c1)
+      await connectMastodon(c1)
+      const plan = (text: string) =>
+        c1.ok('posts.save', {
+          channels: ['x', 'mastodon'],
+          text,
+          action: 'schedule',
+          scheduledAt: new Date(Date.now() + 5 * 86400_000),
+        })
+      const { id } = await plan('Next week')
+      const before = await c1.ok('posts.get', { id })
+      const missed = await plan('Cut off')
+      // Mastodon is down for good, while X only says to wait a little.
+      const limit = String(Math.ceil((Date.now() + 9000) / 1000))
+      up2.fail['api.x.com/2/tweets'] = {
+        status: 429,
+        body: {},
+        method: 'POST',
+        headers: { 'x-rate-limit-remaining': '0', 'x-rate-limit-reset': limit },
+      }
+      up2.fail['social.example/api/v1/statuses'] = {
+        status: 503,
+        body: {},
+        method: 'POST',
+        times: 99,
+      }
+      const down = await c1.ok('posts.save', {
+        channels: ['x', 'mastodon'],
+        text: 'Goes out now',
+        action: 'now',
+      })
+      await waitForPost(c1, down.id, 'failed', 30_000)
+      // The server stopped while one was on its way to X, and was off for two days.
+      await s1.stop()
+      const db = new Database(join(s1.dataDir, 'wingpost.sqlite'))
+      const t = Date.now() - 2 * 86400_000
+      db.run('UPDATE posts SET scheduled_at = ? WHERE id = ?', [t, missed.id])
+      db.run(
+        `UPDATE jobs SET run_at = ? WHERE kind = 'post.publish' AND json_extract(payload, '$.postId') = ?`,
+        [t, missed.id],
+      )
+      db.run(`UPDATE post_targets SET sending = 0 WHERE post_id = ? AND channel_id = 'x'`, [
+        missed.id,
+      ])
+      db.close()
+      s1 = await startServer({ upstream: up2.url, dataDir: s1.dataDir })
+      c1 = await signIn(s1, 'full', 'Laptop')
+      const { failReason } = await waitForPost(c1, missed.id, 'failed', 20_000)
+      expect(failReason).toContain('Not sure X got the post')
+      expect(await c1.ok('posts.get', { id })).toEqual(before)
+      expect(await c1.ok('audit.list', { action: 'post.failed' })).toHaveLength(2)
+    } finally {
+      await s1.stop()
+      void up2.stop()
+    }
+  }, 90_000)
+
   test('posts caught up after being off go out in their order on each channel', async () => {
     const up2 = startUpstream()
     let s1 = await startServer({ upstream: up2.url })
@@ -1303,8 +1394,8 @@ describe('when Wingpost was off', () => {
       const img = await uploadPng(c1)
       const at = new Date(Date.now() + 3600_000)
       const ids: string[] = []
-      // The first has a photo, so it takes longest to send.
-      for (const [i, text] of ['First', 'Second', 'Third', 'Fourth'].entries())
+      // Written last to first. The first has a photo, so it takes longest to send.
+      for (const text of ['Fourth', 'Third', 'Second', 'First'])
         ids.push(
           (
             await c1.ok('posts.save', {
@@ -1312,7 +1403,7 @@ describe('when Wingpost was off', () => {
               text,
               action: 'schedule',
               scheduledAt: at,
-              media: i ? [] : [{ id: img.id }],
+              media: text === 'First' ? [{ id: img.id }] : [],
             })
           ).id,
         )
@@ -1320,7 +1411,7 @@ describe('when Wingpost was off', () => {
       await s1.stop()
       const db = new Database(join(s1.dataDir, 'wingpost.sqlite'))
       for (const [i, id] of ids.entries()) {
-        const t = Date.now() - (5 - i) * 3600_000
+        const t = Date.now() - (2 + i) * 3600_000
         db.run('UPDATE posts SET scheduled_at = ? WHERE id = ?', [t, id])
         db.run(
           `UPDATE jobs SET run_at = ? WHERE kind = 'post.publish' AND status = 'pending' AND json_extract(payload, '$.postId') = ?`,

@@ -2453,6 +2453,11 @@ describe('publishing a post', () => {
     expect(failed.targets[0].error).toBe('The Facebook token expired. Reconnect Facebook.')
     const fb = (await c.ok<any[]>('channels.list')).find((x) => x.id === 'facebook')
     expect(fb.status).toBe('expired')
+    // Facebook was wrong: once a post gets through, the channel is fine again.
+    await c.ok('posts.retry', { id: p.id })
+    await waitForPost(c, p.id, 'published')
+    const again = (await c.ok<any[]>('channels.list')).find((x) => x.id === 'facebook')
+    expect(again.status).toBe('ok')
     // X and LinkedIn say so with a 401, and say what to do.
     await connectLinkedIn(c)
     up.fail['api.x.com/2/tweets'] = { status: 401, body: {}, times: 1, method: 'POST' }
@@ -2878,7 +2883,10 @@ describe('publishing a post', () => {
       ),
     )
     expect(await said('An idea')).toBe('Saved a draft: “An idea”')
-    for (const x of [p, d]) await c.ok('posts.remove', { id: x.id })
+    const out = await c.ok('posts.save', { channels: ['bluesky'], text: 'Is out', action: 'now' })
+    await waitForPost(c, out.id, 'published')
+    expect(await said('Is out')).toMatch(/^Published “Is out” on /)
+    for (const x of [p, d, out]) await c.ok('posts.remove', { id: x.id })
   })
 
   test('Activity search matches % and _ as typed, in any case and language', async () => {
