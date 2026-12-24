@@ -70,6 +70,17 @@ function inTime(to: string, init: RequestInit): RequestInit {
   }
 }
 
+/** Work that can take minutes answers `{ wait }` meanwhile: asks again until it is done. */
+export async function whole<T extends object>(
+  ask: (wait?: string) => Promise<T | { wait: string }>,
+) {
+  for (let wait: string | undefined; ;) {
+    const r = await ask(wait)
+    if (!('wait' in r)) return r
+    wait = r.wait
+  }
+}
+
 let moving = false
 const link = new RPCLink({
   origin: location.origin,

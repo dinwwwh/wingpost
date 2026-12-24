@@ -7,6 +7,7 @@ import { sessionCookie, sessionToken } from '../core/auth/provider'
 import * as backup from '../core/backup'
 import { UserError } from '../core/errors'
 import { dirSize } from '../core/files'
+import { longWork } from '../core/long'
 import { coreRouter } from '../core/router'
 import { authed } from '../core/rpc'
 import { allows, SCOPES } from '../core/scopes'
@@ -536,21 +537,27 @@ const appRouter = {
         backup.saveSchedule(context.inst, context.actor, s)
         return s
       }),
-    now: full.handler(async ({ context }) => {
-      const { joined, ...b } = await backup.backUp(context.inst)
-      if (!joined)
-        context.inst.audit.add(context.actor, 'backup.create', `Backed up to S3: ${b.name}`)
-      return b
-    }),
+    now: full.input(z.object({ wait: z.string().optional() })).handler(({ input, context }) =>
+      longWork(context.inst, input.wait, async () => {
+        const { joined, ...b } = await backup.backUp(context.inst)
+        if (!joined)
+          context.inst.audit.add(context.actor, 'backup.create', `Backed up to S3: ${b.name}`)
+        return b
+      }),
+    ),
     // Restore from Settings: checked now, put in place when the server starts again (see stageRestore).
-    restore: full.input(z.object({ name: z.string() })).handler(async ({ input, context }) => {
-      const { inst, actor } = context
-      if (!inst.restart) throw new UserError('This server can’t restart itself. Use the command.')
-      await backup.stageRestore(inst, input.name, inst.migrationIds, actor)
-      inst.audit.add(actor, 'backup.restore', `Started restoring ${input.name}. Wingpost restarts.`)
-      setTimeout(() => inst.restart?.(), 500)
-      return { ok: true }
-    }),
+    restore: full
+      .input(z.object({ name: z.string(), wait: z.string().optional() }))
+      .handler(({ input: { name, wait }, context: { inst, actor } }) =>
+        longWork(inst, wait, async () => {
+          if (!inst.restart)
+            throw new UserError('This server can’t restart itself. Use the command.')
+          await backup.stageRestore(inst, name, inst.migrationIds, actor)
+          inst.audit.add(actor, 'backup.restore', `Started restoring ${name}. Wingpost restarts.`)
+          setTimeout(() => inst.restart?.(), 500)
+          return { ok: true }
+        }),
+      ),
   },
 
   push: {

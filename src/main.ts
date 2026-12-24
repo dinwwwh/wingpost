@@ -303,6 +303,7 @@ async function run(cmd: string, args: string[], flags: Flags) {
       fetch: upstreamFetch(),
       lookup: upstreamLookup(),
       upstreamTimeoutMs: n('UPSTREAM_TIMEOUT_MS'),
+      answerWithinMs: n('ANSWER_WITHIN_MS'),
     })
   }
 

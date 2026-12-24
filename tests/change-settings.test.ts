@@ -1122,6 +1122,48 @@ describe('the Backups screen', () => {
       void slow.stop()
     }
   })
+
+  test('a large backup is made and restored behind a proxy that gives up on slow answers', async () => {
+    const slow = startS3()
+    const fresh = await startServer({ env: { WINGPOST_ANSWER_WITHIN_MS: '300' } })
+    try {
+      const c = await signIn(fresh, 'full', 'API')
+      await c.ok('settings.finishSetup')
+      await c.ok('backup.saveStorage', {
+        endpoint: slow.endpoint,
+        bucket: slow.bucket,
+        region: '',
+        prefix: '',
+        accessKeyId: slow.accessKeyId,
+        secretAccessKey: 's3-secret-value',
+      })
+      const page = await open('full', fresh)
+      // Cloudflare waits 100 seconds; here one.
+      await page.route(/api\/rpc\/backup\/(now|restore)/, async (r) => {
+        const res = await Promise.race([r.fetch(), Bun.sleep(1000)])
+        await (res ? r.fulfill({ response: res }) : r.fulfill({ status: 524, body: 'A timeout' }))
+      })
+      slow.state.slowMs = 1500
+      await page.getByRole('button', { name: 'Back up now' }).click()
+      await see(page.locator('.toast'), 'Backed up to S3')
+      const [b] = (await c.ok('backup.state')).backups
+      await page.getByRole('button', { name: `Restore ${b.name}` }).click()
+      await page.getByRole('button', { name: 'Restore this backup' }).click()
+      await see(page.locator('.bk-status'), 'Restoring…')
+      expect(await fresh.proc.exited).toBe(0)
+      await page.close()
+    } finally {
+      await fresh.stop()
+      void slow.stop()
+    }
+  })
+
+  test('waiting for a backup that a restart cut off says so', async () => {
+    const c = await signIn(s, 'full', 'API')
+    expect(await c.err('backup.now', { wait: 'gone' })).toBe(
+      '400 A restart of the server cut this off. Try again.',
+    )
+  })
 })
 
 describe('the Access screen', () => {
