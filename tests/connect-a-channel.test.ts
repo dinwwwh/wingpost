@@ -57,6 +57,7 @@ const SECRETS = [
   'page-token',
   'side-token',
   'long-user-token',
+  'config-token',
   'ats2',
   'rts1',
   'masto-token',
@@ -431,6 +432,99 @@ describe('connecting a channel', () => {
     })
     expect(ig.permissions.every((p: any) => p.granted !== false)).toBe(true)
     await c.ok('channels.remove', { id: 'instagram-fb' })
+  })
+
+  describe('a new Meta app signs in to Instagram with a configuration', () => {
+    const businessToken = {
+      type: 'SYSTEM_USER',
+      expires_at: 0,
+      scopes: ['instagram_basic', 'instagram_content_publish', 'instagram_manage_comments'],
+    }
+    const connect = async (c: Client) => {
+      await c.ok('channels.add', { platform: 'instagram-fb' })
+      await c.ok('channels.saveKeys', {
+        id: 'instagram-fb',
+        keys: { appId: '123', appSecret: 'sec', configId: ' 777000 ' },
+      })
+      return signInOn(c, 'instagram-fb')
+    }
+    const channel = async (c: Client) =>
+      (await c.ok<any[]>('channels.list')).find((x) => x.id === 'instagram-fb')
+    afterEach(async () => {
+      Object.assign(up.state, {
+        metaToken: undefined,
+        metaShared: [],
+        metaOwned: [],
+        fbUnticked: [],
+      })
+      const c = await signIn(s)
+      if (await channel(c)) await c.ok('channels.remove', { id: 'instagram-fb' })
+    })
+
+    test('without a Facebook Page, and posts as the account picked', async () => {
+      const c = await signIn(s)
+      Object.assign(up.state, { metaToken: businessToken, metaShared: ['99', '98'] })
+      await connect(c)
+      const auth = new URL((await c.ok('channels.connect', { id: 'instagram-fb' })).url)
+      // Meta keeps the permissions in the configuration, and refuses them in the link.
+      expect(auth.searchParams.get('config_id')).toBe('777000')
+      expect(auth.searchParams.has('scope')).toBe(false)
+      const ig = await channel(c)
+      expect(ig).toMatchObject({
+        status: 'ok',
+        account: { handle: '@me.insta' },
+        signInEnds: null,
+        choices: [
+          { id: '99', name: '@me.insta' },
+          { id: '98', name: '@shop.insta' },
+        ],
+      })
+      // What the configuration leaves out is told, and only that stays off.
+      const missing = ig.permissions.filter((p: any) => p.granted === false).map((p: any) => p.id)
+      expect(missing).toEqual(['instagram_manage_insights'])
+      await c.ok('channels.choose', { id: 'instagram-fb', accountId: '98' })
+      expect((await c.ok('channels.test', { id: 'instagram-fb' })).account.handle).toBe(
+        '@shop.insta',
+      )
+      // Signing in again keeps the account picked.
+      await signInOn(c, 'instagram-fb')
+      expect((await channel(c)).account.handle).toBe('@shop.insta')
+    })
+
+    test.each([
+      [
+        'the sign-in names it',
+        { granular_scopes: [{ scope: 'instagram_basic', target_ids: ['99'] }] },
+        [],
+      ],
+      ['the business portfolio has it', {}, ['99']],
+    ])('also when Meta lists no account but %s', async (_, facts, metaOwned) => {
+      const c = await signIn(s)
+      Object.assign(up.state, { metaToken: { ...businessToken, ...facts }, metaOwned })
+      await connect(c)
+      expect(await channel(c)).toMatchObject({ status: 'ok', account: { handle: '@me.insta' } })
+    })
+
+    test('and hears what to add when Meta names no account', async () => {
+      const c = await signIn(s)
+      Object.assign(up.state, { metaToken: businessToken, fbUnticked: ['555'] })
+      const back = await connect(c)
+      expect(decodeURIComponent(back.headers.get('location')!)).toContain(
+        'add business_management to the configuration',
+      )
+      expect((await channel(c)).connected).toBe(false)
+    })
+
+    test('and sees when a sign-in that was set to end will end', async () => {
+      const c = await signIn(s)
+      const at = Math.floor(Date.now() / 1000) + 60 * 86_400
+      Object.assign(up.state, {
+        metaToken: { ...businessToken, expires_at: at },
+        metaShared: ['99'],
+      })
+      await connect(c)
+      expect(new Date((await channel(c)).signInEnds).getTime()).toBe(at * 1000)
+    })
   })
 
   test('a sign-in started and never finished is forgotten once it expires', async () => {

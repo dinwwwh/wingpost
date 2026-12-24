@@ -3378,20 +3378,31 @@ describe('analytics when a read goes wrong', () => {
   ])(
     'a Facebook post without views (%s) still shows its likes, and why there are no views',
     async (code, message) => {
-      const { up, c, stop } = await fresh()
-      try {
-        const p = await c.ok('posts.save', { channels: ['facebook'], text: 'Hi', action: 'now' })
-        await waitForPost(c, p.id, 'published')
-        up.fail['graph.facebook.com/v25.0/555_'] = {
+      const { up, s, c, stop } = await fresh()
+      const refuse = () =>
+        (up.fail['graph.facebook.com/v25.0/555_'] = {
           status: 400,
           body: { error: { code: Number(code), message } },
           method: 'GET',
           times: 1,
-        }
+        })
+      try {
+        const p = await c.ok('posts.save', { channels: ['facebook'], text: 'Hi', action: 'now' })
+        await waitForPost(c, p.id, 'published')
+        refuse()
         const r = await c.ok('analytics.report', { days: 7 })
         expect(r.failed).toEqual([])
         expect(r.kpis.current).toMatchObject({ impressions: 0, engagements: 6 })
         expect(r.noViews).toEqual(['Facebook counts views only on a Page with 100 likes or more'])
+        // Views read once stay when Facebook stops counting them.
+        for (const again of [() => {}, refuse]) {
+          const db = serverDb(s)
+          db.run('UPDATE metrics SET fetched_at = ?', [Date.now() - 3600_000])
+          db.close()
+          again()
+          const { kpis } = await c.ok('analytics.report', { days: 7 })
+          expect(kpis.current).toMatchObject({ impressions: 300, engagements: 6 })
+        }
       } finally {
         await stop()
       }

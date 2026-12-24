@@ -1,11 +1,21 @@
-import { facebookAuthorize, facebookSignIn, GRAPH, pagesOf } from './facebook'
+import {
+  CONFIG_FIELD,
+  facebookAuthorize,
+  facebookSignIn,
+  GRAPH,
+  graph,
+  pagesOf,
+  type SignedIn,
+  signInEnds,
+} from './facebook'
 import { instagramPosting } from './instagram'
 import { metaApi, metaDelete, type MetaToken } from './meta'
 import { type Platform, type PlatformCtx, POLLS_10_MIN } from './types'
 
-// The Instagram API with Facebook Login: an Instagram Business or Creator account linked to a
-// Facebook Page, reached with the Page's token. The same calls as with Instagram login, on
-// Facebook's Graph API, and Meta lets apps delete posts only this way.
+// Instagram on Facebook's Graph API: the same calls as with Instagram login, and Meta lets apps
+// delete posts only this way. A Meta app made since November 2026 signs in with a configuration
+// (Meta's "Unified login") and gets the accounts of a business portfolio. An older one gets the
+// account linked to a Facebook Page, reached with the Page's token.
 const login = metaApi({
   name: 'Instagram',
   graph: 'https://graph.facebook.com',
@@ -14,42 +24,77 @@ const login = metaApi({
   tries: POLLS_10_MIN,
 })
 
-/** `token` is the Page's (it does not run out); `userToken` lists the Pages again. */
-type Token = MetaToken & {
-  userToken: string
-  pageId: string
-  pageName: string
-  /** Each Page with an Instagram account linked: the account's id and name, to switch to it. */
-  pages: { id: string; pageId: string; name: string }[]
-  granted?: string[]
-}
-
-const FIELDS =
-  'id,name,access_token,instagram_business_account{id,username,name,profile_picture_url}'
-
-/** The Pages this login manages that have an Instagram account linked. */
-const linked = async (ctx: PlatformCtx, userToken: string) =>
-  (await pagesOf(ctx, userToken, FIELDS)).filter((p) => p.instagram_business_account)
-
-/** The token for posting to the Instagram account of Page `p`, and the accounts to choose from. */
-function onPage(p: any, list: any[], userToken: string, granted?: string[]): Token {
-  const ig = p.instagram_business_account
-  return {
-    token: p.access_token,
-    userId: ig.id,
-    username: ig.username,
-    at: Date.now(),
-    userToken,
-    pageId: p.id,
-    pageName: p.name,
-    pages: list.map((x) => ({
-      id: x.instagram_business_account.id,
-      pageId: x.id,
-      name: `@${x.instagram_business_account.username} (${x.name})`,
-    })),
-    granted,
+/** `token` posts to the account (a Page's does not run out); `userToken` lists the accounts again. */
+type Token = MetaToken &
+  SignedIn & {
+    /** Each account this login can post as, to switch to it. */
+    pages: { id: string; name: string }[]
   }
+
+/** An Instagram account this login can post as, the token for it, and the Page it is linked to. */
+type Found = { ig: any; token: string; page?: string }
+
+const FIELDS = 'id,username,name,profile_picture_url'
+
+/** The accounts linked to the Pages this login manages. */
+async function linked(ctx: PlatformCtx, userToken: string): Promise<Found[]> {
+  const list = await pagesOf(
+    ctx,
+    userToken,
+    `id,name,access_token,instagram_business_account{${FIELDS}}`,
+  )
+  return list
+    .filter((p) => p.instagram_business_account)
+    .map((p) => ({ ig: p.instagram_business_account, token: p.access_token, page: p.name }))
 }
+
+/** The accounts shared through a configuration. */
+async function shared(ctx: PlatformCtx, s: SignedIn): Promise<Found[]> {
+  const read = (path: string, fields: string) =>
+    graph(ctx, path, { token: s.userToken, params: { fields } }).catch((e) => {
+      ctx.log(`Instagram accounts: ${path}`, e)
+    })
+  const ids = async (path: string): Promise<string[]> =>
+    ((await read(path, 'id'))?.data ?? []).map((x: any) => x.id)
+  for (const look of [
+    () => ids('me/assigned_instagram_accounts'),
+    // Meta leaves that list empty when the app and the account are in one portfolio. The sign-in
+    // may name the account, else the portfolio does (with business_management).
+    async () => s.instagram ?? [],
+    async () => {
+      const business = (await read('me', 'client_business_id'))?.client_business_id
+      return business ? ids(`${business}/owned_instagram_accounts`) : []
+    },
+  ]) {
+    const found = await Promise.all((await look()).map((id) => read(id, FIELDS)))
+    const list = found.filter((ig) => ig?.username).map((ig) => ({ ig, token: s.userToken }))
+    if (list.length) return list
+  }
+  return []
+}
+
+/** The accounts this login can post as. */
+async function accounts(ctx: PlatformCtx, s: SignedIn): Promise<Found[]> {
+  if (!ctx.keys.configId?.trim()) return linked(ctx, s.userToken)
+  const list = await shared(ctx, s)
+  return list.length ? list : linked(ctx, s.userToken).catch(() => [])
+}
+
+/** The token for posting as `a`, and the accounts to choose from. */
+const using = (a: Found, list: Found[], s: SignedIn): Token => ({
+  userToken: s.userToken,
+  granted: s.granted,
+  instagram: s.instagram,
+  endsAt: s.endsAt,
+  token: a.token,
+  userId: a.ig.id,
+  username: a.ig.username,
+  at: Date.now(),
+  pages: list.map((x) => ({
+    id: x.ig.id,
+    name: `@${x.ig.username}${x.page ? ` (${x.page})` : ''}`,
+  })),
+})
 
 const asAccount = (ig: any) => ({
   id: ig.id as string,
@@ -66,31 +111,32 @@ export const instagramFb: Platform = {
   name: 'Instagram (through Facebook)',
   short: 'I',
   look: 'instagram',
-  docs: 'https://developers.facebook.com/docs/instagram-platform/instagram-api-with-facebook-login',
+  docs: 'https://developers.facebook.com/documentation/instagram-platform/overview',
   about:
-    'Post to an Instagram Business or Creator account linked to a Facebook Page. Wingpost can delete its posts.',
-  hint: 'Create a Meta app with Facebook Login for Business, link your Instagram account to a Facebook Page, and paste the App ID and secret.',
+    'Post to an Instagram Business or Creator account, with a new or an older Meta app. Wingpost can delete its posts.',
+  hint: 'Put your Instagram account in a business portfolio, create a Meta app with a login configuration, and paste the App ID, App secret and Configuration ID. With an app that has no configuration, link the account to a Facebook Page and leave Configuration ID empty.',
   fields: [
     { key: 'appId', label: 'App ID', placeholder: '1234567890', secret: false, app: true },
     { key: 'appSecret', label: 'App secret', secret: true, app: true },
+    CONFIG_FIELD,
   ],
   permissions: [
     {
       id: 'pages_show_list',
       label: 'pages_show_list',
-      why: 'Find your Pages and the Instagram account linked to each.',
-      need: 'required',
+      why: 'Find your Pages and the Instagram account linked to each. Not needed with a configuration.',
+      need: 'optional',
     },
     {
       id: 'pages_read_engagement',
       label: 'pages_read_engagement',
-      why: 'Read which Instagram account a Page has. Facebook needs it for publishing too.',
-      need: 'required',
+      why: 'Read which Instagram account a Page has. Not needed with a configuration.',
+      need: 'optional',
     },
     {
       id: 'business_management',
       label: 'business_management',
-      why: 'Find Pages kept in a business portfolio.',
+      why: 'Find accounts and Pages kept in a business portfolio.',
       need: 'optional',
     },
     {
@@ -115,7 +161,7 @@ export const instagramFb: Platform = {
       id: 'instagram_manage_contents',
       label: 'instagram_manage_contents',
       why: 'Take a post down when you delete it in Wingpost.',
-      need: 'required',
+      need: 'optional',
     },
     {
       id: 'instagram_manage_insights',
@@ -127,27 +173,39 @@ export const instagramFb: Platform = {
   ],
   guide: ({ callbackUrl, scopes }) => [
     {
-      title: 'Link Instagram to a Facebook Page',
-      text: 'Your Instagram account must be a Business or Creator account. In the Instagram app open Settings, then Account type and tools to switch. Then on Facebook open your Page, Settings, Linked accounts, and connect the Instagram account.',
+      title: 'Put your account in a business portfolio',
+      text: 'Your Instagram account must be a Business or Creator account: in the Instagram app open Settings, then Account type and tools to switch. Then open your Meta business settings, create a portfolio if you have none, and add the account under Instagram accounts.',
+      link: {
+        href: 'https://business.facebook.com/settings',
+        label: 'Open Meta business settings',
+      },
     },
     {
       title: 'Create a Meta app',
-      text: "Open My Apps, then Create app. Pick the use case Manage messaging and content on Instagram, and choose API setup with Facebook login. You don't need a business portfolio for your own account.",
+      text: 'Open My Apps, then Create app. Pick the use case Manage messaging and content on Instagram, and connect your business portfolio.',
       link: { href: 'https://developers.facebook.com/apps/', label: 'Open Meta for Developers' },
     },
     {
-      title: 'Add Facebook Login for Business',
+      title: 'Choose the permissions',
+      text: `In the use case choose Customize and add these: ${scopes.filter((x) => !x.startsWith('pages_')).join(', ')}. Optional ones follow the switches in Wingpost.`,
+      perms: true,
+    },
+    {
+      title: 'Add the callback URL',
       text: 'In the app, open Facebook Login for Business, then Settings. Paste this under Valid OAuth Redirect URIs, then save.',
       copy: { label: 'Valid OAuth Redirect URI', value: callbackUrl },
     },
     {
-      title: 'Choose the permissions',
-      text: `Add these permissions: ${scopes.join(', ')}. Optional ones follow the switches in Wingpost.`,
-      perms: true,
+      title: 'Create a configuration',
+      text: 'Still in Facebook Login for Business, open Configurations and create one for Instagram (Unified login). Choose a System-user access token that never expires, Instagram accounts as the only asset, and the permissions from before. Remove ad accounts and ads permissions. Then copy its Configuration ID.',
     },
     {
       title: 'Copy the App ID and App secret',
-      text: 'Open App settings, then Basic, and copy both (click Show for the secret). Leave the app in development mode: you are its only user, so it needs no App Review. Paste both under Paste your keys, then Connect and tick the Page your Instagram account is linked to.',
+      text: 'Open App settings, then Basic, and copy both (click Show for the secret). Leave the app in development mode: you are its only user, so it needs no App Review. Paste all three under Paste your keys, then Connect and tick your Instagram account.',
+    },
+    {
+      title: 'An app without Configurations?',
+      text: 'Older apps can do without: link your Instagram account to a Facebook Page (on the Page, Settings, Linked accounts), add the permissions pages_show_list and pages_read_engagement too, leave Configuration ID empty, then Connect and tick that Page.',
     },
   ],
   oauth: true,
@@ -155,24 +213,26 @@ export const instagramFb: Platform = {
   granted: (ctx) => (ctx.token as Token | undefined)?.granted,
   authorize: facebookAuthorize,
 
+  signInEnds,
+
   async callback(ctx, params, redirectUri) {
-    const { userToken, granted } = await facebookSignIn(ctx, params, redirectUri)
-    const list = await linked(ctx, userToken)
+    const s = await facebookSignIn(ctx, params, redirectUri)
+    const list = await accounts(ctx, s)
     if (!list.length)
       throw new Error(
-        'None of the Pages you allowed has an Instagram Business or Creator account linked. Link one in the Page’s settings, then connect again.',
+        ctx.keys.configId?.trim()
+          ? 'Meta named no Instagram Business or Creator account. Check that yours is in your business portfolio, add business_management to the configuration, then connect again and tick the account.'
+          : 'None of the Pages you allowed has an Instagram Business or Creator account linked. Link one in the Page’s settings, then connect again.',
       )
     // Keep the account chosen before, when signing in again: never post as another one unasked.
     const was = ctx.token as Token | undefined
-    const p = was?.userId
-      ? list.find((x) => x.instagram_business_account.id === was.userId)
-      : list[0]
-    if (!p)
+    const a = was?.userId ? list.find((x) => x.ig.id === was.userId) : list[0]
+    if (!a)
       throw new Error(
-        `This Facebook sign-in does not include the Page of @${was!.username}. Connect again and tick it.`,
+        `This Facebook sign-in does not include @${was!.username}. Connect again and tick it.`,
       )
-    ctx.saveToken(onPage(p, list, userToken, granted))
-    return asAccount(p.instagram_business_account)
+    ctx.saveToken(using(a, list, s))
+    return asAccount(a.ig)
   },
 
   choices(ctx) {
@@ -182,25 +242,19 @@ export const instagramFb: Platform = {
 
   async choose(ctx, id) {
     const t = tokenOf(ctx)
-    const list = await linked(ctx, t.userToken)
-    const p = list.find((x) => x.instagram_business_account.id === id)
-    if (!p)
+    const list = await accounts(ctx, t)
+    const a = list.find((x) => x.ig.id === id)
+    if (!a)
       throw new Error(
-        'This Instagram account is no longer linked to a Page you manage. Reconnect to see your accounts.',
+        'This login no longer reaches this Instagram account. Reconnect to see your accounts.',
       )
-    ctx.saveToken(onPage(p, list, t.userToken, t.granted))
-    return asAccount(p.instagram_business_account)
+    ctx.saveToken(using(a, list, t))
+    return asAccount(a.ig)
   },
 
   async test(ctx) {
     const t = tokenOf(ctx)
-    const ig = await login.api(
-      ctx,
-      t.userId,
-      { fields: 'id,username,name,profile_picture_url' },
-      'GET',
-      'Instagram sign-in',
-    )
+    const ig = await login.api(ctx, t.userId, { fields: FIELDS }, 'GET', 'Instagram sign-in')
     ctx.saveToken({ ...t, username: ig.username } satisfies Token)
     return asAccount(ig)
   },

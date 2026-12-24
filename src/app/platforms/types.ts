@@ -128,11 +128,11 @@ export type RemoteReply = {
 }
 
 export type Metrics = {
-  impressions: number
+  impressions?: number
   likes: number
   reposts: number
   replies: number
-  clicks: number
+  clicks?: number
 }
 
 /** What files a channel takes. Sizes are per file, in bytes. */
