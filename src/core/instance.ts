@@ -44,6 +44,8 @@ type InstanceOptions = {
   fetch?: typeof fetch
   /** Outbound requests (platform APIs) give up after this long. Default 2 minutes. */
   upstreamTimeoutMs?: number
+  /** Longer work is answered in steps (see `longWork`). Default 25 seconds. */
+  answerWithinMs?: number
   /** Resolves a host name to its addresses (used to refuse private addresses). Default: system DNS. */
   lookup?: (host: string) => Promise<string[]>
   /** Stops the server so its supervisor (Docker's restart policy) starts it again. Only `serve` sets it. */
@@ -77,6 +79,7 @@ export class Instance {
   readonly fetch: typeof fetch
   /** How long an outside service may go without answering before a call to it fails. */
   readonly upstreamTimeoutMs: number
+  readonly answerWithinMs: number
   readonly lookup: (host: string) => Promise<string[]>
   readonly restart?: () => void
   /** Every migration this version knows, to refuse a backup from a newer one. */
@@ -95,6 +98,7 @@ export class Instance {
     this.#defaultUrl = normalizeBaseUrl(opts.defaultUrl ?? 'http://localhost:8080')
     this.now = opts.now ?? (() => new Date())
     this.upstreamTimeoutMs = opts.upstreamTimeoutMs ?? 120_000
+    this.answerWithinMs = opts.answerWithinMs ?? 25_000
     this.fetch = withTimeout(opts.fetch ?? fetch, this.upstreamTimeoutMs)
     this.lookup =
       opts.lookup ?? (async (host) => (await Bun.dns.lookup(host)).map((a) => a.address))

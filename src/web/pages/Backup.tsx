@@ -4,7 +4,7 @@ import * as React from 'react'
 import { BRAND } from '../../brand'
 import type { Schedule } from '../../core/backup'
 import { useApp } from '../ctx'
-import { ago, api, bytes, errMsg, orpc, shortDate, url, when, whenInText } from '../lib'
+import { ago, api, bytes, errMsg, orpc, shortDate, url, when, whenInText, whole } from '../lib'
 import { act, CmdLine, ConfirmButton, Icon, toastError, useOneAtATime } from '../ui'
 
 const EVERY = [
@@ -175,7 +175,7 @@ export function Backup() {
                           onClick={() =>
                             fetch1(async () => {
                               try {
-                                await api.backup.restore({ name: x.name })
+                                await whole((wait) => api.backup.restore({ name: x.name, wait }))
                                 setOpen('')
                                 setRestoring('wait')
                               } catch (e) {
@@ -211,7 +211,10 @@ export function Backup() {
               disabled={!b.storage || backingUp}
               onClick={async () => {
                 setBackingUp(true)
-                await act(api.backup.now(), 'Backed up to S3')
+                await act(
+                  whole((wait) => api.backup.now({ wait })),
+                  'Backed up to S3',
+                )
                 setBackingUp(false)
               }}
             >

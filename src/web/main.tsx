@@ -214,7 +214,7 @@ function Shell() {
     history.replaceState(
       history.state,
       '',
-      location.pathname + (q.size ? `?${q}` : '') + location.hash,
+      location.pathname + (String(q) && `?${q}`) + location.hash,
     )
   }, [])
   const failed = state.counts.failed

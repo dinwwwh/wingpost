@@ -1221,6 +1221,7 @@ describe('the web app', () => {
         [Response.prototype, ['bytes']],
         [Blob.prototype, ['bytes']],
         [ReadableStream.prototype, ['values', Symbol.asyncIterator as any]],
+        [URLSearchParams.prototype, ['size']],
         [Element.prototype, ['checkVisibility']],
         [HTMLElement.prototype, ['showPopover', 'hidePopover', 'togglePopover', 'popover']],
         [HTMLDialogElement.prototype, ['requestClose']],
@@ -1232,7 +1233,9 @@ describe('the web app', () => {
     const wrong: string[] = []
     page.on('pageerror', (e) => wrong.push(String(e)))
     try {
-      await (await signIn(s)).ok('settings.finishSetup')
+      const c = await signIn(s)
+      await c.ok('settings.finishSetup')
+      const p = await c.ok('posts.save', { channels: [], text: 'From long ago', action: 'draft' })
       await login(page, 'full', 'Old iPhone')
       for (const [path, shows] of [
         ['calendar', '.cal-agenda'],
@@ -1246,9 +1249,10 @@ describe('the web app', () => {
         await page.goto(s.base + path)
         await see(page.locator(shows))
       }
-      await page.goto(s.base + 'calendar?view=week')
-      await page.getByRole('button', { name: 'New post' }).first().click()
-      await see(page.getByRole('dialog'))
+      // A post's link opens it, and the rest of the address stays.
+      await page.goto(`${s.base}calendar?d=2030-06-16&post=${p.id}`)
+      await see(page.getByRole('dialog'), 'From long ago')
+      expect(new URL(page.url()).search).toBe('?d=2030-06-16')
       expect(wrong).toEqual([])
     } finally {
       await page.close()

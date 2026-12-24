@@ -129,10 +129,7 @@ export function createFetchHandler(opts: {
 
   return async function handle(
     req: Request,
-    server?: {
-      requestIP(r: Request): { address: string } | null
-      timeout?(r: Request, s: number): void
-    },
+    server?: { requestIP(r: Request): { address: string } | null },
   ): Promise<Response> {
     // Outside any sub-path or tenant, for `wingpost health` (the image's HEALTHCHECK).
     if (new URL(req.url).pathname === '/healthz') return new Response('ok')
@@ -182,10 +179,6 @@ export function createFetchHandler(opts: {
     }
 
     if (path.startsWith('api/rpc/')) {
-      // A backup made or restored on request can take minutes with nothing sent meanwhile: the
-      // connection is not cut as idle.
-      if (path === 'api/rpc/backup/now' || path === 'api/rpc/backup/restore')
-        server?.timeout?.(req, 0)
       const resHeaders = new Headers()
       const { matched, response } = await rpc.handle(req, {
         prefix: `${baseUrl.pathname}api/rpc` as `/${string}`,
