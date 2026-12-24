@@ -177,6 +177,10 @@ export function startUpstream() {
     // Instagram through Facebook (account 99 on Page 555): containers made, in order
     igFbContainers: [] as any[],
     igFbPosts: [] as string[],
+    // A Meta configuration: signing in with one gives this token's facts, and these accounts.
+    metaToken: undefined as any,
+    metaShared: [] as string[], // shared with the app
+    metaOwned: [] as string[], // in the business portfolio, which business_management may read
     // LinkedIn (sign-in code good-code, app secret li-secret)
     liVideoChecks: 0,
     // Telegram (bot token 42:tg-secret, channels @mychannel and @second)
@@ -611,8 +615,18 @@ export function startUpstream() {
             return json({ access_token: 'long-user-token' })
           if (u.searchParams.get('code') !== 'good-code')
             return json({ error: { message: 'Invalid code', code: 100 } }, 400)
-          return json({ access_token: 'short-user-token' })
+          return json({ access_token: state.metaToken ? 'config-token' : 'short-user-token' })
         }
+        if (p.endsWith('/debug_token'))
+          return token === '123|sec' && u.searchParams.get('input_token') === 'config-token'
+            ? json({ data: state.metaToken })
+            : json({ error: { message: 'mock: wrong app or token', code: 190 } }, 400)
+        const listed = (ids: string[]) => json({ data: ids.map((id) => ({ id })) })
+        if (p.endsWith('/me/assigned_instagram_accounts')) return listed(state.metaShared)
+        if (p.endsWith('/me') && token === 'config-token') return json({ client_business_id: 'b1' })
+        if (p.endsWith('/b1/owned_instagram_accounts')) return listed(state.metaOwned)
+        if (p.endsWith('/98') && token === 'config-token')
+          return json({ id: '98', username: 'shop.insta', name: 'Shop on Instagram' })
         if (p.endsWith('/me/permissions')) {
           const all = [
             'pages_show_list',
@@ -670,7 +684,7 @@ export function startUpstream() {
           return json({ id: '777', name: 'Side Page', username: 'sidepage' })
         if (token === 'side-token' && p.endsWith('/777/feed') && req.method === 'POST')
           return json({ id: `777_${++seq}` })
-        if (token !== 'page-token')
+        if (token !== 'page-token' && !(token === 'config-token' && state.metaToken))
           return json(
             {
               error: { message: 'Invalid OAuth access token', type: 'OAuthException', code: 190 },

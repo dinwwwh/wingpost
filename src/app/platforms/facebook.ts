@@ -4,6 +4,7 @@ import { graphJson, insights, metaDelete, metricsOf, NoInsights, NotThere, SHOWS
 import {
   ApiError,
   jsonOrThrow,
+  type KeyField,
   type MediaFile,
   named,
   PartGoneError,
@@ -27,7 +28,19 @@ type Token = {
   pageToken: string
   pages?: { id: string; name: string }[]
   granted?: string[]
+  endsAt?: number
 }
+
+/** Where a newer Meta app keeps the permissions to ask for, as it refuses them in the sign-in's link. */
+export const CONFIG_FIELD: KeyField = {
+  key: 'configId',
+  label: 'Configuration ID (if your app has one)',
+  placeholder: '1234567890',
+  secret: false,
+  app: true,
+  optional: true,
+}
+const configOf = (ctx: PlatformCtx) => ctx.keys.configId?.trim()
 
 /**
  * The Pages this login manages, with their tokens: every one, past Facebook's first page of 25.
@@ -78,7 +91,7 @@ function page(ctx: PlatformCtx): Token {
   return t
 }
 
-async function graph(
+export async function graph(
   ctx: PlatformCtx,
   path: string,
   opts: {
@@ -149,17 +162,29 @@ export async function facebookAuthorize(ctx: PlatformCtx, redirectUri: string, s
   u.searchParams.set('client_id', ctx.keys.appId.trim())
   u.searchParams.set('redirect_uri', redirectUri)
   u.searchParams.set('state', state)
-  u.searchParams.set('scope', ctx.scopes.join(','))
+  const config = configOf(ctx)
+  if (config) u.searchParams.set('config_id', config)
+  else u.searchParams.set('scope', ctx.scopes.join(','))
   u.searchParams.set('response_type', 'code')
   return { url: u.toString() }
 }
 
-/** Trades the sign-in's code for a 60-day user token, and says what the person allowed. */
+/** What a sign-in gave: its token, and what the person allowed. */
+export type SignedIn = {
+  userToken: string
+  granted?: string[]
+  /** The Instagram accounts the token names, when it does. */
+  instagram?: string[]
+  /** When the token runs out, if it does and cannot be renewed. */
+  endsAt?: number
+}
+
+/** Trades the sign-in's code for a token that lasts, and says what the person allowed. */
 export async function facebookSignIn(
   ctx: PlatformCtx,
   params: URLSearchParams,
   redirectUri: string,
-): Promise<{ userToken: string; granted?: string[] }> {
+): Promise<SignedIn> {
   signInRefused(params, 'Facebook')
   const code = params.get('code')
   if (!code) throw new Error('Facebook did not return a code')
@@ -171,6 +196,23 @@ export async function facebookSignIn(
     ),
     'Facebook token exchange',
   )
+  if (configOf(ctx)) {
+    const { data } = await graph(ctx, 'debug_token', {
+      token: `${id}|${secret}`,
+      params: { input_token: short.access_token },
+    })
+    // A configuration gives the business's own token as a rule: it lasts as long as was set there.
+    if (data?.type === 'SYSTEM_USER' || data?.expires_at === 0) {
+      const each: { scope: string; target_ids?: string[] }[] = data.granular_scopes ?? []
+      const granted = [...new Set([...(data.scopes ?? []), ...each.map((x) => x.scope)])]
+      return {
+        userToken: short.access_token,
+        granted: granted.length ? granted : undefined,
+        instagram: each.find((x) => x.scope === 'instagram_basic')?.target_ids,
+        endsAt: data.expires_at ? data.expires_at * 1000 : undefined,
+      }
+    }
+  }
   const long = await jsonOrThrow(
     await ctx.fetch(
       `${GRAPH}/oauth/access_token?${new URLSearchParams({ grant_type: 'fb_exchange_token', client_id: id, client_secret: secret, fb_exchange_token: short.access_token })}`,
@@ -186,6 +228,11 @@ export async function facebookSignIn(
   return { userToken: long.access_token, granted }
 }
 
+export function signInEnds(ctx: PlatformCtx) {
+  const at = (ctx.token as SignedIn | undefined)?.endsAt
+  return at ? new Date(at) : undefined
+}
+
 export const facebook: Platform = {
   id: 'facebook',
   name: 'Facebook',
@@ -197,6 +244,7 @@ export const facebook: Platform = {
   fields: [
     { key: 'appId', label: 'App ID', placeholder: '1234567890', secret: false, app: true },
     { key: 'appSecret', label: 'App secret', secret: true, app: true },
+    CONFIG_FIELD,
   ],
   permissions: [
     {
@@ -267,7 +315,7 @@ export const facebook: Platform = {
     },
     {
       title: 'Choose the permissions',
-      text: `In the use case choose Customize and add these: ${scopes.join(', ')}. Optional ones follow the switches in Wingpost, so turn off what you will not use.`,
+      text: `In the use case choose Customize and add these: ${scopes.join(', ')}. Optional ones follow the switches in Wingpost, so turn off what you will not use. If Facebook says Invalid Scopes when you connect, one of them is not added yet, or the app wants a configuration: under Facebook Login for Business, open Configurations and create one with a User access token, Pages and the same permissions. Then paste its Configuration ID with your keys.`,
     },
     {
       title: 'Copy the App ID and App secret',
@@ -280,6 +328,7 @@ export const facebook: Platform = {
     },
   ],
   granted: (ctx) => (ctx.token as Token | undefined)?.granted,
+  signInEnds,
   oauth: true,
   httpsCallback: true,
   threads: 'comments',
@@ -295,7 +344,7 @@ export const facebook: Platform = {
   authorize: facebookAuthorize,
 
   async callback(ctx, params, redirectUri) {
-    const { userToken, granted } = await facebookSignIn(ctx, params, redirectUri)
+    const { userToken, granted, endsAt } = await facebookSignIn(ctx, params, redirectUri)
     const list = await pagesOf(ctx, userToken)
     if (!list.length)
       throw new Error(
@@ -308,7 +357,7 @@ export const facebook: Platform = {
       throw new Error(
         `This Facebook sign-in does not include the Page ${was!.pageName ?? was!.pageId}. Connect again and tick it.`,
       )
-    ctx.saveToken({ userToken, ...onPage(p, list), granted } satisfies Token)
+    ctx.saveToken({ userToken, ...onPage(p, list), granted, endsAt } satisfies Token)
     return asAccount(p)
   },
 
@@ -494,12 +543,12 @@ export const facebook: Platform = {
       })
       const n = insights(r.insights)
       return {
-        // Views: Meta retired post_impressions in November 2025, and asking for it fails the call.
-        impressions: n('post_media_view'),
         likes: r.reactions?.summary?.total_count ?? 0,
         reposts: r.shares?.count ?? 0,
         replies: r.comments?.summary?.total_count ?? 0,
-        clicks: n('post_clicks'),
+        // Left out when Facebook counts none now, so the ones read before stay.
+        // Views: Meta retired post_impressions in November 2025, and asking for it fails the call.
+        ...(r.insights && { impressions: n('post_media_view'), clicks: n('post_clicks') }),
       }
     }),
 }

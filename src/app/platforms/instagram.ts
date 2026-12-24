@@ -45,8 +45,8 @@ export const instagram: Platform = {
   short: 'I',
   docs: 'https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login',
   about:
-    'Post to an Instagram Business or Creator account. Wingpost cannot delete its posts: Instagram (through Facebook) can.',
-  hint: 'No review needed. Create a Meta app with the Instagram use case, add your account as an Instagram tester, and paste its Instagram App ID and secret.',
+    'Only with a Meta app made before November 2026; use Instagram (through Facebook) with a newer one. Wingpost cannot delete its posts.',
+  hint: 'Meta offers this sign-in only to apps made before November 2026. Add your account to yours as an Instagram tester, and paste its Instagram App ID and secret.',
   // Meta lets apps delete only posts of accounts connected through Facebook login.
   noRemove: 'Instagram does not let Wingpost delete posts. Delete it in the Instagram app.',
   fields: [
@@ -98,8 +98,8 @@ export const instagram: Platform = {
       text: 'In the Instagram app, open Settings, then Account type and tools, and switch to a Business or Creator account. Personal accounts cannot post through the API.',
     },
     {
-      title: 'Create a Meta app for Instagram',
-      text: 'Open My Apps, then Create app. Pick the use case Manage messaging and content on Instagram. You do not need a business portfolio or a Facebook Page.',
+      title: 'Open your Meta app for Instagram',
+      text: 'Open My Apps, then an app made before November 2026 with the use case Manage messaging and content on Instagram. No such app? Remove this channel and add Instagram (through Facebook).',
       link: { href: 'https://developers.facebook.com/apps/', label: 'Open Meta for Developers' },
     },
     {

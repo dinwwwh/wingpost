@@ -19,8 +19,8 @@ import { ZERNIO_PLATFORMS } from './zernio'
 export const PLATFORMS: Platform[] = [
   x,
   facebook,
-  instagram,
   instagramFb,
+  instagram,
   threads,
   linkedin,
   bluesky,
