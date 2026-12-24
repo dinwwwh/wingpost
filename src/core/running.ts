@@ -1,5 +1,14 @@
 import { Database } from 'bun:sqlite'
-import { accessSync, constants, existsSync, mkdirSync, rmSync, statfsSync, statSync } from 'node:fs'
+import {
+  accessSync,
+  constants,
+  existsSync,
+  mkdirSync,
+  rmSync,
+  statfsSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 
 import { BRAND } from '../brand'
@@ -90,6 +99,26 @@ export function diskFull(dir: string, e: any): UserError | null {
   return full
     ? new UserError(`The disk holding ${dir} is full. Free some space, then try again.`)
     : null
+}
+
+const MB = 1024 * 1024
+
+/** Whether the disk has room for what the app saves while it works. */
+export function hasRoom(dir: string): boolean {
+  try {
+    const fs = statfsSync(dir)
+    if (fs.bavail * fs.bsize > 20 * MB) return true
+  } catch {}
+  // Nearly full, or it only looks so (some disks do not say, and root may use a reserve): try.
+  const file = join(dir, '.room')
+  try {
+    writeFileSync(file, Buffer.alloc(MB))
+    return true
+  } catch (e: any) {
+    return e?.code !== 'ENOSPC' && e?.code !== 'EDQUOT'
+  } finally {
+    rmSync(file, { force: true })
+  }
 }
 
 /** Says plainly that this process cannot read and write `what`, and how to fix it. */

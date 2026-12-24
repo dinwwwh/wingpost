@@ -76,6 +76,15 @@ export const wingpostApp: AppModule = {
       media.dropOrphans(inst)
       void media.measureOld(inst).catch((e) => inst.log.error('Could not measure older files', e))
     }
+    inst.onDiskFull = () =>
+      void push
+        .notify(inst, {
+          title: 'The disk is full',
+          body: 'Nothing is published until there is room. Free some space on the server: what is due then goes out by itself.',
+          url: inst.url(''),
+          tag: 'disk-full',
+        })
+        .catch((e) => inst.log.warn('push failed', errMsg(e)))
     // Posts that fail together (missed while the server was off) make one notification.
     const failed = new Map<string, string>()
     const tellFailed = () => {

@@ -36,6 +36,15 @@ export class Jobs {
   private waiting = new Map<number, number>()
   /** Set once a shutdown began: a job whose turn comes now should wait for the next start. */
   draining = false
+  /**
+   * Whether work may start: not on a full disk, where what it did could not be saved. `again`: a
+   * write has just failed, so look afresh.
+   */
+  ready: (again: boolean) => boolean = () => true
+  /** A write failed since the last tick. */
+  private trouble = false
+  /** Runs whose end could not be saved: due again once writing works, as after a restart. */
+  private unsaved = new Set<number>()
   /** The clock at the last tick, to see it jump back. */
   private lastTick = 0
   /** Called once a job has failed for good. */
@@ -160,12 +169,24 @@ export class Jobs {
     try {
       this.tick()
     } catch (e) {
+      this.trouble = true
       this.log.error('Could not start due jobs', e)
     }
   }
 
   /** Claims due jobs into free slots and starts them. */
   tick() {
+    const again = this.trouble
+    this.trouble = false
+    if (!this.ready(again)) return
+    if (this.unsaved.size) {
+      this.db
+        .update(jobs)
+        .set({ status: 'pending' })
+        .where(and(inArray(jobs.id, [...this.unsaved]), eq(jobs.status, 'running')))
+        .run()
+      this.unsaved.clear()
+    }
     const t = this.now()
     // The clock was set back (NTP after it ran ahead): runs queued by the old time come sooner.
     if (+t < this.lastTick - 60_000) this.catchUp()
@@ -195,7 +216,13 @@ export class Jobs {
         .get()
       if (!claimed) continue
       const run = this.run(job)
-        .catch((e) => this.log.error(`${job.kind} job could not finish`, e))
+        .catch((e) => {
+          this.log.error(`${job.kind} job could not finish`, e)
+          // A full or stuck disk passes; anything else would fail the same way again and again.
+          if (!/^(SQLITE_(FULL|IOERR|BUSY)|ENOSPC)/.test(String(e?.code))) return
+          this.trouble = true
+          this.unsaved.add(job.id)
+        })
         .finally(() => {
           this.inflight.delete(run)
           this.soon()

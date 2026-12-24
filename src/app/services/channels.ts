@@ -208,7 +208,8 @@ async function connectedAs(inst: Instance, id: string, acc: Account, keep?: () =
     inst.settings.set(`account:since:${id}`, +inst.now())
   }
   // Signed in again: an old failure, or a wait it asked for (X credits used up), no longer holds.
-  for (const k of ['inbox:error', 'analytics:error', 'rest']) inst.settings.delete(`${k}:${id}`)
+  for (const k of ['inbox:error', 'inbox:bad', 'analytics:error', 'rest'])
+    inst.settings.delete(`${k}:${id}`)
   // X credits belong to the app: the other accounts on it may read again too.
   const app = row(inst, id).appId
   if (app) for (const r of all(inst)) if (r.appId === app) inst.settings.delete(`rest:${r.id}`)
@@ -646,7 +647,7 @@ export function setInboxEvery(inst: Instance, id: string, minutes: number) {
   // A new pace starts now: not stretched by the quiet checks before it.
   inst.settings.delete(`inbox:quiet:${id}`)
   // Off: it will not be checked again, so the last failure would stay on screen for good.
-  if (!minutes) inst.settings.delete(`inbox:error:${id}`)
+  if (!minutes) for (const k of ['error', 'bad']) inst.settings.delete(`inbox:${k}:${id}`)
   return describe(inst, id)
 }
 
@@ -736,6 +737,7 @@ const PER_CHANNEL = [
   'inbox:last',
   'inbox:since',
   'inbox:error',
+  'inbox:bad',
   'analytics:error',
   'rest',
   'renew:warned',

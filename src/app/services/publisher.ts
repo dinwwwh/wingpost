@@ -415,13 +415,14 @@ export async function tellHeld(inst: Instance) {
   // Publish now has said so already.
   const [first, ...more] = overdue(inst).filter((p) => !(p.job as { atOnce?: boolean }).atOnce)
   if (!first) return
-  inst.settings.set('heldTold', pause)
-  await notify(inst, {
+  const told = await notify(inst, {
     title: 'The queue is paused',
     body: `${more.length ? `${more.length + 1} posts` : `“${snip(first.text)}”`} came due and ${more.length ? 'were' : 'was'} not published. Resume the queue when you are ready.`,
     url: inst.url('queue'),
     tag: 'queue-held',
   })
+  // No phone yet: one that turns notifications on during the pause still hears of it.
+  if (told) inst.settings.set('heldTold', pause)
 }
 
 /** As the app shows times: "2:00 PM" today, else "Nov 29, 2:00 PM". */
