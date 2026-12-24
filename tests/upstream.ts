@@ -1162,6 +1162,7 @@ export function startUpstream() {
         if (p.startsWith('/rest/posts/') && req.method === 'DELETE')
           return new Response(null, { status: 204 })
         if (p === '/rest/posts' && req.method === 'POST') {
+          if (!body.commentary) return json({ status: 422, message: 'commentary is required' }, 422)
           const id = `urn:li:share:${++seq}`
           return new Response(null, { status: 201, headers: { 'x-restli-id': id } })
         }

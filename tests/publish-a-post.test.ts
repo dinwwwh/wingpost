@@ -1468,6 +1468,16 @@ describe('publishing a post', () => {
     })
   })
 
+  test('a photo without words goes out on LinkedIn', async () => {
+    const p = await c.ok('posts.save', {
+      channels: ['linkedin'],
+      text: '',
+      media: [{ id: (await addFile(c, PNG, 'quiet.png')).id }],
+      action: 'now',
+    })
+    expect((await waitForPost(c, p.id, 'published')).targets[0].error).toBeNull()
+  })
+
   test('a LinkedIn post that went through without saying its id is never sent again', async () => {
     up.clear()
     up.fail['api.linkedin.com/rest/posts'] = { status: 201, body: {}, method: 'POST', times: 1 }

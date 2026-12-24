@@ -2760,6 +2760,37 @@ describe('Instagram asks to try again', () => {
     }
   })
 
+  test('a photo goes out on an account Instagram tells nothing about its uploads', async () => {
+    const img = await addFile(c, photo(40, 40), 'square.png')
+    up.state.igPosts.length = 0
+    const refuse = (code: number, error_subcode: number, method: string, times: number) => ({
+      status: 400,
+      method,
+      times,
+      body: { error: { message: 'Unsupported request', code, error_subcode } },
+    })
+    up.fail['graph.instagram.com/v26.0/ic'] = refuse(100, 33, 'GET', 1000)
+    up.fail['graph.instagram.com/v26.0/88/media_publish'] = refuse(9007, 2207027, 'POST', 2)
+    up.clear()
+    try {
+      const p = await c.ok('posts.save', {
+        channels: ['instagram'],
+        text: 'Quiet account',
+        media: [{ id: img.id }],
+        action: 'now',
+      })
+      const done = await settled(p.id)
+      expect(done.targets[0].error).toBeNull()
+      expect(done.status).toBe('published')
+      expect(up.state.igPosts).toHaveLength(1)
+      // Published again as it is, not uploaded again.
+      expect(up.find((x) => x.method === 'POST' && x.path.endsWith('/88/media'))).toHaveLength(1)
+    } finally {
+      delete up.fail['graph.instagram.com/v26.0/ic']
+      delete up.fail['graph.instagram.com/v26.0/88/media_publish']
+    }
+  })
+
   test('a video Instagram says to upload again is uploaded again, not failed', async () => {
     const v = await uploadMp4(c)
     up.state.igPosts.length = 0

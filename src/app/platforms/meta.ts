@@ -54,12 +54,15 @@ export async function graphJson(
     const err = (await peekJson(res))?.error ?? {}
     const sub = err.error_subcode
     // The object is not there (a post deleted on Meta): only that one is skipped where it is read.
-    if (err.code === 100 && (sub === 33 || err.type === 'GraphMethodException')) {
+    if (
+      (err.code === 100 && (sub === 33 || err.type === 'GraphMethodException')) ||
+      (err.code === 10 && /does not exist/i.test(err.message))
+    ) {
       const e: ApiError = await jsonOrThrow(res, what).catch((x) => x)
       throw new NotThere(e.message, res.status)
     }
-    if (err.code === 2874008 || sub === 2874008)
-      throw new NoInsights('Views need a Page with 100 followers', res.status)
+    if ([err.code, sub].some((x) => x === 2874008 || (x >= 2932001 && x <= 2932010)))
+      throw new NoInsights('Facebook counts no views here', res.status)
     if (err.code === 190 || (err.type === 'OAuthException' && res.status === 401))
       throw new AuthExpiredError(expired)
     if (err.code === 9004 || sub === 2207052)
@@ -158,7 +161,7 @@ export const SHOWS = /\/(\w+_publish|comments|replies|feed|videos)$/
 
 /** Meta says the object asked for is not there: deleted, or never this login's. */
 export class NotThere extends ApiError {}
-/** The Page is too small for Meta to count its views. */
+/** Facebook counts no views for this post, or for any on a Page with under 100 followers. */
 export class NoInsights extends ApiError {}
 /** Meta says a post it was just given cannot be published yet: nothing went out. */
 export class NotReady extends ApiError {
@@ -330,10 +333,12 @@ export function metaApi(o: {
       const c = await api(ctx, id, { fields: o.statusFields }, 'GET', `${o.name} upload`).catch(
         (e) => {
           // One just made can take some seconds to be found.
-          if (n < 4 && (e instanceof NotThere || e instanceof NotReady)) return {}
+          if (e instanceof NotThere || e instanceof NotReady) return n < 4 ? {} : null
           throw e
         },
       )
+      // Some Instagram accounts never say how one is doing: publishing it tells.
+      if (!c) return
       const code = c.status_code ?? c.status
       if (code === 'FINISHED' || code === 'PUBLISHED') return
       if (code === 'ERROR' || code === 'EXPIRED') {
@@ -355,7 +360,13 @@ export function metaApi(o: {
    * Publishes a container. Meta may answer with an error, or not at all, though the post went out:
    * then its container says PUBLISHED, and the post is the newest in `list`, made since the call.
    */
-  async function publish(ctx: PlatformCtx, path: string, id: string, list: string, what: string) {
+  async function publishOnce(
+    ctx: PlatformCtx,
+    path: string,
+    id: string,
+    list: string,
+    what: string,
+  ) {
     const from = Math.floor(Date.now() / 1000) * 1000 // Meta's times are in whole seconds
     try {
       return await api(ctx, path, { creation_id: id }, 'POST', what)
@@ -376,6 +387,20 @@ export function metaApi(o: {
       // Out, but not in the list yet: told as no clear answer (a 500), so it is not sent again.
       throw out ? new ApiError(e instanceof Error ? e.message : String(e), 500) : e
     }
+  }
+
+  /**
+   * Publishes a container, asking again for about 3 minutes while Meta says it is not ready: it may
+   * say so even of one it called finished, and nothing went out.
+   */
+  async function publish(...call: Parameters<typeof publishOnce>) {
+    for (let n = 0; ; n++)
+      try {
+        return await publishOnce(...call)
+      } catch (e) {
+        if (!(e instanceof NotReady) || n === 30) throw e
+        await pollWait(n)
+      }
   }
 
   /** A lost post, by its words (`field`) among the newest in `list`; undefined when not there. */
