@@ -1374,11 +1374,11 @@ describe('the Analytics screen', () => {
     await page.goto(new URL('analytics', s.base).toString())
     await page.locator('.hm').first().waitFor({ timeout: T })
     const busy = (await page.locator('.hmap .hm .sr').allInnerTexts()).filter(
-      (t) => !t.endsWith(': 0 engagements'),
+      (t) => !t.endsWith(': no posts'),
     )
     expect(busy).toHaveLength(1)
-    expect(busy[0]).toMatch(/^\w{3} \d+–\d+h: 1 engagement$/)
-    expect(await page.locator('.hmap .hm[title$=": 1 engagement"]').count()).toBe(1)
+    expect(busy[0]).toMatch(/^\w{3} \d+–\d+h: 1 engagement per post, 1 post$/)
+    expect(await page.locator('.hmap .hm[title*=": 1 engagement per post"]').count()).toBe(1)
     await page.close()
   })
 
@@ -1402,6 +1402,52 @@ describe('the Analytics screen', () => {
     expect(Object.values(lines).every((n) => n === 1)).toBe(true)
     expect(Object.keys(lines)).toHaveLength(8)
     await ctx.close()
+  })
+
+  test('Analytics says which hours your posts do best at, not when most went out, and leads to your posting times', async () => {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url })
+    const c2 = await signIn(s2, 'full', 'API')
+    await c2.ok('settings.finishSetup')
+    await connectAll(c2)
+    const db = serverDb(s2)
+    // Ten posts at 10 AM with 4 likes each, three at 7 PM with 9.
+    const put = (id: string, day: number, hour: number, likes: number) => {
+      const at = new Date()
+      at.setUTCDate(at.getUTCDate() - day)
+      at.setUTCHours(hour, 0, 0, 0)
+      const t = +at
+      db.run(
+        "INSERT INTO posts (id, status, text, thread, attempts, published_at, created_at, updated_at) VALUES (?, 'published', ?, '[]', 0, ?, ?, ?)",
+        [id, id, t, t, t],
+      )
+      db.run(
+        "INSERT INTO post_targets (post_id, channel_id, status, published_at, remote_id) VALUES (?, 'bluesky', 'published', ?, ?)",
+        [id, t, id],
+      )
+      db.run(
+        "INSERT INTO metrics (post_id, channel_id, likes, fetched_at) VALUES (?, 'bluesky', ?, ?)",
+        [id, likes, Date.now()],
+      )
+    }
+    for (let i = 1; i <= 10; i++) put(`morning${i}`, i, 10, 4)
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+    await login(page, s2, 'full', 'Desk')
+    await page.goto(new URL('analytics', s2.base).toString())
+    const best = page.locator('.an-sec', { hasText: 'When your posts do best' })
+    // All at one time of day: nothing to compare it with.
+    await see(best, 'Not enough posts yet')
+    for (let i = 1; i <= 3; i++) put(`evening${i}`, i, 19, 9)
+    await page.reload()
+    await see(best, 'Best: 18–21h')
+    await see(best.locator('.hm'), '18–21h: 9 engagements per post, 1 post')
+    await best.scrollIntoViewIfNeeded()
+    await shot(page, '09e-best-hours')
+    await best.getByRole('button', { name: 'Posting times' }).click()
+    await see(page.getByRole('region', { name: 'Posting times' }), 'Default time')
+    await page.close()
+    await s2.stop()
+    void up2.stop()
   })
 
   test('on a phone, a finger sliding along the chart reads each day, and no label leaves the screen', async () => {

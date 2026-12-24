@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
-import { Chips, useApp } from '../ctx'
+import { Chips, useApp, useRoute } from '../ctx'
 import {
   accountName,
   api,
@@ -19,6 +19,7 @@ import { Icon, Seg, Tile, toastError, useOneAtATime } from '../ui'
 
 export function Analytics() {
   const { state, tz, compose } = useApp()
+  const { go } = useRoute()
   const [days, setDays] = React.useState<7 | 30 | 90>(30)
   // The day under a finger on the chart: a bar is too thin to tap, so it follows the finger.
   const [touched, setTouched] = React.useState<string>()
@@ -271,10 +272,13 @@ export function Analytics() {
         </section>
         <section className="an-sec">
           <div className="an-h">
-            <h3>When people engage</h3>
-            <span className="muted small">
-              {best ? `Best: ${best.dow} ${best.block}h` : 'Not enough data yet'}
-            </span>
+            <h3 className="grow">When your posts do best</h3>
+            <span className="muted small">{best ? `Best: ${best}h` : 'Not enough posts yet'}</span>
+            {best && (
+              <button type="button" className="btn sm" onClick={() => go('queue?times')}>
+                <Icon n="clock" /> Posting times
+              </button>
+            )}
           </div>
           <div className="hmap">
             <div className="hm-row hm-head">
@@ -288,7 +292,8 @@ export function Analytics() {
                 <span className="hm-day">{r.heat.dows[i]}</span>
                 {row.map((v, j) => {
                   const lv = v ? Math.min(4, Math.floor((v / heatMax) * 4.99)) : 0
-                  const tip = `${r.heat.dows[i]} ${r.heat.blocks[j]}h: ${plural(v, 'engagement')}`
+                  const of = r.heat.posts[i][j]
+                  const tip = `${r.heat.dows[i]} ${r.heat.blocks[j]}h: ${of ? `${plural(v, 'engagement')} per post, ${plural(of, 'post')}` : 'no posts'}`
                   return (
                     <span key={j} className={`hm hm-${lv}`} title={tip}>
                       <span className="sr">{tip}</span>
@@ -305,7 +310,7 @@ export function Analytics() {
             <span className="hm hm-2"></span>
             <span className="hm hm-3"></span>
             <span className="hm hm-4"></span>
-            <span className="muted small">More</span>
+            <span className="muted small">More engagement per post</span>
           </div>
         </section>
       </div>
