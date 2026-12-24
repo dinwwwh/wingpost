@@ -164,7 +164,7 @@ export function Mcp() {
                 {s.enabled ? 'Running' : 'Off'}
               </span>
             </div>
-            <p>Let AI assistants use Wingpost. Each one gets only what its token allows.</p>
+            <p>Let AI assistants use Wingpost. Each one gets only the access you give it.</p>
           </div>
           <Switch
             on={s.enabled}

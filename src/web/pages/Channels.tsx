@@ -158,6 +158,15 @@ function AddAccount({ onAdded, first }: { onAdded: (id: string) => void; first?:
         return `Added a new ${ch.platformName} account`
       }),
     )
+  const all = q.data ?? []
+  const ways = [
+    ['Quick to connect', all.filter((x) => !x.oauth && !x.appOf)],
+    ['With a developer app of your own (each has a guide)', all.filter((x) => x.oauth)],
+    [
+      'Without a developer app: through Zernio, a paid service, with one API key',
+      all.filter((x) => x.appOf),
+    ],
+  ] as const
   const choose = (x: NonNullable<typeof q.data>[number]) => {
     if (!x.apps?.length) return void add(x.id, null)
     setPick(x.id)
@@ -173,22 +182,27 @@ function AddAccount({ onAdded, first }: { onAdded: (id: string) => void; first?:
           ? 'Pick a platform. You can add several accounts on each.'
           : 'Only a Full session can add accounts.'}
       </p>
-      <div className="add-plats">
-        {q.data?.map((x) => (
-          <button
-            key={x.id}
-            type="button"
-            className={x.id === pick ? 'prow-main prow-on' : 'prow-main'}
-            aria-pressed={x.id === pick}
-            aria-label={x.name}
-            disabled={!canFull}
-            onClick={() => choose(x)}
-          >
-            <Tile id={x.id} short={x.short} size="sm" />
-            <span className="prow-name">{x.name}</span>
-          </button>
-        ))}
-      </div>
+      {ways.map(([how, list]) => (
+        <div key={how} className="add-way">
+          <p className="flabel">{how}</p>
+          <div className="add-plats">
+            {list.map((x) => (
+              <button
+                key={x.id}
+                type="button"
+                className={x.id === pick ? 'prow-main prow-on' : 'prow-main'}
+                aria-pressed={x.id === pick}
+                aria-label={x.name}
+                disabled={!canFull}
+                onClick={() => choose(x)}
+              >
+                <Tile id={x.id} short={x.short} size="sm" />
+                <span className="prow-name">{x.name}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
       {p?.apps?.length ? (
         <div className="add-app">
           <label className="field">
