@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite'
-import { randomBytes } from 'node:crypto'
+import { createDecipheriv, createECDH, hkdfSync, randomBytes } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -674,4 +674,29 @@ export function cutOff(page: Page, width: number) {
     }
     return out
   }, width)
+}
+
+/** A phone's push keys, and how it reads a notification sent to it (RFC 8291, as browsers do). */
+export function phoneKeys() {
+  const ua = createECDH('prime256v1')
+  const uaPub = ua.generateKeys()
+  const auth = randomBytes(16)
+  const keys = { p256dh: uaPub.toString('base64url'), auth: auth.toString('base64url') }
+  const read = (sent: unknown) => {
+    const body = Buffer.from(sent as Uint8Array)
+    const salt = body.subarray(0, 16)
+    const idlen = body[20]
+    const asPub = body.subarray(21, 21 + idlen)
+    const ct = body.subarray(21 + idlen)
+    const shared = ua.computeSecret(asPub)
+    const info = Buffer.concat([Buffer.from('WebPush: info\0'), uaPub, asPub])
+    const ikm = Buffer.from(hkdfSync('sha256', shared, auth, info, 32))
+    const derive = (label: string, n: number) =>
+      Buffer.from(hkdfSync('sha256', ikm, salt, Buffer.from(`Content-Encoding: ${label}\0`), n))
+    const dec = createDecipheriv('aes-128-gcm', derive('aes128gcm', 16), derive('nonce', 12))
+    dec.setAuthTag(ct.subarray(ct.length - 16))
+    const plain = Buffer.concat([dec.update(ct.subarray(0, ct.length - 16)), dec.final()])
+    return JSON.parse(plain.subarray(0, plain.lastIndexOf(2)).toString())
+  }
+  return { keys, read }
 }

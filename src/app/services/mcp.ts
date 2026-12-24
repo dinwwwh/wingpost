@@ -13,6 +13,7 @@ import { mcpLog } from '../schema'
 import { addDays, fromZoned, isDate, isTime } from '../time'
 import * as analytics from './analytics'
 import * as channels from './channels'
+import { drafted } from './drafted'
 import * as groups from './groups'
 import * as inbox from './inbox'
 import * as media from './media'
@@ -422,6 +423,7 @@ const ALL: Tool[] = [
     run: (inst, { at, key, ...a }, actor) => {
       const more = { scheduledAt: timeIn(inst, at), key: saveKey(actor, key) }
       const d = save(inst, actor, toSave(a, 'draft', more))
+      drafted(inst, actor, 'post', d.id)
       return { ...d, review_url: inst.url(`?post=${d.id}`) }
     },
   },
@@ -495,10 +497,11 @@ const ALL: Tool[] = [
     scope: 'draft',
     hints: { idempotent: true },
     input: conversation.extend({ text: posts.words.max(10000) }),
-    run: (inst, a, actor) => ({
-      ...inbox.suggest(inst, actor, a.thread_key, a.text, a.last_read),
-      review_url: inst.url('inbox'),
-    }),
+    run: (inst, a, actor) => {
+      const t = inbox.suggest(inst, actor, a.thread_key, a.text, a.last_read)
+      drafted(inst, actor, 'reply', a.thread_key)
+      return { ...t, review_url: inst.url('inbox') }
+    },
   },
   {
     id: 'mark_done',
