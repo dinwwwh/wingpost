@@ -229,7 +229,6 @@ function through(
     name: `${name} via Zernio`,
     addAs: undefined,
     look: native.look ?? native.id,
-    docs: 'https://docs.zernio.com',
     about: `Post to ${name} through Zernio's approved app: no ${name} developer app needed. Zernio is a paid service (2 accounts free).`,
     hint: `Connect your ${name} account in Zernio, make an API key there, and paste it here. One key serves every account in your Zernio workspace.`,
     fields: [

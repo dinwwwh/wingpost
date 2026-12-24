@@ -282,6 +282,8 @@ function Detail({
   const own = c.fields.filter((f) => !f.app)
   const needsOAuth = c.oauth && !c.connected
   const appFields = c.fields.filter((f) => f.app)
+  // Where the keys are made, without going through the guide.
+  const link = c.guide.find((g) => g.link)?.link
 
   async function save() {
     if (dirty) {
@@ -412,9 +414,11 @@ function Detail({
               )}
               <div className="cd-acts">
                 <Guide c={c} />
-                <a className="btn sm ghost" href={c.docs} target="_blank" rel="noreferrer">
-                  Open developer docs <Icon n="ext" />
-                </a>
+                {link && (
+                  <a className="btn sm ghost" href={link.href} target="_blank" rel="noreferrer">
+                    {link.label} <Icon n="ext" />
+                  </a>
+                )}
               </div>
             </div>
           </div>

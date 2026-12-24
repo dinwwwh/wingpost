@@ -44,7 +44,6 @@ export const instagram: Platform = {
   name: 'Instagram',
   addAs: 'Instagram (older Meta app)',
   short: 'I',
-  docs: 'https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login',
   about:
     'Only with a Meta app made before November 2026; with a newer one, add plain Instagram instead. Wingpost cannot delete its posts.',
   hint: 'Meta offers this sign-in only to apps made before November 2026. Add your account to yours as an Instagram tester, and paste its Instagram App ID and secret.',

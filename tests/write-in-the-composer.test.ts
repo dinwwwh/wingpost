@@ -848,6 +848,24 @@ describe('the composer', () => {
     }
   })
 
+  test('with no channel that can post yet, the composer says what to connect', async () => {
+    const own = await startServer()
+    const api = await signIn(own, 'full', 'API')
+    await api.ok('settings.finishSetup')
+    await api.ok('channels.add', { platform: 'bluesky' })
+    const page = track(await browser.newPage())
+    await page.goto(own.base)
+    await page.locator('#code-in').fill(await own.code('full', 'New here'))
+    await page.getByRole('button', { name: 'Unlock workspace' }).click()
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    await see(dialog, 'Bluesky is not connected.')
+    await dialog.getByRole('button', { name: 'Set up Bluesky' }).click()
+    await see(page.locator('.cd-title'), 'Bluesky')
+    await page.close()
+    await own.stop()
+  })
+
   test('a post deleted elsewhere says so when opened, and leaves the list', async () => {
     const c = await signIn(s, 'full', 'API')
     await c.ok('settings.finishSetup')

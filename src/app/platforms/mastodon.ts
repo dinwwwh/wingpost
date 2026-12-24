@@ -113,7 +113,6 @@ export const mastodon: Platform = {
   short: 'M',
   // The default; test() reads the server's own. Links count as 23, and @name@server as @name.
   limit: 500,
-  docs: 'https://docs.joinmastodon.org/client/token/',
   about: 'Post to your Mastodon account on any server.',
   hint: 'No review needed. Create an application in your Mastodon settings and copy its access token.',
   fields: [

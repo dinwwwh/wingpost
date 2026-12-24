@@ -354,8 +354,9 @@ function Editor({
   const sentThread = thread.filter((t) => t.trim())
   // Where the thread goes, and how: "X and Bluesky as replies; Facebook as comments; Telegram gets one post".
   const names = (cs: typeof selC) => new Intl.ListFormat('en').format(cs.map((c) => c.name))
-  // Channels this post would fail on, unless they are fixed before its time.
-  const broken = dueC.filter(notConnected)
+  // Channels this post would fail on, unless they are fixed before its time. With none that can
+  // post, none can be picked: what to connect is said all the same.
+  const broken = usable.length ? dueC.filter(notConnected) : chans
   const HOW = { replies: 'as replies', comments: 'as comments', messages: 'as separate messages' }
   const asOne = plainC.length
     ? `${names(plainC)} get${plainC.length === 1 ? 's' : ''} one post with all parts`

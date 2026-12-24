@@ -429,7 +429,6 @@ export const bluesky: Platform = {
   short: 'bs',
   limit: 300,
   maxBytes: 3000,
-  docs: 'https://bsky.app/settings/app-passwords',
   about: 'Post to Bluesky with an app password.',
   hint: 'No developer app needed. Create an app password in your Bluesky settings.',
   fields: [
