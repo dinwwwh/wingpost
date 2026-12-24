@@ -353,6 +353,9 @@ const appRouter = {
     retryAll: write
       .input(z.object({ ids: z.array(z.string()).min(1).max(1000) }))
       .handler(({ input, context }) => posts.retryAll(context.inst, context.actor, input.ids)),
+    scheduleAll: write
+      .input(z.object({ ids: z.array(z.string()).min(1).max(1000) }))
+      .handler(({ input, context }) => posts.scheduleAll(context.inst, context.actor, input.ids)),
     linkCard: draft
       .input(z.object({ url: z.url({ protocol: /^https?$/ }).max(2000) }))
       .handler(({ input, context }) => posts.linkCard(context.inst, input.url)),

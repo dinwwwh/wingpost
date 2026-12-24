@@ -265,6 +265,7 @@ describe('the web app', () => {
     // Which platforms are quick, which need a developer app, and the way without one.
     const way = (text: string) =>
       page.locator('.add-way', { hasText: text }).locator('.prow-name').allInnerTexts()
+    await see(page.locator('.add-way').first(), 'Quick to connect')
     expect(await way('Quick to connect')).toEqual(['Bluesky', 'Mastodon', 'Telegram', 'Discord'])
     expect(await way('With a developer app of your own')).toContain('LinkedIn')
     expect(await way('Without a developer app')).toContain('LinkedIn via Zernio')

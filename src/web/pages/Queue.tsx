@@ -151,6 +151,14 @@ export function Queue() {
         ...why,
       ].join(' '),
     )
+  const scheduleAll = (ids: string[]) =>
+    act(api.posts.scheduleAll({ ids }), ({ scheduled, why }) =>
+      [
+        scheduled ? `Scheduled ${plural(scheduled, 'post')}.` : 'No post is scheduled.',
+        ...(scheduled && state.queuePaused ? ['The queue is paused: resume it to publish.'] : []),
+        ...why,
+      ].join(' '),
+    )
   return (
     <div className="queue">
       <div className="qtool">
@@ -271,6 +279,20 @@ export function Queue() {
             Retry these {q.data!.length}
           </ConfirmButton>
           <span className="muted small">Once what was wrong is fixed.</span>
+        </div>
+      )}
+      {filter === 'draft' && canWrite && byDay.size > 0 && q.data!.length > 1 && (
+        <div className="qmore qretry">
+          <ConfirmButton
+            className="btn sm"
+            again={`Click again to schedule ${q.data!.length} posts`}
+            onConfirm={() => void scheduleAll(q.data!.map((p) => p.id))}
+          >
+            Schedule these {q.data!.length}
+          </ConfirmButton>
+          <span className="muted small">
+            Each at the time it has, or at the next free posting time.
+          </span>
         </div>
       )}
       {days.map(([date, list]) => (
