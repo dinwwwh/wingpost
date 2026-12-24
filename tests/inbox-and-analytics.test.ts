@@ -3367,6 +3367,26 @@ describe('analytics when a read goes wrong', () => {
     }
   })
 
+  test('a Facebook Page too small for Facebook to count its views still shows its likes, and says why there are no views', async () => {
+    const { up, c, stop } = await fresh()
+    try {
+      const p = await c.ok('posts.save', { channels: ['facebook'], text: 'Hi', action: 'now' })
+      await waitForPost(c, p.id, 'published')
+      up.fail['graph.facebook.com/v25.0/555_'] = {
+        status: 400,
+        body: { error: { code: 2874008, message: 'You need at least 100 followers' } },
+        method: 'GET',
+        times: 1,
+      }
+      const r = await c.ok('analytics.report', { days: 7 })
+      expect(r.failed).toEqual([])
+      expect(r.kpis.current).toMatchObject({ impressions: 0, engagements: 6 })
+      expect(r.noViews).toEqual(['Facebook counts views only on a Page with 100 likes or more'])
+    } finally {
+      await stop()
+    }
+  })
+
   test('a failure while looking at 30 days is not shown on 7 days, where every number is fresh', async () => {
     const { up, s, c, stop } = await fresh()
     try {

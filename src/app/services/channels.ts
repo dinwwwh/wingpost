@@ -291,11 +291,13 @@ function features(inst: Instance, r: Row): Partial<Record<Feature, boolean>> {
 
 const scopesFor = (inst: Instance, r: Row) => {
   const want = features(inst, r)
-  return platform(r.platform)
+  const ids = platform(r.platform)
     .permissions.filter(
       (x) => x.need === 'required' || (x.need === 'optional' && (!x.feature || want[x.feature])),
     )
     .map((x) => x.id)
+  // Two features can need the same one.
+  return [...new Set(ids)]
 }
 
 /**

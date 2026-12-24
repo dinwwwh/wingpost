@@ -674,7 +674,7 @@ function Guide({ c }: { c: Channel }) {
                   .filter((p) => p.need !== 'optional' || !p.feature || c.features[p.feature])
                   .map((p) => (
                     <PermRow
-                      key={p.id}
+                      key={p.id + p.feature}
                       p={p}
                       why={p.feature ? `${FEATURES[p.feature].label}. ${p.why}` : p.why}
                     />

@@ -966,6 +966,16 @@ describe('connecting a channel', () => {
     up.clear()
     await c.ok('analytics.report', { days: 7 })
     expect(fbInsights()).toHaveLength(0)
+    // Facebook gives likes and comments only with this one, so Analytics asks for it without the Inbox too.
+    await c.ok('channels.setFeature', { id: 'facebook', feature: 'inbox', on: false })
+    expect((await scopes()).filter((x) => x === 'pages_read_user_content')).toHaveLength(1)
+    up.state.fbDeclined = ['pages_read_user_content']
+    await signInOn(c, 'facebook')
+    expect((await c.ok('analytics.report', { days: 7 })).failed).toContainEqual({
+      name: 'Facebook',
+      error: expect.stringContaining('Turn it on in Settings › Channels and reconnect.'),
+    })
+    await c.ok('channels.setFeature', { id: 'facebook', feature: 'inbox', on: true })
     // Bluesky and X say what to leave off.
     const bsky = (await c.ok<any[]>('channels.list')).find((x) => x.id === 'bluesky')
     expect(bsky.permissions.find((p: any) => p.need === 'no').label).toBe(

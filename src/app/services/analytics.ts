@@ -328,6 +328,16 @@ export async function report(
     noImpressions: byChannel
       .filter((c) => c.posts && platform(c.platform).impressions === false)
       .map((c) => c.name),
+    /** Why a channel's posts may all have no views (a small Facebook Page). */
+    noViews: [
+      ...new Set(
+        byChannel.flatMap((c) => {
+          const why = platform(c.platform).noViews
+          const read = curBy.get(c.id)?.some((r) => r.fetchedAt)
+          return why && read && !c.impressions ? [why] : []
+        }),
+      ),
+    ],
     /** Channels with posts in this period whose numbers could not be fetched, and why. */
     failed: [
       ...byChannel.flatMap((c) => {

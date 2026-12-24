@@ -1,6 +1,6 @@
 import { BRAND } from '../../brand'
 import { firstLink } from './count'
-import { graphJson, insights, metaDelete, metricsOf, NotThere, SHOWS } from './meta'
+import { graphJson, insights, metaDelete, metricsOf, NoInsights, NotThere, SHOWS } from './meta'
 import {
   ApiError,
   jsonOrThrow,
@@ -235,6 +235,13 @@ export const facebook: Platform = {
       label: 'pages_manage_engagement',
       why: 'Post thread parts and the first comment, and answer comments.',
       need: 'required',
+    },
+    {
+      id: 'pages_read_user_content',
+      label: 'pages_read_user_content',
+      why: 'Likes and comments for analytics.',
+      need: 'optional',
+      feature: 'analytics',
     },
     {
       id: 'read_insights',
@@ -476,13 +483,14 @@ export const facebook: Platform = {
     return { id: r.id }
   },
 
+  noViews: 'Facebook counts views only on a Page with 100 likes or more',
   metrics: (ctx, ids) =>
     metricsOf(ctx, 'facebook', ids, async (id) => {
-      const r = await graph(ctx, id, {
-        params: {
-          fields:
-            'reactions.summary(total_count),comments.summary(total_count),shares,insights.metric(post_media_view,post_clicks)',
-        },
+      const count = 'reactions.summary(total_count),comments.summary(total_count),shares'
+      const read = (fields: string) => graph(ctx, id, { params: { fields } })
+      const r = await read(`${count},insights.metric(post_media_view,post_clicks)`).catch((e) => {
+        if (e instanceof NoInsights) return read(count)
+        throw e
       })
       const n = insights(r.insights)
       return {
