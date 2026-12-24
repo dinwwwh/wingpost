@@ -1732,8 +1732,54 @@ describe('a sign-in that stops working', () => {
     const gone = await waitForPost(c, (await post('Taken away')).id, 'failed')
     expect(gone.targets[0].error).toBe('X signed Wingpost out. Reconnect X.')
     expect(await statusOf(c, 'x')).toBe('expired')
+    // Adding another account while the browser is signed in as this one: that brings it back too.
+    const other = await c.ok('channels.add', { platform: 'x', app: 'x' })
+    await signInOn(c, other.id, 'x')
+    expect(await statusOf(c, 'x')).toBe('ok')
+    await waitForPost(c, (await post('Back')).id, 'published')
+    await c.ok('channels.remove', { id: other.id })
+    // X refused the sign-in: the one before still works.
+    up.fail['api.x.com/2/oauth2/token'] = {
+      status: 400,
+      body: { error: 'invalid_request' },
+      times: 1,
+    }
     await signInOn(c, 'x')
     expect(await statusOf(c, 'x')).toBe('ok')
+    // X signed the person in, which ends the sign-in before, then broke down.
+    up.fail['api.x.com/2/users/me'] = { status: 503, body: { title: 'Down' }, times: 1 }
+    await signInOn(c, 'x')
+    expect(await statusOf(c, 'x')).toBe('expired')
+    await signInOn(c, 'x')
+    expect(await statusOf(c, 'x')).toBe('ok')
+  })
+
+  test('a post going out while someone else signs in goes out as the old account', async () => {
+    const c = await signIn(s)
+    await connectAll(c)
+    const { url } = await c.ok('channels.connect', { id: 'x' })
+    // Signed in to X as the second account; X takes a while to say so.
+    up.fail['api.x.com/2/users/me'] = {
+      status: 200,
+      body: { data: { id: '43', name: 'Second on X', username: 'second_x' } },
+      hangMs: 3000,
+      times: 1,
+    }
+    up.clear()
+    const back = c.fetch(
+      `oauth/x/callback?code=code-2&state=${new URL(url).searchParams.get('state')}`,
+      { redirect: 'manual' },
+    )
+    while (!up.find((x) => x.path === '/2/users/me').length) await Bun.sleep(20)
+    const p = await c.ok('posts.save', { channels: ['x'], text: 'Meanwhile', action: 'now' })
+    await waitForPost(c, p.id, 'published')
+    const [sent] = up.find((x) => x.path === '/2/tweets' && x.method === 'POST')
+    expect(sent.headers.authorization).toStartWith('Bearer x-acc-42')
+    const res = await back
+    expect(new URL(res.headers.get('location')!).searchParams.get('error')).toStartWith(
+      'You signed in to X as @second_x, but this channel is @me_x.',
+    )
+    expect((await c.ok('channels.test', { id: 'x' })).ok).toBe(true)
   })
 
   test('a failed Test leaves Reconnect in place, and a signed-in X account is told to sign in again', async () => {

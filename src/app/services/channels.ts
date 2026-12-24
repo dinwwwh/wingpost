@@ -177,7 +177,8 @@ const twinOf = (inst: Instance, id: string, accountId: string | undefined) =>
 /** The account is already another channel's. */
 class TwinError extends UserError {}
 
-async function connectedAs(inst: Instance, id: string, acc: Account) {
+/** `keep` saves the sign-in, once it is known not to be another channel's. */
+async function connectedAs(inst: Instance, id: string, acc: Account, keep?: () => void) {
   // The same account twice would get every post twice. The platform's page often is still signed
   // in as the first one.
   const twin = twinOf(inst, id, acc.id)
@@ -196,6 +197,7 @@ async function connectedAs(inst: Instance, id: string, acc: Account) {
       `${nameOf(inst, twin.id)} is already connected as ${acc.handle ?? acc.name}. To add another account, ${how}.`,
     )
   }
+  keep?.()
   // Now another account: what the old one was sent and said is not this one's to answer.
   const was = row(inst, id).accountId
   if (was && was !== acc.id) {
@@ -1089,28 +1091,32 @@ export async function finishOAuth(inst: Instance, platformId: string, params: UR
   const p = platform(platformId)
   // A Test still running now finds the account this replaces: it must not put it back.
   bump(inst, r.id)
-  const account = await keepingSignIn(inst, r.id, async () => {
-    const ctx = ctxOf(inst, r, true)
+  const account = await signIn(inst, r, async (ctx) => {
     if (saved.scopes) ctx.scopes = saved.scopes
-    const acc = await settle(
-      inst,
-      r,
-      p,
-      ctx,
-      await p.callback!(ctx, params, saved.back ?? callbackUrl(inst, p.id)),
-    )
+    const was = ctx.token
+    let acc: Account
+    try {
+      acc = await p.callback!(ctx, params, saved.back ?? callbackUrl(inst, p.id))
+    } catch (e) {
+      // Signed in, but whose it is could not be read: the sign-in before may have ended with it.
+      if (p.oneSignIn && was && ctx.token !== was && !outdated(inst, ctx))
+        setStatus(inst, r.id, 'expired', { lastError: said(e, ctx.log) })
+      throw e
+    }
+    acc = await settle(inst, r, p, ctx, acc)
     // Signed in as someone else (the platform's page was still signed in to another account):
     // posts made for this account must not go out as that one. Disconnect first to switch.
-    if (r.accountName && r.accountId && acc.id !== r.accountId && !twinOf(inst, r.id, acc.id))
+    const twin = twinOf(inst, r.id, acc.id)
+    if (r.accountName && r.accountId && acc.id !== r.accountId && !twin)
       throw new UserError(
         `You signed in to ${p.name} as ${acc.handle ?? acc.name}, but this channel is ${r.accountHandle ?? r.accountName}. Sign out of ${p.name}, then connect again as ${r.accountHandle ?? r.accountName}. To switch accounts, disconnect this channel first.`,
       )
     // Adding an account while the browser is still signed in as the one another channel has: that
     // channel's sign-in just ended, so it gets this one.
-    const twin = twinOf(inst, r.id, acc.id)
-    if (p.oneSignIn && twin && row(inst, twin.id).appId === r.appId)
+    if (p.oneSignIn && twin && keysOf(inst, row(inst, twin.id)).clientId === ctx.keys.clientId) {
       inst.secrets.set(tokenName(twin.id), ctx.token)
-    await connectedAs(inst, r.id, acc)
+      worked(inst, twin.id)
+    }
     return acc
   })
   return { id: r.id, account }
@@ -1143,18 +1149,20 @@ async function settle(
 }
 
 /**
- * Runs a sign-in step, which saves the channel's token as it goes. When it fails (the account is
- * connected on another channel already), the channel keeps the sign-in it had.
+ * Signs a channel in. The new sign-in is kept only once `find` says whose it is and that is fine:
+ * a post going out meanwhile must not go out as someone else, and one refused leaves the old one.
  */
-async function keepingSignIn<T>(inst: Instance, id: string, fn: () => Promise<T>): Promise<T> {
-  const was = tokenOf(inst, id)
-  try {
-    return await fn()
-  } catch (e) {
-    if (was) inst.secrets.set(tokenName(id), was)
-    else inst.secrets.delete(tokenName(id))
-    throw e
+async function signIn(inst: Instance, r: Row, find: (ctx: PlatformCtx) => Promise<Account>) {
+  const ctx = ctxOf(inst, r, true)
+  const save = ctx.saveToken
+  ctx.saveToken = (t) => {
+    ctx.token = t
   }
+  const acc = await find(ctx)
+  if (outdated(inst, ctx))
+    throw new UserError('The channel changed while you signed in. Connect it again.')
+  await connectedAs(inst, r.id, acc, () => save(ctx.token))
+  return acc
 }
 
 /** Sets a channel's posting times, or adds or removes one of the times it has now. */
@@ -1188,10 +1196,7 @@ export async function choose(inst: Instance, id: string, accountId: string) {
   if (twin) throw new UserError(`${nameOf(inst, twin.id)} already posts as ${pick.name}.`)
   // A Test still running now finds the account this replaces: it must not put it back.
   bump(inst, id)
-  const ctx = ctxFor(inst, id, true)
-  await keepingSignIn(inst, id, async () =>
-    connectedAs(inst, id, await told(ctx, p.choose!(ctx, accountId))),
-  )
+  await signIn(inst, row(inst, id), (ctx) => told(ctx, p.choose!(ctx, accountId)))
   return describe(inst, id)
 }
 

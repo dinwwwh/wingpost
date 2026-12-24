@@ -318,7 +318,8 @@ export const x: Platform = {
       'GET',
       `${API}/users/me?user.fields=subscription_type,profile_image_url`,
     )
-    const t = tokenOf(ctx)
+    // Renewed by another call meanwhile: the token this one began with is used up.
+    const t = await (renewed.get(tokenOf(ctx).refresh) ?? tokenOf(ctx))
     const who = { userId: r.data.id, username: r.data.username }
     // Saved only when new: a call running meanwhile could not save the token it renews.
     if (t.userId !== who.userId || t.username !== who.username) ctx.saveToken({ ...t, ...who })
@@ -503,7 +504,11 @@ export const x: Platform = {
         const size = Math.min(100, Math.max(5, ids.length * 2))
         const base = `${API}/users/${userId}/tweets?max_results=${size}&exclude=replies,retweets&tweet.fields=public_metrics&since_id=${order[0] - 1n}&until_id=${order.at(-1)! + 1n}`
         let next: string | undefined
-        for (let read = 0; read < ids.length * 2 && left().length; read += size) {
+        for (
+          let read = 0;
+          left().length && (!read || read + size <= ids.length * 2);
+          read += size
+        ) {
           const url = next ? `${base}&pagination_token=${encodeURIComponent(next)}` : base
           const r = await call(ctx, 'X metrics', 'GET', url).catch((e) => {
             // The timeline is not to be had, but the posts may be. Told to wait, it waits.
