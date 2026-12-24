@@ -1204,12 +1204,40 @@ describe('deleting a post while a platform is down, signed out or never answered
     }
     const p = await c.ok('posts.save', { channels: ['x'], text: 'Out or not?', action: 'now' })
     await waitForPost(c, p.id, 'failed')
-    up.state.behind = false
     await c.ok('posts.remove', { id: p.id })
     expect(await settled(p.id)).toMatchObject({
       takedown: 'manual',
       error: expect.stringContaining('so it may be out. Check your X account.'),
     })
+    up.state.behind = false
     expect((await c.ok('posts.remove', { id: p.id, byHand: true })).deleted).toBe(true)
   })
+
+  test.each([
+    ['x', 'api.x.com/2/tweets'],
+    ['facebook', '/555/feed'],
+    ['threads', 'threads_publish'],
+  ])(
+    'a post %s never answered for is found and taken down once it is listed there',
+    async (channel, call) => {
+      if (channel === 'threads') await connectThreads(c)
+      up.clear()
+      up.state.behind = true
+      up.fail[call] = {
+        status: 0,
+        body: null,
+        method: 'POST',
+        lost: true,
+        hangMs: 3000,
+        times: 1,
+      }
+      const text = `Out there on ${channel}`
+      const p = await c.ok('posts.save', { channels: [channel], text, action: 'now' })
+      expect((await waitForPost(c, p.id, 'failed')).failReason).toContain('Not sure')
+      up.state.behind = false
+      await c.ok('posts.remove', { id: p.id })
+      await gone(p.id)
+      expect(up.find((x) => x.method === 'DELETE')).toHaveLength(1)
+    },
+  )
 })

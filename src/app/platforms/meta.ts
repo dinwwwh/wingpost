@@ -6,6 +6,7 @@ import {
   AuthExpiredError,
   fewAtATime,
   jsonOrThrow,
+  type LostItem,
   type MediaFile,
   type Metrics,
   PartlyRead,
@@ -367,6 +368,19 @@ export function metaApi(o: {
     }
   }
 
+  /** A lost post, by its words (`field`) among the newest in `list`; undefined when not there. */
+  async function lost(ctx: PlatformCtx, list: string, field: string, item: LostItem) {
+    const words = item.text.trim()
+    if (!words) return undefined
+    const { data = [] } = await api(ctx, list, { fields: `id,${field},timestamp`, limit: '10' })
+    return data.find(
+      (x: any) =>
+        new Date(x.timestamp) >= item.since &&
+        !item.done.includes(x.id) &&
+        x[field]?.trim() === words,
+    )?.id
+  }
+
   /** Where the person signs in, asking for `ctx.scopes`. */
   async function authorize(ctx: PlatformCtx, redirectUri: string, state: string) {
     if (!ctx.keys.appId) throw new SetupError(`Add the ${o.name} App ID first`)
@@ -425,7 +439,7 @@ export function metaApi(o: {
     })
   }
 
-  return { tokenOf, fresh, api, newest, ready, publish, authorize, signIn }
+  return { tokenOf, fresh, api, newest, ready, publish, lost, authorize, signIn }
 }
 export type MetaApi = ReturnType<typeof metaApi>
 

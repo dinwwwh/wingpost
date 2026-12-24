@@ -929,9 +929,13 @@ export function startUpstream() {
         if (p === '/v1.0/me/threads' || p === '/v1.0/me/replies') {
           const replies = p.endsWith('/replies')
           return json({
-            data: state.thPosts
+            data: (state.behind ? [] : state.thPosts)
               .filter((x) => !!state.thContainers[x.container]?.reply_to_id === replies)
-              .map((x) => ({ id: x.id, timestamp: metaTime(x.at) })),
+              .map((x) => ({
+                id: x.id,
+                text: state.thContainers[x.container]?.text,
+                timestamp: metaTime(x.at),
+              })),
           })
         }
         const conv = p.match(/^\/v1\.0\/(\w+)\/conversation$/)
@@ -1015,8 +1019,9 @@ export function startUpstream() {
         }
         if (p === '/v26.0/88/media')
           return json({
-            data: state.igPosts.map((x) => ({
+            data: (state.behind ? [] : state.igPosts).map((x) => ({
               id: x.id,
+              caption: state.igContainers[x.container]?.caption,
               timestamp: metaTime(x.at),
               comments_count: (state.igComments[x.id] ?? []).reduce(
                 (n, c) => n + 1 + (c.replies?.data.length ?? 0),

@@ -1722,7 +1722,11 @@ describe('composer against the server', () => {
     })
 
     test('a post already out on X does not count new words against X, which never gets them', async () => {
-      up.fail['com.atproto.repo.createRecord'] = { status: 400, body: {}, times: 4 }
+      up.fail['com.atproto.repo.createRecord'] = {
+        status: 400,
+        body: { error: 'InvalidRequest', message: 'Refused (see https://docs.bsky.app/why).' },
+        times: 4,
+      }
       const p = await c.ok('posts.save', {
         channels: ['x', 'bluesky'],
         text: 'Out on X only',
@@ -1736,6 +1740,9 @@ describe('composer against the server', () => {
         await page.goto(`${s.base}?post=${p.id}`)
         const dialog = page.getByRole('dialog')
         await see(dialog, 'This post failed to publish')
+        // A link in what the platform said can be opened.
+        const why = dialog.locator('.fail-box').getByRole('link')
+        expect(await why.getAttribute('href')).toBe('https://docs.bsky.app/why')
         // 290 characters: too long for X (280), but X has its post already; Bluesky takes 300.
         await page.locator('#cm-text').fill('a'.repeat(290))
         await page.waitForTimeout(1000)

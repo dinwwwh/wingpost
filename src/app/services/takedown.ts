@@ -9,6 +9,7 @@ import { ApiError, AuthExpiredError, isRetryable, platform, said } from '../plat
 import { posts, postTargets, type Takedown } from '../schema'
 import { auditPost } from './audit'
 import * as channels from './channels'
+import { find as findLost, foundAs } from './lost'
 import { ATTEMPTS, get as getPost, type PostDTO, row as postRow } from './posts'
 import { notify } from './push'
 
@@ -92,14 +93,25 @@ async function runOnce(inst: Instance, postId: string, job: JobRow) {
           `It went out from the account this channel had before, so ${BRAND.name} cannot delete it.`,
         )
       const ctx = channels.ctxOf(inst, r)
-      // Each part as it is taken down leaves the list, so a restart goes on from where it was.
-      const ids = [...(tg.remoteParts ?? (tg.remoteId ? [tg.remoteId] : []))]
-      const first = ids[0] ?? tg.remoteId ?? ''
       const at = tg.publishedAt ?? post.publishedAt ?? post.updatedAt
       const note = replacedNote(p.name)
       // Kept with each part, so a restart still says so.
       let replaced = tg.error === note
       try {
+        // A part whose answer never came may be out all the same: ask, if the platform can tell.
+        if (tg.sending != null) {
+          const id = await findLost(inst, ctx, post, tg).catch((e) => {
+            if (isRetryable(e) || e instanceof AuthExpiredError) throw e
+          })
+          if (id) {
+            const v = foundAs(inst, tg, id)
+            set(v)
+            Object.assign(tg, v)
+          }
+        }
+        // Each part as it is taken down leaves the list, so a restart goes on from where it was.
+        const ids = [...(tg.remoteParts ?? (tg.remoteId ? [tg.remoteId] : []))]
+        const first = ids[0] ?? tg.remoteId ?? ''
         for (let i = ids.length - 1; i >= 0; i--) {
           if (ids[i] && (await p.remove(ctx, { id: ids[i], i, first, at })) === 'replaced')
             replaced = true
@@ -115,7 +127,7 @@ async function runOnce(inst: Instance, postId: string, job: JobRow) {
         }
         return set({ takedown: 'failed', error: msg })
       }
-      // A part whose answer never came may be out all the same, where only the person can look.
+      // Only the person can look for it.
       if (tg.sending != null)
         return byHand(
           `${BRAND.name} never heard back when it sent part ${tg.sending + 1}, so it may be out. Check your ${p.name} account.`,
