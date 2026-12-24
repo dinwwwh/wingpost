@@ -578,8 +578,18 @@ function oneAtATime<T>(work: () => Promise<T>): Promise<T> {
 }
 
 /**
- * A copy of a photo at most 640 px on its long side, for library tiles and the composer, so a phone
- * does not fetch an 8 MB photo. Made on first ask and kept next to the photo; null if unreadable.
+ * How long a smaller copy may be: `size`, or more for a long screenshot, which keeps as many pixels
+ * as a square photo would, so its words can still be read.
+ */
+function longSide(size: number, m: { width?: number | null; height?: number | null }) {
+  const [w, h] = [m.width || 1, m.height || 1]
+  const long = Math.max(w / h, h / w)
+  return long > 3 ? Math.round(size * Math.sqrt(long)) : size
+}
+
+/**
+ * A copy of a photo at most 640 px on its long side (a long screenshot up to 1568, the most Claude
+ * looks at), for library tiles, the composer and AI agents, so a phone does not fetch an 8 MB photo. Made on first ask and kept next to the photo; null if unreadable.
  */
 export async function thumb(inst: Instance, key: string) {
   const small = inst.files.file(`${key}.thumb.webp`)
@@ -587,8 +597,11 @@ export async function thumb(inst: Instance, key: string) {
   return oneAtATime(async () => {
     // Asked twice at once (the library and the composer): the second finds the first one's copy.
     if (await small.exists()) return small
-    const out = await new Bun.Image(inst.files.path(key), LIMIT)
-      .resize(640, 640, { fit: 'inside', withoutEnlargement: true })
+    const path = inst.files.path(key)
+    const size = await new Bun.Image(path, LIMIT).metadata().catch(() => null)
+    const side = Math.min(longSide(640, size ?? {}), 1568)
+    const out = await new Bun.Image(path, LIMIT)
+      .resize(side, side, { fit: 'inside', withoutEnlargement: true })
       .webp({ quality: 75 })
       .blob()
       .catch(() => null)
@@ -673,8 +686,8 @@ function hasExifChunk(b: Uint8Array, mime: string): boolean {
 /**
  * A photo as `takes` can take it, as Bluesky's own app does: one over maxImageBytes, one of a type
  * the channel does not show (a WebP on LinkedIn), or a JPEG, PNG or WebP whose EXIF (such as where
- * it was taken) would be shown as is, goes as a new JPEG without EXIF, at most 2048 px on its long side,
- * then smaller or lower quality until it fits.
+ * it was taken) would be shown as is, goes as a new JPEG without EXIF, at most 2048 px on its long side
+ * (more for a long screenshot), then smaller or lower quality until it fits.
  */
 export async function fit(m: MediaFile, takes: Media): Promise<MediaFile> {
   const max = takes.maxImageBytes
@@ -693,13 +706,14 @@ export async function fit(m: MediaFile, takes: Media): Promise<MediaFile> {
       const out = await (m.mime === 'image/png' ? img.png() : img.webp()).blob().catch(() => null)
       if (out && (!max || out.size <= max)) return { ...m, size: out.size, file: out }
     }
-    for (const [side, quality] of [
+    for (const [size, quality] of [
       [2048, 85],
       [2048, 70],
       [1600, 70],
       [1200, 70],
       [1024, 60],
     ]) {
+      const side = Math.min(longSide(size, m), takes.maxSide ?? Infinity)
       const img = new Bun.Image(src, LIMIT)
         .resize(side, side, { fit: 'inside', withoutEnlargement: true })
         .jpeg({ quality })

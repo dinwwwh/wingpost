@@ -3101,6 +3101,29 @@ describe('channels and limits', () => {
     }
   })
 
+  test('a long screenshot too large for X and Bluesky goes out smaller, but can still be read', async () => {
+    // Over X's 8192 pixels, and over both their sizes in bytes.
+    const m = await addFile(c, photo(900, 9000), 'whole page.png')
+    up.clear()
+    const p = await c.ok('posts.save', {
+      channels: ['x', 'bluesky'],
+      text: 'The whole page',
+      media: [{ id: m.id }],
+      action: 'now',
+    })
+    await waitForPost(c, p.id, 'published')
+    const size = async (b: Uint8Array | Blob) => {
+      const { width, height } = await new Bun.Image(b).metadata()
+      return [width, height]
+    }
+    const [toX] = up.find((x) => /^\/2\/media\/upload\/[^/]+\/append$/.test(x.path))
+    const [toBluesky] = up.find((x) => x.path.endsWith('uploadBlob'))
+    // At most 2048 long, they would be only 205 wide.
+    expect(await size(toX.body.media)).toEqual([648, 6476])
+    expect((await size(toBluesky.body))[0]).toBeGreaterThan(500)
+    await c.ok('posts.remove', { id: p.id }).catch(() => {})
+  })
+
   test('a photo too big for X and Bluesky goes out smaller there, and the library keeps it whole', async () => {
     // A photo of noise: 5.4 MB, over X's 5 MB and Bluesky's 2 MB.
     const png = photo(1800, 1000)

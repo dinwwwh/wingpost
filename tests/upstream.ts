@@ -244,8 +244,8 @@ export function startUpstream() {
       body = Object.fromEntries(
         [...f.entries()].map(([k, v]) => [
           k,
-          // A video's still is kept whole, to look at.
-          typeof v === 'string' || k === 'thumbnail'
+          // A video's still and what goes to X are kept whole, to look at.
+          typeof v === 'string' || k === 'thumbnail' || u.pathname.startsWith('/2/media/')
             ? v
             : `<file ${(v as File).name ?? 'blob'} ${(v as File).size}>`,
         ]),
