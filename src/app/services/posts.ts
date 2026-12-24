@@ -60,7 +60,15 @@ export type PostDTO = ReturnType<typeof toDTO>
 function toDTO(
   p: PostRow,
   targets: TargetRow[],
-  media: { id: string; name: string; kind: string; alt: string; path: string }[],
+  media: {
+    id: string
+    name: string
+    kind: string
+    alt: string
+    path: string
+    width: number | null
+    height: number | null
+  }[],
 ) {
   const { createdBy: _, saveKey: _k, ...rest } = p
   return {
@@ -112,12 +120,14 @@ function load(inst: Instance, rows: PostRow[]): PostDTO[] {
     toDTO(
       r,
       targetsOf.get(r.id) ?? [],
-      (filesOf.get(r.id) ?? []).map(({ id, name, kind, alt, fileKey }) => ({
+      (filesOf.get(r.id) ?? []).map(({ id, name, kind, alt, fileKey, width, height }) => ({
         id,
         name,
         kind,
         alt,
         path: `media/${fileKey}`,
+        width,
+        height,
       })),
     ),
   )

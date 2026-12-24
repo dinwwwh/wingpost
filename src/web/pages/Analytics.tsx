@@ -65,7 +65,6 @@ export function Analytics() {
   const every = days === 7 ? 1 : days === 30 ? 5 : 15
   const heatMax = Math.max(1, ...r.heat.cells.flat())
   const best = r.heat.best
-  const totalImpr = r.byChannel.reduce((a, x) => a + x.impressions, 0) || 1
   return (
     <div className="an">
       <div className="an-tool">
@@ -209,7 +208,7 @@ export function Analytics() {
               <span>Posts</span>
               <span>Impressions</span>
               <span>Eng. rate</span>
-              <span>Share</span>
+              <span>Engagements</span>
             </div>
             {r.byChannel.map((x) => (
               <div key={x.id} className="chrow">
@@ -220,11 +219,15 @@ export function Analytics() {
                 <span>{x.posts}</span>
                 <span>{x.impressions ? fmtN(x.impressions) : '–'}</span>
                 <span>{x.impressions ? (x.rate * 100).toFixed(1) + '%' : '–'}</span>
-                <span className="share">
-                  <span
-                    className="share-bar"
-                    style={{ width: `${(x.impressions / totalImpr) * 100}%` }}
-                  ></span>
+                {/* What every channel reports, so what they are compared by. */}
+                <span className="cheng">
+                  <span>{fmtN(x.engagements)}</span>
+                  <span className="share">
+                    <span
+                      className="share-bar"
+                      style={{ width: `${(x.engagements / (k.engagements || 1)) * 100}%` }}
+                    ></span>
+                  </span>
                 </span>
               </div>
             ))}
