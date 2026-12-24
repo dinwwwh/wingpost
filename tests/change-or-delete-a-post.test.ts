@@ -573,12 +573,12 @@ describe('deleting a published post', () => {
     }
   })
 
-  test('a Telegram post with several photos is taken down in full', async () => {
+  test('a Telegram post with several photos and a long text is taken down in full', async () => {
     const a = await upload('one.png')
     const b = await upload('two.png')
     const p = await c.ok('posts.save', {
       channels: ['telegram'],
-      text: 'Album',
+      text: 'Too long for a caption. '.repeat(60),
       media: [{ id: a.id }, { id: b.id }],
       action: 'now',
     })
@@ -590,26 +590,36 @@ describe('deleting a published post', () => {
     up.clear()
     await c.ok('posts.remove', { id: p.id })
     await gone(p.id)
-    expect(
-      up.find((x) => x.path.endsWith('/deleteMessage')).map((x) => String(x.body.message_id)),
-    ).toEqual(ids.toReversed())
+    const asked = up.find((x) => x.path.endsWith('/deleteMessage'))
+    // The text went out after the photos, as a message of its own.
+    expect(asked).toHaveLength(3)
+    expect(asked.slice(1).map((x) => String(x.body.message_id))).toEqual(ids.toReversed())
+    expect(Number(asked[0].body.message_id)).toBeGreaterThan(Number(ids[1]))
+    const [log] = await c.ok<any[]>('audit.list', { action: 'post.deleted' })
+    expect(log.summary).not.toContain('replaced')
   })
 
   test('a Telegram post older than 48 hours has its media replaced and its text cleared', async () => {
     const a = await upload('old.png')
-    const p = await c.ok('posts.save', {
-      channels: ['telegram'],
-      text: 'Old photo',
-      media: [{ id: a.id }],
-      action: 'now',
-    })
-    await waitForPost(c, p.id, 'published')
-    up.state.tgOld = true
+    const oldPost = async () => {
+      up.state.tgOld = false
+      const p = await c.ok('posts.save', {
+        channels: ['telegram'],
+        text: 'Old photo',
+        media: [{ id: a.id }],
+        action: 'now',
+      })
+      const id = (await waitForPost(c, p.id, 'published')).targets[0].remoteId
+      up.state.tgOld = true
+      return { p, id }
+    }
+    const { p, id } = await oldPost()
     try {
       up.clear()
       await c.ok('posts.remove', { id: p.id })
       await gone(p.id)
       const [edit] = up.find((x) => x.path.endsWith('/editMessageMedia'))
+      expect(edit.body.message_id).toBe(id)
       expect(JSON.parse(edit.body.media)).toEqual({
         type: 'photo',
         media: 'attach://removed',
@@ -618,6 +628,18 @@ describe('deleting a published post', () => {
       expect(edit.body.removed).toStartWith('<file removed.png')
       const [log] = await c.ok<any[]>('audit.list', { action: 'post.deleted' })
       expect(log.summary).toContain('replaced with “Removed”')
+      // One replaced on an earlier try is done too; one deleted by hand meanwhile was not replaced.
+      for (const [description, was] of [
+        ['Bad Request: message is not modified', true],
+        ['Bad Request: message to edit not found', false],
+      ] as const) {
+        const again = await oldPost()
+        up.fail['/editMessageMedia'] = { status: 400, body: { ok: false, description } }
+        await c.ok('posts.remove', { id: again.p.id })
+        await gone(again.p.id)
+        const [said] = await c.ok<any[]>('audit.list', { action: 'post.deleted' })
+        expect(said.summary.includes('replaced')).toBe(was)
+      }
     } finally {
       up.state.tgOld = false
     }
@@ -746,6 +768,64 @@ describe('deleting a published post', () => {
     await gone(p.id)
     // Only Mastodon is asked again.
     expect(deletes().map((x) => x.host)).toEqual(['social.example'])
+  })
+
+  test('a post you already deleted on its channels is deleted in Wingpost too', async () => {
+    const p = await c.ok('posts.save', {
+      channels: ['x', 'facebook', 'mastodon', 'linkedin', 'telegram', 'discord'],
+      text: 'Deleted there by hand',
+      action: 'now',
+    })
+    const out = await waitForPost(c, p.id, 'published')
+    const id = (ch: string) => out.targets.find((t: any) => t.channelId === ch).remoteId
+    const noObject = { error: { message: 'Object does not exist', code: 100, error_subcode: 33 } }
+    for (const [at, status, body] of [
+      ['api.x.com/2/tweets/', 404, { title: 'Not Found Error' }],
+      [`graph.facebook.com/v25.0/${id('facebook')}`, 400, noObject],
+      ['social.example/api/v1/statuses/', 404, { error: 'Record not found' }],
+      ['api.linkedin.com/rest/posts/', 404, { code: 'NOT_FOUND' }],
+      [
+        '/deleteMessage',
+        400,
+        { ok: false, description: 'Bad Request: message to delete not found' },
+      ],
+      ['/dc-secret/messages/', 404, { code: 10008, message: 'Unknown Message' }],
+    ] as const)
+      up.fail[at] = { status, body, times: 9 }
+    try {
+      await c.ok('posts.remove', { id: p.id })
+      await gone(p.id)
+      for (const ch of await c.ok<any[]>('channels.list')) expect(ch.status).not.toBe('expired')
+    } finally {
+      for (const k of Object.keys(up.fail)) delete up.fail[k]
+    }
+  })
+
+  test('a Discord post whose webhook was deleted stays in Wingpost, which asks for a new one', async () => {
+    const p = await c.ok('posts.save', { channels: ['discord'], text: 'Still up', action: 'now' })
+    await waitForPost(c, p.id, 'published')
+    up.fail['/dc-secret/messages/'] = {
+      status: 404,
+      body: { message: 'Unknown Webhook', code: 10015 },
+      times: 9,
+    }
+    try {
+      await c.ok('posts.remove', { id: p.id })
+      const failed = await until(async () => {
+        const [t] = (await c.ok('posts.get', { id: p.id })).targets
+        return t.takedown === 'failed' && t
+      }, 15_000)
+      expect(failed.error).toBe(
+        'Discord says this webhook no longer exists. Paste a new webhook URL.',
+      )
+      const discord = (await c.ok<any[]>('channels.list')).find((x) => x.id === 'discord')
+      expect(discord.status).toBe('expired')
+    } finally {
+      delete up.fail['/dc-secret/messages/']
+      await connectDiscord(c)
+    }
+    await c.ok('posts.remove', { id: p.id })
+    await gone(p.id)
   })
 
   test('a Facebook post that Facebook says it cannot find, but still shows, is not counted as taken down', async () => {

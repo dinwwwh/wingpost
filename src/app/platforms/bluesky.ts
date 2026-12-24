@@ -371,12 +371,15 @@ function fullText(r: { text?: string; facets?: any[] } | undefined): string {
 
 /**
  * A record key (TID) that is the same on every try. Keys look like `<ms>|<seed>|<i>|<words>`: the
- * time part gives a normal-looking TID, the rest picks the clock bits.
+ * time and the part give a normal-looking TID, never the same for two parts of a thread. The rest
+ * picks the clock bits (1024) and moves the time back by up to 4 s: with the clock bits alone, 1
+ * edited part in 1024 got the key of the one sent before, and seemed to be out already.
  */
 function rkeyFor(key: string): string {
   const [ms, seed, i, words] = key.split('|')
-  const h = Number(BigInt('0x' + sha256(`${seed}-${i}-${words}`).slice(0, 8)) % 1024n)
-  let v = ((BigInt(ms) * 1000n + BigInt(i)) << 10n) | BigInt(h)
+  const h = BigInt('0x' + sha256(`${seed}-${i}-${words}`).slice(0, 8))
+  const time = BigInt(ms) - ((h >> 10n) % 4096n)
+  let v = ((time * 1000n + BigInt(i)) << 10n) | (h % 1024n)
   let out = ''
   for (let k = 0; k < 13; k++) {
     out = S32[Number(v & 31n)] + out

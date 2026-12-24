@@ -28,6 +28,12 @@ import { startUpstream } from './upstream'
 
 openBrowser()
 
+/** A 16 x 12 AVIF, its left half see-through and its right half red. */
+const AVIF = Buffer.from(
+  'AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAAGGbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAOcGl0bQAAAAAAAQAAACxpbG9jAAAAAEQAAAIAAQAAAAEAAAHEAAAAKQACAAAAAQAAAa4AAAAWAAAAQmlpbmYAAAAAAAIAAAAaaW5mZQIAAAAAAQAAYXYwMUNvbG9yAAAAABppbmZlAgAAAAACAABhdjAxQWxwaGEAAAAAGmlyZWYAAAAAAAAADmF1eGwAAgABAAEAAADDaXBycAAAAJ1pcGNvAAAAFGlzcGUAAAAAAAAAEAAAAAwAAAAQcGl4aQAAAAADCAgIAAAADGF2MUOBAAwAAAAAE2NvbHJuY2x4AAEADQAGgAAAAA5waXhpAAAAAAEIAAAADGF2MUOBABwAAAAAOGF1eEMAAAAAdXJuOm1wZWc6bXBlZ0I6Y2ljcDpzeXN0ZW1zOmF1eGlsaWFyeTphbHBoYQAAAAAeaXBtYQAAAAAAAAACAAEEAQKDBAACBAEFhgcAAABHbWRhdBIACgUYDP7YVDILRgAKKFA2i99WgVwSAAoJGAz+2iAhoNCAMhpGUeHhiGHnnnmgACCiTELgDiyKL9QbQpP2AQ==',
+  'base64',
+)
+
 describe('the inbox, media and analytics pages', () => {
   test('inbox, media and analytics show real data', async () => {
     const c = await signIn(s, 'full', 'API')
@@ -752,7 +758,7 @@ describe('the inbox, media and analytics pages', () => {
     await page.getByRole('button', { name: 'Media' }).click()
     // The picker offers only the types Wingpost takes, so an iPhone sends HEIC photos as JPEG.
     expect(await page.locator('.med input[type=file]').getAttribute('accept')).toBe(
-      'image/jpeg,image/png,image/gif,image/webp,video/mp4,video/quicktime,video/webm',
+      'image/jpeg,image/png,image/gif,image/webp,image/avif,video/mp4,video/quicktime,video/webm',
     )
     await page
       .locator('.med input[type=file]')
@@ -788,6 +794,18 @@ describe('the inbox, media and analytics pages', () => {
     const after = (await api.ok('media.list')).items.map((m: any) => [m.name, m.mime])
     expect(after).toContainEqual(['IMG_7.jpg', 'image/jpeg'])
     expect(after.map((m: any) => m[0])).not.toContain('IMG_8.HEIC')
+    // So does an AVIF, as many web pages use; its see-through half turns white, not black.
+    await file.setInputFiles({ name: 'logo.avif', mimeType: 'image/avif', buffer: AVIF })
+    await see(page.locator('.toast'), 'Uploaded logo.jpg')
+    const logo = (await api.ok('media.list')).items.find((m: any) => m.name === 'logo.jpg')
+    const corner = await page.evaluate(async (path) => {
+      const img = await createImageBitmap(await (await fetch(path)).blob())
+      const draw = new OffscreenCanvas(img.width, img.height).getContext('2d')!
+      draw.drawImage(img, 0, 0)
+      return [img.width, img.height, Math.min(...draw.getImageData(1, 1, 1, 1).data)]
+    }, logo.path)
+    expect(corner.slice(0, 2)).toEqual([16, 12])
+    expect(corner[2]).toBeGreaterThan(240)
     // A file picked while another still goes up goes up too.
     await file.setInputFiles({ name: 'one.png', mimeType: 'image/png', buffer: PNG })
     await file.setInputFiles({ name: 'two.png', mimeType: 'image/png', buffer: PNG })

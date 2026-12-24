@@ -12,11 +12,11 @@ import {
   countFor,
   errMsg,
   fromZoned,
-  IMAGE_TYPES,
   initial,
   MAX_ALT,
   MAX_THREAD,
   orpc,
+  PHOTO_TYPES,
   type Post,
   PST,
   refresh,
@@ -891,7 +891,7 @@ function Editor({
                   <input
                     ref={fileImg}
                     type="file"
-                    accept={IMAGE_TYPES}
+                    accept={PHOTO_TYPES}
                     multiple
                     hidden
                     onChange={picked}

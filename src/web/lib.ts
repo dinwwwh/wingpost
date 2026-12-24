@@ -311,6 +311,8 @@ export const initial = (name: string) =>
 /** The file types the media library takes (see src/app/services/media.ts). Listing them steers file
  * pickers to these, and makes iPhones send HEIC photos as JPEG. */
 export const IMAGE_TYPES = 'image/jpeg,image/png,image/gif,image/webp'
+/** What the photo picker offers: an AVIF, as many web pages use, goes up as a JPEG. */
+export const PHOTO_TYPES = `${IMAGE_TYPES},image/avif`
 export const VIDEO_TYPES = 'video/mp4,video/quicktime,video/webm'
 
 /** Phone width, where a list's detail sits under the list instead of beside it. */

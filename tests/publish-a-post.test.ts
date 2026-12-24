@@ -3815,21 +3815,23 @@ describe('Discord forum titles and thread webhooks', () => {
   const statusOf = async (id: string) =>
     (await c.ok<any[]>('channels.list')).find((x) => x.id === id)
 
-  test('a Discord forum post whose text starts with a blank line is titled with its first words', async () => {
+  test('a Discord forum post is titled with its first line of words, at most 100 characters', async () => {
     up.state.dcForum = true
     try {
-      up.clear()
-      const p = await c.ok('posts.save', {
-        channels: ['discord'],
-        text: '\nBig news today\nMore below.',
-        action: 'now',
-      })
-      await waitForPost(c, p.id, 'published')
-      const titles = up
-        .find((x) => x.host === 'discord.com' && x.method === 'POST')
-        .map((x) => JSON.parse(x.body.payload_json).thread_name)
-        .filter(Boolean)
-      expect(titles).toEqual(['Big news today'])
+      for (const [text, title] of [
+        ['\nBig news today\nMore below.', 'Big news today'],
+        // An emoji at the edge is left out whole, not cut in half.
+        [`${'a'.repeat(99)}😀 and more`, 'a'.repeat(99)],
+      ] as const) {
+        up.clear()
+        const p = await c.ok('posts.save', { channels: ['discord'], text, action: 'now' })
+        await waitForPost(c, p.id, 'published')
+        const titles = up
+          .find((x) => x.host === 'discord.com' && x.method === 'POST')
+          .map((x) => JSON.parse(x.body.payload_json).thread_name)
+          .filter(Boolean)
+        expect(titles).toEqual([title])
+      }
     } finally {
       up.state.dcForum = false
     }

@@ -944,8 +944,10 @@ describe('connecting a channel', () => {
 
     // Disconnect drops the login but keeps the app keys, so Connect works again. The account's
     // picture and last error go with it.
-    up.fail['graph.facebook.com/v25.0/555'] = { status: 500, body: {}, times: 1, method: 'GET' }
+    // Every read fails, not only the first: the Inbox check may come before this one.
+    up.fail['graph.facebook.com/v25.0/555'] = { status: 500, body: {}, times: 99, method: 'GET' }
     expect((await c.ok('channels.test', { id: 'facebook' })).ok).toBe(false)
+    delete up.fail['graph.facebook.com/v25.0/555']
     const off = await c.ok('channels.disconnect', { id: 'facebook' })
     expect(off).toMatchObject({ status: 'need', account: null, connected: false, lastError: null })
     expect(off.picture).toBeNull()
@@ -1454,6 +1456,25 @@ describe('connecting a channel', () => {
     // An empty secret keeps the stored one; the connection still works.
     await c.ok('channels.saveKeys', { id: 'bluesky', keys: { appPassword: '' } })
     expect((await c.ok('channels.test', { id: 'bluesky' })).ok).toBe(true)
+  })
+
+  test('on every platform, only names, IDs and addresses you saved are shown again', async () => {
+    const c = await signIn(s)
+    const shown = ['handle', 'pds', 'server', 'appId', 'configId', 'clientId', 'chat']
+    for (const { id: platform } of await c.ok<any[]>('channels.platforms')) {
+      const ch = await c.ok('channels.add', { platform })
+      const keys = Object.fromEntries(ch.fields.map((f: any) => [f.key, `my-${f.key}`]))
+      await c.ok('channels.saveKeys', { id: ch.id, keys })
+      const saved = (await c.ok<any[]>('channels.list')).find((x) => x.id === ch.id)
+      for (const f of saved.fields)
+        expect([platform, f.key, f.set, f.value]).toEqual([
+          platform,
+          f.key,
+          true,
+          shown.includes(f.key) ? `my-${f.key}` : null,
+        ])
+      await c.ok('channels.remove', { id: ch.id })
+    }
   })
 
   test('saved keys never reach the log or the activity log', async () => {
