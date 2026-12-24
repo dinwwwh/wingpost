@@ -227,6 +227,7 @@ function through(
     ...native,
     id: `zernio-${native.id}`,
     name: `${name} via Zernio`,
+    addAs: undefined,
     look: native.look ?? native.id,
     docs: 'https://docs.zernio.com',
     about: `Post to ${name} through Zernio's approved app: no ${name} developer app needed. Zernio is a paid service (2 accounts free).`,

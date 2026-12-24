@@ -108,7 +108,7 @@ const tokenOf = (ctx: PlatformCtx) => login.tokenOf(ctx) as Token
 export const instagramFb: Platform = {
   ...instagramPosting(login),
   id: 'instagram-fb',
-  name: 'Instagram (through Facebook)',
+  name: 'Instagram',
   short: 'I',
   look: 'instagram',
   docs: 'https://developers.facebook.com/documentation/instagram-platform/overview',
@@ -121,24 +121,6 @@ export const instagramFb: Platform = {
     CONFIG_FIELD,
   ],
   permissions: [
-    {
-      id: 'pages_show_list',
-      label: 'pages_show_list',
-      why: 'Find your Pages and the Instagram account linked to each. Not needed with a configuration.',
-      need: 'optional',
-    },
-    {
-      id: 'pages_read_engagement',
-      label: 'pages_read_engagement',
-      why: 'Read which Instagram account a Page has. Not needed with a configuration.',
-      need: 'optional',
-    },
-    {
-      id: 'business_management',
-      label: 'business_management',
-      why: 'Find accounts and Pages kept in a business portfolio.',
-      need: 'optional',
-    },
     {
       id: 'instagram_basic',
       label: 'instagram_basic',
@@ -158,9 +140,27 @@ export const instagramFb: Platform = {
       need: 'required',
     },
     {
+      id: 'business_management',
+      label: 'business_management',
+      why: 'Find accounts and Pages kept in a business portfolio.',
+      need: 'optional',
+    },
+    {
       id: 'instagram_manage_contents',
       label: 'instagram_manage_contents',
       why: 'Take a post down when you delete it in Wingpost.',
+      need: 'optional',
+    },
+    {
+      id: 'pages_show_list',
+      label: 'pages_show_list',
+      why: 'Find your Pages and the Instagram account linked to each. Not needed with a configuration.',
+      need: 'optional',
+    },
+    {
+      id: 'pages_read_engagement',
+      label: 'pages_read_engagement',
+      why: 'Read which Instagram account a Page has. Not needed with a configuration.',
       need: 'optional',
     },
     {
