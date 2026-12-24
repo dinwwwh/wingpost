@@ -246,6 +246,9 @@ export class PartlyRead<T = RemoteReply[]> extends Error {
 /** A part already out was deleted on the platform, so the rest has nothing to go under. */
 export class PartGoneError extends SetupError {}
 
+/** Item `i` of a post, sent with `progress.key(i)` some time after `since`; `done` went out before it. */
+export type LostItem = { i: number; key: string; text: string; since: Date; done: string[] }
+
 export interface Platform {
   id: string
   name: string
@@ -328,8 +331,11 @@ export interface Platform {
   remove?(ctx: PlatformCtx, item: RemoveItem): Promise<void | 'replaced'>
   /** Why posts cannot be taken down here, when `remove` is not set. */
   noRemove?: string
-  /** Looks up an item created with `progress.key(i)`, to settle a send whose answer was lost. */
-  findByKey?(ctx: PlatformCtx, key: string): Promise<string | null>
+  /**
+   * Looks up an item whose answer was lost: its id, null when it is safe to send again, undefined
+   * when it cannot tell.
+   */
+  find?(ctx: PlatformCtx, item: LostItem): Promise<string | null | undefined>
   fetchReplies?(ctx: PlatformCtx, since: Date): Promise<RemoteReply[]>
   /** How often to look for replies by default, in minutes (5 if not set). */
   inboxEvery?: number

@@ -587,7 +587,7 @@ export const bluesky: Platform = {
     await xrpc(ctx, 'com.atproto.repo.deleteRecord', { body: { repo, collection, rkey } })
   },
 
-  async findByKey(ctx, key) {
+  async find(ctx, { key }) {
     const s = await session(ctx)
     const uri = `at://${s.did}/${POST}/${rkeyFor(key)}`
     try {

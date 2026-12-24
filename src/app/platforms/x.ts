@@ -351,6 +351,19 @@ export const x: Platform = {
     return { id: ids[0], url: `https://x.com/${user}/status/${ids[0]}` }
   },
 
+  /** X changes links in the text, so the words before the first one are compared. */
+  async find(ctx, { text, since, done }) {
+    const { userId } = tokenOf(ctx)
+    const words = text
+      .split(/\S+\.\S/)[0]
+      .slice(0, 200)
+      .trim()
+    if (!userId || !words) return undefined
+    const url = `${API}/users/${userId}/tweets?max_results=10&exclude=retweets&start_time=${since.toISOString()}`
+    const { data = [] } = await call(ctx, 'X posts', 'GET', url)
+    return data.find((t: any) => !done.includes(t.id) && unescape(t.text).startsWith(words))?.id
+  },
+
   async remove(ctx, { id }) {
     const r = await call(ctx, 'X delete', 'DELETE', `${API}/tweets/${id}`).catch((e) => {
       // Deleted on X already.

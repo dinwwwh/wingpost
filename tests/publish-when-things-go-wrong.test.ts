@@ -38,6 +38,7 @@ let c: Awaited<ReturnType<typeof signIn>>
 
 beforeAll(async () => {
   up = startUpstream()
+  up.state.behind = true // a post whose answer was lost stays unknown
   s = await startServer({ upstream: up.url, env: { WINGPOST_UPSTREAM_TIMEOUT_MS: '1000' } })
   c = await signIn(s, 'full', 'Laptop')
   await connectAll(c)
@@ -540,13 +541,12 @@ describe('a post is never sent twice', () => {
     }
   })
 
-  test('a crash in the middle of sending does not send the post again', async () => {
+  test('a post going out to X when the power went is found there, and not sent again', async () => {
     const { up2, env, dataDir, p } = await crashWhileSending('Crash test')
     const b = await startServer({ upstream: up2.url, dataDir, env })
     try {
       const c3 = await signIn(b, 'full', 'Laptop')
-      const failed = await waitForPost(c3, p.id, 'failed', 15_000)
-      expect(failed.failReason).toContain('Not sure X got the post')
+      await waitForPost(c3, p.id, 'published', 15_000)
       expect(up2.find((x) => x.path === '/2/tweets' && x.method === 'POST')).toHaveLength(1)
     } finally {
       await b.stop()
@@ -1524,6 +1524,32 @@ describe('a failed Instagram, Threads or LinkedIn post says what failed', () => 
     }
   })
 
+  test('a post with the same words as one on LinkedIn already says so, with its link', async () => {
+    await failing(
+      'api.linkedin.com/rest/posts',
+      {
+        status: 422,
+        method: 'POST',
+        body: {
+          message: 'Content is a duplicate of urn:li:share:7200000000000000000',
+          status: 422,
+        },
+        times: 1,
+      },
+      async () => {
+        const p = await c2.ok('posts.save', {
+          channels: ['linkedin'],
+          text: 'Twice',
+          action: 'now',
+        })
+        expect((await waitForPost(c2, p.id, 'failed')).targets[0].error).toBe(
+          'LinkedIn already has a post with these words: https://www.linkedin.com/feed/update/urn:li:share:7200000000000000000/ To post them again, change them a little.',
+        )
+        await c2.ok('posts.remove', { id: p.id })
+      },
+    )
+  })
+
   test('LinkedIn’s daily limit waits for its reset at midnight UTC, and says when', async () => {
     await failing(
       'api.linkedin.com/rest/posts',
@@ -1832,6 +1858,7 @@ describe('a platform that answers oddly', () => {
   let proxy: ReturnType<typeof Bun.serve>
   beforeAll(async () => {
     up5 = startUpstream()
+    up5.state.behind = true // a post whose answer was lost stays unknown
     proxy = Bun.serve({
       port: 0,
       async fetch(req) {
@@ -2064,6 +2091,47 @@ describe('a platform that answers oddly', () => {
         await c5.ok('settings.savePublicUrl', { url: s5.base })
       }
     })
+
+  test.each([
+    ['x', '/2/tweets', 'https://x.com/me_x/status/'],
+    ['facebook', '/555/feed', 'https://www.facebook.com/555/posts/'],
+  ])(
+    'a post that went out though %s gave an error shows as published soon after, and goes out once',
+    async (ch, path, url) => {
+      up5.state.behind = false
+      const sent = () =>
+        up5
+          .find((x) => x.method === 'POST' && /\/(tweets|feed|comments)$/.test(x.path))
+          .map((x) => x.body.text ?? x.body.message)
+      const error = { status: 500, body: { error: { message: 'Oops', code: 1 } }, times: 1 }
+      try {
+        up5.clear()
+        after[path] = { ...error }
+        const text = 'Tea & cake: see https://example.com/menu'
+        const p = await c5.ok('posts.save', { channels: [ch], text, action: 'now' })
+        const t = (await settled(p.id)).targets[0]
+        expect(t.error).toBeNull()
+        expect(t.remoteUrl).toStartWith(url)
+        expect(sent()).toEqual([text])
+
+        // A later part too; the rest goes on under it.
+        up5.clear()
+        after[ch === 'x' ? path : '/comments'] = { ...error, skip: ch === 'x' ? 1 : 0 }
+        const thread = await c5.ok('posts.save', {
+          channels: [ch],
+          text: `${ch} one`,
+          thread: [`${ch} two`, `${ch} three`],
+          action: 'now',
+        })
+        expect((await settled(thread.id)).status).toBe('published')
+        expect(sent()).toEqual([`${ch} one`, `${ch} two`, `${ch} three`])
+      } finally {
+        up5.state.behind = true
+        delete after[path]
+        delete after['/comments']
+      }
+    },
+  )
 
   test('a Facebook post, a Facebook thread comment or an Instagram first comment Meta answered "unexpected error" for is not sent twice', async () => {
     const unexpected = () => ({

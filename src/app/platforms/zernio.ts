@@ -398,7 +398,7 @@ function through(
 
     // A send whose answer was lost is settled by publish itself: it looks the post up by a key
     // made from the whole post, which only it can build, and never makes it twice.
-    findByKey: async () => null,
+    find: async () => null,
 
     ...(opts.noRemove
       ? { remove: undefined, noRemove: opts.noRemove }

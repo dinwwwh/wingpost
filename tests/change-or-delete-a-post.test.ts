@@ -1193,6 +1193,7 @@ describe('deleting a post while a platform is down, signed out or never answered
   })
 
   test('a post the platform never answered for says to look there yourself', async () => {
+    up.state.behind = true // X does not list the post yet
     up.fail['api.x.com/2/tweets'] = {
       status: 0,
       body: null,
@@ -1203,6 +1204,7 @@ describe('deleting a post while a platform is down, signed out or never answered
     }
     const p = await c.ok('posts.save', { channels: ['x'], text: 'Out or not?', action: 'now' })
     await waitForPost(c, p.id, 'failed')
+    up.state.behind = false
     await c.ok('posts.remove', { id: p.id })
     expect(await settled(p.id)).toMatchObject({
       takedown: 'manual',

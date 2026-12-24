@@ -347,6 +347,16 @@ export const facebook: Platform = {
     return { id: postId, url: `https://www.facebook.com/${pg}/posts/${pid}` }
   },
 
+  async find(ctx, { i, text, since, done }) {
+    if (!text) return undefined
+    const params: Record<string, string> = i
+      ? { fields: 'id,message', order: 'reverse_chronological' }
+      : { fields: 'id,message', since: String(Math.floor(since.getTime() / 1000)) }
+    const path = i ? `${done[0]}/comments` : `${page(ctx).pageId}/feed`
+    const { data = [] } = await graph(ctx, path, { params })
+    return data.find((x: any) => !done.includes(x.id) && x.message?.trim() === text.trim())?.id
+  },
+
   async remove(ctx, { id, i }) {
     // Its comments (the thread, the first comment) go with the post.
     if (i) return

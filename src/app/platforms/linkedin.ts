@@ -54,6 +54,8 @@ async function api(
   return { body: await answer(res, what), id: res.headers.get('x-restli-id') }
 }
 
+const postUrl = (urn: string) => `https://www.linkedin.com/feed/update/${urn}/`
+
 const DAY = 24 * 3600_000
 
 /** LinkedIn's answer, or why it failed: a 401 anywhere means the sign-in is gone. */
@@ -66,6 +68,16 @@ async function answer(res: Response, what: string): Promise<any> {
       'LinkedIn no longer works with this version of Wingpost. Update Wingpost, then try again.',
       426,
     )
+  // LinkedIn takes the same words only once, and names the post that has them.
+  if (res.status === 422) {
+    const said = String((await peekJson(res))?.message)
+    const urn = /duplicate of (urn:li:\w+:\d+)/i.exec(said)?.[1]
+    if (urn)
+      throw new ApiError(
+        `LinkedIn already has a post with these words: ${postUrl(urn)} To post them again, change them a little.`,
+        422,
+      )
+  }
   // A daily limit says no Retry-After: it resets at midnight UTC, so the post waits until then.
   if (res.status === 429 && /\b1 DAY limit/i.test(String((await peekJson(res))?.message)))
     return jsonOrThrow(res, what, DAY - (Date.now() % DAY))
@@ -381,7 +393,7 @@ export const linkedin: Platform = {
       })
       progress.created(i, r.id ?? r.body?.id ?? 'comment')
     }
-    return { id: urn, url: `https://www.linkedin.com/feed/update/${urn}/` }
+    return { id: urn, url: postUrl(urn) }
   },
 
   async remove(ctx, { id: urn, i }) {
