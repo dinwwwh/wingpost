@@ -17,6 +17,7 @@ import { drafted } from './drafted'
 import * as groups from './groups'
 import * as inbox from './inbox'
 import * as media from './media'
+import * as rules from './post-rules'
 import * as posts from './posts'
 import { reword, rewordInput } from './reword'
 import { queuePaused, tz } from './settings'
@@ -37,7 +38,7 @@ type Tool = {
   run: (inst: Instance, args: any, actor: Actor, stopped: () => string | undefined) => unknown
 }
 
-const f = posts.saveInput.shape
+const f = rules.saveInput.shape
 const postInput = z.strictObject({
   // A post on no channel would wait unseen: for an agent it is a group with none that can post.
   channels: f.channels
@@ -91,7 +92,7 @@ const postInput = z.strictObject({
     ),
   media_ids: z
     .array(z.string())
-    .max(posts.MAX_FILES)
+    .max(rules.MAX_FILES)
     .optional()
     .describe('Files from list_media or upload_media, in order'),
 })
@@ -157,9 +158,9 @@ function timeIn(inst: Instance, s: string | undefined): Date | undefined {
 
 const toSave = (
   a: PostArgs,
-  action: posts.SaveInput['action'],
-  more: Partial<posts.SaveInput> = {},
-): posts.SaveInput => {
+  action: rules.SaveInput['action'],
+  more: Partial<rules.SaveInput> = {},
+): rules.SaveInput => {
   // A typo here would quietly post the main text there.
   const stray = Object.keys(a.overrides ?? {}).filter((id) => !a.channels.includes(id))
   if (stray.length)
@@ -246,7 +247,7 @@ const slim = (p: posts.PostDTO) => ({
   content_warning: p.warning,
   poll: p.poll,
   repeat: p.repeat,
-  made_with_ai: posts.madeWithAi(p, p.media),
+  made_with_ai: rules.madeWithAi(p, p.media),
   media: p.media.map((m) => m.id),
   updated_at: p.updatedAt,
   ...(p.status === 'deleting' && { takedown: takedownOf(p) }),
@@ -258,7 +259,7 @@ const slim = (p: posts.PostDTO) => ({
  * A new post sent again with its key gets the post it made, as it is now: a repeat of the call
  * never changes it (update_post does, when it is on).
  */
-const save = (inst: Instance, actor: Actor, input: posts.SaveInput) => {
+const save = (inst: Instance, actor: Actor, input: rules.SaveInput) => {
   const made = !input.id && posts.byKey(inst, input.key)
   return slim(made ? posts.get(inst, made.id) : posts.save(inst, actor, input))
 }
@@ -270,7 +271,7 @@ const waits = <T extends { status: string }>(inst: Instance, r: T) =>
     : r
 
 /** Saves a post to go out. */
-const send = (inst: Instance, actor: Actor, input: posts.SaveInput) =>
+const send = (inst: Instance, actor: Actor, input: rules.SaveInput) =>
   waits(inst, save(inst, actor, input))
 
 /** A post schedule_post or publish_now sends by its id: a draft or a failed one, as they say. */
@@ -575,7 +576,7 @@ const ALL: Tool[] = [
     desc: 'Reply to a comment as you',
     scope: 'write',
     hints: { openWorld: true },
-    input: conversation.extend({ text: posts.words.max(10000) }),
+    input: conversation.extend({ text: rules.words.max(10000) }),
     run: (inst, a, actor) => {
       checkRead(inst, a)
       return inbox.reply(inst, actor, a.thread_key, a.text, a.last_read)
@@ -586,7 +587,7 @@ const ALL: Tool[] = [
     desc: 'Write a reply to a comment for you to look over and send in the Inbox',
     scope: 'draft',
     hints: { idempotent: true },
-    input: conversation.extend({ text: posts.words.max(10000) }),
+    input: conversation.extend({ text: rules.words.max(10000) }),
     run: (inst, a, actor) => {
       const t = inbox.suggest(inst, actor, a.thread_key, a.text, a.last_read)
       drafted(inst, actor.name, 'reply', a.thread_key)

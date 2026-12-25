@@ -421,7 +421,11 @@ function through(
       const t = tokenOf(ctx)
       // The key changes with the account and any part, file or alt text, so an edited post, or one
       // tried again as another account, is a new Zernio post; the same one finds the one made before.
-      const { story, ai, collaborators = [], tags = [], poll, trial } = parts[0]
+      const { story, ai, poll } = parts[0]
+      // Only what this network has: a change to the rest must not make another post here.
+      const collaborators = (native.collaborators && parts[0].collaborators) || []
+      const tags = (native.tags && parts[0].tags) || []
+      const trial = native.trial && parts[0].trial
       const whole = [
         t.accountId,
         parts.map((p) => [p.text, p.media.map((m) => [m.id, m.alt, m.cover])]),
@@ -467,10 +471,10 @@ function through(
         const options = {
           ...kind,
           ...(ai && native.aiLabel && { [label]: true }),
-          ...(collaborators.length && native.collaborators && { collaborators }),
+          ...(collaborators.length && { collaborators }),
           // It leaves the places out itself where a video takes none.
-          ...(tags.length && native.tags && { userTags: tagSpots(tags) }),
-          ...(trial && native.trial && { trialParams: { graduationStrategy: 'SS_PERFORMANCE' } }),
+          ...(tags.length && { userTags: tagSpots(tags) }),
+          ...(trial && { trialParams: { graduationStrategy: 'SS_PERFORMANCE' } }),
           ...(poll && {
             poll:
               net === 'linkedin'

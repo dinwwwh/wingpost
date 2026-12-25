@@ -1,5 +1,3 @@
-import { existsSync } from 'node:fs'
-
 import {
   and,
   asc,
@@ -29,26 +27,26 @@ import { jobs } from '../../core/schema'
 import { allows, type Scope } from '../../core/scopes'
 import { shift } from '../../core/time'
 import { platform } from '../platforms'
-import {
-  askFor,
-  bytesFor,
-  countFor,
-  letters,
-  linkCount,
-  MAX_ALT,
-  MAX_THREAD,
-  textFor,
-  X_CASHTAG,
-} from '../platforms/count'
+import { textFor } from '../platforms/count'
 import { type LinkCard, loadCard } from '../platforms/link-card'
-import { needsPublicUrl, reachable } from '../platforms/meta'
 import { media, postMedia, posts, type PostStatus, postTargets } from '../schema'
-import { addDays, fromZoned, nextRepeat, type Repeat, REPEATS, zoned } from '../time'
+import { nextRepeat } from '../time'
 import { auditPost } from './audit'
 import * as channels from './channels'
-import { fileProblems } from './file-problems'
 import * as lost from './lost'
-import { general, queuePaused, tz } from './settings'
+import {
+  mediaRows,
+  NOT_IN_LIBRARY,
+  once,
+  outOn,
+  problems,
+  row,
+  type SaveInput,
+  saveInput,
+  someOut,
+} from './post-rules'
+import { queuePaused, tz } from './settings'
+import { laterTimes, minute, nextSlot } from './slots'
 import * as takedown from './takedown'
 
 type PostRow = typeof posts.$inferSelect
@@ -86,21 +84,6 @@ function toDTO(
     media,
   }
 }
-
-/** True when the post's photos or video go out labelled as made with AI. */
-export const madeWithAi = (p: { ai?: boolean | null }, files: { ai: boolean }[]) =>
-  !!files.length && (p.ai ?? files.some((m) => m.ai))
-
-/** How the post's files are sent: null as usual, or as a carousel (several photos, no video). */
-export const shownAs = (p: { story: boolean; carousel: boolean }, files: { kind: string }[]) =>
-  p.story
-    ? 'story'
-    : p.carousel && files.length > 1 && files.every((m) => m.kind === 'image')
-      ? 'carousel'
-      : undefined
-
-/** True when the post's files can go out as a trial reel: one video, and nothing else. */
-export const isReel = (files: { kind: string }[]) => files.length === 1 && files[0].kind === 'video'
 
 /** The files on these posts in order, with the alt text written for the post, else the file's own. */
 export const mediaOf = (inst: Instance, ids: string[]) =>
@@ -157,9 +140,6 @@ function load(inst: Instance, rows: PostRow[]): PostDTO[] {
     ),
   )
 }
-
-export const row = (inst: Instance, id: string) =>
-  inst.db.select().from(posts).where(eq(posts.id, id)).get()
 
 /** The post's row, or a "not found" error. */
 function must(inst: Instance, id: string) {
@@ -246,25 +226,6 @@ export function list(
     )
   const limit = opts.limit ?? (opts.from && opts.to ? 'all' : 1000)
   return load(inst, (limit === 'all' ? q : q.limit(limit)).all())
-}
-
-/** The later times of a post that repeats, from `from` (not before now) until `to`: 120 at most. */
-function laterTimes(
-  inst: Instance,
-  p: { scheduledAt: Date | null; repeat: Repeat | null },
-  from: Date,
-  to: Date,
-) {
-  const zone = tz(inst)
-  const start = new Date(Math.max(+from - 1, +inst.now()))
-  const times: Date[] = []
-  let at = p.scheduledAt
-  while (at && p.repeat && times.length < DAYS_AHEAD) {
-    at = nextRepeat(at, p.repeat, zone, at > start ? at : start)
-    if (!at || at >= to) break
-    times.push(at)
-  }
-  return times
 }
 
 /** Scheduled posts that repeat, as they will be at each later time from `from` until `to`. */
@@ -386,364 +347,8 @@ export const undated = (inst: Instance) =>
     .where(and(eq(posts.status, 'draft'), isNull(posts.scheduledAt)))
     .get()!.n
 
-/** "The reply is 3 characters too long": every length check says by how much. */
-export const tooLong = (what: string, over: number) =>
-  `${what} is ${over} character${over > 1 ? 's' : ''} too long`
-
 /** In SQL over post_targets joined with posts: the text a channel got (its own version, else the post's). */
 export const channelText = sql<string>`COALESCE(${postTargets.textOverride}, ${posts.text})`
-
-/** How far ahead a free posting time is looked for. */
-const DAYS_AHEAD = 120
-
-/** Files one post may hold: as many as the platform that takes the most (LinkedIn, Threads). */
-export const MAX_FILES = 20
-
-/**
- * Text as written, each letter with its accents as one character: text copied from a Mac's file name
- * or a PDF may hold them apart, and a #tag written so is another tag. An agent on Windows ends lines
- * with two characters, which would count twice.
- */
-export const words = z
-  .string()
-  .normalize('NFC')
-  .overwrite((s) => s.replace(/\r\n?/g, '\n'))
-
-/** Instagram usernames, each once, with or without the @. */
-const usernames = (max: number, what: string) =>
-  z
-    .array(
-      z
-        .string()
-        .trim()
-        .toLowerCase()
-        .transform((name) => name.replace(/^@/, ''))
-        .refine((name) => /^[a-z0-9._]{1,30}$/.test(name), {
-          error: (x) => `“${String(x.input)}” is not an Instagram username.`,
-        }),
-    )
-    .max(max, `Instagram takes at most ${max} ${what}.`)
-    .transform((names) => [...new Set(names)])
-
-/** What a saved post may hold, the same for the app and for AI agents. */
-export const saveInput = z.object({
-  id: z.string().optional(),
-  // As many as a channel group may hold.
-  channels: z.array(z.string()).max(100, 'A post goes to at most 100 channels.'),
-  text: words.max(70000),
-  overrides: z.record(z.string(), words.max(70000).nullable()).optional(),
-  thread: z
-    .array(words.max(10000))
-    .max(MAX_THREAD, `A thread takes at most ${MAX_THREAD + 1} posts.`)
-    .optional(),
-  firstComment: words.max(10000).nullable().optional(),
-  /** Shows its photos and videos, one after another, for 24 hours. The text is a note, not sent. Left out: as it was. */
-  story: z.boolean().optional(),
-  /** Several photos go out as one carousel, where the platform has it (LinkedIn). Left out: as it was. */
-  carousel: z.boolean().optional(),
-  /** Answers to vote on, and for how many days. Null: none. Left out: as it was. */
-  poll: z
-    .object({
-      // Empty ones are left out.
-      options: z
-        .array(words.trim().max(300))
-        .max(10, 'A poll takes at most 10 answers.')
-        .transform((all) => all.filter(Boolean)),
-      days: z.literal([1, 3, 7]),
-    })
-    .nullable()
-    .optional(),
-  /** Labelled as made with AI. Null: when one of its files says so. Left out: as it was. */
-  ai: z.boolean().nullable().optional(),
-  /** Instagram usernames invited to share the post. Left out: as it was. */
-  collaborators: usernames(3, 'collaborators').optional(),
-  /** Instagram usernames tagged on its first photo or video. Left out: as it was. */
-  tags: usernames(20, 'tagged people').optional(),
-  /** Its one video goes out on Instagram as a trial reel. Left out: as it was. */
-  trial: z.boolean().optional(),
-  /** Shown in place of the post until it is opened, on Mastodon. Left out: as it was. */
-  warning: words
-    .trim()
-    .max(500, 'A content warning takes at most 500 characters.')
-    .nullable()
-    .optional(),
-  /** Goes out again and again, this long apart. Null: once. Left out: as it was. */
-  repeat: z.enum(REPEATS).nullable().optional(),
-  media: z
-    .array(
-      z.object({
-        id: z.string(),
-        alt: words
-          .trim()
-          .max(MAX_ALT, `Alt text takes at most ${MAX_ALT} characters.`)
-          .nullable()
-          .optional(),
-      }),
-    )
-    .max(MAX_FILES, `A post takes at most ${MAX_FILES} files.`)
-    .optional(),
-  action: z.enum(['draft', 'schedule', 'now', 'queue']),
-  scheduledAt: z.date().nullable().optional(),
-  /** The post's updatedAt when it was opened: if it changed since, the save is refused. */
-  updatedAt: z.date().optional(),
-  /**
-   * One key per opened composer, sent with each save. A save sent again because its answer was
-   * lost (a bad connection) changes the post the first one made, instead of making a second.
-   */
-  key: z.string().min(16).max(64).optional(),
-})
-export type SaveInput = z.infer<typeof saveInput>
-
-/** A channel or file picked twice (an agent may) is still one. */
-const once = (input: SaveInput): SaveInput => ({
-  ...input,
-  channels: [...new Set(input.channels)],
-  media: input.media?.filter((m, i, all) => all.findIndex((x) => x.id === m.id) === i),
-})
-
-/** Channels a saved post is already out on: kept as they are, never checked or sent again. */
-function outOn(inst: Instance, id: string | undefined): Set<string> {
-  if (!id) return new Set()
-  const rows = inst.db
-    .select({ id: postTargets.channelId })
-    .from(postTargets)
-    .where(and(eq(postTargets.postId, id), eq(postTargets.status, 'published')))
-    .all()
-  return new Set(rows.map((r) => r.id))
-}
-
-/** True once any part of the post is out on any channel. */
-const someOut = (inst: Instance, id: string) =>
-  !!inst.db
-    .select({ id: postTargets.channelId })
-    .from(postTargets)
-    .where(
-      and(
-        eq(postTargets.postId, id),
-        or(eq(postTargets.status, 'published'), isNotNull(postTargets.remoteId)),
-      ),
-    )
-    .get()
-
-/** A file gone from the data folder (a backup made while it was being deleted, a change by hand). */
-export const missingFile = (inst: Instance, m: { name: string; fileKey: string }) =>
-  existsSync(inst.files.path(m.fileKey))
-    ? null
-    : `${m.name} is missing from the media library. Take it off the post and add it again.`
-
-const NOT_IN_LIBRARY =
-  'A file in this post is not in the media library: it was deleted, or its id is wrong. Take it off the post.'
-
-/** Checks a post can go out on its channels; returns human-readable problems. */
-export function problems(inst: Instance, raw: SaveInput): string[] {
-  const input = once(raw)
-  const done = outOn(inst, input.id)
-  const due = input.channels.filter((c) => !done.has(c))
-  const out: string[] = []
-  if (!input.channels.length) out.push('Pick at least one channel.')
-  // Each file with the alt text written for this post, else its own.
-  const media = mediaRows(inst, input.media ?? []).map((m) => ({
-    ...m,
-    alt: input.media?.find((r) => r.id === m.id)?.alt ?? m.alt,
-  }))
-  if (media.length !== (input.media?.length ?? 0)) out.push(NOT_IN_LIBRARY)
-  for (const m of media) {
-    const gone = missingFile(inst, m)
-    if (gone) out.push(gone)
-  }
-  const was = input.id ? row(inst, input.id) : undefined
-  const ai = madeWithAi({ ai: input.ai === undefined ? was?.ai : input.ai }, media)
-  const as = shownAs(
-    { story: !!input.story, carousel: input.carousel ?? was?.carousel ?? false },
-    media,
-  )
-  const names = channels.namesOf(inst, due)
-  if (input.story) {
-    if (!input.media?.length) out.push('A story needs a photo or video.')
-    if (
-      input.firstComment?.trim() ||
-      [...(input.thread ?? []), ...Object.values(input.overrides ?? {})].some((t) => t?.trim())
-    )
-      out.push('A story takes no thread, first comment or per-channel text. Leave them empty.')
-    if ((input.collaborators ?? was?.collaborators)?.length)
-      out.push('A story takes no collaborators. Leave them out.')
-  }
-  const poll = input.poll === undefined ? was?.poll : input.poll
-  const warning = input.warning === undefined ? was?.warning : input.warning
-  if (poll) {
-    if (input.story) out.push('A story takes no poll.')
-    if (media.length) {
-      const without = due.flatMap((id, i) => {
-        const p = platform(channels.row(inst, id).platform)
-        return p.poll && !p.poll.files ? [names[i]] : []
-      })
-      if (without.length)
-        out.push(
-          `A poll on ${new Intl.ListFormat('en').format(without)} takes no photos or video. Take them off, or turn off the poll.`,
-        )
-    }
-    if (poll.options.length < 2) out.push('A poll needs at least two answers.')
-    if (new Set(poll.options).size < poll.options.length)
-      out.push('Two answers of the poll are the same.')
-  }
-  if (
-    (input.trial ?? was?.trial) &&
-    due.some((id) => platform(channels.row(inst, id).platform).trial)
-  ) {
-    if (input.story || !isReel(media))
-      out.push('A trial reel needs one video and no other file, and is not a story.')
-    if ((input.collaborators ?? was?.collaborators)?.length)
-      out.push('A trial reel takes no collaborators. Leave them out.')
-  }
-  // Nothing written for any channel: say it once, not once per channel.
-  const blank =
-    !input.story &&
-    !media.length &&
-    ![input.text, ...(input.thread ?? []), ...Object.values(input.overrides ?? {})].some((t) =>
-      t?.trim(),
-    )
-  if (blank && input.channels.length) out.push('Write the post first.')
-  for (const [n, id] of due.entries()) {
-    const r = channels.row(inst, id)
-    const p = platform(r.platform)
-    const name = names[n]
-    const count = (text: string) => countFor(p.look ?? p.id, text)
-    const { media: takes, ...most } = channels.limitsOf(inst, r, as)
-    // Every part goes out with the warning, whose words count too.
-    const warned = p.warnings && warning ? count(warning) : 0
-    const limit = most.limit - warned
-    const commentLimit = most.commentLimit - warned
-    const status = channels.statusOf(inst, r)
-    if (status === 'off') out.push(`${name} is turned off.`)
-    // An expired sign-in may be renewed before the time, so only a channel never set up is refused.
-    if (status === 'need') out.push(`${name} is not set up yet. Finish it in Settings › Channels.`)
-    const unticked = status === 'need' ? [] : channels.notGranted(inst, r)
-    if (unticked.length)
-      out.push(
-        `${name} was not given ${unticked.join(', ')}. Connect it again and allow every permission it asks for.`,
-      )
-    if (input.story && !p.story) {
-      out.push(`${name} has no stories. Take it off, or send this as a normal post.`)
-      continue
-    }
-    if (poll && !input.story) {
-      if (!p.poll) {
-        out.push(`${name} has no polls. Take it off, or turn off the poll.`)
-        continue
-      }
-      const { options, option, question = Infinity, rest = Infinity, alone } = p.poll
-      if (alone) {
-        // The first comment goes out as a thread too.
-        if ([...(input.thread ?? []), input.firstComment].some((x) => x?.trim()))
-          out.push(
-            `${name} takes no thread or first comment after a poll. Leave them out, or turn off the poll.`,
-          )
-        const over = count(input.overrides?.[id] ?? input.text) - alone
-        if (over > 0 && limit > alone)
-          out.push(`${tooLong('The text of the poll', over)} for ${name}.`)
-      }
-      if (poll.options.length > options)
-        out.push(`${name} takes at most ${options} answers in a poll.`)
-      for (const o of poll.options)
-        if (letters(o) > option)
-          out.push(`${tooLong(`The poll answer “${o}”`, letters(o) - option)} for ${name}.`)
-      const ask = askFor(p.threads, input.overrides?.[id] ?? input.text, input.thread ?? [])
-      if (!ask.question && media.length)
-        out.push(`The poll on ${name} needs a question. Write it as the text of the post.`)
-      if (letters(ask.question) > question)
-        out.push(
-          `${tooLong('The poll’s question (the last line of the post)', letters(ask.question) - question)} for ${name}.`,
-        )
-      if (letters(ask.rest) > rest)
-        out.push(
-          `${tooLong('The text beside the poll’s question', letters(ask.rest) - rest)} for ${name}.`,
-        )
-    }
-    const [t] = input.story
-      ? ['']
-      : textFor(p.threads, input.overrides?.[id] ?? input.text, input.thread ?? [])
-    if (takes.needed && !media.length) out.push(`${name} needs a photo or video.`)
-    else if (!blank && !input.story && !t.trim() && !media.length)
-      out.push(`The ${name} version is empty.`)
-    if (count(t) > limit) out.push(`${tooLong(`The ${name} version`, count(t) - limit)}.`)
-    // Each part goes out as its own post, so each has its own link, byte, hashtag and mention limits.
-    const perPart = (what: string, text: string) => {
-      const n = linkCount(text)
-      if (p.maxLinks && n > p.maxLinks)
-        out.push(`${what} has ${n} links; ${name} takes at most ${p.maxLinks}.`)
-      // Emoji and some letters take several bytes, so a post can fit the characters but not the bytes.
-      const b = p.maxBytes ? bytesFor(p.look ?? p.id, text) : 0
-      if (p.maxBytes && b > p.maxBytes)
-        out.push(`${what} is ${b} bytes; ${name} takes at most ${p.maxBytes}. Use fewer emoji.`)
-      const tags = text.match(/#[\p{L}\p{M}\p{N}_]+/gu)?.length ?? 0
-      if (p.maxHashtags && tags > p.maxHashtags)
-        out.push(`${what} has ${tags} hashtags; ${name} takes at most ${p.maxHashtags}.`)
-      const stocks = new Set(text.toUpperCase().match(X_CASHTAG)).size
-      if (p.maxCashtags && stocks > p.maxCashtags)
-        out.push(
-          `${what} names ${stocks} stocks with a $; ${name} takes at most ${p.maxCashtags} from an app. Write the others without the $.`,
-        )
-      const mentions = text.match(/(?<![\w@])@[\w.]+/g)?.length ?? 0
-      if (p.maxMentions && mentions > p.maxMentions)
-        out.push(`${what} mentions ${mentions} accounts; ${name} takes at most ${p.maxMentions}.`)
-    }
-    perPart(`The ${name} version`, t)
-    // Thread posts and the first comment go out as replies or comments, which may be shorter.
-    if (p.threads && !input.story)
-      // Blank parts are left out when sent, so they are neither checked nor counted.
-      for (const [i, part] of (input.thread ?? []).filter((x) => x.trim()).entries()) {
-        if (count(part) > commentLimit)
-          out.push(`${tooLong(`Thread post ${i + 2}`, count(part) - commentLimit)} for ${name}.`)
-        perPart(`Thread post ${i + 2}`, part)
-      }
-    if (p.firstComment && !input.story && input.firstComment?.trim()) {
-      const over = count(input.firstComment) - commentLimit
-      if (over > 0) out.push(`${tooLong('The first comment', over)} for ${name}.`)
-      perPart('The first comment', input.firstComment)
-    }
-    // Found out now, not when the post is due.
-    if (takes.byUrl && media.length && !reachable(inst.baseUrl)) out.push(needsPublicUrl(name))
-    out.push(...fileProblems(name, p, takes, media, as, ai))
-  }
-  // The app hides the field then; an agent would see its comment quietly left out.
-  // One already out with it (X) keeps it: the rest go out without.
-  if (
-    input.firstComment?.trim() &&
-    due.length &&
-    !input.channels.some((id) => platform(channels.row(inst, id).platform).firstComment)
-  )
-    out.push(
-      `${new Intl.ListFormat('en').format(names)} ${names.length > 1 ? 'take' : 'takes'} no first comment. Leave it empty.`,
-    )
-  return out
-}
-
-function mediaRows(inst: Instance, refs: { id: string }[]) {
-  if (!refs.length) return []
-  return inst.db
-    .select({
-      id: media.id,
-      kind: media.kind,
-      mime: media.mime,
-      size: media.size,
-      name: media.name,
-      width: media.width,
-      height: media.height,
-      seconds: media.seconds,
-      seeThrough: media.seeThrough,
-      ai: media.ai,
-      alt: media.alt,
-      fileKey: media.fileKey,
-    })
-    .from(media)
-    .where(
-      inArray(
-        media.id,
-        refs.map((r) => r.id),
-      ),
-    )
-    .all()
-}
 
 const CHANGED = '|changed'
 const changedSince = () =>
@@ -1392,120 +997,6 @@ function reschedule(inst: Instance, id: string, at: Date, unsure = true) {
       .run()
   })
   queuePublish(inst, id, at, true)
-}
-
-/** The posting times of these channels together; a channel with none uses the default time. */
-function timesFor(inst: Instance, ids: string[]): string[] {
-  const set = new Set<string>()
-  const fallback = general(inst).defaultTime
-  for (const id of ids) {
-    const own = channels.row(inst, id).postingTimes
-    for (const t of own.length ? own : [fallback]) set.add(t)
-  }
-  if (!set.size) set.add(fallback)
-  return [...set].toSorted()
-}
-
-/** The minutes these channels have a post at, or will: one that repeats has its later times too. */
-function taken(inst: Instance, ids: string[], exceptPost?: string): Set<number> {
-  if (!ids.length) return new Set()
-  const rows = inst.db
-    .selectDistinct({ id: posts.id, scheduledAt: posts.scheduledAt, repeat: posts.repeat })
-    .from(posts)
-    .innerJoin(postTargets, eq(postTargets.postId, posts.id))
-    .where(
-      and(
-        inArray(posts.status, ['scheduled', 'publishing']),
-        inArray(postTargets.channelId, ids),
-        // A channel the post is out on already gets nothing at that time.
-        ne(postTargets.status, 'published'),
-        ne(posts.id, exceptPost ?? ''),
-      ),
-    )
-    .all()
-  const now = inst.now()
-  const until = shift(now, (DAYS_AHEAD + 1) * 86400_000)
-  return new Set(
-    rows.flatMap((r) =>
-      [r.scheduledAt ?? new Date(0), ...laterTimes(inst, r, now, until)].map(minute),
-    ),
-  )
-}
-
-const minute = (d: Date) => Math.floor(d.getTime() / 60_000)
-
-/** The next posting time for these channels that no scheduled post uses yet. */
-export function nextSlot(inst: Instance, ids: string[], after: Date, exceptPost?: string): Date {
-  // A post already out on a channel goes again only to the rest, so only their times count.
-  const out = outOn(inst, exceptPost)
-  ids = ids.filter((c) => !out.has(c))
-  const zone = tz(inst)
-  const times = timesFor(inst, ids)
-  const used = taken(inst, ids, exceptPost)
-  const start = zoned(after, zone).date
-  const soonest = shift(after, 60_000)
-  for (let d = 0; d < DAYS_AHEAD; d++) {
-    const date = addDays(start, d)
-    // In time order: on a clock-change day a skipped time (02:30) lands after a later one (03:00).
-    // One the clocks skip past midnight (Greenland) is the next day's: not this day's, as in Open times.
-    const ats = times
-      .map((time) => fromZoned(date, time, zone))
-      .filter((at) => zoned(at, zone).date === date)
-      .toSorted((a, b) => +a - +b)
-    for (const at of ats) {
-      if (at > soonest && !used.has(minute(at))) return at
-    }
-  }
-  throw new UserError(
-    `No free posting time in the next ${DAYS_AHEAD} days. Add more posting times.`,
-  )
-}
-
-/**
- * Free posting times on each of these days, for "Open times" in the queue: the turned-on
- * channels that are set up, or only `only` of them ("Show posts for").
- */
-export function openTimes(inst: Instance, dates: string[], only?: string[]) {
-  const zone = tz(inst)
-  const now = inst.now()
-  const byTime = new Map<string, string[]>()
-  // A channel with no posting times of its own uses the default time, as "Add to queue" does.
-  const fallback = [general(inst).defaultTime]
-  // Only channels a post can be scheduled for: not one still waiting for its keys or sign-in.
-  for (const c of channels.all(inst))
-    if (
-      c.enabled &&
-      (!only || only.includes(c.id)) &&
-      ['ok', 'ready', 'expired'].includes(channels.statusOf(inst, c))
-    )
-      for (const t of c.postingTimes.length ? c.postingTimes : fallback)
-        byTime.set(t, [...(byTime.get(t) ?? []), c.id])
-  const slots = [...byTime].toSorted((a, b) => a[0].localeCompare(b[0]))
-  const usedBy = new Map<string, Set<number>>() // one lookup per channel
-  const used = (c: string) => {
-    if (!usedBy.has(c)) usedBy.set(c, taken(inst, [c]))
-    return usedBy.get(c)!
-  }
-  return Object.fromEntries(
-    dates.map((date) => {
-      // A time the clocks skip that day (02:30 when they jump to 03:00) shows as the time it
-      // becomes, together with any posting time already there.
-      const byAt = new Map<number, { time: string; at: Date; channels: string[] }>()
-      for (const [time, chs] of slots) {
-        const at = fromZoned(date, time, zone)
-        const o = byAt.get(+at) ?? { time: zoned(at, zone).time, at, channels: [] }
-        o.channels = [...new Set([...o.channels, ...chs])]
-        byAt.set(+at, o)
-      }
-      const open = [...byAt.values()]
-        .toSorted((a, b) => +a.at - +b.at)
-        // Open for the channels free at that minute; another channel's post there takes only its own.
-        .map((o) => ({ ...o, channels: o.channels.filter((c) => !used(c).has(minute(o.at))) }))
-        // One the clocks skip past midnight (Greenland) is the next day's: not offered on this one.
-        .filter((o) => o.at > now && o.channels.length && zoned(o.at, zone).date === date)
-      return [date, open]
-    }),
-  )
 }
 
 /**

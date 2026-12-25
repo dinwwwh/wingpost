@@ -10,7 +10,8 @@ import { inbox, posts, postTargets } from '../schema'
 import { auditPost, snip } from './audit'
 import * as channels from './channels'
 import { itemsOf } from './lost'
-import { get, problems, row, saveInput } from './posts'
+import { problems, row, saveInput } from './post-rules'
+import { get } from './posts'
 
 export const rewordInput = z.object({
   id: z.string(),
