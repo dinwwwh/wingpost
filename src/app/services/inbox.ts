@@ -204,7 +204,6 @@ async function check(
       if (!found.has(rid)) found.set(rid, earlier(inst, id, rid) ?? postOf(inst, id, rid) ?? null)
       return found.get(rid)
     }
-    const touched = new Set<string>()
     let n = 0
     // One write to disk for the whole batch, unless the channel was removed (or moved to another
     // account, whose inbox starts afresh) while this waited.
@@ -244,7 +243,6 @@ async function check(
           .get()
         if (r?.id !== newOne) continue
         n++
-        touched.add(threadKey)
         // A reply to this one, later in the batch, joins its conversation.
         found.set(it.remoteId, {
           threadKey,
@@ -253,13 +251,6 @@ async function check(
           text: post?.text ?? null,
         })
       }
-      // A new reply opens a finished conversation again.
-      if (touched.size)
-        inst.db
-          .update(inbox)
-          .set({ done: false })
-          .where(inArray(inbox.threadKey, [...touched]))
-          .run()
       return false
     })
     if (gone) return { n: 0, ok: true }
@@ -300,6 +291,7 @@ function summary(key: string, msgs: Row[]) {
     unread: theirs.some((m) => !m.read),
     // A late message can be dated before the last one: the count still says it came.
     count: msgs.length,
+    // A new reply is not done, so it opens a finished conversation again.
     done: msgs.every((m) => m.done),
     postText: first.postText,
     postId: msgs.find((m) => m.postId)?.postId ?? null,

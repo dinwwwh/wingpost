@@ -605,6 +605,43 @@ describe('checking for replies', () => {
     }
   })
 
+  test('a reply to a later part of your thread shows the post it is on', async () => {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url })
+    try {
+      const c2 = await signIn(s2)
+      await connectAll(c2)
+      const p = await c2.ok('posts.save', {
+        channels: ['bluesky'],
+        text: 'Three tips for tea',
+        thread: ['Warm the pot', 'Wait'],
+        action: 'now',
+      })
+      await waitForPost(c2, p.id, 'published')
+      const db = serverDb(s2)
+      const row = db.query('SELECT remote_parts AS parts FROM post_targets').get() as any
+      db.close()
+      const at = new Date().toISOString()
+      const parent = { uri: JSON.parse(row.parts)[1], cid: 'x' }
+      up2.state.bskyNotifications = [
+        {
+          uri: 'at://did:plc:bo/app.bsky.feed.post/t1',
+          cid: 'tc1',
+          reason: 'reply',
+          indexedAt: at,
+          author: { did: 'did:plc:bo', handle: 'bo.bsky.social', displayName: 'Bo' },
+          record: { text: 'For how long?', createdAt: at, reply: { root: parent, parent } },
+        },
+      ]
+      await c2.ok('inbox.sync')
+      const [t] = (await c2.ok('inbox.threads', {})).threads
+      expect(t).toMatchObject({ postId: p.id, postText: 'Three tips for tea' })
+    } finally {
+      await s2.stop()
+      void up2.stop()
+    }
+  })
+
   test('checking for replies stays quick with years of posts', async () => {
     const up2 = startUpstream()
     const s2 = await startServer({ upstream: up2.url })
@@ -1309,6 +1346,26 @@ describe('phone notifications', () => {
         url: `${s2.base}inbox`,
         badge: 2,
       })
+      // It tells what they wrote, also when your own answer to someone else is newer.
+      await c2.ok('inbox.reply', { key: ann.key, text: 'Hi Ann' })
+      const justBefore = new Date(Date.parse(later) + 1).toISOString()
+      up2.state.bskyNotifications = [
+        {
+          uri: 'at://did:plc:cy/app.bsky.feed.post/n3',
+          cid: 'nc3',
+          reason: 'reply',
+          indexedAt: justBefore,
+          author: { did: 'did:plc:cy', handle: 'cy.bsky.social', displayName: 'Cy' },
+          record: { text: 'Me too!', createdAt: justBefore },
+        },
+      ]
+      up2.clear()
+      expect((await c2.ok('inbox.sync')).added).toBe(1)
+      const [last] = await until(async () => {
+        const x = up2.find((x) => x.path === '/phone')
+        return x.length > 0 && x
+      })
+      expect(phone.read(last.body)).toMatchObject({ body: 'Cy on Bluesky: Me too!', badge: 2 })
     } finally {
       await s2.stop()
       void up2.stop()
