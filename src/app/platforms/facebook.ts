@@ -22,6 +22,8 @@ import {
 // Each Graph version works for about two years: v25.0 until July 2028.
 const V = 'v25.0'
 export const GRAPH = `https://graph.facebook.com/${V}`
+// The first version with the AI label.
+const GRAPH_27 = 'https://graph.facebook.com/v27.0'
 const EXPIRED = 'The Facebook token expired. Reconnect Facebook.'
 
 type Token = {
@@ -151,12 +153,25 @@ async function processed(ctx: PlatformCtx, id: string, file: string): Promise<st
   return v?.post_id
 }
 
+/** Labels a post as made with AI: Facebook takes that only for a post already out. */
+async function labelAi(ctx: PlatformCtx, id: string, progress: Progress) {
+  const label = () =>
+    graph(ctx, `${GRAPH_27}/${id}`, { method: 'POST', params: { is_ai_generated: 'true' } })
+  try {
+    await label().catch(() => pollWait(1).then(label))
+  } catch (e) {
+    ctx.log('facebook ai label', e)
+    progress.created(0, id, 'The “made with AI” label was left off. Add it on Facebook.')
+  }
+}
+
 /** Posts a photo or video as the Page's story: the file first, then the story that shows it. */
 async function postStory(
   ctx: PlatformCtx,
   t: Token,
   m: MediaFile,
   progress: Progress,
+  ai = false,
 ): Promise<PublishResult> {
   let id = progress.done[0]
   if (!id) {
@@ -182,7 +197,11 @@ async function postStory(
         EXPIRED,
       )
       progress.sending(0)
-      const r = await send('video_stories', { upload_phase: 'finish', video_id: up.video_id })
+      const r = await send('video_stories', {
+        upload_phase: 'finish',
+        video_id: up.video_id,
+        ...(ai && { is_ai_generated: 'true' }),
+      })
       id = (await processed(ctx, up.video_id, m.name)) ?? r.post_id
     }
     progress.created(0, id)
@@ -368,6 +387,7 @@ export const facebook: Platform = {
   threads: 'comments',
   commentLimit: 8000,
   firstComment: true,
+  aiLabel: 'no photo stories',
   // Page photos: JPEG, PNG or GIF (shown still), up to 10 MB.
   media: {
     maxImages: 10,
@@ -430,7 +450,7 @@ export const facebook: Platform = {
   async publish(ctx, parts, progress) {
     const t = page(ctx)
     const { text, media, story } = parts[0]
-    if (story) return postStory(ctx, t, media[0], progress)
+    if (story) return postStory(ctx, t, media[0], progress, parts[0].ai)
     // Item 0 is the post; each thread post, then the first comment, is a comment under it.
     let postId = progress.done[0]
     if (!postId) {
@@ -471,6 +491,7 @@ export const facebook: Platform = {
       }
       progress.created(0, postId)
     }
+    if (parts[0].ai) await labelAi(ctx, postId, progress)
     for (const [i, part] of parts.entries()) {
       if (!i || progress.done[i]) continue
       progress.sending(i)

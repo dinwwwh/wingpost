@@ -55,6 +55,8 @@ export const posts = sqliteTable(
     firstComment: text(),
     /** Shows its photo or video for 24 hours (Instagram, Facebook). Its text is a note, not sent. */
     story: integer({ mode: 'boolean' }).notNull().default(false),
+    /** Its photos or video get the platform's "made with AI" label. Null: when one of its files says so. */
+    ai: integer({ mode: 'boolean' }),
     scheduledAt: integer({ mode: 'timestamp_ms' }),
     publishedAt: integer({ mode: 'timestamp_ms' }),
     failReason: text(),
@@ -125,6 +127,8 @@ export const media = sqliteTable(
     seconds: real(),
     /** The moment of a video, in seconds, that its cover (the still kept with it) shows. */
     cover: real(),
+    /** The file says it was made with AI (ChatGPT, Gemini, Firefly... write it in). */
+    ai: integer({ mode: 'boolean' }).notNull().default(false),
     /** A PNG or WebP with see-through parts, which a JPEG copy turns black. */
     seeThrough: integer({ mode: 'boolean' }).notNull().default(false),
     alt: text().notNull().default(''),

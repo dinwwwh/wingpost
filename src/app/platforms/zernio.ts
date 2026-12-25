@@ -339,11 +339,12 @@ function through(
       const t = tokenOf(ctx)
       // The key changes with the account and any part, file or alt text, so an edited post, or one
       // tried again as another account, is a new Zernio post; the same one finds the one made before.
-      const { story } = parts[0]
+      const { story, ai } = parts[0]
       const whole = [
         t.accountId,
         parts.map((p) => [p.text, p.media.map((m) => [m.id, m.alt, m.cover])]),
         ...(story ? ['story'] : []),
+        ...(ai ? ['ai'] : []),
       ]
       const key = `${progress.key(0)}|${Bun.hash(JSON.stringify(whole)).toString(36)}`
       // A post made on an earlier try (its answer lost, or Zernio still busy) is the same post.
@@ -363,7 +364,8 @@ function through(
         )
         // The cover of a reel; elsewhere the network picks its own.
         const cover = net === 'instagram' && files.length === 1 ? files[0].cover : null
-        const options = story
+        const label = net === 'twitter' ? 'madeWithAi' : 'isAiGenerated'
+        const kind = story
           ? { contentType: 'story' }
           : thread
             ? parts.length > 1 && {
@@ -376,6 +378,7 @@ function through(
                 ...(parts[1] && { firstComment: parts[1].text }),
                 ...(cover != null && { thumbOffset: Math.round(cover * 1000) }),
               }
+        const options = { ...kind, ...(ai && native.aiLabel && { [label]: true }) }
         progress.sending(0)
         post = (await call(ctx, `Zernio ${name} post`, 'POST', '/posts', {
           key,
@@ -386,7 +389,7 @@ function through(
               {
                 platform: net,
                 accountId: t.accountId,
-                ...(options && Object.keys(options).length > 0 && { platformOptions: options }),
+                ...(Object.keys(options).length > 0 && { platformOptions: options }),
               },
             ],
             publishNow: true,

@@ -224,6 +224,7 @@ export function instagramPosting(meta: MetaApi) {
     firstComment: true,
     media: MEDIA,
     story: STORY,
+    aiLabel: 'all',
     inboxEvery: 15,
 
     async publish(ctx, parts, progress) {
@@ -235,6 +236,8 @@ export function instagramPosting(meta: MetaApi) {
         const media = pickMedia(post.media, MEDIA)
         if (!media.length) throw new ApiError('Instagram needs a photo or video.', 400)
         const caption = post.text || undefined
+        // On a carousel, only on the whole.
+        const is_ai_generated = post.ai ? 'true' : undefined
         const [one] = media
         let id: string
         if (post.story) {
@@ -242,7 +245,11 @@ export function instagramPosting(meta: MetaApi) {
           id = await container(
             ctx,
             userId,
-            { media_type: 'STORIES', [one.kind === 'image' ? 'image_url' : 'video_url']: link },
+            {
+              media_type: 'STORIES',
+              [one.kind === 'image' ? 'image_url' : 'video_url']: link,
+              is_ai_generated,
+            },
             one.name,
           )
         } else if (media.length > 1) {
@@ -267,9 +274,10 @@ export function instagramPosting(meta: MetaApi) {
             media_type: 'CAROUSEL',
             children: items.join(','),
             caption,
+            is_ai_generated,
           })
         } else if (one.kind === 'image')
-          id = await container(ctx, userId, { ...photo(one), caption }, one.name)
+          id = await container(ctx, userId, { ...photo(one), caption, is_ai_generated }, one.name)
         else
           id = await container(
             ctx,
@@ -278,6 +286,7 @@ export function instagramPosting(meta: MetaApi) {
               media_type: 'REELS',
               video_url: mediaLink(one, 'Instagram'),
               caption,
+              is_ai_generated,
               // Else its cover is the first frame, often a black one.
               thumb_offset: one.cover == null ? undefined : String(Math.round(one.cover * 1000)),
             },

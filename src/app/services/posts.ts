@@ -69,6 +69,7 @@ function toDTO(
     width: number | null
     height: number | null
     cover: number | null
+    ai: boolean
   }[],
 ) {
   const { saveKey: _, ...rest } = p
@@ -84,6 +85,10 @@ function toDTO(
   }
 }
 
+/** True when the post's photos or video go out labelled as made with AI. */
+export const madeWithAi = (p: { ai?: boolean | null }, files: { ai: boolean }[]) =>
+  !!files.length && (p.ai ?? files.some((m) => m.ai))
+
 /** The files on these posts in order, with the alt text written for the post, else the file's own. */
 export const mediaOf = (inst: Instance, ids: string[]) =>
   inst.db
@@ -98,6 +103,7 @@ export const mediaOf = (inst: Instance, ids: string[]) =>
       height: media.height,
       seconds: media.seconds,
       cover: media.cover,
+      ai: media.ai,
       alt: sql<string>`COALESCE(${postMedia.alt}, ${media.alt})`,
       fileKey: media.fileKey,
     })
@@ -122,16 +128,19 @@ function load(inst: Instance, rows: PostRow[]): PostDTO[] {
     toDTO(
       r,
       targetsOf.get(r.id) ?? [],
-      (filesOf.get(r.id) ?? []).map(({ id, name, kind, alt, fileKey, width, height, cover }) => ({
-        id,
-        name,
-        kind,
-        alt,
-        path: `media/${fileKey}`,
-        width,
-        height,
-        cover,
-      })),
+      (filesOf.get(r.id) ?? []).map(
+        ({ fileKey, id, name, kind, alt, width, height, cover, ai }) => ({
+          id,
+          name,
+          kind,
+          alt,
+          path: `media/${fileKey}`,
+          width,
+          height,
+          cover,
+          ai,
+        }),
+      ),
     ),
   )
 }
@@ -366,6 +375,8 @@ export const saveInput = z.object({
   firstComment: words.max(10000).nullable().optional(),
   /** Shows its one photo or video for 24 hours. The text is a note, not sent. Left out: as it was. */
   story: z.boolean().optional(),
+  /** Labelled as made with AI. Null: when one of its files says so. Left out: as it was. */
+  ai: z.boolean().nullable().optional(),
   media: z
     .array(
       z.object({
@@ -448,6 +459,10 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     const gone = missingFile(inst, m)
     if (gone) out.push(gone)
   }
+  const ai = madeWithAi(
+    { ai: input.ai === undefined && input.id ? row(inst, input.id)?.ai : input.ai },
+    media,
+  )
   const vids = media.filter((m) => m.kind === 'video').length
   const names = channels.namesOf(inst, due)
   if (input.story) {
@@ -531,6 +546,10 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     if (takes.byUrl && media.length && !reachable(inst.baseUrl)) out.push(needsPublicUrl(name))
     if (input.story) {
       // One file, as said above.
+      if (p.aiLabel === 'no photo stories' && !vids && ai)
+        out.push(
+          `${name} has no “made with AI” label for a photo story. Take it off, or turn off Made with AI.`,
+        )
     } else if (vids > 1 && !takes.mixed) out.push(`${name} takes one video in a post.`)
     else if (vids && media.length > 1 && !takes.mixed)
       out.push(`${name} takes one video on its own, with no images.`)
@@ -667,6 +686,7 @@ function mediaRows(inst: Instance, refs: { id: string }[]) {
       height: media.height,
       seconds: media.seconds,
       seeThrough: media.seeThrough,
+      ai: media.ai,
       alt: media.alt,
       fileKey: media.fileKey,
     })
@@ -705,6 +725,7 @@ function sameAs(inst: Instance, id: string, input: SaveInput) {
   return (
     input.text === was.text &&
     (input.story ?? was.story) === was.story &&
+    (input.ai === undefined || input.ai === was.ai) &&
     json(input.thread ?? []) === json(was.thread) &&
     json(input.channels.toSorted()) === json(was.channels.toSorted()) &&
     (input.firstComment?.trim() ? input.firstComment : null) === was.firstComment &&
@@ -929,6 +950,7 @@ function store(inst: Instance, raw: SaveInput, createdBy: string): PostDTO {
     thread: input.thread ?? [],
     firstComment: input.firstComment?.trim() ? input.firstComment : null,
     story: input.story,
+    ai: input.ai === undefined ? (existing?.ai ?? null) : input.ai,
     scheduledAt: at,
     // An edit without a key (an agent's) marks the key: the composer's save sent again after a lost
     // answer then finds the post changed, rather than make it again or write over it.

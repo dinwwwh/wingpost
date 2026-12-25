@@ -55,9 +55,13 @@ type M = {
   width: number | null
   height: number | null
   cover?: number | null
+  ai?: boolean
 }
 /** What a new post starts from: a post as shown. */
-type Copy = Pick<Post, 'text' | 'thread' | 'firstComment' | 'overrides' | 'channels' | 'story'> & {
+type Copy = Pick<
+  Post,
+  'text' | 'thread' | 'firstComment' | 'overrides' | 'channels' | 'story' | 'ai'
+> & {
   media: M[]
 }
 const ring = (r: number | null) =>
@@ -135,6 +139,7 @@ type Unsent = {
   ov: Record<string, string>
   media: M[]
   story?: boolean
+  ai?: boolean | null
   channels?: string[]
   // A new post's time, and its save key once a save was sent: sent again, it is the post it may
   // have made already.
@@ -145,7 +150,7 @@ type Unsent = {
 const unsentKey = (post: Post | null) => (post ? `${UNSENT}:${post.id}` : UNSENT)
 /** The files as kept with unsent words: what the composer shows of them. */
 const files = (ms: M[]) =>
-  ms.map(({ id, name, kind, alt, path, width, height, cover }) => ({
+  ms.map(({ id, name, kind, alt, path, width, height, cover, ai }) => ({
     id,
     name,
     kind,
@@ -154,6 +159,7 @@ const files = (ms: M[]) =>
     width,
     height,
     cover,
+    ai,
   }))
 const asSaved = (post: Copy): Unsent => ({
   text: post.text,
@@ -162,6 +168,7 @@ const asSaved = (post: Copy): Unsent => ({
   ov: post.overrides,
   media: files(post.media),
   story: post.story,
+  ai: post.ai,
   channels: post.channels.toSorted(),
 })
 function readUnsent(post: Post | null): Unsent | null {
@@ -265,6 +272,8 @@ function Editor({
   const [fc, setFc] = React.useState<string>(start?.fc ?? '')
   // A story shows its photo or video only: the text stays here as a note, the rest is left out.
   const [story, setStory] = React.useState(!!start?.story)
+  // Null: as its files say.
+  const [aiPick, setAi] = React.useState(start?.ai ?? null)
   React.useEffect(() => {
     if (restored) toast(post ? 'Restored your unsaved changes' : 'Restored your unsent post')
     if (init.copy) toast('A copy of the post, as a new post')
@@ -300,7 +309,7 @@ function Editor({
   React.useEffect(() => {
     if (init.copy) return
     // A first comment switched off is not kept, so it never comes back on.
-    const words = { text, thread, fc: fcOn ? fc : '', ov, media: files(media), story }
+    const words = { text, thread, fc: fcOn ? fc : '', ov, media: files(media), story, ai: aiPick }
     const key = tried ? saveKey : undefined
     writeUnsent(
       opened,
@@ -308,7 +317,7 @@ function Editor({
         ? { ...words, channels: chosen.toSorted() }
         : { ...words, channels: chosen, date, time, key },
     )
-  }, [opened, text, thread, fc, fcOn, ov, media, story, chosen, date, time, tried])
+  }, [opened, text, thread, fc, fcOn, ov, media, story, aiPick, chosen, date, time, tried])
   const [tabPick, setTab] = React.useState<string>(
     init.show && ov[init.show] !== undefined ? init.show : 'all',
   )
@@ -378,6 +387,9 @@ function Editor({
   // Empty thread posts are never sent; channels without threads get the parts joined.
   const sentThread = story ? [] : thread.filter((t) => t.trim())
   // Where the thread goes, and how: "X and Bluesky as replies; Facebook as comments; Telegram gets one post".
+  const ai = aiPick ?? media.some((m) => m.ai)
+  const aiC = selC.filter((c) => c.aiLabel)
+  const noAiC = selC.filter((c) => !c.aiLabel)
   const names = (cs: typeof selC) => new Intl.ListFormat('en').format(cs.map((c) => c.name))
   // Channels this post would fail on, unless they are fixed before its time. With none that can
   // post, none can be picked: what to connect is said all the same.
@@ -448,6 +460,7 @@ function Editor({
     thread: sentThread,
     firstComment: canFc && fcOn && fc.trim() ? fc : null,
     story,
+    ai: aiPick,
     media: media.map((m) => ({ id: m.id, alt: m.alt })),
     // Null when cleared, so Schedule asks for a time rather than keeping the old one. A draft with
     // no time keeps none unless one is picked here.
@@ -542,8 +555,15 @@ function Editor({
   // Changed since it failed: Retry sends the post as it is now, not the version that failed.
   const edited =
     !!opened &&
-    (JSON.stringify({ text, thread, fc: fcOn ? fc : '', ov, media: files(media), story }) !==
-      JSON.stringify(asSaved(opened)) ||
+    (JSON.stringify({
+      text,
+      thread,
+      fc: fcOn ? fc : '',
+      ov,
+      media: files(media),
+      story,
+      ai: aiPick,
+    }) !== JSON.stringify(asSaved(opened)) ||
       JSON.stringify(sel) !== JSON.stringify(opened.channels))
   async function retry() {
     if (edited) return save('now')
@@ -1120,6 +1140,23 @@ function Editor({
               </p>
             </div>
           )}
+          {media.length > 0 && (readOnly ? ai : aiC.length > 0) && (
+            <div className="cm-sec">
+              <div className="cm-label">
+                <span>Made with AI</span>
+                <Switch on={ai} onChange={setAi} label="Made with AI" disabled={readOnly} />
+              </div>
+              <p className="muted small">
+                {aiPick === null && ai
+                  ? 'The file says it was made with AI. '
+                  : 'For a photo or video that looks real but was made with AI. '}
+                {aiC.length > 0 && `Labelled on ${names(aiC)}`}
+                {aiC.length > 0 && noAiC.length > 0
+                  ? `; ${names(noAiC)} ${noAiC.length > 1 ? 'take' : 'takes'} no label.`
+                  : aiC.length > 0 && '.'}
+              </p>
+            </div>
+          )}
           {/* One that can no longer change shows its first comment only when it has one. */}
           {canFc && (!readOnly || fcOn) && (
             <div className="cm-sec">
@@ -1266,6 +1303,7 @@ function Editor({
                   firstComment: fcOn ? fc : null,
                   overrides: ov,
                   story,
+                  ai: aiPick,
                   media,
                   channels: sel,
                 },
