@@ -9,9 +9,10 @@ import { and, desc, eq, inArray, isNull, ne, notInArray, or, sql } from 'drizzle
 
 import type { Actor } from '../../core/auth/provider'
 import { newId, newToken } from '../../core/auth/tokens'
-import { UserError } from '../../core/errors'
+import { errMsg, UserError } from '../../core/errors'
 import { listFiles } from '../../core/files'
 import type { Instance } from '../../core/instance'
+import { openPublic } from '../../core/public-fetch'
 import type { Media, MediaFile } from '../platforms'
 import { MAX_ALT, MAX_UPLOAD } from '../platforms/count'
 import { media, postMedia, posts, postTargets } from '../schema'
@@ -157,6 +158,39 @@ export async function addPiece(inst: Instance, whole: string, from: number, req:
 }
 /** Where a file is while it comes in: left out of backups, and swept up when it never gets whole. */
 const partOf = (inst: Instance, id: string) => inst.files.path(`${id}.part`)
+
+/** A file someone gave the link of. Google Drive's and Dropbox's share links open a page: ask for its file. */
+export async function openLink(inst: Instance, url: string) {
+  const u = new URL(url)
+  const drive =
+    u.hostname === 'drive.google.com' &&
+    (/^\/file\/d\/([^/]+)/.exec(u.pathname)?.[1] ?? u.searchParams.get('id'))
+  if (drive)
+    url = `https://drive.usercontent.google.com/download?export=download&confirm=t&id=${drive}`
+  if (/(^|\.)dropbox\.com$/.test(u.hostname)) {
+    u.searchParams.delete('dl')
+    u.searchParams.set('raw', '1')
+    url = u.href
+  }
+  const res = await openPublic(inst, url, MAX_UPLOAD)
+  if (/^text\/html/i.test(res.headers.get('content-type') ?? ''))
+    throw new Error('It opens a page, not a file. Is it shared with anyone who has the link?')
+  return res
+}
+
+/** Adds the file a link leads to. */
+export async function fromLink(inst: Instance, actor: Actor, url: string) {
+  try {
+    const res = await openLink(inst, url)
+    const said = /filename="([^"]+)"/i.exec(res.headers.get('content-disposition') ?? '')?.[1]
+    const { hostname, pathname } = new URL(url)
+    const last = pathname.split('/').at(-1)
+    const { id } = await upload(inst, actor, res, said || last || hostname)
+    return { id }
+  } catch (e) {
+    throw new UserError(`Could not add ${url}. ${errMsg(e)}`)
+  }
+}
 
 /**
  * Adds a file to the library for `actor` and logs it. The bytes go straight to disk as they

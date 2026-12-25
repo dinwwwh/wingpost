@@ -2,11 +2,25 @@ import { parse, unparse } from 'papaparse'
 
 import { addDays, fromZoned, isDate, zoned } from '../app/time'
 
-/** `where`: what its cell in a Channel column says, or null without such a column. */
-export type SheetPost = { text: string; scheduledAt: Date | null; where: string | null }
+export type SheetPost = {
+  text: string
+  scheduledAt: Date | null
+  /** What its cell in a Channel column says, or null without such a column. */
+  where: string | null
+  /** Links of its pictures and videos. */
+  files: { url: string; alt: string | null }[]
+  firstComment: string | null
+}
 
 const TEXT = /^(post|text|content|caption|message|copy|tweet)s?( text| content)?$/i
 const WHERE = /^(channel|platform|network|account|social( media)?|post(ing)? to|where)s?$/i
+// As the files that Buffer, Hootsuite, HubSpot, Metricool and Publer take name them.
+const FILES = /^(image|photo|picture|video|media|file)s?\b(?!.*(thumb|cover|preview))/i
+const FILE = /\.(jpe?g|png|gif|webp|mp4|mov|webm)$/i
+const ALT = /^alt\b/i
+const LINK = /^(link|url|website)(s|\(s\))?$/i
+const COMMENT = /^first comment/i
+const isLink = (c: string) => /^https?:\/\/\S+$/i.test(c) && URL.canParse(c)
 /** 2027-01-05, 5/1/2027, 5.1.27, or 1/5 with no year. */
 const DATE =
   /^(?:(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})|(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d\d)|(\d{1,2})\/(\d{1,2}))(?![-/.\d])/
@@ -67,20 +81,21 @@ export function readSheet(raw: string, tz: string): SheetPost[] {
   const size = (i: number) =>
     rows.reduce((n, r) => {
       const c = r[i]?.trim() ?? ''
-      return n + (whenIn(c) || /^https?:\S+$/.test(c) ? 0 : c.length)
+      return n + (whenIn(c) || isLink(c) ? 0 : c.length)
     }, 0)
   const cols = Array.from({ length: Math.max(0, ...rows.map((r) => r.length)) }, (_, i) => i)
   const col =
     heads >= 0
       ? heads
       : cols.reduce((a, b) => (b !== where && size(b) > size(a) ? b : a), where === 0 ? 1 : 0)
+  let names: string[] | null = null
   // The first row names the columns when it has a word where the next one has a time.
   if (
     heads >= 0 ||
     where >= 0 ||
     rows[0]?.some((c, i) => i !== col && c.trim() && !whenIn(c) && whenIn(rows[1]?.[i] ?? ''))
   )
-    rows = rows.slice(1)
+    names = rows.shift()!.map((c) => c.trim())
 
   const others = rows.map((r) => r.filter((_, i) => i !== col))
   const day1 = dayFirst(others.flat())
@@ -105,13 +120,27 @@ export function readSheet(raw: string, tz: string): SheetPost[] {
         const at = fromZoned(date, `${two(h)}:${t?.[2] ?? '00'}`, tz)
         if (isDate(date) && !Number.isNaN(+at)) scheduledAt = at
       }
+      let text = (r[col] ?? '').trim()
+      const cells = r.map((c, i) => ({ c: c.trim(), i, name: names?.[i] ?? '' }))
+      const links: string[] = []
+      for (const { c, i, name } of cells) {
+        if (i === col || !(names ? FILES.test(name) || LINK.test(name) : isLink(c))) continue
+        for (const url of c.split(/[\s,;|]+(?=https?:)/i).filter(isLink))
+          if (names ? FILES.test(name) : FILE.test(new URL(url).pathname)) links.push(url)
+          else if (!text.includes(url)) text = `${text}\n\n${url}`.trim()
+      }
+      const alts = cells.filter((x) => ALT.test(x.name)).flatMap((x) => x.c.split('||'))
+      // A column for each network, with TRUE in those it goes to.
+      const ticked = cells.filter((x) => /^true$/i.test(x.c)).map((x) => x.name)
       return {
-        text: (r[col] ?? '').trim(),
+        text,
         scheduledAt,
-        where: where < 0 ? null : (r[where] ?? ''),
+        where: where >= 0 ? (r[where] ?? '') : ticked.join() || null,
+        files: links.map((url, k) => ({ url, alt: alts[k]?.trim() || null })),
+        firstComment: cells.find((x) => COMMENT.test(x.name))?.c || null,
       }
     })
-    .filter((p) => p.text)
+    .filter((p) => p.text || p.files.length)
 }
 
 /** A CSV file as the cells copied from a spreadsheet would paste. */

@@ -367,6 +367,18 @@ export function startUpstream() {
       const json = (v: any, status = 200) => Response.json(v, { status })
       const p = u.pathname
 
+      // Files shared from Google Drive and Dropbox
+      if (host === 'drive.usercontent.google.com')
+        return u.searchParams.get('id') === 'shared1'
+          ? new Response(await png().blob(), {
+              headers: { 'content-disposition': 'attachment; filename="Beach.png"' },
+            })
+          : new Response('<html>Sign in</html>', { headers: { 'content-type': 'text/html' } })
+      if (host === 'www.dropbox.com')
+        return u.searchParams.get('raw') === '1' && !u.searchParams.has('dl')
+          ? png()
+          : new Response('<html>Dropbox</html>', { headers: { 'content-type': 'text/html' } })
+
       // Bluesky
       if (expiredAccess.has(req.headers.get('authorization') ?? ''))
         return json({ error: 'ExpiredToken', message: 'Token has expired' }, 400)

@@ -393,7 +393,7 @@ describe('the calendar and the queue', () => {
       csv('links.csv', Buffer.from('First words,https://a.co/1\nSecond words,https://a.co/2\n')),
     )
     await until(async () => (await found.count()) === 2)
-    expect(await found.nth(0).innerText()).toEndWith('First words')
+    expect(await found.nth(0).innerText()).toEndWith('First words https://a.co/1')
     await file.setInputFiles(
       csv(
         'plan.csv',
@@ -439,6 +439,92 @@ describe('the calendar and the queue', () => {
     expect((await reader.call('posts.saveDrafts', { ...more, key: key + 'b' })).status).toBe(403)
     for (const p of await api.ok('posts.list', { status: ['draft'] }))
       await api.ok('posts.remove', { id: p.id })
+  })
+
+  test('a file made for Buffer, Hootsuite, Publer or Metricool brings its pictures, links and networks along', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'draft', 'Mover')
+    await page.goto(s.base + 'queue?filter=draft')
+    const found = page.getByRole('list', { name: 'Posts found' }).getByRole('listitem')
+    const load = async (name: string, ...lines: string[]) => {
+      await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+      const buffer = Buffer.from(lines.join('\n'))
+      await page
+        .locator('.gd input[type=file]')
+        .setInputFiles({ name, mimeType: 'text/csv', buffer })
+      await see(found.first())
+    }
+    const add = async (n: string) => {
+      await page.getByRole('button', { name: `Add ${n}` }).click()
+      await see(page.locator('.toast', { hasText: `Added ${n}` }).first())
+      await until(async () => (await page.locator('.gd').count()) === 0)
+    }
+    const post = async (words: string) => (await api.ok('posts.list', { q: words }))[0]
+
+    const drive = (id: string) => `https://drive.google.com/file/d/${id}/view?usp=sharing`
+    const buffer = (id: string) => [
+      'Text,Image URL,Tags,Posting Time',
+      'A plain dot,https://files.example/dot.png,Spring,2031-04-06 09:00',
+      `The beach,${drive(id)},,`,
+    ]
+    await load('buffer.csv', ...buffer('private'))
+    await see(found.first(), '1 file')
+    await shot(page, 'sheet-files')
+    // One that cannot be had stops it before anything is added.
+    up.clear()
+    await page.getByRole('button', { name: 'Add 2 drafts' }).click()
+    await see(
+      page.locator('.toast'),
+      `Could not add ${drive('private')}. It opens a page, not a file. Is it shared with anyone who has the link?`,
+    )
+    expect(await post('plain dot')).toBeUndefined()
+    await page.getByLabel('Rows').fill(buffer('shared1').join('\n'))
+    await add('2 drafts')
+    expect((await post('plain dot')).media).toMatchObject([{ name: 'dot.png' }])
+    expect((await post('The beach')).media).toMatchObject([{ name: 'Beach.png' }])
+    // The one that worked was not fetched twice.
+    expect(up.find((x) => x.path === '/dot.png')).toHaveLength(1)
+
+    await load(
+      'hootsuite.csv',
+      '04/16/2031 15:00,Read our news,https://news.example/1',
+      '04/17/2031 15:00,No link here,https://[broken',
+    )
+    await add('2 drafts')
+    expect((await post('our news')).text).toBe('Read our news\n\nhttps://news.example/1')
+
+    await load(
+      'publer.csv',
+      'Date,Text,Link(s),Media URL(s),Title,Label(s),Alt text(s),Comment(s)',
+      '2031/04/18 10:00,Two dots,,"https://files.example/dot.png,https://www.dropbox.com/s/abc/two.png?dl=0",,Spring,A dot || Another dot,',
+    )
+    await add('1 draft')
+    expect((await post('Two dots')).media).toMatchObject([
+      { name: 'dot.png', alt: 'A dot' },
+      { name: 'two.png', alt: 'Another dot' },
+    ])
+
+    await load(
+      'metricool.csv',
+      'Text,Date,Time,Draft,Facebook,Twitter/X,LinkedIn,Bluesky,Picture Url 1,Picture Url 2,Alt text picture 1,Video Thumbnail Url,First Comment Text',
+      'To two networks,2031-04-19,10:30:00,TRUE,TRUE,FALSE,FALSE,TRUE,https://files.example/dot.png,,The dot,https://files.example/thumb.png,More soon',
+    )
+    await add('1 draft')
+    const two = await post('two networks')
+    expect(two).toMatchObject({
+      channels: ['bluesky', 'facebook'],
+      media: [{ alt: 'The dot' }],
+      firstComment: 'More soon',
+    })
+    expect(+two.scheduledAt).toBe(
+      +fromZoned('2031-04-19', '10:30', (await api.ok('state')).timezone),
+    )
+    for (const p of await api.ok('posts.list', { status: ['draft'] }))
+      await api.ok('posts.remove', { id: p.id })
+    await page.close()
   })
 
   test('a spreadsheet can say where each post goes: a platform, an account or a group', async () => {

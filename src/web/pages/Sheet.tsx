@@ -2,7 +2,7 @@ import { DialogTitle } from '@ui-sdk/react/dialog'
 import * as React from 'react'
 
 import { PickChannels, useApp } from '../ctx'
-import { api, canPost, newKey, plural, type State, tzLabel, whenInText } from '../lib'
+import { api, canPost, newKey, plural, type State, tzLabel, whenInText, whole } from '../lib'
 import { asCells, readSheet } from '../sheet'
 import { act, Icon, Modal, Tile, toastError, useOneAtATime } from '../ui'
 
@@ -36,9 +36,8 @@ export function Sheet({ onClose }: { onClose: () => void }) {
   // A row that names its channels goes there, the others to the ones picked.
   const own = rows.map((r) => namedIn(r.where ?? '', chans.filter(canPost), state.groups))
   const picked = sel.filter((id) => chans.some((c) => c.id === id))
-  const posts = rows.map(({ text, scheduledAt }, i) => ({
-    text,
-    scheduledAt,
+  const posts = rows.map(({ where: _, ...p }, i) => ({
+    ...p,
     channels: own[i].length ? own[i] : picked,
   }))
   const split = own.some((ids) => ids.length)
@@ -51,6 +50,10 @@ export function Sheet({ onClose }: { onClose: () => void }) {
   }
   const [busy, one] = useOneAtATime()
   const file = React.useRef<HTMLInputElement>(null)
+  /** The files added already, by link: not again when another one failed. */
+  const got = React.useRef(new Map<string, string>())
+  const [adding, setAdding] = React.useState('')
+  const links = [...new Set(posts.flatMap((p) => p.files.map((f) => f.url)))]
   const open = async (f?: File) => {
     if (!f) return
     const text = await f.text().catch(toastError)
@@ -62,8 +65,20 @@ export function Sheet({ onClose }: { onClose: () => void }) {
   }
   const add = () =>
     one(async () => {
+      for (const [i, url] of links.entries()) {
+        if (got.current.has(url)) continue
+        setAdding(`Adding file ${i + 1} of ${links.length}…`)
+        const m = await whole((wait) => api.media.fromLink({ url, wait })).catch(toastError)
+        setAdding('')
+        if (typeof m === 'string' || !file.current) return
+        got.current.set(url, m.id)
+      }
       const done = `Added ${plural(posts.length, 'draft')}`
-      const added = await act(api.posts.saveDrafts({ posts, key }), done)
+      const save = posts.map(({ files, ...p }) => ({
+        ...p,
+        media: files.map(({ url, alt }) => ({ id: got.current.get(url)!, alt })),
+      }))
+      const added = await act(api.posts.saveDrafts({ posts: save, key }), done)
       // Closed meanwhile: another one may be open now.
       if (added && file.current) onClose()
     })
@@ -89,7 +104,8 @@ export function Sheet({ onClose }: { onClose: () => void }) {
           />
           <span className="muted small">
             Copy the cells and paste them here: one post in each row, with its date and time if it
-            has one. A column named “Channel” says where each goes. Times are in {tzLabel(tz)}.
+            has one. A column named “Channel” says where each goes, and one named “Image” has links
+            to its pictures or videos. Times are in {tzLabel(tz)}.
           </span>
         </label>
         <input
@@ -116,6 +132,9 @@ export function Sheet({ onClose }: { onClose: () => void }) {
                   {p.scheduledAt ? whenInText(p.scheduledAt, tz) : 'No time'}
                 </span>
                 <span className="sheet-text grow">{p.text}</span>
+                {p.files.length > 0 && (
+                  <span className="muted small">{plural(p.files.length, 'file')}</span>
+                )}
                 {split && (
                   <span className="sheet-to">
                     {chans
@@ -140,7 +159,7 @@ export function Sheet({ onClose }: { onClose: () => void }) {
           disabled={!posts.length || busy}
           onClick={() => void add()}
         >
-          {posts.length ? `Add ${plural(posts.length, 'draft')}` : 'Add drafts'}
+          {adding || (posts.length ? `Add ${plural(posts.length, 'draft')}` : 'Add drafts')}
         </button>
         <span className="muted small">You look them over before they are scheduled.</span>
       </div>
