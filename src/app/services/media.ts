@@ -50,6 +50,7 @@ function dto(m: MediaRow & { used?: number }) {
     width: m.width,
     height: m.height,
     seconds: m.seconds,
+    cover: m.cover,
     seeThrough: m.seeThrough,
     alt: m.alt,
     createdAt: m.createdAt,
@@ -616,13 +617,21 @@ export async function thumb(inst: Instance, key: string) {
 }
 
 /**
- * Keeps a still of a video as its small copy (the browser that uploads it takes one, as nothing here
- * reads video). The first one stays: browsers keep a copy they have seen.
+ * Keeps a still of a video, from `at` seconds in, as its small copy and its cover (the browser takes
+ * it, as nothing here reads video): one early in the video at upload, or the moment a person picks.
  */
-export async function setStill(inst: Instance, id: string, picture: Blob) {
+export async function setStill(
+  inst: Instance,
+  actor: Actor,
+  id: string,
+  picture: Blob,
+  at: number,
+) {
   const m = get(inst, id)
+  if (m.kind !== 'video') throw new UserError('Only a video has a cover.')
+  if (!(at >= 0 && at <= (m.seconds ?? at))) throw new UserError('Pick a moment in the video.')
   const name = `${m.fileKey}.thumb.webp`
-  if (m.kind !== 'video' || (await inst.files.file(name).exists())) return
+  const had = await inst.files.file(name).exists()
   const out = await oneAtATime(async () =>
     new Bun.Image(await picture.bytes(), LIMIT)
       .resize(640, 640, { fit: 'inside', withoutEnlargement: true })
@@ -633,7 +642,9 @@ export async function setStill(inst: Instance, id: string, picture: Blob) {
   if (!out) throw new UserError('This picture cannot be read.')
   await inst.files.put(name, out)
   // The video was deleted meanwhile: no copy of it stays behind.
-  if (!byKey(inst, m.fileKey)) inst.files.remove(name)
+  if (!byKey(inst, m.fileKey)) return inst.files.remove(name)
+  inst.db.update(media).set({ cover: at }).where(eq(media.id, id)).run()
+  if (had) inst.audit.add(actor, 'media.cover', `Changed the cover of ${m.name}`, id)
 }
 
 /** A video's still, when it has one. */

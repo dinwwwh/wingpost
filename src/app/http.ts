@@ -90,7 +90,7 @@ const routes: HttpRoute[] = [
     }
   },
 
-  // A still of a video just uploaded, taken by the browser.
+  // A still of a video, taken by the browser: its cover.
   async ({ inst, path, req, actor }) => {
     const id = path.match(/^api\/media\/([^/]+)\/still$/)?.[1]
     if (!id || req.method !== 'POST') return
@@ -99,7 +99,8 @@ const routes: HttpRoute[] = [
     if (!(Number(req.headers.get('content-length')) <= MAX_STILL))
       return deny(413, 'This picture is too large.')
     try {
-      await media.setStill(inst, id, await req.blob())
+      const at = Number(new URL(req.url).searchParams.get('at'))
+      await media.setStill(inst, actor, id, await req.blob(), at)
       return Response.json({ ok: true })
     } catch (e) {
       return deny(

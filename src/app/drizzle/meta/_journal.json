@@ -141,6 +141,13 @@
       "when": 1798159696845,
       "tag": "0019_stories",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1798160295456,
+      "tag": "0020_video_cover",
+      "breakpoints": true
     }
   ]
 }

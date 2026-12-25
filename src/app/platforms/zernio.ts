@@ -342,7 +342,7 @@ function through(
       const { story } = parts[0]
       const whole = [
         t.accountId,
-        parts.map((p) => [p.text, p.media.map((m) => [m.id, m.alt])]),
+        parts.map((p) => [p.text, p.media.map((m) => [m.id, m.alt, m.cover])]),
         ...(story ? ['story'] : []),
       ]
       const key = `${progress.key(0)}|${Bun.hash(JSON.stringify(whole)).toString(36)}`
@@ -361,6 +361,8 @@ function through(
             return { type: kindOf(m), url, ...(m.alt && { altText: m.alt }) }
           }),
         )
+        // The cover of a reel; elsewhere the network picks its own.
+        const cover = net === 'instagram' && files.length === 1 ? files[0].cover : null
         const options = story
           ? { contentType: 'story' }
           : thread
@@ -370,7 +372,10 @@ function through(
                   ...(i === 0 && mediaItems.length && { mediaItems }),
                 })),
               }
-            : parts[1] && { firstComment: parts[1].text }
+            : {
+                ...(parts[1] && { firstComment: parts[1].text }),
+                ...(cover != null && { thumbOffset: Math.round(cover * 1000) }),
+              }
         progress.sending(0)
         post = (await call(ctx, `Zernio ${name} post`, 'POST', '/posts', {
           key,
@@ -381,7 +386,7 @@ function through(
               {
                 platform: net,
                 accountId: t.accountId,
-                ...(options && { platformOptions: options }),
+                ...(options && Object.keys(options).length > 0 && { platformOptions: options }),
               },
             ],
             publishNow: true,
