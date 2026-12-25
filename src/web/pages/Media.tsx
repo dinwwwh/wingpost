@@ -17,14 +17,16 @@ import {
   PHOTO_TYPES,
   PIECE,
   plural,
+  refresh,
   sendFile,
   shortDate,
   showDetail,
+  thumbOf,
   unreachable,
   url,
   VIDEO_TYPES,
 } from '../lib'
-import { act, ConfirmButton, Find, Icon, Seg, toastError, useFocusNew } from '../ui'
+import { act, ConfirmButton, Find, Icon, Seg, toast, toastError, useFocusNew } from '../ui'
 
 /**
  * A photo of a type the server cannot read, as a JPEG where the browser can read it: an iPhone
@@ -52,44 +54,65 @@ async function readable(f: File): Promise<File> {
   }
 }
 
+/** Waits for a video to say `event`, 5 seconds at most. */
+const heard = (v: HTMLVideoElement, event: string) =>
+  new Promise((ok, fail) => {
+    v.addEventListener(event, ok, { once: true })
+    v.addEventListener('error', fail, { once: true })
+    setTimeout(fail, 5000)
+  })
+
+/** Moves a video to `at` seconds, and answers once it shows that moment. */
+async function showMoment(v: HTMLVideoElement, at: number) {
+  if (v.readyState < v.HAVE_CURRENT_DATA) {
+    const loaded = heard(v, 'loadeddata')
+    // An iPhone loads no picture of a video before it plays (muted, so it may).
+    v.muted = true
+    v.play().catch(() => {})
+    await loaded
+  }
+  v.pause()
+  const seeked = heard(v, 'seeked')
+  // "seeked" can come a moment before the new picture does.
+  const shown = new Promise((ok) => {
+    v.requestVideoFrameCallback?.(ok)
+    setTimeout(ok, 1000)
+  })
+  v.currentTime = at
+  await seeked
+  await shown
+}
+
+/** What a video shows now, as a small JPEG. */
+function frameOf(v: HTMLVideoElement): Promise<Blob | null> {
+  const small = Math.min(1, 640 / Math.max(v.videoWidth, v.videoHeight))
+  const c = document.createElement('canvas')
+  c.width = Math.round(v.videoWidth * small)
+  c.height = Math.round(v.videoHeight * small)
+  c.getContext('2d')!.drawImage(v, 0, 0, c.width, c.height)
+  return new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.85))
+}
+
+const sendCover = (id: string, at: number, still: Blob) =>
+  fetch(url(`api/media/${id}/still?at=${at}`), { method: 'POST', body: still })
+
 /**
- * A picture from early in a video, for the library and for Telegram: nothing on the server reads
- * video. Null where the browser cannot play it, or takes too long.
+ * Gives a video just uploaded a picture from early in it, for the library, and as its cover: nothing
+ * on the server reads video. None where the browser cannot play it, or takes too long.
  */
-async function stillOf(f: File): Promise<Blob | null> {
+async function firstCover(f: File, id: string): Promise<number | null> {
   const v = document.createElement('video')
   v.muted = true
   v.playsInline = true
   v.preload = 'auto'
   v.src = URL.createObjectURL(f)
-  const heard = (event: string) =>
-    new Promise((ok, fail) => {
-      v.addEventListener(event, ok, { once: true })
-      v.addEventListener('error', fail, { once: true })
-      setTimeout(fail, 5000)
-    })
   try {
-    const loaded = heard('loadeddata')
-    // An iPhone loads no picture of a video before it plays (muted, so it may).
-    v.play().catch(() => {})
-    await loaded
-    v.pause()
+    if (v.readyState < v.HAVE_METADATA) await heard(v, 'loadedmetadata')
     // Many videos start black.
-    const seeked = heard('seeked')
-    // "seeked" can come a moment before the new picture does.
-    const shown = new Promise((ok) => {
-      v.requestVideoFrameCallback?.(ok)
-      setTimeout(ok, 1000)
-    })
-    v.currentTime = Math.min(1, v.duration / 2 || 0)
-    await seeked
-    await shown
-    const small = Math.min(1, 640 / Math.max(v.videoWidth, v.videoHeight))
-    const c = document.createElement('canvas')
-    c.width = Math.round(v.videoWidth * small)
-    c.height = Math.round(v.videoHeight * small)
-    c.getContext('2d')!.drawImage(v, 0, 0, c.width, c.height)
-    return await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.85))
+    const at = Math.min(1, v.duration / 2 || 0)
+    await showMoment(v, at)
+    const still = await frameOf(v)
+    return still && (await sendCover(id, at, still)).ok ? at : null
   } catch {
     return null
   } finally {
@@ -99,7 +122,74 @@ async function stillOf(f: File): Promise<Blob | null> {
   }
 }
 
-type Uploaded = Pick<MediaItem, 'id' | 'name' | 'kind' | 'alt' | 'path' | 'width' | 'height'>
+/**
+ * Picks the moment a video's cover shows: `video` moves with it, and it is saved once the person
+ * stops there.
+ */
+export function PickCover({
+  m,
+  video,
+  onSaved,
+}: {
+  m: { id: string; cover?: number | null }
+  video: React.RefObject<HTMLVideoElement | null>
+  onSaved: (at: number) => void
+}) {
+  const [at, setAt] = React.useState(m.cover ?? 0)
+  const [length, setLength] = React.useState(0)
+  React.useEffect(() => {
+    const v = video.current
+    if (!v) return
+    const read = () => setLength(Number.isFinite(v.duration) ? v.duration : 0)
+    read()
+    v.addEventListener('durationchange', read)
+    return () => v.removeEventListener('durationchange', read)
+  }, [])
+  // The newest moment asked for: an older one still on its way is not saved.
+  const newest = React.useRef(at)
+  const pick = async (to: number) => {
+    setAt(to)
+    newest.current = to
+    const v = video.current!
+    try {
+      await showMoment(v, to)
+      await new Promise((ok) => setTimeout(ok, 400))
+      if (newest.current !== to) return
+      const still = await frameOf(v)
+      if (!still) return
+      const r = await sendCover(m.id, to, still)
+      if (!r.ok)
+        throw new Error((await r.json().catch(() => null))?.error ?? 'The cover was not saved.')
+      onSaved(to)
+      toast('Cover saved')
+    } catch (e) {
+      if (newest.current === to) toastError(e ?? new Error('This moment cannot be shown.'))
+    }
+  }
+  if (!length) return null
+  return (
+    <label className="field cover">
+      <span className="flabel">Cover</span>
+      <input
+        type="range"
+        min={0}
+        max={Math.floor(length * 10) / 10}
+        step={0.1}
+        value={at}
+        aria-valuetext={`${at} seconds in`}
+        onChange={(e) => void pick(Number(e.target.value))}
+      />
+      <span className="fhelp">
+        What Instagram and Telegram show before the video plays. Other platforms pick their own.
+      </span>
+    </label>
+  )
+}
+
+type Uploaded = Pick<
+  MediaItem,
+  'id' | 'name' | 'kind' | 'alt' | 'path' | 'width' | 'height' | 'cover'
+>
 
 /** Sends one file, a large one in pieces, and returns it as the library has it. */
 async function sendWhole(f: File, signal: AbortSignal, sent: (part: number) => void) {
@@ -165,11 +255,7 @@ async function uploadFiles(
       if (signal.aborted) break
       const got: Uploaded = await sendWhole(f, signal, upTo)
       // Before the file shows, so its picture is there; without one it shows an icon.
-      const still = got.kind === 'video' && (await stillOf(f))
-      if (still)
-        await fetch(url(`api/media/${got.id}/still`), { method: 'POST', body: still }).catch(
-          () => {},
-        )
+      if (got.kind === 'video') got.cover = await firstCover(f, got.id)
       out.push(got)
     } catch (e) {
       if (signal.aborted) break
@@ -230,7 +316,7 @@ export function Thumb({
   m,
   size = 28,
 }: {
-  m: { kind: string; path?: string; name: string }
+  m: { kind: string; path?: string; name: string; cover?: number | null }
   size?: number
 }) {
   // A video from an AI agent has no still.
@@ -242,7 +328,7 @@ export function Thumb({
       {/* A small copy (the server sends a GIF whole, so it keeps moving). */}
       <img
         className="thumb"
-        src={url(`${m.path}?thumb`)}
+        src={url(thumbOf(m))}
         alt=""
         loading="lazy"
         onError={() => setNone(true)}
@@ -480,6 +566,7 @@ function Side({ m, onDeleted }: { m: MediaItem; onDeleted: () => void }) {
     })
   }
   const side = React.useRef<HTMLElement>(null)
+  const video = React.useRef<HTMLVideoElement>(null)
   React.useEffect(() => showDetail(side.current), [])
   return (
     <aside className="med-side" aria-label="File details" ref={side}>
@@ -487,9 +574,11 @@ function Side({ m, onDeleted }: { m: MediaItem; onDeleted: () => void }) {
         {m.kind === 'video' ? (
           <video
             key={m.id}
+            ref={video}
             src={url(m.path)}
-            poster={url(`${m.path}?thumb`)}
+            poster={url(thumbOf(m))}
             controls
+            playsInline
             preload="metadata"
           />
         ) : (
@@ -497,6 +586,9 @@ function Side({ m, onDeleted }: { m: MediaItem; onDeleted: () => void }) {
         )}
       </div>
       <h3 className="med-name">{m.name}</h3>
+      {m.kind === 'video' && canDraft && (
+        <PickCover m={m} video={video} onSaved={() => void refresh()} />
+      )}
       <dl className="kv">
         <dt>Type</dt>
         <dd>

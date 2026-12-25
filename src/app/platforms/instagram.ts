@@ -274,7 +274,13 @@ export function instagramPosting(meta: MetaApi) {
           id = await container(
             ctx,
             userId,
-            { media_type: 'REELS', video_url: mediaLink(one, 'Instagram'), caption },
+            {
+              media_type: 'REELS',
+              video_url: mediaLink(one, 'Instagram'),
+              caption,
+              // Else its cover is the first frame, often a black one.
+              thumb_offset: one.cover == null ? undefined : String(Math.round(one.cover * 1000)),
+            },
             one.name,
           )
         await ready(ctx, id, media.length > 1 ? undefined : one.name)

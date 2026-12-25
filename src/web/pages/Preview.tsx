@@ -17,8 +17,20 @@ import {
 import type { LinkCard as Card } from '../../app/platforms/link-card'
 import { pickMedia } from '../../app/platforms/types'
 import { useApp } from '../ctx'
-import { accountName, clock, initial, orpc, shortDate, type State, today, url, zoned } from '../lib'
+import {
+  accountName,
+  clock,
+  initial,
+  orpc,
+  shortDate,
+  type State,
+  thumbOf,
+  today,
+  url,
+  zoned,
+} from '../lib'
 import { Icon } from '../ui'
+import { PickCover } from './Media'
 
 /** Platforms that link an address typed without https:// ("wingpost.app/docs"). */
 const LINKS_BARE = ['x', 'bluesky', 'threads', 'facebook', 'telegram']
@@ -31,6 +43,7 @@ type PvMedia = {
   path?: string
   width: number | null
   height: number | null
+  cover?: number | null
 }
 
 export function Preview({
@@ -40,6 +53,7 @@ export function Preview({
   media,
   story,
   at,
+  onCover,
 }: {
   c: Chan
   /** The post, then its thread posts (one joined part where the channel has no threads). */
@@ -48,6 +62,8 @@ export function Preview({
   media: PvMedia[]
   story: boolean
   at: Date
+  /** The cover of a video was changed; not given where it cannot be. */
+  onCover?: (id: string, at: number) => void
 }) {
   const { tz, canDraft } = useApp()
   const files = pickMedia(media, c.media)
@@ -86,7 +102,7 @@ export function Preview({
       {c.threads === 'comments' && <CardPost p={p} parts={all} />}
       {c.threads === 'messages' && <Discord p={p} parts={all} />}
       {c.look === 'instagram' ? (
-        <Instagram p={p} parts={all} />
+        <Instagram p={p} parts={all} onCover={onCover} />
       ) : (
         c.threads === false && <Telegram p={p} parts={all} />
       )}
@@ -343,11 +359,13 @@ function Pic({
   more,
   alt,
   covered = false,
+  video,
 }: {
   m: PvMedia
   more?: number
   alt: boolean
   covered?: boolean
+  video?: React.Ref<HTMLVideoElement>
 }) {
   const src = m.path ? url(m.path) : null
   return (
@@ -359,8 +377,9 @@ function Pic({
       ) : m.kind === 'video' ? (
         // iPhones show nothing of a video before it plays, except its poster.
         <video
+          ref={video}
           src={src}
-          poster={`${src}?thumb`}
+          poster={url(thumbOf(m))}
           muted
           playsInline
           preload="metadata"
@@ -697,7 +716,16 @@ function Story({ p }: { p: Look }) {
 }
 
 /** Instagram: the photo or reel first (a carousel one photo at a time), the caption after the name, the first comment under it. */
-function Instagram({ p, parts: [text, ...comments] }: { p: Look; parts: string[] }) {
+function Instagram({
+  p,
+  parts: [text, ...comments],
+  onCover,
+}: {
+  p: Look
+  parts: string[]
+  onCover?: (id: string, at: number) => void
+}) {
+  const video = React.useRef<HTMLVideoElement>(null)
   const user = p.handle.replace(/^@/, '') || p.name
   const [picked, setAt] = React.useState(0)
   const n = p.files.length
@@ -716,7 +744,7 @@ function Instagram({ p, parts: [text, ...comments] }: { p: Look; parts: string[]
       {n ? (
         <div className="pvm pvm-one pvi-pics">
           {/* It gives the shape, also while another one covers it. */}
-          <Pic m={p.files[0]} alt={false} covered={at > 0} />
+          <Pic key={p.files[0].id} m={p.files[0]} alt={false} covered={at > 0} video={video} />
           {at > 0 && (
             <div className="pvi-over">
               <Pic key={p.files[at].id} m={p.files[at]} alt={false} />
@@ -745,6 +773,14 @@ function Instagram({ p, parts: [text, ...comments] }: { p: Look; parts: string[]
         </div>
       ) : (
         <div className="pvi-none muted small">Instagram needs a photo or video.</div>
+      )}
+      {n === 1 && p.files[0].kind === 'video' && onCover && (
+        <PickCover
+          key={`${p.files[0].id}-cover`}
+          m={p.files[0]}
+          video={video}
+          onSaved={(at) => onCover(p.files[0].id, at)}
+        />
       )}
       {n > 1 && (
         <div className="pvi-dots" role="img" aria-label={`Photo ${at + 1} of ${n}`}>

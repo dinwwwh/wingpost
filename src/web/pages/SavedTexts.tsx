@@ -69,7 +69,9 @@ export function SavedTexts({
           onClick={async () => {
             if (busy || !text.trim()) return
             setBusy(true)
-            if (await act(api.texts.save({ text }), 'Text saved')) setText('')
+            // The next one may be typed already.
+            if (await act(api.texts.save({ text }), 'Text saved'))
+              setText((now) => (now === text ? '' : now))
             setBusy(false)
           }}
         >

@@ -22,12 +22,16 @@ import {
 } from './browser'
 import {
   connectAll,
+  connectInstagram,
   connectMastodon,
   connectTelegram,
+  FILM,
   mcpClient,
   mp4,
+  photo,
   PNG,
   proxyTo,
+  sendStill,
   type Server,
   serverDb,
   signIn,
@@ -1075,6 +1079,74 @@ describe('the inbox, media and analytics pages', () => {
     expect(green).toBeGreaterThan(120)
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT })
     await page.close()
+  })
+
+  test('the cover of a video is picked in Media or in the Instagram preview, and the reel goes out with it', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    await connectInstagram(c)
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'full', 'Studio')
+    await page.goto(s.base + 'media')
+    await page
+      .locator('input[type=file]')
+      .setInputFiles({ name: 'oven.mp4', mimeType: 'video/mp4', buffer: FILM })
+    const side = page.locator('.med-side')
+    await see(side.locator('.med-name'), 'oven.mp4')
+    const pic = page.locator('.mtile', { hasText: 'oven.mp4' }).locator('img')
+    await see(pic)
+    const greenOf = () =>
+      pic.evaluate(async (img: HTMLImageElement) => {
+        await img.decode()
+        const g = document.createElement('canvas').getContext('2d')!
+        g.drawImage(img, 0, 0)
+        const [r, green] = g.getImageData(5, 5, 1, 1).data
+        return green > r
+      })
+    // One second in at first.
+    expect(await greenOf()).toBe(false)
+    const cover = side.getByRole('slider', { name: 'Cover' })
+    expect(await cover.inputValue()).toBe('1')
+    await cover.fill('3')
+    await see(page.locator('.toast'), 'Cover saved')
+    await until(greenOf)
+    await shot(page, '09c-cover')
+    const film = (await c.ok('media.list')).items.find((m: any) => m.name === 'oven.mp4')
+    expect(film.cover).toBe(3)
+    const [log] = await c.ok<any[]>('audit.list', { action: 'media.cover' })
+    expect(log.summary).toBe('Changed the cover of oven.mp4')
+    // In the composer, under Instagram's preview.
+    const p = await c.ok('posts.save', {
+      channels: ['instagram'],
+      text: 'Fresh',
+      media: [{ id: film.id }],
+      action: 'draft',
+    })
+    await page.goto(`${s.base}?post=${p.id}`)
+    const dialog = page.getByRole('dialog')
+    const inPost = dialog.getByRole('slider', { name: 'Cover' })
+    expect(await inPost.inputValue()).toBe('3')
+    await inPost.fill('2.5')
+    await until(async () => (await c.ok('posts.get', { id: p.id })).media[0].cover === 2.5)
+    await shot(page, '09d-cover-in-post')
+    // It is the file's, not a change to the post still to save.
+    await page.keyboard.press('Escape')
+    await page.goto(`${s.base}?post=${p.id}`)
+    await see(dialog.getByRole('slider', { name: 'Cover' }))
+    expect(await page.locator('.toast', { hasText: 'Restored' }).count()).toBe(0)
+    await page.close()
+    await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+    try {
+      await c.ok('posts.save', { ...p, media: [{ id: film.id }], action: 'now' })
+      await waitForPost(c, p.id, 'published')
+      const sent = up.state.igContainers[up.state.igPosts[0].container]
+      expect(sent).toMatchObject({ media_type: 'REELS', thumb_offset: '2500' })
+    } finally {
+      await c.ok('settings.savePublicUrl', { url: s.base })
+    }
+    // A moment that is not in it.
+    const late = await sendStill(c, film.id, photo(90, 160), 9)
+    expect(await late.json()).toEqual({ error: 'Pick a moment in the video.' })
   })
 
   test('a conversation is found by what was said or who said it, and the filters say where it is', async () => {

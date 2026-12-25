@@ -54,6 +54,7 @@ type M = {
   path?: string
   width: number | null
   height: number | null
+  cover?: number | null
 }
 /** What a new post starts from: a post as shown. */
 type Copy = Pick<Post, 'text' | 'thread' | 'firstComment' | 'overrides' | 'channels' | 'story'> & {
@@ -144,7 +145,7 @@ type Unsent = {
 const unsentKey = (post: Post | null) => (post ? `${UNSENT}:${post.id}` : UNSENT)
 /** The files as kept with unsent words: what the composer shows of them. */
 const files = (ms: M[]) =>
-  ms.map(({ id, name, kind, alt, path, width, height }) => ({
+  ms.map(({ id, name, kind, alt, path, width, height, cover }) => ({
     id,
     name,
     kind,
@@ -152,6 +153,7 @@ const files = (ms: M[]) =>
     path,
     width,
     height,
+    cover,
   }))
 const asSaved = (post: Copy): Unsent => ({
   text: post.text,
@@ -310,6 +312,9 @@ function Editor({
   const [tabPick, setTab] = React.useState<string>(
     init.show && ov[init.show] !== undefined ? init.show : 'all',
   )
+  // A video's cover is the file's, saved at once: not a change to the post.
+  const [covers, setCovers] = React.useState<Record<string, number>>({})
+  const shown = media.map((m) => (m.id in covers ? { ...m, cover: covers[m.id] } : m))
   const [pv, setPv] = React.useState<string | null>(init.show ?? null)
   const [libOpen, setLibOpen] = React.useState(false)
   const [libWords, setLibWords] = React.useState('')
@@ -793,7 +798,7 @@ function Editor({
               />
               {media.length > 0 && (
                 <div className="media">
-                  {media.map((m, i) => (
+                  {shown.map((m, i) => (
                     <div key={m.id} className="mitem">
                       <div className="mthumb">
                         <Thumb m={m} size={16} />
@@ -1219,7 +1224,15 @@ function Editor({
               parts={pvParts}
               firstComment={pvC.firstComment && fcOn ? fc : null}
               story={story}
-              media={media}
+              media={shown}
+              onCover={
+                readOnly
+                  ? undefined
+                  : (id, at) => {
+                      setCovers((c) => ({ ...c, [id]: at }))
+                      void refresh()
+                    }
+              }
               at={post?.publishedAt ?? when ?? new Date()}
             />
           ) : (

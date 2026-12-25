@@ -141,7 +141,8 @@ export function Mcp() {
     await one(() =>
       act(api.tokens.create({ name: name.trim(), scope }), (r) => {
         setMade({ id: r.row.id, name: r.row.name, token: r.token })
-        setName('')
+        // The next one may be typed already.
+        setName((now) => (now === name ? '' : now))
       }),
     )
   }

@@ -57,6 +57,8 @@ export type MediaFile = {
   height?: number | null
   /** A video's length, when its header says. */
   seconds?: number | null
+  /** The moment its cover shows, in seconds, when it has one. */
+  cover?: number | null
   /** A small JPEG of a video, when it has one. */
   still(): Promise<Blob | null>
   /**
