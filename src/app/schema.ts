@@ -12,7 +12,7 @@ import {
   unique,
 } from 'drizzle-orm/sqlite-core'
 
-import type { Music, Poll } from './platforms/types'
+import { type Music, type Poll, REPLY_FROM } from './platforms/types'
 import { REPEATS } from './time'
 
 const CHANNEL_STATUSES = ['off', 'need', 'ready', 'ok', 'expired'] as const
@@ -72,6 +72,8 @@ export const posts = sqliteTable(
     trial: integer({ mode: 'boolean' }).notNull().default(false),
     /** The song that plays with its one video, where the platform has them (Instagram). */
     music: text({ mode: 'json' }).$type<Music>(),
+    /** Who can reply, where the platform can say so (X, Threads, Bluesky). Null: everyone. */
+    replyFrom: text({ enum: REPLY_FROM }),
     /** Words shown in place of the post until it is opened, where the platform has them (Mastodon). */
     warning: text(),
     /** Goes out again: once it is out (or failed), a copy due at the next time takes this over. */

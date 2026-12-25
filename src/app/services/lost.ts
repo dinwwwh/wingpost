@@ -63,6 +63,7 @@ export const partsOf = (
     tags: i ? [] : post.tags,
     trial: post.trial && !i,
     music: (p.music && !i && post.music) || undefined,
+    replyFrom: (p.replyFrom && !i && post.replyFrom) || undefined,
     warning: (p.warnings && post.warning) || undefined,
     poll:
       i || !post.poll

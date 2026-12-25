@@ -78,6 +78,9 @@ const postInput = z.strictObject({
   instagram_music: f.music.describe(
     'A song from find_music that plays with its one video on Instagram (channels with music in list_channels; not for a story). only: true leaves out the sound of the video itself. Other channels get the video as it is. null takes it off',
   ),
+  who_can_reply: f.replyFrom.describe(
+    'Who can reply on X, Threads and Bluesky (channels with who_can_reply in list_channels): "following" = people the account follows, "mentioned" = only people the post mentions, so nobody when it mentions nobody. null lets everyone reply',
+  ),
   content_warning: f.warning.describe(
     'A content warning ("Film spoilers") shown in place of the post until someone opens it (channels with content_warning in list_channels). Counts toward the limit. Other channels get the post without it. null takes it off',
   ),
@@ -182,6 +185,7 @@ const toSave = (
     tags: a.instagram_tags,
     trial: a.instagram_trial_reel,
     music: a.instagram_music,
+    replyFrom: a.who_can_reply,
     warning: a.content_warning,
     poll: a.poll,
     repeat: a.repeat,
@@ -204,6 +208,7 @@ const fromPost = (p: posts.PostDTO): PostArgs => ({
   instagram_tags: p.tags,
   instagram_trial_reel: p.trial,
   instagram_music: p.music,
+  who_can_reply: p.replyFrom,
   content_warning: p.warning,
   poll: p.poll,
   repeat: p.repeat,
@@ -250,6 +255,7 @@ const slim = (p: posts.PostDTO) => ({
   instagram_tags: p.tags,
   instagram_trial_reel: p.trial,
   instagram_music: p.music,
+  who_can_reply: p.replyFrom,
   content_warning: p.warning,
   poll: p.poll,
   repeat: p.repeat,
@@ -406,6 +412,7 @@ const ALL: Tool[] = [
         tags: c.tags,
         trial_reels: c.trial,
         music: c.music,
+        who_can_reply: c.replyFrom,
         content_warning: c.warnings,
         /** The text of a post can be changed once it is out. */
         can_edit_published: c.edits,

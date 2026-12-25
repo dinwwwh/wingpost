@@ -15,7 +15,7 @@ import {
   pickMedia,
   type Platform,
   type PlatformCtx,
-  type Poll,
+  type PublishPart,
   type RemoteReply,
   sentNothing,
   SetupError,
@@ -61,16 +61,16 @@ async function mediaContainer(
 async function container(
   ctx: PlatformCtx,
   user: string,
-  text: string,
+  { text, ai, poll, replyFrom }: PublishPart,
   media: MediaFile[],
   replyTo?: string,
-  ai = false,
-  poll?: Poll,
 ): Promise<string> {
   const base = {
     text: text || undefined,
     reply_to_id: replyTo,
     is_made_with_ai: ai ? 'true' : undefined,
+    reply_control:
+      replyFrom && { following: 'accounts_you_follow', mentioned: 'mentioned_only' }[replyFrom],
   }
   if (!media.length) {
     const answers = poll?.options.map((o, i) => [`option_${'abcd'[i]}`, o])
@@ -122,6 +122,7 @@ export const threads: Platform = {
   id: 'threads',
   name: 'Threads',
   short: '@',
+  replyFrom: true,
   limit: 500,
   maxLinks: 5,
   about: 'Post to your Threads profile.',
@@ -264,15 +265,7 @@ export const threads: Platform = {
           )
         throw e
       }
-      const c = await container(
-        ctx,
-        userId,
-        part.text,
-        media,
-        ids[i - 1],
-        part.ai,
-        part.poll,
-      ).catch(gone)
+      const c = await container(ctx, userId, part, media, ids[i - 1]).catch(gone)
       progress.sending(i)
       ids[i] = await send(ctx, userId, c, i > 0).catch(gone)
       progress.created(i, ids[i])
@@ -336,7 +329,7 @@ export const threads: Platform = {
   async reply(ctx, replyRef, text) {
     const { userId } = tokenOf(ctx)
     // Only a draft until published: if making it fails, nothing went out.
-    const c = await container(ctx, userId, text, [], replyRef).catch((e) => {
+    const c = await container(ctx, userId, { text, media: [] }, [], replyRef).catch((e) => {
       throw sentNothing(e)
     })
     return { id: await send(ctx, userId, c) }

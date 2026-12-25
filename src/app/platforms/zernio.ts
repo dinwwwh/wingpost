@@ -257,6 +257,7 @@ function through(
     tags: (native.tags && p.tags) || [],
     trial: native.trial && p.trial,
     music: net === 'instagram' ? p.music : undefined,
+    replyFrom: net === 'twitter' ? p.replyFrom : undefined,
   })
 
   /**
@@ -266,7 +267,7 @@ function through(
    */
   const keyOf = (accountId: string, parts: PublishPart[], key: string) => {
     const { story, ai, poll } = parts[0]
-    const { collaborators, tags, trial, music } = has(parts[0])
+    const { collaborators, tags, trial, music, replyFrom } = has(parts[0])
     const whole = [
       accountId,
       parts.map((p) => [p.text, p.media.map((m) => [m.id, m.alt, m.cover])]),
@@ -277,6 +278,7 @@ function through(
       ...(poll ? [poll] : []),
       ...(trial ? ['trial'] : []),
       ...(music ? [music] : []),
+      ...(replyFrom ? [{ replyFrom }] : []),
     ]
     return `${key}|${Bun.hash(JSON.stringify(whole)).toString(36)}`
   }
@@ -430,6 +432,7 @@ function through(
             link: async (ctx, id) => (await sounds(ctx, `/${encodeURIComponent(id)}`)).downloadUrl,
           }
         : undefined,
+    replyFrom: net === 'twitter',
     covers: net === 'instagram',
     linkCost: undefined,
     // Zernio splits nothing: a Facebook or LinkedIn thread is joined, and one comment goes under it.
@@ -484,7 +487,7 @@ function through(
     async publish(ctx, parts, progress) {
       const t = tokenOf(ctx)
       const { story, ai, poll } = parts[0]
-      const { collaborators, tags, trial, music } = has(parts[0])
+      const { collaborators, tags, trial, music, replyFrom } = has(parts[0])
       const key = keyOf(t.accountId, parts, progress.key(0))
       // A post made on an earlier try (its answer lost, or Zernio still busy) is the same post.
       let post: ZPost | undefined = progress.done[0]
@@ -524,6 +527,9 @@ function through(
           // It leaves the places out itself where a video takes none.
           ...(tags.length && { userTags: tagSpots(tags) }),
           ...(trial && { trialParams: { graduationStrategy: 'SS_PERFORMANCE' } }),
+          ...(replyFrom && {
+            replySettings: { following: 'following', mentioned: 'mentionedUsers' }[replyFrom],
+          }),
           ...(music && {
             audioConfiguration: { audioId: music.id, videoVolume: music.only ? 0 : 100 },
           }),

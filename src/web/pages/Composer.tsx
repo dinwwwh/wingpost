@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { DialogTitle } from '@ui-sdk/react/dialog'
 import * as React from 'react'
 
-import type { Poll } from '../../app/platforms/types'
+import type { Poll, ReplyFrom } from '../../app/platforms/types'
 import { PickChannels, useApp, useRoute } from '../ctx'
 import {
   accountName,
@@ -128,7 +128,7 @@ export function Composer({ init, onClose }: { init: ComposeInit; onClose: () => 
 /** Puts the keyboard in a part just added: its first field, else its switch. */
 const focusIn = (el: HTMLElement | null) =>
   (
-    el?.querySelector<HTMLElement>('textarea, input[type=text]') ??
+    el?.querySelector<HTMLElement>('textarea, input[type=text], select') ??
     el?.querySelector<HTMLElement>('[role=switch]') ??
     el
   )?.focus()
@@ -248,6 +248,8 @@ function Editor({
   const [trial, setTrial] = React.useState(!!start?.trial)
   const [musicOn, setMusicOn] = React.useState(!!start?.music)
   const [music, setMusic] = React.useState(start?.music ?? null)
+  // Null: everyone.
+  const [replyFrom, setReplyFrom] = React.useState<ReplyFrom | null>(start?.replyFrom ?? null)
   // Null: none.
   const [warning, setWarning] = React.useState(start?.warning ?? null)
   // Null: goes out once.
@@ -301,6 +303,7 @@ function Editor({
     tags: withAt(usernames(tags ?? '')) || undefined,
     trial: trial || undefined,
     music: (musicOn && music) || undefined,
+    replyFrom: replyFrom ?? undefined,
     warning: warning?.trim() || undefined,
     repeat: repeat ?? undefined,
   }
@@ -430,6 +433,7 @@ function Editor({
   const musicC = selC.filter((c) => c.music)
   const canPlay = reel && musicC.length > 0
   const song = canPlay && musicOn ? music : null
+  const replyC = selC.filter((c) => c.replyFrom)
   const canInvite = !story && !trying && selC.some((c) => c.collaborators)
   const invited = canInvite ? usernames(collabs ?? '') : []
   const canTag = selC.some((c) => c.tags)
@@ -512,6 +516,13 @@ function Editor({
         setMusicOn(on)
         if (on) setPv(musicC[0].id)
       },
+    },
+    {
+      id: 'replies',
+      name: 'Who can reply',
+      can: !story && replyC.length > 0,
+      on: replyFrom !== null,
+      set: (on: boolean) => setReplyFrom(on ? 'following' : null),
     },
     {
       id: 'warning',
@@ -607,6 +618,7 @@ function Editor({
     tags: tagged,
     trial: trying,
     music: song,
+    replyFrom,
     warning: canWarn ? warning : null,
     repeat,
     media: media.map((m) => ({ id: m.id, alt: m.alt })),
@@ -1314,6 +1326,24 @@ function Editor({
               </p>
             </Extra>
           )}
+          {!story && replyC.length > 0 && replyFrom && (
+            <Extra {...extra('replies')}>
+              <select
+                className="input"
+                aria-label="Who can reply"
+                value={replyFrom}
+                disabled={readOnly}
+                onChange={(e) => setReplyFrom(e.target.value as ReplyFrom)}
+              >
+                <option value="following">People you follow</option>
+                <option value="mentioned">People you mention in the post</option>
+              </select>
+              <p className="muted small">
+                On {names(replyC)}, for the whole thread. You can always reply.
+                {replyFrom === 'mentioned' && ' Mention nobody, and nobody else can.'}
+              </p>
+            </Extra>
+          )}
           {canWarn && warning !== null && (
             <Extra {...extra('warning')}>
               <input
@@ -1518,6 +1548,7 @@ function Editor({
                   tags: usernames(tags ?? ''),
                   trial,
                   music: musicOn ? music : null,
+                  replyFrom,
                   warning,
                   repeat,
                   media,
