@@ -67,7 +67,7 @@ describe('problems sent to a chat', () => {
 
     await page.getByRole('button', { name: 'Remove the address' }).click()
     await page.getByRole('button', { name: 'Click again to remove' }).press('Enter')
-    await see(page.locator('.toast').last(), 'Address removed')
+    await see(page.locator('.toast'), 'Address removed')
     await see(box)
     const log = await c.ok('audit.list', { action: 'settings.notifications', limit: 2 })
     expect(log.map((x: any) => x.summary)).toEqual([
