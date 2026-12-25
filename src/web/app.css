@@ -116,11 +116,12 @@ a.ghost {
   margin-top: 6px;
 }
 
-/* Calendar: without the colours' names, the views stay on the same line on a tablet. */
-@media (max-width: 1270px) {
-  .legend {
-    display: none;
-  }
+/* Under the calendar: how to move a post, and at the other end what the colours mean. */
+.cal-hint {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 24px;
 }
 
 /* Queue: an open time, with the channels it is free on when that is not all of them */
