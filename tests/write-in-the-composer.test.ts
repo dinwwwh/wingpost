@@ -1787,6 +1787,34 @@ describe('the composer when an answer is lost or the post is deleted', () => {
     }
   })
 
+  test('a thread whose second part X refuses can be left as it is', async () => {
+    const thread = { text: 'One is enough', thread: ['Refused part'] }
+    up10.fail['api.x.com/2/tweets'] = {
+      status: 403,
+      body: { detail: 'No' },
+      method: 'POST',
+      after: 1,
+      times: 1,
+    }
+    const p = await api.ok('posts.save', { channels: ['x'], ...thread, action: 'now' })
+    await waitForPost(api, p.id, 'failed')
+    const { page, dialog } = await open('Enough', `?post=${p.id}`)
+    try {
+      await see(dialog.locator('.fail-acts'), 'Retry now')
+      await shot(page, 'stop-trying')
+      await dialog.getByRole('button', { name: 'Stop trying' }).click()
+      await gone(dialog)
+      expect((await api.ok('posts.get', { id: p.id })).status).toBe('published')
+      await page.goto(`${s10.base}?post=${p.id}`)
+      await see(dialog.getByRole('heading', { name: 'Published post' }))
+      await see(dialog, 'Part 2 of 2 failed (part 1 is out)')
+      await shot(page, 'stopped')
+    } finally {
+      await page.close()
+      await api.ok('posts.remove', { id: p.id })
+    }
+  })
+
   test('deleting a published post takes it down, says where it failed, and Try again finishes it', async () => {
     const p = await api.ok('posts.save', {
       channels: ['x', 'bluesky'],

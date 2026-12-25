@@ -42,6 +42,7 @@ import {
 } from './posts'
 import { notify } from './push'
 import { queuePaused, tz } from './settings'
+import { isLive } from './takedown'
 
 // Posts being published right now: a safety net so two jobs for one post can never send it twice.
 const busy = new WeakMap<Instance, Set<string>>()
@@ -473,49 +474,64 @@ export function failedOn(inst: Instance, postId: string): string[] {
 }
 
 /**
- * The person saw it there: where it was not known, the post counts as published. `sending` stays,
- * so Delete still says that only the person can take it down.
+ * The person settles a failed post. Where it may be out, they saw it there: it counts as published
+ * (`sending` stays, so Delete still says that only they can take it down). Nowhere unsure, but out
+ * on some channels: nothing more is sent, and it leaves those it never reached.
  */
 export function markPublished(inst: Instance, actor: Actor, postId: string) {
   const post = postRow(inst, postId)
-  const failed = inst.db
-    .select()
-    .from(postTargets)
-    .where(and(eq(postTargets.postId, postId), eq(postTargets.status, 'failed')))
-    .all()
-  const [seen, left] = [true, false].map((v) => failed.filter((t) => (t.sending !== null) === v))
-  if (post?.status !== 'failed' || !seen.length)
-    throw new UserError('Only a post that may be out can be marked as published.', 'CONFLICT')
-  const names = (ts: typeof failed) =>
+  const all = inst.db.select().from(postTargets).where(eq(postTargets.postId, postId)).all()
+  const failed = all.filter((t) => t.status !== 'published')
+  const unsure = failed.filter((t) => t.sending !== null)
+  const out = unsure.length ? unsure : failed.filter(isLive)
+  const left = failed.filter((t) => !out.includes(t))
+  if (post?.status !== 'failed' || !all.some(isLive))
+    throw new UserError('This post is not out anywhere.', 'CONFLICT')
+  const names = (ts: typeof all) =>
     channels.namesOf(
       inst,
       ts.map((t) => t.channelId),
     )
   const at = post.scheduledAt ?? inst.now()
+  const target = (t: (typeof all)[number]) =>
+    and(eq(postTargets.postId, postId), eq(postTargets.channelId, t.channelId))
   inst.db.transaction((tx) => {
-    for (const t of seen)
+    for (const t of out)
       tx.update(postTargets)
         .set({
           status: 'published',
-          error: null,
+          // What never went out there is still said.
+          ...(unsure.length && { error: null }),
           publishedAt: t.publishedAt ?? at,
           accountId: t.accountId ?? channels.find(inst, t.channelId)?.accountId,
         })
-        .where(and(eq(postTargets.postId, postId), eq(postTargets.channelId, t.channelId)))
+        .where(target(t))
         .run()
     const on = names(left)
+    const done = !unsure.length || !left.length
     tx.update(posts)
       .set({
         updatedAt: inst.now(),
-        ...(left.length
-          ? { failReason: left.map((t, n) => channels.line(on[n], t.error ?? 'failed')).join('\n') }
-          : { status: 'published', publishedAt: at, failReason: null }),
+        ...(done
+          ? { status: 'published', publishedAt: at, failReason: null }
+          : {
+              failReason: left.map((t, n) => channels.line(on[n], t.error ?? 'failed')).join('\n'),
+            }),
       })
       .where(eq(posts.id, postId))
       .run()
-    const p = getPost(inst, postId)
-    auditPost(inst, actor, 'post.seen', p, `Seen on ${names(seen).join(', ')}`)
-    if (!left.length) repeatLater(inst, postId)
+    // Later ones still go to every channel.
+    if (done) repeatLater(inst, postId)
+    if (!unsure.length) for (const t of left) tx.delete(postTargets).where(target(t)).run()
+    auditPost(
+      inst,
+      actor,
+      'post.seen',
+      getPost(inst, postId),
+      unsure.length
+        ? `Seen on ${names(out).join(', ')}`
+        : `Stopped trying ${names(failed).join(', ')}`,
+    )
   })
   return getPost(inst, postId)
 }

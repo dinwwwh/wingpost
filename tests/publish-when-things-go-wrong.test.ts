@@ -338,12 +338,36 @@ describe('a post is never sent twice', () => {
       status: 'failed',
       failReason: 'Bluesky post failed (400): No',
     })
-    expect((await c.call('posts.markPublished', { id })).status).toBe(409)
     await c.ok('posts.retry', { id })
     await final(id, 'published')
     expect(tweets(text)).toHaveLength(1)
     const log = (await c.ok<any[]>('audit.list', { q: text })).map((x: any) => x.summary)
     expect(log).toContain(`Marked “${text}” on Bluesky and X as published. Seen on X`)
+  })
+
+  test('a post that X refused and Bluesky took can be left at that; later ones still go to X', async () => {
+    up.fail['api.x.com/2/tweets'] = { status: 403, body: { detail: 'No' }, method: 'POST' }
+    const text = 'Fine without X'
+    const post = { channels: ['x', 'bluesky'], text, repeat: 'week', action: 'now' }
+    const { id } = await c.ok('posts.save', post)
+    await final(id, 'failed')
+    expect(await c.ok('posts.markPublished', { id })).toMatchObject({
+      status: 'published',
+      channels: ['bluesky'],
+      failReason: null,
+    })
+    const [log] = await c.ok<any[]>('audit.list', { action: 'post.seen' })
+    expect(log.summary).toBe(`Marked “${text}” on Bluesky as published. Stopped trying X`)
+    const [next] = (await c.ok('posts.list', { status: ['scheduled'] })).filter(
+      (p: any) => p.text === text,
+    )
+    expect(next.channels.toSorted()).toEqual(['bluesky', 'x'])
+    await c.ok('posts.remove', { id: next.id })
+    // Out nowhere, there is nothing to leave it at.
+    up.fail['api.x.com/2/tweets'] = { status: 403, body: { detail: 'No' }, method: 'POST' }
+    const none = await c.ok('posts.save', { channels: ['x'], text: 'Nowhere', action: 'now' })
+    await final(none.id, 'failed')
+    expect((await c.call('posts.markPublished', { id: none.id })).status).toBe(409)
   })
 
   test('a post "Not sure X got" is not sent to X again when moved on the calendar', async () => {

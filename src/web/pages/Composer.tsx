@@ -545,7 +545,9 @@ function Editor({
       onClose()
     else setBusy(false)
   }
-  async function markPublished() {
+  /** A failed post that is out, at least on some channels: no more is sent. */
+  const unsure = !!post?.targets.some((t) => t.status === 'failed' && t.sending !== null)
+  async function settle() {
     setBusy(true)
     if (await act(api.posts.markPublished({ id: post!.id }), 'Marked as published')) onClose()
     else setBusy(false)
@@ -647,17 +649,11 @@ function Editor({
                     Retry now
                   </button>
                 )}
-                {canWrite &&
-                  post.targets.some((t) => t.status === 'failed' && t.sending !== null) && (
-                    <button
-                      type="button"
-                      className="btn sm"
-                      disabled={held}
-                      onClick={markPublished}
-                    >
-                      Mark as published
-                    </button>
-                  )}
+                {canWrite && (unsure || partOut) && (
+                  <button type="button" className="btn sm" disabled={held} onClick={settle}>
+                    {unsure ? 'Mark as published' : 'Stop trying'}
+                  </button>
+                )}
               </div>
             </div>
           )}
