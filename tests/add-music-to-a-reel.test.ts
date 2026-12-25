@@ -108,6 +108,10 @@ describe('music on a reel', () => {
     const hear = (id: string, headers: Record<string, string> = {}) =>
       fetch(`${s.base}api/song?channel=instagram-fb&id=${id}`, { headers })
     const cookie = { cookie: c.cookie }
+    up.clear()
+    // It did not come: the next click asks for it again.
+    up.fail['files.example/song.wav'] = { status: 503, body: {} }
+    expect((await hear(PAPER.id, cookie)).status).toBe(400)
     const whole = await hear(PAPER.id, cookie)
     expect([whole.status, whole.headers.get('content-type')]).toEqual([200, 'audio/wav'])
     expect((await whole.arrayBuffer()).byteLength).toBe(up.state.song.length)
@@ -119,12 +123,26 @@ describe('music on a reel', () => {
     expect(await first.text()).toBe('RI')
     const rest = await hear(PAPER.id, { ...cookie, range: 'bytes=44-' })
     expect((await rest.arrayBuffer()).byteLength).toBe(up.state.song.length - 44)
+    expect(up.find((x) => x.path === '/song.wav')).toHaveLength(2)
     expect((await hear(PAPER.id)).status).toBe(401)
     const none = await hear('1700002', cookie)
     expect([none.status, (await none.json()).error]).toEqual([
       400,
       'This song can only be heard in the Instagram app.',
     ])
+  })
+
+  test('when Instagram asks to wait, it is not asked again at once', async () => {
+    const c = await ready()
+    const find = () => c.call('posts.music', { channel: 'instagram-fb', words: '' })
+    up.fail['audio'] = { status: 429, body: {} }
+    expect((await find()).error).not.toBeNull()
+    up.clear()
+    expect((await find()).error.message).toBe('Instagram asked to wait. Try again in some minutes.')
+    expect(up.find(() => true)).toEqual([])
+    // Test asks again at once.
+    await c.ok('channels.test', { id: 'instagram-fb' })
+    expect((await find()).data).toHaveLength(2)
   })
 
   test('an AI agent finds a song and puts it on a post, and an edit keeps it', async () => {

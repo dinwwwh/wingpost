@@ -293,11 +293,13 @@ describe('new articles from a blog', () => {
     up.state.feeds['/feed.xml'] = feed(`
       <item><guid>https://social.example/@ana/1</guid><description>&lt;p&gt;Rain &amp;amp; tea.&lt;/p&gt;&lt;p&gt;See &lt;a href="https://a.example"&gt;&lt;span&gt;https://&lt;/span&gt;a.example&lt;/a&gt;&lt;/p&gt;</description></item>
       <item><guid>https://social.example/@ana/2</guid></item>
+      <item><guid>https://social.example/@ana/6</guid><summary>&lt;p&gt;&lt;br&gt;&lt;/p&gt;</summary><content>2 &lt; 3 and 4 &gt; 1</content></item>
       <item><guid>3</guid><title>No link</title></item>
       <item><guid>4</guid><title>Broken link</title><link>https://[a</link></item>
       <item><guid>5</guid></item>`)
     await look()
     expect(await texts()).toEqual([
+      '2 < 3 and 4 > 1\n\nhttps://social.example/@ana/6',
       'Broken link',
       'No link',
       'Rain & tea. See https://a.example\n\nhttps://social.example/@ana/1',
