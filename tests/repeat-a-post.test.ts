@@ -198,8 +198,10 @@ describe('a post that repeats', () => {
     await dialog.getByLabel('Repeat').selectOption('Every week')
     await see(dialog.getByText('Goes out again'), '9:15 AM')
     await dialog.getByRole('button', { name: 'Publish now' }).click()
-    await until(async () => (await waiting()).some((p) => p.text === 'Monday notes'))
-    const [next] = await waiting()
+    // Not the post itself, about to go out.
+    const next = await until(async () =>
+      (await waiting()).find((p) => +new Date(p.scheduledAt) > Date.now() + DAY),
+    )
     expect([dayIn(ZONE, new Date(next.scheduledAt)), clock(next.scheduledAt)]).toEqual([
       dayIn(ZONE, Date.now() + 9 * DAY),
       '09:15',
