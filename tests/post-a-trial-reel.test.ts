@@ -132,6 +132,7 @@ describe('trial reels on Instagram', () => {
     const offer = dialog.getByRole('button', { name: 'Trial reel' })
     const on = dialog.getByRole('switch', { name: 'Trial reel' })
     await dialog.getByLabel('Post text').fill('A first cut')
+    await dialog.getByRole('button', { name: 'More options' }).click()
     await see(dialog.getByRole('button', { name: 'Collaborators' }))
     expect(await offer.count()).toBe(0)
     await dialog

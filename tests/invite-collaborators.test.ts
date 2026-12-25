@@ -154,6 +154,7 @@ describe('collaborators on Instagram', () => {
     const names = dialog.getByLabel('Instagram usernames')
     const preview = dialog.locator('.pv')
     await dialog.getByLabel('Post text').fill('A cake for two')
+    await dialog.getByRole('button', { name: 'More options' }).click()
     await dialog.getByRole('button', { name: 'Collaborators' }).click()
     await page.keyboard.type('@Anna.Bakes')
     await see(preview, 'and anna.bakes')

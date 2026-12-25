@@ -118,6 +118,7 @@ describe('a content warning on Mastodon', () => {
     const on = dialog.getByRole('switch', { name: 'Content warning' })
     const words = dialog.getByRole('textbox', { name: 'Content warning' })
     await dialog.getByLabel('Post text').fill('The ship sinks')
+    await dialog.getByRole('button', { name: 'More options' }).click()
     await see(offer)
     await dialog.getByRole('button', { name: 'Mastodon', exact: true }).click()
     await see(dialog.getByRole('button', { name: 'First comment' }))

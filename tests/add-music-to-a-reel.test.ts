@@ -160,6 +160,7 @@ describe('music on a reel', () => {
     await page.getByRole('button', { name: 'New post', exact: true }).click()
     const dialog = page.getByRole('dialog')
     await dialog.getByLabel('Post text').fill('Sailing home')
+    await dialog.getByRole('button', { name: 'More options' }).click()
     const offer = dialog.getByRole('button', { name: 'Music', exact: true })
     expect(await offer.count()).toBe(0)
     await dialog

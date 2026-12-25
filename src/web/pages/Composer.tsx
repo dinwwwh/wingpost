@@ -134,6 +134,10 @@ const focusIn = (el: HTMLElement | null) =>
   )?.focus()
 
 /** One of the extras a post has: its switch takes it off. */
+/** The options a new composer offers at once; the others are behind More options. */
+const COMMON = ['fc', 'poll', 'story']
+const MORE = 'composer:more'
+
 const Extra = ({
   id,
   name,
@@ -547,8 +551,29 @@ function Editor({
   React.useEffect(() => {
     if (turned) focusIn(document.getElementById(turned))
   }, [turned])
+  // Three that suit most posts, then those for one platform or another. Asked for once, all of
+  // them show from then on.
+  const [more, setMore] = React.useState(() => {
+    try {
+      return !!localStorage.getItem(MORE)
+    } catch {
+      return false
+    }
+  })
+  const offered = extras.filter((x) => x.can && !x.on)
+  const rare = offered.filter((x) => !COMMON.includes(x.id))
+  const hidden = more || rare.length < 2 ? [] : rare
+  function showMore() {
+    setMore(true)
+    setTurned(`add-${rare[0].id}`)
+    try {
+      localStorage.setItem(MORE, '1')
+    } catch {}
+  }
   const turn = (x: (typeof extras)[number], on: boolean) => {
     x.set(on)
+    // Its button is there to turn it on again.
+    if (!on) setMore(true)
     setTurned(`${on ? 'x' : 'add'}-${x.id}`)
   }
   const extra = (id: string) => {
@@ -1189,21 +1214,24 @@ function Editor({
                 </button>
               )}
               {!readOnly &&
-                extras.map(
-                  (x) =>
-                    x.can &&
-                    !x.on && (
-                      <button
-                        key={x.id}
-                        id={`add-${x.id}`}
-                        type="button"
-                        className="btn sm"
-                        onClick={() => turn(x, true)}
-                      >
-                        <Icon n="plus" /> {x.name}
-                      </button>
-                    ),
-                )}
+                offered
+                  .filter((x) => !hidden.includes(x))
+                  .map((x) => (
+                    <button
+                      key={x.id}
+                      id={`add-${x.id}`}
+                      type="button"
+                      className="btn sm"
+                      onClick={() => turn(x, true)}
+                    >
+                      <Icon n="plus" /> {x.name}
+                    </button>
+                  ))}
+              {!readOnly && hidden.length > 0 && (
+                <button type="button" className="btn sm" onClick={showMore}>
+                  <Icon n="more" /> More options
+                </button>
+              )}
               {threadNote && <span className="muted small">{threadNote}</span>}
             </div>
             {!readOnly && costly && (

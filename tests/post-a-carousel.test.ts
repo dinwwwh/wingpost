@@ -180,6 +180,7 @@ describe('a carousel on LinkedIn', () => {
         .first()
         .setInputFiles({ name, mimeType: 'image/png', buffer: photo(800, 1000, false, true) })
     await add('step-1.png')
+    await dialog.getByRole('button', { name: 'More options' }).click()
     const turnOn = dialog.getByRole('button', { name: 'Carousel on LinkedIn' })
     await see(dialog.getByRole('button', { name: 'Made with AI' }))
     expect(await turnOn.count()).toBe(0)

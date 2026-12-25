@@ -163,6 +163,7 @@ describe('tagging people on Instagram', () => {
     const names = dialog.getByLabel('People to tag')
     const shown = dialog.locator('.pvi-tag')
     await dialog.getByLabel('Post text').fill('A cake for two')
+    await dialog.getByRole('button', { name: 'More options' }).click()
     await dialog.getByRole('button', { name: 'Tag people' }).click()
     await page.keyboard.type('@Anna.Bakes, ben_99, @anna.bakes')
     await see(shown.nth(1), 'ben_99')
