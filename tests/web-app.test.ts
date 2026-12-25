@@ -591,6 +591,26 @@ describe('the web app', () => {
     await ctx.close()
   })
 
+  test('on a slow line, a device signed in before opens without waiting for one answer after another', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    const ctx = await browser.newContext()
+    const page = track(await ctx.newPage())
+    await login(page, 'full', 'Slow phone')
+    // Who you are is not answered until the workspace is asked for too.
+    const asked = Promise.withResolvers<void>()
+    await page.route('**/api/rpc/state', (r) => (asked.resolve(), r.continue()))
+    await page.route('**/api/rpc/auth/me', async (r) => (await asked.promise, r.continue()))
+    await page.goto(s.base)
+    await see(page.getByRole('heading', { name: 'Calendar' }))
+    // Signed out from another device meanwhile, it still goes to the sign-in screen.
+    const { id } = (await c.ok<any[]>('access.sessions')).find((x) => x.name === 'Slow phone')
+    await c.ok('access.revoke', { id })
+    await page.reload()
+    await see(page.locator('#code-in'))
+    await ctx.close()
+  })
+
   test('a device can hear only of what goes wrong, also after signing in again', async () => {
     const own = await startServer({ upstream: up.url })
     const { ctx, sub } = await pushBrowser()

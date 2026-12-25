@@ -314,6 +314,11 @@ class Broken extends React.Component<{ children: React.ReactNode }, { err?: unkn
   }
 }
 
+// Signed in here before, so likely still: asked for beside who you are, not after it, which opens
+// the app one round trip sooner on a slow line.
+try {
+  if (localStorage.getItem(SHOW)) void queryClient.prefetchQuery(orpc.state.queryOptions())
+} catch {}
 document.body.classList.add('root')
 createRoot(document.getElementById('root')!).render(
   <Broken>

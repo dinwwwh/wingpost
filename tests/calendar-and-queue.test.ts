@@ -490,6 +490,11 @@ describe('the calendar and the queue', () => {
     await api.ok('channels.setPostingTimes', { id: 'bluesky', times: ['15:47'] })
     const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
     await login(page, 'full', 'Laptop')
+    // The posts come late: the days still show all at once, not today alone first.
+    await page.route('**/api/rpc/posts/list', async (r) => {
+      await Bun.sleep(500)
+      await r.continue()
+    })
     await page.getByRole('button', { name: /^Queue/ }).click()
     const days = page.locator('.qg', { has: page.locator('.qopen', { hasText: '3:47 PM' }) })
     await see(days)

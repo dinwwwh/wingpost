@@ -105,8 +105,9 @@ export function Queue() {
   // and under the next 7 days even with none (as far as the posts listed so far reach).
   const last = [...byDay.keys()].at(-1) ?? t
   const all = !!q.data && q.data.length < limit
+  // Once the posts are there: else today is asked for and shown alone first.
   const openDates =
-    filter === 'scheduled' && canDraft && !find
+    q.data && filter === 'scheduled' && canDraft && !find
       ? [
           ...new Set([
             ...[...byDay.keys()].filter((d) => d >= t),
