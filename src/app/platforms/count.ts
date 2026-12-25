@@ -10,6 +10,8 @@ export const graphemes = (s: string) => {
   for (const _ of seg.segment(s)) n++
   return n
 }
+/** Counted as the platforms count alt text and answers: each letter and mark, not what shows as one. */
+export const letters = (s: string) => Array.from(s).length
 /** The first `n` characters as people see them: an emoji is never cut in half. */
 export function cut(s: string, n: number) {
   let out = ''

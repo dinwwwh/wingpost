@@ -33,6 +33,7 @@ import {
   askFor,
   bytesFor,
   countFor,
+  letters,
   linkCount,
   MAX_ALT,
   MAX_THREAD,
@@ -45,8 +46,8 @@ import { media, postMedia, posts, type PostStatus, postTargets } from '../schema
 import { addDays, fromZoned, zoned } from '../time'
 import { auditPost } from './audit'
 import * as channels from './channels'
+import { fileProblems } from './file-problems'
 import * as lost from './lost'
-import { maxPixels, shrinks, tooLarge } from './media'
 import { general, queuePaused, tz } from './settings'
 import * as takedown from './takedown'
 
@@ -508,7 +509,6 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     { story: !!input.story, carousel: input.carousel ?? was?.carousel ?? false },
     media,
   )
-  const vids = media.filter((m) => m.kind === 'video').length
   const names = channels.namesOf(inst, due)
   if (input.story) {
     if (!input.media?.length) out.push('A story needs a photo or video.')
@@ -650,101 +650,7 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     }
     // Found out now, not when the post is due.
     if (takes.byUrl && media.length && !reachable(inst.baseUrl)) out.push(needsPublicUrl(name))
-    if (input.story && p.aiLabel === 'no photo stories' && vids < media.length && ai)
-      out.push(
-        `${name} has no “made with AI” label for a photo story. Take it off, or turn off Made with AI.`,
-      )
-    if (vids > 1 && !takes.mixed) out.push(`${name} takes one video in a post.`)
-    else if (vids && media.length > 1 && !takes.mixed)
-      out.push(`${name} takes one video on its own, with no images.`)
-    else if (takes.gifAlone && media.length > 1 && media.some((m) => m.mime === 'image/gif'))
-      out.push(`${name} takes one GIF on its own, with no other files.`)
-    if (takes.mixed ? media.length > takes.maxImages : media.length - vids > takes.maxImages)
-      out.push(
-        `${name} takes ${
-          input.story && takes.maxImages === 1
-            ? 'one photo or video in a story'
-            : `at most ${takes.maxImages} ${takes.mixed ? 'photos and videos' : 'images'}`
-        }.`,
-      )
-    // A photo that is too big, or of a type the channel does not show, goes out as a JPEG copy,
-    // where the file is sent itself or a JPEG copy is.
-    const copies = (m: (typeof media)[number]) =>
-      m.kind === 'image' && shrinks(m.mime) && (!takes.byUrl || !!takes.jpeg)
-    // A photo that goes out smaller counts at its smaller size.
-    const total = media.reduce(
-      (n, m) =>
-        n + (copies(m) && takes.maxImageBytes ? Math.min(m.size, takes.maxImageBytes) : m.size),
-      0,
-    )
-    if (takes.maxTotalBytes && total > takes.maxTotalBytes)
-      out.push(
-        `These files are ${mb(total)} MB together; ${name} takes ${mb(takes.maxTotalBytes)} MB in one post.`,
-      )
-    for (const m of media) {
-      const copy = copies(m)
-      const types = m.kind === 'video' ? takes.videoTypes : takes.imageTypes
-      const wrongType = !!types && !types.includes(m.mime) && !copy
-      if (wrongType)
-        out.push(
-          as === 'carousel' && p.carousel
-            ? `${m.name} is a GIF, which a carousel on ${name} cannot show.`
-            : `${m.name}: ${name} takes only ${orList(types.map(typeName))} ${m.kind}s.`,
-        )
-      const max =
-        m.kind === 'video'
-          ? takes.maxVideoBytes
-          : (m.mime === 'image/gif' && takes.maxGifBytes) || takes.maxImageBytes
-      // A file that cannot go at all is not also too big.
-      if (max && m.size > max && !copy && !wrongType)
-        out.push(`${m.name} is larger than ${mb(max)} MB, the ${name} limit.`)
-      // A JPEG copy has no see-through parts: they would show black.
-      const big = tooLarge(m, takes)
-      // A photo goes smaller; a GIF or a video cannot.
-      const most = maxPixels(m, takes)
-      if (most && (m.width ?? 0) * (m.height ?? 0) > most && !copy)
-        out.push(
-          `${m.name} is ${m.width} × ${m.height} pixels; ${name} takes ${m.kind === 'video' ? 'videos' : m.mime === 'image/gif' ? 'GIFs' : 'images'} up to ${+(most / 1_000_000).toFixed(1)} megapixels.`,
-        )
-      const asJpeg = takes.byUrl
-        ? !!takes.jpeg
-        : (!!types && !types.includes(m.mime)) || (!!max && m.size > max) || big
-      if (copy && m.seeThrough && asJpeg)
-        out.push(
-          `${m.name} has see-through parts, which would show black on ${name}. Save it with a background first.`,
-        )
-      const alt = letters(m.alt ?? '')
-      const sendsAlt = m.kind === 'image' || takes.videoAlt !== false
-      if (takes.maxAlt && sendsAlt && alt > takes.maxAlt)
-        out.push(
-          `${m.name}: its alt text is ${alt.toLocaleString('en-US')} characters; ${name} takes up to ${takes.maxAlt.toLocaleString('en-US')}.`,
-        )
-      const longest =
-        m.kind === 'video' &&
-        ((media.length > 1 && takes.maxMixedVideoSeconds) || takes.maxVideoSeconds)
-      if (longest && m.seconds && m.seconds > longest)
-        out.push(
-          `${m.name} is ${clock(m.seconds)} long; ${name} takes videos up to ${clock(longest)}${longest === takes.maxMixedVideoSeconds ? ' with other files' : ''}.`,
-        )
-      const shortest = m.kind === 'video' && takes.minVideoSeconds
-      if (shortest && m.seconds != null && m.seconds < shortest)
-        out.push(
-          `${m.name} is ${Math.floor(m.seconds * 10) / 10} s long; ${name} takes videos of ${shortest} s or more.`,
-        )
-      const [narrowest, widest] = takes.aspect ?? []
-      // A GIF goes as an animation (Telegram), not a photo: the photo shape rule is not its.
-      const ratio =
-        m.kind === 'image' && m.mime !== 'image/gif' && m.width && m.height ? m.width / m.height : 1
-      // A pixel more or less from cropping is fine.
-      if (narrowest && ratio < shape(narrowest) * 0.998)
-        out.push(
-          `${m.name} is too tall for ${name}, which takes photos up to ${narrowest}. Crop it first.`,
-        )
-      if (widest && ratio > shape(widest) * 1.002)
-        out.push(
-          `${m.name} is too wide for ${name}, which takes photos up to ${widest}. Crop it first.`,
-        )
-    }
+    out.push(...fileProblems(name, p, takes, media, as, ai))
   }
   // The app hides the field then; an agent would see its comment quietly left out.
   // One already out with it (X) keeps it: the rest go out without.
@@ -758,31 +664,6 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     )
   return out
 }
-
-/** Counted as the platforms count alt text and answers: each letter and mark, not what shows as one. */
-const letters = (s: string) => Array.from(s).length
-
-/** 10_000_000 -> 10, in MB with at most one decimal. */
-const mb = (bytes: number) => +(bytes / 1_000_000).toFixed(1)
-
-/** A length as m:ss (130 -> "2:10"), rounded up: a limit is passed as soon as it is passed. */
-const clock = (s: number) =>
-  `${Math.floor(Math.ceil(s) / 60)}:${String(Math.ceil(s) % 60).padStart(2, '0')}`
-
-/** '4:5' -> 0.8, width over height. */
-const shape = (s: string) => {
-  const [w, h] = s.split(':').map(Number)
-  return w / h
-}
-
-/** video/mp4 -> MP4, video/quicktime -> MOV. */
-const typeName = (mime: string) =>
-  ({ 'video/quicktime': 'MOV', 'image/jpeg': 'JPEG', 'image/webp': 'WebP' })[mime] ??
-  mime.split('/')[1].toUpperCase()
-
-/** "A", "A or B", "A, B or C". */
-const orList = (xs: string[]) =>
-  xs.length > 1 ? `${xs.slice(0, -1).join(', ')} or ${xs.at(-1)}` : xs[0]
 
 function mediaRows(inst: Instance, refs: { id: string }[]) {
   if (!refs.length) return []

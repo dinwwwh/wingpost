@@ -9,7 +9,6 @@ import {
   addDays,
   api,
   askFor,
-  BASE,
   canChangePost,
   canPost,
   countFor,
@@ -44,40 +43,24 @@ import {
   toast,
   toastError,
 } from '../ui'
+import {
+  asSaved,
+  type Copy,
+  files,
+  keepAsNew,
+  type M,
+  readUnsent,
+  usernames,
+  withAt,
+  writeUnsent,
+} from '../unsent'
 import { Thumb, useUploads, withWords } from './Media'
 import { PollFields, pollSent } from './PollFields'
 import { Preview } from './Preview'
 import { canReword, Reword } from './Reword'
 import { SavedTexts } from './SavedTexts'
+import { TakedownBox } from './TakedownBox'
 
-type M = {
-  id: string
-  name: string
-  kind: string
-  alt: string
-  path?: string
-  width: number | null
-  height: number | null
-  cover?: number | null
-  ai?: boolean
-}
-/** What a new post starts from: a post as shown. */
-type Copy = Pick<
-  Post,
-  | 'text'
-  | 'thread'
-  | 'firstComment'
-  | 'overrides'
-  | 'channels'
-  | 'story'
-  | 'carousel'
-  | 'poll'
-  | 'ai'
-  | 'collaborators'
-  | 'trial'
-> & {
-  media: M[]
-}
 const ring = (r: number | null) =>
   r === null || r > 20 ? 'ring' : r < 0 ? 'ring ring-over' : 'ring ring-warn'
 const circ = 2 * Math.PI * 8
@@ -141,44 +124,6 @@ export function Composer({ init, onClose }: { init: ComposeInit; onClose: () => 
   return <Editor key={`${init.id ?? 'new'}:${fixed}`} init={init} post={post} onClose={onClose} />
 }
 
-// Unsent words survive closing the composer by accident (Escape, a tap outside, a reload): a new
-// post's, in this tab only (another tab writing a new post has its own), and the changes to a
-// saved one (kept only while nobody else has changed that post).
-const UNSENT = `${BASE}unsent`
-const storeFor = (post: Post | null) => (post ? localStorage : sessionStorage)
-type Unsent = {
-  text: string
-  thread: string[]
-  fc: string
-  ov: Record<string, string>
-  media: M[]
-  story?: boolean
-  carousel?: boolean
-  poll?: Poll
-  ai?: boolean | null
-  collabs?: string
-  trial?: boolean
-  channels?: string[]
-  // A new post's time, and its save key once a save was sent: sent again, it is the post it may
-  // have made already.
-  date?: string
-  time?: string
-  key?: string
-}
-const unsentKey = (post: Post | null) => (post ? `${UNSENT}:${post.id}` : UNSENT)
-/** The files as kept with unsent words: what the composer shows of them. */
-const files = (ms: M[]) =>
-  ms.map(({ id, name, kind, alt, path, width, height, cover, ai }) => ({
-    id,
-    name,
-    kind,
-    alt,
-    path,
-    width,
-    height,
-    cover,
-    ai,
-  }))
 /** Puts the keyboard in a part just added: its first field, else its switch. */
 const focusIn = (el: HTMLElement | null) =>
   (
@@ -209,74 +154,6 @@ const Extra = ({
     {children}
   </div>
 )
-
-/** Usernames as typed ("@anna, ben") and as sent. */
-const withAt = (names: string[]) => names.map((name) => `@${name}`).join(' ')
-const usernames = (typed: string) =>
-  typed
-    .toLowerCase()
-    .split(/[\s,]+/)
-    .map((name) => name.replace(/^@/, ''))
-    .filter(Boolean)
-
-const asSaved = (post: Copy): Unsent => ({
-  text: post.text,
-  thread: post.thread,
-  fc: post.firstComment ?? '',
-  ov: post.overrides,
-  media: files(post.media),
-  story: post.story,
-  // Left out when off, as in words kept before there were carousels.
-  carousel: post.carousel || undefined,
-  poll: post.poll ?? undefined,
-  ai: post.ai,
-  collabs: withAt(post.collaborators) || undefined,
-  trial: post.trial || undefined,
-  channels: post.channels.toSorted(),
-})
-function readUnsent(post: Post | null): Unsent | null {
-  try {
-    const u = JSON.parse(storeFor(post).getItem(unsentKey(post)) ?? 'null')
-    if (!u || !post || u.at === new Date(post.updatedAt).getTime()) return u
-    // Changed since only in other ways (moved on the calendar, retried): the words still hold.
-    if (JSON.stringify(u.saved) === JSON.stringify(asSaved(post))) return u
-    localStorage.removeItem(unsentKey(post)) // its words were changed since: as saved, they win
-    return null
-  } catch {
-    return null
-  }
-}
-/** A deleted post's unsent words go to New post (when that has none of its own): true if moved. */
-function keepAsNew(id: string) {
-  try {
-    const kept = localStorage.getItem(`${UNSENT}:${id}`)
-    localStorage.removeItem(`${UNSENT}:${id}`)
-    if (!kept || sessionStorage.getItem(UNSENT)) return false
-    sessionStorage.setItem(UNSENT, kept)
-    return true
-  } catch {
-    return false
-  }
-}
-function writeUnsent(post: Post | null, u: Unsent | null) {
-  try {
-    const keep = post
-      ? u && JSON.stringify(u) !== JSON.stringify(asSaved(post))
-      : u &&
-        (u.media.length > 0 ||
-          [u.text, u.fc, ...u.thread, ...Object.values(u.ov)].some((t) => t?.trim()))
-    if (keep)
-      storeFor(post).setItem(
-        unsentKey(post),
-        JSON.stringify({
-          ...u,
-          at: post && new Date(post.updatedAt).getTime(),
-          saved: post && asSaved(post),
-        }),
-      )
-    else storeFor(post).removeItem(unsentKey(post))
-  } catch {}
-}
 
 function Editor({
   init,
@@ -398,25 +275,7 @@ function Editor({
         ? { ...words, channels: chosen.toSorted() }
         : { ...words, channels: chosen, date, time, key },
     )
-  }, [
-    opened,
-    text,
-    thread,
-    fc,
-    fcOn,
-    ov,
-    media,
-    story,
-    carousel,
-    poll,
-    aiPick,
-    collabs,
-    trial,
-    chosen,
-    date,
-    time,
-    tried,
-  ])
+  }, [opened, JSON.stringify(words), chosen, date, time, tried])
   const [tabPick, setTab] = React.useState<string>(
     init.show && ov[init.show] !== undefined ? init.show : 'all',
   )
@@ -486,7 +345,6 @@ function Editor({
   const canThread = !story && threadC.length > 0
   // Empty thread posts are never sent; channels without threads get the parts joined.
   const sentThread = story ? [] : thread.filter((t) => t.trim())
-  // Where the thread goes, and how: "X and Bluesky as replies; Facebook as comments; Telegram gets one post".
   const ai = aiPick ?? media.some((m) => m.ai)
   // Several photos and no video, where a channel can show them so.
   const canSwipe =
@@ -505,6 +363,7 @@ function Editor({
   // Channels this post would fail on, unless they are fixed before its time. With none that can
   // post, none can be picked: what to connect is said all the same.
   const broken = usable.length ? dueC.filter(notConnected) : chans
+  // Where the thread goes, and how: "X and Bluesky as replies; Facebook as comments; Telegram gets one post".
   const HOW = { replies: 'as replies', comments: 'as comments', messages: 'as separate messages' }
   const asOne = plainC.length
     ? `${names(plainC)} get${plainC.length === 1 ? 's' : ''} one post with all parts`
@@ -1631,77 +1490,5 @@ function Editor({
         )}
       </div>
     </Modal>
-  )
-}
-
-/** How taking a post down goes on each channel, said for people. */
-const TAKEDOWN: Record<string, string> = {
-  pending: 'Taking down…',
-  done: 'Taken down',
-  hand: 'Taken down by you',
-  failed: 'Failed',
-  manual: 'Take down by hand',
-}
-
-/** A post being deleted: where it is down, and where it still is, with what to do there. */
-function TakedownBox({
-  post,
-  name,
-  canWrite,
-  busy,
-  onAct,
-}: {
-  post: Post
-  name: (channelId: string) => string
-  canWrite: boolean
-  busy: boolean
-  onAct: (byHand?: boolean) => Promise<void>
-}) {
-  const ts = post.targets.filter((t) => t.takedown)
-  const failed = ts.some((t) => t.takedown === 'failed')
-  const stuck = failed || ts.some((t) => t.takedown === 'manual')
-  const going = ts.some((t) => t.takedown === 'pending')
-  return (
-    <div className={stuck && !going ? 'fail-box' : 'nochs takedown'} role="status">
-      <h3>
-        {stuck && !going && <Icon n="warn" />}
-        {going ? 'Taking this post down' : 'This post is still up on some channels'}
-      </h3>
-      <ul className="takedown-list">
-        {ts.map((t) => (
-          <li key={t.channelId}>
-            <strong>{name(t.channelId)}</strong>: {TAKEDOWN[t.takedown!]}
-            {t.error && (
-              <Linked text={`. ${t.takedown === 'pending' ? 'Trying again: ' : ''}${t.error}`} />
-            )}
-            {(t.takedown === 'failed' || t.takedown === 'manual') && t.remoteUrl && (
-              <>
-                {' '}
-                <a className="link out-link" href={t.remoteUrl} target="_blank" rel="noreferrer">
-                  Open on {name(t.channelId)}
-                </a>
-              </>
-            )}
-          </li>
-        ))}
-      </ul>
-      {canWrite && stuck && !going && (
-        <div className="fail-acts">
-          {failed && (
-            <button
-              type="button"
-              className="btn primary sm"
-              disabled={busy}
-              onClick={() => void onAct()}
-            >
-              Try again
-            </button>
-          )}
-          <button type="button" className="btn sm" disabled={busy} onClick={() => void onAct(true)}>
-            I deleted it there
-          </button>
-        </div>
-      )}
-    </div>
   )
 }
