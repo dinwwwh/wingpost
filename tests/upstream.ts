@@ -116,7 +116,10 @@ export function startUpstream() {
       after?: number
     }
   > = {}
-  const records = new Map<string, { uri: string; cid: string }>()
+  const records = new Map<
+    string,
+    { uri: string; cid: string; value: any; indexedAt: string; editedAt?: string }
+  >()
   const usedRefresh = new Set<string>()
   // Zernio uploads reserved, by id, until the file is put there.
   const zReserved = new Map<
@@ -132,6 +135,7 @@ export function startUpstream() {
   const expiredAccess = new Set<string>()
   let seq = 0
   const state = {
+    bskyRecords: records,
     bskyNotifications: [] as any[],
     /** Why Bluesky takes no videos from it, and what is wrong with one. */
     bskyNoVideo: '',
@@ -447,9 +451,21 @@ export function startUpstream() {
         const ref = {
           uri: `at://did:plc:me/${body?.collection ?? 'app.bsky.feed.post'}/${rkey}`,
           cid: `cid${n}`,
+          value: body?.record ?? {},
+          indexedAt: new Date().toISOString(),
         }
         records.set(rkey, ref)
-        return json(ref)
+        return json({ uri: ref.uri, cid: ref.cid })
+      }
+      if (p.endsWith('com.atproto.repo.putRecord')) {
+        const was = records.get(body?.rkey)
+        if (!was || body.swapRecord !== was.cid)
+          return json({ error: 'InvalidSwap', message: `Record was at ${was?.cid}` }, 400)
+        const editedAt = new Date().toISOString()
+        const ref = { ...was, cid: `cid${++seq}`, value: body.record, editedAt }
+        records.set(body.rkey, ref)
+        state.edits.push({ on: 'bluesky', id: ref.uri, text: body.record.text })
+        return json({ uri: ref.uri, cid: ref.cid })
       }
       if (p.endsWith('com.atproto.repo.deleteRecord')) {
         records.delete(body?.rkey)
@@ -458,7 +474,16 @@ export function startUpstream() {
       if (p.endsWith('com.atproto.repo.getRecord')) {
         const ref = records.get(u.searchParams.get('rkey') ?? '')
         return ref
-          ? json({ ...ref, value: {} })
+          ? // As a real server: the fields of an object come back in an order of its own.
+            json({
+              uri: ref.uri,
+              cid: ref.cid,
+              value: JSON.parse(JSON.stringify(ref.value), (_, v) =>
+                v && typeof v === 'object' && !Array.isArray(v)
+                  ? Object.fromEntries(Object.entries(v).toReversed())
+                  : v,
+              ),
+            })
           : json({ error: 'RecordNotFound', message: 'Could not locate record' }, 400)
       }
       if (p.endsWith('app.bsky.notification.listNotifications')) {
@@ -473,9 +498,11 @@ export function startUpstream() {
       }
       if (p.endsWith('app.bsky.feed.getPosts'))
         return json({
-          posts: u.searchParams
-            .getAll('uris')
-            .map((uri) => ({ uri, likeCount: 7, repostCount: 2, quoteCount: 1, replyCount: 3 })),
+          posts: u.searchParams.getAll('uris').map((uri) => {
+            const { indexedAt, editedAt } = records.get(uri.split('/').pop()!) ?? {}
+            const counts = { likeCount: 7, repostCount: 2, quoteCount: 1, replyCount: 3 }
+            return { uri, ...counts, indexedAt, editedAt }
+          }),
         })
 
       // X

@@ -387,6 +387,7 @@ const ALL: Tool[] = [
         content_warning: c.warnings,
         /** The text of a post can be changed once it is out. */
         can_edit_published: c.edits,
+        edit_limit: c.editLimit?.rules,
         // An override without the link saves the person money.
         link_cost: c.linkCost ?? undefined,
       })),

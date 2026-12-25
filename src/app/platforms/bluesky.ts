@@ -243,6 +243,7 @@ const DOING: Record<string, string> = {
   getServiceAuth: 'video upload',
   getRecord: 'post lookup',
   deleteRecord: 'delete',
+  putRecord: 'text change',
   getPosts: 'numbers',
   listNotifications: 'replies check',
   getProfile: 'profile check',
@@ -427,10 +428,22 @@ async function linkCard(ctx: PlatformCtx, text: string): Promise<any> {
   }
 }
 
-async function getRecord(ctx: PlatformCtx, uri: string): Promise<{ uri: string; cid: string }> {
+async function getRecord(
+  ctx: PlatformCtx,
+  uri: string,
+): Promise<{ uri: string; cid: string; value: any }> {
   const [, , repo, collection, rkey] = uri.split('/')
   return xrpc(ctx, 'com.atproto.repo.getRecord', { query: { repo, collection, rkey } })
 }
+
+const isGone = (e: unknown) =>
+  e instanceof ApiError && /RecordNotFound|Could not locate record/i.test(e.message)
+
+/** How long after a post goes out Bluesky takes a change of its words. */
+const EDIT_MINUTES = 5
+
+/** What a post links to: Bluesky refuses a change of any of it. */
+const linksIn = (r: { facets?: Facet[] }) => r.facets?.map((f) => f.features) ?? []
 
 const postUrl = (handle: string, uri: string) =>
   `https://bsky.app/profile/${handle}/post/${uri.split('/').pop()}`
@@ -526,7 +539,7 @@ export const bluesky: Platform = {
         continue
       }
       const r = await getRecord(ctx, uri).catch((e) => {
-        if (e instanceof ApiError && /RecordNotFound|Could not locate record/i.test(e.message))
+        if (isGone(e))
           throw new PartGoneError(
             `${i ? `Part ${i + 1}` : 'The post'} was deleted on Bluesky, so the rest has nothing to reply to. Take Bluesky off this post, or delete the post.`,
           )
@@ -596,6 +609,44 @@ export const bluesky: Platform = {
   },
 
   remove: (ctx, { id }) => deleteRecord(ctx, id),
+
+  editLimit: {
+    minutes: EDIT_MINUTES,
+    rules: `Bluesky takes one change, in the first ${EDIT_MINUTES} minutes. Links, @mentions and #tags must stay as they are.`,
+  },
+
+  // Bluesky's server takes any new record, but its app goes on showing the old one, without a word,
+  // when a change breaks these rules: they are checked here first.
+  async edit(ctx, { ids: [uri], text }) {
+    const [{ cid, value }, { posts }] = await Promise.all([
+      getRecord(ctx, uri).catch((e) => {
+        throw isGone(e) ? new ApiError('The post was deleted', 404) : e
+      }),
+      xrpc(ctx, 'app.bsky.feed.getPosts', { query: { uris: [uri] } }),
+    ])
+    const words = await newPost(ctx, text)
+    const sameLinks = Bun.deepEquals(linksIn(value), linksIn(words))
+    // An earlier try went through, though its answer was lost.
+    if (sameLinks && value.text === words.text) return
+    if (posts[0]?.editedAt)
+      throw new ApiError('Bluesky takes only one change of a post, and it had one.', 400)
+    if (Date.now() - Date.parse(posts[0]?.indexedAt ?? value.createdAt) > EDIT_MINUTES * 60_000)
+      throw new ApiError(
+        `Bluesky takes a change only in the first ${EDIT_MINUTES} minutes after a post goes out.`,
+        400,
+      )
+    if (!sameLinks)
+      throw new ApiError(
+        'Bluesky does not let links, @mentions and #tags change once a post is out.',
+        400,
+      )
+    const [, , repo, collection, rkey] = uri.split('/')
+    const { createdAt } = value
+    const record = { ...value, langs: undefined, facets: undefined, ...words, createdAt }
+    await xrpc(ctx, 'com.atproto.repo.putRecord', {
+      body: { repo, collection, rkey, record, swapRecord: cid },
+    })
+  },
 
   async find(ctx, { key }) {
     const s = await session(ctx)
