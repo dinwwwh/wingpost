@@ -388,6 +388,7 @@ export const facebook: Platform = {
   commentLimit: 8000,
   firstComment: true,
   aiLabel: 'no photo stories',
+  covers: true,
   // Page photos: JPEG, PNG or GIF (shown still), up to 10 MB.
   media: {
     maxImages: 10,
@@ -459,6 +460,8 @@ export const facebook: Platform = {
         const fd = new FormData()
         fd.set('source', named(video))
         fd.set('description', text)
+        const cover = await video.still()
+        if (cover) fd.set('thumb', cover, 'cover.jpg')
         progress.sending(0)
         const { id } = await graph(ctx, `${t.pageId}/videos`, { form: fd })
         // The post has its own id, not the video's.

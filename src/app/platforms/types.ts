@@ -59,8 +59,8 @@ export type MediaFile = {
   seconds?: number | null
   /** The moment its cover shows, in seconds, when it has one. */
   cover?: number | null
-  /** A small JPEG of a video, when it has one. */
-  still(): Promise<Blob | null>
+  /** The picture of a video at its cover, a JPEG at most `side` px long, when it has one. */
+  still(side?: number): Promise<Blob | null>
   /**
    * A link the platform can download the file from for a day, for platforms that take media by URL.
    * `jpeg`: a JPEG copy of a photo, at most 1440 px wide (Instagram takes no other type).
@@ -324,6 +324,8 @@ export interface Platform {
   media: Media
   /** What the photo or video of a story may be, where stories can be posted (instead of `media`). */
   story?: Media
+  /** Shows the cover picked for a video, alone in its post. */
+  covers?: boolean
   /** Has a label for photos and videos made with AI: on every post, or on all but photo stories. */
   aiLabel?: 'all' | 'no photo stories'
 

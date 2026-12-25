@@ -2351,6 +2351,6 @@ textarea,
   width: 100%;
   accent-color: var(--ac);
 }
-.pvi .cover {
-  padding: 10px 12px 0;
+.pv + .cover {
+  margin-top: 12px;
 }

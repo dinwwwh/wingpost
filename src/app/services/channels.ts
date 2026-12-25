@@ -473,6 +473,7 @@ function summary(
     firstComment: p.firstComment,
     linkCost: p.linkCost ?? null,
     stories: !!p.story,
+    covers: !!p.covers,
     /** It can label a post as made with AI. */
     aiLabel: !!p.aiLabel,
     /** Analytics shows numbers: the platform has them (Telegram and Discord do not) and it is on. */

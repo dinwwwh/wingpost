@@ -253,6 +253,7 @@ export function startUpstream() {
           // A video's still, a Mastodon photo and what goes to X are kept whole, to look at.
           typeof v === 'string' ||
           k === 'thumbnail' ||
+          k === 'thumb' ||
           u.pathname.startsWith('/2/media/') ||
           (u.pathname === '/api/v2/media' && (v as File).type.startsWith('image/'))
             ? v
@@ -1238,6 +1239,9 @@ export function startUpstream() {
             value: {
               video: 'urn:li:video:V1',
               uploadToken: '',
+              ...(body.initializeUploadRequest.uploadThumbnail && {
+                thumbnailUploadUrl: 'https://www.linkedin.com/dms-uploads/cover',
+              }),
               uploadInstructions: [
                 {
                   uploadUrl: 'https://www.linkedin.com/dms-uploads/v1a',

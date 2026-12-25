@@ -100,12 +100,14 @@ async function sendMedia(ctx: PlatformCtx, media: MediaFile[], caption?: string)
           : ['photo', 'sendPhoto']
     fd.set(field, named(m))
     for (const [k, v] of Object.entries(videoShape(m))) if (v) fd.set(k, String(v))
-    const still = m.kind === 'video' && (await m.still())
+    const still = m.kind === 'video' && (await m.still(320))
     if (still) fd.set('thumbnail', still, 'still.jpg')
     if (caption) fd.set('caption', caption)
     return [await bot(ctx, method, fd, 'Telegram post')]
   }
-  const stills = await Promise.all(media.map(async (m) => (m.kind === 'video' ? m.still() : null)))
+  const stills = await Promise.all(
+    media.map(async (m) => (m.kind === 'video' ? m.still(320) : null)),
+  )
   fd.set(
     'media',
     JSON.stringify(
@@ -215,6 +217,7 @@ export const telegram: Platform = {
   ],
   oauth: false,
   threads: false,
+  covers: true,
   firstComment: false,
   // Bots can upload photos up to 10 MB and other files (a GIF, sent as an animation, too) up to
   // 50 MB; a photo's width and height add up to at most 10000 px, one at most 20 times the other.

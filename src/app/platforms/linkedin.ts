@@ -91,10 +91,15 @@ async function answer(res: Response, what: string): Promise<any> {
 }
 
 /** Sends the bytes to an upload URL LinkedIn handed out; returns its ETag. */
-async function put(ctx: PlatformCtx, url: string, body: Blob): Promise<string> {
+async function put(
+  ctx: PlatformCtx,
+  url: string,
+  body: Blob,
+  headers: Record<string, string> = {},
+): Promise<string> {
   const res = await ctx.fetch(url, {
     method: 'PUT',
-    headers: { authorization: `Bearer ${tokenOf(ctx).token}` },
+    headers: { authorization: `Bearer ${tokenOf(ctx).token}`, ...headers },
     body,
   })
   // The link ran out, not the sign-in: the call that gave it was just let in.
@@ -140,6 +145,7 @@ async function article(ctx: PlatformCtx, text: string) {
 
 /** Uploads a video in the parts LinkedIn asks for, then waits until it can be posted. */
 async function uploadVideo(ctx: PlatformCtx, m: MediaFile): Promise<string> {
+  const cover = await m.still()
   const { body } = await api(
     ctx,
     '/rest/videos?action=initializeUpload',
@@ -148,12 +154,12 @@ async function uploadVideo(ctx: PlatformCtx, m: MediaFile): Promise<string> {
         owner: author(ctx),
         fileSizeBytes: m.file.size,
         uploadCaptions: false,
-        uploadThumbnail: false,
+        uploadThumbnail: !!cover,
       },
     },
     'LinkedIn upload',
   )
-  const { video, uploadToken, uploadInstructions } = body.value
+  const { video, uploadToken, uploadInstructions, thumbnailUploadUrl } = body.value
   const parts: string[] = []
   for (const u of uploadInstructions as {
     uploadUrl: string
@@ -161,6 +167,12 @@ async function uploadVideo(ctx: PlatformCtx, m: MediaFile): Promise<string> {
     lastByte: number
   }[])
     parts.push(await put(ctx, u.uploadUrl, m.file.slice(u.firstByte, u.lastByte + 1)))
+  // Without it LinkedIn picks one itself: no reason to stop a post.
+  if (cover && thumbnailUploadUrl)
+    await put(ctx, thumbnailUploadUrl, cover, {
+      'media-type-family': 'STILLIMAGE',
+      'content-type': 'application/octet-stream',
+    }).catch((e) => ctx.log('video cover', errMsg(e)))
   await api(
     ctx,
     '/rest/videos?action=finalizeUpload',
@@ -270,6 +282,7 @@ export const linkedin: Platform = {
   oauth: true,
   threads: 'comments',
   commentLimit: 1250,
+  covers: true,
   firstComment: true,
   // LinkedIn takes MP4 video of 3 s to 30 min up to 500 MB, and photos up to 36,152,320 pixels.
   media: {
