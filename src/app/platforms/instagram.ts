@@ -18,6 +18,9 @@ import {
   type Platform,
   type PlatformCtx,
   POLLS_10_MIN,
+  type Progress,
+  type PublishPart,
+  type PublishResult,
   type RemoteReply,
 } from './types'
 
@@ -187,6 +190,52 @@ export function instagramPosting(meta: MetaApi) {
         `Instagram upload${file ? ` of ${file}` : ''}`,
       )
     ).id
+
+  const linkTo = async (ctx: PlatformCtx, id: string): Promise<PublishResult> => {
+    const post = await api(ctx, id, { fields: 'permalink' }).catch(() => null)
+    return { id, url: post?.permalink }
+  }
+
+  /** Posts each photo or video as a story, in order, once Instagram has them all ready. */
+  async function stories(
+    ctx: PlatformCtx,
+    user: string,
+    parts: PublishPart[],
+    { done, sending, created }: Progress,
+  ) {
+    const left = [...parts.keys()].filter((i) => !done[i])
+    const ids = await Promise.all(
+      left.map(async (i) => {
+        const [m] = parts[i].media
+        const photo = m.kind === 'image'
+        const id = await container(
+          ctx,
+          user,
+          {
+            media_type: 'STORIES',
+            [photo ? 'image_url' : 'video_url']: mediaLink(m, 'Instagram', photo),
+            is_ai_generated: parts[i].ai ? 'true' : undefined,
+          },
+          m.name,
+        )
+        await ready(ctx, id, m.name)
+        return id
+      }),
+    )
+    for (const [n, i] of left.entries()) {
+      sending(i)
+      const r = await publish(
+        ctx,
+        `${user}/media_publish`,
+        ids[n],
+        `${user}/stories`,
+        'Instagram story',
+      )
+      created(i, r.id)
+    }
+    return linkTo(ctx, done[0])
+  }
+
   // Photos go as JPEG copies Instagram can take. A video alone goes as a reel; with other files, a carousel.
   const MEDIA: Media = {
     maxAlt: 1000,
@@ -208,7 +257,8 @@ export function instagramPosting(meta: MetaApi) {
   }
   /** What a story shows: any shape, as the phone fills the rest of the screen. */
   const STORY: Media = {
-    maxImages: 1,
+    maxImages: 10,
+    mixed: true,
     imageTypes: MEDIA.imageTypes,
     videoTypes: MEDIA.videoTypes,
     maxVideoBytes: 100_000_000,
@@ -234,6 +284,7 @@ export function instagramPosting(meta: MetaApi) {
       const { userId } = await fresh(ctx)
       const ids = [...progress.done]
       const [post, comment] = parts
+      if (post.story) return stories(ctx, userId, parts, progress)
       if (!ids[0]) {
         const media = pickMedia(post.media, MEDIA)
         if (!media.length) throw new ApiError('Instagram needs a photo or video.', 400)
@@ -242,19 +293,7 @@ export function instagramPosting(meta: MetaApi) {
         const is_ai_generated = post.ai ? 'true' : undefined
         const [one] = media
         let id: string
-        if (post.story) {
-          const link = mediaLink(one, 'Instagram', one.kind === 'image')
-          id = await container(
-            ctx,
-            userId,
-            {
-              media_type: 'STORIES',
-              [one.kind === 'image' ? 'image_url' : 'video_url']: link,
-              is_ai_generated,
-            },
-            one.name,
-          )
-        } else if (media.length > 1) {
+        if (media.length > 1) {
           // A carousel: each photo or video is its own item first.
           const items = await Promise.all(
             media.map((m) =>
@@ -300,7 +339,7 @@ export function instagramPosting(meta: MetaApi) {
           ctx,
           `${userId}/media_publish`,
           id,
-          `${userId}/${post.story ? 'stories' : 'media'}`,
+          `${userId}/media`,
           'Instagram post',
         )
         ids[0] = r.id
@@ -330,8 +369,7 @@ export function instagramPosting(meta: MetaApi) {
         ids[1] = r.id
         progress.created(1, ids[1])
       }
-      const link = await api(ctx, ids[0], { fields: 'permalink' }).catch(() => null)
-      return { id: ids[0], url: link?.permalink }
+      return linkTo(ctx, ids[0])
     },
 
     // The first comment is not looked for.

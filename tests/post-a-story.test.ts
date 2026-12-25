@@ -135,6 +135,55 @@ describe('posting a story', () => {
     await c.ok('posts.remove', { id: p.id })
   })
 
+  test('several photos and a video go out one after another, and Retry sends only what is missing', async () => {
+    const c = await ready()
+    const media = [
+      await uploadPng(c, 'open.png'),
+      await uploadMp4(c),
+      await uploadPng(c, 'bread.png'),
+      await uploadPng(c, 'close.png'),
+    ].map((m) => ({ id: m.id }))
+    up.clear()
+    const old = Object.keys(up.state.fbStories)
+    const ig = up.state.igPosts.length
+    // Both take the first two, then refuse one.
+    const no = { status: 400, body: { error: { message: 'Not this one', code: 100 } }, after: 1 }
+    up.fail['/555/photo_stories'] = { ...no }
+    up.fail['/88/media_publish'] = { ...no, after: 2 }
+    const post = {
+      channels: ['instagram', 'facebook'],
+      text: 'A day at the bakery',
+      story: true,
+      media: media.slice(0, 3),
+    }
+    const p = await c.ok('posts.save', { ...post, action: 'now' })
+    const failed = await waitForPost(c, p.id, 'failed')
+    for (const t of failed.targets)
+      expect(t.error).toContain('Part 3 of 3 failed (parts 1-2 are out): ')
+    // What is out stays; what is still to come may be another photo.
+    const change = (m: object[]) =>
+      c.call('posts.save', { ...post, id: p.id, media: m, action: 'now' })
+    expect((await change([media[2], media[1], media[0]])).error.message).toContain(
+      'The first 2 photos and videos are already live on ',
+    )
+    expect((await change([media[0], media[1], media[3]])).error).toBeNull()
+    const { targets } = await waitForPost(c, p.id, 'published')
+    const fb = Object.entries(up.state.fbStories).flatMap(([id, x]) =>
+      old.includes(id) ? [] : [x],
+    )
+    expect(fb.map((x) => ('photo' in x ? 'photo' : 'video'))).toEqual(['photo', 'video', 'photo'])
+    const sent = up.state.igPosts.slice(0, up.state.igPosts.length - ig).toReversed()
+    const urls = sent.map((x) => up.state.igContainers[x.container])
+    expect(urls.map((x) => x.media_type)).toEqual(['STORIES', 'STORIES', 'STORIES'])
+    expect(urls.map((x) => !!x.video_url)).toEqual([false, true, false])
+    // Deleted the same day, each one is taken down.
+    up.clear()
+    await c.ok('posts.remove', { id: p.id })
+    await until(async () => up.find((x) => x.method === 'DELETE').length === 3)
+    const parts = targets.find((t: any) => t.channelId === 'facebook').remoteId
+    expect(up.find((x) => x.method === 'DELETE').at(-1)!.path).toBe(`/v25.0/${parts}`)
+  })
+
   test('a story deleted the same day is taken down', async () => {
     const c = await ready()
     const file = await uploadPng(c, 'today.png')
@@ -172,13 +221,22 @@ describe('posting a story', () => {
     expect(z.content).toBe('')
     expect(z.platforms[0].platformOptions).toEqual({ contentType: 'story' })
     expect(z.mediaItems).toHaveLength(1)
+    // Zernio makes one story of what it gets.
+    const two = [{ id: file.id }, { id: (await uploadPng(c, 'more.png')).id }]
+    const { problems } = await c.ok('posts.check', {
+      channels: ['zernio-facebook'],
+      text: '',
+      media: two,
+      story: true,
+      action: 'now',
+    })
+    expect(problems.join()).toEndWith(' takes one photo or video in a story.')
     for (const id of ['instagram-fb', 'zernio-facebook']) await c.ok('channels.remove', { id })
   })
 
   test('what a story cannot have is said before it is scheduled', async () => {
     const c = await ready()
     const a = await uploadPng(c, 'one.png')
-    const b = await uploadPng(c, 'two.png')
     const problems = async (more: object) =>
       (
         await c.ok('posts.check', {
@@ -191,9 +249,10 @@ describe('posting a story', () => {
         })
       ).problems
     expect(await problems({})).toEqual([])
-    expect(await problems({ media: [] })).toEqual(['A story shows one photo or video.'])
-    expect(await problems({ media: [{ id: a.id }, { id: b.id }] })).toEqual([
-      'A story shows one photo or video.',
+    expect(await problems({ media: [] })).toEqual(['A story needs a photo or video.'])
+    const many = await Promise.all(Array.from({ length: 11 }, (_, i) => uploadPng(c, `${i}.png`)))
+    expect(await problems({ media: many.map((m) => ({ id: m.id })) })).toEqual([
+      'Instagram takes at most 10 photos and videos.',
     ])
     expect(await problems({ channels: ['instagram', 'x'] })).toEqual([
       'X has no stories. Take it off, or send this as a normal post.',
@@ -267,6 +326,14 @@ describe('posting a story', () => {
     await see(dialog.locator('.pv-story img'))
     expect(await dialog.locator('.pv-story').innerText()).not.toContain('Open until nine')
     await shot(page, '06g-story')
+    // A second photo comes after it.
+    await dialog
+      .locator('input[type=file]')
+      .first()
+      .setInputFiles({ name: 'oven.png', mimeType: 'image/png', buffer: photo(1080, 1920) })
+    await dialog.getByRole('button', { name: 'Next photo' }).click()
+    await see(dialog.getByLabel('Photo 2 of 2'))
+    await shot(page, '06h-long-story')
     // Closed by accident, it is still a story.
     await page.keyboard.press('Escape')
     await page.getByRole('button', { name: 'New post', exact: true }).click()

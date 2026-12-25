@@ -120,7 +120,10 @@ async function runOnce(inst: Instance, postId: string, job: JobRow) {
         const ids = [...(tg.remoteParts ?? (tg.remoteId ? [tg.remoteId] : []))]
         const first = ids[0] ?? tg.remoteId ?? ''
         for (let i = ids.length - 1; i >= 0; i--) {
-          if (ids[i] && (await p.remove(ctx, { id: ids[i], i, first, at })) === 'replaced')
+          if (
+            ids[i] &&
+            (await p.remove(ctx, { id: ids[i], i, first, at, alone: post.story })) === 'replaced'
+          )
             replaced = true
           set({ remoteParts: ids.slice(0, i), ...(replaced && { error: note }) })
         }

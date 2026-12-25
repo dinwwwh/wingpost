@@ -299,7 +299,14 @@ function through(
     threads: thread ? 'replies' : false,
     // Files go to Zernio, so this server need not be reachable from the internet.
     media: { ...native.media, byUrl: undefined, jpeg: undefined, ...opts.media },
-    story: native.story && { ...native.story, byUrl: undefined, jpeg: undefined, ...opts.media },
+    // One file a story: Zernio makes one post of what it gets.
+    story: native.story && {
+      ...native.story,
+      maxImages: 1,
+      byUrl: undefined,
+      jpeg: undefined,
+      ...opts.media,
+    },
 
     async test(ctx) {
       const list = await accounts(ctx)

@@ -59,7 +59,7 @@ const postInput = z.strictObject({
     'A comment posted under the post, on channels whose first_comment is true in list_channels',
   ),
   story: f.story.describe(
-    'True: a story on Instagram or Facebook (channels with stories in list_channels), which shows one photo or video for 24 hours. No words go with it: text is then only a note to find it by',
+    'True: a story on Instagram or Facebook (channels with stories in list_channels), which shows its photos and videos one after another for 24 hours (through Zernio, one only). No words go with it: text is then only a note to find it by',
   ),
   linkedin_carousel: f.carousel.describe(
     'True: two or more photos go to LinkedIn as one carousel to swipe through (a PDF, a photo a page, without alt text; channels with photo_carousel in list_channels). Other channels show them as usual',

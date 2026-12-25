@@ -21,6 +21,7 @@ import {
   type PlatformCtx,
   pollWait,
   type Progress,
+  type PublishPart,
   type PublishResult,
   type RemoteReply,
   REPLY_PAGES,
@@ -174,21 +175,23 @@ async function labelAi(ctx: PlatformCtx, id: string, progress: Progress) {
   }
 }
 
-/** Posts a photo or video as the Page's story: the file first, then the story that shows it. */
+/** Posts each photo or video as a story of the Page: the file first, then the story that shows it. */
 async function postStory(
   ctx: PlatformCtx,
   t: Token,
-  m: MediaFile,
+  parts: PublishPart[],
   progress: Progress,
-  ai = false,
 ): Promise<PublishResult> {
-  let id = progress.done[0]
-  if (!id) {
+  const { done } = progress
+  for (const [i, { media, ai }] of parts.entries()) {
+    if (done[i]) continue
+    const [m] = media
+    let id: string
     const send = (path: string, params: Record<string, string>) =>
       graph(ctx, `${t.pageId}/${path}`, { method: 'POST', params, what: 'Facebook story' })
     if (m.kind === 'image') {
       const photo = await uploadPhoto(ctx, t.pageId, m)
-      progress.sending(0)
+      progress.sending(i)
       id = (await send('photo_stories', { photo_id: photo })).post_id
     } else {
       const up = await send('video_stories', { upload_phase: 'start' })
@@ -205,7 +208,7 @@ async function postStory(
         `Facebook upload of ${m.name}`,
         EXPIRED,
       )
-      progress.sending(0)
+      progress.sending(i)
       const r = await send('video_stories', {
         upload_phase: 'finish',
         video_id: up.video_id,
@@ -213,9 +216,9 @@ async function postStory(
       })
       id = (await processed(ctx, up.video_id, m.name)) ?? r.post_id
     }
-    progress.created(0, id)
+    progress.created(i, id)
   }
-  return { id, url: `https://www.facebook.com/stories/${t.pageId}` }
+  return { id: done[0], url: `https://www.facebook.com/stories/${t.pageId}` }
 }
 
 /** Where to sign in with Facebook, asking for `ctx.scopes`. */
@@ -405,7 +408,8 @@ export const facebook: Platform = {
     maxImageBytes: 10_000_000,
   },
   story: {
-    maxImages: 1,
+    maxImages: 10,
+    mixed: true,
     imageTypes: ['image/jpeg', 'image/png'],
     maxImageBytes: 10_000_000,
     minVideoSeconds: 3,
@@ -460,7 +464,7 @@ export const facebook: Platform = {
   async publish(ctx, parts, progress) {
     const t = page(ctx)
     const { text, media, story } = parts[0]
-    if (story) return postStory(ctx, t, media[0], progress, parts[0].ai)
+    if (story) return postStory(ctx, t, parts, progress)
     // Item 0 is the post; each thread post, then the first comment, is a comment under it.
     let postId = progress.done[0]
     if (!postId) {
@@ -551,9 +555,9 @@ export const facebook: Platform = {
   edit: (ctx, { ids, text }) =>
     graph(ctx, ids[0], { method: 'POST', params: { message: text }, what: 'Facebook edit' }),
 
-  async remove(ctx, { id, i }) {
+  async remove(ctx, { id, i, alone }) {
     // Its comments (the thread, the first comment) go with the post.
-    if (i) return
+    if (i && !alone) return
     await metaDelete(
       () => graph(ctx, id, { method: 'DELETE', what: 'Facebook delete' }),
       () => graph(ctx, id, { params: { fields: 'id' } }),

@@ -69,7 +69,7 @@ export async function reword(inst: Instance, actor: Actor, input: z.infer<typeof
           return fail('It went out from the account this channel had before.')
         const ctx = channels.ctxOf(inst, r)
         try {
-          const [words] = itemsOf(p, { ...post, text }, { textOverride: null })
+          const [words] = itemsOf(p, { ...post, text }, { textOverride: null }, 0)
           await p.edit(ctx, { ids: tg.remoteParts ?? [tg.remoteId], text: words })
           done.add(ch)
         } catch (e) {
