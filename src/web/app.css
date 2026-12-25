@@ -1655,6 +1655,11 @@ select.input:disabled {
 }
 
 /* The Inbox reply is a textarea (replies can have several lines), styled like the canvas input. */
+/* A long account name wraps instead of running out of the box. */
+.replybar > .muted {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .replybox textarea {
   border: 0;
   background: transparent;
@@ -2708,7 +2713,8 @@ textarea,
     flex-wrap: nowrap;
   }
   .chan-list {
-    flex: 0 0 clamp(236px, 36%, 300px);
+    flex: 0 0 clamp(310px, 40%, 340px);
+    min-width: 0;
   }
 }
 @media (min-width: 641px) and (max-width: 979px) {
