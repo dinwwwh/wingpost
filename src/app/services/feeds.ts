@@ -5,11 +5,13 @@ import { newId } from '../../core/auth/tokens'
 import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { fetchPublic } from '../../core/public-fetch'
+import { platform } from '../platforms'
 import { cut } from '../platforms/count'
-import { attr, pageText } from '../platforms/link-card'
+import { attr, loadCard, pageText } from '../platforms/link-card'
 import { decode } from '../platforms/types'
 import * as channels from './channels'
 import { drafted } from './drafted'
+import { upload } from './media'
 import * as posts from './posts'
 import { notify } from './push'
 import { oneLine } from './settings'
@@ -129,8 +131,11 @@ export function remove(inst: Instance, actor: Actor, id: string) {
 
 /** Looks for new articles in every feed. One that cannot be read says so in Settings. */
 export async function check(inst: Instance) {
-  for (const { id, url } of all(inst)) {
+  for (const feed of all(inst)) {
+    const { id, url } = feed
     const got = await read(inst, url).catch((e) => errMsg(e))
+    const pics =
+      typeof got === 'string' ? null : await pictures(inst, feed, news(inst, feed, got.articles))
     inst.db.transaction(() => {
       // As it is now: it may have been removed while its feed was read.
       const now = all(inst)
@@ -147,7 +152,7 @@ export async function check(inst: Instance) {
         f.error = null
         delete f.badSince
         f.newest = got.articles[0]?.title ?? ''
-        write(inst, f, got.articles)
+        write(inst, f, got.articles, pics)
       }
       inst.settings.set('feeds', now)
     })
@@ -162,8 +167,8 @@ const tellBad = (inst: Instance, f: Feed) =>
     tag: `feed-bad-${f.id}`,
   }).catch((e) => inst.log.warn('push failed', errMsg(e)))
 
-/** Makes posts of a feed's new articles, the oldest first, and remembers them as seen. */
-function write(inst: Instance, f: Feed, articles: Article[]) {
+/** The articles not seen before, the newest first. */
+function news(inst: Instance, f: Feed, articles: Article[]) {
   const seen = new Set(f.seen)
   const fresh = articles.filter((a) => {
     const isNew = !marks(a).some((m) => seen.has(m))
@@ -172,13 +177,41 @@ function write(inst: Instance, f: Feed, articles: Article[]) {
   })
   const since = +inst.now() - NEWS_MS
   // One without a date may be news.
-  const news = fresh.filter((a) => !a.at || a.at > since).slice(0, AT_ONCE)
-  for (const a of news.toReversed()) {
+  return fresh.filter((a) => !a.at || a.at > since).slice(0, AT_ONCE)
+}
+
+/**
+ * Adds each article's own picture to the library when one of the channels takes no post without
+ * one (Instagram). The others show it by the link. One without a picture becomes a draft.
+ */
+async function pictures(inst: Instance, f: Feed, articles: Article[]) {
+  const pics = new Map<Article, string>()
+  const needed = f.channels.some(
+    (id) => channels.exists(inst, id) && platform(channels.row(inst, id).platform).media.needed,
+  )
+  const get = (url: string, max: number, cut?: boolean) => fetchPublic(inst, url, max, cut)
+  for (const a of needed ? articles : [])
+    try {
+      const pic = a.link ? (await loadCard(get, a.link))?.pic : null
+      if (!pic) continue
+      const name = cut(a.title, 100) || f.title
+      pics.set(a, (await upload(inst, null, new Response(pic), name, a.title)).id)
+    } catch (e) {
+      inst.log.warn(`no picture for ${a.link}`, errMsg(e))
+    }
+  return pics
+}
+
+/** Makes posts of a feed's new articles, the oldest first, and remembers them as seen. */
+function write(inst: Instance, f: Feed, articles: Article[], pics: Map<Article, string> | null) {
+  for (const a of news(inst, f, articles).toReversed()) {
+    const pic = pics?.get(a)
     // One from before a restore may have gone out since the backup was made: you decide.
     const old = !!a.at && a.at <= inst.settings.get('restoredAt', 0)
     const p = posts.saveFrom(inst, f.title, f.queue && !old, {
       channels: f.channels.filter((id) => channels.exists(inst, id)),
       text: (f.text ?? PLAIN).replace(/\{(title|link)\}/g, (_, k: 'title' | 'link') => a[k]).trim(),
+      media: pic ? [{ id: pic }] : undefined,
     })
     if (p.status === 'draft') drafted(inst, f.title, 'post', p.id)
   }

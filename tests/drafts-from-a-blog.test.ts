@@ -2,7 +2,16 @@
 import { beforeEach, describe, expect, test } from 'bun:test'
 
 import { browser, login, openBrowser, s, see, shot, track, up } from './browser'
-import { type Client, connectAll, phoneKeys, serverDb, signIn, until } from './harness'
+import {
+  type Client,
+  connectAll,
+  connectInstagram,
+  phoneKeys,
+  photo,
+  serverDb,
+  signIn,
+  until,
+} from './harness'
 
 openBrowser()
 
@@ -19,9 +28,9 @@ beforeEach(async () => {
 const posts = (): Promise<any[]> => c.ok('posts.list', {})
 const texts = async () => (await posts()).map((p): string => p.text).toSorted()
 
-type Item = { n: number | string; title?: string; days?: number }
-const item = ({ n, title = `Article ${n}`, days = 0 }: Item) =>
-  `<item><title>${title}</title><link>https://blog.example/${n}</link><guid isPermaLink="false">id-${n}</guid>
+type Item = { n: number | string; title?: string; days?: number; link?: string }
+const item = ({ n, title = `Article ${n}`, days = 0, link = `https://blog.example/${n}` }: Item) =>
+  `<item><title>${title}</title><link>${link}</link><guid isPermaLink="false">id-${n}</guid>
   <pubDate>${new Date(Date.now() - days * 86400_000).toUTCString()}</pubDate></item>`
 const rss = (...items: Item[]) =>
   `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0"><channel><title>Ana&#8217;s notes</title><link>https://blog.example</link>${items.map(item).join('')}</channel></rss>`
@@ -174,6 +183,46 @@ describe('new articles from a blog', () => {
     expect(last).toMatchObject({ status: 'scheduled', channels: ['x'] })
     const said = await c.ok('audit.list', { action: 'settings.*' })
     expect(said[0].summary).toBe('New articles from Ana’s notes go to the queue for X, Bluesky')
+  })
+
+  test('posts for Instagram get the picture of their article; without one they wait as drafts', async () => {
+    await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+    await connectInstagram(c)
+    up.state.heroPicture = new Blob([photo(1200, 630)], { type: 'image/png' })
+    up.state.feeds['/feed.xml'] = rss()
+    await follow()
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 1100 } }))
+    await login(page, 'full', 'Notebook')
+    await page.goto(`${s.base}/settings/general`)
+    await page.getByRole('button', { name: 'Edit Ana’s notes' }).click()
+    await page.getByRole('checkbox', { name: 'Instagram' }).check()
+    await see(
+      page.locator('.grp-edit'),
+      'Instagram needs a photo, so each post gets the picture of its article.',
+    )
+    await page.getByRole('button', { name: 'Posts in the queue' }).click()
+    await shot(page, 'blog-instagram')
+    await page.locator('.grp-edit').getByRole('button', { name: 'Save' }).click()
+    await see(page.locator('.toast'), 'Saved for the articles to come')
+
+    const link = 'https://files.example'
+    up.state.feeds['/feed.xml'] = rss(
+      { n: 1, title: 'Hills', link: `${link}/hero` },
+      { n: 2, title: 'Words', link: `${link}/described` },
+    )
+    await look()
+    const all = await posts()
+    const by = (word: string) => all.find((p) => p.text.startsWith(word))
+    expect(by('Hills')).toMatchObject({ status: 'scheduled', media: [{ alt: 'Hills' }] })
+    expect(by('Words')).toMatchObject({ status: 'draft', media: [] })
+    // A blog for channels that show the link's own picture adds nothing to the library.
+    const [f] = await c.ok('feeds.list')
+    await c.ok('feeds.change', { id: f.id, channels: ['x'], queue: false, text: f.text })
+    up.state.feeds['/feed.xml'] = rss({ n: 3, title: 'Lakes', link: `${link}/hero` })
+    await look()
+    expect((await posts()).find((p) => p.text.startsWith('Lakes')).media).toEqual([])
+    expect((await c.ok('media.list', {})).items).toHaveLength(1)
+    await c.ok('settings.savePublicUrl', { url: s.base })
   })
 
   test('a blog that moves and names all its old articles anew does not fill the drafts', async () => {
