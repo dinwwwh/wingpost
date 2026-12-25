@@ -708,6 +708,10 @@ describe('analytics', () => {
     expect(r.byChannel.map((x: any) => x.id)).toEqual(['facebook', 'bluesky'])
     expect(r.top.map((x: any) => x.channelId)).toEqual(['bluesky'])
     expect(r.noNumbers).toEqual(['Telegram', 'Discord'])
+    // Turned off and without posts, a channel is not shown at zero.
+    await c2.ok('channels.setEnabled', { id: 'facebook', enabled: false })
+    const off = await c2.ok('analytics.report', { days: 7 })
+    expect(off.byChannel.map((x: any) => x.id)).toEqual(['bluesky'])
     await s2.stop()
     void up2.stop()
   })
@@ -790,6 +794,7 @@ describe('analytics', () => {
     expect(r.kpis.current.impressions).toBe(800) // X 500 + Facebook 300; Bluesky has none
     expect(r.hasImpressions).toBe(true)
     expect(r.noImpressions).toEqual(['Bluesky'])
+    expect(r.noViews).toEqual([])
     const by = Object.fromEntries(r.byChannel.map((x: any) => [x.id, x]))
     expect(by.x.impressions).toBe(500)
     expect(by.bluesky.engagements).toBeGreaterThan(0)
@@ -810,6 +815,12 @@ describe('analytics', () => {
     expect(only.noImpressions).toEqual([])
     // By channel lists just the one picked, not the others at zero.
     expect(only.byChannel.map((x: any) => x.id)).toEqual(['x'])
+    // "Numbers from" is about the oldest ones shown.
+    const earlier = Date.now() - 10 * 60_000
+    const db = serverDb(s)
+    db.run("UPDATE metrics SET fetched_at = ? WHERE channel_id = 'facebook'", [earlier])
+    db.close()
+    expect(+(await c.ok('analytics.report', { days: 7 })).fetchedAt).toBe(earlier)
     await c.ok('settings.saveGeneral', { timezone: 'UTC' })
   })
 
@@ -873,6 +884,14 @@ describe('analytics', () => {
     const c2 = await signIn(s2)
     await connectAll(c2)
     await c2.ok('channels.setFeature', { id: 'facebook', feature: 'analytics', on: false })
+    // Said only once it has a post in the period.
+    const first = await c2.ok('posts.save', { channels: ['x'], text: 'Only X', action: 'now' })
+    await waitForPost(c2, first.id, 'published')
+    expect((await c2.ok('analytics.report', { days: 7 })).noNumbers).toEqual([])
+    await c2.ok('posts.remove', { id: first.id })
+    await until(
+      async () => (await c2.call('posts.get', { id: first.id })).error?.code === 'NOT_FOUND',
+    )
     const p = await c2.ok('posts.save', { channels: ['x', 'facebook'], text: 'Hi', action: 'now' })
     await waitForPost(c2, p.id, 'published')
     const r = await c2.ok('analytics.report', { days: 7 })

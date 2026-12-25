@@ -1,0 +1,113 @@
+import * as React from 'react'
+
+import { useApp } from '../ctx'
+import { api, errMsg, type Post, refresh, type State } from '../lib'
+import { toast } from '../ui'
+
+/** The channels a post is out on. */
+const outOn = (post: Post, channels: State['channels']) =>
+  channels.filter((c) =>
+    post.targets.some((t) => t.channelId === c.id && t.status === 'published' && t.remoteId),
+  )
+
+/** Its text can be changed on some channel it is out on. */
+export const canReword = (post: Post, channels: State['channels']) =>
+  post.status === 'published' && !post.story && outOn(post, channels).some((c) => c.edits)
+
+/** Changes the text of a post that is out: a typo need not cost its likes and replies. */
+export function Reword({
+  post,
+  busy,
+  setBusy,
+  onDone,
+  onCancel,
+}: {
+  post: Post
+  /** While it saves the composer stays open, so the answer lands here. */
+  busy: boolean
+  setBusy: (busy: boolean) => void
+  onDone: () => void
+  onCancel: () => void
+}) {
+  const { state } = useApp()
+  const names = (cs: State['channels']) => new Intl.ListFormat('en').format(cs.map((c) => c.name))
+  const out = outOn(post, state.channels)
+  const [can, cannot] = [out.filter((c) => c.edits), out.filter((c) => !c.edits)]
+  // One box for each version of the words, as the post was when this opened.
+  const [versions] = React.useState(() => [
+    ...Map.groupBy(can, (c) => post.overrides[c.id] ?? post.text),
+  ])
+  const [words, setWords] = React.useState(() => versions.map(([text]) => text))
+  const [errors, setErrors] = React.useState<string[]>([])
+  const box = React.useRef<HTMLTextAreaElement>(null)
+  React.useEffect(() => box.current?.focus(), [])
+
+  async function save() {
+    setBusy(true)
+    const failed: string[] = []
+    for (const [i, [text, cs]] of versions.entries()) {
+      if (words[i] === text) continue
+      try {
+        const r = await api.posts.reword({
+          id: post.id,
+          channels: cs.map((c) => c.id),
+          text: words[i],
+        })
+        failed.push(...r.failed.map((f) => `${f.name}: ${f.error}`))
+      } catch (e) {
+        failed.push(errMsg(e))
+      }
+    }
+    setErrors(failed)
+    setBusy(false)
+    if (!failed.length) {
+      toast('Text changed')
+      onDone()
+    }
+    void refresh()
+  }
+
+  return (
+    <div className="cm-sec reword" role="group" aria-label="Edit text">
+      {versions.map(([, cs], i) => (
+        <label key={cs[0].id} className="reword-box">
+          <span className="cm-label">New text on {names(cs)}</span>
+          <textarea
+            ref={i ? undefined : box}
+            className="input"
+            rows={5}
+            value={words[i]}
+            disabled={busy}
+            onChange={(e) => setWords(words.map((w, n) => (n === i ? e.target.value : w)))}
+          />
+        </label>
+      ))}
+      {!!cannot.length && (
+        <p className="muted small">
+          {names(cannot)} {cannot.length === 1 ? 'does' : 'do'} not let an app change a post: the
+          text stays as it is there.
+        </p>
+      )}
+      {!!errors.length && (
+        <div className="err" role="alert">
+          {errors.map((e) => (
+            <p key={e}>{e}</p>
+          ))}
+        </div>
+      )}
+      <div className="fail-acts">
+        <button
+          type="button"
+          className="btn primary sm"
+          disabled={busy || versions.every(([text], i) => words[i] === text)}
+          onClick={() => void save()}
+        >
+          {busy ? 'Changing…' : 'Change'}
+        </button>
+        <button type="button" className="btn sm" disabled={busy} onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+    </div>
+  )
+}

@@ -476,6 +476,8 @@ function summary(
     covers: !!p.covers,
     /** It can label a post as made with AI. */
     aiLabel: !!p.aiLabel,
+    /** The words of a post can be changed once it is out. */
+    edits: !!p.edit,
     /** Analytics shows numbers: the platform has them (Telegram and Discord do not) and it is on. */
     metrics: !!p.metrics && featureOn(inst, r, 'analytics'),
     /** Replies can come into the Inbox: the platform has them and the Inbox is on and granted. */

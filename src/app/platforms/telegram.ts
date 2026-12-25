@@ -289,6 +289,28 @@ export const telegram: Platform = {
     return { id: ids[0], url: linkOf({ chat: where, message_id: ids[0].split(',')[0] }) }
   },
 
+  async edit(ctx, { ids, text }) {
+    // A long text went out after the files, as a message of its own.
+    const to = { chat_id: chat(ctx), message_id: Number((ids[1] ?? ids[0]).split(',')[0]) }
+    const has = (e: unknown, what: RegExp) => e instanceof ApiError && what.test(e.message)
+    await bot(ctx, 'editMessageText', { ...to, text }, 'Telegram edit')
+      .catch((e) => {
+        // The words under a photo or video.
+        if (!has(e, /no text in the message/i)) throw e
+        return bot(ctx, 'editMessageCaption', { ...to, caption: text }, 'Telegram edit')
+      })
+      .catch((e) => {
+        if (has(e, /not modified/i)) return
+        if (has(e, /not found/i)) e.status = 404
+        if (has(e, /caption.*too.long/i))
+          throw new ApiError(
+            `Telegram takes up to ${this.media.caption} characters under a photo or video.`,
+            400,
+          )
+        throw e
+      })
+  },
+
   async remove(ctx, { id }) {
     let replaced = false
     for (const m of id.split(',').toReversed()) if (await removeMessage(ctx, m)) replaced = true

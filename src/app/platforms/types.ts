@@ -352,6 +352,11 @@ export interface Platform {
   /** Why posts cannot be taken down here, when `remove` is not set. */
   noRemove?: string
   /**
+   * Changes the words of a post that is out (its first part); its files stay. `ids` are the remote
+   * ids of its items. An ApiError 404 says that it is gone.
+   */
+  edit?(ctx: PlatformCtx, post: { ids: string[]; text: string }): Promise<unknown>
+  /**
    * Looks up an item whose answer was lost: its id, null when it is safe to send again, undefined
    * when it cannot tell.
    */

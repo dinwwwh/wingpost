@@ -24,6 +24,7 @@ import * as signIn from './services/mcp-sign-in'
 import * as media from './services/media'
 import * as posts from './services/posts'
 import * as push from './services/push'
+import { reword, rewordInput } from './services/reword'
 import * as settings from './services/settings'
 import * as texts from './services/texts'
 import { isDate, zoneName } from './time'
@@ -382,6 +383,9 @@ const appRouter = {
     retryAll: write
       .input(z.object({ ids: z.array(z.string()).min(1).max(1000) }))
       .handler(({ input, context }) => posts.retryAll(context.inst, context.actor, input.ids)),
+    reword: write
+      .input(rewordInput)
+      .handler(({ input, context }) => reword(context.inst, context.actor, input)),
     scheduleAll: write
       .input(z.object({ ids: z.array(z.string()).min(1).max(1000) }))
       .handler(({ input, context }) => posts.scheduleAll(context.inst, context.actor, input.ids)),

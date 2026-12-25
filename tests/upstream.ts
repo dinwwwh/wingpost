@@ -154,6 +154,10 @@ export function startUpstream() {
     /** What Facebook says of a video once it has looked at it. */
     fbVideoStatus: { video_status: 'ready' } as any,
     fbPosts: [] as any[], // newest first
+    /** Telegram messages that are a photo or video. */
+    tgFiles: new Set<number>(),
+    /** Changes of posts already out: what each platform was sent. */
+    edits: [] as { on: string; id: string; [field: string]: unknown }[],
     xPeople: { 7: { name: 'Xavier', username: 'xav' } } as Record<
       string,
       { name: string; username: string }
@@ -894,6 +898,10 @@ export function startUpstream() {
           return json({ id })
         }
         // The AI label goes on a post already out, from v27.0 on.
+        if (/\/555_\d+$/.test(p) && body?.message) {
+          state.edits.push({ on: 'facebook', id: p.split('/').pop()!, text: body.message })
+          return json({ success: true })
+        }
         if (/\/555_\d+$/.test(p) && req.method === 'POST') {
           const post = state.fbPosts.find((x) => p === `/v27.0/${x.id}`)
           if (!post || body?.is_ai_generated !== 'true')
@@ -1004,8 +1012,20 @@ export function startUpstream() {
           return json(state.mastoNotifications.slice(from, from + n))
         }
         const one = p.match(/^\/api\/v1\/statuses\/(\w+)$/)
+        if (one && req.method === 'PUT') {
+          state.edits.push({ on: 'mastodon', id: one[1], text: body.status, files: body.media_ids })
+          return json({ id: one[1] })
+        }
         if (one && req.method === 'GET')
-          return json({ id: one[1], favourites_count: 1, reblogs_count: 0, replies_count: 0 })
+          return json({
+            id: one[1],
+            favourites_count: 1,
+            reblogs_count: 0,
+            replies_count: 0,
+            media_attachments: [...state.mastoStatuses.values()]
+              .find((x) => x.id === one[1])
+              ?.media_ids?.map((id: string) => ({ id })),
+          })
         if (p === '/api/v1/statuses' && req.method === 'GET') {
           if (!has('read:statuses')) return outside
           if (state.mastoOld) return json({ error: 'Record not found' }, 404)
@@ -1283,6 +1303,14 @@ export function startUpstream() {
           return json({ status: state.liVideoChecks++ ? 'AVAILABLE' : 'PROCESSING' })
         if (p.startsWith('/rest/posts/') && req.method === 'DELETE')
           return new Response(null, { status: 204 })
+        if (
+          p.startsWith('/rest/posts/') &&
+          req.headers.get('x-restli-method') === 'PARTIAL_UPDATE'
+        ) {
+          const id = decodeURIComponent(p.split('/').pop()!)
+          state.edits.push({ on: 'linkedin', id, text: body.patch.$set.commentary })
+          return new Response(null, { status: 204 })
+        }
         if (p === '/rest/posts' && req.method === 'POST') {
           if (!body.commentary) return json({ status: 422, message: 'commentary is required' }, 422)
           const id = `urn:li:share:${++seq}`
@@ -1350,7 +1378,29 @@ export function startUpstream() {
             : ok(true)
         if (m[2] === 'editMessageMedia')
           return ok({ message_id: Number(body.message_id), chat: { id: chat.id } })
+        // Words of a message, or those under a photo: each has its own call.
+        if (m[2] === 'editMessageText' || m[2] === 'editMessageCaption') {
+          const files = m[2] === 'editMessageCaption'
+          if (state.tgFiles.has(body.message_id) !== files)
+            return json(
+              {
+                ok: false,
+                error_code: 400,
+                description: `Bad Request: there is no ${files ? 'caption' : 'text'} in the message to edit`,
+              },
+              400,
+            )
+          const text = files ? body.caption : body.text
+          if (files && text.length > 1024)
+            return json(
+              { ok: false, error_code: 400, description: 'Bad Request: MEDIA_CAPTION_TOO_LONG' },
+              400,
+            )
+          state.edits.push({ on: 'telegram', id: String(body.message_id), text, files })
+          return ok({ message_id: body.message_id, chat: { id: chat.id } })
+        }
         if (m[2].startsWith('send')) {
+          if (m[2] !== 'sendMessage') state.tgFiles.add(seq + 1)
           const msg = () => ({
             message_id: ++seq,
             chat: { id: chat.id, username: chat.username },
@@ -1572,6 +1622,10 @@ export function startUpstream() {
         const hook = /^\/api\/webhooks\/(111|112)\/dc-secret$/.exec(p)?.[1]
         const del = /^\/api\/webhooks\/(111|112)\/dc-secret\/messages\/\d+$/.test(p)
         if (del && req.method === 'DELETE') return new Response(null, { status: 204 })
+        if (del && req.method === 'PATCH') {
+          state.edits.push({ on: 'discord', id: p.split('/').pop()!, text: body.content })
+          return json({ id: p.split('/').pop() })
+        }
         if (!hook) return json({ message: 'Invalid Webhook Token', code: 50027 }, 401)
         if (req.method === 'GET')
           return json({

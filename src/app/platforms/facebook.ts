@@ -548,6 +548,9 @@ export const facebook: Platform = {
     )?.id
   },
 
+  edit: (ctx, { ids, text }) =>
+    graph(ctx, ids[0], { method: 'POST', params: { message: text }, what: 'Facebook edit' }),
+
   async remove(ctx, { id, i }) {
     // Its comments (the thread, the first comment) go with the post.
     if (i) return

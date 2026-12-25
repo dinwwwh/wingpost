@@ -1604,6 +1604,46 @@ describe('the composer when an answer is lost or the post is deleted', () => {
     }
   })
 
+  test('a typo in a published post is put right in place, and it says which channels cannot', async () => {
+    await connectMastodon(api)
+    const p = await api.ok('posts.save', {
+      channels: ['x', 'facebook', 'mastodon'],
+      overrides: { mastodon: 'Big nwes, fediverse' },
+      text: 'Big nwes',
+      action: 'now',
+    })
+    await waitForPost(api, p.id, 'published')
+    const { page, dialog } = await open('Fixer', `?post=${p.id}`)
+    try {
+      await dialog.getByRole('button', { name: 'Edit text' }).click()
+      const box = dialog.getByRole('group', { name: 'Edit text' })
+      await see(box, 'X does not let an app change a post')
+      const change = box.getByRole('button', { name: 'Change', exact: true })
+      expect(await change.isDisabled()).toBe(true)
+      await box.getByLabel('New text on Facebook').fill('Big news')
+      await box.getByLabel('New text on Mastodon').fill('Big news, fediverse')
+      await shot(page, 'reword')
+      up10.fail['graph.facebook.com/v25.0/555_'] = {
+        status: 400,
+        body: { error: { code: 200, message: '(#200) Permissions error' } },
+        method: 'POST',
+      }
+      await change.click()
+      // Mastodon has its new words; Facebook said no, and what was typed is still there.
+      await see(box.getByRole('alert'), 'Facebook: ')
+      expect(await box.getByLabel('New text on Facebook').inputValue()).toBe('Big news')
+      await change.click()
+      await see(page.locator('.toast'), 'Text changed')
+      await gone(dialog)
+      const now = await api.ok('posts.get', { id: p.id })
+      expect(now.text).toBe('Big news')
+      expect(now.overrides).toEqual({ x: 'Big nwes', mastodon: 'Big news, fediverse' })
+    } finally {
+      await page.close()
+      await api.ok('posts.remove', { id: p.id })
+    }
+  })
+
   test('deleting a published post takes it down, says where it failed, and Try again finishes it', async () => {
     const p = await api.ok('posts.save', {
       channels: ['x', 'bluesky'],
