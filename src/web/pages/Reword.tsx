@@ -1,7 +1,7 @@
 import * as React from 'react'
 
 import { useApp } from '../ctx'
-import { api, errMsg, type Post, postAt, refresh, type State } from '../lib'
+import { api, errMsg, names, type Post, postAt, refresh, type State } from '../lib'
 import { toast } from '../ui'
 
 /** The channels a post is out on. */
@@ -42,7 +42,6 @@ export function Reword({
   onCancel: () => void
 }) {
   const { state } = useApp()
-  const names = (cs: State['channels']) => new Intl.ListFormat('en').format(cs.map((c) => c.name))
   const out = outOn(post, state.channels)
   // As it was when this opened: a box for each version of the words.
   const [can] = React.useState(() => out.filter((c) => editable(post, c)))

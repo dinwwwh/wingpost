@@ -365,6 +365,10 @@ export function ago(d: Date | null | undefined) {
 export const accountName = (c: { name: string; account: { name: string } | null }) =>
   c.account?.name ?? c.name
 
+/** "X, Bluesky, and Threads". */
+export const names = (cs: { name: string }[]) =>
+  new Intl.ListFormat('en').format(cs.map((c) => c.name))
+
 const letters = new Intl.Segmenter()
 /** The first letter for an avatar, whole even when it is an emoji or an accented letter: "😀 Bob" gives "😀". */
 export const initial = (name: string) =>
