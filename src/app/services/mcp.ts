@@ -60,22 +60,22 @@ const postInput = z.strictObject({
     'A comment posted under the post, on channels whose first_comment is true in list_channels',
   ),
   story: f.story.describe(
-    'True: a story on Instagram or Facebook (channels with stories in list_channels), which shows its photos and videos one after another for 24 hours (through Zernio, one only). No words go with it: text is then only a note to find it by',
+    'True: a story on Instagram or Facebook (channels with stories in list_channels): its photos and videos, one after another, for 24 hours (one only through Zernio). The text is then only a note, never shown',
   ),
   linkedin_carousel: f.carousel.describe(
-    'True: two or more photos go to LinkedIn as one carousel to swipe through (a PDF, a photo a page, without alt text; channels with photo_carousel in list_channels). Other channels show them as usual',
+    'True: two or more photos go to LinkedIn as one carousel, without alt text (channels with photo_carousel in list_channels). Other channels show them as usual',
   ),
   instagram_collaborators: f.collaborators.describe(
-    'Up to 3 Instagram usernames (public accounts) invited to share the post: once they accept, it is on their profile too. Only on channels with collaborators in list_channels, and not for a story. [] invites nobody',
+    'Up to 3 Instagram usernames (public accounts) invited to share the post (channels with collaborators in list_channels; not for a story). [] invites nobody',
   ),
   instagram_trial_reel: f.trial.describe(
-    'True: its one video goes out on Instagram as a trial reel, shown only to people who do not follow the account; Instagram shares it with followers too if it does well. Only on channels with trial_reels in list_channels, not with collaborators, and the account needs some followers (about 200). Other channels get the post as usual',
+    'True: its one video goes out on Instagram as a trial reel, shown at first only to people who do not follow the account (channels with trial_reels in list_channels; not with collaborators; needs about 200 followers). Other channels get the post as usual',
   ),
   content_warning: f.warning.describe(
-    'A content warning ("Film spoilers"), only for channels with content_warning in list_channels: they show these words in place of the post, its thread and files until someone opens it. Its characters count toward the limit. Other channels get the post without it. null takes it off',
+    'A content warning ("Film spoilers") shown in place of the post until someone opens it (channels with content_warning in list_channels). Counts toward the limit. Other channels get the post without it. null takes it off',
   ),
   poll: f.poll.describe(
-    'A poll: its answers, and how many days it runs (1, 3 or 7; Threads and Instagram decide themselves). Only for channels with poll in list_channels, which says how many answers of how many characters each takes. It goes without photos or video, but on Instagram (with_files) it needs one, so post it there on its own. The question is the text; LinkedIn, Telegram and Discord show its last line as the question. null takes the poll off',
+    'A poll: its answers, and how many days it runs (1, 3 or 7; Threads and Instagram decide themselves). Only for channels with poll in list_channels, which gives the limits. It takes no photos or video, but on Instagram (with_files) it needs one, so post it there on its own. The question is the text; LinkedIn, Telegram and Discord show its last line as the question. null takes the poll off',
   ),
   made_with_ai: z
     .boolean()

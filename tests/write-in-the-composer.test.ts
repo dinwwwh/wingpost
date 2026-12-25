@@ -310,6 +310,9 @@ describe('the composer', () => {
     await addFc.press('Enter')
     await page.waitForFunction(() => document.activeElement?.id === 'cm-fc')
     await page.keyboard.type('Link: https://example.com')
+    // Only the post scrolls: a screen reader going to a label below never moves the buttons away.
+    await page.setViewportSize({ width: 1000, height: 500 })
+    expect(await dialog.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0)
     await dialog.getByRole('switch', { name: 'First comment' }).press('Space')
     await page.waitForFunction(() => document.activeElement?.id === 'add-fc')
     await page.keyboard.press('Escape')
