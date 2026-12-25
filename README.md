@@ -1,6 +1,6 @@
 # Wingpost
 
-Self-hosted social media scheduler. One Docker image, one data folder. Schedule and publish to **X, Facebook, Instagram, Threads, LinkedIn, Bluesky, Mastodon, Telegram and Discord**, with as many accounts on each as you like (stories too, on Instagram and Facebook, photo carousels on LinkedIn, polls everywhere but on Facebook and Bluesky (on Instagram when connected through Facebook or Zernio), collaborators and trial reels on Instagram, content warnings on Mastodon, and the “made with AI” label where there is one), crop photos to fit, answer and like replies in one inbox, see what works in analytics, and let AI assistants help through a built-in MCP server. A typo in a published post can be put right where the platform allows it (Facebook, LinkedIn, Mastodon, Telegram and Discord, and Bluesky in the first 5 minutes). Deleting a post takes it down on its channels too (on Instagram, when connected through Facebook).
+Self-hosted social media scheduler. One Docker image, one data folder. Write a post once and publish it to **X, Facebook, Instagram, Threads, LinkedIn, Bluesky, Mastodon, Telegram and Discord**, with as many accounts on each as you like. Answer replies in one inbox, see what works in analytics, and let AI assistants help through a built-in MCP server.
 
 No developer app of your own? X, Facebook, Instagram, Threads and LinkedIn also connect through [Zernio](https://zernio.com), a paid service with approved apps (2 accounts free): connect the accounts there and paste one Zernio API key.
 
@@ -44,6 +44,24 @@ No developer app of your own? X, Facebook, Instagram, Threads and LinkedIn also 
 </table>
 
 Screenshots come from the real app with demo data: `bun run screenshots`.
+
+## What works where
+
+|                                  | X   | Facebook | Instagram | Threads | LinkedIn | Bluesky | Mastodon | Telegram | Discord |
+| -------------------------------- | --- | -------- | --------- | ------- | -------- | ------- | -------- | -------- | ------- |
+| Threads                          | ✓   | ✓ ¹      |           | ✓       | ✓ ¹      | ✓       | ✓        |          | ✓       |
+| Polls                            | ✓   |          | ✓ ²       | ✓       | ✓        |         | ✓        | ✓        | ✓       |
+| Stories                          |     | ✓        | ✓         |         |          |         |          |          |         |
+| Replies in the inbox             | ✓   | ✓        | ✓         | ✓       |          | ✓       | ✓        |          |         |
+| Analytics                        | ✓   | ✓        | ✓         | ✓       |          | ✓       | ✓        |          |         |
+| Fix the text of a sent post      |     | ✓        |           |         | ✓        | ✓ ³     | ✓        | ✓        | ✓       |
+| Deleting a post deletes it there | ✓   | ✓        | ✓ ²       | ✓       | ✓        | ✓       | ✓        | ✓        | ✓       |
+
+¹ The later parts are comments. ² When connected through Facebook. ³ In its first 5 minutes.
+
+Also: photo carousels on LinkedIn, collaborators and trial reels on Instagram, content warnings on Mastodon, and the “made with AI” label where there is one.
+
+Through Zernio, LinkedIn also has the inbox and analytics. Not possible there: threads on Facebook and LinkedIn, polls on Threads, and deleting Instagram posts.
 
 ## Light by design
 
@@ -100,6 +118,7 @@ Links and sign-in callbacks are built from Wingpost's public URL. Change it in S
 
 - **Facebook, Instagram and Threads** sign in only over https (`localhost` aside).
 - **Instagram and Threads** download your photos and videos from Wingpost, so it must be reachable from the internet. Wingpost refuses such a post when its address is clearly private, but it cannot see a firewall.
+- **Notifications** on your phone or computer work only over https. Without it, have problems sent to ntfy, Discord or Slack in Settings › General.
 - **Behind a proxy**, let uploads of 50 MB through (larger files go up in pieces): nginx stops them at 1 MB unless you set `client_max_body_size 50m`.
 - **Behind Cloudflare** (a tunnel too), turn off Block AI bots if you connect Claude or ChatGPT, and Bot Fight Mode if Instagram or Threads cannot download your files.
 - **With a sign-in page in front**, such as Cloudflare Access, let `/media/`, `/mcp`, `/oauth/` and `/.well-known/` past it. Wingpost checks who is asking there itself.

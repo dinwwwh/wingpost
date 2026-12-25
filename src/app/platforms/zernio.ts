@@ -198,6 +198,38 @@ function through(
   // Each Zernio post Wingpost makes goes to one account.
   const leg = (p: ZPost): Leg | undefined => p.platforms[0]
 
+  /** Has Zernio do something to a post that is out, and waits until it is done. */
+  const job = async (
+    ctx: PlatformCtx,
+    what: 'delete' | 'edit',
+    path: string,
+    body: { accountId: string; content?: string },
+  ) => {
+    let at = await call(ctx, `Zernio ${name} ${what}`, 'POST', path, {
+      // A key of its own each time: Zernio answers one used before with that first job, even one
+      // that failed.
+      key: `${what}|${crypto.randomUUID()}`,
+      body: { platform: net, ...body },
+    })
+    for (let n = 0; at.status === 'queued' || at.status === 'running'; n++) {
+      // Someone is waiting for an edit to finish: about a minute at most.
+      if (n >= (what === 'edit' ? 14 : POLLS_10_MIN))
+        throw new ApiError(
+          what === 'edit'
+            ? `Zernio is still changing the ${name} post. Look at it there, then try again.`
+            : `Zernio is still deleting the ${name} post.`,
+          503,
+        )
+      await pollWait(ctx, n)
+      at = await call(ctx, `Zernio ${name} ${what}`, 'GET', `/jobs/${at.id}`)
+    }
+    if (at.status === 'failed')
+      throw new ApiError(
+        `Zernio could not ${what} the ${name} post: ${at.errors?.[0]?.message ?? 'no reason given'}`,
+        503,
+      )
+  }
+
   /** The Zernio post made with `key`, if any. */
   const byKey = async (ctx: PlatformCtx, key: string): Promise<ZPost | undefined> =>
     (
@@ -487,6 +519,15 @@ function through(
     // made from the whole post, which only it can build, and never makes it twice.
     find: async () => null,
 
+    // X changes a post only for Premium accounts, and only in its first hour: left out.
+    edit:
+      native.edit &&
+      (async (ctx, { ids: [id], text }) => {
+        const l = leg(await call(ctx, `Zernio ${name} post`, 'GET', `/posts/${id}`))
+        if (!l || l.removedFromPlatformAt) throw new ApiError('The post is gone.', 404)
+        await job(ctx, 'edit', `/posts/${id}/edits`, { accountId: l.accountId, content: text })
+      }),
+
     ...(opts.noRemove
       ? { remove: undefined, noRemove: opts.noRemove }
       : {
@@ -497,29 +538,7 @@ function through(
             const post: ZPost = await call(ctx, `Zernio ${name} post`, 'GET', `/posts/${id}`)
             const l = leg(post)
             if (!l || l.removedFromPlatformAt || l.status === 'cancelled') return
-            let job = await call(
-              ctx,
-              `Zernio ${name} delete`,
-              'POST',
-              `/posts/${id}/platform-deletions`,
-              {
-                // A key of its own each time: Zernio answers one used before with that first
-                // delete, even one that failed.
-                key: `delete|${crypto.randomUUID()}`,
-                body: { platform: net, accountId: l.accountId },
-              },
-            )
-            for (let n = 0; job.status === 'queued' || job.status === 'running'; n++) {
-              if (n >= POLLS_10_MIN)
-                throw new ApiError(`Zernio is still deleting the ${name} post.`, 503)
-              await pollWait(ctx, n)
-              job = await call(ctx, `Zernio ${name} delete`, 'GET', `/jobs/${job.id}`)
-            }
-            if (job.status === 'failed')
-              throw new ApiError(
-                `Zernio could not delete the ${name} post: ${job.errors?.[0]?.message ?? 'no reason given'}`,
-                503,
-              )
+            await job(ctx, 'delete', `/posts/${id}/platform-deletions`, { accountId: l.accountId })
           },
         }),
 

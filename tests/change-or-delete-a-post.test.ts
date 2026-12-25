@@ -12,6 +12,7 @@ import {
   connectMastodon,
   connectTelegram,
   connectThreads,
+  connectZernio,
   photo,
   type Server,
   serverDb,
@@ -658,6 +659,39 @@ describe('changing the words of a published post', () => {
     expect((await c.ok('posts.reword', fix)).failed).toEqual([])
     expect(up.state.edits.map((x) => x.on).toSorted()).toEqual(['discord', 'facebook'])
     expect(await words(p.id)).toEqual({ text: 'The plan', own: {} })
+  })
+
+  test('a post that went out through Zernio is put right there too', async () => {
+    const zernio = ['zernio-facebook', 'zernio-linkedin', 'zernio-x']
+    const [any] = up.state.zAccounts
+    up.state.zAccounts.push({ ...any, id: 'zf1', platform: 'facebook', displayName: 'My Page' })
+    for (const id of zernio) await connectZernio(c, id)
+    const list = await c.ok<any[]>('channels.list')
+    expect(zernio.map((id) => list.find((x) => x.id === id).edits)).toEqual([true, true, false])
+
+    const p = await publish({ channels: zernio, text: 'Opne today' })
+    const fix = { id: p.id, channels: zernio.slice(0, 2), text: 'Open today (till 5)' }
+    up.state.zJobFails = 1
+    const { failed } = await c.ok('posts.reword', fix)
+    expect(failed).toEqual([
+      {
+        name: expect.stringMatching(/Facebook|LinkedIn/),
+        error: expect.stringMatching(/^Zernio could not edit the .* post: The network is having/),
+      },
+    ])
+    expect((await c.ok('posts.reword', fix)).failed).toEqual([])
+    expect(up.state.edits.toSorted((a, b) => a.on.localeCompare(b.on))).toEqual([
+      { on: 'facebook', id: expect.any(String), text: 'Open today (till 5)' },
+      { on: 'linkedin', id: expect.any(String), text: 'Open today (till 5)' },
+    ])
+    expect(await words(p.id)).toEqual({
+      text: 'Open today (till 5)',
+      own: { 'zernio-x': 'Opne today' },
+    })
+    // Zernio's key never went to the networks themselves.
+    expect(
+      up.find((x) => JSON.stringify(x).includes('sk_test') && x.host !== 'api.zernio.com'),
+    ).toEqual([])
   })
 
   test('on Bluesky the text changes once, in the first 5 minutes, and its photo, thread and links stay', async () => {
