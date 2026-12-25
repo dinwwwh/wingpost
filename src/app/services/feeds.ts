@@ -11,11 +11,13 @@ import { decode } from '../platforms/types'
 import * as channels from './channels'
 import { drafted } from './drafted'
 import * as posts from './posts'
+import { notify } from './push'
 import { oneLine } from './settings'
 
 const MAX = 20
+const DAY = 86400_000
 /** An article older than this is never news: a blog that moved may give all its articles new ids. */
-const NEWS_MS = 7 * 86400_000
+const NEWS_MS = 7 * DAY
 /** Posts one check may write, so a feed gone wrong never fills the queue. */
 const AT_ONCE = 5
 
@@ -28,6 +30,8 @@ type Feed = {
   queue: boolean
   newest: string
   error: string | null
+  /** When the failures in a row began, until phones heard of them: once, after a day. */
+  badSince?: number
   seen: string[]
 }
 type Article = { id: string; title: string; link: string; at: number }
@@ -35,7 +39,7 @@ type Article = { id: string; title: string; link: string; at: number }
 const all = (inst: Instance) => inst.settings.get<Feed[]>('feeds', [])
 
 export const list = (inst: Instance) =>
-  all(inst).map(({ seen: _, ...f }) => ({
+  all(inst).map(({ seen: _s, badSince: _b, ...f }) => ({
     ...f,
     channels: f.channels.filter((id) => channels.exists(inst, id)),
   }))
@@ -103,9 +107,16 @@ export async function check(inst: Instance) {
       const now = all(inst)
       const f = now.find((x) => x.id === id)
       if (!f) return
-      if (typeof got === 'string') f.error = got
-      else {
+      if (typeof got === 'string') {
+        if (!f.error) f.badSince = +inst.now()
+        f.error = got
+        if (f.badSince && +inst.now() - f.badSince >= DAY) {
+          delete f.badSince
+          tellBad(inst, f)
+        }
+      } else {
         f.error = null
+        delete f.badSince
         f.newest = got.articles[0]?.title ?? ''
         write(inst, f, got.articles)
       }
@@ -113,6 +124,14 @@ export async function check(inst: Instance) {
     })
   }
 }
+
+const tellBad = (inst: Instance, f: Feed) =>
+  void notify(inst, {
+    title: `No new articles from ${f.title} for a day`,
+    body: cut(`Its feed could not be read: ${f.error}`, 160),
+    url: inst.url('settings/general'),
+    tag: `feed-bad-${f.id}`,
+  }).catch((e) => inst.log.warn('push failed', errMsg(e)))
 
 /** Makes posts of a feed's new articles, the oldest first, and remembers them as seen. */
 function write(inst: Instance, f: Feed, articles: Article[]) {

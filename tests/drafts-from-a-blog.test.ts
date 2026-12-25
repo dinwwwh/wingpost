@@ -196,6 +196,46 @@ describe('new articles from a blog', () => {
     ])
   })
 
+  test('your phone hears once when a feed could not be read for a day', async () => {
+    up.state.feeds['/feed.xml'] = rss()
+    await follow()
+    const phone = phoneKeys()
+    await c.ok('push.subscribe', { endpoint: 'https://push.example/phone', keys: phone.keys })
+    up.clear()
+    const heard = () => up.find((x) => x.path === '/phone').map((x) => phone.read(x.body))
+    /** As if the feed's failures had begun this much earlier. */
+    const later = (hours: number) => {
+      const db = serverDb(s)
+      db.run(
+        `UPDATE settings SET value = json_set(value, '$[0].badSince', json_extract(value, '$[0].badSince') - ?)
+         WHERE key = 'feeds' AND json_extract(value, '$[0].badSince') IS NOT NULL`,
+        [hours * 3600_000],
+      )
+      db.close()
+    }
+    delete up.state.feeds['/feed.xml']
+    await look()
+    later(23)
+    // It worked in between: the day starts again.
+    up.state.feeds['/feed.xml'] = rss()
+    await look()
+    delete up.state.feeds['/feed.xml']
+    await look()
+    later(23)
+    await look()
+    expect(heard()).toEqual([])
+    later(2)
+    await look()
+    await until(async () => heard().length > 0)
+    later(30)
+    await look()
+    await Bun.sleep(300)
+    expect(heard()).toMatchObject([
+      { title: 'No new articles from Ana’s notes for a day', url: `${s.base}settings/general` },
+    ])
+    expect(heard()[0].body).toContain('(404)')
+  })
+
   test('a feed that stops working says so in Settings, and goes on once it is back', async () => {
     up.state.feeds['/feed.xml'] = rss({ n: 1 })
     await follow()
