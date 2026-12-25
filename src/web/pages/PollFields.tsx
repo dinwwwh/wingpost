@@ -48,7 +48,7 @@ export function PollFields({
         />
       ))}
       {readOnly ? (
-        <span className="muted small">Ran for {days(poll.days)}</span>
+        <span className="muted small">Runs for {days(poll.days)}</span>
       ) : (
         <div className="cm-row">
           {rows < most && (

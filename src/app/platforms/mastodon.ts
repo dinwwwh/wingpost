@@ -17,6 +17,7 @@ import {
   type RemoteReply,
   REPLY_PAGES,
   SetupError,
+  votesOf,
 } from './types'
 
 /**
@@ -358,6 +359,11 @@ export const mastodon: Platform = {
       what: 'Mastodon reply',
     })
     return { id }
+  },
+
+  async votes(ctx, id) {
+    const { poll } = await api(ctx, `/api/v1/statuses/${id}`, { what: 'Mastodon poll' })
+    return poll ? votesOf(poll.options.map((o: any) => o.votes_count ?? 0)) : null
   },
 
   async metrics(ctx, ids) {

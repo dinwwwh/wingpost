@@ -27,6 +27,7 @@ import * as push from './services/push'
 import { reword, rewordInput } from './services/reword'
 import * as settings from './services/settings'
 import * as texts from './services/texts'
+import { votes } from './services/votes'
 import { isDate, zoneName } from './time'
 
 const read = authed('read')
@@ -383,6 +384,9 @@ const appRouter = {
     retryAll: write
       .input(z.object({ ids: z.array(z.string()).min(1).max(1000) }))
       .handler(({ input, context }) => posts.retryAll(context.inst, context.actor, input.ids)),
+    votes: read
+      .input(z.object({ id: z.string(), channel: z.string() }))
+      .handler(({ input, context }) => votes(context.inst, input.id, input.channel)),
     reword: write
       .input(rewordInput)
       .handler(({ input, context }) => reword(context.inst, context.actor, input)),

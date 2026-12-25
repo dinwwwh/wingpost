@@ -19,6 +19,7 @@ import {
   sentNothing,
   SetupError,
   signInRefused,
+  votesOf,
 } from './types'
 
 const API = 'https://api.x.com/2'
@@ -500,6 +501,12 @@ export const x: Platform = {
    * fifth of one asked for by its id ($0.001 and $0.005 in December 2026). For another account it
    * is the same price, so at most twice the posts wanted are read there; the rest are asked for by id.
    */
+  async votes(ctx, id) {
+    const url = `${API}/tweets?ids=${id}&expansions=attachments.poll_ids&poll.fields=options`
+    const [poll] = (await call(ctx, 'X poll', 'GET', url)).includes?.polls ?? []
+    return poll ? votesOf(poll.options.map((o: any) => o.votes ?? 0)) : null
+  },
+
   async metrics(ctx, ids) {
     const out: Record<string, Metrics> = {}
     const keep = (posts: any[] = []) => {

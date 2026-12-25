@@ -20,6 +20,7 @@ import { useApp } from '../ctx'
 import {
   accountName,
   clock,
+  errMsg,
   initial,
   orpc,
   shortDate,
@@ -135,7 +136,13 @@ export function Preview({
   )
 }
 
-type Asked = Poll & { question?: string; rest?: string; ownEnd?: boolean }
+type Asked = Poll & {
+  question?: string
+  rest?: string
+  ownEnd?: boolean
+  /** The post it is out in, since when, and whether the platform tells the votes. */
+  out?: { id: string; channel: string; since: Date; votes: boolean }
+}
 
 type Look = {
   id: string
@@ -326,18 +333,45 @@ const Attached = ({ p }: { p: Look }) => (
   </>
 )
 
-/** The poll before anyone has voted. */
-const PollCard = ({ poll }: { poll: Asked }) => (
-  <div className="pv-poll">
-    {poll.question && <b>{poll.question}</b>}
-    {poll.options.map((o, i) => (
-      <span key={i} className="pv-answer">
-        {o}
+/** The poll: before anyone has voted, or, once it is out, as it stands. */
+function PollCard({ poll }: { poll: Asked }) {
+  const { out, ownEnd } = poll
+  const read = useQuery({
+    ...orpc.posts.votes.queryOptions({ input: { id: out?.id ?? '', channel: out?.channel ?? '' } }),
+    enabled: !!out?.votes,
+    // X bills each read.
+    staleTime: 5 * 60_000,
+    retry: false,
+  })
+  const votes = read.data
+  const left = out
+    ? Math.ceil(poll.days - (Date.now() - out.since.getTime()) / 86400_000)
+    : poll.days
+  const ends = ownEnd ? '' : left > 0 ? ` · ${days(left)} left` : ' · ended'
+  return (
+    <div className="pv-poll">
+      {poll.question && <b>{poll.question}</b>}
+      {poll.options.map((o, i) => (
+        <span key={i} className="pv-answer">
+          {votes && (
+            <span className="pv-share" style={{ width: `${(votes.shares[i] ?? 0) * 100}%` }} />
+          )}
+          <span className="grow">{o}</span>
+          {votes && <b>{Math.round((votes.shares[i] ?? 0) * 100)}%</b>}
+        </span>
+      ))}
+      <span className="muted small" role={out ? 'status' : undefined}>
+        {!out || votes
+          ? `${(votes?.total ?? 0).toLocaleString('en-US')} ${votes?.total === 1 ? 'vote' : 'votes'}${ends}`
+          : !out.votes
+            ? 'The votes show only on the platform.'
+            : read.error
+              ? errMsg(read.error)
+              : 'Reading the votes…'}
       </span>
-    ))}
-    <span className="muted small">0 votes{!poll.ownEnd && ` · ${days(poll.days)} left`}</span>
-  </div>
-)
+    </div>
+  )
+}
 
 /** A thread post's own link card: each one gets its own, as on the platform. */
 function PartCard({ p, text }: { p: Look; text: string }) {

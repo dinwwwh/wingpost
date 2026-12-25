@@ -477,7 +477,7 @@ function summary(
     /** Photos can go out as a carousel to swipe through. */
     carousel: !!p.carousel,
     /** What a poll may hold there, or null: it has none. */
-    poll: p.poll ?? null,
+    poll: p.poll ? { ...p.poll, votes: !!p.votes } : null,
     covers: !!p.covers,
     /** It can label a post as made with AI. */
     aiLabel: !!p.aiLabel,

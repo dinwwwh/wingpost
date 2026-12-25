@@ -157,6 +157,8 @@ export function startUpstream() {
     /** Telegram messages that are a photo or video. */
     tgFiles: new Set<number>(),
     /** Changes of posts already out: what each platform was sent. */
+    /** Votes in every poll, an answer each. */
+    pollVotes: [3, 1],
     edits: [] as { on: string; id: string; [field: string]: unknown }[],
     xPeople: { 7: { name: 'Xavier', username: 'xav' } } as Record<
       string,
@@ -632,6 +634,17 @@ export function startUpstream() {
         }
         if (p === '/2/tweets' && req.method === 'GET')
           return json({
+            includes:
+              u.searchParams.get('expansions') === 'attachments.poll_ids'
+                ? {
+                    polls: [
+                      {
+                        id: '1',
+                        options: state.pollVotes.map((votes, i) => ({ position: i + 1, votes })),
+                      },
+                    ],
+                  }
+                : undefined,
             data: (u.searchParams.get('ids') ?? '').split(',').map((id) => ({
               id,
               ...xNumbers,
@@ -1022,6 +1035,7 @@ export function startUpstream() {
             favourites_count: 1,
             reblogs_count: 0,
             replies_count: 0,
+            poll: { options: state.pollVotes.map((votes_count) => ({ votes_count })) },
             media_attachments: [...state.mastoStatuses.values()]
               .find((x) => x.id === one[1])
               ?.media_ids?.map((id: string) => ({ id })),
@@ -1126,7 +1140,14 @@ export function startUpstream() {
           })
         }
         if (one && state.thPosts.some((x) => x.id === one[1]))
-          return json({ permalink: `https://www.threads.net/@me.threads/post/${one[1]}` })
+          return json({
+            permalink: `https://www.threads.net/@me.threads/post/${one[1]}`,
+            poll_attachment: {
+              total_votes: 4,
+              option_a_votes_percentage: 0.75,
+              option_b_votes_percentage: 0.25,
+            },
+          })
       }
 
       // Instagram
@@ -1631,6 +1652,19 @@ export function startUpstream() {
         const hook = /^\/api\/webhooks\/(111|112)\/dc-secret$/.exec(p)?.[1]
         const del = /^\/api\/webhooks\/(111|112)\/dc-secret\/messages\/\d+$/.test(p)
         if (del && req.method === 'DELETE') return new Response(null, { status: 204 })
+        if (del && req.method === 'GET')
+          return json({
+            poll: {
+              answers: state.pollVotes.map((_, i) => ({ answer_id: i + 1 })),
+              // Answers without votes are left out, the most voted first.
+              results: {
+                answer_counts: state.pollVotes
+                  .map((count, i) => ({ id: i + 1, count }))
+                  .filter((x) => x.count)
+                  .toReversed(),
+              },
+            },
+          })
         if (del && req.method === 'PATCH') {
           state.edits.push({ on: 'discord', id: p.split('/').pop()!, text: body.content })
           return json({ id: p.split('/').pop() })

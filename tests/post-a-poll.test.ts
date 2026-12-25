@@ -183,6 +183,74 @@ describe('a post with a poll', () => {
     expect((await tool('update_post', { id: draft.id, poll: null })).poll).toBeNull()
   })
 
+  test('once it is out, its votes show on each channel that tells them', async () => {
+    const c = await ready()
+    const p = await c.ok('posts.save', {
+      channels: POLLS,
+      text: 'Cats or dogs?',
+      poll: { options: ['Cats', 'Dogs'], days: 3 },
+      action: 'now',
+    })
+    await waitForPost(c, p.id, 'published')
+    const { token } = await c.ok('tokens.create', { name: 'Reader', scope: 'read' })
+    const agent = mcpClient(s.base, token)
+    const ask = async () =>
+      JSON.parse(
+        (await agent('tools/call', { name: 'get_poll_votes', arguments: { id: p.id } })).body.result
+          .content[0].text,
+      ).channels
+    const stands = {
+      total: 4,
+      answers: [
+        { text: 'Cats', percent: 75 },
+        { text: 'Dogs', percent: 25 },
+      ],
+    }
+    const channels: any[] = await ask()
+    expect(Object.fromEntries(channels.map(({ channel, ...x }) => [channel, x]))).toEqual({
+      x: stands,
+      mastodon: stands,
+      threads: stands,
+      discord: stands,
+      linkedin: { error: 'LinkedIn does not tell an app the votes. See them there.' },
+      telegram: { error: 'Telegram does not tell an app the votes. See them there.' },
+    })
+    // X bills each read: asked again soon, it is not read again.
+    up.clear()
+    await ask()
+    expect(up.find((x) => x.host === 'api.x.com')).toEqual([])
+
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'read', 'Phone')
+    await page.goto(`${s.base}?post=${p.id}`)
+    const dialog = page.getByRole('dialog')
+    const card = dialog.locator('.pv-poll')
+    await dialog.getByRole('button', { name: 'Preview on X' }).click()
+    await see(card, '4 votes · 3 days left')
+    expect(await card.locator('.pv-answer').allInnerTexts()).toEqual(['Cats\n75%', 'Dogs\n25%'])
+    await shot(page, '06k-poll-votes')
+    await dialog.getByRole('button', { name: 'Preview on Telegram' }).click()
+    await see(card, 'The votes show only on the platform.')
+    await page.close()
+    expect(errors).toEqual([])
+  })
+
+  test('the poll stays as it is once the post is out somewhere: its votes are for those answers', async () => {
+    const c = await ready()
+    up.fail['social.example/api/v1/statuses'] = { status: 422, body: { error: 'Not now' } }
+    const post = { channels: ['x', 'mastodon'], text: 'Cats or dogs, again?' }
+    const poll = { options: ['Cats', 'Dogs'], days: 3 }
+    const { id } = await c.ok('posts.save', { ...post, poll, action: 'now' })
+    await waitForPost(c, id, 'failed')
+    for (const other of [{ options: ['Dogs', 'Cats'], days: 3 }, null])
+      expect(await c.err('posts.save', { ...post, id, poll: other, action: 'now' })).toBe(
+        '409 This post is out on some channels already, so its poll stays as it is.',
+      )
+    // The words may still change where it is not out.
+    await c.ok('posts.save', { ...post, id, poll, text: 'Cats or dogs, at last?', action: 'now' })
+    await waitForPost(c, id, 'published')
+  })
+
   test('the composer adds one, shows it as each channel will, and keeps it', async () => {
     const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
     await ready()
