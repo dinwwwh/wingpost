@@ -20,6 +20,7 @@ import {
   api,
   clock,
   dayLabel,
+  names,
   orpc,
   parts,
   plural,
@@ -124,6 +125,7 @@ export function Queue() {
     // A time taken meanwhile (by an agent, in another tab) or passed is offered no more.
     refetchInterval: pollPosts(state),
   })
+  const free = Object.values(open.data ?? {}).flatMap((ts) => ts.flatMap((o) => o.channels))
   const some = !!showChannels || !!find
   const shownCounts = useQuery({
     ...orpc.posts.counts.queryOptions({ input: { channels: showChannels ?? undefined, q: find } }),
@@ -393,7 +395,7 @@ export function Queue() {
               ))}
             </div>
           )}
-          <OpenTimes date={date} times={open.data?.[date]} />
+          <OpenTimes date={date} times={open.data?.[date]} all={new Set(free).size} />
         </section>
       ))}
       {counts && q.data && q.data.length < counts[filter] && (
@@ -426,23 +428,29 @@ function mediaLabel(m: { kind: string }[]) {
   return [i && plural(i, 'image'), v && plural(v, 'video')].filter(Boolean).join(', ')
 }
 
-function OpenTimes({ date, times }: { date: string; times?: OpenTime[] }) {
-  const { compose, tz } = useApp()
+/** The free times of a day. One not free on `all` channels says which it is free on. */
+function OpenTimes({ date, times, all }: { date: string; times?: OpenTime[]; all: number }) {
+  const { compose, state, tz } = useApp()
   if (!times?.length) return null
   return (
     <div className="qopen">
       <span>Open times</span>
-      {times.map((o) => (
-        <button
-          key={o.time}
-          type="button"
-          className="qopen-chip"
-          aria-label={`Write a post for ${dayLabel(date, tz)} at ${clock(o.time)}`}
-          onClick={() => compose({ date, time: o.time, channels: o.channels })}
-        >
-          {clock(o.time)}
-        </button>
-      ))}
+      {times.map(({ time, channels }) => {
+        const some = channels.length < all
+        const on = some ? ` on ${names(state.channels.filter((c) => channels.includes(c.id)))}` : ''
+        return (
+          <button
+            key={time}
+            type="button"
+            className="qopen-chip"
+            aria-label={`Write a post for ${dayLabel(date, tz)} at ${clock(time)}${on}`}
+            onClick={() => compose({ date, time, channels })}
+          >
+            {clock(time)}
+            {some && <Chips ids={channels} max={4} />}
+          </button>
+        )
+      })}
     </div>
   )
 }

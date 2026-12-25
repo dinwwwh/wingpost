@@ -618,7 +618,7 @@ describe('the calendar and the queue', () => {
     await see(page.getByRole('heading', { name: 'Tomorrow' }))
     await days
       .last()
-      .getByRole('button', { name: /^Write a post for .+ at 3:47 PM$/ })
+      .getByRole('button', { name: /^Write a post for .+ at 3:47 PM on Bluesky$/ })
       .click()
     expect(await page.getByRole('dialog').getByLabel('Time').inputValue()).toBe('15:47')
     await page.close()
@@ -1153,6 +1153,34 @@ describe('the calendar and queue over time', () => {
     await gone(tomorrow.locator('.qopen'))
     for (const id of ['bluesky', 'x', 'facebook'])
       await api.ok('channels.setPostingTimes', { id, times: [] })
+    await page.context().close()
+  })
+
+  test('an open time that a post takes on one channel shows the channels it is still free on', async () => {
+    const api = await setUp('UTC')
+    const ids = ['bluesky', 'x', 'facebook']
+    for (const id of ids) await api.ok('channels.setPostingTimes', { id, times: ['15:47'] })
+    const at = new Date(Date.now() + 3 * 86400_000)
+    at.setUTCHours(15, 47, 0, 0)
+    const post = await api.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Only on Bluesky',
+      action: 'schedule',
+      scheduledAt: at,
+    })
+    const page = await open()
+    await page.getByRole('button', { name: /^Queue/ }).click()
+    const free = page.getByRole('button', {
+      name: /at 3:47 PM on (X and Facebook|Facebook and X)$/,
+    })
+    await until(async () => (await free.locator('.tile').count()) === 2)
+    // Free on every channel, a time shows none.
+    expect(await page.locator('.qopen-chip .tile').count()).toBe(2)
+    await shot(page, 'open-times')
+    await free.click()
+    await until(async () => (await page.locator('.chp-on').count()) === 2)
+    await api.ok('posts.remove', { id: post.id })
+    for (const id of ids) await api.ok('channels.setPostingTimes', { id, times: [] })
     await page.context().close()
   })
 

@@ -234,7 +234,7 @@ async function read(inst: Instance, address: string) {
       ?.find((tag) => /^application\/(rss|atom)\+xml/i.test(attr(tag, 'type') ?? ''))
     const named = link && attr(link, 'href')
     // WordPress has it there, also when the page does not say so.
-    const at = named ? decode(named) : `${url.replace(/\/$/, '')}/feed`
+    const at = named ? decode(named) : `${new URL(url).pathname.replace(/\/$/, '')}/feed`
     if (URL.canParse(at, url)) url = new URL(at, url).href
     text = await get(inst, url).catch((e) => {
       if (named) throw e

@@ -128,12 +128,14 @@ export function Access() {
           </p>
         </div>
         <div className="card-b dev-form">
-          <Seg
-            label="Access for the new session"
-            value={scope}
-            onChange={setScope}
-            options={SCOPES.map((s) => [s, SCOPE_LABEL[s]])}
-          />
+          <div>
+            <Seg
+              label="Access for the new session"
+              value={scope}
+              onChange={setScope}
+              options={SCOPES.map((s) => [s, SCOPE_LABEL[s]])}
+            />
+          </div>
           <p className="muted small">{SCOPE_HELP[scope]}</p>
           {canFull ? (
             <NewCode scope={scope} sessions={q.data ?? []} onCode={setUntil} />

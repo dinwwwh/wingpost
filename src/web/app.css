@@ -112,6 +112,17 @@ a.ghost {
   max-width: 360px;
 }
 
+.cd-inbox p {
+  margin-top: 6px;
+}
+
+/* Queue: an open time, with the channels it is free on when that is not all of them */
+.qopen-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
 /* Channel permissions: required, optional per feature, leave off (from the design canvas) */
 .perms {
   list-style: none;

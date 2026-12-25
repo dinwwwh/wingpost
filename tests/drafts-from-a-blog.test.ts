@@ -322,7 +322,7 @@ describe('new articles from a blog', () => {
 
   test('a WordPress blog that does not name its feed is found all the same', async () => {
     up.state.feeds = { '/ana/': '<title>Ana writes</title>', '/ana/feed': rss() }
-    await follow('https://files.example/ana/')
+    await follow('https://files.example/ana/?ref=home#posts')
     expect((await c.ok('feeds.list'))[0].title).toBe('Ana’s notes')
   })
 
