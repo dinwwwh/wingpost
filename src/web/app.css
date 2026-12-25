@@ -2174,11 +2174,14 @@ textarea,
   outline: none;
 }
 
-/* The composer's buttons sit where toasts show: over it they show on its header instead. Over any
-   dialog on a phone too, but under the header with its Close button. */
-body:has(.cm.cm-dialog) [data-slot='toast-region'] {
-  top: 48px;
-  bottom: auto;
+/* The composer's buttons sit where toasts show: over it they show on its header instead, between
+   the title and the Close button. Over any dialog on a phone too, but under the header. */
+@media (min-width: 641px) {
+  body:has(.cm.cm-dialog) [data-slot='toast-region'] {
+    top: 48px;
+    bottom: auto;
+    max-width: min(600px, 100vw - 32px);
+  }
 }
 @media (max-width: 640px) {
   body:has(.cm-backdrop) [data-slot='toast-region'] {

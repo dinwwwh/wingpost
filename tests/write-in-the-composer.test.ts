@@ -325,6 +325,11 @@ describe('the composer', () => {
     expect(note.y + note.height).toBeLessThan(
       (await box(dialog.getByRole('button', { name: 'Save draft' }))).y,
     )
+    // On a phone there is no room beside the title and Close: it is under them.
+    await page.setViewportSize({ width: 390, height: 700 })
+    const head = await box(dialog.locator('.cm-head'))
+    expect((await box(page.locator('.toast'))).y).toBeGreaterThanOrEqual(head.y + head.height)
+    await page.setViewportSize({ width: 1000, height: 500 })
     await see(addFc)
     expect(await dialog.locator('#cm-fc').count()).toBe(0)
     // Too long for X, then X taken off: nothing is said about X any more.
