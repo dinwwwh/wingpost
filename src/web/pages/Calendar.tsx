@@ -349,12 +349,6 @@ export function Calendar() {
           )}
         </span>
         <ShowFor />
-        <div className="legend">
-          <span className="lg lg-s">Scheduled</span>
-          <span className="lg lg-d">Draft</span>
-          <span className="lg lg-p">Published</span>
-          <span className="lg lg-f">Failed</span>
-        </div>
         <Seg<'week' | 'month' | 'list'>
           className="seg cal-views"
           label="Calendar view"
@@ -536,9 +530,7 @@ export function Calendar() {
               </div>
             </div>
           </div>
-          <p className="cal-hint">
-            Drag a post to another time to move it. Published posts stay put.
-          </p>
+          <Hint to="time" />
           <div className="cal-agenda">
             {days.map((d) => {
               const p = parts(d)
@@ -664,11 +656,22 @@ export function Calendar() {
               </div>
             ))}
           </div>
-          <p className="cal-hint">
-            Drag a post to another day to move it. Published posts stay put.
-          </p>
+          <Hint to="day" />
         </>
       )}
     </>
   )
 }
+
+/** Under the week and the month: what dragging does, and what the colours mean. */
+const Hint = ({ to }: { to: 'time' | 'day' }) => (
+  <div className="cal-hint">
+    <span>Drag a post to another {to} to move it. Published posts stay put.</span>
+    <div className="legend">
+      <span className="lg lg-s">Scheduled</span>
+      <span className="lg lg-d">Draft</span>
+      <span className="lg lg-p">Published</span>
+      <span className="lg lg-f">Failed</span>
+    </div>
+  </div>
+)

@@ -671,7 +671,10 @@ describe('the inbox, media and analytics pages', () => {
       conversation_id: conv,
       created_at: new Date().toISOString(),
     })
-    up.state.xMentions = [mention('6001', 'Is there a vegan dish?')]
+    up.state.xMentions = [
+      mention('6001', 'Is there a vegan dish?'),
+      { ...mention('6000', 'Do you deliver?'), conversation_id: '6000' },
+    ]
     await c.ok('inbox.sync')
     const { token } = await c.ok('tokens.create', { name: 'Claude', scope: 'draft' })
     const agent = mcpClient(s.base, token)
@@ -694,6 +697,8 @@ describe('the inbox, media and analytics pages', () => {
     await login(page, 'write', 'Desk')
     await page.goto(s.base + 'inbox')
     await see(page.locator('.th', { hasText: 'vegan dish' }), 'Claude wrote a reply')
+    // Only there.
+    expect(await page.locator('.th', { hasText: 'Claude wrote a reply' }).count()).toBe(1)
     await page.locator('.th', { hasText: 'vegan dish' }).click()
     await see(page.locator('.sug'), 'Yes, three of them!')
     await shot(page, '08g-inbox-drafted-reply')
