@@ -43,7 +43,7 @@ import {
 import { type LinkCard, loadCard } from '../platforms/link-card'
 import { needsPublicUrl, reachable } from '../platforms/meta'
 import { media, postMedia, posts, type PostStatus, postTargets } from '../schema'
-import { addDays, fromZoned, nextRepeat, REPEATS, zoned } from '../time'
+import { addDays, fromZoned, nextRepeat, type Repeat, REPEATS, zoned } from '../time'
 import { auditPost } from './audit'
 import * as channels from './channels'
 import { fileProblems } from './file-problems'
@@ -248,25 +248,32 @@ export function list(
   return load(inst, (limit === 'all' ? q : q.limit(limit)).all())
 }
 
+/** The later times of a post that repeats, from `from` (not before now) until `to`: 120 at most. */
+function laterTimes(
+  inst: Instance,
+  p: { scheduledAt: Date | null; repeat: Repeat | null },
+  from: Date,
+  to: Date,
+) {
+  const zone = tz(inst)
+  const start = new Date(Math.max(+from - 1, +inst.now()))
+  const times: Date[] = []
+  let at = p.scheduledAt
+  while (at && p.repeat && times.length < DAYS_AHEAD) {
+    at = nextRepeat(at, p.repeat, zone, at > start ? at : start)
+    if (!at || at >= to) break
+    times.push(at)
+  }
+  return times
+}
+
 /** Scheduled posts that repeat, as they will be at each later time from `from` until `to`. */
 export function repeats(
   inst: Instance,
   { from, to, ...opts }: { from: Date; to: Date; channels?: string[] },
 ) {
-  const zone = tz(inst)
-  const start = new Date(Math.max(+from - 1, +inst.now()))
   return list(inst, { ...opts, repeating: true, to, status: ['scheduled'], limit: 'all' }).flatMap(
-    (p) => {
-      const later: PostDTO[] = []
-      let at = p.scheduledAt
-      // Every day of the calendar's month, with the ends of the months around it.
-      while (at && later.length < 42) {
-        at = nextRepeat(at, p.repeat!, zone, at > start ? at : start)
-        if (!at || at >= to) break
-        later.push({ ...p, scheduledAt: at })
-      }
-      return later
-    },
+    (p) => laterTimes(inst, p, from, to).map((scheduledAt) => ({ ...p, scheduledAt })),
   )
 }
 
@@ -385,6 +392,9 @@ export const tooLong = (what: string, over: number) =>
 
 /** In SQL over post_targets joined with posts: the text a channel got (its own version, else the post's). */
 export const channelText = sql<string>`COALESCE(${postTargets.textOverride}, ${posts.text})`
+
+/** How far ahead a free posting time is looked for. */
+const DAYS_AHEAD = 120
 
 /** Files one post may hold: as many as the platform that takes the most (LinkedIn, Threads). */
 export const MAX_FILES = 20
@@ -1389,10 +1399,11 @@ function timesFor(inst: Instance, ids: string[]): string[] {
   return [...set].toSorted()
 }
 
+/** The minutes these channels have a post at, or will: one that repeats has its later times too. */
 function taken(inst: Instance, ids: string[], exceptPost?: string): Set<number> {
   if (!ids.length) return new Set()
   const rows = inst.db
-    .selectDistinct({ at: posts.scheduledAt })
+    .selectDistinct({ id: posts.id, scheduledAt: posts.scheduledAt, repeat: posts.repeat })
     .from(posts)
     .innerJoin(postTargets, eq(postTargets.postId, posts.id))
     .where(
@@ -1405,7 +1416,13 @@ function taken(inst: Instance, ids: string[], exceptPost?: string): Set<number> 
       ),
     )
     .all()
-  return new Set(rows.map((r) => minute(r.at ?? new Date(0))))
+  const now = inst.now()
+  const until = shift(now, (DAYS_AHEAD + 1) * 86400_000)
+  return new Set(
+    rows.flatMap((r) =>
+      [r.scheduledAt ?? new Date(0), ...laterTimes(inst, r, now, until)].map(minute),
+    ),
+  )
 }
 
 const minute = (d: Date) => Math.floor(d.getTime() / 60_000)
@@ -1420,7 +1437,7 @@ export function nextSlot(inst: Instance, ids: string[], after: Date, exceptPost?
   const used = taken(inst, ids, exceptPost)
   const start = zoned(after, zone).date
   const soonest = shift(after, 60_000)
-  for (let d = 0; d < 120; d++) {
+  for (let d = 0; d < DAYS_AHEAD; d++) {
     const date = addDays(start, d)
     // In time order: on a clock-change day a skipped time (02:30) lands after a later one (03:00).
     // One the clocks skip past midnight (Greenland) is the next day's: not this day's, as in Open times.
@@ -1432,7 +1449,9 @@ export function nextSlot(inst: Instance, ids: string[], after: Date, exceptPost?
       if (at > soonest && !used.has(minute(at))) return at
     }
   }
-  throw new UserError('No free posting time in the next 120 days. Add more posting times.')
+  throw new UserError(
+    `No free posting time in the next ${DAYS_AHEAD} days. Add more posting times.`,
+  )
 }
 
 /**

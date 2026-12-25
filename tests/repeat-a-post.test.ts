@@ -237,6 +237,28 @@ describe('a post that repeats', () => {
     expect(errors).toEqual([])
   })
 
+  test('its later times are not free posting times', async () => {
+    await c.ok('channels.setPostingTimes', { id: 'bluesky', times: ['09:00', '15:00'] })
+    const day = (n: number) => addDays(dayIn(ZONE, Date.now()), n)
+    const at = (n: number, time: string) => fromZoned(day(n), time, ZONE)
+    const save = (more: object) =>
+      c.ok('posts.save', { channels: ['bluesky'], text: 'Good morning', ...more })
+    const p = await save({ scheduledAt: at(1, '09:00'), action: 'schedule', repeat: 'day' })
+    const open = await c.ok('posts.openTimes', { dates: [day(3), day(100)], channels: ['bluesky'] })
+    for (const n of [3, 100]) expect(open[day(n)].map((o: any) => o.time)).toEqual(['15:00'])
+    // "Add to queue" keeps to the times left, day after day.
+    const queued: string[] = []
+    for (let i = 0; i < 4; i++)
+      queued.push(clock((await save({ text: `Queued ${i}`, action: 'queue' })).scheduledAt))
+    expect(queued.slice(1)).toEqual(['15:00', '15:00', '15:00'])
+    // On another channel they are free, and here too once it no longer repeats.
+    const x = await c.ok('posts.openTimes', { dates: [day(3)], channels: ['x'] })
+    expect(x[day(3)]).toHaveLength(1)
+    await c.ok('posts.save', { ...p, media: [], action: 'schedule', repeat: null })
+    const after = await c.ok('posts.openTimes', { dates: [day(100)], channels: ['bluesky'] })
+    expect(after[day(100)].map((o: any) => o.time)).toEqual(['09:00', '15:00'])
+  })
+
   test('a change saved in a window opened before it went out is refused', async () => {
     const p = await c.ok('posts.save', {
       channels: ['bluesky'],
