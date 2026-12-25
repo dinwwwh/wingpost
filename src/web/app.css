@@ -540,7 +540,7 @@ select.input:disabled {
   }
 }
 /* A tablet: the Settings tabs are a row over the page, where a column would take a third of it. */
-@media (min-width: 641px) and (max-width: 827px) {
+@media (min-width: 641px) and (max-width: 979px) {
   .set {
     gap: 16px;
   }
