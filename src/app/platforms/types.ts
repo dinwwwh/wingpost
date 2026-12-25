@@ -301,6 +301,8 @@ export type LostItem = {
   text: string
   /** It has photos or a video. */
   files: boolean
+  /** The whole post, as `publish` gets it (its files as they are kept). */
+  parts: PublishPart[]
   story?: boolean
   since: Date
   /** What went out before it. */

@@ -18,6 +18,7 @@ import {
   type PlatformCtx,
   POLLS_10_MIN,
   pollWait,
+  type PublishPart,
   type RemoteReply,
   sentNothing,
   SetupError,
@@ -232,6 +233,34 @@ function through(
       )
   }
 
+  /** What a post has that only some networks take: nothing where this one does not. */
+  const has = (p: PublishPart) => ({
+    collaborators: (native.collaborators && p.collaborators) || [],
+    tags: (native.tags && p.tags) || [],
+    trial: native.trial && p.trial,
+  })
+
+  /**
+   * Changes with the account and with any part, file, alt text or option this network has: an
+   * edited post, or one tried again as another account, is a new Zernio post; the same one finds
+   * the one made before.
+   */
+  const keyOf = (accountId: string, parts: PublishPart[], key: string) => {
+    const { story, ai, poll } = parts[0]
+    const { collaborators, tags, trial } = has(parts[0])
+    const whole = [
+      accountId,
+      parts.map((p) => [p.text, p.media.map((m) => [m.id, m.alt, m.cover])]),
+      ...(story ? ['story'] : []),
+      ...(ai ? ['ai'] : []),
+      ...(collaborators.length ? [collaborators] : []),
+      ...(tags.length ? [{ tags }] : []),
+      ...(poll ? [poll] : []),
+      ...(trial ? ['trial'] : []),
+    ]
+    return `${key}|${Bun.hash(JSON.stringify(whole)).toString(36)}`
+  }
+
   /** The Zernio post made with `key`, if any. */
   const byKey = async (ctx: PlatformCtx, key: string): Promise<ZPost | undefined> =>
     (
@@ -419,24 +448,9 @@ function through(
 
     async publish(ctx, parts, progress) {
       const t = tokenOf(ctx)
-      // The key changes with the account and any part, file or alt text, so an edited post, or one
-      // tried again as another account, is a new Zernio post; the same one finds the one made before.
       const { story, ai, poll } = parts[0]
-      // Only what this network has: a change to the rest must not make another post here.
-      const collaborators = (native.collaborators && parts[0].collaborators) || []
-      const tags = (native.tags && parts[0].tags) || []
-      const trial = native.trial && parts[0].trial
-      const whole = [
-        t.accountId,
-        parts.map((p) => [p.text, p.media.map((m) => [m.id, m.alt, m.cover])]),
-        ...(story ? ['story'] : []),
-        ...(ai ? ['ai'] : []),
-        ...(collaborators.length ? [collaborators] : []),
-        ...(tags.length ? [{ tags }] : []),
-        ...(poll ? [poll] : []),
-        ...(trial ? ['trial'] : []),
-      ]
-      const key = `${progress.key(0)}|${Bun.hash(JSON.stringify(whole)).toString(36)}`
+      const { collaborators, tags, trial } = has(parts[0])
+      const key = keyOf(t.accountId, parts, progress.key(0))
       // A post made on an earlier try (its answer lost, or Zernio still busy) is the same post.
       let post: ZPost | undefined = progress.done[0]
         ? await call(ctx, `Zernio ${name} post`, 'GET', `/posts/${progress.done[0]}`)
@@ -524,9 +538,12 @@ function through(
       return { id: l.platformPostId || post!.id, url: l.platformPostUrl ?? undefined }
     },
 
-    // A send whose answer was lost is settled by publish itself: it looks the post up by a key
-    // made from the whole post, which only it can build, and never makes it twice.
-    find: async () => null,
+    // One Zernio still works on, or could not post, is settled by publish itself: it looks the post
+    // up by the same key, and never makes it twice.
+    async find(ctx, { key, parts }) {
+      const post = await byKey(ctx, keyOf(tokenOf(ctx).accountId, parts, key))
+      return post && leg(post)?.status === 'published' ? post.id : null
+    },
 
     // X changes a post only for Premium accounts, and only in its first hour: left out.
     edit:

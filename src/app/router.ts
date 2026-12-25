@@ -389,11 +389,14 @@ const appRouter = {
     get: read
       .input(z.object({ id: z.string() }))
       .handler(({ input, context }) => posts.get(context.inst, input.id)),
-    save: draft.input(rules.saveInput).handler(({ input, context }) => ({
-      ...posts.save(context.inst, context.actor, input),
-      // As it is now: another device may have paused the queue since this page last looked.
-      queuePaused: settings.queuePaused(context.inst),
-    })),
+    save: draft.input(rules.saveInput).handler(async ({ input, context }) => {
+      if (input.id) await posts.findLost(context.inst, input.id)
+      return {
+        ...posts.save(context.inst, context.actor, input),
+        // As it is now: another device may have paused the queue since this page last looked.
+        queuePaused: settings.queuePaused(context.inst),
+      }
+    }),
     saveDrafts: draft
       .input(posts.draftsInput)
       .handler(({ input, context }) => posts.saveDrafts(context.inst, context.actor, input)),

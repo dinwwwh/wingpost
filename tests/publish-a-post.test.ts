@@ -4215,6 +4215,29 @@ describe('posting through Zernio', () => {
     expect(zPosts()).toHaveLength(1)
   })
 
+  test('a Zernio post that went out though its answer was lost takes no new words, and is taken down when deleted', async () => {
+    up.clear()
+    const lost = { status: 200, body: {}, lost: true, hangMs: 3000, method: 'POST' }
+    up.fail['api.zernio.com/v2/posts'] = lost
+    const post = { channels: ['zernio-x'], text: 'It has thees words', action: 'now' }
+    try {
+      const { id } = await c.ok('posts.save', post)
+      await until(async () => zPosts().length === 1)
+      await c.ok('settings.setQueuePaused', { paused: true })
+      await waitForPost(c, id, 'scheduled')
+      expect(await c.err('posts.save', { ...post, id, text: 'It has these words' })).toContain(
+        'already live on X via Zernio',
+      )
+      await c.ok('posts.remove', { id })
+      await until(async () => (await c.call('posts.get', { id })).status === 404)
+      expect(up.find((x) => x.path.endsWith('/platform-deletions'))).toHaveLength(1)
+      expect(zPosts()).toHaveLength(1)
+    } finally {
+      delete up.fail['api.zernio.com/v2/posts']
+      await c.ok('settings.setQueuePaused', { paused: false })
+    }
+  })
+
   test('a post Zernio is still taking in is looked for again, not called failed', async () => {
     up.fail['api.zernio.com/v2/posts'] = {
       status: 409,
