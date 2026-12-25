@@ -678,7 +678,6 @@ function Discord({ p, parts: [text, ...more] }: { p: Look; parts: string[] }) {
   )
 }
 
-/** Instagram: the photo or reel first (a carousel one photo at a time), the caption after the name, the first comment under it. */
 /** A story: its photo or video whole, on a phone's screen. */
 function Story({ p }: { p: Look }) {
   return (
@@ -697,6 +696,7 @@ function Story({ p }: { p: Look }) {
   )
 }
 
+/** Instagram: the photo or reel first (a carousel one photo at a time), the caption after the name, the first comment under it. */
 function Instagram({ p, parts: [text, ...comments] }: { p: Look; parts: string[] }) {
   const user = p.handle.replace(/^@/, '') || p.name
   const [picked, setAt] = React.useState(0)

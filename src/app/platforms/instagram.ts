@@ -69,7 +69,7 @@ export const instagram: Platform = {
     {
       id: 'instagram_business_content_publish',
       label: 'instagram_business_content_publish',
-      why: 'Publish photos, carousels and reels.',
+      why: 'Publish photos, carousels, reels and stories.',
       need: 'required',
     },
     {
