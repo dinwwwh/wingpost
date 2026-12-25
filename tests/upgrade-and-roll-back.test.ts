@@ -14,6 +14,7 @@ import { join, resolve } from 'node:path'
 
 import { version } from '../package.json'
 import {
+  BIN,
   mcpClient,
   mp4,
   photo,
@@ -383,6 +384,41 @@ describe('upgrading', () => {
       'Restored the database from before the upgrade',
     )
     await s2.stop()
+  })
+
+  test('a rollback cut off right after it put the old database back still keeps out who is signed out', async () => {
+    const dir = firstReleaseFolder()
+    await (await startServer({ dataDir: dir })).stop()
+    expect((await runCli(dir, 'reset-access', '--yes')).code).toBe(0)
+    const file = join(dir, 'wingpost.sqlite')
+    const db = new Database(file)
+    db.exec("INSERT INTO _migrations VALUES ('app:9999_future', 1)")
+    db.close()
+    const p = Bun.spawn([...BIN, 'rollback', '--yes', '--data', dir], {
+      env: process.env,
+      stdin: 'ignore',
+      stdout: 'ignore',
+      stderr: 'ignore',
+    })
+    // It kept the current one, and the old one made ready beside it has moved into its place.
+    const backups = join(dir, 'backups')
+    await until(
+      async () =>
+        readdirSync(backups).some((f) => f.startsWith('pre-rollback-')) &&
+        !existsSync(`${file}.rollback`),
+      20_000,
+      0,
+    )
+    p.kill('SIGKILL')
+    await p.exited
+    const s = await startServer({ dataDir: dir })
+    try {
+      const c = await signIn(s, 'full', 'Me')
+      const devices = (await c.ok<any[]>('access.sessions')).map((x) => x.name)
+      expect(devices).toEqual(['Me'])
+    } finally {
+      await s.stop()
+    }
   })
 
   test('files from before the upgrade get the same checks as new ones', async () => {

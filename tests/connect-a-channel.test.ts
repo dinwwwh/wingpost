@@ -1726,6 +1726,44 @@ describe('switching accounts on a channel', () => {
 })
 
 describe('a sign-in that stops working', () => {
+  test('a Test a platform answers with nothing says so, and the channel keeps its account', async () => {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url })
+    try {
+      const c = await signIn(s2)
+      await connectAll(c)
+      for (const connect of [
+        connectInstagram,
+        connectThreads,
+        connectMastodon,
+        connectLinkedIn,
+        connectDiscord,
+      ])
+        await connect(c)
+      for (const [id, key] of [
+        ['x', 'api.x.com/2/users/me'],
+        ['instagram', 'graph.instagram.com/v26.0/me'],
+        ['threads', 'graph.threads.net/v1.0/me'],
+        ['mastodon', 'accounts/verify_credentials'],
+        ['linkedin', '/v2/userinfo'],
+        ['discord', 'discord.com/api/webhooks'],
+      ] as const) {
+        const account = async () =>
+          (await c.ok('channels.list')).find((x: any) => x.id === id).account
+        const was = await account()
+        up2.fail[key] = { status: 200, body: '{}' }
+        const r = await c.ok('channels.test', { id })
+        expect([id, r.ok]).toEqual([id, false])
+        expect(r.error).toContain('could not be read')
+        expect(await account()).toEqual(was)
+        expect((await c.ok('channels.test', { id })).ok).toBe(true)
+      }
+    } finally {
+      await s2.stop()
+      void up2.stop()
+    }
+  })
+
   let s: Server
   let up: ReturnType<typeof startUpstream>
   beforeAll(async () => {

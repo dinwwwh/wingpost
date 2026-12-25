@@ -7,6 +7,7 @@ import {
   AuthExpiredError,
   jsonOrThrow,
   type MediaFile,
+  must,
   PartGoneError,
   peekJson,
   pickMedia,
@@ -376,6 +377,7 @@ export const linkedin: Platform = {
 
   async test(ctx) {
     const me = (await api(ctx, '/v2/userinfo', undefined, 'LinkedIn sign-in')).body
+    must(me.sub, 'LinkedIn sign-in')
     ctx.saveToken({ ...tokenOf(ctx), sub: me.sub })
     return {
       id: me.sub,
