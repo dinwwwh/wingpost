@@ -47,7 +47,9 @@ const postInput = z.strictObject({
       'Name at least one channel (list_channels). A group lists only the ones a post can go to.',
     )
     .describe('Channel ids, e.g. ["x", "bluesky"]'),
-  text: f.text.describe('Main post text'),
+  text: f.text.describe(
+    'Main post text. A link to a Bluesky post, or to a post on your Mastodon server, shows there as a quote',
+  ),
   overrides: z
     .record(z.string(), f.text.nullable())
     .optional()

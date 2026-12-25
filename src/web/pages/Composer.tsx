@@ -1446,7 +1446,13 @@ function Editor({
           <ConfirmButton
             className="ghost danger"
             // Where it is out, it is taken down first.
-            again={partOut ? 'Click again to take it down everywhere' : undefined}
+            again={
+              partOut
+                ? 'Click again to take it down everywhere'
+                : post.targets.some((t) => t.sending !== null)
+                  ? 'Click again. If it is out, it is taken down.'
+                  : undefined
+            }
             onConfirm={() => void del()}
           >
             <Icon n="trash" /> Delete
