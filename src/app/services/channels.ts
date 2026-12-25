@@ -268,12 +268,12 @@ export function picture(inst: Instance, id: string) {
   return p && Buffer.from(p.data, 'base64')
 }
 
-/** Characters per post and per reply or comment, and the files it takes (in a story), on this account (its server may differ). */
-export function limitsOf(inst: Instance, r: Row, story = false) {
+/** Characters per post and per reply or comment, and the files it takes, on this account (its server may differ). */
+export function limitsOf(inst: Instance, r: Row, as?: 'story' | 'carousel') {
   const p = platform(r.platform)
   const limit = inst.settings.get(`limit:${r.id}`, p.limit)
   const media: Media = { ...p.media, ...inst.settings.get<Partial<Media>>(`media:${r.id}`, {}) }
-  return { limit, commentLimit: p.commentLimit ?? limit, media: (story && p.story) || media }
+  return { limit, commentLimit: p.commentLimit ?? limit, media: (as && p[as]) || media }
 }
 
 /** Features of a channel that need optional permissions, and whether the user wants them (default yes). */
@@ -473,6 +473,8 @@ function summary(
     firstComment: p.firstComment,
     linkCost: p.linkCost ?? null,
     stories: !!p.story,
+    /** Photos can go out as a carousel to swipe through. */
+    carousel: !!p.carousel,
     covers: !!p.covers,
     /** It can label a post as made with AI. */
     aiLabel: !!p.aiLabel,

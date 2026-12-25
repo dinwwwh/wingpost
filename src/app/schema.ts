@@ -55,6 +55,8 @@ export const posts = sqliteTable(
     firstComment: text(),
     /** Shows its photo or video for 24 hours (Instagram, Facebook). Its text is a note, not sent. */
     story: integer({ mode: 'boolean' }).notNull().default(false),
+    /** Several photos go out as one carousel to swipe through, where the platform has it (LinkedIn). */
+    carousel: integer({ mode: 'boolean' }).notNull().default(false),
     /** Its photos or video get the platform's "made with AI" label. Null: when one of its files says so. */
     ai: integer({ mode: 'boolean' }),
     scheduledAt: integer({ mode: 'timestamp_ms' }),

@@ -52,6 +52,7 @@ export function Preview({
   firstComment,
   media,
   story,
+  carousel,
   at,
   onCover,
 }: {
@@ -61,6 +62,8 @@ export function Preview({
   firstComment: string | null
   media: PvMedia[]
   story: boolean
+  /** Several photos go out as pages to swipe through, where the channel has that. */
+  carousel: boolean
   at: Date
   /** The cover of a video was changed; not given where it cannot be. */
   onCover?: (id: string, at: number) => void
@@ -93,6 +96,7 @@ export function Preview({
     files,
     card,
     caption: c.media.caption,
+    pages: carousel && c.carousel && files.every((m) => m.kind === 'image'),
     video,
   }
   if (story) return <Story p={p} />
@@ -135,6 +139,8 @@ type Look = {
   files: PvMedia[]
   card: Card | null | undefined
   caption?: number
+  /** Its photos show as pages to swipe through. */
+  pages: boolean
   /** The post's one video, to show a moment of. */
   video: React.Ref<HTMLVideoElement>
 }
@@ -413,7 +419,7 @@ function Pic({
   )
 }
 
-function Gallery({ p: { id, files, video } }: { p: Look }) {
+function Gallery({ p: { id, files, pages, video } }: { p: Look }) {
   if (!files.length) return null
   const alt = id === 'x' || id === 'bluesky' || id === 'mastodon'
   if (files.length === 1)
@@ -423,7 +429,7 @@ function Gallery({ p: { id, files, video } }: { p: Look }) {
       </div>
     )
   // X and Bluesky show five photos or more as a row too.
-  if (id === 'threads' || (files.length > 4 && (id === 'x' || id === 'bluesky')))
+  if (pages || id === 'threads' || (files.length > 4 && (id === 'x' || id === 'bluesky')))
     return (
       <div className="pvm pvm-row" aria-label="Photos, scroll sideways">
         {files.map((m) => (

@@ -1273,6 +1273,15 @@ export function startUpstream() {
             },
           })
         }
+        if (p === '/rest/documents' && action === 'initializeUpload') {
+          state.liVideoChecks = 0
+          return json({
+            value: {
+              uploadUrl: 'https://www.linkedin.com/dms-uploads/doc1',
+              document: 'urn:li:document:D1',
+            },
+          })
+        }
         if (p === '/rest/videos' && action === 'initializeUpload') {
           const size = body.initializeUploadRequest.fileSizeBytes
           state.liVideoChecks = 0
@@ -1299,7 +1308,7 @@ export function startUpstream() {
           })
         }
         if (p === '/rest/videos' && action === 'finalizeUpload') return json({})
-        if (p.startsWith('/rest/videos/'))
+        if (/^\/rest\/(videos|documents)\//.test(p))
           return json({ status: state.liVideoChecks++ ? 'AVAILABLE' : 'PROCESSING' })
         if (p.startsWith('/rest/posts/') && req.method === 'DELETE')
           return new Response(null, { status: 204 })

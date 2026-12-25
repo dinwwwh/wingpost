@@ -32,6 +32,7 @@ import {
   missingFile,
   overdue,
   row as postRow,
+  shownAs,
 } from './posts'
 import { notify } from './push'
 import { queuePaused, tz } from './settings'
@@ -126,6 +127,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
   const rows = mediaOf(inst, [postId])
   const files = mediaFiles(inst, rows)
   const ai = madeWithAi(post, rows)
+  const as = shownAs(post, rows)
   const gone = rows
     .map((m) => missingFile(inst, m))
     .filter(Boolean)
@@ -234,7 +236,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
         set(found ? foundAs(inst, tg, found) : { sending: null })
       }
 
-      const { media: takes } = channels.limitsOf(inst, r, post.story)
+      const { media: takes } = channels.limitsOf(inst, r, as)
       let inflight: number | null = null
       // Something was sent with the sign-in in this run (not only parts saved before a restart).
       let sent = false
@@ -284,6 +286,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
           media: i ? [] : fitted,
           story: post.story,
           ai: ai && !i,
+          carousel: as === 'carousel' && !!p.carousel && !i,
         }))
         const res = await p.publish(ctx, parts, progress)
         set({

@@ -61,6 +61,9 @@ const postInput = z.strictObject({
   story: f.story.describe(
     'True: a story on Instagram or Facebook (channels with stories in list_channels), which shows one photo or video for 24 hours. No words go with it: text is then only a note to find it by',
   ),
+  linkedin_carousel: f.carousel.describe(
+    'True: two or more photos go to LinkedIn as one carousel to swipe through (a PDF, a photo a page, without alt text; channels with photo_carousel in list_channels). Other channels show them as usual',
+  ),
   made_with_ai: z
     .boolean()
     .optional()
@@ -151,6 +154,7 @@ const toSave = (
     thread: a.thread,
     firstComment: a.first_comment ?? null,
     story: a.story,
+    carousel: a.linkedin_carousel,
     ai: a.made_with_ai,
     media: (a.media_ids ?? []).map((id) => ({ id })),
     action,
@@ -165,6 +169,7 @@ const fromPost = (p: posts.PostDTO): PostArgs => ({
   thread: p.thread,
   first_comment: p.firstComment,
   story: p.story,
+  linkedin_carousel: p.carousel,
   made_with_ai: p.ai ?? undefined,
   media_ids: p.media.map((m) => m.id),
 })
@@ -203,6 +208,7 @@ const slim = (p: posts.PostDTO) => ({
   overrides: p.overrides,
   first_comment: p.firstComment,
   story: p.story,
+  linkedin_carousel: p.carousel,
   made_with_ai: posts.madeWithAi(p, p.media),
   media: p.media.map((m) => m.id),
   updated_at: p.updatedAt,
@@ -344,6 +350,7 @@ const ALL: Tool[] = [
         comment_limit: c.commentLimit,
         first_comment: c.firstComment,
         stories: c.stories,
+        photo_carousel: c.carousel,
         ai_label: c.aiLabel,
         /** The text of a post can be changed once it is out. */
         can_edit_published: c.edits,
