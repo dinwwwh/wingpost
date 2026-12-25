@@ -363,6 +363,12 @@ export function Queue() {
                           <Chips ids={p.channels} />
                         </span>
                       )}
+                      {/* What the first words do not show. */}
+                      {p.story && <span>Story</span>}
+                      {p.poll && <span>Poll</span>}
+                      {!p.story && p.thread.some((t) => t.trim()) && (
+                        <span>Thread of {p.thread.filter((t) => t.trim()).length + 1}</span>
+                      )}
                       {p.media.length > 0 && (
                         <span className="row" style={{ gap: 4 }}>
                           <Icon n="image" /> {mediaLabel(p.media)}

@@ -68,8 +68,10 @@ a.ghost {
   padding: 0;
   color: var(--text);
 }
-/* The header and the buttons stay put; the post scrolls between them. */
+/* The header and the buttons stay put; the post scrolls between them, labels only a screen reader
+   sees too: reading one would else push the buttons up. */
 .cm-dialog .cm-body {
+  position: relative;
   min-height: 0;
   overflow: auto;
 }

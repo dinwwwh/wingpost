@@ -265,8 +265,12 @@ describe('the calendar and the queue', () => {
     const later = new Date(Date.now() + 10 * 86400_000)
     const ids: string[] = []
     for (const d of [
-      { channels: ['x'], text: 'Written first' },
-      { channels: ['x'], text: 'Written second' },
+      { channels: ['x'], text: 'Written first', thread: ['And more', ' '] },
+      {
+        channels: ['x'],
+        text: 'Written second',
+        poll: { options: ['Tea', 'Coffee'], days: 1 as const },
+      },
       { channels: ['x'], text: 'Has its own time', scheduledAt: later },
       {
         channels: ['x'],
@@ -282,6 +286,9 @@ describe('the calendar and the queue', () => {
     // Who wrote each, as it was not this device: an AI agent goes by its token's name.
     await see(page.locator('.qrow', { hasText: 'Written first' }), 'Written by API')
     await see(page.locator('.qrow', { hasText: 'Written first' }), 'No time')
+    // What the first words do not show.
+    await see(page.locator('.qrow', { hasText: 'Written first' }), 'Thread of 2')
+    await see(page.locator('.qrow', { hasText: 'Written second' }), 'Poll')
     await shot(page, '04c-queue-drafts')
     await page.setViewportSize({ width: 375, height: 800 })
     await shot(page, '04c-phone-queue-drafts')
