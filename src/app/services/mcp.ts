@@ -71,6 +71,9 @@ const postInput = z.strictObject({
   instagram_trial_reel: f.trial.describe(
     'True: its one video goes out on Instagram as a trial reel, shown only to people who do not follow the account; Instagram shares it with followers too if it does well. Only on channels with trial_reels in list_channels, not with collaborators, and the account needs some followers (about 200). Other channels get the post as usual',
   ),
+  content_warning: f.warning.describe(
+    'A content warning ("Film spoilers"), only for channels with content_warning in list_channels: they show these words in place of the post, its thread and files until someone opens it. Its characters count toward the limit. Other channels get the post without it. null takes it off',
+  ),
   poll: f.poll.describe(
     'A poll: its answers, and how many days it runs (1, 3 or 7; Threads and Instagram decide themselves). Only for channels with poll in list_channels, which says how many answers of how many characters each takes. It goes without photos or video, but on Instagram (with_files) it needs one, so post it there on its own. The question is the text; LinkedIn, Telegram and Discord show its last line as the question. null takes the poll off',
   ),
@@ -167,6 +170,7 @@ const toSave = (
     carousel: a.linkedin_carousel,
     collaborators: a.instagram_collaborators,
     trial: a.instagram_trial_reel,
+    warning: a.content_warning,
     poll: a.poll,
     ai: a.made_with_ai,
     media: (a.media_ids ?? []).map((id) => ({ id })),
@@ -185,6 +189,7 @@ const fromPost = (p: posts.PostDTO): PostArgs => ({
   linkedin_carousel: p.carousel,
   instagram_collaborators: p.collaborators,
   instagram_trial_reel: p.trial,
+  content_warning: p.warning,
   poll: p.poll,
   made_with_ai: p.ai ?? undefined,
   media_ids: p.media.map((m) => m.id),
@@ -227,6 +232,7 @@ const slim = (p: posts.PostDTO) => ({
   linkedin_carousel: p.carousel,
   instagram_collaborators: p.collaborators,
   instagram_trial_reel: p.trial,
+  content_warning: p.warning,
   poll: p.poll,
   made_with_ai: posts.madeWithAi(p, p.media),
   media: p.media.map((m) => m.id),
@@ -378,6 +384,7 @@ const ALL: Tool[] = [
         ai_label: c.aiLabel,
         collaborators: c.collaborators,
         trial_reels: c.trial,
+        content_warning: c.warnings,
         /** The text of a post can be changed once it is out. */
         can_edit_published: c.edits,
         // An override without the link saves the person money.

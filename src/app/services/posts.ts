@@ -421,6 +421,12 @@ export const saveInput = z.object({
     .optional(),
   /** Its one video goes out on Instagram as a trial reel. Left out: as it was. */
   trial: z.boolean().optional(),
+  /** Shown in place of the post until it is opened, on Mastodon. Left out: as it was. */
+  warning: words
+    .trim()
+    .max(500, 'A content warning takes at most 500 characters.')
+    .nullable()
+    .optional(),
   media: z
     .array(
       z.object({
@@ -521,6 +527,7 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
       out.push('A story takes no collaborators. Leave them out.')
   }
   const poll = input.poll === undefined ? was?.poll : input.poll
+  const warning = input.warning === undefined ? was?.warning : input.warning
   if (poll) {
     if (input.story) out.push('A story takes no poll.')
     if (media.length) {
@@ -559,7 +566,11 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     const p = platform(r.platform)
     const name = names[n]
     const count = (text: string) => countFor(p.look ?? p.id, text)
-    const { limit, commentLimit, media: takes } = channels.limitsOf(inst, r, as)
+    const { media: takes, ...most } = channels.limitsOf(inst, r, as)
+    // Every part goes out with the warning, whose words count too.
+    const warned = p.warnings && warning ? count(warning) : 0
+    const limit = most.limit - warned
+    const commentLimit = most.commentLimit - warned
     const status = channels.statusOf(inst, r)
     if (status === 'off') out.push(`${name} is turned off.`)
     // An expired sign-in may be renewed before the time, so only a channel never set up is refused.
@@ -719,6 +730,7 @@ function sameAs(inst: Instance, id: string, input: SaveInput) {
     (input.story ?? was.story) === was.story &&
     (input.carousel ?? was.carousel) === was.carousel &&
     (input.trial ?? was.trial) === was.trial &&
+    (input.warning === undefined || (input.warning || null) === was.warning) &&
     (input.ai === undefined || input.ai === was.ai) &&
     (input.poll === undefined || json(input.poll) === json(was.poll)) &&
     (!input.collaborators || json(input.collaborators) === json(was.collaborators)) &&
@@ -970,6 +982,7 @@ function store(inst: Instance, raw: SaveInput, createdBy: string): PostDTO {
     ai: input.ai === undefined ? (existing?.ai ?? null) : input.ai,
     collaborators: input.collaborators ?? existing?.collaborators ?? [],
     trial: input.trial ?? existing?.trial ?? false,
+    warning: input.warning === undefined ? (existing?.warning ?? null) : input.warning || null,
     scheduledAt: at,
     // An edit without a key (an agent's) marks the key: the composer's save sent again after a lost
     // answer then finds the post changed, rather than make it again or write over it.

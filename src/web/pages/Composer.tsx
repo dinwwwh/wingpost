@@ -218,6 +218,8 @@ function Editor({
   // Null: nobody is invited.
   const [collabs, setCollabs] = React.useState(start?.collabs ?? null)
   const [trial, setTrial] = React.useState(!!start?.trial)
+  // Null: none.
+  const [warning, setWarning] = React.useState(start?.warning ?? null)
   // Null: as its files say.
   const [aiPick, setAi] = React.useState(start?.ai ?? null)
   React.useEffect(() => {
@@ -265,6 +267,7 @@ function Editor({
     ai: aiPick,
     collabs: withAt(usernames(collabs ?? '')) || undefined,
     trial: trial || undefined,
+    warning: warning?.trim() || undefined,
   }
   React.useEffect(() => {
     if (init.copy) return
@@ -326,7 +329,10 @@ function Editor({
   const fileVid = React.useRef<HTMLInputElement>(null)
   const readOnly = post ? !canChangePost(scope, post.status) : !canDraft
 
-  const selC = chans.filter((c) => sel.includes(c.id))
+  const selC = chans
+    .filter((c) => sel.includes(c.id))
+    // The words of a content warning count toward the limit.
+    .map((c) => (c.warnings && warning ? { ...c, limit: c.limit - countFor(c.look, warning) } : c))
   // Channel tabs show while several are picked, or one has its own version: typing goes where it
   // is seen, and a version is never out of reach.
   const tabs = !story && (selC.length > 1 || selC.some((c) => ov[c.id] !== undefined))
@@ -388,6 +394,8 @@ function Editor({
   const trying = canTry && trial
   const canInvite = !story && !trying && selC.some((c) => c.collaborators)
   const invited = canInvite ? usernames(collabs ?? '') : []
+  const warnC = selC.filter((c) => c.warnings)
+  const canWarn = !story && warnC.length > 0
   const canFc = !story && selC.some((c) => c.firstComment)
   // What a post can have besides its text and files: a button each, and once on, a part of its own.
   const extras = [
@@ -446,6 +454,16 @@ function Editor({
       },
     },
     {
+      id: 'warning',
+      name: 'Content warning',
+      can: canWarn,
+      on: warning !== null,
+      set: (on: boolean) => {
+        setWarning(on ? '' : null)
+        if (on) setPv(warnC[0].id)
+      },
+    },
+    {
       id: 'ai',
       name: 'Made with AI',
       can: media.length > 0 && aiC.length > 0,
@@ -480,7 +498,7 @@ function Editor({
       [ov[c.id] ?? text, ...sentThread, c.firstComment && fcOn ? fc : ''].some(linksOnX),
   )
   const curText = tab === 'all' ? text : (ov[tab] ?? text)
-  const tabC = chans.find((c) => c.id === tab)
+  const tabC = selC.find((c) => c.id === tab)
   // The main text goes only to channels without their own version, so only their limits count.
   const mainC = dueC.filter((c) => ov[c.id] === undefined)
   // Too long for a channel that takes threads: it can become one. Not offered when some channel
@@ -525,6 +543,7 @@ function Editor({
     ai: aiPick,
     collaborators: invited,
     trial: trying,
+    warning: canWarn ? warning : null,
     media: media.map((m) => ({ id: m.id, alt: m.alt })),
     // Null when cleared, so Schedule asks for a time rather than keeping the old one. A draft with
     // no time keeps none unless one is picked here.
@@ -1280,6 +1299,24 @@ function Editor({
               </p>
             </Extra>
           )}
+          {canWarn && warning !== null && (
+            <Extra {...extra('warning')}>
+              <input
+                className="input"
+                type="text"
+                aria-label="Content warning"
+                placeholder="Film spoilers"
+                maxLength={500}
+                value={warning}
+                readOnly={readOnly}
+                onChange={(e) => setWarning(e.target.value)}
+              />
+              <p className="muted small">
+                {names(warnC)} {warnC.length > 1 ? 'show' : 'shows'} only these words until someone
+                opens the post.
+              </p>
+            </Extra>
+          )}
           {media.length > 0 && ai && (readOnly || aiC.length > 0) && (
             <Extra {...extra('ai')}>
               <p className="muted small">
@@ -1367,6 +1404,7 @@ function Editor({
               story={story}
               carousel={carousel}
               collaborators={pvC.collaborators ? invited : []}
+              warning={pvC.warnings ? warning?.trim() : undefined}
               poll={
                 asked && pvC.poll
                   ? {
@@ -1433,6 +1471,7 @@ function Editor({
                   ai: aiPick,
                   collaborators: usernames(collabs ?? ''),
                   trial,
+                  warning,
                   media,
                   channels: sel,
                 },

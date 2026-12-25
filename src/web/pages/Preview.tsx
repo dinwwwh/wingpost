@@ -56,6 +56,7 @@ export function Preview({
   story,
   carousel,
   collaborators,
+  warning,
   poll,
   at,
   onCover,
@@ -70,6 +71,8 @@ export function Preview({
   carousel: boolean
   /** The accounts invited to share it. */
   collaborators: string[]
+  /** Shown in place of the post until it is opened. */
+  warning?: string
   /** Its poll. `rest` is the text without the question, where the channel shows that on its own. */
   poll: Asked | null
   at: Date
@@ -118,7 +121,7 @@ export function Preview({
   return (
     <>
       <div className={`pv pv-p-${c.look}`}>
-        {c.threads === 'replies' && <Feed p={p} parts={all} />}
+        {c.threads === 'replies' && <Feed p={p} parts={all} warning={warning} />}
         {c.threads === 'comments' && <CardPost p={p} parts={all} />}
         {c.threads === 'messages' && <Discord p={p} parts={all} />}
         {c.look === 'instagram' ? (
@@ -594,7 +597,7 @@ function Actions({ id }: { id: string }) {
 }
 
 /** X, Bluesky, Mastodon, Threads: a post, its replies under it joined by a line. */
-function Feed({ p, parts }: { p: Look; parts: string[] }) {
+function Feed({ p, parts, warning }: { p: Look; parts: string[]; warning?: string }) {
   return (
     <div className="pvf">
       {parts.map((t, i) => {
@@ -624,6 +627,12 @@ function Feed({ p, parts }: { p: Look; parts: string[] }) {
                 </div>
                 <span className="muted pv-time">{p.stamp}</span>
               </div>
+              {warning && (
+                <div className="pvf-cw">
+                  <span>{warning}</span>
+                  <span className="link">Show less</span>
+                </div>
+              )}
               {body}
             </div>
           )
