@@ -22,20 +22,11 @@ import { BRAND } from './brand'
 import { Cancelled, canPrompt, confirm, password, select, text } from './cli/prompt'
 import { DEFAULT_DATA, readConfig } from './config'
 import { sessionActor, SingleUserProvider } from './core/auth/provider'
-import {
-  backUp,
-  backupTar,
-  dropOpened,
-  listRemote,
-  openBackup,
-  restoreBackup,
-  rollback,
-  rollbackCopy,
-  storage,
-} from './core/backup'
+import { backUp, backupTar, listRemote, storage } from './core/backup'
 import { errMsg } from './core/errors'
 import { shellArg } from './core/files'
 import { allMigrations, Instance } from './core/instance'
+import { dropOpened, openBackup, restoreBackup, rollback, rollbackCopy } from './core/restore'
 import { diskFull, lockData, makeDataDir } from './core/running'
 import { type Scope, SCOPE_LABEL, SCOPES } from './core/scopes'
 import { createFetchHandler } from './core/server'
