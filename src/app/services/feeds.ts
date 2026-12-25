@@ -23,13 +23,14 @@ const NEWS_MS = 7 * DAY
 /** Posts one check may write, so a feed gone wrong never fills the queue. */
 const AT_ONCE = 5
 
+type Become = 'draft' | 'queue' | 'now'
 /** A blog whose new articles become posts. `seen` has what was read already. */
 type Feed = {
   id: string
   url: string
   title: string
   channels: string[]
-  queue: boolean
+  become: Become
   /** What its posts say. Older ones have none. */
   text?: string
   newest: string
@@ -41,7 +42,11 @@ type Feed = {
 type Article = { id: string; title: string; link: string; at: number }
 
 const PLAIN = '{title}\n\n{link}'
-const all = (inst: Instance) => inst.settings.get<Feed[]>('feeds', [])
+const all = (inst: Instance) =>
+  inst.settings
+    .get<(Feed & { queue?: boolean })[]>('feeds', [])
+    // Saved before articles could go out right away.
+    .map(({ queue, ...f }): Feed => ({ ...f, become: f.become ?? (queue ? 'queue' : 'draft') }))
 
 export const list = (inst: Instance) =>
   all(inst).map(({ seen: _s, badSince: _b, text = PLAIN, ...f }) => ({
@@ -58,8 +63,7 @@ export const addInput = z.object({
     .transform((u) => (/^[a-z]+:\/\//i.test(u) ? u : `https://${u}`))
     .refine((u) => URL.canParse(u), 'Enter the address of your blog.'),
   channels: z.array(z.string()).min(1, 'Pick at least one channel.').max(100),
-  /** They go to the queue by themselves. If not, they are drafts. */
-  queue: z.boolean(),
+  become: z.enum(['draft', 'queue', 'now']),
   text: z
     .string()
     .trim()
@@ -83,7 +87,7 @@ export async function add(inst: Instance, actor: Actor, input: z.infer<typeof ad
     url,
     title,
     channels: [...new Set(input.channels)],
-    queue: input.queue,
+    become: input.become,
     text: input.text,
     newest: articles[0]?.title ?? '',
     error: null,
@@ -111,11 +115,16 @@ function known(inst: Instance, ids: string[]) {
   if (unknown) throw new UserError(`No channel called ${unknown}.`, 'NOT_FOUND')
 }
 
+const GO: Record<Become, string> = {
+  draft: 'become drafts',
+  queue: 'go to the queue',
+  now: 'go out right away',
+}
 const log = (inst: Instance, actor: Actor, f: Feed) =>
   inst.audit.add(
     actor,
     'settings.feeds',
-    `New articles from ${f.title} ${f.queue ? 'go to the queue' : 'become drafts'} for ${channels.namesOf(inst, f.channels).join(', ')}`,
+    `New articles from ${f.title} ${GO[f.become]} for ${channels.namesOf(inst, f.channels).join(', ')}`,
   )
 
 export function remove(inst: Instance, actor: Actor, id: string) {
@@ -208,7 +217,7 @@ function write(inst: Instance, f: Feed, articles: Article[], pics: Map<Article, 
     const pic = pics?.get(a)
     // One from before a restore may have gone out since the backup was made: you decide.
     const old = !!a.at && a.at <= inst.settings.get('restoredAt', 0)
-    const p = posts.saveFrom(inst, f.title, f.queue && !old, {
+    const p = posts.saveFrom(inst, f.title, old ? 'draft' : f.become, {
       channels: f.channels.filter((id) => channels.exists(inst, id)),
       text: (f.text ?? PLAIN).replace(/\{(title|link)\}/g, (_, k: 'title' | 'link') => a[k]).trim(),
       media: pic ? [{ id: pic }] : undefined,

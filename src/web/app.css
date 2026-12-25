@@ -1748,6 +1748,25 @@ select.input:disabled {
 .qs-times {
   align-items: center;
 }
+.qs-ch {
+  width: 200px;
+}
+@media (max-width: 640px) {
+  .qs-ch {
+    width: 100%;
+  }
+  .qs-head h3 {
+    margin-right: auto;
+  }
+  /* What posting times do, on a line of its own. */
+  .qs-head > .grow {
+    order: 1;
+    flex-basis: 100%;
+  }
+  .kpi:last-child {
+    border-bottom: 0;
+  }
+}
 /* A long Queue list shows the first posts; more load on request. */
 .qmore {
   display: flex;

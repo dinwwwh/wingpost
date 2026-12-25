@@ -1,4 +1,4 @@
-// New articles of a blog become drafts, or posts in the queue.
+// New articles of a blog become drafts, posts in the queue, or posts right away.
 import { beforeEach, describe, expect, test } from 'bun:test'
 
 import { browser, login, openBrowser, s, see, shot, track, up } from './browser'
@@ -11,6 +11,7 @@ import {
   serverDb,
   signIn,
   until,
+  waitForPost,
 } from './harness'
 
 openBrowser()
@@ -54,7 +55,7 @@ const follow = (url = FEED, more = {}) =>
   c.ok('feeds.add', {
     url,
     channels: ['x', 'bluesky'],
-    queue: false,
+    become: 'draft',
     text: '{title}\n\n{link}',
     ...more,
   })
@@ -162,7 +163,7 @@ describe('new articles from a blog', () => {
 
   test('articles go to the queue when asked; one that cannot go out waits as a draft', async () => {
     up.state.feeds['/feed.xml'] = rss()
-    await follow(FEED, { queue: true })
+    await follow(FEED, { become: 'queue' })
     up.state.feeds['/feed.xml'] = rss(
       { n: 1 },
       { n: 2, title: 'Long '.repeat(70).trim() },
@@ -183,6 +184,34 @@ describe('new articles from a blog', () => {
     expect(last).toMatchObject({ status: 'scheduled', channels: ['x'] })
     const said = await c.ok('audit.list', { action: 'settings.*' })
     expect(said[0].summary).toBe('New articles from Ana’s notes go to the queue for X, Bluesky')
+    // One added before articles could go out right away was saved in other words.
+    const db = serverDb(s)
+    db.run(`UPDATE settings SET value = replace(value, '"become":"queue"', '"queue":true')`)
+    db.close()
+    expect(await c.ok('feeds.list')).toMatchObject([{ become: 'queue' }])
+  })
+
+  test('articles go out right away when asked, but not while the queue is paused', async () => {
+    up.state.feeds['/feed.xml'] = rss()
+    await follow()
+    const page = track(await browser.newPage({ viewport: { width: 390, height: 844 } }))
+    await login(page, 'full', 'Phone')
+    await page.goto(`${s.base}/settings/general`)
+    await page.getByRole('button', { name: 'Edit Ana’s notes' }).click()
+    await page.getByRole('button', { name: 'Posts right away' }).click()
+    await shot(page, 'blog-right-away-phone')
+    await page.locator('.grp-edit').getByRole('button', { name: 'Save' }).click()
+    await see(page.locator('.feed'), 'Right away')
+    up.state.feeds['/feed.xml'] = rss({ n: 1 })
+    await look()
+    await until(async () => (await posts())[0]?.status === 'published')
+    await c.ok('settings.setQueuePaused', { paused: true })
+    up.state.feeds['/feed.xml'] = rss({ n: 2 }, { n: 1 })
+    await look()
+    const held = (await posts()).find((p) => p.text.endsWith('/2'))
+    expect(held.status).toBe('scheduled')
+    await c.ok('settings.setQueuePaused', { paused: false, held: 'now' })
+    await waitForPost(c, held.id, 'published')
   })
 
   test('posts for Instagram get the picture of their article; without one they wait as drafts', async () => {
@@ -217,7 +246,7 @@ describe('new articles from a blog', () => {
     expect(by('Words')).toMatchObject({ status: 'draft', media: [] })
     // A blog for channels that show the link's own picture adds nothing to the library.
     const [f] = await c.ok('feeds.list')
-    await c.ok('feeds.change', { id: f.id, channels: ['x'], queue: false, text: f.text })
+    await c.ok('feeds.change', { id: f.id, channels: ['x'], become: 'draft', text: f.text })
     up.state.feeds['/feed.xml'] = rss({ n: 3, title: 'Lakes', link: `${link}/hero` })
     await look()
     expect((await posts()).find((p) => p.text.startsWith('Lakes')).media).toEqual([])
@@ -314,7 +343,7 @@ describe('new articles from a blog', () => {
       await c.err('feeds.add', {
         url: 'https://www.youtube.com',
         channels: ['x'],
-        queue: false,
+        become: 'draft',
         text: '{link}',
       }),
     ).toContain('No feed found there')
@@ -328,7 +357,7 @@ describe('new articles from a blog', () => {
 
   test('a channel that is not there cannot be picked', async () => {
     up.state.feeds['/feed.xml'] = rss()
-    const post = { url: FEED, queue: false, text: '{link}', channels: ['x', 'gone'] }
+    const post = { url: FEED, become: 'draft', text: '{link}', channels: ['x', 'gone'] }
     expect(await c.err('feeds.add', post)).toContain('No channel called gone.')
     await follow()
     const [f] = await c.ok('feeds.list')
@@ -380,7 +409,7 @@ describe('new articles from a blog', () => {
     up.state.feeds['/feed.xml'] = rss({ n: 1 })
     await follow()
     expect(
-      await c.err('feeds.add', { url: FEED, channels: ['x'], queue: false, text: '{title}' }),
+      await c.err('feeds.add', { url: FEED, channels: ['x'], become: 'draft', text: '{title}' }),
     ).toContain('in the list already')
     delete up.state.feeds['/feed.xml']
     await look()
@@ -398,7 +427,7 @@ describe('new articles from a blog', () => {
       await c.err('feeds.add', {
         url: 'http://127.0.0.1/',
         channels: ['x'],
-        queue: false,
+        become: 'draft',
         text: '{link}',
       }),
     ).toContain('private address')
