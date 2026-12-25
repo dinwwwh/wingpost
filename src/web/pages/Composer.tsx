@@ -439,6 +439,7 @@ function Editor({
     music,
     replyFrom: o.replyFrom,
     warning: can('warning') ? o.warning : null,
+    topic: can('topic') ? o.topic : null,
     repeat,
     media: media.map((m) => ({ id: m.id, alt: m.alt })),
     // Null when cleared, so Schedule asks for a time rather than keeping the old one. A draft with
@@ -1166,6 +1167,7 @@ function Editor({
               collaborators={pvC.collaborators ? invited : []}
               tags={pvC.tags ? tagged : []}
               music={pvC.music ? music : null}
+              topic={pvC.topic ? o.topic : null}
               warning={pvC.warnings ? o.warning?.trim() : undefined}
               poll={
                 sent.poll && pvC.poll

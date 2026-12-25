@@ -83,6 +83,9 @@ const postInput = z.strictObject({
   content_warning: f.warning.describe(
     'A content warning ("Film spoilers") shown in place of the post until someone opens it (channels with content_warning in list_channels). Counts toward the limit. Other channels get the post without it. null takes it off',
   ),
+  threads_topic: f.topic.describe(
+    'The topic the post is listed under on Threads, such as "Book Threads" (channels with topic in list_channels): up to 50 characters, no "." or "&". Without one, the first hashtag in the text is the topic. null takes it off',
+  ),
   poll: f.poll.describe(
     'A poll: its answers, and how many days it runs (1, 3 or 7; Threads and Instagram decide themselves). Only for channels with poll in list_channels, which gives the limits. It takes no photos or video, but on Instagram (with_files) it needs one, so post it there on its own. The question is the text; LinkedIn, Telegram and Discord show its last line as the question. null takes the poll off',
   ),
@@ -189,6 +192,7 @@ const toSave = (
     music: a.instagram_music,
     replyFrom: a.who_can_reply,
     warning: a.content_warning,
+    topic: a.threads_topic,
     poll: a.poll,
     repeat: a.repeat,
     ai: a.made_with_ai,
@@ -213,6 +217,7 @@ const fromPost = (p: posts.PostDTO): PostArgs => ({
   instagram_music: p.music,
   who_can_reply: p.replyFrom,
   content_warning: p.warning,
+  threads_topic: p.topic,
   poll: p.poll,
   repeat: p.repeat,
   made_with_ai: p.ai ?? undefined,
@@ -405,6 +410,7 @@ const ALL: Tool[] = [
         music: c.music,
         who_can_reply: c.replyFrom,
         content_warning: c.warnings,
+        topic: c.topic,
         /** The text of a post can be changed once it is out. */
         can_edit_published: c.edits,
         edit_limit: c.editLimit?.rules,

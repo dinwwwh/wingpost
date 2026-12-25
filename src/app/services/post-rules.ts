@@ -117,6 +117,13 @@ export const saveInput = z.object({
     .transform((s) => s || null)
     .nullable()
     .optional(),
+  /** The topic it is listed under, on Threads. Left out: as it was. */
+  topic: words
+    .transform((s) => s.replace(/^[\s#]+/, '').trim())
+    .refine((s) => s.length <= 50, 'A topic takes at most 50 characters.')
+    .transform((s) => s || null)
+    .nullable()
+    .optional(),
   /** Goes out again and again, this long apart. Null: once. Left out: as it was. */
   repeat: z.enum(REPEATS).nullable().optional(),
   media: z
@@ -156,6 +163,7 @@ export const OPTIONS = [
   'music',
   'replyFrom',
   'warning',
+  'topic',
   'repeat',
 ] as const
 
@@ -281,6 +289,11 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     (input.story || !isReel(media))
   )
     out.push('Music needs one video and no other file, and is not for a story.')
+  if (
+    /[.&]/.test((input.topic === undefined ? was?.topic : input.topic) ?? '') &&
+    due.some((id) => platform(channels.row(inst, id).platform).topic)
+  )
+    out.push('A topic on Threads takes no “.” or “&”. Leave them out.')
   // Nothing written for any channel: say it once, not once per channel.
   const blank =
     !input.story &&

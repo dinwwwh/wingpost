@@ -266,7 +266,7 @@ function through(
    * the one made before.
    */
   const keyOf = (accountId: string, parts: PublishPart[], key: string) => {
-    const { story, ai, paid, poll } = parts[0]
+    const { story, ai, paid, topic, poll } = parts[0]
     const { collaborators, tags, trial, music, replyFrom } = has(parts[0])
     const whole = [
       accountId,
@@ -274,6 +274,7 @@ function through(
       ...(story ? ['story'] : []),
       ...(ai ? ['ai'] : []),
       ...(paid ? ['paid'] : []),
+      ...(topic ? [{ topic }] : []),
       ...(collaborators.length ? [collaborators] : []),
       ...(tags.length ? [{ tags }] : []),
       ...(poll ? [poll] : []),
@@ -488,7 +489,7 @@ function through(
 
     async publish(ctx, parts, progress) {
       const t = tokenOf(ctx)
-      const { story, ai, paid, poll } = parts[0]
+      const { story, ai, paid, topic, poll } = parts[0]
       const { collaborators, tags, trial, music, replyFrom } = has(parts[0])
       const key = keyOf(t.accountId, parts, progress.key(0))
       // A post made on an earlier try (its answer lost, or Zernio still busy) is the same post.
@@ -526,6 +527,7 @@ function through(
           ...kind,
           ...(ai && native.aiLabel && { [label]: true }),
           ...(paid && { [net === 'twitter' ? 'paidPartnership' : 'isPaidPartnership']: true }),
+          ...(topic && { topicTag: topic }),
           ...(collaborators.length && { collaborators }),
           // It leaves the places out itself where a video takes none.
           ...(tags.length && { userTags: tagSpots(tags) }),

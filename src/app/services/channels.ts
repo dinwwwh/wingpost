@@ -496,6 +496,8 @@ function summary(
     music: !!p.music,
     /** Who can reply to a post can be limited. */
     replyFrom: !!p.replyFrom,
+    /** A post can be listed under a topic. */
+    topic: !!p.topic,
     /** A post can hide behind a content warning. */
     warnings: !!p.warnings,
     /** The words of a post can be changed once it is out. */
