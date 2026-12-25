@@ -318,6 +318,8 @@ export function threads(
   opts: {
     filter?: 'all' | 'unread' | 'done'
     channel?: string
+    /** Only conversations about this post of yours. The counts too. */
+    post?: string
     /** Only conversations with all these words, in a message or a name. The counts too. */
     q?: string
     withMessages?: boolean
@@ -340,9 +342,12 @@ export function threads(
     .from(inbox)
     .groupBy(inbox.threadKey)
     .having(
-      q
-        ? sql`has_words(group_concat(concat_ws(' ', ${inbox.authorName}, ${inbox.authorHandle}, ${inbox.text}), ' '), ${q})`
-        : undefined,
+      and(
+        opts.post ? sql`max(${inbox.postId} = ${opts.post})` : undefined,
+        q
+          ? sql`has_words(group_concat(concat_ws(' ', ${inbox.authorName}, ${inbox.authorHandle}, ${inbox.text}), ' '), ${q})`
+          : undefined,
+      ),
     )
     .orderBy(desc(last), desc(inbox.threadKey))
     .all()

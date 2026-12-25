@@ -24,12 +24,17 @@ export const canReword = (post: Post, channels: State['channels']) =>
 /** Changes the text of a post that is out: a typo need not cost its likes and replies. */
 export function Reword({
   post,
+  words,
+  setWords,
   busy,
   setBusy,
   onDone,
   onCancel,
 }: {
   post: Post
+  /** The new text by channel id, for the preview too. */
+  words: Record<string, string>
+  setWords: (words: Record<string, string>) => void
   /** While it saves the composer stays open, so the answer lands here. */
   busy: boolean
   setBusy: (busy: boolean) => void
@@ -46,7 +51,7 @@ export function Reword({
   ])
   const cannot = out.filter((c) => !c.edits)
   const limits = new Set(out.flatMap((c) => c.editLimit?.rules ?? []))
-  const [words, setWords] = React.useState(() => versions.map(([text]) => text))
+  const wordsOf = ([text, cs]: (typeof versions)[number]) => words[cs[0].id] ?? text
   const [errors, setErrors] = React.useState<string[]>([])
   const box = React.useRef<HTMLTextAreaElement>(null)
   React.useEffect(() => box.current?.focus(), [])
@@ -54,13 +59,15 @@ export function Reword({
   async function save() {
     setBusy(true)
     const failed: string[] = []
-    for (const [i, [text, cs]] of versions.entries()) {
-      if (words[i] === text) continue
+    for (const v of versions) {
+      const [was, cs] = v
+      const text = wordsOf(v)
+      if (text === was) continue
       try {
         const r = await api.posts.reword({
           id: post.id,
           channels: cs.map((c) => c.id),
-          text: words[i],
+          text,
         })
         failed.push(...r.failed.map((f) => `${f.name}: ${f.error}`))
       } catch (e) {
@@ -78,16 +85,18 @@ export function Reword({
 
   return (
     <div className="cm-sec reword" role="group" aria-label="Edit text">
-      {versions.map(([, cs], i) => (
-        <label key={cs[0].id} className="reword-box">
-          <span className="cm-label">New text on {names(cs)}</span>
+      {versions.map((v, i) => (
+        <label key={v[1][0].id} className="reword-box">
+          <span className="cm-label">New text on {names(v[1])}</span>
           <textarea
             ref={i ? undefined : box}
             className="input"
             rows={5}
-            value={words[i]}
+            value={wordsOf(v)}
             disabled={busy}
-            onChange={(e) => setWords(words.map((w, n) => (n === i ? e.target.value : w)))}
+            onChange={(e) =>
+              setWords({ ...words, ...Object.fromEntries(v[1].map((c) => [c.id, e.target.value])) })
+            }
           />
         </label>
       ))}
@@ -113,7 +122,7 @@ export function Reword({
         <button
           type="button"
           className="btn primary sm"
-          disabled={busy || versions.every(([text], i) => words[i] === text)}
+          disabled={busy || versions.every((v) => wordsOf(v) === v[0])}
           onClick={() => void save()}
         >
           {busy ? 'Changing…' : 'Change'}

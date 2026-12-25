@@ -45,10 +45,14 @@ export function Inbox() {
   const listening = state.channels.filter((c) => c.enabled && c.replies && c.account)
   const [filter, setFilter] = React.useState<(typeof FILTERS)[number][0]>('all')
   const [channel, setChannel] = React.useState<string | undefined>()
-  // A notification opens its conversation: ?c=<key>. Opened once: a reload keeps the page.
-  const [asked] = React.useState(() => new URLSearchParams(location.search).get('c'))
+  // A notification opens its conversation: ?c=<key>, and a post those about it: ?about=<id>.
+  const [query] = React.useState(() => new URLSearchParams(location.search))
+  const asked = query.get('c')
+  /** Only conversations about this post. */
+  const [about, setAbout] = React.useState(query.get('about') ?? undefined)
+  // Opened once: a reload keeps the page.
   React.useEffect(() => {
-    if (asked) history.replaceState(history.state, '', location.pathname)
+    if (location.search) history.replaceState(history.state, '', location.pathname)
   }, [])
   const [sel, setSel] = React.useState<string | null>(asked)
   // Each conversation keeps its own unsent reply, so words meant for one never go to another. Kept
@@ -66,7 +70,7 @@ export function Inbox() {
   const find = useSettled(words).trim() || undefined
   // The list stays while more of it loads.
   const q = useQuery({
-    ...orpc.inbox.threads.queryOptions({ input: { filter, channel, limit, q: find } }),
+    ...orpc.inbox.threads.queryOptions({ input: { filter, channel, post: about, limit, q: find } }),
     refetchInterval: 60_000,
     placeholderData: keepPreviousData,
   })
@@ -258,6 +262,16 @@ export function Inbox() {
       </div>
       <div className="ib-list">
         <Find value={words} onChange={setWords} what="conversations" />
+        {about && (
+          <div className="ib-about" role="status">
+            <span className="grow one-line">
+              Replies to {threads[0]?.postText ? `“${threads[0].postText}”` : 'one post'}
+            </span>
+            <button type="button" className="btn sm" onClick={() => setAbout(undefined)}>
+              Show all
+            </button>
+          </div>
+        )}
         {listening
           .filter((c) => c.inboxError)
           .map((c) => (
@@ -268,7 +282,7 @@ export function Inbox() {
               </span>
             </div>
           ))}
-        {filter === 'unread' && !find && canDraft && threads.length > 1 && (
+        {filter === 'unread' && !find && !about && canDraft && threads.length > 1 && (
           <div className="ib-more">
             <button type="button" className="btn sm" onClick={() => void readAll()}>
               Mark all as read
@@ -313,6 +327,8 @@ export function Inbox() {
               'No conversation here has these words.'
             ) : filter === 'done' ? (
               'Nothing marked done.'
+            ) : about ? (
+              'No open conversation about this post.'
             ) : listening.length ? (
               'All caught up.'
             ) : (
@@ -391,6 +407,22 @@ export function Inbox() {
                             <a className="link" href={th.post.url} target="_blank" rel="noreferrer">
                               Open it there
                             </a>
+                          </>
+                        )}
+                        {th.postId && th.postId !== about && (
+                          <>
+                            {' · '}
+                            <button
+                              type="button"
+                              className="link"
+                              onClick={() => {
+                                show('all')
+                                setAbout(th.postId!)
+                                setSel(th.key)
+                              }}
+                            >
+                              All its replies
+                            </button>
                           </>
                         )}
                       </div>

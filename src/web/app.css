@@ -1705,6 +1705,14 @@ select.input:disabled {
 }
 
 /* A long inbox lists the newest conversations; older ones load on request. */
+.ib-about {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
 .ib-more {
   padding: 12px 16px;
   border-top: 1px solid var(--line);
