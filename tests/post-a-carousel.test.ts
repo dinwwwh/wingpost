@@ -11,6 +11,7 @@ import {
   phonePhoto,
   photo,
   signIn,
+  until,
   upload,
   uploadPng,
   waitForPost,
@@ -115,7 +116,7 @@ describe('a carousel on LinkedIn', () => {
     ).toBe('400 wave.gif is a GIF, which a carousel on LinkedIn cannot show.')
   })
 
-  test('photos LinkedIn cannot make a carousel of say so, and nothing goes out', async () => {
+  test('photos LinkedIn cannot make a carousel of say so, and Retry sends them again', async () => {
     const c = await ready()
     const media = [await uploadPng(c, 'a.png'), await uploadPng(c, 'b.png')]
     up.clear()
@@ -126,7 +127,8 @@ describe('a carousel on LinkedIn', () => {
     }
     const p = await c.ok('posts.save', {
       channels: ['linkedin'],
-      text: 'Broken',
+      // The title above the pages is its first 100 letters, never half an emoji.
+      text: `${'a'.repeat(99)}🎉 and more`,
       media: media.map((m) => ({ id: m.id })),
       carousel: true,
       action: 'now',
@@ -134,7 +136,11 @@ describe('a carousel on LinkedIn', () => {
     const failed = await waitForPost(c, p.id, 'failed')
     expect(failed.targets[0].error).toBe('LinkedIn could not make a carousel of these photos.')
     expect(onLinkedIn()).toEqual([])
-    await c.ok('posts.remove', { id: p.id })
+    await c.ok('posts.retry', { id: p.id })
+    await waitForPost(c, p.id, 'published')
+    expect(onLinkedIn()).toEqual([
+      { media: { id: expect.stringMatching(/^urn:li:document:/), title: 'a'.repeat(99) } },
+    ])
   })
 
   test('an AI agent asks for one, and a later edit keeps it', async () => {
@@ -182,6 +188,12 @@ describe('a carousel on LinkedIn', () => {
     // Turning it on shows how it looks there.
     await swipe.click()
     await see(pages)
+    // Each page whole: a tall photo is not cut.
+    const first = pages.locator('img').first()
+    await until(async () => {
+      const box = await first.boundingBox()
+      return !!box && Math.abs(box.width / box.height - 0.8) < 0.01
+    })
     await swipe.scrollIntoViewIfNeeded()
     await shot(page, '06i-linkedin-carousel')
     await dialog.getByRole('button', { name: 'Save draft' }).click()

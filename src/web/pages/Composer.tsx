@@ -170,7 +170,8 @@ const asSaved = (post: Copy): Unsent => ({
   ov: post.overrides,
   media: files(post.media),
   story: post.story,
-  carousel: post.carousel,
+  // Left out when off, as in words kept before there were carousels.
+  carousel: post.carousel || undefined,
   ai: post.ai,
   channels: post.channels.toSorted(),
 })
@@ -320,7 +321,7 @@ function Editor({
       ov,
       media: files(media),
       story,
-      carousel,
+      carousel: carousel || undefined,
       ai: aiPick,
     }
     const key = tried ? saveKey : undefined
@@ -598,7 +599,7 @@ function Editor({
       ov,
       media: files(media),
       story,
-      carousel,
+      carousel: carousel || undefined,
       ai: aiPick,
     }) !== JSON.stringify(asSaved(opened)) ||
       JSON.stringify(sel) !== JSON.stringify(opened.channels))

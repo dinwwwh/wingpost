@@ -431,7 +431,10 @@ function Gallery({ p: { id, files, pages, video } }: { p: Look }) {
   // X and Bluesky show five photos or more as a row too.
   if (pages || id === 'threads' || (files.length > 4 && (id === 'x' || id === 'bluesky')))
     return (
-      <div className="pvm pvm-row" aria-label="Photos, scroll sideways">
+      <div
+        className={`pvm pvm-row${pages ? ' pvm-pages' : ''}`}
+        aria-label="Photos, scroll sideways"
+      >
         {files.map((m) => (
           <Pic key={m.id} m={m} alt={alt} />
         ))}

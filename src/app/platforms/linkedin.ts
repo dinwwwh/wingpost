@@ -1,5 +1,5 @@
 import { errMsg } from '../../core/errors'
-import { firstLink } from './count'
+import { firstLink, titleOf } from './count'
 import { loadCard } from './link-card'
 import { pdfOf } from './pdf'
 import {
@@ -398,7 +398,7 @@ export const linkedin: Platform = {
         ? { media: { id: ids[0] } }
         : carousel
           ? // Shown above the pages, so it is never empty.
-            { media: { id: ids[0], title: text.trim().split('\n')[0].slice(0, 100) || 'Photos' } }
+            { media: { id: ids[0], title: titleOf(text) || 'Photos' } }
           : items.length > 1
             ? { multiImage: { images: items } }
             : items.length
