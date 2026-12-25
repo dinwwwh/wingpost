@@ -10,6 +10,7 @@ import {
 } from './meta'
 import {
   type MediaFile,
+  must,
   PartGoneError,
   pickMedia,
   type Platform,
@@ -238,6 +239,7 @@ export const threads: Platform = {
       'GET',
       'Threads sign-in',
     )
+    must(me.id, 'Threads sign-in')
     ctx.saveToken({ ...tokenOf(ctx), userId: me.id, username: me.username } satisfies MetaToken)
     return {
       id: me.id,

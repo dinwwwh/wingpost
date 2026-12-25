@@ -236,6 +236,7 @@ export const mastodon: Platform = {
     const n = (x: unknown) => (Number.isInteger(x) && (x as number) > 0 ? (x as number) : undefined)
     const files = site?.configuration?.media_attachments
     const scopes = Array.isArray(app?.scopes) ? (app.scopes as string[]) : undefined
+    must(me.id, 'Mastodon sign-in')
     ctx.saveToken({ id: me.id, acct: me.acct, scopes } satisfies Token)
     // Your own account's acct is the bare name: add the server.
     return {

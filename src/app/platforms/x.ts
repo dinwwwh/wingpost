@@ -9,6 +9,7 @@ import {
   jsonOrThrow,
   type MediaFile,
   type Metrics,
+  must,
   PartGoneError,
   PartlyRead,
   peekJson,
@@ -332,7 +333,7 @@ export const x: Platform = {
     )
     // Renewed by another call meanwhile: the token this one began with is used up.
     const t = await (renewed.get(tokenOf(ctx).refresh) ?? tokenOf(ctx))
-    const who = { userId: r.data.id, username: r.data.username }
+    const who = { userId: must(r.data.id, 'X account check'), username: r.data.username }
     // Saved only when new: a call running meanwhile could not save the token it renews.
     if (t.userId !== who.userId || t.username !== who.username) ctx.saveToken({ ...t, ...who })
     // A paid account (Basic, Premium, PremiumPlus) may post up to 25,000 characters and longer videos.

@@ -13,6 +13,7 @@ import {
   ApiError,
   type Media,
   type MediaFile,
+  must,
   PartGoneError,
   pickMedia,
   type Platform,
@@ -145,6 +146,7 @@ export const instagram: Platform = {
       'Instagram sign-in',
     )
     const me = r.data?.[0] ?? r
+    must(me.user_id, 'Instagram sign-in')
     ctx.saveToken({
       ...login.tokenOf(ctx),
       userId: me.user_id,

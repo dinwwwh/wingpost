@@ -4,6 +4,7 @@ import {
   AuthExpiredError,
   fileName,
   jsonOrThrow,
+  must,
   named,
   PartGoneError,
   peekJson,
@@ -161,6 +162,7 @@ export const discord: Platform = {
 
   async test(ctx) {
     const w = await call(ctx, 'Discord webhook')
+    must(w.channel_id, 'Discord webhook')
     // Still the same channel: it stays known as a forum, so its posts are found to take down.
     const was = ctx.token as Token | undefined
     ctx.saveToken({

@@ -974,29 +974,30 @@ export function rollbackCopy(dataDir: string, known: string[]): { file: string; 
 export function rollback(
   dataDir: string,
   known: string[],
-  keep?: string[],
 ): { copiedAt: Date; kept: string | null } {
   const dir = backupsDir(dataDir)
   const { file, copiedAt } = rollbackCopy(dataDir, known)
   const current = join(dataDir, BRAND.dbFile)
-  // Copied beside it first: if that fails (a full disk), the current database stays.
-  copyFileSync(file, `${current}.rollback`)
-  // The note goes first: a rollback cut short after the swap is refused on a second try (nothing
-  // left to undo), so the next start must still pause the queue and log it.
-  const note: RestoreNote = {
-    name: `the database from before the upgrade (${copiedAt.toISOString()})`,
-  }
-  const before = waiting(dataDir)
-  writeFileSync(join(dir, NOTE), JSON.stringify(note))
-  const kept = before ? before.access : keepCopy(dataDir, 'pre-rollback', Date.now())
-  replaceDatabase(dataDir, `${current}.rollback`)
-  // Like a restore: ended sign-ins and tokens stay ended, and the next start logs the rollback.
-  const db = openDatabase(current)
+  // Made ready beside it first: if that fails (a full disk), the current database stays.
+  const next = `${current}.rollback`
+  copyFileSync(file, next)
+  const db = openDatabase(next)
   try {
-    keepAccess(db, kept, keep)
+    keepAccess(db, null)
   } finally {
     db.close()
   }
+  // Like a restore: the next start puts back who can sign in now, pauses the queue and logs it. The
+  // note goes before the swap: a rollback cut short after that is refused on a second try (nothing
+  // left to undo).
+  const before = waiting(dataDir)
+  const kept = before ? before.access : keepCopy(dataDir, 'pre-rollback', Date.now())
+  const note: RestoreNote = {
+    name: `the database from before the upgrade (${copiedAt.toISOString()})`,
+    access: kept && basename(kept),
+  }
+  writeFileSync(join(dir, NOTE), JSON.stringify(note))
+  replaceDatabase(dataDir, next)
   // Versions before plain secrets need the key that sealed them (kept by the upgrade).
   const key = join(dir, 'secret.key')
   if (existsSync(key) && !existsSync(join(dataDir, 'secret.key')))
