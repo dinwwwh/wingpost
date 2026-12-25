@@ -1368,6 +1368,47 @@ describe('posts due since the backup a restore puts back', () => {
     }
   })
 
+  test('articles of a blog posted since the backup come back as drafts, not in the queue', async () => {
+    const up = startUpstream()
+    let s = await startServer({ upstream: up.url })
+    try {
+      let c = await signIn(s, 'full', 'Laptop')
+      await connectAll(c)
+      const url = 'https://files.example/feed.xml'
+      const rss = (...titles: string[]) =>
+        (up.state.feeds['/feed.xml'] =
+          `<rss><channel><title>Notes</title>${titles.map((t) => `<item><title>${t}</title><pubDate>${new Date().toUTCString()}</pubDate></item>`).join('')}</channel></rss>`)
+      const became = async (title: string) => {
+        const db = serverDb(s)
+        db.run("UPDATE jobs SET run_at = 0 WHERE kind = 'feeds' AND status = 'pending'")
+        db.close()
+        return until(async () =>
+          (await c.ok<any[]>('posts.list', {})).find((p) => p.text === title),
+        )
+      }
+      rss()
+      await c.ok('feeds.add', { url, channels: ['x'], queue: true, text: '{title}' })
+      await s.stop()
+      const file = join(tmp('wp-blog'), 'old.tar')
+      expect((await runCli(s.dataDir, 'backup', file)).code).toBe(0)
+      s = await startServer({ upstream: up.url, dataDir: s.dataDir })
+      c = client(s.base, { cookie: c.cookie })
+      rss('Before')
+      expect((await became('Before')).status).toBe('scheduled')
+      await s.stop()
+      expect((await runCli(s.dataDir, 'restore', file, '--yes')).code).toBe(0)
+      s = await startServer({ upstream: up.url, dataDir: s.dataDir })
+      c = client(s.base, { cookie: c.cookie })
+      expect((await became('Before')).status).toBe('draft')
+      await Bun.sleep(1100) // Feeds count in whole seconds.
+      rss('After', 'Before')
+      expect((await became('After')).status).toBe('scheduled')
+    } finally {
+      await s.stop()
+      void up.stop()
+    }
+  })
+
   test('are taken down where they are out, every part, when they are deleted', async () => {
     const { up, s, c, ids } = await old()
     try {

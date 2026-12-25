@@ -331,6 +331,9 @@ const appRouter = {
     add: full
       .input(feeds.addInput)
       .handler(({ input, context }) => feeds.add(context.inst, context.actor, input)),
+    change: full
+      .input(feeds.changeInput)
+      .handler(({ input, context }) => feeds.change(context.inst, context.actor, input)),
     remove: full
       .input(z.object({ id: z.string() }))
       .handler(({ input, context }) => feeds.remove(context.inst, context.actor, input.id)),

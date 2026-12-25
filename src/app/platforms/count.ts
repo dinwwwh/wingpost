@@ -132,6 +132,9 @@ export function firstLink(text: string, bare = false): string | undefined {
   return m && !/^https?:\/\//i.test(m) ? `https://${m}` : m
 }
 
+/** A link to a post on Bluesky: its author (a handle or DID) and its key. */
+export const BSKY_POST = /^https?:\/\/bsky\.app\/profile\/([^/?#]+)\/post\/(\w+)/i
+
 /** How bsky.app shows a link: no scheme, and a path over 15 characters cut to 13 and "...". */
 export function shortLink(url: string): string {
   try {

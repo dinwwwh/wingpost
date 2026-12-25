@@ -42,7 +42,13 @@ async function look() {
   }
 }
 const follow = (url = FEED, more = {}) =>
-  c.ok('feeds.add', { url, channels: ['x', 'bluesky'], queue: false, ...more })
+  c.ok('feeds.add', {
+    url,
+    channels: ['x', 'bluesky'],
+    queue: false,
+    text: '{title}\n\n{link}',
+    ...more,
+  })
 
 describe('new articles from a blog', () => {
   test('the blog is added by its address, and each new article becomes one draft', async () => {
@@ -101,14 +107,48 @@ describe('new articles from a blog', () => {
 
     // Removed, its posts are kept and no more come.
     await page.reload()
-    await page.getByRole('button', { name: 'Remove Ana’s notes' }).click()
-    await page.getByRole('button', { name: 'Click again to remove' }).press('Enter')
+    await page.getByRole('button', { name: 'Edit Ana’s notes' }).click()
+    const remove = page.locator('.grp-edit .danger')
+    await remove.click()
+    await remove.press('Enter')
     await see(page.locator('.toast'), 'Its posts are kept')
     const [said] = await c.ok('audit.list', { action: 'settings.feeds' })
     expect(said.summary).toBe('Stopped making posts from Ana’s notes')
     up.state.feeds['/blog/feed'] = rss({ n: 4 })
     await look()
     expect(await texts()).toHaveLength(2)
+  })
+
+  test('its posts say what you like around the title and link, and all can be changed later', async () => {
+    up.state.feeds['/feed.xml'] = rss({ n: 1 })
+    await follow()
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 1100 } }))
+    await login(page, 'full', 'Text')
+    await page.goto(`${s.base}/settings/general`)
+    await page.getByRole('button', { name: 'Edit Ana’s notes' }).click()
+    const text = page.getByLabel('Text of each post')
+    expect(await text.inputValue()).toBe('{title}\n\n{link}')
+    await text.fill('New on the blog')
+    const save = page.locator('.feed ~ form').getByRole('button', { name: 'Save' })
+    await save.click()
+    await see(page.locator('.toast'), 'Keep {title} or {link} in the text.')
+    await text.fill('New on the blog: {title}!\n{link} #bread {date}')
+    await page.getByRole('checkbox', { name: 'Bluesky' }).uncheck()
+    await page.getByText('Posts in the queue').click()
+    await shot(page, 'blog-edit')
+    await save.click()
+    await see(page.locator('.feed'), 'To the queue')
+
+    // What it had before the change is still no news, and its words are never taken as {link}.
+    up.state.feeds['/feed.xml'] = rss({ n: 2, title: '{link} for $&amp;1' }, { n: 1 })
+    await look()
+    const all = await posts()
+    expect(all.map((p) => p.text)).toEqual([
+      'New on the blog: {link} for $&1!\nhttps://blog.example/2 #bread {date}',
+    ])
+    expect(all[0]).toMatchObject({ status: 'scheduled', channels: ['x'] })
+    const [said] = await c.ok('audit.list', { action: 'settings.feeds' })
+    expect(said.summary).toBe('New articles from Ana’s notes go to the queue for X')
   })
 
   test('articles go to the queue when asked; one that cannot go out waits as a draft', async () => {
@@ -239,9 +279,9 @@ describe('new articles from a blog', () => {
   test('a feed that stops working says so in Settings, and goes on once it is back', async () => {
     up.state.feeds['/feed.xml'] = rss({ n: 1 })
     await follow()
-    expect(await c.err('feeds.add', { url: FEED, channels: ['x'], queue: false })).toContain(
-      'in the list already',
-    )
+    expect(
+      await c.err('feeds.add', { url: FEED, channels: ['x'], queue: false, text: '{title}' }),
+    ).toContain('in the list already')
     delete up.state.feeds['/feed.xml']
     await look()
     expect((await c.ok('feeds.list'))[0].error).toContain('(404)')
@@ -255,7 +295,12 @@ describe('new articles from a blog', () => {
     expect(await texts()).toHaveLength(1)
     // An address inside your network is never read.
     expect(
-      await c.err('feeds.add', { url: 'http://127.0.0.1/', channels: ['x'], queue: false }),
+      await c.err('feeds.add', {
+        url: 'http://127.0.0.1/',
+        channels: ['x'],
+        queue: false,
+        text: '{link}',
+      }),
     ).toContain('private address')
   })
 })
