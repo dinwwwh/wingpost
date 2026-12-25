@@ -30,6 +30,7 @@ import inboxLiked from './drizzle/0026_inbox_liked.sql' with { type: 'text' }
 import contentWarning from './drizzle/0027_content_warning.sql' with { type: 'text' }
 import repeat from './drizzle/0028_repeat.sql' with { type: 'text' }
 import tags from './drizzle/0029_tags.sql' with { type: 'text' }
+import music from './drizzle/0030_music.sql' with { type: 'text' }
 
 export const appMigrations: Migration[] = [
   { id: 'app:0000_init', up: init },
@@ -62,4 +63,5 @@ export const appMigrations: Migration[] = [
   { id: 'app:0027_content_warning', up: contentWarning },
   { id: 'app:0028_repeat', up: repeat },
   { id: 'app:0029_tags', up: tags },
+  { id: 'app:0030_music', up: music },
 ]

@@ -2613,3 +2613,39 @@ textarea,
   border: 1px solid var(--ac);
   background: transparent;
 }
+
+/* The song on a reel, and the ones to pick from */
+.song {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  overflow-wrap: anywhere;
+}
+.songs {
+  max-height: 260px;
+  margin: 8px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.songs .song {
+  border-top: 1px solid var(--line);
+}
+.song-pick {
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.song-pick:hover {
+  text-decoration: underline;
+}
+.pvi-song {
+  display: block;
+  font-weight: 400;
+}

@@ -14,6 +14,7 @@ import { drafted } from './drafted'
 import * as groups from './groups'
 import * as inbox from './inbox'
 import * as media from './media'
+import * as music from './music'
 import * as rules from './post-rules'
 import * as posts from './posts'
 import { reword, rewordInput } from './reword'
@@ -73,6 +74,9 @@ const postInput = z.strictObject({
   ),
   instagram_trial_reel: f.trial.describe(
     'True: its one video goes out on Instagram as a trial reel, shown at first only to people who do not follow the account (channels with trial_reels in list_channels; not with collaborators; needs about 200 followers). Other channels get the post as usual',
+  ),
+  instagram_music: f.music.describe(
+    'A song from find_music that plays with its one video on Instagram (channels with music in list_channels; not for a story). only: true leaves out the sound of the video itself. Other channels get the video as it is. null takes it off',
   ),
   content_warning: f.warning.describe(
     'A content warning ("Film spoilers") shown in place of the post until someone opens it (channels with content_warning in list_channels). Counts toward the limit. Other channels get the post without it. null takes it off',
@@ -177,6 +181,7 @@ const toSave = (
     collaborators: a.instagram_collaborators,
     tags: a.instagram_tags,
     trial: a.instagram_trial_reel,
+    music: a.instagram_music,
     warning: a.content_warning,
     poll: a.poll,
     repeat: a.repeat,
@@ -198,6 +203,7 @@ const fromPost = (p: posts.PostDTO): PostArgs => ({
   instagram_collaborators: p.collaborators,
   instagram_tags: p.tags,
   instagram_trial_reel: p.trial,
+  instagram_music: p.music,
   content_warning: p.warning,
   poll: p.poll,
   repeat: p.repeat,
@@ -243,6 +249,7 @@ const slim = (p: posts.PostDTO) => ({
   instagram_collaborators: p.collaborators,
   instagram_tags: p.tags,
   instagram_trial_reel: p.trial,
+  instagram_music: p.music,
   content_warning: p.warning,
   poll: p.poll,
   repeat: p.repeat,
@@ -398,6 +405,7 @@ const ALL: Tool[] = [
         collaborators: c.collaborators,
         tags: c.tags,
         trial_reels: c.trial,
+        music: c.music,
         content_warning: c.warnings,
         /** The text of a post can be changed once it is out. */
         can_edit_published: c.edits,
@@ -804,6 +812,16 @@ const ALL: Tool[] = [
       if (a.channel) channels.row(inst, a.channel) // an unknown id says so, not all zeros
       return analytics.report(inst, { days: a.days ?? 30, channel: a.channel })
     },
+  },
+  {
+    id: 'find_music',
+    desc: 'Find a song for a reel on Instagram: by title or artist, or what is trending there now. Pass one of them as instagram_music',
+    scope: 'draft',
+    input: z.strictObject({
+      channel: z.string().describe('A channel with music in list_channels'),
+      words: z.string().max(200).optional().describe('Left out: what is trending'),
+    }),
+    run: (inst, a) => music.find(inst, a.channel, a.words ?? ''),
   },
   {
     id: 'get_poll_votes',

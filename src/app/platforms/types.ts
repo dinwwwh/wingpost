@@ -115,6 +115,10 @@ export const tagSpots = (names: string[]) =>
     y: Number((0.9 - 0.08 * Math.floor(i / 2)).toFixed(2)),
   }))
 
+/** A song put on a reel. `only`: without the sound of the video itself. */
+export type Music = { id: string; title: string; artist: string; only: boolean }
+export type Song = Omit<Music, 'only'> & { seconds: number }
+
 export type PublishPart = {
   text: string
   media: MediaFile[]
@@ -130,6 +134,8 @@ export type PublishPart = {
   tags?: string[]
   /** The video goes out as a trial reel. Only where the platform has `trial`. */
   trial?: boolean
+  /** The song that plays with its video. Only where the platform has `music`. */
+  music?: Music
   /** Shown in place of this part until it is opened. Only where the platform has `warnings`. */
   warning?: string
   /**
@@ -403,6 +409,11 @@ export interface Platform {
   tags?: boolean
   /** A video can go out as a trial reel: only to people who do not follow the account, at first. */
   trial?: boolean
+  /** Songs that can go on a video alone in its post: found by words (with none, what is trending), and a link to hear one. */
+  music?: {
+    find(ctx: PlatformCtx, words: string): Promise<Song[]>
+    link(ctx: PlatformCtx, id: string): Promise<string | null>
+  }
   /** A post can hide behind a content warning. Its words count toward the limit. */
   warnings?: boolean
 

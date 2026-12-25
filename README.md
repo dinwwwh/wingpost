@@ -59,7 +59,7 @@ Screenshots come from the real app with demo data: `bun run screenshots`.
 
 ¹ The later parts are comments. ² When connected through Facebook. ³ In its first 5 minutes.
 
-Also: photo carousels on LinkedIn, tagged people, collaborators and trial reels on Instagram, content warnings on Mastodon, quotes on Bluesky and Mastodon (link to the post), and the “made with AI” label where there is one.
+Also: photo carousels on LinkedIn, tagged people, collaborators, trial reels and songs on Instagram, content warnings on Mastodon, quotes on Bluesky and Mastodon (link to the post), and the “made with AI” label where there is one.
 
 Through Zernio, LinkedIn also has the inbox and analytics. Not possible there: threads on Facebook and LinkedIn, polls on Threads, and deleting Instagram posts.
 

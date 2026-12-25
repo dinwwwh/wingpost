@@ -487,6 +487,8 @@ function summary(
     tags: !!p.tags,
     /** A video can go out as a trial reel. */
     trial: !!p.trial,
+    /** A song can go on a video. */
+    music: !!p.music,
     /** A post can hide behind a content warning. */
     warnings: !!p.warnings,
     /** The words of a post can be changed once it is out. */

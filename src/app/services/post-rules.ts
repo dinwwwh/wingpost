@@ -95,6 +95,16 @@ export const saveInput = z.object({
   tags: usernames(20, 'tagged people').optional(),
   /** Its one video goes out on Instagram as a trial reel. Left out: as it was. */
   trial: z.boolean().optional(),
+  /** The song on its one video, on Instagram. Null: none. Left out: as it was. */
+  music: z
+    .object({
+      id: z.string().regex(/^\d{1,30}$/, 'Not the id of a song.'),
+      title: words.max(300),
+      artist: words.max(300),
+      only: z.boolean().default(false),
+    })
+    .nullable()
+    .optional(),
   /** Shown in place of the post until it is opened, on Mastodon. Left out: as it was. */
   warning: words
     .trim()
@@ -180,7 +190,7 @@ export const shownAs = (p: { story: boolean; carousel: boolean }, files: { kind:
       ? 'carousel'
       : undefined
 
-/** True when the post's files can go out as a trial reel: one video, and nothing else. */
+/** True when the post's files make a reel: one video, and nothing else. */
 export const isReel = (files: { kind: string }[]) => files.length === 1 && files[0].kind === 'video'
 
 /** Checks a post can go out on its channels; returns human-readable problems. */
@@ -244,6 +254,12 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     if ((input.collaborators ?? was?.collaborators)?.length)
       out.push('A trial reel takes no collaborators. Leave them out.')
   }
+  if (
+    (input.music === undefined ? was?.music : input.music) &&
+    due.some((id) => platform(channels.row(inst, id).platform).music) &&
+    (input.story || !isReel(media))
+  )
+    out.push('Music needs one video and no other file, and is not for a story.')
   // Nothing written for any channel: say it once, not once per channel.
   const blank =
     !input.story &&

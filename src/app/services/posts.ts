@@ -379,6 +379,7 @@ function sameAs(inst: Instance, id: string, input: SaveInput) {
     (input.story ?? was.story) === was.story &&
     (input.carousel ?? was.carousel) === was.carousel &&
     (input.trial ?? was.trial) === was.trial &&
+    (input.music === undefined || json(input.music) === json(was.music)) &&
     (input.warning === undefined || (input.warning || null) === was.warning) &&
     (input.ai === undefined || input.ai === was.ai) &&
     (input.repeat === undefined || input.repeat === was.repeat) &&
@@ -654,6 +655,7 @@ function store(inst: Instance, raw: SaveInput, createdBy: string): PostDTO {
     collaborators: input.collaborators ?? existing?.collaborators ?? [],
     tags: input.tags ?? existing?.tags ?? [],
     trial: input.trial ?? existing?.trial ?? false,
+    music: input.music === undefined ? (existing?.music ?? null) : input.music,
     warning: input.warning === undefined ? (existing?.warning ?? null) : input.warning || null,
     repeat: input.repeat === undefined ? (existing?.repeat ?? null) : input.repeat,
     scheduledAt: at,

@@ -17,6 +17,7 @@ import * as channels from './services/channels'
 import * as mcp from './services/mcp'
 import { signInAt, signInRoute } from './services/mcp-sign-in'
 import * as media from './services/media'
+import { listen } from './services/music'
 import * as posts from './services/posts'
 import { general } from './services/settings'
 
@@ -166,6 +167,35 @@ const routes: HttpRoute[] = [
         'x-content-type-options': 'nosniff',
       },
     })
+  },
+
+  async ({ inst, path, req, actor }) => {
+    if (path !== 'api/song') return
+    if (!actor || !allows(actor.scope, 'draft'))
+      return deny(actor ? 403 : 401, 'Listening needs draft access')
+    const q = new URL(req.url).searchParams
+    try {
+      const song = await listen(inst, q.get('channel') ?? '', q.get('id') ?? '')
+      const headers = {
+        'content-type': /^audio\/[\w.+-]+$/.exec(song.type)?.[0] ?? 'audio/mp4',
+        'accept-ranges': 'bytes',
+        'cache-control': 'private, max-age=3600',
+        'x-content-type-options': 'nosniff',
+      }
+      // Safari plays only what it can ask for in pieces.
+      const [, from, to] = /^bytes=(\d+)-(\d*)$/.exec(req.headers.get('range') ?? '') ?? []
+      if (!from || +from >= song.size) return new Response(song, { headers })
+      const end = Math.min(to ? +to : Infinity, song.size - 1)
+      return new Response(song.slice(+from, end + 1), {
+        status: 206,
+        headers: { ...headers, 'content-range': `bytes ${from}-${end}/${song.size}` },
+      })
+    } catch (e) {
+      return deny(
+        400,
+        said(e, (m, x) => inst.log.warn(`song: ${m}`, x)),
+      )
+    }
   },
 
   ({ inst, path, actor }) => {

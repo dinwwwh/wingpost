@@ -17,7 +17,7 @@ import {
   X_CASHTAG,
 } from '../../app/platforms/count'
 import type { LinkCard as Card } from '../../app/platforms/link-card'
-import { pickMedia, type Poll, tagSpots } from '../../app/platforms/types'
+import { type Music, pickMedia, type Poll, tagSpots } from '../../app/platforms/types'
 import { useApp } from '../ctx'
 import {
   accountName,
@@ -34,6 +34,7 @@ import {
 } from '../lib'
 import { Icon } from '../ui'
 import { PickCover } from './Media'
+import { songOf } from './MusicPicker'
 import { days } from './PollFields'
 
 /** Platforms that link an address typed without https:// ("wingpost.app/docs"). */
@@ -59,6 +60,7 @@ export function Preview({
   carousel,
   collaborators,
   tags,
+  music,
   warning,
   poll,
   at,
@@ -76,6 +78,8 @@ export function Preview({
   collaborators: string[]
   /** The people tagged on its first photo or video. */
   tags: string[]
+  /** The song on its video. */
+  music: Music | null
   /** Shown in place of the post until it is opened. */
   warning?: string
   /** Its poll. `rest` is the text without the question, where the channel shows that on its own. */
@@ -131,7 +135,7 @@ export function Preview({
         {c.threads === 'comments' && <CardPost p={p} parts={all} />}
         {c.threads === 'messages' && <Discord p={p} parts={all} />}
         {c.look === 'instagram' ? (
-          <Instagram p={p} parts={all} others={collaborators} tags={tags} />
+          <Instagram p={p} parts={all} others={collaborators} tags={tags} music={music} />
         ) : (
           c.threads === false && <Telegram p={p} parts={all} />
         )}
@@ -874,12 +878,14 @@ function Instagram({
   parts: [text, ...comments],
   others,
   tags,
+  music,
 }: {
   p: Look
   parts: string[]
   /** The accounts it is shared with, once they accept. */
   others: string[]
   tags: string[]
+  music: Music | null
 }) {
   const user = p.handle.replace(/^@/, '') || p.name
   const [picked, setAt] = React.useState(0)
@@ -896,6 +902,7 @@ function Instagram({
         <span className="pv-name grow">
           {user}
           {others.length > 0 && ` and ${others.length > 1 ? `${others.length} others` : others[0]}`}
+          {music && <span className="pvi-song small">♫ {songOf(music)}</span>}
         </span>
         <Icon n="more" />
       </div>

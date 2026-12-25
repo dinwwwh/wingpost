@@ -62,6 +62,7 @@ export const partsOf = (
     collaborators: i || post.story ? [] : post.collaborators,
     tags: i ? [] : post.tags,
     trial: post.trial && !i,
+    music: (p.music && !i && post.music) || undefined,
     warning: (p.warnings && post.warning) || undefined,
     poll:
       i || !post.poll
