@@ -116,7 +116,7 @@ export type PublishPart = {
   /** Usernames invited to share the post. Only where the platform has `collaborators`. */
   collaborators?: string[]
   /**
-   * Goes out with a poll, and no files. Only where the platform has `poll`. Where the question
+   * Goes out with a poll. Only where the platform has `poll`. Where the question
    * is shown on its own, `rest` is the text without it.
    */
   poll?: Poll & { question: string; rest: string }
@@ -360,6 +360,8 @@ export interface Platform {
     rest?: number
     /** The platform decides when it ends. */
     ownEnd?: boolean
+    /** It goes under photos or a video (Instagram); elsewhere it takes none. */
+    files?: boolean
     /** No thread or first comment follows a poll, and its text has at most this many characters. */
     alone?: number
   }

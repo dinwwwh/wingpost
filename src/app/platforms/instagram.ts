@@ -296,6 +296,12 @@ export function instagramPosting(meta: MetaApi) {
           collaborators: post.collaborators?.length
             ? JSON.stringify(post.collaborators)
             : undefined,
+          // Under the caption, which is its question.
+          poll_attachment:
+            post.poll &&
+            JSON.stringify(
+              Object.fromEntries(post.poll.options.map((o, i) => [`option_${'abcd'[i]}`, o])),
+            ),
         }
         const [one] = media
         let id: string

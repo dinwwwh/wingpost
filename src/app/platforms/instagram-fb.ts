@@ -107,6 +107,24 @@ const tokenOf = (ctx: PlatformCtx) => login.tokenOf(ctx) as Token
 
 export const instagramFb: Platform = {
   ...instagramPosting(login),
+  poll: { options: 4, option: 25, files: true, ownEnd: true },
+  async votes(ctx, id) {
+    const { poll_attachment: poll } = await login.api(
+      ctx,
+      `${id}/poll_attachment`,
+      {},
+      'GET',
+      'Instagram poll',
+    )
+    return poll
+      ? {
+          total: poll.total_votes ?? 0,
+          shares: ['a', 'b', 'c', 'd'].map((x) =>
+            Number(poll[`option_${x}_votes_percentage`] ?? 0),
+          ),
+        }
+      : null
+  },
   id: 'instagram-fb',
   name: 'Instagram',
   short: 'I',

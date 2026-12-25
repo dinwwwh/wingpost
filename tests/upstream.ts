@@ -765,6 +765,18 @@ export function startUpstream() {
           state.igFbPosts.unshift(id)
           return json({ id })
         }
+        // Read on its own: Meta takes no fields for it.
+        if (/\/igm\d+\/poll_attachment$/.test(p)) {
+          const asked = JSON.parse(state.igFbContainers.at(-1).poll_attachment ?? 'null')
+          return json({
+            poll_attachment: asked && {
+              ...asked,
+              option_a_votes_percentage: 0.75,
+              option_b_votes_percentage: 0.25,
+              total_votes: 4,
+            },
+          })
+        }
         // Its comments and numbers, as with Instagram login (comments in igComments).
         if (p.endsWith('/99/media'))
           return json({

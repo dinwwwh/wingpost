@@ -6,12 +6,14 @@ import {
   type Client,
   connectAll,
   connectDiscord,
+  connectInstagramFb,
   connectLinkedIn,
   connectMastodon,
   connectTelegram,
   connectThreads,
   connectZernio,
   mcpClient,
+  photo,
   signIn,
   uploadPng,
   waitForPost,
@@ -173,6 +175,62 @@ describe('a post with a poll', () => {
     for (const id of ids) await c.ok('channels.remove', { id })
   })
 
+  test('goes under a photo on Instagram, and its votes show', async () => {
+    const c = await ready()
+    await connectInstagramFb(c)
+    await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+    const file = await uploadPng(c, 'cake.png')
+    const post = {
+      channels: ['instagram-fb'],
+      text: 'Which cake is next?',
+      media: [{ id: file.id }],
+      poll: { options: ['Lemon', 'Plum'], days: 3 },
+      action: 'now',
+    }
+    const { id } = await c.ok('posts.save', post)
+    await waitForPost(c, id, 'published')
+    expect(up.state.igFbContainers.at(-1)).toMatchObject({
+      caption: 'Which cake is next?',
+      poll_attachment: '{"option_a":"Lemon","option_b":"Plum"}',
+    })
+    expect(await c.ok('posts.votes', { id, channel: 'instagram-fb' })).toEqual({
+      total: 4,
+      shares: [0.75, 0.25, 0, 0],
+    })
+    const problems = async (more: object) =>
+      (await c.ok('posts.check', { ...post, ...more })).problems
+    expect(await problems({ media: [] })).toEqual(['Instagram needs a photo or video.'])
+    expect(await problems({ text: '' })).toEqual([
+      'The poll on Instagram needs a question. Write it as the text of the post.',
+    ])
+    expect(await problems({ channels: ['x', 'threads', 'instagram-fb'] })).toEqual([
+      'A poll on X and Threads takes no photos or video. Take them off, or turn off the poll.',
+    ])
+
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'write', 'Tablet')
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Post text').fill('Which cake is next?')
+    await dialog
+      .locator('input[type=file]')
+      .first()
+      .setInputFiles({ name: 'plum.png', mimeType: 'image/png', buffer: photo(800, 800) })
+    await see(dialog.getByLabel('Alt text'))
+    await dialog.getByRole('button', { name: 'Poll', exact: true }).click()
+    // With a photo, only Instagram has polls.
+    expect(await dialog.getByRole('button', { name: /^Preview on/ }).count()).toBe(1)
+    await dialog.getByLabel('Answer 1').fill('Lemon')
+    await dialog.getByLabel('Answer 2').fill('Plum')
+    await see(dialog.locator('.pvi .pv-poll'), 'Plum')
+    await see(dialog, 'On Instagram the platform decides when it ends.')
+    expect(await dialog.getByRole('button', { name: '3 days' }).count()).toBe(0)
+    await shot(page, '06m-poll-instagram')
+    await page.close()
+    expect(errors).toEqual([])
+    await c.ok('channels.remove', { id: 'instagram-fb' })
+  })
+
   test('says what is wrong before it is scheduled', async () => {
     const c = await ready()
     const wrong = async (more: object) =>
@@ -210,7 +268,7 @@ describe('a post with a poll', () => {
     ])
     const file = await uploadPng(c)
     expect(await wrong({ media: [{ id: file.id }] })).toEqual([
-      'A poll takes no photos or video. Take them off, or turn off the poll.',
+      'A poll on X takes no photos or video. Take them off, or turn off the poll.',
     ])
   })
 
@@ -221,7 +279,11 @@ describe('a post with a poll', () => {
     const tool = async (name: string, args: object) =>
       JSON.parse((await agent('tools/call', { name, arguments: args })).body.result.content[0].text)
     const list: any[] = await tool('list_channels', {})
-    expect(list.find((x) => x.id === 'x').poll).toEqual({ answers: 4, characters: 25 })
+    expect(list.find((x) => x.id === 'x').poll).toEqual({
+      answers: 4,
+      characters: 25,
+      with_files: false,
+    })
     expect(list.find((x) => x.id === 'bluesky').poll).toBeNull()
     const poll = { options: ['Yes', 'No'], days: 7 }
     const draft = await tool('create_draft', { channels: ['x'], text: 'Ready?', poll })
@@ -281,6 +343,31 @@ describe('a post with a poll', () => {
     await see(card, 'The votes show only on the platform.')
     await page.close()
     expect(errors).toEqual([])
+  })
+
+  test('votes that could not be read are read again when asked, unless the platform said to wait', async () => {
+    const c = await ready()
+    const p = await c.ok('posts.save', {
+      channels: ['mastodon'],
+      text: 'Bread or cake?',
+      poll: { options: ['Bread', 'Cake'], days: 1 },
+      action: 'now',
+    })
+    await waitForPost(c, p.id, 'published')
+    const ask = { id: p.id, channel: 'mastodon' }
+    const refuse = (status: number, error: string) =>
+      (up.fail['social.example/api/v1/statuses/'] = { status, body: { error } })
+    refuse(503, 'Down for a moment')
+    expect(await c.err('posts.votes', ask)).toContain('Down for a moment')
+    expect((await c.ok('posts.votes', ask)).total).toBe(4)
+
+    const other = await c.ok('posts.save', { ...p, id: undefined, key: undefined, action: 'now' })
+    await waitForPost(c, other.id, 'published')
+    refuse(429, 'Too many requests')
+    expect(await c.err('posts.votes', { ...ask, id: other.id })).toContain('Too many requests')
+    expect(await c.err('posts.votes', { ...ask, id: other.id })).toContain(
+      'Mastodon asked to wait. The votes come once it allows.',
+    )
   })
 
   test('the poll stays as it is once the post is out somewhere: its votes are for those answers', async () => {

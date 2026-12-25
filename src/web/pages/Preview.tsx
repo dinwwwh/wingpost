@@ -905,6 +905,7 @@ function Instagram({
         <span className="pv-name">{user}</span>{' '}
         <Short id={p.id} text={text} chars={125} more="more" />
       </div>
+      {p.poll && <PollCard poll={p.poll} />}
       {comments.map((t, i) => (
         <div key={i} className="pvi-cap pvi-c">
           <span className="pv-name">{user}</span> <Rich id={p.id} text={t} />
