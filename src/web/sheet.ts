@@ -1,37 +1,46 @@
 import { parse, unparse } from 'papaparse'
 
-import { fromZoned, isDate } from '../app/time'
+import { addDays, fromZoned, isDate, zoned } from '../app/time'
 
-export type SheetPost = { text: string; scheduledAt: Date | null }
+/** `where`: what its cell in a Channel column says, or null without such a column. */
+export type SheetPost = { text: string; scheduledAt: Date | null; where: string | null }
 
 const TEXT = /^(post|text|content|caption|message|copy|tweet)s?( text| content)?$/i
-const DATE = /^(?:(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})|(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}))/
+const WHERE = /^(channel|platform|network|account|social( media)?|post(ing)? to|where)s?$/i
+/** 2027-01-05, 5/1/2027, 5.1.27, or 1/5 with no year. */
+const DATE =
+  /^(?:(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})|(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d\d)|(\d{1,2})\/(\d{1,2}))(?![-/.\d])/
 const TIME = /^(\d{1,2})(?::(\d{2}))?(?::\d{2}(?:\.\d+)?)?\s*([ap])?\.?(?:m\.?)?$/i
 
-const MONTHS = 'janfebmaraprmayjunjulaugsepoctnovdec'
-/** "Mon, Jan 5, 2026" or "5 January 2026", at the start of a cell. */
+const MONTHS =
+  'january february march april may june july august september october november december'.split(' ')
+/** "Mon, Jan 5, 2027", "5 January" or "5-Jan-27", at the start of a cell. */
 const WORDS =
-  /^(?:[a-z]{3,9},?\s+)?(?:(\d{1,2})[-\s]+([a-z]{3})[a-z]*|([a-z]{3})[a-z]*\.?\s+(\d{1,2}))[-,\s]+(\d{4})/i
+  /^(?:[a-z]{3,9},?\s+)?(?:(\d{1,2})[-\s]+([a-z]{3,9})|([a-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?)\b(?:[-,\s]+(\d{4})|-(\d\d))?(?![-/.:\d])/i
 
 /** A cell that is a date, a time or both, and nothing else. */
 function whenIn(cell: string) {
-  const c = cell.trim().replace(WORDS, (all, d1, m1, m2, d2, year) => {
-    const month = MONTHS.indexOf((m1 ?? m2).toLowerCase()) / 3
-    return month >= 0 && month % 1 === 0 ? `${year}-${month + 1}-${d1 ?? d2}` : all
+  const c = cell.trim().replace(WORDS, (all, d1, m1, m2, d2, year, yy) => {
+    const name = (m1 ?? m2).toLowerCase().replace(/^sept$/, 'sep')
+    const month = MONTHS.findIndex((m) => m.startsWith(name)) + 1
+    // 0000: no year given.
+    return month ? `${year ?? (yy ? `20${yy}` : '0000')}-${month}-${d1 ?? d2}` : all
   })
   const d = DATE.exec(c)
   const rest = c.slice(d?.[0].length ?? 0).replace(/^[T,\s]+/, '')
   const t = TIME.exec(rest)
   // A lone number is not a time ("9"); "9 AM" and "9:00" are.
   if (rest ? !t || !(t[2] || t[3]) : !d) return null
-  return { d, t }
+  if (!d) return { t }
+  const [, year, month, day, a = d[7], b = d[8], y = '0000'] = d
+  return { t, d: { year: +(year ?? (y.length === 2 ? `20${y}` : y)), month, day, a, b } }
 }
 
-/** Whether 01/02/2026 is a day first: as the other dates here show, else as this browser writes them. */
+/** Whether 01/02/2027 is a day first: as the other dates here show, else as this browser writes them. */
 function dayFirst(cells: string[]) {
-  const dates = cells.map((c) => whenIn(c)?.d).filter((d) => d?.[4])
-  if (dates.some((d) => +d![4] > 12)) return true
-  if (dates.some((d) => +d![5] > 12)) return false
+  const dates = cells.map((c) => whenIn(c)?.d).filter((d) => d?.a)
+  if (dates.some((d) => +d!.a > 12)) return true
+  if (dates.some((d) => +d!.b > 12)) return false
   const order = new Intl.DateTimeFormat().formatToParts(new Date()).map((p) => p.type)
   return order.indexOf('day') < order.indexOf('month')
 }
@@ -49,25 +58,33 @@ export function readSheet(raw: string, tz: string): SheetPost[] {
   // Copied cells have tabs between them. Commas only count in what is clearly a CSV: elsewhere
   // they belong to the text, and each line is a post.
   let rows = cut(raw.includes('\t') ? '\t' : '')
-  if (!raw.includes('\t') && named(rows) < 0 && !rows.some((r) => r.some(whenIn))) rows = cut('\t')
+  const clue = (c: string) => whenIn(c) && !/^\s*\d+\/\d+\s*$/.test(c) // "1/2" may count a thread
+  if (!raw.includes('\t') && named(rows) < 0 && !rows.some((r) => r.some(clue))) rows = cut('\t')
 
   const heads = named(rows)
+  const where =
+    rows[0]?.findIndex((c, i, r) => r[1] !== undefined && i !== heads && WHERE.test(c.trim())) ?? -1
   const size = (i: number) =>
     rows.reduce((n, r) => {
       const c = r[i]?.trim() ?? ''
       return n + (whenIn(c) || /^https?:\S+$/.test(c) ? 0 : c.length)
     }, 0)
   const cols = Array.from({ length: Math.max(0, ...rows.map((r) => r.length)) }, (_, i) => i)
-  const col = heads >= 0 ? heads : cols.reduce((a, b) => (size(b) > size(a) ? b : a), 0)
+  const col =
+    heads >= 0
+      ? heads
+      : cols.reduce((a, b) => (b !== where && size(b) > size(a) ? b : a), where === 0 ? 1 : 0)
   // The first row names the columns when it has a word where the next one has a time.
   if (
     heads >= 0 ||
+    where >= 0 ||
     rows[0]?.some((c, i) => i !== col && c.trim() && !whenIn(c) && whenIn(rows[1]?.[i] ?? ''))
   )
     rows = rows.slice(1)
 
   const others = rows.map((r) => r.filter((_, i) => i !== col))
   const day1 = dayFirst(others.flat())
+  const now = zoned(new Date(), tz).date
   return rows
     .map((r, n) => {
       const found = others[n].map(whenIn)
@@ -75,14 +92,24 @@ export function readSheet(raw: string, tz: string): SheetPost[] {
       const t = found.find((w) => w?.t)?.t
       let scheduledAt: Date | null = null
       if (d) {
-        const [m, day] = d[1] ? [d[2], d[3]] : day1 ? [d[5], d[4]] : [d[4], d[5]]
-        const date = `${d[1] ?? d[6]}-${two(m)}-${two(day)}`
+        const md = d.day
+          ? `-${two(d.month)}-${two(d.day)}`
+          : day1
+            ? `-${two(d.b)}-${two(d.a)}`
+            : `-${two(d.a)}-${two(d.b)}`
+        // Without a year it is this year's, or next year's when that passed over a month ago.
+        const year = +now.slice(0, 4)
+        const date = `${d.year || (year + md < addDays(now, -31) ? year + 1 : year)}${md}`
         // A day with no time: 9 in the morning.
         const h = t ? (t[3] ? (+t[1] % 12) + (/p/i.test(t[3]) ? 12 : 0) : +t[1]) : 9
         const at = fromZoned(date, `${two(h)}:${t?.[2] ?? '00'}`, tz)
         if (isDate(date) && !Number.isNaN(+at)) scheduledAt = at
       }
-      return { text: (r[col] ?? '').trim(), scheduledAt }
+      return {
+        text: (r[col] ?? '').trim(),
+        scheduledAt,
+        where: where < 0 ? null : (r[where] ?? ''),
+      }
     })
     .filter((p) => p.text)
 }

@@ -2,12 +2,29 @@ import { DialogTitle } from '@ui-sdk/react/dialog'
 import * as React from 'react'
 
 import { PickChannels, useApp } from '../ctx'
-import { api, canPost, newKey, plural, tzLabel, whenInText } from '../lib'
+import { api, canPost, newKey, plural, type State, tzLabel, whenInText } from '../lib'
 import { asCells, readSheet } from '../sheet'
-import { act, Icon, Modal, toastError, useOneAtATime } from '../ui'
+import { act, Icon, Modal, Tile, toastError, useOneAtATime } from '../ui'
 
 /** Rows shown before they are added. */
 const SHOWN = 50
+
+const SHORT: Record<string, string> = { twitter: 'x', ig: 'instagram', fb: 'facebook' }
+/** The channels a cell names, by platform, account or group ("X, LinkedIn"). */
+function namedIn(cell: string, chans: State['channels'], groups: State['groups']) {
+  const plain = (s?: string | null) => (s ?? '').trim().replace(/^@/, '').toLowerCase()
+  const said = cell.split(/[,;/&+|()\n]/).map((w) => SHORT[plain(w)] ?? plain(w))
+  const has = (...names: (string | null | undefined)[]) =>
+    names.some((n) => !!n && said.includes(plain(n)))
+  const ids = groups.filter((g) => has(g.name)).flatMap((g) => g.channels)
+  return chans
+    .filter(
+      (c) =>
+        ids.includes(c.id) ||
+        has(c.name, c.look.replace('-fb', ''), c.account?.name, c.account?.handle),
+    )
+    .map((c) => c.id)
+}
 
 /** Adds the rows of a spreadsheet as drafts, one post each. */
 export function Sheet({ onClose }: { onClose: () => void }) {
@@ -15,7 +32,16 @@ export function Sheet({ onClose }: { onClose: () => void }) {
   const chans = state.channels.filter((c) => c.enabled)
   const [sel, setSel] = React.useState(() => chans.filter(canPost).map((c) => c.id))
   const [raw, setRaw] = React.useState('')
-  const posts = React.useMemo(() => readSheet(raw, tz), [raw, tz])
+  const rows = React.useMemo(() => readSheet(raw, tz), [raw, tz])
+  // A row that names its channels goes there, the others to the ones picked.
+  const own = rows.map((r) => namedIn(r.where ?? '', chans.filter(canPost), state.groups))
+  const picked = sel.filter((id) => chans.some((c) => c.id === id))
+  const posts = rows.map(({ text, scheduledAt }, i) => ({
+    text,
+    scheduledAt,
+    channels: own[i].length ? own[i] : picked,
+  }))
+  const split = own.some((ids) => ids.length)
   // Sent again after a lost answer, the same rows are added once. Changed rows are new ones.
   const [key, setKey] = React.useState(newKey)
   const change = (rows: string, channels = sel) => {
@@ -36,9 +62,8 @@ export function Sheet({ onClose }: { onClose: () => void }) {
   }
   const add = () =>
     one(async () => {
-      const channels = sel.filter((id) => chans.some((c) => c.id === id))
       const done = `Added ${plural(posts.length, 'draft')}`
-      const added = await act(api.posts.saveDrafts({ channels, posts, key }), done)
+      const added = await act(api.posts.saveDrafts({ posts, key }), done)
       // Closed meanwhile: another one may be open now.
       if (added && file.current) onClose()
     })
@@ -64,7 +89,7 @@ export function Sheet({ onClose }: { onClose: () => void }) {
           />
           <span className="muted small">
             Copy the cells and paste them here: one post in each row, with its date and time if it
-            has one. Times are in {tzLabel(tz)}.
+            has one. A column named “Channel” says where each goes. Times are in {tzLabel(tz)}.
           </span>
         </label>
         <input
@@ -81,7 +106,7 @@ export function Sheet({ onClose }: { onClose: () => void }) {
         <button type="button" className="btn sm gd-link" onClick={() => file.current?.click()}>
           <Icon n="upload" /> Open a CSV file
         </button>
-        <div className="cm-label">Post to</div>
+        <div className="cm-label">{split ? 'Post the others to' : 'Post to'}</div>
         <PickChannels from={chans} sel={sel} onChange={(ids) => change(raw, ids)} />
         {posts.length > 0 && (
           <ol className="sheet-rows" aria-label="Posts found">
@@ -90,7 +115,16 @@ export function Sheet({ onClose }: { onClose: () => void }) {
                 <span className="muted small">
                   {p.scheduledAt ? whenInText(p.scheduledAt, tz) : 'No time'}
                 </span>
-                <span className="sheet-text">{p.text}</span>
+                <span className="sheet-text grow">{p.text}</span>
+                {split && (
+                  <span className="sheet-to">
+                    {chans
+                      .filter((c) => p.channels.includes(c.id))
+                      .map((c) => (
+                        <Tile key={c.id} id={c.platform} short={c.short} size="xs" title={c.name} />
+                      ))}
+                  </span>
+                )}
               </li>
             ))}
             {posts.length > SHOWN && (

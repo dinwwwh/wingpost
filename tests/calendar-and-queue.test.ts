@@ -312,9 +312,9 @@ describe('the calendar and the queue', () => {
     await connectAll(api)
     await api.ok('settings.finishSetup')
     const posts = ['Wrong plan, one', 'Wrong plan, two', 'Wrong plan, three', 'A good idea'].map(
-      (text) => ({ text, scheduledAt: null }),
+      (text) => ({ text, scheduledAt: null, channels: ['x'] }),
     )
-    await api.ok('posts.saveDrafts', { channels: ['x'], posts, key: 'added-by-mistake' })
+    await api.ok('posts.saveDrafts', { posts, key: 'added-by-mistake' })
     const page = track(await browser.newPage({ viewport: { width: 1280, height: 800 } }))
     await login(page, 'draft', 'Tidy')
     // With no time yet, they are on no day of the calendar: it says where they are.
@@ -421,17 +421,63 @@ describe('the calendar and the queue', () => {
 
     // Sent again after its answer was lost, nothing is added twice. With one bad row, none is.
     const key = 'spreadsheet-key-1'
-    const more = { channels: [], posts: [{ text: 'Only once', scheduledAt: null }], key }
+    const more = { posts: [{ text: 'Only once', scheduledAt: null, channels: [] }], key }
     await api.ok('posts.saveDrafts', more)
     await api.ok('posts.saveDrafts', more)
     expect(await api.ok('posts.list', { q: 'Only once' })).toHaveLength(1)
-    const bad = [...more.posts, { text: 'x', scheduledAt: new Date(NaN) }]
+    const bad = [...more.posts, { text: 'x', scheduledAt: new Date(NaN), channels: [] }]
     await api.call('posts.saveDrafts', { ...more, posts: bad, key: key + 'a' })
     expect(await api.ok('posts.list', { q: 'Only once' })).toHaveLength(1)
     const reader = await signIn(s, 'read', 'Reader')
     expect((await reader.call('posts.saveDrafts', { ...more, key: key + 'b' })).status).toBe(403)
     for (const p of await api.ok('posts.list', { status: ['draft'] }))
       await api.ok('posts.remove', { id: p.id })
+  })
+
+  test('a spreadsheet can say where each post goes: a platform, an account or a group', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    await api.ok('groups.save', { name: 'Shop', channels: ['x', 'bluesky'] })
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'draft', 'Planner two')
+    await page.goto(s.base + 'queue?filter=draft')
+    await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+    const box = page.locator('.gd')
+    await box
+      .getByLabel('Rows')
+      .fill(
+        [
+          'Platform\tPost idea\tDate',
+          'Twitter, FB\tRow to two\t2031-03-04',
+          'shop\tRow to a group\t2031-03-05',
+          'TikTok\tRow to the picked ones\t2031-03-06',
+          '\tRow to the picked ones too\t',
+        ].join('\n'),
+      )
+    await see(box, 'Post the others to')
+    const found = page.getByRole('list', { name: 'Posts found' }).getByRole('listitem')
+    expect(await found.count()).toBe(4)
+    await shot(page, 'sheet-where')
+    // The others go to Bluesky only.
+    for (const c of (await api.ok('state')).channels)
+      if (c.enabled && c.id !== 'bluesky')
+        await box.getByRole('button', { name: c.name, exact: true }).click()
+    await see(found.nth(3).locator('.sheet-to'), 'Bluesky')
+    expect(await found.nth(3).locator('.tile').count()).toBe(1)
+    await page.getByRole('button', { name: 'Add 4 drafts' }).click()
+    await see(page.locator('.toast'), 'Added 4 drafts')
+    const made = await api.ok<any[]>('posts.list', { status: ['draft'], q: 'Row to' })
+    expect(Object.fromEntries(made.map((p) => [p.text, p.channels.toSorted()]))).toEqual({
+      'Row to two': ['facebook', 'x'],
+      'Row to a group': ['bluesky', 'x'],
+      'Row to the picked ones': ['bluesky'],
+      'Row to the picked ones too': ['bluesky'],
+    })
+    for (const p of made) await api.ok('posts.remove', { id: p.id })
+    const { groups } = await api.ok('state')
+    await api.ok('groups.remove', { id: groups.find((g: any) => g.name === 'Shop').id })
+    await page.close()
   })
 
   test('the queue shows open posting times for each day of the coming week, even days with no posts', async () => {
@@ -1034,6 +1080,36 @@ describe('the calendar and queue over time', () => {
     await gone(dialog)
     expect(new Date((await api.ok('posts.get', { id: p.id })).scheduledAt)).toEqual(at)
     await api.ok('posts.remove', { id: p.id })
+    await page.context().close()
+  })
+
+  test('a date in a spreadsheet is understood as people write it, also without a year', async () => {
+    await setUp('UTC')
+    const page = await open(new Date('2026-12-30T15:20:00Z'))
+    await page.goto(s2.base + 'queue?filter=draft')
+    await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+    const found = page.getByRole('list', { name: 'Posts found' }).getByRole('listitem')
+    const read = async (cells: string[]) => {
+      await page.getByLabel('Rows').fill(cells.map((c) => `A post\t${c}`).join('\n'))
+      await until(async () => (await found.count()) === cells.length)
+      return (await found.allInnerTexts()).map((x) => x.replace(/\s*A post$/, ''))
+    }
+    expect(
+      await read(['Dec 29', 'Jan 5', '5-Jan', '1/5 10:00', '5-Jan-28', '1/5/28', 'Nov 3rd, 2 PM']),
+    ).toEqual([
+      'yesterday, 9:00 AM',
+      'Tue, Jan 5, 2027, 9:00 AM',
+      'Tue, Jan 5, 2027, 9:00 AM',
+      'Tue, Jan 5, 2027, 10:00 AM',
+      'Wed, Jan 5, 2028, 9:00 AM',
+      'Wed, Jan 5, 2028, 9:00 AM',
+      'Wed, Nov 3, 2027, 2:00 PM',
+    ])
+    expect(await read(['Mark 5', 'Part 2', '31 February'])).toEqual(Array(3).fill('No time'))
+    // Numbered posts, one a line: no dates.
+    await page.getByLabel('Rows').fill('Tips for writers, 1/2\nMore tips, 2/2')
+    await until(async () => (await found.count()) === 2)
+    await see(found.nth(0), 'Tips for writers, 1/2')
     await page.context().close()
   })
 

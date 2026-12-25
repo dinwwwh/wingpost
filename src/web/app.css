@@ -2242,6 +2242,11 @@ textarea,
 .sheet-rows .small {
   flex: 0 0 130px;
 }
+.sheet-to {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
 .sheet-text {
   min-width: 0;
   overflow: hidden;
