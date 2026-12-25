@@ -419,7 +419,7 @@ describe('a failed Instagram, Threads or LinkedIn post says what failed', () => 
           })
           const err = (await failed(p.id)).targets[0].error
           expect(err).toContain('Not sure Instagram got the post')
-          expect(err).toContain('Check your Instagram account')
+          expect(err).toContain('If you see it on Instagram, mark it as published.')
         },
       )
     },
@@ -593,7 +593,7 @@ describe('a platform that answers oddly', () => {
     try {
       const p = await c5.ok('posts.save', { channels: ['facebook'], text: 'Cut', action: 'now' })
       expect((await settled(p.id)).targets[0].error).toBe(
-        'Facebook: the answer could not be read. Not sure Facebook got the post. Check your Facebook account, then use Retry to send it.',
+        'Facebook: the answer could not be read. Not sure Facebook got the post. If you see it on Facebook, mark it as published. If not, use Retry.',
       )
       expect(up5.find((x) => x.method === 'POST' && x.path.endsWith('/555/feed'))).toHaveLength(1)
     } finally {
@@ -749,7 +749,7 @@ describe('a platform that answers oddly', () => {
           action: 'now',
         })
         expect((await settled(p.id)).targets[0].error).toBe(
-          `${name} post failed (500): An unexpected error has occurred. Please retry your request later. Not sure ${name} got the post. Check your ${name} account, then use Retry to send it.`,
+          `${name} post failed (500): An unexpected error has occurred. Please retry your request later. Not sure ${name} got the post. If you see it on ${name}, mark it as published. If not, use Retry.`,
         )
         expect((up5.state as any)[posts]).toHaveLength(1)
       } finally {

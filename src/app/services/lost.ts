@@ -72,6 +72,21 @@ export const partsOf = (
   }))
 }
 
+/** Item `i` of what a channel sends, in words: the post, a part of its thread, or the first comment. */
+export function itemName(
+  inst: Instance,
+  post: Post,
+  tg: { channelId: string; textOverride: string | null },
+  i: number,
+) {
+  if (i === 0) return 'the post'
+  const p = platform(channels.row(inst, tg.channelId).platform)
+  const parts = textFor(p.threads, tg.textOverride ?? post.text, post.thread).length
+  return p.firstComment && post.firstComment?.trim() && i === parts
+    ? 'the first comment'
+    : `part ${i + 1}`
+}
+
 /**
  * The same on every try of an item, and new once its words change: an item edited, or another
  * moved into its place (one taken off), is a new post, not the one sent before at that place.

@@ -10,7 +10,7 @@ import { ApiError, AuthExpiredError, isRetryable, platform, said } from '../plat
 import { posts, postTargets, type Takedown } from '../schema'
 import { auditPost } from './audit'
 import * as channels from './channels'
-import { find as findLost, foundAs } from './lost'
+import { find as findLost, foundAs, itemName } from './lost'
 import { row as postRow } from './post-rules'
 import { ATTEMPTS, get as getPost, type PostDTO } from './posts'
 import { notify } from './push'
@@ -140,7 +140,7 @@ async function runOnce(inst: Instance, postId: string, job: JobRow) {
       // Only the person can look for it.
       if (tg.sending != null)
         return byHand(
-          `Part ${tg.sending + 1} may be out: ${BRAND.name} cannot tell. Check your ${p.name} account.`,
+          `${BRAND.name} cannot tell whether ${itemName(inst, post, tg, tg.sending)} is out. If you see it on ${p.name}, delete it there.`,
         )
       set({ takedown: 'done', error: replaced ? note : null })
     }),
@@ -198,7 +198,9 @@ function finish(inst: Instance, postId: string): boolean {
   const by = Map.groupBy(p.targets, (t): Takedown => t.takedown ?? 'done')
   if (by.has('pending')) return false
   const notes = p.targets.flatMap((t) =>
-    t.takedown === 'done' && t.error ? [`${channels.nameOf(inst, t.channelId)}: ${t.error}`] : [],
+    t.takedown === 'done' && t.error
+      ? [channels.line(channels.nameOf(inst, t.channelId), t.error)]
+      : [],
   )
   const stuck = [...(by.get('failed') ?? []), ...(by.get('manual') ?? [])]
   if (!stuck.length) {
@@ -209,7 +211,8 @@ function finish(inst: Instance, postId: string): boolean {
   // Each one where it is still up: why, and where to delete it by hand.
   const lines = stuck.map(
     (t) =>
-      `${channels.nameOf(inst, t.channelId)}: ${t.error ?? 'failed'}${t.remoteUrl ? ` ${t.remoteUrl}` : ''}`,
+      channels.line(channels.nameOf(inst, t.channelId), t.error ?? 'failed') +
+      (t.remoteUrl ? ` ${t.remoteUrl}` : ''),
   )
   auditPost(inst, null, 'post.takedown.failed', p, lines.join(' '))
   notify(inst, {

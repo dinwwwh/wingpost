@@ -327,6 +327,25 @@ describe('a post is never sent twice', () => {
     }
   })
 
+  test('marked as published on X, a post that Bluesky refused is still to be tried there', async () => {
+    up.fail['api.x.com/2/tweets'] = { status: 200, body: '', method: 'POST', times: 1, done: true }
+    up.fail['com.atproto.repo.createRecord'] = { status: 400, body: { message: 'No' }, times: 1 }
+    const text = 'Seen on X'
+    const { id } = await c.ok('posts.save', { channels: ['x', 'bluesky'], text, action: 'now' })
+    expect((await final(id, 'failed')).failReason).toContain('Not sure X got the post')
+    const after = await c.ok('posts.markPublished', { id })
+    expect(after).toMatchObject({
+      status: 'failed',
+      failReason: 'Bluesky post failed (400): No',
+    })
+    expect((await c.call('posts.markPublished', { id })).status).toBe(409)
+    await c.ok('posts.retry', { id })
+    await final(id, 'published')
+    expect(tweets(text)).toHaveLength(1)
+    const log = (await c.ok<any[]>('audit.list', { q: text })).map((x: any) => x.summary)
+    expect(log).toContain(`Marked “${text}” on Bluesky and X as published. Seen on X`)
+  })
+
   test('a post "Not sure X got" is not sent to X again when moved on the calendar', async () => {
     const lost = { status: 0, body: null, method: 'POST', lost: true, hangMs: 3000, times: 1 }
     // Alone it fails; next to Bluesky waiting out a rate limit it waits.

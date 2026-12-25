@@ -1340,7 +1340,7 @@ describe('posts due since the backup a restore puts back', () => {
       await out(c, ids.never)
       for (const id of [ids.discord, ids.unsure])
         expect((await done(c, id)).failReason).toBe(
-          'Discord: Not sure Discord got the post: it may have gone out before the restore. Check your Discord account, then use Retry to send it.',
+          'Discord: Not sure Discord got the post: it may have gone out before the restore. If you see it on Discord, mark it as published. If not, use Retry.',
         )
       expect(sent(up)).toEqual({ bluesky: once, mastodon: once, discord: 1 })
       await c.ok('posts.retry', { id: ids.unsure })

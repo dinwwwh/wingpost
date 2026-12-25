@@ -989,7 +989,7 @@ describe('deleting a published post', () => {
       })
       expect(stuck.targets.find((t: any) => t.channelId === 'bluesky').takedown).toBe('done')
       const [log] = await c.ok<any[]>('audit.list', { action: 'post.takedown.failed' })
-      expect(log.summary).toContain(`Instagram: Instagram does not let Wingpost delete posts.`)
+      expect(log.summary).toContain(`. Instagram does not let Wingpost delete posts.`)
       expect(log.summary).toContain(ig.remoteUrl)
       // Nothing to try again; once deleted there by hand, it is deleted here too.
       expect((await c.call('posts.remove', { id: p.id })).error?.message).toBe(
@@ -1648,7 +1648,7 @@ describe('deleting a post while a platform is down, signed out or never answered
     await c.ok('posts.remove', { id: p.id })
     expect(await settled(p.id)).toMatchObject({
       takedown: 'manual',
-      error: expect.stringContaining('may be out: Wingpost cannot tell. Check your X account.'),
+      error: 'Wingpost cannot tell whether the post is out. If you see it on X, delete it there.',
     })
     up.state.behind = false
     expect((await c.ok('posts.remove', { id: p.id, byHand: true })).deleted).toBe(true)
