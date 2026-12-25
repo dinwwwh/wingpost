@@ -212,6 +212,18 @@ describe('the calendar and the queue', () => {
     for (const p of drafts) await api.ok('posts.remove', { id: p.id })
   })
 
+  test('on a tablet, the whole week is seen at once', async () => {
+    await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')
+    const page = track(await browser.newPage({ viewport: { width: 768, height: 1024 } }))
+    await login(page, 'full', 'Tablet')
+    await page.goto(s.base + 'calendar')
+    await see(page.locator('.cal-scroll'))
+    const beyond = () => page.locator('.cal-scroll').evaluate((e) => e.scrollWidth - e.clientWidth)
+    await until(async () => (await beyond()) === 0)
+    await shot(page, 'calendar-tablet')
+    await page.close()
+  })
+
   test('failed posts can be tried again all at once, except one that may be out already', async () => {
     const api = await signIn(s, 'full', 'API')
     await connectAll(api)
@@ -552,6 +564,10 @@ describe('the calendar and the queue', () => {
     await page.goto(s.base + 'queue?filter=draft')
     await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
     const box = page.locator('.gd')
+    // Every row says where it goes: nothing is left to pick.
+    await see(box, 'Post to')
+    await box.getByLabel('Rows').fill('Platform\tPost idea\nX\tHello')
+    await gone(box.getByText(/^Post (to|the others to)$/))
     await box
       .getByLabel('Rows')
       .fill(
