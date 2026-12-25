@@ -165,7 +165,8 @@ export function Backup() {
                     <div className="bk-restore">
                       <span className="fhelp">
                         Replaces all data with this backup, then Wingpost restarts with the queue
-                        paused, so posts that went out since are not sent again.
+                        paused. Posts due since the backup are looked for first, so none goes out
+                        twice.
                       </span>
                       <div className="row">
                         <button

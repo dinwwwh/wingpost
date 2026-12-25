@@ -152,7 +152,7 @@ No storage? Use Download backup, or `docker exec wingpost wingpost backup /data/
 
 ### Restore
 
-Click Restore next to a backup in Settings › Backup (Full access only). Wingpost checks it and restarts with it in place.
+Click Restore next to a backup in Settings › Backup (Full access only). Wingpost checks it and restarts with it in place, the queue paused. Once you resume it, posts due since that backup are looked for on their platforms first, so none goes out twice. Where a platform cannot say, Wingpost asks you.
 
 - The queue starts paused, so posts that went out after the backup was made are not sent again. In Queue, delete those first, then resume it.
 - You stay signed in, and sessions and tokens you ended stay ended.

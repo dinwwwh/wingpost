@@ -17,6 +17,8 @@ import {
   BIN,
   client,
   connectAll,
+  connectDiscord,
+  connectMastodon,
   freePort,
   listFiles,
   mcpClient,
@@ -851,10 +853,10 @@ describe('backups', () => {
     expect((await c2.call('posts.get', { id: later.id })).status).toBe(404)
     const texts = (await c2.ok<any[]>('audit.list', {})).map((e) => e.summary)
     expect(texts).toContain(`Restored ${b.name}, asked by Owner.`)
-    // Posts in the backup may have gone out since it was made: the queue waits until you look.
+    // Posts in the backup may have gone out since it was made: the queue waits for you.
     expect((await c2.ok('state')).queuePaused).toBe(true)
     expect(texts).toContain(
-      'Paused the queue after the restore. Check what already went out, then resume it.',
+      'Paused the queue after the restore. Once you resume it, posts due since the backup are looked for first, so none goes out twice.',
     )
     const left = readdirSync(join(s2.dataDir, 'backups'))
     expect(left.some((f) => f.startsWith('pre-restore-'))).toBe(true)
@@ -1270,6 +1272,117 @@ test('a post already days late in a restored backup waits for you after the queu
     await s.stop()
     void up.stop()
   }
+})
+
+describe('posts due since the backup a restore puts back', () => {
+  // The backup is made as these come due; the old server then sends all but the two "Never out".
+  const old = async () => {
+    const up = startUpstream()
+    let s = await startServer({ upstream: up.url })
+    const c = await signIn(s, 'full', 'Laptop')
+    await connectAll(c)
+    await connectMastodon(c)
+    await connectDiscord(c)
+    const plan = (text: string, channels: string[], thread: string[] = []) =>
+      c.ok('posts.save', {
+        channels,
+        text,
+        thread,
+        action: 'schedule',
+        scheduledAt: new Date(Date.now() + 3600_000),
+      })
+    const ids = {
+      thread: (await plan('One', ['bluesky', 'mastodon'], ['Two', 'Three'])).id,
+      discord: (await plan('On Discord', ['discord'])).id,
+      never: (await plan('Never out', ['bluesky', 'mastodon'])).id,
+      unsure: (await plan('Never out on Discord', ['discord'])).id,
+    }
+    await s.stop()
+    const db = serverDb(s)
+    const t = Date.now()
+    db.run('UPDATE posts SET scheduled_at = ?', [t])
+    db.run(`UPDATE jobs SET run_at = ? WHERE kind = 'post.publish' AND status = 'pending'`, [t])
+    const file = join(tmp('wp-due'), 'old.tar')
+    expect((await runCli(s.dataDir, 'backup', file)).code).toBe(0)
+    db.run('DELETE FROM posts WHERE id IN (?, ?)', [ids.never, ids.unsure])
+    db.close()
+    s = await startServer({ upstream: up.url, dataDir: s.dataDir })
+    const was = client(s.base, { cookie: c.cookie })
+    for (const id of [ids.thread, ids.discord]) await out(was, id)
+    await s.stop()
+    expect((await runCli(s.dataDir, 'restore', file, '--yes')).code).toBe(0)
+    s = await startServer({ upstream: up.url, dataDir: s.dataDir })
+    return { up, s, c: client(s.base, { cookie: c.cookie }), ids }
+  }
+  const done = (c: any, id: string) =>
+    until(async () => {
+      const p = await c.ok('posts.get', { id })
+      return (p.status === 'published' || p.status === 'failed') && p
+    })
+  const out = async (c: any, id: string) => expect((await done(c, id)).failReason).toBeNull()
+  const sent = (up: ReturnType<typeof startUpstream>) => {
+    const bluesky: string[] = [...up.state.bskyRecords.values()].map((r: any) => r.value.text)
+    const mastodon: string[] = up
+      .find((x) => x.method === 'POST' && x.path === '/api/v1/statuses')
+      .map((x) => x.body.status)
+    const hooks = up.find((x) => x.method === 'POST' && x.path.startsWith('/api/webhooks/'))
+    return { bluesky: bluesky.toSorted(), mastodon: mastodon.toSorted(), discord: hooks.length }
+  }
+  const once = ['Never out', 'One', 'Three', 'Two']
+
+  test('go out once: what is out already is found, what is not is sent, and Discord cannot say', async () => {
+    const { up, s, c, ids } = await old()
+    try {
+      expect(await c.ok('settings.setQueuePaused', { paused: false })).toMatchObject({ due: 4 })
+      await out(c, ids.thread)
+      await out(c, ids.never)
+      for (const id of [ids.discord, ids.unsure])
+        expect((await done(c, id)).failReason).toBe(
+          'Discord: Not sure Discord got the post: it may have gone out before the restore. Check your Discord account, then use Retry to send it.',
+        )
+      expect(sent(up)).toEqual({ bluesky: once, mastodon: once, discord: 1 })
+      await c.ok('posts.retry', { id: ids.unsure })
+      await out(c, ids.unsure)
+      expect(sent(up).discord).toBe(2)
+    } finally {
+      await s.stop()
+      void up.stop()
+    }
+  })
+
+  test('are looked for before they are moved or given the next posting times', async () => {
+    const { up, s, c, ids } = await old()
+    try {
+      const at = new Date(Date.now() + 2 * 3600_000)
+      await c.ok('posts.move', { id: ids.never, at })
+      const r = await c.ok('settings.setQueuePaused', { paused: false, held: 'later' })
+      // The thread is out: it is done at once, not moved.
+      expect(r.moved).toBe(2)
+      await out(c, ids.thread)
+      expect((await c.ok('posts.get', { id: ids.never })).status).toBe('scheduled')
+      const early = once.filter((x) => x !== 'Never out')
+      expect(sent(up)).toEqual({ bluesky: early, mastodon: early, discord: 1 })
+    } finally {
+      await s.stop()
+      void up.stop()
+    }
+  })
+
+  test('are taken down where they are out, every part, when they are deleted', async () => {
+    const { up, s, c, ids } = await old()
+    try {
+      expect(up.state.bskyRecords.size).toBe(3)
+      for (const id of [ids.thread, ids.never]) {
+        await c.ok('posts.remove', { id })
+        await until(async () => (await c.call('posts.get', { id })).status === 404)
+      }
+      expect(up.state.bskyRecords.size).toBe(0)
+      expect(up.find((x) => x.method === 'DELETE' && x.host === 'social.example')).toHaveLength(3)
+    } finally {
+      await s.stop()
+      void up.stop()
+    }
+  })
 })
 
 test('a restore from Settings stopped while it is put in place is finished at the next start', async () => {

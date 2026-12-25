@@ -1,16 +1,18 @@
+import { and, eq, inArray, isNull, lte } from 'drizzle-orm'
+
 import { sha256 } from '../../core/auth/tokens'
 import type { Instance } from '../../core/instance'
 import { shift } from '../../core/time'
 import { type Platform, platform, type PlatformCtx } from '../platforms'
 import { askFor, textFor } from '../platforms/count'
 import type { MediaFile, PublishPart } from '../platforms/types'
-import type { posts, postTargets } from '../schema'
+import { posts, postTargets } from '../schema'
 import * as channels from './channels'
 import * as media from './media'
 import { madeWithAi, shownAs } from './post-rules'
 import { mediaOf } from './posts'
 
-// An item sent whose answer never came (a timeout, a crash) may be out. Here a platform is asked.
+// An item sent whose answer never came (a timeout, a crash), or due before a restore, may be out. Here a platform is asked.
 
 type Post = typeof posts.$inferSelect
 type Target = typeof postTargets.$inferSelect
@@ -98,17 +100,63 @@ export async function find(inst: Instance, ctx: PlatformCtx, post: Post, tg: Tar
   })
 }
 
-/** What to keep once it is found: the part is out, from the account the channel has now. */
-export function foundAs(inst: Instance, tg: Target, id: string): Partial<Target> {
+/**
+ * What to keep once it is found: the part is out, from the account the channel has now. Of a post
+ * due before a restore, the next part may have followed it: that one is looked up then.
+ */
+export function foundAs(inst: Instance, post: Post, tg: Target, id: string): Partial<Target> {
   const remoteParts = [...(tg.remoteParts ?? [])]
   remoteParts[tg.sending!] = id
+  const next = tg.sending! + 1
   return {
-    sending: null,
+    sending: dueBeforeRestore(inst, post) && next < countOf(inst, post, tg) ? next : null,
     remoteParts,
     remoteId: remoteParts[0],
     ...(tg.sending === 0 && {
       publishedAt: inst.now(),
       accountId: channels.row(inst, tg.channelId).accountId,
     }),
+  }
+}
+
+const countOf = (inst: Instance, post: Post, tg: Target) =>
+  itemsOf(
+    platform(channels.row(inst, tg.channelId).platform),
+    post,
+    tg,
+    mediaOf(inst, [post.id]).length,
+  ).length
+
+export const dueBeforeRestore = (inst: Instance, post: Post) =>
+  !!post.scheduledAt && +post.scheduledAt <= inst.settings.get('restoredAt', 0)
+
+/**
+ * A backup has posts as they were then: one due since may have gone out. It counts as sent with no
+ * answer, so it is looked up first and never sent again on a guess.
+ */
+export function afterRestore(inst: Instance) {
+  const now = inst.now()
+  inst.settings.set('restoredAt', +now)
+  const due = inst.db
+    .select()
+    .from(posts)
+    .innerJoin(postTargets, eq(postTargets.postId, posts.id))
+    .where(
+      and(
+        inArray(posts.status, ['scheduled', 'publishing']),
+        lte(posts.scheduledAt, now),
+        eq(postTargets.status, 'pending'),
+        isNull(postTargets.sending),
+      ),
+    )
+    .all()
+  for (const { posts: post, post_targets: tg } of due) {
+    const sending = tg.remoteParts?.length ?? 0
+    if (sending < countOf(inst, post, tg))
+      inst.db
+        .update(postTargets)
+        .set({ sending })
+        .where(and(eq(postTargets.postId, post.id), eq(postTargets.channelId, tg.channelId)))
+        .run()
   }
 }
