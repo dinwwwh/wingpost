@@ -314,6 +314,15 @@ describe('the composer', () => {
     // Only the post scrolls: a screen reader going to a label below never moves the buttons away.
     await page.setViewportSize({ width: 1000, height: 500 })
     expect(await dialog.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0)
+    // Switched off by mistake: what was typed comes back with it.
+    const poll = dialog.getByRole('button', { name: 'Poll' })
+    await poll.click()
+    await dialog.getByLabel('Answer 1').fill('Tea')
+    await dialog.getByRole('switch', { name: 'Poll' }).click()
+    await gone(dialog.getByLabel('Answer 1'))
+    await poll.click()
+    expect(await dialog.getByLabel('Answer 1').inputValue()).toBe('Tea')
+    await dialog.getByRole('switch', { name: 'Poll' }).click()
     await dialog.getByRole('switch', { name: 'First comment' }).press('Space')
     await page.waitForFunction(() => document.activeElement?.id === 'add-fc')
     await page.keyboard.press('Escape')

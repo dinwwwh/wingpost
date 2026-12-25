@@ -1,6 +1,7 @@
 import type { Music, Poll, ReplyFrom } from '../app/platforms/types'
 import type { Repeat } from '../app/time'
 import { BASE, type Post } from './lib'
+import { pollSent } from './pages/PollFields'
 
 export type M = {
   id: string
@@ -13,27 +14,25 @@ export type M = {
   cover?: number | null
   ai?: boolean
 }
-/** What a new post starts from: a post as shown. */
-export type Copy = Pick<
-  Post,
-  | 'text'
-  | 'thread'
-  | 'firstComment'
-  | 'overrides'
-  | 'channels'
-  | 'story'
-  | 'carousel'
-  | 'poll'
-  | 'ai'
-  | 'collaborators'
-  | 'tags'
-  | 'trial'
-  | 'music'
-  | 'replyFrom'
-  | 'warning'
-  | 'repeat'
-> & {
-  media: M[]
+/** What a post can have besides its words and files. Null or false: it has not. */
+export type Options = {
+  fc: string | null
+  poll: Poll | null
+  story: boolean
+  carousel: boolean
+  /** Usernames as typed: "@anna, ben". */
+  collabs: string | null
+  tags: string | null
+  trial: boolean
+  /** Without an id: no song is picked yet. */
+  music: Music | { id?: undefined } | null
+  /** Null: everyone. */
+  replyFrom: ReplyFrom | null
+  warning: string | null
+  /** Null: as its files say. */
+  ai: boolean | null
+  /** Null: goes out once. */
+  repeat: Repeat | null
 }
 
 // Unsent words survive closing the composer by accident (Escape, a tap outside, a reload): a new
@@ -41,23 +40,11 @@ export type Copy = Pick<
 // saved one (kept only while nobody else has changed that post).
 const UNSENT = `${BASE}unsent`
 const storeFor = (post: Post | null) => (post ? localStorage : sessionStorage)
-export type Unsent = {
+export type Unsent = Options & {
   text: string
   thread: string[]
-  fc: string
   ov: Record<string, string>
   media: M[]
-  story?: boolean
-  carousel?: boolean
-  poll?: Poll
-  ai?: boolean | null
-  collabs?: string
-  tags?: string
-  trial?: boolean
-  music?: Music
-  replyFrom?: ReplyFrom
-  warning?: string
-  repeat?: Repeat
   channels?: string[]
   // A new post's time, and its save key once a save was sent: sent again, it is the post it may
   // have made already.
@@ -92,24 +79,33 @@ export const usernames = (typed: string) => [
   ),
 ]
 
-export const asSaved = (post: Copy): Unsent => ({
+/** The options as they are kept and sent: one left empty is none. */
+export const tidy = (o: Partial<Options>): Options & { music: Music | null } => ({
+  fc: o.fc?.trim() ? o.fc : null,
+  poll: o.poll ? pollSent(o.poll) : null,
+  story: !!o.story,
+  carousel: !!o.carousel,
+  collabs: withAt(usernames(o.collabs ?? '')) || null,
+  tags: withAt(usernames(o.tags ?? '')) || null,
+  trial: !!o.trial,
+  music: o.music?.id ? o.music : null,
+  replyFrom: o.replyFrom ?? null,
+  warning: o.warning?.trim() || null,
+  ai: o.ai ?? null,
+  repeat: o.repeat ?? null,
+})
+
+export const asSaved = (post: Post): Unsent => ({
   text: post.text,
   thread: post.thread,
-  fc: post.firstComment ?? '',
   ov: post.overrides,
   media: files(post.media),
-  story: post.story,
-  // Left out when off, as in words kept before there were carousels.
-  carousel: post.carousel || undefined,
-  poll: post.poll ?? undefined,
-  ai: post.ai,
-  collabs: withAt(post.collaborators) || undefined,
-  tags: withAt(post.tags) || undefined,
-  trial: post.trial || undefined,
-  music: post.music ?? undefined,
-  replyFrom: post.replyFrom ?? undefined,
-  warning: post.warning ?? undefined,
-  repeat: post.repeat ?? undefined,
+  ...tidy({
+    ...post,
+    fc: post.firstComment,
+    collabs: withAt(post.collaborators),
+    tags: withAt(post.tags),
+  }),
   channels: post.channels.toSorted(),
 })
 export function readUnsent(post: Post | null): Unsent | null {

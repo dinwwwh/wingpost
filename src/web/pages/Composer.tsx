@@ -2,7 +2,6 @@ import { useQuery } from '@tanstack/react-query'
 import { DialogTitle } from '@ui-sdk/react/dialog'
 import * as React from 'react'
 
-import type { Poll, ReplyFrom } from '../../app/platforms/types'
 import { PickChannels, useApp, useRoute } from '../ctx'
 import {
   accountName,
@@ -16,6 +15,7 @@ import {
   fromZoned,
   linksOnX,
   MAX_THREAD,
+  names,
   newKey,
   nextRepeat,
   orpc,
@@ -39,26 +39,25 @@ import {
   Linked,
   Modal,
   notConnected,
-  Switch,
   Tile,
   toast,
   toastError,
 } from '../ui'
 import {
   asSaved,
-  type Copy,
   files,
   keepAsNew,
   type M,
+  type Options,
   readUnsent,
+  tidy,
+  type Unsent,
   usernames,
-  withAt,
   writeUnsent,
 } from '../unsent'
 import { useUploads } from './Media'
-import { MusicPicker } from './MusicPicker'
-import { PollFields, pollSent } from './PollFields'
 import { Library, PostFiles } from './PostFiles'
+import { optionsOf, PostOptions } from './PostOptions'
 import { Preview } from './Preview'
 import { canReword, Reword } from './Reword'
 import { SavedTexts } from './SavedTexts'
@@ -78,7 +77,7 @@ export type ComposeInit = {
   /** Words brought from another page (see `newPostUrl`). */
   text?: string
   /** A post to start from, as a new post ("Duplicate"). */
-  copy?: Copy
+  copy?: Unsent
 }
 
 export function Composer({ init, onClose }: { init: ComposeInit; onClose: () => void }) {
@@ -133,57 +132,9 @@ const focusIn = (el: HTMLElement | null) =>
     el
   )?.focus()
 
-/** One of the extras a post has: its switch takes it off. */
 /** The options a new composer offers at once; the others are behind More options. */
 const COMMON = ['fc', 'poll', 'story']
 const MORE = 'composer:more'
-
-const Extra = ({
-  id,
-  name,
-  disabled,
-  onOff,
-  children,
-}: {
-  id: string
-  name: string
-  disabled?: boolean
-  onOff: () => void
-  children: React.ReactNode
-}) => (
-  <div id={id} className="cm-sec">
-    <div className="cm-label">
-      <span>{name}</span>
-      <Switch on onChange={onOff} label={name} disabled={disabled} />
-    </div>
-    {children}
-  </div>
-)
-
-const Usernames = ({
-  label,
-  value,
-  readOnly,
-  onChange,
-}: {
-  label: string
-  value: string
-  readOnly: boolean
-  onChange: (typed: string) => void
-}) => (
-  <input
-    className="input"
-    type="text"
-    aria-label={label}
-    placeholder="@username, @username"
-    autoCapitalize="none"
-    autoCorrect="off"
-    spellCheck={false}
-    value={value}
-    readOnly={readOnly}
-    onChange={(e) => onChange(e.target.value)}
-  />
-)
 
 function Editor({
   init,
@@ -216,7 +167,7 @@ function Editor({
       ) ??
       post?.channels ??
       // A copy goes only where a post can go now: not to a channel removed or turned off since.
-      init.copy?.channels.filter((id) => usable.some((c) => c.id === id)) ??
+      init.copy?.channels?.filter((id) => usable.some((c) => c.id === id)) ??
       init.channels?.filter((id) => usable.some((c) => c.id === id)) ??
       usable.map((c) => c.id),
   )
@@ -230,36 +181,18 @@ function Editor({
   // Kept with the words only once a save was sent: a tab duplicated before then (which copies
   // them) writes a post of its own, not over this one.
   const [tried, setTried] = React.useState(!!restored?.key)
-  const from = post ?? init.copy
-  const start = restored ?? (from ? asSaved(from) : null)
+  const start = restored ?? init.copy ?? (post ? asSaved(post) : null)
   // Words brought from another page go after the ones kept here.
   const [text, setText] = React.useState<string>(() =>
     [start?.text, init.text].filter(Boolean).join('\n\n'),
   )
   const [ov, setOv] = React.useState<Record<string, string>>(() => start?.ov ?? {})
   const [thread, setThread] = React.useState<string[]>(start?.thread ?? [])
-  const [fcOn, setFcOn] = React.useState<boolean>(!!start?.fc)
-  const [fc, setFc] = React.useState<string>(start?.fc ?? '')
+  const [o, setO] = React.useState<Options>(() => tidy(start ?? {}))
+  const set = (change: Partial<Options>) => setO((o) => ({ ...o, ...change }))
+  const sent = tidy(o)
   // A story shows its photo or video only: the text stays here as a note, the rest is left out.
-  const [story, setStory] = React.useState(!!start?.story)
-  const [carousel, setCarousel] = React.useState(!!start?.carousel)
-  const [poll, setPoll] = React.useState<Poll | null>(start?.poll ?? null)
-  const asked = poll ? pollSent(poll) : null
-  // Null: nobody is invited.
-  const [collabs, setCollabs] = React.useState(start?.collabs ?? null)
-  // Null: nobody is tagged.
-  const [tags, setTags] = React.useState(start?.tags ?? null)
-  const [trial, setTrial] = React.useState(!!start?.trial)
-  const [musicOn, setMusicOn] = React.useState(!!start?.music)
-  const [music, setMusic] = React.useState(start?.music ?? null)
-  // Null: everyone.
-  const [replyFrom, setReplyFrom] = React.useState<ReplyFrom | null>(start?.replyFrom ?? null)
-  // Null: none.
-  const [warning, setWarning] = React.useState(start?.warning ?? null)
-  // Null: goes out once.
-  const [repeat, setRepeat] = React.useState<Repeat | null>(start?.repeat ?? null)
-  // Null: as its files say.
-  const [aiPick, setAi] = React.useState(start?.ai ?? null)
+  const { story, repeat } = o
   React.useEffect(() => {
     if (restored) toast(post ? 'Restored your unsaved changes' : 'Restored your unsent post')
     if (init.copy) toast('A copy of the post, as a new post')
@@ -292,25 +225,8 @@ function Editor({
   })
   const [date, setDate] = React.useState(first[0])
   const [time, setTime] = React.useState(first[1])
-  // As asSaved() has them. A first comment switched off is not kept, so it never comes back on.
-  const words = {
-    text,
-    thread,
-    fc: fcOn ? fc : '',
-    ov,
-    media: files(media),
-    story,
-    carousel: carousel || undefined,
-    poll: asked ?? undefined,
-    ai: aiPick,
-    collabs: withAt(usernames(collabs ?? '')) || undefined,
-    tags: withAt(usernames(tags ?? '')) || undefined,
-    trial: trial || undefined,
-    music: (musicOn && music) || undefined,
-    replyFrom: replyFrom ?? undefined,
-    warning: warning?.trim() || undefined,
-    repeat: repeat ?? undefined,
-  }
+  // As asSaved() has them. An option switched off is not kept, so it never comes back on.
+  const words = { text, thread, ov, media: files(media), ...sent }
   React.useEffect(() => {
     if (init.copy) return
     const key = tried ? saveKey : undefined
@@ -362,7 +278,7 @@ function Editor({
   const held = busy || uploading
   const out = post?.status === 'published' || post?.status === 'publishing'
   // Out on some channel already: it can be changed and scheduled, but not be a draft again.
-  const partOut = post?.targets.some((t) => t.status === 'published' || t.remoteId)
+  const partOut = !!post?.targets.some((t) => t.status === 'published' || t.remoteId)
   // While a save or an upload is under way the composer stays open, so its answer lands here.
   const close = () => {
     if (!held) onClose()
@@ -374,7 +290,9 @@ function Editor({
   const selC = chans
     .filter((c) => sel.includes(c.id))
     // The words of a content warning count toward the limit.
-    .map((c) => (c.warnings && warning ? { ...c, limit: c.limit - countFor(c.look, warning) } : c))
+    .map((c) =>
+      c.warnings && o.warning ? { ...c, limit: c.limit - countFor(c.look, o.warning) } : c,
+    )
   // Channel tabs show while several are picked, or one has its own version: typing goes where it
   // is seen, and a version is never out of reach.
   const tabs = !story && (selC.length > 1 || selC.some((c) => ov[c.id] !== undefined))
@@ -393,21 +311,6 @@ function Editor({
   const canThread = !story && threadC.length > 0
   // Empty thread posts are never sent; channels without threads get the parts joined.
   const sentThread = story ? [] : thread.filter((t) => t.trim())
-  const ai = aiPick ?? media.some((m) => m.ai)
-  // Several photos and no video, where a channel can show them so.
-  const canSwipe =
-    !story &&
-    media.length > 1 &&
-    media.every((m) => m.kind === 'image') &&
-    selC.some((c) => c.carousel)
-  const aiC = selC.filter((c) => c.aiLabel)
-  const pollC = selC.filter((c) => c.poll)
-  const pollFits = pollC.filter((c) => !!c.poll!.files === media.length > 0)
-  // Those that show the question on its own, and the one that ends a poll when it likes.
-  const askC = pollC.filter((c) => c.poll!.question)
-  const endC = pollC.filter((c) => c.poll!.ownEnd)
-  const noAiC = selC.filter((c) => !c.aiLabel)
-  const names = (cs: typeof selC) => new Intl.ListFormat('en').format(cs.map((c) => c.name))
   // Channels this post would fail on, unless they are fixed before its time. With none that can
   // post, none can be picked: what to connect is said all the same.
   const broken = usable.length ? dueC.filter(notConnected) : chans
@@ -429,123 +332,12 @@ function Editor({
         : thread.length && asOne
           ? `${asOne}.`
           : ''
-  const reel = !story && media.length === 1 && media[0].kind === 'video'
-  // A trial reel is shared with nobody.
-  const trialC = selC.filter((c) => c.trial)
-  const canTry = reel && !collabs && trialC.length > 0
-  const trying = canTry && trial
-  const musicC = selC.filter((c) => c.music)
-  const canPlay = reel && musicC.length > 0
-  const song = canPlay && musicOn ? music : null
-  const replyC = selC.filter((c) => c.replyFrom)
-  const canInvite = !story && !trying && selC.some((c) => c.collaborators)
-  const invited = canInvite ? usernames(collabs ?? '') : []
-  const canTag = selC.some((c) => c.tags)
-  const tagged = canTag ? usernames(tags ?? '') : []
-  const warnC = selC.filter((c) => c.warnings)
-  const canWarn = !story && warnC.length > 0
-  const canFc = !story && selC.some((c) => c.firstComment)
-  // What a post can have besides its text and files: a button each, and once on, a part of its own.
-  const extras = [
-    { id: 'fc', name: 'First comment', can: canFc, on: fcOn, set: setFcOn },
-    {
-      id: 'poll',
-      name: 'Poll',
-      can: !story && !partOut && (media.length ? pollFits : pollC).length > 0,
-      on: !!poll,
-      set: (on: boolean) => {
-        setPoll(on ? { options: [], days: 1 } : null)
-        // It still goes only where there are polls: with files on Instagram, without elsewhere.
-        const fits = pollFits.length ? pollFits : pollC
-        if (on) setSel(selC.filter((c) => fits.includes(c) || outOn.has(c.id)).map((c) => c.id))
-      },
-    },
-    {
-      id: 'story',
-      name: 'Story',
-      can: !poll && !partOut && selC.some((c) => c.stories),
-      on: story,
-      set: (on: boolean) => {
-        setStory(on)
-        // It goes only where there are stories.
-        if (on) setSel(selC.filter((c) => c.stories).map((c) => c.id))
-      },
-    },
-    {
-      id: 'carousel',
-      name: 'Carousel on LinkedIn',
-      can: canSwipe,
-      on: carousel,
-      set: (on: boolean) => {
-        setCarousel(on)
-        if (on) setPv(selC.find((c) => c.carousel)!.id)
-      },
-    },
-    {
-      id: 'collabs',
-      name: 'Collaborators',
-      can: canInvite,
-      on: collabs !== null,
-      set: (on: boolean) => {
-        setCollabs(on ? '' : null)
-        if (on) setPv(selC.find((c) => c.collaborators)!.id)
-      },
-    },
-    {
-      id: 'tags',
-      name: 'Tag people',
-      can: canTag,
-      on: tags !== null,
-      set: (on: boolean) => {
-        setTags(on ? '' : null)
-        if (on) setPv(selC.find((c) => c.tags)!.id)
-      },
-    },
-    {
-      id: 'trial',
-      name: 'Trial reel',
-      can: canTry,
-      on: trial,
-      set: (on: boolean) => {
-        setTrial(on)
-        if (on) setPv(trialC[0].id)
-      },
-    },
-    {
-      id: 'music',
-      name: 'Music',
-      can: canPlay,
-      on: musicOn,
-      set: (on: boolean) => {
-        setMusicOn(on)
-        if (on) setPv(musicC[0].id)
-      },
-    },
-    {
-      id: 'replies',
-      name: 'Who can reply',
-      can: !story && replyC.length > 0,
-      on: replyFrom !== null,
-      set: (on: boolean) => setReplyFrom(on ? 'following' : null),
-    },
-    {
-      id: 'warning',
-      name: 'Content warning',
-      can: canWarn,
-      on: warning !== null,
-      set: (on: boolean) => {
-        setWarning(on ? '' : null)
-        if (on) setPv(warnC[0].id)
-      },
-    },
-    {
-      id: 'ai',
-      name: 'Made with AI',
-      can: media.length > 0 && aiC.length > 0,
-      on: ai,
-      set: setAi,
-    },
-  ]
+  const options = optionsOf(o, selC, media, partOut)
+  const can = (id: keyof Options) => options.some((x) => x.id === id && x.can)
+  const fc = can('fc') ? sent.fc : null
+  const invited = can('collabs') ? usernames(o.collabs ?? '') : []
+  const tagged = can('tags') ? usernames(o.tags ?? '') : []
+  const music = can('music') ? sent.music : null
   // The button and the part take each other's place: the keyboard goes along.
   const [turned, setTurned] = React.useState('')
   React.useEffect(() => {
@@ -560,7 +352,7 @@ function Editor({
       return false
     }
   })
-  const offered = extras.filter((x) => x.can && !x.on)
+  const offered = options.filter((x) => x.can && !x.on)
   const rare = offered.filter((x) => !COMMON.includes(x.id))
   const hidden = more || rare.length < 2 ? [] : rare
   function showMore() {
@@ -570,28 +362,27 @@ function Editor({
       localStorage.setItem(MORE, '1')
     } catch {}
   }
-  const turn = (x: (typeof extras)[number], on: boolean) => {
-    x.set(on)
-    // Its button is there to turn it on again.
-    if (!on) setMore(true)
-    setTurned(`${on ? 'x' : 'add'}-${x.id}`)
-  }
-  const extra = (id: string) => {
-    const x = extras.find((x) => x.id === id)!
-    return {
-      id: `x-${id}`,
-      name: x.name,
-      // Out somewhere already: a story stays one, and a poll as it was asked.
-      disabled: readOnly || (partOut && (id === 'story' || id === 'poll')),
-      onOff: () => turn(x, false),
+  // What was typed in an option comes back when it is switched off and on again.
+  const was = React.useRef<Partial<Options>>({})
+  const turn = (x: (typeof options)[number], on: boolean) => {
+    if (on) {
+      set({ [x.id]: was.current[x.id] ?? x.fresh })
+      if (x.only) setSel(x.only.map((c) => c.id))
+      if (x.see) setPv(x.see.id)
+    } else {
+      was.current = { ...was.current, [x.id]: o[x.id] }
+      set({ [x.id]: typeof x.fresh === 'boolean' ? false : null })
+      // Its button is there to turn it on again.
+      setMore(true)
     }
+    setTurned(`${on ? 'x' : 'add'}-${x.id}`)
   }
   // A post still to go out on X with a link: that costs over ten times more.
   const costly = dueC.find(
     (c) =>
       !story &&
       c.linkCost &&
-      [ov[c.id] ?? text, ...sentThread, c.firstComment && fcOn ? fc : ''].some(linksOnX),
+      [ov[c.id] ?? text, ...sentThread, (c.firstComment && o.fc) || ''].some(linksOnX),
   )
   const curText = tab === 'all' ? text : (ov[tab] ?? text)
   const tabC = selC.find((c) => c.id === tab)
@@ -634,17 +425,17 @@ function Editor({
     action,
     overrides: Object.fromEntries(sel.map((id) => [id, story ? null : (ov[id] ?? null)])),
     thread: sentThread,
-    firstComment: canFc && fcOn && fc.trim() ? fc : null,
+    firstComment: fc,
     story,
-    carousel,
-    poll: asked,
-    ai: aiPick,
+    carousel: o.carousel,
+    poll: sent.poll,
+    ai: o.ai,
     collaborators: invited,
     tags: tagged,
-    trial: trying,
-    music: song,
-    replyFrom,
-    warning: canWarn ? warning : null,
+    trial: o.trial && can('trial'),
+    music,
+    replyFrom: o.replyFrom,
+    warning: can('warning') ? o.warning : null,
     repeat,
     media: media.map((m) => ({ id: m.id, alt: m.alt })),
     // Null when cleared, so Schedule asks for a time rather than keeping the old one. A draft with
@@ -794,7 +585,7 @@ function Editor({
           : post.status === 'scheduled' && post.failReason
             ? post.failReason
             : partOut
-              ? 'This post is out on some channels already.'
+              ? 'This post is partly out already. What is out stays as it is.'
               : null
 
   return (
@@ -1253,156 +1044,15 @@ function Editor({
               </p>
             )}
           </div>
-          {canFc && fcOn && (
-            <Extra {...extra('fc')}>
-              <label className="sr" htmlFor="cm-fc">
-                First comment text
-              </label>
-              <div className="fc-box">
-                <textarea
-                  id="cm-fc"
-                  className="ed-text"
-                  value={fc}
-                  readOnly={readOnly}
-                  onChange={(e) => setFc(e.target.value)}
-                  placeholder="A link, a source or a call to action"
-                />
-              </div>
-              <p className="muted small">Goes under the post as soon as it is out.</p>
-            </Extra>
-          )}
-          {poll && (
-            <Extra {...extra('poll')}>
-              <PollFields
-                poll={poll}
-                most={Math.min(10, ...pollC.map((c) => c.poll!.options))}
-                timed={endC.length < pollC.length || !pollC.length}
-                readOnly={readOnly || !!partOut}
-                onChange={setPoll}
-              />
-              {!readOnly && (askC.length > 0 || endC.length > 0) && (
-                <p className="muted small">
-                  {askC.length > 0 &&
-                    `The last line of the post is the question on ${names(askC)}. `}
-                  {endC.length > 0 && `On ${names(endC)} the platform decides when it ends.`}
-                </p>
-              )}
-            </Extra>
-          )}
-          {story && (
-            <Extra {...extra('story')}>
-              <p className="muted small">
-                Shows for 24 hours on Instagram and Facebook. Several photos or videos go out one
-                after another.
-              </p>
-            </Extra>
-          )}
-          {canSwipe && carousel && (
-            <Extra {...extra('carousel')}>
-              <p className="muted small">
-                The photos become pages to swipe through, titled with the first line of the post.
-                LinkedIn shows no alt text on them.
-              </p>
-            </Extra>
-          )}
-          {canInvite && collabs !== null && (
-            <Extra {...extra('collabs')}>
-              <Usernames
-                label="Instagram usernames"
-                value={collabs}
-                readOnly={readOnly}
-                onChange={setCollabs}
-              />
-              <p className="muted small">
-                Up to 3 public Instagram accounts. Once they accept, the post is on their profile
-                too.
-              </p>
-            </Extra>
-          )}
-          {canTag && tags !== null && (
-            <Extra {...extra('tags')}>
-              <Usernames
-                label="People to tag"
-                value={tags}
-                readOnly={readOnly}
-                onChange={setTags}
-              />
-              <p className="muted small">
-                Up to 20 public Instagram accounts, tagged on the first photo or video.
-              </p>
-            </Extra>
-          )}
-          {trying && (
-            <Extra {...extra('trial')}>
-              <p className="muted small">
-                Instagram shows it only to people who do not follow you, and to your followers too
-                if it does well. Your account needs about 200 followers.
-              </p>
-            </Extra>
-          )}
-          {canPlay && musicOn && (
-            <Extra {...extra('music')}>
-              <MusicPicker
-                channel={musicC[0].id}
-                music={music}
-                readOnly={readOnly}
-                onChange={setMusic}
-              />
-              <p className="muted small">
-                Plays with the video on Instagram. These are the songs Instagram lets other apps
-                use.
-              </p>
-            </Extra>
-          )}
-          {!story && replyC.length > 0 && replyFrom && (
-            <Extra {...extra('replies')}>
-              <select
-                className="input"
-                aria-label="Who can reply"
-                value={replyFrom}
-                disabled={readOnly}
-                onChange={(e) => setReplyFrom(e.target.value as ReplyFrom)}
-              >
-                <option value="following">People you follow</option>
-                <option value="mentioned">People you mention in the post</option>
-              </select>
-              <p className="muted small">
-                On {names(replyC)}, for the whole thread. You can always reply.
-                {replyFrom === 'mentioned' && ' Mention nobody, and nobody else can.'}
-              </p>
-            </Extra>
-          )}
-          {canWarn && warning !== null && (
-            <Extra {...extra('warning')}>
-              <input
-                className="input"
-                type="text"
-                aria-label="Content warning"
-                placeholder="Film spoilers"
-                maxLength={500}
-                value={warning}
-                readOnly={readOnly}
-                onChange={(e) => setWarning(e.target.value)}
-              />
-              <p className="muted small">
-                {names(warnC)} {warnC.length > 1 ? 'show' : 'shows'} only these words until someone
-                opens the post.
-              </p>
-            </Extra>
-          )}
-          {media.length > 0 && ai && (readOnly || aiC.length > 0) && (
-            <Extra {...extra('ai')}>
-              <p className="muted small">
-                {aiPick === null
-                  ? 'The file says it was made with AI. '
-                  : 'For a photo or video that looks real but was made with AI. '}
-                {aiC.length > 0 && `Labelled on ${names(aiC)}`}
-                {aiC.length > 0 && noAiC.length > 0
-                  ? `; ${names(noAiC)} ${noAiC.length > 1 ? 'take' : 'takes'} no label.`
-                  : aiC.length > 0 && '.'}
-              </p>
-            </Extra>
-          )}
+          <PostOptions
+            options={options}
+            o={o}
+            set={set}
+            off={(x) => turn(x, false)}
+            channels={selC}
+            readOnly={readOnly}
+            partOut={partOut}
+          />
           {!readOnly && (
             <div className="cm-sec">
               <div className="cm-label">
@@ -1436,7 +1086,7 @@ function Editor({
                     <select
                       className="input"
                       value={repeat ?? ''}
-                      onChange={(e) => setRepeat((e.target.value || null) as Repeat | null)}
+                      onChange={(e) => set({ repeat: (e.target.value || null) as Repeat | null })}
                     >
                       <option value="">Never</option>
                       {REPEATS.map((r) => (
@@ -1495,17 +1145,17 @@ function Editor({
             <Preview
               c={pvC}
               parts={pvParts}
-              firstComment={pvC.firstComment && fcOn ? fc : null}
+              firstComment={pvC.firstComment ? o.fc : null}
               story={story}
-              carousel={carousel}
+              carousel={o.carousel}
               collaborators={pvC.collaborators ? invited : []}
               tags={pvC.tags ? tagged : []}
-              music={pvC.music ? song : null}
-              warning={pvC.warnings ? warning?.trim() : undefined}
+              music={pvC.music ? music : null}
+              warning={pvC.warnings ? o.warning?.trim() : undefined}
               poll={
-                asked && pvC.poll
+                sent.poll && pvC.poll
                   ? {
-                      ...asked,
+                      ...sent.poll,
                       ...(pvC.poll.question && askFor(pvC.threads, ov[pvC.id] ?? text, sentThread)),
                       out: pvOut && {
                         id: post!.id,
@@ -1563,25 +1213,7 @@ function Editor({
             onClick={() =>
               compose({
                 // The post as shown, with changes not saved yet.
-                copy: {
-                  text,
-                  thread,
-                  firstComment: fcOn ? fc : null,
-                  overrides: ov,
-                  story,
-                  carousel,
-                  poll: asked,
-                  ai: aiPick,
-                  collaborators: usernames(collabs ?? ''),
-                  tags: usernames(tags ?? ''),
-                  trial,
-                  music: musicOn ? music : null,
-                  replyFrom,
-                  warning,
-                  repeat,
-                  media,
-                  channels: sel,
-                },
+                copy: { ...words, channels: sel },
               })
             }
           >

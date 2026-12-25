@@ -1,0 +1,330 @@
+import * as React from 'react'
+
+import type { ReplyFrom } from '../../app/platforms/types'
+import { names, type State } from '../lib'
+import { Switch } from '../ui'
+import type { M, Options } from '../unsent'
+import { MusicPicker } from './MusicPicker'
+import { PollFields } from './PollFields'
+
+type Channel = State['channels'][number]
+type Option = {
+  id: Exclude<keyof Options, 'repeat'>
+  name: string
+  on: boolean
+  /** The post can have it, as it stands and with the channels picked. */
+  can: boolean
+  /** What it is when switched on. */
+  fresh: Options[keyof Options]
+  /** The channels that take it: once on, the post goes only there. */
+  only?: Channel[]
+  /** Once on, the preview shows this channel. */
+  see?: Channel
+}
+
+/** What a post can have besides its words and files: a button each, and once on, a part of its own. */
+export function optionsOf(o: Options, channels: Channel[], media: M[], partOut: boolean): Option[] {
+  const { story } = o
+  const photos = media.length > 1 && media.every((m) => m.kind === 'image')
+  const reel = !story && media.length === 1 && media[0].kind === 'video'
+  const polls = channels.filter((c) => c.poll)
+  // With files on Instagram, without elsewhere.
+  const pollFits = polls.filter((c) => !!c.poll!.files === media.length > 0)
+  const stories = channels.filter((c) => c.stories)
+  const swipes = channels.find((c) => c.carousel)
+  const invites = channels.find((c) => c.collaborators)
+  const tags = channels.find((c) => c.tags)
+  const tries = channels.find((c) => c.trial)
+  const plays = channels.find((c) => c.music)
+  const warns = channels.find((c) => c.warnings)
+  // A trial reel is shared with nobody.
+  const canTry = reel && o.collabs === null && !!tries
+  const list: Omit<Option, 'on'>[] = [
+    {
+      id: 'fc',
+      name: 'First comment',
+      can: !story && channels.some((c) => c.firstComment),
+      fresh: '',
+    },
+    {
+      id: 'poll',
+      name: 'Poll',
+      can: !story && !partOut && (media.length ? pollFits : polls).length > 0,
+      fresh: { options: [], days: 1 },
+      only: pollFits.length ? pollFits : polls,
+    },
+    {
+      id: 'story',
+      name: 'Story',
+      can: !o.poll && !partOut && stories.length > 0,
+      fresh: true,
+      only: stories,
+    },
+    {
+      id: 'carousel',
+      name: 'Carousel on LinkedIn',
+      can: !story && photos && !!swipes,
+      fresh: true,
+      see: swipes,
+    },
+    {
+      id: 'collabs',
+      name: 'Collaborators',
+      can: !story && !(canTry && o.trial) && !!invites,
+      fresh: '',
+      see: invites,
+    },
+    { id: 'tags', name: 'Tag people', can: !!tags, fresh: '', see: tags },
+    { id: 'trial', name: 'Trial reel', can: canTry, fresh: true, see: tries },
+    { id: 'music', name: 'Music', can: reel && !!plays, fresh: {}, see: plays },
+    {
+      id: 'replyFrom',
+      name: 'Who can reply',
+      can: !story && channels.some((c) => c.replyFrom),
+      fresh: 'following',
+    },
+    { id: 'warning', name: 'Content warning', can: !story && !!warns, fresh: '', see: warns },
+    {
+      id: 'ai',
+      name: 'Made with AI',
+      can: media.length > 0 && channels.some((c) => c.aiLabel),
+      fresh: true,
+    },
+  ]
+  return list.map((x) => ({
+    ...x,
+    on: x.id === 'ai' ? (o.ai ?? media.some((m) => m.ai)) : o[x.id] !== null && o[x.id] !== false,
+  }))
+}
+
+const Usernames = ({
+  label,
+  value,
+  readOnly,
+  onChange,
+}: {
+  label: string
+  value: string
+  readOnly: boolean
+  onChange: (typed: string) => void
+}) => (
+  <input
+    className="input"
+    type="text"
+    aria-label={label}
+    placeholder="@username, @username"
+    autoCapitalize="none"
+    autoCorrect="off"
+    spellCheck={false}
+    value={value}
+    readOnly={readOnly}
+    onChange={(e) => onChange(e.target.value)}
+  />
+)
+
+/** A part of the composer for each option that is on: its switch takes it off. */
+export function PostOptions({
+  options,
+  o,
+  set,
+  off,
+  channels,
+  readOnly,
+  partOut,
+}: {
+  options: Option[]
+  o: Options
+  set: (change: Partial<Options>) => void
+  off: (x: Option) => void
+  channels: Channel[]
+  readOnly: boolean
+  partOut: boolean
+}) {
+  const body = (id: Option['id']): React.ReactNode => {
+    switch (id) {
+      case 'fc':
+        return (
+          <>
+            <label className="sr" htmlFor="cm-fc">
+              First comment text
+            </label>
+            <div className="fc-box">
+              <textarea
+                id="cm-fc"
+                className="ed-text"
+                value={o.fc!}
+                readOnly={readOnly}
+                onChange={(e) => set({ fc: e.target.value })}
+                placeholder="A link, a source or a call to action"
+              />
+            </div>
+            <p className="muted small">Goes under the post as soon as it is out.</p>
+          </>
+        )
+      case 'poll': {
+        const polls = channels.filter((c) => c.poll)
+        // Those that show the question on its own, and those that end a poll when they like.
+        const asks = polls.filter((c) => c.poll!.question)
+        const ends = polls.filter((c) => c.poll!.ownEnd)
+        return (
+          <>
+            <PollFields
+              poll={o.poll!}
+              most={Math.min(10, ...polls.map((c) => c.poll!.options))}
+              timed={ends.length < polls.length || !polls.length}
+              readOnly={readOnly || partOut}
+              onChange={(poll) => set({ poll })}
+            />
+            {!readOnly && (asks.length > 0 || ends.length > 0) && (
+              <p className="muted small">
+                {asks.length > 0 && `The last line of the post is the question on ${names(asks)}. `}
+                {ends.length > 0 && `On ${names(ends)} the platform decides when it ends.`}
+              </p>
+            )}
+          </>
+        )
+      }
+      case 'story':
+        return (
+          <p className="muted small">
+            Shows for 24 hours on Instagram and Facebook. Several photos or videos go out one after
+            another.
+          </p>
+        )
+      case 'carousel':
+        return (
+          <p className="muted small">
+            The photos become pages to swipe through, titled with the first line of the post.
+            LinkedIn shows no alt text on them.
+          </p>
+        )
+      case 'collabs':
+        return (
+          <>
+            <Usernames
+              label="Instagram usernames"
+              value={o.collabs!}
+              readOnly={readOnly}
+              onChange={(collabs) => set({ collabs })}
+            />
+            <p className="muted small">
+              Up to 3 public Instagram accounts. Once they accept, the post is on their profile too.
+            </p>
+          </>
+        )
+      case 'tags':
+        return (
+          <>
+            <Usernames
+              label="People to tag"
+              value={o.tags!}
+              readOnly={readOnly}
+              onChange={(tags) => set({ tags })}
+            />
+            <p className="muted small">
+              Up to 20 public Instagram accounts, tagged on the first photo or video.
+            </p>
+          </>
+        )
+      case 'trial':
+        return (
+          <p className="muted small">
+            Instagram shows it only to people who do not follow you, and to your followers too if it
+            does well. Your account needs about 200 followers.
+          </p>
+        )
+      case 'music':
+        return (
+          <>
+            <MusicPicker
+              channel={channels.find((c) => c.music)!.id}
+              music={o.music?.id ? o.music : null}
+              readOnly={readOnly}
+              onChange={(song) => set({ music: song ?? {} })}
+            />
+            <p className="muted small">
+              Plays with the video on Instagram. These are the songs Instagram lets other apps use.
+            </p>
+          </>
+        )
+      case 'replyFrom':
+        return (
+          <>
+            <select
+              className="input"
+              aria-label="Who can reply"
+              value={o.replyFrom!}
+              disabled={readOnly}
+              onChange={(e) => set({ replyFrom: e.target.value as ReplyFrom })}
+            >
+              <option value="following">People you follow</option>
+              <option value="mentioned">People you mention in the post</option>
+            </select>
+            <p className="muted small">
+              On {names(channels.filter((c) => c.replyFrom))}, for the whole thread. You can always
+              reply.
+              {o.replyFrom === 'mentioned' && ' Mention nobody, and nobody else can.'}
+            </p>
+          </>
+        )
+      case 'warning': {
+        const warn = channels.filter((c) => c.warnings)
+        return (
+          <>
+            <input
+              className="input"
+              type="text"
+              aria-label="Content warning"
+              placeholder="Film spoilers"
+              maxLength={500}
+              value={o.warning!}
+              readOnly={readOnly}
+              onChange={(e) => set({ warning: e.target.value })}
+            />
+            <p className="muted small">
+              {names(warn)} {warn.length > 1 ? 'show' : 'shows'} only these words until someone
+              opens the post.
+            </p>
+          </>
+        )
+      }
+      case 'ai': {
+        const label = channels.filter((c) => c.aiLabel)
+        const none = channels.filter((c) => !c.aiLabel)
+        return (
+          <p className="muted small">
+            {o.ai === null
+              ? 'The file says it was made with AI. '
+              : 'For a photo or video that looks real but was made with AI. '}
+            Labelled on {names(label)}
+            {none.length > 0
+              ? `; ${names(none)} ${none.length > 1 ? 'take' : 'takes'} no label.`
+              : '.'}
+          </p>
+        )
+      }
+    }
+  }
+  return options.map((x) => {
+    // A story and a poll stay what the post is, whatever its channels.
+    const main = x.id === 'story' || x.id === 'poll'
+    return (
+      x.on &&
+      (x.can || main) && (
+        <div key={x.id} id={`x-${x.id}`} className="cm-sec">
+          <div className="cm-label">
+            <span>{x.name}</span>
+            {/* Out somewhere already: a story stays one, and a poll as it was asked. */}
+            <Switch
+              on
+              onChange={() => off(x)}
+              label={x.name}
+              disabled={readOnly || (partOut && main)}
+            />
+          </div>
+          {body(x.id)}
+        </div>
+      )
+    )
+  })
+}
