@@ -503,7 +503,8 @@ export function startUpstream() {
           posts: u.searchParams.getAll('uris').map((uri) => {
             const { indexedAt, editedAt } = records.get(uri.split('/').pop()!) ?? {}
             const counts = { likeCount: 7, repostCount: 2, quoteCount: 1, replyCount: 3 }
-            return { uri, ...counts, indexedAt, editedAt }
+            const viewer = { embeddingDisabled: uri.endsWith('/noquotes') }
+            return { uri, cid: 'cidofit', ...counts, indexedAt, editedAt, viewer }
           }),
         })
 
@@ -1824,6 +1825,11 @@ export function startUpstream() {
         }
         return json({ id: String(9000 + ++seq), channel_id: '222' })
       }
+
+      if (host === 'bsky.app')
+        return new Response('<title>Ana (@ana.example)</title>', {
+          headers: { 'content-type': 'text/html' },
+        })
 
       // A public file host (also as files.example.com, a name typed without https://), with
       // redirects that point inside the network

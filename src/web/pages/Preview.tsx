@@ -5,6 +5,7 @@ import * as React from 'react'
 
 import {
   BARE_LINK,
+  BSKY_POST,
   BSKY_TAG,
   CASHTAG,
   cut as cutTo,
@@ -86,15 +87,15 @@ export function Preview({
   const files = story ? media : pickMedia(media, c.media)
   const video = React.useRef<HTMLVideoElement>(null)
   const bare = LINKS_BARE.includes(c.look)
-  // A card shows where there are no files, and also beside them on Discord, and under Telegram
-  // text too long for a caption (sent as its own message). Instagram links nothing in a caption.
+  const first = firstLink(parts[0] ?? '', bare)
+  // A card shows where there are no files, and also beside them on Discord, for a quoted post on
+  // Bluesky, and under Telegram text too long for a caption (sent as its own message). Instagram
+  // links nothing in a caption.
   const own =
     c.look === 'discord' ||
+    (c.look === 'bluesky' && BSKY_POST.test(first ?? '')) ||
     (c.look === 'telegram' && (parts[0] ?? '').length > (c.media.caption ?? Infinity))
-  const link =
-    story || poll || (files.length && !own) || c.look === 'instagram'
-      ? undefined
-      : firstLink(parts[0] ?? '', bare)
+  const link = story || poll || (files.length && !own) || c.look === 'instagram' ? undefined : first
   // Link cards are read by the server, which needs a Draft session.
   const read = useLinkCard(link, canDraft)
   // LinkedIn shows a link card only with a title.

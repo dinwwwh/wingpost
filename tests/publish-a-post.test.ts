@@ -224,6 +224,28 @@ describe('publishing a post', () => {
     expect(rec2.embed.external.uri).toBe('https://files.example.com/article')
   })
 
+  test('a link to a Bluesky post shows it as a quote there, also beside a photo, unless its author allows none', async () => {
+    const photo = await uploadPng(c, 'quote.png', 'A dot')
+    const embedOf = async (rkey: string, media: { id: string }[] = []) => {
+      up.clear()
+      const text = `So true! https://bsky.app/profile/ana.example/post/${rkey}`
+      const p = await c.ok('posts.save', { channels: ['bluesky'], text, media, action: 'now' })
+      await waitForPost(c, p.id, 'published')
+      return up.find((x) => x.path.endsWith('createRecord'))[0].body.record.embed
+    }
+    const quote = {
+      $type: 'app.bsky.embed.record',
+      record: { uri: 'at://did:plc:ana.example/app.bsky.feed.post/3kabc', cid: 'cidofit' },
+    }
+    expect(await embedOf('3kabc')).toEqual(quote)
+    expect(await embedOf('3kabc', [{ id: photo.id }])).toMatchObject({
+      $type: 'app.bsky.embed.recordWithMedia',
+      record: quote,
+      media: { $type: 'app.bsky.embed.images' },
+    })
+    expect((await embedOf('noquotes')).external.title).toBe('Ana (@ana.example)')
+  })
+
   test('Bluesky keeps Japanese text written right after a link, and leaves an email address unlinked', async () => {
     up.clear()
     const typed =

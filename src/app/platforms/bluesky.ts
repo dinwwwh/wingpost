@@ -1,6 +1,15 @@
 import { sha256 } from '../../core/auth/tokens'
 import { errMsg } from '../../core/errors'
-import { BARE_LINK, BSKY_TAG, CASHTAG, firstLink, graphemes, LINK_RE, shortLink } from './count'
+import {
+  BARE_LINK,
+  BSKY_POST,
+  BSKY_TAG,
+  CASHTAG,
+  firstLink,
+  graphemes,
+  LINK_RE,
+  shortLink,
+} from './count'
 import { languageOf } from './language'
 import { loadCard } from './link-card'
 import {
@@ -428,6 +437,26 @@ async function linkCard(ctx: PlatformCtx, text: string): Promise<any> {
   }
 }
 
+/** The post on Bluesky that the first link in the text leads to: it shows as a quote, as in bsky.app. Never stops a post. */
+async function quoteOf(ctx: PlatformCtx, text: string): Promise<any> {
+  const [, who, rkey] = firstLink(text, true)?.match(BSKY_POST) ?? []
+  if (!who) return null
+  try {
+    const did = who.startsWith('did:')
+      ? who
+      : (await xrpc(ctx, 'com.atproto.identity.resolveHandle', { query: { handle: who } })).did
+    const uris = [`at://${did}/${POST}/${rkey}`]
+    const { posts } = await xrpc(ctx, 'app.bsky.feed.getPosts', { query: { uris } })
+    // Its author may let nobody quote it.
+    if (!posts[0] || posts[0].viewer?.embeddingDisabled) return null
+    const { uri, cid } = posts[0]
+    return { $type: 'app.bsky.embed.record', record: { uri, cid } }
+  } catch (e) {
+    ctx.log('quoted post', errMsg(e))
+    return null
+  }
+}
+
 async function getRecord(
   ctx: PlatformCtx,
   uri: string,
@@ -585,7 +614,13 @@ export const bluesky: Platform = {
                   ...m,
                 })),
               }
-      } else {
+      }
+      const quote = await quoteOf(ctx, part.text)
+      if (quote)
+        record.embed = record.embed
+          ? { $type: 'app.bsky.embed.recordWithMedia', record: quote, media: record.embed }
+          : quote
+      else if (!media.length) {
         const card = await linkCard(ctx, part.text)
         if (card) record.embed = card
       }

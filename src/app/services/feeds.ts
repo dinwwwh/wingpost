@@ -28,6 +28,8 @@ type Feed = {
   title: string
   channels: string[]
   queue: boolean
+  /** What its posts say. Older ones have none. */
+  text?: string
   newest: string
   error: string | null
   /** When the failures in a row began, until phones heard of them: once, after a day. */
@@ -36,11 +38,13 @@ type Feed = {
 }
 type Article = { id: string; title: string; link: string; at: number }
 
+const PLAIN = '{title}\n\n{link}'
 const all = (inst: Instance) => inst.settings.get<Feed[]>('feeds', [])
 
 export const list = (inst: Instance) =>
-  all(inst).map(({ seen: _s, badSince: _b, ...f }) => ({
+  all(inst).map(({ seen: _s, badSince: _b, text = PLAIN, ...f }) => ({
     ...f,
+    text,
     channels: f.channels.filter((id) => channels.exists(inst, id)),
   }))
 
@@ -54,12 +58,17 @@ export const addInput = z.object({
   channels: z.array(z.string()).min(1, 'Pick at least one channel.').max(100),
   /** They go to the queue by themselves. If not, they are drafts. */
   queue: z.boolean(),
+  text: z
+    .string()
+    .trim()
+    .max(2000)
+    .refine((t) => /\{(title|link)\}/.test(t), 'Keep {title} or {link} in the text.'),
 })
+export const changeInput = addInput.omit({ url: true }).extend({ id: z.string() })
 
 /** Follows a blog. The articles it has now are only remembered: the next one is the first post. */
 export async function add(inst: Instance, actor: Actor, input: z.infer<typeof addInput>) {
-  const unknown = input.channels.find((id) => !channels.exists(inst, id))
-  if (unknown) throw new UserError(`No channel called ${unknown}.`, 'NOT_FOUND')
+  known(inst, input.channels)
   const { url, title, articles } = await read(inst, input.url).catch((e) => {
     throw new UserError(errMsg(e))
   })
@@ -73,19 +82,39 @@ export async function add(inst: Instance, actor: Actor, input: z.infer<typeof ad
     title,
     channels: [...new Set(input.channels)],
     queue: input.queue,
+    text: input.text,
     newest: articles[0]?.title ?? '',
     error: null,
     seen: articles.flatMap(marks),
   }
   inst.settings.set('feeds', [...now, f])
-  const become = f.queue ? 'go to the queue' : 'become drafts'
+  log(inst, actor, f)
+  return { title }
+}
+
+/** Its channels, where its posts go and what they say: for the articles to come. */
+export function change(inst: Instance, actor: Actor, input: z.infer<typeof changeInput>) {
+  known(inst, input.channels)
+  const now = all(inst)
+  const f = now.find((x) => x.id === input.id)
+  if (!f) throw new UserError('This blog is no longer in the list.', 'NOT_FOUND')
+  Object.assign(f, { ...input, channels: [...new Set(input.channels)] })
+  inst.settings.set('feeds', now)
+  log(inst, actor, f)
+  return { ok: true }
+}
+
+function known(inst: Instance, ids: string[]) {
+  const unknown = ids.find((id) => !channels.exists(inst, id))
+  if (unknown) throw new UserError(`No channel called ${unknown}.`, 'NOT_FOUND')
+}
+
+const log = (inst: Instance, actor: Actor, f: Feed) =>
   inst.audit.add(
     actor,
     'settings.feeds',
-    `New articles from ${title} ${become} for ${channels.namesOf(inst, f.channels).join(', ')}`,
+    `New articles from ${f.title} ${f.queue ? 'go to the queue' : 'become drafts'} for ${channels.namesOf(inst, f.channels).join(', ')}`,
   )
-  return { title }
-}
 
 export function remove(inst: Instance, actor: Actor, id: string) {
   const f = all(inst).find((x) => x.id === id)
@@ -145,9 +174,11 @@ function write(inst: Instance, f: Feed, articles: Article[]) {
   // One without a date may be news.
   const news = fresh.filter((a) => !a.at || a.at > since).slice(0, AT_ONCE)
   for (const a of news.toReversed()) {
-    const p = posts.saveFrom(inst, f.title, f.queue, {
+    // One from before a restore may have gone out since the backup was made: you decide.
+    const old = !!a.at && a.at <= inst.settings.get('restoredAt', 0)
+    const p = posts.saveFrom(inst, f.title, f.queue && !old, {
       channels: f.channels.filter((id) => channels.exists(inst, id)),
-      text: [a.title, a.link].filter(Boolean).join('\n\n'),
+      text: (f.text ?? PLAIN).replace(/\{(title|link)\}/g, (_, k: 'title' | 'link') => a[k]).trim(),
     })
     if (p.status === 'draft') drafted(inst, f.title, 'post', p.id)
   }

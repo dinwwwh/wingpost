@@ -6,23 +6,27 @@ import { api, orpc } from '../lib'
 import { act, ConfirmButton, Seg, useOneAtATime } from '../ui'
 
 /** Blogs whose new articles become drafts, or posts in the queue. */
+type Feed = Awaited<ReturnType<typeof api.feeds.list>>[number]
+
 export function Feeds() {
   const q = useQuery(orpc.feeds.list.queryOptions())
-  const [open, setOpen] = React.useState(false)
+  /** The id of the blog being changed, or 'new'. */
+  const [open, setOpen] = React.useState<string | null>(null)
+  const close = () => setOpen(null)
   return (
     <section className="card">
       <div className="card-h">
         <div className="row">
           <h3 className="grow">New articles from your blog</h3>
-          {!open && (
-            <button type="button" className="btn sm" onClick={() => setOpen(true)}>
+          {open !== 'new' && (
+            <button type="button" className="btn sm" onClick={() => setOpen('new')}>
               Add a blog
             </button>
           )}
         </div>
         <p>
-          Each new article becomes a post with its title and link. Works with any site that has an
-          RSS or Atom feed. Looks every 30 minutes.
+          Each new article becomes a post. Works with any site that has an RSS or Atom feed. Looks
+          every 30 minutes.
         </p>
       </div>
       {(open || !!q.data?.length) && (
@@ -41,19 +45,23 @@ export function Feeds() {
                 <span className="grp-tiles">
                   <Chips ids={f.channels} />
                 </span>
-                <ConfirmButton
+                <button
+                  type="button"
                   className="ghost"
-                  again="Click again to remove"
-                  label={`Remove ${f.title}`}
-                  onConfirm={() =>
-                    void act(api.feeds.remove({ id: f.id }), 'Removed. Its posts are kept.')
-                  }
+                  aria-label={`Edit ${f.title}`}
+                  aria-expanded={open === f.id}
+                  onClick={() => setOpen(open === f.id ? null : f.id)}
                 >
-                  Remove
-                </ConfirmButton>
+                  Edit
+                </button>
+                {open === f.id && <EditFeed feed={f} onClose={close} />}
               </div>
             ))}
-            {open && <NewFeed onClose={() => setOpen(false)} />}
+            {open === 'new' && (
+              <div className="drow">
+                <EditFeed onClose={close} />
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -61,24 +69,27 @@ export function Feeds() {
   )
 }
 
-function NewFeed({ onClose }: { onClose: () => void }) {
+function EditFeed({ feed, onClose }: { feed?: Feed; onClose: () => void }) {
   const [url, setUrl] = React.useState('')
-  const [sel, setSel] = React.useState<string[]>([])
-  const [then, setThen] = React.useState<'draft' | 'queue'>('draft')
+  const [sel, setSel] = React.useState(feed?.channels ?? [])
+  const [then, setThen] = React.useState<'draft' | 'queue'>(feed?.queue ? 'queue' : 'draft')
+  const [text, setText] = React.useState(feed?.text ?? '{title}\n\n{link}')
   const [saving, one] = useOneAtATime()
   return (
     <form
-      className="drow"
+      className="grp-edit"
       onSubmit={(e) => {
         e.preventDefault()
         void one(async () => {
-          const input = { url, channels: sel, queue: then === 'queue' }
-          if (await act(api.feeds.add(input), 'Added. The next new article becomes a post.'))
-            onClose()
+          const input = { channels: sel, queue: then === 'queue', text }
+          const saved = feed
+            ? act(api.feeds.change({ ...input, id: feed.id }), 'Saved for the articles to come')
+            : act(api.feeds.add({ ...input, url }), 'Added. The next new article becomes a post.')
+          if (await saved) onClose()
         })
       }}
     >
-      <div className="grp-edit">
+      {!feed && (
         <label className="field">
           <span className="flabel">Address of the blog or its feed</span>
           <input
@@ -94,33 +105,57 @@ function NewFeed({ onClose }: { onClose: () => void }) {
             autoFocus
           />
         </label>
-        <div className="field">
-          <span className="flabel">Channels</span>
-          <TickChannels sel={sel} onPick={setSel} />
+      )}
+      <div className="field">
+        <span className="flabel">Channels</span>
+        <TickChannels sel={sel} onPick={setSel} />
+      </div>
+      <label className="field">
+        <span className="flabel">Text of each post</span>
+        <textarea
+          className="input"
+          rows={3}
+          value={text}
+          maxLength={2000}
+          onChange={(e) => setText(e.target.value)}
+        />
+        <span className="fhelp">
+          {'{title} and {link} become those of the article. Add your own words or hashtags.'}
+        </span>
+      </label>
+      <div className="field">
+        <span className="flabel">New articles become</span>
+        <div>
+          <Seg
+            label="New articles become"
+            value={then}
+            onChange={setThen}
+            options={[
+              ['draft', 'Drafts'],
+              ['queue', 'Posts in the queue'],
+            ]}
+          />
         </div>
-        <div className="field">
-          <span className="flabel">New articles become</span>
-          <div>
-            <Seg
-              label="New articles become"
-              value={then}
-              onChange={setThen}
-              options={[
-                ['draft', 'Drafts'],
-                ['queue', 'Posts in the queue'],
-              ]}
-            />
-          </div>
-        </div>
-        <div className="row">
+      </div>
+      <div className="row">
+        {feed ? (
+          <ConfirmButton
+            className="lnk danger"
+            onConfirm={() =>
+              void act(api.feeds.remove({ id: feed.id }), 'Removed. Its posts are kept.')
+            }
+          >
+            Remove
+          </ConfirmButton>
+        ) : (
           <button type="button" className="lnk danger" onClick={onClose}>
             Cancel
           </button>
-          <span className="grow"></span>
-          <button type="submit" className="btn primary sm" disabled={saving}>
-            Add
-          </button>
-        </div>
+        )}
+        <span className="grow"></span>
+        <button type="submit" className="btn primary sm" disabled={saving}>
+          {feed ? 'Save' : 'Add'}
+        </button>
       </div>
     </form>
   )

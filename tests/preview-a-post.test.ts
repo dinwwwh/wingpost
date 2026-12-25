@@ -180,8 +180,20 @@ describe('preview a post', () => {
     await see(pv.locator('.pvc'), 'Wingpost & you')
     expect(await pv.locator('.pvc').count()).toBe(1)
     await close()
-    // Discord shows the card beside the photo; Telegram under text too long for a caption.
+    // Bluesky shows a post linked to beside the photo, as a quote.
     const dot = await uploadPng(c, 'beside.png', 'A dot')
+    const pv1 = await preview(
+      {
+        channels: ['bluesky'],
+        text: 'So true! https://bsky.app/profile/ana.example/post/3kabc',
+        media: [{ id: dot.id }],
+      },
+      'Bluesky',
+    )
+    await see(pv1.locator('.pvc'), 'Ana (@ana.example)')
+    await shot(page, 'quote')
+    await close()
+    // Discord shows the card beside the photo; Telegram under text too long for a caption.
     const pv2 = await preview(
       {
         channels: ['discord', 'telegram'],
