@@ -1680,6 +1680,7 @@ describe('the composer when an answer is lost or the post is deleted', () => {
       await see(box, 'Bluesky takes one change, in the first 5 minutes.')
       await shot(page, 'reword-bluesky')
       await box.getByLabel('New text on Bluesky').fill('Quick news')
+      await see(dialog.locator('.cm-prev'), 'Quick news')
       await box.getByRole('button', { name: 'Change', exact: true }).click()
       await see(page.locator('.toast'), 'Text changed')
       using db = serverDb(s10)

@@ -313,7 +313,8 @@ function Editor({
   const [fail, setFail] = React.useState<{ msg: string; key: string } | null>(null)
   // A failed save says why where the person can see it, not below the fold.
   const errBox = React.useRef<HTMLDivElement>(null)
-  const [rewording, setRewording] = React.useState(false)
+  /** New text for a published post, by channel id, while it is being changed. */
+  const [newWords, setNewWords] = React.useState<Record<string, string> | null>(null)
   const [busy, setBusy] = React.useState(false)
   const { percent, upload, cancel } = useUploads()
   const uploading = percent !== null
@@ -575,6 +576,13 @@ function Editor({
   })
   // With no channel picked the check is off, and its last answer is about channels no longer picked.
   const problems = blank(now) || !sel.length ? [] : (check.data?.problems ?? [])
+  /** Conversations in the Inbox about this post. */
+  const { all = 0, done = 0 } =
+    useQuery({
+      ...orpc.inbox.threads.queryOptions({ input: { post: post?.id, limit: 1 } }),
+      enabled: !!post?.publishedAt,
+    }).data?.counts ?? {}
+  const replies = all + done
   const lib = useQuery({ ...orpc.media.list.queryOptions(), enabled: libOpen })
   const libFiles = withWords(lib.data?.items ?? [], libWords).filter(
     (l) => !media.some((m) => m.id === l.id),
@@ -671,7 +679,9 @@ function Editor({
               ? 'Failed post'
               : 'Edit post'
   // What the previewed channel is sent: the post, then its thread posts (or all in one).
-  const pvParts = pvC ? textFor(pvC.threads, ov[pvC.id] ?? text, sentThread) : []
+  const pvParts = pvC
+    ? textFor(pvC.threads, newWords?.[pvC.id] ?? ov[pvC.id] ?? text, sentThread)
+    : []
   const pvOut = post?.targets.find((t) => t.channelId === pvId && t.status === 'published')
   const failCh = post?.targets?.find((t) => t.status === 'failed')
   const chan = (id?: string) => state.channels.find((c) => c.id === id)
@@ -771,15 +781,29 @@ function Editor({
                     Open on {chan(t.channelId)?.name ?? new URL(t.remoteUrl!).hostname}
                   </a>
                 ))}
+              {replies > 0 && (
+                <button
+                  type="button"
+                  className="link out-link"
+                  onClick={() => {
+                    onClose()
+                    go(`inbox?about=${post!.id}`)
+                  }}
+                >
+                  {replies === 1 ? 'See its conversation' : `See its ${replies} conversations`}
+                </button>
+              )}
             </div>
           )}
-          {rewording && (
+          {newWords && (
             <Reword
               post={post!}
+              words={newWords}
+              setWords={setNewWords}
               busy={busy}
               setBusy={setBusy}
               onDone={onClose}
-              onCancel={() => setRewording(false)}
+              onCancel={() => setNewWords(null)}
             />
           )}
           <div className="cm-sec">
@@ -1446,8 +1470,8 @@ function Editor({
             <Icon n="trash" /> Delete
           </ConfirmButton>
         )}
-        {post && canWrite && !rewording && canReword(post, state.channels) && (
-          <button type="button" className="ghost" onClick={() => setRewording(true)}>
+        {post && canWrite && !newWords && canReword(post, state.channels) && (
+          <button type="button" className="ghost" onClick={() => setNewWords({})}>
             <Icon n="edit" /> Edit text
           </button>
         )}

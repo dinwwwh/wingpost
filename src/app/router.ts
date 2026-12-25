@@ -455,6 +455,7 @@ const appRouter = {
         z.object({
           filter: z.enum(['all', 'unread', 'done']).optional(),
           channel: z.string().optional(),
+          post: z.string().optional(),
           /** Only conversations with all these words, in a message or a name. The counts too. */
           q: z.string().max(100).optional(),
           limit: z.number().int().min(1).optional(),

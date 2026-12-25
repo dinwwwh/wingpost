@@ -449,6 +449,7 @@ const ALL: Tool[] = [
         .optional()
         .describe('Open conversations (all, the default), unread ones, or those marked done'),
       channel: z.string().optional().describe('Only this channel id'),
+      post: z.string().optional().describe('Only replies to this post id'),
       q: wordsInput('conversations with'),
       limit: z.number().int().min(1).max(200).optional(),
       after: z
@@ -462,6 +463,7 @@ const ALL: Tool[] = [
       const r = inbox.threads(inst, {
         filter: a.show ?? 'all',
         channel: a.channel,
+        post: a.post,
         q: a.q,
         withMessages: true,
         limit,

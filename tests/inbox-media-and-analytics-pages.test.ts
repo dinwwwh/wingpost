@@ -411,6 +411,60 @@ describe('the inbox, media and analytics pages', () => {
     await page.close()
   })
 
+  test('a published post opens its conversations in the Inbox, and one of them brings up the others', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    await connectAll(c)
+    const out = async (text: string) => {
+      const p = await c.ok('posts.save', { channels: ['x'], text, action: 'now' })
+      return waitForPost(c, p.id, 'published')
+    }
+    const [asked, other, quiet] = [await out('What next?'), await out('Lunch'), await out('Hush')]
+    const on = (p: any, id: string, author_id: string, text: string) => ({
+      id,
+      text,
+      author_id,
+      conversation_id: p.targets[0].remoteId,
+      created_at: new Date().toISOString(),
+    })
+    up.state.xMentions = [
+      on(asked, '9601', '7', 'Dark mode'),
+      on(asked, '9602', '8', 'More platforms'),
+      on(other, '9603', '7', 'Looks tasty'),
+    ]
+    await c.ok('inbox.sync')
+    const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
+    await login(page, 'full', 'Asker')
+    await page.goto(`${s.base}?post=${asked.id}`)
+    await page.getByRole('button', { name: 'See its 2 conversations' }).click()
+    const said = page.locator('.th-snip')
+    await see(page.getByText('Replies to “What next?”'))
+    expect((await said.allTextContents()).toSorted()).toEqual(['Dark mode', 'More platforms'])
+    await shot(page, 'inbox-about')
+    // All of them again, and back to those of the post one is about.
+    await page.getByRole('button', { name: 'Show all' }).click()
+    await page.locator('.th', { hasText: 'Looks tasty' }).click()
+    await page.getByRole('button', { name: 'All its replies' }).click()
+    await see(page.getByText('Replies to “Lunch”'))
+    expect(await said.allTextContents()).toEqual(['Looks tasty'])
+    expect(await page.getByRole('button', { name: 'All its replies' }).count()).toBe(0)
+    // A post nobody answered says nothing of it.
+    await page.goto(`${s.base}?post=${quiet.id}`)
+    await see(page.getByRole('link', { name: 'Open on X' }))
+    expect(await page.getByRole('button', { name: /^See its/ }).count()).toBe(0)
+    // An AI assistant reads them the same way.
+    const { token } = await c.ok('tokens.create', { name: 'Reader', scope: 'read' })
+    const read = await mcpClient(s.base, token)('tools/call', {
+      name: 'read_inbox',
+      arguments: { post: asked.id },
+    })
+    expect(read.body.result.structuredContent.items.map((x: any) => x.snippet).toSorted()).toEqual([
+      'Dark mode',
+      'More platforms',
+    ])
+    await page.close()
+  })
+
   test('"Send and done" answers one comment and opens the next', async () => {
     const c = await signIn(s, 'full', 'API')
     await c.ok('settings.finishSetup')
