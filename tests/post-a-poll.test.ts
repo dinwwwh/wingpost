@@ -175,6 +175,40 @@ describe('a post with a poll', () => {
     for (const id of ids) await c.ok('channels.remove', { id })
   })
 
+  test('goes out through Zernio under a photo on Instagram, and its votes show', async () => {
+    const c = await ready()
+    up.state.zAccounts.push({ ...up.state.zAccounts[0], id: 'zig', platform: 'instagram' })
+    const channel = 'zernio-instagram'
+    await connectZernio(c, channel)
+    const file = await uploadPng(c, 'pie.png')
+    const send = async (text: string) => {
+      const { id } = await c.ok('posts.save', {
+        channels: [channel],
+        text,
+        media: [{ id: file.id }],
+        poll: { options: ['Apple', 'Cherry'], days: 3 },
+        action: 'now',
+      })
+      await waitForPost(c, id, 'published')
+      return id
+    }
+    const id = await send('Which pie is next?')
+    expect(up.state.zPosts.at(-1)).toMatchObject({
+      content: 'Which pie is next?',
+      platforms: [{ platformOptions: { poll: { options: ['Apple', 'Cherry'] } } }],
+    })
+    expect(up.state.zPosts.at(-1).platforms[0].platformOptions.poll.durationMinutes).toBeUndefined()
+    expect(await c.ok('posts.votes', { id, channel })).toEqual({ total: 421, shares: [0.62, 0.38] })
+    // An account connected there without Facebook has no polls, and it says what to do.
+    const other = await send('And after that?')
+    up.state.zInstagramLogin = true
+    expect(await c.err('posts.votes', { id: other, channel })).toContain(
+      'needs the account connected in Zernio through Facebook',
+    )
+    up.state.zInstagramLogin = false
+    await c.ok('channels.remove', { id: channel })
+  })
+
   test('goes under a photo on Instagram, and its votes show', async () => {
     const c = await ready()
     await connectInstagramFb(c)

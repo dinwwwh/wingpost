@@ -223,6 +223,8 @@ export function startUpstream() {
       ...a,
     })) as any[],
     zPosts: [] as any[],
+    /** The Instagram account is connected in Zernio without Facebook. */
+    zInstagramLogin: false,
     /** How the next posts end on their network: published, or failed with this error. */
     zFail: [] as { message: string; category: string }[],
     zUploads: [] as { size: number; type: string; name: string }[],
@@ -1577,11 +1579,38 @@ export function startUpstream() {
             data: state.zPosts.filter((x) => x.externalId === q.get('externalId')).map(read),
             pagination: { nextCursor: null, hasMore: false },
           })
-        const one = /^\/posts\/([^/]+)(\/retries|\/platform-deletions)?$/.exec(z)
+        const one = /^\/posts\/([^/]+)(\/retries|\/platform-deletions|\/poll)?$/.exec(z)
         const post = one && state.zPosts.find((x) => x.id === one[1])
         if (one && !post)
           return json({ error: { code: 'post_not_found', message: 'Post not found' } }, 404)
         if (one && !one[2]) return json(read(post))
+        if (one?.[2] === '/poll') {
+          const l = post.platforms.find((x: any) => x.accountId === q.get('accountId'))
+          if (state.zInstagramLogin)
+            return json(
+              {
+                error: {
+                  code: 'instagram_poll_requires_facebook_login',
+                  message: 'This account must be connected through Facebook Login',
+                },
+              },
+              400,
+            )
+          const texts: string[] = l?.platformOptions?.poll?.options ?? []
+          return json({
+            postId: post.id,
+            platform: 'instagram',
+            accountId: l?.accountId,
+            platformPostId: l?.platformPostId,
+            poll: texts.length
+              ? {
+                  options: texts.map((text, i) => ({ text, votesPercentage: i ? 0.38 : 0.62 })),
+                  totalVotes: 421,
+                  expiresAt: null,
+                }
+              : null,
+          })
+        }
         if (one?.[2] === '/retries') {
           for (const l of post.platforms) if (l.status === 'failed') l.status = 'processing'
           return json({ id: `job_post_${post.id}`, status: 'queued', type: 'post_publish' }, 202)

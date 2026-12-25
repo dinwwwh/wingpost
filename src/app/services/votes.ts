@@ -1,7 +1,10 @@
+import { and, eq } from 'drizzle-orm'
+
 import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { said } from '../platforms'
 import type { Votes } from '../platforms/types'
+import { postTargets } from '../schema'
 import { rest, resting } from './background'
 import * as channels from './channels'
 import { get } from './posts'
@@ -32,8 +35,14 @@ export async function votes(inst: Instance, id: string, channel: string): Promis
   if (resting(inst, channel))
     throw new UserError(`${p.name} asked to wait. The votes come once it allows.`)
   const read = async () => {
+    const [made = tg.remoteId!] =
+      inst.db
+        .select({ parts: postTargets.remoteParts })
+        .from(postTargets)
+        .where(and(eq(postTargets.postId, id), eq(postTargets.channelId, channel)))
+        .get()?.parts ?? []
     const ctx = channels.ctxOf(inst, r)
-    const found = await p.votes!(ctx, tg.remoteId!).catch((e) => {
+    const found = await p.votes!(ctx, tg.remoteId!, made).catch((e) => {
       rest(inst, ctx, e)
       throw new UserError(said(e, ctx.log))
     })
