@@ -192,7 +192,7 @@ function takeOver(inst: Instance, replaced: string) {
         FROM old.post_targets AS o
         JOIN old.posts AS was ON was.id = o.post_id
         JOIN posts AS p ON p.id = o.post_id AND p.updated_at = was.updated_at
-        WHERE o.post_id = t.post_id AND o.channel_id = t.channel_id AND was.status = 'published'`)
+        WHERE o.post_id = t.post_id AND o.channel_id = t.channel_id`)
       db.run(`
         INSERT INTO inbox
         SELECT o.* FROM old.inbox AS o
