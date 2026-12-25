@@ -10,6 +10,7 @@ import {
   connectMastodon,
   connectTelegram,
   connectThreads,
+  connectZernio,
   mcpClient,
   signIn,
   uploadPng,
@@ -123,6 +124,53 @@ describe('a post with a poll', () => {
       description: 'I drink both.',
     })
     expect(sent(/\/sendMessage$/)).toEqual([])
+  })
+
+  test('goes out through Zernio on X and LinkedIn', async () => {
+    const c = await ready()
+    const ids = ['zernio-x', 'zernio-linkedin']
+    for (const id of ids) await connectZernio(c, id)
+    const post = {
+      channels: ids,
+      text: 'We plan the next release.\nWhat should come first?',
+      poll: { options: ['Dark mode', 'Faster search'], days: 3 },
+      action: 'now',
+    }
+    const p = await c.ok('posts.save', post)
+    await waitForPost(c, p.id, 'published')
+    const [x, linkedin] = ['twitter', 'linkedin'].map((net) =>
+      up.state.zPosts.findLast((x) => x.platforms[0].platform === net)!,
+    )
+    expect([x.content, x.platforms[0].platformOptions]).toEqual([
+      post.text,
+      { poll: { options: post.poll.options, durationMinutes: 4320 } },
+    ])
+    expect([linkedin.content, linkedin.platforms[0].platformOptions]).toEqual([
+      'We plan the next release.',
+      {
+        poll: {
+          question: 'What should come first?',
+          options: post.poll.options,
+          duration: 'THREE_DAYS',
+        },
+      },
+    ])
+    const problems = async (more: object) =>
+      (await c.ok('posts.check', { ...post, channels: ['zernio-x'], ...more })).problems
+    const alone =
+      'X via Zernio takes no thread or first comment after a poll. Leave them out, or turn off the poll.'
+    expect(await problems({ thread: ['And why?'] })).toEqual([alone])
+    expect(await problems({ firstComment: 'And why?' })).toEqual([alone])
+    // X Premium has long posts, but not with a poll.
+    const account = up.state.zAccounts[0] as { paid?: boolean }
+    account.paid = true
+    await c.ok('channels.test', { id: 'zernio-x' })
+    expect(await problems({ text: `${'a'.repeat(280)}?`, poll: null })).toEqual([])
+    expect(await problems({ text: `${'a'.repeat(280)}?` })).toEqual([
+      'The text of the poll is 1 character too long for X via Zernio.',
+    ])
+    delete account.paid
+    for (const id of ids) await c.ok('channels.remove', { id })
   })
 
   test('says what is wrong before it is scheduled', async () => {

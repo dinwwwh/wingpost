@@ -556,7 +556,17 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
         out.push(`${name} has no polls. Take it off, or turn off the poll.`)
         continue
       }
-      const { options, option, question = Infinity, rest = Infinity } = p.poll
+      const { options, option, question = Infinity, rest = Infinity, alone } = p.poll
+      if (alone) {
+        // The first comment goes out as a thread too.
+        if ([...(input.thread ?? []), input.firstComment].some((x) => x?.trim()))
+          out.push(
+            `${name} takes no thread or first comment after a poll. Leave them out, or turn off the poll.`,
+          )
+        const over = count(input.overrides?.[id] ?? input.text) - alone
+        if (over > 0 && limit > alone)
+          out.push(`${tooLong('The text of the poll', over)} for ${name}.`)
+      }
       if (poll.options.length > options)
         out.push(`${name} takes at most ${options} answers in a poll.`)
       for (const o of poll.options)
