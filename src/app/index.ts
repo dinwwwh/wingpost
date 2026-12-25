@@ -4,6 +4,7 @@ import type { AppModule } from '../core/instance'
 import { appMigrations } from './migrations'
 import { cut } from './platforms/count'
 import { renewSignIns } from './services/background'
+import * as feeds from './services/feeds'
 import * as inbox from './services/inbox'
 import * as media from './services/media'
 import {
@@ -46,6 +47,7 @@ export const wingpostApp: AppModule = {
     inst.jobs.every('inbox.sync', 5 * MINUTE, 10_000, async () => {
       await inbox.sync(inst, { due: true })
     })
+    inst.jobs.every('feeds', 30 * MINUTE, 2 * MINUTE, () => feeds.check(inst))
     inst.jobs.every('queue.held', 5 * MINUTE, MINUTE, () => tellHeld(inst))
     inst.jobs.every('channels.renew', 24 * HOUR, MINUTE, () => renewSignIns(inst))
     // Checks every hour; backs up once the last good backup is older than the schedule says.

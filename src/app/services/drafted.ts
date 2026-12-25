@@ -1,6 +1,5 @@
 import { and, eq, inArray } from 'drizzle-orm'
 
-import type { Actor } from '../../core/auth/provider'
 import { errMsg } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { cut } from '../platforms/count'
@@ -8,7 +7,7 @@ import { posts } from '../schema'
 import { linkTo } from './inbox'
 import { notify } from './push'
 
-/** What an agent has just written, by its name. */
+/** What an agent has just written, or a blog's feed, by its name. */
 type Written = { post: Set<string>; reply: Set<string>; timer?: ReturnType<typeof setTimeout> }
 const waiting = new WeakMap<Instance, Map<string, Written>>()
 
@@ -16,7 +15,7 @@ const waiting = new WeakMap<Instance, Map<string, Written>>()
  * An agent wrote a draft, or a reply to look over: phones hear of it once it has written nothing
  * more for as long as a first retry waits (30 seconds), so a week of drafts is one notification.
  */
-export function drafted(inst: Instance, { name }: Actor, kind: 'post' | 'reply', id: string) {
+export function drafted(inst: Instance, name: string, kind: 'post' | 'reply', id: string) {
   const all = waiting.get(inst) ?? new Map<string, Written>()
   waiting.set(inst, all)
   const w = all.get(name) ?? { post: new Set(), reply: new Set() }

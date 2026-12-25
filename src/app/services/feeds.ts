@@ -1,0 +1,210 @@
+import { z } from 'zod'
+
+import type { Actor } from '../../core/auth/provider'
+import { newId } from '../../core/auth/tokens'
+import { errMsg, UserError } from '../../core/errors'
+import type { Instance } from '../../core/instance'
+import { fetchPublic } from '../../core/public-fetch'
+import { cut } from '../platforms/count'
+import { attr, pageText } from '../platforms/link-card'
+import { decode } from '../platforms/types'
+import * as channels from './channels'
+import { drafted } from './drafted'
+import * as posts from './posts'
+import { oneLine } from './settings'
+
+const MAX = 20
+/** An article older than this is never news: a blog that moved may give all its articles new ids. */
+const NEWS_MS = 7 * 86400_000
+/** Posts one check may write, so a feed gone wrong never fills the queue. */
+const AT_ONCE = 5
+
+/** A blog whose new articles become posts. `seen` has what was read already. */
+type Feed = {
+  id: string
+  url: string
+  title: string
+  channels: string[]
+  queue: boolean
+  newest: string
+  error: string | null
+  seen: string[]
+}
+type Article = { id: string; title: string; link: string; at: number }
+
+const all = (inst: Instance) => inst.settings.get<Feed[]>('feeds', [])
+
+export const list = (inst: Instance) =>
+  all(inst).map(({ seen: _, ...f }) => ({
+    ...f,
+    channels: f.channels.filter((id) => channels.exists(inst, id)),
+  }))
+
+export const addInput = z.object({
+  url: z
+    .string()
+    .trim()
+    .max(2000)
+    .transform((u) => (/^[a-z]+:\/\//i.test(u) ? u : `https://${u}`))
+    .refine((u) => URL.canParse(u), 'Enter the address of your blog.'),
+  channels: z.array(z.string()).min(1, 'Pick at least one channel.').max(100),
+  /** They go to the queue by themselves. If not, they are drafts. */
+  queue: z.boolean(),
+})
+
+/** Follows a blog. The articles it has now are only remembered: the next one is the first post. */
+export async function add(inst: Instance, actor: Actor, input: z.infer<typeof addInput>) {
+  const unknown = input.channels.find((id) => !channels.exists(inst, id))
+  if (unknown) throw new UserError(`No channel called ${unknown}.`, 'NOT_FOUND')
+  const { url, title, articles } = await read(inst, input.url).catch((e) => {
+    throw new UserError(errMsg(e))
+  })
+  const now = all(inst)
+  if (now.some((f) => f.url === url))
+    throw new UserError(`${title} is in the list already.`, 'CONFLICT')
+  if (now.length >= MAX) throw new UserError(`You can follow ${MAX} blogs at most.`)
+  const f: Feed = {
+    id: newId(),
+    url,
+    title,
+    channels: [...new Set(input.channels)],
+    queue: input.queue,
+    newest: articles[0]?.title ?? '',
+    error: null,
+    seen: articles.flatMap(marks),
+  }
+  inst.settings.set('feeds', [...now, f])
+  const become = f.queue ? 'go to the queue' : 'become drafts'
+  inst.audit.add(
+    actor,
+    'settings.feeds',
+    `New articles from ${title} ${become} for ${channels.namesOf(inst, f.channels).join(', ')}`,
+  )
+  return { title }
+}
+
+export function remove(inst: Instance, actor: Actor, id: string) {
+  const f = all(inst).find((x) => x.id === id)
+  if (!f) return { ok: true }
+  inst.settings.set(
+    'feeds',
+    all(inst).filter((x) => x.id !== id),
+  )
+  inst.audit.add(actor, 'settings.feeds', `Stopped making posts from ${f.title}`)
+  return { ok: true }
+}
+
+/** Looks for new articles in every feed. One that cannot be read says so in Settings. */
+export async function check(inst: Instance) {
+  for (const { id, url } of all(inst)) {
+    const got = await read(inst, url).catch((e) => errMsg(e))
+    inst.db.transaction(() => {
+      // As it is now: it may have been removed while its feed was read.
+      const now = all(inst)
+      const f = now.find((x) => x.id === id)
+      if (!f) return
+      if (typeof got === 'string') f.error = got
+      else {
+        f.error = null
+        f.newest = got.articles[0]?.title ?? ''
+        write(inst, f, got.articles)
+      }
+      inst.settings.set('feeds', now)
+    })
+  }
+}
+
+/** Makes posts of a feed's new articles, the oldest first, and remembers them as seen. */
+function write(inst: Instance, f: Feed, articles: Article[]) {
+  const seen = new Set(f.seen)
+  const fresh = articles.filter((a) => {
+    const isNew = !marks(a).some((m) => seen.has(m))
+    for (const m of marks(a)) seen.add(m)
+    return isNew
+  })
+  const since = +inst.now() - NEWS_MS
+  // One without a date may be news.
+  const news = fresh.filter((a) => !a.at || a.at > since).slice(0, AT_ONCE)
+  for (const a of news.toReversed()) {
+    const p = posts.saveFrom(inst, f.title, f.queue, {
+      channels: f.channels.filter((id) => channels.exists(inst, id)),
+      text: [a.title, a.link].filter(Boolean).join('\n\n'),
+    })
+    if (p.status === 'draft') drafted(inst, f.title, 'post', p.id)
+  }
+  // All that the feed has now, and what it had last: an article may drop out and come back.
+  const now = new Set(articles.flatMap(marks))
+  f.seen = [...now, ...f.seen.filter((m) => !now.has(m)).slice(0, 500)]
+}
+
+/** Two marks of an article: its id (the title may be changed), and its words (the id may be). */
+const marks = (a: Article) =>
+  [a.id || a.link || a.title, `${a.title}\n${a.link}`].map((s) => Bun.hash(s).toString(36))
+
+/** Reads a feed, or the feed that a web page names. */
+async function read(inst: Instance, address: string) {
+  let url = address
+  let text = await get(inst, url)
+  if (!isFeed(text)) {
+    const link = text
+      .match(/<link\b[^<>]*>/gi)
+      ?.find((tag) => /^application\/(rss|atom)\+xml/i.test(attr(tag, 'type') ?? ''))
+    const href = link && attr(link, 'href')
+    if (!href || !URL.canParse(decode(href), url))
+      throw new Error('No feed found there. Enter the address of its RSS or Atom feed.')
+    url = new URL(decode(href), url).href
+    text = await get(inst, url)
+  }
+  try {
+    return { url, ...parse(text, url) }
+  } catch {
+    throw new Error('Its feed cannot be read: it is not valid RSS or Atom.')
+  }
+}
+
+const get = async (inst: Instance, url: string) =>
+  pageText(await fetchPublic(inst, url, 10_000_000))
+
+const isFeed = (text: string) => /<(?:rss|feed|rdf:RDF)[\s>]/.test(text.slice(0, 5000))
+
+type El = Bun.XML.Value | Bun.XML.Value[] | undefined
+const many = (v: El) => (v === undefined ? [] : Array.isArray(v) ? v : [v])
+const child = (v: El, name: string): El => {
+  const [el] = many(v)
+  return typeof el === 'object' ? el[name] : undefined
+}
+/** An element's own words. */
+const own = (v: El): string => {
+  const [el] = many(v)
+  const text = typeof el === 'object' ? el['#text'] : el
+  return typeof text === 'string' ? text.trim() : ''
+}
+/** A title in plain words: feeds hold HTML in it. */
+const plain = (v: El) =>
+  oneLine(decode(own(v).replace(/<\/?(?:a|b|br|code|em|i|span|strong|sub|sup)\b[^<>]*>/gi, '')))
+
+/** An RSS or Atom feed's name, and its articles with the newest first. */
+function parse(text: string, url: string) {
+  const doc = Bun.XML.parse(text.trim())
+  const [root] = Object.values(doc)
+  const top = child(root, 'channel') ?? root
+  const items = [child(top, 'item'), child(root, 'item'), child(root, 'entry')].flatMap(many)
+  const articles = items.map((it): Article => {
+    // RSS has the link as words; Atom has several, with their use.
+    const links = many(child(it, 'link'))
+    const page = links.find((l) => ['', 'alternate'].includes(own(child(l, '@rel'))))
+    const id = own(child(it, 'guid') ?? child(it, 'id'))
+    const link = own(page) || own(child(page, '@href')) || (/^https?:/.test(id) ? id : '')
+    const at = ['pubDate', 'published', 'updated', 'dc:date'].map((n) => own(child(it, n)))
+    return {
+      id,
+      title: cut(plain(child(it, 'title')), 300),
+      link: link && URL.canParse(link, url) ? new URL(link, url).href : '',
+      at: Date.parse(at.find(Boolean) ?? '') || 0,
+    }
+  })
+  return {
+    title: cut(plain(child(top, 'title')), 80) || new URL(url).host,
+    articles: articles.filter((a) => a.title || a.link).toSorted((a, b) => b.at - a.at),
+  }
+}

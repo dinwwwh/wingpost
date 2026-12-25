@@ -1,0 +1,219 @@
+// New articles of a blog become drafts, or posts in the queue.
+import { beforeEach, describe, expect, test } from 'bun:test'
+
+import { browser, login, openBrowser, s, see, shot, track, up } from './browser'
+import { type Client, connectAll, phoneKeys, serverDb, signIn, until } from './harness'
+
+openBrowser()
+
+const FEED = 'https://files.example/feed.xml'
+let c: Client
+beforeEach(async () => {
+  c = await signIn(s, 'full', 'Laptop')
+  await connectAll(c)
+  await c.ok('settings.finishSetup')
+  for (const p of await posts()) await c.ok('posts.remove', { id: p.id })
+  for (const f of await c.ok('feeds.list')) await c.ok('feeds.remove', { id: f.id })
+  up.state.feeds = {}
+})
+const posts = (): Promise<any[]> => c.ok('posts.list', {})
+const texts = async () => (await posts()).map((p): string => p.text).toSorted()
+
+type Item = { n: number | string; title?: string; days?: number }
+const item = ({ n, title = `Article ${n}`, days = 0 }: Item) =>
+  `<item><title>${title}</title><link>https://blog.example/${n}</link><guid isPermaLink="false">id-${n}</guid>
+  <pubDate>${new Date(Date.now() - days * 86400_000).toUTCString()}</pubDate></item>`
+const rss = (...items: Item[]) =>
+  `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0"><channel><title>Ana&#8217;s notes</title><link>https://blog.example</link>${items.map(item).join('')}</channel></rss>`
+
+/** The 30 minutes until the next look are over; waits until it is done. */
+async function look() {
+  const db = serverDb(s)
+  try {
+    expect(
+      db.run("UPDATE jobs SET run_at = 0 WHERE kind = 'feeds' AND status = 'pending'").changes,
+    ).toBe(1)
+    const next = db.query(
+      "SELECT 1 FROM jobs WHERE kind = 'feeds' AND status = 'pending' AND run_at > ?",
+    )
+    await until(async () => !!next.get(Date.now()))
+  } finally {
+    db.close()
+  }
+}
+const follow = (url = FEED, more = {}) =>
+  c.ok('feeds.add', { url, channels: ['x', 'bluesky'], queue: false, ...more })
+
+describe('new articles from a blog', () => {
+  test('the blog is added by its address, and each new article becomes one draft', async () => {
+    up.state.feeds['/blog/feed'] = rss({ n: 1, title: 'Hello world' })
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 1100 } }))
+    await login(page, 'full', 'Notebook')
+    await page.goto(`${s.base}/settings/general`)
+    await page.getByRole('button', { name: 'Add a blog' }).click()
+    const blog = page.getByLabel('Address of the blog or its feed')
+    await blog.fill('files.example/dot.png')
+    await page.getByRole('checkbox', { name: 'Bluesky' }).check()
+    const add = page.getByRole('button', { name: 'Add', exact: true })
+    await add.click()
+    await see(page.locator('.toast'), 'No feed found there')
+    await blog.fill('files.example/blog')
+    await shot(page, 'blog-new')
+    await add.click()
+    await see(page.locator('.feed'), 'Ana’s notes')
+    await see(page.locator('.feed'), 'As drafts. Newest now: Hello world')
+    await shot(page, 'blog')
+
+    // What it had already is no news.
+    await look()
+    expect(await texts()).toEqual([])
+
+    up.state.feeds['/blog/feed'] = rss(
+      { n: 3, title: 'Tom &amp;amp; Ana&amp;#8217;s <![CDATA[<em>best</em> bread]]>' },
+      { n: 2 },
+      { n: 1, title: 'Hello world' },
+    )
+    const phone = phoneKeys()
+    await c.ok('push.subscribe', { endpoint: 'https://push.example/phone', keys: phone.keys })
+    up.clear()
+    await look()
+    const drafts = await posts()
+    expect(await texts()).toEqual([
+      'Article 2\n\nhttps://blog.example/2',
+      'Tom & Ana’s best bread\n\nhttps://blog.example/3',
+    ])
+    expect(drafts[0]).toMatchObject({ status: 'draft', channels: ['bluesky'], scheduledAt: null })
+    const [sent] = await until(async () => {
+      const x = up.find((x) => x.path === '/phone')
+      return x.length > 0 && x
+    })
+    expect(phone.read(sent.body)).toMatchObject({ title: 'Ana’s notes wrote 2 drafts' })
+    const [entry] = await c.ok('audit.list', { action: 'post.draft' })
+    expect(entry).toMatchObject({ actor: 'System' })
+
+    // Never twice: not the next time, with its title or its id changed, nor back after a while.
+    await look()
+    up.state.feeds['/blog/feed'] = rss({ n: 3, title: 'Tom and Ana' }, { n: 1 })
+    await look()
+    up.state.feeds['/blog/feed'] = rss({ n: 2 }).replace('id-2', 'https://blog.example/?p=2')
+    await look()
+    expect(await texts()).toHaveLength(2)
+
+    // Removed, its posts are kept and no more come.
+    await page.reload()
+    await page.getByRole('button', { name: 'Remove Ana’s notes' }).click()
+    await page.getByRole('button', { name: 'Click again to remove' }).press('Enter')
+    await see(page.locator('.toast'), 'Its posts are kept')
+    up.state.feeds['/blog/feed'] = rss({ n: 4 })
+    await look()
+    expect(await texts()).toHaveLength(2)
+  })
+
+  test('articles go to the queue when asked; one that cannot go out waits as a draft', async () => {
+    up.state.feeds['/feed.xml'] = rss()
+    await follow(FEED, { queue: true })
+    up.state.feeds['/feed.xml'] = rss(
+      { n: 1 },
+      { n: 2, title: 'Long '.repeat(70).trim() },
+      { n: 3, days: 1 },
+    )
+    await look()
+    const all = await posts()
+    const by = (n: number) => all.find((p) => p.text.endsWith(`/${n}`))
+    expect(by(2).status).toBe('draft')
+    expect([by(1).status, by(3).status]).toEqual(['scheduled', 'scheduled'])
+    // The one written first goes out first.
+    expect(+new Date(by(3).scheduledAt)).toBeLessThan(+new Date(by(1).scheduledAt))
+    // A channel removed since is left out.
+    await c.ok('channels.remove', { id: 'bluesky' })
+    up.state.feeds['/feed.xml'] = rss({ n: 4 }, { n: 1 })
+    await look()
+    const last = (await posts()).find((p) => p.text.endsWith('/4'))
+    expect(last).toMatchObject({ status: 'scheduled', channels: ['x'] })
+    const said = await c.ok('audit.list', { action: 'settings.*' })
+    expect(said[0].summary).toBe('New articles from Ana’s notes go to the queue for X, Bluesky')
+  })
+
+  test('a blog that moves and names all its old articles anew does not fill the drafts', async () => {
+    up.state.feeds['/feed.xml'] = rss({ n: 1, days: 30 })
+    await follow()
+    up.state.feeds['/feed.xml'] = rss(
+      ...Array.from({ length: 30 }, (_, i) => ({ n: `new-${i}`, days: i + 7.5 })),
+    )
+    await look()
+    expect(await texts()).toEqual([])
+    // Of many new at once, the five newest.
+    up.state.feeds['/feed.xml'] = rss(
+      ...Array.from({ length: 9 }, (_, i) => ({ n: i, days: (9 - i) / 2 })),
+    )
+    await look()
+    expect((await texts()).map((t) => t.at(-1))).toEqual(['4', '5', '6', '7', '8'])
+    await look()
+    expect(await texts()).toHaveLength(5)
+  })
+
+  test('Atom, RSS 1.0 and feeds in an older character set are read too', async () => {
+    const atom = (...n: number[]) =>
+      `<?xml version="1.0"?><!-- made by hand --><feed xmlns="http://www.w3.org/2005/Atom"><title>Atom</title>${n
+        .map(
+          (i) =>
+            `<entry><title type="html">AT&amp;amp;T ${i}</title><link rel="edit" href="/edit/${i}"/><link rel="alternate" href="/a/${i}"/><id>tag:${i}</id><updated>${new Date().toISOString()}</updated></entry>`,
+        )
+        .join('')}</feed>`
+    const rdf = (...n: number[]) =>
+      `<rdf:RDF xmlns:rdf="r"><channel><title>Old</title></channel>${n
+        .map((i) => `<item><title>Old ${i}</title><link>https://old.example/${i}</link></item>`)
+        .join('')}</rdf:RDF>`
+    // "Привет" as an old Russian server writes it.
+    const cyrillic = (...n: number[]) =>
+      Buffer.concat([
+        Buffer.from('<?xml version="1.0" encoding="windows-1251"?><rss><channel>'),
+        ...n.map((i) =>
+          Buffer.concat([
+            Buffer.from('<item><title>'),
+            Buffer.from([0xcf, 0xf0, 0xe8, 0xe2, 0xe5, 0xf2]),
+            Buffer.from(`</title><link>https://ru.example/${i}</link></item>`),
+          ]),
+        ),
+        Buffer.from('</channel></rss>'),
+      ])
+    const set = (...n: number[]) =>
+      Object.assign(up.state.feeds, {
+        '/atom': atom(...n),
+        '/rdf': rdf(...n),
+        '/ru': cyrillic(...n),
+      })
+    set(1)
+    for (const p of ['atom', 'rdf', 'ru']) await follow(`https://files.example/${p}`)
+    set(2, 1)
+    await look()
+    expect(await texts()).toEqual([
+      'AT&T 2\n\nhttps://files.example/a/2',
+      'Old 2\n\nhttps://old.example/2',
+      'Привет\n\nhttps://ru.example/2',
+    ])
+  })
+
+  test('a feed that stops working says so in Settings, and goes on once it is back', async () => {
+    up.state.feeds['/feed.xml'] = rss({ n: 1 })
+    await follow()
+    expect(await c.err('feeds.add', { url: FEED, channels: ['x'], queue: false })).toContain(
+      'in the list already',
+    )
+    delete up.state.feeds['/feed.xml']
+    await look()
+    expect((await c.ok('feeds.list'))[0].error).toContain('(404)')
+    up.state.feeds['/feed.xml'] = '<rss><channel><item>'
+    await look()
+    expect((await c.ok('feeds.list'))[0].error).toContain('not valid RSS or Atom')
+    up.state.feeds['/feed.xml'] = rss({ n: 2 }, { n: 1 })
+    await look()
+    const [f] = await c.ok('feeds.list')
+    expect(f).toMatchObject({ error: null, newest: 'Article 2' })
+    expect(await texts()).toHaveLength(1)
+    // An address inside your network is never read.
+    expect(
+      await c.err('feeds.add', { url: 'http://127.0.0.1/', channels: ['x'], queue: false }),
+    ).toContain('private address')
+  })
+})

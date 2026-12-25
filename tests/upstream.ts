@@ -247,6 +247,8 @@ export function startUpstream() {
     },
     /** The accounts' profile picture (a 1 px PNG when unset). */
     avatar: null as Blob | null,
+    /** What files.example answers for these paths: a blog's feed. */
+    feeds: {} as Record<string, string | Buffer<ArrayBuffer>>,
     /** The picture of the page at files.example/hero, when set. */
     heroPicture: null as Blob | null,
   }
@@ -1840,6 +1842,14 @@ export function startUpstream() {
         // Minified: no quotes.
         if (p === '/unquoted')
           return page('<title>Fallback</title><meta property=og:title content=Unquoted>')
+        // A blog, which names its feed, and what a test put in the feed.
+        if (p === '/blog')
+          return new Response(
+            '<!doctype html><title>Notes</title><link rel="stylesheet" href="/a.css"><link rel="alternate" type="application/rss+xml" href="/blog/feed?a=1&amp;b=2">',
+            { headers: { 'content-type': 'text/html' } },
+          )
+        if (state.feeds[p])
+          return new Response(state.feeds[p], { headers: { 'content-type': 'text/xml' } })
       }
       if (host === 'news.example') {
         if (p === '/2026/post')

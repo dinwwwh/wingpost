@@ -30,6 +30,17 @@ const waiting = (): Promise<any[]> => c.ok('posts.list', { status: ['scheduled']
 const clock = (t: Date | string) =>
   new Date(t).toLocaleTimeString('en-GB', { timeZone: ZONE, timeStyle: 'short' })
 
+/** Makes a waiting post's turn come now. It must have one: a post without it would never go out. */
+function comeDue(id: string) {
+  const db = serverDb(s)
+  const { changes } = db.run('UPDATE jobs SET run_at = ? WHERE dedupe_key = ?', [
+    Date.now(),
+    `post:${id}`,
+  ])
+  db.close()
+  expect(changes).toBe(1)
+}
+
 /** Schedules a post, then makes its time `was`, with its turn come now. */
 async function due(was: Date, more: object) {
   const p = await c.ok('posts.save', {
@@ -41,8 +52,8 @@ async function due(was: Date, more: object) {
   })
   const db = serverDb(s)
   db.run('UPDATE posts SET scheduled_at = ? WHERE id = ?', [+was, p.id])
-  db.run('UPDATE jobs SET run_at = ? WHERE dedupe_key = ?', [Date.now(), `post:${p.id}`])
   db.close()
+  comeDue(p.id)
   return p.id as string
 }
 
@@ -108,11 +119,23 @@ describe('a post that repeats', () => {
   })
 
   test('three weeks late, it goes out once, and next at a time still to come', async () => {
+    const text = 'Three weeks late'
+    const out = async () =>
+      (await c.ok('posts.list', { status: ['published', 'failed'] })).filter(
+        (p: any) => p.text === text,
+      )
     const was = new Date(Date.now() - 20 * DAY)
-    await waitForPost(c, await due(was, { repeat: 'week' }), 'published')
+    await waitForPost(c, await due(was, { text, repeat: 'week' }), 'published')
     const next = await waiting()
     expect(next).toHaveLength(1)
     expect(dayIn(ZONE, new Date(next[0].scheduledAt))).toBe(dayIn(ZONE, +was + 21 * DAY))
+    expect(await out()).toHaveLength(1)
+
+    // The next one goes out too, and one more waits after it.
+    comeDue(next[0].id)
+    await waitForPost(c, next[0].id, 'published')
+    expect(await waiting()).toHaveLength(1)
+    expect(await out()).toHaveLength(2)
   })
 
   test('keeps its time of day when the clocks change, and its day of the month', async () => {
