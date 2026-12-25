@@ -116,6 +116,13 @@ a.ghost {
   margin-top: 6px;
 }
 
+/* Calendar: without the colours' names, the views stay on the same line on a tablet. */
+@media (max-width: 1270px) {
+  .legend {
+    display: none;
+  }
+}
+
 /* Queue: an open time, with the channels it is free on when that is not all of them */
 .qopen-chip {
   display: inline-flex;
@@ -2678,4 +2685,67 @@ textarea,
 .pvi-song {
   display: block;
   font-weight: 400;
+}
+
+/* A tablet: columns stay beside each other instead of falling under one another. */
+@media (min-width: 641px) {
+  .cal-in {
+    min-width: 0;
+  }
+  .an-2 {
+    grid-template-columns: repeat(auto-fit, minmax(min(480px, 100%), 1fr));
+  }
+  .kpis {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .kpi:first-child {
+    padding-left: 0;
+  }
+  .kpi:last-child {
+    border-right: 0;
+  }
+  .chan {
+    flex-wrap: nowrap;
+  }
+  .chan-list {
+    flex: 0 0 clamp(236px, 36%, 300px);
+  }
+}
+@media (min-width: 641px) and (max-width: 979px) {
+  .ib {
+    display: grid;
+    grid-template: auto minmax(0, 1fr) / 280px minmax(0, 1fr);
+    height: max(500px, calc(100dvh - 200px));
+  }
+  .ib-list,
+  .ib-pane {
+    max-height: none;
+  }
+  /* With no conversation open, the list has the whole width. */
+  .ib-list:last-child {
+    grid-column: 1 / -1;
+    border-right: 0;
+  }
+  .ib-filters {
+    grid-column: 1 / -1;
+    flex-flow: row wrap;
+    padding: 10px 0;
+    gap: 6px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .fi {
+    width: auto;
+    border: 1px solid var(--line2);
+  }
+  .fsec {
+    display: none;
+  }
+  .med-prev {
+    max-width: 420px;
+  }
+  /* A day is as wide as the time: the post itself tells its channels. */
+  .ev-chs {
+    display: none;
+  }
 }

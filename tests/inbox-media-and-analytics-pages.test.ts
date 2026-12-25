@@ -1099,8 +1099,7 @@ describe('the inbox, media and analytics pages', () => {
           return b.y >= 0 && b.y + b.height <= 800
         })
       }
-      // A laptop, where the list and the detail sit side by side, and a tablet, where the detail
-      // wraps under the list.
+      // A laptop, and a tablet, where the inbox's filters go above and a file's details below.
       for (const width of [1280, 800]) {
         const page = track(await browser.newPage({ viewport: { width, height: 800 } }))
         await page.goto(fresh.base)

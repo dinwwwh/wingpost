@@ -40,7 +40,7 @@ export function Sheet({ onClose }: { onClose: () => void }) {
     ...p,
     channels: own[i].length ? own[i] : picked,
   }))
-  const split = own.some((ids) => ids.length)
+  const named = own.filter((ids) => ids.length).length
   // Sent again after a lost answer, the same rows are added once. Changed rows are new ones.
   const [key, setKey] = React.useState(newKey)
   const change = (rows: string, channels = sel) => {
@@ -122,8 +122,12 @@ export function Sheet({ onClose }: { onClose: () => void }) {
         <button type="button" className="btn sm gd-link" onClick={() => file.current?.click()}>
           <Icon n="upload" /> Open a CSV file
         </button>
-        <div className="cm-label">{split ? 'Post the others to' : 'Post to'}</div>
-        <PickChannels from={chans} sel={sel} onChange={(ids) => change(raw, ids)} />
+        {(!named || named < own.length) && (
+          <>
+            <div className="cm-label">{named ? 'Post the others to' : 'Post to'}</div>
+            <PickChannels from={chans} sel={sel} onChange={(ids) => change(raw, ids)} />
+          </>
+        )}
         {posts.length > 0 && (
           <ol className="sheet-rows" aria-label="Posts found">
             {posts.slice(0, SHOWN).map((p, i) => (
@@ -135,7 +139,7 @@ export function Sheet({ onClose }: { onClose: () => void }) {
                 {p.files.length > 0 && (
                   <span className="muted small">{plural(p.files.length, 'file')}</span>
                 )}
-                {split && (
+                {named > 0 && (
                   <span className="sheet-to">
                     {chans
                       .filter((c) => p.channels.includes(c.id))
