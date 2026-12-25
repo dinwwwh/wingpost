@@ -232,11 +232,16 @@ async function read(inst: Instance, address: string) {
     const link = text
       .match(/<link\b[^<>]*>/gi)
       ?.find((tag) => /^application\/(rss|atom)\+xml/i.test(attr(tag, 'type') ?? ''))
-    const href = link && attr(link, 'href')
-    if (!href || !URL.canParse(decode(href), url))
+    const named = link && attr(link, 'href')
+    // WordPress has it there, also when the page does not say so.
+    const at = named ? decode(named) : `${url.replace(/\/$/, '')}/feed`
+    if (URL.canParse(at, url)) url = new URL(at, url).href
+    text = await get(inst, url).catch((e) => {
+      if (named) throw e
+      return ''
+    })
+    if (!isFeed(text))
       throw new Error('No feed found there. Enter the address of its RSS or Atom feed.')
-    url = new URL(decode(href), url).href
-    text = await get(inst, url)
   }
   try {
     return { url, ...parse(text, url) }

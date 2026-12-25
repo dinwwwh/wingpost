@@ -320,6 +320,12 @@ describe('new articles from a blog', () => {
     ).toContain('No feed found there')
   })
 
+  test('a WordPress blog that does not name its feed is found all the same', async () => {
+    up.state.feeds = { '/ana/': '<title>Ana writes</title>', '/ana/feed': rss() }
+    await follow('https://files.example/ana/')
+    expect((await c.ok('feeds.list'))[0].title).toBe('Ana’s notes')
+  })
+
   test('a channel that is not there cannot be picked', async () => {
     up.state.feeds['/feed.xml'] = rss()
     const post = { url: FEED, queue: false, text: '{link}', channels: ['x', 'gone'] }
