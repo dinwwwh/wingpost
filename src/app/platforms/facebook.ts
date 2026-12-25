@@ -146,12 +146,13 @@ async function uploadPhoto(ctx: PlatformCtx, pageId: string, m: MediaFile): Prom
  * takes any file at first; one it cannot use never shows, and only its status says so.
  */
 async function processed(ctx: PlatformCtx, id: string, file: string): Promise<string | undefined> {
-  let v: any
+  let post: string | undefined
   let missed = 0
   // About 3 minutes: a long video still processing then is out all the same.
   for (let n = 0; n < 38; n++) {
     await pollWait(ctx, n)
-    v = await graph(ctx, id, { params: { fields: 'status,post_id' } }).catch(() => null)
+    const v = await graph(ctx, id, { params: { fields: 'status,post_id' } }).catch(() => null)
+    post = v?.post_id ?? post
     const phases = [v?.status?.uploading_phase, v?.status?.processing_phase]
     const state = v?.status?.video_status
     if (state === 'error' || phases.some((p) => p?.status === 'error')) {
@@ -164,7 +165,7 @@ async function processed(ctx: PlatformCtx, id: string, file: string): Promise<st
     // Not told now and then: the id is worth asking again for.
     if (state === 'ready' || (!state && ++missed > 3)) break
   }
-  return v?.post_id
+  return post
 }
 
 /** Labels a post as made with AI: Facebook takes that only for a post already out. */

@@ -164,14 +164,17 @@ const partOf = (inst: Instance, id: string) => inst.files.path(`${id}.part`)
  */
 export async function upload(
   inst: Instance,
-  actor: Actor,
+  /** Null when Wingpost adds it by itself. */
+  actor: Actor | null,
   /** The file, or the id its pieces were sent under. */
   data: Response | string,
   fileName: string,
   alt = '',
   // Why the file may no longer be added once it is in: an agent's tool blocked meanwhile, say.
   stopped = (): string | undefined =>
-    inst.auth.active(actor) ? undefined : 'This sign-in was ended, so the file was not added.',
+    !actor || inst.auth.active(actor)
+      ? undefined
+      : 'This sign-in was ended, so the file was not added.',
   /** The file this one was cropped from. */
   of?: string | null,
 ) {

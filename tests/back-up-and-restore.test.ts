@@ -1450,18 +1450,17 @@ test.each([
     [...BIN, 'serve', '--data', s.dataDir, '--port', String(freePort()), '--host', '127.0.0.1'],
     { env: process.env, stdout: 'ignore', stderr: 'ignore' },
   )
-  // The power goes while it keeps a copy of the data from before, or once its note is dealt with.
-  const note = () => existsSync(join(backups, 'restored.json'))
-  if (when === 'copy')
-    await until(
-      async () => readdirSync(backups).some((f) => f.startsWith('pre-restore-')),
-      20_000,
-      1,
-    )
-  else {
-    await until(async () => note(), 20_000, 0)
-    while (note());
-  }
+  // The power goes while it keeps a copy of the data from before, or the moment nothing is left of
+  // the restore: neither what was asked for, nor its unpacked files, nor its note.
+  const left = ['restore-pending.tar', '../.restore', 'restored.json']
+  await until(
+    async () =>
+      when === 'copy'
+        ? readdirSync(backups).some((f) => f.startsWith('pre-restore-'))
+        : !left.some((f) => existsSync(join(backups, f))),
+    20_000,
+    0,
+  )
   p.kill('SIGKILL')
   await p.exited
   const s2 = await startServer({ dataDir: s.dataDir })

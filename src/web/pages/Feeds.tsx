@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
-import { Chips, TickChannels } from '../ctx'
+import { Chips, TickChannels, useApp } from '../ctx'
 import { api, orpc } from '../lib'
 import { act, ConfirmButton, Seg, useOneAtATime } from '../ui'
 
@@ -75,6 +75,7 @@ function EditFeed({ feed, onClose }: { feed?: Feed; onClose: () => void }) {
   const [then, setThen] = React.useState<'draft' | 'queue'>(feed?.queue ? 'queue' : 'draft')
   const [text, setText] = React.useState(feed?.text ?? '{title}\n\n{link}')
   const [saving, one] = useOneAtATime()
+  const photo = useApp().state.channels.find((c) => sel.includes(c.id) && c.media.needed)
   return (
     <form
       className="grp-edit"
@@ -109,6 +110,11 @@ function EditFeed({ feed, onClose }: { feed?: Feed; onClose: () => void }) {
       <div className="field">
         <span className="flabel">Channels</span>
         <TickChannels sel={sel} onPick={setSel} />
+        {photo && (
+          <span className="fhelp">
+            {photo.name} needs a photo, so each post gets the picture of its article.
+          </span>
+        )}
       </div>
       <label className="field">
         <span className="flabel">Text of each post</span>

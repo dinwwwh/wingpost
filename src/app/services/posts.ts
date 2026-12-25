@@ -445,7 +445,7 @@ export function saveFrom(
   inst: Instance,
   from: string,
   queue: boolean,
-  input: Pick<SaveInput, 'channels' | 'text'>,
+  input: Pick<SaveInput, 'channels' | 'text' | 'media'>,
 ) {
   const put = (action: 'queue' | 'draft') => {
     const p = store(inst, { ...input, action }, from)
