@@ -276,6 +276,8 @@ export interface Platform {
   maxHashtags?: number
   /** Different stocks ("$AAPL") one post may hold (X: 1). */
   maxCashtags?: number
+  /** What a post with a link costs, where that is much more than one without (X). */
+  linkCost?: string
   /** @mentions one post may hold (Instagram: 20). */
   maxMentions?: number
   about: string

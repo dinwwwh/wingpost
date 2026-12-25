@@ -292,6 +292,7 @@ function through(
     impressions: true,
     // A limit of X's ordinary apps; Zernio's has its own terms.
     maxCashtags: undefined,
+    linkCost: undefined,
     // Zernio splits nothing: a Facebook or LinkedIn thread is joined, and one comment goes under it.
     threads: thread ? 'replies' : false,
     // Files go to Zernio, so this server need not be reachable from the internet.

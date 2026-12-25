@@ -327,6 +327,8 @@ const ALL: Tool[] = [
         threads: c.threads,
         comment_limit: c.commentLimit,
         first_comment: c.firstComment,
+        // An override without the link saves the person money.
+        link_cost: c.linkCost ?? undefined,
       })),
   },
   {
