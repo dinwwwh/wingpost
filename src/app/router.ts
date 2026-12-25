@@ -476,6 +476,20 @@ const appRouter = {
       const items = media.list(context.inst)
       return { items, bytes: items.reduce((n, m) => n + m.size, 0) }
     }),
+    /** For a spreadsheet that names its files by their links. */
+    fromLink: draft
+      .input(
+        z.object({
+          url: z
+            .string()
+            .max(4000)
+            .refine((u) => URL.canParse(u), 'This is not a link.'),
+          wait: z.string().optional(),
+        }),
+      )
+      .handler(({ input: { url, wait }, context: { inst, actor } }) =>
+        longWork(inst, wait, () => media.fromLink(inst, actor, url)),
+      ),
     setAlt: draft
       .input(
         z.object({

@@ -3,10 +3,9 @@ import { z } from 'zod'
 import type { Actor } from '../../core/auth/provider'
 import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
-import { openPublic } from '../../core/public-fetch'
 import { type Scope, SCOPES } from '../../core/scopes'
 import { hasWords } from '../../core/words'
-import { MAX_ALT, MAX_UPLOAD } from '../platforms/count'
+import { MAX_ALT } from '../platforms/count'
 import { addDays, fromZoned, isDate, isTime } from '../time'
 import * as analytics from './analytics'
 import * as channels from './channels'
@@ -784,7 +783,7 @@ const ALL: Tool[] = [
       const data =
         b64 !== undefined
           ? new Response(Buffer.from(b64, 'base64'))
-          : await openPublic(inst, a.url, MAX_UPLOAD)
+          : await media.openLink(inst, a.url)
       // upload() reads the type from the bytes.
       const m = await media.upload(inst, actor, data, a.name, a.alt ?? '', () => {
         const why = stopped()

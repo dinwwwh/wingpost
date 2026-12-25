@@ -474,6 +474,8 @@ export const draftsInput = z.object({
         text: saveInput.shape.text,
         scheduledAt: z.date().nullable(),
         channels: saveInput.shape.channels,
+        media: saveInput.shape.media,
+        firstComment: saveInput.shape.firstComment,
       }),
     )
     .min(1)
