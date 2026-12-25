@@ -2782,7 +2782,7 @@ describe('publishing a post', () => {
     await c.ok('settings.saveGeneral', { timezone: 'America/New_York' })
     await c.ok('channels.setPostingTimes', {
       id: 'bluesky',
-      times: ['01:30', '02:30', '03:30', '09:00'],
+      times: ['01:30', '02:30', '03:00', '03:30', '09:00'],
     })
     const open = async (date: string, channels?: string[]): Promise<any[]> =>
       (await c.ok('posts.openTimes', { dates: [date], channels }))[date]
@@ -2798,10 +2798,16 @@ describe('publishing a post', () => {
     // offered once, as the 3:30 it is.
     expect(await iso(spring)).toEqual({
       '01:30': `${spring}T06:30:00.000Z`,
+      '03:00': `${spring}T07:00:00.000Z`,
       '03:30': `${spring}T07:30:00.000Z`,
       '09:00': `${spring}T13:00:00.000Z`,
     })
-    expect((await open(spring)).filter((t) => t.time === '03:30')).toHaveLength(1)
+    expect((await open(spring, ['bluesky'])).map((t) => t.time)).toEqual([
+      '01:30',
+      '03:00',
+      '03:30',
+      '09:00',
+    ])
     // In November 01:30 happens twice; the first one (EDT) is used.
     expect((await iso(fall))['01:30']).toBe(`${fall}T05:30:00.000Z`)
     expect((await iso(fall))['09:00']).toBe(`${fall}T14:00:00.000Z`)

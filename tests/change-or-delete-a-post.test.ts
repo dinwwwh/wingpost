@@ -673,11 +673,18 @@ describe('changing the words of a published post', () => {
     const p = await publish({ channels: ['mastodon'], text: 'Hi' })
     const change = (text: string) =>
       c.call('posts.reword', { id: p.id, channels: ['mastodon'], text })
-    const both = await Promise.all([change('From the phone'), change('From the laptop')])
-    const [no] = both.filter((r) => r.error)
-    expect(no.error!.message).toBe('Its text is being changed right now.')
-    expect(up.state.edits).toHaveLength(1)
-    expect((await words(p.id)).text).toBe(up.state.edits[0].text)
+    const { promise, resolve: answer } = Promise.withResolvers<void>()
+    const at = `/api/v1/statuses/${idOf(p, 'mastodon')}`
+    up.fail[at] = { status: 200, body: {}, lost: true, until: promise }
+    up.clear()
+    const first = change('From the phone')
+    await until(async () => up.find((x) => x.path.startsWith(at)).length > 0)
+    const second = await change('From the laptop')
+    answer()
+    expect(second.error!.message).toBe('Its text is being changed right now.')
+    expect((await first).error).toBeNull()
+    expect(up.state.edits.map((x) => x.text)).toEqual(['From the phone'])
+    expect((await words(p.id)).text).toBe('From the phone')
   })
 
   test('a channel whose sign-in has ended says so, and asks to be connected again', async () => {
@@ -1716,6 +1723,8 @@ describe('deleting a post while a platform is down, signed out or never answered
       const p = await c.ok('posts.save', { channels: [channel], text, action: 'now' })
       expect((await waitForPost(c, p.id, 'failed')).failReason).toContain('Not sure')
       up.state.behind = false
+      // Down for a moment as it is looked for: that is no reason to leave it to you.
+      if (channel === 'x') up.fail['/tweets'] = { status: 503, body: {}, method: 'GET', times: 2 }
       await c.ok('posts.remove', { id: p.id })
       await gone(p.id)
       expect(up.find((x) => x.method === 'DELETE')).toHaveLength(1)

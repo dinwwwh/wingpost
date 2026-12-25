@@ -267,11 +267,11 @@ const plain = (v: El) =>
   oneLine(decode(own(v).replace(/<\/?(?:a|b|br|code|em|i|span|strong|sub|sup)\b[^<>]*>/gi, '')))
 
 /** The words of an article with no title: a short note, as Mastodon's and micro.blog's feeds have. */
-const note = (it: El) => {
-  const html = ['description', 'summary', 'content'].map((n) => own(child(it, n))).find(Boolean)
-  const text = (html ?? '').replace(/<\/?(?:p|br|div|li)\b[^<>]*>/gi, ' ').replace(/<[^<>]*>/g, '')
-  return oneLine(decode(text))
-}
+const note = (it: El) =>
+  ['description', 'summary', 'content']
+    .map((n) => own(child(it, n)).replace(/<\/?(?:p|br|div|li)\b[^<>]*>/gi, ' '))
+    .map((html) => oneLine(decode(html.replace(/<\/?[a-z][^<>]*>/gi, ''))))
+    .find(Boolean) ?? ''
 
 /** An RSS or Atom feed's name, and its articles with the newest first. */
 function parse(text: string, url: string) {
