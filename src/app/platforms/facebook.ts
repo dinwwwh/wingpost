@@ -1,6 +1,15 @@
 import { BRAND } from '../../brand'
 import { firstLink } from './count'
-import { graphJson, insights, metaDelete, metricsOf, NoInsights, NotThere, SHOWS } from './meta'
+import {
+  graphJson,
+  insights,
+  lostStory,
+  metaDelete,
+  metricsOf,
+  NoInsights,
+  NotThere,
+  SHOWS,
+} from './meta'
 import {
   ApiError,
   jsonOrThrow,
@@ -513,9 +522,17 @@ export const facebook: Platform = {
     return { id: postId, url: `https://www.facebook.com/${pg}/posts/${pid}` }
   },
 
-  async find(ctx, { i, text, since, done }) {
-    if (!text) return undefined
+  async find(ctx, item) {
+    const { i, text, since, done, story } = item
     const { pageId } = page(ctx)
+    if (story) {
+      const { data = [] } = await graph(ctx, `${pageId}/stories`)
+      return lostStory(
+        data.map((x: any) => ({ id: x.post_id, at: new Date(Number(x.creation_time) * 1000) })),
+        item,
+      )
+    }
+    if (!text) return undefined
     const params: Record<string, string> = {
       fields: 'id,message,from',
       ...(i

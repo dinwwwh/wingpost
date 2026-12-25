@@ -41,6 +41,7 @@ export async function find(inst: Instance, ctx: PlatformCtx, post: Post, tg: Tar
     key: keyOf(post, tg.channelId, i, text),
     text,
     files: !i && mediaOf(inst, [post.id]).length > 0,
+    story: post.story,
     // A minute before: the two clocks may differ.
     since: shift(post.scheduledAt ?? post.createdAt, -60_000),
     done: tg.remoteParts ?? [],

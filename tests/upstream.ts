@@ -149,7 +149,7 @@ export function startUpstream() {
     /** Page stories, by post id: the photo's id, or the video's and how many bytes came. */
     fbStories: {} as Record<
       string,
-      { photo?: string; video?: string; bytes?: number; ai?: boolean }
+      { photo?: string; video?: string; bytes?: number; ai?: boolean; at?: number }
     >,
     /** What Facebook says of a video once it has looked at it. */
     fbVideoStatus: { video_status: 'ready' } as any,
@@ -181,6 +181,8 @@ export function startUpstream() {
     // Instagram (sign-in code good-code, app secret ig-secret; account 88, @me.insta)
     igContainers: {} as Record<string, any>,
     igNoCaption: false, // the next Instagram posts go out without their caption
+    /** Uploads still say FINISHED once they are out, as many live ones do. */
+    igStale: false,
     igPosts: [] as { id: string; container: string; at?: number }[], // newest first
     igComments: {} as Record<string, any[]>, // by post id, newest first, each with its replies
     igTokens: new Set(['ig-long']),
@@ -649,7 +651,7 @@ export function startUpstream() {
           const bytes = Number(req.headers.get('file_size'))
           if (token !== 'OAuth page-token' || req.headers.get('offset') !== '0' || !bytes)
             return json({ error: { message: 'mock: a story upload needs its headers' } }, 400)
-          state.fbStories[++seq] = { video: file, bytes }
+          state.fbStories[++seq] = { video: file, bytes, at: Date.now() }
           state.fbVideos[file] = { post: `555_${seq}`, checks: 0 }
           return json({ success: true })
         }
@@ -797,9 +799,19 @@ export function startUpstream() {
           })
           return json({ id: `v${seq}` })
         }
+        if (p.endsWith('/555/stories'))
+          return json({
+            data: Object.entries(state.fbStories)
+              .map(([post_id, x]) => ({
+                post_id,
+                status: 'PUBLISHED',
+                creation_time: String(Math.floor((x.at ?? 0) / 1000)),
+              }))
+              .toReversed(),
+          })
         // A photo story shows a photo uploaded before; a video story starts, takes the file, then ends.
         if (p.endsWith('/555/photo_stories')) {
-          state.fbStories[++seq] = { photo: body.photo_id }
+          state.fbStories[++seq] = { photo: body.photo_id, at: Date.now() }
           return json({ success: true, post_id: String(seq) })
         }
         if (p.endsWith('/555/video_stories') && body.upload_phase === 'start') {
@@ -1147,9 +1159,18 @@ export function startUpstream() {
           state.igContainers[id] = { ...body, checks: 0 }
           return json({ id })
         }
+        // Stories are not among the posts, as on Instagram.
+        const isStory = (x: { container: string }) =>
+          state.igContainers[x.container]?.media_type === 'STORIES'
+        if (p === '/v26.0/88/stories')
+          return json({
+            data: state.igPosts
+              .filter(isStory)
+              .map((x) => ({ id: x.id, timestamp: metaTime(x.at) })),
+          })
         if (p === '/v26.0/88/media')
           return json({
-            data: (state.behind ? [] : state.igPosts).map((x) => ({
+            data: (state.behind ? [] : state.igPosts.filter((x) => !isStory(x))).map((x) => ({
               id: x.id,
               caption: state.igContainers[x.container]?.caption,
               timestamp: metaTime(x.at),
@@ -1193,7 +1214,7 @@ export function startUpstream() {
           const out = state.igPosts.some((x) => x.container === one[1])
           return json({
             id: one[1],
-            status_code: busy ? 'IN_PROGRESS' : out ? 'PUBLISHED' : 'FINISHED',
+            status_code: busy ? 'IN_PROGRESS' : out && !state.igStale ? 'PUBLISHED' : 'FINISHED',
           })
         }
         if (one && state.igPosts.some((x) => x.id === one[1]))

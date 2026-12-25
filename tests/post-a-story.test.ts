@@ -79,10 +79,78 @@ describe('posting a story', () => {
     expect(container().video_url).toContain('/media/')
     const [id, story] = Object.entries(up.state.fbStories).slice(before)[0]
     expect(story.bytes).toBeGreaterThan(100)
+    expect(story.ai).toBe(false)
     expect(out.targets.find((t: any) => t.channelId === 'facebook').remoteId).toBe(id)
     // With no note, it is still named in the log.
     const [log] = await c.ok<any[]>('audit.list', { action: 'post.published' })
     expect(log.summary).toContain('“Story”')
+  })
+
+  test('a story that went out though Meta answered with an error is found, and not sent twice', async () => {
+    const c = await ready()
+    const file = await uploadPng(c, 'once.png')
+    const clip = await uploadMp4(c)
+    const error = { status: 500, body: { error: { message: 'Unknown', code: 2 } }, done: true }
+    const count = () => up.state.igPosts.length + Object.keys(up.state.fbStories).length
+    // The ones above are from long ago.
+    const age = () => {
+      for (const x of [...up.state.igPosts, ...Object.values(up.state.fbStories)]) x.at = 0
+    }
+    for (const [channel, path, id, after] of [
+      ['facebook', '/555/photo_stories', file.id, 0],
+      // A video's second call shows it.
+      ['facebook', '/555/video_stories', clip.id, 1],
+      ['instagram', '/88/media_publish', file.id, 0],
+      ['instagram', '/88/media_publish', clip.id, 0],
+    ] as const) {
+      age()
+      up.state.igStale = id === clip.id
+      const before = count()
+      up.fail[path] = { ...error, after }
+      const p = await c.ok('posts.save', {
+        channels: [channel],
+        text: 'Once',
+        story: true,
+        media: [{ id }],
+        action: 'now',
+      })
+      const { targets } = await waitForPost(c, p.id, 'published')
+      expect(targets[0].remoteUrl).toStartWith('https://www.')
+      expect(count()).toBe(before + 1)
+    }
+    up.state.igStale = false
+    // Another one made by hand just then: which is which cannot be told.
+    age()
+    up.state.fbStories['999'] = { photo: 'by hand', at: Date.now() }
+    up.fail['/555/photo_stories'] = { ...error }
+    const p = await c.ok('posts.save', {
+      channels: ['facebook'],
+      text: 'Which one',
+      story: true,
+      media: [{ id: file.id }],
+      action: 'now',
+    })
+    const { targets } = await waitForPost(c, p.id, 'failed')
+    expect(targets[0].error).toContain('Not sure Facebook got the post.')
+    await c.ok('posts.remove', { id: p.id })
+  })
+
+  test('a story deleted the same day is taken down', async () => {
+    const c = await ready()
+    const file = await uploadPng(c, 'today.png')
+    const p = await c.ok('posts.save', {
+      channels: ['facebook'],
+      text: 'Today only',
+      story: true,
+      media: [{ id: file.id }],
+      action: 'now',
+    })
+    const { targets } = await waitForPost(c, p.id, 'published')
+    up.clear()
+    await c.ok('posts.remove', { id: p.id })
+    await until(async () => (await c.call('posts.get', { id: p.id })).error?.code === 'NOT_FOUND')
+    const deleted = up.find((x) => x.method === 'DELETE').map((x) => x.path)
+    expect(deleted).toEqual([`/v25.0/${targets[0].remoteId}`])
   })
 
   test('Instagram through Facebook and through Zernio take stories too', async () => {
