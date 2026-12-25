@@ -25,11 +25,19 @@ export const tmp = (name = 'wp') => {
   return dir
 }
 
+// Test files run side by side, each worker with its own ports, below the ones the system hands out
+// (32768 on): so a port stays free until its server starts, and while that one starts again.
+const PORTS = 5000
+const FIRST = 11_000 + (Number(process.env.BUN_TEST_WORKER_ID ?? 0) % 4) * PORTS
+let turn = Math.floor(Math.random() * PORTS)
 export function freePort(): number {
-  const s = Bun.serve({ port: 0, fetch: () => new Response() })
-  const p = s.port!
-  void s.stop(true)
-  return p
+  for (;;) {
+    const port = FIRST + (turn++ % PORTS)
+    try {
+      void Bun.serve({ port, fetch: () => new Response() }).stop(true)
+      return port
+    } catch {} // In use.
+  }
 }
 
 export type Server = Awaited<ReturnType<typeof startServer>>
@@ -177,8 +185,8 @@ export async function startServer(
     })()
   const base = url.endsWith('/') ? url : url + '/'
   if (!opts.cmd) {
-    // The port was free a moment ago, but a server from a test file running alongside may take it
-    // first: then another server would answer here. Start again on another port.
+    // The port was free a moment ago, but another program may take it first: then that one would
+    // answer here. Start again on another port.
     const until = Date.now() + 20_000
     while (!log.includes(' listening on ') && proc.exitCode === null && Date.now() < until)
       await Bun.sleep(20)
