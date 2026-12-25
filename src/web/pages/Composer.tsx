@@ -74,6 +74,7 @@ type Copy = Pick<
   | 'poll'
   | 'ai'
   | 'collaborators'
+  | 'trial'
 > & {
   media: M[]
 }
@@ -156,6 +157,7 @@ type Unsent = {
   poll?: Poll
   ai?: boolean | null
   collabs?: string
+  trial?: boolean
   channels?: string[]
   // A new post's time, and its save key once a save was sent: sent again, it is the post it may
   // have made already.
@@ -229,6 +231,7 @@ const asSaved = (post: Copy): Unsent => ({
   poll: post.poll ?? undefined,
   ai: post.ai,
   collabs: withAt(post.collaborators) || undefined,
+  trial: post.trial || undefined,
   channels: post.channels.toSorted(),
 })
 function readUnsent(post: Post | null): Unsent | null {
@@ -337,6 +340,7 @@ function Editor({
   const asked = poll ? pollSent(poll) : null
   // Null: nobody is invited.
   const [collabs, setCollabs] = React.useState(start?.collabs ?? null)
+  const [trial, setTrial] = React.useState(!!start?.trial)
   // Null: as its files say.
   const [aiPick, setAi] = React.useState(start?.ai ?? null)
   React.useEffect(() => {
@@ -383,6 +387,7 @@ function Editor({
     poll: asked ?? undefined,
     ai: aiPick,
     collabs: withAt(usernames(collabs ?? '')) || undefined,
+    trial: trial || undefined,
   }
   React.useEffect(() => {
     if (init.copy) return
@@ -406,6 +411,7 @@ function Editor({
     poll,
     aiPick,
     collabs,
+    trial,
     chosen,
     date,
     time,
@@ -516,7 +522,12 @@ function Editor({
         : thread.length && asOne
           ? `${asOne}.`
           : ''
-  const canInvite = !story && selC.some((c) => c.collaborators)
+  // One video, alone, where a channel has trial reels. Those are shared with nobody.
+  const trialC = selC.filter((c) => c.trial)
+  const canTry =
+    !story && !collabs && media.length === 1 && media[0].kind === 'video' && trialC.length > 0
+  const trying = canTry && trial
+  const canInvite = !story && !trying && selC.some((c) => c.collaborators)
   const invited = canInvite ? usernames(collabs ?? '') : []
   const canFc = !story && selC.some((c) => c.firstComment)
   // What a post can have besides its text and files: a button each, and once on, a part of its own.
@@ -563,6 +574,16 @@ function Editor({
       set: (on: boolean) => {
         setCollabs(on ? '' : null)
         if (on) setPv(selC.find((c) => c.collaborators)!.id)
+      },
+    },
+    {
+      id: 'trial',
+      name: 'Trial reel',
+      can: canTry,
+      on: trial,
+      set: (on: boolean) => {
+        setTrial(on)
+        if (on) setPv(trialC[0].id)
       },
     },
     {
@@ -644,6 +665,7 @@ function Editor({
     poll: asked,
     ai: aiPick,
     collaborators: invited,
+    trial: trying,
     media: media.map((m) => ({ id: m.id, alt: m.alt })),
     // Null when cleared, so Schedule asks for a time rather than keeping the old one. A draft with
     // no time keeps none unless one is picked here.
@@ -1391,6 +1413,14 @@ function Editor({
               </p>
             </Extra>
           )}
+          {trying && (
+            <Extra {...extra('trial')}>
+              <p className="muted small">
+                Instagram shows it only to people who do not follow you, and to your followers too
+                if it does well. Your account needs about 200 followers.
+              </p>
+            </Extra>
+          )}
           {media.length > 0 && ai && (readOnly || aiC.length > 0) && (
             <Extra {...extra('ai')}>
               <p className="muted small">
@@ -1543,6 +1573,7 @@ function Editor({
                   poll: asked,
                   ai: aiPick,
                   collaborators: usernames(collabs ?? ''),
+                  trial,
                   media,
                   channels: sel,
                 },

@@ -277,6 +277,7 @@ export function instagramPosting(meta: MetaApi) {
     story: STORY,
     aiLabel: 'all',
     collaborators: true,
+    trial: true,
     covers: true,
     inboxEvery: 15,
 
@@ -338,6 +339,10 @@ export function instagramPosting(meta: MetaApi) {
               media_type: 'REELS',
               video_url: mediaLink(one, 'Instagram'),
               ...whole,
+              // Followers get it too once it does well, or when the person shares it in the app.
+              trial_params: post.trial
+                ? JSON.stringify({ graduation_strategy: 'SS_PERFORMANCE' })
+                : undefined,
               // Else its cover is the first frame, often a black one.
               thumb_offset: one.cover == null ? undefined : String(Math.round(one.cover * 1000)),
             },
