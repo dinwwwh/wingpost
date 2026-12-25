@@ -253,9 +253,12 @@ export const discord: Platform = {
 
   async votes(ctx, id) {
     const { poll } = await onMessage(ctx, 'Discord poll', 'GET', id, id)
+    if (!poll) return null
+    // Left out at times, which says nothing about the votes.
+    if (!poll.results) throw new ApiError('Discord did not say the votes. Try again soon.', 503)
     const counts = new Map<number, number>(
-      poll?.results?.answer_counts?.map((x: any) => [x.id, x.count]),
+      poll.results.answer_counts.map((x: any) => [x.id, x.count]),
     )
-    return poll ? votesOf(poll.answers.map((a: any) => counts.get(a.answer_id) ?? 0)) : null
+    return votesOf(poll.answers.map((a: any) => counts.get(a.answer_id) ?? 0))
   },
 }

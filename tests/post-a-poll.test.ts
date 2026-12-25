@@ -235,6 +235,22 @@ describe('a post with a poll', () => {
     expect(errors).toEqual([])
   })
 
+  test('the poll stays as it is once the post is out somewhere: its votes are for those answers', async () => {
+    const c = await ready()
+    up.fail['social.example/api/v1/statuses'] = { status: 422, body: { error: 'Not now' } }
+    const post = { channels: ['x', 'mastodon'], text: 'Cats or dogs, again?' }
+    const poll = { options: ['Cats', 'Dogs'], days: 3 }
+    const { id } = await c.ok('posts.save', { ...post, poll, action: 'now' })
+    await waitForPost(c, id, 'failed')
+    for (const other of [{ options: ['Dogs', 'Cats'], days: 3 }, null])
+      expect(await c.err('posts.save', { ...post, id, poll: other, action: 'now' })).toBe(
+        '409 This post is out on some channels already, so its poll stays as it is.',
+      )
+    // The words may still change where it is not out.
+    await c.ok('posts.save', { ...post, id, poll, text: 'Cats or dogs, at last?', action: 'now' })
+    await waitForPost(c, id, 'published')
+  })
+
   test('the composer adds one, shows it as each channel will, and keeps it', async () => {
     const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
     await ready()

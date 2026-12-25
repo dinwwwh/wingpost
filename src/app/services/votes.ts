@@ -42,6 +42,6 @@ export async function votes(inst: Instance, id: string, channel: string): Promis
   }
   const votes = read()
   kept.set(key, { at: now, votes })
-  votes.catch(() => kept.delete(key))
+  votes.catch(() => kept.get(key)?.votes === votes && kept.delete(key))
   return votes
 }

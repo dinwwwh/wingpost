@@ -973,6 +973,17 @@ function store(inst: Instance, raw: SaveInput, createdBy: string): PostDTO {
       `This post is out on some channels already, so it stays ${existing.story ? 'a story' : 'a normal post'}.`,
       'CONFLICT',
     )
+  // Votes already cast are for the answers as they were.
+  if (
+    existing &&
+    input.poll !== undefined &&
+    JSON.stringify(input.poll) !== JSON.stringify(existing.poll) &&
+    someOut(inst, existing.id)
+  )
+    throw new UserError(
+      'This post is out on some channels already, so its poll stays as it is.',
+      'CONFLICT',
+    )
   if (input.action === 'draft' && existing && someOut(inst, existing.id))
     throw new UserError(
       'This post is out on some channels already, so it cannot be a draft again. Schedule it instead.',
