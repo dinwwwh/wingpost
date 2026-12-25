@@ -223,7 +223,11 @@ export const mastodon: Platform = {
   async test(ctx) {
     let keepLimits = false
     const [me, app, site] = await Promise.all([
-      api(ctx, '/api/v1/accounts/verify_credentials', { what: 'Mastodon sign-in' }),
+      api(ctx, '/api/v1/accounts/verify_credentials', { what: 'Mastodon sign-in' }).catch((e) => {
+        throw e instanceof ApiError && e.status === 404
+          ? new SetupError(`${server(ctx).host} is not a Mastodon server. Check its address.`)
+          : e
+      }),
       // Mastodon 4.3+ says which scopes the token has; older servers do not.
       api(ctx, '/api/v1/apps/verify_credentials').catch(() => null),
       // Some servers allow longer posts, or more or larger files. Only an older server has no such page: one

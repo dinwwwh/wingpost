@@ -119,17 +119,31 @@ type StorageInput = Partial<Storage> & {
   password?: string
 }
 
+/** Storages whose pages show an address that starts with the bucket's name. */
+const BUCKET_FIRST =
+  /(amazonaws|backblazeb2|digitaloceanspaces|linodeobjects|wasabisys|your-objectstorage)\.com$/
+
+/** The endpoint, from what the storage's page shows: maybe without https://, or with the bucket in it. */
+function readEndpoint(typed: string, bucket: string): string {
+  let s = typed.replace(/\/+$/, '')
+  if (s && !s.includes('://')) s = `https://${s}`
+  if (bucket && s.endsWith(`/${bucket}`)) s = s.slice(0, -bucket.length - 1)
+  const u = httpUrl(s)
+  if (!u)
+    throw new UserError('Enter the endpoint as a full URL, like https://s3.us-east-1.amazonaws.com')
+  return BUCKET_FIRST.test(u.hostname) ? s.replace(`://${bucket}.`, '://') : s
+}
+
 /** The storage as typed, tidied and checked for blanks, with its secret (an empty one is the saved one). */
 function readStorage(inst: Instance, input: StorageInput) {
   const saved = storage(inst)
   const field = (k: keyof Storage) => (input[k] ?? saved?.[k] ?? '').trim()
-  const endpoint = field('endpoint').replace(/\/+$/, '')
-  if (!httpUrl(endpoint))
-    throw new UserError('Enter the endpoint as a full URL, like https://s3.us-east-1.amazonaws.com')
+  const bucket = field('bucket')
+  const endpoint = readEndpoint(field('endpoint'), bucket)
   const prefix = field('prefix').replace(/^\/+|\/+$/g, '')
   const st: Storage = {
     endpoint,
-    bucket: field('bucket'),
+    bucket,
     region: field('region'),
     prefix: prefix ? `${prefix}/` : '',
     accessKeyId: field('accessKeyId'),
@@ -238,10 +252,12 @@ const HINTS: Record<string, string> = {
   AccessDenied: 'Access denied. Give the key permission to read, write, list and delete.',
   RequestTimeTooSkewed: 'This server’s clock is wrong. Set its time, then try again.',
   AuthorizationHeaderMalformed: 'Wrong region. Enter the bucket’s region, such as eu-west-1.',
+  PermanentRedirect:
+    'The bucket is in another region. Use the endpoint of its region, such as https://s3.eu-west-1.amazonaws.com.',
   ConnectionRefused: 'Could not reach the endpoint.',
   DNSResolveFailed: 'Could not find the endpoint’s host. Check the endpoint.',
   TLSHandshakeFailed:
-    'Could not open a secure connection. Check whether the endpoint starts with http:// or https://.',
+    'Could not open a secure connection. Check the endpoint, and whether it starts with http:// or https://.',
   DEPTH_ZERO_SELF_SIGNED_CERT: 'The endpoint’s certificate is self-signed, so it is not trusted.',
   SELF_SIGNED_CERT_IN_CHAIN: 'The endpoint’s certificate is self-signed, so it is not trusted.',
   CERT_HAS_EXPIRED: 'The endpoint’s certificate has expired.',

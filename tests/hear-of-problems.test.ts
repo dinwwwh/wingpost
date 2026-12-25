@@ -37,6 +37,12 @@ describe('problems sent to a chat', () => {
     await box.fill('https://discord.com/api/webhooks/9/wrong')
     await connect.click()
     await see(page.locator('.toast'), 'The first message did not get there')
+    // Nor the link of a Discord channel: that answers "fine" with a web page.
+    up.fail['discord.com/channels/9/8'] = { status: 200, body: '<!DOCTYPE html><html></html>' }
+    await box.fill('https://discord.com/channels/9/8')
+    await connect.click()
+    await see(page.locator('.toast'), 'A web page answered. Copy the address of the webhook')
+    expect((await c.ok('push.hook')).updatedAt).toBeNull()
     await box.fill(NTFY)
     await shot(page, 'problems-new')
     await connect.click()
@@ -61,7 +67,7 @@ describe('problems sent to a chat', () => {
 
     await page.getByRole('button', { name: 'Remove the address' }).click()
     await page.getByRole('button', { name: 'Click again to remove' }).press('Enter')
-    await see(page.locator('.toast').last(), 'Address removed')
+    await see(page.locator('.toast'), 'Address removed')
     await see(box)
     const log = await c.ok('audit.list', { action: 'settings.notifications', limit: 2 })
     expect(log.map((x: any) => x.summary)).toEqual([

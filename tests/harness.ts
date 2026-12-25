@@ -704,6 +704,8 @@ export function phoneKeys() {
     const idlen = body[20]
     const asPub = body.subarray(21, 21 + idlen)
     const ct = body.subarray(21 + idlen)
+    // A browser drops one longer than it says it is.
+    if (body.readUInt32BE(16) < ct.length) throw new Error('The record size is too small')
     const shared = ua.computeSecret(asPub)
     const info = Buffer.concat([Buffer.from('WebPush: info\0'), uaPub, asPub])
     const ikm = Buffer.from(hkdfSync('sha256', shared, auth, info, 32))

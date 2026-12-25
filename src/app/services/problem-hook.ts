@@ -92,7 +92,7 @@ export async function send(
 }
 
 /** Discord and Slack take their own JSON. Others, such as ntfy, take the words as they are. */
-function post(inst: Instance, url: string, msg: HookMessage) {
+async function post(inst: Instance, url: string, msg: HookMessage) {
   const to = new URL(url)
   const { hostname } = to
   const text = [msg.title, msg.body, msg.url].filter(Boolean).join('\n')
@@ -106,10 +106,15 @@ function post(inst: Instance, url: string, msg: HookMessage) {
       ? { text: text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }
       : null
   // It may be on your own network: only a Full session sets it.
-  return inst.fetch(to, {
+  const res = await inst.fetch(to, {
     method: 'POST',
     redirect: 'manual',
     headers: { 'content-type': json ? 'application/json' : 'text/plain; charset=utf-8' },
     body: json ? JSON.stringify(json) : text,
   })
+  // The link of a Discord channel, or a sign-in page in front of ntfy, also answers "fine".
+  const answer = res.ok ? await res.text().catch(() => '') : ''
+  if (/^\s*<(!doctype )?html/i.test(answer))
+    throw new Error('A web page answered. Copy the address of the webhook or topic itself.')
+  return res
 }
