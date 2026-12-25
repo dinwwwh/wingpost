@@ -10,6 +10,7 @@ import {
   connectMastodon,
   connectTelegram,
   connectThreads,
+  connectZernio,
   mcpClient,
   signIn,
   uploadPng,
@@ -123,6 +124,42 @@ describe('a post with a poll', () => {
       description: 'I drink both.',
     })
     expect(sent(/\/sendMessage$/)).toEqual([])
+  })
+
+  test('goes out through Zernio on X and LinkedIn', async () => {
+    const c = await ready()
+    const ids = ['zernio-x', 'zernio-linkedin']
+    for (const id of ids) await connectZernio(c, id)
+    const post = {
+      channels: ids,
+      text: 'We plan the next release.\nWhat should come first?',
+      poll: { options: ['Dark mode', 'Faster search'], days: 3 },
+      action: 'now',
+    }
+    const p = await c.ok('posts.save', post)
+    await waitForPost(c, p.id, 'published')
+    const [x, linkedin] = ['twitter', 'linkedin'].map((net) =>
+      up.state.zPosts.findLast((x) => x.platforms[0].platform === net)!,
+    )
+    expect([x.content, x.platforms[0].platformOptions]).toEqual([
+      post.text,
+      { poll: { options: post.poll.options, durationMinutes: 4320 } },
+    ])
+    expect([linkedin.content, linkedin.platforms[0].platformOptions]).toEqual([
+      'We plan the next release.',
+      {
+        poll: {
+          question: 'What should come first?',
+          options: post.poll.options,
+          duration: 'THREE_DAYS',
+        },
+      },
+    ])
+    const more = { ...post, channels: ['zernio-x'], thread: ['And why?'] }
+    expect((await c.ok('posts.check', more)).problems).toEqual([
+      'X via Zernio takes no thread after a poll. Leave it out, or turn off the poll.',
+    ])
+    for (const id of ids) await c.ok('channels.remove', { id })
   })
 
   test('says what is wrong before it is scheduled', async () => {
