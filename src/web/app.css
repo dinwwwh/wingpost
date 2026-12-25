@@ -2315,3 +2315,8 @@ textarea,
 .push-only {
   margin-top: 12px;
 }
+
+/* Under the text: what a link costs on X. */
+.link-cost {
+  margin: 8px 0 0;
+}

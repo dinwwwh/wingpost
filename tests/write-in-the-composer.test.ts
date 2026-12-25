@@ -794,6 +794,41 @@ describe('the composer', () => {
     }
   })
 
+  test('a post with a link says what it costs on X, and X can get its own version without it', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await connectAll(c)
+    await c.ok('settings.finishSetup')
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 860 } }))
+    await login(page, 'full', 'Saver')
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    const cost = dialog.locator('.link-cost')
+    const words = dialog.getByLabel('Post text')
+    await words.fill('No link here, only 3.5 stars')
+    expect(await cost.count()).toBe(0)
+    await words.fill('Read it on example.com/menu')
+    await see(cost, 'X charges $0.20')
+    await shot(page, 'link-cost')
+    await cost.getByRole('button', { name: 'Write X without it' }).click()
+    // Ready to type in X's own version, which starts as the main text.
+    expect(await words.inputValue()).toBe('Read it on example.com/menu')
+    await page.keyboard.press('ControlOrMeta+a')
+    await page.keyboard.type('Read it on our site')
+    await gone(cost)
+    await dialog.getByRole('button', { name: 'All channels' }).click()
+    expect(await words.inputValue()).toBe('Read it on example.com/menu')
+    expect(await cost.count()).toBe(0)
+    // A first comment is a post of its own on X.
+    await dialog.getByRole('switch', { name: 'Add a first comment' }).click()
+    await dialog.locator('#cm-fc').fill('https://example.com/menu')
+    await see(cost, 'X charges $0.20')
+    expect(await cost.getByRole('button').count()).toBe(0)
+    // Not said when the post does not go to X.
+    await dialog.getByRole('button', { name: 'X', exact: true }).click()
+    await gone(cost)
+    await page.close()
+  })
+
   test('a thread post fits when it fits every channel, and a post on a channel turned off since can be taken off it', async () => {
     const c = await signIn(s, 'full', 'API')
     if (!(await c.ok<any[]>('channels.list')).some((x) => x.id === 'bluesky'))

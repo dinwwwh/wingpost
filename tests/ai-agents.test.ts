@@ -396,6 +396,8 @@ describe('AI agents over MCP', () => {
       comment_limit: 8000,
       first_comment: true,
     })
+    // And that a link costs the person more on X.
+    expect(chans.find((x: any) => x.id === 'x').link_cost).toContain('$0.20')
 
     // Draft tokens edit drafts only; Write tokens also edit scheduled posts and keep their time.
     const denied = await call(drafter, 'update_post', { id, text: 'nope' })

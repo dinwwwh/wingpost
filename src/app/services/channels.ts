@@ -471,6 +471,7 @@ function summary(
     ...limitsOf(inst, r),
     threads: p.threads,
     firstComment: p.firstComment,
+    linkCost: p.linkCost ?? null,
     /** Analytics shows numbers: the platform has them (Telegram and Discord do not) and it is on. */
     metrics: !!p.metrics && featureOn(inst, r, 'analytics'),
     /** Replies can come into the Inbox: the platform has them and the Inbox is on and granted. */

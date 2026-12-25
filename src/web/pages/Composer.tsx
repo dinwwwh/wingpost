@@ -13,6 +13,7 @@ import {
   countFor,
   errMsg,
   fromZoned,
+  linksOnX,
   MAX_ALT,
   MAX_THREAD,
   newKey,
@@ -389,6 +390,12 @@ function Editor({
           ? `${asOne}.`
           : ''
   const canFc = selC.some((c) => c.firstComment)
+  // A post still to go out on X with a link: that costs over ten times more.
+  const linkIn = (c: (typeof chans)[number]) =>
+    textFor(c.threads, ov[c.id] ?? text, sentThread).some(linksOnX)
+  const costly = dueC.find(
+    (c) => c.linkCost && (linkIn(c) || (c.firstComment && fcOn && linksOnX(fc))),
+  )
   const curText = tab === 'all' ? text : (ov[tab] ?? text)
   const tabC = chans.find((c) => c.id === tab)
   // The main text goes only to channels without their own version, so only their limits count.
@@ -1032,6 +1039,24 @@ function Editor({
               )}
               <span className="muted small">{threadNote}</span>
             </div>
+            {!readOnly && costly && (
+              <p className="muted small link-cost">
+                {costly.linkCost}{' '}
+                {tabs && tab !== costly.id && linkIn(costly) && (
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={() => {
+                      setTab(costly.id)
+                      setPv(costly.id)
+                      document.getElementById('cm-text')?.focus()
+                    }}
+                  >
+                    Write {costly.name} without it
+                  </button>
+                )}
+              </p>
+            )}
           </div>
           {/* One that can no longer change shows its first comment only when it has one. */}
           {canFc && (!readOnly || fcOn) && (

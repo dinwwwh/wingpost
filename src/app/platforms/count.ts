@@ -102,6 +102,9 @@ function countX(text: string): number {
   return n + weigh(text.slice(last))
 }
 
+/** Whether X makes a link of something in the text (it charges more for the post then). */
+export const linksOnX = (text: string) => text.search(X_LINK) >= 0
+
 /**
  * Different links in a text, as Threads counts them: with or without https:// (so www.a.com and
  * https://www.a.com are one link).
