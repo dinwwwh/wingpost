@@ -1,5 +1,6 @@
 import { isIP } from 'node:net'
 
+import { BRAND } from '../brand'
 import { Unreached } from './errors'
 import type { Instance } from './instance'
 
@@ -56,6 +57,10 @@ export async function fetchPublicOnce(inst: Instance, u: URL, init: RequestInit 
     throw new Error(`${host} is a private address, so it cannot be downloaded.`)
   const headers = new Headers(init.headers)
   headers.set('host', u.host)
+  // Some sites refuse a program that does not say its own name.
+  if (!headers.has('user-agent')) headers.set('user-agent', BRAND.name)
+  // In Europe YouTube first asks about cookies. This answers: only those it needs.
+  if (/(^|\.)youtube\.com$/.test(host)) headers.set('cookie', 'SOCS=CAI')
   const ask = (addr: string) => {
     const to = new URL(u)
     to.hostname = isIP(addr) === 6 ? `[${addr}]` : addr

@@ -379,6 +379,29 @@ export function startUpstream() {
           ? png()
           : new Response('<html>Dropbox</html>', { headers: { 'content-type': 'text/html' } })
 
+      // YouTube asks a server in Europe about cookies, on every page
+      if (host === 'www.youtube.com' && p === '/oembed') {
+        const [id] = u.searchParams.get('url')?.match(/(new|old)video/) ?? []
+        return id
+          ? json({
+              title: 'Soup & bread',
+              author_name: 'Ana cooks',
+              thumbnail_url: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
+            })
+          : new Response('Not Found', { status: 404 })
+      }
+      if (host === 'i.ytimg.com')
+        return p === '/vi/oldvideo/maxresdefault.jpg' ? new Response(null, { status: 404 }) : png()
+      if (p === '/@anacooks' && req.headers.get('cookie') === 'SOCS=CAI')
+        return new Response(
+          '<link rel="alternate" type="application/rss+xml" href="https://files.example/feed.xml">',
+          { headers: { 'content-type': 'text/html' } },
+        )
+      if (host === 'www.youtube.com' || host === 'youtu.be')
+        return new Response('<title>Before you continue to YouTube</title>', {
+          headers: { 'content-type': 'text/html' },
+        })
+
       // Bluesky
       if (expiredAccess.has(req.headers.get('authorization') ?? ''))
         return json({ error: 'ExpiredToken', message: 'Token has expired' }, 400)
@@ -1968,7 +1991,7 @@ export function startUpstream() {
         // Over 1 MB: its tags are in the head, then a big body.
         if (p === '/big')
           return page(
-            `<html><head><meta property="og:title" content="Big page"></head><body>${'x'.repeat(1_500_000)}</body></html>`,
+            `<html><head><style>${'x'.repeat(1_200_000)}</style><meta property="og:title" content="Big page"></head><body>${'x'.repeat(2_000_000)}</body></html>`,
           )
         // An older site, in Windows-1252.
         if (p === '/latin')

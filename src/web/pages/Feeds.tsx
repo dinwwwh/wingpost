@@ -17,7 +17,7 @@ export function Feeds() {
     <section className="card">
       <div className="card-h">
         <div className="row">
-          <h3 className="grow">New articles from your blog</h3>
+          <h3 className="grow">New articles and videos</h3>
           {open !== 'new' && (
             <button type="button" className="btn sm" onClick={() => setOpen('new')}>
               Add a blog
@@ -25,8 +25,8 @@ export function Feeds() {
           )}
         </div>
         <p>
-          Each new article becomes a post. Works with any site that has an RSS or Atom feed. Looks
-          every 30 minutes.
+          Each new article on your blog, or video on your YouTube channel, becomes a post. Works
+          with any site that has an RSS or Atom feed. Looks every 30 minutes.
         </p>
       </div>
       {(open || !!q.data?.length) && (
@@ -92,14 +92,14 @@ function EditFeed({ feed, onClose }: { feed?: Feed; onClose: () => void }) {
     >
       {!feed && (
         <label className="field">
-          <span className="flabel">Address of the blog or its feed</span>
+          <span className="flabel">Address of the blog, YouTube channel or feed</span>
           <input
             className="input"
             inputMode="url"
             autoCapitalize="off"
             autoCorrect="off"
             spellCheck={false}
-            placeholder="yourblog.com"
+            placeholder="yourblog.com or youtube.com/@you"
             value={url}
             maxLength={2000}
             onChange={(e) => setUrl(e.target.value)}
