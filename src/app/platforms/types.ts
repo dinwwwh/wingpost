@@ -584,7 +584,7 @@ export async function jsonOrThrow(res: Response, what: string, waitMs = 0): Prom
   throw err
 }
 
-/** What an upload's answer must hold: without it, a post would go out without its file. Tried again. */
+/** What an answer must hold, such as the id of what was made: without it, it is no answer. */
 export function must<T>(got: T | null | undefined, what: string): T {
   if (!got) throw new Error(`${what}: the answer could not be read`)
   return got

@@ -6,6 +6,7 @@ import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { PartlyRead, platform } from '../platforms'
 import { bytesFor, countFor, cut, linkCount, withMention } from '../platforms/count'
+import { must } from '../platforms/types'
 import { channels as channelTable, inbox, posts, postTargets } from '../schema'
 import { auditReply } from './audit'
 import { readFailed, rest, resting } from './background'
@@ -674,15 +675,17 @@ async function send(
   const account = channels.find(inst, id)?.accountId
   const r = await channels.told(
     ctx,
-    reply(ctx, ref, text).catch((e) => {
-      rest(inst, ctx, e)
-      // It may be out: sent again, it would be there twice.
-      if (!channels.answered(e))
-        throw new UserError(
-          `Not sure ${name} got the reply. Check ${name} before you send it again.`,
-        )
-      throw e
-    }),
+    reply(ctx, ref, text)
+      .then((r) => ({ ...r, id: must(r.id, name) }))
+      .catch((e) => {
+        rest(inst, ctx, e)
+        // It may be out: sent again, it would be there twice.
+        if (!channels.answered(e))
+          throw new UserError(
+            `Not sure ${name} got the reply. Check ${name} before you send it again.`,
+          )
+        throw e
+      }),
   )
   // Out, so Activity says so whatever happens next.
   auditReply(inst, actor, key, { author: target.authorName, channel: name }, text)
