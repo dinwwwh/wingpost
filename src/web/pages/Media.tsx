@@ -297,17 +297,26 @@ export function useUploads() {
     }
     document.addEventListener('visibilitychange', stayAwake)
     stayAwake()
+    const end = () => {
+      if (over) return
+      over = true
+      document.removeEventListener('visibilitychange', stayAwake)
+      void awake?.release()
+      if (!--g.batches && going.current === g) setPercent(null)
+    }
     await act(
       uploadFiles(files, g.stop.signal, (n) => {
         g.sent += n
         show()
       }),
-      done,
+      (r) => {
+        const said = done(r)
+        // Over once the files are in, not once every list has loaded again.
+        end()
+        return said
+      },
     )
-    over = true
-    document.removeEventListener('visibilitychange', stayAwake)
-    void awake?.release()
-    if (!--g.batches && going.current === g) setPercent(null)
+    end()
   }
   return { percent, upload, cancel: () => going.current.stop.abort() }
 }
