@@ -18,6 +18,7 @@ import {
   withMention,
 } from '../lib'
 import { act, Find, Icon, Tile, useFocusNew, useOneAtATime, useSettled } from '../ui'
+import { Thumb } from './Media'
 import { SavedTexts } from './SavedTexts'
 
 const FILTERS = [
@@ -133,10 +134,11 @@ export function Inbox() {
   }, [t.dataUpdatedAt])
 
   async function send(text: string) {
-    if (!cur || !text.trim() || busy) return
+    if (!cur || !text.trim() || busy) return false
     setBusy(true)
     const key = cur
-    if (await act(api.inbox.reply({ key, text, seen: th?.latest }), 'Reply sent'))
+    const ok = await act(api.inbox.reply({ key, text, seen: th?.latest }), 'Reply sent')
+    if (ok)
       // Words typed while it was on its way stay. At once: a key pressed before the box shows it
       // would put the sent words back.
       flushSync(() =>
@@ -146,6 +148,7 @@ export function Inbox() {
         }),
       )
     setBusy(false)
+    return ok
   }
   async function done() {
     if (!th) return
@@ -371,10 +374,27 @@ export function Inbox() {
               </div>
               {/* A new message is read out; another conversation is a new log, not read out whole. */}
               <div className="ib-thread" ref={list} role="log" key={th.key}>
-                {th.postText && (
-                  <div className="ctx">
-                    <div className="ctx-l">Your post on {chName(th.channelId)}</div>
-                    <div>{th.postText}</div>
+                {(th.postText || th.post) && (
+                  <div className="ctx ctx-post">
+                    {th.post?.file && (
+                      <span className="ctx-pic">
+                        <Thumb m={th.post.file} size={20} />
+                      </span>
+                    )}
+                    <div className="grow">
+                      <div className="ctx-l">
+                        Your post on {chName(th.channelId)}
+                        {th.post?.url && (
+                          <>
+                            {' · '}
+                            <a className="link" href={th.post.url} target="_blank" rel="noreferrer">
+                              Open it there
+                            </a>
+                          </>
+                        )}
+                      </div>
+                      <div className="ctx-t">{th.postText}</div>
+                    </div>
                   </div>
                 )}
                 {th.messages.map((m) => (
@@ -408,6 +428,19 @@ export function Inbox() {
                       >
                         <Icon n="plane" /> Send this reply
                       </button>
+                      {!th.done && (
+                        <button
+                          type="button"
+                          className="btn sm"
+                          disabled={busy}
+                          onClick={async () => {
+                            pane.current?.focus()
+                            if (await send(th.suggestion!.text)) await done()
+                          }}
+                        >
+                          Send and done
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="btn sm"
@@ -487,6 +520,19 @@ export function Inbox() {
                     >
                       <Icon n="plane" /> Send
                     </button>
+                    {!th.done && (
+                      <button
+                        type="button"
+                        className="btn sm"
+                        disabled={busy || !reply.trim() || left < 0}
+                        onClick={async () => {
+                          pane.current?.focus()
+                          if (await send(reply)) await done()
+                        }}
+                      >
+                        Send and done
+                      </button>
+                    )}
                     {/* After Send, so that one Tab still goes from the reply to Send. Shown before it. */}
                     <button
                       type="button"

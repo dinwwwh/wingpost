@@ -10,7 +10,7 @@ import { channels as channelTable, inbox, posts, postTargets } from '../schema'
 import { auditReply } from './audit'
 import { readFailed, rest, resting } from './background'
 import * as channels from './channels'
-import { channelText, tooLong } from './posts'
+import { channelText, mediaOf, tooLong } from './posts'
 import { notify } from './push'
 import { general } from './settings'
 
@@ -395,6 +395,22 @@ export function threads(
 /** The message that came in last (a late one can be dated earlier): what Done sends as `seen`. */
 const latestOf = (rows: { m: Row; n: number }[]) => rows.reduce((a, b) => (b.n > a.n ? b : a)).m.id
 
+/** The post a conversation is about, while it is here: its link there, and its first photo or video. */
+function postIn(inst: Instance, { channelId, postId }: Row) {
+  if (!postId) return null
+  const tg = inst.db
+    .select({ url: postTargets.remoteUrl })
+    .from(postTargets)
+    .where(and(eq(postTargets.postId, postId), eq(postTargets.channelId, channelId)))
+    .get()
+  if (!tg) return null
+  const [m] = mediaOf(inst, [postId])
+  return {
+    url: tg.url,
+    file: m ? { kind: m.kind, name: m.name, cover: m.cover, path: `media/${m.fileKey}` } : null,
+  }
+}
+
 export function thread(inst: Instance, key: string) {
   const rows = inst.db
     .select({ m: inbox, n: sql<number>`rowid` })
@@ -411,7 +427,8 @@ export function thread(inst: Instance, key: string) {
   const p = ch && platform(ch.platform)
   const mention = (to && p?.replyMention?.(to.replyRef!)) || null
   const warning = (to && p?.replyWarning?.(to.replyRef!)) || null
-  return { ...summary(key, msgs), messages: messages(msgs), mention, warning, latest }
+  const post = postIn(inst, msgs.find((m) => m.postId) ?? msgs[0])
+  return { ...summary(key, msgs), messages: messages(msgs), post, mention, warning, latest }
 }
 
 /**
