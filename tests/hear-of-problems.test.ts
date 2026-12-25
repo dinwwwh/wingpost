@@ -32,15 +32,15 @@ describe('problems sent to a chat', () => {
     await login(page, 'full', 'Notebook')
     await page.goto(`${s.base}settings/general`)
     const box = page.getByLabel('Address of the topic or webhook')
-    const save = page.getByRole('button', { name: 'Save', exact: true })
+    const connect = page.getByRole('button', { name: 'Connect' })
     // One that takes nothing is not kept.
     await box.fill('https://discord.com/api/webhooks/9/wrong')
-    await save.click()
+    await connect.click()
     await see(page.locator('.toast'), 'The first message did not get there')
     await box.fill(NTFY)
     await shot(page, 'problems-new')
-    await save.click()
-    await see(page.locator('.toast'), 'Saved. A first message is there.')
+    await connect.click()
+    await see(page.locator('.toast'), 'Connected. A first message is there.')
     await see(page.locator('.sec'), 'Saved')
     await shot(page, 'problems')
     expect(words(sentTo('/my-secret-topic')[0])).toContain('You will hear here')
@@ -63,6 +63,11 @@ describe('problems sent to a chat', () => {
     await page.getByRole('button', { name: 'Click again to remove' }).press('Enter')
     await see(page.locator('.toast').last(), 'Address removed')
     await see(box)
+    const log = await c.ok('audit.list', { action: 'settings.notifications', limit: 2 })
+    expect(log.map((x: any) => x.summary)).toEqual([
+      'Removed the address that hears of problems',
+      'Set an address that hears of problems',
+    ])
     up.clear()
     await failAPost('Nobody hears')
     await Bun.sleep(1500)
@@ -121,5 +126,16 @@ describe('problems sent to a chat', () => {
       return sentTo('/my-secret-topic').length > 2
     })
     await until(async () => (await c.ok('push.hook')).error === null)
+
+    // A topic that is gone is not asked again and again.
+    up.clear()
+    up.fail['ntfy.push.example/my-secret-topic'] = { status: 404, body: {}, times: 1 }
+    await failAPost('Hello again')
+    await until(async () => (await c.ok('push.hook')).error?.includes('404'))
+    const db = serverDb(s)
+    expect(
+      db.query("SELECT 1 FROM jobs WHERE kind = 'push.again' AND status = 'pending'").all(),
+    ).toEqual([])
+    db.close()
   })
 })

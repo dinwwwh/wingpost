@@ -287,7 +287,9 @@ function ProblemHook() {
             onSubmit={(e) => {
               e.preventDefault()
               void one(async () => {
-                if (!(await act(api.push.saveHook({ url }), 'Saved. A first message is there.')))
+                if (
+                  !(await act(api.push.saveHook({ url }), 'Connected. A first message is there.'))
+                )
                   return
                 setUrl('')
                 setEdit(false)
@@ -305,7 +307,7 @@ function ProblemHook() {
               onChange={(e) => setUrl(e.target.value)}
             />
             <button type="submit" className="btn sm" disabled={saving || !url.trim()}>
-              Save
+              Connect
             </button>
           </form>
         )}
