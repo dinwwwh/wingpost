@@ -4303,7 +4303,7 @@ describe('posting through Zernio', () => {
   test('a post Zernio could not delete is deleted by a later try', async () => {
     const p = await c.ok('posts.save', { channels: ['zernio-x'], text: 'Stubborn', action: 'now' })
     await waitForPost(c, p.id, 'published')
-    up.state.zDeleteFails = 1
+    up.state.zJobFails = 1
     await c.ok('posts.remove', { id: p.id })
     const gone = (id: string) =>
       until(async () => (await c.call('posts.get', { id })).status === 404, 20_000)

@@ -238,7 +238,7 @@ export function startUpstream() {
     zMetrics: {} as Record<string, any>,
     zJobs: {} as Record<string, any>,
     /** Deletes that end failed, from now on. */
-    zDeleteFails: 0,
+    zJobFails: 0,
     /** The network cannot be read: the comments come back empty, with the account named as failed. */
     zUnread: false,
     /** The links of the uploads reserved so far have run out. */
@@ -1614,7 +1614,7 @@ export function startUpstream() {
             data: state.zPosts.filter((x) => x.externalId === q.get('externalId')).map(read),
             pagination: { nextCursor: null, hasMore: false },
           })
-        const one = /^\/posts\/([^/]+)(\/retries|\/platform-deletions|\/poll)?$/.exec(z)
+        const one = /^\/posts\/([^/]+)(\/retries|\/platform-deletions|\/edits|\/poll)?$/.exec(z)
         const post = one && state.zPosts.find((x) => x.id === one[1])
         if (one && !post)
           return json({ error: { code: 'post_not_found', message: 'Post not found' } }, 404)
@@ -1650,34 +1650,43 @@ export function startUpstream() {
           for (const l of post.platforms) if (l.status === 'failed') l.status = 'processing'
           return json({ id: `job_post_${post.id}`, status: 'queued', type: 'post_publish' }, 202)
         }
-        if (one?.[2] === '/platform-deletions') {
+        if (one?.[2] === '/platform-deletions' || one?.[2] === '/edits') {
           const key = req.headers.get('idempotency-key')
           if (!key) return json({ error: { message: 'Idempotency-Key header is required' } }, 400)
           if (zAnswers.has(key)) return json(zAnswers.get(key), 202)
           const l = post.platforms.find((x: any) => x.accountId === body.accountId)
           if (body.platform === 'instagram')
             return json({ error: { message: 'Instagram does not let apps delete posts' } }, 400)
-          const job = { id: `job${++seq}`, status: 'queued', type: 'post_unpublish', leg: l }
+          const job = {
+            id: `job${++seq}`,
+            status: 'queued',
+            type: 'post_unpublish',
+            leg: l,
+            content: body.content,
+          }
           state.zJobs[job.id] = job
-          const { leg: _, ...shown } = job
+          const { leg: _, content: _c, ...shown } = job
           zAnswers.set(key, shown)
           return json(shown, 202)
         }
         const job = /^\/jobs\/([^/]+)$/.exec(z)
         if (job && state.zJobs[job[1]]) {
           const j = state.zJobs[job[1]]
-          if (j.status === 'queued') j.status = state.zDeleteFails-- > 0 ? 'failed' : 'succeeded'
+          if (j.status === 'queued') j.status = state.zJobFails-- > 0 ? 'failed' : 'succeeded'
           if (j.status === 'failed')
             return json({
               id: j.id,
               status: 'failed',
               errors: [{ message: 'The network is having trouble' }],
             })
-          Object.assign(j.leg, {
-            status: 'cancelled',
-            removedFromPlatformAt: new Date().toISOString(),
-          })
-          const { leg: _, ...shown } = j
+          if (j.content)
+            state.edits.push({ on: j.leg.platform, id: j.leg.platformPostId, text: j.content })
+          else
+            Object.assign(j.leg, {
+              status: 'cancelled',
+              removedFromPlatformAt: new Date().toISOString(),
+            })
+          const { leg: _, content: _c, ...shown } = j
           return json(shown)
         }
         if (z === '/comments/posts' && state.zUnread)
