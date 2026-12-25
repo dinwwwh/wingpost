@@ -70,6 +70,7 @@ function toDTO(
     width: number | null
     height: number | null
     cover: number | null
+    coverPhoto: Date | null
     ai: boolean
   }[],
 ) {
@@ -100,6 +101,7 @@ export const mediaOf = (inst: Instance, ids: string[]) =>
       height: media.height,
       seconds: media.seconds,
       cover: media.cover,
+      coverPhoto: media.coverPhoto,
       ai: media.ai,
       alt: sql<string>`COALESCE(${postMedia.alt}, ${media.alt})`,
       fileKey: media.fileKey,
@@ -126,7 +128,7 @@ function load(inst: Instance, rows: PostRow[]): PostDTO[] {
       r,
       targetsOf.get(r.id) ?? [],
       (filesOf.get(r.id) ?? []).map(
-        ({ fileKey, id, name, kind, alt, width, height, cover, ai }) => ({
+        ({ fileKey, id, name, kind, alt, width, height, cover, coverPhoto, ai }) => ({
           id,
           name,
           kind,
@@ -135,6 +137,7 @@ function load(inst: Instance, rows: PostRow[]): PostDTO[] {
           width,
           height,
           cover,
+          coverPhoto,
           ai,
         }),
       ),

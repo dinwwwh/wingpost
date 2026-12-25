@@ -12,6 +12,7 @@ export type M = {
   width: number | null
   height: number | null
   cover?: number | null
+  coverPhoto?: Date | null
   ai?: boolean
 }
 /** What a post can have besides its words and files. Null or false: it has not. */
@@ -57,7 +58,7 @@ export type Unsent = Options & {
 const unsentKey = (post: Post | null) => (post ? `${UNSENT}:${post.id}` : UNSENT)
 /** The files as kept with unsent words: what the composer shows of them. */
 export const files = (ms: M[]) =>
-  ms.map(({ id, name, kind, alt, path, width, height, cover, ai }) => ({
+  ms.map(({ id, name, kind, alt, path, width, height, cover, coverPhoto, ai }) => ({
     id,
     name,
     kind,
@@ -66,6 +67,7 @@ export const files = (ms: M[]) =>
     width,
     height,
     cover,
+    coverPhoto,
     ai,
   }))
 

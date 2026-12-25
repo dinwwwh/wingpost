@@ -261,7 +261,7 @@ function through(
     const { collaborators = [], tags = [] } = parts[0]
     const whole = [
       accountId,
-      parts.map((p) => [p.text, p.media.map((m) => [m.id, m.alt, m.cover])]),
+      parts.map((p) => [p.text, p.media.map((m) => [m.id, m.alt, m.coverPhoto ?? m.cover])]),
       ...(story ? ['story'] : []),
       ...(ai ? ['ai'] : []),
       ...(paid ? ['paid'] : []),
@@ -499,7 +499,17 @@ function through(
           }),
         )
         // The cover of a reel; elsewhere the network picks its own.
-        const cover = net === 'instagram' && files.length === 1 ? files[0].cover : null
+        const film = net === 'instagram' && files.length === 1 ? files[0] : undefined
+        const photo = film?.coverPhoto && (await film.still(1920))
+        const thumbnailUrl =
+          photo &&
+          (await upload(
+            ctx,
+            { ...film, name: 'cover.jpg', mime: 'image/jpeg', size: photo.size, file: photo },
+            `${key}|cover`,
+          ).catch((e) => {
+            throw sentNothing(e)
+          }))
         const label = net === 'twitter' ? 'madeWithAi' : 'isAiGenerated'
         const kind = story
           ? { contentType: 'story' }
@@ -512,7 +522,8 @@ function through(
               }
             : {
                 ...(parts[1] && { firstComment: parts[1].text }),
-                ...(cover != null && { thumbOffset: Math.round(cover * 1000) }),
+                ...(film?.cover != null && { thumbOffset: Math.round(film.cover * 1000) }),
+                ...(thumbnailUrl && { thumbnailUrl }),
               }
         const options = {
           ...kind,

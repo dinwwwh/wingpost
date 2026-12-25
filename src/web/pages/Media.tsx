@@ -29,6 +29,20 @@ import {
 import { act, ConfirmButton, Find, Icon, Seg, toast, toastError, useFocusNew } from '../ui'
 import { canCrop, Crop } from './Crop'
 
+/** A photo, or what a video shows now, as a JPEG at most `most` px long. */
+function jpegOf(from: CanvasImageSource, w: number, h: number, most = Infinity) {
+  const small = Math.min(1, most / Math.max(w, h))
+  const c = document.createElement('canvas')
+  c.width = Math.round(w * small)
+  c.height = Math.round(h * small)
+  const draw = c.getContext('2d')!
+  // A JPEG has no see-through parts: they would turn black.
+  draw.fillStyle = '#fff'
+  draw.fillRect(0, 0, c.width, c.height)
+  draw.drawImage(from, 0, 0, c.width, c.height)
+  return new Promise<Blob | null>((ok) => c.toBlob(ok, 'image/jpeg', 0.9))
+}
+
 /**
  * A photo of a type the server cannot read, as a JPEG where the browser can read it: an iPhone
  * photo (HEIC) in Safari, an AVIF saved from a web page in any. Elsewhere it goes as it is, and the
@@ -39,16 +53,8 @@ async function readable(f: File): Promise<File> {
   if (!other && !/\.hei[cf]$/i.test(f.name)) return f
   try {
     const img = await createImageBitmap(f)
-    const c = document.createElement('canvas')
-    c.width = img.width
-    c.height = img.height
-    const draw = c.getContext('2d')!
-    // A JPEG has no see-through parts: they would turn black.
-    draw.fillStyle = '#fff'
-    draw.fillRect(0, 0, c.width, c.height)
-    draw.drawImage(img, 0, 0)
+    const jpeg = await jpegOf(img, img.width, img.height)
     img.close()
-    const jpeg = await new Promise<Blob | null>((ok) => c.toBlob(ok, 'image/jpeg', 0.9))
     return jpeg ? new File([jpeg], f.name.replace(/\.(hei[cf]|avif)$/i, '') + '.jpg') : f
   } catch {
     return f
@@ -84,18 +90,17 @@ async function showMoment(v: HTMLVideoElement, at: number) {
   await shown
 }
 
-/** What a video shows now, as a small JPEG. */
-function frameOf(v: HTMLVideoElement): Promise<Blob | null> {
-  const small = Math.min(1, 1080 / Math.max(v.videoWidth, v.videoHeight))
-  const c = document.createElement('canvas')
-  c.width = Math.round(v.videoWidth * small)
-  c.height = Math.round(v.videoHeight * small)
-  c.getContext('2d')!.drawImage(v, 0, 0, c.width, c.height)
-  return new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.85))
-}
+const frameOf = (v: HTMLVideoElement) => jpegOf(v, v.videoWidth, v.videoHeight, 1080)
 
-const sendCover = (id: string, at: number, still: Blob) =>
-  fetch(url(`api/media/${id}/still?at=${at}`), { method: 'POST', body: still })
+/** Saves the cover of a video: what it shows `at` a moment, or a photo. */
+async function sendCover(id: string, picture: Blob, at?: number) {
+  const r = await fetch(url(`api/media/${id}/still${at === undefined ? '' : `?at=${at}`}`), {
+    method: 'POST',
+    body: picture,
+  })
+  if (!r.ok)
+    throw new Error((await r.json().catch(() => null))?.error ?? 'The cover was not saved.')
+}
 
 /**
  * Gives a video just uploaded a picture from early in it, for the library, and as its cover: nothing
@@ -113,7 +118,9 @@ async function firstCover(f: File, id: string): Promise<number | null> {
     const at = Math.min(1, v.duration / 2 || 0)
     await showMoment(v, at)
     const still = await frameOf(v)
-    return still && (await sendCover(id, at, still)).ok ? at : null
+    if (!still) return null
+    await sendCover(id, still, at)
+    return at
   } catch {
     return null
   } finally {
@@ -123,25 +130,28 @@ async function firstCover(f: File, id: string): Promise<number | null> {
   }
 }
 
+type Cover = Pick<MediaItem, 'cover' | 'coverPhoto'>
+
 /**
  * Picks the moment a video's cover shows: `video` moves with it, and it is saved once the person
- * stops there.
+ * stops there. Or a photo of their own.
  */
 export function PickCover({
   m,
   video,
   onSaved,
 }: {
-  m: { id: string; cover?: number | null }
+  m: { id: string } & Partial<Cover>
   video: React.RefObject<HTMLVideoElement | null>
-  onSaved: (at: number) => void
+  onSaved: (now: Cover) => void
 }) {
   const [at, setAt] = React.useState(m.cover ?? 0)
   const [length, setLength] = React.useState(0)
+  const photo = React.useRef<HTMLInputElement>(null)
   React.useEffect(() => {
     const v = video.current
     if (!v) return
-    const read = () => setLength(Number.isFinite(v.duration) ? v.duration : 0)
+    const read = () => Number.isFinite(v.duration) && setLength(v.duration)
     read()
     v.addEventListener('durationchange', read)
     return () => v.removeEventListener('durationchange', read)
@@ -158,33 +168,63 @@ export function PickCover({
       if (newest.current !== to) return
       const still = await frameOf(v)
       if (!still) return
-      const r = await sendCover(m.id, to, still)
-      if (!r.ok)
-        throw new Error((await r.json().catch(() => null))?.error ?? 'The cover was not saved.')
-      onSaved(to)
+      await sendCover(m.id, still, to)
+      onSaved({ cover: to, coverPhoto: null })
       toast('Cover saved')
     } catch (e) {
       if (newest.current === to) toastError(e ?? new Error('This moment cannot be shown.'))
     }
   }
+  const ownPhoto = async (f: File) => {
+    newest.current = -1
+    try {
+      const img = await createImageBitmap(f).catch(() => null)
+      const jpeg = img && (await jpegOf(img, img.width, img.height, 1920))
+      if (!jpeg) throw new Error('This photo cannot be read. Pick a JPEG or PNG.')
+      await sendCover(m.id, jpeg)
+      setAt(0)
+      onSaved({ cover: null, coverPhoto: new Date() })
+      // Back from the moment it stood at to its cover.
+      video.current?.load()
+      toast('Cover saved')
+    } catch (e) {
+      toastError(e)
+    }
+  }
   if (!length) return null
   return (
-    <label className="field cover">
-      <span className="flabel">Cover</span>
+    <div className="cover">
+      <label className="field">
+        <span className="flabel">Cover</span>
+        <input
+          type="range"
+          min={0}
+          max={Math.floor(length * 10) / 10}
+          step={0.1}
+          value={at}
+          aria-valuetext={m.coverPhoto ? 'Your own photo' : `${at} seconds in`}
+          onChange={(e) => void pick(Number(e.target.value))}
+        />
+        <span className="fhelp">
+          What Instagram, Facebook, LinkedIn, Mastodon and Telegram show before the video plays.
+          Other platforms pick their own.
+        </span>
+      </label>
       <input
-        type="range"
-        min={0}
-        max={Math.floor(length * 10) / 10}
-        step={0.1}
-        value={at}
-        aria-valuetext={`${at} seconds in`}
-        onChange={(e) => void pick(Number(e.target.value))}
+        ref={photo}
+        type="file"
+        accept={PHOTO_TYPES}
+        hidden
+        onChange={(e) => {
+          const [f] = e.target.files ?? []
+          if (f) void ownPhoto(f)
+          e.target.value = ''
+        }}
       />
-      <span className="fhelp">
-        What Instagram, Facebook, LinkedIn, Mastodon and Telegram show before the video plays. Other
-        platforms pick their own.
-      </span>
-    </label>
+      <button type="button" className="btn sm" onClick={() => photo.current?.click()}>
+        <Icon n="image" /> {m.coverPhoto ? 'Use another photo' : 'Use a photo'}
+      </button>
+    </div>
   )
 }
 
@@ -335,23 +375,18 @@ export function Thumb({
   m,
   size = 28,
 }: {
-  m: { kind: string; path?: string; name: string; cover?: number | null }
+  m: { kind: string; path?: string; name: string } & Partial<Cover>
   size?: number
 }) {
-  // A video from an AI agent has no still.
-  const [none, setNone] = React.useState(!m.path)
+  const src = url(thumbOf(m))
+  // A video from an AI agent has no still, until it gets a cover.
+  const [none, setNone] = React.useState('')
   const icon = <Icon n={m.kind === 'video' ? 'video' : 'image'} size={size} />
-  if (none) return icon
+  if (!m.path || none === src) return icon
   return (
     <>
       {/* A small copy (the server sends a GIF whole, so it keeps moving). */}
-      <img
-        className="thumb"
-        src={url(thumbOf(m))}
-        alt=""
-        loading="lazy"
-        onError={() => setNone(true)}
-      />
+      <img className="thumb" src={src} alt="" loading="lazy" onError={() => setNone(src)} />
       {m.kind === 'video' && <span className="thumb-video">{icon}</span>}
     </>
   )

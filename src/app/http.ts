@@ -93,7 +93,7 @@ const routes: HttpRoute[] = [
     }
   },
 
-  // A still of a video, taken by the browser: its cover.
+  // The cover of a video: a still the browser took of it, or a photo.
   async ({ inst, path, req, actor }) => {
     const id = path.match(/^api\/media\/([^/]+)\/still$/)?.[1]
     if (!id || req.method !== 'POST') return
@@ -102,8 +102,9 @@ const routes: HttpRoute[] = [
     if (!(Number(req.headers.get('content-length')) <= MAX_STILL))
       return deny(413, 'This picture is too large.')
     try {
-      const at = Number(new URL(req.url).searchParams.get('at'))
-      await media.setStill(inst, actor, id, await req.blob(), at)
+      // Without a moment it is a photo of the person's own.
+      const at = new URL(req.url).searchParams.get('at')
+      await media.setStill(inst, actor, id, await req.blob(), at === null ? null : Number(at))
       return Response.json({ ok: true })
     } catch (e) {
       return deny(
@@ -126,14 +127,16 @@ const routes: HttpRoute[] = [
       // A video without a still is no fault: an empty answer, and the page shows an icon.
       if (row.kind === 'video' && q.has('thumb') && !(await media.still(inst, key)))
         return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } })
-      // A small copy for tiles and previews, or a JPEG one for Instagram; a GIF comes whole, so it
+      // A small copy for tiles and previews, or a JPEG one for Instagram (of a video, its cover); a GIF comes whole, so it
       // keeps moving.
       const copy =
         q.has('thumb') && (row.kind === 'video' || media.shrinks(row.mime))
           ? { file: await media.thumb(inst, key), type: 'image/webp' }
-          : q.has('jpeg') && media.shrinks(row.mime)
-            ? { file: await media.asJpeg(inst, key), type: 'image/jpeg' }
-            : null
+          : q.has('jpeg') && row.kind === 'video'
+            ? { file: await media.stillAsJpeg(inst, key, 1920), type: 'image/jpeg' }
+            : q.has('jpeg') && media.shrinks(row.mime)
+              ? { file: await media.asJpeg(inst, key), type: 'image/jpeg' }
+              : null
       // A link for the JPEG copy never gets the original, even when the copy cannot be made.
       if (!actor && copy && !copy.file) return deny(404, 'Not found')
       // Served as its checked type, in a sandbox with no scripts, so an uploaded file can never run

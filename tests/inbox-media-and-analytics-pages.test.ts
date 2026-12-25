@@ -25,6 +25,7 @@ import {
   connectInstagram,
   connectMastodon,
   connectTelegram,
+  connectZernio,
   FILM,
   mcpClient,
   mp4,
@@ -1364,6 +1365,108 @@ describe('the inbox, media and analytics pages', () => {
     // A moment that is not in it.
     const late = await sendStill(c, film.id, photo(90, 160), 9)
     expect(await late.json()).toEqual({ error: 'Pick a moment in the video.' })
+  })
+
+  test('a photo of your own can be the cover of a video, and the reel goes out with it', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    await connectInstagram(c)
+    const film = await upload(c, FILM, 'dough.mp4')
+    const p = await c.ok('posts.save', {
+      channels: ['instagram'],
+      text: 'Risen',
+      media: [{ id: film.id }],
+      action: 'draft',
+    })
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'write', 'Studio')
+    await page.goto(`${s.base}?post=${p.id}`)
+    const cover = page.getByRole('dialog').locator('.cover')
+    // An agent's video has no picture yet.
+    const tile = page.getByRole('dialog').locator('img.thumb')
+    await see(cover)
+    expect(await tile.count()).toBe(0)
+    const pick = async (name: string, buffer: Uint8Array) => {
+      const [chooser] = await Promise.all([
+        page.waitForEvent('filechooser'),
+        cover.getByRole('button', { name: 'photo' }).click(),
+      ])
+      await chooser.setFiles({ name, mimeType: 'image/png', buffer: Buffer.from(buffer) })
+    }
+    await pick('torn.png', new Uint8Array(20))
+    await see(page.locator('.toast'), 'This photo cannot be read. Pick a JPEG or PNG.')
+    await pick('poster.png', photo(1440, 2560))
+    await see(cover.getByRole('button', { name: 'Use another photo' }))
+    await shot(page, '09e-own-cover')
+    await see(tile)
+    // The preview shows it, not the video.
+    const poster = page.getByRole('dialog').locator('.pv video')
+    await until(async () => (await poster.getAttribute('poster'))!.includes('&v='))
+    const small = await page.evaluate(
+      async (src) => {
+        const img = await createImageBitmap(await (await fetch(src)).blob())
+        return [img.width, img.height]
+      },
+      (await poster.getAttribute('poster'))!,
+    )
+    expect(small).toEqual([1080, 1920])
+    await page.close()
+    expect((await c.ok('posts.get', { id: p.id })).media[0]).toMatchObject({ cover: null })
+
+    await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+    const sent = async () => {
+      const made = await c.ok('posts.save', {
+        channels: ['instagram'],
+        text: 'Risen',
+        media: [{ id: film.id }],
+        action: 'now',
+      })
+      await waitForPost(c, made.id, 'published')
+      return up.state.igContainers[up.state.igPosts[0].container]
+    }
+    try {
+      const { cover_url, thumb_offset } = await sent()
+      expect(thumb_offset).toBeUndefined()
+      // Instagram fetches it with no sign-in.
+      const got = await fetch(cover_url.replace('https://post.example.com/', s.base))
+      expect(got.headers.get('content-type')).toBe('image/jpeg')
+      expect(await new Bun.Image(await got.bytes()).metadata()).toMatchObject({
+        format: 'jpeg',
+        width: 1080,
+        height: 1920,
+      })
+      // A moment of the video again.
+      expect((await sendStill(c, film.id, photo(90, 160), 2)).status).toBe(200)
+      const again = await sent()
+      expect([again.cover_url, again.thumb_offset]).toEqual([undefined, '2000'])
+    } finally {
+      await c.ok('settings.savePublicUrl', { url: s.base })
+    }
+  })
+
+  test('through Zernio a reel goes out with the cover picked for it too', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    up.state.zAccounts.push({ ...up.state.zAccounts[0], id: 'zig', platform: 'instagram' })
+    await connectZernio(c, 'zernio-instagram')
+    const film = await upload(c, FILM, 'crust.mp4')
+    const sent = async () => {
+      const p = await c.ok('posts.save', {
+        channels: ['zernio-instagram'],
+        text: 'Crisp',
+        media: [{ id: film.id }],
+        action: 'now',
+      })
+      await waitForPost(c, p.id, 'published')
+      return up.state.zPosts.at(-1).platforms[0].platformOptions
+    }
+    await sendStill(c, film.id, photo(90, 160), 2)
+    expect(await sent()).toEqual({ thumbOffset: 2000 })
+    const own = await sendStill(c, film.id, photo(720, 1280, false, true), null)
+    expect(own.status).toBe(200)
+    expect(await sent()).toEqual({ thumbnailUrl: expect.stringContaining('zernio') })
+    expect(up.state.zUploads.at(-1)).toMatchObject({ name: 'cover.jpg', type: 'image/jpeg' })
+    await c.ok('channels.remove', { id: 'zernio-instagram' })
   })
 
   test('a conversation is found by what was said or who said it, and the filters say where it is', async () => {

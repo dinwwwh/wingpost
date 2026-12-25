@@ -241,8 +241,8 @@ function Editor({
     init.show && ov[init.show] !== undefined ? init.show : 'all',
   )
   // A video's cover is the file's, saved at once: not a change to the post.
-  const [covers, setCovers] = React.useState<Record<string, number>>({})
-  const shown = media.map((m) => (m.id in covers ? { ...m, cover: covers[m.id] } : m))
+  const [covers, setCovers] = React.useState<Record<string, Pick<M, 'cover' | 'coverPhoto'>>>({})
+  const shown = media.map((m) => ({ ...m, ...covers[m.id] }))
   const [pv, setPv] = React.useState<string | null>(init.show ?? null)
   const [libOpen, setLibOpen] = React.useState(false)
   const [savedOpen, setSavedOpen] = React.useState(false)
@@ -1187,8 +1187,8 @@ function Editor({
               onCover={
                 readOnly
                   ? undefined
-                  : (id, at) => {
-                      setCovers((c) => ({ ...c, [id]: at }))
+                  : (id, now) => {
+                      setCovers((c) => ({ ...c, [id]: now }))
                       void refresh()
                     }
               }

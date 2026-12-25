@@ -154,6 +154,8 @@ export const media = sqliteTable(
     seconds: real(),
     /** The moment of a video, in seconds, that its cover (the still kept with it) shows. */
     cover: real(),
+    /** Its cover is a photo of the person's own instead, since then. */
+    coverPhoto: integer({ mode: 'timestamp_ms' }),
     /** The file says it was made with AI (ChatGPT, Gemini, Firefly... write it in). */
     ai: integer({ mode: 'boolean' }).notNull().default(false),
     /** A PNG or WebP with see-through parts, which a JPEG copy turns black. */
