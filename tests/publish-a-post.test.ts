@@ -1749,17 +1749,23 @@ describe('publishing a post', () => {
     // With its picture: Telegram makes none of its own for a video over 10 MB.
     expect((await sendStill(c, clip.id, photo(640, 360))).status).toBe(200)
     await send('Watch', [{ id: clip.id }])
-    const still = sent()[0].body.thumbnail
-    expect(await new Bun.Image(await still.bytes()).metadata()).toMatchObject({
-      format: 'jpeg',
-      width: 320,
-      height: 180,
-    })
+    const { cover, thumbnail } = sent()[0].body
+    for (const [pic, width, height] of [
+      [cover, 640, 360],
+      [thumbnail, 320, 180],
+    ])
+      expect(await new Bun.Image(await pic.bytes()).metadata()).toMatchObject({
+        format: 'jpeg',
+        width,
+        height,
+      })
     await send('Watch', [{ id: a.id }, { id: clip.id }])
     const mixed = JSON.parse(sent()[0].body.media)
     expect(mixed[0].thumbnail).toBeUndefined()
-    expect(mixed[1].thumbnail).toBe('attach://t1')
-    expect(sent()[0].body.t1).toBeDefined()
+    expect(mixed[1]).toMatchObject({
+      cover: 'attach://cover1',
+      thumbnail: 'attach://thumbnail1',
+    })
   })
 
   test('a Telegram post whose text failed after its photo sends the text, even edited short', async () => {

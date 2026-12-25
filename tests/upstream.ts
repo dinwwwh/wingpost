@@ -304,10 +304,11 @@ export function startUpstream() {
       body = Object.fromEntries(
         [...f.entries()].map(([k, v]) => [
           k,
-          // A video's still, a Mastodon photo and what goes to X are kept whole, to look at.
+          // A video's cover, a Mastodon photo and what goes to X are kept whole, to look at.
           typeof v === 'string' ||
           k === 'thumbnail' ||
           k === 'thumb' ||
+          k === 'cover' ||
           u.pathname.startsWith('/2/media/') ||
           (u.pathname === '/api/v2/media' && (v as File).type.startsWith('image/'))
             ? v
@@ -1620,13 +1621,24 @@ export function startUpstream() {
           return ok({ message_id: body.message_id, chat: { id: chat.id } })
         }
         if (m[2].startsWith('send')) {
+          const parts = m[2] === 'sendMediaGroup' ? JSON.parse(body.media) : []
+          const files = parts.flatMap((x: any) =>
+            [x.media, x.cover, x.thumbnail].flatMap((to) => to?.slice('attach://'.length) ?? []),
+          )
+          const one = /^send(Photo|Video|Animation)$/.exec(m[2])?.[1].toLowerCase()
+          const none = [...files, one ?? []].flat().find((x: string) => !body[x])
+          if (none)
+            return json(
+              { ok: false, error_code: 400, description: `Bad Request: no file ${none}` },
+              400,
+            )
           if (m[2] !== 'sendMessage') state.tgFiles.add(seq + 1)
           const msg = () => ({
             message_id: ++seq,
             chat: { id: chat.id, username: chat.username },
           })
           if (m[2] !== 'sendMediaGroup') return ok(msg())
-          return ok(JSON.parse(body.media).map(msg))
+          return ok(parts.map(msg))
         }
       }
 
