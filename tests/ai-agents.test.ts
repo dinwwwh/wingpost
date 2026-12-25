@@ -248,7 +248,7 @@ describe('AI agents over MCP', () => {
     ])
     expect(await names(draftT)).toContain('create_draft')
     expect(await names(draftT)).not.toContain('publish_now')
-    expect(await names(fullT)).toHaveLength(17)
+    expect(await names(fullT)).toHaveLength(18)
     // Every id an agent passes says which tool it comes from.
     const tools = (await fullT('tools/list')).body.result.tools
     for (const tool of tools)
@@ -269,16 +269,23 @@ describe('AI agents over MCP', () => {
       Object.keys(hints)
         .filter((name) => hints[name][hint])
         .toSorted()
-    expect(saying('destructiveHint')).toEqual(['delete_post', 'set_alt_text', 'update_post'])
+    expect(saying('destructiveHint')).toEqual([
+      'delete_post',
+      'edit_published_post',
+      'set_alt_text',
+      'update_post',
+    ])
     expect(saying('idempotentHint')).toEqual([
       'delete_post',
       'draft_reply',
+      'edit_published_post',
       'mark_done',
       'set_alt_text',
       'update_post',
     ])
     expect(saying('openWorldHint')).toEqual([
       'delete_post',
+      'edit_published_post',
       'publish_now',
       'reply_to_comment',
       'schedule_post',
@@ -490,6 +497,10 @@ describe('AI agents over MCP', () => {
     expect(seen).not.toContainAnyKeys(['takedown', 'notes'])
     const twice = await call(writer, 'publish_now', { id: flop })
     expect(twice.content[0].text).toBe('This post is published: it cannot be sent again.')
+    // Its text can still change where the platform allows it, and it is told how.
+    expect((await call(writer, 'update_post', { id: flop, text: 'x' })).content[0].text).toBe(
+      'This post is out already. Change its text with edit_published_post.',
+    )
 
     // Draft tokens delete drafts only, as Draft sessions do; published posts stay.
     expect((await call(drafter, 'delete_post', { id })).content[0].text).toBe(
@@ -1324,6 +1335,34 @@ describe('what an agent is told', () => {
     expect(sent.reply.parent.uri).toBe('at://did:plc:ann/app.bsky.feed.post/q1')
     const now = (await c.ok('inbox.threads', {})).threads.find((x: any) => x.key === t.key)
     expect(now.unread).toBe(true)
+  })
+
+  test('an agent puts a typo right in a post that is out, where the platform allows it', async () => {
+    const w = await agent('write', 'Typo fixer')
+    const chans = (await call(w, 'list_channels', {})).structuredContent.items
+    const can = (id: string) => chans.find((x: any) => x.id === id).can_edit_published
+    expect([can('x'), can('facebook')]).toEqual([false, true])
+    const p = await c.ok('posts.save', {
+      channels: ['x', 'facebook'],
+      text: 'Agnets welcome',
+      action: 'now',
+    })
+    await waitForPost(c, p.id, 'published')
+    const fix = { id: p.id, channels: ['x', 'facebook'], text: 'Agents welcome' }
+    const drafter = await agent('draft', 'Draft typo fixer')
+    expect((await call(drafter, 'edit_published_post', fix)).content[0].text).toContain(
+      'needs Write access',
+    )
+    const { structuredContent: r } = await call(w, 'edit_published_post', fix)
+    expect(r).toMatchObject({
+      status: 'published',
+      text: 'Agents welcome',
+      overrides: { x: 'Agnets welcome' },
+      failed: [{ name: 'X', error: 'X does not let Wingpost change a post.' }],
+    })
+    expect(up.state.edits.at(-1)).toMatchObject({ on: 'facebook', text: 'Agents welcome' })
+    const [log] = await c.ok<any[]>('audit.list', { action: 'post.reword' })
+    expect(log.actor).toContain('Typo fixer')
   })
 
   test('update_post with nothing to change changes nothing, and says so', async () => {
