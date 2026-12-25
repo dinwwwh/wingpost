@@ -244,6 +244,9 @@ function littleText(text: string): string {
     .join('')
 }
 
+/** How long a poll may run, in days. */
+const DURATION = { 1: 'ONE_DAY', 3: 'THREE_DAYS', 7: 'SEVEN_DAYS' }
+
 export const linkedin: Platform = {
   id: 'linkedin',
   name: 'LinkedIn',
@@ -308,6 +311,7 @@ export const linkedin: Platform = {
   granted: (ctx) => (ctx.token as Token | undefined)?.scopes,
   oauth: true,
   threads: 'comments',
+  poll: { options: 4, option: 30, question: 140 },
   commentLimit: 1250,
   covers: true,
   firstComment: true,
@@ -381,7 +385,8 @@ export const linkedin: Platform = {
   },
 
   async publish(ctx, parts, progress) {
-    const { text, media } = parts[0]
+    const { media, poll } = parts[0]
+    const text = poll ? poll.rest : parts[0].text
     // Item 0 is the post; each thread post, then the first comment, is a comment under it.
     let urn = progress.done[0]
     if (!urn) {
@@ -394,16 +399,24 @@ export const linkedin: Platform = {
           ? [await uploadCarousel(ctx, files)]
           : await Promise.all(files.map((m) => upload(ctx, 'images', m.file)))
       const items = ids.map((id, i) => ({ id, altText: files[i].alt || undefined }))
-      const content = video
-        ? { media: { id: ids[0] } }
-        : carousel
-          ? // Shown above the pages, so it is never empty.
-            { media: { id: ids[0], title: titleOf(text) || 'Photos' } }
-          : items.length > 1
-            ? { multiImage: { images: items } }
-            : items.length
-              ? { media: items[0] }
-              : await article(ctx, text)
+      const content = poll
+        ? {
+            poll: {
+              question: poll.question,
+              options: poll.options.map((text) => ({ text })),
+              settings: { duration: DURATION[poll.days] },
+            },
+          }
+        : video
+          ? { media: { id: ids[0] } }
+          : carousel
+            ? // Shown above the pages, so it is never empty.
+              { media: { id: ids[0], title: titleOf(text) || 'Photos' } }
+            : items.length > 1
+              ? { multiImage: { images: items } }
+              : items.length
+                ? { media: items[0] }
+                : await article(ctx, text)
       progress.sending(0)
       const { id } = await api(
         ctx,

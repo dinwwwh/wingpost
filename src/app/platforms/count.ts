@@ -259,6 +259,23 @@ export const PIECE = 50_000_000
 export const textFor = (threads: string | false, main: string, thread: string[]) =>
   threads ? [main, ...thread.filter((s) => s.trim())] : [joinThread(main, thread)]
 
+/** A line of hashtags only. */
+const TAGS_ONLY = /^\s*(#\S+\s*)+$/
+/**
+ * A poll's question and what else one channel is sent with it, for platforms that show the question
+ * on its own: the last line of the post, hashtags aside.
+ */
+export function askFor(threads: string | false, main: string, thread: string[]) {
+  const lines = main.split('\n')
+  const words = lines.findLastIndex((l) => l.trim() && !TAGS_ONLY.test(l))
+  const at = words < 0 ? lines.findLastIndex((l) => l.trim()) : words
+  const rest = lines.filter((_, i) => i !== at).join('\n')
+  return {
+    question: lines[at]?.trim() ?? '',
+    rest: textFor(threads, rest.replace(/\n{3,}/g, '\n\n').trim(), thread)[0],
+  }
+}
+
 const sentences = new Intl.Segmenter(undefined, { granularity: 'sentence' })
 /** Ways to cut a text, the nicest first: at paragraphs, lines, sentences, words, characters. */
 const CUTS: ((s: string) => string[])[] = [

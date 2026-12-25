@@ -32,8 +32,10 @@ export function itemsOf(
  * The same on every try of an item, and new once its words change: an item edited, or another
  * moved into its place (one taken off), is a new post, not the one sent before at that place.
  */
-export const keyOf = (post: Post, channelId: string, i: number, text = '') =>
-  `${post.createdAt.getTime()}|${post.id}.${channelId}|${i}|${sha256(text).slice(0, 12)}`
+export const keyOf = (post: Post, channelId: string, i: number, text = '') => {
+  const sent = post.poll && !i ? text + JSON.stringify(post.poll) : text
+  return `${post.createdAt.getTime()}|${post.id}.${channelId}|${i}|${sha256(sent).slice(0, 12)}`
+}
 
 /**
  * Looks up the item this channel was sent last (`tg.sending`): its id there, null when it is safe

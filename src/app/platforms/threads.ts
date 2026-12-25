@@ -14,6 +14,7 @@ import {
   pickMedia,
   type Platform,
   type PlatformCtx,
+  type Poll,
   type RemoteReply,
   sentNothing,
   SetupError,
@@ -63,6 +64,7 @@ async function container(
   media: MediaFile[],
   replyTo?: string,
   ai = false,
+  poll?: Poll,
 ): Promise<string> {
   const base = {
     text: text || undefined,
@@ -70,7 +72,17 @@ async function container(
     is_made_with_ai: ai ? 'true' : undefined,
   }
   if (!media.length) {
-    const { id } = await api(ctx, `${user}/threads`, { media_type: 'TEXT', ...base }, 'POST')
+    const answers = poll?.options.map((o, i) => [`option_${'abcd'[i]}`, o])
+    const { id } = await api(
+      ctx,
+      `${user}/threads`,
+      {
+        media_type: 'TEXT',
+        ...base,
+        poll_attachment: answers && JSON.stringify(Object.fromEntries(answers)),
+      },
+      'POST',
+    )
     await ready(ctx, id, 'the text')
     return id
   }
@@ -191,6 +203,7 @@ export const threads: Platform = {
   oauth: true,
   httpsCallback: true,
   threads: 'replies',
+  poll: { options: 4, option: 25, ownEnd: true },
   aiLabel: 'all',
   firstComment: true,
   // Photos go as JPEG copies at most 1440 px wide, the widest Threads shows, so any size works.
@@ -249,7 +262,15 @@ export const threads: Platform = {
           )
         throw e
       }
-      const c = await container(ctx, userId, part.text, media, ids[i - 1], part.ai).catch(gone)
+      const c = await container(
+        ctx,
+        userId,
+        part.text,
+        media,
+        ids[i - 1],
+        part.ai,
+        part.poll,
+      ).catch(gone)
       progress.sending(i)
       ids[i] = await send(ctx, userId, c, i > 0).catch(gone)
       progress.created(i, ids[i])

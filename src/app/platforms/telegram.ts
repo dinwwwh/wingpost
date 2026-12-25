@@ -217,6 +217,7 @@ export const telegram: Platform = {
   ],
   oauth: false,
   threads: false,
+  poll: { options: 10, option: 100, question: 300, rest: 1024 },
   covers: true,
   firstComment: false,
   // Bots can upload photos up to 10 MB and other files (a GIF, sent as an animation, too) up to
@@ -258,7 +259,7 @@ export const telegram: Platform = {
 
   async publish(ctx, parts, progress) {
     // No threads here: the thread comes joined into the one part.
-    const text = parts[0].text
+    const { text, poll } = parts[0]
     const media = pickMedia(parts[0].media, this.media)
     // Item 0: the files (with the text as caption when it fits) or the text. Item 1: longer text.
     const caption = text.length <= this.media.caption!
@@ -268,7 +269,22 @@ export const telegram: Platform = {
       progress.sending(0)
       const sent = media.length
         ? await sendMedia(ctx, media, caption ? text : undefined)
-        : [await bot(ctx, 'sendMessage', { chat_id: chat(ctx), text }, 'Telegram post')]
+        : poll
+          ? [
+              await bot(
+                ctx,
+                'sendPoll',
+                {
+                  chat_id: chat(ctx),
+                  question: poll.question,
+                  description: poll.rest || undefined,
+                  options: poll.options.map((text) => ({ text })),
+                  open_period: poll.days * 86400,
+                },
+                'Telegram poll',
+              ),
+            ]
+          : [await bot(ctx, 'sendMessage', { chat_id: chat(ctx), text }, 'Telegram post')]
       first = sent[0]
       // An album is a message per file: all are kept, to take them all down.
       ids[0] = sent.map((m) => m.message_id).join(',')

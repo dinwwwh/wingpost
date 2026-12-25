@@ -15,7 +15,7 @@ import {
   X_CASHTAG,
 } from '../../app/platforms/count'
 import type { LinkCard as Card } from '../../app/platforms/link-card'
-import { pickMedia } from '../../app/platforms/types'
+import { pickMedia, type Poll } from '../../app/platforms/types'
 import { useApp } from '../ctx'
 import {
   accountName,
@@ -31,6 +31,7 @@ import {
 } from '../lib'
 import { Icon } from '../ui'
 import { PickCover } from './Media'
+import { days } from './PollFields'
 
 /** Platforms that link an address typed without https:// ("wingpost.app/docs"). */
 const LINKS_BARE = ['x', 'bluesky', 'threads', 'facebook', 'telegram']
@@ -53,6 +54,7 @@ export function Preview({
   media,
   story,
   carousel,
+  poll,
   at,
   onCover,
 }: {
@@ -64,6 +66,8 @@ export function Preview({
   story: boolean
   /** Several photos go out as pages to swipe through, where the channel has that. */
   carousel: boolean
+  /** Its poll. `rest` is the text without the question, where the channel shows that on its own. */
+  poll: Asked | null
   at: Date
   /** The cover of a video was changed; not given where it cannot be. */
   onCover?: (id: string, at: number) => void
@@ -78,7 +82,7 @@ export function Preview({
     c.look === 'discord' ||
     (c.look === 'telegram' && (parts[0] ?? '').length > (c.media.caption ?? Infinity))
   const link =
-    story || (files.length && !own) || c.look === 'instagram'
+    story || poll || (files.length && !own) || c.look === 'instagram'
       ? undefined
       : firstLink(parts[0] ?? '', bare)
   // Link cards are read by the server, which needs a Draft session.
@@ -97,11 +101,16 @@ export function Preview({
     card,
     caption: c.media.caption,
     pages: carousel && c.carousel && files.every((m) => m.kind === 'image'),
+    poll: poll && { ...poll, ownEnd: c.poll?.ownEnd },
     video,
   }
   if (story) return <Story p={p} />
   // The post, its thread posts, then the first comment: each layout shows them its own way.
-  const all = [parts[0] ?? '', ...parts.slice(1), ...(firstComment?.trim() ? [firstComment] : [])]
+  const all = [
+    poll?.rest ?? parts[0] ?? '',
+    ...parts.slice(1),
+    ...(firstComment?.trim() ? [firstComment] : []),
+  ]
   return (
     <>
       <div className={`pv pv-p-${c.look}`}>
@@ -126,6 +135,8 @@ export function Preview({
   )
 }
 
+type Asked = Poll & { question?: string; rest?: string; ownEnd?: boolean }
+
 type Look = {
   id: string
   /** Links typed without https:// count. */
@@ -141,6 +152,7 @@ type Look = {
   caption?: number
   /** Its photos show as pages to swipe through. */
   pages: boolean
+  poll: Asked | null
   /** The post's one video, to show a moment of. */
   video: React.Ref<HTMLVideoElement>
 }
@@ -305,12 +317,26 @@ const Av = ({ p, size }: { p: Look; size?: 32 | 48 }) => (
   </span>
 )
 
-/** The photos or video, else the link card. */
+/** The photos or video, else the poll or the link card. */
 const Attached = ({ p }: { p: Look }) => (
   <>
     <Gallery p={p} />
+    {p.poll && <PollCard poll={p.poll} />}
     {p.card && <LinkCard id={p.id} card={p.card} />}
   </>
+)
+
+/** The poll before anyone has voted. */
+const PollCard = ({ poll }: { poll: Asked }) => (
+  <div className="pv-poll">
+    {poll.question && <b>{poll.question}</b>}
+    {poll.options.map((o, i) => (
+      <span key={i} className="pv-answer">
+        {o}
+      </span>
+    ))}
+    <span className="muted small">0 votes{!poll.ownEnd && ` · ${days(poll.days)} left`}</span>
+  </div>
 )
 
 /** A thread post's own link card: each one gets its own, as on the platform. */
@@ -541,7 +567,7 @@ function Feed({ p, parts }: { p: Look; parts: string[] }) {
             <Clamp
               id={p.id}
               text={t}
-              main={i === 0}
+              main={i === 0 && !p.poll}
               chars={p.id === 'x' ? 280 : undefined}
               more="Show more"
             />
@@ -618,7 +644,7 @@ function CardPost({ p, parts: [text, ...comments] }: { p: Look; parts: string[] 
           lines={fb ? 5 : 3}
           more={fb ? '… See more' : '…more'}
           className={big ? 'pv-text pv-big' : 'pv-text'}
-          main
+          main={!p.poll}
         />
       </div>
       <Attached p={p} />
@@ -686,7 +712,8 @@ function Telegram({ p, parts: [text] }: { p: Look; parts: string[] }) {
         )}
         {(!p.files.length || split) && (
           <div className="pvt-bubble">
-            <Clamp id={p.id} text={text} main />
+            <Clamp id={p.id} text={text} main={!p.poll} />
+            {p.poll && <PollCard poll={p.poll} />}
             {p.card && <LinkCard id={p.id} card={p.card} />}
             {meta}
           </div>
@@ -707,7 +734,7 @@ function Discord({ p, parts: [text, ...more] }: { p: Look; parts: string[] }) {
           <span className="pvd-app">APP</span>
           <span className="muted pv-time">{p.stamp}</span>
         </div>
-        <Clamp id={p.id} text={text} main />
+        <Clamp id={p.id} text={text} main={!p.poll} />
         <Attached p={p} />
         {more.map((t, i) => (
           <React.Fragment key={i}>

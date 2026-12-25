@@ -1,0 +1,232 @@
+// A post with a few answers to vote on.
+import { describe, expect, test } from 'bun:test'
+
+import { browser, errors, login, openBrowser, s, see, shot, track, up } from './browser'
+import {
+  type Client,
+  connectAll,
+  connectDiscord,
+  connectLinkedIn,
+  connectMastodon,
+  connectTelegram,
+  connectThreads,
+  mcpClient,
+  signIn,
+  uploadPng,
+  waitForPost,
+} from './harness'
+
+openBrowser()
+
+let c: Client
+const ready = async () => {
+  if (c) return c
+  c = await signIn(s, 'full', 'Laptop')
+  await connectAll(c)
+  await connectMastodon(c)
+  await connectThreads(c)
+  await connectLinkedIn(c)
+  await connectTelegram(c)
+  await connectDiscord(c)
+  await c.ok('settings.finishSetup')
+  return c
+}
+const POLLS = ['x', 'mastodon', 'threads', 'linkedin', 'telegram', 'discord']
+const sent = (path: RegExp) => up.find((x) => x.method === 'POST' && path.test(x.path))
+const onDiscord = () =>
+  sent(/^\/api\/webhooks/).map((x) => JSON.parse(String(x.body.payload_json ?? '{}')))
+
+describe('a post with a poll', () => {
+  test('goes out as a poll on every channel that has them', async () => {
+    const c = await ready()
+    up.clear()
+    const text = 'We plan the next release.\n\nWhat should come first?\n\n#roadmap'
+    const p = await c.ok('posts.save', {
+      channels: POLLS,
+      text,
+      poll: { options: ['Dark mode', ' ', 'Faster search '], days: 3 },
+      action: 'now',
+    })
+    const out = await waitForPost(c, p.id, 'published')
+    expect(out.targets.map((t: any) => t.error)).toEqual(POLLS.map(() => null))
+    expect(out.poll).toEqual({ options: ['Dark mode', 'Faster search'], days: 3 })
+    // The question stays in the text where there is no other place for it.
+    expect(sent(/^\/2\/tweets$/)[0].body).toEqual({
+      text,
+      poll: { options: ['Dark mode', 'Faster search'], duration_minutes: 4320 },
+    })
+    expect(sent(/^\/api\/v1\/statuses$/)[0].body).toEqual({
+      status: text,
+      poll: { options: ['Dark mode', 'Faster search'], expires_in: 259200 },
+    })
+    const [thread] = sent(/^\/v1\.0\/77\/threads$/)
+    expect(thread.body).toMatchObject({ media_type: 'TEXT', text })
+    expect(JSON.parse(thread.body.poll_attachment)).toEqual({
+      option_a: 'Dark mode',
+      option_b: 'Faster search',
+    })
+    // Elsewhere it is asked on its own, and is not said twice.
+    const rest = 'We plan the next release.\n\n#roadmap'
+    const [li] = sent(/^\/rest\/posts$/)
+    expect(li.body.commentary).toStartWith('We plan the next release.')
+    expect(li.body.commentary).not.toContain('What should come first')
+    expect(li.body.content).toEqual({
+      poll: {
+        question: 'What should come first?',
+        options: [{ text: 'Dark mode' }, { text: 'Faster search' }],
+        settings: { duration: 'THREE_DAYS' },
+      },
+    })
+    expect(sent(/\/sendPoll$/)[0].body).toMatchObject({
+      question: 'What should come first?',
+      description: rest,
+      options: [{ text: 'Dark mode' }, { text: 'Faster search' }],
+      open_period: 259200,
+    })
+    expect(onDiscord()[0]).toMatchObject({
+      content: 'We plan the next release.\n\n\\#roadmap',
+      poll: {
+        question: { text: 'What should come first?' },
+        answers: [{ poll_media: { text: 'Dark mode' } }, { poll_media: { text: 'Faster search' } }],
+        duration: 72,
+      },
+    })
+    // No platform lets an app change one, and deleting takes it down everywhere.
+    expect(await c.err('posts.reword', { id: p.id, channels: ['mastodon'], text: 'Changed' })).toBe(
+      '409 A post with a poll cannot be changed once it is out.',
+    )
+    await c.ok('posts.remove', { id: p.id })
+  })
+
+  test('only a question, and a thread after it', async () => {
+    const c = await ready()
+    up.clear()
+    const p = await c.ok('posts.save', {
+      channels: POLLS,
+      text: 'Tea or coffee?',
+      thread: ['I drink both.'],
+      poll: { options: ['Tea', 'Coffee'], days: 1 },
+      action: 'now',
+    })
+    await waitForPost(c, p.id, 'published')
+    const tweets = sent(/^\/2\/tweets$/).map((x) => x.body)
+    expect(tweets.map((x) => [x.text, x.poll?.options])).toEqual([
+      ['Tea or coffee?', ['Tea', 'Coffee']],
+      ['I drink both.', undefined],
+    ])
+    expect(onDiscord().map((x) => [x.content, x.poll?.question.text])).toEqual([
+      ['', 'Tea or coffee?'],
+      ['I drink both.', undefined],
+    ])
+    expect(sent(/\/sendPoll$/)[0].body).toMatchObject({
+      question: 'Tea or coffee?',
+      description: 'I drink both.',
+    })
+    expect(sent(/\/sendMessage$/)).toEqual([])
+  })
+
+  test('says what is wrong before it is scheduled', async () => {
+    const c = await ready()
+    const wrong = async (more: object) =>
+      (
+        await c.ok('posts.check', {
+          channels: ['x'],
+          text: 'Which one?',
+          poll: { options: ['One', 'Two'], days: 1 },
+          action: 'schedule',
+          ...more,
+        })
+      ).problems
+    const poll = (...options: string[]) => ({ poll: { options, days: 1 } })
+    expect(await wrong({})).toEqual([])
+    expect(await wrong({ channels: ['x', 'bluesky', 'facebook'] })).toEqual([
+      'Bluesky has no polls. Take it off, or turn off the poll.',
+      'Facebook has no polls. Take it off, or turn off the poll.',
+    ])
+    expect(await wrong(poll('One', ''))).toEqual(['A poll needs at least two answers.'])
+    expect(await wrong(poll('One', 'Two', 'One'))).toEqual([
+      'Two answers of the poll are the same.',
+    ])
+    expect(await wrong({ channels: ['x', 'telegram'], ...poll('1', '2', '3', '4', '5') })).toEqual([
+      'X takes at most 4 answers in a poll.',
+    ])
+    const long = 'Twenty-eight characters long'
+    expect(await wrong({ channels: ['x', 'linkedin'], ...poll(long, 'Two') })).toEqual([
+      `The poll answer “${long}” is 3 characters too long for X.`,
+    ])
+    expect(await wrong({ channels: ['linkedin'], text: `Hello\n${'a'.repeat(141)}` })).toEqual([
+      'The poll’s question (the last line of the post) is 1 character too long for LinkedIn.',
+    ])
+    expect(await wrong({ channels: ['telegram'], text: `${'a'.repeat(1025)}\nYes?` })).toEqual([
+      'The text beside the poll’s question is 1 character too long for Telegram.',
+    ])
+    const file = await uploadPng(c)
+    expect(await wrong({ media: [{ id: file.id }] })).toEqual([
+      'A poll takes no photos or video. Take them off, or turn off the poll.',
+    ])
+  })
+
+  test('an AI agent drafts one, keeps it while it changes the words, and takes it off', async () => {
+    const c = await ready()
+    const { token } = await c.ok('tokens.create', { name: 'Claude', scope: 'draft' })
+    const agent = mcpClient(s.base, token)
+    const tool = async (name: string, args: object) =>
+      JSON.parse((await agent('tools/call', { name, arguments: args })).body.result.content[0].text)
+    const list: any[] = await tool('list_channels', {})
+    expect(list.find((x) => x.id === 'x').poll).toEqual({ answers: 4, characters: 25 })
+    expect(list.find((x) => x.id === 'bluesky').poll).toBeNull()
+    const poll = { options: ['Yes', 'No'], days: 7 }
+    const draft = await tool('create_draft', { channels: ['x'], text: 'Ready?', poll })
+    expect(draft.poll).toEqual(poll)
+    const later = await tool('update_post', { id: draft.id, text: 'Are you ready?' })
+    expect(later).toMatchObject({ text: 'Are you ready?', poll })
+    expect((await tool('update_post', { id: draft.id, poll: null })).poll).toBeNull()
+  })
+
+  test('the composer adds one, shows it as each channel will, and keeps it', async () => {
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await ready()
+    await login(page, 'write', 'Notebook')
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    const preview = dialog.locator('.pv')
+    const add = dialog.getByRole('switch', { name: 'Add a poll' })
+    await dialog.getByLabel('Post text').fill('We plan the next release.\nWhat should come first?')
+    await add.click()
+    // Only channels with polls stay picked.
+    expect(await dialog.getByRole('button', { name: /^Preview on/ }).count()).toBe(6)
+    await see(dialog, 'A poll needs at least two answers.')
+    await dialog.getByLabel('Answer 1').fill('Dark mode')
+    await dialog.getByLabel('Answer 2').fill('Faster search')
+    await dialog.getByRole('button', { name: '3 days' }).click()
+    await dialog.getByText('A poll needs at least two answers.').waitFor({ state: 'detached' })
+    await dialog.getByRole('button', { name: 'Preview on LinkedIn' }).click()
+    await see(preview, '0 votes · 3 days left')
+    await see(preview.locator('.pv-poll'), 'What should come first?')
+    expect(await preview.getByText('What should come first?').count()).toBe(1)
+    await add.scrollIntoViewIfNeeded()
+    await shot(page, '06j-poll')
+    await dialog.getByRole('button', { name: 'Preview on X' }).click()
+    expect(await preview.locator('.pv-poll b').count()).toBe(0)
+    for (const on of ['Telegram', 'Discord', 'Mastodon', 'Threads']) {
+      await dialog.getByRole('button', { name: `Preview on ${on}` }).click()
+      await see(preview, 'Dark mode')
+      await shot(page, `06j-poll-${on}`)
+    }
+
+    // Closed by accident, it is all there again.
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'detached' })
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    expect(await dialog.getByLabel('Answer 2').inputValue()).toBe('Faster search')
+    await dialog.getByRole('button', { name: 'Save draft' }).click()
+    await see(page.locator('.toast'), 'Draft saved')
+    await page.goto(s.base + 'queue?filter=draft')
+    await page.locator('.qrow', { hasText: 'We plan the next release.' }).click()
+    await see(add)
+    expect(await add.getAttribute('aria-checked')).toBe('true')
+    expect(await dialog.getByLabel('Answer 1').inputValue()).toBe('Dark mode')
+    await page.close()
+    expect(errors).toEqual([])
+  })
+})
