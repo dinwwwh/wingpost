@@ -565,6 +565,7 @@ describe('changing the words of a published post', () => {
   }
 
   test('a typo is put right on the platforms that let an app do it, and the others keep what they show', async () => {
+    const other = await publish({ channels: ['mastodon'], text: 'Another one' })
     const p = await publish({ channels: ['x', 'bluesky', ...can], text: 'Big nwes (today)' })
     const r = await c.ok('posts.reword', { id: p.id, channels: can, text: 'Big news (today)' })
     expect(r.failed).toEqual([])
@@ -580,6 +581,7 @@ describe('changing the words of a published post', () => {
       text: 'Big news (today)',
       own: { x: 'Big nwes (today)', bluesky: 'Big nwes (today)' },
     })
+    expect(await words(other.id)).toEqual({ text: 'Another one', own: {} })
     const [log] = await c.ok<any[]>('audit.list', { action: 'post.reword' })
     expect(log.summary).toBe(
       'Changed the text of the published post “Big news (today)” on Facebook, Mastodon, LinkedIn, Telegram, and Discord. It said “Big nwes (today)”',
@@ -655,10 +657,43 @@ describe('changing the words of a published post', () => {
       text: 'The plan',
       own: { facebook: 'Teh plan', discord: 'Teh plan' },
     })
+    // Words for that one alone change only what it says.
+    await c.ok('posts.reword', { ...fix, channels: ['facebook'], text: 'A plan' })
+    expect(await words(p.id)).toEqual({
+      text: 'The plan',
+      own: { facebook: 'A plan', discord: 'Teh plan' },
+    })
     up.state.edits.length = 0
     expect((await c.ok('posts.reword', fix)).failed).toEqual([])
     expect(up.state.edits.map((x) => x.on).toSorted()).toEqual(['discord', 'facebook'])
     expect(await words(p.id)).toEqual({ text: 'The plan', own: {} })
+  })
+
+  test('changed from two devices at once, only the first change is made', async () => {
+    const p = await publish({ channels: ['mastodon'], text: 'Hi' })
+    const change = (text: string) =>
+      c.call('posts.reword', { id: p.id, channels: ['mastodon'], text })
+    const both = await Promise.all([change('From the phone'), change('From the laptop')])
+    const [no] = both.filter((r) => r.error)
+    expect(no.error!.message).toBe('Its text is being changed right now.')
+    expect(up.state.edits).toHaveLength(1)
+    expect((await words(p.id)).text).toBe(up.state.edits[0].text)
+  })
+
+  test('a channel whose sign-in has ended says so, and asks to be connected again', async () => {
+    const p = await publish({ channels: ['mastodon'], text: 'Hi' })
+    const status = async () =>
+      (await c.ok<any[]>('channels.list')).find((x) => x.id === 'mastodon').status
+    const change = () =>
+      c.ok('posts.reword', { id: p.id, channels: ['mastodon'], text: 'Hi there' })
+    const lookup = `/api/v1/statuses/${idOf(p, 'mastodon')}`
+    up.fail[lookup] = { status: 500, body: {}, times: 1000 }
+    expect((await change()).failed).toHaveLength(1)
+    expect(await status()).not.toBe('expired')
+    up.fail[lookup] = { status: 401, body: { error: 'The access token was revoked' } }
+    expect((await change()).failed).toHaveLength(1)
+    expect(await status()).toBe('expired')
+    await connectMastodon(c)
   })
 
   test('a post that went out through Zernio is put right there too', async () => {
@@ -778,6 +813,11 @@ describe('changing the words of a published post', () => {
     const refused = async (input: object) => (await c.call('posts.reword', input)).error?.message
     expect(await refused({ id: draft.id, channels: ['mastodon'], text: 'Ho' })).toBe(
       'Only a published post has text to change here.',
+    )
+    const poll = { options: ['Tea', 'Coffee'], days: 1 }
+    const asked = await publish({ channels: ['mastodon'], text: 'Which?', poll })
+    expect(await refused({ id: asked.id, channels: ['mastodon'], text: 'What?' })).toBe(
+      'A post with a poll cannot be changed once it is out.',
     )
     expect(await refused({ id: p.id, channels: ['mastodon'], text: ' ' })).toBe(
       'Write the post first.',

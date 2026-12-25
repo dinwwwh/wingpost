@@ -285,6 +285,36 @@ describe('new articles from a blog', () => {
     ])
   })
 
+  test('short notes with no title give their words; an article with no link, or a broken one, its title', async () => {
+    up.state.feeds['/feed.xml'] = rss()
+    await follow()
+    const feed = (items: string) =>
+      `<rss version="2.0"><channel><title>Notes</title>${items}</channel></rss>`
+    up.state.feeds['/feed.xml'] = feed(`
+      <item><guid>https://social.example/@ana/1</guid><description>&lt;p&gt;Rain &amp;amp; tea.&lt;/p&gt;&lt;p&gt;See &lt;a href="https://a.example"&gt;&lt;span&gt;https://&lt;/span&gt;a.example&lt;/a&gt;&lt;/p&gt;</description></item>
+      <item><guid>https://social.example/@ana/2</guid></item>
+      <item><guid>3</guid><title>No link</title></item>
+      <item><guid>4</guid><title>Broken link</title><link>https://[a</link></item>
+      <item><guid>5</guid></item>`)
+    await look()
+    expect(await texts()).toEqual([
+      'Broken link',
+      'No link',
+      'Rain & tea. See https://a.example\n\nhttps://social.example/@ana/1',
+      'https://social.example/@ana/2',
+    ])
+  })
+
+  test('a channel that is not there cannot be picked', async () => {
+    up.state.feeds['/feed.xml'] = rss()
+    const post = { url: FEED, queue: false, text: '{link}', channels: ['x', 'gone'] }
+    expect(await c.err('feeds.add', post)).toContain('No channel called gone.')
+    await follow()
+    const [f] = await c.ok('feeds.list')
+    expect(await c.err('feeds.change', { ...post, id: f.id })).toContain('No channel called gone.')
+    expect(await c.ok('feeds.list')).toEqual([f])
+  })
+
   test('your phone hears once when a feed could not be read for a day', async () => {
     up.state.feeds['/feed.xml'] = rss()
     await follow()

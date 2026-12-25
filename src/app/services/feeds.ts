@@ -266,6 +266,13 @@ const own = (v: El): string => {
 const plain = (v: El) =>
   oneLine(decode(own(v).replace(/<\/?(?:a|b|br|code|em|i|span|strong|sub|sup)\b[^<>]*>/gi, '')))
 
+/** The words of an article with no title: a short note, as Mastodon's and micro.blog's feeds have. */
+const note = (it: El) => {
+  const html = ['description', 'summary', 'content'].map((n) => own(child(it, n))).find(Boolean)
+  const text = (html ?? '').replace(/<\/?(?:p|br|div|li)\b[^<>]*>/gi, ' ').replace(/<[^<>]*>/g, '')
+  return oneLine(decode(text))
+}
+
 /** An RSS or Atom feed's name, and its articles with the newest first. */
 function parse(text: string, url: string) {
   const doc = Bun.XML.parse(text.trim())
@@ -281,7 +288,7 @@ function parse(text: string, url: string) {
     const at = ['pubDate', 'published', 'updated', 'dc:date'].map((n) => own(child(it, n)))
     return {
       id,
-      title: cut(plain(child(it, 'title')), 300),
+      title: cut(plain(child(it, 'title')) || note(it), 300),
       link: link && URL.canParse(link, url) ? new URL(link, url).href : '',
       at: Date.parse(at.find(Boolean) ?? '') || 0,
     }
