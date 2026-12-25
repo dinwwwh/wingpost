@@ -13,21 +13,54 @@ export type LinkCard = {
 type Get = (url: string, maxBytes: number, cut?: boolean) => Promise<PublicFile>
 
 /**
- * Reads the page a link points to (its first 1 MB: the head says what a card needs), and its
- * picture when it has one that is an image, made smaller when over 1 MB (Bluesky's limit) as
- * bsky.app does, or a JPEG when of another type than JPEG, PNG or GIF. Null when the page says nothing about itself. A picture that cannot be read is
- * left out, never the card.
+ * Reads the page a link points to (its first 3 MB: the head says what a card needs, and on Google
+ * Play that is 1 MB long), and its picture when it has one that is an image, made smaller when over
+ * 1 MB (Bluesky's limit) as bsky.app does, or a JPEG when of another type than JPEG, PNG or GIF.
+ * Null when the page says nothing about itself. A picture that cannot be read is left out, never
+ * the card.
  */
 export async function loadCard(get: Get, url: string) {
-  const page = await get(url, 1_000_000, true)
-  // A picture's link is read from the page it is on, after any redirect.
-  const card = readCard(await pageText(page), url, page.url)
+  const card = (await askSite(get, url)) ?? (await readPage(get, url))
   if (!card) return null
-  const pic = card.image ? await get(card.image, 10_000_000).catch(() => null) : null
+  const load = async (at?: string | null) =>
+    at ? await get(at, 10_000_000).catch(() => null) : null
+  // YouTube names a small picture with black bars. Most videos have a large one without.
+  const large = /\/\/i\.ytimg\.com\//.test(card.image ?? '')
+    ? card.image!.replace(/\/hq(\w+\.)/, '/maxres$1')
+    : null
+  const pic = (await load(large)) ?? (await load(card.image))
   if (!pic?.type.startsWith('image/')) return { card, pic: null }
   // LinkedIn takes only JPEG, PNG and GIF: a WebP, AVIF or SVG goes as a JPEG copy.
   const fits = pic.size <= 1_000_000 && /^image\/(jpeg|png|gif)\b/.test(pic.type)
   return { card, pic: fits ? pic : await smaller(pic) }
+}
+
+/**
+ * Sites that show a server a wall instead of the page (a robot check, a sign-in, and in Europe
+ * YouTube's question about cookies), and where they tell about a link.
+ */
+const SITES: [RegExp, string][] = [
+  [/^(?:(?:www|m|music)\.)?youtube\.com$|^youtu\.be$/, 'https://www.youtube.com/oembed?url='],
+  [/^(?:www\.)?tiktok\.com$/, 'https://www.tiktok.com/oembed?url='],
+  [/^(?:(?:www|old)\.)?reddit\.com$/, 'https://www.reddit.com/oembed?url='],
+]
+
+/** What one of `SITES` says about a video or a post there. Null for any other page. */
+async function askSite(get: Get, url: string): Promise<LinkCard | null> {
+  const { hostname } = new URL(url)
+  const at = SITES.find(([host]) => host.test(hostname))?.[1]
+  if (!at) return null
+  const said: any = await get(at + encodeURIComponent(url), 100_000)
+    .then((r) => r.json())
+    .catch(() => null)
+  if (!said?.title || typeof said.title !== 'string') return null
+  return cardOf(url, said.title, said.author_name ?? '', said.thumbnail_url ?? '')
+}
+
+async function readPage(get: Get, url: string) {
+  const page = await get(url, 3_000_000, true)
+  // A picture's link is read from the page it is on, after any redirect.
+  return readCard(await pageText(page), url, page.url)
 }
 
 /** A JPEG of the picture under 1 MB, or null if it cannot be read. */
@@ -79,17 +112,17 @@ function readCard(page: string, url: string, base = url): LinkCard | null {
     meta('og:title') || decode(page.match(/<title[^<>]*>([^<]*)<\/title>/i)?.[1] ?? '').trim()
   const description = meta('og:description') || meta('description')
   if (!title && !description) return null
-  let image: string | null = null
-  try {
-    const img = meta('og:image')
-    if (img) image = new URL(img, base).toString()
-  } catch {}
+  return cardOf(url, title, description, meta('og:image'), base)
+}
+
+function cardOf(url: string, title: string, about = '', img = '', base = url): LinkCard {
+  const image = img && URL.canParse(img, base) ? new URL(img, base).href : null
   return {
     url,
     host: new URL(url).host.replace(/^www\./, ''),
     // Whole characters: an emoji is not cut in half.
     title: cut(title, 300),
-    description: cut(description, 1000),
-    image: image && /^https?:/.test(image) ? image : null,
+    description: cut(about, 1000),
+    image: image?.match(/^https?:/) ? image : null,
   }
 }

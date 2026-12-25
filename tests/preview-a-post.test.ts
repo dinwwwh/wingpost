@@ -301,6 +301,8 @@ describe('preview a post', () => {
       image: expect.stringMatching(/^data:image\/png;base64,/),
     })
     expect((await card('/big')).title).toBe('Big page')
+    // Some sites refuse one that does not say who it is.
+    expect(up.find((x) => x.path === '/big')[0].headers['user-agent']).toBe('Wingpost')
     expect((await card('/latin')).title).toBe('Café crème brûlée')
     expect((await card('/unquoted')).title).toBe('Unquoted')
     // A page of tags that never close is read quickly, so the server never stalls on it.
@@ -308,6 +310,26 @@ describe('preview a post', () => {
     const t = performance.now()
     expect(await card('/hostile')).toBeNull()
     expect(performance.now() - t).toBeLessThan(1500)
+  })
+
+  test('a YouTube link shows the video’s title and picture, wherever the server is', async () => {
+    const card = (url: string) => c.ok('posts.linkCard', { url })
+    up.clear()
+    for (const url of ['https://youtu.be/newvideo', 'https://www.youtube.com/shorts/oldvideo'])
+      expect(await card(url)).toMatchObject({
+        url,
+        title: 'Soup & bread',
+        description: 'Ana cooks',
+        image: expect.stringMatching(/^data:image/),
+      })
+    // The large picture, or the small one of a video without it.
+    expect(up.find((x) => x.host === 'i.ytimg.com').map((x) => x.path)).toEqual([
+      '/vi/newvideo/maxresdefault.jpg',
+      '/vi/oldvideo/maxresdefault.jpg',
+      '/vi/oldvideo/hqdefault.jpg',
+    ])
+    // It knows no such video: what the page says.
+    expect((await card('https://youtu.be/none')).title).toBe('Before you continue to YouTube')
   })
 
   test('a link card is never read from a private address, nor by a Read session', async () => {

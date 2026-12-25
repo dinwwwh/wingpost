@@ -66,7 +66,7 @@ describe('new articles from a blog', () => {
     await login(page, 'full', 'Notebook')
     await page.goto(`${s.base}/settings/general`)
     await page.getByRole('button', { name: 'Add a blog' }).click()
-    const blog = page.getByLabel('Address of the blog or its feed')
+    const blog = page.getByLabel('Address of the blog, YouTube channel or feed')
     await blog.fill('files.example/dot.png')
     await page.getByRole('checkbox', { name: 'Bluesky' }).check()
     const add = page.getByRole('button', { name: 'Add', exact: true })
@@ -305,6 +305,19 @@ describe('new articles from a blog', () => {
       'Rain & tea. See https://a.example\n\nhttps://social.example/@ana/1',
       'https://social.example/@ana/2',
     ])
+  })
+
+  test('a YouTube channel is followed by its address, wherever the server is', async () => {
+    up.state.feeds['/feed.xml'] = rss()
+    expect(await follow('youtube.com/@anacooks')).toEqual({ title: 'Ana’s notes' })
+    expect(
+      await c.err('feeds.add', {
+        url: 'https://www.youtube.com',
+        channels: ['x'],
+        queue: false,
+        text: '{link}',
+      }),
+    ).toContain('No feed found there')
   })
 
   test('a channel that is not there cannot be picked', async () => {
