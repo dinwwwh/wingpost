@@ -21,6 +21,12 @@ body.root {
   padding-left: env(safe-area-inset-left);
   padding-right: env(safe-area-inset-right);
 }
+.tnote-ok {
+  overflow-wrap: anywhere;
+}
+.tnote-ok > svg {
+  flex: none;
+}
 .tnote-err {
   color: var(--danger);
 }
@@ -1557,6 +1563,8 @@ select.input:disabled {
   inset: -5px -10px -10px -5px;
 }
 .out-link {
+  /* "Open on Bluesky" goes to the next line as a whole. */
+  display: inline-block;
   margin-right: 8px;
 }
 
@@ -2723,6 +2731,16 @@ textarea,
   }
 }
 @media (min-width: 641px) and (max-width: 979px) {
+  /* A button that no longer fits goes below, still at the right. */
+  .cm-foot {
+    justify-content: flex-end;
+  }
+  .cm-foot > .ps {
+    margin-right: auto;
+  }
+  .cm-foot > .grow {
+    display: none;
+  }
   .ib {
     display: grid;
     grid-template: auto minmax(0, 1fr) / 280px minmax(0, 1fr);
