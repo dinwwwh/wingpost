@@ -151,6 +151,11 @@ describe('media library', () => {
     expect((await raw.json()).error).toBe(
       'IMG_0001.CR3: only JPEG, PNG, GIF, WebP, MP4, MOV and WebM files are supported.',
     )
+    // An AVI video starts like a WebP photo.
+    const avi = await sendFile(c, 'RIFF\0\0\0\0AVI LIST', 'old.avi')
+    expect((await avi.json()).error).toBe(
+      'old.avi: only JPEG, PNG, GIF, WebP, MP4, MOV and WebM files are supported.',
+    )
     // An MKV (as OBS records) starts like a WebM, and only says it is Matroska a few bytes in.
     const ebml = (kind: string) =>
       new Uint8Array([

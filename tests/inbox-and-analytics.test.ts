@@ -749,6 +749,43 @@ describe('checking for replies', () => {
       void up2.stop()
     }
   })
+
+  test('a reply or a like the platform had no room for is not followed by a check for replies there', async () => {
+    const up2 = startUpstream()
+    const s2 = await startServer({ upstream: up2.url })
+    try {
+      const c2 = await signIn(s2)
+      await connectAll(c2)
+      const at = new Date().toISOString()
+      up2.state.xMentions = [
+        { id: '901', text: 'Hi', author_id: '7', conversation_id: '901', created_at: at },
+      ]
+      up2.state.bskyNotifications = [
+        {
+          uri: 'at://did:plc:ann/app.bsky.feed.post/r9',
+          cid: 'rc9',
+          reason: 'mention',
+          indexedAt: at,
+          author: { did: 'did:plc:ann', handle: 'ann.bsky.social', displayName: 'Ann' },
+          record: { text: 'Hello', createdAt: at },
+        },
+      ]
+      expect(await c2.ok('inbox.sync')).toEqual({ added: 2, failed: [], off: [] })
+      const { threads } = await c2.ok('inbox.threads', { withMessages: true })
+      const on = (id: string) => threads.find((x: any) => x.channelId === id)
+      const slow = () => ({ status: 429, body: {}, times: 1 })
+      up2.fail['api.x.com/2/tweets'] = slow()
+      expect((await c2.call('inbox.reply', { key: on('x').key, text: 'Hey' })).status).toBe(400)
+      expect((await c2.ok('inbox.sync')).failed).toEqual(['X'])
+      const { id } = (await c2.ok('inbox.thread', { key: on('bluesky').key })).messages[0]
+      up2.fail['com.atproto.repo.createRecord'] = slow()
+      expect((await c2.call('inbox.like', { id, on: true })).status).toBe(400)
+      expect((await c2.ok('inbox.sync')).failed.toSorted()).toEqual(['Bluesky', 'X'])
+    } finally {
+      await s2.stop()
+      void up2.stop()
+    }
+  })
 })
 
 describe('analytics', () => {
