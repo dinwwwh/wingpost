@@ -158,7 +158,7 @@ Click Restore next to a backup in Settings › Backup (Full access only). Wingpo
 - On a new server, Wingpost looks for them on their platforms once you resume the queue. Where a platform cannot say, it asks you.
 - Moving to a new server? Stop the old one first, or both send your posts.
 - You stay signed in, and sessions and tokens you ended stay ended.
-- The database it replaces is kept in `backups/`.
+- The database it replaces is kept in `backups/`. On the same server, your Inbox and the final text of those posts come from it.
 
 Or from the command line, with the server stopped:
 
