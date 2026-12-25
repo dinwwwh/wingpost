@@ -81,7 +81,7 @@ Prefer Compose? Use [`compose.yaml`](compose.yaml): `docker compose up -d`.
 
 ### Signing in
 
-There are no passwords. A code works once, for 10 minutes, and signs in one browser with the access you pick:
+There are no passwords. A code works once, for 10 minutes, and signs in one browser with the access you pick. The command above makes one; so does a device signed in with Full access, in Settings › Access, with a QR code to scan with your phone:
 
 | Access  | Can                                                        |
 | ------- | ---------------------------------------------------------- |

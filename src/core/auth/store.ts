@@ -184,7 +184,8 @@ export class AuthStore {
   }
   /**
    * Signs out every session, or every one but `keepId`, or just `id`, and ends the MCP tokens
-   * they made: a lost phone's agents go with it. Returns how many of each ended.
+   * they made: a lost phone's agents go with it, and so does every unused sign-in code, as it may
+   * have made one. Returns how many sessions and tokens ended.
    */
   revokeSessions(opts: { keepId?: string; id?: string } = {}): {
     sessions: number
@@ -203,6 +204,7 @@ export class AuthStore {
         .all()
         .map((s) => s.id)
       if (!ids.length && opts.id) return { sessions: 0, tokens: 0 }
+      tx.delete(accessCodes).where(isNull(accessCodes.usedAt)).run()
       tx.delete(sessions).where(inArray(sessions.id, ids)).run()
       const tokens = tx
         .delete(apiTokens)

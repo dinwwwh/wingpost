@@ -102,6 +102,12 @@ describe('signing in with a code from the server', () => {
       403,
       { error: 'Export needs full access' },
     ])
+    // It holds every key and sign-in.
+    const backup = await writer.fetch('api/backup')
+    expect([backup.status, await backup.json()]).toEqual([
+      403,
+      { error: 'Downloading a backup needs full access' },
+    ])
     expect(
       (await writer.ok('tokens.create', { name: 'Writer bot', scope: 'write' })).row.scope,
     ).toBe('write')
@@ -122,7 +128,7 @@ describe('signing in with a code from the server', () => {
       channels.test channels.connect channels.setFeature channels.choose channels.disconnect
       channels.setInboxEvery channels.setPostingTimes groups.save groups.remove mcp.setEnabled
       backup.saveStorage backup.test backup.removePassword backup.removeStorage
-      backup.saveSchedule backup.now backup.restore access.revoke access.revokeOthers`
+      backup.saveSchedule backup.now backup.restore access.newCode access.revoke access.revokeOthers`
     await refused(reader, `${needDraft} ${needWrite} ${needFull}`)
     await refused(drafter, `${needWrite} ${needFull}`)
     await refused(writer, needFull)
@@ -192,6 +198,36 @@ describe('signing in with a code from the server', () => {
         (x) => x.summary === 'Revoked the session “Old phone” and the 1 MCP token it made',
       ),
     ).toHaveLength(1)
+  })
+
+  test('a Full session makes a code for another device, which works once, with the access it was made for', async () => {
+    const laptop = await signIn(s, 'full', 'Laptop')
+    const { code } = await laptop.ok('access.newCode', { scope: 'draft' })
+    const phone = client(s.base)
+    expect(await phone.ok('auth.redeem', { code })).toMatchObject({ scope: 'draft' })
+    expect((await phone.ok('auth.me')).actor.scope).toBe('draft')
+    expect((await client(s.base).call('auth.redeem', { code })).error?.message).toBe(
+      'That code is wrong or has expired. Get a new one and try again.',
+    )
+    // Activity says who made it, never the code.
+    const log = await laptop.ok<any[]>('audit.list', { action: 'session.code' })
+    expect(log[0]).toMatchObject({
+      actor: 'Laptop (Full)',
+      summary: 'Made a sign-in code with Draft access',
+    })
+    expect(JSON.stringify(log)).not.toContain(code)
+  })
+
+  test('a stolen device cannot keep a way back in: signing it out ends the codes it made', async () => {
+    const laptop = await signIn(s, 'full', 'Laptop')
+    for (const signOut of ['one', 'others']) {
+      const stolen = await signIn(s, 'full', 'Stolen')
+      const { code } = await stolen.ok('access.newCode', { scope: 'full' })
+      const { id } = (await laptop.ok<any[]>('access.sessions')).find((x) => x.name === 'Stolen')
+      if (signOut === 'one') await laptop.ok('access.revoke', { id })
+      else await laptop.ok('access.revokeOthers')
+      expect((await client(s.base).call('auth.redeem', { code })).status).toBe(400)
+    }
   })
 
   test('after losing a phone, signing out every other device leaves only this one', async () => {

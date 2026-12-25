@@ -1,17 +1,48 @@
 import * as React from 'react'
 
-import { api, codeCmd, errMsg, refresh, type Scope, SCOPE_HELP, SCOPE_LABEL, SCOPES } from '../lib'
+import {
+  api,
+  codeCmd,
+  codeFrom,
+  errMsg,
+  refresh,
+  type Scope,
+  SCOPE_HELP,
+  SCOPE_LABEL,
+  SCOPES,
+} from '../lib'
 import { Brand, CopyButton, Icon, Seg } from '../ui'
+
+const asCode = (s: string) =>
+  s
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .slice(0, 6)
 
 export function Unlock() {
   const [scope, setScope] = React.useState<Scope>('full')
   const [code, setCode] = React.useState('')
+  // Brought by a QR code: how to get one is only said if it turns out not to work.
+  const [scanned, setScanned] = React.useState(false)
   const [focus, setFocus] = React.useState(false)
   const [err, setErr] = React.useState('')
   const [busy, setBusy] = React.useState(false)
   const cmd = `${codeCmd} --scope ${scope}`
   React.useEffect(() => {
     document.title = 'Sign in · Wingpost'
+    // From a QR code, also one scanned with this page already open.
+    const scan = () => {
+      const c = asCode(codeFrom(location.hash))
+      if (!c) return
+      setCode(c)
+      setErr('')
+      setScanned(true)
+      // It works once, so it need not stay in the address.
+      history.replaceState(history.state, '', location.pathname + location.search)
+    }
+    scan()
+    addEventListener('hashchange', scan)
+    return () => removeEventListener('hashchange', scan)
   }, [])
 
   async function submit(e: React.FormEvent) {
@@ -27,6 +58,7 @@ export function Unlock() {
       await refresh()
     } catch (x) {
       setErr(errMsg(x))
+      setScanned(false)
       setBusy(false)
       // The button was disabled while checking, which drops focus: back to the code.
       document.getElementById('code-in')?.focus()
@@ -41,52 +73,63 @@ export function Unlock() {
       </header>
       <main className="e-lmain">
         <h1 className="serif e-h1">Sign in to Wingpost</h1>
-        <p className="muted e-lead">No passwords. Get a one-time code from your server.</p>
-        <div className="e-step">
-          <div className="e-step-h">
-            <span className="e-n">01</span>Choose what this session can do
-          </div>
-          <div className="scope-pick">
-            <Seg
-              label="Session access"
-              value={scope}
-              onChange={setScope}
-              options={SCOPES.map((s) => [s, SCOPE_LABEL[s]])}
-            />
-            <p className="muted small">{SCOPE_HELP[scope]}</p>
-          </div>
-        </div>
-        <div className="e-step">
-          <div className="e-step-h">
-            <span className="e-n">02</span>Run this on your server
-          </div>
-          <div className="term">
-            <div className="term-top">
-              <div className="ttabs">
-                <span className="ttab ttab-on">Docker</span>
+        <p className="muted e-lead">
+          {scanned
+            ? 'Your one-time code is filled in.'
+            : 'No passwords. Get a one-time code from your server.'}
+        </p>
+        {!scanned && (
+          <>
+            <div className="e-step">
+              <div className="e-step-h">
+                <span className="e-n">01</span>Choose what this session can do
               </div>
-              <CopyButton text={cmd} className="tcopy" />
+              <div className="scope-pick">
+                <Seg
+                  label="Session access"
+                  value={scope}
+                  onChange={setScope}
+                  options={SCOPES.map((s) => [s, SCOPE_LABEL[s]])}
+                />
+                <p className="muted small">{SCOPE_HELP[scope]}</p>
+              </div>
             </div>
-            <div className="term-body">
-              <span className="prompt">$</span>
-              {/* Wraps between words only, never after a hyphen in --scope. */}
-              <code>
-                {cmd.split(' ').map((w, i) => (
-                  <React.Fragment key={i}>
-                    {i > 0 && ' '}
-                    <span className="nowrap">{w}</span>
-                  </React.Fragment>
-                ))}
-              </code>
+            <div className="e-step">
+              <div className="e-step-h">
+                <span className="e-n">02</span>Run this on your server
+              </div>
+              <div className="term">
+                <div className="term-top">
+                  <div className="ttabs">
+                    <span className="ttab ttab-on">Docker</span>
+                  </div>
+                  <CopyButton text={cmd} className="tcopy" />
+                </div>
+                <div className="term-body">
+                  <span className="prompt">$</span>
+                  {/* Wraps between words only, never after a hyphen in --scope. */}
+                  <code>
+                    {cmd.split(' ').map((w, i) => (
+                      <React.Fragment key={i}>
+                        {i > 0 && ' '}
+                        <span className="nowrap">{w}</span>
+                      </React.Fragment>
+                    ))}
+                  </code>
+                </div>
+                <div className="term-out">
+                  Prints a 6-character code. It works once, for 10 minutes.
+                </div>
+              </div>
+              <p className="muted small e-or">
+                Or get the code on a device that is signed in with Full access: Settings › Access.
+              </p>
             </div>
-            <div className="term-out">
-              Prints a 6-character code. It works once, for 10 minutes.
-            </div>
-          </div>
-        </div>
+          </>
+        )}
         <div className="e-step">
           <div className="e-step-h">
-            <span className="e-n">03</span>Enter the code
+            {!scanned && <span className="e-n">03</span>}Enter the code
           </div>
           <form className="codeform" onSubmit={submit}>
             <label className="flabel" htmlFor="code-in">
@@ -119,12 +162,7 @@ export function Unlock() {
                 inputMode="text"
                 onChange={(e) => {
                   setErr('')
-                  setCode(
-                    e.target.value
-                      .toUpperCase()
-                      .replace(/[^A-Z0-9]/g, '')
-                      .slice(0, 6),
-                  )
+                  setCode(asCode(e.target.value))
                 }}
                 onFocus={() => setFocus(true)}
                 onBlur={() => setFocus(false)}

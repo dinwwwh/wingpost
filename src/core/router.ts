@@ -43,7 +43,7 @@ export const coreRouter = {
         }
         if (!r)
           throw new ORPCError('BAD_REQUEST', {
-            message: 'That code is wrong or has expired. Run the command again for a new one.',
+            message: 'That code is wrong or has expired. Get a new one and try again.',
           })
         // A sign-in replaces this browser's session: the old one would stay signed in, unseen.
         if (context.actor?.kind === 'session') {
@@ -78,6 +78,18 @@ export const coreRouter = {
         current: context.actor.id === s.id,
       })),
     ),
+    /** A sign-in code for another device, as the server's own command makes. Shown this once. */
+    newCode: authed('full')
+      .input(z.object({ scope: scopeSchema }))
+      .handler(({ input, context }) => {
+        const made = context.inst.auth.createCode(input.scope)
+        context.inst.audit.add(
+          context.actor,
+          'session.code',
+          `Made a sign-in code with ${SCOPE_LABEL[input.scope]} access`,
+        )
+        return made
+      }),
     revoke: authed('full')
       .input(z.object({ id: z.string() }))
       .handler(({ input, context }) => {
