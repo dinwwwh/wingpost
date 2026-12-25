@@ -135,6 +135,15 @@ export function firstLink(text: string, bare = false): string | undefined {
 /** A link to a post on Bluesky: its author (a handle or DID) and its key. */
 export const BSKY_POST = /^https?:\/\/bsky\.app\/profile\/([^/?#]+)\/post\/(\w+)/i
 
+/**
+ * The id of the post a link leads to on the Mastodon server `host`: one of its own, or one from
+ * another server as it shows it (https://mine.social/@ana@other.social/123).
+ */
+export function mastodonPost(link: string | undefined, host: string): string | undefined {
+  const u = URL.parse(link ?? '')
+  return u?.host === host ? /^\/@[^/]+\/(\d+)\/?$/.exec(u.pathname)?.[1] : undefined
+}
+
 /** How bsky.app shows a link: no scheme, and a path over 15 characters cut to 13 and "...". */
 export function shortLink(url: string): string {
   try {

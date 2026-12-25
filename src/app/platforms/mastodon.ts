@@ -1,4 +1,5 @@
-import { cut, withMention } from './count'
+import { errMsg } from '../../core/errors'
+import { cut, firstLink, mastodonPost, withMention } from './count'
 import { languageOf } from './language'
 import {
   ApiError,
@@ -111,6 +112,17 @@ const gone = (e: unknown) => e instanceof ApiError && e.status === 404
 const covers = (granted: string[], scope: string) =>
   granted.includes(scope) || granted.includes(scope.split(':')[0])
 
+/**
+ * The post on this server that the first link in the text leads to: it goes out as a quote, if its
+ * author lets this account quote it (Mastodon 4.5+ says). Never stops a post.
+ */
+async function quotedIn(ctx: PlatformCtx, text: string): Promise<string | undefined> {
+  const id = mastodonPost(firstLink(text), server(ctx).host)
+  if (!id) return
+  const st = await api(ctx, `/api/v1/statuses/${id}`).catch((e) => ctx.log('quote', errMsg(e)))
+  return st?.quote_approval?.current_user === 'automatic' ? id : undefined
+}
+
 export const mastodon: Platform = {
   id: 'mastodon',
   name: 'Mastodon',
@@ -158,7 +170,7 @@ export const mastodon: Platform = {
     {
       id: 'read:statuses',
       label: 'read:statuses',
-      why: 'Read likes, boosts and replies for analytics, and check if a post went out when no answer came.',
+      why: 'Read likes, boosts and replies for analytics, quote posts, and check if a post went out when no answer came.',
       need: 'optional',
       feature: 'analytics',
     },
@@ -249,6 +261,7 @@ export const mastodon: Platform = {
       // As many as its server takes, checked when the post was saved.
       const media = pickMedia(part.media, { maxImages: Infinity })
       const mediaIds = await Promise.all(media.map((m) => upload(ctx, m)))
+      const quoted = await quotedIn(ctx, part.text)
       progress.sending(i)
       const { id } = await api(ctx, '/api/v1/statuses', {
         // Unset fields are left out of the JSON.
@@ -258,6 +271,7 @@ export const mastodon: Platform = {
           language: languageOf(part.text),
           media_ids: mediaIds.length ? mediaIds : undefined,
           in_reply_to_id: ids[i - 1],
+          quoted_status_id: quoted,
           poll: part.poll && {
             options: part.poll.options,
             expires_in: part.poll.days * 86400,

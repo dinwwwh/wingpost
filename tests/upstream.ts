@@ -1000,6 +1000,10 @@ export function startUpstream() {
 
       // Mastodon
       if (host === 'social.example') {
+        if (p.startsWith('/@'))
+          return new Response('<title>Ana (@ana@social.example)</title>', {
+            headers: { 'content-type': 'text/html' },
+          })
         // masto-token-2 is a second account on the same server.
         const auth = req.headers.get('authorization')
         if (auth !== 'Bearer masto-token' && auth !== 'Bearer masto-token-2')
@@ -1109,6 +1113,8 @@ export function startUpstream() {
             favourites_count: 1,
             reblogs_count: 0,
             replies_count: 0,
+            // Its author lets everyone quote it, but for one.
+            quote_approval: { current_user: one[1] === '13' ? 'denied' : 'automatic' },
             poll: { options: state.pollVotes.map((votes_count) => ({ votes_count })) },
             media_attachments: [...state.mastoStatuses.values()]
               .find((x) => x.id === one[1])

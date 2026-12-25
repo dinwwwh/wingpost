@@ -12,6 +12,7 @@ import {
   firstLink,
   graphemes,
   LINK_RE,
+  mastodonPost,
   shownLink,
   X_CASHTAG,
 } from '../../app/platforms/count'
@@ -89,11 +90,12 @@ export function Preview({
   const bare = LINKS_BARE.includes(c.look)
   const first = firstLink(parts[0] ?? '', bare)
   // A card shows where there are no files, and also beside them on Discord, for a quoted post on
-  // Bluesky, and under Telegram text too long for a caption (sent as its own message). Instagram
+  // Bluesky and Mastodon, and under Telegram text too long for a caption (sent as its own message). Instagram
   // links nothing in a caption.
   const own =
     c.look === 'discord' ||
     (c.look === 'bluesky' && BSKY_POST.test(first ?? '')) ||
+    (c.look === 'mastodon' && mastodonPost(first, c.account?.handle?.split('@').at(-1) ?? '')) ||
     (c.look === 'telegram' && (parts[0] ?? '').length > (c.media.caption ?? Infinity))
   const link = story || poll || (files.length && !own) || c.look === 'instagram' ? undefined : first
   // Link cards are read by the server, which needs a Draft session.

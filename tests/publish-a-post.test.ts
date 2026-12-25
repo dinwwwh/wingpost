@@ -388,6 +388,23 @@ describe('publishing a post', () => {
     ).toEqual([])
   })
 
+  test('a link to a post on your Mastodon server goes out as a quote, unless its author allows none', async () => {
+    await connectMastodon(c)
+    const photo = await uploadPng(c, 'quote.png', 'A dot')
+    for (const [link, quoted] of [
+      ['https://social.example/@ana@other.example/77', '77'],
+      ['https://social.example/@ana/13', undefined],
+      ['https://other.example/@ana/77', undefined],
+    ]) {
+      up.clear()
+      const input = { channels: ['mastodon'], text: `So true! ${link}`, media: [{ id: photo.id }] }
+      const p = await c.ok('posts.save', { ...input, action: 'now' })
+      await waitForPost(c, p.id, 'published')
+      const [{ body }] = up.find((x) => x.method === 'POST' && x.path === '/api/v1/statuses')
+      expect(body.quoted_status_id).toBe(quoted)
+    }
+  })
+
   test('a post in Vietnamese or Japanese says so on Mastodon and Bluesky, for people who pick the languages they see', async () => {
     const said = async (text: string) => {
       up.clear()
