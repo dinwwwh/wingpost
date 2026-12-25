@@ -36,7 +36,9 @@ export function freePort(): number {
     try {
       void Bun.serve({ port, fetch: () => new Response() }).stop(true)
       return port
-    } catch {} // In use.
+    } catch (e) {
+      if ((e as { code?: string }).code !== 'EADDRINUSE') throw e
+    }
   }
 }
 

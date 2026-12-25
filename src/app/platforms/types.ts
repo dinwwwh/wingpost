@@ -360,7 +360,7 @@ export interface Platform {
     rest?: number
     /** The platform decides when it ends. */
     ownEnd?: boolean
-    /** No thread follows a poll, and its text has at most this many characters. */
+    /** No thread or first comment follows a poll, and its text has at most this many characters. */
     alone?: number
   }
   /** Shows the cover picked for a video, alone in its post. */

@@ -155,10 +155,21 @@ describe('a post with a poll', () => {
         },
       },
     ])
-    const more = { ...post, channels: ['zernio-x'], thread: ['And why?'] }
-    expect((await c.ok('posts.check', more)).problems).toEqual([
-      'X via Zernio takes no thread after a poll. Leave it out, or turn off the poll.',
+    const problems = async (more: object) =>
+      (await c.ok('posts.check', { ...post, channels: ['zernio-x'], ...more })).problems
+    const alone =
+      'X via Zernio takes no thread or first comment after a poll. Leave them out, or turn off the poll.'
+    expect(await problems({ thread: ['And why?'] })).toEqual([alone])
+    expect(await problems({ firstComment: 'And why?' })).toEqual([alone])
+    // X Premium has long posts, but not with a poll.
+    const account = up.state.zAccounts[0] as { paid?: boolean }
+    account.paid = true
+    await c.ok('channels.test', { id: 'zernio-x' })
+    expect(await problems({ text: `${'a'.repeat(280)}?`, poll: null })).toEqual([])
+    expect(await problems({ text: `${'a'.repeat(280)}?` })).toEqual([
+      'The text of the poll is 1 character too long for X via Zernio.',
     ])
+    delete account.paid
     for (const id of ids) await c.ok('channels.remove', { id })
   })
 
