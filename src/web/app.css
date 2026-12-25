@@ -2370,3 +2370,37 @@ textarea,
 .reword p {
   margin: 0;
 }
+
+/* A sign-in code for another device. */
+.new-code {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.new-code p {
+  margin: 6px 0 0;
+  overflow-wrap: anywhere;
+}
+.new-code-n {
+  font-size: 26px;
+  letter-spacing: 0.08em;
+}
+.qr {
+  flex: none;
+  width: 148px;
+  height: 148px;
+}
+.qr svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.e-or {
+  margin: 10px 0 0;
+}
+@media (max-width: 560px) {
+  .new-code {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

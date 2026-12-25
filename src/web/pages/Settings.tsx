@@ -1,5 +1,6 @@
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import * as React from 'react'
+import { renderSVG } from 'uqr'
 
 import { Chips, useApp, useRoute } from '../ctx'
 import {
@@ -18,6 +19,7 @@ import {
   SCOPES,
   setProblemsOnly,
   shortDate,
+  signInLink,
   signOut,
   type State,
   subscribe,
@@ -530,9 +532,87 @@ function GroupRow({
 const ended = (n: number, who: 'it' | 'they') =>
   n ? ` and ended the ${n} MCP token${n === 1 ? '' : 's'} ${who} made` : ''
 
+/** Makes a sign-in code for another device, to type there or to scan with its camera. */
+function NewCode({
+  scope,
+  sessions,
+  onCode,
+}: {
+  scope: Scope
+  sessions: { id: string; name: string }[]
+  onCode: (until: number) => void
+}) {
+  const { state } = useApp()
+  const [made, setMade] = React.useState<{ code: string; scope: Scope; before: string[] }>()
+  const [busy, setBusy] = React.useState(false)
+  async function make() {
+    setBusy(true)
+    try {
+      const r = await api.access.newCode({ scope })
+      setMade({ code: r.code, scope, before: sessions.map((s) => s.id) })
+      onCode(+r.expiresAt)
+    } catch (e) {
+      toastError(e)
+    }
+    setBusy(false)
+  }
+  const joined = made && sessions.find((s) => !made.before.includes(s.id))
+  const base = new URL(state.baseUrl)
+  const link = made && signInLink(state.baseUrl, made.code)
+  // This computer's own address opens nothing on another device.
+  const near = /^(localhost|127\.|\[::1\])/.test(base.hostname)
+  return (
+    <>
+      {made && !joined && (
+        <div className="new-code">
+          {!near && (
+            <div
+              className="qr"
+              role="img"
+              aria-label="QR code that opens the sign-in page with this code"
+              dangerouslySetInnerHTML={{ __html: renderSVG(link!, { border: 2 }) }}
+            />
+          )}
+          <div role="status">
+            <div className="mono new-code-n">
+              {made.code.slice(0, 3)} {made.code.slice(3)}
+            </div>
+            <p className="muted small">
+              {near ? (
+                'Open this server on the device and enter the code.'
+              ) : (
+                <>
+                  Scan this with the device’s camera, or open{' '}
+                  <span className="mono">{state.baseUrl}</span> there and enter the code.
+                </>
+              )}{' '}
+              It gives {SCOPE_LABEL[made.scope]} access and works once, for 10 minutes.
+            </p>
+          </div>
+        </div>
+      )}
+      {joined && (
+        <p role="status" className="small">
+          <strong>{joined.name}</strong> signed in.
+        </p>
+      )}
+      <div>
+        <button type="button" className="btn" disabled={busy} onClick={() => void make()}>
+          {made ? 'Make another code' : 'Make a code'}
+        </button>
+      </div>
+    </>
+  )
+}
+
 function Access() {
   const { canFull, scope: myScope, tz } = useApp()
-  const q = useQuery(orpc.access.sessions.queryOptions())
+  // While a code waits to be used, its device shows as soon as it signs in.
+  const [until, setUntil] = React.useState(0)
+  const q = useQuery({
+    ...orpc.access.sessions.queryOptions(),
+    refetchInterval: () => Date.now() < until && 3000,
+  })
   const [scope, setScope] = React.useState<Scope>('draft')
   const cmd = `${codeCmd} --scope ${scope} --name "Phone"`
   // A revoked row goes away with the button pressed: focus moves to the list's heading first.
@@ -550,7 +630,11 @@ function Access() {
         )}
         <div className="card-h">
           <h3>Sign in on another device</h3>
-          <p>Choose the access, run the command on your server, enter the code on the device.</p>
+          <p>
+            {canFull
+              ? 'Choose the access, make a code, enter it on the device.'
+              : 'Choose the access, run the command on your server, enter the code on the device.'}
+          </p>
         </div>
         <div className="card-b dev-form">
           <Seg
@@ -560,7 +644,11 @@ function Access() {
             options={SCOPES.map((s) => [s, SCOPE_LABEL[s]])}
           />
           <p className="muted small">{SCOPE_HELP[scope]}</p>
-          <CmdLine cmd={cmd} />
+          {canFull ? (
+            <NewCode scope={scope} sessions={q.data ?? []} onCode={setUntil} />
+          ) : (
+            <CmdLine cmd={cmd} />
+          )}
         </div>
       </section>
       <section className="card">

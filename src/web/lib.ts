@@ -26,6 +26,9 @@ export function wordsFrom(hash: string) {
     return raw
   }
 }
+/** A link that opens the sign-in page with a code filled in. After a "#", as above. */
+export const signInLink = (base: string, code: string) => `${base}#code=${code}`
+export const codeFrom = (hash: string) => (hash.startsWith('#code=') ? hash.slice(6) : '')
 export const url = (p: string) => new URL(p, document.baseURI).toString()
 
 /**

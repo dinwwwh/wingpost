@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { createECDH } from 'node:crypto'
 
 import { type Browser, chromium, devices, type Locator, type Page, type Route } from 'playwright'
+import { renderSVG } from 'uqr'
 
 import type { Scope } from '../src/core/scopes'
 import { browser, errors, gone, login, openBrowser, s, see, shot, T, track, up } from './browser'
@@ -386,10 +387,7 @@ describe('the web app', () => {
       await shot(page, `06-settings-${tab.toLowerCase()}`)
     }
     await page.locator('.set-nav').getByRole('button', { name: 'Access' }).click()
-    await see(
-      page.locator('.cmdline code'),
-      /^docker exec -it wingpost wingpost access-code --scope draft/,
-    )
+    await see(page.getByRole('button', { name: 'Make a code' }))
     await page.locator('.set-nav').getByRole('button', { name: 'Activity' }).click()
     await see(page.locator('.drow'), 'Laptop (Full)')
     await page.locator('.set-nav').getByRole('button', { name: 'MCP' }).click()
@@ -482,6 +480,71 @@ describe('the web app', () => {
     await see(row)
     expect(await row.locator('.av').textContent()).toBe('🌿')
     await page.close()
+  })
+
+  test('a phone signs in by scanning the code a computer shows, and the computer says so', async () => {
+    const own = await startServer()
+    try {
+      const admin = await signIn(own, 'full', 'API')
+      await admin.ok('settings.finishSetup')
+      const desk = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+      const signedIn = async (code: string, page: Page) => {
+        await page.goto(`${own.base}#code=${code}`)
+        // Filled in from the link, and gone from the address.
+        await see(page.getByText('Your one-time code is filled in.'))
+        expect(await page.locator('#code-in').inputValue()).toBe(code)
+        expect(page.url()).toBe(own.base)
+        expect(await page.getByText('Run this on your server').count()).toBe(0)
+        await page.getByRole('button', { name: 'Unlock workspace' }).click()
+        await see(page.getByRole('heading', { name: 'Calendar' }))
+      }
+      await signedIn(await own.code('full', 'Desk'), desk)
+      await desk.goto(`${own.base}settings/access`)
+      const make = desk.getByRole('button', { name: 'Make a code' })
+      await make.click()
+      const shown = desk.locator('.new-code')
+      // The server is only known by an address that opens nothing on a phone: no QR code then.
+      await see(shown, 'Open this server on the device and enter the code.')
+      expect(await shown.getByRole('img').count()).toBe(0)
+
+      await admin.ok('settings.savePublicUrl', { url: 'https://post.example.com/' })
+      await desk.reload()
+      await desk.getByRole('button', { name: 'Draft', exact: true }).click()
+      await make.click()
+      await see(shown, 'It gives Draft access and works once, for 10 minutes.')
+      const code = (await shown.locator('.new-code-n').textContent())!.replace(/\s/g, '')
+      const qr = renderSVG(`https://post.example.com/#code=${code}`, { border: 2 })
+      const drawn = (svg: string) => /<path[^>]* d="([^"]+)"/.exec(svg)?.[1]
+      expect(drawn(await shown.locator('.qr').innerHTML())).toBe(drawn(qr))
+      await shot(desk, 'new-code')
+
+      const ctx = await browser.newContext({ ...devices['iPhone 13'] })
+      const phone = await ctx.newPage()
+      await signedIn(code, phone)
+      await see(
+        desk.locator('.card', { hasText: 'Sign in on another device' }),
+        'on iPhone signed in.',
+      )
+      await gone(shown)
+      await see(desk.locator('.sess-row', { hasText: 'on iPhone' }), 'Draft')
+      // Scanned again, the code no longer works: it says so, and how to get another.
+      const late = await (await browser.newContext()).newPage()
+      // Only Full access makes codes: any other session is shown the server's command.
+      await signedIn(await own.code('write', 'Writer'), late)
+      await late.goto(`${own.base}settings/access`)
+      await see(late.locator('.cmdline code'), 'wingpost access-code --scope draft')
+      expect(await late.getByRole('button', { name: 'Make a code' }).count()).toBe(0)
+      await late.getByRole('button', { name: 'Sign out here' }).click()
+      await see(late.locator('#code-in'))
+      await late.goto(`${own.base}#code=${code}`)
+      await late.getByRole('button', { name: 'Unlock workspace' }).click()
+      await see(late.getByRole('alert'), 'That code is wrong or has expired.')
+      await see(late.getByText('Run this on your server'))
+      await late.context().close()
+      await ctx.close()
+    } finally {
+      await own.stop()
+    }
   })
 
   test('signing out, here or from another device, goes back to the sign-in screen', async () => {
