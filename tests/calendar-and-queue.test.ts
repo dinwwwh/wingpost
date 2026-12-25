@@ -213,6 +213,7 @@ describe('the calendar and the queue', () => {
   })
 
   test('on a tablet, the whole week is seen at once', async () => {
+    await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')
     const page = track(await browser.newPage({ viewport: { width: 768, height: 1024 } }))
     await login(page, 'full', 'Tablet')
     await page.goto(s.base + 'calendar')
