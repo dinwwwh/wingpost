@@ -522,6 +522,21 @@ describe('the calendar and the queue', () => {
     expect(+two.scheduledAt).toBe(
       +fromZoned('2031-04-19', '10:30', (await api.ok('state')).timezone),
     )
+
+    // Names of your own; a post can be a picture alone, and an empty row is none.
+    await load(
+      'mine.csv',
+      'Idea,When,Photo',
+      'Walk in the park,2031-04-20 09:00,',
+      ',2031-04-21 09:00,https://files.example/avatars/My%20caf%C3%A9.png',
+      ' ,2031-04-22 09:00,none yet',
+    )
+    await add('2 drafts')
+    expect((await post('Walk in')).text).toBe('Walk in the park')
+    const [alone] = (await api.ok<any[]>('posts.list', { status: ['draft'] })).filter(
+      (p) => !p.text,
+    )
+    expect(alone.media).toMatchObject([{ name: 'My café.png' }])
     for (const p of await api.ok('posts.list', { status: ['draft'] }))
       await api.ok('posts.remove', { id: p.id })
     await page.close()
