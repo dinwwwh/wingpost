@@ -159,10 +159,12 @@ describe('problems sent to a chat', () => {
     const waiting = () => {
       const db = serverDb(s)
       try {
-        db.run("UPDATE jobs SET run_at = 0 WHERE kind = 'push.again' AND status = 'pending'")
-        return db
+        // Counted first: once its time has come, it is done in an instant.
+        const n = db
           .query("SELECT 1 FROM jobs WHERE kind = 'push.again' AND status IN ('pending','running')")
           .all().length
+        db.run("UPDATE jobs SET run_at = 0 WHERE kind = 'push.again' AND status = 'pending'")
+        return n
       } finally {
         db.close()
       }
