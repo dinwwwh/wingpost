@@ -735,9 +735,14 @@ export function save(inst: Instance, actor: Actor, input: SaveInput): PostDTO {
 
 /** Many posts at once, as drafts (rows of a spreadsheet): all of them, or none. */
 export const draftsInput = z.object({
-  channels: saveInput.shape.channels,
   posts: z
-    .array(z.object({ text: saveInput.shape.text, scheduledAt: z.date().nullable() }))
+    .array(
+      z.object({
+        text: saveInput.shape.text,
+        scheduledAt: z.date().nullable(),
+        channels: saveInput.shape.channels,
+      }),
+    )
     .min(1)
     .max(500, 'Add at most 500 posts at once.'),
   /** Sent again with the same key after a lost answer, they are not added twice. */
@@ -748,11 +753,7 @@ export function saveDrafts(inst: Instance, actor: Actor, input: z.infer<typeof d
   if (byKey(inst, `${input.key}-0`)) return { added }
   inst.db.transaction(() => {
     for (const [i, p] of input.posts.entries())
-      store(
-        inst,
-        { ...p, channels: input.channels, action: 'draft', key: `${input.key}-${i}` },
-        actor.name,
-      )
+      store(inst, { ...p, action: 'draft', key: `${input.key}-${i}` }, actor.name)
   })
   const what = added === 1 ? 'a draft' : `${added} drafts`
   inst.audit.add(actor, 'post.drafts', `Added ${what} from a spreadsheet`)
