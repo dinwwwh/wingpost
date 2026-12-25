@@ -75,15 +75,17 @@ describe('who can reply', () => {
     expect(up.state.bskyGates).toHaveLength(gates)
   })
 
-  test('a post whose answer from Bluesky was lost is not sent twice', async () => {
+  test.each([
+    ['was lost', 502],
+    ['does not name it', 200],
+  ])('a post whose answer from Bluesky %s goes out at once, and once', async (_, status) => {
     await ready()
-    up.clear()
-    up.fail['repo.applyWrites'] = { status: 502, body: {}, done: true }
-    await send({ channels: ['bluesky'], text: 'Once, to friends', replyFrom: 'following' })
-    const mine = [...up.state.bskyRecords.values()].filter(
-      (r: any) => r.value.text === 'Once, to friends',
-    )
-    expect(mine).toHaveLength(1)
+    up.fail['repo.applyWrites'] = { status, body: {}, done: true }
+    const text = `Once, to friends (${status})`
+    const p = await send({ channels: ['bluesky'], text, replyFrom: 'following' })
+    expect(p).toMatchObject({ attempts: 1, targets: [{ remoteId: expect.stringMatching(/^at:/) }] })
+    const all = [...up.state.bskyRecords.values()]
+    expect(all.filter((r: any) => r.value.text === text)).toHaveLength(1)
   })
 
   test('through Zernio it works on X', async () => {
