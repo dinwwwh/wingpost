@@ -15,7 +15,19 @@ export const status = (inst: Instance) => ({
   updatedAt: inst.secrets.updatedAt(URL_OF),
   error: inst.settings.get<string | null>(ERROR, null),
 })
-export const isSet = (inst: Instance) => !!inst.secrets.updatedAt(URL_OF)
+/**
+ * Stands for the address where a device has its endpoint. Another address gets another one, so what
+ * still waits for the old address never goes to the new one.
+ */
+export const endpoint = (inst: Instance) => {
+  const set = inst.secrets.updatedAt(URL_OF)
+  return set && `hook:${set.getTime()}`
+}
+/** It is set, and the last message got there. */
+export const works = (inst: Instance) => {
+  const { updatedAt, error } = status(inst)
+  return !!updatedAt && !error
+}
 
 export const saveInput = z.object({
   url: z
@@ -43,7 +55,7 @@ export async function save(inst: Instance, actor: Actor, { url }: z.infer<typeof
 }
 
 export function remove(inst: Instance, actor: Actor) {
-  if (!isSet(inst)) return { ok: true }
+  if (!endpoint(inst)) return { ok: true }
   inst.secrets.delete(URL_OF)
   inst.settings.delete(ERROR)
   inst.audit.add(actor, 'settings.notifications', 'Removed the address that hears of problems')
@@ -57,22 +69,25 @@ export async function send(
 ): Promise<'sent' | 'refused' | 'later'> {
   const url = inst.secrets.get<string>(URL_OF)
   if (!url) return 'refused'
-  const failed = (error: string) => {
+  const to = endpoint(inst)
+  const say = (error: string | null) => {
     // Another address may have been set meanwhile: this says nothing about that one.
-    if (inst.secrets.get(URL_OF) === url) inst.settings.set(ERROR, error)
+    if (endpoint(inst) !== to) return
+    if (error) inst.settings.set(ERROR, error)
+    else inst.settings.delete(ERROR)
   }
   let res: Response
   try {
     res = await post(inst, url, msg)
   } catch (e) {
-    failed(errMsg(e))
+    say(errMsg(e))
     return 'later'
   }
   if (res.ok) {
-    inst.settings.delete(ERROR)
+    say(null)
     return 'sent'
   }
-  failed(`It answered with an error (${res.status}).`)
+  say(`It answered with an error (${res.status}).`)
   return res.status === 429 || res.status >= 500 ? 'later' : 'refused'
 }
 

@@ -142,4 +142,34 @@ describe('problems sent to a chat', () => {
     ).toEqual([])
     db.close()
   })
+
+  test('after a new address is set, the old news does not go there', async () => {
+    await c.ok('push.unsubscribe', { endpoint: 'https://push.example/phone' })
+    await c.ok('push.saveHook', { url: NTFY })
+    expect((await c.ok('state')).notified).toBe(true)
+    up.clear()
+    up.fail['ntfy.push.example/my-secret-topic'] = { status: 503, body: {}, times: 1 }
+    await failAPost('A secret plan')
+    await until(async () => (await c.ok('push.hook')).error)
+    // Nobody hears now: the Calendar offers notifications on this device again.
+    expect((await c.ok('state')).notified).toBe(false)
+
+    await c.ok('push.saveHook', { url: 'https://ntfy.push.example/another-topic' })
+    expect(await c.ok('push.hook')).toMatchObject({ error: null })
+    const waiting = () => {
+      const db = serverDb(s)
+      try {
+        db.run("UPDATE jobs SET run_at = 0 WHERE kind = 'push.again' AND status = 'pending'")
+        return db
+          .query("SELECT 1 FROM jobs WHERE kind = 'push.again' AND status IN ('pending','running')")
+          .all().length
+      } finally {
+        db.close()
+      }
+    }
+    expect(waiting()).toBe(1)
+    await until(async () => !waiting())
+    expect(sentTo('/another-topic')).toHaveLength(1)
+    expect(sentTo('/my-secret-topic')).toHaveLength(1)
+  })
 })

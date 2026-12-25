@@ -140,9 +140,6 @@ type PushMessage = {
 
 type Sub = typeof pushSubs.$inferSelect
 
-/** Stands for the hook where a device has its endpoint. */
-const HOOK = 'hook'
-
 /** Devices of signed-out sessions get nothing more. */
 function dropSignedOut(inst: Instance) {
   const live = inst.db.select({ id: sessions.id }).from(sessions)
@@ -152,9 +149,9 @@ function dropSignedOut(inst: Instance) {
     .run()
 }
 
-/** Whether anyone hears of problems: some device of a signed-in session, or the hook. */
+/** Whether anyone hears of problems: some device of a signed-in session, or a hook that works. */
 export const heard = (inst: Instance) =>
-  hook.isSet(inst) ||
+  hook.works(inst) ||
   !!inst.db
     .select({ e: pushSubs.endpoint })
     .from(pushSubs)
@@ -241,12 +238,13 @@ export async function notify(inst: Instance, msg: PushMessage, session?: string)
     }
   }
   const sends = subs.map((s) => one(s.endpoint, send(inst, s, msg, jwt)))
-  if (!session && !msg.news && hook.isSet(inst)) sends.push(one(HOOK, hook.send(inst, msg)))
+  const to = hook.endpoint(inst)
+  if (to && !session && !msg.news) sends.push(one(to, hook.send(inst, msg)))
   await Promise.all(sends)
   return n
 }
 
-/** Job handler for "push.again": one device's notification that could not be sent before. */
+/** Job handler for "push.again": one device's (or the hook's) notification that could not be sent before. */
 export async function again(
   inst: Instance,
   { endpoint, msg }: { endpoint: string; msg: PushMessage },
@@ -254,7 +252,7 @@ export async function again(
   dropSignedOut(inst)
   const s = inst.db.select().from(pushSubs).where(eq(pushSubs.endpoint, endpoint)).get()
   const r =
-    endpoint === HOOK
+    endpoint === hook.endpoint(inst)
       ? await hook.send(inst, msg)
       : s && (await send(inst, s, msg, vapidSigner(inst, vapid(inst))))
   if (r === 'later') throw new Error('Could not send a notification')
