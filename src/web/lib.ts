@@ -431,7 +431,7 @@ export const pollPosts = (s: State) => (s.publishingSoon ? 2000 : 30_000)
 /** Post time: scheduled or published, else last edit (drafts). */
 export const postAt = (p: Post) => p.publishedAt ?? p.scheduledAt ?? p.updatedAt
 /** Posts by the day they sit on, each with its zoned date and time as `at`. */
-export const postsByDay = (ps: Post[], tz: string) =>
+export const postsByDay = <P extends Post>(ps: P[], tz: string) =>
   Map.groupBy(
     ps.map((p) => ({ ...p, at: zoned(postAt(p), tz) })),
     (p) => p.at.date,

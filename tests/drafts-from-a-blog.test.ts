@@ -104,6 +104,8 @@ describe('new articles from a blog', () => {
     await page.getByRole('button', { name: 'Remove Ana’s notes' }).click()
     await page.getByRole('button', { name: 'Click again to remove' }).press('Enter')
     await see(page.locator('.toast'), 'Its posts are kept')
+    const [said] = await c.ok('audit.list', { action: 'settings.feeds' })
+    expect(said.summary).toBe('Stopped making posts from Ana’s notes')
     up.state.feeds['/blog/feed'] = rss({ n: 4 })
     await look()
     expect(await texts()).toHaveLength(2)

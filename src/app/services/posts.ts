@@ -209,6 +209,8 @@ export function list(
     to?: Date
     status?: PostStatus[]
     channels?: string[]
+    /** Only those that go out again and again. */
+    repeating?: boolean
     /** Oldest first by default. 'next': posts still to come, soonest first, then the rest newest first. */
     order?: 'newest' | 'next'
     /** Default 1000, or no cap for a from-to range (the calendar's). */
@@ -227,6 +229,7 @@ export function list(
   if (opts.from !== undefined) where.push(gte(when, opts.from.getTime()))
   if (opts.to !== undefined) where.push(lt(when, opts.to.getTime()))
   if (opts.status?.length) where.push(inArray(posts.status, opts.status))
+  if (opts.repeating) where.push(isNotNull(posts.repeat))
   if (opts.after !== undefined) where.push(gt(posts.id, opts.after))
   const q = inst.db
     .select()
@@ -243,6 +246,28 @@ export function list(
     )
   const limit = opts.limit ?? (opts.from && opts.to ? 'all' : 1000)
   return load(inst, (limit === 'all' ? q : q.limit(limit)).all())
+}
+
+/** Scheduled posts that repeat, as they will be at each later time from `from` until `to`. */
+export function repeats(
+  inst: Instance,
+  { from, to, ...opts }: { from: Date; to: Date; channels?: string[] },
+) {
+  const zone = tz(inst)
+  const start = new Date(Math.max(+from - 1, +inst.now()))
+  return list(inst, { ...opts, repeating: true, to, status: ['scheduled'], limit: 'all' }).flatMap(
+    (p) => {
+      const later: PostDTO[] = []
+      let at = p.scheduledAt
+      // Every day of the calendar's month, with the ends of the months around it.
+      while (at && later.length < 42) {
+        at = nextRepeat(at, p.repeat!, zone, at > start ? at : start)
+        if (!at || at >= to) break
+        later.push({ ...p, scheduledAt: at })
+      }
+      return later
+    },
+  )
 }
 
 /** The post's next try is by `at`: not one waiting out a backoff or a rate limit. */
