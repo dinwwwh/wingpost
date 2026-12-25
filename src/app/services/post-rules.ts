@@ -112,6 +112,7 @@ export const saveInput = z.object({
   warning: words
     .trim()
     .max(500, 'A content warning takes at most 500 characters.')
+    .transform((s) => s || null)
     .nullable()
     .optional(),
   /** Goes out again and again, this long apart. Null: once. Left out: as it was. */
@@ -140,6 +141,20 @@ export const saveInput = z.object({
   key: z.string().min(16).max(64).optional(),
 })
 export type SaveInput = z.infer<typeof saveInput>
+
+/** What a save may leave out: it stays as it was, and a new post has none of it. */
+export const OPTIONS = [
+  'carousel',
+  'poll',
+  'ai',
+  'collaborators',
+  'tags',
+  'trial',
+  'music',
+  'replyFrom',
+  'warning',
+  'repeat',
+] as const
 
 /** A channel or file picked twice (an agent may) is still one. */
 export const once = (input: SaveInput): SaveInput => ({

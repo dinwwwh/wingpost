@@ -966,7 +966,7 @@ test('deleting a post out on some channels takes it down there, and a file sent 
   const { items } = (await call(w, 'list_posts', { status: ['failed'] })).structuredContent
   const half = items.find((x: any) => x.id === p.structuredContent.id)
   expect(half.links).toEqual({ bluesky: expect.stringContaining('bsky.app') })
-  expect(half.fail_reason).toStartWith('X: ')
+  expect(half.fail_reason).toStartWith('X post failed')
   up.fail['com.atproto.repo.deleteRecord'] = { status: 503, body: {}, hangMs: 1000, times: 1 }
   const r = await call(w, 'delete_post', { id: p.structuredContent.id })
   expect(r.structuredContent.note).toStartWith('Being taken down on its channels')

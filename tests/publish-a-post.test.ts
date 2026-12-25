@@ -295,7 +295,7 @@ describe('publishing a post', () => {
     const p = await c.ok('posts.save', { channels: ['bluesky'], text: 'Refused', action: 'now' })
     const failed = await waitForPost(c, p.id, 'failed')
     expect(failed.failReason).toBe(
-      'Bluesky: Bluesky post failed (400): Record/text must not be longer than 300 graphemes',
+      'Bluesky post failed (400): Record/text must not be longer than 300 graphemes',
     )
   })
 
@@ -2148,7 +2148,7 @@ describe('publishing a post', () => {
     const p = await c.ok('posts.save', { channels: ['x', 'bluesky'], text: 'Flaky', action: 'now' })
     const failed = await waitForPost(c, p.id, 'failed')
     expect(failed.attempts).toBe(8)
-    expect(failed.failReason).toContain('X: X post failed (503)')
+    expect(failed.failReason).toContain('X post failed (503)')
     expect(failed.targets.find((t: any) => t.channelId === 'bluesky').status).toBe('published')
     const state = await c.ok('state')
     expect(state.counts.failed).toBeGreaterThan(0)
@@ -2386,7 +2386,7 @@ describe('publishing a post', () => {
       return x.failReason && x
     })
     expect(held.failReason).toMatch(
-      /^X: .*Trying again at ([A-Z][a-z]{2} \d{1,2}, )?\d{1,2}:\d\d [AP]M\./m,
+      /^X .*Trying again at ([A-Z][a-z]{2} \d{1,2}, )?\d{1,2}:\d\d [AP]M\./m,
     )
     const out = await until(async () => {
       const x = await c.ok('posts.get', { id: q.id })
@@ -2417,7 +2417,7 @@ describe('publishing a post', () => {
     expect(up.find((x) => x.path === '/2/tweets' && x.method === 'POST')).toHaveLength(1)
     const after = await c.ok('posts.get', { id: q.id })
     expect(after.status).toBe('scheduled')
-    expect(after.failReason).toMatch(/^X: .*Trying again at/)
+    expect(after.failReason).toMatch(/^X .*Trying again at/)
     // Live on Bluesky already, so it cannot go back to being a draft.
     const draft = await c.call('posts.save', {
       id: q.id,

@@ -156,14 +156,16 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
     const r = channels.row(inst, id)
     const p = platform(r.platform)
     const name = names[n]
+    // “X post failed” says where already.
+    const line = (msg: string) => (msg.startsWith(`${name} `) ? msg : `${name}: ${msg}`)
     // Failed for good on an earlier try (bad login, rejected post): left alone until Retry or an edit.
-    if (tg.status === 'failed') return `${name}: ${tg.error ?? 'failed'}`
+    if (tg.status === 'failed') return line(tg.error ?? 'failed')
     const where = and(eq(postTargets.postId, postId), eq(postTargets.channelId, id))
     const set = (v: Partial<typeof postTargets.$inferInsert>) =>
       inst.db.update(postTargets).set(v).where(where).run()
     const fail = (msg: string) => {
       set({ status: 'failed', error: msg })
-      return `${name}: ${msg}`
+      return line(msg)
     }
     // Stopped before it is sent. One whose answer was lost on the last try may be out already: say
     // so, so Retry is not taken as safe to send again.
@@ -181,7 +183,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
     if (tg.retryAt && tg.retryAt > t && +tg.retryAt - +t <= LONGEST_WAIT_MS) {
       const ms = +tg.retryAt - +t
       waits.set(id, ms)
-      return `${name}: ${next(tg.error ?? 'Waiting for its limit to reset.', ms)}`
+      return line(next(tg.error ?? 'Waiting for its limit to reset.', ms))
     }
     return inLane(inst, job, id, async () => {
       // Paused, or the server is stopping: nothing new starts, it waits as scheduled.
@@ -225,7 +227,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
           const msg = last ? doubt(why, tg.sending) : why
           waits.set(id, 0)
           set({ error: msg })
-          return `${name}: ${msg}`
+          return line(msg)
         }
         // Never resend on a guess; Retry is the person's call.
         if (found === undefined)
@@ -270,7 +272,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
           })
           if (!note) return
           // Said at once: however the rest goes, this needs a look there.
-          left = `${name}: ${note}`
+          left = line(note)
           inst.audit.add(null, 'post.incomplete', `${left} Post: “${snip(post.text)}”`, postId)
           notify(inst, {
             title: 'A post went out incomplete',
@@ -330,7 +332,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
         // The queue waits its usual time too, unless this was the last try.
         const usual = again && !last ? inst.jobs.backoff(job.attempts - job.waits) : 0
         const wait = Math.max(ms, usual)
-        return `${name}: ${next(msg, wait, shift(inst.now(), wait))}`
+        return line(next(msg, wait, shift(inst.now(), wait)))
       }
     })
   }

@@ -38,6 +38,7 @@ import {
   mediaRows,
   NOT_IN_LIBRARY,
   once,
+  OPTIONS,
   outOn,
   problems,
   row,
@@ -389,16 +390,7 @@ function sameAs(inst: Instance, id: string, input: SaveInput) {
   return (
     input.text === was.text &&
     (input.story ?? was.story) === was.story &&
-    (input.carousel ?? was.carousel) === was.carousel &&
-    (input.trial ?? was.trial) === was.trial &&
-    (input.music === undefined || json(input.music) === json(was.music)) &&
-    (input.replyFrom === undefined || input.replyFrom === was.replyFrom) &&
-    (input.warning === undefined || (input.warning || null) === was.warning) &&
-    (input.ai === undefined || input.ai === was.ai) &&
-    (input.repeat === undefined || input.repeat === was.repeat) &&
-    (input.poll === undefined || json(input.poll) === json(was.poll)) &&
-    (!input.collaborators || json(input.collaborators) === json(was.collaborators)) &&
-    (!input.tags || json(input.tags) === json(was.tags)) &&
+    OPTIONS.every((k) => input[k] === undefined || json(input[k]) === json(was[k])) &&
     json(input.thread ?? []) === json(was.thread) &&
     json(input.channels.toSorted()) === json(was.channels.toSorted()) &&
     (input.firstComment?.trim() ? input.firstComment : null) === was.firstComment &&
@@ -660,21 +652,13 @@ function store(inst: Instance, raw: SaveInput, createdBy: string): PostDTO {
 
   const id = existing?.id ?? newId()
   const fields = {
+    // Drizzle leaves alone what is undefined.
+    ...Object.fromEntries(OPTIONS.map((k) => [k, input[k]])),
     status,
     text: input.text,
     thread: input.thread ?? [],
     firstComment: input.firstComment?.trim() ? input.firstComment : null,
     story: input.story,
-    carousel: input.carousel ?? existing?.carousel ?? false,
-    poll: input.poll === undefined ? (existing?.poll ?? null) : input.poll,
-    ai: input.ai === undefined ? (existing?.ai ?? null) : input.ai,
-    collaborators: input.collaborators ?? existing?.collaborators ?? [],
-    tags: input.tags ?? existing?.tags ?? [],
-    trial: input.trial ?? existing?.trial ?? false,
-    music: input.music === undefined ? (existing?.music ?? null) : input.music,
-    replyFrom: input.replyFrom === undefined ? (existing?.replyFrom ?? null) : input.replyFrom,
-    warning: input.warning === undefined ? (existing?.warning ?? null) : input.warning || null,
-    repeat: input.repeat === undefined ? (existing?.repeat ?? null) : input.repeat,
     repeatFrom,
     scheduledAt: at,
     // An edit without a key (an agent's) marks the key: the composer's save sent again after a lost
