@@ -164,6 +164,14 @@ describe('the composer', () => {
     expect(items.map((m: any) => m.name)).toEqual(
       expect.arrayContaining(['beach.png', 'image.png']),
     )
+    // Once a photo is in, the post can be saved: nobody waits for the lists to load again.
+    const held = Promise.withResolvers<void>()
+    await page.route('**/api/rpc/state', async (r) => (await held.promise, r.continue()))
+    await page.locator('.editor').dispatchEvent('drop', { dataTransfer: await files('sea.png') })
+    await see(page.locator('.mname', { hasText: 'sea.png' }))
+    const save = page.getByRole('button', { name: 'Save draft' })
+    await until(() => save.isEnabled())
+    held.resolve()
     await page.close()
   })
 

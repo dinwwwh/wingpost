@@ -385,14 +385,18 @@ describe('the inbox, media and analytics pages', () => {
     await see(all)
     await shot(page, '08f-inbox-unread')
     // Another comes in just after the click.
+    let left: any[] = []
     await page.route('**/api/rpc/inbox/markAllRead', async (r) => {
       up.state.xMentions = [mention(5)]
       await c.ok('inbox.sync')
-      await r.continue()
+      const response = await r.fetch()
+      // Before the page hears of it, as it opens the newest one, which reads it.
+      left = await unread()
+      await r.fulfill({ response })
     })
     await all.click()
     await see(page.locator('.toast'), 'All marked as read')
-    expect((await unread()).map((t: any) => t.snippet)).toEqual(['Busy comment 5'])
+    expect(left.map((t) => t.snippet)).toEqual(['Busy comment 5'])
     await page.reload()
     await see(page.locator('.th').first(), 'Busy comment 5')
     expect((await c.ok<any[]>('audit.list', {}))[0].summary).toBe(
