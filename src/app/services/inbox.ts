@@ -215,10 +215,11 @@ async function check(
         // answering another person's message starts a conversation of their own.
         const joins = post?.threadKey && post.who === (it.authorHandle ?? null)
         const threadKey = joins ? post.threadKey! : `${id}:${it.threadKey}`
+        const newOne = newId()
         const r = inst.db
           .insert(inbox)
           .values({
-            id: newId(),
+            id: newOne,
             channelId: id,
             remoteId: it.remoteId,
             threadKey,
@@ -231,10 +232,15 @@ async function check(
             replyRef: it.replyRef,
             createdAt: it.createdAt,
           })
-          .onConflictDoNothing()
+          // Here already: its author may have changed the words since.
+          .onConflictDoUpdate({
+            target: [inbox.channelId, inbox.remoteId],
+            set: { text: sql`excluded.text`, replyRef: sql`excluded.reply_ref` },
+            setWhere: sql`${inbox.mine} = 0 AND ${inbox.text} <> excluded.text`,
+          })
           .returning({ id: inbox.id })
           .get()
-        if (!r) continue
+        if (r?.id !== newOne) continue
         n++
         touched.add(threadKey)
         // A reply to this one, later in the batch, joins its conversation.

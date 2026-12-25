@@ -702,6 +702,28 @@ describe('changing the words of a published post', () => {
     expect((await words(p.id)).text).toBe(good)
   })
 
+  test('the Inbox shows the new words over the replies to the post', async () => {
+    const p = await publish({ channels: ['bluesky', 'mastodon'], text: 'Opne today' })
+    const parent = { uri: idOf(p, 'bluesky'), cid: 'cid1' }
+    const createdAt = new Date().toISOString()
+    up.state.bskyNotifications = [
+      {
+        uri: 'at://did:plc:ann/app.bsky.feed.post/o1',
+        cid: 'oc1',
+        reason: 'reply',
+        indexedAt: createdAt,
+        author: { did: 'did:plc:ann', handle: 'ann.bsky.social', displayName: 'Ann' },
+        record: { text: 'Until when?', createdAt, reply: { root: parent, parent } },
+      },
+    ]
+    await c.ok('inbox.sync')
+    const over = async () => (await c.ok('inbox.threads', { post: p.id })).threads[0].postText
+    await c.ok('posts.reword', { id: p.id, channels: ['mastodon'], text: 'Open now' })
+    expect(await over()).toBe('Opne today')
+    await c.ok('posts.reword', { id: p.id, channels: ['bluesky'], text: 'Open today' })
+    expect(await over()).toBe('Open today')
+  })
+
   test('a change that Bluesky took though its answer was lost counts at the next try', async () => {
     const p = await publish({ channels: ['bluesky'], text: 'Lots answer' })
     const record = up.state.bskyRecords.get(idOf(p, 'bluesky').split('/').pop())!

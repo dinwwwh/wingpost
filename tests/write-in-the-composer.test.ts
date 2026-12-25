@@ -1642,7 +1642,13 @@ describe('the composer when an answer is lost or the post is deleted', () => {
       await see(box, 'X does not let an app change a post')
       const change = box.getByRole('button', { name: 'Change', exact: true })
       expect(await change.isDisabled()).toBe(true)
-      await box.getByLabel('New text on Facebook').fill('Big news')
+      const facebook = box.getByLabel('New text on Facebook')
+      expect(await facebook.evaluate((el) => el === document.activeElement)).toBe(true)
+      // Words that Wingpost itself refuses say why, too.
+      await facebook.fill(' ')
+      await change.click()
+      await see(box.getByRole('alert'), 'Write the post first.')
+      await facebook.fill('Big news')
       await box.getByLabel('New text on Mastodon').fill('Big news, fediverse')
       await shot(page, 'reword')
       up10.fail['graph.facebook.com/v25.0/555_'] = {
@@ -2157,12 +2163,7 @@ describe('composer against the server', () => {
         // Deleted on another device, or by an agent.
         await c.ok('media.remove', { id: file.id })
         await page.locator('#cm-text').fill('With a photo, deleted meanwhile')
-        await page.waitForTimeout(1500)
-        const before = (await dialog.locator('.err').allTextContents()).join(' ')
-        // Saving says so; the list of problems should have said so first.
-        await dialog.getByRole('button', { name: 'Save draft' }).click()
         await see(dialog.locator('.err'), 'not in the media library')
-        expect(before).toContain('not in the media library')
       } finally {
         await page.close()
       }

@@ -319,6 +319,32 @@ describe('the inbox', () => {
     expect(dees.map((t: any) => t.postText)).toEqual(['Launch day', 'Launch day'])
   })
 
+  test('a comment its author changed shows the new words at the next check, and is not new again', async () => {
+    const reply = (cid: string, text: string) => ({
+      uri: 'at://did:plc:eve/app.bsky.feed.post/e1',
+      cid,
+      reason: 'reply',
+      indexedAt: new Date().toISOString(),
+      author: { did: 'did:plc:eve', handle: 'eve.bsky.social', displayName: 'Eve' },
+      record: { text, createdAt: new Date().toISOString() },
+    })
+    up.state.bskyNotifications = [reply('ec1', 'Is it out in Marhc?')]
+    await c.ok('inbox.sync')
+    const eve = async () =>
+      (await c.ok('inbox.threads', { channel: 'bluesky' })).threads.find(
+        (t: any) => t.author === 'Eve',
+      )
+    const { key } = await eve()
+    await c.ok('inbox.thread', { key })
+    up.state.bskyNotifications = [reply('ec2', 'Is it out in March?')]
+    expect((await c.ok('inbox.sync')).added).toBe(0)
+    expect(await eve()).toMatchObject({ snippet: 'Is it out in March?', count: 1, unread: false })
+    // The answer is to the post as it is now.
+    await c.ok('inbox.reply', { key, text: 'Yes!' })
+    const sent = up.find((r) => r.path.endsWith('createRecord')).at(-1)!
+    expect(sent.body.record.reply.parent.cid).toBe('ec2')
+  })
+
   test('on a busy day every reply arrives, past the first page and on older posts', async () => {
     const at = (i: number) => new Date(Date.now() - i * 1000).toISOString()
     up.state.xMentions = Array.from({ length: 120 }, (_, i) => ({
