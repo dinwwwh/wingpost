@@ -421,5 +421,6 @@ export {
   MAX_UPLOAD,
   PIECE,
   textFor,
+  toThread,
   withMention,
 } from '../app/platforms/count'

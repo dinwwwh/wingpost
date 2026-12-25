@@ -23,6 +23,7 @@ import {
   PST,
   refresh,
   textFor,
+  toThread,
   tzLabel,
   VIDEO_TYPES,
   whenInText,
@@ -391,15 +392,19 @@ function Editor({
           : ''
   const canFc = selC.some((c) => c.firstComment)
   // A post still to go out on X with a link: that costs over ten times more.
-  const linkIn = (c: (typeof chans)[number]) =>
-    textFor(c.threads, ov[c.id] ?? text, sentThread).some(linksOnX)
   const costly = dueC.find(
-    (c) => c.linkCost && (linkIn(c) || (c.firstComment && fcOn && linksOnX(fc))),
+    (c) =>
+      c.linkCost &&
+      [ov[c.id] ?? text, ...sentThread, c.firstComment && fcOn ? fc : ''].some(linksOnX),
   )
   const curText = tab === 'all' ? text : (ov[tab] ?? text)
   const tabC = chans.find((c) => c.id === tab)
   // The main text goes only to channels without their own version, so only their limits count.
   const mainC = dueC.filter((c) => ov[c.id] === undefined)
+  // Too long for a channel that takes threads: it can become one. Not offered when some channel
+  // would get the rest as comments.
+  const fits = (part: string) => mainC.every((c) => !c.threads || countFor(c.look, part) <= c.limit)
+  const tooLong = tab === 'all' && !fits(text) && mainC.every((c) => c.threads !== 'comments')
   // A channel without threads gets the thread joined to the post, so count it all.
   const usedOn = (c: (typeof chans)[number]) =>
     countFor(c.look, textFor(c.threads, curText, sentThread)[0])
@@ -1037,12 +1042,26 @@ function Editor({
                   <Icon n="plus" /> Add to thread
                 </button>
               )}
+              {!readOnly && tooLong && (
+                <button
+                  type="button"
+                  className="btn sm"
+                  onClick={() => {
+                    const [first, ...rest] = toThread(text, fits)
+                    setText(first)
+                    setThread([...rest, ...thread])
+                    document.getElementById('cm-text')?.focus()
+                  }}
+                >
+                  Split into a thread
+                </button>
+              )}
               <span className="muted small">{threadNote}</span>
             </div>
             {!readOnly && costly && (
               <p className="muted small link-cost">
                 {costly.linkCost}{' '}
-                {tabs && tab !== costly.id && linkIn(costly) && (
+                {tabs && tab !== costly.id && linksOnX(ov[costly.id] ?? text) && (
                   <button
                     type="button"
                     className="link"
