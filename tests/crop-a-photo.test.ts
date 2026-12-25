@@ -2,24 +2,29 @@
 import { expect, test } from 'bun:test'
 
 import { browser, errors, gone, login, openBrowser, s, see, shot, track } from './browser'
-import { connectAll, connectInstagramFb, FILM, signIn, upload } from './harness'
+import { connectAll, connectInstagramFb, FILM, signIn, until, upload } from './harness'
 
 openBrowser()
 
-/** A tall photo, as a phone's screenshot: a red, a green and a blue band from the top, 650 each. */
-async function bands(type: 'image/png' | 'image/jpeg') {
+/** A tall photo, as a phone's screenshot: a red, a green and a blue band from the top, 650 each.
+ * Or a wide one: the bands go from the left. */
+async function bands(type: 'image/png' | 'image/jpeg', wide = false) {
   const page = await browser.newPage()
-  const data = await page.evaluate((type) => {
-    const c = document.createElement('canvas')
-    c.width = 900
-    c.height = 1950
-    const draw = c.getContext('2d')!
-    for (const [i, color] of ['#f00', '#0f0', '#00f'].entries()) {
-      draw.fillStyle = color
-      draw.fillRect(0, i * 650, 900, 650)
-    }
-    return c.toDataURL(type).split(',')[1]
-  }, type)
+  const data = await page.evaluate(
+    ([type, wide]) => {
+      const c = document.createElement('canvas')
+      c.width = wide ? 1950 : 900
+      c.height = wide ? 900 : 1950
+      const draw = c.getContext('2d')!
+      for (const [i, color] of ['#f00', '#0f0', '#00f'].entries()) {
+        draw.fillStyle = color
+        if (wide) draw.fillRect(i * 650, 0, 650, 900)
+        else draw.fillRect(0, i * 650, 900, 650)
+      }
+      return c.toDataURL(type).split(',')[1]
+    },
+    [type, wide] as const,
+  )
   await page.close()
   return Buffer.from(data, 'base64')
 }
@@ -124,6 +129,57 @@ test('a photo in Media is cropped to a new file, and the whole photo stays', asy
   await see(details.getByRole('heading', { name: 'poster cropped.jpg' }))
   await see(details, '900 × 900')
   await see(page.locator('.mtile', { hasText: 'poster.jpg' }))
+  await page.close()
+})
+
+test('a wide photo starts at 16:9 and is dragged sideways', async () => {
+  const c = await signIn(s, 'full', 'API')
+  await c.ok('settings.finishSetup')
+  await connectAll(c)
+  await upload(c, await bands('image/jpeg', true), 'banner.jpg')
+  const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+  await login(page, 'full', 'Wide')
+  await page.goto(`${s.base}media`)
+  await page.locator('.mtile', { hasText: 'banner.jpg' }).click()
+  await page.getByRole('button', { name: 'Crop', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Crop photo' })
+  await see(dialog.locator('[aria-pressed=true]', { hasText: 'Wide 16:9' }))
+  const part = dialog.getByLabel('Part to keep')
+  const pic = (await dialog.locator('.crop img').boundingBox())!
+  const [x, y] = [pic.x + 100, pic.y + 50]
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  // Up or down there is nothing more of it.
+  await page.mouse.move(x, y + 30)
+  expect(await part.inputValue()).toBe('50')
+  await page.mouse.move(x + 200, y + 30, { steps: 5 })
+  await page.mouse.up()
+  await until(async () => (await part.inputValue()) === '0')
+  // Closed while it is on its way, it changes nothing.
+  const crop = dialog.getByRole('button', { name: 'Crop', exact: true })
+  let asked!: () => void
+  const sent = new Promise<void>((ok) => (asked = ok))
+  let answer!: () => void
+  const late = new Promise<void>((ok) => (answer = ok))
+  await page.route('**/api/media?*', async (r) => {
+    asked()
+    await late
+    await r.continue().catch(() => {})
+  })
+  await crop.click()
+  await sent
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await gone(dialog)
+  answer()
+  await page.unroute('**/api/media?*')
+  const details = page.getByRole('complementary', { name: 'File details' })
+  await see(details.getByRole('heading', { name: 'banner.jpg' }))
+  await details.getByRole('button', { name: 'Crop' }).click()
+  await dialog.getByLabel('Part to keep').press('Home')
+  await crop.click()
+  await gone(dialog)
+  await see(details, '1600 × 900')
+  expect(await page.locator('.mtile', { hasText: 'banner cropped' }).count()).toBe(1)
   await page.close()
 })
 

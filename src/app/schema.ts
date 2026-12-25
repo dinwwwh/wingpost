@@ -13,6 +13,7 @@ import {
 } from 'drizzle-orm/sqlite-core'
 
 import type { Poll } from './platforms/types'
+import { REPEATS } from './time'
 
 const CHANNEL_STATUSES = ['off', 'need', 'ready', 'ok', 'expired'] as const
 export type ChannelStatus = (typeof CHANNEL_STATUSES)[number]
@@ -69,6 +70,8 @@ export const posts = sqliteTable(
     trial: integer({ mode: 'boolean' }).notNull().default(false),
     /** Words shown in place of the post until it is opened, where the platform has them (Mastodon). */
     warning: text(),
+    /** Goes out again: once it is out (or failed), a copy due at the next time takes this over. */
+    repeat: text({ enum: REPEATS }),
     scheduledAt: integer({ mode: 'timestamp_ms' }),
     publishedAt: integer({ mode: 'timestamp_ms' }),
     failReason: text(),

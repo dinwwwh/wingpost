@@ -42,9 +42,13 @@ export function Crop({
   const spare = Math.max(w - cw, h - ch)
   // Where the finger or mouse that drags the photo was last.
   const held = React.useRef(0)
+  // Closed while it uploads: it stops, and changes nothing.
+  const stop = React.useRef(new AbortController())
+  React.useEffect(() => () => stop.current.abort(), [])
 
   async function save() {
     setBusy(true)
+    const { signal } = (stop.current = new AbortController())
     const small = Math.min(1, Math.sqrt(MOST / (cw * ch)))
     const c = document.createElement('canvas')
     c.width = Math.round(cw * small)
@@ -59,14 +63,18 @@ export function Crop({
       )
       if (!pic) throw new Error('This photo cannot be cropped here. Try on another device.')
       const name = `${m.name.replace(/\.\w{1,5}$/, '')} cropped.${ext}`
-      return sendWhole(new File([pic], name), new AbortController().signal, () => {}, m)
+      return sendWhole(new File([pic], name), signal, () => {}, m)
     }
-    const ok = await act(cut(), (made) => {
+    const made = cut().catch((e) => {
+      if (!signal.aborted) throw e
+    })
+    const ok = await act(made, (made) => {
+      if (!made || signal.aborted) return
       onDone(made)
       return 'Photo cropped'
     })
     setBusy(false)
-    if (ok) onClose()
+    if (ok && !signal.aborted) onClose()
   }
 
   return (
@@ -108,6 +116,7 @@ export function Crop({
           <span className="flabel">Part to keep</span>
           <input
             type="range"
+            min={0}
             value={at}
             disabled={spare < 1}
             onChange={(e) => setAt(Number(e.target.value))}

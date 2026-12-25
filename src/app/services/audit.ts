@@ -50,6 +50,7 @@ export function auditPost(
     'post.takedown.failed': `Could not take down the post ${what}`,
     'post.takedown.retry': `Tried again to take down the post ${what}`,
     'post.takedown.hand': `Said the post ${what} was taken down by hand`,
+    'post.repeat': `Scheduled ${what} again for ${when(inst, p.scheduledAt)}`,
     'post.move': `Moved ${what} to ${when(inst, p.scheduledAt)}`,
     'post.retry': `Retried ${what}`,
     'post.published': `Published ${what}`,

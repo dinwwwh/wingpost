@@ -31,6 +31,7 @@ import {
   missed,
   missingFile,
   overdue,
+  repeatLater,
   row as postRow,
   shownAs,
 } from './posts'
@@ -366,6 +367,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
       .where(eq(posts.id, postId))
       .run()
     auditPost(inst, null, 'post.published', getPost(inst, postId))
+    repeatLater(inst, postId)
     if (!(job.payload as { atOnce?: boolean }).atOnce)
       void tellEmpty(inst, postId).catch((e) => inst.log.warn('push failed', errMsg(e)))
     return
@@ -513,6 +515,7 @@ export function markFailed(inst: Instance, postId: string, reason: string) {
       .returning({ id: posts.id })
       .get()
   })
-  if (r)
-    auditPost(inst, null, 'post.failed', getPost(inst, postId), reason.split('\n')[0].slice(0, 200))
+  if (!r) return
+  auditPost(inst, null, 'post.failed', getPost(inst, postId), reason.split('\n')[0].slice(0, 200))
+  repeatLater(inst, postId)
 }

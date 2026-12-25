@@ -366,6 +366,7 @@ export function Queue() {
                       {/* What the first words do not show. */}
                       {p.story && <span>Story</span>}
                       {p.poll && <span>Poll</span>}
+                      {p.repeat && <span>Every {p.repeat}</span>}
                       {!p.story && p.thread.some((t) => t.trim()) && (
                         <span>Thread of {p.thread.filter((t) => t.trim()).length + 1}</span>
                       )}

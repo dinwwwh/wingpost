@@ -18,11 +18,14 @@ import {
   MAX_ALT,
   MAX_THREAD,
   newKey,
+  nextRepeat,
   orpc,
   PHOTO_TYPES,
   type Post,
   PST,
   refresh,
+  type Repeat,
+  REPEATS,
   textFor,
   toThread,
   tzLabel,
@@ -221,6 +224,8 @@ function Editor({
   const [trial, setTrial] = React.useState(!!start?.trial)
   // Null: none.
   const [warning, setWarning] = React.useState(start?.warning ?? null)
+  // Null: goes out once.
+  const [repeat, setRepeat] = React.useState<Repeat | null>(start?.repeat ?? null)
   // Null: as its files say.
   const [aiPick, setAi] = React.useState(start?.ai ?? null)
   React.useEffect(() => {
@@ -269,6 +274,7 @@ function Editor({
     collabs: withAt(usernames(collabs ?? '')) || undefined,
     trial: trial || undefined,
     warning: warning?.trim() || undefined,
+    repeat: repeat ?? undefined,
   }
   React.useEffect(() => {
     if (init.copy) return
@@ -531,6 +537,8 @@ function Editor({
       : isNaN(+at)
         ? undefined
         : at
+  const again = repeat && when ? nextRepeat(when, repeat, tz, when) : null
+  const echo = selC.filter((c) => c.look === 'x' || c.look === 'facebook')
   const untimed = !!post && !post.scheduledAt && date === first[0] && time === first[1]
   const input = (action: 'draft' | 'schedule' | 'now' | 'queue') => ({
     id: post?.id,
@@ -547,6 +555,7 @@ function Editor({
     collaborators: invited,
     trial: trying,
     warning: canWarn ? warning : null,
+    repeat,
     media: media.map((m) => ({ id: m.id, alt: m.alt })),
     // Null when cleared, so Schedule asks for a time rather than keeping the old one. A draft with
     // no time keeps none unless one is picked here.
@@ -1405,7 +1414,29 @@ function Editor({
                       onChange={(e) => setTime(e.target.value)}
                     />
                   </label>
+                  <label className="field">
+                    <span className="flabel">Repeat</span>
+                    <select
+                      className="input"
+                      value={repeat ?? ''}
+                      onChange={(e) => setRepeat((e.target.value || null) as Repeat | null)}
+                    >
+                      <option value="">Never</option>
+                      {REPEATS.map((r) => (
+                        <option key={r} value={r}>
+                          Every {r}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
                 </div>
+                {again && (
+                  <p className="muted small">
+                    Goes out again {whenInText(again, tz)}, and so on, until you delete it or set
+                    Repeat to Never.{' '}
+                    {echo.length > 0 && `${names(echo)} may refuse the same words twice.`}
+                  </p>
+                )}
                 {slot.isEnabled && (
                   <p className="muted small">
                     {/* Its line is there while it loads, so nothing moves. */}
@@ -1519,6 +1550,7 @@ function Editor({
                   collaborators: usernames(collabs ?? ''),
                   trial,
                   warning,
+                  repeat,
                   media,
                   channels: sel,
                 },
