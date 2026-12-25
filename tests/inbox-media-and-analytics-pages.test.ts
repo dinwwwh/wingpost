@@ -389,6 +389,11 @@ describe('the inbox, media and analytics pages', () => {
     )
     await shot(page, '07b-inbox-photo')
     await page.setViewportSize({ width: 390, height: 844 })
+    // The opened one's colour goes from one side of the phone to the other.
+    await until(async () => {
+      const box = await page.locator('.th-on').boundingBox()
+      return box?.x === 0 && box.width === 390
+    })
     await shot(page, '07c-inbox-photo-phone')
     // An AI assistant can look at the photo too, before it answers.
     const { token } = await c.ok('tokens.create', { name: 'Claude', scope: 'read' })

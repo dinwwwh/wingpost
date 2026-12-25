@@ -1,6 +1,8 @@
 // Every user-visible name of the product lives here, so a rename is one edit.
 import { version } from '../package.json'
 
+const site = 'https://github.com/dinwwwh/wingpost'
+
 export const BRAND = {
   name: 'Wingpost',
   bin: 'wingpost',
@@ -9,5 +11,6 @@ export const BRAND = {
   /** From package.json, so a release bumps one file. */
   version,
   image: 'ghcr.io/dinwwwh/wingpost',
-  privacy: 'https://github.com/dinwwwh/wingpost/blob/main/PRIVACY.md',
+  site,
+  privacy: `${site}/blob/main/PRIVACY.md`,
 } as const

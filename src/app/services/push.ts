@@ -10,6 +10,7 @@ import {
 
 import { eq, isNull, notInArray, or } from 'drizzle-orm'
 
+import { BRAND } from '../../brand'
 import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { fetchPublicOnce } from '../../core/public-fetch'
@@ -78,26 +79,30 @@ export function unsubscribe(inst: Instance, endpoint: string): boolean {
   )
 }
 
-/** Signs one VAPID JWT per push service for this send: most devices share one. */
-function vapidSigner(inst: Instance, v: Vapid) {
+/** By key and push service. */
+const jwts = new Map<string, { jwt: string; exp: number }>()
+
+/** Says to a push service who is sending. Used for hours: Apple wants a new one at most once an hour. */
+function vapidJwt(inst: Instance, aud: string): string {
+  const v = vapid(inst)
+  const id = `${v.publicKey} ${aud}`
+  const now = Math.floor(inst.now().getTime() / 1000)
+  const had = jwts.get(id)
+  if (had && had.exp > now + 6 * 3600 && had.exp <= now + 12 * 3600) return had.jwt
+  const exp = now + 12 * 3600
+  // Whom to ask about the sender. Not this server's own address: Apple refuses a home one, such as
+  // localhost or wingpost.lan.
+  const said = [
+    { typ: 'JWT', alg: 'ES256' },
+    { aud, exp, sub: BRAND.site },
+  ]
+    .map((x) => b64u(Buffer.from(JSON.stringify(x))))
+    .join('.')
   const key = createPrivateKey({ key: v.privateJwk, format: 'jwk' })
-  const header = b64u(Buffer.from(JSON.stringify({ typ: 'JWT', alg: 'ES256' })))
-  const base = inst.baseUrl
-  const sub = base.protocol === 'https:' ? base.origin : 'mailto:admin@localhost'
-  const exp = Math.floor(inst.now().getTime() / 1000) + 12 * 3600
-  const jwts = new Map<string, string>()
-  return (aud: string) => {
-    let jwt = jwts.get(aud)
-    if (!jwt) {
-      const payload = b64u(Buffer.from(JSON.stringify({ aud, exp, sub })))
-      const sig = sign('sha256', Buffer.from(`${header}.${payload}`), {
-        key,
-        dsaEncoding: 'ieee-p1363',
-      })
-      jwts.set(aud, (jwt = `${header}.${payload}.${b64u(sig)}`))
-    }
-    return jwt
-  }
+  const sig = sign('sha256', Buffer.from(said), { key, dsaEncoding: 'ieee-p1363' })
+  const jwt = `${said}.${b64u(sig)}`
+  jwts.set(id, { jwt, exp })
+  return jwt
 }
 
 /** RFC 8291 aes128gcm payload encryption. */
@@ -164,7 +169,6 @@ async function send(
   inst: Instance,
   s: Sub,
   msg: PushMessage,
-  jwt: ReturnType<typeof vapidSigner>,
 ): Promise<'sent' | 'refused' | 'later'> {
   try {
     const u = new URL(s.endpoint)
@@ -176,7 +180,7 @@ async function send(
         'content-type': 'application/octet-stream',
         'ttl': '86400',
         'urgency': 'normal',
-        'authorization': `vapid t=${jwt(u.origin)}, k=${publicKey(inst)}`,
+        'authorization': `vapid t=${vapidJwt(inst, u.origin)}, k=${publicKey(inst)}`,
         ...(msg.tag ? { topic: msg.tag.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32) } : {}),
       },
       body: encryptPayload(
@@ -217,8 +221,6 @@ export async function notify(inst: Instance, msg: PushMessage, session?: string)
           : undefined,
     )
     .all()
-  // Made on first use, which a full disk stops: the hook must not wait for it.
-  const jwt = subs.length ? vapidSigner(inst, vapid(inst)) : () => ''
   let n = 0
   const one = async (endpoint: string, sending: ReturnType<typeof send>) => {
     const r = await sending
@@ -237,7 +239,7 @@ export async function notify(inst: Instance, msg: PushMessage, session?: string)
       )
     }
   }
-  const sends = subs.map((s) => one(s.endpoint, send(inst, s, msg, jwt)))
+  const sends = subs.map((s) => one(s.endpoint, send(inst, s, msg)))
   const to = hook.endpoint(inst)
   if (to && !session && !msg.news) sends.push(one(to, hook.send(inst, msg)))
   await Promise.all(sends)
@@ -252,8 +254,6 @@ export async function again(
   dropSignedOut(inst)
   const s = inst.db.select().from(pushSubs).where(eq(pushSubs.endpoint, endpoint)).get()
   const r =
-    endpoint === hook.endpoint(inst)
-      ? await hook.send(inst, msg)
-      : s && (await send(inst, s, msg, vapidSigner(inst, vapid(inst))))
+    endpoint === hook.endpoint(inst) ? await hook.send(inst, msg) : s && (await send(inst, s, msg))
   if (r === 'later') throw new Error('Could not send a notification')
 }
