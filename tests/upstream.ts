@@ -1861,7 +1861,8 @@ export function startUpstream() {
       }
 
       // Web push endpoints
-      if (host.includes('push.example')) return new Response(null, { status: 201 })
+      if (host.includes('push.example') || host === 'hooks.slack.com')
+        return new Response(null, { status: 201 })
 
       return json({ error: `mock: no route for ${req.method} ${host}${p}` }, 404)
     }

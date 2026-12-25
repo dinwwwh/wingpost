@@ -24,6 +24,7 @@ import * as mcp from './services/mcp'
 import * as signIn from './services/mcp-sign-in'
 import * as media from './services/media'
 import * as posts from './services/posts'
+import * as hook from './services/problem-hook'
 import * as push from './services/push'
 import { reword, rewordInput } from './services/reword'
 import * as settings from './services/settings'
@@ -645,6 +646,12 @@ const appRouter = {
   },
 
   push: {
+    /** Where problems are also sent: ntfy, Discord or Slack. Its address is never told. */
+    hook: full.handler(({ context }) => hook.status(context.inst)),
+    saveHook: full
+      .input(hook.saveInput)
+      .handler(({ input, context }) => hook.save(context.inst, context.actor, input)),
+    removeHook: full.handler(({ context }) => hook.remove(context.inst, context.actor)),
     publicKey: read.handler(({ context }) => ({ key: push.publicKey(context.inst) })),
     subscribe: read
       .input(

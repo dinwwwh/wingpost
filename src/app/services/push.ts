@@ -16,6 +16,7 @@ import { fetchPublicOnce } from '../../core/public-fetch'
 import { sessions } from '../../core/schema'
 import { shift } from '../../core/time'
 import { pushSubs } from '../schema'
+import * as hook from './problem-hook'
 
 type Vapid = { publicKey: string; privateJwk: JsonWebKey }
 const b64u = (b: Uint8Array) => Buffer.from(b).toString('base64url')
@@ -139,6 +140,9 @@ type PushMessage = {
 
 type Sub = typeof pushSubs.$inferSelect
 
+/** Stands for the hook where a device has its endpoint. */
+const HOOK = 'hook'
+
 /** Devices of signed-out sessions get nothing more. */
 function dropSignedOut(inst: Instance) {
   const live = inst.db.select({ id: sessions.id }).from(sessions)
@@ -148,8 +152,9 @@ function dropSignedOut(inst: Instance) {
     .run()
 }
 
-/** Whether any device of a signed-in session gets notifications. */
+/** Whether anyone hears of problems: some device of a signed-in session, or the hook. */
 export const heard = (inst: Instance) =>
+  hook.isSet(inst) ||
   !!inst.db
     .select({ e: pushSubs.endpoint })
     .from(pushSubs)
@@ -200,6 +205,7 @@ async function send(
  * Sends to every subscribed device, or only to those of `session`, and says how many got it or will.
  * Dead subscriptions, and those of signed-out sessions, are removed. A device that could not be
  * reached gets it later (`again`): the outage that failed a post often stops the news of it too.
+ * Problems also go to the hook, when one is set.
  */
 export async function notify(inst: Instance, msg: PushMessage, session?: string): Promise<number> {
   dropSignedOut(inst)
@@ -216,25 +222,26 @@ export async function notify(inst: Instance, msg: PushMessage, session?: string)
     .all()
   const jwt = vapidSigner(inst, vapid(inst))
   let n = 0
-  await Promise.all(
-    subs.map(async (s) => {
-      const r = await send(inst, s, msg, jwt)
-      if (r === 'sent') n++
-      if (session) return
-      // One of these still waiting is old news now.
-      const dedupeKey = `push:${msg.tag}:${s.endpoint}`
-      inst.jobs.cancel(dedupeKey)
-      if (r === 'later') {
-        n++
-        inst.jobs.enqueue(
-          'push.again',
-          { endpoint: s.endpoint, msg },
-          // About five hours of tries.
-          { runAt: shift(inst.now(), inst.jobs.backoff(1)), maxAttempts: 12, dedupeKey },
-        )
-      }
-    }),
-  )
+  const one = async (endpoint: string, sending: ReturnType<typeof send>) => {
+    const r = await sending
+    if (r === 'sent') n++
+    if (session) return
+    // One of these still waiting is old news now.
+    const dedupeKey = `push:${msg.tag}:${endpoint}`
+    inst.jobs.cancel(dedupeKey)
+    if (r === 'later') {
+      n++
+      inst.jobs.enqueue(
+        'push.again',
+        { endpoint, msg },
+        // About five hours of tries.
+        { runAt: shift(inst.now(), inst.jobs.backoff(1)), maxAttempts: 12, dedupeKey },
+      )
+    }
+  }
+  const sends = subs.map((s) => one(s.endpoint, send(inst, s, msg, jwt)))
+  if (!session && !msg.news && hook.isSet(inst)) sends.push(one(HOOK, hook.send(inst, msg)))
+  await Promise.all(sends)
   return n
 }
 
@@ -245,6 +252,9 @@ export async function again(
 ) {
   dropSignedOut(inst)
   const s = inst.db.select().from(pushSubs).where(eq(pushSubs.endpoint, endpoint)).get()
-  if (s && (await send(inst, s, msg, vapidSigner(inst, vapid(inst)))) === 'later')
-    throw new Error('Could not send a notification')
+  const r =
+    endpoint === HOOK
+      ? await hook.send(inst, msg)
+      : s && (await send(inst, s, msg, vapidSigner(inst, vapid(inst))))
+  if (r === 'later') throw new Error('Could not send a notification')
 }
