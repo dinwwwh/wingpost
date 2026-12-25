@@ -914,6 +914,15 @@ select.input:disabled {
   border-top: 1px solid var(--line);
   padding-top: 12px;
 }
+.pvf-cw {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
 .pvf-mh {
   display: flex;
   align-items: center;

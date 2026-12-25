@@ -117,6 +117,8 @@ export type PublishPart = {
   collaborators?: string[]
   /** The video goes out as a trial reel. Only where the platform has `trial`. */
   trial?: boolean
+  /** Shown in place of this part until it is opened. Only where the platform has `warnings`. */
+  warning?: string
   /**
    * Goes out with a poll. Only where the platform has `poll`. Where the question
    * is shown on its own, `rest` is the text without it.
@@ -375,6 +377,8 @@ export interface Platform {
   collaborators?: boolean
   /** A video can go out as a trial reel: only to people who do not follow the account, at first. */
   trial?: boolean
+  /** A post can hide behind a content warning. Its words count toward the limit. */
+  warnings?: boolean
 
   /** Checks the keys (and token) and returns the account. */
   test(ctx: PlatformCtx): Promise<Account>

@@ -26,6 +26,7 @@ export type Copy = Pick<
   | 'ai'
   | 'collaborators'
   | 'trial'
+  | 'warning'
 > & {
   media: M[]
 }
@@ -47,6 +48,7 @@ export type Unsent = {
   ai?: boolean | null
   collabs?: string
   trial?: boolean
+  warning?: string
   channels?: string[]
   // A new post's time, and its save key once a save was sent: sent again, it is the post it may
   // have made already.
@@ -91,6 +93,7 @@ export const asSaved = (post: Copy): Unsent => ({
   ai: post.ai,
   collabs: withAt(post.collaborators) || undefined,
   trial: post.trial || undefined,
+  warning: post.warning ?? undefined,
   channels: post.channels.toSorted(),
 })
 export function readUnsent(post: Post | null): Unsent | null {

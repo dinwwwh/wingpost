@@ -194,6 +194,7 @@ export const mastodon: Platform = {
   poll: { options: 4, option: 50 },
   covers: true,
   firstComment: true,
+  warnings: true,
   // Mastodon 4's limits (3.x took 10 MB images and 40 MB video).
   media: {
     maxImages: 4,
@@ -253,6 +254,7 @@ export const mastodon: Platform = {
         // Unset fields are left out of the JSON.
         json: {
           status: part.text,
+          spoiler_text: part.warning,
           language: languageOf(part.text),
           media_ids: mediaIds.length ? mediaIds : undefined,
           in_reply_to_id: ids[i - 1],

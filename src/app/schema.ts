@@ -67,6 +67,8 @@ export const posts = sqliteTable(
     collaborators: text({ mode: 'json' }).$type<string[]>().notNull().default([]),
     /** Its one video goes out as a trial reel, where the platform has them (Instagram). */
     trial: integer({ mode: 'boolean' }).notNull().default(false),
+    /** Words shown in place of the post until it is opened, where the platform has them (Mastodon). */
+    warning: text(),
     scheduledAt: integer({ mode: 'timestamp_ms' }),
     publishedAt: integer({ mode: 'timestamp_ms' }),
     failReason: text(),

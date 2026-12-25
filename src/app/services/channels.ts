@@ -485,6 +485,8 @@ function summary(
     collaborators: !!p.collaborators,
     /** A video can go out as a trial reel. */
     trial: !!p.trial,
+    /** A post can hide behind a content warning. */
+    warnings: !!p.warnings,
     /** The words of a post can be changed once it is out. */
     edits: !!p.edit,
     /** Analytics shows numbers: the platform has them (Telegram and Discord do not) and it is on. */
