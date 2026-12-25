@@ -372,6 +372,7 @@ export function instagramPosting(meta: MetaApi) {
                   audio_volume: 100,
                   video_volume: post.music.only ? 1 : 100,
                 }),
+              cover_url: one.coverPhoto ? mediaLink(one, 'Instagram', true) : undefined,
               // Else its cover is the first frame, often a black one.
               thumb_offset: one.cover == null ? undefined : String(Math.round(one.cover * 1000)),
             },

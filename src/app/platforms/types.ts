@@ -59,11 +59,14 @@ export type MediaFile = {
   seconds?: number | null
   /** The moment its cover shows, in seconds, when it has one. */
   cover?: number | null
+  /** Its cover is a photo of the person's own, since then. */
+  coverPhoto?: Date | null
   /** The picture of a video at its cover, a JPEG at most `side` px long, when it has one. */
   still(side?: number): Promise<Blob | null>
   /**
    * A link the platform can download the file from for a day, for platforms that take media by URL.
-   * `jpeg`: a JPEG copy of a photo, at most 1440 px wide (Instagram takes no other type).
+   * `jpeg`: a JPEG copy of a photo, at most 1440 px wide (Instagram takes no other type), or of a
+   * video's cover.
    */
   publicUrl(jpeg?: boolean): string
 }

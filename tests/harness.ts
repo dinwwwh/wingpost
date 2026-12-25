@@ -548,8 +548,11 @@ export const uploadPng = (c: Client, name = 'shot.png', alt = 'A tiny test image
   upload(c, PNG, name, alt)
 
 /** Sends a video's still, as the browser does after uploading it. */
-export const sendStill = (c: Client, id: string, picture: BlobPart, at = 1) =>
-  c.fetch(`api/media/${id}/still?at=${at}`, { method: 'POST', body: new Blob([picture]) })
+export const sendStill = (c: Client, id: string, picture: BlobPart, at: number | null = 1) =>
+  c.fetch(`api/media/${id}/still${at === null ? '' : `?at=${at}`}`, {
+    method: 'POST',
+    body: new Blob([picture]),
+  })
 
 /** An upright MP4 a browser plays (VP9): 4 seconds, the first two red, then green. */
 export const FILM = Buffer.from(

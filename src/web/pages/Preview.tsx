@@ -49,6 +49,7 @@ type PvMedia = {
   width: number | null
   height: number | null
   cover?: number | null
+  coverPhoto?: Date | null
 }
 
 export function Preview({
@@ -89,7 +90,7 @@ export function Preview({
   poll: Asked | null
   at: Date
   /** The cover of a video was changed; not given where it cannot be. */
-  onCover?: (id: string, at: number) => void
+  onCover?: (id: string, now: { cover: number | null; coverPhoto: Date | null }) => void
 }) {
   const { tz, canDraft } = useApp()
   const files = story ? media : pickMedia(media, c.media)
@@ -149,7 +150,7 @@ export function Preview({
           key={`${c.id}:${files[0].id}`}
           m={files[0]}
           video={video}
-          onSaved={(at) => onCover(files[0].id, at)}
+          onSaved={(now) => onCover(files[0].id, now)}
         />
       )}
     </>

@@ -52,6 +52,7 @@ function dto(m: MediaRow & { used?: number }) {
     height: m.height,
     seconds: m.seconds,
     cover: m.cover,
+    coverPhoto: m.coverPhoto,
     ai: m.ai,
     seeThrough: m.seeThrough,
     alt: m.alt,
@@ -679,25 +680,30 @@ export async function thumb(inst: Instance, key: string) {
   })
 }
 
+/** The long side of a cover: what a reel fills a phone with. */
+const COVER = 1920
+
 /**
  * Keeps a still of a video, from `at` seconds in, as its small copy and its cover (the browser takes
  * it, as nothing here reads video): one early in the video at upload, or the moment a person picks.
+ * With no moment, `picture` is a photo of their own.
  */
 export async function setStill(
   inst: Instance,
   actor: Actor,
   id: string,
   picture: Blob,
-  at: number,
+  at: number | null,
 ) {
   const m = get(inst, id)
   if (m.kind !== 'video') throw new UserError('Only a video has a cover.')
-  if (!(at >= 0 && at <= (m.seconds ?? at))) throw new UserError('Pick a moment in the video.')
+  if (at !== null && !(at >= 0 && at <= (m.seconds ?? at)))
+    throw new UserError('Pick a moment in the video.')
   const name = `${m.fileKey}.thumb.webp`
   const had = await inst.files.file(name).exists()
   const out = await oneAtATime(async () =>
     new Bun.Image(await picture.bytes(), LIMIT)
-      .resize(1080, 1080, { fit: 'inside', withoutEnlargement: true })
+      .resize(COVER, COVER, { fit: 'inside', withoutEnlargement: true })
       .webp({ quality: 75 })
       .blob()
       .catch(() => null),
@@ -706,7 +712,8 @@ export async function setStill(
   await inst.files.put(name, out)
   // The video was deleted meanwhile: no copy of it stays behind.
   if (!byKey(inst, m.fileKey)) return inst.files.remove(name)
-  inst.db.update(media).set({ cover: at }).where(eq(media.id, id)).run()
+  const coverPhoto = at === null ? inst.now() : null
+  inst.db.update(media).set({ cover: at, coverPhoto }).where(eq(media.id, id)).run()
   if (had) inst.audit.add(actor, 'media.cover', `Changed the cover of ${m.name}`, id)
 }
 

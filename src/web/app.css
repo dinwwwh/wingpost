@@ -2558,7 +2558,11 @@ textarea,
 
 .cover input {
   width: 100%;
+  margin: 0;
   accent-color: var(--ac);
+}
+.cover .btn {
+  margin-top: 8px;
 }
 .pv + .cover {
   margin-top: 12px;
