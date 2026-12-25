@@ -2356,6 +2356,21 @@ textarea,
   text-align: left;
   background: linear-gradient(#0008, #0000);
 }
+.pvs-bars {
+  position: absolute;
+  z-index: 2;
+  inset: 6px 8px auto;
+  display: flex;
+  gap: 3px;
+}
+.pvs-bars span {
+  flex: 1;
+  height: 2px;
+  background: #fff6;
+}
+.pvs-bars .on {
+  background: #fff;
+}
 
 .cover input {
   width: 100%;

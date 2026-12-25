@@ -69,7 +69,7 @@ export function Preview({
   onCover?: (id: string, at: number) => void
 }) {
   const { tz, canDraft } = useApp()
-  const files = pickMedia(media, c.media)
+  const files = story ? media : pickMedia(media, c.media)
   const video = React.useRef<HTMLVideoElement>(null)
   const bare = LINKS_BARE.includes(c.look)
   // A card shows where there are no files, and also beside them on Discord, and under Telegram
@@ -720,8 +720,40 @@ function Discord({ p, parts: [text, ...more] }: { p: Look; parts: string[] }) {
   )
 }
 
-/** A story: its photo or video whole, on a phone's screen. */
+/** To the photo before and the next one. */
+function Arrows({ at, n, go }: { at: number; n: number; go: (at: number) => void }) {
+  return (
+    <>
+      {at > 0 && (
+        <button
+          type="button"
+          className="pvi-go"
+          aria-label="Photo before"
+          onClick={() => go(at - 1)}
+        >
+          <Icon n="back" />
+        </button>
+      )}
+      {at < n - 1 && (
+        <button
+          type="button"
+          className="pvi-go pvi-next"
+          aria-label="Next photo"
+          onClick={() => go(at + 1)}
+        >
+          <Icon n="next" />
+        </button>
+      )}
+    </>
+  )
+}
+
+/** A story: each photo or video whole, on a phone's screen. */
 function Story({ p }: { p: Look }) {
+  const [picked, setAt] = React.useState(0)
+  const n = p.files.length
+  // Files taken out meanwhile: the last one left.
+  const at = Math.min(picked, n - 1)
   return (
     <div className="pv pv-story">
       <div className="pvs-h">
@@ -729,8 +761,18 @@ function Story({ p }: { p: Look }) {
         <span className="pv-name grow">{p.handle.replace(/^@/, '') || p.name}</span>
         <Icon n="x" />
       </div>
-      {p.files.length ? (
-        <Pic m={p.files[0]} alt={false} />
+      {n > 1 && (
+        <div className="pvs-bars" role="img" aria-label={`Photo ${at + 1} of ${n}`}>
+          {p.files.map((m, i) => (
+            <span key={m.id} className={i <= at ? 'on' : ''} />
+          ))}
+        </div>
+      )}
+      {n ? (
+        <>
+          <Pic key={p.files[at].id} m={p.files[at]} alt={false} />
+          <Arrows at={at} n={n} go={setAt} />
+        </>
       ) : (
         <div className="small">Your photo or video appears here.</div>
       )}
@@ -764,26 +806,7 @@ function Instagram({ p, parts: [text, ...comments] }: { p: Look; parts: string[]
               <Pic key={p.files[at].id} m={p.files[at]} alt={false} />
             </div>
           )}
-          {at > 0 && (
-            <button
-              type="button"
-              className="pvi-go"
-              aria-label="Photo before"
-              onClick={() => setAt(at - 1)}
-            >
-              <Icon n="back" />
-            </button>
-          )}
-          {at < n - 1 && (
-            <button
-              type="button"
-              className="pvi-go pvi-next"
-              aria-label="Next photo"
-              onClick={() => setAt(at + 1)}
-            >
-              <Icon n="next" />
-            </button>
-          )}
+          <Arrows at={at} n={n} go={setAt} />
         </div>
       ) : (
         <div className="pvi-none muted small">Instagram needs a photo or video.</div>

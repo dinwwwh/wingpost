@@ -258,9 +258,9 @@ export const instagramFb: Platform = {
     return asAccount(ig)
   },
 
-  async remove(ctx, { id, i }) {
+  async remove(ctx, { id, i, alone }) {
     // The first comment goes with the post.
-    if (i) return
+    if (i && !alone) return
     await metaDelete(
       () => login.api(ctx, id, {}, 'DELETE', 'Instagram delete'),
       () => login.api(ctx, id, { fields: 'id' }),

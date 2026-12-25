@@ -691,26 +691,33 @@ function Access() {
             ))}
           </div>
         </div>
-        <div className="card-f">
-          {canFull && (
-            <ConfirmButton
+        {/* Not before the list, which would push them away from under a click. */}
+        {!q.isPending && (
+          <div className="card-f">
+            {canFull && (
+              <ConfirmButton
+                className="btn sm"
+                again="Click again to sign them out and end their MCP tokens"
+                onConfirm={() =>
+                  void act(api.access.revokeOthers(), (r) =>
+                    r.sessions || r.tokens
+                      ? `Signed out every other device${ended(r.tokens, 'they')}`
+                      : 'No other device was signed in.',
+                  )
+                }
+              >
+                Sign out other devices
+              </ConfirmButton>
+            )}
+            <button
+              type="button"
               className="btn sm"
-              again="Click again to sign them out and end their MCP tokens"
-              onConfirm={() =>
-                void act(api.access.revokeOthers(), (r) =>
-                  r.sessions || r.tokens
-                    ? `Signed out every other device${ended(r.tokens, 'they')}`
-                    : 'No other device was signed in.',
-                )
-              }
+              onClick={() => void signOut().catch(toastError)}
             >
-              Sign out other devices
-            </ConfirmButton>
-          )}
-          <button type="button" className="btn sm" onClick={() => void signOut().catch(toastError)}>
-            Sign out here
-          </button>
-        </div>
+              Sign out here
+            </button>
+          </div>
+        )}
       </section>
     </>
   )

@@ -97,7 +97,7 @@ export const named = (m: MediaFile) => new File([m.file], fileName(m), { type: m
 export type PublishPart = {
   text: string
   media: MediaFile[]
-  /** Goes out as a story: its one photo or video, with no text. Only where the platform has `story`. */
+  /** Goes out as a story: its one photo or video, with no text (each part is one). Only where the platform has `story`. */
   story?: boolean
   /** Made with AI: goes out with the platform's label for it. Only with files, where it has `aiLabel`. */
   ai?: boolean
@@ -122,7 +122,8 @@ export type Progress = {
   created(i: number, id: string, note?: string): void
 }
 
-export type RemoveItem = { id: string; i: number; first: string; at: Date }
+/** `alone`: part `i` does not go with the first one (each photo of a story is its own). */
+export type RemoveItem = { id: string; i: number; first: string; at: Date; alone: boolean }
 
 export type RemoteReply = {
   remoteId: string
@@ -327,7 +328,7 @@ export interface Platform {
   commentLimit?: number
   firstComment: boolean
   media: Media
-  /** What the photo or video of a story may be, where stories can be posted (instead of `media`). */
+  /** What the photos and videos of a story may be, where stories can be posted (instead of `media`). */
   story?: Media
   /** What the photos of a carousel may be, where it is not how several photos show anyway. */
   carousel?: Media

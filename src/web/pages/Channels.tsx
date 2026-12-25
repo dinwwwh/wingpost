@@ -343,10 +343,10 @@ function Detail({
             <button
               type="button"
               className="btn primary"
-              onClick={async () => {
-                await onToggle(true)
+              onClick={() => {
                 // The button goes once it is on: focus moves to the account's name, not the page top.
                 title.current?.focus()
+                void onToggle(true)
               }}
             >
               Turn on {c.name}

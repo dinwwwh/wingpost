@@ -381,7 +381,7 @@ export const saveInput = z.object({
     .max(MAX_THREAD, `A thread takes at most ${MAX_THREAD + 1} posts.`)
     .optional(),
   firstComment: words.max(10000).nullable().optional(),
-  /** Shows its one photo or video for 24 hours. The text is a note, not sent. Left out: as it was. */
+  /** Shows its photos and videos, one after another, for 24 hours. The text is a note, not sent. Left out: as it was. */
   story: z.boolean().optional(),
   /** Several photos go out as one carousel, where the platform has it (LinkedIn). Left out: as it was. */
   carousel: z.boolean().optional(),
@@ -478,7 +478,7 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
   const vids = media.filter((m) => m.kind === 'video').length
   const names = channels.namesOf(inst, due)
   if (input.story) {
-    if (input.media?.length !== 1) out.push('A story shows one photo or video.')
+    if (!input.media?.length) out.push('A story needs a photo or video.')
     if (
       input.firstComment?.trim() ||
       [...(input.thread ?? []), ...Object.values(input.overrides ?? {})].some((t) => t?.trim())
@@ -556,23 +556,22 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     }
     // Found out now, not when the post is due.
     if (takes.byUrl && media.length && !reachable(inst.baseUrl)) out.push(needsPublicUrl(name))
-    if (input.story) {
-      // One file, as said above.
-      if (p.aiLabel === 'no photo stories' && !vids && ai)
-        out.push(
-          `${name} has no “made with AI” label for a photo story. Take it off, or turn off Made with AI.`,
-        )
-    } else if (vids > 1 && !takes.mixed) out.push(`${name} takes one video in a post.`)
+    if (input.story && p.aiLabel === 'no photo stories' && vids < media.length && ai)
+      out.push(
+        `${name} has no “made with AI” label for a photo story. Take it off, or turn off Made with AI.`,
+      )
+    if (vids > 1 && !takes.mixed) out.push(`${name} takes one video in a post.`)
     else if (vids && media.length > 1 && !takes.mixed)
       out.push(`${name} takes one video on its own, with no images.`)
     else if (takes.gifAlone && media.length > 1 && media.some((m) => m.mime === 'image/gif'))
       out.push(`${name} takes one GIF on its own, with no other files.`)
-    if (
-      !input.story &&
-      (takes.mixed ? media.length > takes.maxImages : media.length - vids > takes.maxImages)
-    )
+    if (takes.mixed ? media.length > takes.maxImages : media.length - vids > takes.maxImages)
       out.push(
-        `${name} takes at most ${takes.maxImages} ${takes.mixed ? 'photos and videos' : 'images'}.`,
+        `${name} takes ${
+          input.story && takes.maxImages === 1
+            ? 'one photo or video in a story'
+            : `at most ${takes.maxImages} ${takes.mixed ? 'photos and videos' : 'images'}`
+        }.`,
       )
     // A photo that is too big, or of a type the channel does not show, goes out as a JPEG copy,
     // where the file is sent itself or a JPEG copy is.
@@ -877,6 +876,14 @@ function keepLiveParts(inst: Instance, post: PostRow, input: SaveInput) {
     // The photos and videos went with the first part: changed, the post would show what is not
     // there. Telegram can still send the text alone.
     const files = input.media?.map((m) => m.id) ?? []
+    // Each photo of a story went out on its own: those still to come may change.
+    if (post.story) {
+      if (files.slice(0, n).join() === liveFiles.slice(0, n).join()) continue
+      throw new UserError(
+        `${n === 1 ? 'The first photo or video is' : `The first ${n} photos and videos are`} already live on ${on}: leave ${n === 1 ? 'it' : 'them'} in place.`,
+        'CONFLICT',
+      )
+    }
     if (files.join() !== liveFiles.join() && !(oneText && !files.length))
       throw new UserError(
         `The photos and videos of this post are already live on ${on}: leave them as they are.`,

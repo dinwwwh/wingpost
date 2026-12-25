@@ -1066,7 +1066,7 @@ function Editor({
             </div>
             <p className="muted small">
               {story
-                ? 'A story shows only the photo or video. This text stays in Wingpost, as a note.'
+                ? 'A story shows only its photos and videos. This text stays in Wingpost, as a note.'
                 : tab !== 'all'
                   ? `This version only goes to ${tabC?.name}.`
                   : mainC.length === dueC.length
@@ -1183,7 +1183,8 @@ function Editor({
                 />
               </div>
               <p className="muted small">
-                Shows one photo or video for 24 hours on Instagram and Facebook.
+                Shows for 24 hours on Instagram and Facebook. Several photos or videos go out one
+                after another.
               </p>
             </div>
           )}

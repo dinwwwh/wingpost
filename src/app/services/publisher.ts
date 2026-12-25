@@ -207,7 +207,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
       /** An error after which item `i` may be out all the same. */
       const doubt = (msg: string, i: number) =>
         `${msg.replace(/\.$/, '')}. ${unsure(name, itemName(inst, post, tg, i), done.length, '')}`
-      const texts = itemsOf(p, post, tg)
+      const texts = itemsOf(p, post, tg, files.length)
       const comment = !!(p.firstComment && post.firstComment?.trim())
 
       if (tg.sending != null) {
@@ -284,9 +284,9 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
           : await Promise.all(files.map((f) => media.fit(f, takes)))
         const parts: PublishPart[] = texts.map((text, i) => ({
           text,
-          media: i ? [] : fitted,
+          media: post.story ? [fitted[i]] : i ? [] : fitted,
           story: post.story,
-          ai: ai && !i,
+          ai: ai && (post.story || !i),
           carousel: as === 'carousel' && !!p.carousel && !i,
         }))
         const res = await p.publish(ctx, parts, progress)

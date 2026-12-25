@@ -523,6 +523,8 @@ describe('the web app', () => {
       await desk.getByRole('button', { name: 'Draft', exact: true }).click()
       await make.click()
       await see(shown, 'It gives Draft access and works once, for 10 minutes.')
+      // The buttons under the list come with it, so it cannot push them away from under a click.
+      expect(await desk.getByRole('button', { name: /^Sign out/ }).count()).toBe(0)
       list.resolve()
       await see(desk.locator('.sess-row', { hasText: 'Desk' }))
       const code = (await shown.locator('.new-code-n').textContent())!.replace(/\s/g, '')

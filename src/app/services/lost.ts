@@ -12,10 +12,17 @@ import { mediaOf } from './posts'
 type Post = typeof posts.$inferSelect
 type Target = typeof postTargets.$inferSelect
 
-/** The words of each item a channel gets, in order: the post, its thread, then the first comment. */
-export function itemsOf(p: Platform, post: Post, tg: Pick<Target, 'textOverride'>): string[] {
-  // A story is its photo or video: its text stays here, as a note.
-  if (post.story) return ['']
+/**
+ * The words of each item a channel gets, in order: the post, its thread, then the first comment.
+ * A story has an item for each of its `files`, with no words: its text stays here, as a note.
+ */
+export function itemsOf(
+  p: Platform,
+  post: Post,
+  tg: Pick<Target, 'textOverride'>,
+  files: number,
+): string[] {
+  if (post.story) return Array.from({ length: files }, () => '')
   const texts = textFor(p.threads, tg.textOverride ?? post.text, post.thread)
   if (p.firstComment && post.firstComment?.trim()) texts.push(post.firstComment)
   return texts
@@ -35,12 +42,13 @@ export const keyOf = (post: Post, channelId: string, i: number, text = '') =>
 export async function find(inst: Instance, ctx: PlatformCtx, post: Post, tg: Target) {
   const p = platform(channels.row(inst, tg.channelId).platform)
   const i = tg.sending!
-  const text = itemsOf(p, post, tg)[i] ?? ''
+  const files = mediaOf(inst, [post.id]).length
+  const text = itemsOf(p, post, tg, files)[i] ?? ''
   return p.find?.(ctx, {
     i,
     key: keyOf(post, tg.channelId, i, text),
     text,
-    files: !i && mediaOf(inst, [post.id]).length > 0,
+    files: !i && files > 0,
     story: post.story,
     // A minute before: the two clocks may differ.
     since: shift(post.scheduledAt ?? post.createdAt, -60_000),
