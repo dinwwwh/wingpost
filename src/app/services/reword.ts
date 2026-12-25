@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
 
 import { BRAND } from '../../brand'
@@ -6,7 +6,7 @@ import type { Actor } from '../../core/auth/provider'
 import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { ApiError, AuthExpiredError, platform, said } from '../platforms'
-import { posts, postTargets } from '../schema'
+import { inbox, posts, postTargets } from '../schema'
 import { auditPost, snip } from './audit'
 import * as channels from './channels'
 import { itemsOf } from './lost'
@@ -100,6 +100,11 @@ export async function reword(inst: Instance, actor: Actor, input: z.infer<typeof
         .where(and(eq(postTargets.postId, id), eq(postTargets.channelId, t.channelId)))
         .run()
     }
+    // The Inbox shows the post over the replies to it.
+    tx.update(inbox)
+      .set({ postText: text })
+      .where(and(eq(inbox.postId, id), inArray(inbox.channelId, changed)))
+      .run()
   })
   const before = targets.find((t) => changed.includes(t.channelId))?.textOverride ?? post.text
   auditPost(
