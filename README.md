@@ -69,9 +69,9 @@ One file, one data folder, no database server, no Redis. The `--aot` build is th
 
 |                   | `--aot` | `--no-aot` |
 | ----------------- | ------- | ---------- |
-| Binary            | 74 MB   | 159 MB     |
+| Binary            | 75 MB   | 159 MB     |
 | Cold start        | ~50 ms  | ~170 ms    |
-| Memory, idle      | 47 MB   | 69 MB      |
+| Memory, idle      | 48 MB   | 69 MB      |
 | Memory, peak load | 55 MB   | 136 MB     |
 
 Run it yourself: `bun scripts/footprint.ts dist/wingpost` (memory is RSS from `/proc`). A server with 256 MB of memory and half a CPU is enough, also for 48-megapixel photos and encrypted backups.

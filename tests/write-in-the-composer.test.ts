@@ -2325,3 +2325,49 @@ describe('previews as each platform links, and an unchanged save', () => {
     })
   })
 })
+
+describe('options few posts need', () => {
+  test('wait behind More options, and stay in sight on a device that asked once', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await connectAll(c)
+    await connectMastodon(c)
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'write', 'Options')
+    const open = async () => {
+      await page.getByRole('button', { name: 'New post', exact: true }).click()
+      const dialog = page.getByRole('dialog')
+      return {
+        dialog,
+        usual: dialog.getByRole('button', { name: 'First comment' }),
+        rare: dialog.getByRole('button', { name: 'Content warning' }),
+        more: dialog.getByRole('button', { name: 'More options' }),
+      }
+    }
+    const a = await open()
+    await see(a.usual)
+    expect(await a.rare.count()).toBe(0)
+    await a.more.focus()
+    await page.keyboard.press('Enter')
+    await see(a.rare)
+    expect(await a.more.count()).toBe(0)
+    // The keyboard goes on with the first of them.
+    expect(await page.evaluate(() => document.activeElement?.textContent?.trim())).toBe(
+      'Who can reply',
+    )
+    await page.keyboard.press('Escape')
+    await gone(a.dialog)
+    const b = await open()
+    await see(b.rare)
+    expect(await b.more.count()).toBe(0)
+    await b.dialog.getByRole('button', { name: 'Close' }).click()
+    await page.evaluate(() => localStorage.removeItem('composer:more'))
+    const d = await open()
+    await see(d.more)
+    // One left over needs no button in front of it.
+    await d.dialog.getByRole('button', { name: 'Mastodon', exact: true }).click()
+    await see(d.dialog.getByRole('button', { name: 'Who can reply' }))
+    expect(await d.more.count()).toBe(0)
+    await page.close()
+    expect(errors).toEqual([])
+  })
+})

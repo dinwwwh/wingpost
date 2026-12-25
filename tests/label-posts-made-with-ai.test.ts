@@ -203,6 +203,7 @@ describe('posts made with AI', () => {
     await see(page.locator('.toast'), 'Draft saved')
     await page.goto(s.base + 'queue?filter=draft')
     await page.locator('.qrow', { hasText: 'Bread of the future' }).click()
+    await dialog.getByRole('button', { name: 'More options' }).click()
     await see(dialog.getByRole('button', { name: 'Made with AI' }))
     expect(await label.count()).toBe(0)
     await page.close()
