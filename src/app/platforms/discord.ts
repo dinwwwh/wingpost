@@ -1,4 +1,4 @@
-import { cut, discordText } from './count'
+import { cut, discordText, titleOf } from './count'
 import {
   ApiError,
   AuthExpiredError,
@@ -211,14 +211,7 @@ export const discord: Platform = {
           msg = await call(ctx, 'Discord post', form(), thread)
         } else {
           // A new forum post needs a title: its first line.
-          const title =
-            part.text
-              .trim()
-              .split('\n')[0]
-              .trim()
-              .slice(0, 100)
-              .replace(/[\uD800-\uDBFF]$/, '') || 'New post'
-          msg = await call(ctx, 'Discord post', form(title))
+          msg = await call(ctx, 'Discord post', form(titleOf(part.text) || 'New post'))
           thread = msg.channel_id
         }
       }

@@ -101,6 +101,8 @@ export type PublishPart = {
   story?: boolean
   /** Made with AI: goes out with the platform's label for it. Only with files, where it has `aiLabel`. */
   ai?: boolean
+  /** The photos go out as one carousel to swipe through. Only where the platform has `carousel`. */
+  carousel?: boolean
 }
 
 /** The post's remote id and link; each item's id is reported through `progress.created`. */
@@ -325,6 +327,8 @@ export interface Platform {
   media: Media
   /** What the photo or video of a story may be, where stories can be posted (instead of `media`). */
   story?: Media
+  /** What the photos of a carousel may be, where it is not how several photos show anyway. */
+  carousel?: Media
   /** Shows the cover picked for a video, alone in its post. */
   covers?: boolean
   /** Has a label for photos and videos made with AI: on every post, or on all but photo stories. */

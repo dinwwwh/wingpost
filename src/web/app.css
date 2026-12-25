@@ -1028,6 +1028,16 @@ select.input:disabled {
   border-radius: 8px;
   overflow: hidden;
 }
+/* The pages of a carousel are shown whole. */
+.pvm-pages .pvm-t {
+  width: auto;
+  max-width: 100%;
+}
+.pvm-pages img {
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+}
 .pvm-play {
   position: absolute;
   left: 50%;

@@ -292,6 +292,7 @@ function through(
     impressions: true,
     // A limit of X's ordinary apps; Zernio's has its own terms.
     maxCashtags: undefined,
+    carousel: undefined,
     covers: net === 'instagram',
     linkCost: undefined,
     // Zernio splits nothing: a Facebook or LinkedIn thread is joined, and one comment goes under it.

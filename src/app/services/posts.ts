@@ -89,6 +89,14 @@ function toDTO(
 export const madeWithAi = (p: { ai?: boolean | null }, files: { ai: boolean }[]) =>
   !!files.length && (p.ai ?? files.some((m) => m.ai))
 
+/** How the post's files are sent: null as usual, or as a carousel (several photos, no video). */
+export const shownAs = (p: { story: boolean; carousel: boolean }, files: { kind: string }[]) =>
+  p.story
+    ? 'story'
+    : p.carousel && files.length > 1 && files.every((m) => m.kind === 'image')
+      ? 'carousel'
+      : undefined
+
 /** The files on these posts in order, with the alt text written for the post, else the file's own. */
 export const mediaOf = (inst: Instance, ids: string[]) =>
   inst.db
@@ -375,6 +383,8 @@ export const saveInput = z.object({
   firstComment: words.max(10000).nullable().optional(),
   /** Shows its one photo or video for 24 hours. The text is a note, not sent. Left out: as it was. */
   story: z.boolean().optional(),
+  /** Several photos go out as one carousel, where the platform has it (LinkedIn). Left out: as it was. */
+  carousel: z.boolean().optional(),
   /** Labelled as made with AI. Null: when one of its files says so. Left out: as it was. */
   ai: z.boolean().nullable().optional(),
   media: z
@@ -459,8 +469,10 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     const gone = missingFile(inst, m)
     if (gone) out.push(gone)
   }
-  const ai = madeWithAi(
-    { ai: input.ai === undefined && input.id ? row(inst, input.id)?.ai : input.ai },
+  const was = input.id ? row(inst, input.id) : undefined
+  const ai = madeWithAi({ ai: input.ai === undefined ? was?.ai : input.ai }, media)
+  const as = shownAs(
+    { story: !!input.story, carousel: input.carousel ?? was?.carousel ?? false },
     media,
   )
   const vids = media.filter((m) => m.kind === 'video').length
@@ -486,7 +498,7 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     const p = platform(r.platform)
     const name = names[n]
     const count = (text: string) => countFor(p.look ?? p.id, text)
-    const { limit, commentLimit, media: takes } = channels.limitsOf(inst, r, input.story)
+    const { limit, commentLimit, media: takes } = channels.limitsOf(inst, r, as)
     const status = channels.statusOf(inst, r)
     if (status === 'off') out.push(`${name} is turned off.`)
     // An expired sign-in may be renewed before the time, so only a channel never set up is refused.
@@ -581,7 +593,11 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
       const types = m.kind === 'video' ? takes.videoTypes : takes.imageTypes
       const wrongType = !!types && !types.includes(m.mime) && !copy
       if (wrongType)
-        out.push(`${m.name}: ${name} takes only ${orList(types.map(typeName))} ${m.kind}s.`)
+        out.push(
+          as === 'carousel' && p.carousel
+            ? `${m.name} is a GIF, which a carousel on ${name} cannot show.`
+            : `${m.name}: ${name} takes only ${orList(types.map(typeName))} ${m.kind}s.`,
+        )
       const max =
         m.kind === 'video'
           ? takes.maxVideoBytes
@@ -725,6 +741,7 @@ function sameAs(inst: Instance, id: string, input: SaveInput) {
   return (
     input.text === was.text &&
     (input.story ?? was.story) === was.story &&
+    (input.carousel ?? was.carousel) === was.carousel &&
     (input.ai === undefined || input.ai === was.ai) &&
     json(input.thread ?? []) === json(was.thread) &&
     json(input.channels.toSorted()) === json(was.channels.toSorted()) &&
@@ -950,6 +967,7 @@ function store(inst: Instance, raw: SaveInput, createdBy: string): PostDTO {
     thread: input.thread ?? [],
     firstComment: input.firstComment?.trim() ? input.firstComment : null,
     story: input.story,
+    carousel: input.carousel ?? existing?.carousel ?? false,
     ai: input.ai === undefined ? (existing?.ai ?? null) : input.ai,
     scheduledAt: at,
     // An edit without a key (an agent's) marks the key: the composer's save sent again after a lost

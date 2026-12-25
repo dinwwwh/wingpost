@@ -1,0 +1,1 @@
+ALTER TABLE `posts` ADD `carousel` integer DEFAULT false NOT NULL;

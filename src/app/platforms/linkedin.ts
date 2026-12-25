@@ -1,6 +1,7 @@
 import { errMsg } from '../../core/errors'
-import { firstLink } from './count'
+import { firstLink, titleOf } from './count'
 import { loadCard } from './link-card'
+import { pdfOf } from './pdf'
 import {
   ApiError,
   AuthExpiredError,
@@ -110,15 +111,55 @@ async function put(
   return res.headers.get('etag') ?? ''
 }
 
-async function uploadImage(ctx: PlatformCtx, file: Blob): Promise<string> {
+async function upload(ctx: PlatformCtx, kind: 'images' | 'documents', file: Blob): Promise<string> {
   const { body } = await api(
     ctx,
-    '/rest/images?action=initializeUpload',
+    `/rest/${kind}?action=initializeUpload`,
     { initializeUploadRequest: { owner: author(ctx) } },
     'LinkedIn upload',
   )
   await put(ctx, body.value.uploadUrl, file)
-  return body.value.image
+  return body.value.image ?? body.value.document
+}
+
+/** Waits until LinkedIn has worked through a file, so that it can be posted. */
+async function ready(
+  ctx: PlatformCtx,
+  kind: 'videos' | 'documents',
+  id: string,
+  failed: (why?: string) => string,
+): Promise<string> {
+  for (let n = 0; n < POLLS_10_MIN; n++) {
+    const v = await api(
+      ctx,
+      `/rest/${kind}/${encodeURIComponent(id)}`,
+      undefined,
+      'LinkedIn upload',
+    ).then(
+      (r) => r.body,
+      (e) => {
+        // Some apps may post a file but not look at it: the post itself will tell.
+        if (e instanceof ApiError && e.status === 403) return { status: 'AVAILABLE' }
+        throw e
+      },
+    )
+    if (v.status === 'AVAILABLE') return id
+    if (v.status === 'PROCESSING_FAILED') throw new ApiError(failed(v.processingFailureReason), 400)
+    await pollWait(n)
+  }
+  throw new Error('LinkedIn is still processing the file. Try again later.')
+}
+
+/**
+ * The photos as a PDF, a page each: what LinkedIn shows as a carousel to swipe through (its API has
+ * none for photos). The photos are JPEGs.
+ */
+async function uploadCarousel(ctx: PlatformCtx, files: MediaFile[]): Promise<string> {
+  const pics = await Promise.all(
+    files.map(async (m) => ({ file: m.file, ...(await new Bun.Image(m.file).metadata()) })),
+  )
+  const id = await upload(ctx, 'documents', pdfOf(pics))
+  return ready(ctx, 'documents', id, () => 'LinkedIn could not make a carousel of these photos.')
 }
 
 /**
@@ -133,7 +174,7 @@ async function article(ctx: PlatformCtx, text: string) {
     if (!got?.card.title) return undefined
     const { card, pic } = got
     const thumbnail = pic
-      ? await uploadImage(ctx, pic).catch((e) => {
+      ? await upload(ctx, 'images', pic).catch((e) => {
           ctx.log('link card picture', errMsg(e))
           return undefined
         })
@@ -181,29 +222,13 @@ async function uploadVideo(ctx: PlatformCtx, m: MediaFile): Promise<string> {
     { finalizeUploadRequest: { video, uploadToken: uploadToken ?? '', uploadedPartIds: parts } },
     'LinkedIn upload',
   )
-  for (let n = 0; n < POLLS_10_MIN; n++) {
-    const v = await api(
-      ctx,
-      `/rest/videos/${encodeURIComponent(video)}`,
-      undefined,
-      'LinkedIn upload',
-    ).then(
-      (r) => r.body,
-      (e) => {
-        // Some apps may post a video but not look at it: the post itself will tell.
-        if (e instanceof ApiError && e.status === 403) return { status: 'AVAILABLE' }
-        throw e
-      },
-    )
-    if (v.status === 'AVAILABLE') return video
-    if (v.status === 'PROCESSING_FAILED')
-      throw new ApiError(
-        `LinkedIn could not process ${m.name}${v.processingFailureReason ? `: ${v.processingFailureReason}` : '. Save it again as MP4 (H.264) and replace it.'}`,
-        400,
-      )
-    await pollWait(n)
-  }
-  throw new Error(`LinkedIn is still processing ${m.name}. Try again later.`)
+  return ready(
+    ctx,
+    'videos',
+    video,
+    (why) =>
+      `LinkedIn could not process ${m.name}${why ? `: ${why}` : '. Save it again as MP4 (H.264) and replace it.'}`,
+  )
 }
 
 /**
@@ -296,6 +321,7 @@ export const linkedin: Platform = {
     maxVideoSeconds: 1800,
     minVideoSeconds: 3,
   },
+  carousel: { maxImages: 20, imageTypes: ['image/jpeg'], keepsExif: true },
   impressions: false,
 
   async authorize(ctx, redirectUri, state) {
@@ -361,17 +387,23 @@ export const linkedin: Platform = {
     if (!urn) {
       const files = pickMedia(media, this.media)
       const video = files[0]?.kind === 'video'
+      const { carousel } = parts[0]
       const ids = video
         ? [await uploadVideo(ctx, files[0])]
-        : await Promise.all(files.map((m) => uploadImage(ctx, m.file)))
+        : carousel
+          ? [await uploadCarousel(ctx, files)]
+          : await Promise.all(files.map((m) => upload(ctx, 'images', m.file)))
       const items = ids.map((id, i) => ({ id, altText: files[i].alt || undefined }))
       const content = video
         ? { media: { id: ids[0] } }
-        : items.length > 1
-          ? { multiImage: { images: items } }
-          : items.length
-            ? { media: items[0] }
-            : await article(ctx, text)
+        : carousel
+          ? // Shown above the pages, so it is never empty.
+            { media: { id: ids[0], title: titleOf(text) || 'Photos' } }
+          : items.length > 1
+            ? { multiImage: { images: items } }
+            : items.length
+              ? { media: items[0] }
+              : await article(ctx, text)
       progress.sending(0)
       const { id } = await api(
         ctx,

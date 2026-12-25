@@ -61,7 +61,7 @@ type M = {
 /** What a new post starts from: a post as shown. */
 type Copy = Pick<
   Post,
-  'text' | 'thread' | 'firstComment' | 'overrides' | 'channels' | 'story' | 'ai'
+  'text' | 'thread' | 'firstComment' | 'overrides' | 'channels' | 'story' | 'carousel' | 'ai'
 > & {
   media: M[]
 }
@@ -140,6 +140,7 @@ type Unsent = {
   ov: Record<string, string>
   media: M[]
   story?: boolean
+  carousel?: boolean
   ai?: boolean | null
   channels?: string[]
   // A new post's time, and its save key once a save was sent: sent again, it is the post it may
@@ -169,6 +170,8 @@ const asSaved = (post: Copy): Unsent => ({
   ov: post.overrides,
   media: files(post.media),
   story: post.story,
+  // Left out when off, as in words kept before there were carousels.
+  carousel: post.carousel || undefined,
   ai: post.ai,
   channels: post.channels.toSorted(),
 })
@@ -273,6 +276,7 @@ function Editor({
   const [fc, setFc] = React.useState<string>(start?.fc ?? '')
   // A story shows its photo or video only: the text stays here as a note, the rest is left out.
   const [story, setStory] = React.useState(!!start?.story)
+  const [carousel, setCarousel] = React.useState(!!start?.carousel)
   // Null: as its files say.
   const [aiPick, setAi] = React.useState(start?.ai ?? null)
   React.useEffect(() => {
@@ -310,7 +314,16 @@ function Editor({
   React.useEffect(() => {
     if (init.copy) return
     // A first comment switched off is not kept, so it never comes back on.
-    const words = { text, thread, fc: fcOn ? fc : '', ov, media: files(media), story, ai: aiPick }
+    const words = {
+      text,
+      thread,
+      fc: fcOn ? fc : '',
+      ov,
+      media: files(media),
+      story,
+      carousel: carousel || undefined,
+      ai: aiPick,
+    }
     const key = tried ? saveKey : undefined
     writeUnsent(
       opened,
@@ -318,7 +331,22 @@ function Editor({
         ? { ...words, channels: chosen.toSorted() }
         : { ...words, channels: chosen, date, time, key },
     )
-  }, [opened, text, thread, fc, fcOn, ov, media, story, aiPick, chosen, date, time, tried])
+  }, [
+    opened,
+    text,
+    thread,
+    fc,
+    fcOn,
+    ov,
+    media,
+    story,
+    carousel,
+    aiPick,
+    chosen,
+    date,
+    time,
+    tried,
+  ])
   const [tabPick, setTab] = React.useState<string>(
     init.show && ov[init.show] !== undefined ? init.show : 'all',
   )
@@ -390,6 +418,12 @@ function Editor({
   const sentThread = story ? [] : thread.filter((t) => t.trim())
   // Where the thread goes, and how: "X and Bluesky as replies; Facebook as comments; Telegram gets one post".
   const ai = aiPick ?? media.some((m) => m.ai)
+  // Several photos and no video, where a channel can show them so.
+  const canSwipe =
+    !story &&
+    media.length > 1 &&
+    media.every((m) => m.kind === 'image') &&
+    selC.some((c) => c.carousel)
   const aiC = selC.filter((c) => c.aiLabel)
   const noAiC = selC.filter((c) => !c.aiLabel)
   const names = (cs: typeof selC) => new Intl.ListFormat('en').format(cs.map((c) => c.name))
@@ -462,6 +496,7 @@ function Editor({
     thread: sentThread,
     firstComment: canFc && fcOn && fc.trim() ? fc : null,
     story,
+    carousel,
     ai: aiPick,
     media: media.map((m) => ({ id: m.id, alt: m.alt })),
     // Null when cleared, so Schedule asks for a time rather than keeping the old one. A draft with
@@ -564,6 +599,7 @@ function Editor({
       ov,
       media: files(media),
       story,
+      carousel: carousel || undefined,
       ai: aiPick,
     }) !== JSON.stringify(asSaved(opened)) ||
       JSON.stringify(sel) !== JSON.stringify(opened.channels))
@@ -1151,6 +1187,26 @@ function Editor({
               </p>
             </div>
           )}
+          {canSwipe && (!readOnly || carousel) && (
+            <div className="cm-sec">
+              <div className="cm-label">
+                <span>Carousel on LinkedIn</span>
+                <Switch
+                  on={carousel}
+                  onChange={(on) => {
+                    setCarousel(on)
+                    if (on) setPv(selC.find((c) => c.carousel)!.id)
+                  }}
+                  label="Carousel on LinkedIn"
+                  disabled={readOnly}
+                />
+              </div>
+              <p className="muted small">
+                The photos become pages to swipe through, titled with the first line of the post.
+                LinkedIn shows no alt text on them.
+              </p>
+            </div>
+          )}
           {media.length > 0 && (readOnly ? ai : aiC.length > 0) && (
             <div className="cm-sec">
               <div className="cm-label">
@@ -1272,6 +1328,7 @@ function Editor({
               parts={pvParts}
               firstComment={pvC.firstComment && fcOn ? fc : null}
               story={story}
+              carousel={carousel}
               media={shown}
               onCover={
                 readOnly
@@ -1319,6 +1376,7 @@ function Editor({
                   firstComment: fcOn ? fc : null,
                   overrides: ov,
                   story,
+                  carousel,
                   ai: aiPick,
                   media,
                   channels: sel,

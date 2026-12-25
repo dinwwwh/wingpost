@@ -20,6 +20,15 @@ export function cut(s: string, n: number) {
   return out
 }
 
+/** What a platform shows as the title of a post: its first line, up to 100 UTF-16 units. */
+export const titleOf = (text: string) =>
+  text
+    .trim()
+    .split('\n')[0]
+    .trim()
+    .slice(0, 100)
+    .replace(/[\uD800-\uDBFF]$/, '')
+
 // twitter-text v3: these ranges weigh 1, everything else 2 (so CJK, Vietnamese letters like ế or ộ,
 // and most symbols count double). Each emoji counts 2 whatever its length; each link counts 23.
 const LIGHT: [number, number][] = [
