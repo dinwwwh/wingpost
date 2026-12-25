@@ -249,6 +249,12 @@ const DOING: Record<string, string> = {
   resolveHandle: 'mention lookup',
 }
 
+/** Deleting a record that is gone already works too. */
+async function deleteRecord(ctx: PlatformCtx, uri: string) {
+  const [, , repo, collection, rkey] = uri.split('/')
+  await xrpc(ctx, 'com.atproto.repo.deleteRecord', { body: { repo, collection, rkey } })
+}
+
 type Facet = { index: { byteStart: number; byteEnd: number }; features: any[] }
 
 const TAG = new RegExp(`(^|\\s)[#＃](?!\\uFE0F)(${BSKY_TAG}+)`, 'gu')
@@ -589,11 +595,7 @@ export const bluesky: Platform = {
     return { id: uris[0], url: postUrl(s.handle, uris[0]) }
   },
 
-  async remove(ctx, { id: uri }) {
-    // Deleting a record that is gone already works too.
-    const [, , repo, collection, rkey] = uri.split('/')
-    await xrpc(ctx, 'com.atproto.repo.deleteRecord', { body: { repo, collection, rkey } })
-  },
+  remove: (ctx, { id }) => deleteRecord(ctx, id),
 
   async find(ctx, { key }) {
     const s = await session(ctx)
@@ -663,6 +665,24 @@ export const bluesky: Platform = {
       body: { repo: s.did, collection: POST, record },
     })
     return { id: r.uri }
+  },
+
+  async like(ctx, { ref, liked }, on) {
+    if (!on) return deleteRecord(ctx, liked!)
+    const s = await session(ctx)
+    const { uri, cid } = JSON.parse(ref)
+    const r = await xrpc(ctx, 'com.atproto.repo.createRecord', {
+      body: {
+        repo: s.did,
+        collection: 'app.bsky.feed.like',
+        record: {
+          $type: 'app.bsky.feed.like',
+          subject: { uri, cid },
+          createdAt: new Date().toISOString(),
+        },
+      },
+    })
+    return r.uri
   },
 
   async metrics(ctx, ids) {

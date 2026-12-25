@@ -35,7 +35,8 @@ export function rest(inst: Instance, ctx: PlatformCtx, e: unknown) {
   if (channels.testedSince(inst, ctx)) return
   const { status } = e
   const ms = Math.max(e.retryAfterMs ?? 0, status === 402 ? 6 * 3600_000 : 15 * 60_000)
-  inst.settings.set(key(ch), inst.now().getTime() + ms)
+  // A shorter wait does not end a longer one the platform asked for before.
+  inst.settings.set(key(ch), Math.max(inst.now().getTime() + ms, channels.restEnds(inst, ch)))
   inst.log.info(`${ch}: background syncs rest for ${Math.round(ms / 60_000)} min (${status})`)
 }
 

@@ -1672,6 +1672,26 @@ select.input:disabled {
 .msg > div {
   min-width: 0;
 }
+.like {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: -6px 0 -6px 2px;
+  padding: 6px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  vertical-align: middle;
+  cursor: pointer;
+}
+.like:hover,
+.like-on {
+  color: var(--ac);
+}
+.like-on svg {
+  fill: currentColor;
+}
 
 /* A long inbox lists the newest conversations; older ones load on request. */
 .ib-more {

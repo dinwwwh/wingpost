@@ -390,6 +390,16 @@ describe('the inbox, media and analytics pages', () => {
     await shot(page, '07b-inbox-photo')
     await page.setViewportSize({ width: 390, height: 844 })
     await shot(page, '07c-inbox-photo-phone')
+    // An AI assistant can look at the photo too, before it answers.
+    const { token } = await c.ok('tokens.create', { name: 'Claude', scope: 'read' })
+    const agent = mcpClient(s.base, token)
+    const call = async (name: string, args: object) =>
+      (await agent('tools/call', { name, arguments: args })).body.result
+    const read = async () =>
+      (await call('read_inbox', { q: 'taken' })).structuredContent.items[0].postMedia
+    expect(await read()).toEqual([{ id: png.id, alt: 'A tiny test image' }])
+    const look = await call('view_media', { media_id: png.id })
+    expect(look.content.some((x: any) => x.type === 'image')).toBe(true)
     // Deleted here since: the comment stays, without them.
     await c.ok('posts.remove', { id: p.id })
     await until(async () => (await c.call('posts.get', { id: p.id })).status === 404)
@@ -397,6 +407,7 @@ describe('the inbox, media and analytics pages', () => {
     await page.locator('.th', { hasText: 'Where was this taken?' }).click()
     await see(page.locator('.ib-pane .bubble'), 'Where was this taken?')
     expect(await about.count()).toBe(0)
+    expect(await read()).toEqual([])
     await page.close()
   })
 

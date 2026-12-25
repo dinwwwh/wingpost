@@ -294,12 +294,20 @@ function summary(key: string, msgs: Row[]) {
     count: msgs.length,
     done: msgs.every((m) => m.done),
     postText: first.postText,
+    postId: msgs.find((m) => m.postId)?.postId ?? null,
     // Once answered, or once they wrote again, it no longer fits.
     suggestion: last.mine ? null : last.suggestion,
   }
 }
 const messages = (msgs: Row[]) =>
-  msgs.map((m) => ({ id: m.id, mine: m.mine, author: m.authorName, text: m.text, at: m.createdAt }))
+  msgs.map((m) => ({
+    id: m.id,
+    mine: m.mine,
+    author: m.authorName,
+    text: m.text,
+    at: m.createdAt,
+    liked: !!m.liked,
+  }))
 
 /**
  * Conversations, newest first, with counts for the filters. `withMessages` adds each listed one's
@@ -396,7 +404,7 @@ export function threads(
 const latestOf = (rows: { m: Row; n: number }[]) => rows.reduce((a, b) => (b.n > a.n ? b : a)).m.id
 
 /** The post a conversation is about, while it is here: its link there, and its first photo or video. */
-function postIn(inst: Instance, { channelId, postId }: Row) {
+function postIn(inst: Instance, channelId: string, postId: string | null) {
   if (!postId) return null
   const tg = inst.db
     .select({ url: postTargets.remoteUrl })
@@ -427,8 +435,41 @@ export function thread(inst: Instance, key: string) {
   const p = ch && platform(ch.platform)
   const mention = (to && p?.replyMention?.(to.replyRef!)) || null
   const warning = (to && p?.replyWarning?.(to.replyRef!)) || null
-  const post = postIn(inst, msgs.find((m) => m.postId) ?? msgs[0])
-  return { ...summary(key, msgs), messages: messages(msgs), post, mention, warning, latest }
+  const about = summary(key, msgs)
+  const post = postIn(inst, about.channelId, about.postId)
+  const canLike = !!p?.like
+  return { ...about, messages: messages(msgs), canLike, post, mention, warning, latest }
+}
+
+/** Likes one of their messages on its platform, or takes the like back. */
+export async function like(inst: Instance, actor: Actor, id: string, on: boolean) {
+  const m = inst.db.select().from(inbox).where(eq(inbox.id, id)).get()
+  if (!m || m.mine) throw new UserError('Message not found', 'NOT_FOUND')
+  const p = channels.platformOf(inst, m.channelId)
+  if (!p.like) throw new UserError(`${p.name} does not let an app like a reply.`)
+  const why = channels.cannot(inst, m.channelId, 'inbox')
+  if (why) throw new UserError(why)
+  if (!!m.liked === on) return thread(inst, m.threadKey)
+  const ctx = channels.ctxFor(inst, m.channelId)
+  const made = await channels.told(
+    ctx,
+    p.like(ctx, { id: m.remoteId, ref: m.replyRef!, liked: m.liked }, on).catch((e) => {
+      rest(inst, ctx, e)
+      throw e
+    }),
+  )
+  inst.db
+    .update(inbox)
+    .set({ liked: on ? made || '1' : null })
+    .where(eq(inbox.id, id))
+    .run()
+  inst.audit.add(
+    actor,
+    on ? 'inbox.like' : 'inbox.unlike',
+    `${on ? 'Liked' : 'Took back the like on'} a reply from ${m.authorName} on ${channels.nameOf(inst, m.channelId)}`,
+    m.threadKey,
+  )
+  return thread(inst, m.threadKey)
 }
 
 /**

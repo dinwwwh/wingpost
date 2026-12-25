@@ -248,7 +248,7 @@ describe('connecting a channel', () => {
     // The guide lists the scopes to tick: inbox and analytics ones only while they are on.
     const step = (ch: any) => ch.guide.find((g: any) => g.perms).text
     expect(step(r.channel)).toContain(
-      'write:statuses, write:media, read:accounts, read:notifications, read:statuses',
+      'write:statuses, write:media, write:favourites, read:accounts, read:notifications, read:statuses',
     )
     const off = await c.ok('channels.setFeature', { id: 'mastodon', feature: 'inbox', on: false })
     expect(step(off)).not.toContain('read:notifications')
@@ -277,6 +277,8 @@ describe('connecting a channel', () => {
     expect(granted).toEqual({
       'write:statuses': true,
       'write:media': true,
+      // Works without it: not shown as missing.
+      'write:favourites': null,
       'read:accounts': true,
       'read:notifications': false,
       'read:statuses': false,

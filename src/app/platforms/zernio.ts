@@ -92,6 +92,10 @@ async function call(
     throw new SetupError(
       'A poll on Instagram needs the account connected in Zernio through Facebook. Connect it that way there, or take the poll off.',
     )
+  if (code === 'instagram_likes_require_facebook_login')
+    throw new SetupError(
+      'To like comments on Instagram, connect the account in Zernio through Facebook.',
+    )
   const busy = code === 'idempotency_conflict'
   return jsonOrThrow(res, what).catch((e) => {
     // The same request, sent before with its answer lost, is still going there: look again later.
@@ -266,7 +270,7 @@ function through(
     guide: () => [
       {
         title: `Connect ${name} in Zernio`,
-        text: `Sign up at zernio.com and connect your ${name} account there.${net === 'twitter' ? ' X bills every API call, so Zernio asks for a card for X.' : ''}${net === 'instagram' ? ' For polls, connect it through Facebook.' : ''}`,
+        text: `Sign up at zernio.com and connect your ${name} account there.${net === 'twitter' ? ' X bills every API call, so Zernio asks for a card for X.' : ''}${net === 'instagram' ? ' For polls and to like comments, connect it through Facebook.' : ''}`,
         link: { href: 'https://zernio.com/dashboard', label: 'Open Zernio' },
       },
       {
@@ -589,6 +593,16 @@ function through(
       )
       return { id: r.id }
     },
+
+    // Threads lets no app like a reply.
+    like:
+      net === 'threads'
+        ? undefined
+        : async (ctx, { id }, on) => {
+            await call(ctx, `Zernio ${name} like`, 'PATCH', `/comments/${encodeURIComponent(id)}`, {
+              body: { liked: on },
+            })
+          },
 
     async metrics(ctx, ids) {
       const out: Record<string, Metrics> = {}

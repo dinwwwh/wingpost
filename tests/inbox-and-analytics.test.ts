@@ -1788,6 +1788,12 @@ describe('saving X credits', () => {
       up2.fail['api.x.com/2/users/42/mentions'] = { status: 402, body: {}, times: 1 }
       await c2.ok('inbox.sync')
       expect(await gap('x')).toBe(360)
+      // A reply sent meanwhile is told "too many requests": that shorter wait does not end it.
+      up2.fail['api.x.com/2/tweets'] = { status: 429, body: {}, times: 1 }
+      const { threads } = await c2.ok('inbox.threads')
+      const t = threads.find((x: any) => x.channelId === 'x')
+      await c2.err('inbox.reply', { key: t.key, text: 'Hi back' })
+      expect(await gap('x')).toBe(360)
       // With the Inbox switched off, there is no reply check to show: none is made.
       await c2.ok('channels.setFeature', { id: 'facebook', feature: 'inbox', on: false })
       const fb = (await c2.ok<any[]>('channels.list')).find((x) => x.id === 'facebook')
