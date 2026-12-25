@@ -15,7 +15,6 @@ import {
   errMsg,
   fromZoned,
   linksOnX,
-  MAX_ALT,
   MAX_THREAD,
   newKey,
   nextRepeat,
@@ -36,7 +35,6 @@ import {
 import {
   act,
   ConfirmButton,
-  Find,
   Icon,
   Linked,
   Modal,
@@ -57,9 +55,9 @@ import {
   withAt,
   writeUnsent,
 } from '../unsent'
-import { canCrop, Crop } from './Crop'
-import { Thumb, useUploads, withWords } from './Media'
+import { useUploads } from './Media'
 import { PollFields, pollSent } from './PollFields'
+import { Library, PostFiles } from './PostFiles'
 import { Preview } from './Preview'
 import { canReword, Reword } from './Reword'
 import { SavedTexts } from './SavedTexts'
@@ -68,8 +66,6 @@ import { TakedownBox } from './TakedownBox'
 const ring = (r: number | null) =>
   r === null || r > 20 ? 'ring' : r < 0 ? 'ring ring-over' : 'ring ring-warn'
 const circ = 2 * Math.PI * 8
-/** Library files shown at once: thousands would make a phone wait. */
-const LIB = 60
 export type ComposeInit = {
   id?: string
   date?: string
@@ -293,9 +289,7 @@ function Editor({
   const [covers, setCovers] = React.useState<Record<string, number>>({})
   const shown = media.map((m) => (m.id in covers ? { ...m, cover: covers[m.id] } : m))
   const [pv, setPv] = React.useState<string | null>(init.show ?? null)
-  const [cropping, setCropping] = React.useState<M | null>(null)
   const [libOpen, setLibOpen] = React.useState(false)
-  const [libWords, setLibWords] = React.useState('')
   const [savedOpen, setSavedOpen] = React.useState(false)
   // The box last typed in (the post, a thread part, the first comment): a saved text goes there.
   const typedIn = React.useRef<HTMLTextAreaElement>(null)
@@ -594,10 +588,6 @@ function Editor({
       enabled: !!post?.publishedAt,
     }).data?.counts ?? {}
   const replies = all + done
-  const lib = useQuery({ ...orpc.media.list.queryOptions(), enabled: libOpen })
-  const libFiles = withWords(lib.data?.items ?? [], libWords).filter(
-    (l) => !media.some((m) => m.id === l.id),
-  )
   const editKey = JSON.stringify(input('draft'))
   const err = fail?.key === editKey ? fail.msg : ''
   React.useEffect(() => {
@@ -935,119 +925,8 @@ function Editor({
                 }}
                 placeholder={story ? 'A note to find it by' : 'What would you like to share?'}
               />
-              {media.length > 0 && (
-                <div className="media">
-                  {shown.map((m, i) => (
-                    <div key={m.id} className="mitem">
-                      <div className="mthumb">
-                        <Thumb m={m} size={16} />
-                        <span className="mname">{m.name}</span>
-                        {!readOnly && media.length > 1 && (
-                          <button
-                            type="button"
-                            className="mx mx-back"
-                            title="Move earlier"
-                            aria-label={`Move ${m.name} earlier`}
-                            // Not left out once it is first: focus would drop to the top of the page.
-                            aria-disabled={i === 0}
-                            onClick={() =>
-                              i && setMedia(media.with(i, media[i - 1]).with(i - 1, m))
-                            }
-                          >
-                            <Icon n="back" />
-                          </button>
-                        )}
-                        {!readOnly && canCrop(m) && (
-                          <button
-                            type="button"
-                            className="mx mx-crop"
-                            title="Crop"
-                            aria-label={`Crop ${m.name}`}
-                            onClick={() => setCropping(m)}
-                          >
-                            <Icon n="crop" />
-                          </button>
-                        )}
-                        {!readOnly && (
-                          <button
-                            type="button"
-                            className="mx"
-                            aria-label={`Remove ${m.name}`}
-                            onClick={() => setMedia(media.filter((_, j) => j !== i))}
-                          >
-                            <Icon n="x" />
-                          </button>
-                        )}
-                      </div>
-                      {/* No platform takes one with a story. */}
-                      {!story && (
-                        <label className={m.alt?.trim() ? 'malt' : 'malt malt-miss'}>
-                          <span className="sr">Alt text for {m.name}</span>
-                          <input
-                            id={`alt-${m.id}`}
-                            className="input"
-                            type="text"
-                            value={m.alt ?? ''}
-                            maxLength={MAX_ALT}
-                            readOnly={readOnly}
-                            onChange={(e) =>
-                              setMedia(
-                                media.map((x, j) => (j === i ? { ...x, alt: e.target.value } : x)),
-                              )
-                            }
-                            placeholder="Alt text"
-                          />
-                        </label>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-              {cropping && (
-                <Crop
-                  m={cropping}
-                  story={story}
-                  onDone={(made) =>
-                    setMedia((all) => all.map((x) => (x.id === cropping.id ? made : x)))
-                  }
-                  onClose={() => setCropping(null)}
-                />
-              )}
-              {libOpen && (
-                <div className="lib" role="group" aria-label="Media library">
-                  <Find
-                    value={libWords}
-                    onChange={setLibWords}
-                    what="files"
-                    by="name or alt text"
-                  />
-                  {libFiles.slice(0, LIB).map((l) => (
-                    <button
-                      key={l.id}
-                      type="button"
-                      className="lib-item"
-                      title={l.name}
-                      onClick={() => add([l])}
-                    >
-                      <span className="lib-th">
-                        <Thumb m={l} size={20} />
-                      </span>
-                      <span>{l.name}</span>
-                    </button>
-                  ))}
-                  {lib.data && (!libFiles.length || libFiles.length > LIB) && (
-                    <span className="muted small lib-note">
-                      {!lib.data.items.length
-                        ? 'The library is empty.'
-                        : libFiles.length
-                          ? `The newest ${LIB} of ${libFiles.length} files. Find older ones by name or alt text.`
-                          : libWords.trim()
-                            ? 'No other file has these words.'
-                            : 'Every file is in this post.'}
-                    </span>
-                  )}
-                </div>
-              )}
+              <PostFiles files={shown} setFiles={setMedia} story={story} readOnly={readOnly} />
+              {libOpen && <Library but={media} onPick={(m) => add([m])} />}
               {savedOpen && !readOnly && (
                 <SavedTexts
                   into={() =>
