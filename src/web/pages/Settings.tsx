@@ -534,24 +534,24 @@ function NewCode({
   onCode,
 }: {
   scope: Scope
-  sessions: { id: string; name: string }[]
+  sessions: { createdAt: Date; name: string }[]
   onCode: (until: number) => void
 }) {
   const { state } = useApp()
-  const [made, setMade] = React.useState<{ code: string; scope: Scope; before: string[] }>()
+  const [made, setMade] = React.useState<{ code: string; scope: Scope; createdAt: Date }>()
   const [busy, setBusy] = React.useState(false)
   async function make() {
     setBusy(true)
     try {
       const r = await api.access.newCode({ scope })
-      setMade({ code: r.code, scope, before: sessions.map((s) => s.id) })
+      setMade({ ...r, scope })
       onCode(+r.expiresAt)
     } catch (e) {
       toastError(e)
     }
     setBusy(false)
   }
-  const joined = made && sessions.find((s) => !made.before.includes(s.id))
+  const joined = made && sessions.find((s) => s.createdAt >= made.createdAt)
   const base = new URL(state.baseUrl)
   const link = made && signInLink(state.baseUrl, made.code)
   // This computer's own address opens nothing on another device.

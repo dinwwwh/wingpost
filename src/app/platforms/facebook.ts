@@ -146,7 +146,7 @@ async function processed(ctx: PlatformCtx, id: string, file: string): Promise<st
   let v: any
   // About 3 minutes: a long video still processing then is out all the same.
   for (let n = 0; n < 38; n++) {
-    await pollWait(n)
+    await pollWait(ctx, n)
     v = await graph(ctx, id, { params: { fields: 'status,post_id' } }).catch(() => null)
     const phases = [v?.status?.uploading_phase, v?.status?.processing_phase]
     const state = v?.status?.video_status
@@ -167,7 +167,7 @@ async function labelAi(ctx: PlatformCtx, id: string, progress: Progress) {
   const label = () =>
     graph(ctx, `${GRAPH_27}/${id}`, { method: 'POST', params: { is_ai_generated: 'true' } })
   try {
-    await label().catch(() => pollWait(1).then(label))
+    await label().catch(() => pollWait(ctx, 1).then(label))
   } catch (e) {
     ctx.log('facebook ai label', e)
     progress.created(0, id, 'The “made with AI” label was left off. Add it on Facebook.')

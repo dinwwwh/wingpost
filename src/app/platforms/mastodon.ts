@@ -80,7 +80,7 @@ async function upload(ctx: PlatformCtx, m: MediaFile): Promise<string> {
   for (let n = 0; !media.url; n++) {
     if (n >= POLLS_10_MIN)
       throw new Error(`Mastodon is still processing ${m.name}. Try again later.`)
-    await pollWait(n)
+    await pollWait(ctx, n)
     media = await api(ctx, `/api/v1/media/${media.id}`, { what: 'Mastodon upload' })
   }
   return media.id as string

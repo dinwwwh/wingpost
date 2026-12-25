@@ -145,7 +145,7 @@ async function ready(
     )
     if (v.status === 'AVAILABLE') return id
     if (v.status === 'PROCESSING_FAILED') throw new ApiError(failed(v.processingFailureReason), 400)
-    await pollWait(n)
+    await pollWait(ctx, n)
   }
   throw new Error('LinkedIn is still processing the file. Try again later.')
 }

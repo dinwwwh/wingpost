@@ -405,6 +405,7 @@ export function ctxOf(inst: Instance, r: Row, signIn = false): PlatformCtx {
     fetch: quiet(inst.fetch),
     fetchPublic: (url, max, cut) => fetchPublic(inst, url, max, cut),
     log: (m, e) => inst.log.warn(`[${r.id}] ${m}`, e),
+    wait: Bun.sleep,
     memo: {
       get: <T>() => inst.settings.get<T | undefined>(`memo:${r.id}`, undefined),
       // Notes on the account it started with are not another account's.

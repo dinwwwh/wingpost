@@ -205,7 +205,7 @@ function through(
       if (!['pending', 'processing', 'uploading'].includes(l.status)) return l
       if (n >= POLLS_10_MIN)
         throw new ApiError(`Zernio is still posting to ${name}. Wingpost will look again.`, 503)
-      await pollWait(n)
+      await pollWait(ctx, n)
       post = await call(ctx, `Zernio ${name} post`, 'GET', `/posts/${post.id}`)
     }
   }
@@ -444,7 +444,7 @@ function through(
             for (let n = 0; job.status === 'queued' || job.status === 'running'; n++) {
               if (n >= POLLS_10_MIN)
                 throw new ApiError(`Zernio is still deleting the ${name} post.`, 503)
-              await pollWait(n)
+              await pollWait(ctx, n)
               job = await call(ctx, `Zernio ${name} delete`, 'GET', `/jobs/${job.id}`)
             }
             if (job.status === 'failed')
