@@ -1,7 +1,7 @@
 import * as React from 'react'
 
 import { useApp } from '../ctx'
-import { api, errMsg, type Post, refresh, type State } from '../lib'
+import { api, errMsg, type Post, postAt, refresh, type State } from '../lib'
 import { toast } from '../ui'
 
 /** The channels a post is out on. */
@@ -10,12 +10,16 @@ const outOn = (post: Post, channels: State['channels']) =>
     post.targets.some((t) => t.channelId === c.id && t.status === 'published' && t.remoteId),
   )
 
+/** Its text can be changed there, now. */
+const editable = (post: Post, { edits, editLimit }: State['channels'][number]) =>
+  edits && (!editLimit || Date.now() - +postAt(post) < editLimit.minutes * 60_000)
+
 /** Its text can be changed on some channel it is out on. */
 export const canReword = (post: Post, channels: State['channels']) =>
   post.status === 'published' &&
   !post.story &&
   !post.poll &&
-  outOn(post, channels).some((c) => c.edits)
+  outOn(post, channels).some((c) => editable(post, c))
 
 /** Changes the text of a post that is out: a typo need not cost its likes and replies. */
 export function Reword({
@@ -35,11 +39,13 @@ export function Reword({
   const { state } = useApp()
   const names = (cs: State['channels']) => new Intl.ListFormat('en').format(cs.map((c) => c.name))
   const out = outOn(post, state.channels)
-  const [can, cannot] = [out.filter((c) => c.edits), out.filter((c) => !c.edits)]
-  // One box for each version of the words, as the post was when this opened.
+  // As it was when this opened: a box for each version of the words.
+  const [can] = React.useState(() => out.filter((c) => editable(post, c)))
   const [versions] = React.useState(() => [
     ...Map.groupBy(can, (c) => post.overrides[c.id] ?? post.text),
   ])
+  const cannot = out.filter((c) => !c.edits)
+  const limits = new Set(out.flatMap((c) => c.editLimit?.rules ?? []))
   const [words, setWords] = React.useState(() => versions.map(([text]) => text))
   const [errors, setErrors] = React.useState<string[]>([])
   const box = React.useRef<HTMLTextAreaElement>(null)
@@ -84,6 +90,11 @@ export function Reword({
             onChange={(e) => setWords(words.map((w, n) => (n === i ? e.target.value : w)))}
           />
         </label>
+      ))}
+      {[...limits].map((rules) => (
+        <p key={rules} className="muted small">
+          {rules}
+        </p>
       ))}
       {!!cannot.length && (
         <p className="muted small">

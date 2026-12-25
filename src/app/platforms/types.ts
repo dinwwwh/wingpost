@@ -406,6 +406,8 @@ export interface Platform {
    * ids of its items. An ApiError 404 says that it is gone.
    */
   edit?(ctx: PlatformCtx, post: { ids: string[]; text: string }): Promise<unknown>
+  /** Where a change is taken only for a while after the post went out: how long, and its rules. */
+  editLimit?: { minutes: number; rules: string }
   /**
    * Looks up an item whose answer was lost: its id, null when it is safe to send again, undefined
    * when it cannot tell.

@@ -286,7 +286,7 @@ export const x: Platform = {
   guide: ({ baseUrl, callbackUrl }) => [
     {
       title: 'Create an app',
-      text: 'Sign in at console.x.com. The X API is pay-per-use, so buy a few credits under Credits: posts (one with a link costs far more), reply checks and analytics spend them (you can turn reply checks off in Wingpost). Then open Apps and create one, with Pay Per Use and Production chosen. Any name works:',
+      text: 'Sign in at console.x.com. The X API is pay-per-use, so buy a few credits under Credits (X may add $20 to a first purchase by credit or debit card): posts (one with a link costs far more), reply checks and analytics spend them (you can turn reply checks off in Wingpost). Then open Apps and create one, with Pay Per Use and Production chosen. Any name works:',
       copy: { label: 'App name', value: 'Wingpost' },
       link: { href: 'https://console.x.com', label: 'Open console.x.com' },
     },

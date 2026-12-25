@@ -660,6 +660,62 @@ describe('changing the words of a published post', () => {
     expect(await words(p.id)).toEqual({ text: 'The plan', own: {} })
   })
 
+  test('on Bluesky the text changes once, in the first 5 minutes, and its photo, thread and links stay', async () => {
+    const photo = await uploadPng(c, 'sky.png')
+    const p = await publish({
+      channels: ['bluesky'],
+      text: 'Big nwes at https://example.com/a/very/long/path/to/read #launch',
+      media: [{ id: photo.id }],
+      thread: ['More of it'],
+    })
+    const record = () => up.state.bskyRecords.get(idOf(p, 'bluesky').split('/').pop())!
+    const before = record().value
+    const change = async (text: string) => {
+      const { failed } = await c.ok('posts.reword', { id: p.id, channels: ['bluesky'], text })
+      return failed[0]?.error
+    }
+    const good = 'Big news, today, at https://example.com/a/very/long/path/to/read #launch'
+    // A change its app would pass over without a word is refused, and says why.
+    expect(await change('Big news at https://example.com/b #launch')).toBe(
+      'Bluesky does not let links, @mentions and #tags change once a post is out.',
+    )
+    record().indexedAt = new Date(Date.now() - 301_000).toISOString()
+    expect(await change(good)).toBe(
+      'Bluesky takes a change only in the first 5 minutes after a post goes out.',
+    )
+    expect(up.state.edits).toEqual([])
+    record().indexedAt = new Date(Date.now() - 280_000).toISOString()
+    expect(await change(good)).toBeUndefined()
+    const { text, facets, ...rest } = record().value
+    expect(text).toStartWith('Big news, today, at example.com/a/very')
+    expect(facets.map((f: any) => f.features)).toEqual(before.facets.map((f: any) => f.features))
+    expect(facets[0].index.byteStart).toBe(before.facets[0].index.byteStart + 8)
+    expect(rest).toEqual({
+      $type: 'app.bsky.feed.post',
+      createdAt: before.createdAt,
+      embed: before.embed,
+      langs: before.langs,
+    })
+    expect(
+      await change('Bigger news at https://example.com/a/very/long/path/to/read #launch'),
+    ).toBe('Bluesky takes only one change of a post, and it had one.')
+    expect((await words(p.id)).text).toBe(good)
+  })
+
+  test('a change that Bluesky took though its answer was lost counts at the next try', async () => {
+    const p = await publish({ channels: ['bluesky'], text: 'Lots answer' })
+    const record = up.state.bskyRecords.get(idOf(p, 'bluesky').split('/').pop())!
+    record.value = { ...record.value, text: 'Lost answer' }
+    record.editedAt = new Date().toISOString()
+    const fix = { id: p.id, channels: ['bluesky'], text: 'Lost answer' }
+    expect((await c.ok('posts.reword', fix)).failed).toEqual([])
+    expect(await words(p.id)).toEqual({ text: 'Lost answer', own: {} })
+    up.state.bskyRecords.clear()
+    expect((await c.ok('posts.reword', { ...fix, text: 'Gone' })).failed).toEqual([
+      { name: 'Bluesky', error: 'The post is no longer on Bluesky.' },
+    ])
+  })
+
   test('a post not out yet, a platform that cannot, and empty or too long words are refused', async () => {
     const draft = await c.ok('posts.save', { channels: ['mastodon'], text: 'Hi', action: 'draft' })
     const p = await publish({ channels: ['x', 'mastodon'], text: 'Short' })

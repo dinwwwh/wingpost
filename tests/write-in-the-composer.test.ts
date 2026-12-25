@@ -14,6 +14,7 @@ import {
   mp4,
   PNG,
   type Server,
+  serverDb,
   signIn,
   startServer,
   until,
@@ -1659,6 +1660,34 @@ describe('the composer when an answer is lost or the post is deleted', () => {
       const now = await api.ok('posts.get', { id: p.id })
       expect(now.text).toBe('Big news')
       expect(now.overrides).toEqual({ x: 'Big nwes', mastodon: 'Big news, fediverse' })
+    } finally {
+      await page.close()
+      await api.ok('posts.remove', { id: p.id })
+    }
+  })
+
+  test('a post on Bluesky can be changed for 5 minutes, and the rules are said before', async () => {
+    const p = await api.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Quick nwes',
+      action: 'now',
+    })
+    await waitForPost(api, p.id, 'published')
+    const { page, dialog } = await open('Quick', `?post=${p.id}`)
+    try {
+      await dialog.getByRole('button', { name: 'Edit text' }).click()
+      const box = dialog.getByRole('group', { name: 'Edit text' })
+      await see(box, 'Bluesky takes one change, in the first 5 minutes.')
+      await shot(page, 'reword-bluesky')
+      await box.getByLabel('New text on Bluesky').fill('Quick news')
+      await box.getByRole('button', { name: 'Change', exact: true }).click()
+      await see(page.locator('.toast'), 'Text changed')
+      using db = serverDb(s10)
+      db.run('UPDATE posts SET published_at = published_at - 300000 WHERE id = ?', [p.id])
+      await page.goto(`${s10.base}?post=${p.id}`)
+      await see(dialog.getByRole('heading', { name: 'Published post' }))
+      await see(dialog.getByRole('button', { name: 'Delete' }))
+      expect(await dialog.getByRole('button', { name: 'Edit text' }).count()).toBe(0)
     } finally {
       await page.close()
       await api.ok('posts.remove', { id: p.id })
