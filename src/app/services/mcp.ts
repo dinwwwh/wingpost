@@ -65,6 +65,9 @@ const postInput = z.strictObject({
   linkedin_carousel: f.carousel.describe(
     'True: two or more photos go to LinkedIn as one carousel to swipe through (a PDF, a photo a page, without alt text; channels with photo_carousel in list_channels). Other channels show them as usual',
   ),
+  instagram_collaborators: f.collaborators.describe(
+    'Up to 3 Instagram usernames (public accounts) invited to share the post: once they accept, it is on their profile too. Only on channels with collaborators in list_channels, and not for a story. [] invites nobody',
+  ),
   poll: f.poll.describe(
     'A poll: its answers, and how many days it runs (1, 3 or 7; Threads decides itself). Only for channels with poll in list_channels, which says how many answers of how many characters each takes, and without photos or video. The question is the text; LinkedIn, Telegram and Discord show its last line as the question. null takes the poll off',
   ),
@@ -159,6 +162,7 @@ const toSave = (
     firstComment: a.first_comment ?? null,
     story: a.story,
     carousel: a.linkedin_carousel,
+    collaborators: a.instagram_collaborators,
     poll: a.poll,
     ai: a.made_with_ai,
     media: (a.media_ids ?? []).map((id) => ({ id })),
@@ -175,6 +179,7 @@ const fromPost = (p: posts.PostDTO): PostArgs => ({
   first_comment: p.firstComment,
   story: p.story,
   linkedin_carousel: p.carousel,
+  instagram_collaborators: p.collaborators,
   poll: p.poll,
   made_with_ai: p.ai ?? undefined,
   media_ids: p.media.map((m) => m.id),
@@ -215,6 +220,7 @@ const slim = (p: posts.PostDTO) => ({
   first_comment: p.firstComment,
   story: p.story,
   linkedin_carousel: p.carousel,
+  instagram_collaborators: p.collaborators,
   poll: p.poll,
   made_with_ai: posts.madeWithAi(p, p.media),
   media: p.media.map((m) => m.id),
@@ -360,6 +366,7 @@ const ALL: Tool[] = [
         photo_carousel: c.carousel,
         poll: c.poll && { answers: c.poll.options, characters: c.poll.option },
         ai_label: c.aiLabel,
+        collaborators: c.collaborators,
         /** The text of a post can be changed once it is out. */
         can_edit_published: c.edits,
         // An override without the link saves the person money.

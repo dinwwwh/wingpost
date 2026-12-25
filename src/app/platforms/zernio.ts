@@ -349,12 +349,13 @@ function through(
       const t = tokenOf(ctx)
       // The key changes with the account and any part, file or alt text, so an edited post, or one
       // tried again as another account, is a new Zernio post; the same one finds the one made before.
-      const { story, ai } = parts[0]
+      const { story, ai, collaborators = [] } = parts[0]
       const whole = [
         t.accountId,
         parts.map((p) => [p.text, p.media.map((m) => [m.id, m.alt, m.cover])]),
         ...(story ? ['story'] : []),
         ...(ai ? ['ai'] : []),
+        ...(collaborators.length ? [collaborators] : []),
       ]
       const key = `${progress.key(0)}|${Bun.hash(JSON.stringify(whole)).toString(36)}`
       // A post made on an earlier try (its answer lost, or Zernio still busy) is the same post.
@@ -388,7 +389,11 @@ function through(
                 ...(parts[1] && { firstComment: parts[1].text }),
                 ...(cover != null && { thumbOffset: Math.round(cover * 1000) }),
               }
-        const options = { ...kind, ...(ai && native.aiLabel && { [label]: true }) }
+        const options = {
+          ...kind,
+          ...(ai && native.aiLabel && { [label]: true }),
+          ...(collaborators.length && native.collaborators && { collaborators }),
+        }
         progress.sending(0)
         post = (await call(ctx, `Zernio ${name} post`, 'POST', '/posts', {
           key,

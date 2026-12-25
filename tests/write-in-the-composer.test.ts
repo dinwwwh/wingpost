@@ -1458,6 +1458,9 @@ describe('the composer keeps what was written and picked', () => {
       await see(page.locator('.toast'), 'The queue is paused')
       await page.waitForTimeout(1500)
       expect((await page.locator('.toast').allTextContents()).join()).not.toMatch(/failed posts/i)
+      // Nothing was changed: it is tried again as it was, not saved as an edit.
+      const [last] = await c.ok('audit.list', {})
+      expect(last.summary).toStartWith('Retried “Retry me twice”')
     } finally {
       await c.ok('settings.setQueuePaused', { paused: false })
       await page.close()

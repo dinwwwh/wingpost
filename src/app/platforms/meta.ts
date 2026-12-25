@@ -75,6 +75,12 @@ export async function graphJson(
       throw new AuthExpiredError(expired)
     if (err.code === 9004 || sub === 2207052)
       throw new ApiError(`${what} failed: ${NO_DOWNLOAD}`, 400)
+    // "Invalid user id".
+    if (err.code === 110)
+      throw new ApiError(
+        `${what} failed: one of the collaborators cannot be invited. Check the usernames, and that their accounts are public.`,
+        400,
+      )
     const limited =
       sub !== 2207051 &&
       ([4, 17, 32, 341, 613].includes(err.code) || (err.code >= 80000 && err.code < 80100))

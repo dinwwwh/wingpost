@@ -113,6 +113,8 @@ export type PublishPart = {
   ai?: boolean
   /** The photos go out as one carousel to swipe through. Only where the platform has `carousel`. */
   carousel?: boolean
+  /** Usernames invited to share the post. Only where the platform has `collaborators`. */
+  collaborators?: string[]
   /**
    * Goes out with a poll, and no files. Only where the platform has `poll`. Where the question
    * is shown on its own, `rest` is the text without it.
@@ -363,6 +365,8 @@ export interface Platform {
   covers?: boolean
   /** Has a label for photos and videos made with AI: on every post, or on all but photo stories. */
   aiLabel?: 'all' | 'no photo stories'
+  /** Other accounts can be invited to share a post. */
+  collaborators?: boolean
 
   /** Checks the keys (and token) and returns the account. */
   test(ctx: PlatformCtx): Promise<Account>

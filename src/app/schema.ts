@@ -63,6 +63,8 @@ export const posts = sqliteTable(
     poll: text({ mode: 'json' }).$type<Poll>(),
     /** Its photos or video get the platform's "made with AI" label. Null: when one of its files says so. */
     ai: integer({ mode: 'boolean' }),
+    /** Usernames invited to share it: once they accept, it is on their profile too (Instagram). */
+    collaborators: text({ mode: 'json' }).$type<string[]>().notNull().default([]),
     scheduledAt: integer({ mode: 'timestamp_ms' }),
     publishedAt: integer({ mode: 'timestamp_ms' }),
     failReason: text(),

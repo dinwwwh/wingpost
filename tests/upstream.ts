@@ -1196,6 +1196,13 @@ export function startUpstream() {
           )
           if (items.length > 20 || early)
             return json({ error: { message: 'Invalid parameter', code: 100 } }, 400)
+          // It names nobody, and only a whole post takes them.
+          const invited: string[] = JSON.parse(body.collaborators ?? '[]')
+          if (
+            invited.some((x) => x.startsWith('@') || x === 'nobody.here') ||
+            (invited.length && body.is_carousel_item)
+          )
+            return json({ error: { message: 'Invalid user id', code: 110 } }, 400)
           const id = `ic${++seq}`
           state.igContainers[id] = { ...body, checks: 0 }
           return json({ id })

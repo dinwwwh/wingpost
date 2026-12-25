@@ -400,6 +400,21 @@ export const saveInput = z.object({
     .optional(),
   /** Labelled as made with AI. Null: when one of its files says so. Left out: as it was. */
   ai: z.boolean().nullable().optional(),
+  /** Instagram usernames invited to share the post. Left out: as it was. */
+  collaborators: z
+    .array(
+      z
+        .string()
+        .trim()
+        .toLowerCase()
+        .transform((name) => name.replace(/^@/, ''))
+        .refine((name) => /^[a-z0-9._]{1,30}$/.test(name), {
+          error: (x) => `“${String(x.input)}” is not an Instagram username.`,
+        }),
+    )
+    .max(3, 'Instagram takes at most 3 collaborators.')
+    .transform((names) => [...new Set(names)])
+    .optional(),
   media: z
     .array(
       z.object({
@@ -497,6 +512,8 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
       [...(input.thread ?? []), ...Object.values(input.overrides ?? {})].some((t) => t?.trim())
     )
       out.push('A story takes no thread, first comment or per-channel text. Leave them empty.')
+    if ((input.collaborators ?? was?.collaborators)?.length)
+      out.push('A story takes no collaborators. Leave them out.')
   }
   const poll = input.poll === undefined ? was?.poll : input.poll
   if (poll) {
@@ -788,6 +805,7 @@ function sameAs(inst: Instance, id: string, input: SaveInput) {
     (input.carousel ?? was.carousel) === was.carousel &&
     (input.ai === undefined || input.ai === was.ai) &&
     (input.poll === undefined || json(input.poll) === json(was.poll)) &&
+    (!input.collaborators || json(input.collaborators) === json(was.collaborators)) &&
     json(input.thread ?? []) === json(was.thread) &&
     json(input.channels.toSorted()) === json(was.channels.toSorted()) &&
     (input.firstComment?.trim() ? input.firstComment : null) === was.firstComment &&
@@ -1034,6 +1052,7 @@ function store(inst: Instance, raw: SaveInput, createdBy: string): PostDTO {
     carousel: input.carousel ?? existing?.carousel ?? false,
     poll: input.poll === undefined ? (existing?.poll ?? null) : input.poll,
     ai: input.ai === undefined ? (existing?.ai ?? null) : input.ai,
+    collaborators: input.collaborators ?? existing?.collaborators ?? [],
     scheduledAt: at,
     // An edit without a key (an agent's) marks the key: the composer's save sent again after a lost
     // answer then finds the post changed, rather than make it again or write over it.
