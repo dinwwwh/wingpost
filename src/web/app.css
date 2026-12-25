@@ -1440,6 +1440,10 @@ select.input:disabled {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* A long account name is cut, not the column widened. */
+.ib-filters {
+  min-width: 0;
+}
 .fi .one-line {
   flex: 1;
 }
@@ -2742,6 +2746,7 @@ textarea,
   }
   .fi {
     width: auto;
+    max-width: 240px;
     border: 1px solid var(--line2);
   }
   .fsec {
