@@ -149,12 +149,12 @@ const appRouter = {
           held: z.enum(['now', 'later']).default('now'),
         }),
       )
-      .handler(({ input: { paused, held }, context: { inst, actor } }) => {
+      .handler(async ({ input: { paused, held }, context: { inst, actor } }) => {
         // Already so (another device did it): nothing changes, nothing is logged.
-        const same = settings.queuePaused(inst) === paused
+        const same = () => settings.queuePaused(inst) === paused
         // Before it is resumed: none of them starts meanwhile.
-        const moved = !same && !paused && held === 'later' ? posts.spread(inst, actor) : 0
-        if (!same) {
+        const moved = !same() && !paused && held === 'later' ? await posts.spread(inst, actor) : 0
+        if (!same()) {
           settings.setQueuePaused(inst, paused)
           inst.audit.add(actor, 'queue.pause', paused ? 'Paused the queue' : 'Resumed the queue')
         }
@@ -410,7 +410,10 @@ const appRouter = {
       .handler(({ input, context }) => posts.removeDrafts(context.inst, context.actor, input.ids)),
     move: draft
       .input(z.object({ id: z.string(), at: z.date() }))
-      .handler(({ input, context }) => posts.move(context.inst, context.actor, input.id, input.at)),
+      .handler(async ({ input, context }) => {
+        await posts.findLost(context.inst, input.id)
+        return posts.move(context.inst, context.actor, input.id, input.at)
+      }),
     retry: write
       .input(z.object({ id: z.string() }))
       .handler(({ input, context }) => posts.retry(context.inst, context.actor, input.id)),

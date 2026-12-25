@@ -625,7 +625,7 @@ const ALL: Tool[] = [
         ),
       updated_at: updatedAtInput,
     }),
-    run: (inst, { id, at, updated_at, ...a }, actor) => {
+    run: async (inst, { id, at, updated_at, ...a }, actor) => {
       if (!at && Object.values(a).every((v) => v === undefined))
         throw new UserError('Nothing to change. Name what to change, or a new time with at.')
       // An edit keeps what it does not name, and the post's status and time.
@@ -646,6 +646,7 @@ const ALL: Tool[] = [
         const to = timeIn(inst, at)!
         const same =
           cur.scheduledAt && Math.floor(+cur.scheduledAt / 60_000) === Math.floor(+to / 60_000)
+        await posts.findLost(inst, id)
         return waits(inst, slim(posts.move(inst, actor, id, same ? cur.scheduledAt! : to)))
       }
       const action = cur.status === 'draft' ? 'draft' : 'schedule'

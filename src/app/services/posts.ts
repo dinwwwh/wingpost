@@ -297,8 +297,10 @@ export const overdue = (inst: Instance) =>
  * Gives the posts that came due while the queue was paused the next free posting times, the oldest
  * the soonest, so they do not all go out at once. Says how many.
  */
-export function spread(inst: Instance, actor: Actor) {
-  const due = overdue(inst)
+export async function spread(inst: Instance, actor: Actor) {
+  await Promise.all(overdue(inst).map(({ id }) => findLost(inst, id)))
+  // One that is out somewhere already goes on as soon as the queue does.
+  const due = overdue(inst).filter(({ id }) => !get(inst, id).targets.some((t) => t.remoteId))
   for (const { id } of due)
     move(inst, actor, id, nextSlot(inst, get(inst, id).channels, inst.now(), id))
   return due.length
@@ -934,8 +936,8 @@ export async function retryAll(inst: Instance, actor: Actor, ids: string[]) {
 }
 
 /**
- * Marks as out what a platform has after all, though its answer never came. Before a post is changed
- * or tried again: else its new words would go out beside the old ones.
+ * Marks as out what a platform has after all, though its answer never came. Before a post is changed,
+ * moved or tried again: else its new words would go out beside the old ones.
  */
 export async function findLost(inst: Instance, id: string) {
   const post = row(inst, id)
@@ -944,23 +946,28 @@ export async function findLost(inst: Instance, id: string) {
   const targets = inst.db.select().from(postTargets).where(eq(postTargets.postId, id)).all()
   const looks = Promise.all(
     targets.map(async (tg) => {
-      if (tg.sending == null || tg.status === 'published') return
       const r = channels.find(inst, tg.channelId)
-      if (!r?.enabled) return
-      const found = await lost.find(inst, channels.ctxOf(inst, r), post, tg).catch(() => null)
-      if (!found) return
-      inst.db
-        .update(postTargets)
-        .set(lost.foundAs(inst, tg, found))
-        .where(
-          and(
-            eq(postTargets.postId, id),
-            eq(postTargets.channelId, tg.channelId),
-            eq(postTargets.status, tg.status),
-            eq(postTargets.sending, tg.sending),
-          ),
-        )
-        .run()
+      if (!r?.enabled || tg.status === 'published') return
+      while (tg.sending != null) {
+        const found = await lost
+          .find(inst, channels.ctxOf(inst, r), post, tg)
+          .catch(() => undefined)
+        if (found === undefined) return
+        const now = found ? lost.foundAs(inst, post, tg, found) : { sending: null }
+        inst.db
+          .update(postTargets)
+          .set(now)
+          .where(
+            and(
+              eq(postTargets.postId, id),
+              eq(postTargets.channelId, tg.channelId),
+              eq(postTargets.status, tg.status),
+              eq(postTargets.sending, tg.sending),
+            ),
+          )
+          .run()
+        Object.assign(tg, now)
+      }
     }),
   )
   // A platform that is slow to answer holds up nobody.

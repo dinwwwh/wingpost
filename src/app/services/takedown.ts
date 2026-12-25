@@ -107,15 +107,14 @@ async function runOnce(inst: Instance, postId: string, job: JobRow) {
       let replaced = tg.error === note
       try {
         // A part whose answer never came may be out all the same: ask, if the platform can tell.
-        if (tg.sending != null) {
+        while (tg.sending != null) {
           const id = await findLost(inst, ctx, post, tg).catch((e) => {
             if (isRetryable(e) || e instanceof AuthExpiredError) throw e
           })
-          if (id) {
-            const v = foundAs(inst, tg, id)
-            set(v)
-            Object.assign(tg, v)
-          }
+          if (id === undefined) break
+          const v = id ? foundAs(inst, post, tg, id) : { sending: null }
+          set(v)
+          Object.assign(tg, v)
         }
         // Each part as it is taken down leaves the list, so a restart goes on from where it was.
         const ids = [...(tg.remoteParts ?? (tg.remoteId ? [tg.remoteId] : []))]
@@ -141,7 +140,7 @@ async function runOnce(inst: Instance, postId: string, job: JobRow) {
       // Only the person can look for it.
       if (tg.sending != null)
         return byHand(
-          `${BRAND.name} never heard back when it sent part ${tg.sending + 1}, so it may be out. Check your ${p.name} account.`,
+          `Part ${tg.sending + 1} may be out: ${BRAND.name} cannot tell. Check your ${p.name} account.`,
         )
       set({ takedown: 'done', error: replaced ? note : null })
     }),

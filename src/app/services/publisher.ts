@@ -19,7 +19,15 @@ import { channels as channelTable, posts, postTargets } from '../schema'
 import { zoned } from '../time'
 import { auditPost, snip } from './audit'
 import * as channels from './channels'
-import { find as findLost, foundAs, itemsOf, keyOf, mediaFiles, partsOf } from './lost'
+import {
+  dueBeforeRestore,
+  find as findLost,
+  foundAs,
+  itemsOf,
+  keyOf,
+  mediaFiles,
+  partsOf,
+} from './lost'
 import * as media from './media'
 import { missingFile, row as postRow, shownAs } from './post-rules'
 import { counts, get as getPost, mediaOf, missed, overdue, repeatLater } from './posts'
@@ -62,6 +70,10 @@ export async function publishPost(inst: Instance, postId: string, job: JobRow) {
 async function publishOnce(inst: Instance, postId: string, job: JobRow) {
   const post = postRow(inst, postId)
   if (!post || (post.status !== 'scheduled' && post.status !== 'publishing')) return
+  // Why a channel may have it already though nothing says so.
+  const cause = dueBeforeRestore(inst, post)
+    ? ': it may have gone out before the restore'
+    : ': the answer never came'
   if (missed(inst, job.runAt)) {
     // A channel it was going out on when the server stopped may have it already: say so there,
     // so Retry is not taken as safe to send again. One with parts out says so, so it is not
@@ -87,6 +99,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
         names[n],
         itemName(inst, post, tg, tg.sending),
         tg.remoteParts?.length ?? 0,
+        cause,
       )
       inst.db
         .update(postTargets)
@@ -150,7 +163,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
       fail(
         tg.sending == null
           ? msg
-          : `${unsure(name, itemName(inst, post, tg, tg.sending), tg.remoteParts?.length ?? 0)} ${msg}`,
+          : `${unsure(name, itemName(inst, post, tg, tg.sending), tg.remoteParts?.length ?? 0, cause)} ${msg}`,
       )
     // Turned off since the post was scheduled (or while it waited its turn): nothing goes out there.
     const off = () => stop('Turned off. Turn it on in Settings › Channels, then use Retry.')
@@ -190,7 +203,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
       const texts = itemsOf(p, post, tg, files.length)
       const comment = !!(p.firstComment && post.firstComment?.trim())
 
-      if (tg.sending != null) {
+      while (tg.sending != null) {
         // The last try sent this item and never heard back (a timeout or a crash): it may be live.
         let found: string | null | undefined
         try {
@@ -211,10 +224,12 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
           return fail(
             tg.error
               ? doubt(tg.error, tg.sending)
-              : unsure(name, itemName(inst, post, tg, tg.sending), done.length),
+              : unsure(name, itemName(inst, post, tg, tg.sending), done.length, cause),
           )
         if (found) done[tg.sending] = found
-        set(found ? foundAs(inst, tg, found) : { sending: null })
+        const now = found ? foundAs(inst, post, tg, found) : { sending: null }
+        set(now)
+        Object.assign(tg, now)
       }
 
       const { media: takes } = channels.limitsOf(inst, r, as)
@@ -427,7 +442,7 @@ function when(inst: Instance, at: Date) {
 }
 
 /** `why` is left out when the error before it says it already. */
-function unsure(name: string, what: string, parts: number, why = ': the answer never came') {
+function unsure(name: string, what: string, parts: number, why: string) {
   return `Not sure ${name} got ${what}${why}. Check your ${name} account, then use Retry to send ${parts > 0 || what !== 'the post' ? 'what is missing' : 'it'}.`
 }
 

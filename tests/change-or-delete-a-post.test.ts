@@ -1648,7 +1648,7 @@ describe('deleting a post while a platform is down, signed out or never answered
     await c.ok('posts.remove', { id: p.id })
     expect(await settled(p.id)).toMatchObject({
       takedown: 'manual',
-      error: expect.stringContaining('so it may be out. Check your X account.'),
+      error: expect.stringContaining('may be out: Wingpost cannot tell. Check your X account.'),
     })
     up.state.behind = false
     expect((await c.ok('posts.remove', { id: p.id, byHand: true })).deleted).toBe(true)

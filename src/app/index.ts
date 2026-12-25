@@ -6,6 +6,7 @@ import { cut } from './platforms/count'
 import { renewSignIns } from './services/background'
 import * as feeds from './services/feeds'
 import * as inbox from './services/inbox'
+import { afterRestore } from './services/lost'
 import * as media from './services/media'
 import {
   failedOn,
@@ -26,13 +27,13 @@ export const wingpostApp: AppModule = {
   // What agents may do is access, like sign-ins: an older backup never unblocks a tool.
   keep: ['mcpEnabled', 'mcpDisabledTools'],
   setup(inst) {
-    // The backup has posts as they were then: one that went out since would go out again.
     if (inst.restored) {
       setQueuePaused(inst, true)
+      afterRestore(inst)
       inst.audit.add(
         null,
         'queue.pause',
-        'Paused the queue after the restore. Check what already went out, then resume it.',
+        'Paused the queue after the restore. Once you resume it, posts due since the backup are looked for first, so none goes out twice.',
       )
     }
     inst.jobs.handle('post.publish', (p: { postId: string }, job) =>
