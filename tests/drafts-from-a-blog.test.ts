@@ -355,6 +355,29 @@ describe('new articles from a blog', () => {
     expect((await c.ok('feeds.list'))[0].title).toBe('Ana’s notes')
   })
 
+  test('a Medium blog is found by the address of its page, which turns servers away', async () => {
+    const refused = { status: 403, body: '<title>Just a moment...</title>', times: 9 }
+    up.fail['medium.com/@ana'] = { ...refused }
+    up.fail['ana.medium.com/'] = { ...refused, times: 1 }
+    up.fail['medium.com/feed/@ana'] = { status: 200, body: rss(), times: 1 }
+    up.fail['ana.medium.com/feed'] = { status: 200, body: rss(), times: 1 }
+    for (const page of ['https://medium.com/@ana', 'https://ana.medium.com']) {
+      await follow(page)
+      const [f] = await c.ok('feeds.list')
+      expect(f.title).toBe('Ana’s notes')
+      await c.ok('feeds.remove', { id: f.id })
+    }
+    // One without a feed either says why.
+    expect(
+      await c.err('feeds.add', {
+        url: 'https://medium.com/@ana/one-story',
+        channels: ['x'],
+        become: 'draft',
+        text: '{link}',
+      }),
+    ).toContain('medium.com answered with an error (403).')
+  })
+
   test('a channel that is not there cannot be picked', async () => {
     up.state.feeds['/feed.xml'] = rss()
     const post = { url: FEED, become: 'draft', text: '{link}', channels: ['x', 'gone'] }

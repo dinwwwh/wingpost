@@ -236,21 +236,29 @@ const marks = (a: Article) =>
 /** Reads a feed, or the feed that a web page names. */
 async function read(inst: Instance, address: string) {
   let url = address
-  let text = await get(inst, url)
+  // Medium's pages turn a server away, but not its feeds: so one refused is looked at further too.
+  let refused: Error | undefined
+  let text = await get(inst, url).catch((e: Error) => {
+    refused = e
+    return ''
+  })
   if (!isFeed(text)) {
     const link = text
       .match(/<link\b[^<>]*>/gi)
       ?.find((tag) => /^application\/(rss|atom)\+xml/i.test(attr(tag, 'type') ?? ''))
     const named = link && attr(link, 'href')
-    // WordPress has it there, also when the page does not say so.
-    const at = named ? decode(named) : `${new URL(url).pathname.replace(/\/$/, '')}/feed`
+    // WordPress and Medium have it there, also when the page does not say so.
+    const { hostname, pathname } = new URL(url)
+    const path = pathname.replace(/\/$/, '')
+    const guess = hostname === 'medium.com' ? `/feed${path}` : `${path}/feed`
+    const at = named ? decode(named) : guess
     if (URL.canParse(at, url)) url = new URL(at, url).href
     text = await get(inst, url).catch((e) => {
       if (named) throw e
       return ''
     })
     if (!isFeed(text))
-      throw new Error('No feed found there. Enter the address of its RSS or Atom feed.')
+      throw refused ?? new Error('No feed found there. Enter the address of its RSS or Atom feed.')
   }
   try {
     return { url, ...parse(text, url) }
