@@ -760,17 +760,15 @@ describe('the inbox, media and analytics pages', () => {
     await c.ok('inbox.sync')
     await nextLook(page.locator('.ib-pane'), 'Second question')
     await gone(page.locator('.th .udot'))
-    // Done just as a third comes in, not yet on screen: that one keeps it open, and it shows.
-    const list = Promise.withResolvers<void>()
-    await page.route('**/api/rpc/inbox/threads', async (r) => {
-      await list.promise
+    // A third comes in while Done is on its way: that one keeps it open, and it shows.
+    const third = async (r: Route) => {
+      up.state.xMentions = [mention('972', 'Third question'), ...up.state.xMentions]
+      await c.ok('inbox.sync')
       await r.continue()
-    })
-    up.state.xMentions = [mention('972', 'Third question'), ...up.state.xMentions]
-    await c.ok('inbox.sync')
+    }
+    await page.route('**/api/rpc/inbox/setDone', third, { times: 1 })
     await page.locator('.ib-head').getByRole('button', { name: 'Done' }).click()
     await see(page.locator('.toast'), 'A new message came in, so it stays open')
-    list.resolve()
     await see(page.locator('.ib-pane .bubble'), 'Third question')
     expect((await c.ok('inbox.threads', {})).threads.map((t: any) => t.snippet)).toContain(
       'Third question',

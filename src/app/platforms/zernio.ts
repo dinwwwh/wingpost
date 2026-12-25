@@ -11,6 +11,7 @@ import {
   jsonOrThrow,
   type MediaFile,
   type Metrics,
+  must,
   PartlyRead,
   peekJson,
   pickMedia,
@@ -129,7 +130,12 @@ async function upload(ctx: PlatformCtx, m: MediaFile, key: string): Promise<stri
   // A try long after the first gets the same upload back, its link run out: reserve another.
   if (res.status === 403) ({ up, res } = await send(`${key}|${crypto.randomUUID()}`))
   if (!res.ok) await jsonOrThrow(res, 'Zernio upload')
-  await call(ctx, 'Zernio upload', 'POST', `/media/uploads/${up.id}/complete`)
+  await call(
+    ctx,
+    'Zernio upload',
+    'POST',
+    `/media/uploads/${must(up.id, 'Zernio upload')}/complete`,
+  )
   return up.url
 }
 
@@ -224,9 +230,10 @@ function through(
           503,
         )
       await pollWait(ctx, n)
-      at = await call(ctx, `Zernio ${name} ${what}`, 'GET', `/jobs/${at.id}`)
+      const id = must(at.id, `Zernio ${name} ${what}`)
+      at = await call(ctx, `Zernio ${name} ${what}`, 'GET', `/jobs/${id}`)
     }
-    if (at.status === 'failed')
+    if (must(at.status, `Zernio ${name} ${what}`) === 'failed')
       throw new ApiError(
         `Zernio could not ${what} the ${name} post: ${at.errors?.[0]?.message ?? 'no reason given'}`,
         503,

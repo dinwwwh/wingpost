@@ -897,8 +897,9 @@ function keepAccess(db: Database, from: string | null, keep: string[] = []) {
 }
 
 /**
- * The Activity line for the last restore, once (the restored database has no record of it), and
- * whether it was restored. Run after migrations: it puts back who could sign in before.
+ * The Activity line for the last restore (the restored database has no record of it), and whether
+ * it was restored. Run after migrations: it puts back who could sign in before. Until
+ * `dropRestoreNote`, a start stopped halfway does all this again.
  */
 export function restoreNote(
   dataDir: string,
@@ -923,11 +924,13 @@ export function restoreNote(
       : `Restored ${n.name} from the command line.`
     return { text, restored: true }
   } catch {
+    dropRestoreNote(dataDir)
     return null
-  } finally {
-    rmSync(f, { force: true })
   }
 }
+
+export const dropRestoreNote = (dataDir: string) =>
+  rmSync(join(dataDir, 'backups', NOTE), { force: true })
 
 /** The copy made before an upgrade, named by when it was made (epoch ms). */
 const COPY = /^pre-migrate-(\d+)\.sqlite$/

@@ -16,6 +16,7 @@ import {
   jsonOrThrow,
   type KeyField,
   type MediaFile,
+  must,
   named,
   PartGoneError,
   type Platform,
@@ -136,8 +137,8 @@ async function uploadPhoto(ctx: PlatformCtx, pageId: string, m: MediaFile): Prom
   fd.set('source', named(m))
   fd.set('published', 'false')
   if (m.alt) fd.set('alt_text_custom', m.alt)
-  return (await graph(ctx, `${pageId}/photos`, { form: fd, what: `Facebook upload of ${m.name}` }))
-    .id
+  const what = `Facebook upload of ${m.name}`
+  return must((await graph(ctx, `${pageId}/photos`, { form: fd, what })).id, what)
 }
 
 /**
@@ -146,6 +147,7 @@ async function uploadPhoto(ctx: PlatformCtx, pageId: string, m: MediaFile): Prom
  */
 async function processed(ctx: PlatformCtx, id: string, file: string): Promise<string | undefined> {
   let v: any
+  let missed = 0
   // About 3 minutes: a long video still processing then is out all the same.
   for (let n = 0; n < 38; n++) {
     await pollWait(ctx, n)
@@ -159,7 +161,8 @@ async function processed(ctx: PlatformCtx, id: string, file: string): Promise<st
         400,
       )
     }
-    if (!state || state === 'ready') break
+    // Not told now and then: the id is worth asking again for.
+    if (state === 'ready' || (!state && ++missed > 3)) break
   }
   return v?.post_id
 }
