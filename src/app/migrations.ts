@@ -34,6 +34,7 @@ import music from './drizzle/0030_music.sql' with { type: 'text' }
 import replyFrom from './drizzle/0031_reply_from.sql' with { type: 'text' }
 import repeatFrom from './drizzle/0032_repeat_from.sql' with { type: 'text' }
 import paid from './drizzle/0033_paid_partnership.sql' with { type: 'text' }
+import topic from './drizzle/0034_topic.sql' with { type: 'text' }
 
 export const appMigrations: Migration[] = [
   { id: 'app:0000_init', up: init },
@@ -70,4 +71,5 @@ export const appMigrations: Migration[] = [
   { id: 'app:0031_reply_from', up: replyFrom },
   { id: 'app:0032_repeat_from', up: repeatFrom },
   { id: 'app:0033_paid_partnership', up: paid },
+  { id: 'app:0034_topic', up: topic },
 ]

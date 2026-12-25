@@ -29,6 +29,7 @@ export type Options = {
   /** Null: everyone. */
   replyFrom: ReplyFrom | null
   warning: string | null
+  topic: string | null
   /** Null: as its files say. */
   ai: boolean | null
   paid: boolean
@@ -92,6 +93,7 @@ export const tidy = (o: Partial<Options>): Options & { music: Music | null } => 
   music: o.music?.id ? o.music : null,
   replyFrom: o.replyFrom ?? null,
   warning: o.warning?.trim() || null,
+  topic: o.topic?.replace(/^[\s#]+/, '').trim() || null,
   ai: o.ai ?? null,
   paid: !!o.paid,
   repeat: o.repeat ?? null,

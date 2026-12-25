@@ -61,7 +61,7 @@ async function mediaContainer(
 async function container(
   ctx: PlatformCtx,
   user: string,
-  { text, ai, poll, replyFrom }: PublishPart,
+  { text, ai, poll, replyFrom, topic }: PublishPart,
   media: MediaFile[],
   replyTo?: string,
 ): Promise<string> {
@@ -69,6 +69,8 @@ async function container(
     text: text || undefined,
     reply_to_id: replyTo,
     is_made_with_ai: ai ? 'true' : undefined,
+    // Without one, the first hashtag in the text is the topic.
+    topic_tag: topic,
     reply_control:
       replyFrom && { following: 'accounts_you_follow', mentioned: 'mentioned_only' }[replyFrom],
   }
@@ -207,6 +209,7 @@ export const threads: Platform = {
   threads: 'replies',
   poll: { options: 4, option: 25, ownEnd: true },
   aiLabel: 'all',
+  topic: true,
   firstComment: true,
   // Photos go as JPEG copies at most 1440 px wide, the widest Threads shows, so any size works.
   media: {

@@ -65,6 +65,7 @@ export const partsOf = (
     trial: post.trial && !i,
     music: (p.music && !i && post.music) || undefined,
     replyFrom: (p.replyFrom && !i && post.replyFrom) || undefined,
+    topic: (p.topic && !i && post.topic) || undefined,
     warning: (p.warnings && post.warning) || undefined,
     poll:
       i || !post.poll

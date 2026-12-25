@@ -36,6 +36,7 @@ export function optionsOf(o: Options, channels: Channel[], media: M[], partOut: 
   const tags = channels.find((c) => c.tags)
   const tries = channels.find((c) => c.trial)
   const plays = channels.find((c) => c.music)
+  const topics = channels.find((c) => c.topic)
   const warns = channels.find((c) => c.warnings)
   // A trial reel is shared with nobody.
   const canTry = reel && o.collabs === null && !!tries
@@ -83,6 +84,7 @@ export function optionsOf(o: Options, channels: Channel[], media: M[], partOut: 
       can: !story && channels.some((c) => c.replyFrom),
       fresh: 'following',
     },
+    { id: 'topic', name: 'Topic on Threads', can: !story && !!topics, fresh: '', see: topics },
     { id: 'warning', name: 'Content warning', can: !story && !!warns, fresh: '', see: warns },
     {
       id: 'ai',
@@ -278,6 +280,25 @@ export function PostOptions({
               On {names(channels.filter((c) => c.replyFrom))}, for the whole thread. You can always
               reply.
               {o.replyFrom === 'mentioned' && ' Mention nobody, and nobody else can.'}
+            </p>
+          </>
+        )
+      case 'topic':
+        return (
+          <>
+            <input
+              className="input"
+              type="text"
+              aria-label="Topic on Threads"
+              placeholder="Book Threads"
+              maxLength={51}
+              value={o.topic!}
+              readOnly={readOnly}
+              onChange={(e) => set({ topic: e.target.value })}
+            />
+            <p className="muted small">
+              Shows beside your name, and helps people who follow the topic find the post. Without
+              one, the first hashtag in the text is the topic.
             </p>
           </>
         )

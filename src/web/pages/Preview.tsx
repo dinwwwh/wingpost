@@ -61,6 +61,7 @@ export function Preview({
   collaborators,
   tags,
   music,
+  topic,
   warning,
   poll,
   at,
@@ -80,6 +81,8 @@ export function Preview({
   tags: string[]
   /** The song on its video. */
   music: Music | null
+  /** The topic it is listed under, as typed. */
+  topic: string | null
   /** Shown in place of the post until it is opened. */
   warning?: string
   /** Its poll. `rest` is the text without the question, where the channel shows that on its own. */
@@ -113,6 +116,7 @@ export function Preview({
     name: accountName(c),
     handle: c.account?.handle ?? '',
     picture: c.picture,
+    topic: topic?.replace(/^[\s#]+/, ''),
     stamp: stamp(c.look, at, tz),
     files,
     card,
@@ -169,6 +173,7 @@ type Look = {
   name: string
   handle: string
   picture: string | null
+  topic: string | undefined
   stamp: string
   files: PvMedia[]
   card: Card | null | undefined
@@ -655,7 +660,10 @@ function Feed({ p, parts, warning }: { p: Look; parts: string[]; warning?: strin
             <div className="pvf-main">
               <div className="pvf-h">
                 {p.id === 'threads' ? (
-                  <span className="pv-name">{p.handle.replace(/^@/, '') || p.name}</span>
+                  <>
+                    <span className="pv-name">{p.handle.replace(/^@/, '') || p.name}</span>
+                    {i === 0 && p.topic && <span className="muted pv-handle">› {p.topic}</span>}
+                  </>
                 ) : (
                   <>
                     <span className="pv-name">{p.name}</span>

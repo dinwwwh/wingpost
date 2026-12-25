@@ -144,6 +144,8 @@ export type PublishPart = {
   music?: Music
   /** Who can reply, when not everyone. Only on the first part, where the platform has `replyFrom`. */
   replyFrom?: ReplyFrom
+  /** The topic it is listed under. Only on the first part, where the platform has `topic`. */
+  topic?: string
   /** Shown in place of this part until it is opened. Only where the platform has `warnings`. */
   warning?: string
   /**
@@ -426,6 +428,8 @@ export interface Platform {
   }
   /** Who can reply to a post (and its thread) can be limited. */
   replyFrom?: boolean
+  /** A post can be listed under a topic. */
+  topic?: boolean
   /** A post can hide behind a content warning. Its words count toward the limit. */
   warnings?: boolean
 
