@@ -481,6 +481,8 @@ function summary(
     covers: !!p.covers,
     /** It can label a post as made with AI. */
     aiLabel: !!p.aiLabel,
+    /** Other accounts can be invited to share a post. */
+    collaborators: !!p.collaborators,
     /** The words of a post can be changed once it is out. */
     edits: !!p.edit,
     /** Analytics shows numbers: the platform has them (Telegram and Discord do not) and it is on. */

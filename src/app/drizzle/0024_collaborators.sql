@@ -1,0 +1,1 @@
+ALTER TABLE `posts` ADD `collaborators` text DEFAULT '[]' NOT NULL;

@@ -276,6 +276,7 @@ export function instagramPosting(meta: MetaApi) {
     media: MEDIA,
     story: STORY,
     aiLabel: 'all',
+    collaborators: true,
     covers: true,
     inboxEvery: 15,
 
@@ -288,9 +289,14 @@ export function instagramPosting(meta: MetaApi) {
       if (!ids[0]) {
         const media = pickMedia(post.media, MEDIA)
         if (!media.length) throw new ApiError('Instagram needs a photo or video.', 400)
-        const caption = post.text || undefined
         // On a carousel, only on the whole.
-        const is_ai_generated = post.ai ? 'true' : undefined
+        const whole = {
+          caption: post.text || undefined,
+          is_ai_generated: post.ai ? 'true' : undefined,
+          collaborators: post.collaborators?.length
+            ? JSON.stringify(post.collaborators)
+            : undefined,
+        }
         const [one] = media
         let id: string
         if (media.length > 1) {
@@ -314,11 +320,10 @@ export function instagramPosting(meta: MetaApi) {
           id = await container(ctx, userId, {
             media_type: 'CAROUSEL',
             children: items.join(','),
-            caption,
-            is_ai_generated,
+            ...whole,
           })
         } else if (one.kind === 'image')
-          id = await container(ctx, userId, { ...photo(one), caption, is_ai_generated }, one.name)
+          id = await container(ctx, userId, { ...photo(one), ...whole }, one.name)
         else
           id = await container(
             ctx,
@@ -326,8 +331,7 @@ export function instagramPosting(meta: MetaApi) {
             {
               media_type: 'REELS',
               video_url: mediaLink(one, 'Instagram'),
-              caption,
-              is_ai_generated,
+              ...whole,
               // Else its cover is the first frame, often a black one.
               thumb_offset: one.cover == null ? undefined : String(Math.round(one.cover * 1000)),
             },

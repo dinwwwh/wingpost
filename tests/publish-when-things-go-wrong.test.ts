@@ -1493,26 +1493,7 @@ describe('when Wingpost was off', () => {
 })
 
 describe('when a platform cannot be reached', () => {
-  test('a post waits and tries again, saying why, even where a lost answer could not be checked', async () => {
-    const up2 = startUpstream()
-    const s2 = await startServer({ upstream: up2.url })
-    try {
-      const c2 = await signIn(s2, 'full', 'Laptop')
-      await connectTelegram(c2)
-      await up2.stop()
-      const p = await c2.ok('posts.save', { channels: ['telegram'], text: 'Hello', action: 'now' })
-      const t = await until(async () => {
-        const got = (await c2.ok('posts.get', { id: p.id })).targets[0]
-        return got.error && got
-      })
-      // Nothing left the server, so it is safe to send again (Telegram cannot be asked what it got).
-      expect(t.status).toBe('pending')
-      expect(t.error).toBe('Could not reach api.telegram.org')
-    } finally {
-      await s2.stop()
-    }
-  })
-
+  // Even where a lost answer could not be checked: nothing left the server.
   test('a post due while a platform cannot be reached waits, and says when it is tried again', async () => {
     const up2 = startUpstream()
     const a = await startServer({ upstream: up2.url })
@@ -1520,7 +1501,8 @@ describe('when a platform cannot be reached', () => {
     await a.stop()
     await up2.stop()
     const b = await startServer({
-      upstream: up2.url,
+      // Nothing listens there. The port of a stopped server may soon be another test's server.
+      upstream: 'http://127.0.0.1:1',
       dataDir: a.dataDir,
       env: { WINGPOST_RETRY_BASE_MS: '1200000' },
     })
@@ -1531,10 +1513,14 @@ describe('when a platform cannot be reached', () => {
         const x = await c2.ok('posts.get', { id: p.id })
         return x.failReason && x
       })
-      expect(got.status).toBe('scheduled')
       expect(got.failReason).toMatch(
         /^Telegram: Could not reach api\.telegram\.org\. Trying again at (\w+ \d+, )?\d/,
       )
+      expect(got.status).toBe('scheduled')
+      expect(got.targets[0]).toMatchObject({
+        status: 'pending',
+        error: 'Could not reach api.telegram.org',
+      })
     } finally {
       await b.stop()
     }

@@ -55,6 +55,7 @@ export function Preview({
   media,
   story,
   carousel,
+  collaborators,
   poll,
   at,
   onCover,
@@ -67,6 +68,8 @@ export function Preview({
   story: boolean
   /** Several photos go out as pages to swipe through, where the channel has that. */
   carousel: boolean
+  /** The accounts invited to share it. */
+  collaborators: string[]
   /** Its poll. `rest` is the text without the question, where the channel shows that on its own. */
   poll: Asked | null
   at: Date
@@ -119,7 +122,7 @@ export function Preview({
         {c.threads === 'comments' && <CardPost p={p} parts={all} />}
         {c.threads === 'messages' && <Discord p={p} parts={all} />}
         {c.look === 'instagram' ? (
-          <Instagram p={p} parts={all} />
+          <Instagram p={p} parts={all} others={collaborators} />
         ) : (
           c.threads === false && <Telegram p={p} parts={all} />
         )}
@@ -842,7 +845,16 @@ function Story({ p }: { p: Look }) {
 }
 
 /** Instagram: the photo or reel first (a carousel one photo at a time), the caption after the name, the first comment under it. */
-function Instagram({ p, parts: [text, ...comments] }: { p: Look; parts: string[] }) {
+function Instagram({
+  p,
+  parts: [text, ...comments],
+  others,
+}: {
+  p: Look
+  parts: string[]
+  /** The accounts it is shared with, once they accept. */
+  others: string[]
+}) {
   const user = p.handle.replace(/^@/, '') || p.name
   const [picked, setAt] = React.useState(0)
   const n = p.files.length
@@ -855,7 +867,10 @@ function Instagram({ p, parts: [text, ...comments] }: { p: Look; parts: string[]
     <div className="pvi">
       <div className="pvi-h">
         <Av p={p} size={32} />
-        <span className="pv-name grow">{user}</span>
+        <span className="pv-name grow">
+          {user}
+          {others.length > 0 && ` and ${others.length > 1 ? `${others.length} others` : others[0]}`}
+        </span>
         <Icon n="more" />
       </div>
       {n ? (

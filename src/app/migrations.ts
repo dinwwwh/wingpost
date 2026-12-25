@@ -24,6 +24,7 @@ import videoCover from './drizzle/0020_video_cover.sql' with { type: 'text' }
 import madeWithAi from './drizzle/0021_made_with_ai.sql' with { type: 'text' }
 import carousel from './drizzle/0022_linkedin_carousel.sql' with { type: 'text' }
 import polls from './drizzle/0023_polls.sql' with { type: 'text' }
+import collaborators from './drizzle/0024_collaborators.sql' with { type: 'text' }
 
 export const appMigrations: Migration[] = [
   { id: 'app:0000_init', up: init },
@@ -50,4 +51,5 @@ export const appMigrations: Migration[] = [
   { id: 'app:0021_made_with_ai', up: madeWithAi },
   { id: 'app:0022_linkedin_carousel', up: carousel },
   { id: 'app:0023_polls', up: polls },
+  { id: 'app:0024_collaborators', up: collaborators },
 ]

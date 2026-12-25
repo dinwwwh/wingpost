@@ -73,6 +73,7 @@ type Copy = Pick<
   | 'carousel'
   | 'poll'
   | 'ai'
+  | 'collaborators'
 > & {
   media: M[]
 }
@@ -154,6 +155,7 @@ type Unsent = {
   carousel?: boolean
   poll?: Poll
   ai?: boolean | null
+  collabs?: string
   channels?: string[]
   // A new post's time, and its save key once a save was sent: sent again, it is the post it may
   // have made already.
@@ -206,6 +208,15 @@ const Extra = ({
   </div>
 )
 
+/** Usernames as typed ("@anna, ben") and as sent. */
+const withAt = (names: string[]) => names.map((name) => `@${name}`).join(' ')
+const usernames = (typed: string) =>
+  typed
+    .toLowerCase()
+    .split(/[\s,]+/)
+    .map((name) => name.replace(/^@/, ''))
+    .filter(Boolean)
+
 const asSaved = (post: Copy): Unsent => ({
   text: post.text,
   thread: post.thread,
@@ -217,6 +228,7 @@ const asSaved = (post: Copy): Unsent => ({
   carousel: post.carousel || undefined,
   poll: post.poll ?? undefined,
   ai: post.ai,
+  collabs: withAt(post.collaborators) || undefined,
   channels: post.channels.toSorted(),
 })
 function readUnsent(post: Post | null): Unsent | null {
@@ -323,6 +335,8 @@ function Editor({
   const [carousel, setCarousel] = React.useState(!!start?.carousel)
   const [poll, setPoll] = React.useState<Poll | null>(start?.poll ?? null)
   const asked = poll ? pollSent(poll) : null
+  // Null: nobody is invited.
+  const [collabs, setCollabs] = React.useState(start?.collabs ?? null)
   // Null: as its files say.
   const [aiPick, setAi] = React.useState(start?.ai ?? null)
   React.useEffect(() => {
@@ -357,20 +371,21 @@ function Editor({
   })
   const [date, setDate] = React.useState(first[0])
   const [time, setTime] = React.useState(first[1])
+  // As asSaved() has them. A first comment switched off is not kept, so it never comes back on.
+  const words = {
+    text,
+    thread,
+    fc: fcOn ? fc : '',
+    ov,
+    media: files(media),
+    story,
+    carousel: carousel || undefined,
+    poll: asked ?? undefined,
+    ai: aiPick,
+    collabs: withAt(usernames(collabs ?? '')) || undefined,
+  }
   React.useEffect(() => {
     if (init.copy) return
-    // A first comment switched off is not kept, so it never comes back on.
-    const words = {
-      text,
-      thread,
-      fc: fcOn ? fc : '',
-      ov,
-      media: files(media),
-      story,
-      carousel: carousel || undefined,
-      poll: asked ?? undefined,
-      ai: aiPick,
-    }
     const key = tried ? saveKey : undefined
     writeUnsent(
       opened,
@@ -390,6 +405,7 @@ function Editor({
     carousel,
     poll,
     aiPick,
+    collabs,
     chosen,
     date,
     time,
@@ -499,6 +515,8 @@ function Editor({
         : thread.length && asOne
           ? `${asOne}.`
           : ''
+  const canInvite = !story && selC.some((c) => c.collaborators)
+  const invited = canInvite ? usernames(collabs ?? '') : []
   const canFc = !story && selC.some((c) => c.firstComment)
   // What a post can have besides its text and files: a button each, and once on, a part of its own.
   const extras = [
@@ -533,6 +551,16 @@ function Editor({
       set: (on: boolean) => {
         setCarousel(on)
         if (on) setPv(selC.find((c) => c.carousel)!.id)
+      },
+    },
+    {
+      id: 'collabs',
+      name: 'Collaborators',
+      can: canInvite,
+      on: collabs !== null,
+      set: (on: boolean) => {
+        setCollabs(on ? '' : null)
+        if (on) setPv(selC.find((c) => c.collaborators)!.id)
       },
     },
     {
@@ -613,6 +641,7 @@ function Editor({
     carousel,
     poll: asked,
     ai: aiPick,
+    collaborators: invited,
     media: media.map((m) => ({ id: m.id, alt: m.alt })),
     // Null when cleared, so Schedule asks for a time rather than keeping the old one. A draft with
     // no time keeps none unless one is picked here.
@@ -707,18 +736,7 @@ function Editor({
   // Changed since it failed: Retry sends the post as it is now, not the version that failed.
   const edited =
     !!opened &&
-    (JSON.stringify({
-      text,
-      thread,
-      fc: fcOn ? fc : '',
-      ov,
-      media: files(media),
-      story,
-      carousel: carousel || undefined,
-      poll: asked ?? undefined,
-      ai: aiPick,
-    }) !== JSON.stringify(asSaved(opened)) ||
-      JSON.stringify(sel) !== JSON.stringify(opened.channels))
+    JSON.stringify({ ...words, channels: sel.toSorted() }) !== JSON.stringify(asSaved(opened))
   async function retry() {
     if (edited) return save('now')
     // Once: a double-click would ask again for a post no longer failed.
@@ -1352,6 +1370,26 @@ function Editor({
               </p>
             </Extra>
           )}
+          {canInvite && collabs !== null && (
+            <Extra {...extra('collabs')}>
+              <input
+                className="input"
+                type="text"
+                aria-label="Instagram usernames"
+                placeholder="@username, @username"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                value={collabs}
+                readOnly={readOnly}
+                onChange={(e) => setCollabs(e.target.value)}
+              />
+              <p className="muted small">
+                Up to 3 public Instagram accounts. Once they accept, the post is on their profile
+                too.
+              </p>
+            </Extra>
+          )}
           {media.length > 0 && ai && (readOnly || aiC.length > 0) && (
             <Extra {...extra('ai')}>
               <p className="muted small">
@@ -1438,6 +1476,7 @@ function Editor({
               firstComment={pvC.firstComment && fcOn ? fc : null}
               story={story}
               carousel={carousel}
+              collaborators={pvC.collaborators ? invited : []}
               poll={
                 asked && pvC.poll
                   ? {
@@ -1502,6 +1541,7 @@ function Editor({
                   carousel,
                   poll: asked,
                   ai: aiPick,
+                  collaborators: usernames(collabs ?? ''),
                   media,
                   channels: sel,
                 },
