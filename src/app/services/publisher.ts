@@ -485,8 +485,10 @@ export function markPublished(inst: Instance, actor: Actor, postId: string) {
   const unsure = failed.filter((t) => t.sending !== null)
   const out = unsure.length ? unsure : failed.filter(isLive)
   const left = failed.filter((t) => !out.includes(t))
-  if (post?.status !== 'failed' || !all.some(isLive))
-    throw new UserError('This post is not out anywhere.', 'CONFLICT')
+  // Tried again meanwhile, in another window.
+  if (post?.status !== 'failed')
+    throw new UserError('This post is no longer failed. Open it again.', 'CONFLICT')
+  if (!all.some(isLive)) throw new UserError('This post is not out anywhere.', 'CONFLICT')
   const names = (ts: typeof all) =>
     channels.namesOf(
       inst,
@@ -515,7 +517,9 @@ export function markPublished(inst: Instance, actor: Actor, postId: string) {
         ...(done
           ? { status: 'published', publishedAt: at, failReason: null }
           : {
-              failReason: left.map((t, n) => channels.line(on[n], t.error ?? 'failed')).join('\n'),
+              failReason: left
+                .map((t, n) => channels.line(on[n], t.error ?? 'Not sent.'))
+                .join('\n'),
             }),
       })
       .where(eq(posts.id, postId))

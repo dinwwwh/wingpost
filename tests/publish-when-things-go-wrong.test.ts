@@ -358,6 +358,10 @@ describe('a post is never sent twice', () => {
     })
     const [log] = await c.ok<any[]>('audit.list', { action: 'post.seen' })
     expect(log.summary).toBe(`Marked “${text}” on Bluesky as published. Stopped trying X`)
+    // Pressed again in another window.
+    expect((await c.call('posts.markPublished', { id })).error.message).toBe(
+      'This post is no longer failed. Open it again.',
+    )
     const [next] = (await c.ok('posts.list', { status: ['scheduled'] })).filter(
       (p: any) => p.text === text,
     )
