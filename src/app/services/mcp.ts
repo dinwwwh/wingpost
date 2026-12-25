@@ -18,6 +18,7 @@ import * as groups from './groups'
 import * as inbox from './inbox'
 import * as media from './media'
 import * as posts from './posts'
+import { reword, rewordInput } from './reword'
 import { queuePaused, tz } from './settings'
 
 type Tool = {
@@ -344,6 +345,8 @@ const ALL: Tool[] = [
         first_comment: c.firstComment,
         stories: c.stories,
         ai_label: c.aiLabel,
+        /** The text of a post can be changed once it is out. */
+        can_edit_published: c.edits,
         // An override without the link saves the person money.
         link_cost: c.linkCost ?? undefined,
       })),
@@ -557,6 +560,11 @@ const ALL: Tool[] = [
         throw new UserError('Nothing to change. Name what to change, or a new time with at.')
       // An edit keeps what it does not name, and the post's status and time.
       const { cur, next, more } = edited(inst, actor, id, a, updated_at)
+      if (cur.status === 'published')
+        throw new UserError(
+          'This post is out already. Change its text with edit_published_post.',
+          'CONFLICT',
+        )
       if (cur.status === 'failed' && !at)
         throw new UserError(
           'This post failed. Give it a new time with at, or send it with publish_now and its id.',
@@ -573,6 +581,23 @@ const ALL: Tool[] = [
       const action = cur.status === 'draft' ? 'draft' : 'schedule'
       const scheduledAt = timeIn(inst, at) ?? cur.scheduledAt
       return send(inst, actor, toSave(next, action, { ...more, scheduledAt }))
+    },
+  },
+  {
+    id: 'edit_published_post',
+    desc: 'Change the main text of a post that is out, in place, so it keeps its likes and replies. Its files, thread and first comment stay',
+    scope: 'write',
+    hints: { destructive: true, openWorld: true, idempotent: true },
+    input: z.strictObject({
+      id: z.string().describe('Post id from list_posts'),
+      channels: rewordInput.shape.channels.describe(
+        'The channels to change it on: those the post is out on whose can_edit_published is true in list_channels',
+      ),
+      text: f.text.describe('The whole new text'),
+    }),
+    run: async (inst, a, actor) => {
+      const { failed } = await reword(inst, actor, a)
+      return { ...slim(posts.get(inst, a.id)), ...(failed.length && { failed }) }
     },
   },
   {
