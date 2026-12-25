@@ -3300,6 +3300,20 @@ describe('channels and limits', () => {
     expect(await size(toX.body.media)).toEqual([648, 6476])
     expect((await size(toBluesky.body))[0]).toBeGreaterThan(500)
     await c.ok('posts.remove', { id: p.id }).catch(() => {})
+    // One of few bytes is too long for X all the same.
+    const light = await addFile(c, photo(900, 9000, false, true), 'light page.png')
+    expect(light.size).toBeLessThan(1_000_000)
+    up.clear()
+    const p2 = await c.ok('posts.save', {
+      channels: ['x'],
+      text: 'The whole light page',
+      media: [{ id: light.id }],
+      action: 'now',
+    })
+    await waitForPost(c, p2.id, 'published')
+    const [sent] = up.find((x) => /^\/2\/media\/upload\/[^/]+\/append$/.test(x.path))
+    expect(await size(sent.body.media)).toEqual([648, 6476])
+    await c.ok('posts.remove', { id: p2.id }).catch(() => {})
   })
 
   test('a Mastodon server that takes only small photos gets them small enough', async () => {
