@@ -5,6 +5,12 @@ import { dirname, join, resolve } from 'node:path'
 import { BRAND } from '../brand'
 import { Audit } from './audit'
 import { AuthStore } from './auth/store'
+import { type DB, migrate, type Migration, openDatabase, orm } from './db'
+import { httpUrl, Unreached, UserError } from './errors'
+import { Files } from './files'
+import { Jobs } from './jobs'
+import { createLogger, type Logger } from './log'
+import { coreMigrations } from './migrations'
 import {
   applyPendingRestore,
   backupsDir,
@@ -12,13 +18,7 @@ import {
   dropOlderCopies,
   dropRestoreNote,
   restoreNote,
-} from './backup'
-import { type DB, migrate, type Migration, openDatabase, orm } from './db'
-import { httpUrl, Unreached, UserError } from './errors'
-import { Files } from './files'
-import { Jobs } from './jobs'
-import { createLogger, type Logger } from './log'
-import { coreMigrations } from './migrations'
+} from './restore'
 import { diskFull, hasRoom, makeDataDir, noAccess } from './running'
 import { Secrets } from './secrets'
 import { Settings } from './settings'

@@ -8,6 +8,7 @@ import * as backup from '../core/backup'
 import { UserError } from '../core/errors'
 import { dirSize } from '../core/files'
 import { longWork } from '../core/long'
+import { stageRestore } from '../core/restore'
 import { coreRouter } from '../core/router'
 import { authed } from '../core/rpc'
 import { allows, SCOPES } from '../core/scopes'
@@ -648,7 +649,7 @@ const appRouter = {
         longWork(inst, wait, async () => {
           if (!inst.restart)
             throw new UserError('This server can’t restart itself. Use the command.')
-          await backup.stageRestore(inst, name, inst.migrationIds, actor)
+          await stageRestore(inst, name, inst.migrationIds, actor)
           inst.audit.add(actor, 'backup.restore', `Started restoring ${name}. Wingpost restarts.`)
           setTimeout(() => inst.restart?.(), 500)
           return { ok: true }
