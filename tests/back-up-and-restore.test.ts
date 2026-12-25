@@ -1459,6 +1459,134 @@ describe('posts due since the backup a restore puts back', () => {
     }
   })
 
+  test('on the same server go on where they stopped; what was only a draft is as in the backup', async () => {
+    const up = startUpstream()
+    const servers: Awaited<ReturnType<typeof startServer>>[] = []
+    const start = async (dataDir?: string) => {
+      const s = await startServer({ upstream: up.url, dataDir })
+      servers.push(s)
+      return s
+    }
+    const files = tmp('wp-partly')
+    const backup = async (dataDir: string, name: string) =>
+      expect((await runCli(dataDir, 'backup', join(files, name))).code).toBe(0)
+    const restore = async (dataDir: string, name: string) =>
+      expect((await runCli(dataDir, 'restore', join(files, name), '--yes')).code).toBe(0)
+    const refuse = (after = 0) => {
+      up.fail['discord.com/api/webhooks/'] = {
+        status: 400,
+        body: { message: 'No' },
+        method: 'POST',
+        after,
+      }
+    }
+    const hooks = () =>
+      up
+        .find((x) => x.method === 'POST' && x.path.startsWith('/api/webhooks/'))
+        .map((x) => JSON.parse(String(x.body.payload_json)).content)
+    try {
+      let s = await start()
+      let c = await signIn(s, 'full', 'Laptop')
+      await connectAll(c)
+      await connectDiscord(c)
+      const save = (text: string, action: string, more = {}) =>
+        c.ok('posts.save', {
+          channels: ['discord'],
+          text,
+          action,
+          scheduledAt: action === 'schedule' ? new Date(Date.now() + 3600_000) : null,
+          ...more,
+        })
+      const both = { channels: ['bluesky', 'discord'] }
+      const parts = { thread: ['Part two', 'Part three'] }
+      const half = await save('Half', 'schedule', both)
+      const thread = await save('Part one', 'schedule', parts)
+      const idea = await save('Idea', 'draft')
+      const typo = await save('Teh plan', 'now', both)
+      await out(c, typo.id)
+      refuse()
+      const weekly = await save('Weekly', 'now', { repeat: 'week' })
+      expect((await done(c, weekly.id)).status).toBe('failed')
+      const root = { uri: (await c.ok('posts.get', { id: typo.id })).targets[0].remoteId, cid: 'c' }
+      up.state.bskyNotifications = [
+        {
+          uri: 'at://did:plc:ann/app.bsky.feed.post/r1',
+          cid: 'rc1',
+          reason: 'reply',
+          indexedAt: new Date().toISOString(),
+          author: { did: 'did:plc:ann', handle: 'ann.bsky.social', displayName: 'Ann' },
+          record: {
+            text: 'Congrats!',
+            createdAt: new Date().toISOString(),
+            reply: { root, parent: root },
+          },
+        },
+      ]
+      await c.ok('inbox.sync')
+      await backup(s.dataDir, 'first.tar')
+
+      const now = { action: 'now', scheduledAt: null }
+      refuse()
+      await save('Half', 'now', { id: half.id, ...both, ...now })
+      expect((await done(c, half.id)).status).toBe('failed')
+      refuse(1)
+      await save('Part one', 'now', { id: thread.id, ...parts, ...now })
+      expect((await done(c, thread.id)).status).toBe('failed')
+      await c.ok('posts.retry', { id: weekly.id })
+      await out(c, weekly.id)
+      await save('Idea, longer', 'draft', { id: idea.id, overrides: { discord: 'Here' } })
+      const [asked] = (await c.ok('inbox.threads', {})).threads
+      const { messages } = await c.ok('inbox.thread', { key: asked.key })
+      await c.ok('inbox.like', { id: messages[0].id, on: true })
+      await s.stop()
+      await backup(s.dataDir, 'second.tar')
+      const { dataDir } = s
+      const other = tmp('wp-other')
+      await restore(other, 'second.tar')
+
+      await restore(dataDir, 'first.tar')
+      s = await start(dataDir)
+      c = client(s.base, { cookie: c.cookie })
+      expect(await c.ok('posts.get', { id: idea.id })).toMatchObject({
+        text: 'Idea',
+        overrides: {},
+      })
+      expect((await c.ok('posts.get', { id: weekly.id })).status).toBe('published')
+      expect((await c.ok('inbox.threads', { filter: 'unread' })).threads).toEqual([])
+      const read = await c.ok('inbox.thread', { key: asked.key })
+      expect(read.messages[0]).toMatchObject({ text: 'Congrats!', liked: true })
+      // Out in part: still to come at their time, and only what is missing goes out then.
+      up.clear()
+      await c.ok('settings.setQueuePaused', { paused: false })
+      for (const id of [half.id, thread.id]) {
+        expect((await c.ok('posts.get', { id })).status).toBe('scheduled')
+        const db = serverDb(s)
+        db.run('UPDATE jobs SET run_at = ? WHERE dedupe_key = ?', [Date.now(), `post:${id}`])
+        db.close()
+        await out(c, id)
+      }
+      expect(hooks()).toEqual(['Half', 'Part two', 'Part three'])
+      expect(up.find((x) => x.path.endsWith('createRecord'))).toEqual([])
+      await c.ok('posts.reword', { id: typo.id, channels: ['discord'], text: 'The plan' })
+      const last = await c.ok('posts.get', { id: thread.id })
+      await s.stop()
+      await backup(dataDir, 'third.tar')
+
+      // A newer backup over an older folder: the folder's older news changes nothing.
+      await restore(other, 'third.tar')
+      s = await start(other)
+      c = client(s.base, { cookie: c.cookie })
+      expect(await c.ok('posts.get', { id: typo.id })).toMatchObject({
+        text: 'The plan',
+        overrides: { bluesky: 'Teh plan' },
+      })
+      expect((await c.ok('posts.get', { id: thread.id })).targets).toEqual(last.targets)
+    } finally {
+      for (const s of servers) await s.stop()
+      void up.stop()
+    }
+  })
+
   test('are looked for before they are moved or given the next posting times', async () => {
     const { up, s, c, ids } = await old()
     try {

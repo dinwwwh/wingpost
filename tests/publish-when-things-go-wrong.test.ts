@@ -328,7 +328,15 @@ describe('a post is never sent twice', () => {
   })
 
   test('marked as published on X, a post that Bluesky refused is still to be tried there', async () => {
-    up.fail['api.x.com/2/tweets'] = { status: 200, body: '', method: 'POST', times: 1, done: true }
+    const lost = { status: 200, body: '', method: 'POST', times: 1, done: true }
+    up.fail['api.x.com/2/tweets'] = { ...lost }
+    const other = await c.ok('posts.save', {
+      channels: ['x'],
+      text: 'Not looked at',
+      action: 'now',
+    })
+    const before = await final(other.id, 'failed')
+    up.fail['api.x.com/2/tweets'] = { ...lost }
     up.fail['com.atproto.repo.createRecord'] = { status: 400, body: { message: 'No' }, times: 1 }
     const text = 'Seen on X'
     const { id } = await c.ok('posts.save', { channels: ['x', 'bluesky'], text, action: 'now' })
@@ -338,6 +346,7 @@ describe('a post is never sent twice', () => {
       status: 'failed',
       failReason: 'Bluesky post failed (400): No',
     })
+    expect(await c.ok('posts.get', { id: other.id })).toEqual(before)
     await c.ok('posts.retry', { id })
     await final(id, 'published')
     expect(tweets(text)).toHaveLength(1)

@@ -382,4 +382,22 @@ describe('a post that repeats', () => {
     expect(await tool('update_post', { id, text: 'Hello' })).toMatchObject({ repeat: 'month' })
     expect(await tool('update_post', { id, repeat: null })).toMatchObject({ repeat: null })
   })
+
+  // The last one: X is gone after it.
+  test('an account removed meanwhile is left out of the next one', async () => {
+    up.fail['com.atproto.repo.createRecord'] = { status: 400, body: { message: 'No' }, times: 1 }
+    const p = await c.ok('posts.save', {
+      channels: ['x', 'bluesky'],
+      text: 'Weekly tip',
+      repeat: 'week',
+      action: 'now',
+    })
+    await waitForPost(c, p.id, 'failed')
+    await c.ok('channels.remove', { id: 'x' })
+    await c.ok('posts.retry', { id: p.id })
+    await waitForPost(c, p.id, 'published')
+    expect(await waiting()).toEqual([
+      expect.objectContaining({ text: 'Weekly tip', repeat: 'week', channels: ['bluesky'] }),
+    ])
+  })
 })
