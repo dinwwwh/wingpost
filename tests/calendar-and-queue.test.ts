@@ -495,11 +495,16 @@ describe('the calendar and the queue', () => {
       await Bun.sleep(500)
       await r.continue()
     })
+    let asked = 0
+    page.on('request', (r) => {
+      if (r.url().endsWith('/posts/openTimes')) asked++
+    })
     await page.getByRole('button', { name: /^Queue/ }).click()
     const days = page.locator('.qg', { has: page.locator('.qopen', { hasText: '3:47 PM' }) })
     await see(days)
     // Today's time may have passed already.
     expect(await days.count()).toBeGreaterThanOrEqual(6)
+    expect(asked).toBe(1)
     // A time opens the composer on that day and time.
     // Each names its day, so a screen reader can tell them apart; the days are headings.
     await see(page.getByRole('heading', { name: 'Tomorrow' }))

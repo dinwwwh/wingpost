@@ -19,6 +19,7 @@ import targetAccount from './drizzle/0015_target_account.sql' with { type: 'text
 import xNewSignIn from './drizzle/0016_x_new_sign_in.sql' with { type: 'text' }
 import replySuggestion from './drizzle/0017_reply_suggestion.sql' with { type: 'text' }
 import problemsOnly from './drizzle/0018_problems_only.sql' with { type: 'text' }
+import stories from './drizzle/0019_stories.sql' with { type: 'text' }
 
 export const appMigrations: Migration[] = [
   { id: 'app:0000_init', up: init },
@@ -40,4 +41,5 @@ export const appMigrations: Migration[] = [
   { id: 'app:0016_x_new_sign_in', up: xNewSignIn },
   { id: 'app:0017_reply_suggestion', up: replySuggestion },
   { id: 'app:0018_problems_only', up: problemsOnly },
+  { id: 'app:0019_stories', up: stories },
 ]

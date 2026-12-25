@@ -166,7 +166,7 @@ const META_WHY: Record<string, string> = {
 }
 
 /** Calls whose POST shows at once: not a photo upload, or a container (Instagram, Threads). */
-export const SHOWS = /\/(\w+_publish|comments|replies|feed|videos)$/
+export const SHOWS = /\/(\w+_publish|comments|replies|feed|videos|photo_stories|video_stories)$/
 
 /** Meta says the object asked for is not there: deleted, or never this login's. */
 export class NotThere extends ApiError {}

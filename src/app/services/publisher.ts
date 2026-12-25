@@ -232,7 +232,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
         set(found ? foundAs(inst, tg, found) : { sending: null })
       }
 
-      const { media: takes } = channels.limitsOf(inst, r)
+      const { media: takes } = channels.limitsOf(inst, r, post.story)
       let inflight: number | null = null
       // Something was sent with the sign-in in this run (not only parts saved before a restart).
       let sent = false
@@ -277,7 +277,11 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
         const fitted = takes.byUrl
           ? files
           : await Promise.all(files.map((f) => media.fit(f, takes)))
-        const parts: PublishPart[] = texts.map((text, i) => ({ text, media: i ? [] : fitted }))
+        const parts: PublishPart[] = texts.map((text, i) => ({
+          text,
+          media: i ? [] : fitted,
+          story: post.story,
+        }))
         const res = await p.publish(ctx, parts, progress)
         set({
           status: 'published',

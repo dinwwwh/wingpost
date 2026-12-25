@@ -205,6 +205,17 @@ export function instagramPosting(meta: MetaApi) {
     // Meta's docs still say 4:5, but it takes 3:4, a phone's own shape (other schedulers post it).
     aspect: ['3:4', '1.91:1'],
   }
+  /** What a story shows: any shape, as the phone fills the rest of the screen. */
+  const STORY: Media = {
+    maxImages: 1,
+    imageTypes: MEDIA.imageTypes,
+    videoTypes: MEDIA.videoTypes,
+    maxVideoBytes: 100_000_000,
+    maxVideoSeconds: 60,
+    minVideoSeconds: 3,
+    byUrl: true,
+    jpeg: true,
+  }
   return {
     limit: 2200,
     maxHashtags: 30,
@@ -212,6 +223,7 @@ export function instagramPosting(meta: MetaApi) {
     threads: false,
     firstComment: true,
     media: MEDIA,
+    story: STORY,
     inboxEvery: 15,
 
     async publish(ctx, parts, progress) {
@@ -225,7 +237,15 @@ export function instagramPosting(meta: MetaApi) {
         const caption = post.text || undefined
         const [one] = media
         let id: string
-        if (media.length > 1) {
+        if (post.story) {
+          const link = mediaLink(one, 'Instagram', one.kind === 'image')
+          id = await container(
+            ctx,
+            userId,
+            { media_type: 'STORIES', [one.kind === 'image' ? 'image_url' : 'video_url']: link },
+            one.name,
+          )
+        } else if (media.length > 1) {
           // A carousel: each photo or video is its own item first.
           const items = await Promise.all(
             media.map((m) =>

@@ -38,6 +38,7 @@ export function Preview({
   parts,
   firstComment,
   media,
+  story,
   at,
 }: {
   c: Chan
@@ -45,6 +46,7 @@ export function Preview({
   parts: string[]
   firstComment: string | null
   media: PvMedia[]
+  story: boolean
   at: Date
 }) {
   const { tz, canDraft } = useApp()
@@ -56,7 +58,9 @@ export function Preview({
     c.look === 'discord' ||
     (c.look === 'telegram' && (parts[0] ?? '').length > (c.media.caption ?? Infinity))
   const link =
-    (files.length && !own) || c.look === 'instagram' ? undefined : firstLink(parts[0] ?? '', bare)
+    story || (files.length && !own) || c.look === 'instagram'
+      ? undefined
+      : firstLink(parts[0] ?? '', bare)
   // Link cards are read by the server, which needs a Draft session.
   const read = useLinkCard(link, canDraft)
   // LinkedIn shows a link card only with a title.
@@ -73,6 +77,7 @@ export function Preview({
     card,
     caption: c.media.caption,
   }
+  if (story) return <Story p={p} />
   // The post, its thread posts, then the first comment: each layout shows them its own way.
   const all = [parts[0] ?? '', ...parts.slice(1), ...(firstComment?.trim() ? [firstComment] : [])]
   return (
@@ -674,6 +679,24 @@ function Discord({ p, parts: [text, ...more] }: { p: Look; parts: string[] }) {
 }
 
 /** Instagram: the photo or reel first (a carousel one photo at a time), the caption after the name, the first comment under it. */
+/** A story: its photo or video whole, on a phone's screen. */
+function Story({ p }: { p: Look }) {
+  return (
+    <div className="pv pv-story">
+      <div className="pvs-h">
+        <Av p={p} size={32} />
+        <span className="pv-name grow">{p.handle.replace(/^@/, '') || p.name}</span>
+        <Icon n="x" />
+      </div>
+      {p.files.length ? (
+        <Pic m={p.files[0]} alt={false} />
+      ) : (
+        <div className="small">Your photo or video appears here.</div>
+      )}
+    </div>
+  )
+}
+
 function Instagram({ p, parts: [text, ...comments] }: { p: Look; parts: string[] }) {
   const user = p.handle.replace(/^@/, '') || p.name
   const [picked, setAt] = React.useState(0)

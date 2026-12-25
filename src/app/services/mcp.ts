@@ -57,6 +57,9 @@ const postInput = z.strictObject({
   first_comment: f.firstComment.describe(
     'A comment posted under the post, on channels whose first_comment is true in list_channels',
   ),
+  story: f.story.describe(
+    'True: a story on Instagram or Facebook (channels with stories in list_channels), which shows one photo or video for 24 hours. No words go with it: text is then only a note to find it by',
+  ),
   media_ids: z
     .array(z.string())
     .max(posts.MAX_FILES)
@@ -140,6 +143,7 @@ const toSave = (
     overrides: a.overrides,
     thread: a.thread,
     firstComment: a.first_comment ?? null,
+    story: a.story,
     media: (a.media_ids ?? []).map((id) => ({ id })),
     action,
     ...more,
@@ -152,6 +156,7 @@ const fromPost = (p: posts.PostDTO): PostArgs => ({
   overrides: p.overrides,
   thread: p.thread,
   first_comment: p.firstComment,
+  story: p.story,
   media_ids: p.media.map((m) => m.id),
 })
 
@@ -188,6 +193,7 @@ const slim = (p: posts.PostDTO) => ({
   /** Text written for one channel instead of the main text, by channel id. */
   overrides: p.overrides,
   first_comment: p.firstComment,
+  story: p.story,
   media: p.media.map((m) => m.id),
   updated_at: p.updatedAt,
   ...(p.status === 'deleting' && { takedown: takedownOf(p) }),
@@ -327,6 +333,7 @@ const ALL: Tool[] = [
         threads: c.threads,
         comment_limit: c.commentLimit,
         first_comment: c.firstComment,
+        stories: c.stories,
         // An override without the link saves the person money.
         link_cost: c.linkCost ?? undefined,
       })),

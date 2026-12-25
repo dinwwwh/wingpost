@@ -361,6 +361,8 @@ export const saveInput = z.object({
     .max(MAX_THREAD, `A thread takes at most ${MAX_THREAD + 1} posts.`)
     .optional(),
   firstComment: words.max(10000).nullable().optional(),
+  /** Shows its one photo or video for 24 hours. The text is a note, not sent. Left out: as it was. */
+  story: z.boolean().optional(),
   media: z
     .array(
       z.object({
@@ -445,8 +447,17 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
   }
   const vids = media.filter((m) => m.kind === 'video').length
   const names = channels.namesOf(inst, due)
+  if (input.story) {
+    if (input.media?.length !== 1) out.push('A story shows one photo or video.')
+    if (
+      input.firstComment?.trim() ||
+      [...(input.thread ?? []), ...Object.values(input.overrides ?? {})].some((t) => t?.trim())
+    )
+      out.push('A story takes no thread, first comment or per-channel text. Leave them empty.')
+  }
   // Nothing written for any channel: say it once, not once per channel.
   const blank =
+    !input.story &&
     !media.length &&
     ![input.text, ...(input.thread ?? []), ...Object.values(input.overrides ?? {})].some((t) =>
       t?.trim(),
@@ -457,7 +468,7 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     const p = platform(r.platform)
     const name = names[n]
     const count = (text: string) => countFor(p.look ?? p.id, text)
-    const { limit, commentLimit, media: takes } = channels.limitsOf(inst, r)
+    const { limit, commentLimit, media: takes } = channels.limitsOf(inst, r, input.story)
     const status = channels.statusOf(inst, r)
     if (status === 'off') out.push(`${name} is turned off.`)
     // An expired sign-in may be renewed before the time, so only a channel never set up is refused.
@@ -467,9 +478,16 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
       out.push(
         `${name} was not given ${unticked.join(', ')}. Connect it again and allow every permission it asks for.`,
       )
-    const [t] = textFor(p.threads, input.overrides?.[id] ?? input.text, input.thread ?? [])
+    if (input.story && !p.story) {
+      out.push(`${name} has no stories. Take it off, or send this as a normal post.`)
+      continue
+    }
+    const [t] = input.story
+      ? ['']
+      : textFor(p.threads, input.overrides?.[id] ?? input.text, input.thread ?? [])
     if (takes.needed && !media.length) out.push(`${name} needs a photo or video.`)
-    else if (!blank && !t.trim() && !media.length) out.push(`The ${name} version is empty.`)
+    else if (!blank && !input.story && !t.trim() && !media.length)
+      out.push(`The ${name} version is empty.`)
     if (count(t) > limit) out.push(`${tooLong(`The ${name} version`, count(t) - limit)}.`)
     // Each part goes out as its own post, so each has its own link, byte, hashtag and mention limits.
     const perPart = (what: string, text: string) => {
@@ -494,26 +512,31 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     }
     perPart(`The ${name} version`, t)
     // Thread posts and the first comment go out as replies or comments, which may be shorter.
-    if (p.threads)
+    if (p.threads && !input.story)
       // Blank parts are left out when sent, so they are neither checked nor counted.
       for (const [i, part] of (input.thread ?? []).filter((x) => x.trim()).entries()) {
         if (count(part) > commentLimit)
           out.push(`${tooLong(`Thread post ${i + 2}`, count(part) - commentLimit)} for ${name}.`)
         perPart(`Thread post ${i + 2}`, part)
       }
-    if (p.firstComment && input.firstComment?.trim()) {
+    if (p.firstComment && !input.story && input.firstComment?.trim()) {
       const over = count(input.firstComment) - commentLimit
       if (over > 0) out.push(`${tooLong('The first comment', over)} for ${name}.`)
       perPart('The first comment', input.firstComment)
     }
     // Found out now, not when the post is due.
     if (takes.byUrl && media.length && !reachable(inst.baseUrl)) out.push(needsPublicUrl(name))
-    if (vids > 1 && !takes.mixed) out.push(`${name} takes one video in a post.`)
+    if (input.story) {
+      // One file, as said above.
+    } else if (vids > 1 && !takes.mixed) out.push(`${name} takes one video in a post.`)
     else if (vids && media.length > 1 && !takes.mixed)
       out.push(`${name} takes one video on its own, with no images.`)
     else if (takes.gifAlone && media.length > 1 && media.some((m) => m.mime === 'image/gif'))
       out.push(`${name} takes one GIF on its own, with no other files.`)
-    if (takes.mixed ? media.length > takes.maxImages : media.length - vids > takes.maxImages)
+    if (
+      !input.story &&
+      (takes.mixed ? media.length > takes.maxImages : media.length - vids > takes.maxImages)
+    )
       out.push(
         `${name} takes at most ${takes.maxImages} ${takes.mixed ? 'photos and videos' : 'images'}.`,
       )
@@ -678,6 +701,7 @@ function sameAs(inst: Instance, id: string, input: SaveInput) {
   const json = (x: unknown) => JSON.stringify(x)
   return (
     input.text === was.text &&
+    (input.story ?? was.story) === was.story &&
     json(input.thread ?? []) === json(was.thread) &&
     json(input.channels.toSorted()) === json(was.channels.toSorted()) &&
     (input.firstComment?.trim() ? input.firstComment : null) === was.firstComment &&
@@ -840,9 +864,9 @@ function keepLiveParts(inst: Instance, post: PostRow, input: SaveInput) {
 }
 
 function store(inst: Instance, raw: SaveInput, createdBy: string): PostDTO {
-  const input = once(raw)
   const t = inst.now()
-  const existing = input.id ? must(inst, input.id) : undefined
+  const existing = raw.id ? must(inst, raw.id) : undefined
+  const input = { ...once(raw), story: raw.story ?? existing?.story ?? false }
   if (existing?.status === 'publishing') throw busy()
   if (existing?.status === 'published')
     throw new UserError('This post is already published and cannot be changed.', 'CONFLICT')
@@ -850,6 +874,11 @@ function store(inst: Instance, raw: SaveInput, createdBy: string): PostDTO {
   // Someone (an AI agent, another tab) saved it meanwhile: never write over their change unseen.
   if (existing && input.updatedAt && +existing.updatedAt !== +input.updatedAt) throw changedSince()
   if (existing) keepLiveParts(inst, existing, input)
+  if (existing && existing.story !== input.story && someOut(inst, existing.id))
+    throw new UserError(
+      `This post is out on some channels already, so it stays ${existing.story ? 'a story' : 'a normal post'}.`,
+      'CONFLICT',
+    )
   if (input.action === 'draft' && existing && someOut(inst, existing.id))
     throw new UserError(
       'This post is out on some channels already, so it cannot be a draft again. Schedule it instead.',
@@ -896,6 +925,7 @@ function store(inst: Instance, raw: SaveInput, createdBy: string): PostDTO {
     text: input.text,
     thread: input.thread ?? [],
     firstComment: input.firstComment?.trim() ? input.firstComment : null,
+    story: input.story,
     scheduledAt: at,
     // An edit without a key (an agent's) marks the key: the composer's save sent again after a lost
     // answer then finds the post changed, rather than make it again or write over it.

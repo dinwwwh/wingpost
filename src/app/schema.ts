@@ -53,6 +53,8 @@ export const posts = sqliteTable(
     text: text().notNull().default(''),
     thread: text({ mode: 'json' }).$type<string[]>().notNull().default([]),
     firstComment: text(),
+    /** Shows its photo or video for 24 hours (Instagram, Facebook). Its text is a note, not sent. */
+    story: integer({ mode: 'boolean' }).notNull().default(false),
     scheduledAt: integer({ mode: 'timestamp_ms' }),
     publishedAt: integer({ mode: 'timestamp_ms' }),
     failReason: text(),

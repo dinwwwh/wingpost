@@ -297,6 +297,7 @@ function through(
     threads: thread ? 'replies' : false,
     // Files go to Zernio, so this server need not be reachable from the internet.
     media: { ...native.media, byUrl: undefined, jpeg: undefined, ...opts.media },
+    story: native.story && { ...native.story, byUrl: undefined, jpeg: undefined, ...opts.media },
 
     async test(ctx) {
       const list = await accounts(ctx)
@@ -338,7 +339,12 @@ function through(
       const t = tokenOf(ctx)
       // The key changes with the account and any part, file or alt text, so an edited post, or one
       // tried again as another account, is a new Zernio post; the same one finds the one made before.
-      const whole = [t.accountId, parts.map((p) => [p.text, p.media.map((m) => [m.id, m.alt])])]
+      const { story } = parts[0]
+      const whole = [
+        t.accountId,
+        parts.map((p) => [p.text, p.media.map((m) => [m.id, m.alt])]),
+        ...(story ? ['story'] : []),
+      ]
       const key = `${progress.key(0)}|${Bun.hash(JSON.stringify(whole)).toString(36)}`
       // A post made on an earlier try (its answer lost, or Zernio still busy) is the same post.
       let post: ZPost | undefined = progress.done[0]
@@ -355,14 +361,16 @@ function through(
             return { type: kindOf(m), url, ...(m.alt && { altText: m.alt }) }
           }),
         )
-        const options = thread
-          ? parts.length > 1 && {
-              threadItems: parts.map((p, i) => ({
-                content: p.text,
-                ...(i === 0 && mediaItems.length && { mediaItems }),
-              })),
-            }
-          : parts[1] && { firstComment: parts[1].text }
+        const options = story
+          ? { contentType: 'story' }
+          : thread
+            ? parts.length > 1 && {
+                threadItems: parts.map((p, i) => ({
+                  content: p.text,
+                  ...(i === 0 && mediaItems.length && { mediaItems }),
+                })),
+              }
+            : parts[1] && { firstComment: parts[1].text }
         progress.sending(0)
         post = (await call(ctx, `Zernio ${name} post`, 'POST', '/posts', {
           key,

@@ -2320,3 +2320,29 @@ textarea,
 .link-cost {
   margin: 8px 0 0;
 }
+
+/* A story in the preview: a phone's screen, the photo or video whole on it. */
+.pv.pv-story {
+  aspect-ratio: 9 / 16;
+  width: 100%;
+  max-width: 270px;
+  margin: 0 auto;
+  padding: 0;
+  position: relative;
+  overflow: hidden;
+  background: #17130f;
+  color: #fff;
+  justify-content: center;
+  text-align: center;
+}
+.pvs-h {
+  position: absolute;
+  z-index: 1;
+  inset: 0 0 auto;
+  padding: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  background: linear-gradient(#0008, #0000);
+}
