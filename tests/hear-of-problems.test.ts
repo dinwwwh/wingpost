@@ -129,7 +129,7 @@ describe('problems sent to a chat', () => {
       db.close()
       return (await c.ok('push.hook')).error === null
     })
-    expect(words(sentTo('/my-secret-topic').at(-1)!)).toStartWith('A post failed\n')
+    expect(words(sentTo('/my-secret-topic').at(-1))).toStartWith('A post failed\n')
 
     // A topic that is gone is not asked again and again.
     up.clear()
