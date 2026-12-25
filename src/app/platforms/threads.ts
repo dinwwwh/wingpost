@@ -279,6 +279,7 @@ export const threads: Platform = {
     return { id: ids[0], url: link?.permalink }
   },
 
+  findLags: true,
   find: (ctx, item) => lost(ctx, item.i ? 'me/replies' : 'me/threads', 'text', item),
 
   async remove(ctx, { id }) {

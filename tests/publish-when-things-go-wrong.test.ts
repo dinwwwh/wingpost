@@ -10,6 +10,7 @@ import {
   connectLinkedIn,
   connectMastodon,
   connectTelegram,
+  connectThreads,
   dayIn,
   nextClockChange,
   photo,
@@ -21,6 +22,7 @@ import {
   startServer,
   tmp,
   until,
+  uploadMp4,
   uploadPng,
   waitForPost,
 } from './harness'
@@ -248,6 +250,55 @@ describe('a post is never sent twice', () => {
     await c.ok('posts.retry', { id: p.id })
     await final(p.id, 'published')
     expect(tweets('Lost answer')).toHaveLength(2)
+  })
+
+  test.each([
+    ['x', 'api.x.com/2/tweets', 'X'],
+    ['facebook', '/555/feed', 'Facebook'],
+    ['threads', 'threads_publish', 'Threads'],
+  ])(
+    'Retry all sends a post %s never answered for only once an hour has passed with nothing there',
+    async (channel, call, name) => {
+      if (channel === 'threads') await connectThreads(c)
+      up.fail[call] = { status: 200, body: '', method: 'POST', times: 1 }
+      const text = `Never made on ${name}`
+      const { id } = await c.ok('posts.save', { channels: [channel], text, action: 'now' })
+      expect((await final(id, 'failed')).failReason).toContain(`Not sure ${name} got the post`)
+      const all = () => c.ok('posts.retryAll', { ids: [id] })
+      const left = {
+        retried: 0,
+        why: ['A post that may be out already is left: open it to check.'],
+      }
+      expect(await all()).toEqual(left)
+      using db = serverDb(s)
+      db.run(
+        'UPDATE posts SET last_try_at = last_try_at - 7200000, scheduled_at = scheduled_at - 7200000 WHERE id = ?',
+        [id],
+      )
+      // Another post of yours there may be this one, its words changed by the platform.
+      up.state.behind = false
+      await c
+        .ok('posts.save', { channels: [channel], text: 'Another', action: 'now' })
+        .then((p) => final(p.id, 'published'))
+      expect(await all()).toEqual(left)
+      up.state.behind = true
+      expect(await all()).toEqual({ retried: 1, why: [] })
+      await final(id, 'published')
+    },
+  )
+
+  test('a video Facebook never answered for stays "Not sure": its lists may leave out reels', async () => {
+    const media = [{ id: (await uploadMp4(c)).id }]
+    up.fail['/555/videos'] = { status: 200, body: '', method: 'POST', times: 1 }
+    const post = { channels: ['facebook'], text: 'A lost clip', media, action: 'now' }
+    const { id } = await c.ok('posts.save', post)
+    expect((await final(id, 'failed')).failReason).toContain('Not sure Facebook got the post')
+    using db = serverDb(s)
+    db.run(
+      'UPDATE posts SET last_try_at = last_try_at - 7200000, scheduled_at = scheduled_at - 7200000 WHERE id = ?',
+      [id],
+    )
+    expect((await c.ok('posts.retryAll', { ids: [id] })).retried).toBe(0)
   })
 
   test('an X post with a photo whose answer was lost is found there, not posted twice', async () => {

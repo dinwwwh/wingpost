@@ -3,6 +3,7 @@ import { createHash, createHmac } from 'node:crypto'
 import { errMsg } from '../../core/errors'
 import { cut } from './count'
 import {
+  among,
   ApiError,
   AuthExpiredError,
   jsonOrThrow,
@@ -413,6 +414,7 @@ export const x: Platform = {
     return { id: ids[0], url: `https://x.com/${user}/status/${ids[0]}` }
   },
 
+  findLags: true,
   async find(ctx, { text, files, since, done }) {
     const { userId } = tokenOf(ctx)
     // X makes links short and adds one for the files: each counts as the same mark.
@@ -427,7 +429,7 @@ export const x: Platform = {
     const url = `${API}/users/${userId}/tweets?max_results=10&exclude=retweets&tweet.fields=note_tweet&start_time=${since.toISOString()}`
     const { data = [] } = await call(ctx, 'X posts', 'GET', url)
     const same = (t: string) => t === words || (files && t === `${words} 🔗`)
-    return data.find((t: any) => !done.includes(t.id) && same(plain(fullText(t))))?.id
+    return among(data, done, (t) => same(plain(fullText(t))))
   },
 
   async remove(ctx, { id }) {
