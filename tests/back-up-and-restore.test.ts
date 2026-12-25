@@ -1374,10 +1374,18 @@ describe('posts due since the backup a restore puts back', () => {
         weekly: (await plan('Weekly', { repeat: 'week' })).id,
         gone: (await plan('Gone')).id,
         waits: (await plan('Waits')).id,
+        typo: (await c.ok('posts.save', { channels: ['discord'], text: 'Teh plan', action: 'now' }))
+          .id,
       }
+      await out(c, ids.typo)
       const file = join(tmp('wp-same'), 'old.tar')
       expect((await s.cli('backup', file)).code).toBe(0)
-      const early = await c.ok('posts.save', { id: ids.early, ...both, action: 'now' })
+      const early = await c.ok('posts.save', {
+        id: ids.early,
+        ...both,
+        overrides: { discord: 'Early here' },
+        action: 'now',
+      })
       const link = await until(async () => {
         const p = await c.ok('posts.get', { id: early.id })
         return p.status === 'published' && p.targets.map((t: any) => t.remoteUrl)
@@ -1391,6 +1399,20 @@ describe('posts due since the backup a restore puts back', () => {
       })
       await out(c, ids.weekly)
       await c.ok('posts.remove', { id: ids.gone })
+      await c.ok('posts.reword', { id: ids.typo, channels: ['discord'], text: 'The plan' })
+      up.state.xMentions = [
+        {
+          id: '9001',
+          text: '@me_x When?',
+          author_id: 'u2',
+          created_at: new Date().toISOString(),
+          conversation_id: '9001',
+        },
+      ]
+      await c.ok('inbox.sync')
+      const [asked] = (await c.ok('inbox.threads', {})).threads
+      await c.ok('inbox.reply', { key: asked.key, text: 'At noon' })
+      await c.ok('inbox.setDone', { key: asked.key, done: true })
       await s.stop()
       expect((await runCli(s.dataDir, 'restore', file, '--yes')).code).toBe(0)
 
@@ -1399,6 +1421,14 @@ describe('posts due since the backup a restore puts back', () => {
       const now = await c.ok('posts.get', { id: ids.early })
       expect(now.status).toBe('published')
       expect(now.targets.map((t: any) => t.remoteUrl)).toEqual(link)
+      expect(now.overrides).toEqual({ discord: 'Early here' })
+      expect((await c.ok('posts.get', { id: ids.typo })).text).toBe('The plan')
+      // Answered since: still answered, and finished.
+      const [kept] = (await c.ok('inbox.threads', { filter: 'done' })).threads
+      expect(kept).toMatchObject({ key: asked.key, done: true })
+      expect(
+        (await c.ok('inbox.thread', { key: asked.key })).messages.map((m: any) => m.text),
+      ).toEqual(['@me_x When?', 'At noon'])
       expect(await c.ok('posts.get', { id: ids.gone })).toMatchObject({
         status: 'draft',
         scheduledAt: null,
@@ -1422,7 +1452,7 @@ describe('posts due since the backup a restore puts back', () => {
       expect(new Set(next.map((p) => p.text))).toEqual(new Set(['Waits', 'Weekly']))
       const hooks = up.find((x) => x.method === 'POST' && x.path.startsWith('/api/webhooks/'))
       const texts = hooks.map((x) => JSON.parse(String(x.body.payload_json)).content)
-      expect(texts).toEqual(['Early', 'Second', 'Weekly'])
+      expect(texts).toEqual(['Teh plan', 'Early here', 'Second', 'Weekly'])
     } finally {
       await s.stop()
       void up.stop()

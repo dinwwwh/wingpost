@@ -140,7 +140,8 @@ export const dueBeforeRestore = (inst: Instance, post: Post) =>
   !!post.scheduledAt && +post.scheduledAt <= inst.settings.get('restoredAt', 0)
 
 /**
- * What the database a restore replaced knows for sure: what went out since the backup, and where.
+ * What the database a restore replaced knows for sure: what went out since the backup, where and
+ * with which words, and the Inbox, so nobody is answered twice.
  * Not what is still waiting there: that folder may be an old copy, and another server have sent it.
  */
 function takeOver(inst: Instance, replaced: string) {
@@ -163,6 +164,27 @@ function takeOver(inst: Instance, replaced: string) {
           published_at = (SELECT max(published_at) FROM post_targets WHERE post_id = posts.id)
         WHERE status <> 'published' AND repeat IS NULL
           AND id IN (SELECT post_id FROM post_targets GROUP BY post_id HAVING min(status = 'published'))`)
+      // Changed since the backup: before it went out, or there afterwards.
+      db.run(`
+        UPDATE posts
+        SET text = o.text, thread = o.thread, first_comment = o.first_comment, updated_at = o.updated_at
+        FROM old.posts AS o
+        WHERE o.id = posts.id AND o.status = 'published' AND o.updated_at > posts.updated_at`)
+      db.run(`
+        UPDATE post_targets AS t
+        SET text_override = o.text_override
+        FROM old.post_targets AS o
+        JOIN old.posts AS was ON was.id = o.post_id
+        JOIN posts AS p ON p.id = o.post_id AND p.updated_at = was.updated_at
+        WHERE o.post_id = t.post_id AND o.channel_id = t.channel_id AND was.status = 'published'`)
+      db.run(`
+        INSERT INTO inbox
+        SELECT o.* FROM old.inbox AS o
+        JOIN old.channels AS was ON was.id = o.channel_id
+        JOIN channels AS c ON c.id = was.id AND c.account_id = was.account_id
+        WHERE true
+        ON CONFLICT DO UPDATE SET read = max(read, excluded.read), done = max(done, excluded.done),
+          liked = coalesce(excluded.liked, liked)`)
     })()
   } catch (e) {
     // Laid out differently (an older version): each post is looked up instead.

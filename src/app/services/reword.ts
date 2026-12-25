@@ -92,7 +92,10 @@ export async function reword(inst: Instance, actor: Actor, input: z.infer<typeof
 
   const main = targets.some((t) => t.textOverride === null && changed.includes(t.channelId))
   inst.db.transaction((tx) => {
-    if (main) tx.update(posts).set({ text, updatedAt: inst.now() }).where(eq(posts.id, id)).run()
+    tx.update(posts)
+      .set({ ...(main && { text }), updatedAt: inst.now() })
+      .where(eq(posts.id, id))
+      .run()
     const now = main ? text : post.text
     for (const t of targets) {
       const words = changed.includes(t.channelId) ? text : (t.textOverride ?? post.text)
