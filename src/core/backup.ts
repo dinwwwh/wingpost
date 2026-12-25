@@ -897,32 +897,32 @@ function keepAccess(db: Database, from: string | null, keep: string[] = []) {
 }
 
 /**
- * The Activity line for the last restore (the restored database has no record of it), and whether
- * it was restored. Run after migrations: it puts back who could sign in before. Until
+ * The Activity line for the last restore (the restored database has no record of it), whether it
+ * was restored, and the copy of the database it replaced, if there is one. Run after migrations: it puts back who could sign in before. Until
  * `dropRestoreNote`, a start stopped halfway does all this again.
  */
 export function restoreNote(
   dataDir: string,
   db: Database,
   keep?: string[],
-): { text: string; restored: boolean } | null {
+): { text: string; restored: boolean; replaced: string | null } | null {
   const f = join(dataDir, 'backups', NOTE)
   if (!existsSync(f)) return null
   try {
     const n: RestoreNote = JSON.parse(readFileSync(f, 'utf8'))
-    if (n.access !== undefined) {
-      const access = accessFile(dataDir, n.access)
-      keepAccess(db, access && existsSync(access) ? access : null, keep)
-    }
+    const access = accessFile(dataDir, n.access ?? null)
+    const replaced = access && existsSync(access) ? access : null
+    if (n.access !== undefined) keepAccess(db, replaced, keep)
     if (n.failed)
       return {
         text: `Could not restore ${n.name}: ${n.failed.replace(/\.$/, '')}.`,
         restored: false,
+        replaced,
       }
     const text = n.by
       ? `Restored ${n.name}, asked by ${n.by}.`
       : `Restored ${n.name} from the command line.`
-    return { text, restored: true }
+    return { text, restored: true, replaced }
   } catch {
     dropRestoreNote(dataDir)
     return null

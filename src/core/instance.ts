@@ -89,6 +89,8 @@ export class Instance {
   readonly migrated: string[]
   /** Started on a backup just restored: what went out since it was made may be due again. */
   readonly restored: boolean
+  /** A copy of the database that restore replaced: it knows what went out since. */
+  readonly replaced: string | null
 
   constructor(opts: InstanceOptions) {
     this.dataDir = resolve(opts.dataDir)
@@ -147,6 +149,7 @@ export class Instance {
     this.jobs.every('jobs.prune', 86400_000, 60_000, async () => this.jobs.prune())
     this.jobs.every('files.sweep', 60 * 60_000, 60_000, async () => this.files.sweep())
     this.restored = !!restored?.restored
+    this.replaced = restored?.replaced ?? null
     if (restored) this.audit.add(null, 'backup.restore', restored.text)
     opts.app?.setup?.(this)
     // Only now: a start stopped before this does what a restore needs again.

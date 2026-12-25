@@ -33,7 +33,9 @@ export const wingpostApp: AppModule = {
       inst.audit.add(
         null,
         'queue.pause',
-        'Paused the queue after the restore. Once you resume it, posts due since the backup are looked for first, so none goes out twice.',
+        inst.replaced
+          ? 'Paused the queue after the restore. Posts that went out since the backup are marked as published, so none goes out twice.'
+          : 'Paused the queue after the restore. Once you resume it, posts due since the backup are looked for first, so none goes out twice.',
       )
     }
     inst.jobs.handle('post.publish', (p: { postId: string }, job) =>

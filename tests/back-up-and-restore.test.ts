@@ -856,7 +856,7 @@ describe('backups', () => {
     // Posts in the backup may have gone out since it was made: the queue waits for you.
     expect((await c2.ok('state')).queuePaused).toBe(true)
     expect(texts).toContain(
-      'Paused the queue after the restore. Once you resume it, posts due since the backup are looked for first, so none goes out twice.',
+      'Paused the queue after the restore. Posts that went out since the backup are marked as published, so none goes out twice.',
     )
     const left = readdirSync(join(s2.dataDir, 'backups'))
     expect(left.some((f) => f.startsWith('pre-restore-'))).toBe(true)
@@ -1275,7 +1275,8 @@ test('a post already days late in a restored backup waits for you after the queu
 })
 
 describe('posts due since the backup a restore puts back', () => {
-  // The backup is made as these come due; the old server then sends all but the two "Never out".
+  // The backup is made as these come due; the old server then sends all but the two "Never out". It
+  // is restored on a new one, which does not know that.
   const old = async () => {
     const up = startUpstream()
     let s = await startServer({ upstream: up.url })
@@ -1310,8 +1311,9 @@ describe('posts due since the backup a restore puts back', () => {
     const was = client(s.base, { cookie: c.cookie })
     for (const id of [ids.thread, ids.discord]) await out(was, id)
     await s.stop()
-    expect((await runCli(s.dataDir, 'restore', file, '--yes')).code).toBe(0)
-    s = await startServer({ upstream: up.url, dataDir: s.dataDir })
+    const dataDir = tmp('wp-new')
+    expect((await runCli(dataDir, 'restore', file, '--yes')).code).toBe(0)
+    s = await startServer({ upstream: up.url, dataDir })
     return { up, s, c: client(s.base, { cookie: c.cookie }), ids }
   }
   const done = (c: any, id: string) =>
@@ -1344,6 +1346,83 @@ describe('posts due since the backup a restore puts back', () => {
       await c.ok('posts.retry', { id: ids.unsure })
       await out(c, ids.unsure)
       expect(sent(up).discord).toBe(2)
+    } finally {
+      await s.stop()
+      void up.stop()
+    }
+  })
+
+  test('on the same server are known at once: out with their links, or a draft if you deleted them', async () => {
+    const up = startUpstream()
+    let s = await startServer({ upstream: up.url })
+    try {
+      let c = await signIn(s, 'full', 'Laptop')
+      await connectAll(c)
+      await connectDiscord(c)
+      const at = new Date(Date.now() + 3600_000)
+      const plan = (text: string, more = {}) =>
+        c.ok('posts.save', {
+          channels: ['discord'],
+          text,
+          action: 'schedule',
+          scheduledAt: at,
+          ...more,
+        })
+      const both = { channels: ['bluesky', 'discord'], text: 'Early', thread: ['Second'] }
+      const ids = {
+        early: (await plan('Early', both)).id,
+        weekly: (await plan('Weekly', { repeat: 'week' })).id,
+        gone: (await plan('Gone')).id,
+        waits: (await plan('Waits')).id,
+      }
+      const file = join(tmp('wp-same'), 'old.tar')
+      expect((await s.cli('backup', file)).code).toBe(0)
+      const early = await c.ok('posts.save', { id: ids.early, ...both, action: 'now' })
+      const link = await until(async () => {
+        const p = await c.ok('posts.get', { id: early.id })
+        return p.status === 'published' && p.targets.map((t: any) => t.remoteUrl)
+      })
+      await c.ok('posts.save', {
+        id: ids.weekly,
+        channels: ['discord'],
+        text: 'Weekly',
+        repeat: 'week',
+        action: 'now',
+      })
+      await out(c, ids.weekly)
+      await c.ok('posts.remove', { id: ids.gone })
+      await s.stop()
+      expect((await runCli(s.dataDir, 'restore', file, '--yes')).code).toBe(0)
+
+      s = await startServer({ upstream: up.url, dataDir: s.dataDir })
+      c = client(s.base, { cookie: c.cookie })
+      const now = await c.ok('posts.get', { id: ids.early })
+      expect(now.status).toBe('published')
+      expect(now.targets.map((t: any) => t.remoteUrl)).toEqual(link)
+      expect(await c.ok('posts.get', { id: ids.gone })).toMatchObject({
+        status: 'draft',
+        scheduledAt: null,
+      })
+      expect((await c.ok('posts.get', { id: ids.waits })).status).toBe('scheduled')
+      const [said] = await c.ok('audit.list', { action: 'queue.pause' })
+      expect(said.summary).toContain('Posts that went out since the backup are marked as published')
+
+      // The one that repeats is not sent again at its time, a day late even, and goes on after that.
+      const db = serverDb(s)
+      const late = Date.now() - 86400_000
+      db.run('UPDATE posts SET scheduled_at = ? WHERE id = ?', [late, ids.weekly])
+      db.run("UPDATE jobs SET run_at = ? WHERE json_extract(payload, '$.postId') = ?", [
+        late,
+        ids.weekly,
+      ])
+      db.close()
+      await c.ok('settings.setQueuePaused', { paused: false })
+      await out(c, ids.weekly)
+      const next = await c.ok<any[]>('posts.list', { status: ['scheduled'] })
+      expect(new Set(next.map((p) => p.text))).toEqual(new Set(['Waits', 'Weekly']))
+      const hooks = up.find((x) => x.method === 'POST' && x.path.startsWith('/api/webhooks/'))
+      const texts = hooks.map((x) => JSON.parse(String(x.body.payload_json)).content)
+      expect(texts).toEqual(['Early', 'Second', 'Weekly'])
     } finally {
       await s.stop()
       void up.stop()

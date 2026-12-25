@@ -154,7 +154,8 @@ No storage? Use Download backup, or `docker exec wingpost wingpost backup /data/
 
 Click Restore next to a backup in Settings › Backup (Full access only). Wingpost checks it and restarts with it in place.
 
-- The queue starts paused. Once you resume it, posts due since that backup are looked for on their platforms first, so none goes out twice. Where a platform cannot say, Wingpost asks you.
+- The queue starts paused. Posts that went out since that backup are marked as published, so none goes out twice.
+- On a new server, Wingpost looks for them on their platforms once you resume the queue. Where a platform cannot say, it asks you.
 - Moving to a new server? Stop the old one first, or both send your posts.
 - You stay signed in, and sessions and tokens you ended stay ended.
 - The database it replaces is kept in `backups/`.
