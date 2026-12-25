@@ -23,18 +23,8 @@ import { auditPost, snip } from './audit'
 import * as channels from './channels'
 import { find as findLost, foundAs, itemsOf, keyOf } from './lost'
 import * as media from './media'
-import {
-  counts,
-  get as getPost,
-  madeWithAi,
-  mediaOf,
-  missed,
-  missingFile,
-  overdue,
-  repeatLater,
-  row as postRow,
-  shownAs,
-} from './posts'
+import { madeWithAi, missingFile, row as postRow, shownAs } from './post-rules'
+import { counts, get as getPost, mediaOf, missed, overdue, repeatLater } from './posts'
 import { notify } from './push'
 import { queuePaused, tz } from './settings'
 

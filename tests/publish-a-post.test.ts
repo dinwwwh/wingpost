@@ -4191,6 +4191,30 @@ describe('posting through Zernio', () => {
     }
   })
 
+  test('tags for Instagram changed while a Zernio post to X is unclear never make a second one', async () => {
+    up.clear()
+    up.fail['api.zernio.com/v2/posts'] = {
+      status: 200,
+      body: {},
+      lost: true,
+      hangMs: 3000,
+      method: 'POST',
+    }
+    const post = { channels: ['zernio-x'], text: 'Only once', action: 'now' }
+    const { id } = await c.ok('posts.save', { ...post, tags: ['anna.bakes'] })
+    try {
+      await until(async () => zPosts().length === 1)
+      await c.ok('settings.setQueuePaused', { paused: true })
+      await waitForPost(c, id, 'scheduled')
+      await c.ok('posts.save', { ...post, id, tags: ['ben_99'] })
+    } finally {
+      delete up.fail['api.zernio.com/v2/posts']
+      await c.ok('settings.setQueuePaused', { paused: false })
+    }
+    await waitForPost(c, id, 'published')
+    expect(zPosts()).toHaveLength(1)
+  })
+
   test('a post Zernio is still taking in is looked for again, not called failed', async () => {
     up.fail['api.zernio.com/v2/posts'] = {
       status: 409,

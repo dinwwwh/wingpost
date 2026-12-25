@@ -76,14 +76,17 @@ export const files = (ms: M[]) =>
     ai,
   }))
 
-/** Usernames as typed ("@anna, ben") and as sent. */
+/** Usernames as typed ("@anna, ben") and as sent, each once. */
 export const withAt = (names: string[]) => names.map((name) => `@${name}`).join(' ')
-export const usernames = (typed: string) =>
-  typed
-    .toLowerCase()
-    .split(/[\s,]+/)
-    .map((name) => name.replace(/^@/, ''))
-    .filter(Boolean)
+export const usernames = (typed: string) => [
+  ...new Set(
+    typed
+      .toLowerCase()
+      .split(/[\s,]+/)
+      .map((name) => name.replace(/^@/, ''))
+      .filter(Boolean),
+  ),
+]
 
 export const asSaved = (post: Copy): Unsent => ({
   text: post.text,

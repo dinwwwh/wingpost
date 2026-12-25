@@ -23,11 +23,13 @@ import * as inbox from './services/inbox'
 import * as mcp from './services/mcp'
 import * as signIn from './services/mcp-sign-in'
 import * as media from './services/media'
+import * as rules from './services/post-rules'
 import * as posts from './services/posts'
 import * as hook from './services/problem-hook'
 import * as push from './services/push'
 import { reword, rewordInput } from './services/reword'
 import * as settings from './services/settings'
+import * as slots from './services/slots'
 import * as texts from './services/texts'
 import { votes } from './services/votes'
 import { isDate, zoneName } from './time'
@@ -387,7 +389,7 @@ const appRouter = {
     get: read
       .input(z.object({ id: z.string() }))
       .handler(({ input, context }) => posts.get(context.inst, input.id)),
-    save: draft.input(posts.saveInput).handler(({ input, context }) => ({
+    save: draft.input(rules.saveInput).handler(({ input, context }) => ({
       ...posts.save(context.inst, context.actor, input),
       // As it is now: another device may have paused the queue since this page last looked.
       queuePaused: settings.queuePaused(context.inst),
@@ -429,7 +431,7 @@ const appRouter = {
       .handler(({ input, context }) => {
         try {
           return {
-            at: posts.nextSlot(context.inst, input.channels, context.inst.now(), input.exceptPost),
+            at: slots.nextSlot(context.inst, input.channels, context.inst.now(), input.exceptPost),
             reason: null,
           }
         } catch (e) {
@@ -445,10 +447,10 @@ const appRouter = {
           channels: z.array(z.string()).optional(),
         }),
       )
-      .handler(({ input, context }) => posts.openTimes(context.inst, input.dates, input.channels)),
+      .handler(({ input, context }) => slots.openTimes(context.inst, input.dates, input.channels)),
     check: read
-      .input(posts.saveInput)
-      .handler(({ input, context }) => ({ problems: posts.problems(context.inst, input) })),
+      .input(rules.saveInput)
+      .handler(({ input, context }) => ({ problems: rules.problems(context.inst, input) })),
   },
 
   media: {
@@ -506,7 +508,7 @@ const appRouter = {
     reply: write
       // `seen`: as for setDone, so a message that came in while you wrote is not the one answered.
       .input(
-        z.object({ key: z.string(), text: posts.words.max(10000), seen: z.string().optional() }),
+        z.object({ key: z.string(), text: rules.words.max(10000), seen: z.string().optional() }),
       )
       .handler(({ input, context }) =>
         inbox.reply(context.inst, context.actor, input.key, input.text, input.seen),

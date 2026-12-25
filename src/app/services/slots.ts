@@ -1,0 +1,148 @@
+// Posting times: which of them are free, for "Add to queue" and "Open times".
+
+import { and, eq, inArray, ne } from 'drizzle-orm'
+
+import { UserError } from '../../core/errors'
+import type { Instance } from '../../core/instance'
+import { shift } from '../../core/time'
+import { posts, postTargets } from '../schema'
+import { addDays, fromZoned, nextRepeat, type Repeat, zoned } from '../time'
+import * as channels from './channels'
+import { outOn } from './post-rules'
+import { general, tz } from './settings'
+
+/** How far ahead a free posting time is looked for. */
+const DAYS_AHEAD = 120
+
+/** The later times of a post that repeats, from `from` (not before now) until `to`: 120 at most. */
+export function laterTimes(
+  inst: Instance,
+  p: { scheduledAt: Date | null; repeat: Repeat | null },
+  from: Date,
+  to: Date,
+) {
+  const zone = tz(inst)
+  const start = new Date(Math.max(+from - 1, +inst.now()))
+  const times: Date[] = []
+  let at = p.scheduledAt
+  while (at && p.repeat && times.length < DAYS_AHEAD) {
+    at = nextRepeat(at, p.repeat, zone, at > start ? at : start)
+    if (!at || at >= to) break
+    times.push(at)
+  }
+  return times
+}
+
+/** The posting times of these channels together; a channel with none uses the default time. */
+function timesFor(inst: Instance, ids: string[]): string[] {
+  const set = new Set<string>()
+  const fallback = general(inst).defaultTime
+  for (const id of ids) {
+    const own = channels.row(inst, id).postingTimes
+    for (const t of own.length ? own : [fallback]) set.add(t)
+  }
+  if (!set.size) set.add(fallback)
+  return [...set].toSorted()
+}
+
+/** The minutes these channels have a post at, or will: one that repeats has its later times too. */
+function taken(inst: Instance, ids: string[], exceptPost?: string): Set<number> {
+  if (!ids.length) return new Set()
+  const rows = inst.db
+    .selectDistinct({ id: posts.id, scheduledAt: posts.scheduledAt, repeat: posts.repeat })
+    .from(posts)
+    .innerJoin(postTargets, eq(postTargets.postId, posts.id))
+    .where(
+      and(
+        inArray(posts.status, ['scheduled', 'publishing']),
+        inArray(postTargets.channelId, ids),
+        // A channel the post is out on already gets nothing at that time.
+        ne(postTargets.status, 'published'),
+        ne(posts.id, exceptPost ?? ''),
+      ),
+    )
+    .all()
+  const now = inst.now()
+  const until = shift(now, (DAYS_AHEAD + 1) * 86400_000)
+  return new Set(
+    rows.flatMap((r) =>
+      [r.scheduledAt ?? new Date(0), ...laterTimes(inst, r, now, until)].map(minute),
+    ),
+  )
+}
+
+export const minute = (d: Date) => Math.floor(d.getTime() / 60_000)
+
+/** The next posting time for these channels that no scheduled post uses yet. */
+export function nextSlot(inst: Instance, ids: string[], after: Date, exceptPost?: string): Date {
+  // A post already out on a channel goes again only to the rest, so only their times count.
+  const out = outOn(inst, exceptPost)
+  ids = ids.filter((c) => !out.has(c))
+  const zone = tz(inst)
+  const times = timesFor(inst, ids)
+  const used = taken(inst, ids, exceptPost)
+  const start = zoned(after, zone).date
+  const soonest = shift(after, 60_000)
+  for (let d = 0; d < DAYS_AHEAD; d++) {
+    const date = addDays(start, d)
+    // In time order: on a clock-change day a skipped time (02:30) lands after a later one (03:00).
+    // One the clocks skip past midnight (Greenland) is the next day's: not this day's, as in Open times.
+    const ats = times
+      .map((time) => fromZoned(date, time, zone))
+      .filter((at) => zoned(at, zone).date === date)
+      .toSorted((a, b) => +a - +b)
+    for (const at of ats) {
+      if (at > soonest && !used.has(minute(at))) return at
+    }
+  }
+  throw new UserError(
+    `No free posting time in the next ${DAYS_AHEAD} days. Add more posting times.`,
+  )
+}
+
+/**
+ * Free posting times on each of these days, for "Open times" in the queue: the turned-on
+ * channels that are set up, or only `only` of them ("Show posts for").
+ */
+export function openTimes(inst: Instance, dates: string[], only?: string[]) {
+  const zone = tz(inst)
+  const now = inst.now()
+  const byTime = new Map<string, string[]>()
+  // A channel with no posting times of its own uses the default time, as "Add to queue" does.
+  const fallback = [general(inst).defaultTime]
+  // Only channels a post can be scheduled for: not one still waiting for its keys or sign-in.
+  for (const c of channels.all(inst))
+    if (
+      c.enabled &&
+      (!only || only.includes(c.id)) &&
+      ['ok', 'ready', 'expired'].includes(channels.statusOf(inst, c))
+    )
+      for (const t of c.postingTimes.length ? c.postingTimes : fallback)
+        byTime.set(t, [...(byTime.get(t) ?? []), c.id])
+  const slots = [...byTime].toSorted((a, b) => a[0].localeCompare(b[0]))
+  const usedBy = new Map<string, Set<number>>() // one lookup per channel
+  const used = (c: string) => {
+    if (!usedBy.has(c)) usedBy.set(c, taken(inst, [c]))
+    return usedBy.get(c)!
+  }
+  return Object.fromEntries(
+    dates.map((date) => {
+      // A time the clocks skip that day (02:30 when they jump to 03:00) shows as the time it
+      // becomes, together with any posting time already there.
+      const byAt = new Map<number, { time: string; at: Date; channels: string[] }>()
+      for (const [time, chs] of slots) {
+        const at = fromZoned(date, time, zone)
+        const o = byAt.get(+at) ?? { time: zoned(at, zone).time, at, channels: [] }
+        o.channels = [...new Set([...o.channels, ...chs])]
+        byAt.set(+at, o)
+      }
+      const open = [...byAt.values()]
+        .toSorted((a, b) => +a.at - +b.at)
+        // Open for the channels free at that minute; another channel's post there takes only its own.
+        .map((o) => ({ ...o, channels: o.channels.filter((c) => !used(c).has(minute(o.at))) }))
+        // One the clocks skip past midnight (Greenland) is the next day's: not offered on this one.
+        .filter((o) => o.at > now && o.channels.length && zoned(o.at, zone).date === date)
+      return [date, open]
+    }),
+  )
+}
