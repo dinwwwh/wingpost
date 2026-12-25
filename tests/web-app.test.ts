@@ -752,6 +752,18 @@ describe('the web app', () => {
       expect(await ask(page).count()).toBe(0)
       await page.context().close()
 
+      // Blocked in the browser: asking could do nothing.
+      const blocked = await enter('denied')
+      await blocked.getByRole('button', { name: 'Turn on' }).click()
+      await gone(ask(blocked))
+      await blocked.addInitScript(() =>
+        Object.defineProperty(Notification, 'permission', { get: () => 'denied' }),
+      )
+      await blocked.reload()
+      await see(blocked.getByText('Tomorrow'))
+      expect(await ask(blocked).count()).toBe(0)
+      await blocked.context().close()
+
       const yes = await enter('granted')
       await yes.getByRole('button', { name: 'Turn on' }).click()
       await see(yes.locator('.toast'), 'Notifications are on')
@@ -2172,7 +2184,7 @@ describe('first-run setup, signing in and the installed app', () => {
       await page.goto(fresh.base + 'inbox')
       await see(page.locator('.ib-pane .bubble'), 'Is it out?')
       await page.locator('#reply-in').fill('Yes')
-      await page.getByRole('button', { name: 'Send' }).click()
+      await page.getByRole('button', { name: 'Send', exact: true }).click()
       await see(page.locator('.toast'), 'Reply sent')
       await page.keyboard.type('And more')
       await until(async () => (await page.locator('#reply-in').inputValue()) === 'And more')

@@ -87,7 +87,7 @@ describe('the inbox, media and analytics pages', () => {
     const box = page.locator('#reply-in')
     await box.fill('a'.repeat(281))
     await see(page.locator('.reply-left'), /^1 over$/)
-    expect(await page.getByRole('button', { name: 'Send' }).isDisabled()).toBe(true)
+    expect(await page.getByRole('button', { name: 'Send', exact: true }).isDisabled()).toBe(true)
     // Enter sends; Shift+Enter starts a new line.
     await box.fill('Thanks!')
     await box.press('Shift+Enter')
@@ -350,6 +350,100 @@ describe('the inbox, media and analytics pages', () => {
     await page.locator('.ib-head').getByRole('button', { name: 'Done' }).click()
     await see(page.locator('.ib-pane .bubble'), 'First to reply')
     await see(page.locator('.ib-head').getByRole('button', { name: 'Done' }))
+    await page.close()
+  })
+
+  test('a comment shows the photo it is about, and a link to the post', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    await connectAll(c)
+    const png = await uploadPng(c, 'harbour.png')
+    const p = await c.ok('posts.save', {
+      channels: ['x'],
+      text: '',
+      media: [{ id: png.id }],
+      action: 'now',
+    })
+    const { remoteId, remoteUrl } = (await waitForPost(c, p.id, 'published')).targets[0]
+    up.state.xMentions = [
+      {
+        id: '6201',
+        text: 'Where was this taken?',
+        author_id: '701',
+        conversation_id: remoteId,
+        created_at: new Date().toISOString(),
+      },
+    ]
+    await c.ok('inbox.sync')
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'read', 'Reader')
+    await page.goto(s.base + 'inbox')
+    await page.locator('.th', { hasText: 'Where was this taken?' }).click()
+    const about = page.locator('.ib-pane .ctx')
+    await see(about, 'Your post on X')
+    await until(() =>
+      about.locator('img').evaluate((el) => (el as HTMLImageElement).naturalWidth > 0),
+    )
+    expect(await about.getByRole('link', { name: 'Open it there' }).getAttribute('href')).toBe(
+      remoteUrl,
+    )
+    await shot(page, '07b-inbox-photo')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await shot(page, '07c-inbox-photo-phone')
+    // Deleted here since: the comment stays, without them.
+    await c.ok('posts.remove', { id: p.id })
+    await until(async () => (await c.call('posts.get', { id: p.id })).status === 404)
+    await page.reload()
+    await page.locator('.th', { hasText: 'Where was this taken?' }).click()
+    await see(page.locator('.ib-pane .bubble'), 'Where was this taken?')
+    expect(await about.count()).toBe(0)
+    await page.close()
+  })
+
+  test('"Send and done" answers one comment and opens the next', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    await connectAll(c)
+    const p = await c.ok('posts.save', { channels: ['x'], text: 'Ask me', action: 'now' })
+    const conv = (await waitForPost(c, p.id, 'published')).targets[0].remoteId
+    up.state.xMentions = ['Which one?', 'How much?'].map((text, i) => ({
+      id: String(6100 + i),
+      text,
+      author_id: String(710 + i),
+      conversation_id: conv,
+      created_at: new Date(Date.now() + i).toISOString(),
+    }))
+    await c.ok('inbox.sync')
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'write', 'Answering')
+    await page.goto(s.base + 'inbox')
+    const pane = page.locator('.ib-pane')
+    await see(pane.locator('.bubble'), 'How much?')
+    const both = pane.getByRole('button', { name: 'Send and done' })
+    expect(await both.isDisabled()).toBe(true)
+    await page.locator('#reply-in').fill('Ten euros')
+    await shot(page, '07d-inbox-send-and-done')
+    // Not sent: it stays open, with the words.
+    up.fail['api.x.com/2/tweets'] = { status: 403, body: {}, method: 'POST', times: 1 }
+    await both.click()
+    await see(page.locator('.toast'), 'X')
+    await see(pane.locator('.bubble'), 'How much?')
+    expect(await page.locator('#reply-in').inputValue()).toBe('Ten euros')
+    await both.click()
+    await see(pane.locator('.bubble'), 'Which one?')
+    expect(await page.locator('#reply-in').inputValue()).toBe('')
+    const { threads } = await c.ok('inbox.threads', { filter: 'done' })
+    expect(threads.find((t: any) => t.snippet === 'Ten euros')).toMatchObject({ count: 2 })
+    // One that is done already has nothing left to finish.
+    await page.getByRole('button', { name: /^Done \d/ }).click()
+    await page.locator('.th', { hasText: 'Ten euros' }).click()
+    await see(pane.getByRole('button', { name: 'Reopen' }))
+    expect(await both.count()).toBe(0)
+    await page.setViewportSize({ width: 360, height: 780 })
+    await page.goto(s.base + 'inbox')
+    await page.locator('.th', { hasText: 'Which one?' }).click()
+    await see(both)
+    await shot(page, '07e-inbox-send-and-done-phone')
     await page.close()
   })
 
@@ -816,7 +910,7 @@ describe('the inbox, media and analytics pages', () => {
       }
       expect(await inView('Message 29')).toBe(true)
       await page.getByLabel('Reply').fill('Thanks, all')
-      await page.getByRole('button', { name: 'Send' }).click()
+      await page.getByRole('button', { name: 'Send', exact: true }).click()
       await see(page.locator('.bubble'), 'Thanks, all')
       await until(() => inView('Thanks, all'))
       up.state.xMentions.push(mention('long30', 'One more', 'long', 0))
@@ -901,7 +995,7 @@ describe('the inbox, media and analytics pages', () => {
       // 498 letters fit Mastodon's 500, but "@dee@other.example " goes first (counted as "@dee ").
       await page.locator('#reply-in').fill('a'.repeat(498))
       await see(page.locator('.reply-left'), /^3 over$/)
-      expect(await page.getByRole('button', { name: 'Send' }).isDisabled()).toBe(true)
+      expect(await page.getByRole('button', { name: 'Send', exact: true }).isDisabled()).toBe(true)
       // Naming them yourself counts once.
       await page.locator('#reply-in').fill(`@dee@other.example ${'a'.repeat(490)}`)
       await see(page.locator('.reply-left'), /^5 left$/)
@@ -1204,7 +1298,7 @@ describe('the inbox, media and analytics pages', () => {
     // Marked done, it is under Done: the counts say so.
     await rows.click()
     await see(page.locator('.msg'), 'Quán mở cửa')
-    await page.locator('.ib-pane').getByRole('button', { name: 'Done' }).click()
+    await page.locator('.ib-head').getByRole('button', { name: 'Done' }).click()
     await see(page.locator('.empty'), 'No conversation here has these words.')
     await page.getByRole('button', { name: 'Done 1', exact: true }).click()
     await see(rows, 'Hello again')
