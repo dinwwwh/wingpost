@@ -62,8 +62,13 @@ async function container(
   text: string,
   media: MediaFile[],
   replyTo?: string,
+  ai = false,
 ): Promise<string> {
-  const base = { text: text || undefined, reply_to_id: replyTo }
+  const base = {
+    text: text || undefined,
+    reply_to_id: replyTo,
+    is_made_with_ai: ai ? 'true' : undefined,
+  }
   if (!media.length) {
     const { id } = await api(ctx, `${user}/threads`, { media_type: 'TEXT', ...base }, 'POST')
     await ready(ctx, id, 'the text')
@@ -186,6 +191,7 @@ export const threads: Platform = {
   oauth: true,
   httpsCallback: true,
   threads: 'replies',
+  aiLabel: 'all',
   firstComment: true,
   // Photos go as JPEG copies at most 1440 px wide, the widest Threads shows, so any size works.
   media: {
@@ -243,7 +249,7 @@ export const threads: Platform = {
           )
         throw e
       }
-      const c = await container(ctx, userId, part.text, media, ids[i - 1]).catch(gone)
+      const c = await container(ctx, userId, part.text, media, ids[i - 1], part.ai).catch(gone)
       progress.sending(i)
       ids[i] = await send(ctx, userId, c, i > 0).catch(gone)
       progress.created(i, ids[i])

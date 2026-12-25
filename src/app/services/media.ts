@@ -51,6 +51,7 @@ function dto(m: MediaRow & { used?: number }) {
     height: m.height,
     seconds: m.seconds,
     cover: m.cover,
+    ai: m.ai,
     seeThrough: m.seeThrough,
     alt: m.alt,
     createdAt: m.createdAt,
@@ -263,6 +264,7 @@ export async function upload(
         height: dims?.height ?? video?.height ?? null,
         seconds: video?.seconds ?? null,
         seeThrough: see,
+        ai: await saysAi(dest),
         alt,
         fileKey: key,
         createdAt: inst.now(),
@@ -275,6 +277,18 @@ export async function upload(
     rmSync(part, { force: true })
     if (dest) for (const f of [dest, `${dest}.thumb.webp`]) rmSync(f, { force: true })
   }
+}
+
+/**
+ * True when the file itself says it was made with AI, as ChatGPT, Gemini, Firefly and others write
+ * into theirs (IPTC's "digital source type", in its XMP or its Content Credentials). One only
+ * touched up with AI says so with another word. It sits near the start or the end of the file.
+ */
+async function saysAi(path: string) {
+  const f = Bun.file(path)
+  for (const part of [f.slice(0, 4_000_000), f.slice(Math.max(4_000_000, f.size - 1_000_000))])
+    if (Buffer.from(await part.arrayBuffer()).includes('/trainedAlgorithmicMedia')) return true
+  return false
 }
 
 /**

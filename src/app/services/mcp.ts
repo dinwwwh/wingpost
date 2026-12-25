@@ -60,6 +60,12 @@ const postInput = z.strictObject({
   story: f.story.describe(
     'True: a story on Instagram or Facebook (channels with stories in list_channels), which shows one photo or video for 24 hours. No words go with it: text is then only a note to find it by',
   ),
+  made_with_ai: z
+    .boolean()
+    .optional()
+    .describe(
+      "True: its photos or video were made with AI and look real, so they go out with the platform's AI label (channels with ai_label in list_channels). Meta shows unlabelled ones to fewer people. Not for words written with AI. Left out: labelled when a file itself says it was made with AI",
+    ),
   media_ids: z
     .array(z.string())
     .max(posts.MAX_FILES)
@@ -144,6 +150,7 @@ const toSave = (
     thread: a.thread,
     firstComment: a.first_comment ?? null,
     story: a.story,
+    ai: a.made_with_ai,
     media: (a.media_ids ?? []).map((id) => ({ id })),
     action,
     ...more,
@@ -157,6 +164,7 @@ const fromPost = (p: posts.PostDTO): PostArgs => ({
   thread: p.thread,
   first_comment: p.firstComment,
   story: p.story,
+  made_with_ai: p.ai ?? undefined,
   media_ids: p.media.map((m) => m.id),
 })
 
@@ -194,6 +202,7 @@ const slim = (p: posts.PostDTO) => ({
   overrides: p.overrides,
   first_comment: p.firstComment,
   story: p.story,
+  made_with_ai: posts.madeWithAi(p, p.media),
   media: p.media.map((m) => m.id),
   updated_at: p.updatedAt,
   ...(p.status === 'deleting' && { takedown: takedownOf(p) }),
@@ -334,6 +343,7 @@ const ALL: Tool[] = [
         comment_limit: c.commentLimit,
         first_comment: c.firstComment,
         stories: c.stories,
+        ai_label: c.aiLabel,
         // An override without the link saves the person money.
         link_cost: c.linkCost ?? undefined,
       })),

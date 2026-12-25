@@ -26,6 +26,7 @@ import * as media from './media'
 import {
   counts,
   get as getPost,
+  madeWithAi,
   mediaOf,
   missed,
   missingFile,
@@ -124,6 +125,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
   const targets = inst.db.select().from(postTargets).where(eq(postTargets.postId, postId)).all()
   const rows = mediaOf(inst, [postId])
   const files = mediaFiles(inst, rows)
+  const ai = madeWithAi(post, rows)
   const gone = rows
     .map((m) => missingFile(inst, m))
     .filter(Boolean)
@@ -281,6 +283,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
           text,
           media: i ? [] : fitted,
           story: post.story,
+          ai: ai && !i,
         }))
         const res = await p.publish(ctx, parts, progress)
         set({

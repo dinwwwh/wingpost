@@ -99,6 +99,8 @@ export type PublishPart = {
   media: MediaFile[]
   /** Goes out as a story: its one photo or video, with no text. Only where the platform has `story`. */
   story?: boolean
+  /** Made with AI: goes out with the platform's label for it. Only with files, where it has `aiLabel`. */
+  ai?: boolean
 }
 
 /** The post's remote id and link; each item's id is reported through `progress.created`. */
@@ -322,6 +324,8 @@ export interface Platform {
   media: Media
   /** What the photo or video of a story may be, where stories can be posted (instead of `media`). */
   story?: Media
+  /** Has a label for photos and videos made with AI: on every post, or on all but photo stories. */
+  aiLabel?: 'all' | 'no photo stories'
 
   /** Checks the keys (and token) and returns the account. */
   test(ctx: PlatformCtx): Promise<Account>

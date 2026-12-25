@@ -614,6 +614,12 @@ function Side({ m, onDeleted }: { m: MediaItem; onDeleted: () => void }) {
             </dd>
           </>
         )}
+        {m.ai && (
+          <>
+            <dt>Made with</dt>
+            <dd>AI, the file says</dd>
+          </>
+        )}
         <dt>Added</dt>
         <dd>{shortDate(m.createdAt, tz)}</dd>
         <dt>Used in</dt>

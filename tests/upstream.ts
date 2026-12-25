@@ -147,7 +147,10 @@ export function startUpstream() {
     behind: false,
     fbVideos: {} as Record<string, { post: string; checks: number }>,
     /** Page stories, by post id: the photo's id, or the video's and how many bytes came. */
-    fbStories: {} as Record<string, { photo?: string; video?: string; bytes?: number }>,
+    fbStories: {} as Record<
+      string,
+      { photo?: string; video?: string; bytes?: number; ai?: boolean }
+    >,
     /** What Facebook says of a video once it has looked at it. */
     fbVideoStatus: { video_status: 'ready' } as any,
     fbPosts: [] as any[], // newest first
@@ -809,6 +812,7 @@ export function startUpstream() {
           const story = Object.entries(state.fbStories).find(([, x]) => x.video === body.video_id)
           if (!story?.[1].bytes)
             return json({ error: { message: 'No video was uploaded', code: 6000 } }, 400)
+          story[1].ai = body.is_ai_generated === 'true'
           return json({ success: true, post_id: story[0] })
         }
         const fbVideo = state.fbVideos[p.split('/').pop()!]
@@ -875,6 +879,14 @@ export function startUpstream() {
           const id = `c${++seq}`
           state.fbPosts.unshift({ id, under, message: body?.message, from: { id: '555' } })
           return json({ id })
+        }
+        // The AI label goes on a post already out, from v27.0 on.
+        if (/\/555_\d+$/.test(p) && req.method === 'POST') {
+          const post = state.fbPosts.find((x) => p === `/v27.0/${x.id}`)
+          if (!post || body?.is_ai_generated !== 'true')
+            return json({ error: { message: 'mock: unknown post change', code: 100 } }, 400)
+          post.ai = true
+          return json({ success: true })
         }
         if (/\/555_\d+$/.test(p)) {
           // Meta retired post_impressions (Nov 2025): asking for it fails the whole request.

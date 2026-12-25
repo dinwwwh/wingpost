@@ -21,6 +21,7 @@ import replySuggestion from './drizzle/0017_reply_suggestion.sql' with { type: '
 import problemsOnly from './drizzle/0018_problems_only.sql' with { type: 'text' }
 import stories from './drizzle/0019_stories.sql' with { type: 'text' }
 import videoCover from './drizzle/0020_video_cover.sql' with { type: 'text' }
+import madeWithAi from './drizzle/0021_made_with_ai.sql' with { type: 'text' }
 
 export const appMigrations: Migration[] = [
   { id: 'app:0000_init', up: init },
@@ -44,4 +45,5 @@ export const appMigrations: Migration[] = [
   { id: 'app:0018_problems_only', up: problemsOnly },
   { id: 'app:0019_stories', up: stories },
   { id: 'app:0020_video_cover', up: videoCover },
+  { id: 'app:0021_made_with_ai', up: madeWithAi },
 ]
