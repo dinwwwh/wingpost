@@ -42,6 +42,14 @@ const HSTART = 8,
   HEND = 22,
   HH = 44,
   CARD = 46
+/** The hours the week showed last on this device. */
+function savedHours(): [number, number] {
+  try {
+    const [a, b] = localStorage.getItem('cal:hours')!.split('-').map(Number)
+    if (a >= 0 && a <= HSTART && b >= HEND && b <= 24) return [a, b]
+  } catch {}
+  return [HSTART, HEND]
+}
 const hoursIn = (t: string) => {
   const [h, m] = t.split(':').map(Number)
   return h + m / 60
@@ -262,8 +270,22 @@ export function Calendar() {
   })
   const nowZ = zoned(new Date(), tz)
   const weekTimes = days.flatMap((d) => (byDay.get(d) ?? []).map((x) => hoursIn(x.at.time)))
-  const hStart = Math.min(HSTART, ...weekTimes.map(Math.floor)),
-    hEnd = Math.min(24, Math.max(HEND, ...weekTimes.map((h) => Math.ceil(h + CARD / HH))))
+  // While a week loads it shows the hours of the last one: posts at 6 AM each day would push the
+  // whole week down, away from under a click.
+  const lastHours = React.useRef(savedHours())
+  const [hStart, hEnd] = q.data
+    ? [
+        Math.min(HSTART, ...weekTimes.map(Math.floor)),
+        Math.min(24, Math.max(HEND, ...weekTimes.map((h) => Math.ceil(h + CARD / HH)))),
+      ]
+    : lastHours.current
+  React.useEffect(() => {
+    if (!q.data || view !== 'week') return
+    lastHours.current = [hStart, hEnd]
+    try {
+      localStorage.setItem('cal:hours', `${hStart}-${hEnd}`)
+    } catch {}
+  }, [q.data, view, hStart, hEnd])
   const hours = Array.from({ length: hEnd - hStart }, (_, i) => hStart + i)
   const nowH = hoursIn(nowZ.time)
 

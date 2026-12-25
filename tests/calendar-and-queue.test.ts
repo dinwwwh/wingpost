@@ -1088,6 +1088,37 @@ describe('the calendar and queue over time', () => {
     await page.context().close()
   })
 
+  test('a week with early posts does not jump down while it loads', async () => {
+    const api = await setUp('UTC')
+    const at = new Date(Date.now() + 3 * 86400_000)
+    at.setUTCHours(5, 0, 0, 0)
+    const p = await api.ok('posts.save', {
+      channels: ['x'],
+      text: 'Early bird',
+      action: 'schedule',
+      scheduledAt: at,
+    })
+    const page = await open(null)
+    const hours = page.locator('.hours .hl')
+    const week = s2.base + `?d=${at.toISOString().slice(0, 10)}`
+    await page.goto(week)
+    await see(page.locator('.ev', { hasText: 'Early bird' }))
+    // Opened again, its posts come late: its hours are there from the start.
+    const held = Promise.withResolvers<void>()
+    await page.route('**/api/rpc/posts/list', async (r) => (await held.promise, r.continue()))
+    await page.goto(week)
+    // 5 AM to 10 PM.
+    await until(async () => (await hours.count()) === 17)
+    held.resolve()
+    await see(page.locator('.ev', { hasText: 'Early bird' }))
+    expect(await hours.count()).toBe(17)
+    // Another week without early posts shows its own hours: from 8 AM.
+    await page.getByRole('button', { name: 'Next week' }).click()
+    await until(async () => (await hours.count()) === 14)
+    await api.ok('posts.remove', { id: p.id })
+    await page.context().close()
+  })
+
   test('a date in a spreadsheet is understood as people write it, also without a year', async () => {
     await setUp('UTC')
     const page = await open(new Date('2026-12-30T15:20:00Z'))
