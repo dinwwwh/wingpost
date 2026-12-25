@@ -1624,7 +1624,7 @@ describe('posts due since the backup a restore puts back', () => {
         )
       }
       rss()
-      await c.ok('feeds.add', { url, channels: ['x'], queue: true, text: '{title}' })
+      await c.ok('feeds.add', { url, channels: ['x'], become: 'queue', text: '{title}' })
       await s.stop()
       const file = join(tmp('wp-blog'), 'old.tar')
       expect((await runCli(s.dataDir, 'backup', file)).code).toBe(0)

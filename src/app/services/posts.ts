@@ -450,18 +450,21 @@ export function save(inst: Instance, actor: Actor, input: SaveInput): PostDTO {
 export function saveFrom(
   inst: Instance,
   from: string,
-  queue: boolean,
+  become: 'draft' | 'queue' | 'now',
   input: Pick<SaveInput, 'channels' | 'text' | 'media'>,
 ) {
-  const put = (action: 'queue' | 'draft') => {
-    const p = store(inst, { ...input, action }, from)
+  const put = (what: typeof become) => {
+    const action = what === 'now' ? 'schedule' : what
+    // Scheduled for now, not published now: a paused queue holds it.
+    const at = what === 'now' ? { scheduledAt: inst.now() } : {}
+    const p = store(inst, { ...input, ...at, action }, from)
     auditPost(inst, null, `post.${action}`, p)
     return p
   }
   try {
-    return put(queue ? 'queue' : 'draft')
+    return put(become)
   } catch (e) {
-    if (!queue || !(e instanceof UserError)) throw e
+    if (become === 'draft' || !(e instanceof UserError)) throw e
     return put('draft')
   }
 }

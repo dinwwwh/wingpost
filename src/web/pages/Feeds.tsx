@@ -5,8 +5,9 @@ import { Chips, TickChannels, useApp } from '../ctx'
 import { api, orpc } from '../lib'
 import { act, ConfirmButton, Seg, useOneAtATime } from '../ui'
 
-/** Blogs whose new articles become drafts, or posts in the queue. */
+/** Blogs whose new articles become drafts, posts in the queue, or posts right away. */
 type Feed = Awaited<ReturnType<typeof api.feeds.list>>[number]
+const GOES = { draft: 'As drafts', queue: 'To the queue', now: 'Right away' }
 
 export function Feeds() {
   const q = useQuery(orpc.feeds.list.queryOptions())
@@ -37,7 +38,7 @@ export function Feeds() {
                 <div className="grow feed">
                   <strong>{f.title}</strong>
                   <div className="muted small">
-                    {f.queue ? 'To the queue' : 'As drafts'}
+                    {GOES[f.become]}
                     {f.newest && `. Newest now: ${f.newest}`}
                   </div>
                   {f.error && <div className="err small">{f.error}</div>}
@@ -72,7 +73,7 @@ export function Feeds() {
 function EditFeed({ feed, onClose }: { feed?: Feed; onClose: () => void }) {
   const [url, setUrl] = React.useState('')
   const [sel, setSel] = React.useState(feed?.channels ?? [])
-  const [then, setThen] = React.useState<'draft' | 'queue'>(feed?.queue ? 'queue' : 'draft')
+  const [become, setBecome] = React.useState<Feed['become']>(feed?.become ?? 'draft')
   const [text, setText] = React.useState(feed?.text ?? '{title}\n\n{link}')
   const [saving, one] = useOneAtATime()
   const photo = useApp().state.channels.find((c) => sel.includes(c.id) && c.media.needed)
@@ -82,7 +83,7 @@ function EditFeed({ feed, onClose }: { feed?: Feed; onClose: () => void }) {
       onSubmit={(e) => {
         e.preventDefault()
         void one(async () => {
-          const input = { channels: sel, queue: then === 'queue', text }
+          const input = { channels: sel, become, text }
           const saved = feed
             ? act(api.feeds.change({ ...input, id: feed.id }), 'Saved for the articles to come')
             : act(api.feeds.add({ ...input, url }), 'Added. The next new article becomes a post.')
@@ -134,11 +135,12 @@ function EditFeed({ feed, onClose }: { feed?: Feed; onClose: () => void }) {
         <div>
           <Seg
             label="New articles become"
-            value={then}
-            onChange={setThen}
+            value={become}
+            onChange={setBecome}
             options={[
               ['draft', 'Drafts'],
               ['queue', 'Posts in the queue'],
+              ['now', 'Posts right away'],
             ]}
           />
         </div>
