@@ -495,6 +495,11 @@ describe('the web app', () => {
         expect(await page.locator('#code-in').inputValue()).toBe(code)
         expect(page.url()).toBe(own.base)
         expect(await page.getByText('Run this on your server').count()).toBe(0)
+        // An iPhone keeps a sign-in of its own for the Home Screen: said before the code is used.
+        expect(await page.getByText('Want Wingpost on your Home Screen').count()).toBe(
+          page === desk ? 0 : 1,
+        )
+        if (page !== desk) await shot(page, 'scanned')
         await page.getByRole('button', { name: 'Unlock workspace' }).click()
         await see(page.getByRole('heading', { name: 'Calendar' }))
       }
@@ -527,8 +532,23 @@ describe('the web app', () => {
       )
       await gone(shown)
       await see(desk.locator('.sess-row', { hasText: 'on iPhone' }), 'Draft')
+      // A phone signed in already is asked first, then has the new code's access.
+      const more = await own.code('write', 'My phone')
+      const again = await ctx.newPage()
+      await again.goto(`${own.base}#code=${more}`)
+      await see(again.getByText('This device is signed in already.'))
+      await shot(again, 'signed-in-already')
+      await again.getByRole('button', { name: 'Stay signed in as now' }).click()
+      await see(again.getByRole('heading', { name: 'Calendar' }))
+      await phone.goto('about:blank')
+      await phone.goto(`${own.base}#code=${more}`)
+      await phone.getByRole('button', { name: 'Unlock workspace' }).click()
+      await see(phone.getByRole('heading', { name: 'Calendar' }))
+      await desk.reload()
+      await see(desk.locator('.sess-row', { hasText: 'My phone' }), 'Write')
+      await gone(desk.locator('.sess-row', { hasText: 'on iPhone' }))
       // Scanned again, the code no longer works: it says so, and how to get another.
-      const late = await (await browser.newContext()).newPage()
+      const late = await (await browser.newContext({ ...devices['iPhone 13'] })).newPage()
       // Only Full access makes codes: any other session is shown the server's command.
       await signedIn(await own.code('write', 'Writer'), late)
       await late.goto(`${own.base}settings/access`)

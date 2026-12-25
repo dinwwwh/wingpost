@@ -194,9 +194,16 @@ export function createFetchHandler(opts: {
         },
       })
       // The app asks for its state while open: the sign-in cookie is renewed then, so a device used
-      // every day is never signed out by the cookie's 400 days running out.
+      // every day is never signed out by the cookie's 400 days running out. Not once another tab has
+      // signed out or in meanwhile: this one would come back in its place.
       const token = sessionToken(req)
-      if (matched && actor?.kind === 'session' && path === 'api/rpc/state' && token)
+      if (
+        matched &&
+        actor?.kind === 'session' &&
+        path === 'api/rpc/state' &&
+        token &&
+        inst.auth.active(actor)
+      )
         resHeaders.append('set-cookie', sessionCookie(baseUrl, req, token))
       if (matched) {
         resHeaders.forEach((v, k) => response.headers.append(k, v))

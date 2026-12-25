@@ -12,6 +12,14 @@ import { allows, type Scope } from '../core/scopes'
 
 export { addDays, fromZoned, isDate, zoned }
 
+/** A browser on an iPhone or iPad, not Wingpost opened from its Home Screen (which signs in by itself). */
+export const inIosBrowser = () =>
+  // Safari on an iPad says it is a Mac: a Mac with a touch screen is an iPad.
+  (/iPhone|iPad/.test(navigator.userAgent) ||
+    (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) &&
+  !matchMedia('(display-mode: standalone)').matches &&
+  !(navigator as any).standalone
+
 /** The app's base path, from the <base href> the server injects ("/" or "/wp/"). */
 export const BASE = new URL(document.baseURI).pathname
 /** Opens New post with the words after it. After a "#", so they are never sent to the server or logged. */

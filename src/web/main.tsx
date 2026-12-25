@@ -8,6 +8,7 @@ import { type AppCtx, channelsFor, Ctx, OfflineBar, RouteCtx, useApp, useRoute }
 import {
   allows,
   BASE,
+  codeFrom,
   errMsg,
   orpc,
   pollPosts,
@@ -72,13 +73,15 @@ function Root() {
     refetchOnWindowFocus: (q) => (q.state.data?.signedIn ? false : 'always'),
     refetchInterval: (q) => (q.state.status === 'error' ? 5000 : false),
   })
+  // Opened with a sign-in code from a QR code: asked about also where someone is signed in already.
+  const [code, setCode] = React.useState(() => !!codeFrom(location.hash))
   if (me.isLoading && !unanswered(me)) return null
   return (
     <RouteCtx.Provider value={{ path, go }}>
-      {me.data?.signedIn ? (
+      {me.data?.signedIn && !code ? (
         <Signed />
       ) : me.data ? (
-        <Unlock />
+        <Unlock signedIn={me.data.signedIn} close={() => setCode(false)} />
       ) : (
         <Unreachable retry={() => void me.refetch()} />
       )}

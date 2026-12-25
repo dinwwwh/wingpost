@@ -5,6 +5,8 @@ import {
   codeCmd,
   codeFrom,
   errMsg,
+  inIosBrowser,
+  queryClient,
   refresh,
   type Scope,
   SCOPE_HELP,
@@ -19,7 +21,8 @@ const asCode = (s: string) =>
     .replace(/[^A-Z0-9]/g, '')
     .slice(0, 6)
 
-export function Unlock() {
+/** Also shown where someone is signed in already, when they open it with a code. */
+export function Unlock({ signedIn, close }: { signedIn: boolean; close: () => void }) {
   const [scope, setScope] = React.useState<Scope>('full')
   const [code, setCode] = React.useState('')
   // Brought by a QR code: how to get one is only said if it turns out not to work.
@@ -55,6 +58,9 @@ export function Unlock() {
     setErr('')
     try {
       await api.auth.redeem({ code })
+      // Nothing the last session saw is shown to this one, which may have less access.
+      queryClient.removeQueries({ type: 'inactive' })
+      close()
       await refresh()
     } catch (x) {
       setErr(errMsg(x))
@@ -75,9 +81,18 @@ export function Unlock() {
         <h1 className="serif e-h1">Sign in to Wingpost</h1>
         <p className="muted e-lead">
           {scanned
-            ? 'Your one-time code is filled in.'
+            ? signedIn
+              ? 'This device is signed in already. The code signs it in again, with the access it was made for.'
+              : 'Your one-time code is filled in.'
             : 'No passwords. Get a one-time code from your server.'}
         </p>
+        {scanned && inIosBrowser() && (
+          // The Home Screen app has a sign-in of its own, and the code works once.
+          <p className="muted small e-or">
+            Want Wingpost on your Home Screen, with notifications? Add it first (Share › Add to Home
+            Screen), and enter this code there.
+          </p>
+        )}
         {!scanned && (
           <>
             <div className="e-step">
@@ -176,6 +191,11 @@ export function Unlock() {
             <button className="btn primary lg full" type="submit" disabled={busy} aria-busy={busy}>
               Unlock workspace <Icon n="arrow" />
             </button>
+            {signedIn && (
+              <button className="btn lg full" type="button" disabled={busy} onClick={close}>
+                Stay signed in as now
+              </button>
+            )}
           </form>
         </div>
       </main>
