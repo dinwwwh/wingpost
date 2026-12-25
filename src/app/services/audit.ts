@@ -53,6 +53,7 @@ export function auditPost(
     'post.move': `Moved ${what} to ${when(inst, p.scheduledAt)}`,
     'post.retry': `Retried ${what}`,
     'post.published': `Published ${what}`,
+    'post.reword': `Changed the text of the published post ${what}`,
     'post.failed': `Could not publish ${what}`,
   }
   inst.audit.add(

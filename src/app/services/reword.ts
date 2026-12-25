@@ -1,0 +1,111 @@
+import { and, eq } from 'drizzle-orm'
+import { z } from 'zod'
+
+import { BRAND } from '../../brand'
+import type { Actor } from '../../core/auth/provider'
+import { UserError } from '../../core/errors'
+import type { Instance } from '../../core/instance'
+import { ApiError, AuthExpiredError, platform, said } from '../platforms'
+import { posts, postTargets } from '../schema'
+import { auditPost, snip } from './audit'
+import * as channels from './channels'
+import { itemsOf } from './lost'
+import { get, problems, row, saveInput } from './posts'
+
+export const rewordInput = z.object({
+  id: z.string(),
+  /** The channels that get these words. */
+  channels: z.array(z.string()).min(1),
+  text: saveInput.shape.text,
+})
+
+/** Posts whose words are being changed right now. */
+const going = new Set<string>()
+
+/**
+ * Changes the words of a post that is out, on channels whose platform lets an app do that. What is
+ * kept for each channel is always what is up there: one that keeps its old words gets them as its
+ * own version. The later parts of a thread and the first comment stay as they are.
+ */
+export async function reword(inst: Instance, actor: Actor, input: z.infer<typeof rewordInput>) {
+  const { id, text } = input
+  const dto = get(inst, id)
+  if (dto.status !== 'published' || dto.story)
+    throw new UserError(
+      dto.story
+        ? 'A story has no text to change.'
+        : 'Only a published post has text to change here.',
+      'CONFLICT',
+    )
+  if (going.has(id)) throw new UserError('Its text is being changed right now.', 'CONFLICT')
+  const media = text.trim() ? [] : dto.media.map((m) => ({ id: m.id }))
+  const wrong = problems(inst, {
+    ...dto,
+    ...input,
+    id: undefined,
+    media,
+    action: 'now',
+    overrides: {},
+  })
+  if (wrong.length) throw new UserError(wrong.join(' '))
+
+  const post = row(inst, id)!
+  const targets = inst.db.select().from(postTargets).where(eq(postTargets.postId, id)).all()
+  const done = new Set<string>()
+  const failed: { name: string; error: string }[] = []
+  going.add(id)
+  try {
+    await Promise.all(
+      input.channels.map(async (ch) => {
+        const r = channels.row(inst, ch)
+        const p = platform(r.platform)
+        const { name } = p
+        const fail = (error: string) => failed.push({ name: channels.nameOf(inst, ch), error })
+        const tg = targets.find((t) => t.channelId === ch && t.status === 'published')
+        if (!tg?.remoteId) return fail('The post is not out there.')
+        if ((tg.textOverride ?? post.text) === text) return
+        if (!p.edit) return fail(`${name} does not let ${BRAND.name} change a post.`)
+        if (channels.fromOther(inst, r, tg))
+          return fail('It went out from the account this channel had before.')
+        const ctx = channels.ctxOf(inst, r)
+        try {
+          const [words] = itemsOf(p, { ...post, text }, { textOverride: null })
+          await p.edit(ctx, { ids: tg.remoteParts ?? [tg.remoteId], text: words })
+          done.add(ch)
+        } catch (e) {
+          const msg = said(e, ctx.log)
+          if (e instanceof AuthExpiredError) channels.markExpired(inst, ctx, msg)
+          fail(
+            e instanceof ApiError && e.status === 404 ? `The post is no longer on ${name}.` : msg,
+          )
+        }
+      }),
+    )
+  } finally {
+    going.delete(id)
+  }
+  if (!done.size) return { failed }
+  const changed = input.channels.filter((ch) => done.has(ch))
+
+  const main = targets.some((t) => t.textOverride === null && changed.includes(t.channelId))
+  inst.db.transaction((tx) => {
+    if (main) tx.update(posts).set({ text, updatedAt: inst.now() }).where(eq(posts.id, id)).run()
+    const now = main ? text : post.text
+    for (const t of targets) {
+      const words = changed.includes(t.channelId) ? text : (t.textOverride ?? post.text)
+      tx.update(postTargets)
+        .set({ textOverride: words === now ? null : words })
+        .where(and(eq(postTargets.postId, id), eq(postTargets.channelId, t.channelId)))
+        .run()
+    }
+  })
+  const before = targets.find((t) => changed.includes(t.channelId))?.textOverride ?? post.text
+  auditPost(
+    inst,
+    actor,
+    'post.reword',
+    { ...dto, text, channels: changed, targets: [] },
+    `It said “${snip(before)}”`,
+  )
+  return { failed }
+}

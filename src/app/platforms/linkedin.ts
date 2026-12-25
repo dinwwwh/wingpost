@@ -42,8 +42,10 @@ async function api(
   method = json === undefined ? 'GET' : 'POST',
 ): Promise<{ body: any; id: string | null }> {
   const res = await ctx.fetch(`${API}${path}`, {
-    method,
+    // Rest.li's own name for a change to some fields, sent as a POST.
+    method: method === 'PARTIAL_UPDATE' ? 'POST' : method,
     headers: {
+      ...(method === 'PARTIAL_UPDATE' && { 'x-restli-method': method }),
       'authorization': `Bearer ${tokenOf(ctx).token}`,
       ...(path.startsWith('/rest/') && { 'linkedin-version': VERSION }),
       'x-restli-protocol-version': '2.0.0',
@@ -416,6 +418,15 @@ export const linkedin: Platform = {
     }
     return { id: urn, url: postUrl(urn) }
   },
+
+  edit: (ctx, { ids, text }) =>
+    api(
+      ctx,
+      `/rest/posts/${encodeURIComponent(ids[0])}`,
+      { patch: { $set: { commentary: littleText(text) || ' ' } } },
+      'LinkedIn edit',
+      'PARTIAL_UPDATE',
+    ),
 
   async remove(ctx, { id: urn, i }) {
     // Its comments (the thread, the first comment) go with the post.

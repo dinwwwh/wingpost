@@ -2354,3 +2354,19 @@ textarea,
 .pv + .cover {
   margin-top: 12px;
 }
+
+/* New text for a post that is out. */
+.reword-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.reword-box textarea {
+  height: auto;
+  padding: 8px 10px;
+  line-height: 1.5;
+  resize: vertical;
+}
+.reword p {
+  margin: 0;
+}

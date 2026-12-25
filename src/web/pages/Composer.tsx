@@ -44,6 +44,7 @@ import {
 } from '../ui'
 import { Thumb, useUploads, withWords } from './Media'
 import { Preview } from './Preview'
+import { canReword, Reword } from './Reword'
 import { SavedTexts } from './SavedTexts'
 
 type M = {
@@ -352,6 +353,7 @@ function Editor({
   const [fail, setFail] = React.useState<{ msg: string; key: string } | null>(null)
   // A failed save says why where the person can see it, not below the fold.
   const errBox = React.useRef<HTMLDivElement>(null)
+  const [rewording, setRewording] = React.useState(false)
   const [busy, setBusy] = React.useState(false)
   const { percent, upload, cancel } = useUploads()
   const uploading = percent !== null
@@ -697,6 +699,15 @@ function Editor({
                   </a>
                 ))}
             </div>
+          )}
+          {rewording && (
+            <Reword
+              post={post!}
+              busy={busy}
+              setBusy={setBusy}
+              onDone={onClose}
+              onCancel={() => setRewording(false)}
+            />
           )}
           <div className="cm-sec">
             <div className="cm-label">
@@ -1287,6 +1298,11 @@ function Editor({
           >
             <Icon n="trash" /> Delete
           </ConfirmButton>
+        )}
+        {post && canWrite && !rewording && canReword(post, state.channels) && (
+          <button type="button" className="ghost" onClick={() => setRewording(true)}>
+            <Icon n="edit" /> Edit text
+          </button>
         )}
         {post && canDraft && (
           <button

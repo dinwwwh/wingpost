@@ -264,6 +264,23 @@ export const mastodon: Platform = {
     return { id: ids[0], url: acct && `${server(ctx).origin}/@${acct}/${ids[0]}` }
   },
 
+  async edit(ctx, { ids: [id], text }) {
+    const what = 'Mastodon edit'
+    const st = await api(ctx, `/api/v1/statuses/${id}`, { what })
+    // What is left out of an edit is taken off the post: its files and warning are sent back.
+    await api(ctx, `/api/v1/statuses/${id}`, {
+      method: 'PUT',
+      json: {
+        status: text,
+        media_ids: st.media_attachments?.map((m: any) => m.id),
+        sensitive: st.sensitive,
+        spoiler_text: st.spoiler_text,
+        language: st.language ?? undefined,
+      },
+      what,
+    })
+  },
+
   async remove(ctx, { id }) {
     await api(ctx, `/api/v1/statuses/${id}`, { method: 'DELETE', what: 'Mastodon delete' }).catch(
       (e) => {

@@ -533,6 +533,153 @@ describe('saving a post that is partly out', () => {
   })
 })
 
+describe('changing the words of a published post', () => {
+  let s: Server
+  let up: ReturnType<typeof startUpstream>
+  let c: Client
+  beforeAll(async () => {
+    up = startUpstream()
+    s = await startServer({ upstream: up.url })
+    c = await signIn(s, 'full', 'Laptop')
+    await connectAll(c)
+    await connectMastodon(c)
+    await connectLinkedIn(c)
+    await connectTelegram(c)
+    await connectDiscord(c)
+  })
+  afterAll(async () => {
+    await s.stop()
+    void up.stop()
+  })
+  const can = ['facebook', 'mastodon', 'linkedin', 'telegram', 'discord']
+  const publish = async (post: object) => {
+    const p = await c.ok('posts.save', { action: 'now', ...post })
+    up.state.edits.length = 0
+    return waitForPost(c, p.id, 'published')
+  }
+  const idOf = (p: any, ch: string) => p.targets.find((t: any) => t.channelId === ch).remoteId
+  const words = async (id: string) => {
+    const p = await c.ok('posts.get', { id })
+    return { text: p.text, own: p.overrides }
+  }
+
+  test('a typo is put right on the platforms that let an app do it, and the others keep what they show', async () => {
+    const p = await publish({ channels: ['x', 'bluesky', ...can], text: 'Big nwes (today)' })
+    const r = await c.ok('posts.reword', { id: p.id, channels: can, text: 'Big news (today)' })
+    expect(r.failed).toEqual([])
+    expect(up.state.edits.toSorted((a, b) => a.on.localeCompare(b.on))).toEqual([
+      { on: 'discord', id: idOf(p, 'discord'), text: 'Big news (today)' },
+      { on: 'facebook', id: idOf(p, 'facebook'), text: 'Big news (today)' },
+      // LinkedIn reads brackets as markup unless they are escaped.
+      { on: 'linkedin', id: idOf(p, 'linkedin'), text: 'Big news \\(today\\)' },
+      { on: 'mastodon', id: idOf(p, 'mastodon'), text: 'Big news (today)', files: undefined },
+      { on: 'telegram', id: idOf(p, 'telegram'), text: 'Big news (today)', files: false },
+    ])
+    expect(await words(p.id)).toEqual({
+      text: 'Big news (today)',
+      own: { x: 'Big nwes (today)', bluesky: 'Big nwes (today)' },
+    })
+    const [log] = await c.ok<any[]>('audit.list', { action: 'post.reword' })
+    expect(log.summary).toBe(
+      'Changed the text of the published post “Big news (today)” on Facebook, Mastodon, LinkedIn, Telegram, and Discord. It said “Big nwes (today)”',
+    )
+    // The same words again: no platform is asked.
+    up.state.edits.length = 0
+    await c.ok('posts.reword', { id: p.id, channels: can, text: 'Big news (today)' })
+    expect(up.state.edits).toEqual([])
+  })
+
+  test('the photo stays, and words under it that are too long for Telegram are refused', async () => {
+    const photo = await uploadPng(c, 'stays.png')
+    const p = await publish({
+      channels: ['mastodon', 'telegram'],
+      text: 'Wiht a photo',
+      media: [{ id: photo.id }],
+    })
+    await c.ok('posts.reword', {
+      id: p.id,
+      channels: ['mastodon', 'telegram'],
+      text: 'With a photo',
+    })
+    expect(up.state.edits).toContainEqual({
+      on: 'mastodon',
+      id: idOf(p, 'mastodon'),
+      text: 'With a photo',
+      files: [expect.any(String)],
+    })
+    expect(up.state.edits).toContainEqual({
+      on: 'telegram',
+      id: idOf(p, 'telegram'),
+      text: 'With a photo',
+      files: true,
+    })
+    const r = await c.ok('posts.reword', {
+      id: p.id,
+      channels: ['telegram'],
+      text: 'a'.repeat(1025),
+    })
+    expect(r.failed).toEqual([
+      {
+        name: 'Telegram',
+        error: 'Telegram takes up to 1024 characters under a photo or video.',
+      },
+    ])
+    expect((await words(p.id)).text).toBe('With a photo')
+  })
+
+  test('a channel that says no keeps its old words here too, and a second try reaches only that one', async () => {
+    const p = await publish({ channels: ['facebook', 'mastodon', 'discord'], text: 'Teh plan' })
+    up.fail[idOf(p, 'facebook')] = {
+      status: 400,
+      body: { error: { code: 200, message: '(#200) Permissions error' } },
+      method: 'POST',
+    }
+    up.fail[`/messages/${idOf(p, 'discord')}`] = {
+      status: 404,
+      body: { message: 'Unknown Message', code: 10008 },
+      method: 'PATCH',
+    }
+    const fix = { id: p.id, channels: ['facebook', 'mastodon', 'discord'], text: 'The plan' }
+    const { failed } = await c.ok('posts.reword', fix)
+    expect(failed).toHaveLength(2)
+    expect(failed).toContainEqual({
+      name: 'Discord',
+      error: 'The post is no longer on Discord.',
+    })
+    expect(failed).toContainEqual({
+      name: 'Facebook',
+      error: expect.stringContaining('Permissions error'),
+    })
+    expect(await words(p.id)).toEqual({
+      text: 'The plan',
+      own: { facebook: 'Teh plan', discord: 'Teh plan' },
+    })
+    up.state.edits.length = 0
+    expect((await c.ok('posts.reword', fix)).failed).toEqual([])
+    expect(up.state.edits.map((x) => x.on).toSorted()).toEqual(['discord', 'facebook'])
+    expect(await words(p.id)).toEqual({ text: 'The plan', own: {} })
+  })
+
+  test('a post not out yet, a platform that cannot, and empty or too long words are refused', async () => {
+    const draft = await c.ok('posts.save', { channels: ['mastodon'], text: 'Hi', action: 'draft' })
+    const p = await publish({ channels: ['x', 'mastodon'], text: 'Short' })
+    const refused = async (input: object) => (await c.call('posts.reword', input)).error?.message
+    expect(await refused({ id: draft.id, channels: ['mastodon'], text: 'Ho' })).toBe(
+      'Only a published post has text to change here.',
+    )
+    expect(await refused({ id: p.id, channels: ['mastodon'], text: ' ' })).toBe(
+      'Write the post first.',
+    )
+    expect(await refused({ id: p.id, channels: ['mastodon'], text: 'a'.repeat(501) })).toContain(
+      'too long',
+    )
+    const { failed } = await c.ok('posts.reword', { id: p.id, channels: ['x'], text: 'Shorter' })
+    expect(failed).toEqual([{ name: 'X', error: 'X does not let Wingpost change a post.' }])
+    expect(up.state.edits).toEqual([])
+    expect((await words(p.id)).text).toBe('Short')
+  })
+})
+
 describe('deleting a published post', () => {
   let s: Server
   let up: ReturnType<typeof startUpstream>
