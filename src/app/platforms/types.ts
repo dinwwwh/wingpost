@@ -97,6 +97,13 @@ export const named = (m: MediaFile) => new File([m.file], fileName(m), { type: m
 /** Two or more answers to vote on, for a number of days. */
 export type Poll = { options: string[]; days: 1 | 3 | 7 }
 
+/** How a poll stands: its votes, and each answer's share of them (0 to 1), in order. */
+export type Votes = { total: number; shares: number[] }
+export const votesOf = (counts: number[]): Votes => {
+  const total = counts.reduce((n, x) => n + x, 0)
+  return { total, shares: counts.map((n) => (total ? n / total : 0)) }
+}
+
 export type PublishPart = {
   text: string
   media: MediaFile[]
@@ -400,6 +407,8 @@ export interface Platform {
   replyMention?(replyRef: string): string | undefined
   /** A content warning a reply carries over (Mastodon); it counts against the limit too. */
   replyWarning?(replyRef: string): string | undefined
+  /** Reads the votes in the poll of a post, where the platform tells them. Null: the post is gone. */
+  votes?(ctx: PlatformCtx, remoteId: string): Promise<Votes | null>
   metrics?(ctx: PlatformCtx, remoteIds: string[]): Promise<Record<string, Metrics>>
   /** False when the platform does not count impressions, so Analytics says so. */
   impressions?: boolean

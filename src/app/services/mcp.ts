@@ -20,6 +20,7 @@ import * as media from './media'
 import * as posts from './posts'
 import { reword, rewordInput } from './reword'
 import { queuePaused, tz } from './settings'
+import { votes } from './votes'
 
 type Tool = {
   id: string
@@ -747,6 +748,31 @@ const ALL: Tool[] = [
     run: (inst, a) => {
       if (a.channel) channels.row(inst, a.channel) // an unknown id says so, not all zeros
       return analytics.report(inst, { days: a.days ?? 30, channel: a.channel })
+    },
+  },
+  {
+    id: 'get_poll_votes',
+    desc: 'Read how the poll in a published post stands on each channel. LinkedIn and Telegram do not tell',
+    scope: 'read',
+    input: z.strictObject({ id: z.string().describe('Post id from list_posts') }),
+    run: async (inst, a) => {
+      const { poll, targets } = posts.get(inst, a.id)
+      if (!poll) throw new UserError('This post has no poll.')
+      const out = targets.filter((t) => t.status === 'published')
+      const one = async (channel: string) => {
+        try {
+          const { total, shares } = await votes(inst, a.id, channel)
+          const answers = poll.options.map((text, i) => ({
+            text,
+            percent: Math.round(shares[i] * 1000) / 10,
+          }))
+          return { channel, total, answers }
+        } catch (e) {
+          if (e instanceof UserError) return { channel, error: e.message }
+          throw e
+        }
+      }
+      return { channels: await Promise.all(out.map((t) => one(t.channelId))) }
     },
   },
 ]

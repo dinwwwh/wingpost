@@ -11,6 +11,7 @@ import {
   type Platform,
   type PlatformCtx,
   SetupError,
+  votesOf,
 } from './types'
 
 /** Where a webhook's message can be seen, once test() knows the server and channel. */
@@ -74,14 +75,21 @@ async function call(
   }
 }
 
-/** Changes a message (with `json`) or deletes it. False when it is gone. */
-async function onMessage(ctx: PlatformCtx, what: string, id: string, first: string, json?: object) {
+/** Reads a message, changes it (with `json`) or deletes it. False when it is gone. */
+async function onMessage(
+  ctx: PlatformCtx,
+  what: string,
+  method: 'GET' | 'PATCH' | 'DELETE',
+  id: string,
+  first: string,
+  json?: object,
+) {
   const u = hook(ctx)
   u.pathname = `${u.pathname.replace(/\/$/, '')}/messages/${id}`
   // In a forum channel each message is in the post's own thread, whose id is its first message's.
   if ((ctx.token as Token | undefined)?.forum) u.searchParams.set('thread_id', first)
   const res = await ctx.fetch(u, {
-    method: json ? 'PATCH' : 'DELETE',
+    method,
     ...(json && {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(json),
@@ -94,8 +102,7 @@ async function onMessage(ctx: PlatformCtx, what: string, id: string, first: stri
       'Discord says this webhook no longer exists. Paste a new webhook URL.',
     )
   const secs = Number((await peekJson(res)).retry_after ?? 0)
-  await jsonOrThrow(res, what, Number.isFinite(secs) ? secs * 1000 : 0)
-  return true
+  return (await jsonOrThrow(res, what, Number.isFinite(secs) ? secs * 1000 : 0)) ?? true
 }
 
 export const discord: Platform = {
@@ -235,12 +242,20 @@ export const discord: Platform = {
 
   async edit(ctx, { ids: [id], text }) {
     const json = { content: discordText(text), allowed_mentions: { parse: ['users'] } }
-    if (!(await onMessage(ctx, 'Discord edit', id, id, json)))
+    if (!(await onMessage(ctx, 'Discord edit', 'PATCH', id, id, json)))
       throw new ApiError('The message is gone', 404)
   },
 
   async remove(ctx, { id, first }) {
     // One deleted on Discord already is done.
-    await onMessage(ctx, 'Discord delete', id, first)
+    await onMessage(ctx, 'Discord delete', 'DELETE', id, first)
+  },
+
+  async votes(ctx, id) {
+    const { poll } = await onMessage(ctx, 'Discord poll', 'GET', id, id)
+    const counts = new Map<number, number>(
+      poll?.results?.answer_counts?.map((x: any) => [x.id, x.count]),
+    )
+    return poll ? votesOf(poll.answers.map((a: any) => counts.get(a.answer_id) ?? 0)) : null
   },
 }

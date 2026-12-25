@@ -659,6 +659,7 @@ function Editor({
               : 'Edit post'
   // What the previewed channel is sent: the post, then its thread posts (or all in one).
   const pvParts = pvC ? textFor(pvC.threads, ov[pvC.id] ?? text, sentThread) : []
+  const pvOut = post?.targets.find((t) => t.channelId === pvId && t.status === 'published')
   const failCh = post?.targets?.find((t) => t.status === 'failed')
   const chan = (id?: string) => state.channels.find((c) => c.id === id)
   const failC = chan(failCh?.channelId)
@@ -1234,17 +1235,19 @@ function Editor({
                   onChange={setPoll}
                 />
               )}
-              <p className="muted small">
-                {!poll
-                  ? `Followers pick one of your answers. Goes to ${names(pollC)}.`
-                  : [
-                      askC.length > 0 &&
-                        `The last line of the post is the question on ${names(askC)}.`,
-                      endC.length > 0 && `${names(endC)} decides itself when a poll ends.`,
-                    ]
-                      .filter(Boolean)
-                      .join(' ')}
-              </p>
+              {!readOnly && (
+                <p className="muted small">
+                  {!poll
+                    ? `Followers pick one of your answers. Goes to ${names(pollC)}.`
+                    : [
+                        askC.length > 0 &&
+                          `The last line of the post is the question on ${names(askC)}.`,
+                        endC.length > 0 && `On ${names(endC)} the platform decides when it ends.`,
+                      ]
+                        .filter(Boolean)
+                        .join(' ')}
+                </p>
+              )}
             </div>
           )}
           {canSwipe && (!readOnly || carousel) && (
@@ -1394,6 +1397,12 @@ function Editor({
                   ? {
                       ...asked,
                       ...(pvC.poll.question && askFor(pvC.threads, ov[pvC.id] ?? text, sentThread)),
+                      out: pvOut && {
+                        id: post!.id,
+                        channel: pvC.id,
+                        since: new Date(pvOut.publishedAt ?? post!.publishedAt ?? 0),
+                        votes: pvC.poll.votes,
+                      },
                     }
                   : null
               }

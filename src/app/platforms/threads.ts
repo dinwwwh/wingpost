@@ -339,6 +339,15 @@ export const threads: Platform = {
     return { id: await send(ctx, userId, c) }
   },
 
+  async votes(ctx, id) {
+    const parts = ['a', 'b', 'c', 'd'].map((x) => `option_${x}_votes_percentage`)
+    const fields = `poll_attachment{total_votes,${parts.join()}}`
+    const { poll_attachment: poll } = await api(ctx, id, { fields }, 'GET', 'Threads poll')
+    return poll
+      ? { total: poll.total_votes ?? 0, shares: parts.map((k) => Number(poll[k] ?? 0)) }
+      : null
+  },
+
   metrics: (ctx, ids) =>
     metricsOf(ctx, 'threads', ids, async (id) => {
       const n = insights(

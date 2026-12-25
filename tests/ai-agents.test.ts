@@ -245,10 +245,11 @@ describe('AI agents over MCP', () => {
       'list_media',
       'view_media',
       'get_analytics',
+      'get_poll_votes',
     ])
     expect(await names(draftT)).toContain('create_draft')
     expect(await names(draftT)).not.toContain('publish_now')
-    expect(await names(fullT)).toHaveLength(18)
+    expect(await names(fullT)).toHaveLength(19)
     // Every id an agent passes says which tool it comes from.
     const tools = (await fullT('tools/list')).body.result.tools
     for (const tool of tools)

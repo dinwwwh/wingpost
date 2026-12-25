@@ -2447,9 +2447,21 @@ textarea,
   padding: 0 14px 12px;
 }
 .pv-answer {
+  position: relative;
+  display: flex;
+  gap: 8px;
+  overflow: hidden;
   min-height: 34px;
   padding: 6px 12px;
   border: 1px solid var(--line2);
   border-radius: 8px;
   overflow-wrap: anywhere;
+}
+.pv-share {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--sch-bg);
+}
+.pv-answer > :not(.pv-share) {
+  position: relative;
 }
