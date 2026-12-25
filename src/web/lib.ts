@@ -160,7 +160,22 @@ export { allows, type Scope, SCOPE_LABEL, SCOPES } from '../core/scopes'
  * notifications, for this session. A subscription made for another key (before a restore, or for
  * another server) gets nothing, so it is made again.
  */
-export async function subscribe(reg: ServiceWorkerRegistration) {
+/** This device hears only of what went wrong. Kept here, so it holds after signing in again. */
+const ONLY = 'push:problems-only'
+export function problemsOnly() {
+  try {
+    return localStorage.getItem(ONLY) === '1'
+  } catch {
+    return false
+  }
+}
+export function setProblemsOnly(on: boolean) {
+  try {
+    localStorage.setItem(ONLY, on ? '1' : '')
+  } catch {}
+}
+
+export async function subscribe(reg: ServiceWorkerRegistration, only = problemsOnly()) {
   const { key } = await api.push.publicKey()
   const raw = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), (c) =>
     c.charCodeAt(0),
@@ -173,7 +188,7 @@ export async function subscribe(reg: ServiceWorkerRegistration) {
   }
   sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw })
   const j = sub.toJSON() as any
-  return api.push.subscribe({ endpoint: j.endpoint, keys: j.keys })
+  return api.push.subscribe({ endpoint: j.endpoint, keys: j.keys, problemsOnly: only })
 }
 
 let again: { who: string; done: Promise<void> } | undefined

@@ -402,6 +402,7 @@ async function tellEmpty(inst: Instance, postId: string) {
     }`,
     url: inst.url(draft ? 'queue?filter=draft' : 'queue'),
     tag: 'queue-empty',
+    news: true,
   })
 }
 

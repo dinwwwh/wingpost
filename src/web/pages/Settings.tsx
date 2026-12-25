@@ -10,11 +10,13 @@ import {
   initial,
   NEW_POST,
   orpc,
+  problemsOnly,
   pushAgain,
   type Scope,
   SCOPE_HELP,
   SCOPE_LABEL,
   SCOPES,
+  setProblemsOnly,
   shortDate,
   signOut,
   type State,
@@ -255,6 +257,7 @@ function pushStart(): PushStatus {
 function Notifications() {
   const { state } = useApp()
   const [status, setStatus] = React.useState(pushStart)
+  const [only, setOnly] = React.useState(problemsOnly)
   React.useEffect(() => {
     if (status !== 'off') return
     ;(async () => {
@@ -273,6 +276,16 @@ function Notifications() {
       setStatus('on')
       toast('Notifications are on')
     } catch (e) {
+      toastError(e)
+    }
+  }
+  async function change(v: boolean) {
+    setOnly(v)
+    try {
+      await subscribe(await navigator.serviceWorker.ready, v)
+      setProblemsOnly(v)
+    } catch (e) {
+      setOnly(!v)
       toastError(e)
     }
   }
@@ -311,12 +324,20 @@ function Notifications() {
                 'On iPhone and iPad, add Wingpost to your Home Screen first (Share › Add to Home Screen), then open it from there to turn on notifications.',
               'off':
                 'Get a notification when someone replies, a post fails to publish, your queue is empty, or an AI assistant wrote something for you to look over. The app icon shows how many replies are unread.',
-              'on': 'This device gets a notification for new replies, failed posts, an empty queue, and what AI assistants write for you to look over.',
+              'on': only
+                ? 'This device gets a notification only when something goes wrong, such as a failed post or a channel that signed you out.'
+                : 'This device gets a notification for new replies, failed posts, an empty queue, and what AI assistants write for you to look over.',
               'denied':
                 'Notifications are blocked for this site. Allow them in your browser settings to turn them on.',
             }[status]
           }
         </p>
+        {status === 'on' && (
+          <div className="row push-only">
+            <span className="grow">Only when something goes wrong</span>
+            <Switch on={only} onChange={change} label="Only when something goes wrong" />
+          </div>
+        )}
       </div>
       {status === 'on' && (
         <div className="card-f">

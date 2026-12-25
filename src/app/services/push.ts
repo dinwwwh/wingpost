@@ -34,22 +34,27 @@ function vapid(inst: Instance): Vapid {
 
 export const publicKey = (inst: Instance) => vapid(inst).publicKey
 
-/** True when this device was not getting notifications for this session before. */
+/** What the activity log says of it, or null when nothing changed for this session. */
 export function subscribe(
   inst: Instance,
-  sub: { endpoint: string; keys: { p256dh: string; auth: string } },
+  sub: { endpoint: string; keys: { p256dh: string; auth: string }; problemsOnly?: boolean },
   sessionId: string,
-): boolean {
+): string | null {
   const u = new URL(sub.endpoint)
   if (u.protocol !== 'https:') throw new UserError('Push endpoint must be https')
-  const keys = { p256dh: sub.keys.p256dh, auth: sub.keys.auth, sessionId }
+  const { problemsOnly } = sub
+  const keys = { p256dh: sub.keys.p256dh, auth: sub.keys.auth, sessionId, problemsOnly }
   const had = inst.db.select().from(pushSubs).where(eq(pushSubs.endpoint, sub.endpoint)).get()
   inst.db
     .insert(pushSubs)
     .values({ endpoint: sub.endpoint, ...keys, createdAt: inst.now() })
     .onConflictDoUpdate({ target: pushSubs.endpoint, set: keys })
     .run()
-  return had?.sessionId !== sessionId
+  if (had?.sessionId !== sessionId) return 'Turned on notifications'
+  if (problemsOnly === undefined || problemsOnly === had.problemsOnly) return null
+  return problemsOnly
+    ? 'Set notifications to only when something goes wrong'
+    : 'Set notifications to everything'
 }
 
 /**
@@ -128,6 +133,8 @@ type PushMessage = {
   url?: string
   badge?: number
   tag?: string
+  /** Good to know, but nothing went wrong: a device can leave these out. */
+  news?: boolean
 }
 
 type Sub = typeof pushSubs.$inferSelect
@@ -190,7 +197,13 @@ export async function notify(inst: Instance, msg: PushMessage, session?: string)
   const subs = inst.db
     .select()
     .from(pushSubs)
-    .where(session ? eq(pushSubs.sessionId, session) : undefined)
+    .where(
+      session
+        ? eq(pushSubs.sessionId, session)
+        : msg.news
+          ? eq(pushSubs.problemsOnly, false)
+          : undefined,
+    )
     .all()
   const jwt = vapidSigner(inst, vapid(inst))
   let n = 0

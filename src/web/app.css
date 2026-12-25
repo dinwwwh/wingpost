@@ -2305,3 +2305,8 @@ textarea,
 .replybar > .muted {
   flex: 1;
 }
+
+/* Settings › General: what this device hears of. */
+.push-only {
+  margin-top: 12px;
+}
