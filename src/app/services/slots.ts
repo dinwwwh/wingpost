@@ -1,6 +1,6 @@
 // Posting times: which of them are free, for "Add to queue" and "Open times".
 
-import { and, eq, inArray, ne } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, ne, or } from 'drizzle-orm'
 
 import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
@@ -17,14 +17,14 @@ const DAYS_AHEAD = 120
 /** The later times of a post that repeats, from `from` (not before now) until `to`: 120 at most. */
 export function laterTimes(
   inst: Instance,
-  p: { scheduledAt: Date | null; repeat: Repeat | null },
+  p: { scheduledAt: Date | null; repeat: Repeat | null; repeatFrom: Date | null },
   from: Date,
   to: Date,
 ) {
   const zone = tz(inst)
   const start = new Date(Math.max(+from - 1, +inst.now()))
   const times: Date[] = []
-  let at = p.scheduledAt
+  let at = p.repeatFrom ?? p.scheduledAt
   while (at && p.repeat && times.length < DAYS_AHEAD) {
     at = nextRepeat(at, p.repeat, zone, at > start ? at : start)
     if (!at || at >= to) break
@@ -49,12 +49,20 @@ function timesFor(inst: Instance, ids: string[]): string[] {
 function taken(inst: Instance, ids: string[], exceptPost?: string): Set<number> {
   if (!ids.length) return new Set()
   const rows = inst.db
-    .selectDistinct({ id: posts.id, scheduledAt: posts.scheduledAt, repeat: posts.repeat })
+    .selectDistinct({
+      id: posts.id,
+      scheduledAt: posts.scheduledAt,
+      repeat: posts.repeat,
+      repeatFrom: posts.repeatFrom,
+    })
     .from(posts)
     .innerJoin(postTargets, eq(postTargets.postId, posts.id))
     .where(
       and(
-        inArray(posts.status, ['scheduled', 'publishing']),
+        or(
+          inArray(posts.status, ['scheduled', 'publishing']),
+          and(eq(posts.status, 'failed'), isNotNull(posts.repeat)),
+        ),
         inArray(postTargets.channelId, ids),
         // A channel the post is out on already gets nothing at that time.
         ne(postTargets.status, 'published'),

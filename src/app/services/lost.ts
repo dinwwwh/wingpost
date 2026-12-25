@@ -157,12 +157,13 @@ function takeOver(inst: Instance, replaced: string) {
         FROM old.post_targets AS o
         WHERE o.post_id = t.post_id AND o.channel_id = t.channel_id AND t.status <> 'published'
           AND (o.status = 'published' OR o.remote_parts IS NOT NULL OR o.sending IS NOT NULL)`)
-      // One that repeats is finished by its next run, which also plans the next one.
+      // One that repeats is finished by its next run, which also plans the next one (`repeatDue`
+      // does when it had failed).
       db.run(`
         UPDATE posts
         SET status = 'published', fail_reason = NULL,
           published_at = (SELECT max(published_at) FROM post_targets WHERE post_id = posts.id)
-        WHERE status <> 'published' AND repeat IS NULL
+        WHERE status <> 'published' AND (repeat IS NULL OR status = 'failed')
           AND id IN (SELECT post_id FROM post_targets GROUP BY post_id HAVING min(status = 'published'))`)
       // Changed since the backup: before it went out, or there afterwards.
       db.run(`

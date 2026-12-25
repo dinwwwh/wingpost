@@ -119,17 +119,17 @@ describe('problems sent to a chat', () => {
 
   test('one that cannot be reached for a while gets it later, and Settings says why', async () => {
     await c.ok('push.saveHook', { url: NTFY })
-    up.fail['ntfy.push.example/my-secret-topic'] = { status: 503, body: {}, times: 1 }
+    up.fail['ntfy.push.example/my-secret-topic'] = { status: 503, body: {}, times: 1000 }
     await failAPost('Hello')
-    await until(async () => (await c.ok('push.hook')).error)
-    expect((await c.ok('push.hook')).error).toContain('503')
+    await until(async () => (await c.ok('push.hook')).error?.includes('503'))
+    delete up.fail['ntfy.push.example/my-secret-topic']
     await until(async () => {
       const db = serverDb(s)
       db.run("UPDATE jobs SET run_at = 0 WHERE kind = 'push.again' AND status = 'pending'")
       db.close()
-      return sentTo('/my-secret-topic').length > 2
+      return (await c.ok('push.hook')).error === null
     })
-    await until(async () => (await c.ok('push.hook')).error === null)
+    expect(words(sentTo('/my-secret-topic').at(-1))).toStartWith('A post failed\n')
 
     // A topic that is gone is not asked again and again.
     up.clear()

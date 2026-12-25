@@ -228,13 +228,25 @@ export function list(
   return load(inst, (limit === 'all' ? q : q.limit(limit)).all())
 }
 
-/** Scheduled posts that repeat, as they will be at each later time from `from` until `to`. */
+/** Posts that repeat and are not out, as they will be at each later time from `from` until `to`. */
 export function repeats(
   inst: Instance,
   { from, to, ...opts }: { from: Date; to: Date; channels?: string[] },
 ) {
-  return list(inst, { ...opts, repeating: true, to, status: ['scheduled'], limit: 'all' }).flatMap(
-    (p) => laterTimes(inst, p, from, to).map((scheduledAt) => ({ ...p, scheduledAt })),
+  const all = list(inst, {
+    ...opts,
+    repeating: true,
+    to,
+    status: ['scheduled', 'failed'],
+    limit: 'all',
+  })
+  return all.flatMap((p) =>
+    laterTimes(inst, p, from, to).map((scheduledAt) => ({
+      ...p,
+      status: 'scheduled' as const,
+      failReason: null,
+      scheduledAt,
+    })),
   )
 }
 
@@ -626,6 +638,9 @@ function store(inst: Instance, raw: SaveInput, createdBy: string): PostDTO {
   // Left out: as it was. Null: cleared.
   let at: Date | null =
     input.scheduledAt === undefined ? (existing?.scheduledAt ?? null) : input.scheduledAt
+  // Published now, a post that repeats goes out again at its usual time.
+  const sameTime = input.action !== 'queue' && +(at ?? 0) === +(existing?.scheduledAt ?? 0)
+  const repeatFrom = (sameTime && existing?.repeatFrom) || (input.action === 'now' ? at : null)
   if (input.action !== 'draft') {
     const errs = problems(inst, input)
     if (errs.length) throw new UserError(errs.join(' '))
@@ -660,6 +675,7 @@ function store(inst: Instance, raw: SaveInput, createdBy: string): PostDTO {
     replyFrom: input.replyFrom === undefined ? (existing?.replyFrom ?? null) : input.replyFrom,
     warning: input.warning === undefined ? (existing?.warning ?? null) : input.warning || null,
     repeat: input.repeat === undefined ? (existing?.repeat ?? null) : input.repeat,
+    repeatFrom,
     scheduledAt: at,
     // An edit without a key (an agent's) marks the key: the composer's save sent again after a lost
     // answer then finds the post changed, rather than make it again or write over it.
@@ -778,15 +794,38 @@ const queuePublish = (inst: Instance, id: string, at: Date, atOnce = false) =>
     { runAt: at, dedupeKey: `post:${id}`, maxAttempts: ATTEMPTS },
   )
 
+/** When a post that repeats goes out again: its next time still to come. */
+const againAt = (inst: Instance, p: PostRow) =>
+  p.repeat &&
+  nextRepeat(p.repeatFrom ?? p.scheduledAt ?? inst.now(), p.repeat, tz(inst), inst.now())
+
 /**
- * A post that repeats is done, out or failed: a copy of it, scheduled for the next time still to
- * come, repeats from now on. So one post waits at a time, and an edit counts for all after it.
+ * A post that repeats failed. It goes on repeating, so once it is mended all later ones are too.
+ * Not mended by its next time, a copy of it goes out then.
  */
-export function repeatLater(inst: Instance, id: string) {
+export function repeatFailed(inst: Instance, id: string) {
+  const at = againAt(inst, must(inst, id))
+  if (at)
+    inst.jobs.enqueue(
+      'post.repeat',
+      { postId: id, at: +at },
+      { runAt: at, dedupeKey: `repeat:${id}` },
+    )
+}
+export function repeatDue(inst: Instance, id: string, at: Date) {
+  // Published: a restore found that it went out after all.
+  if (['failed', 'published'].includes(row(inst, id)?.status ?? '')) repeatLater(inst, id, at)
+}
+
+/**
+ * A post that repeats is out: a copy of it, scheduled for the next time still to come, repeats
+ * from now on. So one post waits at a time, and an edit counts for all after it.
+ */
+export function repeatLater(inst: Instance, id: string, due?: Date) {
   const { repeat, ...p } = must(inst, id)
   if (!repeat) return
   const t = inst.now()
-  const at = nextRepeat(p.scheduledAt ?? t, repeat, tz(inst), t)
+  const at = due ?? againAt(inst, { ...p, repeat })
   const on = inst.db
     .select({ channelId: postTargets.channelId, textOverride: postTargets.textOverride })
     .from(postTargets)
@@ -803,6 +842,7 @@ export function repeatLater(inst: Instance, id: string) {
         id: postId,
         status: 'scheduled',
         repeat,
+        repeatFrom: null,
         scheduledAt: at,
         publishedAt: null,
         failReason: null,
@@ -891,7 +931,7 @@ export function move(inst: Instance, actor: Actor, id: string, at: Date) {
       // an old "Trying again at …" no longer applies. Not one that may be out already ("Not sure
       // X got the post"): only Retry sends that again.
       tx.update(posts)
-        .set({ scheduledAt: at, failReason: null, updatedAt: inst.now() })
+        .set({ scheduledAt: at, repeatFrom: null, failReason: null, updatedAt: inst.now() })
         .where(eq(posts.id, id))
         .run()
       tx.update(postTargets)
@@ -1010,7 +1050,14 @@ function reschedule(inst: Instance, id: string, at: Date, unsure = true) {
       )
       .run()
     tx.update(posts)
-      .set({ status: 'scheduled', failReason: null, scheduledAt: at, updatedAt: inst.now() })
+      .set({
+        status: 'scheduled',
+        failReason: null,
+        scheduledAt: at,
+        // Tried again now, it still repeats at its usual time.
+        repeatFrom: unsure ? sql`coalesce(${posts.repeatFrom}, ${posts.scheduledAt})` : null,
+        updatedAt: inst.now(),
+      })
       .where(eq(posts.id, id))
       .run()
   })

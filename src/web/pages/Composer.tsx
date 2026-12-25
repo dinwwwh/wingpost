@@ -415,7 +415,9 @@ function Editor({
       : isNaN(+at)
         ? undefined
         : at
-  const again = repeat && when ? nextRepeat(when, repeat, tz, when) : null
+  // One tried again keeps to its usual time, unless it is given another.
+  const usual = (when === post?.scheduledAt && post?.repeatFrom) || when
+  const again = repeat && usual ? nextRepeat(usual, repeat, tz, usual) : null
   const echo = selC.filter((c) => c.look === 'x' || c.look === 'facebook')
   const untimed = !!post && !post.scheduledAt && date === first[0] && time === first[1]
   const input = (action: 'draft' | 'schedule' | 'now' | 'queue') => ({
@@ -1192,7 +1194,9 @@ function Editor({
                 ? 'Click again to take it down everywhere'
                 : post.targets.some((t) => t.sending !== null)
                   ? 'Click again. If it is out, it is taken down.'
-                  : undefined
+                  : post.repeat
+                    ? 'Click again. It stops repeating too.'
+                    : undefined
             }
             onConfirm={() => void del()}
           >

@@ -76,8 +76,10 @@ export const posts = sqliteTable(
     replyFrom: text({ enum: REPLY_FROM }),
     /** Words shown in place of the post until it is opened, where the platform has them (Mastodon). */
     warning: text(),
-    /** Goes out again: once it is out (or failed), a copy due at the next time takes this over. */
+    /** Goes out again: once it is out, a copy due at the next time takes this over. */
     repeat: text({ enum: REPEATS }),
+    /** The time its repeats keep to, when it goes out at another: published at once, or tried again. */
+    repeatFrom: integer({ mode: 'timestamp_ms' }),
     scheduledAt: integer({ mode: 'timestamp_ms' }),
     publishedAt: integer({ mode: 'timestamp_ms' }),
     failReason: text(),

@@ -30,7 +30,15 @@ import {
 } from './lost'
 import * as media from './media'
 import { missingFile, row as postRow, shownAs } from './post-rules'
-import { counts, get as getPost, mediaOf, missed, overdue, repeatLater } from './posts'
+import {
+  counts,
+  get as getPost,
+  mediaOf,
+  missed,
+  overdue,
+  repeatFailed,
+  repeatLater,
+} from './posts'
 import { notify } from './push'
 import { queuePaused, tz } from './settings'
 
@@ -497,6 +505,6 @@ export function markFailed(inst: Instance, postId: string, reason: string) {
       .get()
     if (!r) return
     auditPost(inst, null, 'post.failed', getPost(inst, postId), reason.split('\n')[0].slice(0, 200))
-    repeatLater(inst, postId)
+    repeatFailed(inst, postId)
   })
 }
