@@ -704,6 +704,70 @@ describe('the web app', () => {
     await ctx.close()
   })
 
+  test('once a post is scheduled and no device gets notifications, the Queue asks once to turn them on', async () => {
+    const own = await startServer({ upstream: up.url })
+    try {
+      const c = await signIn(own)
+      await c.ok('settings.finishSetup')
+      await connectAll(c)
+      /** A browser that was never asked, whose person answers `says`. */
+      const enter = async (says: string) => {
+        const { ctx } = await pushBrowser()
+        await ctx.addInitScript((says) => {
+          let now = 'default'
+          Object.defineProperty(Notification, 'permission', { get: () => now })
+          Notification.requestPermission = async () => (now = says) as any
+        }, says)
+        const page = track(await ctx.newPage())
+        await page.goto(own.base + 'queue')
+        await page.locator('#code-in').fill(await own.code('full', `Says ${says}`))
+        await page.getByRole('button', { name: 'Unlock workspace' }).click()
+        await see(page.getByRole('heading', { name: 'Queue' }))
+        return page
+      }
+      const ask = (p: Page) => p.getByText('Get a notification on this device when a post fails?')
+      // Nothing scheduled: nothing to ask about.
+      const page = await enter('default')
+      await see(page.getByText('Nothing here yet.'))
+      expect(await ask(page).count()).toBe(0)
+      const scheduledAt = new Date(Date.now() + 864e5)
+      await c.ok('posts.save', {
+        channels: ['x'],
+        text: 'Tomorrow',
+        action: 'schedule',
+        scheduledAt,
+      })
+      await page.reload()
+      await see(ask(page))
+      await shot(page, 'ask-notifications')
+      await page.setViewportSize({ width: 390, height: 844 })
+      await shot(page, 'ask-notifications-phone')
+      // Closing the browser's question is no answer. "No thanks" is, also after a reload.
+      await page.getByRole('button', { name: 'Turn on' }).click()
+      await see(ask(page))
+      await page.getByRole('button', { name: 'No thanks' }).click()
+      await gone(ask(page))
+      await page.reload()
+      await see(page.getByText('Tomorrow'))
+      expect(await ask(page).count()).toBe(0)
+      await page.context().close()
+
+      const yes = await enter('granted')
+      await yes.getByRole('button', { name: 'Turn on' }).click()
+      await see(yes.locator('.toast'), 'Notifications are on')
+      await gone(ask(yes))
+      expect((await c.ok('state')).notified).toBe(true)
+      await yes.context().close()
+      // One device hears of it: no other is asked.
+      const other = await enter('granted')
+      await see(other.getByText('Tomorrow'))
+      expect(await ask(other).count()).toBe(0)
+      await other.context().close()
+    } finally {
+      await own.stop()
+    }
+  })
+
   test('a device can hear only of what goes wrong, also after signing in again', async () => {
     const own = await startServer({ upstream: up.url })
     const { ctx, sub } = await pushBrowser()

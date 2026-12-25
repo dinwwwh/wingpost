@@ -6,6 +6,7 @@ import {
   Chips,
   DiskFullBar,
   FailBar,
+  NotifyBar,
   PausedBar,
   ReconnectBar,
   setQueuePaused,
@@ -215,6 +216,7 @@ export function Queue() {
       <DiskFullBar />
       <BackupBar />
       <PausedBar />
+      <NotifyBar />
       {sheet && <Sheet onClose={() => setSheet(false)} />}
       {slotsOpen && (
         <section className="qslots" aria-label="Posting times">

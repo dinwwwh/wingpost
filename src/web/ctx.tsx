@@ -8,15 +8,17 @@ import {
   canPost,
   initial,
   plural,
+  pushStart,
   queryClient,
   type Scope,
   type State,
+  turnOnPush,
   unreachable,
   url,
   whenInText,
 } from './lib'
 import type { ComposeInit } from './pages/Composer'
-import { act, daysLeft, Icon, STATUS_LABEL, Tile } from './ui'
+import { act, daysLeft, Icon, STATUS_LABEL, Tile, toast, toastError } from './ui'
 
 export const RouteCtx = React.createContext<{ path: string; go: (p: string) => void }>({
   path: '',
@@ -237,6 +239,56 @@ export function PausedBar() {
           {resume('Resume and publish now', 'now')}
         </>
       )}
+    </div>
+  )
+}
+
+const NO_PUSH = 'push:no-thanks'
+
+/**
+ * Once posts are scheduled and no device gets notifications: asks to turn them on here, or a
+ * failed post waits unseen until the app is opened. Decided as the page opens, so it never
+ * pushes the page down later.
+ */
+export function NotifyBar() {
+  const { state, canWrite } = useApp()
+  const [ask, setAsk] = React.useState(() => {
+    if (state.notified || !canWrite || !(state.counts.scheduled || state.counts.failed))
+      return false
+    try {
+      // Asked before by the browser: this device has its answer.
+      if (pushStart() !== 'off' || Notification.permission !== 'default') return false
+      return !localStorage.getItem(NO_PUSH)
+    } catch {
+      return false
+    }
+  })
+  if (!ask) return null
+  async function turnOn() {
+    try {
+      const p = await turnOnPush()
+      // Closing the browser's question is no answer: the bar stays.
+      if (p !== 'default') setAsk(false)
+      if (p === 'granted') toast('Notifications are on')
+    } catch (e) {
+      toastError(e)
+    }
+  }
+  function no() {
+    setAsk(false)
+    try {
+      localStorage.setItem(NO_PUSH, '1')
+    } catch {}
+  }
+  return (
+    <div className="ask-bar" role="status">
+      <span className="grow">Get a notification on this device when a post fails?</span>
+      <button type="button" className="btn sm" onClick={no}>
+        No thanks
+      </button>
+      <button type="button" className="btn sm primary" onClick={() => void turnOn()}>
+        Turn on
+      </button>
     </div>
   )
 }
