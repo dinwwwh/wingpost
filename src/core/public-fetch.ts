@@ -112,7 +112,7 @@ async function openFinal(
       u = new URL(to, u)
       continue
     }
-    if (!r.ok) throw new Error(`Could not download ${url} (${r.status}).`)
+    if (!r.ok) throw new Error(`${u.host} answered with an error (${r.status}).`)
     if (!cut && Number(r.headers.get('content-length') ?? 0) > maxBytes)
       throw new Error('The file is too large.')
     let size = 0
