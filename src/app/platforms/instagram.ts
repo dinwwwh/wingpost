@@ -225,6 +225,7 @@ export function instagramPosting(meta: MetaApi) {
     media: MEDIA,
     story: STORY,
     aiLabel: 'all',
+    covers: true,
     inboxEvery: 15,
 
     async publish(ctx, parts, progress) {

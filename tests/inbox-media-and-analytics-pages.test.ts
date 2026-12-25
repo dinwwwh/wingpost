@@ -1089,6 +1089,7 @@ describe('the inbox, media and analytics pages', () => {
     const c = await signIn(s, 'full', 'API')
     await c.ok('settings.finishSetup')
     await connectInstagram(c)
+    await connectAll(c)
     const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
     await login(page, 'full', 'Studio')
     await page.goto(s.base + 'media')
@@ -1121,7 +1122,7 @@ describe('the inbox, media and analytics pages', () => {
     expect(log.summary).toBe('Changed the cover of oven.mp4')
     // In the composer, under Instagram's preview.
     const p = await c.ok('posts.save', {
-      channels: ['instagram'],
+      channels: ['instagram', 'facebook', 'x'],
       text: 'Fresh',
       media: [{ id: film.id }],
       action: 'draft',
@@ -1129,14 +1130,22 @@ describe('the inbox, media and analytics pages', () => {
     await page.goto(`${s.base}?post=${p.id}`)
     const dialog = page.getByRole('dialog')
     const inPost = dialog.getByRole('slider', { name: 'Cover' })
+    const preview = (on: string) => dialog.getByRole('button', { name: `Preview on ${on}` }).click()
+    await preview('Instagram')
     expect(await inPost.inputValue()).toBe('3')
     await inPost.fill('2.5')
     await until(async () => (await c.ok('posts.get', { id: p.id })).media[0].cover === 2.5)
     await shot(page, '09d-cover-in-post')
+    // Also under Facebook's preview, but not under X's, which picks its own.
+    await preview('X')
+    await until(async () => (await inPost.count()) === 0)
+    await preview('Facebook')
+    await see(inPost)
     // It is the file's, not a change to the post still to save.
     await page.keyboard.press('Escape')
     await page.goto(`${s.base}?post=${p.id}`)
-    await see(dialog.getByRole('slider', { name: 'Cover' }))
+    await preview('Instagram')
+    await see(inPost)
     expect(await page.locator('.toast', { hasText: 'Restored' }).count()).toBe(0)
     await page.close()
     await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })

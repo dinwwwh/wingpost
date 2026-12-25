@@ -1333,6 +1333,42 @@ describe('publishing a post', () => {
     expect(await same(onLinkedIn)).toBe(true)
   })
 
+  test('a video goes to Facebook, LinkedIn and Mastodon with the cover picked for it', async () => {
+    await connectLinkedIn(c)
+    await connectMastodon(c)
+    const clip = await uploadMp4(c)
+    const send = async () => {
+      up.clear()
+      const p = await c.ok('posts.save', {
+        channels: ['facebook', 'linkedin', 'mastodon'],
+        text: `Out of the oven ${Bun.randomUUIDv7()}`,
+        media: [{ id: clip.id }],
+        action: 'now',
+      })
+      const out = await waitForPost(c, p.id, 'published')
+      expect(out.targets.map((t: any) => t.error)).toEqual([null, null, null])
+      const sent = (end: string) => up.find((x) => x.path.endsWith(end) && !!x.body)
+      return {
+        facebook: sent('/555/videos')[0].body.thumb,
+        linkedin: sent('/dms-uploads/cover')[0],
+        mastodon: sent('/api/v2/media')[0].body.thumbnail,
+      }
+    }
+    // One from an AI agent has none: each platform picks its own.
+    expect(await send()).toEqual({} as any)
+    expect((await sendStill(c, clip.id, photo(1600, 900, false, true), 2)).status).toBe(200)
+    const { facebook, linkedin, mastodon } = await send()
+    for (const cover of [facebook, new Blob([linkedin.body]), mastodon])
+      expect(await new Bun.Image(await cover.bytes()).metadata()).toMatchObject({
+        format: 'jpeg',
+        width: 1080,
+      })
+    expect(linkedin.headers['media-type-family']).toBe('STILLIMAGE')
+    // LinkedIn does without it, should it refuse the picture.
+    up.fail['www.linkedin.com/dms-uploads/cover'] = { status: 400, body: {} }
+    await send()
+  })
+
   test('a video X cannot process fails at once, without spending more tries', async () => {
     const v = await uploadMp4(c)
     up.fail['api.x.com/2/media/upload'] = {

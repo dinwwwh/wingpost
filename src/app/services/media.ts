@@ -648,7 +648,7 @@ export async function setStill(
   const had = await inst.files.file(name).exists()
   const out = await oneAtATime(async () =>
     new Bun.Image(await picture.bytes(), LIMIT)
-      .resize(640, 640, { fit: 'inside', withoutEnlargement: true })
+      .resize(1080, 1080, { fit: 'inside', withoutEnlargement: true })
       .webp({ quality: 75 })
       .blob()
       .catch(() => null),
@@ -667,12 +667,12 @@ export async function still(inst: Instance, key: string) {
   return (await f.exists()) ? f : null
 }
 
-/** A video's still as Telegram takes it: a JPEG at most 320 px on its long side. */
-export async function stillAsJpeg(inst: Instance, key: string) {
+/** A video's still as platforms take it: a JPEG at most `side` px long. */
+export async function stillAsJpeg(inst: Instance, key: string, side = 1080) {
   const f = await still(inst, key)
   if (!f) return null
   return new Bun.Image(await f.bytes())
-    .resize(320, 320, { fit: 'inside', withoutEnlargement: true })
+    .resize(side, side, { fit: 'inside', withoutEnlargement: true })
     .jpeg({ quality: 80 })
     .blob()
     .catch(() => null)

@@ -67,6 +67,7 @@ export function Preview({
 }) {
   const { tz, canDraft } = useApp()
   const files = pickMedia(media, c.media)
+  const video = React.useRef<HTMLVideoElement>(null)
   const bare = LINKS_BARE.includes(c.look)
   // A card shows where there are no files, and also beside them on Discord, and under Telegram
   // text too long for a caption (sent as its own message). Instagram links nothing in a caption.
@@ -92,21 +93,32 @@ export function Preview({
     files,
     card,
     caption: c.media.caption,
+    video,
   }
   if (story) return <Story p={p} />
   // The post, its thread posts, then the first comment: each layout shows them its own way.
   const all = [parts[0] ?? '', ...parts.slice(1), ...(firstComment?.trim() ? [firstComment] : [])]
   return (
-    <div className={`pv pv-p-${c.look}`}>
-      {c.threads === 'replies' && <Feed p={p} parts={all} />}
-      {c.threads === 'comments' && <CardPost p={p} parts={all} />}
-      {c.threads === 'messages' && <Discord p={p} parts={all} />}
-      {c.look === 'instagram' ? (
-        <Instagram p={p} parts={all} onCover={onCover} />
-      ) : (
-        c.threads === false && <Telegram p={p} parts={all} />
+    <>
+      <div className={`pv pv-p-${c.look}`}>
+        {c.threads === 'replies' && <Feed p={p} parts={all} />}
+        {c.threads === 'comments' && <CardPost p={p} parts={all} />}
+        {c.threads === 'messages' && <Discord p={p} parts={all} />}
+        {c.look === 'instagram' ? (
+          <Instagram p={p} parts={all} />
+        ) : (
+          c.threads === false && <Telegram p={p} parts={all} />
+        )}
+      </div>
+      {c.covers && files.length === 1 && files[0].kind === 'video' && onCover && (
+        <PickCover
+          key={`${c.id}:${files[0].id}`}
+          m={files[0]}
+          video={video}
+          onSaved={(at) => onCover(files[0].id, at)}
+        />
       )}
-    </div>
+    </>
   )
 }
 
@@ -123,6 +135,8 @@ type Look = {
   files: PvMedia[]
   card: Card | null | undefined
   caption?: number
+  /** The post's one video, to show a moment of. */
+  video: React.Ref<HTMLVideoElement>
 }
 
 /** What a link card says, once typing pauses on a link. */
@@ -288,7 +302,7 @@ const Av = ({ p, size }: { p: Look; size?: 32 | 48 }) => (
 /** The photos or video, else the link card. */
 const Attached = ({ p }: { p: Look }) => (
   <>
-    <Gallery id={p.id} files={p.files} />
+    <Gallery p={p} />
     {p.card && <LinkCard id={p.id} card={p.card} />}
   </>
 )
@@ -399,13 +413,13 @@ function Pic({
   )
 }
 
-function Gallery({ id, files }: { id: string; files: PvMedia[] }) {
+function Gallery({ p: { id, files, video } }: { p: Look }) {
   if (!files.length) return null
   const alt = id === 'x' || id === 'bluesky' || id === 'mastodon'
   if (files.length === 1)
     return (
       <div className="pvm pvm-one">
-        <Pic m={files[0]} alt={alt} />
+        <Pic m={files[0]} alt={alt} video={video} />
       </div>
     )
   // X and Bluesky show five photos or more as a row too.
@@ -656,7 +670,7 @@ function Telegram({ p, parts: [text] }: { p: Look; parts: string[] }) {
       <div className="pvt-msgs">
         {p.files.length > 0 && (
           <div className="pvt-bubble pvt-media">
-            <Gallery id={p.id} files={p.files} />
+            <Gallery p={p} />
             {!split && <Clamp id={p.id} text={text} />}
             {meta}
           </div>
@@ -716,16 +730,7 @@ function Story({ p }: { p: Look }) {
 }
 
 /** Instagram: the photo or reel first (a carousel one photo at a time), the caption after the name, the first comment under it. */
-function Instagram({
-  p,
-  parts: [text, ...comments],
-  onCover,
-}: {
-  p: Look
-  parts: string[]
-  onCover?: (id: string, at: number) => void
-}) {
-  const video = React.useRef<HTMLVideoElement>(null)
+function Instagram({ p, parts: [text, ...comments] }: { p: Look; parts: string[] }) {
   const user = p.handle.replace(/^@/, '') || p.name
   const [picked, setAt] = React.useState(0)
   const n = p.files.length
@@ -744,7 +749,7 @@ function Instagram({
       {n ? (
         <div className="pvm pvm-one pvi-pics">
           {/* It gives the shape, also while another one covers it. */}
-          <Pic key={p.files[0].id} m={p.files[0]} alt={false} covered={at > 0} video={video} />
+          <Pic key={p.files[0].id} m={p.files[0]} alt={false} covered={at > 0} video={p.video} />
           {at > 0 && (
             <div className="pvi-over">
               <Pic key={p.files[at].id} m={p.files[at]} alt={false} />
@@ -773,14 +778,6 @@ function Instagram({
         </div>
       ) : (
         <div className="pvi-none muted small">Instagram needs a photo or video.</div>
-      )}
-      {n === 1 && p.files[0].kind === 'video' && onCover && (
-        <PickCover
-          key={`${p.files[0].id}-cover`}
-          m={p.files[0]}
-          video={video}
-          onSaved={(at) => onCover(p.files[0].id, at)}
-        />
       )}
       {n > 1 && (
         <div className="pvi-dots" role="img" aria-label={`Photo ${at + 1} of ${n}`}>

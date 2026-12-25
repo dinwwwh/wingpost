@@ -85,7 +85,7 @@ async function showMoment(v: HTMLVideoElement, at: number) {
 
 /** What a video shows now, as a small JPEG. */
 function frameOf(v: HTMLVideoElement): Promise<Blob | null> {
-  const small = Math.min(1, 640 / Math.max(v.videoWidth, v.videoHeight))
+  const small = Math.min(1, 1080 / Math.max(v.videoWidth, v.videoHeight))
   const c = document.createElement('canvas')
   c.width = Math.round(v.videoWidth * small)
   c.height = Math.round(v.videoHeight * small)
@@ -180,7 +180,8 @@ export function PickCover({
         onChange={(e) => void pick(Number(e.target.value))}
       />
       <span className="fhelp">
-        What Instagram and Telegram show before the video plays. Other platforms pick their own.
+        What Instagram, Facebook, LinkedIn, Mastodon and Telegram show before the video plays. Other
+        platforms pick their own.
       </span>
     </label>
   )
