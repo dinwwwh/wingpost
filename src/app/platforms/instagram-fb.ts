@@ -108,6 +108,31 @@ const tokenOf = (ctx: PlatformCtx) => login.tokenOf(ctx) as Token
 export const instagramFb: Platform = {
   ...instagramPosting(login),
   poll: { options: 4, option: 25, files: true, ownEnd: true },
+  // Only songs Meta has cleared for other apps, so fewer than in the Instagram app.
+  music: {
+    async find(ctx, words) {
+      const { audio = [] } = await login.api(
+        ctx,
+        'ig_audio',
+        {
+          audio_type: 'music',
+          user_id: tokenOf(ctx).userId,
+          search_query: words || undefined,
+        },
+        'GET',
+        'Instagram music',
+      )
+      return audio.map((a: any) => ({
+        id: String(a.audio_id),
+        title: a.title ?? '',
+        artist: a.display_artist ?? '',
+        seconds: Math.round((a.duration_in_ms ?? 0) / 1000),
+      }))
+    },
+    link: async (ctx, id) =>
+      (await login.api(ctx, id, { user_id: tokenOf(ctx).userId }, 'GET', 'Instagram music'))
+        .download_url ?? null,
+  },
   async votes(ctx, id) {
     const { poll_attachment: poll } = await login.api(
       ctx,

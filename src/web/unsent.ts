@@ -1,4 +1,4 @@
-import type { Poll } from '../app/platforms/types'
+import type { Music, Poll } from '../app/platforms/types'
 import type { Repeat } from '../app/time'
 import { BASE, type Post } from './lib'
 
@@ -28,6 +28,7 @@ export type Copy = Pick<
   | 'collaborators'
   | 'tags'
   | 'trial'
+  | 'music'
   | 'warning'
   | 'repeat'
 > & {
@@ -52,6 +53,7 @@ export type Unsent = {
   collabs?: string
   tags?: string
   trial?: boolean
+  music?: Music
   warning?: string
   repeat?: Repeat
   channels?: string[]
@@ -102,6 +104,7 @@ export const asSaved = (post: Copy): Unsent => ({
   collabs: withAt(post.collaborators) || undefined,
   tags: withAt(post.tags) || undefined,
   trial: post.trial || undefined,
+  music: post.music ?? undefined,
   warning: post.warning ?? undefined,
   repeat: post.repeat ?? undefined,
   channels: post.channels.toSorted(),

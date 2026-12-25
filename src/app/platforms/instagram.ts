@@ -363,6 +363,14 @@ export function instagramPosting(meta: MetaApi) {
               trial_params: post.trial
                 ? JSON.stringify({ graduation_strategy: 'SS_PERFORMANCE' })
                 : undefined,
+              // 1 is the least it takes.
+              audio_configuration:
+                post.music &&
+                JSON.stringify({
+                  audio_id: post.music.id,
+                  audio_volume: 100,
+                  video_volume: post.music.only ? 1 : 100,
+                }),
               // Else its cover is the first frame, often a black one.
               thumb_offset: one.cover == null ? undefined : String(Math.round(one.cover * 1000)),
             },

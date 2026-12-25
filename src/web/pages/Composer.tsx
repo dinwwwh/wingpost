@@ -56,6 +56,7 @@ import {
   writeUnsent,
 } from '../unsent'
 import { useUploads } from './Media'
+import { MusicPicker } from './MusicPicker'
 import { PollFields, pollSent } from './PollFields'
 import { Library, PostFiles } from './PostFiles'
 import { Preview } from './Preview'
@@ -245,6 +246,8 @@ function Editor({
   // Null: nobody is tagged.
   const [tags, setTags] = React.useState(start?.tags ?? null)
   const [trial, setTrial] = React.useState(!!start?.trial)
+  const [musicOn, setMusicOn] = React.useState(!!start?.music)
+  const [music, setMusic] = React.useState(start?.music ?? null)
   // Null: none.
   const [warning, setWarning] = React.useState(start?.warning ?? null)
   // Null: goes out once.
@@ -297,6 +300,7 @@ function Editor({
     collabs: withAt(usernames(collabs ?? '')) || undefined,
     tags: withAt(usernames(tags ?? '')) || undefined,
     trial: trial || undefined,
+    music: (musicOn && music) || undefined,
     warning: warning?.trim() || undefined,
     repeat: repeat ?? undefined,
   }
@@ -418,11 +422,14 @@ function Editor({
         : thread.length && asOne
           ? `${asOne}.`
           : ''
-  // One video, alone, where a channel has trial reels. Those are shared with nobody.
+  const reel = !story && media.length === 1 && media[0].kind === 'video'
+  // A trial reel is shared with nobody.
   const trialC = selC.filter((c) => c.trial)
-  const canTry =
-    !story && !collabs && media.length === 1 && media[0].kind === 'video' && trialC.length > 0
+  const canTry = reel && !collabs && trialC.length > 0
   const trying = canTry && trial
+  const musicC = selC.filter((c) => c.music)
+  const canPlay = reel && musicC.length > 0
+  const song = canPlay && musicOn ? music : null
   const canInvite = !story && !trying && selC.some((c) => c.collaborators)
   const invited = canInvite ? usernames(collabs ?? '') : []
   const canTag = selC.some((c) => c.tags)
@@ -494,6 +501,16 @@ function Editor({
       set: (on: boolean) => {
         setTrial(on)
         if (on) setPv(trialC[0].id)
+      },
+    },
+    {
+      id: 'music',
+      name: 'Music',
+      can: canPlay,
+      on: musicOn,
+      set: (on: boolean) => {
+        setMusicOn(on)
+        if (on) setPv(musicC[0].id)
       },
     },
     {
@@ -589,6 +606,7 @@ function Editor({
     collaborators: invited,
     tags: tagged,
     trial: trying,
+    music: song,
     warning: canWarn ? warning : null,
     repeat,
     media: media.map((m) => ({ id: m.id, alt: m.alt })),
@@ -1282,6 +1300,20 @@ function Editor({
               </p>
             </Extra>
           )}
+          {canPlay && musicOn && (
+            <Extra {...extra('music')}>
+              <MusicPicker
+                channel={musicC[0].id}
+                music={music}
+                readOnly={readOnly}
+                onChange={setMusic}
+              />
+              <p className="muted small">
+                Plays with the video on Instagram. These are the songs Instagram lets other apps
+                use.
+              </p>
+            </Extra>
+          )}
           {canWarn && warning !== null && (
             <Extra {...extra('warning')}>
               <input
@@ -1410,6 +1442,7 @@ function Editor({
               carousel={carousel}
               collaborators={pvC.collaborators ? invited : []}
               tags={pvC.tags ? tagged : []}
+              music={pvC.music ? song : null}
               warning={pvC.warnings ? warning?.trim() : undefined}
               poll={
                 asked && pvC.poll
@@ -1484,6 +1517,7 @@ function Editor({
                   collaborators: usernames(collabs ?? ''),
                   tags: usernames(tags ?? ''),
                   trial,
+                  music: musicOn ? music : null,
                   warning,
                   repeat,
                   media,

@@ -96,6 +96,40 @@ async function onlyAsked(req: Request, res: Response) {
 /** A time as Meta writes it: whole seconds. */
 const metaTime = (at = 0) => new Date(at).toISOString().replace(/\.\d+Z$/, '+0000')
 
+const SONGS = [
+  {
+    audio_id: '1700001',
+    title: 'Morning Paper',
+    display_artist: 'The Inks',
+    duration_in_ms: 183_000,
+    download_url: 'https://files.example/song.wav',
+  },
+  {
+    audio_id: '1700002',
+    title: 'Slow Ferry',
+    display_artist: 'Harbour',
+    duration_in_ms: 65_400,
+    download_url: null,
+  },
+]
+/** A WAV file: a second of silence, 8,000 bytes. */
+function silence() {
+  const b = Buffer.alloc(44 + 8000, 128)
+  b.write('RIFF', 0)
+  b.writeUInt32LE(b.length - 8, 4)
+  b.write('WAVEfmt ', 8)
+  b.writeUInt32LE(16, 16)
+  b.writeUInt16LE(1, 20)
+  b.writeUInt16LE(1, 22)
+  b.writeUInt32LE(8000, 24)
+  b.writeUInt32LE(8000, 28)
+  b.writeUInt16LE(1, 32)
+  b.writeUInt16LE(8, 34)
+  b.write('data', 36)
+  b.writeUInt32LE(8000, 40)
+  return b
+}
+
 export function startUpstream() {
   const seen: Seen[] = []
   // `lost: true` does the real work first, then hangs: the request went through but the answer is lost.
@@ -247,6 +281,8 @@ export function startUpstream() {
     },
     /** The accounts' profile picture (a 1 px PNG when unset). */
     avatar: null as Blob | null,
+    /** A second of silence. */
+    song: silence(),
     /** What files.example answers for these paths: a blog's feed. */
     feeds: {} as Record<string, string | Buffer<ArrayBuffer>>,
     /** The picture of the page at files.example/hero, when set. */
@@ -801,6 +837,13 @@ export function startUpstream() {
           state.igFbPosts.unshift(id)
           return json({ id })
         }
+        // Songs for a reel: found by words, or trending.
+        if (p.endsWith('/ig_audio')) {
+          const words = (u.searchParams.get('search_query') ?? '').toLowerCase()
+          return json({ audio: SONGS.filter((x) => x.title.toLowerCase().includes(words)) })
+        }
+        const song = SONGS.find((x) => p.endsWith(`/${x.audio_id}`))
+        if (song) return json(song)
         // Read on its own: Meta takes no fields for it.
         if (/\/igm\d+\/poll_attachment$/.test(p)) {
           const asked = JSON.parse(state.igFbContainers.at(-1).poll_attachment ?? 'null')
@@ -1587,6 +1630,16 @@ export function startUpstream() {
             data: state.zAccounts.filter((a) => a.platform === q.get('platform')),
             pagination: { nextCursor: null, hasMore: false },
           })
+        if (/^\/accounts\/\w+\/sounds$/.test(z))
+          return json({
+            data: SONGS.map((x) => ({
+              platform: 'instagram',
+              audioId: x.audio_id,
+              title: x.title,
+              displayArtist: x.display_artist,
+              durationInMs: x.duration_in_ms,
+            })),
+          })
         const able = z.match(/^\/accounts\/(\w+)\/capabilities$/)?.[1]
         if (able) {
           const a = state.zAccounts.find((x) => x.id === able)
@@ -1843,6 +1896,8 @@ export function startUpstream() {
         // A picture, and the accounts' profile pictures.
         if (p.startsWith('/avatars/') && state.avatar) return new Response(state.avatar)
         if (p === '/dot.png' || p.startsWith('/avatars/')) return png()
+        if (p === '/song.wav')
+          return new Response(state.song, { headers: { 'content-type': 'audio/wav' } })
         if (p === '/article')
           return new Response(
             `<html><head><title>Fallback</title><meta property="og:title" content="Wingpost &amp; you&#x2014;at home &ndash; it&rsquo;s"><meta name="description" content="Self-hosted posting that's yours"><meta property="og:image" content="/dot.png"></head></html>`,

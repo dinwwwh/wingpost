@@ -240,11 +240,23 @@ function through(
       )
   }
 
+  const sounds = (ctx: PlatformCtx, path: string, query?: Record<string, string>) =>
+    call(
+      ctx,
+      'Zernio Instagram music',
+      'GET',
+      `/accounts/${tokenOf(ctx).accountId}/sounds${path}`,
+      {
+        query,
+      },
+    )
+
   /** What a post has that only some networks take: nothing where this one does not. */
   const has = (p: PublishPart) => ({
     collaborators: (native.collaborators && p.collaborators) || [],
     tags: (native.tags && p.tags) || [],
     trial: native.trial && p.trial,
+    music: net === 'instagram' ? p.music : undefined,
   })
 
   /**
@@ -254,7 +266,7 @@ function through(
    */
   const keyOf = (accountId: string, parts: PublishPart[], key: string) => {
     const { story, ai, poll } = parts[0]
-    const { collaborators, tags, trial } = has(parts[0])
+    const { collaborators, tags, trial, music } = has(parts[0])
     const whole = [
       accountId,
       parts.map((p) => [p.text, p.media.map((m) => [m.id, m.alt, m.cover])]),
@@ -264,6 +276,7 @@ function through(
       ...(tags.length ? [{ tags }] : []),
       ...(poll ? [poll] : []),
       ...(trial ? ['trial'] : []),
+      ...(music ? [music] : []),
     ]
     return `${key}|${Bun.hash(JSON.stringify(whole)).toString(36)}`
   }
@@ -340,7 +353,7 @@ function through(
     guide: () => [
       {
         title: `Connect ${name} in Zernio`,
-        text: `Sign up at zernio.com and connect your ${name} account there.${net === 'twitter' ? ' X bills every API call, so Zernio asks for a card for X.' : ''}${net === 'instagram' ? ' For polls and to like comments, connect it through Facebook.' : ''}`,
+        text: `Sign up at zernio.com and connect your ${name} account there.${net === 'twitter' ? ' X bills every API call, so Zernio asks for a card for X.' : ''}${net === 'instagram' ? ' For polls, music and to like comments, connect it through Facebook.' : ''}`,
         link: { href: 'https://zernio.com/dashboard', label: 'Open Zernio' },
       },
       {
@@ -402,6 +415,21 @@ function through(
             )
           }
         : undefined,
+    music:
+      net === 'instagram'
+        ? {
+            async find(ctx, words) {
+              const { data } = await sounds(ctx, '', words ? { q: words } : {})
+              return data.map((a: any) => ({
+                id: a.audioId,
+                title: a.title ?? '',
+                artist: a.displayArtist ?? '',
+                seconds: Math.round((a.durationInMs ?? 0) / 1000),
+              }))
+            },
+            link: async (ctx, id) => (await sounds(ctx, `/${encodeURIComponent(id)}`)).downloadUrl,
+          }
+        : undefined,
     covers: net === 'instagram',
     linkCost: undefined,
     // Zernio splits nothing: a Facebook or LinkedIn thread is joined, and one comment goes under it.
@@ -456,7 +484,7 @@ function through(
     async publish(ctx, parts, progress) {
       const t = tokenOf(ctx)
       const { story, ai, poll } = parts[0]
-      const { collaborators, tags, trial } = has(parts[0])
+      const { collaborators, tags, trial, music } = has(parts[0])
       const key = keyOf(t.accountId, parts, progress.key(0))
       // A post made on an earlier try (its answer lost, or Zernio still busy) is the same post.
       let post: ZPost | undefined = progress.done[0]
@@ -496,6 +524,9 @@ function through(
           // It leaves the places out itself where a video takes none.
           ...(tags.length && { userTags: tagSpots(tags) }),
           ...(trial && { trialParams: { graduationStrategy: 'SS_PERFORMANCE' } }),
+          ...(music && {
+            audioConfiguration: { audioId: music.id, videoVolume: music.only ? 0 : 100 },
+          }),
           ...(poll && {
             poll:
               net === 'linkedin'
