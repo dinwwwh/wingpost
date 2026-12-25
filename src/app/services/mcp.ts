@@ -68,6 +68,9 @@ const postInput = z.strictObject({
   instagram_collaborators: f.collaborators.describe(
     'Up to 3 Instagram usernames (public accounts) invited to share the post (channels with collaborators in list_channels; not for a story). [] invites nobody',
   ),
+  instagram_tags: f.tags.describe(
+    'Up to 20 Instagram usernames (public accounts) tagged on the first photo or video, also of a story (channels with tags in list_channels). [] tags nobody',
+  ),
   instagram_trial_reel: f.trial.describe(
     'True: its one video goes out on Instagram as a trial reel, shown at first only to people who do not follow the account (channels with trial_reels in list_channels; not with collaborators; needs about 200 followers). Other channels get the post as usual',
   ),
@@ -172,6 +175,7 @@ const toSave = (
     story: a.story,
     carousel: a.linkedin_carousel,
     collaborators: a.instagram_collaborators,
+    tags: a.instagram_tags,
     trial: a.instagram_trial_reel,
     warning: a.content_warning,
     poll: a.poll,
@@ -192,6 +196,7 @@ const fromPost = (p: posts.PostDTO): PostArgs => ({
   story: p.story,
   linkedin_carousel: p.carousel,
   instagram_collaborators: p.collaborators,
+  instagram_tags: p.tags,
   instagram_trial_reel: p.trial,
   content_warning: p.warning,
   poll: p.poll,
@@ -236,6 +241,7 @@ const slim = (p: posts.PostDTO) => ({
   story: p.story,
   linkedin_carousel: p.carousel,
   instagram_collaborators: p.collaborators,
+  instagram_tags: p.tags,
   instagram_trial_reel: p.trial,
   content_warning: p.warning,
   poll: p.poll,
@@ -389,6 +395,7 @@ const ALL: Tool[] = [
         },
         ai_label: c.aiLabel,
         collaborators: c.collaborators,
+        tags: c.tags,
         trial_reels: c.trial,
         content_warning: c.warnings,
         /** The text of a post can be changed once it is out. */

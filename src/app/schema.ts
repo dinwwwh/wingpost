@@ -66,6 +66,8 @@ export const posts = sqliteTable(
     ai: integer({ mode: 'boolean' }),
     /** Usernames invited to share it: once they accept, it is on their profile too (Instagram). */
     collaborators: text({ mode: 'json' }).$type<string[]>().notNull().default([]),
+    /** Usernames tagged on its first photo or video (Instagram). */
+    tags: text({ mode: 'json' }).$type<string[]>().notNull().default([]),
     /** Its one video goes out as a trial reel, where the platform has them (Instagram). */
     trial: integer({ mode: 'boolean' }).notNull().default(false),
     /** Words shown in place of the post until it is opened, where the platform has them (Mastodon). */

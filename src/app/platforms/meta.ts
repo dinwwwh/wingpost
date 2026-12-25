@@ -78,7 +78,7 @@ export async function graphJson(
     // "Invalid user id".
     if (err.code === 110)
       throw new ApiError(
-        `${what} failed: one of the collaborators cannot be invited. Check the usernames, and that their accounts are public.`,
+        `${what} failed: one of the people tagged or invited cannot be. Check the usernames, and that their accounts are public.`,
         400,
       )
     const limited =

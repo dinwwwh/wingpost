@@ -104,6 +104,17 @@ export const votesOf = (counts: number[]): Votes => {
   return { total, shares: counts.map((n) => (total ? n / total : 0)) }
 }
 
+/**
+ * Where the names of tagged people go on a photo (0 to 1 from its left and top): two to a row, from
+ * the bottom up, so that the names stay readable and off most faces.
+ */
+export const tagSpots = (names: string[]) =>
+  names.map((username, i) => ({
+    username,
+    x: names.length === 1 ? 0.5 : i % 2 ? 0.75 : 0.25,
+    y: Number((0.9 - 0.08 * Math.floor(i / 2)).toFixed(2)),
+  }))
+
 export type PublishPart = {
   text: string
   media: MediaFile[]
@@ -115,6 +126,8 @@ export type PublishPart = {
   carousel?: boolean
   /** Usernames invited to share the post. Only where the platform has `collaborators`. */
   collaborators?: string[]
+  /** Usernames tagged on its first file. Only where the platform has `tags`. */
+  tags?: string[]
   /** The video goes out as a trial reel. Only where the platform has `trial`. */
   trial?: boolean
   /** Shown in place of this part until it is opened. Only where the platform has `warnings`. */
@@ -375,6 +388,8 @@ export interface Platform {
   aiLabel?: 'all' | 'no photo stories'
   /** Other accounts can be invited to share a post. */
   collaborators?: boolean
+  /** People can be tagged on photos, videos and stories. */
+  tags?: boolean
   /** A video can go out as a trial reel: only to people who do not follow the account, at first. */
   trial?: boolean
   /** A post can hide behind a content warning. Its words count toward the limit. */

@@ -116,7 +116,7 @@ describe('collaborators on Instagram', () => {
     })
     const failed = await waitForPost(c, id, 'failed')
     expect(failed.failReason).toContain(
-      'one of the collaborators cannot be invited. Check the usernames, and that their accounts are public.',
+      'one of the people tagged or invited cannot be. Check the usernames, and that their accounts are public.',
     )
     await c.ok('posts.save', { ...post, id, collaborators: [], action: 'now' })
     await waitForPost(c, id, 'published')

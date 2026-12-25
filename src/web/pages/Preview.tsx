@@ -15,7 +15,7 @@ import {
   X_CASHTAG,
 } from '../../app/platforms/count'
 import type { LinkCard as Card } from '../../app/platforms/link-card'
-import { pickMedia, type Poll } from '../../app/platforms/types'
+import { pickMedia, type Poll, tagSpots } from '../../app/platforms/types'
 import { useApp } from '../ctx'
 import {
   accountName,
@@ -56,6 +56,7 @@ export function Preview({
   story,
   carousel,
   collaborators,
+  tags,
   warning,
   poll,
   at,
@@ -71,6 +72,8 @@ export function Preview({
   carousel: boolean
   /** The accounts invited to share it. */
   collaborators: string[]
+  /** The people tagged on its first photo or video. */
+  tags: string[]
   /** Shown in place of the post until it is opened. */
   warning?: string
   /** Its poll. `rest` is the text without the question, where the channel shows that on its own. */
@@ -111,7 +114,7 @@ export function Preview({
     poll: poll && { ...poll, ownEnd: c.poll?.ownEnd },
     video,
   }
-  if (story) return <Story p={p} />
+  if (story) return <Story p={p} tags={tags} />
   // The post, its thread posts, then the first comment: each layout shows them its own way.
   const all = [
     poll?.rest ?? parts[0] ?? '',
@@ -125,7 +128,7 @@ export function Preview({
         {c.threads === 'comments' && <CardPost p={p} parts={all} />}
         {c.threads === 'messages' && <Discord p={p} parts={all} />}
         {c.look === 'instagram' ? (
-          <Instagram p={p} parts={all} others={collaborators} />
+          <Instagram p={p} parts={all} others={collaborators} tags={tags} />
         ) : (
           c.threads === false && <Telegram p={p} parts={all} />
         )}
@@ -822,7 +825,15 @@ function Arrows({ at, n, go }: { at: number; n: number; go: (at: number) => void
 }
 
 /** A story: each photo or video whole, on a phone's screen. */
-function Story({ p }: { p: Look }) {
+/** The names of tagged people, as Instagram shows them on a photo once it is tapped. */
+const Tags = ({ names }: { names: string[] }) =>
+  tagSpots(names).map(({ username, x, y }) => (
+    <span key={username} className="pvi-tag" style={{ left: `${x * 100}%`, top: `${y * 100}%` }}>
+      {username}
+    </span>
+  ))
+
+function Story({ p, tags }: { p: Look; tags: string[] }) {
   const [picked, setAt] = React.useState(0)
   const n = p.files.length
   // Files taken out meanwhile: the last one left.
@@ -844,6 +855,7 @@ function Story({ p }: { p: Look }) {
       {n ? (
         <>
           <Pic key={p.files[at].id} m={p.files[at]} alt={false} />
+          {at === 0 && <Tags names={tags} />}
           <Arrows at={at} n={n} go={setAt} />
         </>
       ) : (
@@ -858,11 +870,13 @@ function Instagram({
   p,
   parts: [text, ...comments],
   others,
+  tags,
 }: {
   p: Look
   parts: string[]
   /** The accounts it is shared with, once they accept. */
   others: string[]
+  tags: string[]
 }) {
   const user = p.handle.replace(/^@/, '') || p.name
   const [picked, setAt] = React.useState(0)
@@ -886,6 +900,7 @@ function Instagram({
         <div className="pvm pvm-one pvi-pics">
           {/* It gives the shape, also while another one covers it. */}
           <Pic key={p.files[0].id} m={p.files[0]} alt={false} covered={at > 0} video={p.video} />
+          {at === 0 && <Tags names={tags} />}
           {at > 0 && (
             <div className="pvi-over">
               <Pic key={p.files[at].id} m={p.files[at]} alt={false} />

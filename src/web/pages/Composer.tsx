@@ -155,6 +155,31 @@ const Extra = ({
   </div>
 )
 
+const Usernames = ({
+  label,
+  value,
+  readOnly,
+  onChange,
+}: {
+  label: string
+  value: string
+  readOnly: boolean
+  onChange: (typed: string) => void
+}) => (
+  <input
+    className="input"
+    type="text"
+    aria-label={label}
+    placeholder="@username, @username"
+    autoCapitalize="none"
+    autoCorrect="off"
+    spellCheck={false}
+    value={value}
+    readOnly={readOnly}
+    onChange={(e) => onChange(e.target.value)}
+  />
+)
+
 function Editor({
   init,
   post,
@@ -217,6 +242,8 @@ function Editor({
   const asked = poll ? pollSent(poll) : null
   // Null: nobody is invited.
   const [collabs, setCollabs] = React.useState(start?.collabs ?? null)
+  // Null: nobody is tagged.
+  const [tags, setTags] = React.useState(start?.tags ?? null)
   const [trial, setTrial] = React.useState(!!start?.trial)
   // Null: none.
   const [warning, setWarning] = React.useState(start?.warning ?? null)
@@ -268,6 +295,7 @@ function Editor({
     poll: asked ?? undefined,
     ai: aiPick,
     collabs: withAt(usernames(collabs ?? '')) || undefined,
+    tags: withAt(usernames(tags ?? '')) || undefined,
     trial: trial || undefined,
     warning: warning?.trim() || undefined,
     repeat: repeat ?? undefined,
@@ -397,6 +425,8 @@ function Editor({
   const trying = canTry && trial
   const canInvite = !story && !trying && selC.some((c) => c.collaborators)
   const invited = canInvite ? usernames(collabs ?? '') : []
+  const canTag = selC.some((c) => c.tags)
+  const tagged = canTag ? usernames(tags ?? '') : []
   const warnC = selC.filter((c) => c.warnings)
   const canWarn = !story && warnC.length > 0
   const canFc = !story && selC.some((c) => c.firstComment)
@@ -444,6 +474,16 @@ function Editor({
       set: (on: boolean) => {
         setCollabs(on ? '' : null)
         if (on) setPv(selC.find((c) => c.collaborators)!.id)
+      },
+    },
+    {
+      id: 'tags',
+      name: 'Tag people',
+      can: canTag,
+      on: tags !== null,
+      set: (on: boolean) => {
+        setTags(on ? '' : null)
+        if (on) setPv(selC.find((c) => c.tags)!.id)
       },
     },
     {
@@ -547,6 +587,7 @@ function Editor({
     poll: asked,
     ai: aiPick,
     collaborators: invited,
+    tags: tagged,
     trial: trying,
     warning: canWarn ? warning : null,
     repeat,
@@ -1208,21 +1249,28 @@ function Editor({
           )}
           {canInvite && collabs !== null && (
             <Extra {...extra('collabs')}>
-              <input
-                className="input"
-                type="text"
-                aria-label="Instagram usernames"
-                placeholder="@username, @username"
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
+              <Usernames
+                label="Instagram usernames"
                 value={collabs}
                 readOnly={readOnly}
-                onChange={(e) => setCollabs(e.target.value)}
+                onChange={setCollabs}
               />
               <p className="muted small">
                 Up to 3 public Instagram accounts. Once they accept, the post is on their profile
                 too.
+              </p>
+            </Extra>
+          )}
+          {canTag && tags !== null && (
+            <Extra {...extra('tags')}>
+              <Usernames
+                label="People to tag"
+                value={tags}
+                readOnly={readOnly}
+                onChange={setTags}
+              />
+              <p className="muted small">
+                Up to 20 public Instagram accounts, tagged on the first photo or video.
               </p>
             </Extra>
           )}
@@ -1361,6 +1409,7 @@ function Editor({
               story={story}
               carousel={carousel}
               collaborators={pvC.collaborators ? invited : []}
+              tags={pvC.tags ? tagged : []}
               warning={pvC.warnings ? warning?.trim() : undefined}
               poll={
                 asked && pvC.poll
@@ -1427,6 +1476,7 @@ function Editor({
                   poll: asked,
                   ai: aiPick,
                   collaborators: usernames(collabs ?? ''),
+                  tags: usernames(tags ?? ''),
                   trial,
                   warning,
                   repeat,
