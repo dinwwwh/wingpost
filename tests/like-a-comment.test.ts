@@ -91,6 +91,8 @@ describe('like a comment', () => {
     up.state.mastoScopes.push('write:favourites')
     up.clear()
     await c.ok('inbox.like', { id, on: true })
+    // Only that one: Ann's stays as it was.
+    expect((await from('Ann')).messages[0].liked).toBe(false)
     await c.ok('inbox.like', { id, on: false })
     expect(up.find((x) => x.method === 'POST').map((x) => x.path)).toEqual([
       '/api/v1/statuses/s1/favourite',
@@ -160,6 +162,8 @@ describe('like a comment', () => {
       await page.getByRole('button', { name: 'Send', exact: true }).click()
       await see(page.locator('.msg-me'), 'Thank you')
       expect(await page.locator('.like').count()).toBe(1)
+      const own = (await from('Fiona')).messages.at(-1)
+      expect(await c.err('inbox.like', { id: own.id, on: true })).toBe('404 Message not found')
       up.state.xMentions = [
         { id: '900', text: 'Hi', author_id: '7', conversation_id: '1', created_at: now() },
       ]

@@ -2709,6 +2709,10 @@ describe('Mastodon', () => {
       ...up.state.mastoNotifications,
     ]
     expect(await c.ok('inbox.sync')).toMatchObject({ added: 1, failed: [] })
+    // It shows where it was written, before the reply.
+    const shown = (await c.ok('inbox.thread', { key: t.key })).messages.map((m: any) => m.text)
+    expect(shown).toContain('Wait')
+    expect(shown.at(-1)).toBe('See you, @Ann@other.example.')
     up.clear()
     await c.ok('inbox.reply', { key: t.key, text: 'See you, @Ann@other.example.' })
     expect(up.find((x) => x.path === '/api/v1/statuses' && x.method === 'POST')).toHaveLength(1)
