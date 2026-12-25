@@ -74,11 +74,12 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
   const cause = dueBeforeRestore(inst, post)
     ? ': it may have gone out before the restore'
     : ': the answer never came'
-  if (missed(inst, job.runAt)) {
+  const targets = inst.db.select().from(postTargets).where(eq(postTargets.postId, postId)).all()
+  // All out before its time (as a restore may find): only finished here, however late.
+  if (missed(inst, job.runAt) && targets.some((tg) => tg.status !== 'published')) {
     // A channel it was going out on when the server stopped may have it already: say so there,
     // so Retry is not taken as safe to send again. One with parts out says so, so it is not
     // written again as a new post.
-    const targets = inst.db.select().from(postTargets).where(eq(postTargets.postId, postId)).all()
     const names = channels.namesOf(
       inst,
       targets.map((tg) => tg.channelId),
@@ -117,7 +118,6 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
     .where(eq(posts.id, postId))
     .run()
 
-  const targets = inst.db.select().from(postTargets).where(eq(postTargets.postId, postId)).all()
   const rows = mediaOf(inst, [postId])
   const files = mediaFiles(inst, rows)
   const as = shownAs(post, rows)

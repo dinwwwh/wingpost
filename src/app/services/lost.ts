@@ -1,7 +1,9 @@
 import { and, eq, inArray, isNull, lte } from 'drizzle-orm'
 
 import { sha256 } from '../../core/auth/tokens'
+import { errMsg } from '../../core/errors'
 import type { Instance } from '../../core/instance'
+import { audit } from '../../core/schema'
 import { shift } from '../../core/time'
 import { type Platform, platform, type PlatformCtx } from '../platforms'
 import { askFor, textFor } from '../platforms/count'
@@ -136,12 +138,63 @@ export const dueBeforeRestore = (inst: Instance, post: Post) =>
   !!post.scheduledAt && +post.scheduledAt <= inst.settings.get('restoredAt', 0)
 
 /**
- * A backup has posts as they were then: one due since may have gone out. It counts as sent with no
- * answer, so it is looked up first and never sent again on a guess.
+ * What the database a restore replaced knows for sure: what went out since the backup, and where.
+ * Not what is still waiting there: that folder may be an old copy, and another server have sent it.
+ */
+function takeOver(inst: Instance, replaced: string) {
+  const db = inst.sqlite
+  db.run('ATTACH ? AS old', [replaced])
+  try {
+    db.transaction(() => {
+      db.run(`
+        UPDATE post_targets AS t
+        SET status = iif(o.status = 'published', 'published', t.status), sending = o.sending,
+          remote_id = o.remote_id, remote_url = o.remote_url, remote_parts = o.remote_parts,
+          published_at = o.published_at, account_id = o.account_id
+        FROM old.post_targets AS o
+        WHERE o.post_id = t.post_id AND o.channel_id = t.channel_id AND t.status <> 'published'
+          AND (o.status = 'published' OR o.remote_parts IS NOT NULL OR o.sending IS NOT NULL)`)
+      // One that repeats is finished by its next run, which also plans the next one.
+      db.run(`
+        UPDATE posts
+        SET status = 'published', fail_reason = NULL,
+          published_at = (SELECT max(published_at) FROM post_targets WHERE post_id = posts.id)
+        WHERE status <> 'published' AND repeat IS NULL
+          AND id IN (SELECT post_id FROM post_targets GROUP BY post_id HAVING min(status = 'published'))`)
+    })()
+  } catch (e) {
+    // Laid out differently (an older version): each post is looked up instead.
+    inst.log.warn('could not read what went out since the backup', errMsg(e))
+  } finally {
+    db.run('DETACH old')
+  }
+}
+
+/**
+ * A backup has posts as they were then: one due since may have gone out. Unless the replaced
+ * database says so, it counts as sent with no answer, so it is looked up first and never sent
+ * again on a guess. One deleted since comes back as a draft.
  */
 export function afterRestore(inst: Instance) {
   const now = inst.now()
   inst.settings.set('restoredAt', +now)
+  if (inst.replaced) takeOver(inst, inst.replaced)
+  inst.db
+    .update(posts)
+    .set({ status: 'draft', scheduledAt: null })
+    .where(
+      and(
+        inArray(posts.status, ['scheduled', 'publishing']),
+        inArray(
+          posts.id,
+          inst.db
+            .select({ id: audit.target })
+            .from(audit)
+            .where(inArray(audit.action, ['post.delete', 'post.deleted'])),
+        ),
+      ),
+    )
+    .run()
   const due = inst.db
     .select()
     .from(posts)
