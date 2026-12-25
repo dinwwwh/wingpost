@@ -328,8 +328,11 @@ describe('the composer', () => {
     )
     // On a phone there is no room beside the title and Close: it is under them.
     await page.setViewportSize({ width: 390, height: 700 })
-    const head = await box(dialog.locator('.cm-head'))
-    expect((await box(page.locator('.toast'))).y).toBeGreaterThanOrEqual(head.y + head.height)
+    // Once it has slid in.
+    await until(async () => {
+      const head = await box(dialog.locator('.cm-head'))
+      return (await box(page.locator('.toast'))).y >= head.y + head.height
+    })
     await page.setViewportSize({ width: 1000, height: 500 })
     await see(addFc)
     expect(await dialog.locator('#cm-fc').count()).toBe(0)
