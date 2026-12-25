@@ -249,3 +249,32 @@ export const PIECE = 50_000_000
 /** What one channel is sent, part by part: the post and its thread posts, or all of it joined in one. */
 export const textFor = (threads: string | false, main: string, thread: string[]) =>
   threads ? [main, ...thread.filter((s) => s.trim())] : [joinThread(main, thread)]
+
+const sentences = new Intl.Segmenter(undefined, { granularity: 'sentence' })
+/** Ways to cut a text, the nicest first: at paragraphs, lines, sentences, words, characters. */
+const CUTS: ((s: string) => string[])[] = [
+  (s) => s.split(/(?<=\n\s*\n)(?=\S)/),
+  (s) => s.split(/(?<=\n)/),
+  (s) => {
+    const out: string[] = []
+    for (const { segment } of sentences.segment(s))
+      // A ? or . inside a link ends no sentence.
+      if (!out.length || /[\s。！？]$/.test(out.at(-1)!)) out.push(segment)
+      else out[out.length - 1] += segment
+    return out
+  },
+  (s) => s.split(/(?<=\s)(?=\S)/),
+  (s) => [...seg.segment(s)].map((x) => x.segment),
+]
+/** Cuts a long text into the posts of a thread, each as full as `fits` allows. */
+export function toThread(text: string, fits: (part: string) => boolean): string[] {
+  const parts = ['']
+  const put = (piece: string, how: number) => {
+    const now = parts.at(-1)!
+    if (fits((now + piece).trim())) parts[parts.length - 1] += piece
+    else if (fits(piece.trim()) || how === CUTS.length) parts.push(piece)
+    else for (const p of CUTS[how](piece)) put(p, how + 1)
+  }
+  put(text, 0)
+  return parts.map((p) => p.trim()).filter(Boolean)
+}

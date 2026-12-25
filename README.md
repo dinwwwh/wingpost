@@ -8,7 +8,7 @@ No developer app of your own? X, Facebook, Instagram, Threads and LinkedIn also 
 <tr>
 <td width="50%" valign="top">
 <h3>Write once, tailor per channel</h3>
-<p>One post for every channel, with its own version where a channel needs it, and a live preview. Your usual hashtags and links are one click away. A bookmark starts a post from any page you read. Group channels (say, per client) to post to them in one click and see only their posts.</p>
+<p>One post for every channel, with its own version where a channel needs it, and a live preview. A text too long for X becomes a thread in one click. Your usual hashtags and links are one click away. A bookmark starts a post from any page you read. Group channels (say, per client) to post to them in one click and see only their posts.</p>
 <img src="docs/images/composer.png" alt="The composer with channel groups, a separate X version and a thread">
 </td>
 <td width="50%" valign="top">

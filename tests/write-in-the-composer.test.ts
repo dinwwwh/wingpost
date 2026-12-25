@@ -829,6 +829,40 @@ describe('the composer', () => {
     await page.close()
   })
 
+  test('a post too long for X becomes a thread in one click, cut between sentences', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await connectAll(c)
+    await c.ok('settings.finishSetup')
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 860 } }))
+    await login(page, 'full', 'Long writer')
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    const words = dialog.getByLabel('Post text')
+    const split = dialog.getByRole('button', { name: 'Split into a thread' })
+    const story = 'We opened our bakery ten years ago with one oven. Nobody came the first week! '
+    const link = 'https://example.com/story?Page=1&Next=2'
+    await words.fill(`${story.repeat(4)}Read on: ${link}. Thanks!\n\nSee you soon.`)
+    // Facebook would get the rest as comments: a long text stays whole there.
+    await see(dialog.locator('.ring'), /^-/)
+    expect(await split.count()).toBe(0)
+    await dialog.getByRole('button', { name: 'Facebook', exact: true }).click()
+    await split.click()
+    expect(await words.inputValue()).toBe(story.repeat(3).trim())
+    const second = dialog.getByLabel('Thread post 2')
+    expect(await second.inputValue()).toBe(`${story}Read on: ${link}. Thanks!\n\nSee you soon.`)
+    expect(await split.count()).toBe(0)
+    await shot(page, 'split-thread')
+    // The link is in the thread, which X's own version of the post would not change.
+    await see(dialog.locator('.link-cost'), 'X charges $0.20')
+    expect(await dialog.locator('.link-cost button').count()).toBe(0)
+    await dialog.getByRole('button', { name: 'Save draft' }).click()
+    await gone(dialog)
+    const [saved] = await c.ok<any[]>('posts.list', { status: ['draft'], q: 'our bakery' })
+    expect(saved.thread).toHaveLength(1)
+    await c.ok('posts.remove', { id: saved.id })
+    await page.close()
+  })
+
   test('a thread post fits when it fits every channel, and a post on a channel turned off since can be taken off it', async () => {
     const c = await signIn(s, 'full', 'API')
     if (!(await c.ok<any[]>('channels.list')).some((x) => x.id === 'bluesky'))
