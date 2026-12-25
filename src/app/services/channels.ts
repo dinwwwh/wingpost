@@ -483,6 +483,8 @@ function summary(
     aiLabel: !!p.aiLabel,
     /** Other accounts can be invited to share a post. */
     collaborators: !!p.collaborators,
+    /** People can be tagged on its photos and videos. */
+    tags: !!p.tags,
     /** A video can go out as a trial reel. */
     trial: !!p.trial,
     /** A post can hide behind a content warning. */

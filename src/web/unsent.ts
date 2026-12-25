@@ -26,6 +26,7 @@ export type Copy = Pick<
   | 'poll'
   | 'ai'
   | 'collaborators'
+  | 'tags'
   | 'trial'
   | 'warning'
   | 'repeat'
@@ -49,6 +50,7 @@ export type Unsent = {
   poll?: Poll
   ai?: boolean | null
   collabs?: string
+  tags?: string
   trial?: boolean
   warning?: string
   repeat?: Repeat
@@ -95,6 +97,7 @@ export const asSaved = (post: Copy): Unsent => ({
   poll: post.poll ?? undefined,
   ai: post.ai,
   collabs: withAt(post.collaborators) || undefined,
+  tags: withAt(post.tags) || undefined,
   trial: post.trial || undefined,
   warning: post.warning ?? undefined,
   repeat: post.repeat ?? undefined,

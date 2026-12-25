@@ -22,6 +22,7 @@ import {
   type PublishPart,
   type PublishResult,
   type RemoteReply,
+  tagSpots,
 } from './types'
 
 // The Instagram API with Instagram Login: a Business or Creator account, no Facebook Page.
@@ -174,6 +175,14 @@ export function instagramPosting(meta: MetaApi) {
     alt_text: cut(m.alt, 1000) || undefined,
   })
 
+  /** The people tagged on its first file. A video in the feed takes no places, only names. */
+  const tagged = ({ tags = [], media: [m], story }: PublishPart) =>
+    tags.length
+      ? JSON.stringify(
+          m.kind === 'video' && !story ? tags.map((username) => ({ username })) : tagSpots(tags),
+        )
+      : undefined
+
   /** Creates a media container; returns its id. `file` names it in an error (which one to replace). */
   const container = async (
     ctx: PlatformCtx,
@@ -215,6 +224,7 @@ export function instagramPosting(meta: MetaApi) {
             media_type: 'STORIES',
             [photo ? 'image_url' : 'video_url']: mediaLink(m, 'Instagram', photo),
             is_ai_generated: parts[i].ai ? 'true' : undefined,
+            user_tags: tagged(parts[i]),
           },
           m.name,
         )
@@ -277,6 +287,7 @@ export function instagramPosting(meta: MetaApi) {
     story: STORY,
     aiLabel: 'all',
     collaborators: true,
+    tags: true,
     trial: true,
     covers: true,
     inboxEvery: 15,
@@ -309,7 +320,7 @@ export function instagramPosting(meta: MetaApi) {
         if (media.length > 1) {
           // A carousel: each photo or video is its own item first.
           const items = await Promise.all(
-            media.map((m) =>
+            media.map((m, i) =>
               container(
                 ctx,
                 userId,
@@ -318,6 +329,7 @@ export function instagramPosting(meta: MetaApi) {
                     ? { media_type: 'VIDEO', video_url: mediaLink(m, 'Instagram') }
                     : photo(m)),
                   is_carousel_item: 'true',
+                  user_tags: i ? undefined : tagged(post),
                 },
                 m.name,
               ),
@@ -330,7 +342,12 @@ export function instagramPosting(meta: MetaApi) {
             ...whole,
           })
         } else if (one.kind === 'image')
-          id = await container(ctx, userId, { ...photo(one), ...whole }, one.name)
+          id = await container(
+            ctx,
+            userId,
+            { ...photo(one), ...whole, user_tags: tagged(post) },
+            one.name,
+          )
         else
           id = await container(
             ctx,
@@ -339,6 +356,7 @@ export function instagramPosting(meta: MetaApi) {
               media_type: 'REELS',
               video_url: mediaLink(one, 'Instagram'),
               ...whole,
+              user_tags: tagged(post),
               // Followers get it too once it does well, or when the person shares it in the app.
               trial_params: post.trial
                 ? JSON.stringify({ graduation_strategy: 'SS_PERFORMANCE' })

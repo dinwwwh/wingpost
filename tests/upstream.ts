@@ -1252,6 +1252,14 @@ export function startUpstream() {
             (invited.length && body.is_carousel_item)
           )
             return json({ error: { message: 'Invalid user id', code: 110 } }, 400)
+          // People are tagged at a place on a photo, and at none on a video of the feed.
+          const tagged: any[] = JSON.parse(body.user_tags ?? '[]')
+          const placed = body.image_url || body.media_type === 'STORIES'
+          if (
+            (tagged.length && body.children) ||
+            tagged.some((x) => (x.x === undefined) === !!placed || x.username === 'nobody.here')
+          )
+            return json({ error: { message: 'Invalid user id', code: 110 } }, 400)
           const id = `ic${++seq}`
           state.igContainers[id] = { ...body, checks: 0 }
           return json({ id })

@@ -409,6 +409,22 @@ export const words = z
   .normalize('NFC')
   .overwrite((s) => s.replace(/\r\n?/g, '\n'))
 
+/** Instagram usernames, each once, with or without the @. */
+const usernames = (max: number, what: string) =>
+  z
+    .array(
+      z
+        .string()
+        .trim()
+        .toLowerCase()
+        .transform((name) => name.replace(/^@/, ''))
+        .refine((name) => /^[a-z0-9._]{1,30}$/.test(name), {
+          error: (x) => `“${String(x.input)}” is not an Instagram username.`,
+        }),
+    )
+    .max(max, `Instagram takes at most ${max} ${what}.`)
+    .transform((names) => [...new Set(names)])
+
 /** What a saved post may hold, the same for the app and for AI agents. */
 export const saveInput = z.object({
   id: z.string().optional(),
@@ -440,20 +456,9 @@ export const saveInput = z.object({
   /** Labelled as made with AI. Null: when one of its files says so. Left out: as it was. */
   ai: z.boolean().nullable().optional(),
   /** Instagram usernames invited to share the post. Left out: as it was. */
-  collaborators: z
-    .array(
-      z
-        .string()
-        .trim()
-        .toLowerCase()
-        .transform((name) => name.replace(/^@/, ''))
-        .refine((name) => /^[a-z0-9._]{1,30}$/.test(name), {
-          error: (x) => `“${String(x.input)}” is not an Instagram username.`,
-        }),
-    )
-    .max(3, 'Instagram takes at most 3 collaborators.')
-    .transform((names) => [...new Set(names)])
-    .optional(),
+  collaborators: usernames(3, 'collaborators').optional(),
+  /** Instagram usernames tagged on its first photo or video. Left out: as it was. */
+  tags: usernames(20, 'tagged people').optional(),
   /** Its one video goes out on Instagram as a trial reel. Left out: as it was. */
   trial: z.boolean().optional(),
   /** Shown in place of the post until it is opened, on Mastodon. Left out: as it was. */
@@ -772,6 +777,7 @@ function sameAs(inst: Instance, id: string, input: SaveInput) {
     (input.repeat === undefined || input.repeat === was.repeat) &&
     (input.poll === undefined || json(input.poll) === json(was.poll)) &&
     (!input.collaborators || json(input.collaborators) === json(was.collaborators)) &&
+    (!input.tags || json(input.tags) === json(was.tags)) &&
     json(input.thread ?? []) === json(was.thread) &&
     json(input.channels.toSorted()) === json(was.channels.toSorted()) &&
     (input.firstComment?.trim() ? input.firstComment : null) === was.firstComment &&
@@ -1039,6 +1045,7 @@ function store(inst: Instance, raw: SaveInput, createdBy: string): PostDTO {
     poll: input.poll === undefined ? (existing?.poll ?? null) : input.poll,
     ai: input.ai === undefined ? (existing?.ai ?? null) : input.ai,
     collaborators: input.collaborators ?? existing?.collaborators ?? [],
+    tags: input.tags ?? existing?.tags ?? [],
     trial: input.trial ?? existing?.trial ?? false,
     warning: input.warning === undefined ? (existing?.warning ?? null) : input.warning || null,
     repeat: input.repeat === undefined ? (existing?.repeat ?? null) : input.repeat,

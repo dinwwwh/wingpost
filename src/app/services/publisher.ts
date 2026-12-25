@@ -290,6 +290,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
           ai: ai && (post.story || !i),
           carousel: as === 'carousel' && !!p.carousel && !i,
           collaborators: i || post.story ? [] : post.collaborators,
+          tags: i ? [] : post.tags,
           trial: post.trial && !i,
           warning: (p.warnings && post.warning) || undefined,
           poll:
