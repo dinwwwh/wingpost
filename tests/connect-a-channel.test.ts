@@ -223,6 +223,18 @@ describe('connecting a channel', () => {
     expect((await c.ok('channels.test', { id: 'mastodon' })).error).toBe(
       'The Mastodon server should look like mastodon.social',
     )
+    // A website of another kind answers with its own "not found" page.
+    await c.ok('channels.saveKeys', {
+      id: 'mastodon',
+      keys: { server: 'my-blog.example', token: 'masto-token' },
+    })
+    up.fail['my-blog.example/api/v1/accounts/verify_credentials'] = {
+      status: 404,
+      body: '<html><title>Page not found</title></html>',
+    }
+    expect((await c.ok('channels.test', { id: 'mastodon' })).error).toBe(
+      'my-blog.example is not a Mastodon server. Check its address.',
+    )
     await c.ok('channels.saveKeys', {
       id: 'mastodon',
       keys: { server: 'https://social.example/', token: 'wrong' },

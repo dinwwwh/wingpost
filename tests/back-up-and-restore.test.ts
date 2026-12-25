@@ -637,6 +637,30 @@ describe('backups', () => {
     void s3.stop()
   })
 
+  test('an endpoint pasted with the bucket in it, as Cloudflare shows it, works; a bucket in another AWS region says so', async () => {
+    const s3 = startS3()
+    const s = await startServer()
+    try {
+      const c = await signIn(s, 'full', 'Owner')
+      const storage = storageOf(s3, { secretAccessKey: 's3-secret-value' })
+      await c.ok('backup.saveStorage', {
+        ...storage,
+        endpoint: `${storage.endpoint}/${storage.bucket}/`,
+      })
+      expect((await c.ok('backup.state')).storage.endpoint).toBe(storage.endpoint)
+      s3.state.refuse = [
+        'PermanentRedirect',
+        'The bucket you are attempting to access must be addressed using the specified endpoint.',
+      ]
+      expect(await c.err('backup.test', storage)).toBe(
+        '400 The bucket is in another region. Use the endpoint of its region, such as https://s3.eu-west-1.amazonaws.com.',
+      )
+    } finally {
+      await s.stop()
+      void s3.stop()
+    }
+  })
+
   test('storage in a region: the wrong region says so, and the right one works', async () => {
     const s3 = startS3('AKTEST', 'eu-west-1')
     const s = await startServer()
@@ -2089,9 +2113,15 @@ describe('backup storage errors in plain words', () => {
         'backup.test',
         storageOf(s3, { ...KEY, endpoint: s3.endpoint.replace('http:', 'https:') }),
       )
+      // Backblaze shows the endpoint without https://: it is added.
+      const bare = await c.err(
+        'backup.test',
+        storageOf(s3, { ...KEY, endpoint: s3.endpoint.replace('http://', '') }),
+      )
+      expect(bare).toBe(tls)
       expect([typo, tls]).toEqual([
         '400 Could not find the endpoint’s host. Check the endpoint.',
-        '400 Could not open a secure connection. Check whether the endpoint starts with http:// or https://.',
+        '400 Could not open a secure connection. Check the endpoint, and whether it starts with http:// or https://.',
       ])
     } finally {
       await s.stop()
