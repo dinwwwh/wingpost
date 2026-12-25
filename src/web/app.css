@@ -1606,6 +1606,15 @@ select.input:disabled {
   .ib-list > .find {
     margin: 12px 0;
   }
+  /* As wide as the screen, so the opened one's colour does not end right at its words. */
+  .ib {
+    overflow: visible;
+  }
+  .th {
+    width: auto;
+    margin: 0 -16px;
+    padding: 14px 16px;
+  }
 }
 /* The library in the composer: a few rows, and the rest on scrolling. */
 .lib {

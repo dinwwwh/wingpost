@@ -1069,6 +1069,8 @@ describe('phone notifications', () => {
       Buffer.from(sent.headers.authorization.split('t=')[1].split('.')[1], 'base64url').toString(),
     )
     expect(jwt.aud).toBe('https://push.example')
+    // Apple refuses one that names a home address, such as this server's.
+    expect(jwt.sub).toBe('https://github.com/dinwwwh/wingpost')
 
     const msg = read(sent.body)
     expect(msg).toMatchObject({ title: 'Wingpost', body: 'Notifications are on.' })
@@ -1076,7 +1078,10 @@ describe('phone notifications', () => {
     up.clear()
     await c.ok('push.test')
     expect(up.find((x) => x.path === '/dead')).toHaveLength(0)
-    expect(up.find((x) => x.path === '/live')).toHaveLength(1)
+    const again = up.find((x) => x.path === '/live')
+    expect(again).toHaveLength(1)
+    // Apple wants a new signature at most once an hour.
+    expect(again[0].headers.authorization).toBe(sent.headers.authorization)
 
     // Turning notifications on and off shows in Activity, under the device that did it.
     await c.ok('push.subscribe', { endpoint: 'https://push.example/spare', keys })
