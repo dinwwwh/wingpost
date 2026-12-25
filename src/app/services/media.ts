@@ -178,13 +178,22 @@ export async function openLink(inst: Instance, url: string) {
   return res
 }
 
+/** "My%20photo.jpg" as people write it. */
+function plain(name: string) {
+  try {
+    return decodeURIComponent(name)
+  } catch {
+    return name
+  }
+}
+
 /** Adds the file a link leads to. */
 export async function fromLink(inst: Instance, actor: Actor, url: string) {
   try {
     const res = await openLink(inst, url)
     const said = /filename="([^"]+)"/i.exec(res.headers.get('content-disposition') ?? '')?.[1]
     const { hostname, pathname } = new URL(url)
-    const last = pathname.split('/').at(-1)
+    const last = plain(pathname.split('/').at(-1)!)
     const { id } = await upload(inst, actor, res, said || last || hostname)
     return { id }
   } catch (e) {
