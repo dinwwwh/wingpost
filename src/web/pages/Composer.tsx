@@ -56,7 +56,7 @@ type M = {
   height: number | null
 }
 /** What a new post starts from: a post as shown. */
-type Copy = Pick<Post, 'text' | 'thread' | 'firstComment' | 'overrides' | 'channels'> & {
+type Copy = Pick<Post, 'text' | 'thread' | 'firstComment' | 'overrides' | 'channels' | 'story'> & {
   media: M[]
 }
 const ring = (r: number | null) =>
@@ -133,6 +133,7 @@ type Unsent = {
   fc: string
   ov: Record<string, string>
   media: M[]
+  story?: boolean
   channels?: string[]
   // A new post's time, and its save key once a save was sent: sent again, it is the post it may
   // have made already.
@@ -158,6 +159,7 @@ const asSaved = (post: Copy): Unsent => ({
   fc: post.firstComment ?? '',
   ov: post.overrides,
   media: files(post.media),
+  story: post.story,
   channels: post.channels.toSorted(),
 })
 function readUnsent(post: Post | null): Unsent | null {
@@ -259,6 +261,8 @@ function Editor({
   const [thread, setThread] = React.useState<string[]>(start?.thread ?? [])
   const [fcOn, setFcOn] = React.useState<boolean>(!!start?.fc)
   const [fc, setFc] = React.useState<string>(start?.fc ?? '')
+  // A story shows its photo or video only: the text stays here as a note, the rest is left out.
+  const [story, setStory] = React.useState(!!start?.story)
   React.useEffect(() => {
     if (restored) toast(post ? 'Restored your unsaved changes' : 'Restored your unsent post')
     if (init.copy) toast('A copy of the post, as a new post')
@@ -294,7 +298,7 @@ function Editor({
   React.useEffect(() => {
     if (init.copy) return
     // A first comment switched off is not kept, so it never comes back on.
-    const words = { text, thread, fc: fcOn ? fc : '', ov, media: files(media) }
+    const words = { text, thread, fc: fcOn ? fc : '', ov, media: files(media), story }
     const key = tried ? saveKey : undefined
     writeUnsent(
       opened,
@@ -302,7 +306,7 @@ function Editor({
         ? { ...words, channels: chosen.toSorted() }
         : { ...words, channels: chosen, date, time, key },
     )
-  }, [opened, text, thread, fc, fcOn, ov, media, chosen, date, time, tried])
+  }, [opened, text, thread, fc, fcOn, ov, media, story, chosen, date, time, tried])
   const [tabPick, setTab] = React.useState<string>(
     init.show && ov[init.show] !== undefined ? init.show : 'all',
   )
@@ -352,7 +356,7 @@ function Editor({
   const selC = chans.filter((c) => sel.includes(c.id))
   // Channel tabs show while several are picked, or one has its own version: typing goes where it
   // is seen, and a version is never out of reach.
-  const tabs = selC.length > 1 || selC.some((c) => ov[c.id] !== undefined)
+  const tabs = !story && (selC.length > 1 || selC.some((c) => ov[c.id] !== undefined))
   const tab = tabs && sel.includes(tabPick) ? tabPick : 'all'
   // Tabs gone: typing went to the main text, and stays there when they come back.
   if (!tabs && tabPick !== 'all') setTab('all')
@@ -365,9 +369,9 @@ function Editor({
   )
   const dueC = selC.filter((c) => !outOn.has(c.id))
   const plainC = selC.filter((c) => !c.threads)
-  const canThread = threadC.length > 0
+  const canThread = !story && threadC.length > 0
   // Empty thread posts are never sent; channels without threads get the parts joined.
-  const sentThread = thread.filter((t) => t.trim())
+  const sentThread = story ? [] : thread.filter((t) => t.trim())
   // Where the thread goes, and how: "X and Bluesky as replies; Facebook as comments; Telegram gets one post".
   const names = (cs: typeof selC) => new Intl.ListFormat('en').format(cs.map((c) => c.name))
   // Channels this post would fail on, unless they are fixed before its time. With none that can
@@ -383,17 +387,18 @@ function Editor({
     .map(([cs, how]) => `${names(cs)} ${how}`)
   // A post that can no longer change says where its thread went only when it has one.
   const threadNote =
-    readOnly && !sentThread.length
+    story || (readOnly && !sentThread.length)
       ? ''
       : canThread
         ? `The thread goes to ${[...ways, asOne].filter(Boolean).join('; ')}.`
         : thread.length && asOne
           ? `${asOne}.`
           : ''
-  const canFc = selC.some((c) => c.firstComment)
+  const canFc = !story && selC.some((c) => c.firstComment)
   // A post still to go out on X with a link: that costs over ten times more.
   const costly = dueC.find(
     (c) =>
+      !story &&
       c.linkCost &&
       [ov[c.id] ?? text, ...sentThread, c.firstComment && fcOn ? fc : ''].some(linksOnX),
   )
@@ -404,13 +409,17 @@ function Editor({
   // Too long for a channel that takes threads: it can become one. Not offered when some channel
   // would get the rest as comments.
   const fits = (part: string) => mainC.every((c) => !c.threads || countFor(c.look, part) <= c.limit)
-  const tooLong = tab === 'all' && !fits(text) && mainC.every((c) => c.threads !== 'comments')
+  const tooLong =
+    !story && tab === 'all' && !fits(text) && mainC.every((c) => c.threads !== 'comments')
   // A channel without threads gets the thread joined to the post, so count it all.
   const usedOn = (c: (typeof chans)[number]) =>
     countFor(c.look, textFor(c.threads, curText, sentThread)[0])
   // Platforms count differently (links, emoji), so the counter shows the one with the least room.
-  const limitC =
-    tab === 'all' ? mainC.toSorted((a, b) => a.limit - usedOn(a) - (b.limit - usedOn(b)))[0] : tabC
+  const limitC = story
+    ? undefined
+    : tab === 'all'
+      ? mainC.toSorted((a, b) => a.limit - usedOn(a) - (b.limit - usedOn(b)))[0]
+      : tabC
   const used = limitC ? usedOn(limitC) : 0
   const rem = limitC ? limitC.limit - used : null
   const frac = limitC ? Math.min(1, used / limitC.limit) : 0
@@ -430,9 +439,10 @@ function Editor({
     channels: sel,
     text,
     action,
-    overrides: Object.fromEntries(sel.map((id) => [id, ov[id] ?? null])),
+    overrides: Object.fromEntries(sel.map((id) => [id, story ? null : (ov[id] ?? null)])),
     thread: sentThread,
     firstComment: canFc && fcOn && fc.trim() ? fc : null,
+    story,
     media: media.map((m) => ({ id: m.id, alt: m.alt })),
     // Null when cleared, so Schedule asks for a time rather than keeping the old one. A draft with
     // no time keeps none unless one is picked here.
@@ -527,7 +537,7 @@ function Editor({
   // Changed since it failed: Retry sends the post as it is now, not the version that failed.
   const edited =
     !!opened &&
-    (JSON.stringify({ text, thread, fc: fcOn ? fc : '', ov, media: files(media) }) !==
+    (JSON.stringify({ text, thread, fc: fcOn ? fc : '', ov, media: files(media), story }) !==
       JSON.stringify(asSaved(opened)) ||
       JSON.stringify(sel) !== JSON.stringify(opened.channels))
   async function retry() {
@@ -779,7 +789,7 @@ function Editor({
                   e.preventDefault()
                   void onFiles(e.clipboardData.files)
                 }}
-                placeholder="What would you like to share?"
+                placeholder={story ? 'A note to find it by' : 'What would you like to share?'}
               />
               {media.length > 0 && (
                 <div className="media">
@@ -814,23 +824,26 @@ function Editor({
                           </button>
                         )}
                       </div>
-                      <label className={m.alt?.trim() ? 'malt' : 'malt malt-miss'}>
-                        <span className="sr">Alt text for {m.name}</span>
-                        <input
-                          id={`alt-${m.id}`}
-                          className="input"
-                          type="text"
-                          value={m.alt ?? ''}
-                          maxLength={MAX_ALT}
-                          readOnly={readOnly}
-                          onChange={(e) =>
-                            setMedia(
-                              media.map((x, j) => (j === i ? { ...x, alt: e.target.value } : x)),
-                            )
-                          }
-                          placeholder="Alt text"
-                        />
-                      </label>
+                      {/* No platform takes one with a story. */}
+                      {!story && (
+                        <label className={m.alt?.trim() ? 'malt' : 'malt malt-miss'}>
+                          <span className="sr">Alt text for {m.name}</span>
+                          <input
+                            id={`alt-${m.id}`}
+                            className="input"
+                            type="text"
+                            value={m.alt ?? ''}
+                            maxLength={MAX_ALT}
+                            readOnly={readOnly}
+                            onChange={(e) =>
+                              setMedia(
+                                media.map((x, j) => (j === i ? { ...x, alt: e.target.value } : x)),
+                              )
+                            }
+                            placeholder="Alt text"
+                          />
+                        </label>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -960,35 +973,39 @@ function Editor({
                   )}
                   <span className="grow"></span>
                   {limitC && <span className="muted small">{limitC.name} limit</span>}
-                  <span className={ring(rem)}>
-                    <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
-                      <circle cx="11" cy="11" r="8" className="ring-bg"></circle>
-                      <circle
-                        cx="11"
-                        cy="11"
-                        r="8"
-                        className="ring-fg"
-                        strokeDasharray={`${frac * circ} ${circ}`}
-                        transform="rotate(-90 11 11)"
-                      ></circle>
-                    </svg>
-                    <span>{rem ?? ''}</span>
-                  </span>
+                  {!story && (
+                    <span className={ring(rem)}>
+                      <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
+                        <circle cx="11" cy="11" r="8" className="ring-bg"></circle>
+                        <circle
+                          cx="11"
+                          cy="11"
+                          r="8"
+                          className="ring-fg"
+                          strokeDasharray={`${frac * circ} ${circ}`}
+                          transform="rotate(-90 11 11)"
+                        ></circle>
+                      </svg>
+                      <span>{rem ?? ''}</span>
+                    </span>
+                  )}
                 </div>
               )}
             </div>
             <p className="muted small">
-              {tab !== 'all'
-                ? `This version only goes to ${tabC?.name}.`
-                : mainC.length === dueC.length
-                  ? dueC.length > 1
-                    ? 'Goes to every channel.'
-                    : ''
-                  : mainC.length
-                    ? `Goes to ${names(mainC)}. The others have their own version.`
-                    : 'Every channel has its own version, so this text is not sent.'}
+              {story
+                ? 'A story shows only the photo or video. This text stays in Wingpost, as a note.'
+                : tab !== 'all'
+                  ? `This version only goes to ${tabC?.name}.`
+                  : mainC.length === dueC.length
+                    ? dueC.length > 1
+                      ? 'Goes to every channel.'
+                      : ''
+                    : mainC.length
+                      ? `Goes to ${names(mainC)}. The others have their own version.`
+                      : 'Every channel has its own version, so this text is not sent.'}
             </p>
-            {thread.length > 0 && (
+            {!story && thread.length > 0 && (
               <div className="thread">
                 {thread.map((t, i) => {
                   // Joined into one post elsewhere, so only thread channels count a part alone.
@@ -1077,6 +1094,27 @@ function Editor({
               </p>
             )}
           </div>
+          {(story || (!readOnly && selC.some((c) => c.stories))) && (
+            <div className="cm-sec">
+              <div className="cm-label">
+                <span>Story</span>
+                <Switch
+                  on={story}
+                  onChange={(on) => {
+                    setStory(on)
+                    // It goes only where there are stories.
+                    if (on) setSel(selC.filter((c) => c.stories).map((c) => c.id))
+                  }}
+                  label="Post as a story"
+                  // Out somewhere already: it stays what it is.
+                  disabled={readOnly || partOut}
+                />
+              </div>
+              <p className="muted small">
+                Shows one photo or video for 24 hours on Instagram and Facebook.
+              </p>
+            </div>
+          )}
           {/* One that can no longer change shows its first comment only when it has one. */}
           {canFc && (!readOnly || fcOn) && (
             <div className="cm-sec">
@@ -1180,6 +1218,7 @@ function Editor({
               c={pvC}
               parts={pvParts}
               firstComment={pvC.firstComment && fcOn ? fc : null}
+              story={story}
               media={media}
               at={post?.publishedAt ?? when ?? new Date()}
             />
@@ -1213,6 +1252,7 @@ function Editor({
                   thread,
                   firstComment: fcOn ? fc : null,
                   overrides: ov,
+                  story,
                   media,
                   channels: sel,
                 },

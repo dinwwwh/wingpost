@@ -146,6 +146,8 @@ export function startUpstream() {
     /** X and Facebook do not list new posts yet. */
     behind: false,
     fbVideos: {} as Record<string, { post: string; checks: number }>,
+    /** Page stories, by post id: the photo's id, or the video's and how many bytes came. */
+    fbStories: {} as Record<string, { photo?: string; video?: string; bytes?: number }>,
     /** What Facebook says of a video once it has looked at it. */
     fbVideoStatus: { video_status: 'ready' } as any,
     fbPosts: [] as any[], // newest first
@@ -637,6 +639,16 @@ export function startUpstream() {
             400,
           )
         if (req.method === 'DELETE') return json({ success: true })
+        // A story's video, with the size said before it.
+        const file = p.match(/^\/video-upload\/v25\.0\/(v\d+)$/)?.[1]
+        if (file) {
+          const bytes = Number(req.headers.get('file_size'))
+          if (token !== 'OAuth page-token' || req.headers.get('offset') !== '0' || !bytes)
+            return json({ error: { message: 'mock: a story upload needs its headers' } }, 400)
+          state.fbStories[++seq] = { video: file, bytes }
+          state.fbVideos[file] = { post: `555_${seq}`, checks: 0 }
+          return json({ success: true })
+        }
         if (p.endsWith('/oauth/access_token')) {
           if (u.searchParams.get('grant_type') === 'fb_exchange_token')
             return json({ access_token: 'long-user-token' })
@@ -780,6 +792,24 @@ export function startUpstream() {
             from: { id: '555' },
           })
           return json({ id: `v${seq}` })
+        }
+        // A photo story shows a photo uploaded before; a video story starts, takes the file, then ends.
+        if (p.endsWith('/555/photo_stories')) {
+          state.fbStories[++seq] = { photo: body.photo_id }
+          return json({ success: true, post_id: String(seq) })
+        }
+        if (p.endsWith('/555/video_stories') && body.upload_phase === 'start') {
+          const id = `v${++seq}`
+          return json({
+            video_id: id,
+            upload_url: `https://rupload.facebook.com/video-upload/v25.0/${id}`,
+          })
+        }
+        if (p.endsWith('/555/video_stories')) {
+          const story = Object.entries(state.fbStories).find(([, x]) => x.video === body.video_id)
+          if (!story?.[1].bytes)
+            return json({ error: { message: 'No video was uploaded', code: 6000 } }, 400)
+          return json({ success: true, post_id: story[0] })
         }
         const fbVideo = state.fbVideos[p.split('/').pop()!]
         if (fbVideo)

@@ -38,7 +38,7 @@ export function auditPost(
   // Sending it again (now, later, retry) or a failure concerns only the channels it is not out on.
   const left = p.targets.filter((t) => t.status !== 'published').map((t) => t.channelId)
   const all = action === 'post.published' || /^post\.(delete|takedown)/.test(action)
-  const what = `“${snip(p.text)}”${on(inst, all || !left.length ? p.channels : left)}`
+  const what = `“${snip(p.text || (p.story ? 'Story' : ''))}”${on(inst, all || !left.length ? p.channels : left)}`
   const verbs: Record<string, string> = {
     'post.draft': `Saved a draft: ${what}`,
     'post.schedule': `Scheduled ${what} for ${when(inst, p.scheduledAt)}`,

@@ -1,6 +1,6 @@
 # Wingpost
 
-Self-hosted social media scheduler. One Docker image, one data folder. Schedule and publish to **X, Facebook, Instagram, Threads, LinkedIn, Bluesky, Mastodon, Telegram and Discord**, with as many accounts on each as you like, answer replies in one inbox, see what works in analytics, and let AI assistants help through a built-in MCP server. Deleting a post takes it down on its channels too (on Instagram, when connected through Facebook).
+Self-hosted social media scheduler. One Docker image, one data folder. Schedule and publish to **X, Facebook, Instagram, Threads, LinkedIn, Bluesky, Mastodon, Telegram and Discord**, with as many accounts on each as you like (stories too, on Instagram and Facebook), answer replies in one inbox, see what works in analytics, and let AI assistants help through a built-in MCP server. Deleting a post takes it down on its channels too (on Instagram, when connected through Facebook).
 
 No developer app of your own? X, Facebook, Instagram, Threads and LinkedIn also connect through [Zernio](https://zernio.com), a paid service with approved apps (2 accounts free): connect the accounts there and paste one Zernio API key.
 

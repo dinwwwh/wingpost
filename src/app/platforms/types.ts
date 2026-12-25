@@ -92,7 +92,12 @@ export const fileName = (m: MediaFile) =>
 /** The file under its own name, for a form: a file on disk would otherwise go under its path. */
 export const named = (m: MediaFile) => new File([m.file], fileName(m), { type: m.mime })
 
-export type PublishPart = { text: string; media: MediaFile[] }
+export type PublishPart = {
+  text: string
+  media: MediaFile[]
+  /** Goes out as a story: its one photo or video, with no text. Only where the platform has `story`. */
+  story?: boolean
+}
 
 /** The post's remote id and link; each item's id is reported through `progress.created`. */
 export type PublishResult = { id: string; url?: string }
@@ -313,6 +318,8 @@ export interface Platform {
   commentLimit?: number
   firstComment: boolean
   media: Media
+  /** What the photo or video of a story may be, where stories can be posted (instead of `media`). */
+  story?: Media
 
   /** Checks the keys (and token) and returns the account. */
   test(ctx: PlatformCtx): Promise<Account>

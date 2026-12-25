@@ -14,6 +14,8 @@ type Target = typeof postTargets.$inferSelect
 
 /** The words of each item a channel gets, in order: the post, its thread, then the first comment. */
 export function itemsOf(p: Platform, post: Post, tg: Pick<Target, 'textOverride'>): string[] {
+  // A story is its photo or video: its text stays here, as a note.
+  if (post.story) return ['']
   const texts = textFor(p.threads, tg.textOverride ?? post.text, post.thread)
   if (p.firstComment && post.firstComment?.trim()) texts.push(post.firstComment)
   return texts

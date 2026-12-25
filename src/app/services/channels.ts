@@ -268,12 +268,12 @@ export function picture(inst: Instance, id: string) {
   return p && Buffer.from(p.data, 'base64')
 }
 
-/** Characters per post and per reply or comment, and the files it takes, on this account (its server may differ). */
-export function limitsOf(inst: Instance, r: Row) {
+/** Characters per post and per reply or comment, and the files it takes (in a story), on this account (its server may differ). */
+export function limitsOf(inst: Instance, r: Row, story = false) {
   const p = platform(r.platform)
   const limit = inst.settings.get(`limit:${r.id}`, p.limit)
   const media: Media = { ...p.media, ...inst.settings.get<Partial<Media>>(`media:${r.id}`, {}) }
-  return { limit, commentLimit: p.commentLimit ?? limit, media }
+  return { limit, commentLimit: p.commentLimit ?? limit, media: (story && p.story) || media }
 }
 
 /** Features of a channel that need optional permissions, and whether the user wants them (default yes). */
@@ -472,6 +472,7 @@ function summary(
     threads: p.threads,
     firstComment: p.firstComment,
     linkCost: p.linkCost ?? null,
+    stories: !!p.story,
     /** Analytics shows numbers: the platform has them (Telegram and Discord do not) and it is on. */
     metrics: !!p.metrics && featureOn(inst, r, 'analytics'),
     /** Replies can come into the Inbox: the platform has them and the Inbox is on and granted. */

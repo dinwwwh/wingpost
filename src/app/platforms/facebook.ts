@@ -11,6 +11,8 @@ import {
   type Platform,
   type PlatformCtx,
   pollWait,
+  type Progress,
+  type PublishResult,
   type RemoteReply,
   REPLY_PAGES,
   SetupError,
@@ -20,6 +22,7 @@ import {
 // Each Graph version works for about two years: v25.0 until July 2028.
 const V = 'v25.0'
 export const GRAPH = `https://graph.facebook.com/${V}`
+const EXPIRED = 'The Facebook token expired. Reconnect Facebook.'
 
 type Token = {
   userToken: string
@@ -112,12 +115,7 @@ export async function graph(
   else if (!opts.form) body = new URLSearchParams(opts.params ?? {})
   // The token goes in a header, never in the URL, where proxies and logs would keep it.
   const res = await ctx.fetch(url, { method, body, headers: { authorization: `Bearer ${token}` } })
-  return graphJson(
-    res,
-    opts.what ?? 'Facebook',
-    'The Facebook token expired. Reconnect Facebook.',
-    method === 'POST' && SHOWS.test(path),
-  )
+  return graphJson(res, opts.what ?? 'Facebook', EXPIRED, method === 'POST' && SHOWS.test(path))
 }
 
 async function uploadPhoto(ctx: PlatformCtx, pageId: string, m: MediaFile): Promise<string> {
@@ -130,10 +128,10 @@ async function uploadPhoto(ctx: PlatformCtx, pageId: string, m: MediaFile): Prom
 }
 
 /**
- * The post a video sent to a Page is in, once Facebook has processed it. Facebook takes any file at
- * first; one it cannot use never shows, and only its status says so.
+ * Waits until Facebook has processed a video sent to a Page: the id of the post it is in. Facebook
+ * takes any file at first; one it cannot use never shows, and only its status says so.
  */
-async function videoPost(ctx: PlatformCtx, pageId: string, id: string, file: string) {
+async function processed(ctx: PlatformCtx, id: string, file: string): Promise<string | undefined> {
   let v: any
   // About 3 minutes: a long video still processing then is out all the same.
   for (let n = 0; n < 38; n++) {
@@ -150,9 +148,46 @@ async function videoPost(ctx: PlatformCtx, pageId: string, id: string, file: str
     }
     if (!state || state === 'ready') break
   }
-  // The post has its own id, not the video's.
-  const post = String(v?.post_id ?? id)
-  return post.includes('_') ? post : `${pageId}_${post}`
+  return v?.post_id
+}
+
+/** Posts a photo or video as the Page's story: the file first, then the story that shows it. */
+async function postStory(
+  ctx: PlatformCtx,
+  t: Token,
+  m: MediaFile,
+  progress: Progress,
+): Promise<PublishResult> {
+  let id = progress.done[0]
+  if (!id) {
+    const send = (path: string, params: Record<string, string>) =>
+      graph(ctx, `${t.pageId}/${path}`, { method: 'POST', params, what: 'Facebook story' })
+    if (m.kind === 'image') {
+      const photo = await uploadPhoto(ctx, t.pageId, m)
+      progress.sending(0)
+      id = (await send('photo_stories', { photo_id: photo })).post_id
+    } else {
+      const up = await send('video_stories', { upload_phase: 'start' })
+      await graphJson(
+        await ctx.fetch(up.upload_url, {
+          method: 'POST',
+          headers: {
+            authorization: `OAuth ${t.pageToken}`,
+            offset: '0',
+            file_size: String(m.file.size),
+          },
+          body: m.file,
+        }),
+        `Facebook upload of ${m.name}`,
+        EXPIRED,
+      )
+      progress.sending(0)
+      const r = await send('video_stories', { upload_phase: 'finish', video_id: up.video_id })
+      id = (await processed(ctx, up.video_id, m.name)) ?? r.post_id
+    }
+    progress.created(0, id)
+  }
+  return { id, url: `https://www.facebook.com/stories/${t.pageId}` }
 }
 
 /** Where to sign in with Facebook, asking for `ctx.scopes`. */
@@ -339,6 +374,13 @@ export const facebook: Platform = {
     imageTypes: ['image/jpeg', 'image/png', 'image/gif'],
     maxImageBytes: 10_000_000,
   },
+  story: {
+    maxImages: 1,
+    imageTypes: ['image/jpeg', 'image/png'],
+    maxImageBytes: 10_000_000,
+    minVideoSeconds: 3,
+    maxVideoSeconds: 60,
+  },
 
   authorize: facebookAuthorize,
 
@@ -387,7 +429,8 @@ export const facebook: Platform = {
 
   async publish(ctx, parts, progress) {
     const t = page(ctx)
-    const { text, media } = parts[0]
+    const { text, media, story } = parts[0]
+    if (story) return postStory(ctx, t, media[0], progress)
     // Item 0 is the post; each thread post, then the first comment, is a comment under it.
     let postId = progress.done[0]
     if (!postId) {
@@ -398,7 +441,9 @@ export const facebook: Platform = {
         fd.set('description', text)
         progress.sending(0)
         const { id } = await graph(ctx, `${t.pageId}/videos`, { form: fd })
-        postId = await videoPost(ctx, t.pageId, id, video.name)
+        // The post has its own id, not the video's.
+        const post = String((await processed(ctx, id, video.name)) ?? id)
+        postId = post.includes('_') ? post : `${t.pageId}_${post}`
       } else {
         // Photos go up unpublished, then one feed post carries them: one path for one image or ten,
         // and the post id is always a feed post (a published photo's id is not).

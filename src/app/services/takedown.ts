@@ -5,6 +5,7 @@ import type { Actor } from '../../core/auth/provider'
 import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { type JobRow, RetryLater } from '../../core/jobs'
+import { shift } from '../../core/time'
 import { ApiError, AuthExpiredError, isRetryable, platform, said } from '../platforms'
 import { posts, postTargets, type Takedown } from '../schema'
 import { auditPost } from './audit'
@@ -29,6 +30,9 @@ export const queue = (inst: Instance, postId: string) =>
     { postId },
     { dedupeKey: `takedown:${postId}`, maxAttempts: ATTEMPTS },
   )
+
+/** A story shows for 24 hours. */
+const STORY_MS = 86400_000
 
 const where = (postId: string, channelId: string) =>
   and(eq(postTargets.postId, postId), eq(postTargets.channelId, channelId))
@@ -83,6 +87,10 @@ async function runOnce(inst: Instance, postId: string, job: JobRow) {
       const set = (v: Partial<TargetRow>) =>
         inst.db.update(postTargets).set(v).where(where(postId, tg.channelId)).run()
       const byHand = (why: string) => set({ takedown: 'manual', error: why })
+      const at = tg.publishedAt ?? post.publishedAt ?? post.updatedAt
+      // A story is gone by itself after a day.
+      if (post.story && at < shift(inst.now(), -STORY_MS))
+        return set({ takedown: 'done', error: null })
       const r = channels.find(inst, tg.channelId)
       if (!r) return byHand(`The channel was removed, so ${BRAND.name} cannot reach the post.`)
       const p = platform(r.platform)
@@ -93,7 +101,6 @@ async function runOnce(inst: Instance, postId: string, job: JobRow) {
           `It went out from the account this channel had before, so ${BRAND.name} cannot delete it.`,
         )
       const ctx = channels.ctxOf(inst, r)
-      const at = tg.publishedAt ?? post.publishedAt ?? post.updatedAt
       const note = replacedNote(p.name)
       // Kept with each part, so a restart still says so.
       let replaced = tg.error === note

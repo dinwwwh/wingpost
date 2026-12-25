@@ -50,6 +50,7 @@ async function refresh(inst: Instance, since: Date, channel?: string): Promise<S
       accountId: postTargets.accountId,
     })
     .from(postTargets)
+    .innerJoin(posts, eq(posts.id, postTargets.postId))
     .leftJoin(
       metrics,
       and(eq(metrics.postId, postTargets.postId), eq(metrics.channelId, postTargets.channelId)),
@@ -57,6 +58,8 @@ async function refresh(inst: Instance, since: Date, channel?: string): Promise<S
     .where(
       and(
         eq(postTargets.status, 'published'),
+        // Gone after a day, a story has numbers for that day only.
+        eq(posts.story, false),
         // Being taken down: gone there, or about to be.
         isNull(postTargets.takedown),
         gte(postTargets.publishedAt, since),
@@ -235,6 +238,7 @@ export async function report(
     .where(
       and(
         eq(postTargets.status, 'published'),
+        eq(posts.story, false),
         isNull(postTargets.takedown),
         gte(postTargets.publishedAt, prevFrom),
         opts.channel ? eq(postTargets.channelId, opts.channel) : undefined,
