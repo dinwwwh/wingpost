@@ -490,6 +490,7 @@ function Editor({
     selC.some((c) => c.carousel)
   const aiC = selC.filter((c) => c.aiLabel)
   const pollC = selC.filter((c) => c.poll)
+  const pollFits = pollC.filter((c) => !!c.poll!.files === media.length > 0)
   // Those that show the question on its own, and the one that ends a poll when it likes.
   const askC = pollC.filter((c) => c.poll!.question)
   const endC = pollC.filter((c) => c.poll!.ownEnd)
@@ -524,12 +525,13 @@ function Editor({
     {
       id: 'poll',
       name: 'Poll',
-      can: !story && !partOut && !media.length && pollC.length > 0,
+      can: !story && !partOut && (media.length ? pollFits : pollC).length > 0,
       on: !!poll,
       set: (on: boolean) => {
         setPoll(on ? { options: [], days: 1 } : null)
-        // It still goes only where there are polls.
-        if (on) setSel(selC.filter((c) => c.poll || outOn.has(c.id)).map((c) => c.id))
+        // It still goes only where there are polls: with files on Instagram, without elsewhere.
+        const fits = pollFits.length ? pollFits : pollC
+        if (on) setSel(selC.filter((c) => fits.includes(c) || outOn.has(c.id)).map((c) => c.id))
       },
     },
     {
@@ -1342,6 +1344,7 @@ function Editor({
               <PollFields
                 poll={poll}
                 most={Math.min(10, ...pollC.map((c) => c.poll!.options))}
+                timed={endC.length < pollC.length || !pollC.length}
                 readOnly={readOnly || !!partOut}
                 onChange={setPoll}
               />

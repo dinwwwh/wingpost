@@ -14,12 +14,15 @@ export const pollSent = (poll: Poll): Poll => ({
 export function PollFields({
   poll,
   most,
+  timed,
   readOnly,
   onChange,
 }: {
   poll: Poll
   /** Answers every picked channel takes. */
   most: number
+  /** A picked channel lets the post say how long it runs. */
+  timed: boolean
   readOnly: boolean
   onChange: (poll: Poll) => void
 }) {
@@ -48,7 +51,7 @@ export function PollFields({
         />
       ))}
       {readOnly ? (
-        <span className="muted small">Runs for {days(poll.days)}</span>
+        timed && <span className="muted small">Runs for {days(poll.days)}</span>
       ) : (
         <div className="cm-row">
           {rows < most && (
@@ -65,12 +68,14 @@ export function PollFields({
               <Icon n="plus" /> Add an answer
             </button>
           )}
-          <Seg
-            label="How long the poll runs"
-            value={poll.days}
-            options={DAYS.map((n) => [n, days(n)])}
-            onChange={(d) => onChange({ ...poll, days: d })}
-          />
+          {timed && (
+            <Seg
+              label="How long the poll runs"
+              value={poll.days}
+              options={DAYS.map((n) => [n, days(n)])}
+              onChange={(d) => onChange({ ...poll, days: d })}
+            />
+          )}
         </div>
       )}
     </div>

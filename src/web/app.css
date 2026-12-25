@@ -2446,6 +2446,9 @@ textarea,
   margin: 0;
   padding: 0 14px 12px;
 }
+.pvi > .pv-poll {
+  margin: 6px 12px;
+}
 .pv-answer {
   position: relative;
   display: flex;

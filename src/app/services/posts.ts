@@ -518,8 +518,16 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
   const poll = input.poll === undefined ? was?.poll : input.poll
   if (poll) {
     if (input.story) out.push('A story takes no poll.')
-    if (media.length)
-      out.push('A poll takes no photos or video. Take them off, or turn off the poll.')
+    if (media.length) {
+      const without = due.flatMap((id, i) => {
+        const p = platform(channels.row(inst, id).platform)
+        return p.poll && !p.poll.files ? [names[i]] : []
+      })
+      if (without.length)
+        out.push(
+          `A poll on ${new Intl.ListFormat('en').format(without)} takes no photos or video. Take them off, or turn off the poll.`,
+        )
+    }
     if (poll.options.length < 2) out.push('A poll needs at least two answers.')
     if (new Set(poll.options).size < poll.options.length)
       out.push('Two answers of the poll are the same.')
@@ -573,6 +581,8 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
         if (letters(o) > option)
           out.push(`${tooLong(`The poll answer “${o}”`, letters(o) - option)} for ${name}.`)
       const ask = askFor(p.threads, input.overrides?.[id] ?? input.text, input.thread ?? [])
+      if (!ask.question && media.length)
+        out.push(`The poll on ${name} needs a question. Write it as the text of the post.`)
       if (letters(ask.question) > question)
         out.push(
           `${tooLong('The poll’s question (the last line of the post)', letters(ask.question) - question)} for ${name}.`,

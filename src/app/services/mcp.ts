@@ -69,7 +69,7 @@ const postInput = z.strictObject({
     'Up to 3 Instagram usernames (public accounts) invited to share the post: once they accept, it is on their profile too. Only on channels with collaborators in list_channels, and not for a story. [] invites nobody',
   ),
   poll: f.poll.describe(
-    'A poll: its answers, and how many days it runs (1, 3 or 7; Threads decides itself). Only for channels with poll in list_channels, which says how many answers of how many characters each takes, and without photos or video. The question is the text; LinkedIn, Telegram and Discord show its last line as the question. null takes the poll off',
+    'A poll: its answers, and how many days it runs (1, 3 or 7; Threads and Instagram decide themselves). Only for channels with poll in list_channels, which says how many answers of how many characters each takes. It goes without photos or video, but on Instagram (with_files) it needs one, so post it there on its own. The question is the text; LinkedIn, Telegram and Discord show its last line as the question. null takes the poll off',
   ),
   made_with_ai: z
     .boolean()
@@ -364,7 +364,11 @@ const ALL: Tool[] = [
         first_comment: c.firstComment,
         stories: c.stories,
         photo_carousel: c.carousel,
-        poll: c.poll && { answers: c.poll.options, characters: c.poll.option },
+        poll: c.poll && {
+          answers: c.poll.options,
+          characters: c.poll.option,
+          with_files: !!c.poll.files,
+        },
         ai_label: c.aiLabel,
         collaborators: c.collaborators,
         /** The text of a post can be changed once it is out. */
