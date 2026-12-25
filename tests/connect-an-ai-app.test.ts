@@ -11,7 +11,14 @@ import {
 } from '@modelcontextprotocol/client'
 
 import { browser, errors, login, openBrowser, s, see, shot, track } from './browser'
-import { type Client as Session, cutOff, type Server, signIn, startServer } from './harness'
+import {
+  type Client as Session,
+  connectTelegram,
+  cutOff,
+  type Server,
+  signIn,
+  startServer,
+} from './harness'
 
 openBrowser()
 
@@ -208,6 +215,29 @@ describe('connecting Claude by the address alone', () => {
       await c.ok('settings.savePublicUrl', { url: s.base })
       await ctx.close()
     }
+  })
+
+  test('the command shown for a script writes a draft', async () => {
+    const c = await signIn(s, 'full', 'Laptop')
+    await connectTelegram(c)
+    const ctx = await browser.newContext()
+    const page = track(await ctx.newPage())
+    await login(page, 'full', 'Desk')
+    await page.goto(s.base + 'settings/mcp')
+    await page.getByLabel('Token name').fill('Cron')
+    await page.getByRole('button', { name: 'Create token' }).click()
+    await page.getByRole('button', { name: 'A script', exact: true }).click()
+    const code = page.locator('.snip-code')
+    await see(code, 'Bearer wpt_')
+    await shot(page, 'connect-script')
+    const run = Bun.spawn(['sh', '-c', await code.innerText()], {
+      env: { ...process.env, NO_PROXY: '*' },
+      stderr: 'ignore',
+    })
+    expect(await new Response(run.stdout).text()).toContain('review_url')
+    const [draft] = await c.ok('posts.list', { status: ['draft'] })
+    expect(draft.text).toBe('Hello')
+    await ctx.close()
   })
 
   test('nothing went wrong on any page', () => expect(errors).toEqual([]))

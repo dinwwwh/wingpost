@@ -36,7 +36,7 @@ export const TOKEN_HELP: Record<Scope, string> = {
 
 /** Settings › MCP: the server switch, its tools and the tokens agents use. */
 export function Mcp() {
-  const { canFull, canDraft, scope: my, tz } = useApp()
+  const { canFull, canDraft, scope: my, tz, state } = useApp()
   const st = useQuery(orpc.mcp.state.queryOptions())
   const toks = useQuery(orpc.tokens.list.queryOptions())
   const [name, setName] = React.useState('')
@@ -52,6 +52,7 @@ export function Mcp() {
   // A revoked token (here or in another tab) is no longer shown.
   const fresh = made && toks.data?.some((k) => k.id === made.id) ? made : null
   const tok = fresh?.token ?? '<your-token>'
+  const channel = state.channels.find((c) => c.enabled)?.id ?? 'x'
   const CLIENTS: { id: string; label: string; where: string; code: string; note?: string }[] = [
     {
       id: 'claude',
@@ -126,6 +127,18 @@ export function Mcp() {
         null,
         2,
       ),
+    },
+    {
+      id: 'script',
+      label: 'A script',
+      where: 'Any tool below, in one call',
+      code: `curl ${s.url} \\\n  -H "Authorization: Bearer ${tok}" \\\n  -d '${JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: 'create_draft', arguments: { channels: [channel], text: 'Hello' } },
+      })}'`,
+      note: 'For your own code, n8n or a Shortcut. This one writes a draft. publish_now takes the same and needs a Write token. list_channels gives the ids of your channels.',
     },
     {
       id: 'other',
