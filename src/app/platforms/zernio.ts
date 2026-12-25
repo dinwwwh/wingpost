@@ -251,23 +251,14 @@ function through(
       },
     )
 
-  /** What a post has that only some networks take: nothing where this one does not. */
-  const has = (p: PublishPart) => ({
-    collaborators: (native.collaborators && p.collaborators) || [],
-    tags: (native.tags && p.tags) || [],
-    trial: native.trial && p.trial,
-    music: net === 'instagram' ? p.music : undefined,
-    replyFrom: net === 'twitter' ? p.replyFrom : undefined,
-  })
-
   /**
    * Changes with the account and with any part, file, alt text or option this network has: an
    * edited post, or one tried again as another account, is a new Zernio post; the same one finds
    * the one made before.
    */
   const keyOf = (accountId: string, parts: PublishPart[], key: string) => {
-    const { story, ai, paid, topic, poll } = parts[0]
-    const { collaborators, tags, trial, music, replyFrom } = has(parts[0])
+    const { story, ai, paid, topic, poll, trial, music, replyFrom } = parts[0]
+    const { collaborators = [], tags = [] } = parts[0]
     const whole = [
       accountId,
       parts.map((p) => [p.text, p.media.map((m) => [m.id, m.alt, m.cover])]),
@@ -489,8 +480,8 @@ function through(
 
     async publish(ctx, parts, progress) {
       const t = tokenOf(ctx)
-      const { story, ai, paid, topic, poll } = parts[0]
-      const { collaborators, tags, trial, music, replyFrom } = has(parts[0])
+      const { story, ai, paid, topic, poll, trial, music, replyFrom } = parts[0]
+      const { collaborators = [], tags = [] } = parts[0]
       const key = keyOf(t.accountId, parts, progress.key(0))
       // A post made on an earlier try (its answer lost, or Zernio still busy) is the same post.
       let post: ZPost | undefined = progress.done[0]
@@ -525,7 +516,7 @@ function through(
               }
         const options = {
           ...kind,
-          ...(ai && native.aiLabel && { [label]: true }),
+          ...(ai && { [label]: true }),
           ...(paid && { [net === 'twitter' ? 'paidPartnership' : 'isPaidPartnership']: true }),
           ...(topic && { topicTag: topic }),
           ...(collaborators.length && { collaborators }),
