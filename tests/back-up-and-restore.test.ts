@@ -1426,7 +1426,10 @@ describe('posts due since the backup a restore puts back', () => {
   })
 })
 
-test('a restore from Settings stopped while it is put in place is finished at the next start', async () => {
+test.each([
+  ['while it is put in place', 'copy'],
+  ['just after', 'note'],
+])('a restore from Settings stopped %s is finished at the next start', async (_, when) => {
   const s = await startServer()
   const c = await signIn(s, 'full', 'Owner')
   await uploadPng(c, 'in-the-backup.png')
@@ -1447,8 +1450,18 @@ test('a restore from Settings stopped while it is put in place is finished at th
     [...BIN, 'serve', '--data', s.dataDir, '--port', String(freePort()), '--host', '127.0.0.1'],
     { env: process.env, stdout: 'ignore', stderr: 'ignore' },
   )
-  // The power goes while it keeps a copy of the data from before.
-  await until(async () => readdirSync(backups).some((f) => f.startsWith('pre-restore-')), 20_000, 1)
+  // The power goes while it keeps a copy of the data from before, or once its note is dealt with.
+  const note = () => existsSync(join(backups, 'restored.json'))
+  if (when === 'copy')
+    await until(
+      async () => readdirSync(backups).some((f) => f.startsWith('pre-restore-')),
+      20_000,
+      1,
+    )
+  else {
+    await until(async () => note(), 20_000, 0)
+    while (note());
+  }
   p.kill('SIGKILL')
   await p.exited
   const s2 = await startServer({ dataDir: s.dataDir })

@@ -10,6 +10,7 @@ import {
   backupsDir,
   copyDatabase,
   dropOlderCopies,
+  dropRestoreNote,
   restoreNote,
 } from './backup'
 import { type DB, migrate, type Migration, openDatabase, orm } from './db'
@@ -148,6 +149,8 @@ export class Instance {
     this.restored = !!restored?.restored
     if (restored) this.audit.add(null, 'backup.restore', restored.text)
     opts.app?.setup?.(this)
+    // Only now: a start stopped before this does what a restore needs again.
+    if (restored) dropRestoreNote(this.dataDir)
   }
 
   /** The disk has no room left: jobs wait, as what they did could not be saved. */
