@@ -158,7 +158,7 @@ export const mastodon: Platform = {
     {
       id: 'read:statuses',
       label: 'read:statuses',
-      why: 'Read likes, boosts and replies for analytics.',
+      why: 'Read likes, boosts and replies for analytics, and check if a post went out when no answer came.',
       need: 'optional',
       feature: 'analytics',
     },
@@ -278,6 +278,21 @@ export const mastodon: Platform = {
     }
     const acct = tokenOf(ctx)?.acct
     return { id: ids[0], url: acct && `${server(ctx).origin}/@${acct}/${ids[0]}` }
+  },
+
+  /** Mastodon is asked for the words of each post made since, as they were typed. */
+  async find(ctx, { text, since, done }) {
+    const { id: me, scopes } = tokenOf(ctx) ?? {}
+    if (!me || (scopes && !covers(scopes, 'read:statuses'))) return undefined
+    const what = 'Mastodon posts'
+    const q = 'exclude_reblogs=true&limit=20'
+    const list: any[] = await api(ctx, `/api/v1/accounts/${me}/statuses?${q}`, { what })
+    for (const { id, created_at } of list) {
+      if (new Date(created_at) < since || done.includes(id)) continue
+      const source = await api(ctx, `/api/v1/statuses/${id}/source`, { what })
+      if (source.text.trim() === text.trim()) return id
+    }
+    return null
   },
 
   async edit(ctx, { ids: [id], text }) {
