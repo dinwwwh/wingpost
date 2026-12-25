@@ -51,26 +51,29 @@ export const partsOf = (
   files: MediaFile[],
   rows: ReturnType<typeof mediaOf>,
 ): PublishPart[] => {
-  const ai = madeWithAi(post, rows)
-  const carousel = !!p.carousel && shownAs(post, rows) === 'carousel'
+  const ai = !!p.aiLabel && madeWithAi(post, rows)
+  const feed = !post.story
+  // Each option goes only where the platform has it.
+  const first: Partial<PublishPart> = {
+    carousel: p.carousel && shownAs(post, rows) === 'carousel',
+    paid: feed && p.paidLabel && post.paid,
+    collaborators: feed && p.collaborators ? post.collaborators : [],
+    tags: p.tags ? post.tags : [],
+    trial: p.trial && post.trial,
+    music: (p.music && post.music) || undefined,
+    replyFrom: (p.replyFrom && post.replyFrom) || undefined,
+    topic: (p.topic && post.topic) || undefined,
+    poll: post.poll
+      ? { ...post.poll, ...askFor(p.threads, tg.textOverride ?? post.text, post.thread) }
+      : undefined,
+  }
   return itemsOf(p, post, tg, files.length).map((text, i) => ({
     text,
     media: post.story ? [files[i]] : i ? [] : files,
     story: post.story,
     ai: ai && (post.story || !i),
-    paid: !!p.paidLabel && post.paid && !post.story && !i,
-    carousel: carousel && !i,
-    collaborators: i || post.story ? [] : post.collaborators,
-    tags: i ? [] : post.tags,
-    trial: post.trial && !i,
-    music: (p.music && !i && post.music) || undefined,
-    replyFrom: (p.replyFrom && !i && post.replyFrom) || undefined,
-    topic: (p.topic && !i && post.topic) || undefined,
     warning: (p.warnings && post.warning) || undefined,
-    poll:
-      i || !post.poll
-        ? undefined
-        : { ...post.poll, ...askFor(p.threads, tg.textOverride ?? post.text, post.thread) },
+    ...(!i && first),
   }))
 }
 
