@@ -23,9 +23,13 @@ describe('saved texts', () => {
     await open.click()
     const add = dialog.getByLabel('New saved text')
     await add.fill('#bakery #sourdough\n#hanoi')
+    // The next one is typed while the list still loads: it stays.
+    const typed = Promise.withResolvers<void>()
+    await page.route('**/api/rpc/texts/list', async (r) => (await typed.promise, r.continue()))
     await dialog.getByRole('button', { name: 'Save', exact: true }).click()
     await see(page.locator('.toast'), 'Text saved')
     await add.fill('https://bakery.example/menu')
+    typed.resolve()
     await dialog.getByRole('button', { name: 'Save', exact: true }).click()
     const tags = dialog.getByRole('button', { name: '#bakery #sourdough #hanoi', exact: true })
     await see(tags)
