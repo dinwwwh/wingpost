@@ -2451,7 +2451,8 @@ describe('options few posts need', () => {
     const d = await open()
     await see(d.more)
     // One left over needs no button in front of it.
-    await d.dialog.getByRole('button', { name: 'Mastodon', exact: true }).click()
+    for (const name of ['Mastodon', 'X'])
+      await d.dialog.getByRole('button', { name, exact: true }).click()
     await see(d.dialog.getByRole('button', { name: 'Who can reply' }))
     expect(await d.more.count()).toBe(0)
     await page.close()

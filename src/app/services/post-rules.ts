@@ -90,6 +90,8 @@ export const saveInput = z.object({
     .optional(),
   /** Labelled as made with AI. Null: when one of its files says so. Left out: as it was. */
   ai: z.boolean().nullable().optional(),
+  /** Labelled as a paid partnership, on X and Instagram. Left out: as it was. */
+  paid: z.boolean().optional(),
   /** Instagram usernames invited to share the post. Left out: as it was. */
   collaborators: usernames(3, 'collaborators').optional(),
   /** Instagram usernames tagged on its first photo or video. Left out: as it was. */
@@ -147,6 +149,7 @@ export const OPTIONS = [
   'carousel',
   'poll',
   'ai',
+  'paid',
   'collaborators',
   'tags',
   'trial',

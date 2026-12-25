@@ -58,6 +58,7 @@ export const partsOf = (
     media: post.story ? [files[i]] : i ? [] : files,
     story: post.story,
     ai: ai && (post.story || !i),
+    paid: !!p.paidLabel && post.paid && !post.story && !i,
     carousel: carousel && !i,
     collaborators: i || post.story ? [] : post.collaborators,
     tags: i ? [] : post.tags,

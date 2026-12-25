@@ -90,11 +90,25 @@ export function optionsOf(o: Options, channels: Channel[], media: M[], partOut: 
       can: media.length > 0 && channels.some((c) => c.aiLabel),
       fresh: true,
     },
+    {
+      id: 'paid',
+      name: 'Paid partnership',
+      can: !story && channels.some((c) => c.paidLabel),
+      fresh: true,
+    },
   ]
   return list.map((x) => ({
     ...x,
     on: x.id === 'ai' ? (o.ai ?? media.some((m) => m.ai)) : o[x.id] !== null && o[x.id] !== false,
   }))
+}
+
+/** Which of these channels show a label, and which have none. */
+const labelled = (channels: Channel[], has: (c: Channel) => boolean) => {
+  const none = channels.filter((c) => !has(c))
+  return `Labelled on ${names(channels.filter(has))}${
+    none.length ? `; ${names(none)} ${none.length > 1 ? 'take' : 'takes'} no label` : ''
+  }.`
 }
 
 const Usernames = ({
@@ -288,21 +302,22 @@ export function PostOptions({
           </>
         )
       }
-      case 'ai': {
-        const label = channels.filter((c) => c.aiLabel)
-        const none = channels.filter((c) => !c.aiLabel)
+      case 'ai':
         return (
           <p className="muted small">
             {o.ai === null
               ? 'The file says it was made with AI. '
               : 'For a photo or video that looks real but was made with AI. '}
-            Labelled on {names(label)}
-            {none.length > 0
-              ? `; ${names(none)} ${none.length > 1 ? 'take' : 'takes'} no label.`
-              : '.'}
+            {labelled(channels, (c) => c.aiLabel)}
           </p>
         )
-      }
+      case 'paid':
+        return (
+          <p className="muted small">
+            For a post a brand pays you for. {labelled(channels, (c) => c.paidLabel)}
+            {channels.some((c) => !c.paidLabel) && ' Say it in the text there.'}
+          </p>
+        )
     }
   }
   return options.map((x) => {
