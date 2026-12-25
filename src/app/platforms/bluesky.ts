@@ -659,7 +659,8 @@ export const bluesky: Platform = {
         const { results } = await xrpc(ctx, 'com.atproto.repo.applyWrites', {
           body: { repo: s.did, writes: [create(POST, record), create(GATE, gate)] },
         })
-        return must(results?.[0], 'Bluesky post')
+        // The server may leave out what it made.
+        return results?.[0] ?? getRecord(ctx, gate.post)
       }
       const r = await send().catch(async (e) => {
         if (!(e instanceof ApiError && (e.status === 400 || e.status >= 500))) throw e
