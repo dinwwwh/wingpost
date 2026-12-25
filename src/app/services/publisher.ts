@@ -31,6 +31,7 @@ import {
   missed,
   missingFile,
   overdue,
+  repeatLater,
   row as postRow,
   shownAs,
 } from './posts'
@@ -359,13 +360,15 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
   }
 
   if (!errors.length) {
-    const now = inst.now()
-    inst.db
-      .update(posts)
-      .set({ status: 'published', publishedAt: now, failReason: null })
-      .where(eq(posts.id, postId))
-      .run()
-    auditPost(inst, null, 'post.published', getPost(inst, postId))
+    // All of it or nothing, so a crash in between never ends a post that repeats.
+    inst.db.transaction((tx) => {
+      tx.update(posts)
+        .set({ status: 'published', publishedAt: inst.now(), failReason: null })
+        .where(eq(posts.id, postId))
+        .run()
+      auditPost(inst, null, 'post.published', getPost(inst, postId))
+      repeatLater(inst, postId)
+    })
     if (!(job.payload as { atOnce?: boolean }).atOnce)
       void tellEmpty(inst, postId).catch((e) => inst.log.warn('push failed', errMsg(e)))
     return
@@ -501,18 +504,19 @@ export function failedOn(inst: Instance, postId: string): string[] {
 
 /** Called when the job gives up: the post shows as failed with the reason. */
 export function markFailed(inst: Instance, postId: string, reason: string) {
-  const r = inst.db.transaction((tx) => {
+  inst.db.transaction((tx) => {
     tx.update(postTargets)
       .set({ status: 'failed' })
       .where(and(eq(postTargets.postId, postId), eq(postTargets.status, 'pending')))
       .run()
-    return tx
+    const r = tx
       .update(posts)
       .set({ status: 'failed', failReason: reason })
       .where(and(eq(posts.id, postId), ne(posts.status, 'published')))
       .returning({ id: posts.id })
       .get()
-  })
-  if (r)
+    if (!r) return
     auditPost(inst, null, 'post.failed', getPost(inst, postId), reason.split('\n')[0].slice(0, 200))
+    repeatLater(inst, postId)
+  })
 }

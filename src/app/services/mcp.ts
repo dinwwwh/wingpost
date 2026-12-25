@@ -77,6 +77,9 @@ const postInput = z.strictObject({
   poll: f.poll.describe(
     'A poll: its answers, and how many days it runs (1, 3 or 7; Threads and Instagram decide themselves). Only for channels with poll in list_channels, which gives the limits. It takes no photos or video, but on Instagram (with_files) it needs one, so post it there on its own. The question is the text; LinkedIn, Telegram and Discord show its last line as the question. null takes the poll off',
   ),
+  repeat: f.repeat.describe(
+    'Goes out again and again at the same time of day: every "day", "week", "2 weeks" or "month". Only the next one is in list_posts; a change to it counts for all after it. null stops it',
+  ),
   made_with_ai: z
     .boolean()
     .optional()
@@ -172,6 +175,7 @@ const toSave = (
     trial: a.instagram_trial_reel,
     warning: a.content_warning,
     poll: a.poll,
+    repeat: a.repeat,
     ai: a.made_with_ai,
     media: (a.media_ids ?? []).map((id) => ({ id })),
     action,
@@ -191,6 +195,7 @@ const fromPost = (p: posts.PostDTO): PostArgs => ({
   instagram_trial_reel: p.trial,
   content_warning: p.warning,
   poll: p.poll,
+  repeat: p.repeat,
   made_with_ai: p.ai ?? undefined,
   media_ids: p.media.map((m) => m.id),
 })
@@ -234,6 +239,7 @@ const slim = (p: posts.PostDTO) => ({
   instagram_trial_reel: p.trial,
   content_warning: p.warning,
   poll: p.poll,
+  repeat: p.repeat,
   made_with_ai: posts.madeWithAi(p, p.media),
   media: p.media.map((m) => m.id),
   updated_at: p.updatedAt,

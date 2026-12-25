@@ -28,6 +28,7 @@ import collaborators from './drizzle/0024_collaborators.sql' with { type: 'text'
 import trialReel from './drizzle/0025_trial_reel.sql' with { type: 'text' }
 import inboxLiked from './drizzle/0026_inbox_liked.sql' with { type: 'text' }
 import contentWarning from './drizzle/0027_content_warning.sql' with { type: 'text' }
+import repeat from './drizzle/0028_repeat.sql' with { type: 'text' }
 
 export const appMigrations: Migration[] = [
   { id: 'app:0000_init', up: init },
@@ -58,4 +59,5 @@ export const appMigrations: Migration[] = [
   { id: 'app:0025_trial_reel', up: trialReel },
   { id: 'app:0026_inbox_liked', up: inboxLiked },
   { id: 'app:0027_content_warning', up: contentWarning },
+  { id: 'app:0028_repeat', up: repeat },
 ]

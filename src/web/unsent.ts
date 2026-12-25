@@ -1,4 +1,5 @@
 import type { Poll } from '../app/platforms/types'
+import type { Repeat } from '../app/time'
 import { BASE, type Post } from './lib'
 
 export type M = {
@@ -27,6 +28,7 @@ export type Copy = Pick<
   | 'collaborators'
   | 'trial'
   | 'warning'
+  | 'repeat'
 > & {
   media: M[]
 }
@@ -49,6 +51,7 @@ export type Unsent = {
   collabs?: string
   trial?: boolean
   warning?: string
+  repeat?: Repeat
   channels?: string[]
   // A new post's time, and its save key once a save was sent: sent again, it is the post it may
   // have made already.
@@ -94,6 +97,7 @@ export const asSaved = (post: Copy): Unsent => ({
   collabs: withAt(post.collaborators) || undefined,
   trial: post.trial || undefined,
   warning: post.warning ?? undefined,
+  repeat: post.repeat ?? undefined,
   channels: post.channels.toSorted(),
 })
 export function readUnsent(post: Post | null): Unsent | null {

@@ -1,0 +1,202 @@
+// A post that goes out again and again: every day, week, two weeks or month.
+import { beforeEach, describe, expect, test } from 'bun:test'
+
+import { browser, errors, gone, login, openBrowser, s, see, shot, track, up } from './browser'
+import {
+  type Client,
+  connectAll,
+  dayIn,
+  mcpClient,
+  nextClockChange,
+  serverDb,
+  signIn,
+  uploadPng,
+  waitForPost,
+} from './harness'
+
+openBrowser()
+
+const ZONE = 'America/New_York'
+const DAY = 86400_000
+let c: Client
+beforeEach(async () => {
+  c = await signIn(s, 'full', 'Laptop')
+  await connectAll(c)
+  await c.ok('settings.finishSetup')
+  await c.ok('settings.saveGeneral', { timezone: ZONE })
+  for (const p of await waiting()) await c.ok('posts.remove', { id: p.id })
+})
+const waiting = (): Promise<any[]> => c.ok('posts.list', { status: ['scheduled'] })
+const clock = (t: Date | string) =>
+  new Date(t).toLocaleTimeString('en-GB', { timeZone: ZONE, timeStyle: 'short' })
+
+/** Schedules a post, then makes its time `was`, with its turn come now. */
+async function due(was: Date, more: object) {
+  const p = await c.ok('posts.save', {
+    channels: ['bluesky'],
+    text: 'Weekly notes',
+    scheduledAt: new Date(Date.now() + DAY),
+    action: 'schedule',
+    ...more,
+  })
+  const db = serverDb(s)
+  db.run('UPDATE posts SET scheduled_at = ? WHERE id = ?', [+was, p.id])
+  db.run('UPDATE jobs SET run_at = ? WHERE dedupe_key = ?', [Date.now(), `post:${p.id}`])
+  db.close()
+  return p.id as string
+}
+
+describe('a post that repeats', () => {
+  test('goes out, and the same post waits for the same time a week later, until it is deleted', async () => {
+    const png = await uploadPng(c, 'desk.png')
+    const p = await c.ok('posts.save', {
+      channels: ['x', 'bluesky'],
+      text: 'Office hours today',
+      overrides: { x: 'Office hours on X' },
+      thread: ['Bring questions'],
+      firstComment: 'See you there',
+      media: [{ id: png.id, alt: 'My desk' }],
+      repeat: 'week',
+      action: 'now',
+    })
+    const out = await waitForPost(c, p.id, 'published')
+    expect(out.repeat).toBeNull()
+    const [next, ...more] = await waiting()
+    expect(more).toEqual([])
+    expect(next).toMatchObject({
+      repeat: 'week',
+      channels: ['bluesky', 'x'],
+      text: 'Office hours today',
+      overrides: { x: 'Office hours on X' },
+      thread: ['Bring questions'],
+      firstComment: 'See you there',
+      media: [{ id: png.id, alt: 'My desk' }],
+      publishedAt: null,
+    })
+    expect(next.targets.map((t: any) => [t.status, t.remoteUrl])).toEqual([
+      ['pending', null],
+      ['pending', null],
+    ])
+    expect(clock(next.scheduledAt)).toBe(clock(p.scheduledAt))
+    expect(dayIn(ZONE, new Date(next.scheduledAt))).toBe(
+      dayIn(ZONE, +new Date(p.scheduledAt) + 7 * DAY),
+    )
+    const log = await c.ok('audit.list', {})
+    expect(JSON.stringify(log)).toContain('again for')
+
+    await c.ok('posts.remove', { id: next.id })
+    expect(await waiting()).toEqual([])
+  })
+
+  test('one that fails does not stop the next, and Retry makes no second one', async () => {
+    up.fail['com.atproto.repo.createRecord'] = {
+      status: 400,
+      body: { error: 'InvalidRequest', message: 'No' },
+    }
+    const p = await c.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Daily tip',
+      repeat: 'day',
+      action: 'now',
+    })
+    await waitForPost(c, p.id, 'failed')
+    const next = await waiting()
+    expect(next.map((x) => [x.text, x.repeat])).toEqual([['Daily tip', 'day']])
+    await c.ok('posts.retry', { id: p.id })
+    await waitForPost(c, p.id, 'published')
+    expect((await waiting()).map((x) => x.id)).toEqual([next[0].id])
+  })
+
+  test('three weeks late, it goes out once, and next at a time still to come', async () => {
+    const was = new Date(Date.now() - 20 * DAY)
+    await waitForPost(c, await due(was, { repeat: 'week' }), 'published')
+    const next = await waiting()
+    expect(next).toHaveLength(1)
+    expect(dayIn(ZONE, new Date(next[0].scheduledAt))).toBe(dayIn(ZONE, +was + 21 * DAY))
+  })
+
+  test('keeps its time of day when the clocks change, and its day of the month', async () => {
+    const change = nextClockChange(ZONE, true)
+    const before = new Date(+change - 12 * 3600_000)
+    await waitForPost(c, await due(before, { repeat: 'day' }), 'published')
+    const [day] = await waiting()
+    expect(clock(day.scheduledAt)).toBe(clock(before))
+    expect(+new Date(day.scheduledAt) - +before).toBe(DAY - 3600_000)
+    await c.ok('posts.remove', { id: day.id })
+
+    // From a January 31: February has none, so it is March 31, and so on to the first still to come.
+    const year = new Date().getUTCFullYear()
+    const was = new Date(`${year - 1}-01-31T17:00:00Z`)
+    await waitForPost(c, await due(was, { repeat: 'month' }), 'published')
+    const [month] = await waiting()
+    expect(dayIn(ZONE, new Date(month.scheduledAt))).toEndWith('-31')
+    expect(clock(month.scheduledAt)).toBe('12:00')
+    expect(+new Date(month.scheduledAt) - Date.now()).toBeWithin(0, 63 * DAY)
+  })
+
+  test('is set in the composer, shown in the queue, and stopped there', async () => {
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'write', 'Notebook')
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Post text').fill('Newsletter is out')
+    const day = dayIn(ZONE, Date.now() + 3 * DAY)
+    await dialog.getByLabel('Date').fill(day)
+    await dialog.getByLabel('Time', { exact: true }).fill('09:15')
+    await dialog.getByLabel('Repeat').selectOption('Every 2 weeks')
+    await see(dialog.getByText('Goes out again'), '9:15 AM')
+    await see(dialog.getByText('X and Facebook may refuse the same words twice.'))
+    await dialog.getByLabel('Repeat').scrollIntoViewIfNeeded()
+    await shot(page, 'repeat')
+    // Closed by accident, it comes back.
+    await page.reload()
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    expect(await dialog.getByLabel('Repeat').inputValue()).toBe('2 weeks')
+    await dialog.getByRole('button', { name: 'Schedule', exact: true }).click()
+    await see(page.locator('.toast'), 'Scheduled for')
+    await page.goto(s.base + 'queue')
+    const row = page.locator('.qrow', { hasText: 'Newsletter is out' })
+    await see(row, 'Every 2 weeks')
+    await shot(page, 'repeat-queue')
+    await row.click()
+    await dialog.getByLabel('Repeat').selectOption('Never')
+    await dialog.getByRole('button', { name: 'Schedule', exact: true }).click()
+    await gone(dialog)
+    expect((await waiting()).map((x) => x.repeat)).toEqual([null])
+    await page.close()
+    expect(errors).toEqual([])
+  })
+
+  test('a change saved in a window opened before it went out is refused', async () => {
+    const p = await c.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Tip',
+      repeat: 'day',
+      scheduledAt: new Date(Date.now() + DAY),
+      action: 'schedule',
+    })
+    up.fail['com.atproto.repo.createRecord'] = {
+      status: 400,
+      body: { error: 'InvalidRequest', message: 'No' },
+    }
+    const db = serverDb(s)
+    db.run('UPDATE jobs SET run_at = ? WHERE dedupe_key = ?', [Date.now(), `post:${p.id}`])
+    db.close()
+    await waitForPost(c, p.id, 'failed')
+    const again = { ...p, media: [], action: 'schedule', text: 'Tip 2' }
+    expect(await c.err('posts.save', again)).toContain('This post changed since you opened it')
+    expect(await waiting()).toHaveLength(1)
+  })
+
+  test('an AI agent sets it, keeps it while it changes the words, and takes it off', async () => {
+    const { token } = await c.ok('tokens.create', { name: 'Claude', scope: 'draft' })
+    const agent = mcpClient(s.base, token)
+    const tool = async (name: string, args: object) =>
+      JSON.parse((await agent('tools/call', { name, arguments: args })).body.result.content[0].text)
+    const draft = await tool('create_draft', { channels: ['x'], text: 'Hi', repeat: 'month' })
+    expect(draft.repeat).toBe('month')
+    const { id } = draft
+    expect(await tool('update_post', { id, text: 'Hello' })).toMatchObject({ repeat: 'month' })
+    expect(await tool('update_post', { id, repeat: null })).toMatchObject({ repeat: null })
+  })
+})

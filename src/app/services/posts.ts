@@ -43,7 +43,7 @@ import {
 import { type LinkCard, loadCard } from '../platforms/link-card'
 import { needsPublicUrl, reachable } from '../platforms/meta'
 import { media, postMedia, posts, type PostStatus, postTargets } from '../schema'
-import { addDays, fromZoned, zoned } from '../time'
+import { addDays, fromZoned, nextRepeat, REPEATS, zoned } from '../time'
 import { auditPost } from './audit'
 import * as channels from './channels'
 import { fileProblems } from './file-problems'
@@ -427,6 +427,8 @@ export const saveInput = z.object({
     .max(500, 'A content warning takes at most 500 characters.')
     .nullable()
     .optional(),
+  /** Goes out again and again, this long apart. Null: once. Left out: as it was. */
+  repeat: z.enum(REPEATS).nullable().optional(),
   media: z
     .array(
       z.object({
@@ -732,6 +734,7 @@ function sameAs(inst: Instance, id: string, input: SaveInput) {
     (input.trial ?? was.trial) === was.trial &&
     (input.warning === undefined || (input.warning || null) === was.warning) &&
     (input.ai === undefined || input.ai === was.ai) &&
+    (input.repeat === undefined || input.repeat === was.repeat) &&
     (input.poll === undefined || json(input.poll) === json(was.poll)) &&
     (!input.collaborators || json(input.collaborators) === json(was.collaborators)) &&
     json(input.thread ?? []) === json(was.thread) &&
@@ -983,6 +986,7 @@ function store(inst: Instance, raw: SaveInput, createdBy: string): PostDTO {
     collaborators: input.collaborators ?? existing?.collaborators ?? [],
     trial: input.trial ?? existing?.trial ?? false,
     warning: input.warning === undefined ? (existing?.warning ?? null) : input.warning || null,
+    repeat: input.repeat === undefined ? (existing?.repeat ?? null) : input.repeat,
     scheduledAt: at,
     // An edit without a key (an agent's) marks the key: the composer's save sent again after a lost
     // answer then finds the post changed, rather than make it again or write over it.
@@ -1100,6 +1104,55 @@ const queuePublish = (inst: Instance, id: string, at: Date, atOnce = false) =>
     { postId: id, atOnce },
     { runAt: at, dedupeKey: `post:${id}`, maxAttempts: ATTEMPTS },
   )
+
+/**
+ * A post that repeats is done, out or failed: a copy of it, scheduled for the next time still to
+ * come, repeats from now on. So one post waits at a time, and an edit counts for all after it.
+ */
+export function repeatLater(inst: Instance, id: string) {
+  const { repeat, ...p } = must(inst, id)
+  if (!repeat) return
+  const t = inst.now()
+  const at = nextRepeat(p.scheduledAt ?? t, repeat, tz(inst), t)
+  const on = inst.db
+    .select({ channelId: postTargets.channelId, textOverride: postTargets.textOverride })
+    .from(postTargets)
+    .where(eq(postTargets.postId, id))
+    .all()
+    .filter((tg) => channels.exists(inst, tg.channelId))
+  if (!at || !on.length) return
+  const files = inst.db.select().from(postMedia).where(eq(postMedia.postId, id)).all()
+  const postId = newId()
+  inst.db.transaction((tx) => {
+    tx.insert(posts)
+      .values({
+        ...p,
+        id: postId,
+        status: 'scheduled',
+        repeat,
+        scheduledAt: at,
+        publishedAt: null,
+        failReason: null,
+        attempts: 0,
+        lastTryAt: null,
+        saveKey: null,
+        createdAt: t,
+        updatedAt: t,
+      })
+      .run()
+    tx.insert(postTargets)
+      .values(on.map((tg) => ({ ...tg, postId })))
+      .run()
+    if (files.length)
+      tx.insert(postMedia)
+        .values(files.map((m) => ({ ...m, postId })))
+        .run()
+    // A change saved in a composer opened before is refused: it would make this one repeat too.
+    tx.update(posts).set({ repeat: null, updatedAt: t }).where(eq(posts.id, id)).run()
+  })
+  queuePublish(inst, postId, at)
+  auditPost(inst, null, 'post.repeat', get(inst, postId))
+}
 
 /**
  * Deletes a post for `actor` and logs it. Draft access keeps to drafts. A post out somewhere is

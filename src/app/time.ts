@@ -71,3 +71,25 @@ export function zoneName(tz: string): string | null {
     return null
   }
 }
+
+export const REPEATS = ['day', 'week', '2 weeks', 'month'] as const
+export type Repeat = (typeof REPEATS)[number]
+const DAYS = { 'day': 1, 'week': 7, '2 weeks': 14 }
+
+/**
+ * When a post that went out at `at` goes out again: at the same time of day, the first time after
+ * `after`. Every month is on the same day: a month without a 31st is left out.
+ */
+export function nextRepeat(at: Date, repeat: Repeat, tz: string, after: Date): Date | null {
+  const { date, time } = zoned(at, tz)
+  const [year, month] = date.split('-').map(Number)
+  for (let n = 1; n < 10_000; n++) {
+    const day =
+      repeat === 'month'
+        ? new Date(Date.UTC(year, month - 1 + n)).toISOString().slice(0, 8) + date.slice(8)
+        : addDays(date, n * DAYS[repeat])
+    const next = isDate(day) && fromZoned(day, time, tz)
+    if (next && next > after) return next
+  }
+  return null
+}

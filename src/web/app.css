@@ -2573,3 +2573,10 @@ textarea,
 .pv-answer > :not(.pv-share) {
   position: relative;
 }
+
+/* Date, time and repeat in one row, where there is room. */
+@media (min-width: 641px) {
+  .when .fields {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
