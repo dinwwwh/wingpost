@@ -1,6 +1,7 @@
 // A post that goes out again and again: every day, week, two weeks or month.
 import { beforeEach, describe, expect, test } from 'bun:test'
 
+import { addDays, fromZoned } from '../src/app/time'
 import { browser, errors, gone, login, openBrowser, s, see, shot, track, up } from './browser'
 import {
   type Client,
@@ -10,6 +11,7 @@ import {
   nextClockChange,
   serverDb,
   signIn,
+  until,
   uploadPng,
   waitForPost,
 } from './harness'
@@ -186,6 +188,51 @@ describe('a post that repeats', () => {
     await dialog.getByRole('button', { name: 'Schedule', exact: true }).click()
     await gone(dialog)
     expect((await waiting()).map((x) => x.repeat)).toEqual([null])
+    await page.close()
+    expect(errors).toEqual([])
+  })
+
+  test('the calendar shows its later times, and it moves only by its next one', async () => {
+    const at = fromZoned(addDays(dayIn(ZONE, Date.now()), 1), '09:00', ZONE)
+    await c.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Good morning',
+      scheduledAt: at,
+      action: 'schedule',
+      repeat: 'week',
+    })
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 1000 } }))
+    await login(page, 'write', 'Notebook')
+    const day = (n: number) => dayIn(ZONE, +at + n * DAY)
+    await page.goto(`${s.base}?d=${day(21)}`)
+    const card = page.locator('.ev')
+    await see(card, 'Good morning')
+    expect(await card.count()).toBe(1)
+    await see(card, '9:00 AM')
+    await see(card, 'Goes out again')
+    expect(await card.getAttribute('draggable')).toBe('false')
+    await see(page.locator('.cal-sum'), '1 repeat')
+    await shot(page, 'repeat-week')
+    // It opens the post itself, which stays at its next time.
+    await card.click()
+    const dialog = page.getByRole('dialog')
+    expect(await dialog.getByLabel('Date').inputValue()).toBe(day(0))
+    await page.keyboard.press('Escape')
+    await gone(dialog)
+    // The month: each week from its next time on, never before.
+    await page.getByRole('button', { name: 'Month', exact: true }).click()
+    await until(async () => (await page.locator('.mev').count()) > 1)
+    await shot(page, 'repeat-month')
+    const { from, to } = { from: at, to: fromZoned(day(43), '00:00', ZONE) }
+    const seen = await c.ok('posts.calendar', { from, to })
+    expect(seen.map((p: any) => [dayIn(ZONE, new Date(p.scheduledAt)), p.again])).toEqual(
+      [0, 7, 14, 21, 28, 35, 42].map((n) => [day(n), n > 0]),
+    )
+    // Only of the channels shown, and none once it no longer repeats.
+    expect(await c.ok('posts.calendar', { from, to, channels: ['x'] })).toEqual([])
+    const [p] = await waiting()
+    await c.ok('posts.save', { ...p, media: [], action: 'schedule', repeat: null })
+    expect(await c.ok('posts.calendar', { from, to })).toHaveLength(1)
     await page.close()
     expect(errors).toEqual([])
   })

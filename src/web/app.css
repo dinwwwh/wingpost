@@ -2580,3 +2580,16 @@ textarea,
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+
+/* A later time of a post that repeats: outlined, in the colour of a scheduled one. */
+.ev-repeat,
+.mev-repeat,
+.ag-repeat {
+  border-color: var(--ev-s-bd);
+  background: var(--panel);
+  color: var(--ev-s-fg);
+}
+.mdot-repeat {
+  border: 1px solid var(--ac);
+  background: transparent;
+}

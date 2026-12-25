@@ -89,6 +89,9 @@ function lanes(tops: number[]) {
 const MAX_LANES = 3
 const mondayOf = (iso: string) => addDays(iso, -((parts(iso).dowIdx + 6) % 7))
 
+/** What a card's colour shows, for screen readers. */
+const said = (p: { again: boolean; status: Post['status'] }) =>
+  p.again ? 'Goes out again' : PST[p.status]
 const snippet = (p: Post) => postText(p).slice(0, 120)
 /** ", 1 failed": on a phone a failed post is only a red dot, so the day's name says it. */
 const failedOf = (list: { status: string }[]) => {
@@ -157,12 +160,21 @@ export function Calendar() {
   const from = fromZoned(start, '00:00', tz),
     to = fromZoned(addDays(start, nDays), '00:00', tz)
   const q = useQuery({
-    ...orpc.posts.list.queryOptions({ input: { from, to, channels: showChannels ?? undefined } }),
+    ...orpc.posts.calendar.queryOptions({
+      input: { from, to, channels: showChannels ?? undefined },
+    }),
     refetchInterval: pollPosts(state),
   })
   // A draft with no time yet is on no day.
   const posts = React.useMemo(
-    () => (q.data ?? []).filter((p) => p.status !== 'draft' || p.scheduledAt),
+    () =>
+      (q.data ?? [])
+        .filter((p) => p.status !== 'draft' || p.scheduledAt)
+        .map((p) => ({
+          ...p,
+          key: p.again ? `${p.id} ${+postAt(p)}` : p.id,
+          look: p.again ? 'repeat' : p.status,
+        })),
     [q.data],
   )
   // Work out each post's day and time once, not on every render (dragging re-renders a lot).
@@ -211,12 +223,13 @@ export function Calendar() {
     if (view === 'week' || d.startsWith(anchor.slice(0, 7)))
       for (const p of list) {
         const s =
-          p.status === 'publishing' ? 'scheduled' : p.status === 'deleting' ? 'published' : p.status
+          p.look === 'publishing' ? 'scheduled' : p.look === 'deleting' ? 'published' : p.look
         counts[s] = (counts[s] ?? 0) + 1
       }
   const sum =
     [
       counts.scheduled && `${counts.scheduled} scheduled`,
+      counts.repeat && plural(counts.repeat, 'repeat'),
       counts.draft && plural(counts.draft, 'draft'),
       counts.published && `${counts.published} published`,
       counts.failed && `${counts.failed} failed`,
@@ -246,8 +259,8 @@ export function Calendar() {
     const at = fromZoned(date, time ?? old.time, tz)
     await act(api.posts.move({ id: p.id, at }), `Moved to ${whenInText(at, tz)}`)
   }
-  const dragProps = (p: Post) => ({
-    draggable: canChangePost(scope, p.status),
+  const dragProps = (p: (typeof posts)[number]) => ({
+    draggable: !p.again && canChangePost(scope, p.status),
     onDragStart: (e: React.DragEvent) => {
       e.dataTransfer.effectAllowed = 'move'
       e.dataTransfer.setData('text/plain', p.id)
@@ -447,9 +460,9 @@ export function Calendar() {
                               : {}
                           return (
                             <button
-                              key={x.id}
+                              key={x.key}
                               type="button"
-                              className={`ev ev-${x.status}${of > 1 ? ' ev-narrow' : ''}${dragId === x.id ? ' ev-dragging' : ''}`}
+                              className={`ev ev-${x.look}${of > 1 ? ' ev-narrow' : ''}${dragId === x.key ? ' ev-dragging' : ''}`}
                               style={{ top: tops[i], ...side }}
                               {...dragProps(x)}
                               onClick={() => compose({ id: x.id })}
@@ -466,7 +479,7 @@ export function Calendar() {
                               <span className="ev-text">{snippet(x)}</span>
                               {/* Said, not seen: the colour shows it. */}
                               <span className="sr">
-                                {PST[x.status]}, {p.dow} {p.num}
+                                {said(x)}, {p.dow} {p.num}
                               </span>
                             </button>
                           )
@@ -497,7 +510,7 @@ export function Calendar() {
                                 <div className="ev-more-list">
                                   {idx.map((i) => (
                                     <button
-                                      key={list[i].id}
+                                      key={list[i].key}
                                       type="button"
                                       className="ev-more-item"
                                       {...dragProps(list[i])}
@@ -508,7 +521,7 @@ export function Calendar() {
                                     >
                                       <span className="ev-time">{clock(list[i].at.time)}</span>{' '}
                                       {snippet(list[i])}
-                                      <span className="sr">, {PST[list[i].status]}</span>
+                                      <span className="sr">, {said(list[i])}</span>
                                     </button>
                                   ))}
                                 </div>
@@ -551,14 +564,14 @@ export function Calendar() {
                   </div>
                   {list.map((x) => (
                     <button
-                      key={x.id}
+                      key={x.key}
                       type="button"
-                      className={`ag-row ag-${x.status}`}
+                      className={`ag-row ag-${x.look}`}
                       onClick={() => compose({ id: x.id })}
                     >
                       <span className="ag-time">{clock(x.at.time)}</span>
                       <span className="ag-text">{snippet(x)}</span>
-                      <span className="sr">{PST[x.status]}</span>
+                      <span className="sr">{said(x)}</span>
                       <span className="chs">
                         {/* Three and a count, as on the week grid, so the text has room. */}
                         <Chips ids={x.channels} max={3} />
@@ -609,9 +622,9 @@ export function Calendar() {
                       </div>
                       {list.slice(0, 3).map((x) => (
                         <button
-                          key={x.id}
+                          key={x.key}
                           type="button"
-                          className={`mev mev-${x.status}`}
+                          className={`mev mev-${x.look}`}
                           {...dragProps(x)}
                           onClick={() => compose({ id: x.id })}
                           title={postText(x)}
@@ -620,7 +633,7 @@ export function Calendar() {
                           <span className="mev-text">{snippet(x)}</span>
                           {/* The grid shows days of the months on either side: say the month. */}
                           <span className="sr">
-                            {PST[x.status]}, {p.dow} {p.mon} {p.num}
+                            {said(x)}, {p.dow} {p.mon} {p.num}
                           </span>
                         </button>
                       ))}
@@ -642,7 +655,7 @@ export function Calendar() {
                         onClick={() => openWeek(d)}
                       >
                         {list.map((x) => (
-                          <span key={x.id} className={`mdot-p mdot-${x.status}`}></span>
+                          <span key={x.key} className={`mdot-p mdot-${x.look}`}></span>
                         ))}
                       </button>
                     </div>

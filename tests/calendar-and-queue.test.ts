@@ -1117,7 +1117,7 @@ describe('the calendar and queue over time', () => {
     await see(page.locator('.ev', { hasText: 'Early bird' }))
     // Opened again, its posts come late: its hours are there from the start.
     const held = Promise.withResolvers<void>()
-    await page.route('**/api/rpc/posts/list', async (r) => (await held.promise, r.continue()))
+    await page.route('**/api/rpc/posts/calendar', async (r) => (await held.promise, r.continue()))
     await page.goto(week)
     // 5 AM to 10 PM.
     await until(async () => (await hours.count()) === 17)
@@ -1319,7 +1319,7 @@ describe('the Calendar and Queue screens', () => {
     const page = await open()
     await page.setViewportSize({ width: 1200, height: 900 })
     const answer = Promise.withResolvers<void>()
-    await page.route('**/api/rpc/posts/list', async (r) => {
+    await page.route('**/api/rpc/posts/calendar', async (r) => {
       await answer.promise
       await r.continue()
     })

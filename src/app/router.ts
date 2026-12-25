@@ -361,6 +361,19 @@ const appRouter = {
         }),
       )
       .handler(({ input, context }) => posts.list(context.inst, input)),
+    /** The posts of the calendar's days. One that repeats is on each of its later times too. */
+    calendar: read
+      .input(
+        z.object({
+          from: z.date(),
+          to: z.date(),
+          channels: z.array(z.string()).max(100).optional(),
+        }),
+      )
+      .handler(({ input, context }) => [
+        ...posts.list(context.inst, input).map((p) => ({ ...p, again: false })),
+        ...posts.repeats(context.inst, input).map((p) => ({ ...p, again: true })),
+      ]),
     /** Posts by status to any of these channels, with these words (`state` has the counts for all). */
     counts: read
       .input(
