@@ -8,6 +8,7 @@ import {
   ago,
   api,
   codeCmd,
+  inIosBrowser,
   initial,
   NEW_POST,
   orpc,
@@ -244,13 +245,7 @@ function pushStart(): PushStatus {
   // Browsers hide notifications from a plain-http address (localhost aside).
   if (!isSecureContext) return 'insecure'
   if (!('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window)) {
-    const standalone =
-      matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone
-    // Safari on an iPad says it is a Mac: a Mac with a touch screen is an iPad.
-    const ios =
-      /iPhone|iPad/.test(navigator.userAgent) ||
-      (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
-    return ios && !standalone ? 'needs-install' : 'unsupported'
+    return inIosBrowser() ? 'needs-install' : 'unsupported'
   }
   return Notification.permission === 'denied' ? 'denied' : 'off'
 }
@@ -323,7 +318,7 @@ function Notifications() {
               'insecure': 'Notifications need this server’s https address.',
               'unsupported': 'This browser cannot show notifications from Wingpost.',
               'needs-install':
-                'On iPhone and iPad, add Wingpost to your Home Screen first (Share › Add to Home Screen), then open it from there to turn on notifications.',
+                'On iPhone and iPad, add Wingpost to your Home Screen first (Share › Add to Home Screen), then open it from there, sign in with a new code, and turn on notifications.',
               'off':
                 'Get a notification when someone replies, a post fails to publish, your queue is empty, or an AI assistant wrote something for you to look over. The app icon shows how many replies are unread.',
               'on': only
