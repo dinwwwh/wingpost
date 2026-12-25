@@ -1510,6 +1510,22 @@ select.input:disabled {
   right: auto;
   left: 5px;
 }
+.mx-crop {
+  top: auto;
+  bottom: 5px;
+}
+.crop {
+  display: flex;
+  justify-content: center;
+}
+.crop img {
+  /* As high as fits, in its shape (--shape), and never wider than the dialog. */
+  width: min(100%, min(46vh, 420px) * var(--shape));
+  aspect-ratio: var(--shape);
+  object-fit: cover;
+  cursor: grab;
+  touch-action: none;
+}
 .mx-back[aria-disabled='true'] {
   opacity: 0.4;
   cursor: default;

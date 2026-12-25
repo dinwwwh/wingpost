@@ -1,0 +1,133 @@
+import { DialogTitle } from '@ui-sdk/react/dialog'
+import * as React from 'react'
+
+import { type MediaItem, url } from '../lib'
+import { act, Icon, Modal, Seg } from '../ui'
+import { sendWhole, type Uploaded } from './Media'
+
+const SHAPES: [number, string][] = [
+  [3 / 4, 'Tall 3:4'],
+  [1, 'Square'],
+  [16 / 9, 'Wide 16:9'],
+  [9 / 16, 'Story 9:16'],
+]
+/** An iPhone draws no picture of more pixels. */
+const MOST = 16_000_000
+
+/** A GIF would stop moving. */
+export const canCrop = (m: { kind: string; path?: string }) =>
+  m.kind === 'image' && !!m.path && !m.path.endsWith('.gif')
+
+/** Cuts a photo to a shape, as a new file in the library: the photo itself stays as it is. */
+export function Crop({
+  m,
+  story,
+  onDone,
+  onClose,
+}: {
+  m: Pick<MediaItem, 'id' | 'name' | 'alt'> & { path?: string }
+  story?: boolean
+  onDone: (made: Uploaded) => void
+  onClose: () => void
+}) {
+  const img = React.useRef<HTMLImageElement>(null)
+  const [size, setSize] = React.useState({ w: 1, h: 1 })
+  const [picked, setShape] = React.useState<number | null>(null)
+  // What is left out: 0 is all of it after the part kept, 100 all before.
+  const [at, setAt] = React.useState(50)
+  const [busy, setBusy] = React.useState(false)
+  const { w, h } = size
+  const shape = picked ?? (story ? 9 / 16 : w / h < 3 / 4 ? 3 / 4 : w / h > 16 / 9 ? 16 / 9 : 1)
+  const [cw, ch] = w / h > shape ? [h * shape, h] : [w, w / shape]
+  const spare = Math.max(w - cw, h - ch)
+  // Where the finger or mouse that drags the photo was last.
+  const held = React.useRef(0)
+
+  async function save() {
+    setBusy(true)
+    const small = Math.min(1, Math.sqrt(MOST / (cw * ch)))
+    const c = document.createElement('canvas')
+    c.width = Math.round(cw * small)
+    c.height = Math.round(ch * small)
+    const [x, y] = [((w - cw) * at) / 100, ((h - ch) * at) / 100]
+    c.getContext('2d')!.drawImage(img.current!, x, y, cw, ch, 0, 0, c.width, c.height)
+    // A JPEG has no see-through parts: only a photo that was one becomes one.
+    const ext = m.path!.endsWith('.jpg') ? 'jpg' : 'png'
+    const cut = async () => {
+      const pic = await new Promise<Blob | null>((ok) =>
+        c.toBlob(ok, ext === 'jpg' ? 'image/jpeg' : 'image/png', 0.92),
+      )
+      if (!pic) throw new Error('This photo cannot be cropped here. Try on another device.')
+      const name = `${m.name.replace(/\.\w{1,5}$/, '')} cropped.${ext}`
+      return sendWhole(new File([pic], name), new AbortController().signal, () => {}, m)
+    }
+    const ok = await act(cut(), (made) => {
+      onDone(made)
+      return 'Photo cropped'
+    })
+    setBusy(false)
+    if (ok) onClose()
+  }
+
+  return (
+    <Modal onClose={onClose} className="cm-dialog gd">
+      <div className="gd-head">
+        <div className="grow">
+          <DialogTitle>Crop photo</DialogTitle>
+        </div>
+        <button type="button" className="ghost icon" aria-label="Close" onClick={onClose}>
+          <Icon n="x" />
+        </button>
+      </div>
+      <div className="gd-body">
+        <Seg value={shape} options={SHAPES} onChange={setShape} label="Shape" />
+        <div className="crop">
+          <img
+            ref={img}
+            src={url(m.path!)}
+            alt={m.alt || m.name}
+            style={{ '--shape': shape, 'objectPosition': `${at}% ${at}%` } as React.CSSProperties}
+            draggable={false}
+            onLoad={(e) =>
+              setSize({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })
+            }
+            onPointerDown={(e) => {
+              e.currentTarget.setPointerCapture(e.pointerId)
+              held.current = w > cw ? e.clientX : e.clientY
+            }}
+            onPointerMove={(e) => {
+              if (!e.buttons || spare < 1) return
+              const now = w > cw ? e.clientX : e.clientY
+              const by = ((held.current - now) * cw) / e.currentTarget.clientWidth
+              held.current = now
+              setAt((x) => Math.min(100, Math.max(0, x + (100 * by) / spare)))
+            }}
+          />
+        </div>
+        <label className="field cover">
+          <span className="flabel">Part to keep</span>
+          <input
+            type="range"
+            value={at}
+            disabled={spare < 1}
+            onChange={(e) => setAt(Number(e.target.value))}
+          />
+          <span className="fhelp">Or drag the photo. The whole photo stays in your library.</span>
+        </label>
+        <div className="fail-acts">
+          <button
+            type="button"
+            className="btn primary"
+            disabled={busy || spare < 1}
+            onClick={() => void save()}
+          >
+            {busy ? 'Cropping…' : 'Crop'}
+          </button>
+          <button type="button" className="btn" onClick={onClose}>
+            Cancel
+          </button>
+        </div>
+      </div>
+    </Modal>
+  )
+}

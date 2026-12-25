@@ -1,0 +1,130 @@
+// A photo of the wrong shape for a platform is cropped in Wingpost.
+import { expect, test } from 'bun:test'
+
+import { browser, errors, gone, login, openBrowser, s, see, shot, track } from './browser'
+import { connectAll, connectInstagramFb, FILM, signIn, upload } from './harness'
+
+openBrowser()
+
+/** A tall photo, as a phone's screenshot: a red, a green and a blue band from the top, 650 each. */
+async function bands(type: 'image/png' | 'image/jpeg') {
+  const page = await browser.newPage()
+  const data = await page.evaluate((type) => {
+    const c = document.createElement('canvas')
+    c.width = 900
+    c.height = 1950
+    const draw = c.getContext('2d')!
+    for (const [i, color] of ['#f00', '#0f0', '#00f'].entries()) {
+      draw.fillStyle = color
+      draw.fillRect(0, i * 650, 900, 650)
+    }
+    return c.toDataURL(type).split(',')[1]
+  }, type)
+  await page.close()
+  return Buffer.from(data, 'base64')
+}
+
+test('a photo too tall for Instagram is cropped in the post: pick a shape and the part to keep', async () => {
+  const c = await signIn(s, 'full', 'API')
+  await c.ok('settings.finishSetup')
+  await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
+  await connectInstagramFb(c)
+  // Made with AI, its file says: so is a part of it.
+  const ai = Buffer.concat([await bands('image/png'), Buffer.from('/trainedAlgorithmicMedia')])
+  const shotOf = await upload(c, ai, 'screen.png', 'Our new home page')
+  const film = await upload(c, FILM, 'film.mp4')
+  const post = await c.ok('posts.save', {
+    channels: ['instagram-fb'],
+    text: 'Look',
+    media: [{ id: film.id }, { id: shotOf.id }],
+    action: 'draft',
+  })
+  const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+  await login(page, 'full', 'Cropper')
+  await page.goto(`${s.base}?post=${post.id}`)
+  const composer = page.getByRole('dialog').filter({ hasText: 'Edit draft' })
+  await see(composer.getByRole('alert'), 'screen.png is too tall for Instagram')
+  await shot(page, 'crop-composer')
+  expect(await composer.getByRole('button', { name: 'Crop film.mp4' }).count()).toBe(0)
+  await composer.getByRole('button', { name: 'Crop screen.png' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Crop photo' })
+  // The shape nearest to the photo that Instagram takes.
+  const tall = dialog.getByRole('button', { name: 'Tall 3:4' })
+  await see(dialog.locator('[aria-pressed=true]', { hasText: 'Tall 3:4' }))
+  expect(await tall.getAttribute('aria-pressed')).toBe('true')
+  // Dragged up, the photo shows more of its end; the slider says so and takes the rest.
+  const part = dialog.getByLabel('Part to keep')
+  const pic = (await dialog.locator('.crop img').boundingBox())!
+  await page.mouse.move(pic.x + 50, pic.y + 200)
+  await page.mouse.down()
+  await page.mouse.move(pic.x + 50, pic.y + 150, { steps: 5 })
+  await page.mouse.up()
+  expect(Number(await part.inputValue())).toBeGreaterThan(55)
+  await shot(page, 'crop')
+  await part.press('End')
+  await dialog.getByRole('button', { name: 'Crop', exact: true }).click()
+  await gone(dialog)
+  await see(composer.locator('.mname', { hasText: 'screen cropped.png' }))
+  await gone(composer.getByRole('alert'))
+  await composer.getByRole('button', { name: 'Save draft' }).click()
+  await gone(composer)
+
+  const { media } = await c.ok('posts.get', { id: post.id })
+  expect(media.map((m: any) => m.name)).toEqual(['film.mp4', 'screen cropped.png'])
+  expect(media[1]).toMatchObject({ width: 900, height: 1200, alt: 'Our new home page', ai: true })
+  // Its last 1200 rows: 550 of the green band, then the blue one.
+  const small = await new Bun.Image(await (await c.fetch(media[1].path)).bytes())
+    .resize(9, 12)
+    .png()
+    .bytes()
+  const colors = await page.evaluate(
+    async (png) => {
+      const img = await createImageBitmap(new Blob([Uint8Array.from(png)]))
+      const draw = new OffscreenCanvas(9, 12).getContext('2d')!
+      draw.drawImage(img, 0, 0)
+      return [1, 4, 7, 10].map((y) => draw.getImageData(4, y, 1, 1).data.slice(0, 3).join())
+    },
+    [...small],
+  )
+  expect(colors).toEqual(['0,255,0', '0,255,0', '0,0,255', '0,0,255'])
+  await page.close()
+})
+
+test('a photo in Media is cropped to a new file, and the whole photo stays', async () => {
+  const c = await signIn(s, 'full', 'API')
+  await c.ok('settings.finishSetup')
+  await connectAll(c)
+  await upload(c, await bands('image/jpeg'), 'poster.jpg')
+  const gif = Buffer.from('R0lGODlhAQABAIAAAP///wAAACwAAAAAAQABAAACAkQBADs=', 'base64')
+  await upload(c, gif, 'wave.gif')
+  const page = track(await browser.newPage({ viewport: { width: 390, height: 800 } }))
+  await login(page, 'full', 'Phone')
+  await page.goto(`${s.base}media`)
+  const details = page.getByRole('complementary', { name: 'File details' })
+  // A GIF would stop moving.
+  await page.locator('.mtile', { hasText: 'wave.gif' }).click()
+  await see(details.getByRole('heading', { name: 'wave.gif' }))
+  expect(await details.getByRole('button', { name: 'Crop' }).count()).toBe(0)
+  await page.locator('.mtile', { hasText: 'poster.jpg' }).click()
+  await see(details.getByRole('heading', { name: 'poster.jpg' }))
+  await details.getByRole('button', { name: 'Crop' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Crop photo' })
+  // What is shown is what is kept: every shape fits the phone, in its own proportions.
+  const shape = async () => {
+    const b = (await dialog.locator('.crop img').boundingBox())!
+    return b.width / b.height
+  }
+  await dialog.getByRole('button', { name: 'Wide 16:9' }).click()
+  expect(await shape()).toBeCloseTo(16 / 9, 1)
+  await dialog.getByRole('button', { name: 'Square' }).click()
+  expect(await shape()).toBeCloseTo(1, 1)
+  await shot(page, 'crop-phone')
+  await dialog.getByRole('button', { name: 'Crop', exact: true }).click()
+  await gone(dialog)
+  await see(details.getByRole('heading', { name: 'poster cropped.jpg' }))
+  await see(details, '900 × 900')
+  await see(page.locator('.mtile', { hasText: 'poster.jpg' }))
+  await page.close()
+})
+
+test('no errors in the browser console', () => expect(errors).toEqual([]))

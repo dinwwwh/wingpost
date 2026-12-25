@@ -54,6 +54,7 @@ import {
   withAt,
   writeUnsent,
 } from '../unsent'
+import { canCrop, Crop } from './Crop'
 import { Thumb, useUploads, withWords } from './Media'
 import { PollFields, pollSent } from './PollFields'
 import { Preview } from './Preview'
@@ -286,6 +287,7 @@ function Editor({
   const [covers, setCovers] = React.useState<Record<string, number>>({})
   const shown = media.map((m) => (m.id in covers ? { ...m, cover: covers[m.id] } : m))
   const [pv, setPv] = React.useState<string | null>(init.show ?? null)
+  const [cropping, setCropping] = React.useState<M | null>(null)
   const [libOpen, setLibOpen] = React.useState(false)
   const [libWords, setLibWords] = React.useState('')
   const [savedOpen, setSavedOpen] = React.useState(false)
@@ -946,6 +948,17 @@ function Editor({
                             <Icon n="back" />
                           </button>
                         )}
+                        {!readOnly && canCrop(m) && (
+                          <button
+                            type="button"
+                            className="mx mx-crop"
+                            title="Crop"
+                            aria-label={`Crop ${m.name}`}
+                            onClick={() => setCropping(m)}
+                          >
+                            <Icon n="crop" />
+                          </button>
+                        )}
                         {!readOnly && (
                           <button
                             type="button"
@@ -980,6 +993,16 @@ function Editor({
                     </div>
                   ))}
                 </div>
+              )}
+              {cropping && (
+                <Crop
+                  m={cropping}
+                  story={story}
+                  onDone={(made) =>
+                    setMedia((all) => all.map((x) => (x.id === cropping.id ? made : x)))
+                  }
+                  onClose={() => setCropping(null)}
+                />
               )}
               {libOpen && (
                 <div className="lib" role="group" aria-label="Media library">

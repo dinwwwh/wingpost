@@ -27,6 +27,7 @@ import {
   VIDEO_TYPES,
 } from '../lib'
 import { act, ConfirmButton, Find, Icon, Seg, toast, toastError, useFocusNew } from '../ui'
+import { canCrop, Crop } from './Crop'
 
 /**
  * A photo of a type the server cannot read, as a JPEG where the browser can read it: an iPhone
@@ -187,14 +188,22 @@ export function PickCover({
   )
 }
 
-type Uploaded = Pick<
+export type Uploaded = Pick<
   MediaItem,
   'id' | 'name' | 'kind' | 'alt' | 'path' | 'width' | 'height' | 'cover'
 >
 
-/** Sends one file, a large one in pieces, and returns it as the library has it. */
-async function sendWhole(f: File, signal: AbortSignal, sent: (part: number) => void) {
-  const to = `api/media?name=${encodeURIComponent(f.name)}`
+/**
+ * Sends one file, a large one in pieces, and returns it as the library has it. `of`: the photo it
+ * is a part of.
+ */
+export async function sendWhole(
+  f: File,
+  signal: AbortSignal,
+  sent: (part: number) => void,
+  of?: { id: string; alt: string },
+): Promise<Uploaded> {
+  const to = `api/media?${new URLSearchParams({ name: f.name, ...(of && { of: of.id, alt: of.alt }) })}`
   if (f.size <= PIECE) return send(url(to), f, signal, sent)
   const id = crypto.getRandomValues(new Uint8Array(16)).join('-')
   const whole = `${to}&whole=${id}`
@@ -254,7 +263,7 @@ async function uploadFiles(
       // The server stops larger ones before reading them, with no word on why.
       if (f.size > MAX_UPLOAD) throw new Error(`${f.name} is larger than 512 MB.`)
       if (signal.aborted) break
-      const got: Uploaded = await sendWhole(f, signal, upTo)
+      const got = await sendWhole(f, signal, upTo)
       // Before the file shows, so its picture is there; without one it shows an icon.
       if (got.kind === 'video') got.cover = await firstCover(f, got.id)
       out.push(got)
@@ -549,12 +558,20 @@ export function Media() {
           </div>
         )}
       </div>
-      {cur && <Side key={cur.id} m={cur} onDeleted={() => deleted(cur.id)} />}
+      {cur && <Side key={cur.id} m={cur} onDeleted={() => deleted(cur.id)} onPick={setSel} />}
     </div>
   )
 }
 
-function Side({ m, onDeleted }: { m: MediaItem; onDeleted: () => void }) {
+function Side({
+  m,
+  onDeleted,
+  onPick,
+}: {
+  m: MediaItem
+  onDeleted: () => void
+  onPick: (id: string) => void
+}) {
   const { canDraft, canWrite, compose, tz } = useApp()
   const [alt, setAlt] = React.useState(m.alt)
   // With the alt text as typed, even before its save comes back.
@@ -575,11 +592,19 @@ function Side({ m, onDeleted }: { m: MediaItem; onDeleted: () => void }) {
       return `Deleted ${m.name}`
     })
   }
+  const [cropping, setCropping] = React.useState(false)
   const side = React.useRef<HTMLElement>(null)
   const video = React.useRef<HTMLVideoElement>(null)
   React.useEffect(() => showDetail(side.current), [])
   return (
     <aside className="med-side" aria-label="File details" ref={side}>
+      {cropping && (
+        <Crop
+          m={{ ...m, alt }}
+          onDone={(made) => onPick(made.id)}
+          onClose={() => setCropping(false)}
+        />
+      )}
       <div className="med-prev">
         {m.kind === 'video' ? (
           <video
@@ -659,6 +684,11 @@ function Side({ m, onDeleted }: { m: MediaItem; onDeleted: () => void }) {
         {canDraft && (
           <button type="button" className="btn primary sm" onClick={use}>
             Use in new post
+          </button>
+        )}
+        {canDraft && canCrop(m) && (
+          <button type="button" className="btn sm" onClick={() => setCropping(true)}>
+            Crop
           </button>
         )}
         {canWrite && (
