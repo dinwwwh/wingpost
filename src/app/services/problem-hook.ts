@@ -57,32 +57,41 @@ export async function send(
 ): Promise<'sent' | 'refused' | 'later'> {
   const url = inst.secrets.get<string>(URL_OF)
   if (!url) return 'refused'
+  const failed = (error: string) => {
+    // Another address may have been set meanwhile: this says nothing about that one.
+    if (inst.secrets.get(URL_OF) === url) inst.settings.set(ERROR, error)
+  }
+  let res: Response
   try {
-    const res = await post(inst, url, msg)
-    if (res.ok) {
-      inst.settings.delete(ERROR)
-      return 'sent'
-    }
-    inst.settings.set(ERROR, `It answered with an error (${res.status}).`)
-    return res.status === 429 || res.status >= 500 ? 'later' : 'refused'
+    res = await post(inst, url, msg)
   } catch (e) {
-    inst.settings.set(ERROR, errMsg(e))
+    failed(errMsg(e))
     return 'later'
   }
+  if (res.ok) {
+    inst.settings.delete(ERROR)
+    return 'sent'
+  }
+  failed(`It answered with an error (${res.status}).`)
+  return res.status === 429 || res.status >= 500 ? 'later' : 'refused'
 }
 
 /** Discord and Slack take their own JSON. Others, such as ntfy, take the words as they are. */
 function post(inst: Instance, url: string, msg: HookMessage) {
-  const { hostname } = new URL(url)
+  const to = new URL(url)
+  const { hostname } = to
   const text = [msg.title, msg.body, msg.url].filter(Boolean).join('\n')
-  const json = /(^|\.)discord(app)?\.com$/.test(hostname)
+  const discord = /(^|\.)discord(app)?\.com$/.test(hostname)
+  // Without it, Discord says yes even to a message it then drops.
+  if (discord) to.searchParams.set('wait', 'true')
+  const json = discord
     ? // Words of a post never call everyone.
       { content: text.slice(0, 2000), allowed_mentions: { parse: [] } }
     : hostname === 'hooks.slack.com'
       ? { text: text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }
       : null
   // It may be on your own network: only a Full session sets it.
-  return inst.fetch(url, {
+  return inst.fetch(to, {
     method: 'POST',
     redirect: 'manual',
     headers: { 'content-type': json ? 'application/json' : 'text/plain; charset=utf-8' },

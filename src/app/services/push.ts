@@ -220,7 +220,8 @@ export async function notify(inst: Instance, msg: PushMessage, session?: string)
           : undefined,
     )
     .all()
-  const jwt = vapidSigner(inst, vapid(inst))
+  // Made on first use, which a full disk stops: the hook must not wait for it.
+  const jwt = subs.length ? vapidSigner(inst, vapid(inst)) : () => ''
   let n = 0
   const one = async (endpoint: string, sending: ReturnType<typeof send>) => {
     const r = await sending

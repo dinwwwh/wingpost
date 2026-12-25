@@ -673,10 +673,10 @@ describe('starting on a disk in trouble', () => {
     )
 
     test.skipIf(!root)(
-      'when the disk fills up while the server runs, your phone and the app say so, and posts that came due go out once there is room, once each',
+      'when the disk fills up while the server runs, your phone (or the address you gave) and the app say so, and posts that came due go out once there is room, once each',
       async () => {
         // Full before the post is due, or with just enough room left to begin it.
-        const one = async (kb: number) => {
+        const one = async (kb: number, hears: 'phone' | 'address' = 'phone') => {
           const disk = smallDisk(8)
           const dataDir = join(disk.dir, 'data')
           expect((await cli(dataDir, ['migrate'])).code).toBe(0)
@@ -686,9 +686,12 @@ describe('starting on a disk in trouble', () => {
             const c = await signIn(s)
             await connectAll(c)
             const phone = phoneKeys()
-            await c.ok('push.publicKey')
             const endpoint = 'https://push.example/phone'
-            await c.ok('push.subscribe', { endpoint, keys: phone.keys })
+            if (hears === 'phone') {
+              await c.ok('push.publicKey')
+              await c.ok('push.subscribe', { endpoint, keys: phone.keys })
+            } else await c.ok('push.saveHook', { url: endpoint })
+            up.clear()
             const p = await c.ok('posts.save', {
               channels: ['bluesky', 'x'],
               text: 'Fresh bread',
@@ -698,8 +701,15 @@ describe('starting on a disk in trouble', () => {
             disk.fill(kb)
             await until(async () => (await c.ok('state')).diskFull)
             await until(async () => up.find((x) => x.path === '/phone').length > 0)
-            const heard = up.find((x) => x.path === '/phone').map((x) => phone.read(x.body))
-            expect(heard).toMatchObject([{ title: 'The disk is full' }])
+            const heard = up.find((x) => x.path === '/phone')
+            if (hears === 'phone')
+              expect(heard.map((x) => phone.read(x.body))).toMatchObject([
+                { title: 'The disk is full' },
+              ])
+            else
+              expect(heard.map((x) => Buffer.from(x.body).toString().split('\n')[0])).toEqual([
+                'The disk is full',
+              ])
             expect((await c.ok('posts.get', { id: p.id })).status).not.toBe('published')
             rmSync(join(disk.dir, 'fill'))
             // Looked at again within 15 seconds: no restart needed.
@@ -712,7 +722,7 @@ describe('starting on a disk in trouble', () => {
             void up.stop()
           }
         }
-        await Promise.all([0, 8, 40].map(one))
+        await Promise.all([one(0), one(8), one(40), one(0, 'address')])
       },
     )
   })

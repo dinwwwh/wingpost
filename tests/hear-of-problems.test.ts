@@ -92,6 +92,10 @@ describe('problems sent to a chat', () => {
     const discord = await heard('/api/webhooks/111/dc-secret', 2)
     expect(discord[1]).toMatchObject({ allowed_mentions: { parse: [] } })
     expect(discord[1].content).toStartWith('A post failed\n')
+    // It says yes only once the message is really there.
+    expect(up.find((x) => x.path.endsWith('/111/dc-secret')).at(-1)!.query).toEqual({
+      wait: 'true',
+    })
     expect(sentTo('/services/T/B/x')).toHaveLength(2)
 
     // The last scheduled post went out: "Your queue is empty" is for phones.
