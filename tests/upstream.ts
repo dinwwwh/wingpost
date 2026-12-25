@@ -1059,7 +1059,12 @@ export function startUpstream() {
           const k = req.headers.get('idempotency-key') ?? `none${++seq}`
           if (!state.mastoStatuses.has(k)) {
             const id = String(1000 + ++seq)
-            state.mastoStatuses.set(k, { ...body, id, url: `https://social.example/@me/${id}` })
+            state.mastoStatuses.set(k, {
+              ...body,
+              id,
+              url: `https://social.example/@me/${id}`,
+              created_at: new Date().toISOString(),
+            })
           }
           const st = state.mastoStatuses.get(k)
           return json({ id: st.id, url: st.url })
@@ -1071,6 +1076,25 @@ export function startUpstream() {
           const from = max ? state.mastoNotifications.findIndex((x) => x.id === max) + 1 : 0
           return json(state.mastoNotifications.slice(from, from + n))
         }
+        if (/^\/api\/v1\/accounts\/\w+\/statuses$/.test(p)) {
+          if (!has('read:statuses')) return outside
+          // Newest first; the words only as HTML.
+          return json(
+            [...state.mastoStatuses.values()]
+              .toReversed()
+              .slice(0, 20)
+              .map((x) => ({ id: x.id, created_at: x.created_at, content: `<p>${x.status}</p>` })),
+          )
+        }
+        const source = p.match(/^\/api\/v1\/statuses\/(\w+)\/source$/)
+        if (source)
+          return has('read:statuses')
+            ? json({
+                id: source[1],
+                text: [...state.mastoStatuses.values()].find((x) => x.id === source[1])?.status,
+                spoiler_text: '',
+              })
+            : outside
         if (/^\/api\/v1\/statuses\/\w+\/(un)?favourite$/.test(p))
           return has('write:favourites') ? json({ id: p.split('/')[4] }) : outside
         const one = p.match(/^\/api\/v1\/statuses\/(\w+)$/)

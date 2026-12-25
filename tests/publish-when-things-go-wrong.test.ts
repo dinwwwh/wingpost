@@ -327,8 +327,33 @@ describe('a post is never sent twice', () => {
     expect(done.targets[0].remoteId).toStartWith('at://did:plc:me/app.bsky.feed.post/')
   })
 
-  test('a Mastodon post whose answer was lost goes out once, even after Retry', async () => {
+  test('a Mastodon post whose answer was lost is found, not posted twice', async () => {
     up.clear()
+    const mine = (text: string) =>
+      [...up.state.mastoStatuses.values()].filter((x) => x.status === text)
+    up.fail['social.example/api/v1/statuses'] = {
+      status: 0,
+      body: null,
+      method: 'POST',
+      lost: true,
+    }
+    const text = 'Slow server\n\nhttps://example.com & friends'
+    const p = await c.ok('posts.save', {
+      channels: ['mastodon'],
+      text,
+      thread: ['Part two'],
+      action: 'now',
+    })
+    const out = await final(p.id, 'published')
+    expect(mine(text)).toHaveLength(1)
+    expect(mine('Part two')).toMatchObject([{ in_reply_to_id: mine(text)[0].id }])
+    expect(out.targets[0].remoteId).toBe(mine(text)[0].id)
+  })
+
+  test('without the scope to look, a Mastodon post whose answer was lost goes out once, even after Retry', async () => {
+    up.clear()
+    up.state.mastoScopes = ['write:statuses', 'write:media', 'read:accounts']
+    await c.ok('channels.test', { id: 'mastodon' })
     up.fail['social.example/api/v1/statuses'] = {
       status: 0,
       body: null,
@@ -351,6 +376,8 @@ describe('a post is never sent twice', () => {
     expect(sent[0].headers['idempotency-key']).toBe(sent[1].headers['idempotency-key'])
     const made = [...up.state.mastoStatuses.values()].filter((x) => x.status === 'Lost on Mastodon')
     expect(made).toHaveLength(1)
+    up.state.mastoScopes = undefined
+    await c.ok('channels.test', { id: 'mastodon' })
   })
 
   test('a Bluesky post that could not be checked on any try says it may be out, and Retry does not send it twice', async () => {
@@ -388,7 +415,9 @@ describe('a post is never sent twice', () => {
       }) as const
     const sha = (x: string) => new Bun.CryptoHasher('sha256').update(x).digest('hex')
     const masto = () => [...up.state.mastoStatuses.values()].map((x) => x.status as string)
-    // Edited after "Not sure": the edit is sent, as on X.
+    // Edited after "Not sure" (this Mastodon token may not look): the edit is sent, as on X.
+    up.state.mastoScopes = ['write:statuses', 'write:media', 'read:accounts']
+    await c.ok('channels.test', { id: 'mastodon' })
     up.fail['social.example/api/v1/statuses'] = lost()
     const p = await c.ok('posts.save', { channels: ['mastodon'], text: 'Typo hree', action: 'now' })
     expect((await final(p.id, 'failed')).failReason).toContain('Not sure Mastodon got the post')
@@ -417,6 +446,8 @@ describe('a post is never sent twice', () => {
       'Masto two',
       'Masto three',
     ])
+    up.state.mastoScopes = undefined
+    await c.ok('channels.test', { id: 'mastodon' })
     // The same on Bluesky, which could not be asked meanwhile whether part 2 is there.
     up.fail['com.atproto.repo.createRecord'] = { ...lost(1), method: undefined }
     up.fail['com.atproto.repo.getRecord'] = {

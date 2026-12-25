@@ -513,7 +513,6 @@ describe('a platform that answers oddly', () => {
 
   for (const [ch, key, creates] of [
     ['discord', 'discord.com/api/webhooks/111/dc-secret', '/api/webhooks/111/dc-secret'],
-    ['mastodon', 'social.example/api/v1/statuses', '/api/v1/statuses'],
     ['x', 'api.x.com/2/tweets', '/2/tweets'],
     ['facebook', 'graph.facebook.com/v25.0/555/feed', '/555/feed'],
   ] as const)
@@ -532,6 +531,21 @@ describe('a platform that answers oddly', () => {
         delete up5.fail[key]
       }
     })
+
+  test('an empty answer from mastodon to a new post has it looked for there, and it goes out once', async () => {
+    const key = 'social.example/api/v1/statuses'
+    const made = (text: string) =>
+      [...up5.state.mastoStatuses.values()].filter((x) => x.status === text)
+    // Once the post was made all the same, once it was not.
+    for (const done of [true, false]) {
+      up5.fail[key] = { status: 200, body: '', method: 'POST', times: 1, done }
+      const text = `Empty, ${done ? 'made' : 'not made'}`
+      const p = await c5.ok('posts.save', { channels: ['mastodon'], text, action: 'now' })
+      const [t] = (await settled(p.id)).targets
+      expect(t).toMatchObject({ status: 'published', error: null })
+      expect(made(text).map((x) => x.id)).toEqual([t.remoteId])
+    }
+  })
 
   test('a Facebook answer cut short is not taken as a failure to send again', async () => {
     const key = 'graph.facebook.com/v25.0/555/feed'
