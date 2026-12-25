@@ -1704,6 +1704,30 @@ describe('the composer when an answer is lost or the post is deleted', () => {
     }
   })
 
+  test('deleting a post that may be out says that it is taken down then', async () => {
+    up10.state.behind = true // X does not list the post yet
+    up10.fail['api.x.com/2/tweets'] = {
+      status: 200,
+      body: '',
+      method: 'POST',
+      times: 1,
+      done: true,
+    }
+    const p = await api.ok('posts.save', { channels: ['x'], text: 'Out or not?', action: 'now' })
+    expect((await waitForPost(api, p.id, 'failed')).failReason).toContain('Not sure X got the post')
+    up10.state.behind = false
+    const { page, dialog } = await open('Unsure', `?post=${p.id}`)
+    try {
+      await dialog.getByRole('button', { name: 'Delete' }).click()
+      await dialog
+        .getByRole('button', { name: 'Click again. If it is out, it is taken down.' })
+        .press('Enter')
+      await waitForGone(p.id)
+    } finally {
+      await page.close()
+    }
+  })
+
   test('deleting a published post takes it down, says where it failed, and Try again finishes it', async () => {
     const p = await api.ok('posts.save', {
       channels: ['x', 'bluesky'],
