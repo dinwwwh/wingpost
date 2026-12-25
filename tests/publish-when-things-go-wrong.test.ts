@@ -172,6 +172,28 @@ describe('a post is never sent twice', () => {
     }
   })
 
+  test('new words for a post X did get are refused, rather than posted beside the old ones', async () => {
+    up.clear()
+    up.state.behind = false
+    up.fail['api.x.com/2/tweets'] = { status: 0, body: null, method: 'POST', lost: true }
+    const post = { channels: ['x'], text: 'X has thees words', action: 'now' }
+    try {
+      const { id } = await c.ok('posts.save', post)
+      await until(async () => tweets('thees').length === 1)
+      await c.ok('settings.setQueuePaused', { paused: true })
+      await final(id, 'scheduled')
+      expect(await c.err('posts.save', { ...post, id, text: 'X has these words' })).toContain(
+        'The first part of this post is already live on X: leave it as it is.',
+      )
+      await c.ok('settings.setQueuePaused', { paused: false })
+      await final(id, 'published')
+      expect(tweets('words')).toHaveLength(1)
+    } finally {
+      await c.ok('settings.setQueuePaused', { paused: false })
+      up.state.behind = true
+    }
+  })
+
   test('a post edited while X asks to wait still waits as long as X says', async () => {
     up.clear()
     const reset = Math.ceil((Date.now() + 3000) / 1000)

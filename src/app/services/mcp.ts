@@ -259,7 +259,8 @@ const slim = (p: posts.PostDTO) => ({
  * A new post sent again with its key gets the post it made, as it is now: a repeat of the call
  * never changes it (update_post does, when it is on).
  */
-const save = (inst: Instance, actor: Actor, input: rules.SaveInput) => {
+const save = async (inst: Instance, actor: Actor, input: rules.SaveInput) => {
+  if (input.id) await posts.findLost(inst, input.id)
   const made = !input.id && posts.byKey(inst, input.key)
   return slim(made ? posts.get(inst, made.id) : posts.save(inst, actor, input))
 }
@@ -271,8 +272,8 @@ const waits = <T extends { status: string }>(inst: Instance, r: T) =>
     : r
 
 /** Saves a post to go out. */
-const send = (inst: Instance, actor: Actor, input: rules.SaveInput) =>
-  waits(inst, save(inst, actor, input))
+const send = async (inst: Instance, actor: Actor, input: rules.SaveInput) =>
+  waits(inst, await save(inst, actor, input))
 
 /** A post schedule_post or publish_now sends by its id: a draft or a failed one, as they say. */
 function toSend(
@@ -511,9 +512,9 @@ const ALL: Tool[] = [
         ),
       key: keyInput,
     }),
-    run: (inst, { at, key, ...a }, actor) => {
+    run: async (inst, { at, key, ...a }, actor) => {
       const more = { scheduledAt: timeIn(inst, at), key: saveKey(actor, key) }
-      const d = save(inst, actor, toSave(a, 'draft', more))
+      const d = await save(inst, actor, toSave(a, 'draft', more))
       drafted(inst, actor.name, 'post', d.id)
       return { ...d, review_url: inst.url(`?post=${d.id}`) }
     },

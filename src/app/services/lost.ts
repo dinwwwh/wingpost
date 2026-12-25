@@ -2,9 +2,12 @@ import { sha256 } from '../../core/auth/tokens'
 import type { Instance } from '../../core/instance'
 import { shift } from '../../core/time'
 import { type Platform, platform, type PlatformCtx } from '../platforms'
-import { textFor } from '../platforms/count'
+import { askFor, textFor } from '../platforms/count'
+import type { MediaFile, PublishPart } from '../platforms/types'
 import type { posts, postTargets } from '../schema'
 import * as channels from './channels'
+import * as media from './media'
+import { madeWithAi, shownAs } from './post-rules'
 import { mediaOf } from './posts'
 
 // An item sent whose answer never came (a timeout, a crash) may be out. Here a platform is asked.
@@ -28,6 +31,41 @@ export function itemsOf(
   return texts
 }
 
+export const mediaFiles = (inst: Instance, rows: ReturnType<typeof mediaOf>): MediaFile[] =>
+  rows.map(({ postId: _, fileKey, ...m }) => ({
+    ...m,
+    file: inst.files.file(fileKey),
+    publicUrl: (jpeg) => media.publicLink(inst, fileKey, jpeg),
+    still: (side) => media.stillAsJpeg(inst, fileKey, side),
+  }))
+
+/** The post as a channel gets it: its items in order, the `files` with the first (a story: one each). */
+export const partsOf = (
+  p: Platform,
+  post: Post,
+  tg: Pick<Target, 'textOverride'>,
+  files: MediaFile[],
+  rows: ReturnType<typeof mediaOf>,
+): PublishPart[] => {
+  const ai = madeWithAi(post, rows)
+  const carousel = !!p.carousel && shownAs(post, rows) === 'carousel'
+  return itemsOf(p, post, tg, files.length).map((text, i) => ({
+    text,
+    media: post.story ? [files[i]] : i ? [] : files,
+    story: post.story,
+    ai: ai && (post.story || !i),
+    carousel: carousel && !i,
+    collaborators: i || post.story ? [] : post.collaborators,
+    tags: i ? [] : post.tags,
+    trial: post.trial && !i,
+    warning: (p.warnings && post.warning) || undefined,
+    poll:
+      i || !post.poll
+        ? undefined
+        : { ...post.poll, ...askFor(p.threads, tg.textOverride ?? post.text, post.thread) },
+  }))
+}
+
 /**
  * The same on every try of an item, and new once its words change: an item edited, or another
  * moved into its place (one taken off), is a new post, not the one sent before at that place.
@@ -44,13 +82,15 @@ export const keyOf = (post: Post, channelId: string, i: number, text = '') => {
 export async function find(inst: Instance, ctx: PlatformCtx, post: Post, tg: Target) {
   const p = platform(channels.row(inst, tg.channelId).platform)
   const i = tg.sending!
-  const files = mediaOf(inst, [post.id]).length
-  const text = itemsOf(p, post, tg, files)[i] ?? ''
+  const rows = mediaOf(inst, [post.id])
+  const parts = partsOf(p, post, tg, mediaFiles(inst, rows), rows)
+  const text = parts[i]?.text ?? ''
   return p.find?.(ctx, {
     i,
     key: keyOf(post, tg.channelId, i, text),
     text,
-    files: !i && files > 0,
+    files: !i && rows.length > 0,
+    parts,
     story: post.story,
     // A minute before: the two clocks may differ.
     since: shift(post.scheduledAt ?? post.createdAt, -60_000),

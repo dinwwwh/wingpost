@@ -915,8 +915,7 @@ export async function retry(inst: Instance, actor: Actor, id: string, unsure = t
       throw new UserError('Only failed posts can be retried.', 'CONFLICT')
   }
   failed()
-  // A platform that is slow to answer holds up no Retry.
-  await Promise.race([findLost(inst, id), Bun.sleep(10_000)])
+  await findLost(inst, id)
   failed()
   const maybeOut = and(eq(postTargets.postId, id), isNotNull(postTargets.sending))
   if (!unsure && inst.db.select().from(postTargets).where(maybeOut).get())
@@ -934,14 +933,20 @@ export async function retryAll(inst: Instance, actor: Actor, ids: string[]) {
   return { retried: ids.length - left.length, why: [...new Set(left)] }
 }
 
-/** Marks as out what a platform has after all, though its answer never came. */
-async function findLost(inst: Instance, id: string) {
-  const post = row(inst, id)!
+/**
+ * Marks as out what a platform has after all, though its answer never came. Before a post is changed
+ * or tried again: else its new words would go out beside the old ones.
+ */
+export async function findLost(inst: Instance, id: string) {
+  const post = row(inst, id)
+  // One going out right now looks by itself.
+  if (!post || post.status === 'publishing') return
   const targets = inst.db.select().from(postTargets).where(eq(postTargets.postId, id)).all()
-  await Promise.all(
+  const looks = Promise.all(
     targets.map(async (tg) => {
-      const r = channels.row(inst, tg.channelId)
-      if (tg.sending == null || tg.status !== 'failed' || !r.enabled) return
+      if (tg.sending == null || tg.status === 'published') return
+      const r = channels.find(inst, tg.channelId)
+      if (!r?.enabled) return
       const found = await lost.find(inst, channels.ctxOf(inst, r), post, tg).catch(() => null)
       if (!found) return
       inst.db
@@ -951,13 +956,15 @@ async function findLost(inst: Instance, id: string) {
           and(
             eq(postTargets.postId, id),
             eq(postTargets.channelId, tg.channelId),
-            eq(postTargets.status, 'failed'),
+            eq(postTargets.status, tg.status),
             eq(postTargets.sending, tg.sending),
           ),
         )
         .run()
     }),
   )
+  // A platform that is slow to answer holds up nobody.
+  await Promise.race([looks, Bun.sleep(10_000)])
 }
 
 /**

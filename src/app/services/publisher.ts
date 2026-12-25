@@ -9,32 +9,22 @@ import {
   ApiError,
   AuthExpiredError,
   isRetryable,
-  type MediaFile,
   PartGoneError,
   platform,
   type Progress,
-  type PublishPart,
   said,
 } from '../platforms'
-import { askFor, textFor } from '../platforms/count'
+import { textFor } from '../platforms/count'
 import { channels as channelTable, posts, postTargets } from '../schema'
 import { zoned } from '../time'
 import { auditPost, snip } from './audit'
 import * as channels from './channels'
-import { find as findLost, foundAs, itemsOf, keyOf } from './lost'
+import { find as findLost, foundAs, itemsOf, keyOf, mediaFiles, partsOf } from './lost'
 import * as media from './media'
-import { madeWithAi, missingFile, row as postRow, shownAs } from './post-rules'
+import { missingFile, row as postRow, shownAs } from './post-rules'
 import { counts, get as getPost, mediaOf, missed, overdue, repeatLater } from './posts'
 import { notify } from './push'
 import { queuePaused, tz } from './settings'
-
-const mediaFiles = (inst: Instance, rows: ReturnType<typeof mediaOf>): MediaFile[] =>
-  rows.map(({ postId: _, fileKey, ...m }) => ({
-    ...m,
-    file: inst.files.file(fileKey),
-    publicUrl: (jpeg) => media.publicLink(inst, fileKey, jpeg),
-    still: (side) => media.stillAsJpeg(inst, fileKey, side),
-  }))
 
 // Posts being published right now: a safety net so two jobs for one post can never send it twice.
 const busy = new WeakMap<Instance, Set<string>>()
@@ -117,7 +107,6 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
   const targets = inst.db.select().from(postTargets).where(eq(postTargets.postId, postId)).all()
   const rows = mediaOf(inst, [postId])
   const files = mediaFiles(inst, rows)
-  const ai = madeWithAi(post, rows)
   const as = shownAs(post, rows)
   const gone = rows
     .map((m) => missingFile(inst, m))
@@ -273,22 +262,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
         const fitted = takes.byUrl
           ? files
           : await Promise.all(files.map((f) => media.fit(f, takes)))
-        const parts: PublishPart[] = texts.map((text, i) => ({
-          text,
-          media: post.story ? [fitted[i]] : i ? [] : fitted,
-          story: post.story,
-          ai: ai && (post.story || !i),
-          carousel: as === 'carousel' && !!p.carousel && !i,
-          collaborators: i || post.story ? [] : post.collaborators,
-          tags: i ? [] : post.tags,
-          trial: post.trial && !i,
-          warning: (p.warnings && post.warning) || undefined,
-          poll:
-            i || !post.poll
-              ? undefined
-              : { ...post.poll, ...askFor(p.threads, tg.textOverride ?? post.text, post.thread) },
-        }))
-        const res = await p.publish(ctx, parts, progress)
+        const res = await p.publish(ctx, partsOf(p, post, tg, fitted, rows), progress)
         set({
           status: 'published',
           sending: null,
