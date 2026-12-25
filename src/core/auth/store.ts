@@ -86,7 +86,7 @@ export class AuthStore {
   /** Set when wrong codes ended every unused code, until read. */
   guessed = false
 
-  createCode(scope: Scope, name?: string): { code: string; expiresAt: Date } {
+  createCode(scope: Scope, name?: string): { code: string; createdAt: Date; expiresAt: Date } {
     if (!isScope(scope)) throw new Error(`Unknown scope: ${String(scope)}`)
     const code = newCode()
     const t = this.now()
@@ -105,7 +105,7 @@ export class AuthStore {
         expiresAt,
       })
       .run()
-    return { code, expiresAt }
+    return { code, createdAt: t, expiresAt }
   }
 
   /** Consumes a code and returns a new session token, or null when the code is wrong, used or expired. */

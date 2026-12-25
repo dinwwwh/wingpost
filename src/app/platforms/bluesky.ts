@@ -222,7 +222,7 @@ async function uploadVideo(ctx: PlatformCtx, m: MediaFile) {
     throw new Error('Bluesky video upload: the answer has no job')
   }
   for (let i = 0; i < POLLS_10_MIN; i++) {
-    await pollWait(i)
+    await pollWait(ctx, i)
     const res = await call('getJobStatus', { jobId })
     const job = jobOf(await jsonOrThrow(res, 'Bluesky video status', limitWait(res)))
     if (job.blob) return job.blob

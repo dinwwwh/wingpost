@@ -69,7 +69,7 @@ export type MediaFile = {
 }
 
 /** Waits before look `n` at an upload still processing: 1, 2, 4, then every 5 seconds. */
-export const pollWait = (n: number) => Bun.sleep(Math.min(1000 * 2 ** n, 5000))
+export const pollWait = (ctx: PlatformCtx, n: number) => ctx.wait(Math.min(1000 * 2 ** n, 5000))
 /** Looks at that pace in about 10 minutes. */
 export const POLLS_10_MIN = 122
 /**
@@ -222,6 +222,8 @@ export type PlatformCtx = {
   /** Downloads a link from post text (link cards): public addresses only, at most `maxBytes`. */
   fetchPublic(url: string, maxBytes: number, cut?: boolean): Promise<PublicFile>
   log: (msg: string, extra?: unknown) => void
+  /** Waits for the platform to work on something. Publishing lets other posts go on meanwhile. */
+  wait(ms: number): Promise<void>
   /** The platform's own notes on this channel, kept between checks (Instagram: comments per post). */
   memo: { get<T>(): T | undefined; set(v: unknown): void }
 }

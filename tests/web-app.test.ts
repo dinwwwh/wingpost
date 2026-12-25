@@ -513,10 +513,18 @@ describe('the web app', () => {
       expect(await shown.getByRole('img').count()).toBe(0)
 
       await admin.ok('settings.savePublicUrl', { url: 'https://post.example.com/' })
+      // Asked for before the page knows the devices: those already here are not taken for a new one.
+      const list = Promise.withResolvers<void>()
+      await desk.route('**/access/sessions*', async (r) => {
+        await list.promise
+        await r.continue()
+      })
       await desk.reload()
       await desk.getByRole('button', { name: 'Draft', exact: true }).click()
       await make.click()
       await see(shown, 'It gives Draft access and works once, for 10 minutes.')
+      list.resolve()
+      await see(desk.locator('.sess-row', { hasText: 'Desk' }))
       const code = (await shown.locator('.new-code-n').textContent())!.replace(/\s/g, '')
       const qr = renderSVG(`https://post.example.com/#code=${code}`, { border: 2 })
       const drawn = (svg: string) => /<path[^>]* d="([^"]+)"/.exec(svg)?.[1]

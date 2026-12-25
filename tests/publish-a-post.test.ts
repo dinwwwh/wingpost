@@ -3860,6 +3860,48 @@ describe('Telegram and Discord: limits, rights and links', () => {
   })
 })
 
+describe('many posts at the same time', () => {
+  test('a post goes out though videos on other channels are still being processed', async () => {
+    const telegram = Promise.withResolvers<void>()
+    const up = startUpstream()
+    const s = await startServer({ upstream: up.url })
+    try {
+      const c = await signIn(s, 'full', 'Laptop')
+      await connectAll(c)
+      await connectLinkedIn(c)
+      await connectMastodon(c)
+      await connectTelegram(c)
+      const video = await uploadMp4(c)
+      const slow = { status: 200, times: 99, method: 'GET' }
+      up.fail['/rest/videos/'] = { ...slow, body: { status: 'PROCESSING' } }
+      up.state.mastoMedia.m1 = { checks: 1 }
+      up.fail['/api/v1/media/'] = { ...slow, body: { id: 'm1', url: null } }
+      up.fail['getJobStatus'] = {
+        ...slow,
+        body: { jobStatus: { jobId: 'job', state: 'JOB_STATE_ENCODING' } },
+      }
+      up.fail['sendVideo'] = { status: 200, body: {}, lost: true, until: telegram.promise }
+      const ids: string[] = []
+      for (const ch of ['linkedin', 'mastodon', 'bluesky', 'telegram']) {
+        const media = [{ id: video.id }]
+        const p = await c.ok('posts.save', { channels: [ch], text: 'Clip', media, action: 'now' })
+        ids.push(p.id)
+      }
+      for (const at of ['/rest/videos/', '/api/v1/media/', 'getJobStatus', 'sendVideo'])
+        await until(async () => up.find((x) => x.path.includes(at))[0])
+      const p = await c.ok('posts.save', { channels: ['x'], text: 'On time', action: 'now' })
+      await waitForPost(c, p.id, 'published')
+      for (const id of ids) expect((await c.ok('posts.get', { id })).status).toBe('publishing')
+      for (const at of Object.keys(up.fail)) delete up.fail[at]
+      for (const id of ids.slice(0, 3)) await waitForPost(c, id, 'published')
+    } finally {
+      telegram.resolve()
+      await s.stop()
+      void up.stop()
+    }
+  })
+})
+
 describe('a see-through file on Bluesky', () => {
   let s: Server
   let up: ReturnType<typeof startUpstream>

@@ -192,6 +192,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
       const r = channels.row(inst, id)
       if (!r.enabled) return off()
       const ctx = channels.ctxOf(inst, r)
+      ctx.wait = (ms) => inst.jobs.aside(job.id, Bun.sleep(ms))
       // What is sent with ctx goes out from the account the channel has now: one it moves to
       // later starts after this.
       const from = inst.now()

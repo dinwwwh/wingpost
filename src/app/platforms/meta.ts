@@ -372,7 +372,7 @@ export function metaApi(o: {
         err.retryable = key.startsWith('FAILED_DOWNLOADING') || TRY_AGAIN.includes(Number(key))
         throw err
       }
-      await pollWait(n)
+      await pollWait(ctx, n)
     }
     throw new Error(`${o.name} is still processing the file. Try again later.`)
   }
@@ -397,7 +397,7 @@ export function metaApi(o: {
       // "Not ready" is near always true: one look, so it is soon published again.
       const looks = e instanceof NotReady ? 1 : 3
       for (let n = 0; n < looks; n++) {
-        await pollWait(n)
+        await pollWait(ctx, n)
         const c = await api(ctx, id, { fields: o.statusFields }).catch(() => ({}))
         out ||= (c.status_code ?? c.status) === 'PUBLISHED'
         if (!out) continue
@@ -420,7 +420,7 @@ export function metaApi(o: {
         return await publishOnce(...call)
       } catch (e) {
         if (!(e instanceof NotReady) || n === 30) throw e
-        await pollWait(n)
+        await pollWait(call[0], n)
       }
   }
 
