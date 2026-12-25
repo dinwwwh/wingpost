@@ -26,6 +26,7 @@ import carousel from './drizzle/0022_linkedin_carousel.sql' with { type: 'text' 
 import polls from './drizzle/0023_polls.sql' with { type: 'text' }
 import collaborators from './drizzle/0024_collaborators.sql' with { type: 'text' }
 import trialReel from './drizzle/0025_trial_reel.sql' with { type: 'text' }
+import inboxLiked from './drizzle/0026_inbox_liked.sql' with { type: 'text' }
 
 export const appMigrations: Migration[] = [
   { id: 'app:0000_init', up: init },
@@ -54,4 +55,5 @@ export const appMigrations: Migration[] = [
   { id: 'app:0023_polls', up: polls },
   { id: 'app:0024_collaborators', up: collaborators },
   { id: 'app:0025_trial_reel', up: trialReel },
+  { id: 'app:0026_inbox_liked', up: inboxLiked },
 ]

@@ -137,6 +137,12 @@ export const mastodon: Platform = {
       need: 'required',
     },
     {
+      id: 'write:favourites',
+      label: 'write:favourites',
+      why: 'Like replies from the inbox.',
+      need: 'optional',
+    },
+    {
       id: 'read:accounts',
       label: 'read:accounts',
       why: 'Check the token and show which account it posts as.',
@@ -362,6 +368,11 @@ export const mastodon: Platform = {
       what: 'Mastodon reply',
     })
     return { id }
+  },
+
+  async like(ctx, { id }, on) {
+    const path = `/api/v1/statuses/${id}/${on ? 'favourite' : 'unfavourite'}`
+    await api(ctx, path, { method: 'POST', what: 'Mastodon like' })
   },
 
   async votes(ctx, id) {

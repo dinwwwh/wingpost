@@ -415,6 +415,15 @@ export interface Platform {
   /** Each check costs money (X): wait longer between checks while no replies come in. */
   inboxBackoff?: boolean
   reply?(ctx: PlatformCtx, replyRef: string, text: string): Promise<{ id: string }>
+  /**
+   * Likes someone's message, or takes the like back (`on` false). What the platform calls the like
+   * (Bluesky: its address) comes back as `liked`, to take it back.
+   */
+  like?(
+    ctx: PlatformCtx,
+    m: { id: string; ref: string; liked: string | null },
+    on: boolean,
+  ): Promise<string | void>
   /** Who a reply must name to reach them (Mastodon: @name@server; Instagram: who replied under someone else's comment); `withMention` adds it. */
   replyMention?(replyRef: string): string | undefined
   /** A content warning a reply carries over (Mastodon); it counts against the limit too. */

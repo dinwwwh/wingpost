@@ -184,6 +184,8 @@ export const inbox = sqliteTable(
     done: integer({ mode: 'boolean' }).notNull().default(false),
     /** An answer to this message an AI agent wrote, for a person to look over and send. */
     suggestion: text({ mode: 'json' }).$type<{ text: string; by: string }>(),
+    /** Liked from here: what the platform calls the like, or '1' where it needs no name. */
+    liked: text(),
   },
   (t) => [
     unique().on(t.channelId, t.remoteId),

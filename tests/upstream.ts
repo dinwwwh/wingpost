@@ -444,7 +444,10 @@ export function startUpstream() {
         // As a real server: a key in use fails inside it, as an internal error.
         if (records.has(rkey))
           return json({ error: 'InternalServerError', message: 'Internal Server Error' }, 500)
-        const ref = { uri: `at://did:plc:me/app.bsky.feed.post/${rkey}`, cid: `cid${n}` }
+        const ref = {
+          uri: `at://did:plc:me/${body?.collection ?? 'app.bsky.feed.post'}/${rkey}`,
+          cid: `cid${n}`,
+        }
         records.set(rkey, ref)
         return json(ref)
       }
@@ -664,6 +667,7 @@ export function startUpstream() {
             400,
           )
         if (req.method === 'DELETE') return json({ success: true })
+        if (p.endsWith('/likes') && req.method === 'POST') return json({ success: true })
         // A story's video, with the size said before it.
         const file = p.match(/^\/video-upload\/v25\.0\/(v\d+)$/)?.[1]
         if (file) {
@@ -1038,6 +1042,8 @@ export function startUpstream() {
           const from = max ? state.mastoNotifications.findIndex((x) => x.id === max) + 1 : 0
           return json(state.mastoNotifications.slice(from, from + n))
         }
+        if (/^\/api\/v1\/statuses\/\w+\/(un)?favourite$/.test(p))
+          return has('write:favourites') ? json({ id: p.split('/')[4] }) : outside
         const one = p.match(/^\/api\/v1\/statuses\/(\w+)$/)
         if (one && req.method === 'PUT') {
           state.edits.push({ on: 'mastodon', id: one[1], text: body.status, files: body.media_ids })
@@ -1674,6 +1680,8 @@ export function startUpstream() {
             pagination: { nextCursor: hasMore ? String(next) : null, hasMore },
           })
         }
+        if (/^\/comments\/[^/]+$/.test(z) && req.method === 'PATCH')
+          return json({ id: decodeURIComponent(z.split('/')[2]), ...body })
         const reply = /^\/comments\/([^/]+)\/replies$/.exec(z)
         if (reply)
           return json({ id: `${decodeURIComponent(reply[1])}:r${++seq}`, isReply: true }, 201)

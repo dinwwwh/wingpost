@@ -193,6 +193,7 @@ export function Inbox() {
     : Infinity
   // It asks every platform, so it can take a while: it says so, and a second click waits for it.
   const [checking, one] = useOneAtATime()
+  const [liking, oneLike] = useOneAtATime()
   const sync = () =>
     act(api.inbox.sync(), (r) => {
       const one = r.off.length === 1
@@ -404,6 +405,19 @@ export function Inbox() {
                       <div className="bubble">{m.text}</div>
                       <div className="mtime">
                         {m.mine ? 'You' : m.author} · {when(m.at, tz)}
+                        {canWrite && th.canLike && !m.mine && (
+                          <button
+                            type="button"
+                            className={m.liked ? 'like like-on' : 'like'}
+                            aria-disabled={liking}
+                            title={m.liked ? 'Take the like back' : undefined}
+                            onClick={() =>
+                              void oneLike(() => act(api.inbox.like({ id: m.id, on: !m.liked })))
+                            }
+                          >
+                            <Icon n="heart" size={13} /> {m.liked ? 'Liked' : 'Like'}
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -433,7 +447,8 @@ export function Inbox() {
                           type="button"
                           className="btn sm"
                           disabled={busy}
-                          onClick={async () => {
+                          onClick={async (e) => {
+                            if (e.detail > 1) return // as for Done: the next one may be here
                             pane.current?.focus()
                             if (await send(th.suggestion!.text)) await done()
                           }}
@@ -525,7 +540,8 @@ export function Inbox() {
                         type="button"
                         className="btn sm"
                         disabled={busy || !reply.trim() || left < 0}
-                        onClick={async () => {
+                        onClick={async (e) => {
+                          if (e.detail > 1) return // as for Done
                           pane.current?.focus()
                           if (await send(reply)) await done()
                         }}

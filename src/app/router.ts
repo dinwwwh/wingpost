@@ -484,6 +484,9 @@ const appRouter = {
       .handler(({ input, context }) =>
         inbox.reply(context.inst, context.actor, input.key, input.text, input.seen),
       ),
+    like: write
+      .input(z.object({ id: z.string(), on: z.boolean() }))
+      .handler(({ input, context }) => inbox.like(context.inst, context.actor, input.id, input.on)),
     sync: write.handler(({ context }) => inbox.sync(context.inst)),
   },
 
