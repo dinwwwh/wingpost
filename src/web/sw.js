@@ -98,17 +98,24 @@ self.addEventListener('push', (e) => {
   } catch {
     d = { title: 'Wingpost', body: e.data ? e.data.text() : '' }
   }
-  const tasks = [
-    self.registration.showNotification(d.title || 'Wingpost', {
+  const show = async () => {
+    // A newer one takes the place of the one before it under the same tag (more replies). iPhones
+    // keep both (webkit.org/b/258922), so the older one is closed here.
+    const old = d.tag
+      ? await self.registration.getNotifications({ tag: d.tag }).catch(() => [])
+      : []
+    for (const n of old) n.close()
+    await self.registration.showNotification(d.title || 'Wingpost', {
       body: d.body || '',
       tag: d.tag,
-      // A newer one under the same tag (more replies, a post that failed again) alerts again.
+      // It alerts again.
       renotify: !!d.tag,
       data: { url: d.url || BASE },
       icon: `${BASE}icon-192.png`,
       badge: `${BASE}icon-192.png`,
-    }),
-  ]
+    })
+  }
+  const tasks = [show()]
   if (typeof d.badge === 'number' && self.navigator.setAppBadge)
     tasks.push(d.badge > 0 ? self.navigator.setAppBadge(d.badge) : self.navigator.clearAppBadge())
   e.waitUntil(Promise.all(tasks))
