@@ -1,0 +1,1 @@
+ALTER TABLE `posts` ADD `trial` integer DEFAULT false NOT NULL;

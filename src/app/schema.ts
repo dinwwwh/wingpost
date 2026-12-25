@@ -65,6 +65,8 @@ export const posts = sqliteTable(
     ai: integer({ mode: 'boolean' }),
     /** Usernames invited to share it: once they accept, it is on their profile too (Instagram). */
     collaborators: text({ mode: 'json' }).$type<string[]>().notNull().default([]),
+    /** Its one video goes out as a trial reel, where the platform has them (Instagram). */
+    trial: integer({ mode: 'boolean' }).notNull().default(false),
     scheduledAt: integer({ mode: 'timestamp_ms' }),
     publishedAt: integer({ mode: 'timestamp_ms' }),
     failReason: text(),

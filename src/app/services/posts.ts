@@ -98,6 +98,9 @@ export const shownAs = (p: { story: boolean; carousel: boolean }, files: { kind:
       ? 'carousel'
       : undefined
 
+/** True when the post's files can go out as a trial reel: one video, and nothing else. */
+export const isReel = (files: { kind: string }[]) => files.length === 1 && files[0].kind === 'video'
+
 /** The files on these posts in order, with the alt text written for the post, else the file's own. */
 export const mediaOf = (inst: Instance, ids: string[]) =>
   inst.db
@@ -415,6 +418,8 @@ export const saveInput = z.object({
     .max(3, 'Instagram takes at most 3 collaborators.')
     .transform((names) => [...new Set(names)])
     .optional(),
+  /** Its one video goes out on Instagram as a trial reel. Left out: as it was. */
+  trial: z.boolean().optional(),
   media: z
     .array(
       z.object({
@@ -531,6 +536,15 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     if (poll.options.length < 2) out.push('A poll needs at least two answers.')
     if (new Set(poll.options).size < poll.options.length)
       out.push('Two answers of the poll are the same.')
+  }
+  if (
+    (input.trial ?? was?.trial) &&
+    due.some((id) => platform(channels.row(inst, id).platform).trial)
+  ) {
+    if (input.story || !isReel(media))
+      out.push('A trial reel needs one video and no other file, and is not a story.')
+    if ((input.collaborators ?? was?.collaborators)?.length)
+      out.push('A trial reel takes no collaborators. Leave them out.')
   }
   // Nothing written for any channel: say it once, not once per channel.
   const blank =
@@ -823,6 +837,7 @@ function sameAs(inst: Instance, id: string, input: SaveInput) {
     input.text === was.text &&
     (input.story ?? was.story) === was.story &&
     (input.carousel ?? was.carousel) === was.carousel &&
+    (input.trial ?? was.trial) === was.trial &&
     (input.ai === undefined || input.ai === was.ai) &&
     (input.poll === undefined || json(input.poll) === json(was.poll)) &&
     (!input.collaborators || json(input.collaborators) === json(was.collaborators)) &&
@@ -1073,6 +1088,7 @@ function store(inst: Instance, raw: SaveInput, createdBy: string): PostDTO {
     poll: input.poll === undefined ? (existing?.poll ?? null) : input.poll,
     ai: input.ai === undefined ? (existing?.ai ?? null) : input.ai,
     collaborators: input.collaborators ?? existing?.collaborators ?? [],
+    trial: input.trial ?? existing?.trial ?? false,
     scheduledAt: at,
     // An edit without a key (an agent's) marks the key: the composer's save sent again after a lost
     // answer then finds the post changed, rather than make it again or write over it.

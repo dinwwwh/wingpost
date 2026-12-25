@@ -115,6 +115,8 @@ export type PublishPart = {
   carousel?: boolean
   /** Usernames invited to share the post. Only where the platform has `collaborators`. */
   collaborators?: string[]
+  /** The video goes out as a trial reel. Only where the platform has `trial`. */
+  trial?: boolean
   /**
    * Goes out with a poll. Only where the platform has `poll`. Where the question
    * is shown on its own, `rest` is the text without it.
@@ -371,6 +373,8 @@ export interface Platform {
   aiLabel?: 'all' | 'no photo stories'
   /** Other accounts can be invited to share a post. */
   collaborators?: boolean
+  /** A video can go out as a trial reel: only to people who do not follow the account, at first. */
+  trial?: boolean
 
   /** Checks the keys (and token) and returns the account. */
   test(ctx: PlatformCtx): Promise<Account>
