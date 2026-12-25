@@ -54,7 +54,7 @@ describe('saved texts', () => {
       .getByRole('button', { name: /^Facebook/ })
       .first()
       .click()
-    await dialog.getByRole('switch', { name: 'Add a first comment' }).click()
+    await dialog.getByRole('button', { name: 'First comment' }).click()
     await dialog.getByLabel('First comment text').fill('Menu:')
     await open.click()
     await dialog.getByRole('button', { name: 'https://bakery.example/menu', exact: true }).click()

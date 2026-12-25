@@ -1,6 +1,7 @@
 import { sha256 } from '../../core/auth/tokens'
 import { errMsg } from '../../core/errors'
 import { BARE_LINK, BSKY_TAG, CASHTAG, firstLink, graphemes, LINK_RE, shortLink } from './count'
+import { languageOf } from './language'
 import { loadCard } from './link-card'
 import {
   ApiError,
@@ -336,11 +337,15 @@ const POST = 'app.bsky.feed.post'
 /** Notifications that start or continue a conversation with you. */
 const REASONS = ['reply', 'mention', 'quote']
 
-const newPost = async (ctx: PlatformCtx, text: string): Promise<any> => ({
-  $type: POST,
-  ...(await richText(ctx, text)),
-  createdAt: new Date().toISOString(),
-})
+const newPost = async (ctx: PlatformCtx, text: string): Promise<any> => {
+  const lang = languageOf(text)
+  return {
+    $type: POST,
+    ...(await richText(ctx, text)),
+    ...(lang && { langs: [lang] }),
+    createdAt: new Date().toISOString(),
+  }
+}
 
 const S32 = '234567abcdefghijklmnopqrstuvwxyz'
 

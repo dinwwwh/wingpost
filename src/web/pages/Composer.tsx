@@ -175,6 +175,37 @@ const files = (ms: M[]) =>
     cover,
     ai,
   }))
+/** Puts the keyboard in a part just added: its first field, else its switch. */
+const focusIn = (el: HTMLElement | null) =>
+  (
+    el?.querySelector<HTMLElement>('textarea, input[type=text]') ??
+    el?.querySelector<HTMLElement>('[role=switch]') ??
+    el
+  )?.focus()
+
+/** One of the extras a post has: its switch takes it off. */
+const Extra = ({
+  id,
+  name,
+  disabled,
+  onOff,
+  children,
+}: {
+  id: string
+  name: string
+  disabled?: boolean
+  onOff: () => void
+  children: React.ReactNode
+}) => (
+  <div id={id} className="cm-sec">
+    <div className="cm-label">
+      <span>{name}</span>
+      <Switch on onChange={onOff} label={name} disabled={disabled} />
+    </div>
+    {children}
+  </div>
+)
+
 const asSaved = (post: Copy): Unsent => ({
   text: post.text,
   thread: post.thread,
@@ -461,7 +492,7 @@ function Editor({
     .map(([cs, how]) => `${names(cs)} ${how}`)
   // A post that can no longer change says where its thread went only when it has one.
   const threadNote =
-    story || (readOnly && !sentThread.length)
+    story || !(readOnly ? sentThread : thread).length
       ? ''
       : canThread
         ? `The thread goes to ${[...ways, asOne].filter(Boolean).join('; ')}.`
@@ -469,6 +500,68 @@ function Editor({
           ? `${asOne}.`
           : ''
   const canFc = !story && selC.some((c) => c.firstComment)
+  // What a post can have besides its text and files: a button each, and once on, a part of its own.
+  const extras = [
+    { id: 'fc', name: 'First comment', can: canFc, on: fcOn, set: setFcOn },
+    {
+      id: 'poll',
+      name: 'Poll',
+      can: !story && !partOut && !media.length && pollC.length > 0,
+      on: !!poll,
+      set: (on: boolean) => {
+        setPoll(on ? { options: [], days: 1 } : null)
+        // It still goes only where there are polls.
+        if (on) setSel(selC.filter((c) => c.poll || outOn.has(c.id)).map((c) => c.id))
+      },
+    },
+    {
+      id: 'story',
+      name: 'Story',
+      can: !poll && !partOut && selC.some((c) => c.stories),
+      on: story,
+      set: (on: boolean) => {
+        setStory(on)
+        // It goes only where there are stories.
+        if (on) setSel(selC.filter((c) => c.stories).map((c) => c.id))
+      },
+    },
+    {
+      id: 'carousel',
+      name: 'Carousel on LinkedIn',
+      can: canSwipe,
+      on: carousel,
+      set: (on: boolean) => {
+        setCarousel(on)
+        if (on) setPv(selC.find((c) => c.carousel)!.id)
+      },
+    },
+    {
+      id: 'ai',
+      name: 'Made with AI',
+      can: media.length > 0 && aiC.length > 0,
+      on: ai,
+      set: setAi,
+    },
+  ]
+  // The button and the part take each other's place: the keyboard goes along.
+  const [turned, setTurned] = React.useState('')
+  React.useEffect(() => {
+    if (turned) focusIn(document.getElementById(turned))
+  }, [turned])
+  const turn = (x: (typeof extras)[number], on: boolean) => {
+    x.set(on)
+    setTurned(`${on ? 'x' : 'add'}-${x.id}`)
+  }
+  const extra = (id: string) => {
+    const x = extras.find((x) => x.id === id)!
+    return {
+      id: `x-${id}`,
+      name: x.name,
+      // Out somewhere already: a story stays one, and a poll as it was asked.
+      disabled: readOnly || (partOut && (id === 'story' || id === 'poll')),
+      onOff: () => turn(x, false),
+    }
+  }
   // A post still to go out on X with a link: that costs over ten times more.
   const costly = dueC.find(
     (c) =>
@@ -1169,7 +1262,23 @@ function Editor({
                   Split into a thread
                 </button>
               )}
-              <span className="muted small">{threadNote}</span>
+              {!readOnly &&
+                extras.map(
+                  (x) =>
+                    x.can &&
+                    !x.on && (
+                      <button
+                        key={x.id}
+                        id={`add-${x.id}`}
+                        type="button"
+                        className="btn sm"
+                        onClick={() => turn(x, true)}
+                      >
+                        <Icon n="plus" /> {x.name}
+                      </button>
+                    ),
+                )}
+              {threadNote && <span className="muted small">{threadNote}</span>}
             </div>
             {!readOnly && costly && (
               <p className="muted small link-cost">
@@ -1190,94 +1299,63 @@ function Editor({
               </p>
             )}
           </div>
-          {!poll && (story || (!readOnly && selC.some((c) => c.stories))) && (
-            <div className="cm-sec">
-              <div className="cm-label">
-                <span>Story</span>
-                <Switch
-                  on={story}
-                  onChange={(on) => {
-                    setStory(on)
-                    // It goes only where there are stories.
-                    if (on) setSel(selC.filter((c) => c.stories).map((c) => c.id))
-                  }}
-                  label="Post as a story"
-                  // Out somewhere already: it stays what it is.
-                  disabled={readOnly || partOut}
+          {canFc && fcOn && (
+            <Extra {...extra('fc')}>
+              <label className="sr" htmlFor="cm-fc">
+                First comment text
+              </label>
+              <div className="fc-box">
+                <textarea
+                  id="cm-fc"
+                  className="ed-text"
+                  value={fc}
+                  readOnly={readOnly}
+                  onChange={(e) => setFc(e.target.value)}
+                  placeholder="A link, a source or a call to action"
                 />
               </div>
+              <p className="muted small">
+                Posted as a reply right after the post goes live. Good for links.
+              </p>
+            </Extra>
+          )}
+          {poll && (
+            <Extra {...extra('poll')}>
+              <PollFields
+                poll={poll}
+                most={Math.min(10, ...pollC.map((c) => c.poll!.options))}
+                readOnly={readOnly || !!partOut}
+                onChange={setPoll}
+              />
+              {!readOnly && (askC.length > 0 || endC.length > 0) && (
+                <p className="muted small">
+                  {askC.length > 0 &&
+                    `The last line of the post is the question on ${names(askC)}. `}
+                  {endC.length > 0 && `On ${names(endC)} the platform decides when it ends.`}
+                </p>
+              )}
+            </Extra>
+          )}
+          {story && (
+            <Extra {...extra('story')}>
               <p className="muted small">
                 Shows for 24 hours on Instagram and Facebook. Several photos or videos go out one
                 after another.
               </p>
-            </div>
+            </Extra>
           )}
-          {(poll || (!readOnly && !story && !media.length && pollC.length > 0)) && (
-            <div className="cm-sec">
-              <div className="cm-label">
-                <span>Poll</span>
-                <Switch
-                  on={!!poll}
-                  onChange={(on) => {
-                    setPoll(on ? { options: [], days: 1 } : null)
-                    // It still goes only where there are polls.
-                    if (on) setSel(selC.filter((c) => c.poll || outOn.has(c.id)).map((c) => c.id))
-                  }}
-                  label="Add a poll"
-                  disabled={readOnly}
-                />
-              </div>
-              {poll && (
-                <PollFields
-                  poll={poll}
-                  most={Math.min(10, ...pollC.map((c) => c.poll!.options))}
-                  readOnly={readOnly}
-                  onChange={setPoll}
-                />
-              )}
-              {!readOnly && (
-                <p className="muted small">
-                  {!poll
-                    ? `Followers pick one of your answers. Goes to ${names(pollC)}.`
-                    : [
-                        askC.length > 0 &&
-                          `The last line of the post is the question on ${names(askC)}.`,
-                        endC.length > 0 && `On ${names(endC)} the platform decides when it ends.`,
-                      ]
-                        .filter(Boolean)
-                        .join(' ')}
-                </p>
-              )}
-            </div>
-          )}
-          {canSwipe && (!readOnly || carousel) && (
-            <div className="cm-sec">
-              <div className="cm-label">
-                <span>Carousel on LinkedIn</span>
-                <Switch
-                  on={carousel}
-                  onChange={(on) => {
-                    setCarousel(on)
-                    if (on) setPv(selC.find((c) => c.carousel)!.id)
-                  }}
-                  label="Carousel on LinkedIn"
-                  disabled={readOnly}
-                />
-              </div>
+          {canSwipe && carousel && (
+            <Extra {...extra('carousel')}>
               <p className="muted small">
                 The photos become pages to swipe through, titled with the first line of the post.
                 LinkedIn shows no alt text on them.
               </p>
-            </div>
+            </Extra>
           )}
-          {media.length > 0 && (readOnly ? ai : aiC.length > 0) && (
-            <div className="cm-sec">
-              <div className="cm-label">
-                <span>Made with AI</span>
-                <Switch on={ai} onChange={setAi} label="Made with AI" disabled={readOnly} />
-              </div>
+          {media.length > 0 && ai && (readOnly || aiC.length > 0) && (
+            <Extra {...extra('ai')}>
               <p className="muted small">
-                {aiPick === null && ai
+                {aiPick === null
                   ? 'The file says it was made with AI. '
                   : 'For a photo or video that looks real but was made with AI. '}
                 {aiC.length > 0 && `Labelled on ${names(aiC)}`}
@@ -1285,39 +1363,7 @@ function Editor({
                   ? `; ${names(noAiC)} ${noAiC.length > 1 ? 'take' : 'takes'} no label.`
                   : aiC.length > 0 && '.'}
               </p>
-            </div>
-          )}
-          {/* One that can no longer change shows its first comment only when it has one. */}
-          {canFc && (!readOnly || fcOn) && (
-            <div className="cm-sec">
-              <div className="cm-label">
-                <span>First comment</span>
-                <Switch
-                  on={fcOn}
-                  onChange={setFcOn}
-                  label="Add a first comment"
-                  disabled={readOnly}
-                />
-              </div>
-              {fcOn && (
-                <div className="fc-box">
-                  <label className="sr" htmlFor="cm-fc">
-                    First comment text
-                  </label>
-                  <textarea
-                    id="cm-fc"
-                    className="ed-text"
-                    value={fc}
-                    readOnly={readOnly}
-                    onChange={(e) => setFc(e.target.value)}
-                    placeholder="A link, a source or a call to action"
-                  />
-                </div>
-              )}
-              <p className="muted small">
-                Posted as a reply right after the post goes live. Good for links.
-              </p>
-            </div>
+            </Extra>
           )}
           {!readOnly && (
             <div className="cm-sec">
