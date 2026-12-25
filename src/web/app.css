@@ -2174,8 +2174,12 @@ textarea,
   outline: none;
 }
 
-/* Over a dialog on a phone there is no tab bar, and its buttons sit at the bottom: toasts show at
-   the top instead, under the dialog's header with its Close button. */
+/* The composer's buttons sit where toasts show: over it they show on its header instead. Over any
+   dialog on a phone too, but under the header with its Close button. */
+body:has(.cm.cm-dialog) [data-slot='toast-region'] {
+  top: 48px;
+  bottom: auto;
+}
 @media (max-width: 640px) {
   body:has(.cm-backdrop) [data-slot='toast-region'] {
     top: calc(64px + env(safe-area-inset-top, 0px));
