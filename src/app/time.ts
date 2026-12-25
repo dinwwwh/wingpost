@@ -42,14 +42,22 @@ function offsetAt(ms: number, tz: string): number {
 export function fromZoned(date: string, time: string, tz: string): Date {
   const guess = Date.parse(`${date}T${time}:00Z`)
   if (isNaN(guess)) return new Date(NaN) // an emptied date or time field
+  const key = `${guess} ${tz}`
+  const known = moments.get(key)
+  if (known !== undefined) return new Date(known)
   const before = guess - offsetAt(guess - 86400_000, tz)
   const after = guess - offsetAt(guess + 86400_000, tz)
   const ok = [before, after].filter((ms) => {
     const z = zoned(new Date(ms), tz)
     return z.date === date && z.time === time
   })
-  return new Date(ok.length ? Math.min(...ok) : before)
+  const at = ok.length ? Math.min(...ok) : before
+  if (moments.size >= 5000) moments.clear()
+  moments.set(key, at)
+  return new Date(at)
 }
+/** The answers of fromZoned: looking for free posting times asks for the same ones over and over. */
+const moments = new Map<string, number>()
 
 export function addDays(date: string, n: number): string {
   return new Date(Date.parse(date + 'T00:00:00Z') + n * 86400_000).toISOString().slice(0, 10)

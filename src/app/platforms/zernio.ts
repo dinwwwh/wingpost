@@ -212,8 +212,9 @@ function through(
       body: { platform: net, ...body },
     })
     for (let n = 0; at.status === 'queued' || at.status === 'running'; n++) {
-      // Someone is waiting for an edit to finish: about a minute at most.
-      if (n >= (what === 'edit' ? 14 : POLLS_10_MIN))
+      // Someone is waiting for an edit to finish, and a proxy in front gives up after a minute:
+      // about 45 seconds at most.
+      if (n >= (what === 'edit' ? 10 : POLLS_10_MIN))
         throw new ApiError(
           what === 'edit'
             ? `Zernio is still changing the ${name} post. Look at it there, then try again.`

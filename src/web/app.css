@@ -2227,6 +2227,10 @@ textarea,
   min-height: 28px;
   padding-block: 4px;
 }
+/* A card of words alone keeps its distance from the next one too. */
+.card-h:last-child {
+  padding-bottom: 20px;
+}
 /* Right under a card's words, with no fields between. */
 .card-h + .card-f {
   padding-top: 12px;
