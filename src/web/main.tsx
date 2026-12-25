@@ -207,6 +207,13 @@ function Shell() {
   React.useEffect(() => {
     const nav = navigator as any
     ;(state.unread ? nav.setAppBadge?.(state.unread) : nav.clearAppBadge?.())?.catch?.(() => {})
+    // All read: the notification about them goes too.
+    if (!state.unread)
+      navigator.serviceWorker
+        ?.getRegistration()
+        .then((r) => r?.getNotifications({ tag: 'inbox' }))
+        .then((list) => list?.forEach((n) => n.close()))
+        .catch(() => {})
   }, [state.unread])
   // Opened from a notification or a deep link: ?post=<id>. Opened once: a reload keeps the page.
   React.useEffect(() => {

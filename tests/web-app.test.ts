@@ -896,6 +896,62 @@ describe('the web app', () => {
     await ctx.close()
   })
 
+  test('a newer notification about the same thing takes the place of the older one on an iPhone too', async () => {
+    const ctx = await browser.newContext()
+    const page = await ctx.newPage()
+    await login(page, 'full', 'Notified phone')
+    const worker = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent('serviceworker'))
+    const shown = await worker.evaluate(async () => {
+      // As on an iPhone: a notification stays until it is closed, whatever its tag.
+      const list: any[] = []
+      const reg = (self as any).registration
+      reg.getNotifications = async ({ tag }: any) => list.filter((n) => n.tag === tag)
+      reg.showNotification = async (title: string, { tag }: any) => {
+        const n = { title, tag, close: () => list.splice(list.indexOf(n), 1) }
+        list.push(n)
+      }
+      for (const [title, tag] of [
+        ['1 new reply', 'inbox'],
+        ['A post failed', 'post-1'],
+        ['A test', undefined],
+        ['3 new replies', 'inbox'],
+      ]) {
+        const e = new (self as any).PushEvent('push', { data: JSON.stringify({ title, tag }) })
+        let done: Promise<unknown> = Promise.resolve()
+        e.waitUntil = (p: Promise<unknown>) => (done = p)
+        self.dispatchEvent(e)
+        await done
+      }
+      return list.map((n) => n.title)
+    })
+    expect(shown).toEqual(['A post failed', 'A test', '3 new replies'])
+    await ctx.close()
+  })
+
+  test('once every message is read, opening the app clears the notification about them', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    expect((await c.ok('state')).unread).toBe(0)
+    const ctx = await browser.newContext()
+    // The test browser shows no notifications: a list stands in for them.
+    await ctx.addInitScript(() => {
+      const w = window as any
+      w.shown = ['inbox', 'post-1']
+      ServiceWorkerRegistration.prototype.getNotifications = async (o) =>
+        w.shown
+          .filter((tag: string) => !o?.tag || o.tag === tag)
+          .map((tag: string) => ({
+            close: () => (w.shown = w.shown.filter((t: string) => t !== tag)),
+          }))
+    })
+    const page = await ctx.newPage()
+    await login(page, 'full', 'Read phone')
+    await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined))
+    await page.reload()
+    await until(async () => (await page.evaluate(() => (window as any).shown.join())) === 'post-1')
+    await ctx.close()
+  })
+
   test('a device subscribed for an old server key (before a restore) is subscribed again, and a test that reaches nothing says so', async () => {
     const { ctx } = await pushBrowser()
     const c = await signIn(s, 'full', 'API')
