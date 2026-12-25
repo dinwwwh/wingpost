@@ -419,8 +419,11 @@ export interface Platform {
   replyMention?(replyRef: string): string | undefined
   /** A content warning a reply carries over (Mastodon); it counts against the limit too. */
   replyWarning?(replyRef: string): string | undefined
-  /** Reads the votes in the poll of a post, where the platform tells them. Null: the post is gone. */
-  votes?(ctx: PlatformCtx, remoteId: string): Promise<Votes | null>
+  /**
+   * Reads the votes in the poll of a post, where the platform tells them. Null: the post is gone.
+   * `made` is the id its first part was reported with (Zernio's own, where `remoteId` is the network's).
+   */
+  votes?(ctx: PlatformCtx, remoteId: string, made: string): Promise<Votes | null>
   metrics?(ctx: PlatformCtx, remoteIds: string[]): Promise<Record<string, Metrics>>
   /** False when the platform does not count impressions, so Analytics says so. */
   impressions?: boolean

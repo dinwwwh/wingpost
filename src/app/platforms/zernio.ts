@@ -1,5 +1,6 @@
 import { facebook } from './facebook'
 import { instagram } from './instagram'
+import { instagramFb } from './instagram-fb'
 import { linkedin } from './linkedin'
 import { threads } from './threads'
 import {
@@ -87,6 +88,10 @@ async function call(
     throw new SetupError('This account is parked in Zernio. Unpark it there, then try again.')
   if (res.status === 401)
     throw new AuthExpiredError('Zernio rejected the API key. Paste a new one from Zernio.')
+  if (code === 'instagram_poll_requires_facebook_login')
+    throw new SetupError(
+      'A poll on Instagram needs the account connected in Zernio through Facebook. Connect it that way there, or take the poll off.',
+    )
   const busy = code === 'idempotency_conflict'
   return jsonOrThrow(res, what).catch((e) => {
     // The same request, sent before with its answer lost, is still going there: look again later.
@@ -261,7 +266,7 @@ function through(
     guide: () => [
       {
         title: `Connect ${name} in Zernio`,
-        text: `Sign up at zernio.com and connect your ${name} account there.${net === 'twitter' ? ' X bills every API call, so Zernio asks for a card for X.' : ''}`,
+        text: `Sign up at zernio.com and connect your ${name} account there.${net === 'twitter' ? ' X bills every API call, so Zernio asks for a card for X.' : ''}${net === 'instagram' ? ' For polls, connect it through Facebook.' : ''}`,
         link: { href: 'https://zernio.com/dashboard', label: 'Open Zernio' },
       },
       {
@@ -299,8 +304,30 @@ function through(
         ? { ...native.poll!, alone: 280 }
         : net === 'linkedin'
           ? native.poll
-          : undefined,
-    votes: undefined,
+          : net === 'instagram'
+            ? instagramFb.poll
+            : undefined,
+    // Of the networks, only Instagram's votes come through Zernio.
+    votes:
+      net === 'instagram'
+        ? async (ctx, _, made) => {
+            const { poll } = await call(
+              ctx,
+              'Zernio Instagram poll',
+              'GET',
+              `/posts/${made}/poll`,
+              {
+                query: { accountId: tokenOf(ctx).accountId },
+              },
+            )
+            return (
+              poll && {
+                total: poll.totalVotes,
+                shares: poll.options.map((o: any) => o.votesPercentage),
+              }
+            )
+          }
+        : undefined,
     covers: net === 'instagram',
     linkCost: undefined,
     // Zernio splits nothing: a Facebook or LinkedIn thread is joined, and one comment goes under it.
@@ -411,7 +438,11 @@ function through(
                     options: poll.options,
                     duration: { 1: 'ONE_DAY', 3: 'THREE_DAYS', 7: 'SEVEN_DAYS' }[poll.days],
                   }
-                : { options: poll.options, durationMinutes: poll.days * 1440 },
+                : {
+                    options: poll.options,
+                    // Instagram decides itself when it ends.
+                    ...(net === 'twitter' && { durationMinutes: poll.days * 1440 }),
+                  },
           }),
         }
         progress.sending(0)
