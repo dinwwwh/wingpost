@@ -1127,6 +1127,44 @@ describe('the inbox, media and analytics pages', () => {
     }
   })
 
+  test('with a very long account name, the conversation stays beside the list', async () => {
+    const fresh = await startServer({ upstream: up.url })
+    try {
+      const api = await signIn(fresh, 'full', 'API')
+      await connectAll(api)
+      await api.ok('settings.finishSetup')
+      const name = 'The Very Small Garden, Tea and Honey Company of Upper Lusatia and Beyond'
+      serverDb(fresh).query('UPDATE channels SET account_name = ?').run(name)
+      up.state.xMentions = [
+        {
+          id: '7900',
+          text: '@me do you ship?',
+          author_id: '7',
+          conversation_id: '7900',
+          created_at: new Date().toISOString(),
+        },
+      ]
+      await api.ok('inbox.sync')
+      for (const width of [1280, 768]) {
+        const page = track(await browser.newPage({ viewport: { width, height: 800 } }))
+        await page.goto(fresh.base)
+        await page.locator('#code-in').fill(await fresh.code('full', 'Laptop'))
+        await page.getByRole('button', { name: 'Unlock workspace' }).click()
+        await page.getByRole('button', { name: /^Inbox/ }).click()
+        await page.locator('.th', { hasText: 'do you ship' }).click()
+        const box = async (s: string) => (await page.locator(s).boundingBox())!
+        await until(async () => {
+          const [list, pane] = [await box('.ib-list'), await box('.ib-pane')]
+          return pane.y === list.y && pane.x >= list.x + list.width - 1
+        })
+        await page.close()
+      }
+    } finally {
+      up.state.xMentions = []
+      await fresh.stop()
+    }
+  })
+
   test('a file uploaded on the Media page gets alt text, and can be deleted; an iPhone photo goes as a JPEG', async () => {
     const api = await signIn(s, 'full', 'API')
     await api.ok('settings.finishSetup')
