@@ -129,6 +129,7 @@ describe('who can reply', () => {
     await dialog.getByLabel('Post text').fill('Closed doors')
     const offer = dialog.getByRole('button', { name: 'Who can reply' })
     const pick = dialog.getByRole('combobox', { name: 'Who can reply' })
+    await dialog.getByRole('button', { name: 'More options' }).click()
     await offer.click()
     await see(dialog.getByText('for the whole thread. You can always reply.'))
     expect(await pick.inputValue()).toBe('following')

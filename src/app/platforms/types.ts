@@ -130,6 +130,8 @@ export type PublishPart = {
   story?: boolean
   /** Made with AI: goes out with the platform's label for it. Only with files, where it has `aiLabel`. */
   ai?: boolean
+  /** Goes out with the platform's "paid partnership" label. Only on the first part, where the platform has `paidLabel`. */
+  paid?: boolean
   /** The photos go out as one carousel to swipe through. Only where the platform has `carousel`. */
   carousel?: boolean
   /** Usernames invited to share the post. Only where the platform has `collaborators`. */
@@ -409,6 +411,8 @@ export interface Platform {
   covers?: boolean
   /** Has a label for photos and videos made with AI: on every post, or on all but photo stories. */
   aiLabel?: 'all' | 'no photo stories'
+  /** Has a "paid partnership" label for posts someone pays for (not on stories). */
+  paidLabel?: boolean
   /** Other accounts can be invited to share a post. */
   collaborators?: boolean
   /** People can be tagged on photos, videos and stories. */

@@ -95,6 +95,9 @@ const postInput = z.strictObject({
     .describe(
       "True: its photos or video were made with AI and look real, so they go out with the platform's AI label (channels with ai_label in list_channels). Meta shows unlabelled ones to fewer people. Not for words written with AI. Left out: labelled when a file itself says it was made with AI",
     ),
+  paid_partnership: f.paid.describe(
+    'True: someone pays for this post, so it goes out with the platform\'s "paid partnership" label (channels with paid_label in list_channels; not on a story). Elsewhere, say so in the text',
+  ),
   media_ids: z
     .array(z.string())
     .max(rules.MAX_FILES)
@@ -189,6 +192,7 @@ const toSave = (
     poll: a.poll,
     repeat: a.repeat,
     ai: a.made_with_ai,
+    paid: a.paid_partnership,
     media: (a.media_ids ?? []).map((id) => ({ id })),
     action,
     ...more,
@@ -212,6 +216,7 @@ const fromPost = (p: posts.PostDTO): PostArgs => ({
   poll: p.poll,
   repeat: p.repeat,
   made_with_ai: p.ai ?? undefined,
+  paid_partnership: p.paid,
   media_ids: p.media.map((m) => m.id),
 })
 
@@ -393,6 +398,7 @@ const ALL: Tool[] = [
           with_files: !!c.poll.files,
         },
         ai_label: c.aiLabel,
+        paid_label: c.paidLabel,
         collaborators: c.collaborators,
         tags: c.tags,
         trial_reels: c.trial,

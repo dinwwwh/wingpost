@@ -434,8 +434,6 @@ async function run(cmd: string, args: string[], flags: Flags) {
       using inst = open()
       if (ask && !(await confirm(`End ${what}?`, false))) return console.log('Nothing changed.')
       inst.auth.revokeSessions()
-      inst.auth.revokeApiTokens()
-      inst.auth.revokeCodes()
       inst.audit.add(CLI, 'session.reset', `Ended ${what}`)
       console.log(`Ended ${what}. Run access-code to sign in again.`)
       return

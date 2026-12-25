@@ -140,11 +140,7 @@ export const coreRouter = {
           throw new ORPCError('FORBIDDEN', {
             message: `Making a ${SCOPE_LABEL[input.scope]} token needs a ${SCOPE_LABEL[input.scope]} session.`,
           })
-        const made = context.inst.auth.createApiToken(
-          input.name,
-          input.scope,
-          context.actor.kind === 'session' ? context.actor.id : undefined,
-        )
+        const made = context.inst.auth.createApiToken(input.name, input.scope, context.actor.id)
         if (!made) throw new ORPCError('UNAUTHORIZED', { message: 'This device was signed out.' })
         const { token, row } = made
         context.inst.audit.add(

@@ -4,7 +4,6 @@ import {
   eq,
   getTableColumns,
   inArray,
-  isNotNull,
   isNull,
   lt,
   ne,
@@ -213,11 +212,8 @@ export class AuthStore {
             ? eq(apiTokens.sessionId, opts.id)
             : // Every device signed out, so every token a device made, including those of devices
               // that signed themselves out: a stolen phone could make one, sign out and keep it
-              // otherwise. Tokens made on the command line have no session and stay.
-              and(
-                isNotNull(apiTokens.sessionId),
-                notInArray(apiTokens.sessionId, tx.select({ id: sessions.id }).from(sessions)),
-              ),
+              // otherwise.
+              notInArray(apiTokens.sessionId, tx.select({ id: sessions.id }).from(sessions)),
         )
         .returning({ id: apiTokens.id })
         .all().length
@@ -228,11 +224,11 @@ export class AuthStore {
   createApiToken(
     name: string,
     scope: Scope,
-    sessionId?: string,
+    sessionId: string,
   ): { token: string; row: ApiTokenRow } | null {
     const token = newToken('wpt_')
     // Its session revoked while this request was on its way: no token that revoking missed.
-    if (sessionId && !this.session(sessionId)) return null
+    if (!this.session(sessionId)) return null
     const row = this.db
       .insert(apiTokens)
       .values({
@@ -240,7 +236,7 @@ export class AuthStore {
         tokenHash: sha256(token),
         name,
         scope,
-        sessionId: sessionId ?? null,
+        sessionId,
         createdAt: this.now(),
       })
       .returning(tokenCols)
@@ -283,12 +279,8 @@ export class AuthStore {
     this.db.delete(apiTokens).where(eq(apiTokens.id, id)).run()
   }
 
-  revokeApiTokens() {
-    this.db.delete(apiTokens).run()
-  }
-
   /** Ends every sign-in code not used yet. */
-  revokeCodes() {
+  private revokeCodes() {
     this.db.delete(accessCodes).where(isNull(accessCodes.usedAt)).run()
   }
 }

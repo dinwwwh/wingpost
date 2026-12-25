@@ -307,6 +307,7 @@ export function instagramPosting(meta: MetaApi) {
         const whole = {
           caption: post.text || undefined,
           is_ai_generated: post.ai ? 'true' : undefined,
+          is_paid_partnership: post.paid ? 'true' : undefined,
           collaborators: post.collaborators?.length
             ? JSON.stringify(post.collaborators)
             : undefined,

@@ -108,6 +108,7 @@ const tokenOf = (ctx: PlatformCtx) => login.tokenOf(ctx) as Token
 export const instagramFb: Platform = {
   ...instagramPosting(login),
   poll: { options: 4, option: 25, files: true, ownEnd: true },
+  paidLabel: true,
   // Only songs Meta has cleared for other apps, so fewer than in the Instagram app.
   music: {
     async find(ctx, words) {

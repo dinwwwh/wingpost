@@ -372,11 +372,20 @@ describe('signing in with a code from the server', () => {
       (await a.ok('tokens.create', { name: 'Bot', scope: 'read' })).token,
     )
     expect((await agent('ping')).status).toBe(200)
+    // So does the token of a device that signed itself out.
+    const gone = await signIn(s, 'full')
+    const left = mcpClient(
+      s.base,
+      (await gone.ok('tokens.create', { name: 'Left behind', scope: 'full' })).token,
+    )
+    await gone.ok('auth.signOut')
+    expect((await left('ping')).status).toBe(200)
     const code = await s.code('full', 'Seen over my shoulder')
     const r = await s.cli('reset-access')
     expect(r.code).toBe(0)
     expect((await a.call('state')).status).toBe(401)
     expect((await agent('ping')).status).toBe(401)
+    expect((await left('ping')).status).toBe(401)
     // A code made before, not used yet, is ended too.
     expect((await client(s.base).call('auth.redeem', { code })).status).toBe(400)
   })

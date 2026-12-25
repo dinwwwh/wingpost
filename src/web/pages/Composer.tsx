@@ -432,6 +432,7 @@ function Editor({
     carousel: o.carousel,
     poll: sent.poll,
     ai: o.ai,
+    paid: o.paid && can('paid'),
     collaborators: invited,
     tags: tagged,
     trial: o.trial && can('trial'),

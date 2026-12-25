@@ -31,6 +31,7 @@ export type Options = {
   warning: string | null
   /** Null: as its files say. */
   ai: boolean | null
+  paid: boolean
   /** Null: goes out once. */
   repeat: Repeat | null
 }
@@ -92,6 +93,7 @@ export const tidy = (o: Partial<Options>): Options & { music: Music | null } => 
   replyFrom: o.replyFrom ?? null,
   warning: o.warning?.trim() || null,
   ai: o.ai ?? null,
+  paid: !!o.paid,
   repeat: o.repeat ?? null,
 })
 

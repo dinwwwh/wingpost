@@ -485,6 +485,7 @@ function summary(
     covers: !!p.covers,
     /** It can label a post as made with AI. */
     aiLabel: !!p.aiLabel,
+    paidLabel: !!p.paidLabel,
     /** Other accounts can be invited to share a post. */
     collaborators: !!p.collaborators,
     /** People can be tagged on its photos and videos. */
