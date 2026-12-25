@@ -21,7 +21,7 @@ type Get = (url: string, maxBytes: number, cut?: boolean) => Promise<PublicFile>
 export async function loadCard(get: Get, url: string) {
   const page = await get(url, 1_000_000, true)
   // A picture's link is read from the page it is on, after any redirect.
-  const card = readCard(await text(page), url, page.url)
+  const card = readCard(await pageText(page), url, page.url)
   if (!card) return null
   const pic = card.image ? await get(card.image, 10_000_000).catch(() => null) : null
   if (!pic?.type.startsWith('image/')) return { card, pic: null }
@@ -44,13 +44,19 @@ async function smaller(pic: Blob): Promise<Blob | null> {
   return null
 }
 
-/** The page as text, in the character set it says it uses (in its type or a <meta>), else UTF-8. */
-async function text(page: Blob) {
+/** A tag's attribute. A value ends at its own quote ("Don't miss" keeps its apostrophe), or unquoted at a space. */
+export function attr(tag: string, name: string) {
+  const m = tag.match(new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, 'i'))
+  return m ? (m[1] ?? m[2] ?? m[3]) : undefined
+}
+
+/** The page as text, in the character set it says it uses (in its type, a <meta> or <?xml>), else UTF-8. */
+export async function pageText(page: Blob) {
   const bytes = await page.bytes()
   const head = new TextDecoder('latin1').decode(bytes.subarray(0, 4096))
   const charset =
     /charset=["']?([\w-]+)/i.exec(page.type)?.[1] ??
-    /<meta[^>]+charset=["']?([\w-]+)/i.exec(head)?.[1]
+    /<(?:meta[^>]+charset|\?xml[^>]+encoding)=["']?([\w-]+)/i.exec(head)?.[1]
   try {
     return new TextDecoder(charset ?? 'utf-8').decode(bytes)
   } catch {
@@ -64,13 +70,8 @@ function readCard(page: string, url: string, base = url): LinkCard | null {
   const tags = page.match(/<meta\b[^<>]*>/gi) ?? []
   const meta = (name: string) => {
     for (const tag of tags) {
-      // A value ends at its own quote ("Don't miss" keeps its apostrophe), or unquoted at a space.
-      const attr = (a: string) => {
-        const m = tag.match(new RegExp(`\\b${a}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, 'i'))
-        return m ? (m[1] ?? m[2] ?? m[3]) : undefined
-      }
-      const key = (attr('property') ?? attr('name'))?.toLowerCase()
-      if (key === name) return decode(attr('content') ?? '').trim()
+      const key = (attr(tag, 'property') ?? attr(tag, 'name'))?.toLowerCase()
+      if (key === name) return decode(attr(tag, 'content') ?? '').trim()
     }
     return ''
   }

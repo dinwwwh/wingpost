@@ -506,7 +506,7 @@ const ALL: Tool[] = [
     run: (inst, { at, key, ...a }, actor) => {
       const more = { scheduledAt: timeIn(inst, at), key: saveKey(actor, key) }
       const d = save(inst, actor, toSave(a, 'draft', more))
-      drafted(inst, actor, 'post', d.id)
+      drafted(inst, actor.name, 'post', d.id)
       return { ...d, review_url: inst.url(`?post=${d.id}`) }
     },
   },
@@ -582,7 +582,7 @@ const ALL: Tool[] = [
     input: conversation.extend({ text: posts.words.max(10000) }),
     run: (inst, a, actor) => {
       const t = inbox.suggest(inst, actor, a.thread_key, a.text, a.last_read)
-      drafted(inst, actor, 'reply', a.thread_key)
+      drafted(inst, actor.name, 'reply', a.thread_key)
       return { ...t, review_url: inst.url('inbox') }
     },
   },

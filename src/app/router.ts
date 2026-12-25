@@ -17,6 +17,7 @@ import { type Feature, FEATURES } from './platforms/types'
 import { POST_STATUSES } from './schema'
 import * as analytics from './services/analytics'
 import * as channels from './services/channels'
+import * as feeds from './services/feeds'
 import * as groups from './services/groups'
 import * as inbox from './services/inbox'
 import * as mcp from './services/mcp'
@@ -319,6 +320,17 @@ const appRouter = {
     remove: full
       .input(z.object({ id: z.string() }))
       .handler(({ input, context }) => groups.remove(context.inst, context.actor, input.id)),
+  },
+
+  /** Blogs whose new articles become posts. */
+  feeds: {
+    list: full.handler(({ context }) => feeds.list(context.inst)),
+    add: full
+      .input(feeds.addInput)
+      .handler(({ input, context }) => feeds.add(context.inst, context.actor, input)),
+    remove: full
+      .input(z.object({ id: z.string() }))
+      .handler(({ input, context }) => feeds.remove(context.inst, context.actor, input.id)),
   },
 
   /** Saved texts: words to use again in posts and replies. */

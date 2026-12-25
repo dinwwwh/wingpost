@@ -418,3 +418,28 @@ export function Chips({ ids, max = Infinity }: { ids: string[]; max?: number }) 
     </>
   )
 }
+
+/** Every channel with a box to tick. */
+export function TickChannels({ sel, onPick }: { sel: string[]; onPick: (ids: string[]) => void }) {
+  const { state } = useApp()
+  return (
+    <div className="grp-chs">
+      {state.channels.map((c) => (
+        <label key={c.id} className="grp-ch">
+          <input
+            type="checkbox"
+            aria-label={c.name}
+            checked={sel.includes(c.id)}
+            onChange={(e) =>
+              onPick(e.target.checked ? [...sel, c.id] : sel.filter((x) => x !== c.id))
+            }
+          />
+          <Tile id={c.platform} short={c.short} size="xs" />
+          <span className="one-line" title={accountName(c)}>
+            {accountName(c)}
+          </span>
+        </label>
+      ))}
+    </div>
+  )
+}

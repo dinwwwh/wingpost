@@ -13,7 +13,7 @@ No developer app of your own? X, Facebook, Instagram, Threads and LinkedIn also 
 </td>
 <td width="50%" valign="top">
 <h3>Calendar and queue</h3>
-<p>See the week at a glance, drag posts to a new time, let the queue fill your posting times, and find any post by its words. A post can repeat every day, week or month. A plan in a spreadsheet becomes drafts in one paste.</p>
+<p>See the week at a glance, drag posts to a new time, let the queue fill your posting times, and find any post by its words. A post can repeat every day, week or month. A plan in a spreadsheet becomes drafts in one paste, and so does each new article on your blog.</p>
 <img src="docs/images/calendar.png" alt="A week of scheduled posts on the calendar">
 </td>
 </tr>

@@ -792,6 +792,26 @@ export function save(inst: Instance, actor: Actor, input: SaveInput): PostDTO {
   return p
 }
 
+/** A post the app writes itself, named after what it is `from`. One not ready to go out is a draft. */
+export function saveFrom(
+  inst: Instance,
+  from: string,
+  queue: boolean,
+  input: Pick<SaveInput, 'channels' | 'text'>,
+) {
+  const put = (action: 'queue' | 'draft') => {
+    const p = store(inst, { ...input, action }, from)
+    auditPost(inst, null, `post.${action}`, p)
+    return p
+  }
+  try {
+    return put(queue ? 'queue' : 'draft')
+  } catch (e) {
+    if (!queue || !(e instanceof UserError)) throw e
+    return put('draft')
+  }
+}
+
 /** Many posts at once, as drafts (rows of a spreadsheet): all of them, or none. */
 export const draftsInput = z.object({
   posts: z

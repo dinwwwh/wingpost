@@ -2,9 +2,8 @@ import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-qu
 import * as React from 'react'
 import { renderSVG } from 'uqr'
 
-import { Chips, useApp, useRoute } from '../ctx'
+import { Chips, TickChannels, useApp, useRoute } from '../ctx'
 import {
-  accountName,
   ago,
   api,
   codeCmd,
@@ -35,7 +34,6 @@ import {
   CopyButton,
   Seg,
   Switch,
-  Tile,
   toast,
   toastError,
   useOneAtATime,
@@ -43,6 +41,7 @@ import {
 } from '../ui'
 import { Backup } from './Backup'
 import { ChannelsPanel } from './Channels'
+import { Feeds } from './Feeds'
 import { Mcp } from './Mcp'
 import { PublicUrl } from './Setup'
 
@@ -193,6 +192,7 @@ function General() {
       </section>
       <Notifications />
       {canDraft && <AnyPage />}
+      {canFull && <Feeds />}
     </>
   )
 }
@@ -471,24 +471,7 @@ function GroupRow({
           </label>
           <div className="field">
             <span className="flabel">Channels</span>
-            <div className="grp-chs">
-              {state.channels.map((c) => (
-                <label key={c.id} className="grp-ch">
-                  <input
-                    type="checkbox"
-                    aria-label={c.name}
-                    checked={sel.includes(c.id)}
-                    onChange={(e) =>
-                      setSel(e.target.checked ? [...sel, c.id] : sel.filter((x) => x !== c.id))
-                    }
-                  />
-                  <Tile id={c.platform} short={c.short} size="xs" />
-                  <span className="one-line" title={accountName(c)}>
-                    {accountName(c)}
-                  </span>
-                </label>
-              ))}
-            </div>
+            <TickChannels sel={sel} onPick={setSel} />
           </div>
           <div className="row">
             {fresh ? (
