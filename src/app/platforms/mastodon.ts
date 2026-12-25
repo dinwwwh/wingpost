@@ -183,6 +183,7 @@ export const mastodon: Platform = {
   },
   oauth: false,
   threads: 'replies',
+  poll: { options: 4, option: 50 },
   covers: true,
   firstComment: true,
   // Mastodon 4's limits (3.x took 10 MB images and 40 MB video).
@@ -246,6 +247,10 @@ export const mastodon: Platform = {
           status: part.text,
           media_ids: mediaIds.length ? mediaIds : undefined,
           in_reply_to_id: ids[i - 1],
+          poll: part.poll && {
+            options: part.poll.options,
+            expires_in: part.poll.days * 86400,
+          },
         },
         key: progress.key(i),
         what: 'Mastodon post',

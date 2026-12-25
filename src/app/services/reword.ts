@@ -30,11 +30,13 @@ const going = new Set<string>()
 export async function reword(inst: Instance, actor: Actor, input: z.infer<typeof rewordInput>) {
   const { id, text } = input
   const dto = get(inst, id)
-  if (dto.status !== 'published' || dto.story)
+  if (dto.status !== 'published' || dto.story || dto.poll)
     throw new UserError(
       dto.story
         ? 'A story has no text to change.'
-        : 'Only a published post has text to change here.',
+        : dto.poll
+          ? 'A post with a poll cannot be changed once it is out.'
+          : 'Only a published post has text to change here.',
       'CONFLICT',
     )
   if (going.has(id)) throw new UserError('Its text is being changed right now.', 'CONFLICT')

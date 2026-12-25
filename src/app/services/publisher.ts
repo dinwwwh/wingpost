@@ -16,7 +16,7 @@ import {
   type PublishPart,
   said,
 } from '../platforms'
-import { textFor } from '../platforms/count'
+import { askFor, textFor } from '../platforms/count'
 import { channels as channelTable, posts, postTargets } from '../schema'
 import { zoned } from '../time'
 import { auditPost, snip } from './audit'
@@ -288,6 +288,10 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
           story: post.story,
           ai: ai && (post.story || !i),
           carousel: as === 'carousel' && !!p.carousel && !i,
+          poll:
+            i || !post.poll
+              ? undefined
+              : { ...post.poll, ...askFor(p.threads, tg.textOverride ?? post.text, post.thread) },
         }))
         const res = await p.publish(ctx, parts, progress)
         set({

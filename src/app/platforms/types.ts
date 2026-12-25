@@ -94,6 +94,9 @@ export const fileName = (m: MediaFile) =>
 /** The file under its own name, for a form: a file on disk would otherwise go under its path. */
 export const named = (m: MediaFile) => new File([m.file], fileName(m), { type: m.mime })
 
+/** Two or more answers to vote on, for a number of days. */
+export type Poll = { options: string[]; days: 1 | 3 | 7 }
+
 export type PublishPart = {
   text: string
   media: MediaFile[]
@@ -103,6 +106,11 @@ export type PublishPart = {
   ai?: boolean
   /** The photos go out as one carousel to swipe through. Only where the platform has `carousel`. */
   carousel?: boolean
+  /**
+   * Goes out with a poll, and no files. Only where the platform has `poll`. Where the question
+   * is shown on its own, `rest` is the text without it.
+   */
+  poll?: Poll & { question: string; rest: string }
 }
 
 /** The post's remote id and link; each item's id is reported through `progress.created`. */
@@ -332,6 +340,18 @@ export interface Platform {
   story?: Media
   /** What the photos of a carousel may be, where it is not how several photos show anyway. */
   carousel?: Media
+  /** What a poll may hold, where one can be posted. */
+  poll?: {
+    options: number
+    /** Characters per answer. */
+    option: number
+    /** Characters of the question, where it is shown on its own instead of in the text. */
+    question?: number
+    /** Characters of the text beside the question, when fewer than `limit`. */
+    rest?: number
+    /** The platform decides when it ends. */
+    ownEnd?: boolean
+  }
   /** Shows the cover picked for a video, alone in its post. */
   covers?: boolean
   /** Has a label for photos and videos made with AI: on every post, or on all but photo stories. */

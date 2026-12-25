@@ -2,11 +2,13 @@ import { useQuery } from '@tanstack/react-query'
 import { DialogTitle } from '@ui-sdk/react/dialog'
 import * as React from 'react'
 
+import type { Poll } from '../../app/platforms/types'
 import { PickChannels, useApp, useRoute } from '../ctx'
 import {
   accountName,
   addDays,
   api,
+  askFor,
   BASE,
   canChangePost,
   canPost,
@@ -43,6 +45,7 @@ import {
   toastError,
 } from '../ui'
 import { Thumb, useUploads, withWords } from './Media'
+import { PollFields, pollSent } from './PollFields'
 import { Preview } from './Preview'
 import { canReword, Reword } from './Reword'
 import { SavedTexts } from './SavedTexts'
@@ -61,7 +64,15 @@ type M = {
 /** What a new post starts from: a post as shown. */
 type Copy = Pick<
   Post,
-  'text' | 'thread' | 'firstComment' | 'overrides' | 'channels' | 'story' | 'carousel' | 'ai'
+  | 'text'
+  | 'thread'
+  | 'firstComment'
+  | 'overrides'
+  | 'channels'
+  | 'story'
+  | 'carousel'
+  | 'poll'
+  | 'ai'
 > & {
   media: M[]
 }
@@ -141,6 +152,7 @@ type Unsent = {
   media: M[]
   story?: boolean
   carousel?: boolean
+  poll?: Poll
   ai?: boolean | null
   channels?: string[]
   // A new post's time, and its save key once a save was sent: sent again, it is the post it may
@@ -172,6 +184,7 @@ const asSaved = (post: Copy): Unsent => ({
   story: post.story,
   // Left out when off, as in words kept before there were carousels.
   carousel: post.carousel || undefined,
+  poll: post.poll ?? undefined,
   ai: post.ai,
   channels: post.channels.toSorted(),
 })
@@ -277,6 +290,8 @@ function Editor({
   // A story shows its photo or video only: the text stays here as a note, the rest is left out.
   const [story, setStory] = React.useState(!!start?.story)
   const [carousel, setCarousel] = React.useState(!!start?.carousel)
+  const [poll, setPoll] = React.useState<Poll | null>(start?.poll ?? null)
+  const asked = poll ? pollSent(poll) : null
   // Null: as its files say.
   const [aiPick, setAi] = React.useState(start?.ai ?? null)
   React.useEffect(() => {
@@ -322,6 +337,7 @@ function Editor({
       media: files(media),
       story,
       carousel: carousel || undefined,
+      poll: asked ?? undefined,
       ai: aiPick,
     }
     const key = tried ? saveKey : undefined
@@ -341,6 +357,7 @@ function Editor({
     media,
     story,
     carousel,
+    poll,
     aiPick,
     chosen,
     date,
@@ -425,6 +442,10 @@ function Editor({
     media.every((m) => m.kind === 'image') &&
     selC.some((c) => c.carousel)
   const aiC = selC.filter((c) => c.aiLabel)
+  const pollC = selC.filter((c) => c.poll)
+  // Those that show the question on its own, and the one that ends a poll when it likes.
+  const askC = pollC.filter((c) => c.poll!.question)
+  const endC = pollC.filter((c) => c.poll!.ownEnd)
   const noAiC = selC.filter((c) => !c.aiLabel)
   const names = (cs: typeof selC) => new Intl.ListFormat('en').format(cs.map((c) => c.name))
   // Channels this post would fail on, unless they are fixed before its time. With none that can
@@ -497,6 +518,7 @@ function Editor({
     firstComment: canFc && fcOn && fc.trim() ? fc : null,
     story,
     carousel,
+    poll: asked,
     ai: aiPick,
     media: media.map((m) => ({ id: m.id, alt: m.alt })),
     // Null when cleared, so Schedule asks for a time rather than keeping the old one. A draft with
@@ -600,6 +622,7 @@ function Editor({
       media: files(media),
       story,
       carousel: carousel || undefined,
+      poll: asked ?? undefined,
       ai: aiPick,
     }) !== JSON.stringify(asSaved(opened)) ||
       JSON.stringify(sel) !== JSON.stringify(opened.channels))
@@ -1166,7 +1189,7 @@ function Editor({
               </p>
             )}
           </div>
-          {(story || (!readOnly && selC.some((c) => c.stories))) && (
+          {!poll && (story || (!readOnly && selC.some((c) => c.stories))) && (
             <div className="cm-sec">
               <div className="cm-label">
                 <span>Story</span>
@@ -1185,6 +1208,42 @@ function Editor({
               <p className="muted small">
                 Shows for 24 hours on Instagram and Facebook. Several photos or videos go out one
                 after another.
+              </p>
+            </div>
+          )}
+          {(poll || (!readOnly && !story && !media.length && pollC.length > 0)) && (
+            <div className="cm-sec">
+              <div className="cm-label">
+                <span>Poll</span>
+                <Switch
+                  on={!!poll}
+                  onChange={(on) => {
+                    setPoll(on ? { options: [], days: 1 } : null)
+                    // It still goes only where there are polls.
+                    if (on) setSel(selC.filter((c) => c.poll || outOn.has(c.id)).map((c) => c.id))
+                  }}
+                  label="Add a poll"
+                  disabled={readOnly}
+                />
+              </div>
+              {poll && (
+                <PollFields
+                  poll={poll}
+                  most={Math.min(10, ...pollC.map((c) => c.poll!.options))}
+                  readOnly={readOnly}
+                  onChange={setPoll}
+                />
+              )}
+              <p className="muted small">
+                {!poll
+                  ? `Followers pick one of your answers. Goes to ${names(pollC)}.`
+                  : [
+                      askC.length > 0 &&
+                        `The last line of the post is the question on ${names(askC)}.`,
+                      endC.length > 0 && `${names(endC)} decides itself when a poll ends.`,
+                    ]
+                      .filter(Boolean)
+                      .join(' ')}
               </p>
             </div>
           )}
@@ -1330,6 +1389,14 @@ function Editor({
               firstComment={pvC.firstComment && fcOn ? fc : null}
               story={story}
               carousel={carousel}
+              poll={
+                asked && pvC.poll
+                  ? {
+                      ...asked,
+                      ...(pvC.poll.question && askFor(pvC.threads, ov[pvC.id] ?? text, sentThread)),
+                    }
+                  : null
+              }
               media={shown}
               onCover={
                 readOnly
@@ -1378,6 +1445,7 @@ function Editor({
                   overrides: ov,
                   story,
                   carousel,
+                  poll: asked,
                   ai: aiPick,
                   media,
                   channels: sel,

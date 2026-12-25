@@ -30,6 +30,7 @@ import { allows, type Scope } from '../../core/scopes'
 import { shift } from '../../core/time'
 import { platform } from '../platforms'
 import {
+  askFor,
   bytesFor,
   countFor,
   linkCount,
@@ -385,6 +386,18 @@ export const saveInput = z.object({
   story: z.boolean().optional(),
   /** Several photos go out as one carousel, where the platform has it (LinkedIn). Left out: as it was. */
   carousel: z.boolean().optional(),
+  /** Answers to vote on, and for how many days. Null: none. Left out: as it was. */
+  poll: z
+    .object({
+      // Empty ones are left out.
+      options: z
+        .array(words.trim().max(300))
+        .max(10, 'A poll takes at most 10 answers.')
+        .transform((all) => all.filter(Boolean)),
+      days: z.union([z.literal(1), z.literal(3), z.literal(7)]),
+    })
+    .nullable()
+    .optional(),
   /** Labelled as made with AI. Null: when one of its files says so. Left out: as it was. */
   ai: z.boolean().nullable().optional(),
   media: z
@@ -485,6 +498,15 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     )
       out.push('A story takes no thread, first comment or per-channel text. Leave them empty.')
   }
+  const poll = input.poll === undefined ? was?.poll : input.poll
+  if (poll) {
+    if (input.story) out.push('A story takes no poll.')
+    if (media.length)
+      out.push('A poll takes no photos or video. Take them off, or turn off the poll.')
+    if (poll.options.length < 2) out.push('A poll needs at least two answers.')
+    if (new Set(poll.options).size < poll.options.length)
+      out.push('Two answers of the poll are the same.')
+  }
   // Nothing written for any channel: say it once, not once per channel.
   const blank =
     !input.story &&
@@ -511,6 +533,27 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     if (input.story && !p.story) {
       out.push(`${name} has no stories. Take it off, or send this as a normal post.`)
       continue
+    }
+    if (poll && !input.story) {
+      if (!p.poll) {
+        out.push(`${name} has no polls. Take it off, or turn off the poll.`)
+        continue
+      }
+      const { options, option, question = Infinity, rest = Infinity } = p.poll
+      if (poll.options.length > options)
+        out.push(`${name} takes at most ${options} answers in a poll.`)
+      for (const o of poll.options)
+        if (letters(o) > option)
+          out.push(`${tooLong(`The poll answer “${o}”`, letters(o) - option)} for ${name}.`)
+      const ask = askFor(p.threads, input.overrides?.[id] ?? input.text, input.thread ?? [])
+      if (letters(ask.question) > question)
+        out.push(
+          `${tooLong('The poll’s question (the last line of the post)', letters(ask.question) - question)} for ${name}.`,
+        )
+      if (letters(ask.rest) > rest)
+        out.push(
+          `${tooLong('The text beside the poll’s question', letters(ask.rest) - rest)} for ${name}.`,
+        )
     }
     const [t] = input.story
       ? ['']
@@ -619,8 +662,7 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
         out.push(
           `${m.name} has see-through parts, which would show black on ${name}. Save it with a background first.`,
         )
-      // Counted as the platforms count it: each letter and mark, not what shows as one.
-      const alt = Array.from(m.alt ?? '').length
+      const alt = letters(m.alt ?? '')
       const sendsAlt = m.kind === 'image' || takes.videoAlt !== false
       if (takes.maxAlt && sendsAlt && alt > takes.maxAlt)
         out.push(
@@ -665,6 +707,9 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     )
   return out
 }
+
+/** Counted as the platforms count alt text and answers: each letter and mark, not what shows as one. */
+const letters = (s: string) => Array.from(s).length
 
 /** 10_000_000 -> 10, in MB with at most one decimal. */
 const mb = (bytes: number) => +(bytes / 1_000_000).toFixed(1)
@@ -742,6 +787,7 @@ function sameAs(inst: Instance, id: string, input: SaveInput) {
     (input.story ?? was.story) === was.story &&
     (input.carousel ?? was.carousel) === was.carousel &&
     (input.ai === undefined || input.ai === was.ai) &&
+    (input.poll === undefined || json(input.poll) === json(was.poll)) &&
     json(input.thread ?? []) === json(was.thread) &&
     json(input.channels.toSorted()) === json(was.channels.toSorted()) &&
     (input.firstComment?.trim() ? input.firstComment : null) === was.firstComment &&
@@ -975,6 +1021,7 @@ function store(inst: Instance, raw: SaveInput, createdBy: string): PostDTO {
     firstComment: input.firstComment?.trim() ? input.firstComment : null,
     story: input.story,
     carousel: input.carousel ?? existing?.carousel ?? false,
+    poll: input.poll === undefined ? (existing?.poll ?? null) : input.poll,
     ai: input.ai === undefined ? (existing?.ai ?? null) : input.ai,
     scheduledAt: at,
     // An edit without a key (an agent's) marks the key: the composer's save sent again after a lost

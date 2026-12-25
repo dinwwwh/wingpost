@@ -2429,3 +2429,27 @@ textarea,
     align-items: flex-start;
   }
 }
+
+/* A poll: its answers in the composer, and as it shows before anyone has voted. */
+.poll-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pv-poll {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+.pvk > .pv-poll {
+  margin: 0;
+  padding: 0 14px 12px;
+}
+.pv-answer {
+  min-height: 34px;
+  padding: 6px 12px;
+  border: 1px solid var(--line2);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}

@@ -12,7 +12,10 @@ const outOn = (post: Post, channels: State['channels']) =>
 
 /** Its text can be changed on some channel it is out on. */
 export const canReword = (post: Post, channels: State['channels']) =>
-  post.status === 'published' && !post.story && outOn(post, channels).some((c) => c.edits)
+  post.status === 'published' &&
+  !post.story &&
+  !post.poll &&
+  outOn(post, channels).some((c) => c.edits)
 
 /** Changes the text of a post that is out: a typo need not cost its likes and replies. */
 export function Reword({

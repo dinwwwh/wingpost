@@ -305,6 +305,7 @@ export const x: Platform = {
   granted: (ctx) => (ctx.token as Token | undefined)?.scopes,
   noLocalhost: true,
   threads: 'replies',
+  poll: { options: 4, option: 25 },
   aiLabel: 'all',
   firstComment: true,
   // X takes MP4 and MOV video, not WebM.
@@ -387,6 +388,8 @@ export const x: Platform = {
         body.media = { media_ids: await Promise.all(media.map((m) => uploadMedia(ctx, m))) }
         if (part.ai) body.made_with_ai = true
       }
+      if (part.poll)
+        body.poll = { options: part.poll.options, duration_minutes: part.poll.days * 1440 }
       if (i > 0) body.reply = { in_reply_to_tweet_id: ids[i - 1] }
       progress.sending(i)
       const r = await call(ctx, 'X post', 'POST', `${API}/tweets`, body).catch((e) => {

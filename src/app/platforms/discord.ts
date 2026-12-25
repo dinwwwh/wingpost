@@ -140,6 +140,7 @@ export const discord: Platform = {
   ],
   oauth: false,
   threads: 'messages',
+  poll: { options: 10, option: 55, question: 300 },
   firstComment: false,
   // Webhooks take up to 10 files of any kind, each up to 20 MiB (since 2026), and 25 MiB in one message.
   media: {
@@ -183,7 +184,12 @@ export const discord: Platform = {
         fd.set(
           'payload_json',
           JSON.stringify({
-            content: discordText(part.text),
+            content: discordText(part.poll ? part.poll.rest : part.text),
+            poll: part.poll && {
+              question: { text: part.poll.question },
+              answers: part.poll.options.map((text) => ({ poll_media: { text } })),
+              duration: part.poll.days * 24,
+            },
             // Only people named one by one get a ping: never the whole server (@everyone, @here)
             // or a role, from text written for every channel.
             allowed_mentions: { parse: ['users'] },

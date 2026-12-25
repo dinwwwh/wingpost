@@ -12,6 +12,8 @@ import {
   unique,
 } from 'drizzle-orm/sqlite-core'
 
+import type { Poll } from './platforms/types'
+
 const CHANNEL_STATUSES = ['off', 'need', 'ready', 'ok', 'expired'] as const
 export type ChannelStatus = (typeof CHANNEL_STATUSES)[number]
 /**
@@ -57,6 +59,8 @@ export const posts = sqliteTable(
     story: integer({ mode: 'boolean' }).notNull().default(false),
     /** Several photos go out as one carousel to swipe through, where the platform has it (LinkedIn). */
     carousel: integer({ mode: 'boolean' }).notNull().default(false),
+    /** Its followers vote on these answers, for this many days. */
+    poll: text({ mode: 'json' }).$type<Poll>(),
     /** Its photos or video get the platform's "made with AI" label. Null: when one of its files says so. */
     ai: integer({ mode: 'boolean' }),
     scheduledAt: integer({ mode: 'timestamp_ms' }),
