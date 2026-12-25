@@ -28,6 +28,7 @@ import * as music from './services/music'
 import * as rules from './services/post-rules'
 import * as posts from './services/posts'
 import * as hook from './services/problem-hook'
+import { markPublished } from './services/publisher'
 import * as push from './services/push'
 import { reword, rewordInput } from './services/reword'
 import * as settings from './services/settings'
@@ -422,6 +423,9 @@ const appRouter = {
     retry: write
       .input(z.object({ id: z.string() }))
       .handler(({ input, context }) => posts.retry(context.inst, context.actor, input.id)),
+    markPublished: write
+      .input(z.object({ id: z.string() }))
+      .handler(({ input, context }) => markPublished(context.inst, context.actor, input.id)),
     retryAll: write
       .input(z.object({ ids: z.array(z.string()).min(1).max(1000) }))
       .handler(({ input, context }) => posts.retryAll(context.inst, context.actor, input.ids)),

@@ -1737,6 +1737,56 @@ describe('the composer when an answer is lost or the post is deleted', () => {
     }
   })
 
+  test('a post that may be out is marked as published by someone who sees it there', async () => {
+    up10.state.behind = true // X does not list the post yet
+    up10.clear()
+    up10.fail['api.x.com/2/tweets'] = {
+      status: 200,
+      body: '',
+      method: 'POST',
+      times: 1,
+      done: true,
+    }
+    const words = { text: 'I can see it', repeat: 'day', action: 'now' }
+    const p = await api.ok('posts.save', { channels: ['x'], ...words })
+    expect((await waitForPost(api, p.id, 'failed')).failReason).toEndWith(
+      'Not sure X got the post. If you see it on X, mark it as published. If not, use Retry.',
+    )
+    const { page, dialog } = await open('Seen', `?post=${p.id}`)
+    try {
+      await dialog.getByRole('button', { name: 'Mark as published' }).click()
+      await see(page.locator('.toast'), 'Marked as published')
+      await gone(dialog)
+      expect(await api.ok('posts.get', { id: p.id })).toMatchObject({
+        status: 'published',
+        failReason: null,
+      })
+      // It repeats, as one that went out without trouble.
+      const [next] = (await api.ok('posts.list', { status: ['scheduled'] })).filter(
+        (x: any) => x.text === words.text,
+      )
+      expect(next.repeat).toBe('day')
+      await api.ok('posts.remove', { id: next.id })
+      expect(up10.find((r) => r.path === '/2/tweets' && r.method === 'POST')).toHaveLength(1)
+      // Its address on X is not known, so only a person can take it down.
+      await page.goto(`${s10.base}?post=${p.id}`)
+      await see(dialog.getByRole('heading', { name: 'Published post' }))
+      await dialog.getByRole('button', { name: 'Delete' }).click()
+      await dialog.getByRole('button', { name: 'Click again' }).press('Enter')
+      const left = await until(async () => {
+        const [t] = (await api.ok('posts.get', { id: p.id })).targets
+        return t.takedown === 'manual' && t
+      })
+      expect(left.error).toBe(
+        'Wingpost cannot tell whether the post is out. If you see it on X, delete it there.',
+      )
+      await api.ok('posts.remove', { id: p.id, byHand: true })
+    } finally {
+      up10.state.behind = false
+      await page.close()
+    }
+  })
+
   test('deleting a published post takes it down, says where it failed, and Try again finishes it', async () => {
     const p = await api.ok('posts.save', {
       channels: ['x', 'bluesky'],

@@ -570,7 +570,8 @@ export async function jsonOrThrow(res: Response, what: string, waitMs = 0): Prom
   if (res.ok) return body
   // A proxy or firewall in front of the API may answer with a web page: show its title, not its HTML.
   const page =
-    /^\s*</.test(text) && (decode(/<title>([^<]*)/i.exec(text)?.[1] ?? '').trim() || 'a web page')
+    /^\s*</.test(text) &&
+    (decode(/<title>([^<]*)/i.exec(text)?.[1] ?? '').trim() || 'it answered with a web page')
   const msg = String(
     page ||
       (typeof body === 'object'
@@ -585,14 +586,14 @@ export async function jsonOrThrow(res: Response, what: string, waitMs = 0): Prom
           body?.errors?.[0]?.message ??
           body?.detail ??
           body?.title ??
-          (typeof body?.error === 'string' ? body.error : JSON.stringify(body)))
+          (typeof body?.error === 'string' ? body.error : JSON.stringify(body).replace('{}', '')))
         : body),
   )
     // It may repeat the key it was sent ("Malformed access token EAAG..."), which is never shown:
     // a long run of letters and digits is one, or an id nobody misses.
     .replace(/[\w.:%-]{32,}/g, (s) => (/\d/.test(s) ? '…' : s))
     .slice(0, 300)
-  const err = new ApiError(`${what} failed (${res.status}): ${msg}`, res.status)
+  const err = new ApiError(`${what} failed (${res.status})${msg && `: ${msg}`}`, res.status)
   const ra = res.headers.get('retry-after')
   let wait = waitMs
   if (ra) {

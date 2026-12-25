@@ -115,6 +115,10 @@ export function namesOf(inst: Instance, ids: string[]): string[] {
   return ids.map((id) => names.get(id) ?? removedName(id))
 }
 
+/** `msg` with its channel's name in front, unless it says it already (“X post failed”). */
+export const line = (name: string, msg: string) =>
+  msg.startsWith(`${name} `) || msg.startsWith(`${name}: `) ? msg : `${name}: ${msg}`
+
 const isApp = (r: Row, f: KeyField) => !!f.app && !!r.appId
 /** The app's keys (shared by its accounts) with this account's own on top. */
 const keysOf = (inst: Instance, r: Row): Record<string, string> => ({

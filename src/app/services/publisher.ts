@@ -1,7 +1,8 @@
 import { and, eq, inArray, ne } from 'drizzle-orm'
 
 import { BRAND } from '../../brand'
-import { errMsg } from '../../core/errors'
+import type { Actor } from '../../core/auth/provider'
+import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { type JobRow, NotNow, PermanentError, RetryLater } from '../../core/jobs'
 import { LONGEST_WAIT_MS, shift } from '../../core/time'
@@ -14,7 +15,6 @@ import {
   type Progress,
   said,
 } from '../platforms'
-import { textFor } from '../platforms/count'
 import { channels as channelTable, posts, postTargets } from '../schema'
 import { zoned } from '../time'
 import { auditPost, snip } from './audit'
@@ -23,6 +23,7 @@ import {
   dueBeforeRestore,
   find as findLost,
   foundAs,
+  itemName,
   itemsOf,
   keyOf,
   mediaFiles,
@@ -104,12 +105,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
           )
         continue
       }
-      const msg = unsure(
-        names[n],
-        itemName(inst, post, tg, tg.sending),
-        tg.remoteParts?.length ?? 0,
-        cause,
-      )
+      const msg = unsure(names[n], itemName(inst, post, tg, tg.sending), cause)
       inst.db
         .update(postTargets)
         .set({ status: 'failed', error: msg })
@@ -156,8 +152,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
     const r = channels.row(inst, id)
     const p = platform(r.platform)
     const name = names[n]
-    // “X post failed” says where already.
-    const line = (msg: string) => (msg.startsWith(`${name} `) ? msg : `${name}: ${msg}`)
+    const line = (msg: string) => channels.line(name, msg)
     // Failed for good on an earlier try (bad login, rejected post): left alone until Retry or an edit.
     if (tg.status === 'failed') return line(tg.error ?? 'failed')
     const where = and(eq(postTargets.postId, postId), eq(postTargets.channelId, id))
@@ -173,7 +168,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
       fail(
         tg.sending == null
           ? msg
-          : `${unsure(name, itemName(inst, post, tg, tg.sending), tg.remoteParts?.length ?? 0, cause)} ${msg}`,
+          : `${unsure(name, itemName(inst, post, tg, tg.sending), cause)} ${msg}`,
       )
     // Turned off since the post was scheduled (or while it waited its turn): nothing goes out there.
     const off = () => stop('Turned off. Turn it on in Settings › Channels, then use Retry.')
@@ -209,7 +204,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
       }
       /** An error after which item `i` may be out all the same. */
       const doubt = (msg: string, i: number) =>
-        `${msg.replace(/\.$/, '')}. ${unsure(name, itemName(inst, post, tg, i), done.length, '')}`
+        `${msg.replace(/\.$/, '')}. ${unsure(name, itemName(inst, post, tg, i), '')}`
       const texts = itemsOf(p, post, tg, files.length)
       const comment = !!(p.firstComment && post.firstComment?.trim())
 
@@ -234,7 +229,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
           return fail(
             tg.error
               ? doubt(tg.error, tg.sending)
-              : unsure(name, itemName(inst, post, tg, tg.sending), done.length, cause),
+              : unsure(name, itemName(inst, post, tg, tg.sending), cause),
           )
         if (found) done[tg.sending] = found
         const now = found ? foundAs(inst, post, tg, found) : { sending: null }
@@ -452,23 +447,8 @@ function when(inst: Instance, at: Date) {
 }
 
 /** `why` is left out when the error before it says it already. */
-function unsure(name: string, what: string, parts: number, why: string) {
-  return `Not sure ${name} got ${what}${why}. Check your ${name} account, then use Retry to send ${parts > 0 || what !== 'the post' ? 'what is missing' : 'it'}.`
-}
-
-/** Item `i` of what a channel sends, in words: the post, a part of its thread, or the first comment. */
-function itemName(
-  inst: Instance,
-  post: NonNullable<ReturnType<typeof postRow>>,
-  tg: { channelId: string; textOverride: string | null },
-  i: number,
-) {
-  if (i === 0) return 'the post'
-  const p = platform(channels.row(inst, tg.channelId).platform)
-  const parts = textFor(p.threads, tg.textOverride ?? post.text, post.thread).length
-  return p.firstComment && post.firstComment?.trim() && i === parts
-    ? 'the first comment'
-    : `part ${i + 1}`
+function unsure(name: string, what: string, why: string) {
+  return `Not sure ${name} got ${what}${why}. If you see it on ${name}, mark it as published. If not, use Retry.`
 }
 
 /**
@@ -490,6 +470,54 @@ export function failedOn(inst: Instance, postId: string): string[] {
     inst,
     rows.map((r) => r.id),
   )
+}
+
+/**
+ * The person saw it there: where it was not known, the post counts as published. `sending` stays,
+ * so Delete still says that only the person can take it down.
+ */
+export function markPublished(inst: Instance, actor: Actor, postId: string) {
+  const post = postRow(inst, postId)
+  const failed = inst.db
+    .select()
+    .from(postTargets)
+    .where(and(eq(postTargets.postId, postId), eq(postTargets.status, 'failed')))
+    .all()
+  const [seen, left] = [true, false].map((v) => failed.filter((t) => (t.sending !== null) === v))
+  if (post?.status !== 'failed' || !seen.length)
+    throw new UserError('Only a post that may be out can be marked as published.', 'CONFLICT')
+  const names = (ts: typeof failed) =>
+    channels.namesOf(
+      inst,
+      ts.map((t) => t.channelId),
+    )
+  const at = post.scheduledAt ?? inst.now()
+  inst.db.transaction((tx) => {
+    for (const t of seen)
+      tx.update(postTargets)
+        .set({
+          status: 'published',
+          error: null,
+          publishedAt: t.publishedAt ?? at,
+          accountId: t.accountId ?? channels.find(inst, t.channelId)?.accountId,
+        })
+        .where(and(eq(postTargets.postId, postId), eq(postTargets.channelId, t.channelId)))
+        .run()
+    const on = names(left)
+    tx.update(posts)
+      .set({
+        updatedAt: inst.now(),
+        ...(left.length
+          ? { failReason: left.map((t, n) => channels.line(on[n], t.error ?? 'failed')).join('\n') }
+          : { status: 'published', publishedAt: at, failReason: null }),
+      })
+      .where(eq(posts.id, postId))
+      .run()
+    const p = getPost(inst, postId)
+    auditPost(inst, actor, 'post.seen', p, `Seen on ${names(seen).join(', ')}`)
+    if (!left.length) repeatLater(inst, postId)
+  })
+  return getPost(inst, postId)
 }
 
 /** Called when the job gives up: the post shows as failed with the reason. */
