@@ -26,7 +26,8 @@ beforeEach(async () => {
   await connectAll(c)
   await c.ok('settings.finishSetup')
   await c.ok('settings.saveGeneral', { timezone: ZONE })
-  for (const p of await waiting()) await c.ok('posts.remove', { id: p.id })
+  for (const p of await c.ok('posts.list', { status: ['scheduled', 'failed'] }))
+    await c.ok('posts.remove', { id: p.id })
 })
 const waiting = (): Promise<any[]> => c.ok('posts.list', { status: ['scheduled'] })
 const clock = (t: Date | string) =>
@@ -41,6 +42,17 @@ function comeDue(id: string) {
   ])
   db.close()
   expect(changes).toBe(1)
+}
+
+/** Makes the next time of a repeating post that failed come now. */
+async function nextComes(id: string) {
+  const db = serverDb(s)
+  const key = `repeat:${id}`
+  const job: any = db.query('SELECT payload FROM jobs WHERE dedupe_key = ?').get(key)
+  expect(JSON.parse(job.payload).at).toBeGreaterThan(Date.now())
+  db.run('UPDATE jobs SET run_at = ? WHERE dedupe_key = ?', [Date.now(), key])
+  db.close()
+  await until(async () => (await waiting()).length > 0)
 }
 
 /** Schedules a post, then makes its time `was`, with its turn come now. */
@@ -101,23 +113,99 @@ describe('a post that repeats', () => {
     expect(await waiting()).toEqual([])
   })
 
-  test('one that fails does not stop the next, and Retry makes no second one', async () => {
+  /** A daily post at `was` that its platform refused. */
+  async function refused(was: Date, text: string) {
     up.fail['com.atproto.repo.createRecord'] = {
       status: 400,
       body: { error: 'InvalidRequest', message: 'No' },
     }
-    const p = await c.ok('posts.save', {
-      channels: ['bluesky'],
-      text: 'Daily tip',
-      repeat: 'day',
-      action: 'now',
-    })
-    await waitForPost(c, p.id, 'failed')
-    const next = await waiting()
-    expect(next.map((x) => [x.text, x.repeat])).toEqual([['Daily tip', 'day']])
-    await c.ok('posts.retry', { id: p.id })
-    await waitForPost(c, p.id, 'published')
-    expect((await waiting()).map((x) => x.id)).toEqual([next[0].id])
+    const id = await due(was, { text, repeat: 'day' })
+    await waitForPost(c, id, 'failed')
+    return id
+  }
+  const texts = async () => (await waiting()).map((x) => [x.text, x.repeat])
+
+  test('one that failed is mended once, and all later ones are too, at the usual time', async () => {
+    const was = new Date(Date.now() - 3 * 3600_000)
+    const tomorrow = +was + DAY
+    const id = await refused(was, 'Daily tpi')
+    // It is the one that repeats still, on the calendar too.
+    expect(await waiting()).toEqual([])
+    const range = { from: new Date(tomorrow - 3600_000), to: new Date(tomorrow + 3600_000) }
+    expect((await c.ok('posts.calendar', range)).map((p: any) => [p.status, p.again])).toEqual([
+      ['scheduled', true],
+    ])
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'write', 'Notebook')
+    await page.goto(`${s.base}?post=${id}`)
+    const dialog = page.getByRole('dialog')
+    expect(await dialog.getByLabel('Repeat').inputValue()).toBe('day')
+    await dialog.getByLabel('Post text').fill('Daily tip')
+    await dialog.getByRole('button', { name: 'Publish now' }).click()
+    await waitForPost(c, id, 'published')
+    const [next, ...more] = await waiting()
+    expect(more).toEqual([])
+    expect([next.text, next.repeat, clock(next.scheduledAt)]).toEqual([
+      'Daily tip',
+      'day',
+      clock(was),
+    ])
+    expect(+new Date(next.scheduledAt)).toBeGreaterThan(Date.now())
+    await page.close()
+    expect(errors).toEqual([])
+  })
+
+  test('one that failed and is tried again keeps to its usual time', async () => {
+    const was = new Date(Date.now() - 3 * 3600_000)
+    const id = await refused(was, 'Daily tip')
+    // Refused again, then taken.
+    up.fail['com.atproto.repo.createRecord'] = {
+      status: 400,
+      body: { error: 'InvalidRequest', message: 'Still no' },
+    }
+    await c.ok('posts.retry', { id })
+    await until(async () => (await c.ok('posts.get', { id })).failReason?.includes('Still no'))
+    await c.ok('posts.retry', { id })
+    await waitForPost(c, id, 'published')
+    expect((await waiting()).map((x) => clock(x.scheduledAt))).toEqual([clock(was)])
+  })
+
+  test('one that failed and is left so does not stop the next, and deleting it does', async () => {
+    const id = await refused(new Date(Date.now() - 3 * 3600_000), 'Daily tip')
+    await nextComes(id)
+    expect(await texts()).toEqual([['Daily tip', 'day']])
+    expect((await c.ok('posts.get', { id })).repeat).toBeNull()
+    // Tried again, it makes no second one.
+    await c.ok('posts.retry', { id })
+    await waitForPost(c, id, 'published')
+    expect(await texts()).toHaveLength(1)
+
+    await c.ok('posts.remove', { id: (await waiting())[0].id })
+    const gone = await refused(new Date(Date.now() - 3 * 3600_000), 'Not again')
+    await c.ok('posts.remove', { id: gone })
+    const day = { from: new Date(), to: new Date(Date.now() + 3 * DAY) }
+    expect(await c.ok('posts.calendar', day)).toEqual([])
+  })
+
+  test('published now, it goes out again when the composer says', async () => {
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'write', 'Notebook')
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Post text').fill('Monday notes')
+    await dialog.getByLabel('Date').fill(dayIn(ZONE, Date.now() + 2 * DAY))
+    await dialog.getByLabel('Time', { exact: true }).fill('09:15')
+    await dialog.getByLabel('Repeat').selectOption('Every week')
+    await see(dialog.getByText('Goes out again'), '9:15 AM')
+    await dialog.getByRole('button', { name: 'Publish now' }).click()
+    await until(async () => (await waiting()).some((p) => p.text === 'Monday notes'))
+    const [next] = await waiting()
+    expect([dayIn(ZONE, new Date(next.scheduledAt)), clock(next.scheduledAt)]).toEqual([
+      dayIn(ZONE, Date.now() + 9 * DAY),
+      '09:15',
+    ])
+    await page.close()
+    expect(errors).toEqual([])
   })
 
   test('three weeks late, it goes out once, and next at a time still to come', async () => {
@@ -259,7 +347,7 @@ describe('a post that repeats', () => {
     expect(after[day(100)].map((o: any) => o.time)).toEqual(['09:00', '15:00'])
   })
 
-  test('a change saved in a window opened before it went out is refused', async () => {
+  test('a change saved in a window opened before the next one took over is refused', async () => {
     const p = await c.ok('posts.save', {
       channels: ['bluesky'],
       text: 'Tip',
@@ -275,6 +363,7 @@ describe('a post that repeats', () => {
     db.run('UPDATE jobs SET run_at = ? WHERE dedupe_key = ?', [Date.now(), `post:${p.id}`])
     db.close()
     await waitForPost(c, p.id, 'failed')
+    await nextComes(p.id)
     const again = { ...p, media: [], action: 'schedule', text: 'Tip 2' }
     expect(await c.err('posts.save', again)).toContain('This post changed since you opened it')
     expect(await waiting()).toHaveLength(1)

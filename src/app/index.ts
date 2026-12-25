@@ -8,6 +8,7 @@ import * as feeds from './services/feeds'
 import * as inbox from './services/inbox'
 import { afterRestore } from './services/lost'
 import * as media from './services/media'
+import { repeatDue } from './services/posts'
 import {
   failedOn,
   markFailed,
@@ -43,6 +44,9 @@ export const wingpostApp: AppModule = {
     )
     inst.jobs.handle('post.takedown', (p: { postId: string }, job) =>
       takedown.run(inst, p.postId, job),
+    )
+    inst.jobs.handle('post.repeat', async (p: { postId: string; at: number }) =>
+      repeatDue(inst, p.postId, new Date(p.at)),
     )
     // A slow phone service keeps no post waiting.
     inst.jobs.handle('push.again', (p: Parameters<typeof push.again>[1], job) =>

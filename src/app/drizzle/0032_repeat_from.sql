@@ -1,0 +1,1 @@
+ALTER TABLE `posts` ADD `repeat_from` integer;
