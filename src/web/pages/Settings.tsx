@@ -8,12 +8,12 @@ import {
   ago,
   api,
   codeCmd,
-  inIosBrowser,
   initial,
   NEW_POST,
   orpc,
   problemsOnly,
   pushAgain,
+  pushStart,
   type Scope,
   SCOPE_HELP,
   SCOPE_LABEL,
@@ -24,6 +24,7 @@ import {
   signOut,
   type State,
   subscribe,
+  turnOnPush,
   tzLabel,
   when,
 } from '../lib'
@@ -238,18 +239,6 @@ function AnyPage() {
   )
 }
 
-type PushStatus = 'insecure' | 'unsupported' | 'needs-install' | 'off' | 'on' | 'denied'
-
-/** What the browser allows, known before asking it about a subscription. */
-function pushStart(): PushStatus {
-  // Browsers hide notifications from a plain-http address (localhost aside).
-  if (!isSecureContext) return 'insecure'
-  if (!('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window)) {
-    return inIosBrowser() ? 'needs-install' : 'unsupported'
-  }
-  return Notification.permission === 'denied' ? 'denied' : 'off'
-}
-
 /** Web Push opt-in: works in Safari 16.4+ once the app is added to the Home Screen, and in other browsers. */
 function Notifications() {
   const { state } = useApp()
@@ -267,9 +256,8 @@ function Notifications() {
   async function turnOn() {
     try {
       // Closing the browser's question blocks nothing: the switch stays.
-      const p = await Notification.requestPermission()
+      const p = await turnOnPush()
       if (p !== 'granted') return setStatus(p === 'denied' ? 'denied' : 'off')
-      await subscribe(await navigator.serviceWorker.ready)
       setStatus('on')
       toast('Notifications are on')
     } catch (e) {

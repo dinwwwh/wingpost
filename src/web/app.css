@@ -2266,6 +2266,20 @@ textarea,
 }
 
 /* Two ways to resume: on a phone they go under the words. */
+.ask-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 14px;
+  margin-bottom: 18px;
+  border: 1px solid var(--line2);
+  border-radius: 2px;
+  font-size: 13px;
+}
+.ask-bar .grow {
+  flex: 1 1 240px;
+}
 .qheld {
   flex-wrap: wrap;
 }
@@ -2431,6 +2445,10 @@ textarea,
 }
 
 /* A poll: its answers in the composer, and as it shows before anyone has voted. */
+/* Every button in it turned on: no gap is left. */
+.cm-row:empty {
+  display: none;
+}
 .poll-fields {
   display: flex;
   flex-direction: column;

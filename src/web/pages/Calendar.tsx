@@ -6,6 +6,7 @@ import {
   Chips,
   DiskFullBar,
   FailBar,
+  NotifyBar,
   PausedBar,
   ReconnectBar,
   ShowFor,
@@ -358,6 +359,7 @@ export function Calendar() {
       <DiskFullBar />
       <BackupBar />
       <PausedBar />
+      <NotifyBar />
       {view === 'week' ? (
         <>
           <div className="calw">

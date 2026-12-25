@@ -205,6 +205,25 @@ export async function subscribe(reg: ServiceWorkerRegistration, only = problemsO
   return api.push.subscribe({ endpoint: j.endpoint, keys: j.keys, problemsOnly: only })
 }
 
+export type PushStatus = 'insecure' | 'unsupported' | 'needs-install' | 'off' | 'on' | 'denied'
+
+/** What the browser allows, known before asking it about a subscription. */
+export function pushStart(): PushStatus {
+  // Browsers hide notifications from a plain-http address (localhost aside).
+  if (!isSecureContext) return 'insecure'
+  if (!('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window)) {
+    return inIosBrowser() ? 'needs-install' : 'unsupported'
+  }
+  return Notification.permission === 'denied' ? 'denied' : 'off'
+}
+
+/** Asks for the browser's permission, and with it subscribes this device. */
+export async function turnOnPush() {
+  const p = await Notification.requestPermission()
+  if (p === 'granted') await subscribe(await navigator.serviceWorker.ready)
+  return p
+}
+
 let again: { who: string; done: Promise<void> } | undefined
 /**
  * Sends this device's notifications to the server again, once per sign-in (`who`, the session):

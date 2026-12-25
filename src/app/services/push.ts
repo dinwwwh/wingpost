@@ -148,6 +148,15 @@ function dropSignedOut(inst: Instance) {
     .run()
 }
 
+/** Whether any device of a signed-in session gets notifications. */
+export const heard = (inst: Instance) =>
+  !!inst.db
+    .select({ e: pushSubs.endpoint })
+    .from(pushSubs)
+    .innerJoin(sessions, eq(sessions.id, pushSubs.sessionId))
+    .limit(1)
+    .get()
+
 /** Sends to one device. `later`: its push service could not be reached or is busy. */
 async function send(
   inst: Instance,

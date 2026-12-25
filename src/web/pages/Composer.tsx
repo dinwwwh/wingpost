@@ -1334,9 +1334,7 @@ function Editor({
                   placeholder="A link, a source or a call to action"
                 />
               </div>
-              <p className="muted small">
-                Posted as a reply right after the post goes live. Good for links.
-              </p>
+              <p className="muted small">Goes under the post as soon as it is out.</p>
             </Extra>
           )}
           {poll && (

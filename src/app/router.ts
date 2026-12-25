@@ -75,6 +75,8 @@ const appRouter = {
         failing?.error && backup.storage(inst) ? { lastAt: failing.last?.at ?? null } : null,
       channels: channels.summaries(inst),
       groups: groups.list(inst),
+      /** Some device gets notifications. */
+      notified: push.heard(inst),
     }
   }),
 
