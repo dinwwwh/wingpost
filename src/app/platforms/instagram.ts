@@ -1,6 +1,7 @@
 import { cut, withMention } from './count'
 import {
   insights,
+  lostStory,
   mediaLink,
   type MetaApi,
   metaApi,
@@ -299,7 +300,7 @@ export function instagramPosting(meta: MetaApi) {
           ctx,
           `${userId}/media_publish`,
           id,
-          `${userId}/media`,
+          `${userId}/${post.story ? 'stories' : 'media'}`,
           'Instagram post',
         )
         ids[0] = r.id
@@ -334,8 +335,16 @@ export function instagramPosting(meta: MetaApi) {
     },
 
     // The first comment is not looked for.
-    find: async (ctx, item) =>
-      item.i ? undefined : lost(ctx, `${tokenOf(ctx).userId}/media`, 'caption', item),
+    async find(ctx, item) {
+      if (item.i) return undefined
+      const { userId } = tokenOf(ctx)
+      if (!item.story) return lost(ctx, `${userId}/media`, 'caption', item)
+      const { data = [] } = await api(ctx, `${userId}/stories`, { fields: 'id,timestamp' })
+      return lostStory(
+        data.map((x: any) => ({ id: x.id, at: new Date(x.timestamp) })),
+        item,
+      )
+    },
 
     async fetchReplies(ctx, since) {
       const { userId, username } = tokenOf(ctx)

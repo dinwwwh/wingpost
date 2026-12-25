@@ -262,6 +262,7 @@ export type LostItem = {
   text: string
   /** It has photos or a video. */
   files: boolean
+  story?: boolean
   since: Date
   /** What went out before it. */
   done: string[]

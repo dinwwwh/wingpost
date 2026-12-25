@@ -100,7 +100,8 @@ export async function graphJson(
       throw Object.assign(new NotReady(e.message, res.status), { retryAfterMs: e.retryAfterMs })
     }
     // A post or comment Meta says to try again may be out all the same: told as no clear answer.
-    if (creates && (tryAgain || sub === 2207051 || [1, 2].includes(err.code))) {
+    // So may an upload it no longer finds (2207006), as it says that once the post is out.
+    if (creates && (tryAgain || [2207051, 2207006].includes(sub) || [1, 2].includes(err.code))) {
       const e: ApiError = await jsonOrThrow(res, what).catch((x) => x)
       // A 503 is a clear no, whatever it says.
       if (e.status !== 503) e.status = 500
@@ -199,6 +200,17 @@ export async function metaDelete(
     }
     throw new ApiError(refused, 403)
   }
+}
+
+/**
+ * A lost story: it has no words to know it by, so the only one made within 15 minutes from then.
+ * Two (one made by hand) leave it unknown.
+ */
+export function lostStory(stories: { id: string; at: Date }[], { since, done }: LostItem) {
+  const near = stories.filter(
+    ({ id, at }) => at >= since && +at < +since + 15 * 60_000 && !done.includes(id),
+  )
+  return near.length === 1 ? near[0].id : undefined
 }
 
 /** A name only this machine or network can reach. */
