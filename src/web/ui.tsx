@@ -50,6 +50,7 @@ const P: Record<string, React.ReactNode> = {
   ),
   plus: <path d="M12 5v14M5 12h14" />,
   edit: <path d="M17 3a2.8 2.8 0 0 1 4 4L7.5 20.5 2 22l1.5-5.5z" />,
+  crop: <path d="M6 2v16h16M2 6h16v16" />,
   x: <path d="M18 6 6 18M6 6l12 12" />,
   warn: (
     <>

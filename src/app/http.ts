@@ -81,6 +81,8 @@ const routes: HttpRoute[] = [
           whole ?? new Response(req.body ?? ''),
           name,
           q.get('alt') ?? '',
+          undefined,
+          q.get('of'),
         ),
       )
     } catch (e) {

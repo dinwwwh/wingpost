@@ -172,6 +172,8 @@ export async function upload(
   // Why the file may no longer be added once it is in: an agent's tool blocked meanwhile, say.
   stopped = (): string | undefined =>
     inst.auth.active(actor) ? undefined : 'This sign-in was ended, so the file was not added.',
+  /** The file this one was cropped from. */
+  of?: string | null,
 ) {
   if (!fileName.trim()) throw new UserError('Give the file a name.')
   // A Mac may keep a letter and its accents apart in a file's name: as one, it can be found.
@@ -264,7 +266,8 @@ export async function upload(
         height: dims?.height ?? video?.height ?? null,
         seconds: video?.seconds ?? null,
         seeThrough: see,
-        ai: await saysAi(dest),
+        // A crop loses what the file said of itself.
+        ai: (await saysAi(dest)) || (!!of && get(inst, of).ai),
         alt,
         fileKey: key,
         createdAt: inst.now(),
