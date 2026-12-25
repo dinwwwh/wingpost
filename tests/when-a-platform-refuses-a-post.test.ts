@@ -547,6 +547,45 @@ describe('a platform that answers oddly', () => {
     }
   })
 
+  test.each([
+    ['facebook', '/555/photos'],
+    ['bluesky', 'repo.uploadBlob'],
+    ['mastodon', 'api/v2/media'],
+    ['threads', '/threads'],
+  ])(
+    'an upload %s answers with nothing is sent again: no post goes out without its photo',
+    async (channel, key) => {
+      // Threads fetches photos from a public address, which this server has not: words only.
+      const media =
+        channel === 'threads' ? [] : [{ id: (await uploadPng(c5, `${channel}.png`)).id }]
+      up5.fail[key] = { status: 200, body: '', method: 'POST', times: 1 }
+      up5.clear()
+      const p = await c5.ok('posts.save', {
+        channels: [channel],
+        text: 'Shown',
+        media,
+        action: 'now',
+      })
+      expect((await settled(p.id)).targets[0]).toMatchObject({ status: 'published', error: null })
+      expect(up5.find((x) => x.method === 'POST' && x.path.endsWith(key))).toHaveLength(2)
+    },
+  )
+
+  test('a Facebook video links to its post, though Facebook once does not say how it is doing', async () => {
+    const media = [{ id: (await uploadMp4(c5)).id }]
+    const key = 'graph.facebook.com/v25.0/v'
+    up5.fail[key] = { status: 500, body: {}, method: 'GET', times: 1 }
+    const p = await c5.ok('posts.save', {
+      channels: ['facebook'],
+      text: 'A clip',
+      media,
+      action: 'now',
+    })
+    const [t] = (await settled(p.id)).targets
+    expect(up5.fail[key].times).toBe(0)
+    expect(t.remoteId).toMatch(/^555_\d+$/)
+  })
+
   test('a Facebook answer cut short is not taken as a failure to send again', async () => {
     const key = 'graph.facebook.com/v25.0/555/feed'
     up5.fail[key] = { status: 200, body: '{"id":"555_', method: 'POST', times: 1 }

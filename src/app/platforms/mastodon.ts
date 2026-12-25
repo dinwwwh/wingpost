@@ -8,6 +8,7 @@ import {
   jsonOrThrow,
   type MediaFile,
   type Metrics,
+  must,
   named,
   PartGoneError,
   peekJson,
@@ -79,14 +80,15 @@ async function upload(ctx: PlatformCtx, m: MediaFile): Promise<string> {
   const cover = m.kind === 'video' && (await m.still())
   if (cover) fd.set('thumbnail', cover, 'cover.jpg')
   let media = await api(ctx, '/api/v2/media', { form: fd, what: 'Mastodon upload' })
+  const id: string = must(media.id, 'Mastodon upload')
   // No url yet means still processing.
   for (let n = 0; !media.url; n++) {
     if (n >= POLLS_10_MIN)
       throw new Error(`Mastodon is still processing ${m.name}. Try again later.`)
     await pollWait(ctx, n)
-    media = await api(ctx, `/api/v1/media/${media.id}`, { what: 'Mastodon upload' })
+    media = await api(ctx, `/api/v1/media/${id}`, { what: 'Mastodon upload' })
   }
-  return media.id as string
+  return id
 }
 
 /** Post text from Mastodon's HTML: paragraphs and line breaks kept, tags dropped. */

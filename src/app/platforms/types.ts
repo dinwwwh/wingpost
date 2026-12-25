@@ -584,6 +584,12 @@ export async function jsonOrThrow(res: Response, what: string, waitMs = 0): Prom
   throw err
 }
 
+/** What an upload's answer must hold: without it, a post would go out without its file. Tried again. */
+export function must<T>(got: T | null | undefined, what: string): T {
+  if (!got) throw new Error(`${what}: the answer could not be read`)
+  return got
+}
+
 /** Worth trying again later: network trouble, timeouts, rate limits and server errors. A 4xx is the request's fault. */
 export function isRetryable(e: unknown): boolean {
   if (e instanceof SetupError) return false

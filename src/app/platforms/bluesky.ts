@@ -18,6 +18,7 @@ import {
   jsonOrThrow,
   type MediaFile,
   type Metrics,
+  must,
   PartGoneError,
   peekJson,
   pickMedia,
@@ -584,7 +585,10 @@ export const bluesky: Platform = {
       const shape = (m: (typeof media)[number]) =>
         m.width && m.height ? { aspectRatio: { width: m.width, height: m.height } } : {}
       const upload = async (m: (typeof media)[number]) =>
-        (await xrpc(ctx, 'com.atproto.repo.uploadBlob', { raw: m.file, mime: m.mime })).blob
+        must(
+          (await xrpc(ctx, 'com.atproto.repo.uploadBlob', { raw: m.file, mime: m.mime })).blob,
+          `Bluesky upload of ${m.name}`,
+        )
       if (media[0]?.kind === 'video') {
         const v = media[0]
         record.embed = {

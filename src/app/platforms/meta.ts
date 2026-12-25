@@ -10,6 +10,7 @@ import {
   type LostItem,
   type MediaFile,
   type Metrics,
+  must,
   PartlyRead,
   peekJson,
   type PlatformCtx,
@@ -360,6 +361,7 @@ export function metaApi(o: {
    * names it in the error, so the one to replace in a carousel is known.
    */
   async function ready(ctx: PlatformCtx, id: string, file = 'the file') {
+    must(id, `${o.name} upload`)
     for (let n = 0; n < o.tries; n++) {
       const c = await api(ctx, id, { fields: o.statusFields }, 'GET', `${o.name} upload`).catch(
         (e) => {
