@@ -191,6 +191,7 @@ function General() {
         )}
       </section>
       <Notifications />
+      {canFull && <ProblemHook />}
       {canDraft && <AnyPage />}
       {canFull && <Feeds />}
     </>
@@ -233,6 +234,85 @@ function AnyPage() {
           <a href={NEW_POST} ref={asBookmark} className="btn sm">
             Post with Wingpost
           </a>
+        )}
+      </div>
+    </section>
+  )
+}
+
+/** Problems also go to ntfy, Discord or Slack: for a server without https, or a team's chat. */
+function ProblemHook() {
+  const { tz } = useApp()
+  const q = useQuery(orpc.push.hook.queryOptions())
+  const [url, setUrl] = React.useState('')
+  const [edit, setEdit] = React.useState(false)
+  const [saving, one] = useOneAtATime()
+  if (!q.data) return null
+  const { updatedAt, error } = q.data
+  return (
+    <section className="card">
+      <div className="card-h">
+        <h3>Problems in ntfy, Discord or Slack</h3>
+        <p>
+          Also sends what goes wrong, such as a failed post, to an ntfy topic or a Discord or Slack
+          webhook. Works without https too.
+        </p>
+      </div>
+      <div className="card-b">
+        {updatedAt && !edit ? (
+          <div className="sec">
+            <span className="sec-st">Saved</span>
+            <span className="muted small">Updated {shortDate(updatedAt, tz)}</span>
+            <span className="grow" />
+            <ConfirmButton
+              className="ghost sm"
+              again="Click again to remove"
+              label="Remove the address"
+              onConfirm={() => void act(api.push.removeHook(), 'Address removed')}
+            >
+              Remove
+            </ConfirmButton>
+            <button
+              type="button"
+              className="ghost sm"
+              aria-label="Replace the address"
+              onClick={() => setEdit(true)}
+            >
+              Replace
+            </button>
+          </div>
+        ) : (
+          <form
+            className="row"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void one(async () => {
+                if (
+                  !(await act(api.push.saveHook({ url }), 'Connected. A first message is there.'))
+                )
+                  return
+                setUrl('')
+                setEdit(false)
+              })
+            }}
+          >
+            <input
+              className="input"
+              type="url"
+              autoComplete="off"
+              aria-label="Address of the topic or webhook"
+              placeholder="https://ntfy.sh/your-topic"
+              value={url}
+              maxLength={2000}
+              onChange={(e) => setUrl(e.target.value)}
+            />
+            <button type="submit" className="btn sm" disabled={saving || !url.trim()}>
+              Connect
+            </button>
+          </form>
+        )}
+        {error && updatedAt && !edit && (
+          <div className="err small">The last one did not get there. {error}</div>
         )}
       </div>
     </section>

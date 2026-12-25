@@ -41,7 +41,10 @@ export const wingpostApp: AppModule = {
     inst.jobs.handle('post.takedown', (p: { postId: string }, job) =>
       takedown.run(inst, p.postId, job),
     )
-    inst.jobs.handle('push.again', (p: Parameters<typeof push.again>[1]) => push.again(inst, p))
+    // A slow phone service keeps no post waiting.
+    inst.jobs.handle('push.again', (p: Parameters<typeof push.again>[1], job) =>
+      inst.jobs.aside(job.id, push.again(inst, p)),
+    )
     // While the queue is paused, posts wait; they go out as soon as it is resumed.
     inst.jobs.hold('post.publish', () => queuePaused(inst))
     inst.jobs.every('inbox.sync', 5 * MINUTE, 10_000, async () => {

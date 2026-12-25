@@ -1,0 +1,175 @@
+// Problems sent to ntfy, Discord or Slack, also from a server without https.
+import { beforeEach, describe, expect, test } from 'bun:test'
+
+import { browser, errors, login, openBrowser, s, see, shot, track, up } from './browser'
+import { type Client, connectAll, phoneKeys, serverDb, signIn, until, waitForPost } from './harness'
+
+openBrowser()
+
+const NTFY = 'https://ntfy.push.example/my-secret-topic'
+let c: Client
+beforeEach(async () => {
+  c = await signIn(s, 'full', 'Laptop')
+  await connectAll(c)
+  await c.ok('settings.finishSetup')
+  await c.ok('push.removeHook')
+  up.clear()
+})
+const sentTo = (path: string) => up.find((x) => x.path === path).map((x) => x.body)
+const words = (b: unknown) =>
+  typeof b === 'string' ? b : new TextDecoder().decode(b as Uint8Array)
+async function failAPost(text: string) {
+  up.fail['com.atproto.repo.createRecord'] = { status: 400, body: { message: 'Bad' }, times: 9 }
+  const p = await c.ok('posts.save', { channels: ['bluesky'], text, action: 'now' })
+  await waitForPost(c, p.id, 'failed')
+  delete up.fail['com.atproto.repo.createRecord']
+  return p.id as string
+}
+
+describe('problems sent to a chat', () => {
+  test('an ntfy topic hears of a failed post, and its address is never shown again', async () => {
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 1100 } }))
+    await login(page, 'full', 'Notebook')
+    await page.goto(`${s.base}settings/general`)
+    const box = page.getByLabel('Address of the topic or webhook')
+    const connect = page.getByRole('button', { name: 'Connect' })
+    // One that takes nothing is not kept.
+    await box.fill('https://discord.com/api/webhooks/9/wrong')
+    await connect.click()
+    await see(page.locator('.toast'), 'The first message did not get there')
+    await box.fill(NTFY)
+    await shot(page, 'problems-new')
+    await connect.click()
+    await see(page.locator('.toast'), 'Connected. A first message is there.')
+    await see(page.locator('.sec'), 'Saved')
+    await shot(page, 'problems')
+    expect(words(sentTo('/my-secret-topic')[0])).toContain('You will hear here')
+
+    const id = await failAPost('Fresh bread, càng sớm càng tốt')
+    const got = await until(async () => {
+      const x = sentTo('/my-secret-topic')
+      return x.length > 1 && x
+    })
+    expect(words(got[1])).toStartWith('A post failed\n')
+    expect(words(got[1])).toEndWith(`${s.base}?post=${id}`)
+
+    // Set or not, and since when: nothing else is told, to anyone.
+    expect(await c.ok('push.hook')).toEqual({ updatedAt: expect.any(Date), error: null })
+    expect(await page.content()).not.toContain('my-secret-topic')
+    expect(JSON.stringify(await c.ok('audit.list', {}))).not.toContain('my-secret-topic')
+    expect((await c.ok('state')).notified).toBe(true)
+
+    await page.getByRole('button', { name: 'Remove the address' }).click()
+    await page.getByRole('button', { name: 'Click again to remove' }).press('Enter')
+    await see(page.locator('.toast').last(), 'Address removed')
+    await see(box)
+    const log = await c.ok('audit.list', { action: 'settings.notifications', limit: 2 })
+    expect(log.map((x: any) => x.summary)).toEqual([
+      'Removed the address that hears of problems',
+      'Set an address that hears of problems',
+    ])
+    up.clear()
+    await failAPost('Nobody hears')
+    await Bun.sleep(1500)
+    expect(sentTo('/my-secret-topic')).toEqual([])
+    await page.close()
+    expect(errors).toEqual([])
+  })
+
+  test('Discord and Slack get it their own way, and what is only good to know stays out', async () => {
+    const heard = async (path: string, n: number) =>
+      until(async () => {
+        const x = sentTo(path)
+        return x.length >= n && x
+      })
+    await c.ok('push.saveHook', { url: 'https://hooks.slack.com/services/T/B/x' })
+    await failAPost('Hello')
+    const slack = await heard('/services/T/B/x', 2)
+    expect(slack[1].text).toStartWith('A post failed\n')
+
+    await c.ok('push.saveHook', { url: 'https://discord.com/api/webhooks/111/dc-secret' })
+    await failAPost('@everyone')
+    const discord = await heard('/api/webhooks/111/dc-secret', 2)
+    expect(discord[1]).toMatchObject({ allowed_mentions: { parse: [] } })
+    expect(discord[1].content).toStartWith('A post failed\n')
+    // It says yes only once the message is really there.
+    expect(up.find((x) => x.path.endsWith('/111/dc-secret')).at(-1)!.query).toEqual({
+      wait: 'true',
+    })
+    expect(sentTo('/services/T/B/x')).toHaveLength(2)
+
+    // The last scheduled post went out: "Your queue is empty" is for phones.
+    const phone = phoneKeys()
+    await c.ok('push.subscribe', { endpoint: 'https://push.example/phone', keys: phone.keys })
+    await c.ok('channels.setPostingTimes', { id: 'x', times: ['09:00'] })
+    const p = await c.ok('posts.save', {
+      channels: ['x'],
+      text: 'The last one',
+      scheduledAt: new Date(Date.now() + 86400_000),
+      action: 'schedule',
+    })
+    const db = serverDb(s)
+    db.run('UPDATE posts SET scheduled_at = ? WHERE id = ?', [Date.now(), p.id])
+    db.run('UPDATE jobs SET run_at = ? WHERE dedupe_key = ?', [Date.now(), `post:${p.id}`])
+    db.close()
+    const [empty] = await heard('/phone', 1)
+    expect(phone.read(empty).title).toBe('Your queue is empty')
+    expect(sentTo('/api/webhooks/111/dc-secret')).toHaveLength(2)
+  })
+
+  test('one that cannot be reached for a while gets it later, and Settings says why', async () => {
+    await c.ok('push.saveHook', { url: NTFY })
+    up.fail['ntfy.push.example/my-secret-topic'] = { status: 503, body: {}, times: 1 }
+    await failAPost('Hello')
+    await until(async () => (await c.ok('push.hook')).error)
+    expect((await c.ok('push.hook')).error).toContain('503')
+    await until(async () => {
+      const db = serverDb(s)
+      db.run("UPDATE jobs SET run_at = 0 WHERE kind = 'push.again' AND status = 'pending'")
+      db.close()
+      return sentTo('/my-secret-topic').length > 2
+    })
+    await until(async () => (await c.ok('push.hook')).error === null)
+
+    // A topic that is gone is not asked again and again.
+    up.clear()
+    up.fail['ntfy.push.example/my-secret-topic'] = { status: 404, body: {}, times: 1 }
+    await failAPost('Hello again')
+    await until(async () => (await c.ok('push.hook')).error?.includes('404'))
+    const db = serverDb(s)
+    expect(
+      db.query("SELECT 1 FROM jobs WHERE kind = 'push.again' AND status = 'pending'").all(),
+    ).toEqual([])
+    db.close()
+  })
+
+  test('after a new address is set, the old news does not go there', async () => {
+    await c.ok('push.unsubscribe', { endpoint: 'https://push.example/phone' })
+    await c.ok('push.saveHook', { url: NTFY })
+    expect((await c.ok('state')).notified).toBe(true)
+    up.clear()
+    up.fail['ntfy.push.example/my-secret-topic'] = { status: 503, body: {}, times: 1 }
+    await failAPost('A secret plan')
+    await until(async () => (await c.ok('push.hook')).error)
+    // Nobody hears now: the Calendar offers notifications on this device again.
+    expect((await c.ok('state')).notified).toBe(false)
+
+    await c.ok('push.saveHook', { url: 'https://ntfy.push.example/another-topic' })
+    expect(await c.ok('push.hook')).toMatchObject({ error: null })
+    const waiting = () => {
+      const db = serverDb(s)
+      try {
+        db.run("UPDATE jobs SET run_at = 0 WHERE kind = 'push.again' AND status = 'pending'")
+        return db
+          .query("SELECT 1 FROM jobs WHERE kind = 'push.again' AND status IN ('pending','running')")
+          .all().length
+      } finally {
+        db.close()
+      }
+    }
+    expect(waiting()).toBe(1)
+    await until(async () => !waiting())
+    expect(sentTo('/another-topic')).toHaveLength(1)
+    expect(sentTo('/my-secret-topic')).toHaveLength(1)
+  })
+})
