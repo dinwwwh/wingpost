@@ -11,6 +11,7 @@ import {
   SHOWS,
 } from './meta'
 import {
+  among,
   ApiError,
   jsonOrThrow,
   type KeyField,
@@ -478,8 +479,8 @@ export const facebook: Platform = {
         progress.sending(0)
         const { id } = await graph(ctx, `${t.pageId}/videos`, { form: fd })
         // The post has its own id, not the video's.
-        const post = String((await processed(ctx, id, video.name)) ?? id)
-        postId = post.includes('_') ? post : `${t.pageId}_${post}`
+        const post = id && String((await processed(ctx, id, video.name)) ?? id)
+        postId = !post || post.includes('_') ? post : `${t.pageId}_${post}`
       } else {
         // Photos go up unpublished, then one feed post carries them: one path for one image or ten,
         // and the post id is always a feed post (a published photo's id is not).
@@ -526,6 +527,7 @@ export const facebook: Platform = {
     return { id: postId, url: `https://www.facebook.com/${pg}/posts/${pid}` }
   },
 
+  findLags: true,
   async find(ctx, item) {
     const { i, text, since, done, story } = item
     const { pageId } = page(ctx)
@@ -544,12 +546,11 @@ export const facebook: Platform = {
         : { since: String(Math.floor(since.getTime() / 1000)) }),
     }
     const path = i ? `${done[0]}/comments` : `${pageId}/feed`
-    const { data = [] } = await graph(ctx, path, { params })
-    // Not a reader's with the same words.
-    return data.find(
-      (x: any) =>
-        x.from?.id === pageId && !done.includes(x.id) && x.message?.trim() === text.trim(),
-    )?.id
+    const { data = [], paging } = await graph(ctx, path, { params })
+    // Not a reader's with the same words. Facebook may leave out who wrote it.
+    const own = data.filter((x: any) => !x.from || x.from.id === pageId)
+    const found = among(own, done, (x) => x.from && x.message?.trim() === text.trim())
+    return found === null && paging?.next ? undefined : found
   },
 
   edit: (ctx, { ids, text }) =>

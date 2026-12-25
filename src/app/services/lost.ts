@@ -87,7 +87,7 @@ export async function find(inst: Instance, ctx: PlatformCtx, post: Post, tg: Tar
   const rows = mediaOf(inst, [post.id])
   const parts = partsOf(p, post, tg, mediaFiles(inst, rows), rows)
   const text = parts[i]?.text ?? ''
-  return p.find?.(ctx, {
+  const found = await p.find?.(ctx, {
     i,
     key: keyOf(post, tg.channelId, i, text),
     text,
@@ -98,7 +98,12 @@ export async function find(inst: Instance, ctx: PlatformCtx, post: Post, tg: Tar
     since: shift(post.scheduledAt ?? post.createdAt, -60_000),
     done: tg.remoteParts ?? [],
   })
+  const sent = Math.max(+(post.scheduledAt ?? 0), +(post.lastTryAt ?? 0))
+  // A list may miss a new post for some minutes, and reels altogether.
+  const maybe = +inst.now() - sent < HOUR || (!i && rows.some((m) => m.kind === 'video'))
+  return found === null && p.findLags && maybe ? undefined : found
 }
+const HOUR = 3600_000
 
 /**
  * What to keep once it is found: the part is out, from the account the channel has now. Of a post

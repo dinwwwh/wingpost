@@ -309,6 +309,15 @@ export type LostItem = {
   done: string[]
 }
 
+/**
+ * What a list of the account's posts since then says of a lost item: the id of the one it is, null
+ * when there is none at all, undefined when another one may be it, its words changed there.
+ */
+export function among(list: any[], done: string[], isIt: (x: any) => boolean) {
+  const others = list.filter((x) => !done.includes(x.id))
+  return others.length ? (others.find(isIt)?.id as string | undefined) : null
+}
+
 export interface Platform {
   id: string
   name: string
@@ -426,10 +435,12 @@ export interface Platform {
   /** Where a change is taken only for a while after the post went out: how long, and its rules. */
   editLimit?: { minutes: number; rules: string }
   /**
-   * Looks up an item whose answer was lost: its id, null when it is safe to send again, undefined
-   * when it cannot tell.
+   * Looks up an item whose answer was lost: its id, null when it is not there, undefined when it
+   * cannot tell.
    */
   find?(ctx: PlatformCtx, item: LostItem): Promise<string | null | undefined>
+  /** `find` looks in a list that may miss a new post: not there may mean not yet. */
+  findLags?: boolean
   fetchReplies?(ctx: PlatformCtx, since: Date): Promise<RemoteReply[]>
   /** How often to look for replies by default, in minutes (5 if not set). */
   inboxEvery?: number

@@ -2,6 +2,7 @@ import { isIP } from 'node:net'
 
 import { isPrivateAddress } from '../../core/public-fetch'
 import {
+  among,
   ApiError,
   AuthExpiredError,
   fewAtATime,
@@ -216,7 +217,10 @@ export function lostStory(stories: { id: string; at: Date }[], { since, done }: 
   const near = stories.filter(
     ({ id, at }) => at >= since && +at < +since + 15 * 60_000 && !done.includes(id),
   )
-  return near.length === 1 ? near[0].id : undefined
+  if (near.length === 1) return near[0].id
+  // One sent later may be it, and after a day a story is gone.
+  const any = stories.some(({ id, at }) => at >= since && !done.includes(id))
+  return any || +since < Date.now() - 23 * 3600_000 ? undefined : null
 }
 
 /** A name only this machine or network can reach. */
@@ -430,17 +434,13 @@ export function metaApi(o: {
       }
   }
 
-  /** A lost post, by its words (`field`) among the newest in `list`; undefined when not there. */
+  /** A lost post, by its words (`field`) among the newest in `list`. */
   async function lost(ctx: PlatformCtx, list: string, field: string, item: LostItem) {
     const words = item.text.trim()
     if (!words) return undefined
     const { data = [] } = await api(ctx, list, { fields: `id,${field},timestamp`, limit: '10' })
-    return data.find(
-      (x: any) =>
-        new Date(x.timestamp) >= item.since &&
-        !item.done.includes(x.id) &&
-        x[field]?.trim() === words,
-    )?.id
+    const since = data.filter((x: any) => new Date(x.timestamp) >= item.since)
+    return among(since, item.done, (x) => x[field]?.trim() === words)
   }
 
   /** Where the person signs in, asking for `ctx.scopes`. */

@@ -48,7 +48,7 @@ const postInput = z.strictObject({
     )
     .describe('Channel ids, e.g. ["x", "bluesky"]'),
   text: f.text.describe(
-    'Main post text. A link to a Bluesky post, or to a post on your Mastodon server, shows there as a quote',
+    'Main post text. The first link to a Bluesky post, or to a post on your Mastodon server, shows there as a quote if its author allows it',
   ),
   overrides: z
     .record(z.string(), f.text.nullable())

@@ -406,6 +406,7 @@ export function instagramPosting(meta: MetaApi) {
     },
 
     // The first comment is not looked for.
+    findLags: true,
     async find(ctx, item) {
       if (item.i) return undefined
       const { userId } = tokenOf(ctx)

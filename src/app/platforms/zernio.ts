@@ -540,6 +540,7 @@ function through(
 
     // One Zernio still works on, or could not post, is settled by publish itself: it looks the post
     // up by the same key, and never makes it twice.
+    findLags: undefined,
     async find(ctx, { key, parts }) {
       const post = await byKey(ctx, keyOf(tokenOf(ctx).accountId, parts, key))
       return post && leg(post)?.status === 'published' ? post.id : null
