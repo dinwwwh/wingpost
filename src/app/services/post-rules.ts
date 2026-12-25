@@ -18,6 +18,7 @@ import {
   X_CASHTAG,
 } from '../platforms/count'
 import { needsPublicUrl, reachable } from '../platforms/meta'
+import { REPLY_FROM } from '../platforms/types'
 import { media, posts, postTargets } from '../schema'
 import { REPEATS } from '../time'
 import * as channels from './channels'
@@ -105,6 +106,8 @@ export const saveInput = z.object({
     })
     .nullable()
     .optional(),
+  /** Who can reply, on X, Threads and Bluesky. Null: everyone. Left out: as it was. */
+  replyFrom: z.enum(REPLY_FROM).nullable().optional(),
   /** Shown in place of the post until it is opened, on Mastodon. Left out: as it was. */
   warning: words
     .trim()

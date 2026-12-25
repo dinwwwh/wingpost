@@ -115,6 +115,10 @@ export const tagSpots = (names: string[]) =>
     y: Number((0.9 - 0.08 * Math.floor(i / 2)).toFixed(2)),
   }))
 
+/** Who can reply to a post, when not everyone: people the account follows, or people the post names. */
+export const REPLY_FROM = ['following', 'mentioned'] as const
+export type ReplyFrom = (typeof REPLY_FROM)[number]
+
 /** A song put on a reel. `only`: without the sound of the video itself. */
 export type Music = { id: string; title: string; artist: string; only: boolean }
 export type Song = Omit<Music, 'only'> & { seconds: number }
@@ -136,6 +140,8 @@ export type PublishPart = {
   trial?: boolean
   /** The song that plays with its video. Only where the platform has `music`. */
   music?: Music
+  /** Who can reply, when not everyone. Only on the first part, where the platform has `replyFrom`. */
+  replyFrom?: ReplyFrom
   /** Shown in place of this part until it is opened. Only where the platform has `warnings`. */
   warning?: string
   /**
@@ -414,6 +420,8 @@ export interface Platform {
     find(ctx: PlatformCtx, words: string): Promise<Song[]>
     link(ctx: PlatformCtx, id: string): Promise<string | null>
   }
+  /** Who can reply to a post (and its thread) can be limited. */
+  replyFrom?: boolean
   /** A post can hide behind a content warning. Its words count toward the limit. */
   warnings?: boolean
 

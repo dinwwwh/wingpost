@@ -249,6 +249,7 @@ async function uploadVideo(ctx: PlatformCtx, m: MediaFile) {
 // What each call does, in words, for its errors ("Bluesky post failed (400): ...").
 const DOING: Record<string, string> = {
   createRecord: 'post',
+  applyWrites: 'post',
   uploadBlob: 'upload',
   getServiceAuth: 'video upload',
   getRecord: 'post lookup',
@@ -351,6 +352,7 @@ async function richText(
 }
 
 const POST = 'app.bsky.feed.post'
+const GATE = 'app.bsky.feed.threadgate'
 /** Notifications that start or continue a conversation with you. */
 const REASONS = ['reply', 'mention', 'quote']
 
@@ -482,6 +484,7 @@ export const bluesky: Platform = {
   id: 'bluesky',
   name: 'Bluesky',
   short: 'bs',
+  replyFrom: true,
   limit: 300,
   maxBytes: 3000,
   about: 'Post to Bluesky with an app password.',
@@ -634,9 +637,31 @@ export const bluesky: Platform = {
       // from the server, or a gateway error when the first went through), and the post that is
       // already there counts.
       const rkey = rkeyFor(progress.key(i))
-      const r = await xrpc(ctx, 'com.atproto.repo.createRecord', {
-        body: { repo: s.did, collection: POST, rkey, record },
-      }).catch(async (e) => {
+      const send = async () => {
+        if (!part.replyFrom)
+          return xrpc(ctx, 'com.atproto.repo.createRecord', {
+            body: { repo: s.did, collection: POST, rkey, record },
+          })
+        // Who can reply is a record of its own, made in the same step: the post is never out without.
+        const rule = { following: 'followingRule', mentioned: 'mentionRule' }[part.replyFrom]
+        const gate = {
+          $type: GATE,
+          post: `at://${s.did}/${POST}/${rkey}`,
+          allow: [{ $type: `${GATE}#${rule}` }],
+          createdAt: record.createdAt,
+        }
+        const create = (collection: string, value: object) => ({
+          $type: 'com.atproto.repo.applyWrites#create',
+          collection,
+          rkey,
+          value,
+        })
+        const { results } = await xrpc(ctx, 'com.atproto.repo.applyWrites', {
+          body: { repo: s.did, writes: [create(POST, record), create(GATE, gate)] },
+        })
+        return must(results?.[0], 'Bluesky post')
+      }
+      const r = await send().catch(async (e) => {
         if (!(e instanceof ApiError && (e.status === 400 || e.status >= 500))) throw e
         return getRecord(ctx, `at://${s.did}/${POST}/${rkey}`).catch(() => Promise.reject(e))
       })

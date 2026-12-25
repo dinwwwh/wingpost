@@ -1,0 +1,147 @@
+// Who can reply to a post, on X, Threads and Bluesky.
+import { describe, expect, test } from 'bun:test'
+
+import { browser, errors, login, openBrowser, s, see, shot, track, up } from './browser'
+import {
+  type Client,
+  connectAll,
+  connectThreads,
+  connectZernio,
+  mcpClient,
+  signIn,
+  waitForPost,
+} from './harness'
+
+openBrowser()
+
+let c: Client
+const ready = async () => {
+  if (c) return c
+  c = await signIn(s, 'full', 'Laptop')
+  await connectAll(c)
+  await connectThreads(c)
+  await c.ok('settings.finishSetup')
+  return c
+}
+const send = async (post: object) => {
+  const c = await ready()
+  const p = await c.ok('posts.save', { action: 'now', ...post })
+  const out = await waitForPost(c, p.id, 'published')
+  expect(out.targets.map((t: any) => t.error)).toEqual(out.targets.map(() => null))
+  return out
+}
+/** What X got, the newest last. */
+const onX = () =>
+  up.find((x) => x.method === 'POST' && x.path === '/2/tweets').map((x) => x.body.reply_settings)
+const onThreads = () =>
+  up
+    .find((x) => x.method === 'POST' && x.path === '/v1.0/77/threads')
+    .map((x) => x.body.reply_control)
+
+describe('who can reply', () => {
+  test('only people you follow can, on the whole thread; Facebook gets it as usual', async () => {
+    await ready()
+    up.clear()
+    const out = await send({
+      channels: ['x', 'threads', 'bluesky', 'facebook'],
+      text: 'Friends only',
+      thread: ['The rest'],
+      replyFrom: 'following',
+    })
+    // The start of a thread decides for all of it.
+    expect(onX()).toEqual(['following', undefined])
+    expect(onThreads()).toEqual(['accounts_you_follow', undefined])
+    const post = out.targets.find((t: any) => t.channelId === 'bluesky').remoteId
+    expect(up.state.bskyGates.at(-1).value).toMatchObject({
+      post,
+      allow: [{ $type: 'app.bsky.feed.threadgate#followingRule' }],
+    })
+    expect(up.state.bskyGates.at(-1).uri.split('/').at(-1)).toBe(post.split('/').at(-1))
+  })
+
+  test('only people the post mentions can, or everyone', async () => {
+    await ready()
+    up.clear()
+    const channels = ['x', 'threads', 'bluesky']
+    await send({ channels, text: 'A word with you', replyFrom: 'mentioned' })
+    expect([onX(), onThreads()]).toEqual([['mentionedUsers'], ['mentioned_only']])
+    const gates = up.state.bskyGates.length
+    expect(up.state.bskyGates.at(-1).value.allow).toEqual([
+      { $type: 'app.bsky.feed.threadgate#mentionRule' },
+    ])
+    up.clear()
+    await send({ channels, text: 'A word with everyone' })
+    expect([onX(), onThreads()]).toEqual([[undefined], [undefined]])
+    expect(up.state.bskyGates).toHaveLength(gates)
+  })
+
+  test('a post whose answer from Bluesky was lost is not sent twice', async () => {
+    await ready()
+    up.clear()
+    up.fail['repo.applyWrites'] = { status: 502, body: {}, done: true }
+    await send({ channels: ['bluesky'], text: 'Once, to friends', replyFrom: 'following' })
+    const mine = [...up.state.bskyRecords.values()].filter(
+      (r: any) => r.value.text === 'Once, to friends',
+    )
+    expect(mine).toHaveLength(1)
+  })
+
+  test('through Zernio it works on X', async () => {
+    const c = await ready()
+    await connectZernio(c, 'zernio-x')
+    await send({ channels: ['zernio-x'], text: 'Through Zernio', replyFrom: 'mentioned' })
+    expect(up.state.zPosts.at(-1).platforms[0].platformOptions).toMatchObject({
+      replySettings: 'mentionedUsers',
+    })
+    await c.ok('channels.remove', { id: 'zernio-x' })
+  })
+
+  test('an AI agent sets it, and an edit that does not say leaves it so', async () => {
+    const c = await ready()
+    const { token } = await c.ok('tokens.create', { name: 'Claude', scope: 'draft' })
+    const agent = mcpClient(s.base, token)
+    const tool = async (name: string, args: object) =>
+      JSON.parse((await agent('tools/call', { name, arguments: args })).body.result.content[0].text)
+    const list: any[] = await tool('list_channels', {})
+    expect(new Set(list.filter((x) => x.who_can_reply).map((x) => x.id))).toEqual(
+      new Set(['x', 'threads', 'bluesky']),
+    )
+    const draft = await tool('create_draft', {
+      channels: ['x'],
+      text: 'A try',
+      who_can_reply: 'mentioned',
+    })
+    expect(draft.who_can_reply).toBe('mentioned')
+    const edited = await tool('update_post', { id: draft.id, text: 'Another try' })
+    expect(edited.who_can_reply).toBe('mentioned')
+    const open = await tool('update_post', { id: draft.id, who_can_reply: null })
+    expect(open.who_can_reply).toBeNull()
+  })
+
+  test('the composer offers it, and keeps it', async () => {
+    await ready()
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+    await login(page, 'write', 'Notebook')
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Post text').fill('Closed doors')
+    const offer = dialog.getByRole('button', { name: 'Who can reply' })
+    const pick = dialog.getByRole('combobox', { name: 'Who can reply' })
+    await offer.click()
+    await see(dialog.getByText('for the whole thread. You can always reply.'))
+    expect(await pick.inputValue()).toBe('following')
+    await pick.selectOption('People you mention in the post')
+    await see(dialog.getByText('Mention nobody, and nobody else can.'))
+    await shot(page, '06o-who-can-reply')
+    await dialog.getByRole('button', { name: 'Save draft' }).click()
+    await see(page.locator('.toast'), 'Draft saved')
+    await page.goto(s.base + 'queue?filter=draft')
+    await page.locator('.qrow', { hasText: 'Closed doors' }).click()
+    await see(pick)
+    expect(await pick.inputValue()).toBe('mentioned')
+    await dialog.getByRole('switch', { name: 'Who can reply' }).click()
+    await see(offer)
+    await page.close()
+    expect(errors).toEqual([])
+  })
+})

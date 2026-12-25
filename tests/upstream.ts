@@ -232,6 +232,8 @@ export function startUpstream() {
     igTokens: new Set(['ig-long']),
     // Instagram through Facebook (account 99 on Page 555): containers made, in order
     igFbContainers: [] as any[],
+    /** Who can reply to posts on Bluesky. */
+    bskyGates: [] as any[],
     igFbPosts: [] as string[],
     // A Meta configuration: signing in with one gives this token's facts, and these accounts.
     metaToken: undefined as any,
@@ -494,6 +496,21 @@ export function startUpstream() {
         }
         records.set(rkey, ref)
         return json({ uri: ref.uri, cid: ref.cid })
+      }
+      // A post and who can reply to it, in one step.
+      if (p.endsWith('com.atproto.repo.applyWrites')) {
+        const [post, gate] = body.writes
+        if (records.has(post.rkey))
+          return json({ error: 'InternalServerError', message: 'Internal Server Error' }, 500)
+        const [ref, by] = [post, gate].map((w: any) => ({
+          uri: `at://did:plc:me/${w.collection}/${w.rkey}`,
+          cid: `cid${++seq}`,
+          value: w.value,
+          indexedAt: new Date().toISOString(),
+        }))
+        records.set(post.rkey, ref)
+        state.bskyGates.push(by)
+        return json({ results: [ref, by].map(({ uri, cid }) => ({ uri, cid })) })
       }
       if (p.endsWith('com.atproto.repo.putRecord')) {
         const was = records.get(body?.rkey)

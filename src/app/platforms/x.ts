@@ -310,6 +310,7 @@ export const x: Platform = {
   threads: 'replies',
   poll: { options: 4, option: 25 },
   aiLabel: 'all',
+  replyFrom: true,
   firstComment: true,
   // X takes MP4 and MOV video, not WebM.
   media: {
@@ -393,6 +394,10 @@ export const x: Platform = {
       }
       if (part.poll)
         body.poll = { options: part.poll.options, duration_minutes: part.poll.days * 1440 }
+      if (part.replyFrom)
+        body.reply_settings = { following: 'following', mentioned: 'mentionedUsers' }[
+          part.replyFrom
+        ]
       if (i > 0) body.reply = { in_reply_to_tweet_id: ids[i - 1] }
       progress.sending(i)
       const r = await call(ctx, 'X post', 'POST', `${API}/tweets`, body).catch((e) => {
