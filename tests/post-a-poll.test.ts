@@ -258,9 +258,9 @@ describe('a post with a poll', () => {
     await page.getByRole('button', { name: 'New post', exact: true }).click()
     const dialog = page.getByRole('dialog')
     const preview = dialog.locator('.pv')
-    const add = dialog.getByRole('switch', { name: 'Add a poll' })
+    const on = dialog.getByRole('switch', { name: 'Poll' })
     await dialog.getByLabel('Post text').fill('We plan the next release.\nWhat should come first?')
-    await add.click()
+    await dialog.getByRole('button', { name: 'Poll' }).click()
     // Only channels with polls stay picked.
     expect(await dialog.getByRole('button', { name: /^Preview on/ }).count()).toBe(6)
     await see(dialog, 'A poll needs at least two answers.')
@@ -272,14 +272,14 @@ describe('a post with a poll', () => {
     await see(preview, '0 votes · 3 days left')
     await see(preview.locator('.pv-poll'), 'What should come first?')
     expect(await preview.getByText('What should come first?').count()).toBe(1)
-    await add.scrollIntoViewIfNeeded()
+    await on.scrollIntoViewIfNeeded()
     await shot(page, '06j-poll')
     await dialog.getByRole('button', { name: 'Preview on X' }).click()
     expect(await preview.locator('.pv-poll b').count()).toBe(0)
-    for (const on of ['Telegram', 'Discord', 'Mastodon', 'Threads']) {
-      await dialog.getByRole('button', { name: `Preview on ${on}` }).click()
+    for (const name of ['Telegram', 'Discord', 'Mastodon', 'Threads']) {
+      await dialog.getByRole('button', { name: `Preview on ${name}` }).click()
       await see(preview, 'Dark mode')
-      await shot(page, `06j-poll-${on}`)
+      await shot(page, `06j-poll-${name}`)
     }
 
     // Closed by accident, it is all there again.
@@ -291,8 +291,8 @@ describe('a post with a poll', () => {
     await see(page.locator('.toast'), 'Draft saved')
     await page.goto(s.base + 'queue?filter=draft')
     await page.locator('.qrow', { hasText: 'We plan the next release.' }).click()
-    await see(add)
-    expect(await add.getAttribute('aria-checked')).toBe('true')
+    await see(on)
+    expect(await on.getAttribute('aria-checked')).toBe('true')
     expect(await dialog.getByLabel('Answer 1').inputValue()).toBe('Dark mode')
     await page.close()
     expect(errors).toEqual([])

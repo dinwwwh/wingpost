@@ -316,12 +316,12 @@ describe('posting a story', () => {
       .setInputFiles({ name: 'door.png', mimeType: 'image/png', buffer: photo(1080, 1920) })
     await see(dialog.locator('.mthumb', { hasText: 'door.png' }))
     await dialog.getByRole('button', { name: 'Add to thread' }).click()
-    await dialog.getByRole('switch', { name: 'Post as a story' }).click()
+    await dialog.getByRole('button', { name: 'Story' }).click()
     // X and Bluesky have none: they are off, and what is not sent is not there.
     await see(dialog.locator('.cm-label', { hasText: 'Post to' }), '2 of 4 selected')
     expect(await dialog.getByRole('button', { name: 'Add to thread' }).count()).toBe(0)
     expect(await dialog.locator('.tpart').count()).toBe(0)
-    expect(await dialog.getByRole('switch', { name: 'Add a first comment' }).count()).toBe(0)
+    expect(await dialog.getByRole('button', { name: 'First comment' }).count()).toBe(0)
     await see(dialog.getByText('This text stays in Wingpost, as a note.'))
     await see(dialog.locator('.pv-story img'))
     expect(await dialog.locator('.pv-story').innerText()).not.toContain('Open until nine')
@@ -337,9 +337,9 @@ describe('posting a story', () => {
     // Closed by accident, it is still a story.
     await page.keyboard.press('Escape')
     await page.getByRole('button', { name: 'New post', exact: true }).click()
-    expect(
-      await dialog.getByRole('switch', { name: 'Post as a story' }).getAttribute('aria-checked'),
-    ).toBe('true')
+    expect(await dialog.getByRole('switch', { name: 'Story' }).getAttribute('aria-checked')).toBe(
+      'true',
+    )
     await dialog.getByRole('button', { name: 'Save draft' }).click()
     await see(page.locator('.toast'), 'Draft saved')
     await page.goto(s.base + 'queue?filter=draft')

@@ -366,6 +366,22 @@ describe('publishing a post', () => {
     ).toEqual([])
   })
 
+  test('a post in Vietnamese or Japanese says so on Mastodon and Bluesky, for people who pick the languages they see', async () => {
+    const said = async (text: string) => {
+      up.clear()
+      const p = await c.ok('posts.save', { channels: ['mastodon', 'bluesky'], text, action: 'now' })
+      await waitForPost(c, p.id, 'published')
+      const [toot] = up.find((x) => x.path === '/api/v1/statuses' && x.method === 'POST')
+      const [skeet] = up.find((x) => x.path.endsWith('createRecord'))
+      return [toot.body.language, skeet.body.record.langs]
+    }
+    expect(await said('Bản mới đã lên! https://example.com #release')).toEqual(['vi', ['vi']])
+    expect(await said('iOSアプリをリリースしました')).toEqual(['ja', ['ja']])
+    // The letters do not tell: the account's own language stands.
+    for (const text of ['Our new shop in Đà Nẵng is open', 'Três coisas que aprendi', '🎉'])
+      expect(await said(text)).toEqual([undefined, undefined])
+  })
+
   test('Threads gets the thread as replies, and downloads the images from a link that needs no sign-in', async () => {
     await connectThreads(c)
     const a = await upload('one.png')

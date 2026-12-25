@@ -1,4 +1,5 @@
 import { cut, withMention } from './count'
+import { languageOf } from './language'
 import {
   ApiError,
   AuthExpiredError,
@@ -246,6 +247,7 @@ export const mastodon: Platform = {
         // Unset fields are left out of the JSON.
         json: {
           status: part.text,
+          language: languageOf(part.text),
           media_ids: mediaIds.length ? mediaIds : undefined,
           in_reply_to_id: ids[i - 1],
           poll: part.poll && {
@@ -351,6 +353,7 @@ export const mastodon: Platform = {
     const { id } = await api(ctx, '/api/v1/statuses', {
       json: {
         status: withMention(this.replyMention!(replyRef), text, server(ctx).host),
+        language: languageOf(text),
         in_reply_to_id: ref.id,
         visibility: ref.visibility === 'public' ? undefined : ref.visibility,
         // Behind the same content warning, as Mastodon's own app answers.

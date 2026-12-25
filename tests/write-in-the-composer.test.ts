@@ -305,15 +305,19 @@ describe('the composer', () => {
     }
     await only('X')
     await dialog.getByLabel('Post text').fill('Read our post')
-    const fcSwitch = dialog.getByRole('switch', { name: 'Add a first comment' })
-    await fcSwitch.click()
-    await dialog.locator('#cm-fc').fill('Link: https://example.com')
-    await fcSwitch.click()
+    // The keyboard goes where the comment is written, and back to the button.
+    const addFc = dialog.getByRole('button', { name: 'First comment' })
+    await addFc.press('Enter')
+    await page.waitForFunction(() => document.activeElement?.id === 'cm-fc')
+    await page.keyboard.type('Link: https://example.com')
+    await dialog.getByRole('switch', { name: 'First comment' }).press('Space')
+    await page.waitForFunction(() => document.activeElement?.id === 'add-fc')
     await page.keyboard.press('Escape')
     await gone(dialog)
     await page.getByRole('button', { name: 'New post', exact: true }).click()
     await see(page.locator('.toast'), 'Restored your unsent post')
-    expect(await fcSwitch.getAttribute('aria-checked')).toBe('false')
+    await see(addFc)
+    expect(await dialog.locator('#cm-fc').count()).toBe(0)
     // Too long for X, then X taken off: nothing is said about X any more.
     await dialog.getByLabel('Post text').fill('a'.repeat(300))
     await see(dialog.getByRole('alert'), 'The X version is')
@@ -827,7 +831,7 @@ describe('the composer', () => {
     expect(await words.inputValue()).toBe('Read it on example.com/menu')
     expect(await cost.count()).toBe(0)
     // A first comment is a post of its own on X.
-    await dialog.getByRole('switch', { name: 'Add a first comment' }).click()
+    await dialog.getByRole('button', { name: 'First comment' }).click()
     await dialog.locator('#cm-fc').fill('https://example.com/menu')
     await see(cost, 'X charges $0.20')
     expect(await cost.getByRole('button').count()).toBe(0)
