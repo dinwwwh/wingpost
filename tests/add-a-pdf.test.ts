@@ -97,6 +97,24 @@ describe('adding a PDF', () => {
     await page.close()
   })
 
+  test('with no connection it says so, and works once there is one', async () => {
+    const page = await browser.newPage({ serviceWorkers: 'block' })
+    await login(page, 'write', 'On a train')
+    await page.goto(s.base + 'media')
+    const add = () =>
+      page
+        .locator('input[type=file]')
+        .first()
+        .setInputFiles([file('train.pdf', pdf([[200, 100, '0 0 0', 'Train']]))])
+    await page.route('**/pdf.worker.min.mjs', (r) => r.abort())
+    await add()
+    await see(page.locator('.toast'), "Can't reach Wingpost")
+    await page.unroute('**/pdf.worker.min.mjs')
+    await add()
+    await see(page.getByText('train 1.jpg').first())
+    await page.close()
+  })
+
   test('no errors in the browser console', () => {
     expect(errors).toEqual([])
   })
