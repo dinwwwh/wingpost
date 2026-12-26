@@ -49,7 +49,7 @@ const postInput = z.strictObject({
       'Channel ids, e.g. ["x", "bluesky"]. options in list_channels says what each has; a channel without one gets the post without it',
     ),
   text: f.text.describe(
-    'The main text. The first link to a Bluesky post, or to a post on your Mastodon server, shows there as a quote if its author allows it. The review_url of a post here becomes its link on each channel; it may still be scheduled, for before this one',
+    'The main text. The first link to a post on Bluesky, Threads (without media) or your Mastodon server shows there as a quote if its author allows it. The review_url of a post here becomes its link on each channel; it may still be scheduled, for before this one',
   ),
   overrides: z
     .record(z.string(), f.text.nullable())

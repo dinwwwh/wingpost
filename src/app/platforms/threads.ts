@@ -1,4 +1,5 @@
-import { cut } from './count'
+import { errMsg } from '../../core/errors'
+import { cut, firstLink, THREADS_POST } from './count'
 import {
   insights,
   mediaLink,
@@ -9,6 +10,7 @@ import {
   NotThere,
 } from './meta'
 import {
+  ApiError,
   type MediaFile,
   must,
   PartGoneError,
@@ -76,16 +78,26 @@ async function container(
   }
   if (!media.length) {
     const answers = poll?.options.map((o, i) => [`option_${'abcd'[i]}`, o])
-    const { id } = await api(
-      ctx,
-      `${user}/threads`,
-      {
-        media_type: 'TEXT',
-        ...base,
-        poll_attachment: answers && JSON.stringify(Object.fromEntries(answers)),
-      },
-      'POST',
-    )
+    const create = (quoted?: string) =>
+      api(
+        ctx,
+        `${user}/threads`,
+        {
+          media_type: 'TEXT',
+          ...base,
+          poll_attachment: answers && JSON.stringify(Object.fromEntries(answers)),
+          link_attachment: quoted,
+        },
+        'POST',
+      )
+    // A link to a post on Threads shows it as a quote. One that may not be quoted stays a link.
+    const link = poll ? undefined : firstLink(text)
+    const quoted = link && THREADS_POST.test(link) ? link : undefined
+    const { id } = await create(quoted).catch((e) => {
+      if (!quoted || !(e instanceof ApiError) || e.status !== 400) throw e
+      ctx.log('quoted post', errMsg(e))
+      return create()
+    })
     await ready(ctx, id, 'the text')
     return id
   }

@@ -135,6 +135,10 @@ export function firstLink(text: string, bare = false): string | undefined {
 /** A link to a post on Bluesky: its author (a handle or DID) and its key. */
 export const BSKY_POST = /^https?:\/\/bsky\.app\/profile\/([^/?#]+)\/post\/(\w+)/i
 
+/** A link to a post on Threads. */
+export const THREADS_POST =
+  /^https?:\/\/(?:www\.)?threads\.(?:com|net)\/(?:@[\w.]+\/post|t)\/[\w-]+/i
+
 /**
  * The id of the post a link leads to on the Mastodon server `host`: one of its own, or one from
  * another server as it shows it (https://mine.social/@ana@other.social/123).

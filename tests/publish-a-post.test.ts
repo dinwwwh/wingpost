@@ -830,6 +830,24 @@ describe('publishing a post', () => {
     await c.ok('settings.savePublicUrl', { url: s.base })
   })
 
+  test('a link to a post on Threads shows it as a quote there, unless its author allows none', async () => {
+    for (const [text, quoted] of [
+      [
+        'So true! https://www.threads.com/@ana.b/post/C8x-1',
+        'https://www.threads.com/@ana.b/post/C8x-1',
+      ],
+      ['So true! https://www.threads.net/@ana/post/noquotes', undefined],
+      ['So true! https://shop.example/@ana/post/C8x', undefined],
+    ]) {
+      up.clear()
+      const p = await c.ok('posts.save', { channels: ['threads'], text, action: 'now' })
+      await waitForPost(c, p.id, 'published')
+      const made = up.find((x) => x.method === 'POST' && x.path === '/v1.0/77/threads').at(-1)!
+      expect(made.body).toMatchObject({ text })
+      expect(made.body.link_attachment).toBe(quoted)
+    }
+  })
+
   test('a Threads video waits until Threads has processed it', async () => {
     await c.ok('settings.savePublicUrl', { url: 'https://post.example.com' })
     try {
@@ -1924,12 +1942,13 @@ describe('publishing a post', () => {
     }
   })
 
-  test('a post with a great many empty lines does not hold up the server', async () => {
+  test('a post with a great many empty lines or half links does not hold up the server', async () => {
     await connectDiscord(c)
-    const work = cpuUsed(s)
-    const text = '\n'.repeat(60_000) + 'end'
-    await c.ok('posts.check', { action: 'now', channels: ['discord'], text })
-    expect(work()).toBeLessThan(2000)
+    for (const text of [`${'\n'.repeat(60_000)}end`, 'http://'.repeat(10_000)]) {
+      const work = cpuUsed(s)
+      await c.ok('posts.check', { action: 'now', channels: ['discord'], text })
+      expect(work()).toBeLessThan(500)
+    }
   })
 
   test('Discord gets each thread post as its own message, with the images and their alt text, up to 25 MB', async () => {
