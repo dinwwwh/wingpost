@@ -72,6 +72,7 @@ import { TakedownBox } from './TakedownBox'
 const ring = (r: number | null) =>
   r === null || r > 20 ? 'ring' : r < 0 ? 'ring ring-over' : 'ring ring-warn'
 const circ = 2 * Math.PI * 8
+const KEYS = /Mac/.test(navigator.userAgent) ? '⌘ Enter' : 'Ctrl+Enter'
 export type ComposeInit = {
   id?: string
   date?: string
@@ -572,6 +573,18 @@ function Editor({
       }
     }
   }
+  // Ctrl+Enter (⌘ on a Mac) is the last button. A dialog opened from here (Library, a crop) has its
+  // own keys.
+  const onKey = React.useEffectEvent((e: KeyboardEvent) => {
+    if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey) || readOnly) return
+    if (!(e.target as Element).closest('.cm-edit')) return
+    e.preventDefault()
+    if (!held && !e.repeat && (canWrite || !partOut)) void save(canWrite ? 'schedule' : 'draft')
+  })
+  React.useEffect(() => {
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  }, [])
   /** Deletes the post; one that is out is taken down there first. `byHand`: the person did it there. */
   async function del(byHand?: boolean) {
     setBusy(true)
@@ -1472,7 +1485,13 @@ function Editor({
         ) : (
           <>
             {!partOut && (
-              <button type="button" className="btn" disabled={held} onClick={() => save('draft')}>
+              <button
+                type="button"
+                className="btn"
+                title={canWrite ? undefined : KEYS}
+                disabled={held}
+                onClick={() => save('draft')}
+              >
                 Save draft
               </button>
             )}
@@ -1492,6 +1511,7 @@ function Editor({
                 <button
                   type="button"
                   className="btn primary"
+                  title={KEYS}
                   disabled={held}
                   onClick={() => save('schedule')}
                 >
