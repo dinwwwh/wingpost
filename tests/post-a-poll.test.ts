@@ -294,6 +294,11 @@ describe('a post with a poll', () => {
     expect(await wrong({ channels: ['x', 'linkedin'], ...poll(long, 'Two') })).toEqual([
       `The poll answer “${long}” is 3 characters too long for X.`,
     ])
+    // Said once, also for two answers.
+    expect(await wrong(poll(long, long))).toEqual([
+      'Two answers of the poll are the same.',
+      `The poll answer “${long}” is 3 characters too long for X.`,
+    ])
     expect(await wrong({ channels: ['linkedin'], text: `Hello\n${'a'.repeat(141)}` })).toEqual([
       'The poll’s question (the last line of the post) is 1 character too long for LinkedIn.',
     ])

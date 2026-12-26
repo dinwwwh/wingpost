@@ -414,7 +414,8 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
     out.push(
       `${new Intl.ListFormat('en').format(names)} ${names.length > 1 ? 'take' : 'takes'} no first comment. Leave it empty.`,
     )
-  return out
+  // Two files of one name, or two equal answers, can have the same thing wrong.
+  return [...new Set(out)]
 }
 
 export function mediaRows(inst: Instance, refs: { id: string }[]) {
