@@ -245,12 +245,20 @@ describe('connecting a channel', () => {
       })
       return decodeURIComponent(r.headers.get('location')!)
     }
-    // Pressed again in another tab: the first page no longer counts.
+    // Pressed again in another tab: each page can be finished.
     const again = await start()
-    expect(await back(auth, 'code=good-code')).toContain('This sign-in was started again since.')
     expect(await back(again, 'error=access_denied')).toContain('Mastodon sign-in was cancelled.')
     expect(await back(await start(), 'code=bad-code')).toContain('The code is not valid.')
-    await back(await start(), 'code=good-code')
+    // The server was changed meanwhile: it is not handed what the first one gave.
+    const late = await start()
+    await move('other.example')
+    up.clear()
+    expect(await back(late, 'code=good-code')).toContain(
+      'The server was changed during this sign-in.',
+    )
+    expect(up.find((x) => x.path === '/oauth/token')).toEqual([])
+    await move('@me@social.example')
+    expect(await back(auth, 'code=good-code')).toContain('connected=1')
     const r = await c.ok('channels.test', { id: 'mastodon' })
     expect(r).toMatchObject({
       ok: true,
@@ -278,6 +286,10 @@ describe('connecting a channel', () => {
       keys: { server: 'other.example' },
     })
     expect(moved).toMatchObject({ connected: false, status: 'need' })
+    expect(await back(await start(), 'code=good-code')).toContain('connected=1')
+    expect((await c.ok('channels.test', { id: 'mastodon' })).channel.accountId).toBe(
+      '101@other.example',
+    )
     await connectMastodon(c)
   })
 

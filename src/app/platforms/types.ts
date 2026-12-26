@@ -461,10 +461,22 @@ export interface Platform {
 
   /** Checks the keys (and token) and returns the account. */
   test(ctx: PlatformCtx): Promise<Account>
-  /** Where to send the person to sign in. The callback brings `state` back. */
-  authorize?(ctx: PlatformCtx, redirectUri: string, state: string): Promise<string>
+  /**
+   * Where to send the person to sign in. The callback brings `state` back, and gets what was
+   * asked to `keep` for this sign-in.
+   */
+  authorize?(
+    ctx: PlatformCtx,
+    redirectUri: string,
+    state: string,
+  ): Promise<string | { url: string; keep: unknown }>
   /** Finishes OAuth; must call ctx.saveToken. */
-  callback?(ctx: PlatformCtx, params: URLSearchParams, redirectUri: string): Promise<Account>
+  callback?(
+    ctx: PlatformCtx,
+    params: URLSearchParams,
+    redirectUri: string,
+    keep?: unknown,
+  ): Promise<Account>
 
   /**
    * Sends the parts in order: the post, its thread posts (when `threads`), then the first comment

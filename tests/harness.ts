@@ -380,7 +380,9 @@ export async function connectAll(c: Client) {
 export async function connectMastodon(c: Client) {
   await have(c, 'mastodon')
   await c.ok('channels.saveKeys', { id: 'mastodon', keys: { server: 'social.example' } })
-  await signInOn(c, 'mastodon')
+  const back = await signInOn(c, 'mastodon')
+  if (!back.headers.get('location')?.includes('connected=1'))
+    throw new Error(`Mastodon sign-in refused: ${back.headers.get('location')}`)
   return c.ok('channels.test', { id: 'mastodon' })
 }
 

@@ -1148,7 +1148,7 @@ export function startUpstream() {
       }
 
       // Mastodon
-      if (host === 'social.example') {
+      if (host === 'social.example' || host === 'other.example') {
         if (p.startsWith('/@'))
           return new Response('<title>Ana (@ana@social.example)</title>', {
             headers: { 'content-type': 'text/html' },

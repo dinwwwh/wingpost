@@ -36,8 +36,8 @@ type Token = {
   scopes?: string[]
   oneByOne?: boolean
 }
-/** The app made on the server for one sign-in, until the person is back from it. */
-type App = { state: string; id: string; secret: string }
+/** The app made on a server for one sign-in, until the person is back from it. */
+type App = { origin: string; id: string; secret: string }
 const tokenOf = (ctx: PlatformCtx) => ctx.token as Token | undefined
 
 /** The server address as https://host, from "mastodon.social" or a pasted link. */
@@ -280,8 +280,8 @@ export const mastodon: Platform = {
       throw e instanceof ApiError && [404, 405].includes(e.status) ? notMastodon(ctx) : e
     })
     if (!app.client_id || !app.client_secret) throw notMastodon(ctx)
-    ctx.memo.set({ state, id: app.client_id, secret: app.client_secret } satisfies App)
-    const u = new URL('/oauth/authorize', server(ctx).origin)
+    const { origin } = server(ctx)
+    const u = new URL('/oauth/authorize', origin)
     u.search = new URLSearchParams({
       response_type: 'code',
       client_id: app.client_id,
@@ -289,17 +289,16 @@ export const mastodon: Platform = {
       scope,
       state,
     }).toString()
-    return u.toString()
+    const keep: App = { origin, id: app.client_id, secret: app.client_secret }
+    return { url: u.toString(), keep }
   },
 
-  async callback(ctx, params, redirectUri) {
+  async callback(ctx, params, redirectUri, keep) {
     signInRefused(params, 'Mastodon')
-    const app = ctx.memo.get<Partial<App>>()
-    // Connect was pressed again since, in another tab: only the last one counts.
-    if (!app?.state || app.state !== params.get('state'))
-      throw new Error(
-        'This sign-in was started again since. Finish the newer one, or connect again.',
-      )
+    const app = keep as App
+    // The code and the secret are for the server that made them.
+    if (server(ctx).origin !== app.origin)
+      throw new Error('The server was changed during this sign-in. Connect again.')
     const got = await api(ctx, '/oauth/token', {
       open: true,
       what: 'Mastodon sign-in',
@@ -312,7 +311,6 @@ export const mastodon: Platform = {
       },
     })
     const access: string = must(got.access_token, 'Mastodon sign-in')
-    ctx.memo.set({}) // used up
     ctx.saveToken({ access, scopes: got.scope?.split(' ') } satisfies Token)
     return this.test(ctx)
   },
