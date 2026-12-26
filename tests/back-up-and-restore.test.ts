@@ -1447,10 +1447,6 @@ describe('posts due since the backup a restore puts back', () => {
       expect(now.status).toBe('published')
       expect(now.targets.map((t: any) => t.remoteUrl)).toEqual(link)
       expect(now.overrides).toEqual({ discord: 'Early here' })
-      const later = serverDb(s)
-      const reposts = later.query("SELECT 1 FROM jobs WHERE kind = 'post.repost'").all()
-      later.close()
-      expect(reposts).toHaveLength(1)
       expect((await c.ok('posts.get', { id: ids.typo })).text).toBe('The plan')
       // Answered since: still answered, and finished.
       const [kept] = (await c.ok('inbox.threads', { filter: 'done' })).threads
@@ -1482,6 +1478,12 @@ describe('posts due since the backup a restore puts back', () => {
       const hooks = up.find((x) => x.method === 'POST' && x.path.startsWith('/api/webhooks/'))
       const texts = hooks.map((x) => JSON.parse(String(x.body.payload_json)).content)
       expect(texts).toEqual(['Teh plan', 'Early here', 'Second', 'Weekly'])
+      // The repost it was given since the backup still comes.
+      expect(up.state.reposts.size).toBe(0)
+      const day = serverDb(s)
+      day.run("UPDATE jobs SET run_at = 0 WHERE kind = 'post.repost'")
+      day.close()
+      await until(async () => up.state.reposts.size === 1)
     } finally {
       await s.stop()
       void up.stop()
