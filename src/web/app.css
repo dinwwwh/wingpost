@@ -1983,7 +1983,7 @@ button.mday-more:hover {
   border: 0;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.9);
-  color: var(--text);
+  color: #1f1b16;
   cursor: pointer;
 }
 .pvi-next {
@@ -2874,4 +2874,92 @@ textarea,
 /* One arrow is enough. */
 .qrow:has(+ .icon) .qr-go {
   display: none;
+}
+
+/* On a device set to dark: the same paper and ink the other way round. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+  }
+  .root {
+    --bg: #171411;
+    --panel: #1f1b17;
+    --panel2: #1b1815;
+    --panel-side: #1b1814;
+    --line: #342e27;
+    --line-soft: #2a251f;
+    --line2: #443c33;
+    --line3: #655a4d;
+    --text: #f1ece3;
+    --text2: #cfc7ba;
+    --muted: #a89f91;
+    --ph: #7d7467;
+    --hover: #28231d;
+    --sel: #342d25;
+    --field: #1b1815;
+    --ac: #ea7a42;
+    --ac-hover: #f18c58;
+    --acText: #1f130b;
+    --ring: rgba(234, 122, 66, 0.3);
+    --link: #f0935f;
+    --sw: #574d41;
+    --warn: #e2a84b;
+    --ok: #74c294;
+    --danger: #f39182;
+    --err-bg: #3a1f1a;
+    --sch-bg: #3d2617;
+    --sch-fg: #f6b08a;
+    --dr-bg: #2e2822;
+    --dr-fg: #c2b9ab;
+    --pub-bg: #1c3125;
+    --pub-fg: #86cfa3;
+    --ev-s-bg: #33221a;
+    --ev-s-bd: #6e4028;
+    --ev-s-fg: #f7c6a9;
+    --ev-p-bg: #231f1a;
+    --today: rgba(234, 122, 66, 0.06);
+    --now: #ea7a42;
+    --term: #0f0d0b;
+    --scrim: rgba(0, 0, 0, 0.6);
+    --toast: #f1ece3;
+    --toastText: #1f1b16;
+    --shadow-lg: 0 20px 60px rgba(0, 0, 0, 0.5);
+    --btn-bg: #28231d;
+    --seg-bg: #28231d;
+    --seg-on: #3d352c;
+    --av-bg: #342d25;
+    --bubble: #2a251f;
+    --ph-bg: #28231d;
+  }
+  .tile {
+    background: color-mix(in srgb, var(--c) 30%, #1f1b17);
+    color: color-mix(in srgb, var(--c) 40%, #fff);
+  }
+  .t-x,
+  .t-threads {
+    --c: #8a8174;
+  }
+  .ev-failed,
+  .ag-failed,
+  .mev-failed,
+  .ev-deleting,
+  .mev-deleting,
+  .ag-deleting,
+  .fail-bar,
+  .fail-box,
+  .lg-f::before {
+    border-color: #70362c;
+  }
+  .prow-on .st-ok {
+    color: var(--ok);
+  }
+  .prow-on .st-need {
+    color: var(--warn);
+  }
+  .nav-f,
+  .c-step-n,
+  .vs-on .vs-n,
+  .vs-done .vs-n {
+    color: var(--bg);
+  }
 }
