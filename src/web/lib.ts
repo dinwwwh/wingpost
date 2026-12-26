@@ -211,7 +211,7 @@ export async function subscribe(reg: ServiceWorkerRegistration, what = hears()) 
   return api.push.subscribe({ endpoint: j.endpoint, keys: j.keys, hears: what })
 }
 
-export type PushStatus = 'insecure' | 'unsupported' | 'needs-install' | 'off' | 'on' | 'denied'
+type PushStatus = 'insecure' | 'unsupported' | 'needs-install' | 'off' | 'on' | 'denied'
 
 /** What the browser allows, known before asking it about a subscription. */
 export function pushStart(): PushStatus {

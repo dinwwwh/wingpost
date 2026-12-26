@@ -137,16 +137,16 @@ describe('backups', () => {
     // Once saved, the secret need not be typed again.
     expect((await c.ok('backup.test', { ...saved.storage })).ok).toBe(true)
 
-    // Without a password: a plain tar of the database and media.
+    // Without a password: a plain tar of the database, and the photo beside it.
     const plain = await c.ok('backup.now')
     expect(plain.name).toMatch(/^wingpost-\d{8}-\d{6}\.tar$/)
     const plainFile = join(tmp('wp-s3'), plain.name)
     await Bun.write(plainFile, s3.objects.get(`wingpost/${plain.name}`)!)
-    // The photo with its small copy, made when it was uploaded.
+    // Inside is the photo's small copy, made when it was uploaded.
     expect(tarList(plainFile).toSorted()).toEqual(
-      ['wingpost.sqlite', m.path as string, `${m.path}.thumb.webp`].toSorted(),
+      ['wingpost.sqlite', 'files.json', `${m.path}.thumb.webp`].toSorted(),
     )
-    expect(tarCat(plainFile, m.path).length).toBeGreaterThan(0)
+    expect(s3.objects.get(`wingpost/${m.path}`)!.length).toBeGreaterThan(0)
 
     // With a password: encrypted on the way out (age format), and the password is never shown.
     await c.ok('backup.saveStorage', {
@@ -191,7 +191,11 @@ describe('backups', () => {
     const cliB = await s.cli('backup')
     expect(cliB.code).toBe(0)
     const latest = cliB.out.trim()
-    expect([...s3.objects.keys()]).toEqual([`wingpost/${latest}`])
+    // The photo as sent before there was a password goes too.
+    expect([...s3.objects.keys()]).toEqual([
+      expect.stringMatching(/^wingpost\/media\/.+\.png\.\w{8}\.age$/),
+      `wingpost/${latest}`,
+    ])
     st = await c.ok('backup.state')
     expect(st.error).toBe(null)
     expect((await c.ok('state')).backupFailing).toBe(null)
@@ -615,8 +619,10 @@ describe('backups', () => {
     const clip = randomBytes(30 * 1024 * 1024)
     for (let i = 0; i < 10; i++) writeFileSync(join(dir, `clip${i}.mp4`), clip)
     const rise = memoryRise(s)
-    const b = await c.ok('backup.now')
-    expect(b.size).toBeGreaterThan(300 * 1024 * 1024)
+    await c.ok('backup.now')
+    expect([...s3.objects.values()].reduce((n, o) => n + o.length, 0)).toBeGreaterThan(
+      300 * 1024 * 1024,
+    )
     expect(rise()).toBeLessThan(150)
     await s.stop()
     void s3.stop()
@@ -962,7 +968,7 @@ describe('backups', () => {
       db.run('PRAGMA wal_checkpoint(TRUNCATE)')
       const { rootpage } = db
         .query<{ rootpage: number }, []>(
-          "SELECT rootpage FROM sqlite_master WHERE name = 'followers'",
+          "SELECT rootpage FROM sqlite_master WHERE name = 'mcp_log'",
         )
         .get()!
       const { page_size } = db.query<{ page_size: number }, []>('PRAGMA page_size').get()!
@@ -973,6 +979,8 @@ describe('backups', () => {
 
       s = await startServer({ dataDir: s.dataDir })
       c = await signIn(s, 'full', 'Owner')
+      // What cannot be read says why, not only that something went wrong.
+      expect(await c.err('mcp.state')).toContain('The database is damaged')
       const refused = await c.call('backup.now')
       expect(refused.status).toBe(400)
       expect(refused.error.message).toStartWith('The database is damaged')
@@ -982,6 +990,12 @@ describe('backups', () => {
       const cli = await runCli(s.dataDir, 'backup', join(tmp('wp-file'), 'b.tar'))
       expect(cli.code).toBe(1)
       expect(cli.err).toContain('The database is damaged')
+      // As it says: the good one is restored from Settings, and backups work again.
+      await c.ok('backup.restore', { name: good.name })
+      await s.proc.exited
+      s = await startServer({ dataDir: s.dataDir })
+      c = await signIn(s, 'full', 'Owner')
+      expect((await c.ok('backup.now')).size).toBeGreaterThan(0)
     } finally {
       await s.stop()
       void s3.stop()

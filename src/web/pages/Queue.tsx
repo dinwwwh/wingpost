@@ -44,6 +44,7 @@ import {
   Tile,
   useFocusNew,
   useMinute,
+  useOneAtATime,
   useSettled,
 } from '../ui'
 import { Sheet } from './Sheet'
@@ -182,15 +183,18 @@ export function Queue() {
       : null
   }
   const moved = React.useRef<string>(null)
-  const sooner = async (id: string) => {
-    const other = before(id)
-    if (!other) return
-    moved.current = id
-    await act(
-      api.posts.swap({ id, with: other }),
-      (p) => `Moved up: it goes out ${whenInText(p.scheduledAt!, tz)}`,
-    )
-  }
+  // Until the list is fresh, a second press would trade with the same post: back again.
+  const [, oneMove] = useOneAtATime()
+  const sooner = (id: string) =>
+    oneMove(async () => {
+      const other = before(id)
+      if (!other) return
+      moved.current = id
+      await act(
+        api.posts.swap({ id, with: other }),
+        (p) => `Moved up: it goes out ${whenInText(p.scheduledAt!, tz)}`,
+      )
+    })
   // Moved to another day, its button is a new one: the keyboard goes along.
   React.useEffect(() => {
     if (!moved.current || document.activeElement !== document.body) return

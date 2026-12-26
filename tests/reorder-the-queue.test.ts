@@ -34,14 +34,26 @@ test('a post in the queue is moved up, trading times with the one before it', as
   await see(up('Second'), '')
   expect(await up('First').getAttribute('aria-disabled')).toBe('true')
   await shot(page, 'queue-order')
-  // From another day, twice in a row with the keyboard.
+  // From another day, twice in a row with the keyboard. Pressed again before the list is fresh, it
+  // does not trade back.
+  let slow = true
+  await page.route('**/api/rpc/posts/list*', async (r) => {
+    if (slow) await Bun.sleep(400)
+    await r.continue()
+  })
   await up('Third').press('Enter')
+  await see(page.locator('.toast').first(), 'Moved up: it goes out')
+  await page.keyboard.press('Enter')
+  slow = false
   await see(page.locator('.toast').first(), 'Moved up: it goes out')
   expect(await order()).toEqual([
     ['First', times[0]],
     ['Third', times[1]],
     ['Second', times[2]],
   ])
+  // The list is fresh, and the focus went along.
+  const rows = () => page.locator('.qrow').allInnerTexts()
+  await until(async () => (await rows())[1]?.includes('Third'))
   await until(() => page.evaluate(() => document.activeElement?.ariaLabel === 'Move up: Third'))
   await page.keyboard.press('Enter')
   await until(async () => (await up('Third').getAttribute('aria-disabled')) === 'true')

@@ -10,7 +10,7 @@ const URL_OF = 'push.hook'
 const ERROR = 'push:hook:error'
 const HEARS_IT = 'push:hook:hears'
 
-export type HookMessage = { title: string; body: string; url?: string; links?: string[] }
+type HookMessage = { title: string; body: string; url?: string; links?: string[] }
 
 /** Whether it is set, never where, and what is sent there. */
 export const status = (inst: Instance) => ({
