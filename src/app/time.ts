@@ -101,3 +101,7 @@ export function nextRepeat(at: Date, repeat: Repeat, tz: string, after: Date): D
   }
   return null
 }
+
+/** The days a week starts at, somewhere in the world. */
+export const WEEK_STARTS = ['Monday', 'Sunday', 'Saturday'] as const
+export type WeekStart = (typeof WEEK_STARTS)[number]

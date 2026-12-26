@@ -39,7 +39,7 @@ import * as share from './services/share'
 import * as slots from './services/slots'
 import * as texts from './services/texts'
 import { votes } from './services/votes'
-import { isDate, zoneName } from './time'
+import { isDate, WEEK_STARTS, zoneName } from './time'
 
 const read = authed('read')
 const draft = authed('draft')
@@ -98,6 +98,7 @@ const appRouter = {
           workspaceName: z.string().transform(settings.oneLine).pipe(z.string().max(80)).optional(),
           timezone: z.string().optional(),
           defaultTime: z.string().optional(),
+          weekStart: z.enum(WEEK_STARTS).optional(),
         }),
       )
       .handler(({ input, context }) => {
@@ -107,6 +108,7 @@ const appRouter = {
           r.workspaceName !== before.workspaceName && `the workspace name to “${r.workspaceName}”`,
           r.timezone !== before.timezone && `the time zone to ${r.timezone}`,
           r.defaultTime !== before.defaultTime && `the default posting time to ${r.defaultTime}`,
+          r.weekStart !== before.weekStart && `the first day of the week to ${r.weekStart}`,
         ].filter((x) => x !== false)
         if (changed.length)
           context.inst.audit.add(

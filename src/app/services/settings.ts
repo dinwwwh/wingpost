@@ -1,19 +1,25 @@
 import type { Actor } from '../../core/auth/provider'
 import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
-import { isTime, zoneName } from '../time'
+import { isTime, type WeekStart, zoneName } from '../time'
 import { forgetAll } from './push'
 
 // The server's own zone, the default until one is picked. Worked out once.
 const HOST_TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
 
-export type General = { workspaceName: string; timezone: string; defaultTime: string }
+export type General = {
+  workspaceName: string
+  timezone: string
+  defaultTime: string
+  weekStart: WeekStart
+}
 
 export function general(inst: Instance): General {
   return {
     workspaceName: inst.settings.get('workspaceName', 'My workspace'),
     timezone: tz(inst),
     defaultTime: inst.settings.get('defaultTime', '09:00'),
+    weekStart: inst.settings.get('weekStart', 'Monday'),
   }
 }
 
@@ -30,6 +36,7 @@ export function saveGeneral(inst: Instance, g: Partial<General>) {
       inst.settings.set('workspaceName', oneLine(g.workspaceName).slice(0, 80) || 'My workspace')
     if (zone) inst.settings.set('timezone', zone)
     if (g.defaultTime !== undefined) inst.settings.set('defaultTime', g.defaultTime)
+    if (g.weekStart !== undefined) inst.settings.set('weekStart', g.weekStart)
   })
   return general(inst)
 }

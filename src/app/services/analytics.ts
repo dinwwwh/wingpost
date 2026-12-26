@@ -12,7 +12,7 @@ import { readFailed, resting } from './background'
 import * as channels from './channels'
 import * as fans from './followers'
 import { channelText, get } from './posts'
-import { tz } from './settings'
+import { general, tz } from './settings'
 
 /**
  * How long fetched numbers are shown as they are, so looking again soon costs nothing. Posts
@@ -318,7 +318,9 @@ export async function report(
     days.push({ date: addDays(first, i), impressions: 0, engagements: 0 })
   const dayIdx = new Map(days.map((d, i) => [d.date, i]))
   // By when posts went out. For a typical post, so the time most posts go out at does not look the best.
-  const sent = DOWS.map(() => BLOCKS.map(() => slot()))
+  const start = DOWS.indexOf(general(inst).weekStart.slice(0, 3))
+  const dows = [...DOWS.slice(start), ...DOWS.slice(0, start)]
+  const sent = dows.map(() => BLOCKS.map(() => slot()))
   const hours = BLOCKS.map(() => slot())
   for (const r of cur) {
     const z = zoned(r.publishedAt, zone)
@@ -328,7 +330,7 @@ export async function report(
       days[i].engagements += eng(r)
     }
     const block = Math.floor(z.hour / 3)
-    for (const x of [sent[DOWS.indexOf(z.weekday)][block], hours[block]])
+    for (const x of [sent[dows.indexOf(z.weekday)][block], hours[block]])
       x.set(r.postId, (x.get(r.postId) ?? 0) + eng(r))
   }
 
@@ -380,7 +382,7 @@ export async function report(
     days,
     /** Engagements of a typical post, by when it went out, and how many posts that was. */
     heat: {
-      dows: DOWS,
+      dows,
       blocks: BLOCKS,
       cells: sent.map((row) => row.map(typical)),
       posts: sent.map((row) => row.map((x) => x.size)),

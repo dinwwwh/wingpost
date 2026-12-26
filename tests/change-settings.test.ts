@@ -1295,6 +1295,35 @@ describe('what each control in Settings saves', () => {
     void s3.stop()
   })
 
+  test('the day the week starts on, for the Calendar and Analytics', async () => {
+    await page.goto(s.base + 'calendar?d=2026-12-16')
+    const days = async (sel: string) => {
+      await see(page.locator(sel).first())
+      return (await page.locator(sel).allInnerTexts()).map((x) => x.trim().toLowerCase()).join(' ')
+    }
+    const first = 'Dec 14 – 20, 2026'
+    await see(page.getByText(first))
+    expect(await days('.dh-dow')).toBe('mon tue wed thu fri sat sun')
+    await page.goto(s.base + 'settings/general')
+    await page.getByLabel('Week starts on').selectOption('Sunday')
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    await see(page.locator('.toast'), 'Settings saved')
+    await page.goto(s.base + 'calendar?d=2026-12-16')
+    await see(page.getByText('Dec 13 – 19, 2026'))
+    expect(await days('.dh-dow')).toBe('sun mon tue wed thu fri sat')
+    await page.getByRole('button', { name: 'Month' }).click()
+    expect(await days('.calm-dow')).toBe('sun mon tue wed thu fri sat')
+    // December 1 is a Tuesday: the third cell.
+    expect(await days('.mday-num')).toStartWith('29 30 1 2')
+    await page.getByRole('button', { name: 'Week', exact: true }).click()
+    await page.goto(s.base + 'analytics')
+    expect(await days('.hm-day')).toBe('sun mon tue wed thu fri sat')
+    expect((await c.ok('audit.list', { action: 'settings.general' }))[0].summary).toBe(
+      'Changed the first day of the week to Sunday',
+    )
+    await c.ok('settings.saveGeneral', { weekStart: 'Monday' })
+  })
+
   test('how many backups to keep, how often, and a password taken off', async () => {
     await page.goto(s.base + 'settings/backup')
     await page.getByLabel('Keep').selectOption('30')
