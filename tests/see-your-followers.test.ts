@@ -15,6 +15,7 @@ import {
   mcpClient,
   serverDb,
   signIn,
+  until,
 } from './harness'
 
 openBrowser()
@@ -121,5 +122,19 @@ describe('followers', () => {
     expect(await ids()).not.toContain('telegram')
     expect(await ids()).toContain('telegram')
     expect(errors).toEqual([])
+  })
+
+  test('two devices that open Analytics at the same moment both see the count', async () => {
+    const c = await ready()
+    await c.ok('channels.remove', { id: 'telegram' })
+    await connectTelegram(c)
+    up.clear()
+    const asked = until(
+      async () => up.find((x) => x.path.endsWith('/getChatMemberCount')).length === 2,
+    )
+    up.fail['getChatMemberCount'] = { status: 200, body: {}, lost: true, until: asked }
+    const both = await Promise.all([report('telegram'), report('telegram')])
+    delete up.fail['getChatMemberCount']
+    expect(both.map(([x]: any) => x.count)).toEqual([1300, 1300])
   })
 })
