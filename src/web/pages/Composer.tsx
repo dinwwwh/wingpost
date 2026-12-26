@@ -43,7 +43,17 @@ import {
   zoned,
 } from '../lib'
 import { isPdf } from '../pdf'
-import { act, ConfirmButton, Icon, Modal, notConnected, Tile, toast, toastError } from '../ui'
+import {
+  act,
+  ConfirmButton,
+  Icon,
+  Modal,
+  notConnected,
+  Tile,
+  toast,
+  toastError,
+  useUndo,
+} from '../ui'
 import {
   asSaved,
   files,
@@ -301,6 +311,7 @@ function Editor({
   /** New text for a published post, by channel id, while it is being changed. */
   const [newWords, setNewWords] = React.useState<Record<string, string> | null>(null)
   const [busy, setBusy] = React.useState(false)
+  const undo = useUndo()
   const { percent, upload, cancel, fetching, fromLink } = useUploads()
   const uploading = percent !== null || fetching
   const held = busy || uploading
@@ -937,8 +948,11 @@ function Editor({
                       type="button"
                       className="ghost"
                       onClick={() => {
-                        const { [tab]: _, ...rest } = ov
+                        const { [tab]: own, ...rest } = ov
                         setOv(rest)
+                        undo(`${tabC?.name} gets the main text`, () =>
+                          setOv((ov) => ({ ...ov, [tab]: own })),
+                        )
                       }}
                     >
                       <Icon n="undo" /> Use main text
@@ -1089,6 +1103,18 @@ function Editor({
                                   .filter((m) => m.part !== part)
                                   .map((m) => (m.part! > part ? { ...m, part: m.part! - 1 } : m)),
                               )
+                              if (empty) return
+                              const files = media.filter((m) => m.part === part)
+                              undo(`Post ${n} removed`, () => {
+                                setThread((all) => all.toSpliced(i, 0, t))
+                                setMedia((all) => [
+                                  ...all.filter((m) => (m.part ?? 0) < part),
+                                  ...files,
+                                  ...all
+                                    .filter((m) => (m.part ?? 0) >= part)
+                                    .map((m) => ({ ...m, part: m.part! + 1 })),
+                                ])
+                              })
                             }}
                           >
                             <Icon n="x" />
