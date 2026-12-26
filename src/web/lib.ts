@@ -343,6 +343,11 @@ export function clock(t: string) {
   const n = Number(h)
   return H24 ? `${pad(n)}:${m}` : `${n % 12 || 12}:${m} ${n < 12 ? 'AM' : 'PM'}`
 }
+/** Words the server wrote, with their times of day as this browser shows them. Quoted ones stay. */
+export const ownClock = (words: string) =>
+  words.replace(/“[^”]*”|\b(\d{1,2}):(\d\d) ([AP])M\b/g, (all, h, m, half) =>
+    h ? clock(`${(Number(h) % 12) + (half === 'P' ? 12 : 0)}:${m}`) : all,
+  )
 export const hourLabel = (h: number) =>
   H24 ? `${pad(h)}:00` : `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`
 
