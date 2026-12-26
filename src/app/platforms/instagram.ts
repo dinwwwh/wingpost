@@ -8,6 +8,7 @@ import {
   type MetaToken,
   metricsOf,
   NotThere,
+  onAccount,
 } from './meta'
 import {
   ApiError,
@@ -430,6 +431,12 @@ export function instagramPosting(meta: MetaApi) {
         data.map((x: any) => ({ id: x.id, at: new Date(x.timestamp) })),
         item,
       )
+    },
+
+    async posts(ctx) {
+      const fields = 'id,caption,permalink,timestamp,media_type'
+      const path = `${tokenOf(ctx).userId}/media`
+      return onAccount((await api(ctx, path, { fields, limit: '100' })).data, 'caption')
     },
 
     async profile(ctx) {

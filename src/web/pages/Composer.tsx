@@ -1005,7 +1005,15 @@ function Editor({
                       ? `Goes to ${names(mainC)}. The others have their own version.`
                       : 'Every channel has its own version, so this text is not sent.'}
             </p>
-            {post?.filesWere && !post.media.length && (
+            {post?.outside && (
+              <p className="muted small">
+                Made outside Wingpost
+                {post.filesWere &&
+                  `, so its ${post.filesWere === 'photos' ? 'photos are' : `${post.filesWere} is`} only on the channel`}
+                .
+              </p>
+            )}
+            {post?.filesWere && !post.outside && !post.media.length && (
               <p className="muted small">
                 {post.filesWere === 'photos'
                   ? 'Its photos were deleted here. They are still on the channel.'

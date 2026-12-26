@@ -11,6 +11,7 @@ import {
   type Metrics,
   must,
   named,
+  type OnAccount,
   PartGoneError,
   peekJson,
   pickMedia,
@@ -495,6 +496,35 @@ export const mastodon: Platform = {
   followers: async (ctx) =>
     (await api(ctx, '/api/v1/accounts/verify_credentials', { what: 'Mastodon followers' }))
       .followers_count,
+
+  async posts(ctx) {
+    const out: OnAccount[] = []
+    let last = ''
+    // At most 40 a page.
+    for (let page = 0; page < 3; page++) {
+      const list: any[] = await api(
+        ctx,
+        `/api/v1/accounts/${tokenOf(ctx)?.id}/statuses?exclude_reblogs=true&exclude_replies=true&limit=40${last && `&max_id=${last}`}`,
+        { what: 'Mastodon posts' },
+      )
+      for (const s of list) {
+        // A message to some people is no post.
+        if (s.visibility === 'direct') continue
+        const [file, more] = s.media_attachments ?? []
+        out.push({
+          id: s.id,
+          url: s.url,
+          at: new Date(s.created_at),
+          text: plain(s.content),
+          files: file && (file.type !== 'image' ? 'video' : more ? 'photos' : 'photo'),
+        })
+      }
+      const next = list.at(-1)?.id
+      if (!next || next === last) break
+      last = next
+    }
+    return out
+  },
 
   async metrics(ctx, ids) {
     const out: Record<string, Metrics> = {}

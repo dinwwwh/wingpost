@@ -31,6 +31,7 @@ import * as mcp from './services/mcp'
 import * as signIn from './services/mcp-sign-in'
 import * as media from './services/media'
 import * as music from './services/music'
+import * as outside from './services/outside'
 import * as people from './services/people'
 import * as rules from './services/post-rules'
 import * as posts from './services/posts'
@@ -538,6 +539,10 @@ const appRouter = {
         }),
       )
       .handler(({ input, context }) => labels.change(context.inst, context.actor, input)),
+    /** Adds the account's posts that were not made here, so Analytics counts them. */
+    bringIn: write
+      .input(z.object({ channel: z.string() }))
+      .handler(({ input, context }) => outside.bringIn(context.inst, context.actor, input.channel)),
     toDrafts: write
       .input(z.object({ ids: postIds }))
       .handler(({ input, context }) => many.toDrafts(context.inst, context.actor, input.ids)),

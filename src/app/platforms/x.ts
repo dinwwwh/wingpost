@@ -561,6 +561,42 @@ export const x: Platform = {
     (await call(ctx, 'X followers', 'GET', `${API}/users/me?user.fields=public_metrics`)).data
       ?.public_metrics?.followers_count,
 
+  // $0.001 or $0.005 each in December 2026, for 100 at most.
+  postsCost: 'at most $0.50 of your credits',
+  async posts(ctx, since) {
+    const { userId, username } = tokenOf(ctx)
+    const q = new URLSearchParams({
+      'max_results': '100',
+      'exclude': 'replies,retweets',
+      'tweet.fields': 'created_at,note_tweet,entities,attachments',
+      ...(since && { start_time: since.toISOString() }),
+    })
+    const url = `${API}/users/${userId}/tweets?${q}`
+    const { data = [] } = await call(ctx, 'X posts', 'GET', url)
+    return data.map((t: any) => {
+      // A photo's key begins with 3, a film's with 7 or 13, a GIF's with 16.
+      const keys: string[] = t.attachments?.media_keys ?? []
+      let text = fullText(t)
+      // Short links as they were written. The one X adds for photos and videos goes.
+      for (const l of [...(t.entities?.urls ?? []), ...(t.note_tweet?.entities?.urls ?? [])])
+        text = text.replaceAll(l.url, l.media_key ? '' : (l.expanded_url ?? l.url))
+      return {
+        id: t.id,
+        url: `https://x.com/${username ?? 'i'}/status/${t.id}`,
+        at: new Date(t.created_at),
+        text: text.trim(),
+        files:
+          keys.length === 0
+            ? undefined
+            : !keys[0].startsWith('3_')
+              ? 'video'
+              : keys.length > 1
+                ? 'photos'
+                : 'photo',
+      }
+    })
+  },
+
   async metrics(ctx, ids) {
     const out: Record<string, Metrics> = {}
     const keep = (posts: any[] = []) => {

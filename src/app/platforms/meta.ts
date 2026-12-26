@@ -11,6 +11,7 @@ import {
   type MediaFile,
   type Metrics,
   must,
+  type OnAccount,
   PartlyRead,
   peekJson,
   type PlatformCtx,
@@ -544,3 +545,15 @@ export async function metricsOf(
   })
   return out
 }
+
+/** Posts as Threads and Instagram list them; `words` is the field with their text. */
+export const onAccount = (data: any[] = [], words: 'text' | 'caption'): OnAccount[] =>
+  data.map((x) => ({
+    id: x.id,
+    url: x.permalink,
+    at: new Date(x.timestamp),
+    text: x[words] ?? '',
+    files: ({ IMAGE: 'photo', VIDEO: 'video', CAROUSEL_ALBUM: 'photos' } as const)[
+      x.media_type as string
+    ],
+  }))
