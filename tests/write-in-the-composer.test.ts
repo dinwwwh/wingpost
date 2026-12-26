@@ -67,6 +67,31 @@ describe('the composer', () => {
     await page.close()
   })
 
+  test('Ctrl+Enter schedules the post from the keyboard; with Draft access it saves a draft', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await connectAll(c)
+    await c.ok('settings.finishSetup')
+    for (const [scope, status, said] of [
+      ['write', 'scheduled', 'Scheduled for'],
+      ['draft', 'draft', 'Draft saved'],
+    ] as const) {
+      const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+      await login(page, scope, `Keyboard ${scope}`)
+      await page.getByRole('button', { name: 'New post', exact: true }).click()
+      const dialog = page.getByRole('dialog')
+      const text = dialog.getByLabel('Post text')
+      await text.fill(`Typed with ${scope}`)
+      await text.press('Control+Enter')
+      await see(page.locator('.toast'), said)
+      await gone(dialog)
+      const posts = await c.ok('posts.list', { status: [status] })
+      const mine = posts.filter((p: { text: string }) => p.text === `Typed with ${scope}`)
+      expect(mine).toHaveLength(1)
+      await c.ok('posts.remove', { id: mine[0].id })
+      await page.close()
+    }
+  })
+
   test('a long post scrolls inside the composer, and its buttons stay in view, even on the smallest phone', async () => {
     const api = await signIn(s, 'full', 'API')
     await connectAll(api)
