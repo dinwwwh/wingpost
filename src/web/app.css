@@ -134,6 +134,10 @@ a.ghost {
   margin-top: 6px;
 }
 
+.cd-inbox p + .btn {
+  margin-top: 12px;
+}
+
 /* Under the calendar: how to move a post, and at the other end what the colours mean. */
 .cal-hint {
   display: flex;

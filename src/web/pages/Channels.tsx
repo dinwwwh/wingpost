@@ -256,7 +256,7 @@ function Detail({
   onToggle: (v: boolean) => Promise<unknown>
   box: React.Ref<HTMLDivElement>
 }) {
-  const { canFull, tz } = useApp()
+  const { canFull, canWrite, tz } = useApp()
   const title = React.useRef<HTMLHeadingElement>(null)
   // The fields as opened or last saved here: only what was changed since is sent, so a change
   // made on another device meanwhile stays.
@@ -525,7 +525,42 @@ function Detail({
           <PostAs c={c} />
         )}
       {c.enabled && c.inbox && <InboxEvery c={c} />}
+      {canWrite && c.enabled && c.status === 'ok' && <AddToPosts c={c} />}
       {canFull && <Remove c={c} />}
+    </div>
+  )
+}
+
+/** An account connected later: the posts already scheduled can go there too. */
+function AddToPosts({ c }: { c: Channel }) {
+  const n = useQuery(orpc.posts.countWithout.queryOptions({ input: { channel: c.id } })).data
+  const [, one] = useOneAtATime()
+  if (!n) return null
+  return (
+    <div className="cd-inbox">
+      <p className="muted small">
+        {n === 1
+          ? `1 scheduled post does not go to ${c.name} yet. Add it, and the post goes out there too, at the same time.`
+          : `${n} scheduled posts do not go to ${c.name} yet. Add it, and they go out there too, at the same times. A post that does not fit stays as it is.`}
+      </p>
+      <ConfirmButton
+        className="btn sm"
+        again={`Click again to add ${plural(n, 'post')}`}
+        onConfirm={() =>
+          void one(() =>
+            act(api.posts.addChannel({ channel: c.id }), ({ added, left, why }) =>
+              [
+                added && `Added ${c.name} to ${plural(added, 'post')}.`,
+                left && `${plural(left, 'post')} left as before. ${why[0]}`,
+              ]
+                .filter(Boolean)
+                .join(' '),
+            ),
+          )
+        }
+      >
+        Add to {n === 1 ? 'this post' : 'these posts'}
+      </ConfirmButton>
     </div>
   )
 }

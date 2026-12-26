@@ -541,6 +541,60 @@ export function scheduleAll(inst: Instance, actor: Actor, ids: string[]) {
   return { scheduled: drafts.length - left.length, why: [...new Set(left)] }
 }
 
+/** Scheduled posts that do not go to a channel, and of which nothing is out (or may be) yet. */
+const waitingWithout = (inst: Instance, channel: string) =>
+  and(
+    eq(posts.status, 'scheduled'),
+    notInArray(
+      posts.id,
+      inst.db
+        .select({ id: postTargets.postId })
+        .from(postTargets)
+        .where(
+          or(
+            eq(postTargets.channelId, channel),
+            eq(postTargets.status, 'published'),
+            isNotNull(postTargets.remoteId),
+            isNotNull(postTargets.sending),
+          ),
+        ),
+    ),
+  )
+
+export const countWithout = (inst: Instance, channel: string) =>
+  inst.db.$count(posts, waitingWithout(inst, channel))
+
+/** Sends those posts to the channel too, each at its own time. One that does not fit is left as it is. */
+export function addChannel(inst: Instance, actor: Actor, channel: string) {
+  const name = channels.nameOf(inst, channels.row(inst, channel).id)
+  const all = load(inst, inst.db.select().from(posts).where(waitingWithout(inst, channel)).all())
+  const left: string[] = []
+  for (const p of all)
+    try {
+      store(
+        inst,
+        {
+          ...p,
+          channels: [...p.channels, channel],
+          media: p.media.map(({ id, alt, part, skip }) => ({ id, alt, part, skip })),
+          action: 'schedule',
+        },
+        actor.name,
+      )
+    } catch (e) {
+      if (!(e instanceof UserError)) throw e
+      left.push(e.message)
+    }
+  const added = all.length - left.length
+  if (added)
+    inst.audit.add(
+      actor,
+      'post.schedule',
+      `Added ${name} to ${added === 1 ? 'a scheduled post' : `${added} scheduled posts`}`,
+    )
+  return { added, left: left.length, why: [...new Set(left)] }
+}
+
 /** The parts of a thread already out on a channel cannot change: the rest is matched to them by position. */
 function keepLiveParts(inst: Instance, post: PostRow, input: SaveInput) {
   const sent = inst.db.select().from(postTargets).where(eq(postTargets.postId, post.id)).all()

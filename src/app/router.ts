@@ -472,6 +472,15 @@ const appRouter = {
     reword: write
       .input(rewordInput)
       .handler(({ input, context }) => reword(context.inst, context.actor, input)),
+    /** How many scheduled posts do not go to a channel, and adding it to them. */
+    countWithout: read
+      .input(z.object({ channel: z.string() }))
+      .handler(({ input, context }) => posts.countWithout(context.inst, input.channel)),
+    addChannel: write
+      .input(z.object({ channel: z.string() }))
+      .handler(({ input, context }) =>
+        posts.addChannel(context.inst, context.actor, input.channel),
+      ),
     scheduleAll: write
       .input(z.object({ ids: z.array(z.string()).min(1).max(1000) }))
       .handler(({ input, context }) => posts.scheduleAll(context.inst, context.actor, input.ids)),
