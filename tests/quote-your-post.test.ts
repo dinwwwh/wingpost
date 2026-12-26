@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test'
 
 import { browser, errors, login, openBrowser, s, see, shot, track, up } from './browser'
-import { connectAll, serverDb, signIn, until, waitForPost } from './harness'
+import { connectAll, connectLinkedIn, serverDb, signIn, until, waitForPost } from './harness'
 
 openBrowser()
 
@@ -118,4 +118,24 @@ test('a post that quotes one of yours not out by then says so, and goes out once
   const other = `Look https://shop.example/?post=${first.id}`
   const kept = await c.ok('posts.save', { channels: ['x'], text: other, action: 'now' })
   expect((await waitForPost(c, kept.id, 'published')).overrides).toEqual({})
+})
+
+test('on LinkedIn it shows as a quote, or as a link when LinkedIn refuses that', async () => {
+  const c = await signIn(s, 'full', 'Laptop')
+  await connectLinkedIn(c)
+  const now = async (text: string) => {
+    const { id } = await c.ok('posts.save', { channels: ['linkedin'], text, action: 'now' })
+    return waitForPost(c, id, 'published')
+  }
+  const first = await now('We are hiring')
+  const { remoteId, remoteUrl } = first.targets[0]
+  const sent = () => up.find((r) => r.path === '/rest/posts' && r.method === 'POST')
+  up.clear()
+  await now(`Still looking ${s.base}?post=${first.id}`)
+  expect(sent().map((r) => r.body.reshareContext)).toEqual([{ parent: remoteId }])
+  expect(sent()[0].body.commentary).toContain(remoteUrl.slice(0, 40))
+  up.clear()
+  up.fail['api.linkedin.com/rest/posts'] = { status: 403, body: { message: 'No' }, times: 1 }
+  await now(`Last days ${s.base}?post=${first.id}`)
+  expect(sent().map((r) => r.body.reshareContext)).toEqual([{ parent: remoteId }, undefined])
 })

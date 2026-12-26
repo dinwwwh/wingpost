@@ -342,7 +342,7 @@ export function askFor(threads: string | false, main: string, thread: string[]) 
 const sentences = new Intl.Segmenter(undefined, { granularity: 'sentence' })
 /** Ways to cut a text, the nicest first: at paragraphs, lines, sentences, words, characters. */
 const CUTS: ((s: string) => string[])[] = [
-  (s) => s.split(/(?<=\n\s*\n)(?=\S)/),
+  (s) => s.split(/(?=\S)(?<=\n\s*\n)/),
   (s) => s.split(/(?<=\n)/),
   (s) => {
     const out: string[] = []

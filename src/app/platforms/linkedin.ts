@@ -59,6 +59,12 @@ async function api(
 }
 
 const postUrl = (urn: string) => `https://www.linkedin.com/feed/update/${urn}/`
+/**
+ * The post a link made here leads to. The links LinkedIn copies name an "activity" instead, which
+ * its API does not take.
+ */
+const postIn = (link = '') =>
+  /^https:\/\/www\.linkedin\.com\/feed\/update\/(urn:li:(?:share|ugcPost):\d+)/.exec(link)?.[1]
 
 const DAY = 24 * 3600_000
 
@@ -401,6 +407,8 @@ export const linkedin: Platform = {
           ? [await uploadCarousel(ctx, files)]
           : await Promise.all(files.map((m) => upload(ctx, 'images', m.file)))
       const items = ids.map((id, i) => ({ id, altText: files[i].alt || undefined }))
+      // A link to a post there shows it as a quote (a "repost with your thoughts").
+      const quoted = poll || items.length ? undefined : postIn(firstLink(text))
       const content = poll
         ? {
             poll: {
@@ -418,27 +426,37 @@ export const linkedin: Platform = {
               ? { multiImage: { images: items } }
               : items.length
                 ? { media: items[0] }
-                : await article(ctx, text)
+                : quoted
+                  ? undefined
+                  : await article(ctx, text)
       progress.sending(0)
-      const { id } = await api(
-        ctx,
-        '/rest/posts',
-        {
-          author: author(ctx),
-          // LinkedIn refuses empty words, though a photo needs none.
-          commentary: littleText(text) || ' ',
-          visibility: 'PUBLIC',
-          distribution: {
-            feedDistribution: 'MAIN_FEED',
-            targetEntities: [],
-            thirdPartyDistributionChannels: [],
+      const create = (parent?: string) =>
+        api(
+          ctx,
+          '/rest/posts',
+          {
+            author: author(ctx),
+            // LinkedIn refuses empty words, though a photo needs none.
+            commentary: littleText(text) || ' ',
+            visibility: 'PUBLIC',
+            distribution: {
+              feedDistribution: 'MAIN_FEED',
+              targetEntities: [],
+              thirdPartyDistributionChannels: [],
+            },
+            content,
+            lifecycleState: 'PUBLISHED',
+            isReshareDisabledByAuthor: false,
+            reshareContext: parent && { parent },
           },
-          content,
-          lifecycleState: 'PUBLISHED',
-          isReshareDisabledByAuthor: false,
-        },
-        'LinkedIn post',
-      )
+          'LinkedIn post',
+        )
+      const { id } = await create(quoted).catch((e) => {
+        // It may not be quoted, or is gone: the link alone goes out.
+        if (!quoted || !(e instanceof ApiError) || ![400, 403, 404, 422].includes(e.status)) throw e
+        ctx.log('quoted post', errMsg(e))
+        return create()
+      })
       // A success with no id: the post is likely live, so this is never retried on a guess.
       if (!id) throw new Error('LinkedIn did not say which post it made')
       urn = id
