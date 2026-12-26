@@ -176,6 +176,15 @@ test('on LinkedIn it shows as a quote, or as a link when LinkedIn refuses that',
   up.fail['api.linkedin.com/rest/posts'] = { status: 403, body: { message: 'No' }, times: 1 }
   await now(`Last days ${s.base}?post=${first.id}`)
   expect(sent().map((r) => r.body.reshareContext)).toEqual([{ parent: remoteId }, undefined])
+  // One that is there already is not sent again as a link.
+  up.clear()
+  const message = 'Content is a duplicate of urn:li:share:7200000000000000000'
+  up.fail['api.linkedin.com/rest/posts'] = { status: 422, body: { message }, times: 1 }
+  const text = `Last days ${s.base}?post=${first.id}`
+  const again = await c.ok('posts.save', { channels: ['linkedin'], text, action: 'now' })
+  const { targets } = await waitForPost(c, again.id, 'failed')
+  expect(targets[0].error).toStartWith('LinkedIn already has a post with these words')
+  expect(sent()).toHaveLength(1)
 })
 
 test('on Threads it shows as a quote beside photos too, or as a link when Threads refuses that', async () => {

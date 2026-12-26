@@ -17,6 +17,7 @@ import {
   pollWait,
   SetupError,
   signInRefused,
+  TWICE,
 } from './types'
 
 const API = 'https://api.linkedin.com'
@@ -91,7 +92,7 @@ async function answer(res: Response, what: string): Promise<any> {
     if (urn)
       throw new ApiError(
         `LinkedIn already has a post with these words: ${postUrl(urn)} To post them again, change them a little.`,
-        422,
+        TWICE,
       )
   }
   // A daily limit says no Retry-After: it resets at midnight UTC, so the post waits until then.
