@@ -629,16 +629,23 @@ describe('settings and setup', () => {
         '@me.insta on Instagram',
       ])
       await shot(page, 'also-in-your-zernio')
+      // The new ones keep what was chosen here: no Inbox.
+      await c.ok('channels.setFeature', { id: 'zernio-x', feature: 'inbox', on: false })
       for (const name of ['@me.insta on Instagram', '@second_x']) {
         await others.getByRole('button', { name, exact: true }).click()
         await gone(others.getByRole('button', { name, exact: true }))
       }
       expect(
-        (await c.ok<any[]>('channels.list')).map((x) => [x.platform, x.status, x.account.handle]),
+        (await c.ok<any[]>('channels.list')).map((x) => [
+          x.platform,
+          x.status,
+          x.account.handle,
+          x.features.inbox,
+        ]),
       ).toEqual([
-        ['zernio-x', 'ok', '@me_x'],
-        ['zernio-x', 'ok', '@second_x'],
-        ['zernio-instagram', 'ok', '@me.insta'],
+        ['zernio-x', 'ok', '@me_x', false],
+        ['zernio-x', 'ok', '@second_x', false],
+        ['zernio-instagram', 'ok', '@me.insta', false],
       ])
       // From the new one the rest is a press away too. Not what is there already.
       const insta = (await c.ok<any[]>('channels.list'))[2]
@@ -1481,7 +1488,8 @@ describe('what each control in Settings saves', () => {
     expect(up.find((x) => JSON.stringify(x.body ?? '').includes('As the other'))[0].path).toContain(
       `/${other.id}/`,
     )
-    // Facebook ends the sign-in: once signed in again, both Pages work.
+    // Facebook ends the sign-in: once signed in again, both Pages work. A look at the old sign-in
+    // that ends only then changes nothing.
     for (const { id, accountId } of [first, two]) {
       up.fail[`graph.facebook.com/v25.0/${accountId}`] = {
         status: 400,
@@ -1490,7 +1498,15 @@ describe('what each control in Settings saves', () => {
       await c.ok('channels.test', { id })
     }
     expect((await all()).map((x) => x.status)).toEqual(['expired', 'expired'])
+    up.fail[`graph.facebook.com/v25.0/${other.id}`] = {
+      status: 400,
+      body: { error: { message: 'Session expired', type: 'OAuthException', code: 190 } },
+      hangMs: 700,
+    }
+    const late = c.ok('channels.test', { id: two.id })
+    await Bun.sleep(100)
     await signInOn(c, 'facebook')
+    expect((await late).error).toContain('The channel changed while this test ran')
     expect((await all()).map((x) => [x.status, x.accountId])).toEqual([
       ['ok', first.accountId],
       ['ok', other.id],

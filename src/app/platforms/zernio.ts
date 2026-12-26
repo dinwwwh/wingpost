@@ -186,7 +186,7 @@ function through(
   async function accounts(ctx: PlatformCtx) {
     const out: ZAccount[] = []
     let cursor: string | undefined
-    for (let n = 0; n < 10; n++) {
+    for (let n = 0; n < 100; n++) {
       const r = await call(ctx, 'Zernio accounts', 'GET', '/accounts', {
         query: { platform: Object.keys(NETS).join(','), limit: '100', ...(cursor && { cursor }) },
       })

@@ -1227,20 +1227,20 @@ async function renewOthers(inst: Instance, id: string): Promise<string[]> {
   const p = platform(from.platform)
   const ctx = ctxOf(inst, from)
   const reach = new Set(p.choices?.(ctx).map((c) => c.id))
-  const has = p.granted?.(ctx) ?? []
+  const has = p.granted?.(ctx)
   const due = all(inst).filter((r) => {
     if (r.id === id || r.platform !== from.platform || r.appId !== from.appId) return false
     if (!r.accountName || !reach.has(r.accountId ?? '')) return false
+    if (r.status === 'expired') return true
+    // One that still works: not when it may do more than this sign-in, or that is not known.
     const old = ctxOf(inst, r)
-    // Not one that still works and may do more than this sign-in allows.
-    return (
-      r.status === 'expired' ||
-      (!!p.signInEnds?.(old) && (p.granted?.(old) ?? []).every((x) => has.includes(x)))
-    )
+    return !!p.signInEnds?.(old) && !!has && !!p.granted?.(old)?.every((x) => has.includes(x))
   })
   const renewed = await Promise.all(
-    due.map((r) =>
-      signIn(inst, r, (its) => {
+    due.map((r) => {
+      // A Test of the old sign-in, still running: what it finds no longer counts.
+      bump(inst, r.id)
+      return signIn(inst, r, (its) => {
         its.token = ctx.token
         return p.choose!(its, r.accountId!)
       }).then(
@@ -1248,8 +1248,8 @@ async function renewOthers(inst: Instance, id: string): Promise<string[]> {
         (e) => {
           inst.log.warn(`sign-in for ${r.id}`, said(e, ctx.log))
         },
-      ),
-    ),
+      )
+    }),
   )
   return renewed.filter((x) => x != null)
 }
@@ -1326,35 +1326,33 @@ export async function choose(inst: Instance, id: string, accountId: string) {
   if (!pick) throw new UserError(`${p.name} has no such account to post as`)
   const twin = twinOf(inst, id, accountId)
   if (twin) throw new UserError(`${nameOf(inst, twin.id)} already posts as ${pick.name}.`)
-  return postAs(inst, id, accountId)
-}
-
-async function postAs(inst: Instance, id: string, accountId: string) {
   // A Test still running now finds the account this replaces: it must not put it back.
   bump(inst, id)
-  await signIn(inst, row(inst, id), (ctx) =>
-    told(ctx, platformOf(inst, id).choose!(ctx, accountId)),
-  )
+  await signIn(inst, row(inst, id), (ctx) => told(ctx, p.choose!(ctx, accountId)))
   return describe(inst, id)
 }
 
-/** Adds another account the sign-in of `id` reaches, such as a second Facebook Page. */
+/**
+ * Adds another account the sign-in of `id` reaches, such as a second Facebook Page. The channel is
+ * made only once the platform says whose it is, so nothing half made is ever used.
+ */
 export async function addOther(inst: Instance, id: string, on: string, accountId: string) {
-  const from = row(inst, id)
-  if (!others(inst, from).some((a) => a.platform === on && a.id === accountId))
-    throw new UserError(`${nameOf(inst, id)} has no such account to add.`)
-  const { id: made } = add(inst, on, from.appId)
-  if (on === from.platform) {
-    inst.secrets.set(tokenName(made), tokenOf(inst, id))
-    // What was asked for when signing in, so also what was granted.
-    inst.settings.set(`features:${made}`, inst.settings.get(`features:${id}`, {}))
+  const open = () =>
+    others(inst, row(inst, id)).some((a) => a.platform === on && a.id === accountId)
+  if (!open()) throw new UserError(`${nameOf(inst, id)} has no such account to add.`)
+  // The same keys, and for the same platform the same sign-in. What it saves is the new one's.
+  const ctx = ctxFor(inst, id, true)
+  ctx.saveToken = (t) => {
+    ctx.token = t
   }
-  try {
-    return await postAs(inst, made, accountId)
-  } catch (e) {
-    remove(inst, made)
-    throw e
-  }
+  const acc = await told(ctx, platform(on).choose!(ctx, accountId))
+  if (outdated(inst, ctx) || !open())
+    throw new UserError('The channel changed meanwhile. Try again.')
+  const { id: made } = add(inst, on, row(inst, id).appId)
+  // What was asked for when signing in, so also what was granted.
+  inst.settings.set(`features:${made}`, inst.settings.get(`features:${id}`, {}))
+  await connectedAs(inst, made, acc, () => inst.secrets.set(tokenName(made), ctx.token))
+  return describe(inst, made)
 }
 
 export function disconnect(inst: Instance, id: string) {
