@@ -45,7 +45,7 @@ import {
 } from './posts'
 import { notify } from './push'
 import { repostLater } from './repost'
-import { queuePaused, tz } from './settings'
+import { general, queuePaused, tz } from './settings'
 import { isLive } from './takedown'
 
 // Posts being published right now: a safety net so two jobs for one post can never send it twice.
@@ -239,6 +239,11 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
           Object.assign(tg, now)
           set(now)
         }
+      }
+      // Nothing is out: as in Settings now. Else as before, so each try has the same words.
+      if (tg.sending == null && !done.length) {
+        tg.sites = general(inst).sites
+        set({ sites: tg.sites })
       }
       const texts = itemsOf(p, mine, tg, own.length)
       const comment = !!(p.firstComment && post.firstComment?.trim())

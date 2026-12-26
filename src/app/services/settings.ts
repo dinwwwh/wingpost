@@ -12,6 +12,8 @@ export type General = {
   timezone: string
   defaultTime: string
   weekStart: WeekStart
+  /** Links to these say which channel they are on. */
+  sites: string[]
 }
 
 export function general(inst: Instance): General {
@@ -20,7 +22,23 @@ export function general(inst: Instance): General {
     timezone: tz(inst),
     defaultTime: inst.settings.get('defaultTime', '09:00'),
     weekStart: inst.settings.get('weekStart', 'Monday'),
+    sites: inst.settings.get('sites', []),
   }
+}
+
+/** "www.shop.com, https://ana.blog/about" as the names of the sites. */
+export function sitesIn(typed: string) {
+  const sites = typed.split(/[\s,;]+/).filter(Boolean)
+  return [
+    ...new Set(
+      sites.map((s) => {
+        const host = URL.parse(/^https?:\/\//i.test(s) ? s : `https://${s}`)?.hostname
+        if (!host?.includes('.'))
+          throw new UserError(`Enter your website like shop.com, not “${s}”.`)
+        return host.replace(/^www\./, '')
+      }),
+    ),
+  ]
 }
 
 /** A name on one line: line breaks, tabs and control characters become one space. */
@@ -37,6 +55,7 @@ export function saveGeneral(inst: Instance, g: Partial<General>) {
     if (zone) inst.settings.set('timezone', zone)
     if (g.defaultTime !== undefined) inst.settings.set('defaultTime', g.defaultTime)
     if (g.weekStart !== undefined) inst.settings.set('weekStart', g.weekStart)
+    if (g.sites !== undefined) inst.settings.set('sites', g.sites)
   })
   return general(inst)
 }

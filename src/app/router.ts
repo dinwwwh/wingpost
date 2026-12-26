@@ -111,15 +111,18 @@ const appRouter = {
           timezone: z.string().optional(),
           defaultTime: z.string().optional(),
           weekStart: z.enum(WEEK_STARTS).optional(),
+          /** Your websites, as typed: links to them say which channel they are on. */
+          sites: z.string().max(1000).optional(),
           /** With a new time zone: scheduled posts keep their time on the clock, not their moment. */
           keepClock: z.boolean().optional(),
         }),
       )
-      .handler(({ input: { keepClock, ...input }, context }) => {
+      .handler(({ input: { keepClock, sites, ...input }, context }) => {
         const { inst, actor } = context
+        const own = sites === undefined ? undefined : settings.sitesIn(sites)
         const before = settings.general(inst)
         const r = inst.db.transaction(() => {
-          const now = settings.saveGeneral(inst, input)
+          const now = settings.saveGeneral(inst, { ...input, sites: own })
           if (keepClock && now.timezone !== before.timezone)
             many.keepClockTimes(inst, actor, before.timezone)
           return now
@@ -129,6 +132,8 @@ const appRouter = {
           r.timezone !== before.timezone && `the time zone to ${r.timezone}`,
           r.defaultTime !== before.defaultTime && `the default posting time to ${r.defaultTime}`,
           r.weekStart !== before.weekStart && `the first day of the week to ${r.weekStart}`,
+          String(r.sites) !== String(before.sites) &&
+            (r.sites.length ? `your website to ${r.sites.join(', ')}` : 'your website to none'),
         ].filter((x) => x !== false)
         if (changed.length)
           context.inst.audit.add(

@@ -126,6 +126,8 @@ export const postTargets = sqliteTable(
      * before a change. Nobody wrote it for this channel, so a next post does not take it over.
      */
     asSent: integer({ mode: 'boolean' }).notNull().default(false),
+    /** The sites whose links name this channel, as set when it was sent: each try has the same words. */
+    sites: text({ mode: 'json' }).$type<string[]>(),
     status: text({ enum: ['pending', 'published', 'failed'] })
       .notNull()
       .default('pending'),

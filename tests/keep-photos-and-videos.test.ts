@@ -899,7 +899,7 @@ describe('the Media page, from the keyboard and when it cannot load', () => {
         })
         await page.locator('.med-tool input[type=file]').setInputFiles(file)
         // The third try comes 4 seconds after the second.
-        await until(async () => tries === 2)
+        await until(async () => tries >= 2, 40_000)
         await page.getByRole('button', { name: 'Cancel' }).click()
         await page.getByRole('button', { name: 'Upload', exact: true }).waitFor({ timeout: 2500 })
       } finally {

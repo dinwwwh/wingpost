@@ -1378,6 +1378,8 @@ test('a post already days late in a restored backup waits for you after the queu
 })
 
 describe('posts due since the backup a restore puts back', () => {
+  // It says which channel it is on, as the settings in the backup ask.
+  const LINK = 'https://shop.com/two'
   // The backup is made as these come due; the old server then sends all but the two "Never out". It
   // is restored on a new one, which does not know that.
   const old = async () => {
@@ -1395,8 +1397,9 @@ describe('posts due since the backup a restore puts back', () => {
         action: 'schedule',
         scheduledAt: new Date(Date.now() + 3600_000),
       })
+    await c.ok('settings.saveGeneral', { sites: 'shop.com' })
     const ids = {
-      thread: (await plan('One', ['bluesky', 'mastodon'], ['Two', 'Three'])).id,
+      thread: (await plan('One', ['bluesky', 'mastodon'], [`Two ${LINK}`, 'Three'])).id,
       discord: (await plan('On Discord', ['discord'])).id,
       never: (await plan('Never out', ['bluesky', 'mastodon'])).id,
       unsure: (await plan('Never out on Discord', ['discord'])).id,
@@ -1433,7 +1436,11 @@ describe('posts due since the backup a restore puts back', () => {
     const hooks = up.find((x) => x.method === 'POST' && x.path.startsWith('/api/webhooks/'))
     return { bluesky: bluesky.toSorted(), mastodon: mastodon.toSorted(), discord: hooks.length }
   }
-  const once = ['Never out', 'One', 'Three', 'Two']
+  const once = (link: string) => ['Never out', 'One', 'Three', `Two ${link}`]
+  const all = {
+    bluesky: once('shop.com/two'),
+    mastodon: once(`${LINK}?utm_source=mastodon&utm_medium=social`),
+  }
 
   test('go out once: what is out already is found, what is not is sent, and Discord cannot say', async () => {
     const { up, s, c, ids } = await old()
@@ -1445,7 +1452,7 @@ describe('posts due since the backup a restore puts back', () => {
         expect((await done(c, id)).failReason).toBe(
           'Discord: Not sure Discord got the post: it may have gone out before the restore. If you see it on Discord, mark it as published. If not, use Retry.',
         )
-      expect(sent(up)).toEqual({ bluesky: once, mastodon: once, discord: 1 })
+      expect(sent(up)).toEqual({ ...all, discord: 1 })
       await c.ok('posts.retry', { id: ids.unsure })
       await out(c, ids.unsure)
       expect(sent(up).discord).toBe(2)
@@ -1654,7 +1661,9 @@ describe('posts due since the backup a restore puts back', () => {
       // Changed since the backup, and on Bluesky, which does not say so.
       up.fail['repo.createRecord'] = { status: 502, body: {}, done: true, times: 1 }
       up.fail['repo.getRecord'] = { status: 503, body: {}, times: 1000 }
-      await save('Late words', 'now', { id: lost.id, channels: ['bluesky'] })
+      await c.ok('settings.saveGeneral', { sites: 'shop.com' })
+      const late = 'Late words https://shop.com/new'
+      await save(late, 'now', { id: lost.id, channels: ['bluesky'] })
       expect((await done(c, lost.id)).status).toBe('failed')
       const [asked] = (await c.ok('inbox.threads', {})).threads
       const { messages } = await c.ok('inbox.thread', { key: asked.key })
@@ -1689,7 +1698,7 @@ describe('posts due since the backup a restore puts back', () => {
       }
       expect(hooks()).toEqual(['Half', 'Part two', 'Part three'])
       // Known by the words it went out with, though the backup has the old ones.
-      expect((await c.ok('posts.get', { id: lost.id })).text).toBe('Late words')
+      expect((await c.ok('posts.get', { id: lost.id })).text).toBe(late)
       expect(up.find((x) => x.path.endsWith('createRecord'))).toEqual([])
       await c.ok('posts.reword', { id: typo.id, channels: ['discord'], text: 'The plan' })
       const last = await c.ok('posts.get', { id: thread.id })
@@ -1721,8 +1730,12 @@ describe('posts due since the backup a restore puts back', () => {
       expect(r.moved).toBe(2)
       await out(c, ids.thread)
       expect((await c.ok('posts.get', { id: ids.never })).status).toBe('scheduled')
-      const early = once.filter((x) => x !== 'Never out')
-      expect(sent(up)).toEqual({ bluesky: early, mastodon: early, discord: 1 })
+      const early = (list: string[]) => list.filter((x) => x !== 'Never out')
+      expect(sent(up)).toEqual({
+        bluesky: early(all.bluesky),
+        mastodon: early(all.mastodon),
+        discord: 1,
+      })
     } finally {
       await s.stop()
       void up.stop()

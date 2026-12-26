@@ -48,6 +48,7 @@ import asSent from './drizzle/0044_as_sent.sql' with { type: 'text' }
 import sentAt from './drizzle/0045_sent_at.sql' with { type: 'text' }
 import mastodonSignIn from './drizzle/0046_mastodon_sign_in.sql' with { type: 'text' }
 import filesWere from './drizzle/0047_files_were.sql' with { type: 'text' }
+import sites from './drizzle/0048_sites.sql' with { type: 'text' }
 
 export const appMigrations: Migration[] = [
   { id: 'app:0000_init', up: init },
@@ -98,4 +99,5 @@ export const appMigrations: Migration[] = [
   { id: 'app:0045_sent_at', up: sentAt },
   { id: 'app:0046_mastodon_sign_in', up: mastodonSignIn },
   { id: 'app:0047_files_were', up: filesWere },
+  { id: 'app:0048_sites', up: sites },
 ]

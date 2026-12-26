@@ -5,6 +5,7 @@ import { errMsg } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { audit } from '../../core/schema'
 import { shift } from '../../core/time'
+import { fromChannel } from '../from-channel'
 import { type Platform, platform, type PlatformCtx } from '../platforms'
 import { askFor, filesPerPart, onChannel, textFor } from '../platforms/count'
 import type { MediaFile, PublishPart } from '../platforms/types'
@@ -13,6 +14,7 @@ import * as channels from './channels'
 import * as media from './media'
 import { madeWithAi, shownAs } from './post-rules'
 import { mediaOf } from './posts'
+import { general } from './settings'
 
 // An item sent whose answer never came (a timeout, a crash), or due before a restore, may be out. Here a platform is asked.
 
@@ -32,13 +34,13 @@ export function postOn(post: Post, rows: ReturnType<typeof mediaOf>, channelId: 
 export function itemsOf(
   p: Platform,
   post: Post,
-  tg: Pick<Target, 'textOverride'>,
+  tg: Pick<Target, 'textOverride' | 'sites'>,
   files: number,
 ): string[] {
   if (post.story) return Array.from({ length: files }, () => '')
   const texts = textFor(p.threads, tg.textOverride ?? post.text, post.thread)
   if (p.firstComment && post.firstComment?.trim()) texts.push(post.firstComment)
-  return texts
+  return texts.map((text) => fromChannel(text, p.look ?? p.id, tg.sites ?? []))
 }
 
 export const mediaFiles = (inst: Instance, rows: ReturnType<typeof mediaOf>): MediaFile[] =>
@@ -56,7 +58,7 @@ export const mediaFiles = (inst: Instance, rows: ReturnType<typeof mediaOf>): Me
 export const partsOf = (
   p: Platform,
   post: Post,
-  tg: Pick<Target, 'textOverride'>,
+  tg: Pick<Target, 'textOverride' | 'sites'>,
   files: MediaFile[],
   rows: ReturnType<typeof mediaOf>,
 ): PublishPart[] => {
@@ -227,7 +229,7 @@ function takeOver(inst: Instance, replaced: string) {
             WHERE remote_parts IS NOT NULL OR sending IS NOT NULL))`)
       db.run(`
         UPDATE post_targets AS t
-        SET text_override = o.text_override, as_sent = o.as_sent
+        SET text_override = o.text_override, as_sent = o.as_sent, sites = o.sites
         FROM old.post_targets AS o
         JOIN old.posts AS was ON was.id = o.post_id
         JOIN posts AS p ON p.id = o.post_id AND p.updated_at = was.updated_at
@@ -298,7 +300,7 @@ export function afterRestore(inst: Instance) {
     if (sending < countOf(inst, post, tg))
       inst.db
         .update(postTargets)
-        .set({ sending, sentAt: post.scheduledAt })
+        .set({ sending, sentAt: post.scheduledAt, sites: tg.sites ?? general(inst).sites })
         .where(and(eq(postTargets.postId, post.id), eq(postTargets.channelId, tg.channelId)))
         .run()
   }

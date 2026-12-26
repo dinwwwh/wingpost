@@ -84,14 +84,13 @@ function General() {
   const { state, canDraft, canFull } = useApp()
   // Only what was changed here is saved: a field changed meanwhile in another tab or on another
   // device is not put back. The rest shows as saved now, a name trimmed or the default for an empty one.
-  const [edits, setEdits] = React.useState<Partial<typeof state.general>>({})
+  const saved = { ...state.general, sites: state.general.sites.join(', ') }
+  const [edits, setEdits] = React.useState<Partial<typeof saved>>({})
   const [keepClock, setKeepClock] = React.useState(false)
-  const g = { ...state.general, ...edits }
+  const g = { ...saved, ...edits }
   const setG = (next: typeof g) =>
     setEdits(
-      Object.fromEntries(
-        Object.entries(next).filter(([k, v]) => v !== state.general[k as keyof typeof g]),
-      ),
+      Object.fromEntries(Object.entries(next).filter(([k, v]) => v !== saved[k as keyof typeof g])),
     )
   // Kept until the saved values are on screen, so the old ones never show in between.
   const save = async () => {
@@ -172,6 +171,28 @@ function General() {
                 ))}
               </select>
             </label>
+            <div className="field">
+              <label className="flabel" htmlFor="sites">
+                Your website
+              </label>
+              <input
+                id="sites"
+                className="input"
+                inputMode="url"
+                autoCapitalize="none"
+                placeholder="shop.com"
+                value={g.sites}
+                maxLength={1000}
+                disabled={!canFull}
+                form="general"
+                aria-describedby="sites-why"
+                onChange={(e) => setG({ ...g, sites: e.target.value })}
+              />
+              <span className="fhelp" id="sites-why">
+                Links to it in your posts say which channel they are on (utm_source), so your
+                visitor numbers can show where people come from.
+              </span>
+            </div>
           </div>
         </div>
         {canFull && (

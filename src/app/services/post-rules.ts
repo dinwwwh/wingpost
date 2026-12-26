@@ -6,6 +6,7 @@ import { z } from 'zod'
 
 import type { Instance } from '../../core/instance'
 import { shift } from '../../core/time'
+import { fromChannel } from '../from-channel'
 import { platform } from '../platforms'
 import {
   askFor,
@@ -29,6 +30,7 @@ import { media, posts, postTargets } from '../schema'
 import { REPEATS } from '../time'
 import * as channels from './channels'
 import { fileProblems } from './file-problems'
+import { general } from './settings'
 
 export const row = (inst: Instance, id: string) =>
   inst.db.select().from(posts).where(eq(posts.id, id)).get()
@@ -369,6 +371,7 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
       ? inst.now()
       : (input.action === 'schedule' && (input.scheduledAt ?? was?.scheduledAt)) ||
         shift(inst.now(), YEAR)
+  const { sites } = general(inst)
   for (const [n, id] of due.entries()) {
     const r = channels.row(inst, id)
     const { p, thread, files, each } = gets(id)
@@ -382,7 +385,8 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
       { story: !!input.story, carousel: input.carousel ?? was?.carousel ?? false },
       files,
     )
-    const count = (text: string) => countFor(p.look ?? p.id, text)
+    const look = p.look ?? p.id
+    const count = (text: string) => countFor(look, fromChannel(text, look, sites))
     const { media: takes, ...most } = channels.limitsOf(inst, r, as)
     // Every part goes out with the warning, whose words count too.
     const warned = p.warning && warning ? warningLength(p.look ?? p.id, warning) : 0
