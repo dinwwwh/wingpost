@@ -12,7 +12,6 @@ import {
   setQueuePaused,
   ShowFor,
   useApp,
-  useRetryAll,
   useRoute,
 } from '../ctx'
 import {
@@ -157,7 +156,17 @@ export function Queue() {
     setFilter(f)
     history.replaceState(null, '', location.pathname + (f === 'scheduled' ? '' : `?filter=${f}`))
   }
-  const retryAll = useRetryAll()
+  const retryAll = (ids: string[]) =>
+    act(api.posts.retryAll({ ids }), ({ retried, why }) =>
+      [
+        !retried
+          ? 'No post is tried again.'
+          : state.queuePaused
+            ? `The queue is paused: ${plural(retried, 'post')} will go out when you resume it.`
+            : `Trying ${plural(retried, 'post')} again.`,
+        ...why,
+      ].join(' '),
+    )
   const scheduleAll = (ids: string[]) =>
     act(api.posts.scheduleAll({ ids }), ({ done, why }) =>
       [

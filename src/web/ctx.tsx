@@ -142,22 +142,6 @@ export function FailBar({ review }: { review?: () => void }) {
   )
 }
 
-/** Tries these failed posts again, and says how that went. */
-export function useRetryAll() {
-  const { state } = useApp()
-  return (ids: string[]) =>
-    act(api.posts.retryAll({ ids }), ({ retried, why }) =>
-      [
-        !retried
-          ? 'No post is tried again.'
-          : state.queuePaused
-            ? `The queue is paused: ${plural(retried, 'post')} will go out when you resume it.`
-            : `Trying ${plural(retried, 'post')} again.`,
-        ...why,
-      ].join(' '),
-    )
-}
-
 /** Shown to Full sessions while a channel is signed out, or in the last week before it will be. */
 export function ReconnectBar() {
   const { state, canFull } = useApp()

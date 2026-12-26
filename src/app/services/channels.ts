@@ -154,6 +154,7 @@ type StatusExtra = Partial<
   Pick<Row, 'accountName' | 'accountHandle' | 'accountId' | 'lastError' | 'lastTestAt'>
 >
 function setStatus(inst: Instance, id: string, status: ChannelStatus, extra: StatusExtra = {}) {
+  if (status === 'ok' && row(inst, id).status !== 'ok') takedown.signedIn(inst, id)
   inst.db
     .update(channels)
     .set({ ...extra, status, updatedAt: inst.now() })
