@@ -115,6 +115,7 @@ function sniff(b: Uint8Array): string | null {
   if (at(0, 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return 'image/png'
   if (ascii(0, 'GIF87a') || ascii(0, 'GIF89a')) return 'image/gif'
   if (ascii(0, 'RIFF') && ascii(8, 'WEBP')) return 'image/webp'
+  if (ascii(0, '%PDF')) return 'application/pdf'
   // Matroska (.mkv, as OBS records) starts the same way; only its WebM kind is taken. Its kind
   // (DocType) sits in the header, within the first 64 bytes.
   if (at(0, 0x1a, 0x45, 0xdf, 0xa3))
@@ -250,6 +251,11 @@ export async function upload(
     if (mime === 'image/heic')
       throw new UserError(
         `${fileName} is an iPhone photo (HEIC). Save it as JPEG first, or upload it from Safari, which turns it into a JPEG.`,
+      )
+    // Its pages are drawn by the browser (web/pdf.ts), so a link or an agent cannot bring one.
+    if (mime === 'application/pdf')
+      throw new UserError(
+        `${fileName} is a PDF. Add it from your device in Wingpost: each page becomes a photo.`,
       )
     // sniff() only knows the types in EXT.
     if (!mime)

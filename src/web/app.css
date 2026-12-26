@@ -2939,6 +2939,35 @@ textarea,
   }
 }
 
+/* What people write runs the way its script does (Arabic, Hebrew): each line starts at its own side. */
+textarea,
+input:not([type]),
+input[type='text'],
+input[type='search'],
+.ev-text,
+.ag-text,
+.mev-text,
+.qr-text,
+.th-snip,
+.bubble,
+.ctx p,
+.tpost-text,
+.sheet-text,
+.one-line,
+.pv-text,
+.pv-name,
+.pv-answer .grow,
+.pvc-title,
+.pvc-desc {
+  unicode-bidi: plaintext;
+  text-align: start;
+}
+/* In a wide row they stay beside the time. */
+.ag-text,
+.qr-text,
+.tpost-text {
+  text-align: left;
+}
 /* On a device set to dark: the same paper and ink the other way round. */
 @media (prefers-color-scheme: dark) {
   :root {

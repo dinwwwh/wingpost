@@ -37,7 +37,7 @@ No developer app of your own? X, Facebook, Instagram, Threads and LinkedIn also 
 </td>
 <td width="50%" valign="top">
 <h3>Tiny and self-hosted</h3>
-<p>One Docker image (about 36 MB) using about 45 MB of memory. Backups go to your S3 and restore in one click.</p>
+<p>One Docker image (about 38 MB) using about 50 MB of memory. Backups go to your S3 and restore in one click.</p>
 <img src="docs/images/backup.png" alt="Stored backups with a one-click restore">
 </td>
 </tr>

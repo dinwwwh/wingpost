@@ -14,8 +14,12 @@ const LONGEST = 2048
  */
 export async function pagesOf(file: File, signal: AbortSignal) {
   const at = new URL(`assets/pdfjs-${version}/`, document.baseURI).href
-  const pdfjs: typeof PdfJs = await import(`${at}pdf.min.mjs`)
-  pdfjs.GlobalWorkerOptions.workerSrc = `${at}pdf.worker.min.mjs`
+  const parts = [`${at}pdf.min.mjs`, `${at}pdf.worker.min.mjs`]
+  // Fetched first: with no connection this fails as every request does, while a browser may keep
+  // an import that failed until the page is opened again.
+  await Promise.all(parts.map((x) => fetch(x)))
+  const pdfjs: typeof PdfJs = await import(parts[0])
+  pdfjs.GlobalWorkerOptions.workerSrc = parts[1]
   const task = pdfjs.getDocument({ data: await file.arrayBuffer() })
   try {
     const pdf = await task.promise

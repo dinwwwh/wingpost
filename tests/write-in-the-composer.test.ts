@@ -219,7 +219,7 @@ describe('the composer', () => {
     await dialog.getByRole('button', { name: 'Schedule' }).click()
     await see(dialog.getByRole('alert'))
     expect(crashed).toEqual([])
-    // A picked PDF is refused; the photo picked with it is still added.
+    // A PDF that cannot be read is refused; the photo picked with it is still added.
     await dialog.locator('input[type=file][multiple]').setInputFiles([
       { name: 'good.png', mimeType: 'image/png', buffer: PNG },
       { name: 'notes.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') },

@@ -77,6 +77,7 @@ describe('the Media page', () => {
     const c = await signIn(s, 'full', 'API')
     await c.ok('settings.finishSetup')
     up.state.feeds['/film.mp4'] = Buffer.from(FILM)
+    up.state.feeds['/slides.pdf'] = Buffer.from('%PDF-1.4')
     const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
     await login(page, 'full', 'Links')
     await page.goto(s.base + 'media')
@@ -89,6 +90,10 @@ describe('the Media page', () => {
     // Still there, to try again.
     expect(await box.inputValue()).toBe(drive('private'))
     await shot(page, 'media-link')
+    // A PDF's pages are read by the browser: it says how to add it.
+    await box.fill('https://files.example/slides.pdf')
+    await byLink.click()
+    await see(page.locator('.toast'), 'slides.pdf is a PDF. Add it from your device')
     await box.fill(` ${drive('shared1')} `)
     await byLink.click()
     await see(page.locator('.toast'), 'Added Beach.png')
