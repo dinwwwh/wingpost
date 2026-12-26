@@ -288,6 +288,13 @@
       "when": 1798261681307,
       "tag": "0040_no_thread",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "6",
+      "when": 1798265850260,
+      "tag": "0041_silent",
+      "breakpoints": true
     }
   ]
 }

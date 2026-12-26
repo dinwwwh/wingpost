@@ -155,6 +155,8 @@ export type PublishPart = {
   topic?: string
   /** Shown in place of this part until it is opened. Only where the platform has `warning`. */
   warning?: string
+  /** Arrives without a sound. Only where the platform has `silent`. */
+  silent?: boolean
   /**
    * Goes out with a poll. Only where the platform has `poll`. Where the question
    * is shown on its own, `rest` is the text without it.
@@ -442,6 +444,8 @@ export interface Platform {
    * place for one. 'covers': the words come first, and the text and files are covered until tapped.
    */
   warning?: 'own' | 'covers'
+  /** A post can arrive without a sound on its readers' phones. */
+  silent?: boolean
 
   /** Checks the keys (and token) and returns the account. */
   test(ctx: PlatformCtx): Promise<Account>

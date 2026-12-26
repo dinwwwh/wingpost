@@ -80,6 +80,8 @@ export const posts = sqliteTable(
     replyFrom: text({ enum: REPLY_FROM }),
     /** Words shown in place of the post until it is opened, where the platform has them (Mastodon). */
     warning: text(),
+    /** Arrives without a sound on its readers' phones, where the platform can (Telegram, Discord). */
+    silent: integer({ mode: 'boolean' }).notNull().default(false),
     /** The topic it is listed under, where the platform has them (Threads). */
     topic: text(),
     /** Reposted this many hours after it is out, where the platform has reposts. */

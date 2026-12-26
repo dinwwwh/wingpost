@@ -1,0 +1,1 @@
+ALTER TABLE `posts` ADD `silent` integer DEFAULT false NOT NULL;

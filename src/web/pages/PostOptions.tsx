@@ -101,6 +101,12 @@ export function optionsOf(o: Options, channels: Channel[], media: M[], partOut: 
     },
     { id: 'warning', name: 'Content warning', can: !story && !!warns, fresh: '', see: warns },
     {
+      id: 'silent',
+      name: 'No sound',
+      can: !story && channels.some((c) => c.silent),
+      fresh: true,
+    },
+    {
       id: 'ai',
       name: 'Made with AI',
       can: media.length > 0 && channels.some((c) => c.ai),
@@ -358,6 +364,13 @@ export function PostOptions({
           </>
         )
       }
+      case 'silent':
+        return (
+          <p className="muted small">
+            On {names(channels.filter((c) => c.silent))}, it arrives without a sound on people’s
+            phones.
+          </p>
+        )
       case 'ai':
         return (
           <p className="muted small">

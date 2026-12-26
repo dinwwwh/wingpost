@@ -36,6 +36,7 @@ export type Options = {
   /** Null: everyone. */
   replyFrom: ReplyFrom | null
   warning: string | null
+  silent: boolean
   topic: string | null
   /** Hours after it is out. Null: not reposted. */
   repost: Repost | null
@@ -106,6 +107,7 @@ export const tidy = (o: Partial<Options>): Options & { music: Music | null } => 
   music: o.music?.id ? o.music : null,
   replyFrom: o.replyFrom ?? null,
   warning: o.warning?.trim() || null,
+  silent: !!o.silent,
   topic: o.topic?.replace(/^[\s#]+/, '').trim() || null,
   repost: o.repost ?? null,
   ai: o.ai ?? null,
