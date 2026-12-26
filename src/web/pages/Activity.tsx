@@ -2,7 +2,7 @@ import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import { useApp } from '../ctx'
-import { orpc, when } from '../lib'
+import { orpc, ownClock, when } from '../lib'
 import { useSettled } from '../ui'
 
 const ACTIONS: [string, string][] = [
@@ -84,7 +84,7 @@ export function Activity() {
               <div key={e.id} className="drow">
                 <span className="small log-when">{when(e.at, tz)}</span>
                 <span className="small grow log-what">
-                  <strong>{e.actor}</strong> · {e.summary}
+                  <strong>{e.actor}</strong> · {ownClock(e.summary)}
                 </span>
               </div>
             ))}

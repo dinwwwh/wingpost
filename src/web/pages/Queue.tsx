@@ -26,6 +26,7 @@ import {
   dayLabel,
   names,
   orpc,
+  ownClock,
   parts,
   plural,
   pollPosts,
@@ -438,7 +439,7 @@ export function Queue() {
                         {/* Failed, or held to try again later ("Trying again at 3:22 AM"). */}
                         {(p.status === 'failed' || p.status === 'scheduled') && p.failReason && (
                           <span className={willNot(p) ? 'tnote danger' : 'muted small'}>
-                            {p.failReason}
+                            {ownClock(p.failReason)}
                           </span>
                         )}
                         {/* An AI agent's, or another device's. */}

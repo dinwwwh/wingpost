@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 
 import { useApp, useRoute } from '../ctx'
-import { api, names, orpc, type Post, whenInText } from '../lib'
+import { api, names, orpc, ownClock, type Post, whenInText } from '../lib'
 import { Icon, Linked } from '../ui'
 import { HowItDid } from './HowItDid'
 import { TakedownBox } from './TakedownBox'
@@ -76,7 +76,7 @@ export function PostState({
         : post.status === 'published'
           ? `This post went out ${post.publishedAt ? whenInText(post.publishedAt, tz) : 'already'}.`
           : post.status === 'scheduled' && post.failReason
-            ? post.failReason
+            ? ownClock(post.failReason)
             : partOut
               ? 'This post is partly out already.'
               : null
@@ -89,7 +89,7 @@ export function PostState({
             This post failed to publish
           </h3>
           <p>
-            <Linked text={post.failReason ?? failCh?.error ?? ''} />
+            <Linked text={ownClock(post.failReason ?? failCh?.error ?? '')} />
           </p>
           <div className="fail-meta">
             <span>

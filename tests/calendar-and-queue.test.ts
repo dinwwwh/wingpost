@@ -647,6 +647,16 @@ describe('the calendar and the queue', () => {
     await vi.getByRole('button', { name: /^Queue/ }).click()
     await see(vi.locator('.qopen'), '15:47')
     expect(await vi.locator('.qopen', { hasText: /[AP]M/ }).count()).toBe(0)
+    // So do the times in what the server wrote, but not in the words of a post.
+    const doors = await api.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Doors 7:00 PM',
+      action: 'schedule',
+      scheduledAt: new Date(Date.UTC(new Date().getUTCFullYear() + 1, 2, 3, 15, 5)),
+    })
+    await vi.goto(new URL('settings/activity', s.base).href)
+    await see(vi.locator('.log-what').first(), /“Doors 7:00 PM”.* [012]\d:05 \(/)
+    await api.ok('posts.remove', { id: doors.id })
     await vi.close()
     await api.ok('channels.setPostingTimes', { id: 'bluesky', times: before })
   })
@@ -910,6 +920,7 @@ describe('the calendar and the queue', () => {
       await draft('Cà phê sáng ở Đà Lạt'),
       await draft('Opening hours', { thread: ['Fresh CÀ PHÊ all day'] }),
       await draft('Tea only, 50% off'),
+      await draft('Kawa w Łodzi, smørrebrød i Straße'),
     ]
     const page = track(await browser.newPage({ viewport: { width: 1440, height: 900 } }))
     await login(page, 'read', 'Finder')
@@ -926,6 +937,8 @@ describe('the calendar and the queue', () => {
     await box.fill('50%')
     await see(rows, 'Tea only')
     expect(await rows.count()).toBe(1)
+    await box.fill('lodz smorre strasse')
+    await see(rows, 'Kawa w Łodzi')
     await box.fill('coffee')
     await see(page.locator('.empty'), 'No draft post has these words.')
     await box.fill('')
