@@ -182,7 +182,7 @@ export class NotThere extends ApiError {}
 /** Facebook counts no views for this post, or for any on a Page with under 100 followers. */
 export class NoInsights extends ApiError {}
 /** Meta says a post it was just given cannot be published yet: nothing went out. */
-class NotReady extends ApiError {
+export class NotReady extends ApiError {
   override retryable = true
 }
 

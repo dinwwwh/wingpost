@@ -83,7 +83,7 @@ export const files = (ms: M[]) =>
   }))
 
 /** Usernames as typed ("@anna, ben") and as sent, each once. */
-const withAt = (names: string[]) => names.map((name) => `@${name}`).join(' ')
+export const withAt = (names: string[]) => names.map((name) => `@${name}`).join(' ')
 export const usernames = (typed: string) => [
   ...new Set(
     typed

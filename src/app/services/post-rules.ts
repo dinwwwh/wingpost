@@ -239,7 +239,7 @@ export const shownAs = (p: { story: boolean; carousel: boolean }, files: { kind:
       : undefined
 
 /** True when the post's files make a reel: one video, and nothing else. */
-const isReel = (files: { kind: string }[]) => files.length === 1 && files[0].kind === 'video'
+export const isReel = (files: { kind: string }[]) => files.length === 1 && files[0].kind === 'video'
 
 /** Checks a post can go out on its channels; returns human-readable problems. */
 export function problems(inst: Instance, raw: SaveInput): string[] {

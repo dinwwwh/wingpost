@@ -3055,7 +3055,10 @@ input[type='search'],
   .prow-on .st-need {
     color: var(--warn);
   }
-  .nav-f {
+  .nav-f,
+  .c-step-n,
+  .vs-on .vs-n,
+  .vs-done .vs-n {
     color: var(--bg);
   }
 }

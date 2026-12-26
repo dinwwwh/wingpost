@@ -2,7 +2,7 @@ import { parse, unparse } from 'papaparse'
 
 import { addDays, fromZoned, isDate, zoned } from '../app/time'
 
-type SheetPost = {
+export type SheetPost = {
   text: string
   scheduledAt: Date | null
   /** What its cell in a Channel column says, or null without such a column. */

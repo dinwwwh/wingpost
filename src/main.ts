@@ -22,19 +22,11 @@ import { BRAND } from './brand'
 import { Cancelled, canPrompt, confirm, password, select, text } from './cli/prompt'
 import { DEFAULT_DATA, readConfig } from './config'
 import { sessionActor, SingleUserProvider } from './core/auth/provider'
-import { backUp, backupTar, connect, listRemote, storage } from './core/backup'
+import { backUp, backupTar, listRemote, storage } from './core/backup'
 import { errMsg } from './core/errors'
 import { shellArg } from './core/files'
 import { allMigrations, Instance } from './core/instance'
-import {
-  dropOpened,
-  filesToGet,
-  getFiles,
-  openBackup,
-  restoreBackup,
-  rollback,
-  rollbackCopy,
-} from './core/restore'
+import { dropOpened, openBackup, restoreBackup, rollback, rollbackCopy } from './core/restore'
 import { diskFull, lockData, makeDataDir } from './core/running'
 import { type Scope, SCOPE_LABEL, SCOPES } from './core/scopes'
 import { createFetchHandler } from './core/server'
@@ -220,7 +212,6 @@ async function run(cmd: string, args: string[], flags: Flags) {
       f !== 'lost+found' &&
       f !== `${BRAND.bin}.lock` &&
       f !== '.restore' &&
-      f !== '.restore-files' &&
       !(
         f === 'backups' &&
         statSync(join(d, f)).isDirectory() &&
@@ -592,7 +583,6 @@ async function run(cmd: string, args: string[], flags: Flags) {
           // --yes asks nothing, even in a terminal.
           locked: `${from} is encrypted. ${process.stdin.isTTY && process.stdout.isTTY ? 'Run it without --yes' : 'Run it in a terminal (docker run -it ...)'} to enter the backup password.`,
         })
-        const place = !local && inst ? connect(inst) : null
         inst?.close()
         inst = null
         if (
@@ -604,25 +594,9 @@ async function run(cmd: string, args: string[], flags: Flags) {
           ))
         )
           return console.log('Nothing changed.')
-        const n = filesToGet(cfg.dataDir, opened.file, knownMigrations(), basename(from))
-        let lost = 0
-        if (n) {
-          console.log(`Photos and videos to get from the backup storage: ${n}…`)
-          try {
-            lost = await getFiles(cfg.dataDir, opened.file, place)
-          } catch (e) {
-            if (!ask) throw e
-            // The storage may be gone for good.
-            if (!(await confirm(`${errMsg(e)} Restore without these ${n} files?`, false)))
-              return console.log('Nothing changed.')
-            lost = n
-          }
-        }
         const { kept } = restoreBackup(cfg.dataDir, opened.file, knownMigrations(), {
           name: basename(from),
-          lost,
         })
-        if (lost) console.log(`Restored without ${lost} photos and videos.`)
         console.log(`Restored ${from} into ${cfg.dataDir}. Start ${BRAND.bin} again.`)
         if (kept) console.log(`The database it replaced is kept at ${kept}.`)
       } finally {

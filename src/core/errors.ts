@@ -26,8 +26,6 @@ export function serverError(e: unknown): string {
   const code = (e as { code?: unknown } | null)?.code
   if (code === 'ENOSPC' || code === 'SQLITE_FULL')
     return "The server's disk is full, so nothing can be saved. Free some space on it, then try again."
-  if (String(code).startsWith('SQLITE_CORRUPT'))
-    return 'The database is damaged, most often by a failing disk. Restore the newest good backup in Settings › Backup.'
   return 'Something went wrong on the server. Its log says what.'
 }
 

@@ -7,21 +7,9 @@ import { BRAND } from '../brand'
 import type { Actor } from './auth/provider'
 import { isSound } from './db'
 import { errMsg, httpUrl, UserError } from './errors'
-import { listFiles } from './files'
+import { dirSize, listFiles } from './files'
 import type { Instance } from './instance'
-import { inTime, listAll, send } from './s3'
-import { storedFiles } from './schema'
-import {
-  dropStored,
-  FILES_KEY,
-  goesInside,
-  inStorage,
-  markStored,
-  NEEDS,
-  needsNow,
-  sendFiles,
-} from './stored-files'
-import { tarStream } from './tar'
+import { type TarSource, tarStream } from './tar'
 import { shift } from './time'
 
 // Backups go to S3-compatible storage as tar files: plain, or encrypted when a backup password is
@@ -62,28 +50,27 @@ const SCRYPT_LOG_N = 16
 
 const stamp = (t: Date) => t.toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-')
 
-/** A damaged database could not be restored, and each copy of it pushes a good backup out. */
-function checkSound(inst: Instance) {
+/**
+ * The size of each piece of an upload to the backup storage. S3 takes at most 10,000 of them, so
+ * they are larger than 8 MB once the media library is over some 70 GB.
+ */
+const partSize = (inst: Instance) =>
+  Math.max(8, Math.ceil(dirSize(inst.files.root) / 9000 / 1024 / 1024)) * 1024 * 1024
+
+/**
+ * The database (a consistent copy taken now) and media, as a tar stream. Never of a damaged
+ * database: it could not be restored, and each one pushes a good backup out of the storage.
+ */
+export function backupTar(inst: Instance): ReadableStream<Uint8Array> {
   if (!isSound(inst.sqlite))
     throw new UserError(
       'The database is damaged, most often by a failing disk. No backup was made of it, so the good ones before it are kept: restore the newest of them.',
     )
+  const entries: TarSource[] = [{ name: BRAND.dbFile, data: inst.sqlite.serialize() }]
+  for (const f of listFiles(inst.files.root).filter((f) => !f.endsWith('.part')))
+    entries.push({ name: `media/${f}`, file: join(inst.files.root, f) })
+  return tarStream(entries)
 }
-
-/** A consistent copy of the database, taken now. */
-function databaseOf(inst: Instance) {
-  checkSound(inst)
-  return { name: BRAND.dbFile, data: inst.sqlite.serialize() }
-}
-
-const mediaFiles = (inst: Instance) =>
-  listFiles(inst.files.root)
-    .filter((f) => !f.endsWith('.part'))
-    .map((f) => ({ name: `media/${f}`, file: join(inst.files.root, f) }))
-
-/** The database and all media, as one tar stream: a backup saved as a file. */
-export const backupTar = (inst: Instance): ReadableStream<Uint8Array> =>
-  tarStream([databaseOf(inst), ...mediaFiles(inst)])
 
 // ---- Settings ----
 
@@ -204,16 +191,11 @@ export async function saveStorage(
     before.prefix !== st.prefix
   ) {
     inst.settings.delete('backupsMade')
-    inst.db.delete(storedFiles).run()
     setStatus(inst, { last: null, error: null })
   }
   inst.settings.set('backupStorage', st)
   if (input.secretAccessKey?.trim()) inst.secrets.set(SECRET, secret)
-  if (input.password) {
-    inst.secrets.set(PASSWORD, input.password)
-    // Who knew the old password could open what was sent with its key.
-    inst.secrets.delete(FILES_KEY)
-  }
+  if (input.password) inst.secrets.set(PASSWORD, input.password)
   const log = (msg: string) => inst.audit.add(actor, 'backup.storage', msg)
   log(`Saved the backup storage: ${st.bucket} at ${st.endpoint}`)
   if (input.password) log(had ? 'Changed the backup password' : 'Set a backup password')
@@ -235,10 +217,8 @@ export function removeStorage(inst: Instance, actor: Actor | null) {
   const had = !!savedPassword(inst)
   inst.settings.delete('backupStorage')
   inst.settings.delete('backupsMade')
-  inst.db.delete(storedFiles).run()
   inst.secrets.delete(SECRET)
   inst.secrets.delete(PASSWORD)
-  inst.secrets.delete(FILES_KEY)
   setStatus(inst, { last: null, error: null })
   inst.audit.add(
     actor,
@@ -258,7 +238,7 @@ export function saveSchedule(inst: Instance, actor: Actor | null, s: Schedule) {
     )
 }
 
-export function client(st: Storage, secretAccessKey: string) {
+function client(st: Storage, secretAccessKey: string) {
   return new S3Client({
     endpoint: st.endpoint,
     bucket: st.bucket,
@@ -269,7 +249,7 @@ export function client(st: Storage, secretAccessKey: string) {
   })
 }
 
-export function connect(inst: Instance) {
+function connect(inst: Instance) {
   const st = storage(inst)
   const secret = inst.secrets.get<string>(SECRET)
   if (!st || !secret) throw new UserError('Set up backup storage first')
@@ -277,7 +257,6 @@ export function connect(inst: Instance) {
 }
 
 const HINTS: Record<string, string> = {
-  NoSuchKey: 'This backup is not in the storage any more.',
   NoSuchBucket: 'The bucket does not exist. Check its name and the endpoint.',
   InvalidAccessKeyId: 'The access key ID is not valid.',
   SignatureDoesNotMatch: 'The secret access key does not match the access key ID.',
@@ -349,15 +328,20 @@ export async function listRemote(inst: Instance): Promise<RemoteBackup[]> {
   const c = connect(inst)
   const out: RemoteBackup[] = []
   try {
-    for await (const o of listAll(inst, c.s3, { prefix: c.prefix, delimiter: '/' })) {
-      const name = o.key.slice(c.prefix.length)
-      if (NAME.test(name))
-        out.push({
-          name,
-          size: o.size ?? 0,
-          createdAt: o.lastModified ? new Date(o.lastModified) : new Date(0),
-        })
-    }
+    let token: string | undefined
+    do {
+      const r = await inTime(inst, c.s3.list({ prefix: c.prefix, continuationToken: token }))
+      for (const o of r.contents ?? []) {
+        const name = o.key.slice(c.prefix.length)
+        if (NAME.test(name))
+          out.push({
+            name,
+            size: o.size ?? 0,
+            createdAt: o.lastModified ? new Date(o.lastModified) : new Date(0),
+          })
+      }
+      token = r.isTruncated ? r.nextContinuationToken : undefined
+    } while (token)
   } catch (e) {
     throw explain(e)
   }
@@ -381,7 +365,24 @@ async function prune(inst: Instance, c: ReturnType<typeof connect>, name: string
     await c.s3.delete(c.prefix + old).catch(() => left.push(old))
   if (left.length)
     inst.settings.set('backupsMade', [...left, ...inst.settings.get<string[]>('backupsMade', [])])
-  await dropStored(inst, c, inst.settings.get<string[]>('backupsMade', []))
+}
+
+/**
+ * Storage that stops answering fails the backup instead of holding it, and every one after it,
+ * forever (Bun's S3 writer has no timeout). Each step may take five times the usual wait: a part
+ * is 8 MB, which a slow line takes a while to send.
+ */
+function inTime<T>(inst: Instance, step: T | Promise<T>): T | Promise<T> {
+  // Most writes only buffer and answer at once; only a pending one needs a timer.
+  if (!(step instanceof Promise)) return step
+  let timer: Timer | undefined
+  const stalled = new Promise<never>((_, fail) => {
+    timer = setTimeout(
+      () => fail(new UserError('The backup storage stopped answering. Try again later.')),
+      inst.upstreamTimeoutMs * 5,
+    )
+  })
+  return Promise.race([step, stalled]).finally(() => clearTimeout(timer))
 }
 
 // One backup at a time: Back up now during the automatic one gets that one, if it goes to the
@@ -393,9 +394,8 @@ const placeOf = (inst: Instance) => {
 }
 
 /**
- * Streams a fresh backup (encrypted on the fly when a password is set) into storage, after the
- * photos and videos that are not there yet, then deletes all but the newest `keep`. `joined`: it
- * is the backup already going there, logged by its caller.
+ * Streams a fresh backup (encrypted on the fly when a password is set) into storage, then deletes
+ * all but the newest `keep`. `joined`: it is the backup already going there, logged by its caller.
  */
 export async function backUp(inst: Instance): Promise<RemoteBackup & { joined: boolean }> {
   for (;;) {
@@ -422,38 +422,34 @@ async function makeBackup(inst: Instance): Promise<RemoteBackup> {
   try {
     const c = connect(inst)
     const name = `${BRAND.bin}-${stamp(t)}.tar${c.password ? '.age' : ''}`
-    const there = await inStorage(inst, c)
-    const sendNew = async () => {
-      const needs = await needsNow(inst, !!c.password)
-      await sendFiles(inst, c, needs, there, (as) => here() && markStored(inst, [as], name))
-      return needs
-    }
-    // The first ones can take hours: the database is copied after, and then what came meanwhile.
-    checkSound(inst)
-    await sendNew()
-    const db = databaseOf(inst)
-    const needs = await sendNew()
-    needs.files = needs.files.filter((f) => there.has(f.as))
-    const inside = mediaFiles(inst).filter((f) => goesInside(f.name))
-    let body = tarStream([
-      db,
-      { name: NEEDS, data: new TextEncoder().encode(JSON.stringify(needs)) },
-      ...inside,
-    ])
+    let body = backupTar(inst)
     if (c.password) {
       const e = new Encrypter()
       e.setPassphrase(c.password)
       e.setScryptWorkFactor(SCRYPT_LOG_N)
       body = await e.encrypt(body)
     }
-    const size = await send(inst, c.s3.file(c.prefix + name), body, db.data.length)
+    // A multipart upload, so a large media library never has to fit in memory.
+    const part = partSize(inst)
+    const w = c.s3.file(c.prefix + name).writer({ partSize: part, retry: 3 })
+    let size = 0
+    let held = 0
+    for await (const chunk of body) {
+      size += chunk.length
+      held += chunk.length
+      await inTime(inst, w.write(chunk))
+      // write() only buffers: wait for each part to go out before reading more (two parts held
+      // at once doubled the memory a backup takes).
+      if (held >= part) {
+        await inTime(inst, w.flush())
+        held = 0
+      }
+    }
+    // A failed multipart upload can still end, with nothing stored.
+    if ((await inTime(inst, w.end())) !== size)
+      throw new UserError('The backup storage did not keep the whole backup. Try again later.')
     if (here()) {
       setStatus(inst, { last: { name, size, at: t }, error: null })
-      markStored(
-        inst,
-        needs.files.map((f) => f.as),
-        name,
-      )
       // The backup is stored: storage slow to delete old ones does not make it a failure.
       await Promise.resolve(inTime(inst, prune(inst, c, name))).catch(() => {})
     }
@@ -470,8 +466,11 @@ async function makeBackup(inst: Instance): Promise<RemoteBackup> {
 }
 
 /** A backup in storage, by its name. */
-export function remote(inst: Instance, name: string) {
+export async function remote(inst: Instance, name: string) {
   if (!NAME.test(name)) throw new UserError(`${name} is not a ${BRAND.name} backup name`)
   const c = connect(inst)
-  return c.s3.file(c.prefix + name)
+  const f = c.s3.file(c.prefix + name)
+  if (!(await Promise.resolve(inTime(inst, f.exists())).catch((e) => Promise.reject(explain(e)))))
+    throw new UserError(`${name} is not in the backup storage`)
+  return f
 }

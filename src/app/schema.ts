@@ -108,7 +108,7 @@ export const posts = sqliteTable(
   (t) => [index('posts_sched').on(t.status, t.scheduledAt)],
 )
 
-const TAKEDOWNS = ['pending', 'done', 'hand', 'failed', 'manual'] as const
+export const TAKEDOWNS = ['pending', 'done', 'hand', 'failed', 'manual'] as const
 export type Takedown = (typeof TAKEDOWNS)[number]
 export const postTargets = sqliteTable(
   'post_targets',
