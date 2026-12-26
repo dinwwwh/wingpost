@@ -6,6 +6,7 @@ import { QueryCache, QueryClient } from '@tanstack/react-query'
 
 import { HEARS, type Hears } from '../app/hears'
 import { WILL_NOT } from '../app/platforms/types'
+import { unquoted } from '../app/quotes'
 import type { AppRouter } from '../app/router'
 import { addDays, fromZoned, isDate, nextRepeat, type Repeat, REPEATS, zoned } from '../app/time'
 import { BRAND } from '../brand'
@@ -474,7 +475,7 @@ export const postsByDay = <P extends Post>(ps: P[], tz: string) =>
   )
 /** What a post says, for a card or a row: its text, else the first channel's own version. */
 export const postText = (p: Post) => {
-  const text = p.text || Object.values(p.overrides).find(Boolean) || p.thread[0]
+  const text = unquoted(p.text || Object.values(p.overrides).find(Boolean) || p.thread[0] || '')
   return p.story ? `Story${text ? `: ${text}` : ''}` : text || '(no text)'
 }
 /** What this device's own clock says then ("4:00 AM"), when that is another time: someone away. */

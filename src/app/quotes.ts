@@ -24,6 +24,9 @@ export function withQuotes(
   return out === text ? text : out.trimStart()
 }
 
+/** What a post says in a list or a message: without the long link of a post it quotes. */
+export const unquoted = (text: string) => withQuotes(text, () => null) || text
+
 /** Where a quoted post went for a channel: on it, else on another account of the same platform. */
 export const sentFor = <T extends { channelId: string }>(
   channelId: string,
