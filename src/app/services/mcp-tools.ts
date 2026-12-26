@@ -43,51 +43,51 @@ const postInput = z.strictObject({
       1,
       'Name at least one channel (list_channels). A group lists only the ones a post can go to.',
     )
-    .describe('Channel ids, e.g. ["x", "bluesky"]'),
+    .describe(
+      'Channel ids, e.g. ["x", "bluesky"]. list_channels says which options each has; a channel without one gets the post without it',
+    ),
   text: f.text.describe(
-    'Main post text. The first link to a Bluesky post, or to a post on your Mastodon server, shows there as a quote if its author allows it',
+    'The main text. The first link to a Bluesky post, or to a post on your Mastodon server, shows there as a quote if its author allows it',
   ),
   overrides: z
     .record(z.string(), f.text.nullable())
     .optional()
     .describe(
-      "Per-channel text, keyed by one of the post's channel ids. An edit keeps the ones it does not name; null goes back to the main text",
+      'Text for one channel in place of the main one, by channel id. An edit keeps the ones it does not name; null goes back to the main text',
     ),
   thread: f.thread.describe(
-    'Extra posts that follow as a thread. list_channels says how each channel sends them (threads): as replies, comments or next messages, or joined into the post when false',
+    'More posts that follow as a thread. threads in list_channels says how each channel sends them: as replies, comments or next messages. One without it joins them into the post',
   ),
-  first_comment: f.firstComment.describe(
-    'A comment posted under the post, on channels whose first_comment is true in list_channels',
-  ),
+  first_comment: f.firstComment.describe('A comment posted under the post'),
   story: f.story.describe(
-    'True: a story on Instagram or Facebook (channels with stories in list_channels): its photos and videos, one after another, for 24 hours (one only through Zernio). The text is then only a note, never shown',
+    'True: a story, only on Instagram and Facebook (stories in list_channels): its photos and videos, one after another, for 24 hours (one only through Zernio). The text is then only a note, never shown',
   ),
   linkedin_carousel: f.carousel.describe(
-    'True: two or more photos go to LinkedIn as one carousel, without alt text (channels with photo_carousel in list_channels). Other channels show them as usual',
+    'True: two or more photos go to LinkedIn as one carousel, without alt text',
   ),
   instagram_collaborators: f.collaborators.describe(
-    'Up to 3 Instagram usernames (public accounts) invited to share the post (channels with collaborators in list_channels; not for a story). [] invites nobody',
+    'Up to 3 Instagram usernames (public accounts) invited to share the post; not for a story. [] invites nobody',
   ),
   instagram_tags: f.tags.describe(
-    'Up to 20 Instagram usernames (public accounts) tagged on the first photo or video, also of a story (channels with tags in list_channels). [] tags nobody',
+    'Up to 20 Instagram usernames (public accounts) tagged on the first photo or video, also of a story. [] tags nobody',
   ),
   instagram_trial_reel: f.trial.describe(
-    'True: its one video goes out on Instagram as a trial reel, shown at first only to people who do not follow the account (channels with trial_reels in list_channels; not with collaborators; needs about 200 followers). Other channels get the post as usual',
+    'True: its one video goes out on Instagram as a trial reel, shown at first only to people who do not follow the account (needs about 200 followers; not with collaborators)',
   ),
   instagram_music: f.music.describe(
-    'A song from find_music that plays with its one video on Instagram (channels with music in list_channels; not for a story). only: true leaves out the sound of the video itself. Other channels get the video as it is. null takes it off',
+    'A song from find_music that plays with its one video on Instagram; not for a story. only: true leaves out the sound of the video itself. null takes it off',
   ),
   who_can_reply: f.replyFrom.describe(
-    'Who can reply on X, Threads and Bluesky (channels with who_can_reply in list_channels): "following" = people the account follows, "mentioned" = only people the post mentions, so nobody when it mentions nobody. null lets everyone reply',
+    'Who can reply on X, Threads and Bluesky: "following" = people the account follows, "mentioned" = only people the post mentions, so nobody when it mentions nobody. null lets everyone reply',
   ),
   content_warning: f.warning.describe(
-    'A content warning ("Film spoilers") shown in place of the post until someone opens it (channels with content_warning in list_channels). Counts toward the limit. Other channels get the post without it. null takes it off',
+    'A content warning ("Film spoilers") shown in place of the post until someone opens it. Counts toward the limit. null takes it off',
   ),
   threads_topic: f.topic.describe(
-    'The topic the post is listed under on Threads, such as "Book Threads" (channels with topic in list_channels): up to 50 characters, no "." or "&". Without one, the first hashtag in the text is the topic. null takes it off',
+    'The topic the post is listed under on Threads, such as "Book Threads": up to 50 characters, no "." or "&". Without one, the first hashtag in the text is the topic. null takes it off',
   ),
   poll: f.poll.describe(
-    'A poll: its answers, and how many days it runs (1, 3 or 7; Threads and Instagram decide themselves). Only for channels with poll in list_channels, which gives the limits. It takes no photos or video, but on Instagram (with_files) it needs one, so post it there on its own. The question is the text; LinkedIn, Telegram and Discord show its last line as the question. null takes the poll off',
+    'A poll: its answers, and how many days it runs (1, 3 or 7; Threads and Instagram decide themselves). Only on channels with poll in list_channels, which gives the limits. It takes no photos or video, but on Instagram (with_files) it needs one, so post it there on its own. The question is the text (its last line on LinkedIn, Telegram and Discord). null takes the poll off',
   ),
   repeat: f.repeat.describe(
     'Goes out again and again at the same time of day: every "day", "week", "2 weeks" or "month". Only the next one is in list_posts; a change to it counts for all after it. null stops it',
@@ -96,10 +96,10 @@ const postInput = z.strictObject({
     .boolean()
     .optional()
     .describe(
-      "True: its photos or video were made with AI and look real, so they go out with the platform's AI label (channels with ai_label in list_channels). Meta shows unlabelled ones to fewer people. Not for words written with AI. Left out: labelled when a file itself says it was made with AI",
+      "True: its photos or video were made with AI and look real, so they get the platform's AI label. Meta shows unlabelled ones to fewer people. Not for words written with AI. Left out: labelled when a file itself says it was made with AI",
     ),
   paid_partnership: f.paid.describe(
-    'True: someone pays for this post, so it goes out with the platform\'s "paid partnership" label (channels with paid_label in list_channels; not on a story). Elsewhere, say so in the text',
+    'True: someone pays for this post, so it gets the platform\'s "paid partnership" label; not on a story. On channels without one, say so in the text',
   ),
   media_ids: z
     .array(z.string())
@@ -108,6 +108,29 @@ const postInput = z.strictObject({
     .describe('Files from list_media or upload_media, in order'),
 })
 type PostArgs = z.infer<typeof postInput>
+
+/** What a channel must have for an option of a post, or a tool, to be of use. */
+const NEEDS = {
+  first_comment: 'firstComment',
+  story: 'stories',
+  linkedin_carousel: 'carousel',
+  instagram_collaborators: 'collaborators',
+  instagram_tags: 'tags',
+  instagram_trial_reel: 'trial',
+  instagram_music: 'music',
+  find_music: 'music',
+  who_can_reply: 'replyFrom',
+  content_warning: 'warnings',
+  threads_topic: 'topic',
+  poll: 'poll',
+  made_with_ai: 'aiLabel',
+  paid_partnership: 'paidLabel',
+} as const satisfies Record<string, keyof ReturnType<typeof channels.summaries>[number]>
+/** The options and tools no connected channel has: left out of the tool list, as each costs an agent words to read. */
+export function useless(inst: Instance): string[] {
+  const connected = channels.summaries(inst).filter((c) => c.status !== 'need')
+  return Object.entries(NEEDS).flatMap(([id, key]) => (connected.some((c) => c[key]) ? [] : id))
+}
 
 /** The post as last read: an edit is refused when it changed since (in the app, by another agent). */
 const updatedAtInput = z
@@ -225,6 +248,14 @@ const fromPost = (p: posts.PostDTO): PostArgs => ({
   media_ids: p.media.map((m) => m.id),
 })
 
+/** Leaves out what is off, empty or not set: most options are, and an agent reads every word. */
+const filled = <T extends object>(o: T): Partial<T> =>
+  Object.fromEntries(
+    Object.entries(o).filter(
+      ([, v]) => v && (typeof v !== 'object' || v instanceof Date || Object.keys(v).length),
+    ),
+  ) as Partial<T>
+
 const notesOf = (p: posts.PostDTO) =>
   p.targets.flatMap((t) => (t.status === 'published' && !t.takedown && t.error) || [])
 
@@ -241,25 +272,29 @@ const takedownOf = (p: posts.PostDTO) =>
 const slim = (p: posts.PostDTO) => ({
   id: p.id,
   status: p.status,
-  ...fromPost(p),
-  media_ids: undefined,
-  scheduled_at: p.scheduledAt,
-  published_at: p.publishedAt,
-  fail_reason: p.failReason,
-  /** Where it can be seen, by channel id: only channels it is out on. */
-  links: Object.fromEntries(
-    p.targets.flatMap((t) =>
-      t.status === 'published' && t.remoteUrl && t.takedown !== 'done' && t.takedown !== 'hand'
-        ? [[t.channelId, t.remoteUrl]]
-        : [],
+  channels: p.channels,
+  text: p.text,
+  ...filled({
+    ...fromPost(p),
+    made_with_ai: rules.madeWithAi(p, p.media),
+    media_ids: undefined,
+    media: p.media.map((m) => m.id),
+    scheduled_at: p.scheduledAt,
+    published_at: p.publishedAt,
+    fail_reason: p.failReason,
+    /** Where it can be seen, by channel id: only channels it is out on. */
+    links: Object.fromEntries(
+      p.targets.flatMap((t) =>
+        t.status === 'published' && t.remoteUrl && t.takedown !== 'done' && t.takedown !== 'hand'
+          ? [[t.channelId, t.remoteUrl]]
+          : [],
+      ),
     ),
-  ),
-  made_with_ai: rules.madeWithAi(p, p.media),
-  media: p.media.map((m) => m.id),
+    /** Out, but a platform dropped a part of it. */
+    notes: notesOf(p),
+  }),
   updated_at: p.updatedAt,
   ...(p.status === 'deleting' && { takedown: takedownOf(p) }),
-  /** Out, but a platform dropped a part of it. */
-  ...(!!notesOf(p).length && { notes: notesOf(p) }),
 })
 
 /**
@@ -378,7 +413,7 @@ function checkRead(inst: Instance, a: z.infer<typeof conversation>) {
 const ALL: Tool[] = [
   {
     id: 'list_channels',
-    desc: 'See which channels (accounts) are connected; a platform can have several',
+    desc: 'See which channels (accounts) are connected, and what each can do; a platform can have several',
     scope: 'read',
     input: z.strictObject({}),
     run: (inst) =>
@@ -392,30 +427,32 @@ const ALL: Tool[] = [
         last_error: c.lastError,
         account: c.account,
         limit: c.limit,
-        threads: c.threads,
-        comment_limit: c.commentLimit,
-        first_comment: c.firstComment,
-        stories: c.stories,
-        photo_carousel: c.carousel,
-        poll: c.poll && {
-          answers: c.poll.options,
-          characters: c.poll.option,
-          with_files: !!c.poll.files,
-        },
-        ai_label: c.aiLabel,
-        paid_label: c.paidLabel,
-        collaborators: c.collaborators,
-        tags: c.tags,
-        trial_reels: c.trial,
-        music: c.music,
-        who_can_reply: c.replyFrom,
-        content_warning: c.warnings,
-        topic: c.topic,
-        /** The text of a post can be changed once it is out. */
-        can_edit_published: c.edits,
-        edit_limit: c.editLimit?.rules,
-        // An override without the link saves the person money.
-        link_cost: c.linkCost ?? undefined,
+        ...filled({
+          threads: c.threads,
+          comment_limit: c.commentLimit,
+          first_comment: c.firstComment,
+          stories: c.stories,
+          photo_carousel: c.carousel,
+          poll: c.poll && {
+            answers: c.poll.options,
+            characters: c.poll.option,
+            with_files: !!c.poll.files,
+          },
+          ai_label: c.aiLabel,
+          paid_label: c.paidLabel,
+          collaborators: c.collaborators,
+          tags: c.tags,
+          trial_reels: c.trial,
+          music: c.music,
+          who_can_reply: c.replyFrom,
+          content_warning: c.warnings,
+          topic: c.topic,
+          /** The text of a post can be changed once it is out. */
+          can_edit_published: c.edits,
+          edit_limit: c.editLimit?.rules,
+          // An override without the link saves the person money.
+          link_cost: c.linkCost,
+        }),
       })),
   },
   {
@@ -435,7 +472,7 @@ const ALL: Tool[] = [
   },
   {
     id: 'list_posts',
-    desc: 'Read posts: those still to come first, soonest first, then the rest newest first. links: where each is live',
+    desc: 'Read posts: those still to come first, soonest first, then the rest newest first. What is empty or off is left out. links: where each is live',
     scope: 'read',
     input: z.strictObject({
       status: z.array(z.enum(['draft', 'scheduled', 'published', 'failed', 'deleting'])).optional(),
@@ -519,7 +556,7 @@ const ALL: Tool[] = [
       at: isoAt
         .optional()
         .describe(
-          "When it is meant to go out: an ISO 8601 date-time (without Z or an offset like +07:00 it is in the workspace's time zone). It stays a draft until it is scheduled",
+          "When it is meant to go out: ISO 8601, in the workspace's time zone unless it has Z or an offset like +07:00. It stays a draft until it is scheduled",
         ),
       key: keyInput,
     }),
@@ -540,7 +577,7 @@ const ALL: Tool[] = [
       at: isoAt
         .optional()
         .describe(
-          "When to post: an ISO 8601 date-time (without Z or an offset like +07:00 it is in the workspace's time zone). Omit to use the time a draft has, else the next free queue time",
+          "When to post: ISO 8601, in the workspace's time zone unless it has Z or an offset like +07:00. Omit to use the time a draft has, else the next free queue time",
         ),
       updated_at: updatedAtInput,
       key: keyInput,
@@ -632,7 +669,7 @@ const ALL: Tool[] = [
       at: isoAt
         .optional()
         .describe(
-          "A new time for the post: an ISO 8601 date-time (without Z or an offset like +07:00 it is in the workspace's time zone). A failed post given a time is tried again then",
+          "A new time for the post: ISO 8601, in the workspace's time zone unless it has Z or an offset like +07:00. A failed post given a time is tried again then",
         ),
       updated_at: updatedAtInput,
     }),

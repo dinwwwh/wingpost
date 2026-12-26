@@ -170,7 +170,7 @@ describe('posts made with AI', () => {
     expect(list.filter((x) => !x.ai_label).map((x) => x.id)).toEqual(['bluesky'])
     const plain = await uploadPng(c, 'agent.png')
     const post = { channels: ['x'], text: 'A new cake', media_ids: [plain.id] }
-    expect((await tool('create_draft', post)).made_with_ai).toBe(false)
+    expect((await tool('create_draft', post)).made_with_ai).toBeUndefined()
     const draft = await tool('create_draft', { ...post, made_with_ai: true })
     expect(draft.made_with_ai).toBe(true)
     // An edit that does not name it leaves it as it was.

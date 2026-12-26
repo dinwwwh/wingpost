@@ -98,7 +98,7 @@ describe('a topic on Threads', () => {
       text: 'A long review',
       threads_topic: 'Book Threads',
     })
-    expect((await tool('update_post', { id, threads_topic: null })).threads_topic).toBeNull()
+    expect((await tool('update_post', { id, threads_topic: null })).threads_topic).toBeUndefined()
   })
 
   test('the composer offers it, shows it beside your name, and keeps it', async () => {

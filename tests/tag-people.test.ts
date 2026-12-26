@@ -147,7 +147,7 @@ describe('tagging people on Instagram', () => {
       instagram_tags: ['anna.bakes'],
     })
     const none = await tool('update_post', { id: draft.id, instagram_tags: [] })
-    expect(none.instagram_tags).toEqual([])
+    expect(none.instagram_tags).toBeUndefined()
   })
 
   test('the composer tags them, shows them on the photo, and keeps them', async () => {

@@ -318,13 +318,13 @@ describe('a post with a poll', () => {
       characters: 25,
       with_files: false,
     })
-    expect(list.find((x) => x.id === 'bluesky').poll).toBeNull()
+    expect(list.find((x) => x.id === 'bluesky').poll).toBeUndefined()
     const poll = { options: ['Yes', 'No'], days: 7 }
     const draft = await tool('create_draft', { channels: ['x'], text: 'Ready?', poll })
     expect(draft.poll).toEqual(poll)
     const later = await tool('update_post', { id: draft.id, text: 'Are you ready?' })
     expect(later).toMatchObject({ text: 'Are you ready?', poll })
-    expect((await tool('update_post', { id: draft.id, poll: null })).poll).toBeNull()
+    expect((await tool('update_post', { id: draft.id, poll: null })).poll).toBeUndefined()
   })
 
   test('once it is out, its votes show on each channel that tells them', async () => {

@@ -120,7 +120,7 @@ describe('trial reels on Instagram', () => {
       instagram_trial_reel: true,
     })
     const off = await tool('update_post', { id: draft.id, instagram_trial_reel: false })
-    expect(off.instagram_trial_reel).toBe(false)
+    expect(off.instagram_trial_reel).toBeUndefined()
   })
 
   test('the composer offers it for a video, and keeps it', async () => {

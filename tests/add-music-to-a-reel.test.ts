@@ -168,7 +168,7 @@ describe('music on a reel', () => {
     const edited = await tool('update_post', { id: draft.id, text: 'Another try' })
     expect(edited.instagram_music).toEqual(kept)
     const off = await tool('update_post', { id: draft.id, instagram_music: null })
-    expect(off.instagram_music).toBeNull()
+    expect(off.instagram_music).toBeUndefined()
   })
 
   test('in the composer you listen to a song, pick it, and see it on the reel', async () => {

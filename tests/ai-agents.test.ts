@@ -6,6 +6,7 @@ import {
   client,
   connectAll,
   connectDiscord,
+  connectInstagramFb,
   mcpClient,
   mp4,
   phoneKeys,
@@ -217,6 +218,43 @@ describe('AI agents over MCP', () => {
     )
   })
 
+  test('an agent reads only about what your channels can do and your posts use', async () => {
+    const s = await startServer({ upstream: up.url })
+    const c = await signIn(s, 'full', 'Laptop')
+    const m = mcpClient(s.base, (await c.ok('tokens.create', { name: 'A', scope: 'write' })).token)
+    const offered = async () => {
+      const { tools } = (await m('tools/list')).body.result
+      const draft = tools.find((t: any) => t.name === 'create_draft').inputSchema.properties
+      return [
+        'poll' in draft,
+        'instagram_music' in draft,
+        tools.some((t: any) => t.name === 'find_music'),
+      ]
+    }
+    expect(await offered()).toEqual([false, false, false])
+    await connectDiscord(c)
+    expect(await offered()).toEqual([true, false, false])
+    const made = await call(m, 'create_draft', {
+      channels: ['discord'],
+      text: 'Tea or coffee?',
+      poll: { options: ['Tea', 'Coffee'], days: 1 },
+      // Known, though not offered: an agent may still have the list from before.
+      instagram_tags: [],
+    })
+    expect(Object.keys(made.structuredContent).toSorted()).toEqual([
+      'channels',
+      'id',
+      'poll',
+      'review_url',
+      'status',
+      'text',
+      'updated_at',
+    ])
+    await connectInstagramFb(c)
+    expect(await offered()).toEqual([true, true, true])
+    await s.stop()
+  })
+
   test('an agent gets only the tools its access and your switches allow', async () => {
     const readT = await agent('read', 'Reader')
     const draftT = await agent('draft', 'Claude Desktop')
@@ -249,7 +287,8 @@ describe('AI agents over MCP', () => {
     ])
     expect(await names(draftT)).toContain('create_draft')
     expect(await names(draftT)).not.toContain('publish_now')
-    expect(await names(fullT)).toHaveLength(20)
+    // All 20 but find_music: no channel here takes a song.
+    expect(await names(fullT)).toHaveLength(19)
     // Every id an agent passes says which tool it comes from.
     const tools = (await fullT('tools/list')).body.result.tools
     for (const tool of tools)
@@ -866,7 +905,7 @@ test('an agent is told when its first comment cannot go out, and nothing is post
   await connectDiscord(c)
   const writer = await agent('write', 'Discord agent')
   const chans = (await call(writer, 'list_channels', {})).structuredContent.items
-  expect(chans.find((x: any) => x.id === 'discord').first_comment).toBe(false)
+  expect(chans.find((x: any) => x.id === 'discord').first_comment).toBeUndefined()
   up.clear()
   const r = await call(writer, 'publish_now', {
     channels: ['discord'],
@@ -972,7 +1011,7 @@ test('deleting a post out on some channels takes it down there, and a file sent 
   expect(r.structuredContent.note).toStartWith('Being taken down on its channels')
   // Why it failed, with "use Retry", is no longer what to do.
   const deleting = (await call(w, 'list_posts', { status: ['deleting'] })).structuredContent.items
-  expect(deleting.find((x: any) => x.id === p.structuredContent.id).fail_reason).toBeNull()
+  expect(deleting.find((x: any) => x.id === p.structuredContent.id).fail_reason).toBeUndefined()
   // Nothing to take down where it never went out.
   expect(r.structuredContent.takedown).toEqual(
     expect.arrayContaining([
@@ -1342,7 +1381,7 @@ describe('what an agent is told', () => {
     const w = await agent('write', 'Typo fixer')
     const chans = (await call(w, 'list_channels', {})).structuredContent.items
     const can = (id: string) => chans.find((x: any) => x.id === id).can_edit_published
-    expect([can('x'), can('facebook')]).toEqual([false, true])
+    expect([can('x'), can('facebook')]).toEqual([undefined, true])
     const p = await c.ok('posts.save', {
       channels: ['x', 'facebook'],
       text: 'Agnets welcome',

@@ -101,15 +101,15 @@ describe('paid partnerships', () => {
     const list: any[] = await tool('list_channels', {})
     expect(list.filter((x) => x.paid_label).map((x) => x.id)).toEqual(['x', 'instagram-fb'])
     const post = { channels: ['x'], text: 'New shoes' }
-    expect((await tool('create_draft', post)).paid_partnership).toBe(false)
+    expect((await tool('create_draft', post)).paid_partnership).toBeUndefined()
     const { id } = await tool('create_draft', { ...post, paid_partnership: true })
     expect(await tool('update_post', { id, text: 'Newer shoes' })).toMatchObject({
       text: 'Newer shoes',
       paid_partnership: true,
     })
-    expect((await tool('update_post', { id, paid_partnership: false })).paid_partnership).toBe(
-      false,
-    )
+    expect(
+      (await tool('update_post', { id, paid_partnership: false })).paid_partnership,
+    ).toBeUndefined()
   })
 
   test('the composer offers the label, says where it does not show, and keeps it', async () => {
