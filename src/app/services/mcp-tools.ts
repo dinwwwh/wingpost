@@ -112,28 +112,35 @@ const postInput = z.strictObject({
 })
 type PostArgs = z.infer<typeof postInput>
 
-/** What a channel must have for an option of a post, or a tool, to be of use. */
-const NEEDS = {
-  first_comment: 'firstComment',
-  story: 'stories',
-  linkedin_carousel: 'carousel',
-  instagram_collaborators: 'collaborators',
-  instagram_tags: 'tags',
-  instagram_trial_reel: 'trial',
-  instagram_music: 'music',
-  find_music: 'music',
-  who_can_reply: 'replyFrom',
-  content_warning: 'warnings',
-  threads_topic: 'topic',
-  repost_after_hours: 'reposts',
-  poll: 'poll',
-  made_with_ai: 'aiLabel',
-  paid_partnership: 'paidLabel',
-} as const satisfies Record<string, keyof ReturnType<typeof channels.summaries>[number]>
+/** An option of a post by its name here: the post's own name for it, and what a channel must have for it. */
+const OPTIONS = {
+  first_comment: ['firstComment', 'firstComment'],
+  story: ['story', 'stories'],
+  linkedin_carousel: ['carousel', 'carousel'],
+  instagram_collaborators: ['collaborators', 'collaborators'],
+  instagram_tags: ['tags', 'tags'],
+  instagram_trial_reel: ['trial', 'trial'],
+  instagram_music: ['music', 'music'],
+  who_can_reply: ['replyFrom', 'replyFrom'],
+  content_warning: ['warning', 'warnings'],
+  threads_topic: ['topic', 'topic'],
+  repost_after_hours: ['repost', 'reposts'],
+  poll: ['poll', 'poll'],
+  repeat: ['repeat', null],
+  made_with_ai: ['ai', 'aiLabel'],
+  paid_partnership: ['paid', 'paidLabel'],
+} as const satisfies Partial<Record<keyof PostArgs, [keyof rules.SaveInput, Has | null]>>
+type Has = keyof ReturnType<typeof channels.summaries>[number]
+type Option = keyof typeof OPTIONS
+const options = Object.keys(OPTIONS) as Option[]
+const NEEDS: [string, Has | null][] = [
+  ...options.map((k): [string, Has | null] => [k, OPTIONS[k][1]]),
+  ['find_music', 'music'],
+]
 /** The options and tools no connected channel has: left out of the tool list, as each costs an agent words to read. */
 export function useless(inst: Instance): string[] {
   const connected = channels.summaries(inst).filter((c) => c.status !== 'need')
-  return Object.entries(NEEDS).flatMap(([id, key]) => (connected.some((c) => c[key]) ? [] : id))
+  return NEEDS.flatMap(([id, key]) => (!key || connected.some((c) => c[key]) ? [] : id))
 }
 
 /** The post as last read: an edit is refused when it changed since (in the app, by another agent). */
@@ -210,21 +217,8 @@ const toSave = (
     text: a.text,
     overrides: a.overrides,
     thread: a.thread,
+    ...Object.fromEntries(options.map((k) => [OPTIONS[k][0], a[k]])),
     firstComment: a.first_comment ?? null,
-    story: a.story,
-    carousel: a.linkedin_carousel,
-    collaborators: a.instagram_collaborators,
-    tags: a.instagram_tags,
-    trial: a.instagram_trial_reel,
-    music: a.instagram_music,
-    replyFrom: a.who_can_reply,
-    warning: a.content_warning,
-    topic: a.threads_topic,
-    repost: a.repost_after_hours,
-    poll: a.poll,
-    repeat: a.repeat,
-    ai: a.made_with_ai,
-    paid: a.paid_partnership,
     media: (a.media_ids ?? []).map((id) => ({ id })),
     action,
     ...more,
@@ -236,21 +230,7 @@ const fromPost = (p: posts.PostDTO): PostArgs => ({
   text: p.text,
   overrides: p.overrides,
   thread: p.thread,
-  first_comment: p.firstComment,
-  story: p.story,
-  linkedin_carousel: p.carousel,
-  instagram_collaborators: p.collaborators,
-  instagram_tags: p.tags,
-  instagram_trial_reel: p.trial,
-  instagram_music: p.music,
-  who_can_reply: p.replyFrom,
-  content_warning: p.warning,
-  threads_topic: p.topic,
-  repost_after_hours: p.repost,
-  poll: p.poll,
-  repeat: p.repeat,
-  made_with_ai: p.ai ?? undefined,
-  paid_partnership: p.paid,
+  ...(Object.fromEntries(options.map((k) => [k, p[OPTIONS[k][0]]])) as Pick<PostArgs, Option>),
   media_ids: p.media.map((m) => m.id),
 })
 
