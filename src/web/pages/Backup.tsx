@@ -5,7 +5,7 @@ import { BRAND } from '../../brand'
 import type { Schedule } from '../../core/backup'
 import { useApp } from '../ctx'
 import { ago, api, bytes, errMsg, orpc, shortDate, url, when, whenInText, whole } from '../lib'
-import { act, CmdLine, ConfirmButton, Icon, toastError, useOneAtATime } from '../ui'
+import { act, CmdLine, ConfirmButton, Icon, Switch, toastError, useOneAtATime } from '../ui'
 
 const EVERY = [
   [6, 'Every 6 hours'],
@@ -77,6 +77,7 @@ export function Backup() {
       : `${b.error ? 'Last good backup' : 'Last backup'}: ${whenInText(lastAt, tz)}. ${nextText}`
   // Restore needs the server stopped, so it runs in a one-off container on the same volume.
   const image = `${BRAND.image}:${state.version}`
+  const newer = state.updates?.newer
   const restoreCmd = (name: string) =>
     `docker stop ${BRAND.bin} && docker run --rm -it -v ${BRAND.bin}:/data ${image} restore ${name} && docker start ${BRAND.bin}`
   return (
@@ -263,16 +264,52 @@ export function Backup() {
       )}
       <section className="card">
         <div className="card-h">
-          <h3>Version</h3>
-          <p>You run Wingpost {state.version}.</p>
+          <div className="row">
+            <h3 className="grow">Version</h3>
+            {state.updates && (
+              <>
+                <span className="muted small">Look for new versions</span>
+                <Switch
+                  on={state.updates.checks}
+                  label="Look for new versions"
+                  onChange={(on) =>
+                    act(
+                      api.settings.checkUpdates({ on }),
+                      on ? 'You will hear of new versions' : 'You will not hear of new versions',
+                    )
+                  }
+                />
+              </>
+            )}
+          </div>
+          <p>
+            You run Wingpost {state.version}.{' '}
+            {newer && (
+              <>
+                <b>Wingpost {newer} is out.</b>{' '}
+                <a
+                  className="link"
+                  href={`${BRAND.site}/releases/tag/v${newer}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  See what is new
+                </a>
+              </>
+            )}
+            {!newer &&
+              state.updates?.checks &&
+              'It asks GitHub once a day for a newer one, and says nothing about you.'}
+          </p>
         </div>
         <div className="card-b">
           <CmdLine cmd="docker compose pull && docker compose up -d" />
           <span className="fhelp">
-            With Compose: change the image tag in <code>compose.yaml</code>, then run this.
+            With Compose: change the image tag in <code>compose.yaml</code>
+            {newer && ` to ${newer}`}, then run this.
           </span>
           <CmdLine
-            cmd={`docker pull ${BRAND.image}:<new> && docker stop ${BRAND.bin} && docker rm ${BRAND.bin}`}
+            cmd={`docker pull ${BRAND.image}:${newer ?? '<new>'} && docker stop ${BRAND.bin} && docker rm ${BRAND.bin}`}
           />
           <span className="fhelp">
             With <code>docker run</code>: run this, then your <code>docker run</code> command with

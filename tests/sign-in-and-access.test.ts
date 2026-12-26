@@ -123,7 +123,7 @@ describe('signing in with a code from the server', () => {
       posts.linkCard posts.music posts.people texts.save texts.remove media.setAlt inbox.setDone inbox.markAllRead mcp.setTool mcp.allow tokens.create tokens.revoke`
     const needWrite =
       'posts.swap posts.retry posts.share posts.retryAll posts.markPublished posts.cancelRepost posts.reword posts.scheduleAll media.remove media.removeUnused inbox.reply inbox.like inbox.sync'
-    const needFull = `settings.saveGeneral settings.savePublicUrl settings.finishSetup
+    const needFull = `settings.saveGeneral settings.savePublicUrl settings.finishSetup settings.checkUpdates
       settings.setQueuePaused channels.add channels.remove channels.setEnabled channels.saveKeys
       channels.test channels.connect channels.setFeature channels.choose channels.disconnect
       channels.setInboxEvery channels.setPostingTimes groups.save groups.remove feeds.list feeds.add feeds.change feeds.remove push.hook push.saveHook push.changeHook push.removeHook mcp.setEnabled

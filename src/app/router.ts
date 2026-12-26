@@ -38,6 +38,7 @@ import * as settings from './services/settings'
 import * as share from './services/share'
 import * as slots from './services/slots'
 import * as texts from './services/texts'
+import * as updates from './services/updates'
 import { votes } from './services/votes'
 import { isDate, WEEK_STARTS, zoneName } from './time'
 
@@ -86,6 +87,8 @@ const appRouter = {
         failing?.error && backup.storage(inst) ? { lastAt: failing.last?.at ?? null } : null,
       channels: channels.summaries(inst),
       groups: groups.list(inst),
+      /** For Full sessions, who can upgrade it. */
+      updates: allows(actor.scope, 'full') ? updates.status(inst) : null,
       /** Some device gets notifications. */
       notified: push.heard(inst),
     }
@@ -150,6 +153,9 @@ const appRouter = {
         )
         return { ok: true }
       }),
+    checkUpdates: full
+      .input(z.object({ on: z.boolean() }))
+      .handler(({ input, context }) => updates.setChecks(context.inst, context.actor, input.on)),
     setQueuePaused: full
       .input(
         z.object({
