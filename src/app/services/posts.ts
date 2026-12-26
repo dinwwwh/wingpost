@@ -217,7 +217,7 @@ export function list(
   const t = inst.now()
   const where: (SQL | undefined)[] = []
   if (opts.channels) where.push(onChannels(inst, opts.channels))
-  if (opts.label) where.push(labels.having(opts.label))
+  if (opts.label) where.push(labels.having(inst, opts.label))
   where.push(saying(opts.q))
   if (opts.from !== undefined) where.push(gte(when, opts.from.getTime()))
   if (opts.to !== undefined) where.push(lt(when, opts.to.getTime()))
@@ -344,7 +344,7 @@ export function counts(
     .where(
       and(
         channels && onChannels(inst, channels),
-        label ? labels.having(label) : undefined,
+        label ? labels.having(inst, label) : undefined,
         saying(q),
       ),
     )
@@ -374,6 +374,9 @@ export const undated = (inst: Instance) =>
 export const channelText = sql<string>`COALESCE(${postTargets.textOverride}, ${posts.text})`
 
 const CHANGED = '|changed'
+/** The key of a post changed without one (by an agent): the composer's save sent again finds it changed. */
+export const changedKey = (key: string | null) =>
+  key && !key.endsWith(CHANGED) ? key + CHANGED : key
 const changedSince = () =>
   new UserError(
     'This post changed since you opened it. Copy your text, then close it and open it again.',
@@ -398,6 +401,7 @@ const places = (files: { id: string; part?: number; skip?: string[] }[] = []) =>
 function sameAs(inst: Instance, id: string, input: SaveInput) {
   const was = get(inst, id)
   const out = outOn(inst, id)
+  if (input.labels) input = { ...input, labels: labels.spelled(inst, input.labels) }
   const json = (x: unknown) => JSON.stringify(x)
   return (
     input.text === was.text &&
@@ -654,11 +658,7 @@ export function store(inst: Instance, raw: SaveInput, createdBy: string): PostDT
     scheduledAt: at,
     // An edit without a key (an agent's) marks the key: the composer's save sent again after a lost
     // answer then finds the post changed, rather than make it again or write over it.
-    saveKey:
-      input.key ??
-      (existing?.saveKey && !existing.saveKey.endsWith(CHANGED)
-        ? existing.saveKey + CHANGED
-        : (existing?.saveKey ?? null)),
+    saveKey: input.key ?? changedKey(existing?.saveKey ?? null),
     updatedAt: t,
   }
   inst.db.transaction((tx) => {

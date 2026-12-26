@@ -1434,6 +1434,8 @@ function Editor({
                 // The post as shown, with changes not saved yet.
                 copy: {
                   ...words,
+                  // Once it is out they are saved on their own.
+                  labels: out ? post.labels.join(', ') : words.labels,
                   ov: Object.fromEntries(
                     Object.entries(ov).filter(
                       ([id, own]) =>

@@ -6,6 +6,7 @@ import type { Actor } from '../../core/auth/provider'
 import type { Instance } from '../../core/instance'
 import { labelsIn, MAX_LABELS, sameLabel } from '../labels'
 import { posts } from '../schema'
+import { changedKey } from './posts'
 
 /** Every label some post has, by name. */
 export const used = (inst: Instance) =>
@@ -24,8 +25,8 @@ export function spelled(inst: Instance, labels: string[]) {
 }
 
 /** Posts with this label. */
-export const having = (label: string): SQL =>
-  sql`exists (select 1 from json_each(${posts.labels}) where value = ${label} collate nocase)`
+export const having = (inst: Instance, label: string): SQL =>
+  sql`exists (select 1 from json_each(${posts.labels}) where value = ${spelled(inst, [label])[0]})`
 
 /** Gives posts labels, or takes them off, whatever state they are in: nothing of it is sent. */
 export function change(
@@ -35,19 +36,22 @@ export function change(
 ) {
   const put = spelled(inst, add)
   const rows = inst.db
-    .select({ id: posts.id, labels: posts.labels })
+    .select({ id: posts.id, labels: posts.labels, saveKey: posts.saveKey })
     .from(posts)
     .where(inArray(posts.id, ids))
     .all()
   let done = 0
   let full = 0
   inst.db.transaction((tx) => {
-    for (const { id, labels } of rows) {
+    for (const { id, labels, saveKey } of rows) {
       const kept = labels.filter((l) => !remove.some((x) => sameLabel(x, l)))
       const now = labelsIn([...kept, ...put].join())
       if (now.length > MAX_LABELS) full++
       else if (now.join() !== labels.join()) {
-        tx.update(posts).set({ labels: now, updatedAt: inst.now() }).where(eq(posts.id, id)).run()
+        tx.update(posts)
+          .set({ labels: now, saveKey: changedKey(saveKey), updatedAt: inst.now() })
+          .where(eq(posts.id, id))
+          .run()
         done++
       }
     }

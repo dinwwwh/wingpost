@@ -2926,6 +2926,10 @@ textarea,
   padding: 10px 0;
   border-top: 1px solid var(--line);
 }
+.kinds li > :first-child {
+  /* A label may be one long word. */
+  overflow-wrap: anywhere;
+}
 .kinds li > :last-child {
   text-align: right;
 }

@@ -1,6 +1,6 @@
 import * as React from 'react'
 
-import { labelsIn, sameLabel } from '../../app/labels'
+import { labelsIn, MAX_LABELS, sameLabel } from '../../app/labels'
 import { useApp } from '../ctx'
 import { api, type Post } from '../lib'
 import { act, Icon } from '../ui'
@@ -60,27 +60,32 @@ export function LabelFields({
 /** The labels of a post that is out: they can still change, as nothing of them is sent. */
 export function SentLabels({ post }: { post: Post }) {
   const saved = post.labels.join(', ')
-  const [typed, setTyped] = React.useState<string | null>(saved || null)
-  const now = labelsIn(typed ?? '')
+  const [open, setOpen] = React.useState(!!saved)
+  // Null: as saved.
+  const [typed, setTyped] = React.useState<string | null>(null)
+  const now = labelsIn(typed ?? saved)
   const [busy, setBusy] = React.useState(false)
-  if (typed === null)
+  if (!open && !saved)
     return (
       <div className="cm-sec">
-        <button type="button" className="btn sm" onClick={() => setTyped('')}>
+        <button type="button" className="btn sm" onClick={() => setOpen(true)}>
           <Icon n="plus" /> Labels
         </button>
       </div>
     )
   const save = async () => {
     setBusy(true)
-    await act(
-      api.posts.label({
+    const put = async () => {
+      const { full } = await api.posts.label({
         ids: [post.id],
         add: now,
         remove: post.labels.filter((l) => !now.some((x) => sameLabel(x, l))),
-      }),
-      'Labels saved',
-    )
+      })
+      if (full) throw new Error(`A post takes at most ${MAX_LABELS} labels.`)
+    }
+    const ok = await act(put(), 'Labels saved')
+    // Typed on meanwhile: that stays.
+    if (ok) setTyped((t) => (t === typed ? null : t))
     setBusy(false)
   }
   return (
@@ -93,7 +98,7 @@ export function SentLabels({ post }: { post: Post }) {
           </button>
         )}
       </div>
-      <LabelFields value={typed} onChange={setTyped} />
+      <LabelFields value={typed ?? saved} onChange={setTyped} />
     </div>
   )
 }

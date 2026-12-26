@@ -137,8 +137,12 @@ export function readUnsent(post: Post | null): Unsent | null {
   try {
     const u = JSON.parse(storeFor(post).getItem(unsentKey(post)) ?? 'null')
     if (!u || !post || u.at === new Date(post.updatedAt).getTime()) return u
-    // Changed since only in other ways (moved on the calendar, retried): the words still hold.
-    if (JSON.stringify(u.saved) === JSON.stringify(asSaved(post))) return u
+    // Changed since only in other ways (moved on the calendar, retried, labelled): the words still
+    // hold. Labels not changed here are those it has now.
+    const now = asSaved(post)
+    const rest = (x: Unsent) => JSON.stringify({ ...x, labels: undefined })
+    if (rest(u.saved) === rest(now))
+      return u.labels === u.saved.labels ? { ...u, labels: now.labels } : u
     localStorage.removeItem(unsentKey(post)) // its words were changed since: as saved, they win
     return null
   } catch {

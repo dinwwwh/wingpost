@@ -81,26 +81,28 @@ export function readSheet(raw: string, tz: string): SheetPost[] {
   const heads = named(rows)
   const where =
     rows[0]?.findIndex((c, i, r) => r[1] !== undefined && i !== heads && WHERE.test(c.trim())) ?? -1
+  // A label can be anything, also a date: that column says nothing else.
+  const tags = rows[0]?.findIndex((c, _, r) => r[1] !== undefined && LABELS.test(c.trim())) ?? -1
   const size = (i: number) =>
     rows.reduce((n, r) => {
       const c = r[i]?.trim() ?? ''
       return n + (whenIn(c) || isLink(c) ? 0 : c.length)
     }, 0)
-  const cols = Array.from({ length: Math.max(0, ...rows.map((r) => r.length)) }, (_, i) => i)
-  const col =
-    heads >= 0
-      ? heads
-      : cols.reduce((a, b) => (b !== where && size(b) > size(a) ? b : a), where === 0 ? 1 : 0)
+  const cols = [...Array(Math.max(0, ...rows.map((r) => r.length))).keys()].filter(
+    (i) => i !== where && i !== tags,
+  )
+  const col = heads >= 0 ? heads : cols.reduce((a, b) => (size(b) > size(a) ? b : a), cols[0] ?? 0)
   let names: string[] | null = null
   // The first row names the columns when it has a word where the next one has a time.
   if (
     heads >= 0 ||
     where >= 0 ||
+    tags >= 0 ||
     rows[0]?.some((c, i) => i !== col && c.trim() && !whenIn(c) && whenIn(rows[1]?.[i] ?? ''))
   )
     names = rows.shift()!.map((c) => c.trim())
 
-  const others = rows.map((r) => r.filter((_, i) => i !== col))
+  const others = rows.map((r) => r.filter((_, i) => i !== col && i !== tags))
   const day1 = dayFirst(others.flat())
   const now = zoned(new Date(), tz).date
   return rows
@@ -134,14 +136,14 @@ export function readSheet(raw: string, tz: string): SheetPost[] {
       }
       const alts = cells.filter((x) => ALT.test(x.name)).flatMap((x) => x.c.split('||'))
       // A column for each network, with TRUE in those it goes to.
-      const ticked = cells.filter((x) => /^true$/i.test(x.c)).map((x) => x.name)
+      const ticked = cells.filter((x) => x.i !== tags && /^true$/i.test(x.c)).map((x) => x.name)
       return {
         text,
         scheduledAt,
         where: where >= 0 ? (r[where] ?? '') : ticked.join() || null,
         files: links.map((url, k) => ({ url, alt: alts[k]?.trim() || null })),
         firstComment: cells.find((x) => COMMENT.test(x.name))?.c || null,
-        labels: labelsIn(cells.find((x) => LABELS.test(x.name))?.c ?? ''),
+        labels: labelsIn(r[tags] ?? ''),
       }
     })
     .filter((p) => p.text || p.files.length)

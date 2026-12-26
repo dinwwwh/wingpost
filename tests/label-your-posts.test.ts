@@ -114,6 +114,68 @@ describe('labels', () => {
     await page.close()
   })
 
+  test('labels of a post that is out: spelled as before, copied by Duplicate, ten at most', async () => {
+    const c = await ready()
+    await write('Spelling', { labels: ['Été'] })
+    const { id } = await write('Summer is here', { action: 'now' })
+    await waitForPost(c, id, 'published')
+    const page = await open(`?post=${id}`)
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: 'Labels', exact: true }).click()
+    const field = dialog.getByRole('textbox', { name: 'Labels' })
+    const save = dialog.getByRole('button', { name: 'Save labels' })
+    await field.fill('été')
+    await save.click()
+    await gone(save)
+    expect(await field.inputValue()).toBe('Été')
+    expect((await c.ok('posts.list', { label: 'été', q: 'summer' })).length).toBe(1)
+    // Another window put more on it meanwhile.
+    const more = Array.from({ length: 9 }, (_, i) => `L${i}`)
+    await field.fill('Été, One more')
+    expect((await c.ok('posts.label', { ids: [id], add: more })).done).toBe(1)
+    await save.click()
+    await toast(page, 'A post takes at most 10 labels.')
+    expect(await field.inputValue()).toBe('Été, One more')
+    await c.ok('posts.label', { ids: [id], remove: more })
+    await page.goto(`${s.base}?post=${id}`)
+    await dialog.getByRole('button', { name: 'Duplicate' }).click()
+    await see(page.locator('.cm'), 'New post')
+    expect(await field.inputValue()).toBe('Été')
+    await page.close()
+  })
+
+  test('changes not saved yet stay when a label is put on the post meanwhile', async () => {
+    const c = await ready()
+    const { id } = await write('A draft to go on with')
+    const page = await open(`?post=${id}`)
+    await page.locator('#cm-text').fill('A draft to go on with, longer')
+    await page.keyboard.press('Escape')
+    await gone(page.locator('.cm'))
+    await c.ok('posts.label', { ids: [id], add: ['Later'] })
+    await page.goto(`${s.base}?post=${id}`)
+    await toast(page, 'Restored your unsaved changes')
+    expect(await page.locator('#cm-text').inputValue()).toBe('A draft to go on with, longer')
+    expect(await page.getByRole('textbox', { name: 'Labels' }).inputValue()).toBe('Later')
+    await page.close()
+  })
+
+  test('a save sent again after its answer was lost does not take a new label off', async () => {
+    const c = await ready()
+    const input = { channels: ['bluesky'], text: 'Lost answer', labels: ['news'], action: 'now' }
+    const key = 'lost-answer-key-1'
+    const { id } = await c.ok('posts.save', { ...input, key })
+    await waitForPost(c, id, 'published')
+    // The same again: done already, though "news" is kept as "News".
+    expect((await c.ok('posts.save', { ...input, key })).id).toBe(id)
+    const draft = { ...input, text: 'Lost draft', action: 'draft', key: 'lost-answer-key-2' }
+    const d = await c.ok('posts.save', draft)
+    await c.ok('posts.label', { ids: [d.id], add: ['Later'], remove: ['News'] })
+    expect(await c.err('posts.save', { ...draft, text: 'Lost draft, more' })).toContain(
+      'This post changed since you opened it.',
+    )
+    expect((await c.ok('posts.get', { id: d.id })).labels).toEqual(['Later'])
+  })
+
   test('posts found by their words are labelled together, and the label is taken off again', async () => {
     const c = await ready()
     for (const text of ['Sourdough at eight', 'Sourdough at nine']) {
@@ -170,6 +232,20 @@ describe('labels', () => {
     await see(page.locator('.qrow', { hasText: 'Soup of the day' }))
     const [soup] = await c.ok('posts.list', { q: 'soup day' })
     expect(soup.labels).toEqual(['Menu', 'Tips'])
+    // A label is never taken for the words, the day or a channel.
+    await page.getByRole('button', { name: 'Add from a spreadsheet' }).click()
+    await page
+      .getByLabel('Rows')
+      .fill(
+        'Idea\tLabels\tWhen\nPie\tLaunch week, 2031-04-20\t2031-05-10 09:00\nTea\t2031-04-20\t2031-05-11 09:00',
+      )
+    await page.getByRole('button', { name: /^Add 2/ }).click()
+    await see(page.locator('.qrow', { hasText: 'Pie' }))
+    const [pie] = await c.ok('posts.list', { q: 'pie' })
+    expect(pie).toMatchObject({ text: 'Pie', labels: ['Launch week', '2031-04-20'] })
+    const [tea] = await c.ok('posts.list', { q: 'tea' })
+    expect(tea.labels).toEqual(['2031-04-20'])
+    expect(tea.scheduledAt.toISOString()).toStartWith('2031-05-1')
     await page.close()
   })
 

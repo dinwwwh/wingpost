@@ -64,7 +64,7 @@ const storageInput = z.object({
   password: z.string().max(500).optional(),
 })
 
-const postIds = z.array(z.string()).min(1).max(1000)
+const postIds = z.array(z.string()).min(1).max(10_000)
 
 const oldTimes = z.array(z.object({ channel: z.string(), time: z.string() })).max(1000)
 
