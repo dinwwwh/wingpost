@@ -147,17 +147,24 @@ function General() {
                 </select>
               </label>
             )}
-            <label className="field">
-              <span className="flabel">Default posting time</span>
+            <div className="field">
+              <label className="flabel" htmlFor="default-time">
+                Default posting time
+              </label>
               <input
+                id="default-time"
                 className="input"
                 type="time"
                 value={g.defaultTime}
                 disabled={!canFull}
                 form="general"
+                aria-describedby="default-time-why"
                 onChange={(e) => setG({ ...g, defaultTime: e.target.value })}
               />
-            </label>
+              <span className="fhelp" id="default-time-why">
+                A new post starts with it, and channels with no posting times of their own use it.
+              </span>
+            </div>
             <label className="field">
               <span className="flabel">Week starts on</span>
               <select

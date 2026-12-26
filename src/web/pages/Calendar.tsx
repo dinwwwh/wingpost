@@ -7,6 +7,7 @@ import {
   Chips,
   DiskFullBar,
   FailBar,
+  FirstBar,
   NotifyBar,
   PausedBar,
   ReconnectBar,
@@ -396,6 +397,7 @@ function Dates() {
       <DiskFullBar />
       <BackupBar />
       <PausedBar />
+      <FirstBar />
       <NotifyBar />
       {view === 'week' ? (
         <>

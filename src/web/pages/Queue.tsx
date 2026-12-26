@@ -8,6 +8,7 @@ import {
   Chips,
   DiskFullBar,
   FailBar,
+  FirstBar,
   NotifyBar,
   PausedBar,
   ReconnectBar,
@@ -270,6 +271,7 @@ export function Queue() {
       <DiskFullBar />
       <BackupBar />
       <PausedBar />
+      <FirstBar />
       <NotifyBar />
       {sheet && <Sheet onClose={() => setSheet(false)} />}
       {slotsOpen && (
