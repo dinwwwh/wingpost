@@ -1484,6 +1484,65 @@ describe('a rate limit next to a short outage', () => {
   })
 })
 
+describe('when the disk fills up halfway through a change', () => {
+  test('a post never says Scheduled without going out: the change is not made at all', async () => {
+    const c = await signIn(s, 'full', 'Full disk')
+    const at = new Date(Date.now() + 3600_000)
+    const plan = { channels: ['bluesky'], text: 'Planned', scheduledAt: at }
+    const { id } = await c.ok('posts.save', { ...plan, action: 'schedule' })
+    const draft = await c.ok('posts.save', { ...plan, text: 'Only a draft', action: 'draft' })
+    up.fail['com.atproto.repo.createRecord'] = { status: 400, body: { message: 'No' }, times: 1 }
+    const failed = await c.ok('posts.save', { channels: ['bluesky'], text: 'Bad', action: 'now' })
+    await waitForPost(c, failed.id, 'failed')
+    // The post still fits, what makes it go out does not.
+    const db = serverDb(s)
+    db.run(
+      "CREATE TRIGGER full BEFORE INSERT ON jobs WHEN NEW.kind = 'post.publish' BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+    )
+    try {
+      for (const [proc, input] of [
+        ['posts.save', { ...plan, id: draft.id, action: 'schedule' }],
+        ['posts.save', { ...plan, text: 'New', action: 'schedule' }],
+        ['posts.move', { id, at: new Date(+at + 3600_000) }],
+        ['posts.retry', { id: failed.id }],
+      ] as const)
+        expect([proc, (await c.call(proc, input)).status]).toEqual([proc, 500])
+    } finally {
+      db.run('DROP TRIGGER full')
+      db.close()
+    }
+    expect(await c.ok('posts.get', { id: draft.id })).toMatchObject({
+      status: 'draft',
+      text: 'Only a draft',
+    })
+    expect((await c.ok('posts.get', { id })).scheduledAt).toEqual(at)
+    expect((await c.ok('posts.get', { id: failed.id })).status).toBe('failed')
+    const all = await c.ok<any[]>('posts.list', {})
+    expect(all.filter((p) => p.text === 'New')).toEqual([])
+    for (const x of [id, draft.id, failed.id]) await c.ok('posts.remove', { id: x })
+  })
+
+  test('new keys are not kept beside the old sign-in: the channel stays as it was', async () => {
+    const c = await signIn(s, 'full', 'Full disk again')
+    const bluesky = async () => (await c.ok('channels.list')).find((x: any) => x.id === 'bluesky')
+    const before = await bluesky()
+    expect(before.status).toBe('ok')
+    const db = serverDb(s)
+    db.run(
+      "CREATE TRIGGER full BEFORE UPDATE ON channels BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+    )
+    try {
+      const keys = { handle: 'someone.else', appPassword: 'aaaa-bbbb-cccc-dddd' }
+      expect((await c.call('channels.saveKeys', { id: 'bluesky', keys })).status).toBe(500)
+    } finally {
+      db.run('DROP TRIGGER full')
+      db.close()
+    }
+    expect(await bluesky()).toEqual(before)
+    expect((await c.ok('channels.test', { id: 'bluesky' })).ok).toBe(true)
+  })
+})
+
 describe('when Wingpost was off', () => {
   test('a post more than a day late waits for you, a less late one goes out, and a paused queue still posts on resume', async () => {
     const up2 = startUpstream()

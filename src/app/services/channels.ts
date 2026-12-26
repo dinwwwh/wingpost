@@ -201,35 +201,38 @@ async function connectedAs(inst: Instance, id: string, acc: Account, keep?: () =
       `${nameOf(inst, twin.id)} is already connected as ${acc.handle ?? acc.name}. To add another account, ${how}.`,
     )
   }
-  keep?.()
-  // Now another account: what the old one was sent and said is not this one's to answer.
-  const was = row(inst, id).accountId
-  if (was && was !== acc.id) {
-    inst.db.delete(inbox).where(eq(inbox.channelId, id)).run()
-    // The picture too: the new one may not download, and the old face must not stay.
-    for (const k of ['inbox:last', 'inbox:since', 'inbox:quiet', 'memo', 'picture'])
+  // All or nothing: a new sign-in beside the old account's name would post as the wrong one.
+  inst.db.transaction(() => {
+    keep?.()
+    // Now another account: what the old one was sent and said is not this one's to answer.
+    const was = row(inst, id).accountId
+    if (was && was !== acc.id) {
+      inst.db.delete(inbox).where(eq(inbox.channelId, id)).run()
+      // The picture too: the new one may not download, and the old face must not stay.
+      for (const k of ['inbox:last', 'inbox:since', 'inbox:quiet', 'memo', 'picture'])
+        inst.settings.delete(`${k}:${id}`)
+      inst.settings.set(`account:since:${id}`, +inst.now())
+    }
+    // Signed in again: an old failure, or a wait it asked for (X credits used up), no longer holds.
+    for (const k of ['inbox:error', 'inbox:bad', 'analytics:error', 'rest'])
       inst.settings.delete(`${k}:${id}`)
-    inst.settings.set(`account:since:${id}`, +inst.now())
-  }
-  // Signed in again: an old failure, or a wait it asked for (X credits used up), no longer holds.
-  for (const k of ['inbox:error', 'inbox:bad', 'analytics:error', 'rest'])
-    inst.settings.delete(`${k}:${id}`)
-  // X credits belong to the app: the other accounts on it may read again too.
-  const app = row(inst, id).appId
-  if (app) for (const r of all(inst)) if (r.appId === app) inst.settings.delete(`rest:${r.id}`)
-  if (!acc.keepLimits) {
-    if (acc.limit) inst.settings.set(`limit:${id}`, acc.limit)
-    else inst.settings.delete(`limit:${id}`)
-    const media = Object.fromEntries(Object.entries(acc.media ?? {}).filter(([, v]) => v))
-    if (Object.keys(media).length) inst.settings.set(`media:${id}`, media)
-    else inst.settings.delete(`media:${id}`)
-  }
-  setStatus(inst, id, 'ok', {
-    accountName: acc.name,
-    accountHandle: acc.handle ?? null,
-    accountId: acc.id,
-    lastError: null,
-    lastTestAt: inst.now(),
+    // X credits belong to the app: the other accounts on it may read again too.
+    const app = row(inst, id).appId
+    if (app) for (const r of all(inst)) if (r.appId === app) inst.settings.delete(`rest:${r.id}`)
+    if (!acc.keepLimits) {
+      if (acc.limit) inst.settings.set(`limit:${id}`, acc.limit)
+      else inst.settings.delete(`limit:${id}`)
+      const media = Object.fromEntries(Object.entries(acc.media ?? {}).filter(([, v]) => v))
+      if (Object.keys(media).length) inst.settings.set(`media:${id}`, media)
+      else inst.settings.delete(`media:${id}`)
+    }
+    setStatus(inst, id, 'ok', {
+      accountName: acc.name,
+      accountHandle: acc.handle ?? null,
+      accountId: acc.id,
+      lastError: null,
+      lastTestAt: inst.now(),
+    })
   })
   // Only now, after the account is written: until then another test of the same account, or a
   // reply check of the old one, would still find the old account here.
@@ -957,29 +960,36 @@ export function saveKeys(inst: Instance, id: string, input: Record<string, strin
     if (changed) inst.secrets.set(name, next)
     return changed
   }
-  const appChanged =
-    !!r.appId &&
-    save(
-      p.fields.filter((f) => isApp(r, f)),
-      appKeysName(r.appId),
+  // All or nothing: the old sign-in must not stay beside keys for another server.
+  inst.db.transaction(() => {
+    const appChanged =
+      !!r.appId &&
+      save(
+        p.fields.filter((f) => isApp(r, f)),
+        appKeysName(r.appId),
+      )
+    const ownChanged = save(
+      p.fields.filter((f) => !isApp(r, f)),
+      keysName(id),
     )
-  const ownChanged = save(
-    p.fields.filter((f) => !isApp(r, f)),
-    keysName(id),
-  )
-  const touched = appChanged ? all(inst).filter((x) => x.appId === r.appId) : ownChanged ? [r] : []
-  for (const t of touched) {
-    bump(inst, t.id)
-    // Facebook keeps its sign-in: its Page token still works. One that expired stays so, as new
-    // app keys don't renew it.
-    if (p.oauth) {
-      if (t.status === 'expired') continue
+    const touched = appChanged
+      ? all(inst).filter((x) => x.appId === r.appId)
+      : ownChanged
+        ? [r]
+        : []
+    for (const t of touched) {
+      bump(inst, t.id)
+      // Facebook keeps its sign-in: its Page token still works. One that expired stays so, as new
+      // app keys don't renew it.
+      if (p.oauth) {
+        if (t.status === 'expired') continue
+      }
+      // Any other sign-in belongs to the keys it was made with. Zernio's is only which account to
+      // post as: it stays, so the other channels on the key keep posting.
+      else if (!p.appOf) inst.secrets.delete(tokenName(t.id))
+      setStatus(inst, t.id, 'ready', { lastError: null })
     }
-    // Any other sign-in belongs to the keys it was made with. Zernio's is only which account to
-    // post as: it stays, so the other channels on the key keep posting.
-    else if (!p.appOf) inst.secrets.delete(tokenName(t.id))
-    setStatus(inst, t.id, 'ready', { lastError: null })
-  }
+  })
   return { channel: describe(inst, id), changes }
 }
 
