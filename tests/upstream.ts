@@ -241,6 +241,8 @@ export function startUpstream() {
     /** Who can reply to posts on Bluesky. */
     bskyGates: [] as any[],
     igFbPosts: [] as string[],
+    /** Posts on the Instagram profile that Wingpost did not make, by id (`older1`...). */
+    igOlder: {} as Record<string, Record<string, unknown>>,
     // A Meta configuration: signing in with one gives this token's facts, and these accounts.
     metaToken: undefined as any,
     /** When Meta says a person's own data is closed to the app again (seconds). */
@@ -966,8 +968,12 @@ export function startUpstream() {
         // Its comments and numbers, as with Instagram login (comments in igComments).
         if (p.endsWith('/99/media'))
           return json({
-            data: state.igFbPosts.map((id) => ({
+            data: [...state.igFbPosts, ...Object.keys(state.igOlder)].map((id) => ({
               id,
+              permalink: `https://www.instagram.com/p/${id}/`,
+              media_type: 'IMAGE',
+              timestamp: metaTime(Date.now()),
+              ...state.igOlder[id],
               comments_count: (state.igComments[id] ?? []).reduce(
                 (n, c) => n + 1 + (c.replies?.data.length ?? 0),
                 0,
@@ -983,6 +989,8 @@ export function startUpstream() {
           })
         if (igFb && req.method === 'POST') return json({ id: `igr${++seq}` })
         if (igFb) return json({ data: state.igComments[igFb[1]] ?? [] })
+        if (/\/older\d+$/.test(p))
+          return json({ media_url: 'https://files.example/avatars/older.png' })
         if (/\/igm\d+$/.test(p))
           return json({ permalink: `https://www.instagram.com/p/${p.split('/').pop()}/` })
         if (p.endsWith('/555') && req.method === 'GET')

@@ -355,6 +355,9 @@ export function among(list: any[], done: string[], isIt: (x: any) => boolean) {
   return others.length ? (others.find(isIt)?.id as string | undefined) : null
 }
 
+/** A post on a profile, made here or not. */
+export type OnProfile = { id: string; at: Date; url: string; video: boolean; several: boolean }
+
 export interface Platform {
   id: string
   name: string
@@ -542,6 +545,10 @@ export interface Platform {
   metrics?(ctx: PlatformCtx, remoteIds: string[]): Promise<Record<string, Metrics>>
   /** People whose @name or name starts with these words, the likeliest first. */
   people?(ctx: PlatformCtx, words: string): Promise<{ handle: string; name: string }[]>
+  /** The newest posts on the account's profile, where people look at it as a grid (Instagram). */
+  profile?(ctx: PlatformCtx): Promise<OnProfile[]>
+  /** Where the picture of one of them is now. */
+  profilePicture?(ctx: PlatformCtx, id: string): Promise<string | undefined>
   /** How many people follow the account now, or nothing when the platform does not say. */
   followers?(ctx: PlatformCtx): Promise<number | undefined>
   /** False when the platform does not count impressions, so Analytics says so. */

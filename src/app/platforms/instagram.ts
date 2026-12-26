@@ -432,6 +432,29 @@ export function instagramPosting(meta: MetaApi) {
       )
     },
 
+    async profile(ctx) {
+      const { data = [] } = await api(ctx, `${tokenOf(ctx).userId}/media`, {
+        fields: 'id,media_type,permalink,timestamp,is_shared_to_feed',
+        limit: '30',
+      })
+      return (
+        data
+          // A reel that is only under Reels.
+          .filter((x: any) => x.is_shared_to_feed !== false)
+          .map((x: any) => ({
+            id: x.id,
+            at: new Date(x.timestamp),
+            url: x.permalink,
+            video: x.media_type === 'VIDEO',
+            several: x.media_type === 'CAROUSEL_ALBUM',
+          }))
+      )
+    },
+    async profilePicture(ctx, id) {
+      const x = await api(ctx, id, { fields: 'media_url,thumbnail_url' })
+      return x.thumbnail_url ?? x.media_url
+    },
+
     async fetchReplies(ctx, since) {
       const { userId, username } = tokenOf(ctx)
       // Comments come per post: look at the 10 newest posts that have any, with each comment's replies.
