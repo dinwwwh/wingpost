@@ -9,6 +9,7 @@ import { MAX_ALT, MAX_THREAD } from '../platforms/count'
 import { addDays, fromZoned, isDate, isTime } from '../time'
 import * as analytics from './analytics'
 import * as channels from './channels'
+import { deadLink } from './dead-link'
 import { drafted } from './drafted'
 import * as groups from './groups'
 import * as inbox from './inbox'
@@ -365,7 +366,24 @@ const save = async (inst: Instance, actor: Actor, input: rules.SaveInput) => {
     if (+postList.get(inst, input.id).updatedAt !== +input.updatedAt!) throw changedSince()
   }
   const made = !input.id && posts.byKey(inst, input.key)
-  return slim(made ? postList.get(inst, made.id) : posts.save(inst, actor, input))
+  const p = made ? postList.get(inst, made.id) : posts.save(inst, actor, input)
+  const r = slim(p)
+  // Assistants make links up.
+  const dead = await deadLink(inst, [
+    p.text,
+    ...p.thread,
+    p.firstComment,
+    ...Object.values(p.overrides),
+  ])
+  return dead
+    ? {
+        ...r,
+        notes: [
+          ...notesOf(p),
+          `There is no page at ${dead}. Correct the link, unless the page is still to come.`,
+        ],
+      }
+    : r
 }
 
 /** A post set to go out, saying so when the queue is paused: it waits until resumed. */

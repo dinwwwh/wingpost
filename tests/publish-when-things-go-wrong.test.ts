@@ -2291,6 +2291,8 @@ describe('a post with a link to a page that is not up yet', () => {
     try {
       const c = await signIn(s, 'full', 'Laptop')
       await connectAll(c)
+      await c.ok('push.saveHook', { url: 'https://ntfy.push.example/pages' })
+      up.clear()
       const link = 'https://files.example/article'
       up.fail['files.example/article'] = { status: 404, body: {}, times: 1000 }
       /** A post planned for `minutes` ago. */
@@ -2318,12 +2320,24 @@ describe('a post with a link to a page that is not up yet', () => {
         /^Waiting for https:\/\/files\.example\/article, which is not there yet\. The post goes out at \d+:\d\d [AP]M at the latest\.$/,
       )
       expect(cards()).toEqual([])
+      const lookNow = () =>
+        until(async () => {
+          const sql = `UPDATE jobs SET run_at = ? WHERE status = 'pending' AND dedupe_key = 'post:' || ?`
+          return db.run(sql, [Date.now(), id]).changes
+        })
+      // Still not there at the next look. Your phone hears of it once.
+      await lookNow()
+      await until(async () => {
+        const p = await c.ok('posts.get', { id })
+        return p.status === 'scheduled' && p.lastTryAt !== waiting.lastTryAt
+      })
+      const told = up
+        .find((x) => x.host === 'ntfy.push.example')
+        .map((x) => new TextDecoder().decode(x.body))
+      expect(told).toEqual([expect.stringContaining('A post waits for its link')])
       // The article comes out.
       delete up.fail['files.example/article']
-      await until(async () => {
-        const sql = `UPDATE jobs SET run_at = ? WHERE status = 'pending' AND dedupe_key = 'post:' || ?`
-        return db.run(sql, [Date.now(), id]).changes
-      })
+      await lookNow()
       expect((await waitForPost(c, id, 'published')).failReason).toBeNull()
       expect(cards()).toEqual([expect.objectContaining({ uri: link, title: expect.any(String) })])
 

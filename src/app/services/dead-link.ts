@@ -1,0 +1,10 @@
+import type { Instance } from '../../core/instance'
+import { noSuchPage } from '../../core/public-fetch'
+import { firstLink } from '../platforms/count'
+
+/** The first page these words link to that its own site says is not there. */
+export async function deadLink(inst: Instance, words: (string | null)[]) {
+  const links = [...new Set(words.flatMap((w) => firstLink(w ?? '', true) ?? []))]
+  const gone = await Promise.all(links.map((link) => noSuchPage(inst, link)))
+  return links.find((_, i) => gone[i])
+}

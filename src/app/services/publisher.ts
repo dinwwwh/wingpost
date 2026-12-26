@@ -5,7 +5,6 @@ import type { Actor } from '../../core/auth/provider'
 import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { type JobRow, NotNow, PermanentError, RetryLater } from '../../core/jobs'
-import { noSuchPage } from '../../core/public-fetch'
 import { LONGEST_WAIT_MS, shift } from '../../core/time'
 import {
   ApiError,
@@ -21,6 +20,7 @@ import { channels as channelTable, posts, postTargets } from '../schema'
 import { zoned } from '../time'
 import { auditPost, snip } from './audit'
 import * as channels from './channels'
+import { deadLink } from './dead-link'
 import { lookLater } from './look-again'
 import {
   dueBeforeRestore,
@@ -95,15 +95,12 @@ async function pageToCome(
     targets.some((tg) => tg.status !== 'pending' || tg.sending !== null || tg.remoteParts?.length)
   )
     return
-  const words = [
+  const link = await deadLink(inst, [
     post.text,
     ...post.thread,
     post.firstComment,
     ...targets.map((t) => t.textOverride),
-  ]
-  const links = [...new Set(words.flatMap((w) => firstLink(w ?? '', true) ?? []))]
-  const gone = await Promise.all(links.map((link) => noSuchPage(inst, link)))
-  const link = links.find((_, i) => gone[i])
+  ])
   if (link)
     return `Waiting for ${link}, which is not there yet. The post goes out at ${when(inst, until)} at the latest.`
 }
@@ -174,6 +171,14 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
       .set({ status: 'scheduled', failReason: toCome })
       .where(eq(posts.id, postId))
       .run()
+    // Told once: there is time to correct a mistyped link.
+    if (toCome !== post.failReason)
+      void notify(inst, {
+        title: 'A post waits for its link',
+        body: `“${snip(post.text)}” ${toCome}`,
+        url: inst.url(`?post=${postId}`),
+        tag: `waits-${postId}`,
+      }).catch((e) => inst.log.warn('push failed', errMsg(e)))
     throw new RetryLater(toCome, PAGE_LOOK_MS)
   }
 
