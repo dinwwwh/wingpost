@@ -2167,6 +2167,8 @@ export function startS3(accessKeyId = 'AKTEST', region?: string) {
     deleteMs: 0,
     refuse: null as [code: string, message: string] | null,
     deny: null as 'write' | 'read' | 'list' | 'delete' | null,
+    // The next request for a key like this waits until it is let go.
+    hold: null as { key: RegExp; method: string; came: () => void; go: Promise<void> } | null,
   }
   const xml = (body: string, status = 200) =>
     new Response(`<?xml version="1.0" encoding="UTF-8"?>${body}`, {
@@ -2194,6 +2196,12 @@ export function startS3(accessKeyId = 'AKTEST', region?: string) {
       const [, bucket, ...rest] = u.pathname.split('/')
       const key = decodeURIComponent(rest.join('/'))
       if (bucket !== 'wp-backups') return error('NoSuchBucket', 404)
+      const { hold } = state
+      if (hold?.key.test(key) && hold.method === req.method) {
+        state.hold = null
+        hold.came()
+        await hold.go
+      }
       const id = u.searchParams.get('uploadId')
       const lists = req.method === 'GET' && !key
       const does = { GET: lists ? 'list' : 'read', HEAD: 'read', DELETE: 'delete' }[req.method]
@@ -2202,6 +2210,12 @@ export function startS3(accessKeyId = 'AKTEST', region?: string) {
         const prefix = u.searchParams.get('prefix') ?? ''
         const all = [...objects]
           .filter(([k]) => k.startsWith(prefix))
+          // With a delimiter, only what is right in that folder.
+          .filter(
+            ([k]) =>
+              !u.searchParams.has('delimiter') ||
+              !k.slice(prefix.length).includes(u.searchParams.get('delimiter')!),
+          )
           .toSorted(([a], [b]) => a.localeCompare(b))
         // A long list comes in pages (of 1000 in real storage).
         const from = Number(u.searchParams.get('continuation-token') ?? 0)
@@ -2274,4 +2288,12 @@ export function startS3(accessKeyId = 'AKTEST', region?: string) {
     state,
     stop: () => server.stop(true),
   }
+}
+
+/** Holds the next such request to the storage: `came` when it is there, `go` lets it through. */
+export function holdNext(s3: ReturnType<typeof startS3>, method: 'GET' | 'PUT', key: RegExp) {
+  const came = Promise.withResolvers<void>()
+  const go = Promise.withResolvers<void>()
+  s3.state.hold = { key, method, came: came.resolve, go: go.promise }
+  return { came: came.promise, go: go.resolve }
 }

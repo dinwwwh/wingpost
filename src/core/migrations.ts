@@ -11,6 +11,7 @@ import dropJobLock from './drizzle/0002_drop_job_lock.sql' with { type: 'text' }
 import deleteSignedOut from './drizzle/0003_delete_signed_out.sql' with { type: 'text' }
 import tokenSession from './drizzle/0004_token_session.sql' with { type: 'text' }
 import jobWaits from './drizzle/0005_job_waits.sql' with { type: 'text' }
+import storedFiles from './drizzle/0006_stored_files.sql' with { type: 'text' }
 
 export const coreMigrations: Migration[] = [
   { id: 'core:0000_init', up: init },
@@ -19,6 +20,7 @@ export const coreMigrations: Migration[] = [
   { id: 'core:0003_delete_signed_out', up: deleteSignedOut },
   { id: 'core:0004_token_session', up: tokenSession },
   { id: 'core:0005_job_waits', up: jobWaits },
+  { id: 'core:0006_stored_files', up: storedFiles },
 ]
 
 /**

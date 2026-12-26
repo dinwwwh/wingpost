@@ -68,6 +68,12 @@ export const secrets = sqliteTable('secrets', {
   updatedAt: integer({ mode: 'timestamp_ms' }).notNull(),
 })
 
+/** Photos and videos this server put in the backup storage, and the newest backup that needs each. */
+export const storedFiles = sqliteTable('stored_files', {
+  name: text().primaryKey(),
+  backup: text().notNull(),
+})
+
 export const audit = sqliteTable(
   'audit',
   {
