@@ -1,7 +1,7 @@
 // A new post can link to one of yours, also before that one is out: each channel gets its own link.
 import { expect, test } from 'bun:test'
 
-import { browser, errors, login, openBrowser, s, see, shot, track, up } from './browser'
+import { browser, errors, gone, login, openBrowser, s, see, shot, track, up } from './browser'
 import {
   connectAll,
   connectLinkedIn,
@@ -56,6 +56,8 @@ test('Quote starts a post that links to yours on each channel, and leaves the li
   expect(await page.locator('.cm .pv-text').first().innerText()).not.toContain('?post=')
   await shot(page, 'quote')
   await page.getByRole('button', { name: 'Save draft' }).click()
+  // Closing the composer goes back a step, which would stop a page opened meanwhile.
+  await gone(page.locator('.cm'))
   const quote = await until(async () => (await c.ok('posts.list', { status: ['draft'] }))[0])
   expect(quote.channels.toSorted()).toEqual(['bluesky', 'facebook', 'x'])
 
