@@ -361,18 +361,19 @@ export async function report(
   const curBy = Map.groupBy(cur, (r) => r.channelId)
   // Against what a post on its channel gets: 20 likes are many on one account and few on another.
   const usual = new Map([...curBy].map(([id, rs]) => [id, sum(rs, eng) / rs.length]))
-  const kinds = [...Map.groupBy(cur, kindOf)]
+  const kinds = [
+    ...Map.groupBy(
+      // A channel where nobody reacts yet compares nothing.
+      cur.filter((r) => usual.get(r.channelId)),
+      kindOf,
+    ),
+  ]
     .map(([kind, rs]) => ({
       kind,
       posts: new Set(rs.map((r) => r.postId)).size,
       /** 2: a typical one gets twice what its channel usually gets. */
       times: typical(
-        new Map(
-          rs.flatMap((r) => {
-            const mean = usual.get(r.channelId)
-            return mean ? [[r.postId + r.channelId, eng(r) / mean]] : []
-          }),
-        ),
+        new Map(rs.map((r) => [r.postId + r.channelId, eng(r) / usual.get(r.channelId)!])),
       ),
     }))
     .filter((k) => k.posts >= 3)

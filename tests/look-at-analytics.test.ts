@@ -296,6 +296,9 @@ describe('the Analytics screen', () => {
       return id as string
     }
     const photo = await uploadPng(c2, 'sea.png', 'The sea')
+    // Nobody reacts on Facebook yet, which says nothing about links.
+    for (let n = 1; n <= 3; n++)
+      await out('facebook', n, 0, { text: `Go to https://a.example/${n}` })
     // X has the larger audience, and its posts are words only. On Bluesky photos get three times as much.
     for (let n = 1; n <= 3; n++) await out('x', n, 100)
     for (let n = 1; n <= 3; n++) await out('bluesky', n, 5)
