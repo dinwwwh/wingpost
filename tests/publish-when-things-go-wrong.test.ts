@@ -337,6 +337,22 @@ describe('a post is never sent twice', () => {
     expect(await c.err('posts.save', { ...edit, updatedAt: p.updatedAt })).toContain(
       'This post changed since you opened it.',
     )
+    // Also while another channel still has tries to come.
+    up.fail['api.x.com/2/tweets'] = { status: 0, body: null, method: 'POST', lost: true, times: 1 }
+    up.fail['/api/v1/statuses'] = { status: 503, body: {}, method: 'POST', times: 1000 }
+    const two = { channels: ['x', 'mastodon'], text: 'One of two is lost', action: 'now' }
+    const q = await c.ok('posts.save', two)
+    const x = async () => {
+      const { status, targets } = await c.ok('posts.get', { id: q.id })
+      return status === 'scheduled' && targets.find((t: any) => t.channelId === 'x').status
+    }
+    await until(async () => (await x()) === 'failed')
+    await c.ok('settings.setQueuePaused', { paused: true })
+    await until(async () => (await x()) === 'failed')
+    const late = { ...two, id: q.id, text: 'Lost, better', updatedAt: q.updatedAt }
+    expect(await c.err('posts.save', late)).toContain('This post changed since you opened it.')
+    delete up.fail['/api/v1/statuses']
+    await c.ok('settings.setQueuePaused', { paused: false })
     // Retry is the person saying "it is not there, send it".
     await c.ok('posts.retry', { id: p.id })
     await final(p.id, 'published')

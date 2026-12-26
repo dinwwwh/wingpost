@@ -234,7 +234,9 @@ test('after it went out or failed, a quote still follows a change of its words o
   up.fail['api.x.com/2/tweets'] = { status: 403, body: { detail: 'No' }, times: 1 }
   const bad = await waitForPost(c, (await save({ text: `Bad ${link}` })).id, 'failed')
   expect(bad.overrides).toEqual({})
-  await save({ ...bad, text: `Better ${link}`, media: [], action: 'now' })
+  // A composer opened while it was sent still holds the words with the real link.
+  const held = { overrides: { x: `Bad ${real}` }, media: [], action: 'now' }
+  await save({ ...bad, ...held, text: `Better ${link}` })
   await waitForPost(c, bad.id, 'published')
   expect(sent()).toBe(`Better ${real}`)
 
