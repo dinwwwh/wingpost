@@ -975,6 +975,10 @@ describe('deleting a published post', () => {
       })
       const id = (await waitForPost(c, p.id, 'published')).targets[0].remoteId
       up.state.tgOld = true
+      const db = serverDb(s)
+      const at = Date.now() - 3 * 86400_000
+      db.run('UPDATE post_targets SET published_at = ? WHERE post_id = ?', [at, p.id])
+      db.close()
       return { p, id }
     }
     const { p, id } = await oldPost()
@@ -1207,6 +1211,8 @@ describe('deleting a published post', () => {
   test('a Discord post whose webhook was deleted stays in Wingpost, which asks for a new one', async () => {
     const p = await c.ok('posts.save', { channels: ['discord'], text: 'Still up', action: 'now' })
     await waitForPost(c, p.id, 'published')
+    const q = await c.ok('posts.save', { channels: ['discord'], text: 'Kept', action: 'now' })
+    await waitForPost(c, q.id, 'published')
     up.fail['/dc-secret/messages/'] = {
       status: 404,
       body: { message: 'Unknown Webhook', code: 10015 },
@@ -1229,6 +1235,9 @@ describe('deleting a published post', () => {
     }
     // With the new one it goes on by itself.
     await gone(p.id)
+    // Only that one: the others there are not touched.
+    const kept = await c.ok('posts.get', { id: q.id })
+    expect([kept.status, kept.targets[0].takedown]).toEqual(['published', null])
   })
 
   test('a Facebook post that Facebook says it cannot find, but still shows, is not counted as taken down', async () => {
