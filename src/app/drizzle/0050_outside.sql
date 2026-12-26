@@ -1,0 +1,1 @@
+ALTER TABLE `posts` ADD `outside` integer DEFAULT false NOT NULL;

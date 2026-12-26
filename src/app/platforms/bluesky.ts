@@ -19,6 +19,7 @@ import {
   type MediaFile,
   type Metrics,
   must,
+  type OnAccount,
   PartGoneError,
   peekJson,
   pickMedia,
@@ -830,6 +831,39 @@ export const bluesky: Platform = {
       handle: a.handle,
       name: a.displayName ?? '',
     }))
+  },
+
+  async posts(ctx) {
+    const { did } = await session(ctx)
+    const out: OnAccount[] = []
+    let cursor: string | undefined
+    // What the account reposted takes up places in a page too.
+    for (let page = 0; page < 5 && out.length < 100; page++) {
+      const query = {
+        actor: did,
+        filter: 'posts_no_replies',
+        limit: '100',
+        ...(cursor && { cursor }),
+      }
+      const r = await xrpc(ctx, 'app.bsky.feed.getAuthorFeed', { query })
+      for (const { post, reason } of r.feed) {
+        if (reason) continue
+        const { record } = post
+        const files = record.embed?.media ?? record.embed
+        const n = (files?.images ?? files?.items)?.length
+        out.push({
+          id: post.uri,
+          url: postUrl(post.author.handle, post.uri),
+          // One brought over from elsewhere says when it was written.
+          at: new Date(Math.min(Date.parse(record.createdAt), Date.parse(post.indexedAt))),
+          text: fullText(record),
+          files: n ? (n > 1 ? 'photos' : 'photo') : files?.video ? 'video' : undefined,
+        })
+      }
+      cursor = r.cursor
+      if (!cursor) break
+    }
+    return out
   },
 
   async followers(ctx) {

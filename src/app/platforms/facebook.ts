@@ -18,6 +18,7 @@ import {
   type MediaFile,
   must,
   named,
+  type OnAccount,
   PartGoneError,
   type Platform,
   type PlatformCtx,
@@ -649,6 +650,35 @@ export const facebook: Platform = {
     (await graph(ctx, page(ctx).pageId, { params: { fields: 'followers_count' } })).followers_count,
 
   noViews: 'Facebook counts views only on a Page with 100 likes or more',
+  async posts(ctx) {
+    const { pageId } = page(ctx)
+    const fields = 'id,message,permalink_url,created_time,attachments{media_type}'
+    const out: OnAccount[] = []
+    let after = ''
+    // More at once is often too much for Facebook.
+    for (let n = 0; n < 2; n++) {
+      const { data = [], paging } = await graph(ctx, `${pageId}/posts`, {
+        params: { fields, limit: '50', ...(after && { after }) },
+      })
+      for (const x of data) {
+        const files = { photo: 'photo', album: 'photos', video: 'video' } as const
+        const kind = files[x.attachments?.data?.[0]?.media_type as keyof typeof files]
+        // A new cover photo or a birthday is listed too, with nothing to say.
+        if (!x.message && !kind) continue
+        out.push({
+          id: x.id,
+          url: x.permalink_url,
+          at: new Date(x.created_time),
+          text: x.message ?? '',
+          files: kind,
+        })
+      }
+      after = paging?.next && paging.cursors?.after
+      if (!after) break
+    }
+    return out
+  },
+
   metrics: (ctx, ids) =>
     metricsOf(ctx, 'facebook', ids, async (id) => {
       const count = 'reactions.summary(total_count),comments.summary(total_count),shares'

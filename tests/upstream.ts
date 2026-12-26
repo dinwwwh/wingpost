@@ -179,6 +179,8 @@ export function startUpstream() {
     xAccess: new Map<string, string>(),
     xRefresh: new Map<string, string>(),
     xExpires: 7200, // seconds a new one lasts
+    /** What a path answers, as it is: the posts already on an account. */
+    listed: {} as Record<string, unknown>,
     /** What each account posted on X, newest first. */
     xPosts: [] as any[],
     /** X and Facebook do not list new posts yet. */
@@ -384,6 +386,8 @@ export function startUpstream() {
     async function route(): Promise<Response> {
       const json = (v: any, status = 200) => Response.json(v, { status })
       const p = u.pathname
+      if (state.listed[p] && req.method === 'GET')
+        return json(u.searchParams.has('max_id') ? [] : state.listed[p])
 
       // Files shared from Google Drive and Dropbox
       if (host === 'drive.usercontent.google.com')

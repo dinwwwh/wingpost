@@ -358,6 +358,15 @@ export function among(list: any[], done: string[], isIt: (x: any) => boolean) {
 /** A post on a profile, made here or not. */
 export type OnProfile = { id: string; at: Date; url: string; video: boolean; several: boolean }
 
+/** A post on the account, whoever or whatever made it. Not an answer, nor someone else's post shared. */
+export type OnAccount = {
+  id: string
+  url: string
+  at: Date
+  text: string
+  files?: 'photo' | 'photos' | 'video'
+}
+
 export interface Platform {
   id: string
   name: string
@@ -547,6 +556,10 @@ export interface Platform {
   people?(ctx: PlatformCtx, words: string): Promise<{ handle: string; name: string }[]>
   /** The newest posts on the account's profile, where people look at it as a grid (Instagram). */
   profile?(ctx: PlatformCtx): Promise<OnProfile[]>
+  /** The newest 100 or so posts on the account, made here or not. Paid reads start at `since`. */
+  posts?(ctx: PlatformCtx, since: Date | undefined): Promise<OnAccount[]>
+  /** What reading those costs, where reads are paid (X). */
+  postsCost?: string
   /** Where the picture of one of them is now. */
   profilePicture?(ctx: PlatformCtx, id: string): Promise<string | undefined>
   /** How many people follow the account now, or nothing when the platform does not say. */

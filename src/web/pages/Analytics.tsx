@@ -5,17 +5,20 @@ import { Chips, useApp, useRoute } from '../ctx'
 import {
   accountName,
   api,
+  errMsg,
   fmtN,
   orpc,
   parts,
   plural,
+  refresh,
   shortDate,
+  type State,
   today,
   whenInText,
   zoned,
 } from '../lib'
 import { saveSheet } from '../sheet'
-import { Icon, Seg, Tile, toastError, useOneAtATime } from '../ui'
+import { ConfirmButton, Icon, Seg, Tile, toast, toastError, useOneAtATime } from '../ui'
 
 const KINDS: Record<string, string> = {
   words: 'Words only',
@@ -77,8 +80,55 @@ function weeksOf(days: Day[]) {
   return weeks
 }
 
+/** Adds what was posted by hand, or before Wingpost, on the channels shown. */
+function BringIn({ from }: { from: State['channels'] }) {
+  const [busy, one] = useOneAtATime()
+  const costs = from.find((c) => c.brings?.cost)
+  const bring = () =>
+    one(async () => {
+      let added = 0
+      let failed = 0
+      for (const c of from)
+        try {
+          added += (await api.posts.bringIn({ channel: c.id })).added
+        } catch (e) {
+          failed++
+          toastError(new Error(`${c.name}: ${errMsg(e)}`))
+        }
+      if (added || failed < from.length)
+        toast(added ? `${plural(added, 'post')} added` : 'Nothing new: every post is here already')
+      if (added) await refresh()
+    })
+  const text = busy ? 'Adding your posts…' : 'Add my other posts'
+  return (
+    <section className="an-sec" aria-label="Posts made outside Wingpost">
+      <div className="an-h">
+        <h3 className="grow">Posts made outside Wingpost</h3>
+        {costs ? (
+          <ConfirmButton
+            className="btn sm"
+            again="Click again to pay and add"
+            onConfirm={() => void bring()}
+          >
+            {text}
+          </ConfirmButton>
+        ) : (
+          <button type="button" className="btn sm" disabled={busy} onClick={() => void bring()}>
+            {text}
+          </button>
+        )}
+      </div>
+      <p className="muted small">
+        Posts you made by hand or before Wingpost can count here too: the newest 100 or so of each
+        account. They are then listed under Published as well.
+        {costs && ` Reading them on ${costs.name} costs ${costs.brings!.cost}.`}
+      </p>
+    </section>
+  )
+}
+
 export function Analytics() {
-  const { state, tz, compose } = useApp()
+  const { state, tz, compose, canWrite } = useApp()
   const { go } = useRoute()
   const [days, setDays] = React.useState<7 | 30 | 90 | 365>(30)
   // The day under a finger on the chart: a bar is too thin to tap, so it follows the finger.
@@ -155,6 +205,7 @@ export function Analytics() {
   ].filter((x) => !uncounted || !['Impressions', 'Eng. rate'].includes(x.label))
   // Nothing went out in this time or the one before it: one line says more than empty charts.
   const none = !k.posts && !p.posts && !r.top.length && !r.noNumbers.length
+  const brings = chans.filter((c) => c.brings && (!ch || c.id === ch))
   const metric = r.hasImpressions ? 'impressions' : 'engagements'
   // A year in weeks: a bar for each day would be too thin.
   const year = r.days.length > 90
@@ -491,6 +542,7 @@ export function Analytics() {
           </div>
         </section>
       )}
+      {canWrite && brings.length > 0 && <BringIn from={brings} />}
     </div>
   )
 }

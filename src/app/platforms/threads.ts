@@ -8,6 +8,7 @@ import {
   type MetaToken,
   metricsOf,
   NotThere,
+  onAccount,
 } from './meta'
 import {
   ApiError,
@@ -377,6 +378,16 @@ export const threads: Platform = {
     const { userId } = tokenOf(ctx)
     const r = await api(ctx, `${userId}/threads_insights`, { metric: 'followers_count' })
     return r.data?.[0]?.total_value?.value
+  },
+
+  async posts(ctx) {
+    const fields = 'id,text,permalink,timestamp,media_type'
+    const { data } = await api(ctx, 'me/threads', { fields, limit: '100' })
+    // Not what the account reposted.
+    return onAccount(
+      data?.filter((x: any) => x.media_type !== 'REPOST_FACADE'),
+      'text',
+    )
   },
 
   metrics: (ctx, ids) =>

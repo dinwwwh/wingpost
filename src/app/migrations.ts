@@ -50,6 +50,7 @@ import mastodonSignIn from './drizzle/0046_mastodon_sign_in.sql' with { type: 't
 import filesWere from './drizzle/0047_files_were.sql' with { type: 'text' }
 import sites from './drizzle/0048_sites.sql' with { type: 'text' }
 import labels from './drizzle/0049_labels.sql' with { type: 'text' }
+import outside from './drizzle/0050_outside.sql' with { type: 'text' }
 
 export const appMigrations: Migration[] = [
   { id: 'app:0000_init', up: init },
@@ -102,4 +103,5 @@ export const appMigrations: Migration[] = [
   { id: 'app:0047_files_were', up: filesWere },
   { id: 'app:0048_sites', up: sites },
   { id: 'app:0049_labels', up: labels },
+  { id: 'app:0050_outside', up: outside },
 ]

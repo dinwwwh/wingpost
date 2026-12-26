@@ -390,6 +390,8 @@ function through(
     // A limit of X's ordinary apps; Zernio's has its own terms.
     maxCashtags: undefined,
     profile: undefined,
+    posts: undefined,
+    postsCost: undefined,
     profilePicture: undefined,
     carousel: undefined,
     // On X it goes out without a thread, and long posts have none.
