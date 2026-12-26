@@ -82,6 +82,7 @@ export async function watchDisk(inst: Instance) {
  * Instagram through Facebook) runs out.
  */
 export async function renewSignIns(inst: Instance) {
+  const told = new Set<number>()
   for (const r of channels.all(inst)) {
     const p = platform(r.platform)
     if (!r.enabled || r.status === 'expired') continue
@@ -95,9 +96,14 @@ export async function renewSignIns(inst: Instance) {
       }
     const ends = p.signInEnds?.(ctx)
     if (!ends || +ends < +inst.now()) continue
-    const left = Math.ceil((ends.getTime() - inst.now().getTime()) / DAY)
+    const left = Math.ceil((+ends - +inst.now()) / DAY)
     const warned = `renew:warned:${r.id}`
-    if (left > 7 || inst.settings.get(warned, 0) === ends.getTime()) continue
+    if (left > 7 || inst.settings.get(warned, 0) === +ends) continue
+    // Several accounts of one login end together, and one new sign-in serves them all: said once.
+    if (told.has(+ends)) {
+      inst.settings.set(warned, +ends)
+      continue
+    }
     const name = channels.nameOf(inst, r.id)
     // Kept as warned only once a device gets it: one turned on later still hears it.
     const sent = await notify(inst, {
@@ -106,6 +112,8 @@ export async function renewSignIns(inst: Instance) {
       url: inst.url(`settings/channels?ch=${r.id}`),
       tag: `expiring-${r.id}`,
     }).catch(() => 0)
-    if (sent) inst.settings.set(warned, ends.getTime())
+    if (!sent) continue
+    inst.settings.set(warned, +ends)
+    told.add(+ends)
   }
 }
