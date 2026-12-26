@@ -8,7 +8,7 @@ import type { M } from '../unsent'
 import { canCrop, Crop } from './Crop'
 import { FindFiles, Thumb, withWords } from './Media'
 
-/** The composer's photos and videos: their order, crop and alt text. */
+/** The photos and videos of one post in the composer: their order, crop and alt text. */
 export function PostFiles({
   files,
   setFiles,
@@ -16,7 +16,7 @@ export function PostFiles({
   readOnly,
 }: {
   files: M[]
-  setFiles: React.Dispatch<React.SetStateAction<M[]>>
+  setFiles: (change: (files: M[]) => M[]) => void
   story: boolean
   readOnly: boolean
 }) {

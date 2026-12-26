@@ -9,6 +9,7 @@ import {
   BSKY_TAG,
   CASHTAG,
   cut as cutTo,
+  filesPerPart,
   firstLink,
   graphemes,
   LINK_RE,
@@ -51,6 +52,8 @@ type PvMedia = {
   height: number | null
   cover?: number | null
   coverPhoto?: Date | null
+  /** The post of the thread it goes with (0: the first). */
+  part?: number
 }
 
 export function Preview({
@@ -94,7 +97,13 @@ export function Preview({
   onCover?: (id: string, now: { cover: number | null; coverPhoto: Date | null }) => void
 }) {
   const { tz, canDraft } = useApp()
-  const files = story ? media : pickMedia(media, c.media)
+  // Each post of a thread shows its own files, where the platform has that.
+  const filesOn = (part: number) =>
+    pickMedia(
+      filesPerPart(c.threads) ? media.filter((m) => (m.part ?? 0) === part) : media,
+      c.media,
+    )
+  const files = story ? media : filesOn(0)
   const video = React.useRef<HTMLVideoElement>(null)
   const bare = LINKS_BARE.includes(c.look)
   const first = firstLink(parts[0] ?? '', bare)
@@ -124,6 +133,7 @@ export function Preview({
     topic: topic?.replace(/^[\s#]+/, ''),
     stamp: stamp(c.look, at, tz),
     files,
+    later: filesPerPart(c.threads) ? parts.slice(1).map((_, i) => filesOn(i + 1)) : [],
     card,
     caption: c.media.caption,
     pages: carousel && c.carousel && files.every((m) => m.kind === 'image'),
@@ -181,6 +191,8 @@ type Look = {
   topic: string | undefined
   stamp: string
   files: PvMedia[]
+  /** The files of the posts of the thread after the first. */
+  later: PvMedia[][]
   card: Card | null | undefined
   caption?: number
   /** Its photos show as pages to swipe through. */
@@ -399,10 +411,27 @@ function PollCard({ poll }: { poll: Asked }) {
   )
 }
 
-/** A thread post's own link card: each one gets its own, as on the platform. */
-function PartCard({ p, text }: { p: Look; text: string }) {
-  const card = useLinkCard(firstLink(text, p.bare), p.cards)
-  return card ? <LinkCard id={p.id} card={card} /> : null
+/** Thread post `i`'s own files, else its link card (Discord shows both). `covered`: no card. */
+function PartAttached({
+  p,
+  i,
+  text,
+  covered,
+}: {
+  p: Look
+  i: number
+  text: string
+  covered?: boolean
+}) {
+  const files = p.later[i - 1] ?? []
+  const alone = !covered && (!files.length || p.id === 'discord')
+  const card = useLinkCard(alone ? firstLink(text, p.bare) : undefined, p.cards)
+  return (
+    <>
+      <Gallery p={{ ...p, files, pages: false, video: null }} />
+      {card && <LinkCard id={p.id} card={card} />}
+    </>
+  )
 }
 
 // Photo grids. Rows top to bottom; `cols` lays columns side by side instead (one tall, two stacked).
@@ -631,7 +660,7 @@ function Feed({ p, parts, warning }: { p: Look; parts: string[]; warning?: strin
               chars={p.id === 'x' ? 280 : undefined}
               more="Show more"
             />
-            {i === 0 ? <Attached p={p} /> : <PartCard p={p} text={t} />}
+            {i === 0 ? <Attached p={p} /> : <PartAttached p={p} i={i} text={t} />}
             <Actions id={p.id} />
           </>
         )
@@ -838,7 +867,7 @@ function Discord({
         {more.map((t, i) => (
           <Behind key={i} warning={warning}>
             <Clamp id={p.id} text={t} />
-            {!warning && <PartCard p={p} text={t} />}
+            <PartAttached p={p} i={i + 1} text={t} covered={!!warning} />
           </Behind>
         ))}
       </div>

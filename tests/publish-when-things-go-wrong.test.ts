@@ -1548,6 +1548,17 @@ describe('when the disk fills up halfway through a change', () => {
     try {
       const ids = [await sent([]), await sent([{ id: png.id }])]
       db.run('DROP TRIGGER full')
+      // New words would never be sent: what is out stays.
+      for (const id of ids)
+        expect(
+          await c.err('posts.save', {
+            id,
+            channels: ['telegram'],
+            text: 'Twice',
+            media: id === ids[1] ? [{ id: png.id }] : [],
+            action: 'now',
+          }),
+        ).toBe('409 The words of this post are already live on Telegram: leave them as they are.')
       for (const id of ids) {
         await c.ok('posts.retry', { id })
         await waitForPost(c, id, 'published')

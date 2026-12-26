@@ -14,6 +14,8 @@ export type M = {
   cover?: number | null
   coverPhoto?: Date | null
   ai?: boolean
+  /** The thread post it goes with; none, or 0: the first post. */
+  part?: number
 }
 /** What a post can have besides its words and files. Null or false: it has not. */
 export type Options = {
@@ -60,7 +62,7 @@ export type Unsent = Options & {
 const unsentKey = (post: Post | null) => (post ? `${UNSENT}:${post.id}` : UNSENT)
 /** The files as kept with unsent words: what the composer shows of them. */
 export const files = (ms: M[]) =>
-  ms.map(({ id, name, kind, alt, path, width, height, cover, coverPhoto, ai }) => ({
+  ms.map(({ id, name, kind, alt, path, width, height, cover, coverPhoto, ai, part }) => ({
     id,
     name,
     kind,
@@ -71,6 +73,7 @@ export const files = (ms: M[]) =>
     cover,
     coverPhoto,
     ai,
+    part: part || undefined,
   }))
 
 /** Usernames as typed ("@anna, ben") and as sent, each once. */

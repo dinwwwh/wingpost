@@ -27,7 +27,7 @@ import { jobs } from '../../core/schema'
 import { allows, type Scope } from '../../core/scopes'
 import { shift } from '../../core/time'
 import { platform } from '../platforms'
-import { textFor } from '../platforms/count'
+import { filesPerPart, textFor } from '../platforms/count'
 import { type LinkCard, loadCard } from '../platforms/link-card'
 import { media, postMedia, posts, type PostStatus, postTargets } from '../schema'
 import { nextRepeat } from '../time'
@@ -72,6 +72,7 @@ function toDTO(
     cover: number | null
     coverPhoto: Date | null
     ai: boolean
+    part: number
   }[],
 ) {
   const { saveKey: _, ...rest } = p
@@ -103,6 +104,7 @@ export const mediaOf = (inst: Instance, ids: string[]) =>
       cover: media.cover,
       coverPhoto: media.coverPhoto,
       ai: media.ai,
+      part: postMedia.part,
       alt: sql<string>`COALESCE(${postMedia.alt}, ${media.alt})`,
       fileKey: media.fileKey,
     })
@@ -128,7 +130,7 @@ function load(inst: Instance, rows: PostRow[]): PostDTO[] {
       r,
       targetsOf.get(r.id) ?? [],
       (filesOf.get(r.id) ?? []).map(
-        ({ fileKey, id, name, kind, alt, width, height, cover, coverPhoto, ai }) => ({
+        ({ fileKey, id, name, kind, alt, width, height, cover, coverPhoto, ai, part }) => ({
           id,
           name,
           kind,
@@ -139,6 +141,7 @@ function load(inst: Instance, rows: PostRow[]): PostDTO[] {
           cover,
           coverPhoto,
           ai,
+          part,
         }),
       ),
     ),
@@ -385,6 +388,10 @@ export const byKey = (inst: Instance, key: string | undefined) =>
         .get()
     : undefined
 
+/** Which files a post has, and on which of its thread posts. */
+const places = (files: { id: string; part?: number }[] = []) =>
+  files.map((m) => `${m.id} ${m.part ?? 0}`)
+
 /** True when `input` asks for what post `id` already holds, on the channels it is not out on yet. */
 function sameAs(inst: Instance, id: string, input: SaveInput) {
   const was = get(inst, id)
@@ -397,7 +404,7 @@ function sameAs(inst: Instance, id: string, input: SaveInput) {
     json(input.thread ?? []) === json(was.thread) &&
     json(input.channels.toSorted()) === json(was.channels.toSorted()) &&
     (input.firstComment?.trim() ? input.firstComment : null) === was.firstComment &&
-    json((input.media ?? []).map((m) => m.id)) === json(was.media.map((m) => m.id)) &&
+    json(places(input.media)) === json(places(was.media)) &&
     input.channels.every(
       (ch) => out.has(ch) || (input.overrides?.[ch] ?? null) === (was.overrides[ch] ?? null),
     )
@@ -521,7 +528,7 @@ export function scheduleAll(inst: Instance, actor: Actor, ids: string[]) {
       const planned = p.scheduledAt && p.scheduledAt > inst.now()
       save(inst, actor, {
         ...p,
-        media: p.media.map(({ id, alt }) => ({ id, alt })),
+        media: p.media.map(({ id, alt, part }) => ({ id, alt, part })),
         action: planned ? 'schedule' : 'queue',
       })
     } catch (e) {
@@ -535,33 +542,37 @@ export function scheduleAll(inst: Instance, actor: Actor, ids: string[]) {
 function keepLiveParts(inst: Instance, post: PostRow, input: SaveInput) {
   const sent = inst.db.select().from(postTargets).where(eq(postTargets.postId, post.id)).all()
   const liveFiles = inst.db
-    .select({ id: postMedia.mediaId })
+    .select({ id: postMedia.mediaId, part: postMedia.part })
     .from(postMedia)
     .where(eq(postMedia.postId, post.id))
     .orderBy(postMedia.position)
     .all()
-    .map((m) => m.id)
   for (const tg of sent) {
     const n = tg.remoteParts?.length ?? 0
     if (!n || tg.status === 'published' || !input.channels.includes(tg.channelId)) continue
     const ch = channels.find(inst, tg.channelId)
     if (!ch) continue
     const p = platform(ch.platform)
-    // One text only (Telegram): the adapter itself splits it, and sends what is left after an edit.
-    const oneText = !p.threads && !p.firstComment
+    // One text only (Telegram): the adapter itself splits it. With its files out, the words may still
+    // be to come, and can change; the second part says that they are out.
+    const whole = !p.threads && !p.firstComment
+    const oneText = whole && n === 1
     const on = channels.nameOf(inst, ch.id)
-    // The photos and videos went with the first part: changed, the post would show what is not
-    // there. Telegram can still send the text alone.
-    const files = input.media?.map((m) => m.id) ?? []
+    // The photos and videos of what is out: changed, the post would show what is not there.
+    // Telegram can still send the text alone.
+    const out = (all: { id: string; part?: number }[] = []) =>
+      places(all.filter((m) => !filesPerPart(p.threads) || (m.part ?? 0) < n))
+    const files = out(input.media)
+    const were = out(liveFiles)
     // Each photo of a story went out on its own: those still to come may change.
     if (post.story) {
-      if (files.slice(0, n).join() === liveFiles.slice(0, n).join()) continue
+      if (files.slice(0, n).join() === were.slice(0, n).join()) continue
       throw new UserError(
         `${n === 1 ? 'The first photo or video is' : `The first ${n} photos and videos are`} already live on ${on}: leave ${n === 1 ? 'it' : 'them'} in place.`,
         'CONFLICT',
       )
     }
-    if (files.join() !== liveFiles.join() && !(oneText && !files.length))
+    if (files.join() !== were.join() && !(oneText && !files.length))
       throw new UserError(
         `The photos and videos of this post are already live on ${on}: leave them as they are.`,
         'CONFLICT',
@@ -580,9 +591,11 @@ function keepLiveParts(inst: Instance, post: PostRow, input: SaveInput) {
     )
     if (before !== after)
       throw new UserError(
-        n === 1
-          ? `The first part of this post is already live on ${on}: leave it as it is.`
-          : `The first ${n} parts of this post are already live on ${on}: leave them as they are.`,
+        whole
+          ? `The words of this post are already live on ${on}: leave them as they are.`
+          : n === 1
+            ? `The first part of this post is already live on ${on}: leave it as it is.`
+            : `The first ${n} parts of this post are already live on ${on}: leave them as they are.`,
         'CONFLICT',
       )
   }
@@ -760,6 +773,7 @@ function store(inst: Instance, raw: SaveInput, createdBy: string): PostDTO {
             postId: id,
             mediaId: x.id,
             position: i,
+            part: x.part ?? 0,
             alt: x.alt == null || x.alt === own.get(x.id) ? null : x.alt,
           })),
         )

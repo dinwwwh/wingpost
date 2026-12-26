@@ -131,6 +131,15 @@ describe('a content warning on Mastodon', () => {
     await see(dialog.getByText('Mastodon shows these words, and the rest once someone opens it.'))
     // The preview turns to Mastodon.
     await see(dialog.locator('.pvf-cw'), 'Titanic spoilers')
+    // Its words count in the thread too.
+    for (const name of ['X', 'Bluesky', 'Facebook'])
+      await dialog.getByRole('button', { name, exact: true }).click()
+    await dialog.getByRole('button', { name: 'Add to thread' }).click()
+    await dialog.locator('.tp-text').fill('And then')
+    await see(dialog.locator('.tpart .ring', { hasText: String(500 - 8 - 16) }))
+    await dialog.getByRole('button', { name: 'Remove post 2' }).click()
+    for (const name of ['X', 'Bluesky', 'Facebook'])
+      await dialog.getByRole('button', { name, exact: true }).click()
     await words.scrollIntoViewIfNeeded()
     await shot(page, '06n-content-warning')
 

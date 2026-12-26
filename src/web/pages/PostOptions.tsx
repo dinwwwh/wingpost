@@ -1,7 +1,7 @@
 import * as React from 'react'
 
 import type { ReplyFrom, Repost } from '../../app/platforms/types'
-import { names, type State } from '../lib'
+import { filesPerPart, names, type State } from '../lib'
 import { Switch } from '../ui'
 import type { M, Options } from '../unsent'
 import { MusicPicker } from './MusicPicker'
@@ -28,8 +28,10 @@ export function optionsOf(o: Options, channels: Channel[], media: M[], partOut: 
   const photos = media.length > 1 && media.every((m) => m.kind === 'image')
   const reel = !story && media.length === 1 && media[0].kind === 'video'
   const polls = channels.filter((c) => c.poll)
-  // With files on Instagram, without elsewhere.
-  const pollFits = polls.filter((c) => !!c.poll!.files === media.length > 0)
+  // With files on Instagram, without elsewhere: those on later posts of a thread are not beside it.
+  const pollFits = polls.filter(
+    (c) => !!c.poll!.files === media.some((m) => !m.part || !filesPerPart(c.threads)),
+  )
   const stories = channels.filter((c) => c.story)
   const swipes = channels.find((c) => c.carousel)
   const invites = channels.find((c) => c.collaborators)

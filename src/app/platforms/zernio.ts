@@ -257,8 +257,9 @@ function through(
    * the one made before.
    */
   const keyOf = (accountId: string, parts: PublishPart[], key: string) => {
-    const { story, ai, paid, topic, poll, trial, music, replyFrom } = parts[0]
+    const { story, paid, topic, poll, trial, music, replyFrom } = parts[0]
     const { collaborators = [], tags = [] } = parts[0]
+    const ai = parts.some((p) => p.ai)
     const whole = [
       accountId,
       parts.map((p) => [p.text, p.media.map((m) => [m.id, m.alt, m.coverPhoto ?? m.cover])]),
@@ -487,8 +488,9 @@ function through(
 
     async publish(ctx, parts, progress) {
       const t = tokenOf(ctx)
-      const { story, ai, paid, topic, poll, trial, music, replyFrom } = parts[0]
+      const { story, paid, topic, poll, trial, music, replyFrom } = parts[0]
       const { collaborators = [], tags = [] } = parts[0]
+      const ai = parts.some((p) => p.ai)
       const key = keyOf(t.accountId, parts, progress.key(0))
       // A post made on an earlier try (its answer lost, or Zernio still busy) is the same post.
       let post: ZPost | undefined = progress.done[0]
@@ -496,17 +498,18 @@ function through(
         : await byKey(ctx, key)
       if (!post) {
         // Files go to Zernio first: nothing is posted until the post itself is sent.
-        const files = pickMedia(parts[0].media, this.media)
-        const mediaItems = await Promise.all(
-          files.map(async (m) => {
-            const url = await upload(ctx, m, `${key}|${m.id}`).catch((e) => {
-              throw sentNothing(e)
-            })
-            return { type: kindOf(m), url, ...(m.alt && { altText: m.alt }) }
-          }),
-        )
+        const itemsFor = (part: PublishPart) =>
+          Promise.all(
+            pickMedia(part.media, this.media).map(async (m) => {
+              const url = await upload(ctx, m, `${key}|${m.id}`).catch((e) => {
+                throw sentNothing(e)
+              })
+              return { type: kindOf(m), url, ...(m.alt && { altText: m.alt }) }
+            }),
+          )
+        const [mediaItems, ...rest] = await Promise.all(parts.map(itemsFor))
         // The cover of a reel; elsewhere the network picks its own.
-        const film = net === 'instagram' && files.length === 1 ? files[0] : undefined
+        const film = net === 'instagram' && mediaItems.length === 1 ? parts[0].media[0] : undefined
         const photo = film?.coverPhoto && (await film.still(1920))
         const thumbnailUrl =
           photo &&
@@ -522,9 +525,9 @@ function through(
           ? { contentType: 'story' }
           : thread
             ? parts.length > 1 && {
-                threadItems: parts.map((p, i) => ({
-                  content: p.text,
-                  ...(i === 0 && mediaItems.length && { mediaItems }),
+                threadItems: [mediaItems, ...rest].map((mediaItems, i) => ({
+                  content: parts[i].text,
+                  ...(mediaItems.length && { mediaItems }),
                 })),
               }
             : {

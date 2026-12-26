@@ -12,6 +12,7 @@ import {
   canPost,
   countFor,
   errMsg,
+  filesPerPart,
   fromZoned,
   linksOnX,
   MAX_THREAD,
@@ -26,6 +27,7 @@ import {
   type Repeat,
   REPEATS,
   textFor,
+  tidyThread,
   toThread,
   tzLabel,
   VIDEO_TYPES,
@@ -227,6 +229,15 @@ function Editor({
   })
   const [date, setDate] = React.useState(first[0])
   const [time, setTime] = React.useState(first[1])
+  /** Changes the files of one post of the thread (0: the first); all stay in the order of the posts. */
+  const setFilesOn = (part: number, change: (files: M[]) => M[]) =>
+    setMedia((all) => {
+      const mine = (m: M) => (m.part ?? 0) === part
+      return [
+        ...all.filter((m) => !mine(m)),
+        ...change(all.filter(mine)).map((m) => ({ ...m, part })),
+      ].toSorted((a, b) => (a.part ?? 0) - (b.part ?? 0))
+    })
   // As asSaved() has them. An option switched off is not kept, so it never comes back on.
   const words = { text, thread, ov, media: files(media), ...sent }
   React.useEffect(() => {
@@ -246,7 +257,8 @@ function Editor({
   const [covers, setCovers] = React.useState<Record<string, Pick<M, 'cover' | 'coverPhoto'>>>({})
   const shown = media.map((m) => ({ ...m, ...covers[m.id] }))
   const [pv, setPv] = React.useState<string | null>(init.show ?? null)
-  const [libOpen, setLibOpen] = React.useState(false)
+  /** The post of the thread the library is open for. */
+  const [libFor, setLibFor] = React.useState<number | null>(null)
   const [savedOpen, setSavedOpen] = React.useState(false)
   // The box last typed in (the post, a thread part, the first comment): a saved text goes there.
   const typedIn = React.useRef<HTMLTextAreaElement>(null)
@@ -254,8 +266,8 @@ function Editor({
   const [added, setAdded] = React.useState<M[]>([])
   // The file just added, whose alt text field takes the focus once (not on later changes).
   const altNext = React.useRef<string | null>(null)
-  const add = (ms: M[]) => {
-    setMedia((m) => [...m, ...ms])
+  const add = (ms: M[], part = 0) => {
+    setFilesOn(part, (files) => [...files, ...ms])
     setAdded(ms)
     altNext.current = ms[0]?.id ?? null
   }
@@ -288,14 +300,18 @@ function Editor({
   }
   const fileImg = React.useRef<HTMLInputElement>(null)
   const fileVid = React.useRef<HTMLInputElement>(null)
+  const filePart = React.useRef<HTMLInputElement>(null)
+  /** The post of the thread that files are being picked for. */
+  const pickFor = React.useRef(0)
   const readOnly = post ? !canChangePost(scope, post.status) : !canDraft
 
   const selC = chans
     .filter((c) => sel.includes(c.id))
     // The words of a content warning count toward the limit.
-    .map((c) =>
-      c.warning && o.warning ? { ...c, limit: c.limit - warningLength(c.look, o.warning) } : c,
-    )
+    .map((c) => {
+      const words = c.warning && o.warning ? warningLength(c.look, o.warning) : 0
+      return { ...c, limit: c.limit - words, commentLimit: c.commentLimit - words }
+    })
   // Channel tabs show while several are picked, or one has its own version: typing goes where it
   // is seen, and a version is never out of reach.
   const tabs = !story && (selC.length > 1 || selC.some((c) => ov[c.id] !== undefined))
@@ -312,8 +328,13 @@ function Editor({
   const dueC = selC.filter((c) => !outOn.has(c.id))
   const plainC = selC.filter((c) => !c.threads)
   const canThread = !story && threadC.length > 0
-  // Empty thread posts are never sent; channels without threads get the parts joined.
-  const sentThread = story ? [] : thread.filter((t) => t.trim())
+  // Empty thread posts are never sent; channels without threads get the parts joined. A story has
+  // none, nor their files.
+  const { thread: sentThread, files: sentFiles } = story
+    ? { thread: [], files: shown.filter((m) => !m.part) }
+    : tidyThread(thread, shown)
+  /** A thread post that is sent: `part` 1 is the one after the first post. */
+  const holds = (part: number) => !!thread[part - 1].trim() || shown.some((m) => m.part === part)
   // Channels this post would fail on, unless they are fixed before its time. With none that can
   // post, none can be picked: what to connect is said all the same.
   const broken = usable.length ? dueC.filter(notConnected) : chans
@@ -326,16 +347,21 @@ function Editor({
     .map(([k, how]) => [threadC.filter((c) => c.threads === k), how] as const)
     .filter(([cs]) => cs.length)
     .map(([cs, how]) => `${names(cs)} ${how}`)
+  const together = selC.filter((c) => !filesPerPart(c.threads))
   // A post that can no longer change says where its thread went only when it has one.
   const threadNote =
     story || !(readOnly ? sentThread : thread).length
       ? ''
       : canThread
-        ? `The thread goes to ${[...ways, asOne].filter(Boolean).join('; ')}.`
+        ? `The thread goes to ${[...ways, asOne].filter(Boolean).join('; ')}.${
+            together.length && media.some((m) => m.part)
+              ? ` On ${names(together)}, all photos and videos go with the first post.`
+              : ''
+          }`
         : thread.length && asOne
           ? `${asOne}.`
           : ''
-  const options = optionsOf(o, selC, media, partOut)
+  const options = optionsOf(o, selC, sentFiles, partOut)
   const can = (id: keyof Options) => options.some((x) => x.id === id && x.can)
   const fc = can('fc') ? sent.fc : null
   const invited = can('collabs') ? usernames(o.collabs ?? '') : []
@@ -445,7 +471,7 @@ function Editor({
     topic: can('topic') ? o.topic : null,
     repost: can('repost') ? o.repost : null,
     repeat,
-    media: media.map((m) => ({ id: m.id, alt: m.alt })),
+    media: sentFiles.map(({ id, alt, part }) => ({ id, alt, part })),
     // Null when cleared, so Schedule asks for a time rather than keeping the old one. A draft with
     // no time keeps none unless one is picked here.
     scheduledAt: action === 'draft' && untimed ? null : (when ?? null),
@@ -564,13 +590,41 @@ function Editor({
     else setBusy(false)
   }
   /** Files picked, pasted (a screenshot) or dropped on the editor. */
-  async function onFiles(list: FileList | null | undefined) {
+  async function onFiles(list: FileList | null | undefined, part = 0) {
     if (!list?.length || readOnly) return
     // Saving waits for the upload: a post saved now would go out without the file.
-    await upload([...list], add)
+    await upload([...list], (ms) => add(ms, part))
   }
   const picked = (e: React.ChangeEvent<HTMLInputElement>) =>
-    void onFiles(e.target.files).then(() => (e.target.value = ''))
+    void onFiles(e.target.files, pickFor.current).then(() => (e.target.value = ''))
+  const pick = (from: typeof fileImg, part = 0) => {
+    if (uploading) return
+    pickFor.current = part
+    from.current?.click()
+  }
+  /** Files dropped on a post of the thread, or pasted in its words, go with it. */
+  const dragged = (e: React.DragEvent) => {
+    if (!readOnly && e.dataTransfer.types.includes('Files')) e.preventDefault()
+  }
+  const dropped = (e: React.DragEvent, part: number) => {
+    if (!e.dataTransfer.files.length) return
+    e.preventDefault()
+    void onFiles(e.dataTransfer.files, part)
+  }
+  const pasted = (e: React.ClipboardEvent, part: number) => {
+    // Words copied from a spreadsheet or Word bring a picture of them too: words win.
+    if (!e.clipboardData.files.length || e.clipboardData.getData('text/plain')) return
+    e.preventDefault()
+    void onFiles(e.clipboardData.files, part)
+  }
+  const library = libFor !== null && (
+    <Library
+      but={media}
+      onPick={(m) => add([m], libFor)}
+      onLink={(link) => fromLink(link, (m) => add([m], libFor))}
+      busy={fetching}
+    />
+  )
   const setCur = (v: string) => (tab === 'all' ? setText(v) : setOv({ ...ov, [tab]: v }))
 
   const title = !post
@@ -795,17 +849,7 @@ function Editor({
             </div>
           )}
           <div className="cm-sec">
-            <div
-              className="editor"
-              onDragOver={(e) => {
-                if (!readOnly && e.dataTransfer.types.includes('Files')) e.preventDefault()
-              }}
-              onDrop={(e) => {
-                if (!e.dataTransfer.files.length) return
-                e.preventDefault()
-                void onFiles(e.dataTransfer.files)
-              }}
-            >
+            <div className="editor" onDragOver={dragged} onDrop={(e) => dropped(e, 0)}>
               {tabs && (
                 <div className="ctabs">
                   <button
@@ -849,23 +893,16 @@ function Editor({
                 value={curText}
                 readOnly={readOnly}
                 onChange={(e) => setCur(e.target.value)}
-                onPaste={(e) => {
-                  // Words copied from a spreadsheet or Word bring a picture of them too: words win.
-                  if (!e.clipboardData.files.length || e.clipboardData.getData('text/plain')) return
-                  e.preventDefault()
-                  void onFiles(e.clipboardData.files)
-                }}
+                onPaste={(e) => pasted(e, 0)}
                 placeholder={story ? 'A note to find it by' : 'What would you like to share?'}
               />
-              <PostFiles files={shown} setFiles={setMedia} story={story} readOnly={readOnly} />
-              {libOpen && (
-                <Library
-                  but={media}
-                  onPick={(m) => add([m])}
-                  onLink={(link) => fromLink(link, (m) => add([m]))}
-                  busy={fetching}
-                />
-              )}
+              <PostFiles
+                files={shown.filter((m) => !m.part)}
+                setFiles={(change) => setFilesOn(0, change)}
+                story={story}
+                readOnly={readOnly}
+              />
+              {libFor === 0 && library}
               {savedOpen && !readOnly && (
                 <SavedTexts
                   into={() =>
@@ -892,15 +929,15 @@ function Editor({
                     type="button"
                     className="ghost"
                     aria-disabled={uploading}
-                    onClick={() => uploading || fileImg.current?.click()}
+                    onClick={() => pick(fileImg)}
                   >
                     <Icon n="image" /> Image
                   </button>
                   <button
                     type="button"
                     className="ghost"
-                    aria-expanded={libOpen}
-                    onClick={() => setLibOpen(!libOpen)}
+                    aria-expanded={libFor === 0}
+                    onClick={() => setLibFor(libFor === 0 ? null : 0)}
                   >
                     <Icon n="grid" /> Library
                   </button>
@@ -908,7 +945,7 @@ function Editor({
                     type="button"
                     className="ghost"
                     aria-disabled={uploading}
-                    onClick={() => uploading || fileVid.current?.click()}
+                    onClick={() => pick(fileVid)}
                   >
                     <Icon n="video" /> Video
                   </button>
@@ -990,6 +1027,14 @@ function Editor({
             </p>
             {!story && thread.length > 0 && (
               <div className="thread">
+                <input
+                  ref={filePart}
+                  type="file"
+                  accept={`${PHOTO_TYPES},${VIDEO_TYPES}`}
+                  multiple
+                  hidden
+                  onChange={picked}
+                />
                 {thread.map((t, i) => {
                   // Joined into one post elsewhere, so only thread channels count a part alone.
                   const dueThreadC = threadC.filter((c) => !outOn.has(c.id))
@@ -997,12 +1042,19 @@ function Editor({
                     ? Math.min(...dueThreadC.map((c) => c.commentLimit - countFor(c.look, t)))
                     : null
                   // Numbered as sent: empty parts are left out.
-                  const n = thread.slice(0, i).filter((x) => x.trim()).length + 2
+                  const part = i + 1
+                  const n = thread.slice(0, i).filter((_, j) => holds(j + 1)).length + 2
+                  const empty = holds(part) ? '' : ' (empty)'
                   return (
-                    <div key={i} className="tpart">
+                    <div
+                      key={i}
+                      className="tpart"
+                      onDragOver={dragged}
+                      onDrop={(e) => dropped(e, part)}
+                    >
                       <div className="tpart-h">
                         <span className="tnum">
-                          {n}/{sentThread.length + (t.trim() ? 1 : 2)}
+                          {n}/{sentThread.length + (empty ? 2 : 1)}
                         </span>
                         <span className="grow"></span>
                         {r !== null && (
@@ -1010,12 +1062,45 @@ function Editor({
                             <span>{r}</span>
                           </span>
                         )}
+                        {!readOnly && threadC.some((c) => filesPerPart(c.threads)) && (
+                          <>
+                            <button
+                              type="button"
+                              className="ghost icon"
+                              title="Photo or video"
+                              aria-label={`Add a photo or video to post ${n}`}
+                              aria-disabled={uploading}
+                              onClick={() => pick(filePart, part)}
+                            >
+                              <Icon n="image" />
+                            </button>
+                            <button
+                              type="button"
+                              className="ghost icon"
+                              title="Library"
+                              aria-label={`Library for post ${n}`}
+                              aria-expanded={libFor === part}
+                              onClick={() => setLibFor(libFor === part ? null : part)}
+                            >
+                              <Icon n="grid" />
+                            </button>
+                          </>
+                        )}
                         {!readOnly && (
                           <button
                             type="button"
                             className="ghost icon"
-                            aria-label={`Remove post ${n}${t.trim() ? '' : ' (empty)'}`}
-                            onClick={() => setThread(thread.filter((_, j) => j !== i))}
+                            aria-label={`Remove post ${n}${empty}`}
+                            onClick={() => {
+                              setThread(thread.filter((_, j) => j !== i))
+                              setLibFor(null)
+                              // Its files go too; those of later posts move up with them.
+                              setMedia(
+                                media
+                                  .filter((m) => m.part !== part)
+                                  .map((m) => (m.part! > part ? { ...m, part: m.part! - 1 } : m)),
+                              )
+                            }}
                           >
                             <Icon n="x" />
                           </button>
@@ -1023,14 +1108,22 @@ function Editor({
                       </div>
                       <textarea
                         className="ed-text tp-text"
-                        aria-label={`Thread post ${n}${t.trim() ? '' : ' (empty)'}`}
+                        aria-label={`Thread post ${n}${empty}`}
                         value={t}
                         readOnly={readOnly}
                         onChange={(e) =>
                           setThread(thread.map((x, j) => (j === i ? e.target.value : x)))
                         }
+                        onPaste={(e) => pasted(e, part)}
                         placeholder="Keep going…"
                       />
+                      <PostFiles
+                        files={shown.filter((m) => m.part === part)}
+                        setFiles={(change) => setFilesOn(part, change)}
+                        story={false}
+                        readOnly={readOnly}
+                      />
+                      {libFor === part && library}
                     </div>
                   )
                 })}
@@ -1050,6 +1143,7 @@ function Editor({
                     const [first, ...rest] = toThread(text, fits)
                     setText(first)
                     setThread([...rest, ...thread])
+                    setMedia(media.map((m) => (m.part ? { ...m, part: m.part + rest.length } : m)))
                     document.getElementById('cm-text')?.focus()
                   }}
                 >
@@ -1219,7 +1313,7 @@ function Editor({
                     }
                   : null
               }
-              media={shown}
+              media={sentFiles}
               onCover={
                 readOnly
                   ? undefined
