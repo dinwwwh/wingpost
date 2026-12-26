@@ -5,7 +5,7 @@ import { join } from 'node:path'
 
 import { Decrypter, Encrypter, generateX25519Identity, identityToRecipient } from 'age-encryption'
 import type { S3Client } from 'bun'
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 
 import { listFiles } from './files'
 import type { Instance } from './instance'
@@ -78,28 +78,31 @@ export async function sendFiles(
   }
 }
 
-/** Notes that these files are needed by `backup`, the newest that needs them. */
+/** Notes that these files are needed by `backup`. Of two made at once, the newer one counts. */
 export function markStored(inst: Instance, names: string[], backup: string) {
   inst.db.transaction((tx) => {
     for (const name of names)
       tx.insert(storedFiles)
         .values({ name, backup })
-        .onConflictDoUpdate({ target: storedFiles.name, set: { backup } })
+        .onConflictDoUpdate({
+          target: storedFiles.name,
+          set: { backup: sql`max(backup, excluded.backup)` },
+        })
         .run()
   })
 }
 
 /**
- * Deletes the files this server sent that only backups older than all the kept ones needed. Never
- * one of a backup being made right now (from the command line): its name is newer than those.
+ * Deletes the files this server sent that only backups older than all the kept ones needed, and
+ * older than `dayAgo`: one still being made (from the command line), or restored, may need them.
  */
-export async function dropStored(inst: Instance, c: Place, kept: string[]) {
-  const oldest = kept.toSorted()[0]
+export async function dropStored(inst: Instance, c: Place, kept: string[], dayAgo: string) {
+  const oldest = [...kept, dayAgo].toSorted()[0]
   const old = inst.db
     .select()
     .from(storedFiles)
     .all()
-    .filter((r) => r.backup < oldest && !kept.includes(r.backup))
+    .filter((r) => r.backup < oldest)
   for (const { name } of old)
     // One the storage would not delete (busy for a moment) is tried again next time.
     await Promise.resolve(inTime(inst, c.s3.delete(c.prefix + name))).then(
@@ -144,26 +147,30 @@ export async function fetchFiles(
   dataDir: string,
   needs: Needs,
 ): Promise<number> {
-  let lost = 0
-  for (const { file, as } of notHere(dataDir, needs)) {
-    const to = join(dataDir, FETCHED, file)
-    const part = `${to}.${crypto.randomUUID()}.part`
-    mkdirSync(join(to, '..'), { recursive: true })
-    try {
-      let body = watched(p, c.s3.file(c.prefix + as).stream())
-      if (as.endsWith('.age')) {
-        const d = new Decrypter()
-        d.addIdentity(needs.key!)
-        body = await d.decrypt(body)
+  const lost = new Set<string>()
+  // Until none is missing: one that was here may be deleted in Media while the others come.
+  for (;;) {
+    const todo = notHere(dataDir, needs).filter((f) => !lost.has(f.as))
+    if (!todo.length) return lost.size
+    for (const { file, as } of todo) {
+      const to = join(dataDir, FETCHED, file)
+      const part = `${to}.${crypto.randomUUID()}.part`
+      mkdirSync(join(to, '..'), { recursive: true })
+      try {
+        let body = watched(p, c.s3.file(c.prefix + as).stream())
+        if (as.endsWith('.age')) {
+          const d = new Decrypter()
+          d.addIdentity(needs.key!)
+          body = await d.decrypt(body)
+        }
+        await Bun.write(part, new Response(body))
+        renameSync(part, to)
+      } catch (e: any) {
+        if (e?.code !== 'NoSuchKey') throw e
+        lost.add(as)
+      } finally {
+        rmSync(part, { force: true })
       }
-      await Bun.write(part, new Response(body))
-      renameSync(part, to)
-    } catch (e: any) {
-      if (e?.code !== 'NoSuchKey') throw e
-      lost++
-    } finally {
-      rmSync(part, { force: true })
     }
   }
-  return lost
 }

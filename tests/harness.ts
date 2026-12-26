@@ -72,6 +72,12 @@ export async function runCli(dataDir: string, ...args: string[]) {
   return { out, err, code }
 }
 
+/** The photos in the backup storage that the next backup does not need are over a day old by then. */
+export function ageStoredFiles(s: { dataDir: string }) {
+  using db = new Database(join(s.dataDir, 'wingpost.sqlite'))
+  db.run("UPDATE stored_files SET backup = 'wingpost-2020' || substr(backup, 14)")
+}
+
 /** Runs a CLI command in a pseudo-terminal, the way a person types it. */
 export function pty(
   args: string[],

@@ -21,7 +21,7 @@ export function openDatabase(file: string): Database {
   db.function('has_words', (text: string, q: string) => Number(hasWords(text, q)))
   try {
     db.exec(
-      'PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA synchronous = FULL;',
+      'PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA synchronous = FULL; PRAGMA secure_delete = ON;',
     )
   } catch (e) {
     db.close() // Not a database: let go of the file, or Windows can't delete it.

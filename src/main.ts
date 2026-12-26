@@ -613,9 +613,9 @@ async function run(cmd: string, args: string[], flags: Flags) {
           } catch (e) {
             if (!ask) throw e
             // The storage may be gone for good.
-            if (!(await confirm(`${errMsg(e)} Restore without these ${n} files?`, false)))
+            lost = filesToGet(cfg.dataDir, opened.file, knownMigrations(), basename(from))
+            if (!(await confirm(`${errMsg(e)} Restore without these ${lost} files?`, false)))
               return console.log('Nothing changed.')
-            lost = n
           }
         }
         const { kept } = restoreBackup(cfg.dataDir, opened.file, knownMigrations(), {

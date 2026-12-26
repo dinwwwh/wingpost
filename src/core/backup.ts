@@ -224,6 +224,8 @@ export async function saveStorage(
 export function removePassword(inst: Instance, actor: Actor | null) {
   if (!savedPassword(inst)) return
   inst.secrets.delete(PASSWORD)
+  // Plain backups must not hold what opens the encrypted files.
+  inst.secrets.delete(FILES_KEY)
   inst.audit.add(
     actor,
     'backup.storage',
@@ -384,7 +386,8 @@ async function prune(inst: Instance, c: ReturnType<typeof connect>, name: string
     await c.s3.delete(c.prefix + old).catch(() => left.push(old))
   if (left.length)
     inst.settings.set('backupsMade', [...left, ...inst.settings.get<string[]>('backupsMade', [])])
-  await dropStored(inst, c, inst.settings.get<string[]>('backupsMade', []))
+  const dayAgo = `${BRAND.bin}-${stamp(shift(inst.now(), -24 * 3600_000))}`
+  await dropStored(inst, c, inst.settings.get<string[]>('backupsMade', []), dayAgo)
 }
 
 // One backup at a time: Back up now during the automatic one gets that one, if it goes to the
@@ -435,8 +438,20 @@ async function makeBackup(inst: Instance): Promise<RemoteBackup> {
     checkSound(inst)
     await sendNew()
     const db = databaseOf(inst)
+    // It says where its photos are, and how they are encrypted: start again when that changed.
+    if (!here() || inst.secrets.get(PASSWORD) !== c.password) {
+      if (!storage(inst)) throw new UserError('The backup storage was removed meanwhile.')
+      return await makeBackup(inst)
+    }
     const needs = await sendNew()
     needs.files = needs.files.filter((f) => there.has(f.as))
+    // Before it is sent: another backup ending first must not delete them.
+    if (here())
+      markStored(
+        inst,
+        needs.files.map((f) => f.as),
+        name,
+      )
     const inside = mediaFiles(inst).filter((f) => goesInside(f.name))
     let body = tarStream([
       db,
@@ -452,11 +467,6 @@ async function makeBackup(inst: Instance): Promise<RemoteBackup> {
     const size = await send(inst, c.s3.file(c.prefix + name), body, db.data.length)
     if (here()) {
       setStatus(inst, { last: { name, size, at: t }, error: null })
-      markStored(
-        inst,
-        needs.files.map((f) => f.as),
-        name,
-      )
       // The backup is stored: storage slow to delete old ones does not make it a failure.
       await Promise.resolve(inTime(inst, prune(inst, c, name))).catch(() => {})
     }

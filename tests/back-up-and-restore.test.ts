@@ -15,6 +15,7 @@ import { basename, dirname, join } from 'node:path'
 
 import { indexTar, type TarSource, tarStream } from '../src/core/tar'
 import {
+  ageStoredFiles,
   BIN,
   client,
   connectAll,
@@ -37,7 +38,7 @@ import {
   upload,
   uploadPng,
 } from './harness'
-import { startS3, startUpstream } from './upstream'
+import { holdNext, startS3, startUpstream } from './upstream'
 
 const writeTar = (entries: TarSource[]) => new Response(tarStream(entries))
 
@@ -188,6 +189,7 @@ describe('backups', () => {
     // Keeping the last 1 deletes older backups after the next one.
     await c.ok('backup.saveSchedule', { every: 24, keep: 1 })
     await Bun.sleep(1100)
+    ageStoredFiles(s)
     const cliB = await s.cli('backup')
     expect(cliB.code).toBe(0)
     const latest = cliB.out.trim()
@@ -554,26 +556,25 @@ describe('backups', () => {
     try {
       const c = await signIn(s, 'full')
       await c.ok('backup.saveStorage', storageOf(s3, { secretAccessKey: 'x-secret' }))
-      // The upload takes 2 s; saving the new storage is quick.
-      s3.state.slowMs = 2000
-      const before = s3.state.requests
+      const first = holdNext(s3, 'PUT', /[.]tar$/)
       const going = c.call('backup.now')
-      await until(async () => s3.state.requests > before, 5_000)
-      s3.state.slowMs = 0
+      await first.came
       await c.ok('backup.saveStorage', storageOf(s3, { prefix: 'new/', secretAccessKey: '' }))
+      first.go()
       await going
       expect([(await c.ok('backup.state')).last, (await c.ok('backup.state')).error]).toEqual([
         null,
         null,
       ])
       // Back up now then goes to the new storage, not the backup still going to the old one.
-      s3.state.slowMs = 1500
-      const sent = s3.state.requests
+      const second = holdNext(s3, 'PUT', /[.]tar$/)
       const old = c.call('backup.now')
-      await until(async () => s3.state.requests > sent, 5_000)
-      s3.state.slowMs = 0
+      await second.came
       await c.ok('backup.saveStorage', storageOf(s3, { prefix: 'newer/', secretAccessKey: '' }))
-      const made = await c.ok('backup.now')
+      const next = c.ok('backup.now')
+      await Bun.sleep(100)
+      second.go()
+      const made = await next
       await old
       expect([...s3.objects.keys()]).toContain(`newer/${made.name}`)
       expect((await c.ok('backup.state')).last?.name).toBe(made.name)
