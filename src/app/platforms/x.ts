@@ -237,9 +237,9 @@ const fullText = (t: any): string => unescape((t.note_tweet ?? t.note_post)?.tex
 const verifier = (ctx: PlatformCtx, state: string) =>
   createHmac('sha256', appOf(ctx).secret).update(state).digest('base64url')
 
-/** Sends the cover of a post's video. The video goes out without it when X does not take it. */
-async function uploadCover(ctx: PlatformCtx, media: MediaFile[]) {
-  const file = await media.find((m) => m.kind === 'video')?.still(1280)
+/** Sends the cover of a video alone in its post. It goes out without it when X does not take it. */
+async function uploadCover(ctx: PlatformCtx, [film, ...more]: MediaFile[]) {
+  const file = film.kind === 'video' && !more.length && (await film.still(1280))
   if (!file) return undefined
   const cover = { name: 'cover.jpg', kind: 'image', mime: 'image/jpeg', alt: '' } as const
   return uploadMedia(ctx, { ...cover, size: file.size, file }).catch((e) =>
@@ -327,14 +327,15 @@ export const x: Platform = {
   replyFrom: true,
   firstComment: true,
   covers: true,
-  // X takes MP4 and MOV video, not WebM.
+  // X takes MP4 and MOV video, not WebM. Its docs still say photos or one video or GIF, but its API
+  // takes any mix of them, as Typefully, Buffer and Publer post.
   media: {
     maxAlt: 1000,
     maxImages: 20,
+    mixed: true,
     maxImageBytes: 5_000_000,
     maxSide: 8192,
     maxGifBytes: 15_000_000,
-    gifAlone: true,
     videoTypes: ['video/mp4', 'video/quicktime'],
     // 6 hours on a paid account (see test).
     maxVideoSeconds: 1200,

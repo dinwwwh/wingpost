@@ -223,7 +223,7 @@ export type Media = {
   maxVideoPixels?: number
   /** Animated GIFs may be larger than other images (X: 15 MB); maxImageBytes when not set. */
   maxGifBytes?: number
-  /** An animated GIF goes on its own, with no other files (X). */
+  /** An animated GIF goes on its own, with no other files (Telegram). */
   gifAlone?: boolean
   maxVideoBytes?: number
   /** All the files in one post together (a Discord message: 25 MiB). */
