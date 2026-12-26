@@ -732,7 +732,10 @@ function through(
 /** The networks Wingpost reaches through Zernio, where an app of one's own needs review. */
 export const ZERNIO_PLATFORMS: Platform[] = [
   // The media limits are Zernio's own, where they are lower than the network's.
-  through(x, 'twitter', { handles: true, media: { maxVideoBytes: 512_000_000 } }),
+  through(x, 'twitter', {
+    handles: true,
+    media: { maxVideoBytes: 512_000_000, mixed: false, gifAlone: true },
+  }),
   through(facebook, 'facebook', { handles: false, media: { maxImageBytes: 4_000_000 } }),
   through(instagram, 'instagram', {
     handles: true,

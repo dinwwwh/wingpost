@@ -254,16 +254,21 @@ describe('preview a post', () => {
     await close()
   })
 
-  test('a video goes alone, with a play button', async () => {
+  test('a video goes alone, with a play button, and next to photos on X', async () => {
     const v = await uploadMp4(c)
     const img = await uploadPng(c)
     const pv = await preview(
-      { channels: ['x'], text: 'Watch', media: [{ id: img.id }, { id: v.id }] },
-      'X',
+      { channels: ['bluesky', 'x'], text: 'Watch', media: [{ id: img.id }, { id: v.id }] },
+      'Bluesky',
     )
     await see(pv.locator('.pvm video'))
     expect(await pv.locator('.pvm img').count()).toBe(0)
     expect(await pv.locator('.pvm-play').count()).toBe(1)
+    // X shows both.
+    await page.getByRole('dialog').getByRole('button', { name: 'Preview on X' }).click()
+    await see(pv.locator('.pvm img'))
+    expect(await pv.locator('.pvm-play').count()).toBe(1)
+    await shot(page, 'x-mixed')
     await close()
   })
 

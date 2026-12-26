@@ -164,6 +164,32 @@ describe('publishing a post', () => {
     expect(Object.keys(feed).filter((k) => k.startsWith('attached_media'))).toHaveLength(3)
   })
 
+  test('photos, videos and a GIF go out together in one X post, in order', async () => {
+    const files = [
+      await uploadPng(c),
+      await uploadMp4(c),
+      await addFile(c, GIF, 'dance.gif'),
+      await uploadMp4(c),
+    ]
+    // A video's cover goes with it only when it is alone.
+    await sendStill(c, files[1].id, photo(640, 360, false, true), 1)
+    const p = await c.ok('posts.save', {
+      channels: ['x'],
+      text: 'All of it',
+      media: files.map((m) => ({ id: m.id })),
+      action: 'now',
+    })
+    await waitForPost(c, p.id, 'published')
+    const { media } = up.find((x) => x.path === '/2/tweets' && x.method === 'POST').at(-1)!.body
+    expect(media.media_ids.map((id: string) => up.state.xMedia[id].media_category)).toEqual([
+      'tweet_image',
+      'tweet_video',
+      'tweet_gif',
+      'tweet_video',
+    ])
+    expect(media.preview_media_id).toBeUndefined()
+  })
+
   test('up to 20 photos go out in one X post, and 10 in one Bluesky post, in order', async () => {
     const media = []
     for (let i = 1; i <= 20; i++)
@@ -1259,12 +1285,12 @@ describe('publishing a post', () => {
     // Two videos where one is taken say just that.
     const other = await uploadMp4(c)
     const two = await c.ok('posts.check', {
-      channels: ['x'],
+      channels: ['mastodon'],
       text: 'Two clips',
       media: [{ id: clip.id, alt: '' }, { id: other.id }],
       action: 'now',
     })
-    expect(two.problems).toEqual(['X takes one video in a post.'])
+    expect(two.problems).toEqual(['Mastodon takes one video in a post.'])
   })
 
   test('a file type a channel cannot show is refused before anything is sent', async () => {
@@ -2085,10 +2111,7 @@ describe('publishing a post', () => {
     // Telegram sends a GIF as an animation, up to 50 MB like a video; a photo stops at 10.
     const moving = await send('moving.gif', GIF, 12)
     expect(await problems('telegram', moving.id)).toEqual([])
-    // On X a GIF goes out alone; on Telegram too, since an album would show it still.
-    expect(await problems('x', gif.id, photo.id)).toEqual([
-      'X takes one GIF on its own, with no other files.',
-    ])
+    // On Telegram a GIF goes out alone, since an album would show it still.
     expect(await problems('telegram', photo.id, gif.id)).toEqual([
       'Telegram takes one GIF on its own, with no other files.',
     ])
@@ -3425,13 +3448,13 @@ describe('channels and limits', () => {
     const v = await uploadMp4(c)
     const img = await uploadPng(c)
     const r = await c.call('posts.save', {
-      channels: ['x', 'facebook'],
+      channels: ['bluesky', 'facebook'],
       text: 'Clip',
       media: [{ id: v.id }, { id: img.id }],
       action: 'now',
     })
     expect(r.status).toBe(400)
-    expect(r.error.message).toContain('X takes one video on its own, with no images.')
+    expect(r.error.message).toContain('Bluesky takes one video on its own, with no images.')
     expect(r.error.message).toContain('Facebook takes one video on its own')
     const alone = await c.ok('posts.check', {
       channels: ['x'],
@@ -4192,6 +4215,22 @@ describe('posting through Zernio', () => {
     const x = out.targets.find((t: any) => t.channelId === 'zernio-x')
     expect(x.remoteId).toStartWith('zp')
     expect(x.remoteUrl).toBe(`https://twitter.example/posts/${x.remoteId}`)
+  })
+
+  test('X through Zernio takes photos, or one video or GIF on its own', async () => {
+    const [png, clip] = [await uploadPng(c), await uploadMp4(c)]
+    const gif = await addFile(c, GIF, 'dance.gif')
+    const check = async (...ids: string[]) =>
+      (
+        await c.ok('posts.check', {
+          channels: ['zernio-x'],
+          text: 'All of it',
+          media: ids.map((id) => ({ id })),
+          action: 'now',
+        })
+      ).problems.map((p: string) => p.replace(/^.* takes/, 'takes'))
+    expect(await check(png.id, clip.id)).toEqual(['takes one video on its own, with no images.'])
+    expect(await check(png.id, gif.id)).toEqual(['takes one GIF on its own, with no other files.'])
   })
 
   test('a post Zernio could not publish says why, and Retry has Zernio try the same post again', async () => {
