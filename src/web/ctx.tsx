@@ -18,7 +18,7 @@ import {
   whenInText,
 } from './lib'
 import type { ComposeInit } from './pages/Composer'
-import { act, daysLeft, Icon, STATUS_LABEL, Tile, toast, toastError } from './ui'
+import { act, endsIn, Icon, STATUS_LABEL, Tile, toast, toastError } from './ui'
 
 export const RouteCtx = React.createContext<{ path: string; go: (p: string) => void }>({
   path: '',
@@ -146,14 +146,14 @@ export function FailBar({ review }: { review?: () => void }) {
 export function ReconnectBar() {
   const { state, canFull } = useApp()
   const on = state.channels.filter((c) => c.enabled)
-  const c = on.find((x) => x.status === 'expired') ?? on.find(daysLeft)
+  const c = on.find((x) => x.status === 'expired') ?? on.find(endsIn)
   if (!c || !canFull) return null
-  const days = daysLeft(c)
+  const ends = endsIn(c)
   return (
     <Bar
       text={
-        days
-          ? `${c.name} signs ${BRAND.name} out in ${plural(days, 'day')}. Reconnect it before then, or posts there will fail.`
+        ends
+          ? `${c.name} signs ${BRAND.name} out ${ends}. Reconnect it before then, or posts there will fail.`
           : `${c.name} signed ${BRAND.name} out. Posts there will fail until you reconnect it.`
       }
       button="Reconnect"

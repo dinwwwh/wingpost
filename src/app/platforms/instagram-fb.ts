@@ -1,5 +1,6 @@
 import {
   CONFIG_FIELD,
+  dataEnds,
   facebookAuthorize,
   facebookSignIn,
   GRAPH,
@@ -260,6 +261,7 @@ export const instagramFb: Platform = {
 
   async callback(ctx, params, redirectUri) {
     const s = await facebookSignIn(ctx, params, redirectUri)
+    s.endsAt ??= await dataEnds(ctx, s.userToken)
     const list = await accounts(ctx, s)
     if (!list.length)
       throw new Error(

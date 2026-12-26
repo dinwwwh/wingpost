@@ -10,7 +10,7 @@ import {
   act,
   ConfirmButton,
   CopyButton,
-  daysLeft,
+  endsIn,
   Icon,
   Modal,
   StatusChip,
@@ -309,7 +309,7 @@ function Detail({
     else await api.channels.test({ id: c.id })
   }
   const reconnect = () => goConnect(c).catch(toastError)
-  const days = daysLeft(c)
+  const ends = endsIn(c)
   const disconnect = () =>
     act(api.channels.disconnect({ id: c.id }), (r) =>
       r.scheduled
@@ -372,12 +372,12 @@ function Detail({
           )}
         </div>
       )}
-      {c.enabled && days && (
+      {c.enabled && ends && (
         <div className="fail-box">
           <h3>
             <Icon n="warn" />
             <span>
-              {c.name} signs {BRAND.name} out in {plural(days, 'day')}
+              {c.name} signs {BRAND.name} out {ends}
             </span>
           </h3>
           <p>

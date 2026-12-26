@@ -1294,6 +1294,23 @@ describe('phone notifications', () => {
     }
   })
 
+  test('and before Meta closes your Instagram to Wingpost, 90 days after you signed in', async () => {
+    const at = Math.floor(Date.now() / 1000) + 5 * 86_400
+    up.state.metaDataEnds = at
+    await connectInstagramFb(c)
+    up.state.metaDataEnds = undefined
+    const [ig] = (await c.ok<any[]>('channels.list')).filter((x) => x.id === 'instagram-fb')
+    expect(+new Date(ig.signInEnds)).toBe(at * 1000)
+    up.clear()
+    const db = serverDb(s)
+    db.run(`UPDATE jobs SET run_at = 0 WHERE kind = 'channels.renew' AND status = 'pending'`)
+    db.close()
+    await until(
+      async () => up.find((x) => x.headers.topic === 'expiring-instagram-fb').length === 1,
+    )
+    await c.ok('channels.remove', { id: 'instagram-fb' })
+  })
+
   test('your phone hears a week before LinkedIn signs you out, once', async () => {
     await connectLinkedIn(c)
     const db = serverDb(s)

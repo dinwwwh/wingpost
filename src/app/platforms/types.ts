@@ -528,7 +528,7 @@ export interface Platform {
    * AuthExpiredError once it has run out, before a scheduled post fails.
    */
   renew?(ctx: PlatformCtx): Promise<unknown>
-  /** When a sign-in that cannot be renewed runs out (LinkedIn), so the owner can reconnect before. */
+  /** When a sign-in that cannot be renewed runs out (LinkedIn, Instagram through Facebook), so the owner can reconnect before. */
   signInEnds?(ctx: PlatformCtx): Date | undefined
 }
 
