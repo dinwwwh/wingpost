@@ -875,8 +875,10 @@ export function remove(inst: Instance, actor: Actor, id: string, byHand = false)
   const targets = inst.db.select().from(postTargets).where(eq(postTargets.postId, id)).all()
   const live = targets.filter(takedown.isLive).map((t) => t.channelId)
   if (!live.length) {
-    inst.db.delete(posts).where(eq(posts.id, id)).run() // its targets, media links and stats go with it
-    inst.jobs.cancel(`post:${id}`)
+    inst.db.transaction((tx) => {
+      tx.delete(posts).where(eq(posts.id, id)).run() // its targets, media links and stats go with it
+      inst.jobs.cancel(`post:${id}`)
+    })
     auditPost(inst, actor, 'post.delete', p)
     return { ok: true, deleted: true }
   }

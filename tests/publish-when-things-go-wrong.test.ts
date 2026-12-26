@@ -1499,6 +1499,10 @@ describe('when the disk fills up halfway through a change', () => {
     db.run(
       "CREATE TRIGGER full BEFORE INSERT ON jobs WHEN NEW.kind = 'post.publish' BEGIN SELECT RAISE(ABORT, 'disk full'); END",
     )
+    const queued = () =>
+      db
+        .query("SELECT run_at FROM jobs WHERE status = 'pending' AND dedupe_key = ?")
+        .all(`post:${id}`)
     try {
       for (const [proc, input] of [
         ['posts.save', { ...plan, id: draft.id, action: 'schedule' }],
@@ -1507,6 +1511,7 @@ describe('when the disk fills up halfway through a change', () => {
         ['posts.retry', { id: failed.id }],
       ] as const)
         expect([proc, (await c.call(proc, input)).status]).toEqual([proc, 500])
+      expect(queued()).toEqual([{ run_at: +at }])
     } finally {
       db.run('DROP TRIGGER full')
       db.close()
@@ -1522,6 +1527,24 @@ describe('when the disk fills up halfway through a change', () => {
     for (const x of [id, draft.id, failed.id]) await c.ok('posts.remove', { id: x })
   })
 
+  test('a change that is made says so, also when it cannot be written to Activity', async () => {
+    const c = await signIn(s, 'full', 'No room for Activity')
+    const db = serverDb(s)
+    db.run("CREATE TRIGGER full BEFORE INSERT ON audit BEGIN SELECT RAISE(ABORT, 'disk full'); END")
+    try {
+      const post = { channels: ['bluesky'], text: 'Kept without a line', action: 'draft' }
+      const { id } = await c.ok('posts.save', post)
+      await c.ok('posts.remove', { id })
+    } finally {
+      db.run('DROP TRIGGER full')
+      db.close()
+    }
+    expect(await c.ok<any[]>('audit.list', { q: 'Kept without a line' })).toEqual([])
+    expect(await Bun.file(join(s.dataDir, 'logs', 'wingpost.log')).text()).toContain(
+      'Could not write to Activity: No room for Activity (Full)',
+    )
+  })
+
   test('new keys are not kept beside the old sign-in: the channel stays as it was', async () => {
     const c = await signIn(s, 'full', 'Full disk again')
     const bluesky = async () => (await c.ok('channels.list')).find((x: any) => x.id === 'bluesky')
@@ -1531,9 +1554,12 @@ describe('when the disk fills up halfway through a change', () => {
     db.run(
       "CREATE TRIGGER full BEFORE UPDATE ON channels BEGIN SELECT RAISE(ABORT, 'disk full'); END",
     )
+    const signIns = () => db.query('SELECT * FROM secrets ORDER BY name').all()
+    const had = signIns()
     try {
       const keys = { handle: 'someone.else', appPassword: 'aaaa-bbbb-cccc-dddd' }
       expect((await c.call('channels.saveKeys', { id: 'bluesky', keys })).status).toBe(500)
+      expect(signIns()).toEqual(had)
     } finally {
       db.run('DROP TRIGGER full')
       db.close()

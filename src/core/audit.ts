@@ -2,6 +2,7 @@ import { and, desc, gte, like, lt, type SQL } from 'drizzle-orm'
 
 import type { Actor } from './auth/provider'
 import type { DB } from './db'
+import type { Logger } from './log'
 import { audit } from './schema'
 import { SCOPE_LABEL } from './scopes'
 import { shift } from './time'
@@ -31,23 +32,29 @@ function actorLabel(a: Actor | null | undefined): {
 export class Audit {
   constructor(
     private db: DB,
-    private now: () => Date = () => new Date(),
+    private now: () => Date,
+    private log: Logger,
   ) {}
 
+  /** Never fails: what it tells of is done, and an error would say it is not. */
   add(actor: Actor | null | undefined, action: string, summary: string, target?: string) {
     const a = actorLabel(actor)
-    this.db
-      .insert(audit)
-      .values({
-        at: this.now(),
-        actorKind: a.kind,
-        actorId: a.id,
-        actorLabel: a.label,
-        action,
-        target: target ?? null,
-        summary: summary.slice(0, 500),
-      })
-      .run()
+    try {
+      this.db
+        .insert(audit)
+        .values({
+          at: this.now(),
+          actorKind: a.kind,
+          actorId: a.id,
+          actorLabel: a.label,
+          action,
+          target: target ?? null,
+          summary: summary.slice(0, 500),
+        })
+        .run()
+    } catch (e) {
+      this.log.error(`Could not write to Activity: ${a.label}: ${summary}`, e)
+    }
   }
 
   list(opts: { before?: number; limit?: number; action?: string; q?: string } = {}): AuditEntry[] {

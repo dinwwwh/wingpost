@@ -1243,11 +1243,13 @@ export async function choose(inst: Instance, id: string, accountId: string) {
 
 export function disconnect(inst: Instance, id: string) {
   row(inst, id)
-  inst.secrets.delete(tokenName(id))
-  bump(inst, id)
-  // The account id stays, so connecting another account here later is seen as a change. What the
-  // account showed (its picture, limits, last error) goes with it.
-  setStatus(inst, id, 'ready', { accountName: null, accountHandle: null, lastError: null })
-  for (const k of ['picture', 'limit', 'media']) inst.settings.delete(`${k}:${id}`)
+  inst.db.transaction(() => {
+    inst.secrets.delete(tokenName(id))
+    bump(inst, id)
+    // The account id stays, so connecting another account here later is seen as a change. What the
+    // account showed (its picture, limits, last error) goes with it.
+    setStatus(inst, id, 'ready', { accountName: null, accountHandle: null, lastError: null })
+    for (const k of ['picture', 'limit', 'media']) inst.settings.delete(`${k}:${id}`)
+  })
   return describe(inst, id)
 }

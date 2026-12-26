@@ -25,10 +25,12 @@ export function saveGeneral(inst: Instance, g: Partial<General>) {
   if (zone === null) throw new UserError(`Unknown time zone: ${g.timezone}`)
   if (g.defaultTime !== undefined && !isTime(g.defaultTime))
     throw new UserError('Default time must look like 09:00')
-  if (g.workspaceName !== undefined)
-    inst.settings.set('workspaceName', oneLine(g.workspaceName).slice(0, 80) || 'My workspace')
-  if (zone) inst.settings.set('timezone', zone)
-  if (g.defaultTime !== undefined) inst.settings.set('defaultTime', g.defaultTime)
+  inst.db.transaction(() => {
+    if (g.workspaceName !== undefined)
+      inst.settings.set('workspaceName', oneLine(g.workspaceName).slice(0, 80) || 'My workspace')
+    if (zone) inst.settings.set('timezone', zone)
+    if (g.defaultTime !== undefined) inst.settings.set('defaultTime', g.defaultTime)
+  })
   return general(inst)
 }
 
@@ -36,9 +38,11 @@ export const tz = (inst: Instance): string => inst.settings.get('timezone', HOST
 export const queuePaused = (inst: Instance) => inst.settings.get('queuePaused', false)
 export function setQueuePaused(inst: Instance, v: boolean) {
   // Posts that came due while paused go out on resume, however late: see `missed` in posts.ts.
-  if (v && !queuePaused(inst)) inst.settings.set('queuePausedAt', inst.now().getTime())
-  if (!v) inst.settings.set('queueResumedAt', inst.now().getTime())
-  inst.settings.set('queuePaused', v)
+  inst.db.transaction(() => {
+    if (v && !queuePaused(inst)) inst.settings.set('queuePausedAt', inst.now().getTime())
+    if (!v) inst.settings.set('queueResumedAt', inst.now().getTime())
+    inst.settings.set('queuePaused', v)
+  })
 }
 export const setupDone = (inst: Instance) => inst.settings.get('setupDone', false)
 
