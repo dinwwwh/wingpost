@@ -65,6 +65,14 @@ test('Quote starts a post that links to yours on each channel, and leaves the li
   expect(early.error?.message).toContain('The post you quote will not be out on X by then.')
   expect((await plan({ action: 'now' })).error?.message).toContain('Publish it first')
   await c.ok('posts.save', { ...quote, media: [], action: 'schedule', scheduledAt: inDays(2) })
+  // Lists and messages say its words, not the long link.
+  await page.goto(`${s.base}queue`)
+  const row = page.locator('.qr-text', { hasText: 'Have you seen them?' })
+  await see(row)
+  expect(await row.innerText()).toBe('Have you seen them?')
+  const said = (await c.ok('audit.list', {})).map((a: any) => a.summary ?? JSON.stringify(a)).join()
+  expect(said).toContain('Have you seen them?')
+  expect(said).not.toContain('?post=')
 
   await c.ok('posts.save', { ...first, action: 'now' })
   const { targets } = await waitForPost(c, first.id, 'published')

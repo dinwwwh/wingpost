@@ -1,6 +1,7 @@
 import type { Actor } from '../../core/auth/provider'
 import type { Instance } from '../../core/instance'
 import { cut } from '../platforms/count'
+import { unquoted } from '../quotes'
 import { namesOf } from './channels'
 import type { PostDTO } from './posts'
 import { tz } from './settings'
@@ -8,7 +9,7 @@ import { tz } from './settings'
 const on = (inst: Instance, ids: string[]) =>
   ids.length ? ` on ${new Intl.ListFormat('en').format(namesOf(inst, ids))}` : ''
 export const snip = (t: string) => {
-  const s = t.replace(/\s+/g, ' ').trim()
+  const s = unquoted(t).replace(/\s+/g, ' ').trim()
   // Whole characters: an emoji is never cut in half.
   return s === cut(s, 60) ? s || '(no text)' : cut(s, 57) + '…'
 }
