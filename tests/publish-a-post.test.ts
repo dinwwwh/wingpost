@@ -4380,6 +4380,68 @@ describe('posting through Zernio', () => {
     }
   })
 
+  test('a post Zernio took, then could not say how it went, takes no new words until that is known', async () => {
+    up.clear()
+    up.state.zBusy = 1000
+    up.fail['api.zernio.com/v2/posts/'] = {
+      status: 503,
+      body: {},
+      headers: { 'retry-after': '1' },
+      method: 'GET',
+      times: 1000,
+    }
+    const post = { channels: ['zernio-x'], text: 'Taken in', thread: ['Part two'], action: 'now' }
+    try {
+      const { id } = await c.ok('posts.save', post)
+      await until(async () => zPosts().length === 1)
+      await c.ok('settings.setQueuePaused', { paused: true })
+      const waits = await waitForPost(c, id, 'scheduled')
+      // Zernio is asked again once it said, and has the whole thread, not only its first part.
+      expect(waits.targets[0].retryAt).not.toBeNull()
+      for (const change of [{ text: 'Taken in, better' }, { thread: ['Part two, better'] }])
+        expect(await c.err('posts.save', { ...post, id, ...change })).toContain(
+          'X via Zernio may have this post already',
+        )
+      up.state.zBusy = 0
+      delete up.fail['api.zernio.com/v2/posts/']
+      await c.ok('settings.setQueuePaused', { paused: false })
+      await waitForPost(c, id, 'published')
+      expect(zPosts()).toHaveLength(1)
+    } finally {
+      up.state.zBusy = 0
+      delete up.fail['api.zernio.com/v2/posts/']
+      await c.ok('settings.setQueuePaused', { paused: false })
+    }
+  })
+
+  test('a lost post found while the channel moves to another account stays the first account’s', async () => {
+    up.clear()
+    const answer = Promise.withResolvers<void>()
+    const zernio = 'api.zernio.com/v2/posts'
+    up.fail[zernio] = { status: 0, body: {}, lost: true, method: 'POST', times: 1 }
+    try {
+      const post = { channels: ['zernio-x'], text: 'Whose is it', action: 'now' }
+      const { id } = await c.ok('posts.save', post)
+      await until(async () => zPosts().length === 1)
+      await c.ok('settings.setQueuePaused', { paused: true })
+      await waitForPost(c, id, 'scheduled')
+      up.fail[zernio] = { status: 0, body: {}, lost: true, until: answer.promise, method: 'GET' }
+      const looks = () => up.find((x) => x.method === 'GET' && x.path === '/v2/posts').length
+      const before = looks()
+      const save = c.call('posts.save', { ...post, id })
+      await until(async () => looks() > before)
+      await c.ok('channels.choose', { id: 'zernio-x', accountId: 'zx2' })
+      answer.resolve()
+      await save
+      expect((await c.ok('posts.get', { id })).targets[0].accountId).toBe('zx1')
+    } finally {
+      answer.resolve()
+      await c.ok('settings.setQueuePaused', { paused: false })
+      delete up.fail[zernio]
+      await c.ok('channels.choose', { id: 'zernio-x', accountId: 'zx1' })
+    }
+  })
+
   test('a post Zernio is still taking in is looked for again, not called failed', async () => {
     up.fail['api.zernio.com/v2/posts'] = {
       status: 409,

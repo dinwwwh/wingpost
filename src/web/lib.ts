@@ -43,15 +43,16 @@ export const codeFrom = (hash: string) => (hash.startsWith('#code=') ? hash.slic
 export const url = (p: string) => new URL(p, document.baseURI).toString()
 
 /**
- * `fetch` for the app's own calls. A Wi-Fi sign-in page, or a proxy's, answers any address with a
- * web page: that is no answer from the server, so it fails as the network does (`unreachable`).
+ * `fetch` for the app's own calls, which the server always answers with JSON (so a procedure never
+ * returns nothing). A Wi-Fi sign-in page, or a proxy's, answers any address with a web page or an
+ * empty one: that is no answer from the server, so it fails as the network does (`unreachable`).
  */
 export async function ask(to: string, init: RequestInit) {
   return fromServer(await fetch(to, init))
 }
 function fromServer(r: Response) {
-  if (r.ok && r.headers.get('content-type')?.includes('text/html'))
-    throw new TypeError('Failed to fetch: a web page answered')
+  if (r.ok && !r.headers.get('content-type')?.includes('json'))
+    throw new TypeError('Failed to fetch: something else answered')
   return r
 }
 

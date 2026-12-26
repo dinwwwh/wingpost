@@ -112,7 +112,7 @@ async function runOnce(inst: Instance, postId: string, job: JobRow) {
             if (isRetryable(e) || e instanceof AuthExpiredError) throw e
           })
           if (id === undefined) break
-          const v = id ? foundAs(inst, post, tg, id) : { sending: null }
+          const v = id ? foundAs(inst, post, tg, id, r.accountId) : { sending: null }
           set(v)
           Object.assign(tg, v)
         }

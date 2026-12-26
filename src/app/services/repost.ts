@@ -89,7 +89,8 @@ export function repostFailed(inst: Instance, to: ToRepost, why: string) {
 /** A post that is out is not reposted after all. */
 export function cancelRepost(inst: Instance, actor: Actor, id: string) {
   const post = get(inst, id)
-  if (!post.repost) return
+  if (!post.repost) return post
   inst.db.update(posts).set({ repost: null, updatedAt: inst.now() }).where(eq(posts.id, id)).run()
   inst.audit.add(actor, 'post.repost.off', `Took the repost off “${snip(post.text)}”`, id)
+  return get(inst, id)
 }

@@ -266,7 +266,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
               : unsure(name, itemName(inst, post, tg, tg.sending), cause(tg)),
           )
         if (found) done[tg.sending] = found
-        const now = found ? foundAs(inst, post, tg, found) : { sending: null }
+        const now = found ? foundAs(inst, post, tg, found, r.accountId) : { sending: null }
         set(now)
         Object.assign(tg, now)
       }
@@ -340,7 +340,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
         // settles it on the next try; anywhere else it is never sent again on a guess.
         const lost = inflight !== null && !channels.answered(e)
         const settleLater = lost && !!p.find
-        if (lost && (!settleLater || last)) msg = doubt(msg, inflight!)
+        if (lost && (!settleLater || last || !isRetryable(e))) msg = doubt(msg, inflight!)
         if (!lost && inflight !== null) set({ sending: null })
         if (e instanceof AuthExpiredError) channels.markExpired(inst, ctx, msg)
         // A thread that stops partway says which part, and that the parts before it are out.
