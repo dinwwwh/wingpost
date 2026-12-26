@@ -40,6 +40,7 @@ import {
   OPTIONS,
   outOn,
   problems,
+  quoting,
   row,
   type SaveInput,
   someOut,
@@ -497,6 +498,15 @@ function keepLiveParts(inst: Instance, post: PostRow, input: SaveInput) {
           : why,
         'CONFLICT',
       )
+    // Its options too: Zernio is asked for the post as it was sent.
+    const sentWith = OPTIONS.filter((k) => k !== 'repeat' && k !== 'repost')
+    if (
+      unsure &&
+      sentWith.some(
+        (k) => input[k] !== undefined && JSON.stringify(input[k]) !== JSON.stringify(post[k]),
+      )
+    )
+      throw refuse('')
     // The photos and videos of what is out: changed, the post would show what is not there.
     // Telegram can still send the text alone.
     const now = onChannel(
@@ -670,10 +680,16 @@ export function store(inst: Instance, raw: SaveInput, createdBy: string): PostDT
     tx.delete(postTargets)
       .where(and(eq(postTargets.postId, id), notInArray(postTargets.channelId, live)))
       .run()
+    const ownOf = (ch: string) => input.overrides?.[ch] ?? null
+    // A composer may still hold it after nothing went out: the text with the link of a post it quotes.
+    const filled = (ch: string, own: string | null) =>
+      !!existing &&
+      own !== existing.text &&
+      own === quoting(inst, ch, existing.text, new Date(0)).text
     // What went out there comes back with the post as if written for it: it follows the text again,
     // unless part of the post is out, or may be: it is looked for by those words.
     const wordsFor = (r: (typeof rows)[number], own: string | null) => {
-      const same = r.asSent && own === r.textOverride
+      const same = (r.asSent && own === r.textOverride) || filled(r.channelId, own)
       const out = !!r.remoteParts?.length || toSettle(r)
       return { textOverride: same && !out ? null : own, asSent: same && out }
     }
@@ -689,7 +705,7 @@ export function store(inst: Instance, raw: SaveInput, createdBy: string): PostDT
         // one that failed is tried again, also when its last answer was lost.
         tx.update(postTargets)
           .set({
-            ...wordsFor(r, input.overrides?.[r.channelId] ?? null),
+            ...wordsFor(r, ownOf(r.channelId)),
             ...(r.status === 'failed' && { status: 'pending', error: null, sending: null }),
           })
           .where(kept(r.channelId))
@@ -707,7 +723,7 @@ export function store(inst: Instance, raw: SaveInput, createdBy: string): PostDT
           fresh.map((ch) => ({
             postId: id,
             channelId: ch,
-            textOverride: input.overrides?.[ch] ?? null,
+            textOverride: filled(ch, ownOf(ch)) ? null : ownOf(ch),
           })),
         )
         .run()

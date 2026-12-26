@@ -1,4 +1,4 @@
-import { and, eq, inArray, ne } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, ne } from 'drizzle-orm'
 
 import { BRAND } from '../../brand'
 import type { Actor } from '../../core/auth/provider'
@@ -170,8 +170,14 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
     // Failed for good on an earlier try (bad login, rejected post): left alone until Retry or an edit.
     if (tg.status === 'failed') return line(tg.error ?? 'failed')
     const where = and(eq(postTargets.postId, postId), eq(postTargets.channelId, id))
-    const set = (v: Partial<typeof postTargets.$inferInsert>) =>
-      inst.db.update(postTargets).set(v).where(where).run()
+    const set = (v: Partial<typeof postTargets.$inferInsert>) => {
+      const now = inst.db.update(postTargets).set(v).where(where).returning().get()
+      // It may be out, and only the person can tell: a composer opened before that was known is told
+      // the post changed, so saving there is not taken as the go-ahead to send it again.
+      if (now?.status === 'failed' && now.sending !== null) changed()
+    }
+    const changed = () =>
+      inst.db.update(posts).set({ updatedAt: inst.now() }).where(eq(posts.id, postId)).run()
     const fail = (msg: string) => {
       set({ status: 'failed', error: msg })
       return line(msg)
@@ -285,8 +291,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
           done[i] = id
           // Out here now: a composer opened before is told the post changed, not let to save an
           // edit that this channel never gets.
-          if (i === 0)
-            inst.db.update(posts).set({ updatedAt: inst.now() }).where(eq(posts.id, postId)).run()
+          if (i === 0) changed()
           set({
             sending: null,
             remoteParts: done,
@@ -599,6 +604,7 @@ export function markPublished(inst: Instance, actor: Actor, postId: string) {
 
 /** Called when the job gives up: the post shows as failed with the reason. */
 export function markFailed(inst: Instance, postId: string, reason: string) {
+  const maybeOut = and(eq(postTargets.postId, postId), isNotNull(postTargets.sending))
   inst.db.transaction((tx) => {
     tx.update(postTargets)
       .set({ status: 'failed' })
@@ -606,7 +612,12 @@ export function markFailed(inst: Instance, postId: string, reason: string) {
       .run()
     const r = tx
       .update(posts)
-      .set({ status: 'failed', failReason: reason })
+      .set({
+        status: 'failed',
+        failReason: reason,
+        // One that may be out is looked at first, as above.
+        ...(tx.select().from(postTargets).where(maybeOut).get() && { updatedAt: inst.now() }),
+      })
       .where(and(eq(posts.id, postId), ne(posts.status, 'published')))
       .returning({ id: posts.id })
       .get()

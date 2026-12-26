@@ -4341,7 +4341,12 @@ describe('posting through Zernio', () => {
       await until(async () => zPosts().length === 1)
       await c.ok('settings.setQueuePaused', { paused: true })
       await waitForPost(c, id, 'scheduled')
-      await c.ok('posts.save', { ...post, id, tags: ['ben_99'] })
+      const edit = { ...post, id, tags: ['ben_99'] }
+      // Zernio does not say whether it has the post.
+      up.fail['api.zernio.com/v2/posts'] = { status: 503, body: {}, times: 1000 }
+      expect(await c.err('posts.save', edit)).toContain('X via Zernio may have this post already')
+      delete up.fail['api.zernio.com/v2/posts']
+      await c.ok('posts.save', edit)
     } finally {
       delete up.fail['api.zernio.com/v2/posts']
       await c.ok('settings.setQueuePaused', { paused: false })

@@ -1617,6 +1617,7 @@ describe('posts due since the backup a restore puts back', () => {
       const half = await save('Half', 'schedule', both)
       const thread = await save('Part one', 'schedule', parts)
       const idea = await save('Idea', 'draft')
+      const lost = await save('Early words', 'schedule', { channels: ['bluesky'] })
       const typo = await save('Teh plan', 'now', both)
       await out(c, typo.id)
       refuse()
@@ -1650,6 +1651,11 @@ describe('posts due since the backup a restore puts back', () => {
       await c.ok('posts.retry', { id: weekly.id })
       await out(c, weekly.id)
       await save('Idea, longer', 'draft', { id: idea.id, overrides: { discord: 'Here' } })
+      // Changed since the backup, and on Bluesky, which does not say so.
+      up.fail['repo.createRecord'] = { status: 502, body: {}, done: true, times: 1 }
+      up.fail['repo.getRecord'] = { status: 503, body: {}, times: 1000 }
+      await save('Late words', 'now', { id: lost.id, channels: ['bluesky'] })
+      expect((await done(c, lost.id)).status).toBe('failed')
       const [asked] = (await c.ok('inbox.threads', {})).threads
       const { messages } = await c.ok('inbox.thread', { key: asked.key })
       await c.ok('inbox.like', { id: messages[0].id, on: true })
@@ -1673,7 +1679,8 @@ describe('posts due since the backup a restore puts back', () => {
       // Out in part: still to come at their time, and only what is missing goes out then.
       up.clear()
       await c.ok('settings.setQueuePaused', { paused: false })
-      for (const id of [half.id, thread.id]) {
+      delete up.fail['repo.getRecord']
+      for (const id of [half.id, thread.id, lost.id]) {
         expect((await c.ok('posts.get', { id })).status).toBe('scheduled')
         const db = serverDb(s)
         db.run('UPDATE jobs SET run_at = ? WHERE dedupe_key = ?', [Date.now(), `post:${id}`])
@@ -1681,6 +1688,8 @@ describe('posts due since the backup a restore puts back', () => {
         await out(c, id)
       }
       expect(hooks()).toEqual(['Half', 'Part two', 'Part three'])
+      // Known by the words it went out with, though the backup has the old ones.
+      expect((await c.ok('posts.get', { id: lost.id })).text).toBe('Late words')
       expect(up.find((x) => x.path.endsWith('createRecord'))).toEqual([])
       await c.ok('posts.reword', { id: typo.id, channels: ['discord'], text: 'The plan' })
       const last = await c.ok('posts.get', { id: thread.id })
