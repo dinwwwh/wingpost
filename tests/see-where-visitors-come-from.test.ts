@@ -8,6 +8,7 @@ import {
   connectThreads,
   photo,
   signIn,
+  until,
   upload,
   waitForPost,
 } from './harness'
@@ -30,7 +31,7 @@ test('links to your website say which channel they are on, others stay as they a
   await site.fill('https://www.shop.com/about, ana.blog')
   await page.keyboard.press('Enter')
   await see(page.getByText('Settings saved'))
-  expect(await site.inputValue()).toBe('shop.com, ana.blog')
+  await until(async () => (await site.inputValue()) === 'shop.com, ana.blog')
   await shot(page, 'your-website')
   expect((await c.ok<any[]>('audit.list', { action: 'settings.general' }))[0].summary).toBe(
     'Changed your website to shop.com, ana.blog',
