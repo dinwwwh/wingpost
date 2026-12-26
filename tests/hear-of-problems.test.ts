@@ -49,7 +49,7 @@ describe('problems sent to a chat', () => {
     await see(page.locator('.toast'), 'Connected. A first message is there.')
     await see(page.locator('.sec'), 'Saved')
     await shot(page, 'problems')
-    expect(words(sentTo('/my-secret-topic')[0])).toContain('You will hear here')
+    expect(words(sentTo('/my-secret-topic')[0])).toContain('You will hear from Wingpost here')
 
     const id = await failAPost('Fresh bread, càng sớm càng tốt')
     const got = await until(async () => {
@@ -60,7 +60,11 @@ describe('problems sent to a chat', () => {
     expect(words(got[1])).toEndWith(`${s.base}?post=${id}`)
 
     // Set or not, and since when: nothing else is told, to anyone.
-    expect(await c.ok('push.hook')).toEqual({ updatedAt: expect.any(Date), error: null })
+    expect(await c.ok('push.hook')).toEqual({
+      updatedAt: expect.any(Date),
+      error: null,
+      hears: 'problems',
+    })
     expect(await page.content()).not.toContain('my-secret-topic')
     expect(JSON.stringify(await c.ok('audit.list', {}))).not.toContain('my-secret-topic')
     expect((await c.ok('state')).notified).toBe(true)
@@ -71,8 +75,8 @@ describe('problems sent to a chat', () => {
     await see(box)
     const log = await c.ok('audit.list', { action: 'settings.notifications', limit: 2 })
     expect(log.map((x: any) => x.summary)).toEqual([
-      'Removed the address that hears of problems',
-      'Set an address that hears of problems',
+      'Removed the ntfy, Discord or Slack address for notifications',
+      'Set an ntfy, Discord or Slack address to send notifications to',
     ])
     up.clear()
     await failAPost('Nobody hears')
@@ -121,6 +125,38 @@ describe('problems sent to a chat', () => {
     const [empty] = await heard('/phone', 1)
     expect(phone.read(empty).title).toBe('Your queue is empty')
     expect(sentTo('/api/webhooks/111/dc-secret')).toHaveLength(2)
+  })
+
+  test('it can also get each published post, with its links', async () => {
+    await c.ok('push.saveHook', { url: 'https://ntfy.push.example/out' })
+    const page = track(await browser.newPage())
+    await login(page, 'full', 'Laptop')
+    await page.goto(s.base + 'settings/general')
+    const gets = page.getByRole('combobox', { name: 'What it gets' })
+    await see(gets)
+    expect(await gets.inputValue()).toBe('problems')
+    const post = async (text: string) => {
+      const p = await c.ok('posts.save', { channels: ['x', 'bluesky'], text, action: 'now' })
+      return waitForPost(c, p.id, 'published')
+    }
+    await post('In silence')
+    await gets.selectOption('Everything, also each published post')
+    await see(page.locator('.toast').first(), 'Saved')
+    await gets.scrollIntoViewIfNeeded()
+    await shot(page, 'hook-all')
+    const p = await post('Out in the world')
+    const said = await until(async () => sentTo('/out').map(words)[1])
+    expect(said).toBe(
+      [
+        'Published on Bluesky and X',
+        'Out in the world',
+        ...p.targets.map((t: any) => t.remoteUrl),
+      ].join('\n'),
+    )
+    expect((await c.ok<any[]>('audit.list')).map((x) => x.summary)).toContain(
+      'Set what the ntfy, Discord or Slack address hears to “Everything, also each published post”',
+    )
+    await page.close()
   })
 
   test('one that cannot be reached for a while gets it later, and Settings says why', async () => {

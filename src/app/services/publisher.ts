@@ -359,6 +359,7 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
       auditPost(inst, null, 'post.published', getPost(inst, postId))
       repeatLater(inst, postId)
     })
+    void tellOut(inst, postId).catch((e) => inst.log.warn('push failed', errMsg(e)))
     if (!(job.payload as { atOnce?: boolean }).atOnce)
       void tellEmpty(inst, postId).catch((e) => inst.log.warn('push failed', errMsg(e)))
     return
@@ -390,6 +391,19 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
       : new Error(msg)
 }
 
+/** A post is out: for who wants to be there for the first replies, or to share it on. */
+function tellOut(inst: Instance, postId: string) {
+  const p = getPost(inst, postId)
+  return notify(inst, {
+    title: `Published on ${new Intl.ListFormat('en').format(channels.namesOf(inst, p.channels))}`,
+    body: snip(p.text || (p.story ? 'Story' : '')),
+    url: inst.url(`?post=${postId}`),
+    links: p.targets.flatMap((t) => t.remoteUrl ?? []),
+    tag: `out-${postId}`,
+    about: 'all',
+  })
+}
+
 /**
  * The last post of the queue went out: phones hear of it, so someone who posts at set times can
  * plan the next one.
@@ -413,7 +427,7 @@ async function tellEmpty(inst: Instance, postId: string) {
     }`,
     url: inst.url(draft ? 'queue?filter=draft' : 'queue'),
     tag: 'queue-empty',
-    news: true,
+    about: 'news',
   })
 }
 

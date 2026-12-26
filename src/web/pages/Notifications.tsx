@@ -1,21 +1,38 @@
 import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
+import { HEARS, type Hears, HEARS_LABEL } from '../../app/hears'
 import { useApp } from '../ctx'
 import {
   api,
+  hears,
   orpc,
-  problemsOnly,
   pushAgain,
   pushStart,
-  setProblemsOnly,
+  setHears,
   shortDate,
   subscribe,
   turnOnPush,
 } from '../lib'
 import { act, ConfirmButton, Switch, toast, toastError, useOneAtATime } from '../ui'
 
-/** Problems also go to ntfy, Discord or Slack: for a server without https, or a team's chat. */
+/** What is sent there. */
+function HearsPick({ value, set }: { value: Hears; set: (h: Hears) => void }) {
+  return (
+    <label className="field hears">
+      <span className="flabel">What it gets</span>
+      <select className="input" value={value} onChange={(e) => set(e.currentTarget.value as Hears)}>
+        {HEARS.map((h) => (
+          <option key={h} value={h}>
+            {HEARS_LABEL[h]}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}
+
+/** Notifications also go to ntfy, Discord or Slack: for a server without https, or a team's chat. */
 export function ProblemHook() {
   const { tz } = useApp()
   const q = useQuery(orpc.push.hook.queryOptions())
@@ -26,10 +43,10 @@ export function ProblemHook() {
   return (
     <section className="card">
       <div className="card-h">
-        <h3>Problems in ntfy, Discord or Slack</h3>
+        <h3>Notifications in ntfy, Discord or Slack</h3>
         <p>
           Also sends what goes wrong, such as a failed post, to an ntfy topic or a Discord or Slack
-          webhook. Works without https too.
+          webhook, and the links of each published post if you like. Works without https too.
         </p>
       </div>
       <div className="card-b">
@@ -90,6 +107,12 @@ export function ProblemHook() {
             </button>
           </form>
         )}
+        {updatedAt && !edit && (
+          <HearsPick
+            value={q.data!.hears}
+            set={(h) => void act(api.push.changeHook({ hears: h }), 'Saved')}
+          />
+        )}
         {error && updatedAt && !edit && (
           <div className="err small">The last one did not get there. {error}</div>
         )}
@@ -102,7 +125,7 @@ export function ProblemHook() {
 export function Notifications() {
   const { state } = useApp()
   const [status, setStatus] = React.useState(pushStart)
-  const [only, setOnly] = React.useState(problemsOnly)
+  const [what, setWhat] = React.useState(hears)
   React.useEffect(() => {
     if (status !== 'off') return
     ;(async () => {
@@ -123,13 +146,13 @@ export function Notifications() {
       toastError(e)
     }
   }
-  async function change(v: boolean) {
-    setOnly(v)
+  async function change(v: Hears) {
+    setWhat(v)
     try {
       await subscribe(await navigator.serviceWorker.ready, v)
-      setProblemsOnly(v)
+      setHears(v)
     } catch (e) {
-      setOnly(!v)
+      setWhat(what)
       toastError(e)
     }
   }
@@ -168,20 +191,17 @@ export function Notifications() {
                 'On iPhone and iPad, add Wingpost to your Home Screen first (Share › Add to Home Screen), then open it from there, sign in with a new code, and turn on notifications.',
               'off':
                 'Get a notification when someone replies, a post fails to publish, your queue is empty, or an AI assistant wrote something for you to look over. The app icon shows how many replies are unread.',
-              'on': only
-                ? 'This device gets a notification only when something goes wrong, such as a failed post or a channel that signed you out.'
-                : 'This device gets a notification for new replies, failed posts, an empty queue, and what AI assistants write for you to look over.',
+              'on': `This device gets a notification ${
+                what === 'problems'
+                  ? 'only when something goes wrong, such as a failed post or a channel that signed you out.'
+                  : `for ${what === 'all' ? 'each published post, ' : ''}new replies, failed posts, an empty queue, and what AI assistants write for you to look over.`
+              }`,
               'denied':
                 'Notifications are blocked for this site. Allow them in your browser settings to turn them on.',
             }[status]
           }
         </p>
-        {status === 'on' && (
-          <div className="row push-only">
-            <span className="grow">Only when something goes wrong</span>
-            <Switch on={only} onChange={change} label="Only when something goes wrong" />
-          </div>
-        )}
+        {status === 'on' && <HearsPick value={what} set={(h) => void change(h)} />}
       </div>
       {status === 'on' && (
         <div className="card-f">

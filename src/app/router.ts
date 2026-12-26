@@ -13,6 +13,7 @@ import { coreRouter } from '../core/router'
 import { authed, pub } from '../core/rpc'
 import { allows, SCOPES } from '../core/scopes'
 import { BOOT } from '../core/server'
+import { HEARS } from './hears'
 import { MAX_ALT } from './platforms/count'
 import { type Feature, FEATURES } from './platforms/types'
 import { POST_STATUSES } from './schema'
@@ -707,11 +708,14 @@ const appRouter = {
   },
 
   push: {
-    /** Where problems are also sent: ntfy, Discord or Slack. Its address is never told. */
+    /** Notifications also go to ntfy, Discord or Slack. Its address is never told. */
     hook: full.handler(({ context }) => hook.status(context.inst)),
     saveHook: full
       .input(hook.saveInput)
       .handler(({ input, context }) => hook.save(context.inst, context.actor, input)),
+    changeHook: full
+      .input(z.object({ hears: z.enum(HEARS) }))
+      .handler(({ input, context }) => hook.change(context.inst, context.actor, input)),
     removeHook: full.handler(({ context }) => hook.remove(context.inst, context.actor)),
     publicKey: read.handler(({ context }) => ({ key: push.publicKey(context.inst) })),
     subscribe: read
@@ -719,7 +723,7 @@ const appRouter = {
         z.object({
           endpoint: z.string().url(),
           keys: z.object({ p256dh: z.string(), auth: z.string() }),
-          problemsOnly: z.boolean().optional(),
+          hears: z.enum(HEARS).optional(),
         }),
       )
       .handler(({ input, context }) => {

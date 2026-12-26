@@ -12,6 +12,7 @@ import {
   unique,
 } from 'drizzle-orm/sqlite-core'
 
+import { HEARS } from './hears'
 import { type Music, type Poll, REPLY_FROM, type Repost } from './platforms/types'
 import { REPEATS } from './time'
 
@@ -275,8 +276,7 @@ export const pushSubs = sqliteTable('push_subs', {
   p256dh: text().notNull(),
   auth: text().notNull(),
   sessionId: text(),
-  /** Hears only of what went wrong, not of news (see push.PushMessage). */
-  problemsOnly: integer({ mode: 'boolean' }).notNull().default(false),
+  hears: text({ enum: HEARS }).notNull().default('news'),
   createdAt: integer({ mode: 'timestamp_ms' }).notNull(),
 })
 
