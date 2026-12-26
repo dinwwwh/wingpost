@@ -206,7 +206,7 @@ export function PickCover({
           onChange={(e) => void pick(Number(e.target.value))}
         />
         <span className="fhelp">
-          What Instagram, Facebook, LinkedIn, Mastodon and Telegram show before the video plays.
+          What X, Instagram, Facebook, LinkedIn, Mastodon and Telegram show before the video plays.
           Other platforms pick their own.
         </span>
       </label>

@@ -1327,7 +1327,7 @@ describe('the inbox, media and analytics pages', () => {
     expect(log.summary).toBe('Changed the cover of oven.mp4')
     // In the composer, under Instagram's preview.
     const p = await c.ok('posts.save', {
-      channels: ['instagram', 'facebook', 'x'],
+      channels: ['instagram', 'facebook', 'bluesky'],
       text: 'Fresh',
       media: [{ id: film.id }],
       action: 'draft',
@@ -1341,8 +1341,8 @@ describe('the inbox, media and analytics pages', () => {
     await inPost.fill('2.5')
     await until(async () => (await c.ok('posts.get', { id: p.id })).media[0].cover === 2.5)
     await shot(page, '09d-cover-in-post')
-    // Also under Facebook's preview, but not under X's, which picks its own.
-    await preview('X')
+    // Also under Facebook's preview, but not under Bluesky's, which picks its own.
+    await preview('Bluesky')
     await until(async () => (await inPost.count()) === 0)
     await preview('Facebook')
     await see(inPost)

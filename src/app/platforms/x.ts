@@ -169,10 +169,13 @@ const call = (ctx: PlatformCtx, what: string, method: string, url: string, body?
 
 // Media goes up through the v2 chunked endpoints (v1.1 upload is deprecated): initialize,
 // append each piece, finalize, then wait while X processes it.
-const categoryOf = (m: MediaFile) =>
+const categoryOf = (m: Pick<MediaFile, 'kind' | 'mime'>) =>
   m.kind === 'video' ? 'tweet_video' : m.mime === 'image/gif' ? 'tweet_gif' : 'tweet_image'
 
-async function uploadMedia(ctx: PlatformCtx, m: MediaFile): Promise<string> {
+async function uploadMedia(
+  ctx: PlatformCtx,
+  m: Pick<MediaFile, 'name' | 'kind' | 'mime' | 'size' | 'alt' | 'file'>,
+): Promise<string> {
   const init = await call(ctx, 'X media upload', 'POST', `${API}/media/upload/initialize`, {
     media_type: m.mime,
     total_bytes: m.size,
@@ -233,6 +236,16 @@ const fullText = (t: any): string => unescape((t.note_tweet ?? t.note_post)?.tex
 /** The secret that ties a sign-in to its answer (PKCE), made again from `state` rather than kept. */
 const verifier = (ctx: PlatformCtx, state: string) =>
   createHmac('sha256', appOf(ctx).secret).update(state).digest('base64url')
+
+/** Sends the cover of a post's video. The video goes out without it when X does not take it. */
+async function uploadCover(ctx: PlatformCtx, media: MediaFile[]) {
+  const file = await media.find((m) => m.kind === 'video')?.still(1280)
+  if (!file) return undefined
+  const cover = { name: 'cover.jpg', kind: 'image', mime: 'image/jpeg', alt: '' } as const
+  return uploadMedia(ctx, { ...cover, size: file.size, file }).catch((e) =>
+    ctx.log('X video cover', errMsg(e)),
+  )
+}
 
 /** X counts every URL as 23 characters. */
 export const x: Platform = {
@@ -313,6 +326,7 @@ export const x: Platform = {
   paidLabel: true,
   replyFrom: true,
   firstComment: true,
+  covers: true,
   // X takes MP4 and MOV video, not WebM.
   media: {
     maxAlt: 1000,
@@ -390,7 +404,11 @@ export const x: Platform = {
       const body: any = { text: part.text }
       if (part.media.length) {
         const media = pickMedia(part.media, this.media)
-        body.media = { media_ids: await Promise.all(media.map((m) => uploadMedia(ctx, m))) }
+        const [cover, ...files] = await Promise.all([
+          uploadCover(ctx, media),
+          ...media.map((m) => uploadMedia(ctx, m)),
+        ])
+        body.media = { media_ids: files, preview_media_id: cover || undefined }
         if (part.ai) body.made_with_ai = true
       }
       if (part.paid) body.paid_partnership = true
@@ -402,19 +420,29 @@ export const x: Platform = {
         ]
       if (i > 0) body.reply = { in_reply_to_tweet_id: ids[i - 1] }
       progress.sending(i)
-      const r = await call(ctx, 'X post', 'POST', `${API}/tweets`, body).catch((e) => {
-        // The part it replies to was deleted on X: every try would fail the same way.
-        if (i && e instanceof ApiError && /deleted or not visible/i.test(e.message))
-          throw new PartGoneError(
-            `${i > 1 ? `Part ${i}` : 'The post'} was deleted on X, so the rest has nothing to reply to. Take X off this post, or delete the post.`,
-          )
-        if (e instanceof ApiError && /you are not permitted to perform/i.test(e.message))
-          throw new ApiError(
-            'X refused this post without saying why. Often it looks like spam to X, or there were too many posts in a short time. Try it by hand on x.com, or wait a while and press Retry.',
-            403,
-          )
-        throw e
-      })
+      const post = () => call(ctx, 'X post', 'POST', `${API}/tweets`, body)
+      // Should X refuse the cover, the video goes out without it.
+      const plain = (e: unknown) => {
+        if (!body.media?.preview_media_id || !(e instanceof ApiError) || e.status !== 400) throw e
+        ctx.log('X video cover', errMsg(e))
+        delete body.media.preview_media_id
+        return post()
+      }
+      const r = await post()
+        .catch(plain)
+        .catch((e) => {
+          // The part it replies to was deleted on X: every try would fail the same way.
+          if (i && e instanceof ApiError && /deleted or not visible/i.test(e.message))
+            throw new PartGoneError(
+              `${i > 1 ? `Part ${i}` : 'The post'} was deleted on X, so the rest has nothing to reply to. Take X off this post, or delete the post.`,
+            )
+          if (e instanceof ApiError && /you are not permitted to perform/i.test(e.message))
+            throw new ApiError(
+              'X refused this post without saying why. Often it looks like spam to X, or there were too many posts in a short time. Try it by hand on x.com, or wait a while and press Retry.',
+              403,
+            )
+          throw e
+        })
       ids[i] = r.data?.id
       progress.created(i, ids[i])
     }
