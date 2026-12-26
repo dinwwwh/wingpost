@@ -38,7 +38,8 @@ import {
   willNot,
   zoned,
 } from '../lib'
-import { act, Icon, Seg, toast, useMinute, useUndo } from '../ui'
+import { act, Icon, toast, useMinute, useUndo } from '../ui'
+import { Grid, Views } from './Grid'
 
 // The week shows 8 AM to 10 PM, and earlier or later hours when a post that week needs them.
 const HSTART = 8,
@@ -120,6 +121,27 @@ const MONTHS = [
 ]
 
 export function Calendar() {
+  const { path, go } = useRoute()
+  return path === 'grid' ? (
+    <Grid
+      pick={(v) => {
+        keepView(v)
+        go('')
+      }}
+    />
+  ) : (
+    <Dates />
+  )
+}
+
+/** The view the Calendar opens in next. */
+function keepView(v: 'week' | 'month') {
+  try {
+    localStorage.setItem('cal:view', v)
+  } catch {}
+}
+
+function Dates() {
   const { state, tz, compose, scope, canDraft, showChannels } = useApp()
   const { go } = useRoute()
   useMinute()
@@ -133,9 +155,7 @@ export function Calendar() {
   })
   const pickView = (v: 'week' | 'month') => {
     setView(v)
-    try {
-      localStorage.setItem('cal:view', v)
-    } catch {}
+    keepView(v)
   }
   // The day looked at is in the address (?d=), so Back from another page and a reload return to it.
   // Today is not kept as a date: a calendar left open overnight moves on with it.
@@ -369,17 +389,7 @@ export function Calendar() {
           )}
         </span>
         <ShowFor />
-        <Seg<'week' | 'month' | 'list'>
-          className="seg cal-views"
-          label="Calendar view"
-          value={view}
-          options={[
-            ['week', 'Week'],
-            ['month', 'Month'],
-            ['list', 'List'],
-          ]}
-          onChange={(v) => (v === 'list' ? go('queue') : pickView(v))}
-        />
+        <Views value={view} pick={pickView} />
       </div>
       <FailBar />
       <ReconnectBar />

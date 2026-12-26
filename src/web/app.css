@@ -2293,6 +2293,54 @@ textarea,
   }
 }
 
+/* An Instagram profile: three across, each cut to 3:4 as Instagram does. */
+.igrid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2px;
+  max-width: 480px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.ig-cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: var(--ph-bg);
+  color: var(--muted);
+  cursor: pointer;
+}
+.ig-over {
+  outline: 3px solid var(--ac);
+  outline-offset: -3px;
+}
+.ig-when {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 5px 6px;
+  background: rgba(31, 27, 22, 0.72);
+  color: #fff;
+  font-size: 11px;
+  text-align: left;
+}
+.ig-many {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  padding: 3px;
+  border-radius: var(--r-sm);
+  background: rgba(31, 27, 22, 0.72);
+  color: #fff;
+}
+
 /* Toasts sit one above the other in their region and wrap a long message, above the phone tab bar. */
 [data-slot='toast-region'] {
   bottom: calc(24px + var(--keyboard-inset, 0px) + env(safe-area-inset-bottom, 0px));

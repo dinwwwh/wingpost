@@ -389,6 +389,8 @@ function through(
     impressions: true,
     // A limit of X's ordinary apps; Zernio's has its own terms.
     maxCashtags: undefined,
+    profile: undefined,
+    profilePicture: undefined,
     carousel: undefined,
     // On X it goes out without a thread, and long posts have none.
     poll:

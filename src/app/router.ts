@@ -33,6 +33,7 @@ import * as people from './services/people'
 import * as rules from './services/post-rules'
 import * as posts from './services/posts'
 import * as hook from './services/problem-hook'
+import { profile } from './services/profile'
 import { markPublished } from './services/publisher'
 import * as push from './services/push'
 import { cancelRepost } from './services/repost'
@@ -196,6 +197,9 @@ const appRouter = {
   channels: {
     list: read.handler(({ context }) => channels.list(context.inst)),
     platforms: read.handler(({ context }) => channels.platforms(context.inst)),
+    profile: read
+      .input(z.object({ id: z.string() }))
+      .handler(({ input, context }) => profile(context.inst, input.id)),
     add: full
       .input(z.object({ platform: z.string(), app: z.string().nullable().optional() }))
       .handler(({ input, context }) => {

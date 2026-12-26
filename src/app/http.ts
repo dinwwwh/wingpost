@@ -19,6 +19,7 @@ import { signInAt, signInRoute } from './services/mcp-sign-in'
 import * as media from './services/media'
 import { listen } from './services/music'
 import * as posts from './services/posts'
+import * as profile from './services/profile'
 import { general } from './services/settings'
 
 /** The largest still of a video: one 640 px wide is about 100 KB. */
@@ -167,6 +168,21 @@ const routes: HttpRoute[] = [
       headers: {
         'content-type': 'image/webp',
         'cache-control': 'private, max-age=31536000, immutable',
+        'x-content-type-options': 'nosniff',
+      },
+    })
+  },
+
+  async ({ inst, path, actor }) => {
+    const [, channel, id] = path.match(/^profile\/([\w-]+)\/(\w+)$/) ?? []
+    if (!id) return
+    if (!actor) return deny(401, 'Sign in first')
+    const webp = await profile.picture(inst, channel, id)
+    if (!webp) return deny(404, 'Not found')
+    return new Response(webp, {
+      headers: {
+        'content-type': 'image/webp',
+        'cache-control': 'private, max-age=2592000',
         'x-content-type-options': 'nosniff',
       },
     })
