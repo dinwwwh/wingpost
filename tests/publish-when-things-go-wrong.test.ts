@@ -2317,7 +2317,7 @@ describe('a post with a link to a page that is not up yet', () => {
         return p.status === 'scheduled' && p.failReason && p
       })
       expect(waiting.failReason).toMatch(
-        /^Waiting for https:\/\/files\.example\/article, which is not there yet\. The post goes out at \d+:\d\d [AP]M at the latest\.$/,
+        /^Waiting for https:\/\/files\.example\/article, which is not there yet\. The post goes out at (\w+ \d+, )?\d+:\d\d [AP]M at the latest\.$/,
       )
       expect(cards()).toEqual([])
       const lookNow = () =>
@@ -2325,11 +2325,15 @@ describe('a post with a link to a page that is not up yet', () => {
           const sql = `UPDATE jobs SET run_at = ? WHERE status = 'pending' AND dedupe_key = 'post:' || ?`
           return db.run(sql, [Date.now(), id]).changes
         })
-      // Still not there at the next look. Your phone hears of it once.
+      // Still not there at the next look, past midnight, when the same moment is said another way.
+      // Your phone hears of it once.
+      db.run(
+        `UPDATE posts SET fail_reason = replace(fail_reason, 'goes out at', 'goes out Dec 1 at')`,
+      )
       await lookNow()
       await until(async () => {
         const p = await c.ok('posts.get', { id })
-        return p.status === 'scheduled' && p.lastTryAt !== waiting.lastTryAt
+        return p.status === 'scheduled' && +p.lastTryAt > +waiting.lastTryAt
       })
       const told = up
         .find((x) => x.host === 'ntfy.push.example')

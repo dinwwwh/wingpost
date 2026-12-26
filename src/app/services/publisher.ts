@@ -86,7 +86,7 @@ async function pageToCome(
   post: typeof posts.$inferSelect,
   targets: (typeof postTargets.$inferSelect)[],
   job: JobRow,
-): Promise<string | undefined> {
+): Promise<{ wait: string; until: Date } | undefined> {
   const until = shift(post.scheduledAt ?? job.runAt, PAGE_WAIT_MS)
   if (
     (job.payload as { atOnce?: boolean }).atOnce ||
@@ -101,8 +101,7 @@ async function pageToCome(
     post.firstComment,
     ...targets.map((t) => t.textOverride),
   ])
-  if (link)
-    return `Waiting for ${link}, which is not there yet. The post goes out at ${when(inst, until)} at the latest.`
+  if (link) return { wait: `Waiting for ${link}, which is not there yet.`, until }
 }
 
 /** Job handler for "post.publish". Publishes to every target that is not done yet. */
@@ -166,20 +165,21 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
 
   const toCome = await pageToCome(inst, post, targets, job)
   if (toCome) {
+    const why = `${toCome.wait} The post goes out at ${when(inst, toCome.until)} at the latest.`
     inst.db
       .update(posts)
-      .set({ status: 'scheduled', failReason: toCome })
+      .set({ status: 'scheduled', failReason: why })
       .where(eq(posts.id, postId))
       .run()
     // Told once: there is time to correct a mistyped link.
-    if (toCome !== post.failReason)
+    if (!post.failReason?.startsWith(toCome.wait))
       void notify(inst, {
         title: 'A post waits for its link',
-        body: `“${snip(post.text)}” ${toCome}`,
+        body: `“${snip(post.text)}” ${why}`,
         url: inst.url(`?post=${postId}`),
         tag: `waits-${postId}`,
       }).catch((e) => inst.log.warn('push failed', errMsg(e)))
-    throw new RetryLater(toCome, PAGE_LOOK_MS)
+    throw new RetryLater(why, PAGE_LOOK_MS)
   }
 
   const rows = mediaOf(inst, [postId])
