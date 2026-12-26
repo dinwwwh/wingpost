@@ -424,7 +424,7 @@ describe('the Analytics screen', () => {
     const csv = await Bun.file(await file.path()).text()
     const [head, ...rows] = csv.split('\r\n')
     expect(head).toEndWith(
-      'Date,Channel,Account,Post,Link,Impressions,Engagements,Likes,Reposts,Replies,Clicks',
+      'Date,Channel,Account,Post,Link,Labels,Impressions,Engagements,Likes,Reposts,Replies,Clicks',
     )
     expect(rows).toHaveLength(3)
     expect(rows.find((r) => r.includes('9960'))).toMatch(

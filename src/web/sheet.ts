@@ -1,5 +1,6 @@
 import { parse, unparse } from 'papaparse'
 
+import { labelsIn } from '../app/labels'
 import { addDays, fromZoned, isDate, zoned } from '../app/time'
 
 type SheetPost = {
@@ -10,6 +11,7 @@ type SheetPost = {
   /** Links of its pictures and videos. */
   files: { url: string; alt: string | null }[]
   firstComment: string | null
+  labels: string[]
 }
 
 const TEXT = /^(post|text|content|caption|message|copy|tweet)s?( text| content)?$/i
@@ -20,6 +22,7 @@ const FILE = /\.(jpe?g|png|gif|webp|mp4|mov|webm)$/i
 const ALT = /^alt\b/i
 const LINK = /^(link|url|website)(s|\(s\))?$/i
 const COMMENT = /^first comment/i
+const LABELS = /^(label|tag|categor(y|ie))s?$/i
 export const isLink = (c: string) => /^https?:\/\/\S+$/i.test(c) && URL.canParse(c)
 /** 2027-01-05, 5/1/2027, 5.1.27, or 1/5 with no year. */
 const DATE =
@@ -138,6 +141,7 @@ export function readSheet(raw: string, tz: string): SheetPost[] {
         where: where >= 0 ? (r[where] ?? '') : ticked.join() || null,
         files: links.map((url, k) => ({ url, alt: alts[k]?.trim() || null })),
         firstComment: cells.find((x) => COMMENT.test(x.name))?.c || null,
+        labels: labelsIn(cells.find((x) => LABELS.test(x.name))?.c ?? ''),
       }
     })
     .filter((p) => p.text || p.files.length)

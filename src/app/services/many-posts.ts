@@ -37,6 +37,7 @@ export const draftsInput = z.object({
         channels: saveInput.shape.channels,
         media: saveInput.shape.media,
         firstComment: saveInput.shape.firstComment,
+        labels: saveInput.shape.labels,
       }),
     )
     .min(1)

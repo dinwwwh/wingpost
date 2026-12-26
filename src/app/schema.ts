@@ -88,6 +88,8 @@ export const posts = sqliteTable(
     silent: integer({ mode: 'boolean' }).notNull().default(false),
     /** The topic it is listed under, where the platform has them (Threads). */
     topic: text(),
+    /** The person's own, to find and compare posts by. Never sent. */
+    labels: text({ mode: 'json' }).$type<string[]>().notNull().default([]),
     /** Reposted this many hours after it is out, where the platform has reposts. */
     repost: integer().$type<Repost>(),
     /** Since when anyone with its link may see how it will look. Null: nobody. */

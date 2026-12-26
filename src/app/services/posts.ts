@@ -33,6 +33,7 @@ import { media, postMedia, posts, type PostStatus, postTargets } from '../schema
 import { nextRepeat } from '../time'
 import { auditPost } from './audit'
 import * as channels from './channels'
+import * as labels from './labels'
 import * as lost from './lost'
 import {
   mediaRows,
@@ -185,10 +186,10 @@ const onChannels = (inst: Instance, ids: string[]) =>
       .where(inArray(postTargets.channelId, ids)),
   )
 
-/** Posts with every word of `q` in what they say on any channel, thread and first comment included. */
+/** Posts with every word of `q` in what they say on any channel, thread and first comment included, or in their labels. */
 const saying = (q: string | undefined) =>
   q?.trim()
-    ? sql`has_words(concat_ws(' ', ${posts.text}, ${posts.thread}, ${posts.firstComment}, (select group_concat(${postTargets.textOverride}, ' ') from ${postTargets} where ${postTargets.postId} = ${posts.id})), ${q})`
+    ? sql`has_words(concat_ws(' ', ${posts.text}, ${posts.thread}, ${posts.firstComment}, ${posts.labels}, (select group_concat(${postTargets.textOverride}, ' ') from ${postTargets} where ${postTargets.postId} = ${posts.id})), ${q})`
     : undefined
 
 export function list(
@@ -199,6 +200,7 @@ export function list(
     to?: Date
     status?: PostStatus[]
     channels?: string[]
+    label?: string
     /** Only those that go out again and again. */
     repeating?: boolean
     /** Oldest first by default. 'next': posts still to come, soonest first, then the rest newest first. */
@@ -215,6 +217,7 @@ export function list(
   const t = inst.now()
   const where: (SQL | undefined)[] = []
   if (opts.channels) where.push(onChannels(inst, opts.channels))
+  if (opts.label) where.push(labels.having(opts.label))
   where.push(saying(opts.q))
   if (opts.from !== undefined) where.push(gte(when, opts.from.getTime()))
   if (opts.to !== undefined) where.push(lt(when, opts.to.getTime()))
@@ -241,7 +244,7 @@ export function list(
 /** Posts that repeat and are not out, as they will be at each later time from `from` until `to`. */
 export function repeats(
   inst: Instance,
-  { from, to, ...opts }: { from: Date; to: Date; channels?: string[] },
+  { from, to, ...opts }: { from: Date; to: Date; channels?: string[]; label?: string },
 ) {
   const all = list(inst, {
     ...opts,
@@ -330,12 +333,21 @@ export const scheduledOn = (inst: Instance, channelId: string) =>
     )
     .get()!.n
 
-/** Posts by status; only those going to these channels, or with these words, when given. */
-export function counts(inst: Instance, channelIds?: string[], q?: string) {
+/** Posts by status; only those going to these channels, with this label or with these words, when given. */
+export function counts(
+  inst: Instance,
+  { channels, label, q }: { channels?: string[]; label?: string; q?: string } = {},
+) {
   const rows = inst.db
     .select({ status: posts.status, n: sql<number>`count(*)` })
     .from(posts)
-    .where(and(channelIds && onChannels(inst, channelIds), saying(q)))
+    .where(
+      and(
+        channels && onChannels(inst, channels),
+        label ? labels.having(label) : undefined,
+        saying(q),
+      ),
+    )
     .groupBy(posts.status)
     .all()
   const c: Record<PostStatus, number> = {
@@ -502,7 +514,7 @@ function keepLiveParts(inst: Instance, post: PostRow, input: SaveInput) {
         'CONFLICT',
       )
     // Its options too: Zernio is asked for the post as it was sent.
-    const sentWith = OPTIONS.filter((k) => k !== 'repeat' && k !== 'repost')
+    const sentWith = OPTIONS.filter((k) => !['repeat', 'repost', 'labels'].includes(k))
     if (
       unsure &&
       sentWith.some(
@@ -632,6 +644,7 @@ export function store(inst: Instance, raw: SaveInput, createdBy: string): PostDT
   const fields = {
     // Drizzle leaves alone what is undefined.
     ...Object.fromEntries(OPTIONS.map((k) => [k, input[k]])),
+    labels: input.labels && labels.spelled(inst, input.labels),
     status,
     text: input.text,
     thread: input.thread ?? [],

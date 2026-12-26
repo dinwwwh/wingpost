@@ -12,6 +12,7 @@ import * as channels from './channels'
 import { drafted } from './drafted'
 import * as groups from './groups'
 import * as inbox from './inbox'
+import * as labels from './labels'
 import * as media from './media'
 import * as music from './music'
 import * as rules from './post-rules'
@@ -105,6 +106,9 @@ const postInput = z.strictObject({
   ),
   repeat: f.repeat.describe(
     'Goes out again and again at the same time of day: every "day", "week", "2 weeks" or "month". Only the next one is in list_posts; a change to it counts for all after it. null stops it',
+  ),
+  labels: f.labels.describe(
+    'The person\'s own labels for it, such as ["Tips"], to find and compare posts by: never sent. Use those that list_posts shows before making a new one',
   ),
   made_with_ai: z
     .boolean()
@@ -262,6 +266,7 @@ const toSave = (
     ...Object.fromEntries(options.map((k) => [OPTIONS[k], a[k]])),
     firstComment: a.first_comment ?? null,
     repeat: a.repeat,
+    labels: a.labels,
     media: filesIn(a),
     action,
     ...more,
@@ -281,6 +286,7 @@ const fromPost = (p: posts.PostDTO): PostArgs => ({
   }),
   ...(Object.fromEntries(options.map((k) => [k, p[OPTIONS[k]]])) as Pick<PostArgs, Option>),
   repeat: p.repeat,
+  labels: p.labels,
   no_thread_on: p.noThread,
   media_ids: idsOn(p, 0),
   skip_media: Object.fromEntries(
@@ -520,6 +526,7 @@ const ALL: Tool[] = [
         .string()
         .optional()
         .describe('Group id from list_groups: only posts to its channels'),
+      label: z.string().optional().describe('Only posts with this label'),
       q: wordsInput('posts with'),
       limit: z.number().int().min(1).max(200).optional(),
     }),
@@ -895,6 +902,19 @@ const ALL: Tool[] = [
       // Every day's count is only for drawing.
       return { ...r, followers: r.followers.map(({ days: _, ...f }) => f) }
     },
+  },
+  {
+    id: 'label_posts',
+    desc: 'Put labels on posts, or take them off: sent ones too. get_analytics compares posts by them, so labelling what is out already shows which subjects do best',
+    scope: 'write',
+    input: z.strictObject({
+      ids: z.array(z.string()).min(1).max(200).describe('Post ids from list_posts'),
+      add: rules.labels.optional(),
+      remove: rules.labels.optional(),
+    }),
+    hints: { idempotent: true },
+    run: (inst, { ids, add = [], remove = [] }, actor) =>
+      labels.change(inst, actor, { ids, add, remove }),
   },
   {
     id: 'find_music',

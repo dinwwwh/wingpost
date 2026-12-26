@@ -4,6 +4,7 @@ import type { ReplyFrom, Repost } from '../../app/platforms/types'
 import { filesPerPart, names, type State } from '../lib'
 import { Switch } from '../ui'
 import type { M, Options } from '../unsent'
+import { LabelFields } from './Labels'
 import { MusicPicker } from './MusicPicker'
 import { PollFields } from './PollFields'
 
@@ -93,6 +94,7 @@ export function optionsOf(o: Options, channels: Channel[], media: M[], partOut: 
       fresh: 'following',
     },
     { id: 'topic', name: 'Topic on Threads', can: !story && !!topics, fresh: '', see: topics },
+    { id: 'labels', name: 'Labels', can: true, fresh: '' },
     {
       id: 'repost',
       name: 'Repost',
@@ -321,6 +323,14 @@ export function PostOptions({
               one, the first hashtag in the text is the topic.
             </p>
           </>
+        )
+      case 'labels':
+        return (
+          <LabelFields
+            value={o.labels!}
+            readOnly={readOnly}
+            onChange={(labels) => set({ labels })}
+          />
         )
       case 'repost':
         return (

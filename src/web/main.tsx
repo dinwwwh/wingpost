@@ -4,7 +4,16 @@ import { QueryClientProvider, useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 import { createRoot } from 'react-dom/client'
 
-import { type AppCtx, channelsFor, Ctx, OfflineBar, RouteCtx, useApp, useRoute } from './ctx'
+import {
+  type AppCtx,
+  channelsFor,
+  Ctx,
+  labelFor,
+  OfflineBar,
+  RouteCtx,
+  useApp,
+  useRoute,
+} from './ctx'
 import {
   allows,
   BASE,
@@ -143,8 +152,9 @@ function Signed() {
       localStorage.setItem(SHOW, show)
     } catch {}
   }, [show])
-  // A group or channel deleted is forgotten: a new channel may get the same id later.
-  if (st.data && show !== 'all' && !channelsFor(st.data, show)) setShowState('all')
+  // A group, channel or label deleted is forgotten: a new channel may get the same id later.
+  if (st.data && show !== 'all' && !channelsFor(st.data, show) && !labelFor(st.data, show))
+    setShowState('all')
   const { path } = useRoute()
   const tab = path.split('/')[0]
   const s = st.data
@@ -154,6 +164,11 @@ function Signed() {
     if (!s) return null
     const scope = s.actor.scope
     const showChannels = channelsFor(s, show)
+    const showLabel = labelFor(s, show)
+    const alike = {
+      ...(showChannels && { channels: showChannels }),
+      ...(showLabel && { label: showLabel }),
+    }
     return {
       state: s,
       scope,
@@ -161,14 +176,12 @@ function Signed() {
       canWrite: allows(scope, 'write'),
       canFull: scope === 'full',
       tz: s.general.timezone,
-      // Calendar and Queue show a group or a channel: a new post made there goes there.
-      compose: (init = {}) =>
-        setComp(
-          showChannels && ['', 'queue'].includes(tab) ? { channels: showChannels, ...init } : init,
-        ),
-      // A deleted group or channel shows every channel again.
-      show: showChannels ? show : 'all',
+      // Calendar and Queue show a group, a channel or a label: a new post made there is one of them.
+      compose: (init = {}) => setComp(['', 'queue'].includes(tab) ? { ...alike, ...init } : init),
+      // A deleted one shows every channel again.
+      show: showChannels || showLabel ? show : 'all',
       showChannels,
+      showLabel,
       setShow: setShowState,
     }
   }, [s, show, tab])

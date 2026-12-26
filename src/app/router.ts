@@ -24,6 +24,7 @@ import * as channels from './services/channels'
 import * as feeds from './services/feeds'
 import * as groups from './services/groups'
 import * as inbox from './services/inbox'
+import * as labels from './services/labels'
 import { lookAhead } from './services/look-ahead'
 import * as many from './services/many-posts'
 import * as mcp from './services/mcp'
@@ -96,6 +97,8 @@ const appRouter = {
         failing?.error && backup.storage(inst) ? { lastAt: failing.last?.at ?? null } : null,
       channels: channels.summaries(inst),
       groups: groups.list(inst),
+      /** Every label some post has. */
+      labels: labels.used(inst),
       /** For Full sessions, who can upgrade it. */
       updates: allows(actor.scope, 'full') ? updates.status(inst) : null,
       /** Some device gets notifications. */
@@ -407,6 +410,8 @@ const appRouter = {
           status: z.array(z.enum(POST_STATUSES)).optional(),
           /** Only posts to any of these channels (Show posts for: a group or one channel). */
           channels: z.array(z.string()).max(100).optional(),
+          /** Only posts with this label. */
+          label: z.string().optional(),
           /** Only posts with all these words. */
           q: z.string().max(500).optional(),
           order: z.enum(['newest', 'next']).optional(),
@@ -422,6 +427,7 @@ const appRouter = {
           from: z.date(),
           to: z.date(),
           channels: z.array(z.string()).max(100).optional(),
+          label: z.string().optional(),
         }),
       )
       .handler(({ input, context }) => [
@@ -433,10 +439,11 @@ const appRouter = {
       .input(
         z.object({
           channels: z.array(z.string()).max(100).optional(),
+          label: z.string().optional(),
           q: z.string().max(500).optional(),
         }),
       )
-      .handler(({ input, context }) => posts.counts(context.inst, input.channels, input.q)),
+      .handler(({ input, context }) => posts.counts(context.inst, input)),
     get: read
       .input(z.object({ id: z.string() }))
       .handler(({ input, context }) => posts.get(context.inst, input.id)),
@@ -521,6 +528,16 @@ const appRouter = {
     replaceWords: write
       .input(z.object({ ids: postIds, find: z.string().min(1).max(500), by: z.string().max(500) }))
       .handler(({ input, context }) => many.replaceWords(context.inst, context.actor, input)),
+    /** Puts labels on posts, or takes them off: sent ones too. */
+    label: write
+      .input(
+        z.object({
+          ids: postIds,
+          add: rules.labels.default([]),
+          remove: rules.labels.default([]),
+        }),
+      )
+      .handler(({ input, context }) => labels.change(context.inst, context.actor, input)),
     toDrafts: write
       .input(z.object({ ids: postIds }))
       .handler(({ input, context }) => many.toDrafts(context.inst, context.actor, input.ids)),

@@ -7,6 +7,7 @@ import { z } from 'zod'
 import type { Instance } from '../../core/instance'
 import { shift } from '../../core/time'
 import { fromChannel } from '../from-channel'
+import { labelsIn, MAX_LABEL, MAX_LABELS } from '../labels'
 import { platform } from '../platforms'
 import {
   askFor,
@@ -69,6 +70,16 @@ const usernames = (max: number, what: string) =>
     )
     .max(max, `Instagram takes at most ${max} ${what}.`)
     .transform((names) => [...new Set(names)])
+
+/** Labels of a post, each once. */
+export const labels = z
+  .array(words)
+  .transform((all) => labelsIn(all.join()))
+  .refine((all) => all.length <= MAX_LABELS, `A post takes at most ${MAX_LABELS} labels.`)
+  .refine(
+    (all) => all.every((l) => l.length <= MAX_LABEL),
+    `A label takes at most ${MAX_LABEL} characters.`,
+  )
 
 /** What a saved post may hold, the same for the app and for AI agents. */
 export const saveInput = z.object({
@@ -138,6 +149,8 @@ export const saveInput = z.object({
     .transform((s) => s || null)
     .nullable()
     .optional(),
+  /** Your own, to find and compare posts by. Left out: as they were. */
+  labels: labels.optional(),
   /** Reposted this many hours after it is out, on X, Threads, Bluesky and Mastodon. Null: not. Left out: as it was. */
   repost: z.literal(REPOSTS).nullable().optional(),
   /** Goes out again and again, this long apart. Null: once. Left out: as it was. */
@@ -186,6 +199,7 @@ export const OPTIONS = [
   'warning',
   'silent',
   'topic',
+  'labels',
   'repost',
   'repeat',
 ] as const

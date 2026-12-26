@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
+import { labelsIn, MAX_LABELS, sameLabel } from '../../app/labels'
 import {
   BackupBar,
   Chips,
@@ -26,6 +27,7 @@ import {
   parts,
   plural,
   pollPosts,
+  type Post,
   postsByDay,
   postText,
   PST,
@@ -65,7 +67,18 @@ const FILTERS: [F, string][] = [
 ]
 
 export function Queue() {
-  const { state, tz, compose, canFull, canWrite, canDraft, showChannels, show, setShow } = useApp()
+  const {
+    state,
+    tz,
+    compose,
+    canFull,
+    canWrite,
+    canDraft,
+    showChannels,
+    showLabel,
+    show,
+    setShow,
+  } = useApp()
   const { go } = useRoute()
   useMinute()
   const [filter, setFilter] = React.useState<F>(() => {
@@ -80,7 +93,7 @@ export function Queue() {
   const [words, setWords] = React.useState('')
   const find = useSettled(words).trim() || undefined
   // How many posts are listed; another tab or other channels start again from the first page.
-  const listKey = `${filter} ${showChannels?.join() ?? ''} ${find}`
+  const listKey = `${filter} ${show} ${find}`
   const [shown, setShown] = React.useState({ key: listKey, limit: PAGE })
   const limit = shown.key === listKey ? shown.limit : PAGE
   // Drafts and published posts are listed newest first, days and posts alike.
@@ -96,6 +109,7 @@ export function Queue() {
               ? ['published', 'deleting']
               : [filter],
         channels: showChannels ?? undefined,
+        label: showLabel ?? undefined,
         q: find,
         order: newest ? 'newest' : undefined,
         limit,
@@ -132,9 +146,11 @@ export function Queue() {
     refetchInterval: pollPosts(state),
   })
   const free = Object.values(open.data ?? {}).flatMap((ts) => ts.flatMap((o) => o.channels))
-  const some = !!showChannels || !!find
+  const some = show !== 'all' || !!find
   const shownCounts = useQuery({
-    ...orpc.posts.counts.queryOptions({ input: { channels: showChannels ?? undefined, q: find } }),
+    ...orpc.posts.counts.queryOptions({
+      input: { channels: showChannels ?? undefined, label: showLabel ?? undefined, q: find },
+    }),
     enabled: some,
     refetchInterval: pollPosts(state),
   })
@@ -304,11 +320,12 @@ export function Queue() {
           ) : filter !== 'failed' ? (
             'Nothing here yet.'
           ) : show !== 'all' && state.counts.failed ? (
-            // Only some channels are shown: a post failed on another one.
+            // Only some posts are shown: another one failed.
             <>
-              {plural(state.counts.failed, 'post')} failed on other channels.{' '}
+              {plural(state.counts.failed, 'post')} failed{' '}
+              {showLabel ? 'without this label' : 'on other channels'}.{' '}
               <button type="button" className="link" onClick={() => setShow('all')}>
-                Show all channels
+                {showLabel ? 'Show all posts' : 'Show all channels'}
               </button>
             </>
           ) : (
@@ -369,6 +386,7 @@ export function Queue() {
       {(filter === 'scheduled' || filter === 'draft') && find && canWrite && !!q.data?.length && (
         <Found find={find} ids={q.data.map((p) => p.id)} draft={filter === 'draft'} />
       )}
+      {find && canWrite && !!q.data?.length && <LabelThese key={listKey} posts={q.data} />}
       {days.map(([date, list]) => (
         <section key={date} className="qg">
           <div className="qg-head">
@@ -409,6 +427,11 @@ export function Queue() {
                           <span>Thread of {p.thread.filter((t) => t.trim()).length + 1}</span>
                         )}
                         {p.media.length > 0 && <span>{mediaLabel(p.media)}</span>}
+                        {p.labels.map((l) => (
+                          <span key={l} className="lb">
+                            {l}
+                          </span>
+                        ))}
                         {/* Failed, or held to try again later ("Trying again at 3:22 AM"). */}
                         {(p.status === 'failed' || p.status === 'scheduled') && p.failReason && (
                           <span className={willNot(p) ? 'tnote danger' : 'muted small'}>
@@ -553,6 +576,49 @@ function Found({ find, ids, draft }: { find: string; ids: string[]; draft: boole
         </ConfirmButton>
       )}
     </div>
+  )
+}
+
+/** Puts a label on the posts found, or takes it off once all of them have it. */
+function LabelThese({ posts }: { posts: Post[] }) {
+  const [typed, setTyped] = React.useState('')
+  const labels = labelsIn(typed)
+  const has = (p: Post) => labels.every((l) => p.labels.some((x) => sameLabel(x, l)))
+  const off = labels.length > 0 && posts.every(has)
+  const these = posts.length === 1 ? 'this post' : `these ${posts.length}`
+  return (
+    <form
+      className="qmore qretry"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (!labels.length) return
+        void act(
+          api.posts.label({
+            ids: posts.map((p) => p.id),
+            [off ? 'remove' : 'add']: labels,
+          }),
+          ({ done, full }) =>
+            [
+              `${off ? 'Took it off' : 'Labelled'} ${plural(done, 'post')}.`,
+              full && `${plural(full, 'post')} already had ${MAX_LABELS} labels.`,
+            ]
+              .filter(Boolean)
+              .join(' '),
+        )
+      }}
+    >
+      <input
+        className="input qby"
+        value={typed}
+        onChange={(e) => setTyped(e.target.value)}
+        maxLength={500}
+        placeholder="Label, such as Tips"
+        aria-label="Label for the posts found"
+      />
+      <button type="submit" className="btn sm">
+        {off ? `Take it off ${these}` : `Label ${these}`}
+      </button>
+    </form>
   )
 }
 

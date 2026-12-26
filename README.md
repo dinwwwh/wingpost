@@ -32,7 +32,7 @@ No developer app of your own? X, Facebook, Instagram, Threads and LinkedIn also 
 <tr>
 <td width="50%" valign="top">
 <h3>Analytics</h3>
-<p>Reach and engagement per day, per channel and per post, and the hours and the kinds of posts that do best. Links to your website say which channel they are on (<code>utm_source</code>), so your visitor numbers can show where people come from. Download every post's numbers for a spreadsheet.</p>
+<p>Reach and engagement per day, per channel and per post, and the hours and the kinds of posts that do best. Give posts labels of your own, such as “Tips”, and see which subject people like most. Links to your website say which channel they are on (<code>utm_source</code>), so your visitor numbers can show where people come from. Download every post's numbers for a spreadsheet.</p>
 <img src="docs/images/analytics.png" alt="Impressions per day for the last week">
 </td>
 <td width="50%" valign="top">
