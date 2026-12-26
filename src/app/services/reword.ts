@@ -10,7 +10,7 @@ import { inbox, posts, postTargets } from '../schema'
 import { auditPost, snip } from './audit'
 import * as channels from './channels'
 import { itemsOf } from './lost'
-import { problems, row, saveInput } from './post-rules'
+import { problems, quoting, row, saveInput } from './post-rules'
 import { get } from './posts'
 
 export const rewordInput = z.object({
@@ -54,7 +54,8 @@ export async function reword(inst: Instance, actor: Actor, input: z.infer<typeof
 
   const post = row(inst, id)!
   const targets = inst.db.select().from(postTargets).where(eq(postTargets.postId, id)).all()
-  const done = new Set<string>()
+  /** What each channel got: a post it quotes has its own link on each. */
+  const done = new Map<string, string>()
   const failed: { name: string; error: string }[] = []
   going.add(id)
   try {
@@ -66,19 +67,20 @@ export async function reword(inst: Instance, actor: Actor, input: z.infer<typeof
         const fail = (error: string) => failed.push({ name: channels.nameOf(inst, ch), error })
         const tg = targets.find((t) => t.channelId === ch && t.status === 'published')
         if (!tg?.remoteId) return fail('The post is not out there.')
-        if ((tg.textOverride ?? post.text) === text) return
+        const mine = quoting(inst, ch, text, new Date(0)).text
+        if ((tg.textOverride ?? post.text) === mine) return
         if (!p.edit) return fail(`${name} does not let ${BRAND.name} change a post.`)
         if (channels.fromOther(inst, r, tg))
           return fail('It went out from the account this channel had before.')
         const ctx = channels.ctxOf(inst, r)
         try {
-          const [words] = itemsOf(p, { ...post, text }, { textOverride: null }, 0)
+          const [words] = itemsOf(p, post, { textOverride: mine }, 0)
           await p.edit(ctx, {
             ids: tg.remoteParts ?? [tg.remoteId],
             text: words,
             warning: (p.warning && post.warning) || undefined,
           })
-          done.add(ch)
+          done.set(ch, mine)
         } catch (e) {
           const msg = said(e, ctx.log)
           if (e instanceof AuthExpiredError) channels.markExpired(inst, ctx, msg)
@@ -102,7 +104,7 @@ export async function reword(inst: Instance, actor: Actor, input: z.infer<typeof
       .run()
     const now = main ? text : post.text
     for (const t of targets) {
-      const words = changed.includes(t.channelId) ? text : (t.textOverride ?? post.text)
+      const words = done.get(t.channelId) ?? t.textOverride ?? post.text
       tx.update(postTargets)
         .set({ textOverride: words === now ? null : words })
         .where(and(eq(postTargets.postId, id), eq(postTargets.channelId, t.channelId)))

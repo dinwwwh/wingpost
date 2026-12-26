@@ -31,7 +31,7 @@ import {
   postOn,
 } from './lost'
 import * as media from './media'
-import { missingFile, row as postRow, shownAs } from './post-rules'
+import { missingFile, quoting, row as postRow, shownAs } from './post-rules'
 import {
   counts,
   get as getPost,
@@ -207,6 +207,19 @@ async function publishOnce(inst: Instance, postId: string, job: JobRow) {
       /** An error after which item `i` may be out all the same. */
       const doubt = (msg: string, i: number) =>
         `${msg.replace(/\.$/, '')}. ${unsure(name, itemName(inst, post, tg, i), '')}`
+      // A post it quotes has its link here now: from here on, that is what this channel gets.
+      if (!post.story) {
+        const words = tg.textOverride ?? post.text
+        const { text, late } = quoting(inst, id, words, new Date(0))
+        if (late)
+          return fail(
+            `The post it quotes is not out on ${name}. Publish that one or take its link out, then use Retry.`,
+          )
+        if (text !== words) {
+          tg.textOverride = text
+          set({ textOverride: text })
+        }
+      }
       const texts = itemsOf(p, mine, tg, own.length)
       const comment = !!(p.firstComment && post.firstComment?.trim())
 
