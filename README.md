@@ -65,6 +65,8 @@ Screenshots come from the real app with demo data: `bun run screenshots`.
 
 Each post of a thread can have photos and videos of its own, except where the later ones are comments. A channel can go without the thread: a thread on X, one longer post on LinkedIn.
 
+Quote on one of your posts starts a new one that links to it, also before it is out: each channel gets the link of the post there.
+
 Also: a cover of your own on a video, photo carousels on LinkedIn, a PDF whose pages become photos for every channel, tagged people, collaborators, trial reels and songs on Instagram, who can reply on X, Threads and Bluesky, a topic on Threads, content warnings on Mastodon, Telegram and Discord, posts without a sound on Telegram and Discord, people to mention found as you type and quotes (link to the post) on Bluesky and Mastodon, and the “made with AI” and “paid partnership” labels where there are any. A GoToSocial account connects as a Mastodon one.
 
 Through Zernio, LinkedIn also has the inbox and analytics. Not possible there: threads on Facebook and LinkedIn, polls on Threads, and deleting Instagram posts.

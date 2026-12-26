@@ -1,0 +1,121 @@
+// A new post can link to one of yours, also before that one is out: each channel gets its own link.
+import { expect, test } from 'bun:test'
+
+import { browser, errors, login, openBrowser, s, see, shot, track, up } from './browser'
+import { connectAll, serverDb, signIn, until, waitForPost } from './harness'
+
+openBrowser()
+
+const inDays = (n: number) => new Date(Date.now() + n * 86400_000)
+
+test('Quote starts a post that links to yours on each channel, and leaves the link out where yours is not', async () => {
+  const c = await signIn(s, 'full', 'Laptop')
+  await connectAll(c)
+  await c.ok('settings.finishSetup')
+  const first = await c.ok('posts.save', {
+    channels: ['x', 'bluesky'],
+    text: 'Our new shoes are out',
+    scheduledAt: inDays(1),
+    action: 'schedule',
+  })
+
+  const page = track(await browser.newPage({ viewport: { width: 1280, height: 900 } }))
+  await login(page, 'write', 'Desk')
+  await page.goto(`${s.base}?post=${first.id}`)
+  await page.getByRole('button', { name: 'Quote', exact: true }).click()
+  await see(page.getByRole('heading', { name: 'New post' }))
+  await see(
+    page.locator('.cm'),
+    'Each channel gets its own link to your post “Our new shoes are out”.',
+  )
+  // A day after the other one, which is not out yet.
+  expect(+new Date(await page.getByLabel('Date', { exact: true }).inputValue())).toBeGreaterThan(
+    +inDays(1),
+  )
+  // The words go above the link.
+  await page.keyboard.type('Have you seen them?')
+  const box = page.getByRole('textbox', { name: 'Post text' })
+  expect(await box.inputValue()).toBe(`Have you seen them?\n\n${s.base}?post=${first.id}`)
+  await page.locator('.chps').getByRole('button', { name: 'Facebook' }).click()
+  await see(page.locator('.cm'), 'It is not on Facebook, so the link is left out there.')
+  await shot(page, 'quote')
+  await page.getByRole('button', { name: 'Save draft' }).click()
+  const quote = await until(async () => (await c.ok('posts.list', { status: ['draft'] }))[0])
+  expect(quote.channels.toSorted()).toEqual(['bluesky', 'facebook', 'x'])
+
+  // Not before the other one.
+  const plan = (when: object) => c.call('posts.save', { ...quote, media: [], ...when })
+  const early = await plan({ action: 'schedule', scheduledAt: inDays(0.5) })
+  expect(early.error?.message).toContain('The post you quote will not be out on X by then.')
+  expect((await plan({ action: 'now' })).error?.message).toContain('Publish it first')
+  await c.ok('posts.save', { ...quote, media: [], action: 'schedule', scheduledAt: inDays(2) })
+
+  await c.ok('posts.save', { ...first, media: [], action: 'now' })
+  const { targets } = await waitForPost(c, first.id, 'published')
+  const link = (id: string) => targets.find((t: any) => t.channelId === id).remoteUrl
+  // The preview has the link of the channel now.
+  await page.goto(`${s.base}?post=${quote.id}`)
+  await see(page.locator('.cm'), 'Each channel gets its own link')
+  await until(async () => (await page.locator('.pv').innerText()).includes('/status/'))
+  await page.keyboard.press('Escape')
+
+  const again = await c.ok('posts.get', { id: quote.id })
+  await c.ok('posts.save', { ...again, media: [], action: 'now' })
+  const out = await waitForPost(c, quote.id, 'published')
+  expect(out.overrides).toEqual({
+    x: `Have you seen them?\n\n${link('x')}`,
+    bluesky: `Have you seen them?\n\n${link('bluesky')}`,
+    facebook: 'Have you seen them?',
+  })
+  const sent = up.find((r) => r.path === '/2/tweets' && r.method === 'POST').at(-1)
+  expect(JSON.stringify(sent?.body)).toContain(link('x'))
+  expect(JSON.stringify(up.find(() => true))).not.toContain(`post=${first.id}`)
+  await page.context().close()
+  expect(errors).toEqual([])
+})
+
+test('a post that quotes one of yours not out by then says so, and goes out once that one is', async () => {
+  const c = await signIn(s, 'full', 'Laptop')
+  const add = (text: string, hours: number) =>
+    c.ok('posts.save', {
+      channels: ['x'],
+      text,
+      scheduledAt: inDays(hours / 24),
+      action: 'schedule',
+    })
+  const first = await add('Open from Monday', 1)
+  const quote = await add(`Today! ${s.base}?post=${first.id}`, 3)
+  await c.ok('posts.save', { ...first, media: [], scheduledAt: inDays(0.5), action: 'schedule' })
+
+  const db = serverDb(s)
+  db.run(`UPDATE jobs SET run_at = 0 WHERE kind = 'posts.ahead'`)
+  await until(async () =>
+    (await c.ok('posts.get', { id: quote.id })).failReason?.startsWith(
+      'Will not go out: The post you quote will not be out on X by then.',
+    ),
+  )
+  db.run(`UPDATE jobs SET run_at = ? WHERE payload LIKE ?`, [Date.now(), `%${quote.id}%`])
+  db.close()
+  const failed = await waitForPost(c, quote.id, 'failed')
+  expect(failed.failReason).toContain('The post it quotes is not out on X.')
+
+  const now = await c.ok('posts.get', { id: first.id })
+  await c.ok('posts.save', { ...now, media: [], action: 'now' })
+  const { targets } = await waitForPost(c, first.id, 'published')
+  await c.ok('posts.retry', { id: quote.id })
+  const out = await waitForPost(c, quote.id, 'published')
+  expect(out.overrides.x).toBe(`Today! ${targets[0].remoteUrl}`)
+
+  // Deleted, it has no link any more. In a thread, a link would be the same on every channel.
+  const refused = (post: object) =>
+    c.err('posts.save', { channels: ['x'], scheduledAt: inDays(1), action: 'schedule', ...post })
+  const link = `${s.base}?post=${first.id}`
+  expect(await refused({ text: 'Again', thread: [link] })).toContain('works in the first post only')
+  await c.ok('posts.remove', { id: first.id })
+  await until(async () => (await c.err('posts.get', { id: first.id })).startsWith('404'))
+  expect(await refused({ text: `Again ${link}` })).toContain('take its link out')
+  // Another site has posts too.
+  const other = `Look https://shop.example/?post=${first.id}`
+  const kept = await c.ok('posts.save', { channels: ['x'], text: other, action: 'now' })
+  expect((await waitForPost(c, kept.id, 'published')).overrides).toEqual({})
+})

@@ -2,6 +2,8 @@ import { useQuery } from '@tanstack/react-query'
 import { DialogTitle } from '@ui-sdk/react/dialog'
 import * as React from 'react'
 
+import { cut } from '../../app/platforms/count'
+import { quotedIn, sentFor, withQuotes } from '../../app/quotes'
 import { PickChannels, useApp, useRoute } from '../ctx'
 import {
   accountName,
@@ -33,6 +35,7 @@ import {
   timeHere,
   toThread,
   tzLabel,
+  url,
   VIDEO_TYPES,
   warningLength,
   whenInText,
@@ -78,6 +81,8 @@ export type ComposeInit = {
   text?: string
   /** A post to start from, as a new post ("Duplicate"). */
   copy?: Unsent
+  /** The id of a post to link to, with words of its own above the link ("Quote"). */
+  quote?: string
 }
 
 export function Composer({ init, onClose }: { init: ComposeInit; onClose: () => void }) {
@@ -153,12 +158,13 @@ function Editor({
   // A channel turned off since the post was saved still shows, so it can be taken off the post.
   const chans = state.channels.filter((c) => c.enabled || post?.channels.includes(c.id))
   const usable = chans.filter(canPost)
+  const fresh = !!(init.copy || init.quote)
   const z0 = post?.scheduledAt ? zoned(post.scheduledAt, tz) : null
-  // A duplicate keeps no unsent words: it shares the new post's place for them, and those words
+  // A duplicate or a quote keeps no unsent words: it shares the new post's place for them, and those words
   // cannot be made again, while a copy can.
   // A post that can no longer be changed (it went out meanwhile) shows as it is.
   const [restored] = React.useState(() =>
-    init.copy || (post && !canChangePost(scope, post.status)) ? null : readUnsent(post),
+    fresh || (post && !canChangePost(scope, post.status)) ? null : readUnsent(post),
   )
   const [chosen, setSel] = React.useState<string[]>(
     () =>
@@ -184,7 +190,9 @@ function Editor({
   const start = restored ?? init.copy ?? (post ? asSaved(post) : null)
   // Words brought from another page go after the ones kept here.
   const [text, setText] = React.useState<string>(() =>
-    [start?.text, init.text].filter(Boolean).join('\n\n'),
+    init.quote
+      ? `\n\n${url(`?post=${init.quote}`)}`
+      : [start?.text, init.text].filter(Boolean).join('\n\n'),
   )
   const [ov, setOv] = React.useState<Record<string, string>>(() => start?.ov ?? {})
   const [thread, setThread] = React.useState<string[]>(start?.thread ?? [])
@@ -195,7 +203,8 @@ function Editor({
   const { story, repeat } = o
   React.useEffect(() => {
     if (restored) toast(post ? 'Restored your unsaved changes' : 'Restored your unsent post')
-    if (init.copy) toast('A copy of the post, as a new post')
+    if (init.quote) document.querySelector<HTMLTextAreaElement>('#cm-text')?.setSelectionRange(0, 0)
+    else if (init.copy) toast('A copy of the post, as a new post')
   }, [])
   // Files kept with unsent words come back too (a copy kept before files were kept has none), with
   // the files picked to start it (Media › Use in new post).
@@ -237,7 +246,7 @@ function Editor({
   // As asSaved() has them. An option switched off is not kept, so it never comes back on.
   const words = { text, thread, ov, media: files(media), ...sent }
   React.useEffect(() => {
-    if (init.copy) return
+    if (fresh) return
     const key = tried ? saveKey : undefined
     writeUnsent(
       opened,
@@ -538,7 +547,7 @@ function Editor({
     setTried(true)
     try {
       const p = await api.posts.save({ ...input(action), key: saveKey })
-      if (!init.copy) writeUnsent(opened, null)
+      if (!fresh) writeUnsent(opened, null)
       toast(
         action === 'draft'
           ? 'Draft saved'
@@ -670,8 +679,27 @@ function Editor({
               : 'Edit post'
   // What the previewed channel is sent: the post, then its thread posts (or all in one).
   const pvGets = gets(pvC ?? { id: '' })
+  // A post of yours that this one links to: each channel gets its link there.
+  const quotes = story ? undefined : [text, ...Object.values(ov)].flatMap(quotedIn)[0]
+  const quoted = useQuery({
+    ...orpc.posts.get.queryOptions({ input: { id: quotes ?? '' } }),
+    enabled: !!quotes && !out,
+    retry: false,
+  }).data
+  const looks = (id: string) => state.channels.find((c) => c.id === id)?.look
+  /** Its link on a channel: null when it has none there, undefined when it is not out yet. */
+  const linkOn = (c: { id: string; look: string }) => {
+    const t = quoted && sentFor(c.id, quoted.targets, (id) => looks(id) === c.look)
+    return !t || t.takedown ? null : t.status === 'published' ? t.remoteUrl : undefined
+  }
+  const unlinked = selC.filter((c) => linkOn(c) === null)
+  const pvWords = pvC ? (newWords?.[pvC.id] ?? ov[pvC.id] ?? text) : ''
   const pvParts = pvC
-    ? textFor(pvC.threads, newWords?.[pvC.id] ?? ov[pvC.id] ?? text, pvGets.thread)
+    ? textFor(
+        pvC.threads,
+        quoted ? withQuotes(pvWords, (id) => (id === quotes ? linkOn(pvC) : undefined)) : pvWords,
+        pvGets.thread,
+      )
     : []
   const pvOut = post?.targets.find((t) => t.channelId === pvId && t.status === 'published')
   return (
@@ -955,6 +983,13 @@ function Editor({
                       ? `Goes to ${names(mainC)}. The others have their own version.`
                       : 'Every channel has its own version, so this text is not sent.'}
             </p>
+            {quoted && (
+              <p className="muted small">
+                Each channel gets its own link to your post “{cut(quoted.text, 40)}”.
+                {unlinked.length > 0 &&
+                  ` It is not on ${names(unlinked)}, so the link is left out there.`}
+              </p>
+            )}
             {!story && thread.length > 0 && !(tabC && alone(tabC)) && (
               <div className="thread">
                 <input
@@ -1352,6 +1387,24 @@ function Editor({
             }
           >
             <Icon n="copy" /> Duplicate
+          </button>
+        )}
+        {post && canDraft && !post.story && (out || post.status === 'scheduled') && (
+          <button
+            type="button"
+            className="ghost"
+            title="A new post with a link to this one, right on each channel"
+            disabled={held}
+            onClick={() =>
+              compose({
+                quote: post.id,
+                channels: post.channels,
+                // The day after that one, when it is not out yet.
+                date: z0 && !out ? addDays(z0.date, 1) : undefined,
+              })
+            }
+          >
+            <Icon n="reply" /> Quote
           </button>
         )}
         {post && <span className={`ps ps-${post.status}`}>{PST[post.status]}</span>}

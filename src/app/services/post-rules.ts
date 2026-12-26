@@ -5,6 +5,7 @@ import { and, eq, inArray, isNotNull, or } from 'drizzle-orm'
 import { z } from 'zod'
 
 import type { Instance } from '../../core/instance'
+import { shift } from '../../core/time'
 import { platform } from '../platforms'
 import {
   askFor,
@@ -23,6 +24,7 @@ import {
 } from '../platforms/count'
 import { needsPublicUrl, reachable } from '../platforms/meta'
 import { REPLY_FROM, REPOSTS } from '../platforms/types'
+import { quotedIn, sentFor, withQuotes } from '../quotes'
 import { media, posts, postTargets } from '../schema'
 import { REPEATS } from '../time'
 import * as channels from './channels'
@@ -30,6 +32,8 @@ import { fileProblems } from './file-problems'
 
 export const row = (inst: Instance, id: string) =>
   inst.db.select().from(posts).where(eq(posts.id, id)).get()
+
+const YEAR = 366 * 24 * 3600_000
 
 /** Files one post and its thread may hold. Each platform takes fewer in one post. */
 export const MAX_FILES = 100
@@ -238,6 +242,37 @@ export const shownAs = (p: { story: boolean; carousel: boolean }, files: { kind:
       ? 'carousel'
       : undefined
 
+/**
+ * The text as a channel gets it: a link here to a post of yours becomes that post's link there, or
+ * goes where it has none. `late`: that post should be there, but is not out nor due before `by`, or
+ * was deleted.
+ */
+export function quoting(inst: Instance, channelId: string, text: string, by: Date) {
+  const looks = (id: string) => {
+    const r = channels.find(inst, id)
+    const p = r && platform(r.platform)
+    return p && (p.look ?? p.id)
+  }
+  let late = false
+  const said = withQuotes(text, (id, link) => {
+    const post = row(inst, id)
+    if (!post) {
+      // Of another site, which has posts too.
+      late ||= link.startsWith(inst.baseUrl.href)
+      return undefined
+    }
+    const targets = inst.db.select().from(postTargets).where(eq(postTargets.postId, id)).all()
+    const t = sentFor(channelId, targets, (other) => looks(other) === looks(channelId))
+    if (!t) return null
+    if (t.status === 'published' && !t.takedown) return t.remoteUrl
+    const coming = post.status === 'scheduled' || post.status === 'publishing'
+    const due = coming && t.status === 'pending' ? post.scheduledAt : null
+    late ||= !due || due >= by
+    return undefined
+  })
+  return { text: said, late }
+}
+
 /** True when the post's files make a reel: one video, and nothing else. */
 const isReel = (files: { kind: string }[]) => files.length === 1 && files[0].kind === 'video'
 
@@ -325,10 +360,24 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
       t?.trim(),
     )
   if (blank && input.channels.length) out.push('Write the post first.')
+  // These are the same words on every channel, so they cannot hold a link of each.
+  if ([...(input.thread ?? []), input.firstComment ?? ''].some((t) => quotedIn(t).length))
+    out.push('A link to a post of yours here works in the first post only. Move it there.')
+  // When it goes out at the latest, as far as known: the look a day before knows a queued one's time.
+  const by =
+    input.action === 'now'
+      ? inst.now()
+      : (input.action === 'schedule' && (input.scheduledAt ?? was?.scheduledAt)) ||
+        shift(inst.now(), YEAR)
   for (const [n, id] of due.entries()) {
     const r = channels.row(inst, id)
     const { p, thread, files, each } = gets(id)
     const name = names[n]
+    const { text, late } = quoting(inst, id, input.overrides?.[id] ?? input.text, by)
+    if (late && !input.story)
+      out.push(
+        `The post you quote will not be out on ${name} by then. Publish it first, or take its link out.`,
+      )
     const as = shownAs(
       { story: !!input.story, carousel: input.carousel ?? was?.carousel ?? false },
       files,
@@ -368,7 +417,7 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
           out.push(
             `${name} takes no thread or first comment after a poll. Leave them out, or turn off the poll.`,
           )
-        const over = count(input.overrides?.[id] ?? input.text) - alone
+        const over = count(text) - alone
         if (over > 0 && limit > alone)
           out.push(`${tooLong('The text of the poll', over)} for ${name}.`)
       }
@@ -377,7 +426,7 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
       for (const o of poll.options)
         if (letters(o) > option)
           out.push(`${tooLong(`The poll answer “${o}”`, letters(o) - option)} for ${name}.`)
-      const ask = askFor(p.threads, input.overrides?.[id] ?? input.text, thread)
+      const ask = askFor(p.threads, text, thread)
       if (!ask.question && files.length)
         out.push(`The poll on ${name} needs a question. Write it as the text of the post.`)
       if (letters(ask.question) > question)
@@ -389,7 +438,7 @@ export function problems(inst: Instance, raw: SaveInput): string[] {
           `${tooLong('The text beside the poll’s question', letters(ask.rest) - rest)} for ${name}.`,
         )
     }
-    const [t] = input.story ? [''] : textFor(p.threads, input.overrides?.[id] ?? input.text, thread)
+    const [t] = input.story ? [''] : textFor(p.threads, text, thread)
     if (takes.needed && !files.length) out.push(`${name} needs a photo or video.`)
     else if (!blank && !input.story && !t.trim() && !each[0].length)
       out.push(`The ${name} version is empty.`)
