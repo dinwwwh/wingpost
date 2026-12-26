@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite'
-import { existsSync } from 'node:fs'
+import { copyFileSync, existsSync, rmSync } from 'node:fs'
 import { dirname } from 'node:path'
 
 import { type BunSQLiteDatabase, drizzle } from 'drizzle-orm/bun-sqlite'
@@ -122,4 +122,20 @@ export function migrate(
     db.exec('PRAGMA foreign_keys = ON')
   }
   return todo.map((m) => m.id)
+}
+
+/** A copy at `to` of the database `file`, which an older version may have made, as this version has it. */
+export function upgradedCopy(file: string, to: string, migrations: Migration[]) {
+  dropDatabase(to)
+  copyFileSync(file, to)
+  const db = openDatabase(to)
+  try {
+    migrate(db, migrations)
+  } finally {
+    db.close()
+  }
+}
+
+export const dropDatabase = (file: string) => {
+  for (const end of ['', '-wal', '-shm']) rmSync(file + end, { force: true })
 }

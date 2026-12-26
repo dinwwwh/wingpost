@@ -467,12 +467,21 @@ export function saveFrom(
   }
 }
 
-/** The parts of a thread already out on a channel cannot change: the rest is matched to them by position. */
+/** A send with no answer that is still being looked for: not one left to the person to settle. */
+const toSettle = (tg: typeof postTargets.$inferSelect) =>
+  tg.sending !== null && tg.status !== 'failed'
+
+/**
+ * The parts of a thread already out on a channel cannot change: the rest is matched to them by
+ * position. Nor can one that may be out: it is looked for by its words, and new ones would go out
+ * beside it.
+ */
 function keepLiveParts(inst: Instance, post: PostRow, input: SaveInput) {
   const sent = inst.db.select().from(postTargets).where(eq(postTargets.postId, post.id)).all()
   const liveFiles = mediaOf(inst, [post.id])
   for (const tg of sent) {
-    const n = tg.remoteParts?.length ?? 0
+    const unsure = toSettle(tg)
+    const n = (tg.remoteParts?.length ?? 0) + (unsure ? 1 : 0)
     if (!n || tg.status === 'published' || !input.channels.includes(tg.channelId)) continue
     const ch = channels.find(inst, tg.channelId)
     if (!ch) continue
@@ -482,6 +491,13 @@ function keepLiveParts(inst: Instance, post: PostRow, input: SaveInput) {
     const whole = !p.threads && !p.firstComment
     const oneText = whole && n === 1
     const on = channels.nameOf(inst, ch.id)
+    const refuse = (why: string) =>
+      new UserError(
+        unsure
+          ? `${on} may have this post already, and Wingpost cannot tell yet: change it once that is clear.`
+          : why,
+        'CONFLICT',
+      )
     // The photos and videos of what is out: changed, the post would show what is not there.
     // Telegram can still send the text alone.
     const now = onChannel(
@@ -497,15 +513,13 @@ function keepLiveParts(inst: Instance, post: PostRow, input: SaveInput) {
     // Each photo of a story went out on its own: those still to come may change.
     if (post.story) {
       if (files.slice(0, n).join() === were.slice(0, n).join()) continue
-      throw new UserError(
+      throw refuse(
         `${n === 1 ? 'The first photo or video is' : `The first ${n} photos and videos are`} already live on ${on}: leave ${n === 1 ? 'it' : 'them'} in place.`,
-        'CONFLICT',
       )
     }
     if (files.join() !== were.join() && !(oneText && !files.length))
-      throw new UserError(
+      throw refuse(
         `The photos and videos of this post are already live on ${on}: leave them as they are.`,
-        'CONFLICT',
       )
     if (oneText) continue
     const parts = (text: string, thread: string[], comment: string | null | undefined) => {
@@ -520,13 +534,12 @@ function keepLiveParts(inst: Instance, post: PostRow, input: SaveInput) {
       input.firstComment,
     )
     if (before !== after)
-      throw new UserError(
+      throw refuse(
         whole
           ? `The words of this post are already live on ${on}: leave them as they are.`
           : n === 1
             ? `The first part of this post is already live on ${on}: leave it as it is.`
             : `The first ${n} parts of this post are already live on ${on}: leave them as they are.`,
-        'CONFLICT',
       )
   }
 }
@@ -659,10 +672,10 @@ export function store(inst: Instance, raw: SaveInput, createdBy: string): PostDT
       .where(and(eq(postTargets.postId, id), notInArray(postTargets.channelId, live)))
       .run()
     // What went out there comes back with the post as if written for it: it follows the text again,
-    // unless part of the post is out.
+    // unless part of the post is out, or may be: it is looked for by those words.
     const wordsFor = (r: (typeof rows)[number], own: string | null) => {
       const same = r.asSent && own === r.textOverride
-      const out = !!r.remoteParts?.length
+      const out = !!r.remoteParts?.length || toSettle(r)
       return { textOverride: same && !out ? null : own, asSent: same && out }
     }
     const kept = (ch: string) =>

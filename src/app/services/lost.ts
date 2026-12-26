@@ -233,7 +233,7 @@ function takeOver(inst: Instance, replaced: string) {
         ON CONFLICT DO NOTHING`)
     })()
   } catch (e) {
-    // Laid out differently (an older version): each post is looked up instead.
+    // Each post is looked up instead.
     inst.log.warn('could not read what went out since the backup', errMsg(e))
   } finally {
     db.run('DETACH old')
