@@ -4,7 +4,7 @@ Wingpost runs on your own server. Its makers get nothing from it: no usage data,
 
 **What it keeps.** Your posts and files, the replies and numbers it reads for you, and the sign-ins of the accounts you connect. All of it stays in the data folder on your server, and in your own backup storage if you set one up.
 
-**Who it talks to.** The social networks you connect, to post and to read replies and numbers. [Zernio](https://zernio.com), if you connect accounts through it: your posts and files go to it first. Your backup storage. The websites you link to in a post, to make their preview. Your browser maker's push service, if you turn notifications on.
+**Who it talks to.** The social networks you connect, to post and to read replies and numbers. [Zernio](https://zernio.com), if you connect accounts through it: your posts and files go to it first. Your backup storage. The websites you link to in a post, to make their preview. Your browser maker's push service, if you turn notifications on. GitHub, once a day, to see if there is a newer Wingpost: turn that off in Settings › Backup.
 
 **What others see.** Only what you publish. An AI assistant, or anyone you give a sign-in code or a token, sees what that access allows. Wingpost sells and shares nothing.
 

@@ -2939,6 +2939,13 @@ textarea,
   }
 }
 
+/* Settings › Backup: a newer Wingpost is out */
+.snav-new {
+  margin-left: 8px;
+  color: var(--link);
+  font-size: 11.5px;
+}
+
 /* What people write runs the way its script does (Arabic, Hebrew): each line starts at its own side. */
 textarea,
 input:not([type]),

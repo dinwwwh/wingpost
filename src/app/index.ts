@@ -20,6 +20,7 @@ import * as push from './services/push'
 import { repost, repostFailed, type ToRepost } from './services/repost'
 import { queuePaused, setQueuePaused } from './services/settings'
 import * as takedown from './services/takedown'
+import * as updates from './services/updates'
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -63,6 +64,7 @@ export const wingpostApp: AppModule = {
     inst.jobs.every('feeds', 30 * MINUTE, 2 * MINUTE, () => feeds.check(inst))
     inst.jobs.every('queue.held', 5 * MINUTE, MINUTE, () => tellHeld(inst))
     inst.jobs.every('channels.renew', 24 * HOUR, MINUTE, () => renewSignIns(inst))
+    inst.jobs.every('updates', 24 * HOUR, 10 * MINUTE, () => updates.check(inst))
     // Checks every hour; backs up once the last good backup is older than the schedule says.
     // A failed backup is tried again the next hour, and the owner is told once.
     inst.jobs.every('backup.auto', HOUR, 5 * MINUTE, async () => {

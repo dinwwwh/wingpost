@@ -189,6 +189,8 @@ It asks for the backup password if there is one. Then start Wingpost as in [Run 
 
 ## Upgrade
 
+Wingpost asks GitHub once a day for a newer version. When one is out, Settings › Backup says so and you get one notification. You can turn this off there.
+
 Pin a version tag (like `:0.1.0`, not `:latest`), so you choose when to upgrade and always know which version to go back to. To upgrade, change the tag and start the container again:
 
 - Compose: change `image:` in `compose.yaml`, then `docker compose pull && docker compose up -d`.

@@ -25,6 +25,7 @@ const TABS = [
 ] as const
 
 export function Settings() {
+  const { state } = useApp()
   const { path, go } = useRoute()
   // An unknown tab, such as one from an old link, opens General.
   const [tab, , Body] = TABS.find(([id]) => id === path.split('/')[1]) ?? TABS[0]
@@ -51,6 +52,9 @@ export function Settings() {
             onClick={() => go(`settings/${id}`)}
           >
             {l}
+            {id === 'backup' && state.updates?.newer && (
+              <span className="snav-new">New version</span>
+            )}
           </button>
         ))}
       </nav>

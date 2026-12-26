@@ -288,6 +288,8 @@ export function startUpstream() {
     /** A second of silence. */
     song: silence(),
     /** What files.example answers for these paths: a blog's feed. */
+    /** The tag of the newest Wingpost release. */
+    release: null as string | null,
     feeds: {} as Record<string, string | Buffer<ArrayBuffer>>,
     /** Posts reposted: the network and the post's id. */
     reposts: new Set<string>(),
@@ -383,6 +385,12 @@ export function startUpstream() {
         return u.searchParams.get('raw') === '1' && !u.searchParams.has('dl')
           ? png()
           : new Response('<html>Dropbox</html>', { headers: { 'content-type': 'text/html' } })
+
+      // The newest Wingpost
+      if (host === 'api.github.com')
+        return state.release
+          ? json({ tag_name: state.release })
+          : json({ message: 'Not Found' }, 404)
 
       // YouTube asks a server in Europe about cookies, on every page
       if (host === 'www.youtube.com' && p === '/oembed') {
