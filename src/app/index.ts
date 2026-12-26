@@ -6,6 +6,7 @@ import { cut } from './platforms/count'
 import { renewSignIns, watchDisk } from './services/background'
 import * as feeds from './services/feeds'
 import * as inbox from './services/inbox'
+import { lookAgain } from './services/look-again'
 import { lookAhead } from './services/look-ahead'
 import { afterRestore } from './services/lost'
 import * as media from './services/media'
@@ -45,6 +46,7 @@ export const wingpostApp: AppModule = {
     inst.jobs.handle('post.publish', (p: { postId: string }, job) =>
       publishPost(inst, p.postId, job),
     )
+    inst.jobs.handle('post.look', (p: Parameters<typeof lookAgain>[1]) => lookAgain(inst, p))
     inst.jobs.handle('post.takedown', (p: { postId: string }, job) =>
       takedown.run(inst, p.postId, job),
     )
