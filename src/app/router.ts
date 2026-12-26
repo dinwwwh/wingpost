@@ -47,7 +47,7 @@ import * as slots from './services/slots'
 import * as texts from './services/texts'
 import * as updates from './services/updates'
 import { votes } from './services/votes'
-import { isDate, WEEK_STARTS, zoneName } from './time'
+import { isDate, slotText, WEEK_STARTS, zoneName } from './time'
 
 const read = authed('read')
 const draft = authed('draft')
@@ -354,7 +354,7 @@ const appRouter = {
           context.inst.audit.add(
             context.actor,
             'channel.times',
-            `Set ${channels.nameOf(context.inst, input.id)} posting times to ${t.join(', ') || 'none'}`,
+            `Set ${channels.nameOf(context.inst, input.id)} posting times to ${t.map(slotText).join(', ') || 'none'}`,
             input.id,
           )
         return t

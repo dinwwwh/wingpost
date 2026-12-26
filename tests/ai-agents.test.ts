@@ -797,6 +797,8 @@ describe('AI agents over MCP', () => {
     // The agent is told the time zone when it connects.
     const init = await writer('initialize', { protocolVersion: '2025-06-18', capabilities: {} })
     expect(init.body.result.instructions).toContain("workspace's time zone, Asia/Ho_Chi_Minh")
+    // One that writes learns how the person sounds; one that only reads is not told to.
+    expect(init.body.result.instructions).toContain('read some published ones')
     const local = await call(writer, 'schedule_post', {
       channels: ['bluesky'],
       text: 'Nine in Saigon',
@@ -1555,7 +1557,7 @@ describe('what an agent client is told about its messages', () => {
     })
     const found = await ask({ method: 'server/discover', params: { _meta: meta } })
     expect(found.body.result.supportedVersions[0]).toBe('2026-07-28')
-    expect(found.body.result.instructions).toContain('This token has read access.')
+    expect(found.body.result.instructions).toEndWith('This token has read access.')
 
     const code = (r: { status: number; body: any }) => [r.status, r.body?.error?.code]
     // The headers must say what the body says.

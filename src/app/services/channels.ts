@@ -24,7 +24,7 @@ import {
 } from '../platforms'
 import { streamForm } from '../platforms/stream-form'
 import { channels, type ChannelStatus, inbox, metrics, posts, postTargets } from '../schema'
-import { isTime } from '../time'
+import { changeSlots, isSlot } from '../time'
 import * as takedown from './takedown'
 
 export type { ChannelStatus }
@@ -1245,19 +1245,19 @@ async function signIn(inst: Instance, r: Row, find: (ctx: PlatformCtx) => Promis
   return acc
 }
 
-/** Sets a channel's posting times, or adds or removes one of the times it has now. */
+/**
+ * Sets a channel's posting times, or changes one of those it has now: `remove` with `add` puts
+ * another time or other days in its place.
+ */
 export function setPostingTimes(
   inst: Instance,
   id: string,
-  change: { times?: string[]; add?: string; remove?: string },
+  { times, add, remove }: { times?: string[]; add?: string; remove?: string },
 ) {
-  const now = row(inst, id).postingTimes
-  const bad = [...(change.times ?? []), change.add].find((t) => t && !isTime(t))
+  const now = times ?? row(inst, id).postingTimes
+  const bad = [...(times ?? []), add].find((t) => t && !isSlot(t))
   if (bad) throw new UserError(`${bad} is not a time. Use HH:MM, like 09:30.`)
-  const times = [...(change.times ?? now), ...(change.add ? [change.add] : [])].filter(
-    (t) => t !== change.remove,
-  )
-  const clean = [...new Set(times.filter(isTime))].toSorted()
+  const clean = changeSlots(now.filter(isSlot), { add: add ? [add] : [], remove })
   if (clean.length > 48) throw new UserError('A channel takes at most 48 posting times.')
   inst.db
     .update(channels)

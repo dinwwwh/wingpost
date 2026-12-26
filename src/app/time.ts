@@ -64,6 +64,47 @@ export function addDays(date: string, n: number): string {
 }
 
 export const isTime = (s: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(s)
+
+/** The days of the week as posting times number them: Monday is 1. */
+export const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const
+const EVERY_DAY = '1234567'
+/** A posting time: "09:00" on every day, or "09:00 67" on some of them (Saturday and Sunday). */
+export const isSlot = (s: string) => isTime(s.slice(0, 5)) && /^( [1-7]{1,7})?$/.test(s.slice(5))
+export const slotTime = (s: string) => s.slice(0, 5)
+export const slotDays = (s: string) => s.slice(6) || EVERY_DAY
+export const slotOn = (s: string, date: string) =>
+  slotDays(s).includes(String(new Date(`${date}T00:00:00Z`).getUTCDay() || 7))
+export function slotOf(time: string, days: string) {
+  const all = [...new Set(days)].toSorted().join('')
+  return all === EVERY_DAY ? time : `${time} ${all}`
+}
+/** Posting times with one taken off, then others put in: the same time on more days is one. */
+export function changeSlots(
+  now: string[],
+  { add = [], remove }: { add?: string[]; remove?: string },
+) {
+  const days = new Map<string, string>()
+  for (const s of [...now.filter((s) => !remove || slotTime(s) !== slotTime(remove)), ...add])
+    days.set(slotTime(s), (days.get(slotTime(s)) ?? '') + slotDays(s))
+  return [...days].map(([time, d]) => slotOf(time, d)).toSorted()
+}
+/** The days of a posting time in words: "Mon–Fri", "Mon, Wed", or nothing for every day. */
+export function daysText(slot: string) {
+  if (slotDays(slot) === EVERY_DAY) return ''
+  const rows: string[] = []
+  for (const d of slotDays(slot))
+    if (+d === +(rows.at(-1)?.at(-1) ?? 9) + 1) rows[rows.length - 1] += d
+    else rows.push(d)
+  const name = (d: string) => WEEKDAYS[+d - 1]
+  return rows
+    .flatMap((r) => (r.length > 2 ? `${name(r[0])}–${name(r.at(-1)!)}` : Array.from(r, name)))
+    .join(', ')
+}
+
+/** "09:00", or "09:00 (Sat, Sun)". */
+export const slotText = (slot: string) =>
+  slotTime(slot) + (daysText(slot) && ` (${daysText(slot)})`)
+
 /** A real calendar date like 2026-11-26 (not 2026-02-30). */
 export const isDate = (s: string) =>
   /^\d{4}-\d{2}-\d{2}$/.test(s) &&

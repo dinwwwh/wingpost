@@ -6,7 +6,16 @@ import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { shift } from '../../core/time'
 import { posts, postTargets } from '../schema'
-import { addDays, fromZoned, nextRepeat, type Repeat, zoned } from '../time'
+import {
+  addDays,
+  changeSlots,
+  fromZoned,
+  nextRepeat,
+  type Repeat,
+  slotOn,
+  slotTime,
+  zoned,
+} from '../time'
 import * as channels from './channels'
 import { outOn } from './post-rules'
 import { general, tz } from './settings'
@@ -35,14 +44,12 @@ export function laterTimes(
 
 /** The posting times of these channels together; a channel with none uses the default time. */
 export function timesFor(inst: Instance, ids: string[]): string[] {
-  const set = new Set<string>()
-  const fallback = general(inst).defaultTime
-  for (const id of ids) {
+  const fallback = [general(inst).defaultTime]
+  const all = ids.flatMap((id) => {
     const own = channels.row(inst, id).postingTimes
-    for (const t of own.length ? own : [fallback]) set.add(t)
-  }
-  if (!set.size) set.add(fallback)
-  return [...set].toSorted()
+    return own.length ? own : fallback
+  })
+  return changeSlots(all.length ? all : fallback, {})
 }
 
 /** The minutes these channels have a post at, or will: one that repeats has its later times too. */
@@ -96,7 +103,8 @@ export function nextSlot(inst: Instance, ids: string[], after: Date, exceptPost?
     // In time order: on a clock-change day a skipped time (02:30) lands after a later one (03:00).
     // One the clocks skip past midnight (Greenland) is the next day's: not this day's, as in Open times.
     const ats = times
-      .map((time) => fromZoned(date, time, zone))
+      .filter((s) => slotOn(s, date))
+      .map((s) => fromZoned(date, slotTime(s), zone))
       .filter((at) => zoned(at, zone).date === date)
       .toSorted((a, b) => +a - +b)
     for (const at of ats) {
@@ -138,8 +146,9 @@ export function openTimes(inst: Instance, dates: string[], only?: string[]) {
       // A time the clocks skip that day (02:30 when they jump to 03:00) shows as the time it
       // becomes, together with any posting time already there.
       const byAt = new Map<number, { time: string; at: Date; channels: string[] }>()
-      for (const [time, chs] of slots) {
-        const at = fromZoned(date, time, zone)
+      for (const [slot, chs] of slots) {
+        if (!slotOn(slot, date)) continue
+        const at = fromZoned(date, slotTime(slot), zone)
         const o = byAt.get(+at) ?? { time: zoned(at, zone).time, at, channels: [] }
         o.channels = [...new Set([...o.channels, ...chs])]
         byAt.set(+at, o)
