@@ -600,12 +600,12 @@ function through(
       return { id: l.platformPostId || post!.id, url: l.platformPostUrl ?? undefined }
     },
 
-    // One Zernio still works on, or could not post, is settled by publish itself: it looks the post
-    // up by the same key, and never makes it twice.
+    // One that Zernio still works on may yet go out: its end is waited for. One it could not post is
+    // tried again by publish itself, which looks it up by the same key.
     findLags: undefined,
     async find(ctx, { key, parts }) {
       const post = await byKey(ctx, keyOf(tokenOf(ctx).accountId, parts, key))
-      return post && leg(post)?.status === 'published' ? post.id : null
+      return post && (await settled(ctx, post)).status === 'published' ? post.id : null
     },
 
     // X changes a post only for Premium accounts, and only in its first hour: left out.

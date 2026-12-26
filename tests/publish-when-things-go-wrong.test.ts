@@ -263,6 +263,25 @@ describe('a post is never sent twice', () => {
     }
   })
 
+  test('a post Mastodon may have below 20 newer ones is not sent again on a guess', async () => {
+    up.clear()
+    up.fail['/api/v1/statuses'] = { status: 0, body: null, method: 'POST', lost: true, times: 1 }
+    up.fail['/api/v1/accounts/'] = { status: 503, body: {}, method: 'GET' }
+    const post = { channels: ['mastodon'], text: 'Below many others', action: 'now' }
+    const { id } = await c.ok('posts.save', post)
+    await until(async () => up.find((r) => r.path === '/api/v1/statuses').length === 1)
+    const all = up.state.mastoStatuses
+    const [key, mine] = [...all].at(-1)!
+    // As hours later: Mastodon has forgotten the key it was sent with.
+    all.delete(key)
+    all.set('old', mine)
+    for (let n = 0; n < 20; n++) all.set(`new${n}`, { ...mine, id: `9${n}`, status: `Newer ${n}` })
+    delete up.fail['/api/v1/accounts/']
+    expect((await final(id, 'failed')).failReason).toContain('Not sure Mastodon got the post')
+    expect([...all.values()].filter((x) => x.status === post.text)).toHaveLength(1)
+    for (let n = 0; n < 20; n++) all.delete(`new${n}`)
+  })
+
   test('a post edited while X asks to wait still waits as long as X says', async () => {
     up.clear()
     const reset = Math.ceil((Date.now() + 3000) / 1000)

@@ -272,6 +272,8 @@ export function startUpstream() {
     zPosts: [] as any[],
     /** The Instagram account is connected in Zernio without Facebook. */
     zInstagramLogin: false,
+    /** How many times Zernio still says it works on a post. */
+    zBusy: 0,
     /** How the next posts end on their network: published, or failed with this error. */
     zFail: [] as { message: string; category: string }[],
     zUploads: [] as { size: number; type: string; name: string }[],
@@ -1756,7 +1758,7 @@ export function startUpstream() {
         // A post moves on each time it is read: processing, then published or failed.
         const read = (post: any) => {
           for (const l of post.platforms)
-            if (l.status === 'processing') {
+            if (l.status === 'processing' && --state.zBusy < 0) {
               const f = state.zFail.shift()
               if (f) Object.assign(l, { status: 'failed', error: { ...f, source: 'user' } })
               else {
