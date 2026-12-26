@@ -140,15 +140,18 @@ export async function find(inst: Instance, ctx: PlatformCtx, whole: Post, tg: Ta
     parts,
     story: post.story,
     // A minute before: the two clocks may differ.
-    since: shift(post.scheduledAt ?? post.createdAt, -60_000),
+    since: shift(sentAt(post, tg) ?? post.createdAt, -60_000),
     done: tg.remoteParts ?? [],
   })
-  const sent = Math.max(+(post.scheduledAt ?? 0), +(post.lastTryAt ?? 0))
+  const sent = Math.max(+(sentAt(post, tg) ?? 0), +(post.lastTryAt ?? 0))
   // A list may miss a new post for some minutes, and reels altogether.
   const maybe = +inst.now() - sent < HOUR || parts[i]?.media.some((m) => m.kind === 'video')
   return found === null && p.findLags && maybe ? undefined : found
 }
 const HOUR = 3600_000
+
+/** When it was sent there: the post may have another time since. */
+const sentAt = (post: Post, tg: Target) => tg.sentAt ?? post.scheduledAt
 
 /**
  * What to keep once it is found: the part is out, from the account the channel has now. Of a post
@@ -159,7 +162,7 @@ export function foundAs(inst: Instance, post: Post, tg: Target, id: string): Par
   remoteParts[tg.sending!] = id
   const next = tg.sending! + 1
   return {
-    sending: dueBeforeRestore(inst, post) && next < countOf(inst, post, tg) ? next : null,
+    sending: dueBeforeRestore(inst, post, tg) && next < countOf(inst, post, tg) ? next : null,
     remoteParts,
     remoteId: remoteParts[0],
     ...(tg.sending === 0 && {
@@ -174,8 +177,10 @@ function countOf(inst: Instance, whole: Post, tg: Target) {
   return itemsOf(platform(channels.row(inst, tg.channelId).platform), post, tg, rows.length).length
 }
 
-export const dueBeforeRestore = (inst: Instance, post: Post) =>
-  !!post.scheduledAt && +post.scheduledAt <= inst.settings.get('restoredAt', 0)
+export function dueBeforeRestore(inst: Instance, post: Post, tg: Target) {
+  const at = sentAt(post, tg)
+  return !!at && +at <= inst.settings.get('restoredAt', 0)
+}
 
 /**
  * What the database a restore replaced knows for sure: what went out since the backup, where and
@@ -189,7 +194,7 @@ function takeOver(inst: Instance, replaced: string) {
     db.transaction(() => {
       db.run(`
         UPDATE post_targets AS t
-        SET status = iif(o.status = 'published', 'published', t.status), sending = o.sending,
+        SET status = iif(o.status = 'published', 'published', t.status), sending = o.sending, sent_at = o.sent_at,
           remote_id = o.remote_id, remote_url = o.remote_url, remote_parts = o.remote_parts,
           published_at = o.published_at, account_id = o.account_id
         FROM old.post_targets AS o
@@ -283,7 +288,7 @@ export function afterRestore(inst: Instance) {
     if (sending < countOf(inst, post, tg))
       inst.db
         .update(postTargets)
-        .set({ sending })
+        .set({ sending, sentAt: post.scheduledAt })
         .where(and(eq(postTargets.postId, post.id), eq(postTargets.channelId, tg.channelId)))
         .run()
   }

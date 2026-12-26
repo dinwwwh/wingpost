@@ -234,6 +234,35 @@ describe('a post is never sent twice', () => {
     }
   })
 
+  test('a post Mastodon got without saying so does not go out again when it is moved to another day', async () => {
+    up.clear()
+    up.fail['/api/v1/statuses'] = { status: 0, body: null, method: 'POST', lost: true, times: 1 }
+    up.fail['/api/v1/accounts/'] = { status: 503, body: {}, method: 'GET' }
+    const post = { channels: ['mastodon'], text: 'Once is enough', action: 'now' }
+    const { id } = await c.ok('posts.save', post)
+    await until(async () => up.find((r) => r.path === '/api/v1/statuses').length === 1)
+    await c.ok('settings.setQueuePaused', { paused: true })
+    const all = up.state.mastoStatuses
+    const mine = () => [...all].filter(([, x]) => x.status === post.text)
+    try {
+      await final(id, 'scheduled')
+      await c.ok('posts.move', { id, at: new Date(Date.now() + 3000) })
+      // As a day later: Mastodon has forgotten the key it was sent with.
+      using db = serverDb(s)
+      const [[key, status]] = mine()
+      const then = new Date(Date.now() - 86400_000)
+      all.delete(key)
+      all.set('old', { ...status, created_at: then.toISOString() })
+      db.run('UPDATE post_targets SET sent_at = ? WHERE post_id = ?', [+then, id])
+      delete up.fail['/api/v1/accounts/']
+      await c.ok('settings.setQueuePaused', { paused: false })
+      await final(id, 'published')
+      expect(mine()).toHaveLength(1)
+    } finally {
+      await c.ok('settings.setQueuePaused', { paused: false })
+    }
+  })
+
   test('a post edited while X asks to wait still waits as long as X says', async () => {
     up.clear()
     const reset = Math.ceil((Date.now() + 3000) / 1000)
@@ -309,6 +338,7 @@ describe('a post is never sent twice', () => {
       }
       expect(await all()).toEqual(left)
       using db = serverDb(s)
+      db.run('UPDATE post_targets SET sent_at = sent_at - 7200000 WHERE post_id = ?', [id])
       db.run(
         'UPDATE posts SET last_try_at = last_try_at - 7200000, scheduled_at = scheduled_at - 7200000 WHERE id = ?',
         [id],
@@ -332,6 +362,7 @@ describe('a post is never sent twice', () => {
     const { id } = await c.ok('posts.save', post)
     expect((await final(id, 'failed')).failReason).toContain('Not sure Facebook got the post')
     using db = serverDb(s)
+    db.run('UPDATE post_targets SET sent_at = sent_at - 7200000 WHERE post_id = ?', [id])
     db.run(
       'UPDATE posts SET last_try_at = last_try_at - 7200000, scheduled_at = scheduled_at - 7200000 WHERE id = ?',
       [id],
