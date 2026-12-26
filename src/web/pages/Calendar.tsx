@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
+import type { WeekStart } from '../../app/time'
 import {
   BackupBar,
   Chips,
@@ -87,7 +88,11 @@ function lanes(tops: number[]) {
 }
 /** Side by side at most: past that, the last place lists the rest ("+2 more"). */
 const MAX_LANES = 3
-const mondayOf = (iso: string) => addDays(iso, -((parts(iso).dowIdx + 6) % 7))
+/** The first day of the week `iso` is in. */
+const weekOf = (iso: string, first: WeekStart) => {
+  const at = { Sunday: 0, Monday: 1, Saturday: 6 }[first]
+  return addDays(iso, -((parts(iso).dowIdx - at + 7) % 7))
+}
 
 /** What a card's colour shows, for screen readers. */
 const said = (p: { again: boolean; status: Post['status'] }) =>
@@ -98,7 +103,6 @@ const failedOf = (list: { status: string }[]) => {
   const n = list.filter((x) => x.status === 'failed').length
   return n ? `, ${n} failed` : ''
 }
-const WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const MONTHS = [
   'January',
   'February',
@@ -154,8 +158,8 @@ export function Calendar() {
   const dragFrom = React.useRef(0)
   const [over, setOver] = React.useState<string | null>(null)
 
-  // The month grid starts on the Monday of the week with the 1st (addMonths(x, 0) is the 1st).
-  const start = mondayOf(view === 'week' ? anchor : addMonths(anchor, 0))
+  // The month grid starts with the week the 1st is in (addMonths(x, 0) is the 1st).
+  const start = weekOf(view === 'week' ? anchor : addMonths(anchor, 0), state.general.weekStart)
   const nDays = view === 'week' ? 7 : 42
   const from = fromZoned(start, '00:00', tz),
     to = fromZoned(addDays(start, nDays), '00:00', tz)
@@ -580,9 +584,9 @@ export function Calendar() {
         <>
           <div className="calm" role="grid" aria-label="Month">
             <div className="calm-head" role="row">
-              {WEEK.map((w) => (
-                <div key={w} className="calm-dow" role="columnheader">
-                  {w}
+              {days.map((d) => (
+                <div key={d} className="calm-dow" role="columnheader">
+                  {parts(d).dow}
                 </div>
               ))}
             </div>

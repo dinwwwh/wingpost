@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
+import { WEEK_STARTS, type WeekStart } from '../../app/time'
 import { useApp, useRoute } from '../ctx'
 import { api, NEW_POST, orpc, tzLabel } from '../lib'
 import { act, CopyButton, toast } from '../ui'
@@ -140,6 +141,19 @@ function General() {
                 form="general"
                 onChange={(e) => setG({ ...g, defaultTime: e.target.value })}
               />
+            </label>
+            <label className="field">
+              <span className="flabel">Week starts on</span>
+              <select
+                className="input"
+                value={g.weekStart}
+                disabled={!canFull}
+                onChange={(e) => setG({ ...g, weekStart: e.target.value as WeekStart })}
+              >
+                {WEEK_STARTS.map((d) => (
+                  <option key={d}>{d}</option>
+                ))}
+              </select>
             </label>
           </div>
         </div>
