@@ -14,6 +14,7 @@ import {
   mcpClient,
   PNG,
   signIn,
+  until,
   uploadMp4,
   uploadPng,
   waitForPost,
@@ -226,8 +227,16 @@ describe('a thread with photos', () => {
       await dlg.getByLabel(`Alt text for ${name}`).fill(name)
     }
     await pick(2, 'day-one.png')
+    // While a photo is on its way its post stays where it is.
+    const sent = Promise.withResolvers<void>()
+    await page.route('**/api/media*', async (r) => (await sent.promise, r.continue()))
+    const picked = pick(3, 'sunset.png')
+    const up = dlg.getByRole('button', { name: /^Move post 3.* up$/ })
+    await until(async () => (await up.getAttribute('aria-disabled')) === 'true')
+    await up.dispatchEvent('click')
+    sent.resolve()
     // A photo and no words is a post too.
-    await pick(3, 'sunset.png')
+    await picked
     await see(dlg.getByLabel('Thread post 3', { exact: true }))
     const shown = dlg.locator('.pvf-item')
     expect(await shown.count()).toBe(3)

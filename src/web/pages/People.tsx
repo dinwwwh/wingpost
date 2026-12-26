@@ -34,9 +34,10 @@ export function People({
   }, [at.words])
   const [c] = channels
   const alone = channels.every((x) => x.look === c.look)
-  const { data: found = [] } = useQuery({
+  const asks = c?.people && alone
+  const { data } = useQuery({
     ...orpc.posts.people.queryOptions({ input: { channel: c?.id ?? '', words } }),
-    enabled: !!words && c?.people && alone,
+    enabled: !!words && asks,
     staleTime: 60_000,
     placeholderData: keepPreviousData,
   })
@@ -47,6 +48,8 @@ export function People({
         An @name can be someone else on each platform: write it on the tab of a channel.
       </p>
     )
+  // Not those of the tab before, on one that cannot tell.
+  const found = asks ? (data ?? []) : []
   if (!found.length) return null
   return (
     <div className="people" role="group" aria-label="People to mention">

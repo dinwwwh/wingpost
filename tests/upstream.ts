@@ -1148,8 +1148,9 @@ export function startUpstream() {
           })
         if (p === '/api/v1/accounts/search')
           return json(
-            state.people.map((x) => ({
-              acct: `${x.toLowerCase()}@other.example`,
+            // The first is on this server.
+            state.people.map((x, i) => ({
+              acct: x.toLowerCase() + (i ? '@other.example' : ''),
               display_name: x,
             })),
           )

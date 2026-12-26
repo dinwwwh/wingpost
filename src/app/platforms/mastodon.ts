@@ -432,7 +432,8 @@ export const mastodon: Platform = {
         what: 'Mastodon people',
       })
     ).map((a: { acct: string; display_name: string }) => ({
-      handle: a.acct,
+      // Someone on this server comes as the bare name, which is another person on the next one.
+      handle: a.acct.includes('@') ? a.acct : `${a.acct}@${server(ctx).host}`,
       name: a.display_name,
     })),
 

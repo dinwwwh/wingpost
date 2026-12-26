@@ -636,7 +636,9 @@ function Editor({
   }
   const people = (part: number, channels: React.ComponentProps<typeof People>['channels']) =>
     name?.part === part &&
-    !story && <People at={name} channels={channels} onDone={() => setName(null)} />
+    // Still there: another tab, or a post moved, shows other words in the box.
+    (part ? thread[part - 1] : curText).slice(name.start, name.end) === `@${name.words}` &&
+    !story && <People key={tab} at={name} channels={channels} onDone={() => setName(null)} />
   const library = libFor !== null && (
     <Library
       but={media}
@@ -1121,9 +1123,10 @@ function Editor({
                             title="Move up"
                             aria-label={`Move post ${n}${empty} up`}
                             // Not left out on the first: focus would drop to the top of the page.
-                            aria-disabled={i === 0}
+                            // A file on its way goes to the place its post had.
+                            aria-disabled={i === 0 || uploading}
                             onClick={() => {
-                              if (!i) return
+                              if (!i || uploading) return
                               setThread(thread.with(i, thread[i - 1]).with(i - 1, t))
                               // Its files go along.
                               const to = { [part]: part - 1, [part - 1]: part }
@@ -1144,7 +1147,9 @@ function Editor({
                             type="button"
                             className="ghost icon"
                             aria-label={`Remove post ${n}${empty}`}
+                            aria-disabled={uploading}
                             onClick={() => {
+                              if (uploading) return
                               setThread(thread.filter((_, j) => j !== i))
                               setLibFor(null)
                               // Its files go too; those of later posts move up with them.
@@ -1195,7 +1200,9 @@ function Editor({
                 <button
                   type="button"
                   className="btn sm"
+                  aria-disabled={uploading}
                   onClick={() => {
+                    if (uploading) return
                     const [first, ...rest] = toThread(text, fits)
                     setText(first)
                     setThread([...rest, ...thread])
