@@ -34,7 +34,7 @@ export function laterTimes(
 }
 
 /** The posting times of these channels together; a channel with none uses the default time. */
-function timesFor(inst: Instance, ids: string[]): string[] {
+export function timesFor(inst: Instance, ids: string[]): string[] {
   const set = new Set<string>()
   const fallback = general(inst).defaultTime
   for (const id of ids) {
