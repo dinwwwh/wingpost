@@ -1,6 +1,5 @@
 // A post changed as it goes out or after, and deleted where it is out.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { join } from 'node:path'
 
 import {
   type Client,
@@ -40,8 +39,6 @@ afterAll(async () => {
   await s.stop()
   void up.stop()
 })
-
-const upload = (name = 'shot.png') => uploadPng(c, name)
 
 describe('changing a post as it goes out', () => {
   let s2: Server

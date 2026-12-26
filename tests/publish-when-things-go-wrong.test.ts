@@ -13,7 +13,6 @@ import {
   connectThreads,
   dayIn,
   nextClockChange,
-  photo,
   runCli,
   type Server,
   serverDb,

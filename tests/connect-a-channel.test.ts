@@ -1,4 +1,3 @@
-import { Database } from 'bun:sqlite'
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -20,7 +19,6 @@ import {
   signIn,
   signInOn,
   startServer,
-  tmp,
   until,
   upload,
   uploadPng,

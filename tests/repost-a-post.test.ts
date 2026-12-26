@@ -135,7 +135,7 @@ describe('reposting a post later', () => {
   })
 
   test('one more than a day late, as the server was off, is left out', async () => {
-    const c = await ready()
+    await ready()
     up.state.reposts.clear()
     const old = await send({ channels: ['bluesky'], text: 'Old news', repost: 8 })
     const recent = await send({ channels: ['bluesky'], text: 'Still news', repost: 8 })

@@ -1,0 +1,412 @@
+// Notifications on a phone or computer: turned on, about what, and opened.
+import { describe, expect, test } from 'bun:test'
+import { createECDH } from 'node:crypto'
+
+import { chromium, type Page } from 'playwright'
+
+import { browser, errors, gone, login, openBrowser, s, see, shot, track, up } from './browser'
+import { connectAll, signIn, startServer, until, waitForPost } from './harness'
+
+openBrowser()
+
+/**
+ * Headless Chromium has no push service and blocks notifications: a browser with a stand-in push
+ * service that keeps the subscription (the server key it was made for) in localStorage.
+ */
+async function pushBrowser() {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } })
+  const sub = {
+    endpoint: 'https://push.example/this-browser',
+    keys: {
+      p256dh: createECDH('prime256v1').generateKeys().toString('base64url'),
+      auth: 'YWJjZGVmZ2hpamtsbW5vcA',
+    },
+  }
+  await ctx.addInitScript((j) => {
+    const make = () => {
+      const key = localStorage.getItem('fake-push')
+      return (
+        key && {
+          endpoint: j.endpoint,
+          options: { applicationServerKey: Uint8Array.from(JSON.parse(key)).buffer },
+          toJSON: () => j,
+          unsubscribe: async () => (localStorage.removeItem('fake-push'), true),
+        }
+      )
+    }
+    Object.defineProperty(Notification, 'permission', { get: () => 'granted' })
+    Notification.requestPermission = async () => 'granted'
+    PushManager.prototype.getSubscription = async () => make() as any
+    PushManager.prototype.subscribe = async (o?: PushSubscriptionOptionsInit) => (
+      localStorage.setItem(
+        'fake-push',
+        JSON.stringify([...new Uint8Array(o!.applicationServerKey as ArrayBuffer)]),
+      ),
+      make() as any
+    )
+  }, sub)
+  return { ctx, sub }
+}
+describe('notifications on your devices', () => {
+  test('notifications on a device follow its sign-in: off after signing out, back on after a sign-out elsewhere, and a subscription the browser replaces follows', async () => {
+    const { ctx, sub } = await pushBrowser()
+    const c = await signIn(s, 'full', 'Desk')
+    await c.ok('settings.finishSetup')
+    const page = track(await ctx.newPage())
+    const sw = page.getByRole('switch', { name: 'Notifications on this device' })
+    // Something every device hears (a failed post), seen first on the API's own device.
+    await connectAll(c)
+    await c.ok('push.subscribe', { endpoint: 'https://push.example/desk', keys: sub.keys })
+    const pushed = async () => {
+      up.fail['api.x.com/2/tweets'] = { status: 403, body: {}, method: 'POST', times: 1 }
+      up.clear()
+      const p = await c.ok('posts.save', { channels: ['x'], text: 'Fails', action: 'now' })
+      await waitForPost(c, p.id, 'failed')
+      await until(async () => up.find((x) => x.path === '/desk').length > 0)
+      await c.ok('posts.remove', { id: p.id })
+      return up.find((x) => x.path === '/this-browser').length
+    }
+    await login(page, 'full', 'Push laptop')
+    await page.goto(s.base + 'settings/general')
+    await sw.click()
+    await see(page.locator('.card-h p'), 'This device gets a notification')
+    expect(await pushed()).toBe(1)
+    // Turned off with the switch, and on again.
+    await sw.click()
+    await see(page.locator('.card-h p'), 'Get a notification when someone replies')
+    expect(await pushed()).toBe(0)
+    await sw.click()
+    await see(page.locator('.card-h p'), 'This device gets a notification')
+
+    // Signing out here turns them off on this device, and they show as off after signing in again.
+    await page.goto(s.base + 'settings/access')
+    await page.getByRole('button', { name: 'Sign out here' }).click()
+    await see(page.locator('#code-in'))
+    expect(await pushed()).toBe(0)
+    await login(page, 'full', 'Push laptop')
+    await page.goto(s.base + 'settings/general')
+    await see(page.locator('.card-h p'), 'Get a notification when someone replies')
+    expect(await sw.getAttribute('aria-checked')).toBe('false')
+
+    // Signed out from another device: once signed in again, the device that shows On gets them.
+    await sw.click()
+    await see(page.locator('.card-h p'), 'This device gets a notification')
+    const id = (await c.ok<any[]>('access.sessions')).find((x) => x.name === 'Push laptop')?.id
+    await c.ok('access.revoke', { id })
+    expect(await pushed()).toBe(0)
+    // Signing in again is enough, on the page that went to the sign-in screen: Settings need not
+    // be opened, nor the page reloaded.
+    await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+    await page.locator('#code-in').fill(await s.code('full', 'Push laptop'))
+    await page.getByRole('button', { name: 'Unlock workspace' }).click()
+    await gone(page.locator('#code-in'))
+    await until(async () => (await pushed()) === 1)
+    await page.goto(s.base + 'settings/general')
+    await see(page.locator('.card-h p'), 'This device gets a notification')
+
+    // The browser replaces the subscription (a new key): the server sends to the new one.
+    const worker = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent('serviceworker'))
+    await worker.evaluate(async (keys) => {
+      const fake = (endpoint: string) => ({ endpoint, toJSON: () => ({ endpoint, keys }) })
+      const e: any = new (self as any).ExtendableEvent('pushsubscriptionchange')
+      let done: Promise<unknown> = Promise.resolve()
+      e.waitUntil = (p: Promise<unknown>) => (done = p)
+      e.oldSubscription = fake('https://push.example/this-browser')
+      e.newSubscription = fake('https://push.example/renewed')
+      self.dispatchEvent(e)
+      await done
+    }, sub.keys)
+    expect(await pushed()).toBe(0)
+    expect(up.find((x) => x.path === '/renewed')).toHaveLength(1)
+    await c.ok('push.unsubscribe', { endpoint: 'https://push.example/renewed' })
+    await c.ok('push.unsubscribe', { endpoint: 'https://push.example/desk' })
+    await ctx.close()
+  })
+
+  test('once a post is scheduled and no device gets notifications, the Queue asks once to turn them on', async () => {
+    const own = await startServer({ upstream: up.url })
+    try {
+      const c = await signIn(own)
+      await c.ok('settings.finishSetup')
+      await connectAll(c)
+      /** A browser that was never asked, whose person answers `says`. */
+      const enter = async (says: string) => {
+        const { ctx } = await pushBrowser()
+        await ctx.addInitScript((says) => {
+          let now = 'default'
+          Object.defineProperty(Notification, 'permission', { get: () => now })
+          Notification.requestPermission = async () => (now = says) as any
+        }, says)
+        const page = track(await ctx.newPage())
+        await page.goto(own.base + 'queue')
+        await page.locator('#code-in').fill(await own.code('full', `Says ${says}`))
+        await page.getByRole('button', { name: 'Unlock workspace' }).click()
+        await see(page.getByRole('heading', { name: 'Queue' }))
+        return page
+      }
+      const ask = (p: Page) => p.getByText('Get a notification on this device when a post fails?')
+      // Nothing scheduled: nothing to ask about.
+      const page = await enter('default')
+      await see(page.getByText('Nothing here yet.'))
+      expect(await ask(page).count()).toBe(0)
+      const scheduledAt = new Date(Date.now() + 864e5)
+      await c.ok('posts.save', {
+        channels: ['x'],
+        text: 'Tomorrow',
+        action: 'schedule',
+        scheduledAt,
+      })
+      await page.reload()
+      await see(ask(page))
+      await shot(page, 'ask-notifications')
+      await page.setViewportSize({ width: 390, height: 844 })
+      await shot(page, 'ask-notifications-phone')
+      // Closing the browser's question is no answer. "No thanks" is, also after a reload.
+      await page.getByRole('button', { name: 'Turn on' }).click()
+      await see(ask(page))
+      await page.getByRole('button', { name: 'No thanks' }).click()
+      await gone(ask(page))
+      await page.reload()
+      await see(page.getByText('Tomorrow'))
+      expect(await ask(page).count()).toBe(0)
+      await page.context().close()
+
+      // Blocked in the browser: asking could do nothing.
+      const blocked = await enter('denied')
+      await blocked.getByRole('button', { name: 'Turn on' }).click()
+      await gone(ask(blocked))
+      await blocked.addInitScript(() =>
+        Object.defineProperty(Notification, 'permission', { get: () => 'denied' }),
+      )
+      await blocked.reload()
+      await see(blocked.getByText('Tomorrow'))
+      expect(await ask(blocked).count()).toBe(0)
+      await blocked.context().close()
+
+      const yes = await enter('granted')
+      await yes.getByRole('button', { name: 'Turn on' }).click()
+      await see(yes.locator('.toast'), 'Notifications are on')
+      await gone(ask(yes))
+      expect((await c.ok('state')).notified).toBe(true)
+      await yes.context().close()
+      // One device hears of it: no other is asked.
+      const other = await enter('granted')
+      await see(other.getByText('Tomorrow'))
+      expect(await ask(other).count()).toBe(0)
+      await other.context().close()
+    } finally {
+      await own.stop()
+    }
+  })
+
+  test('a device can hear only of what goes wrong, also after signing in again', async () => {
+    const own = await startServer({ upstream: up.url })
+    const { ctx, sub } = await pushBrowser()
+    try {
+      const c = await signIn(own)
+      await c.ok('settings.finishSetup')
+      await connectAll(c)
+      await c.ok('channels.setPostingTimes', { id: 'x', times: ['09:00'] })
+      await c.ok('push.subscribe', { endpoint: 'https://push.example/desk', keys: sub.keys })
+      const page = track(await ctx.newPage())
+      const enter = async () => {
+        await page.locator('#code-in').fill(await own.code('full', 'My phone'))
+        await page.getByRole('button', { name: 'Unlock workspace' }).click()
+        await gone(page.locator('#code-in'))
+      }
+      await page.goto(own.base + 'settings/general')
+      await enter()
+      const only = page.getByRole('switch', { name: 'Only when something goes wrong' })
+      await see(page.getByRole('switch', { name: 'Notifications on this device' }))
+      expect(await only.count()).toBe(0)
+      await page.getByRole('switch', { name: 'Notifications on this device' }).click()
+      await see(page.locator('.card-h p'), 'This device gets a notification for new replies')
+      await only.click()
+      await see(page.locator('.card-h p'), 'only when something goes wrong')
+      const log = async () => (await c.ok<any[]>('audit.list')).map((x) => x.summary)
+      await until(async () =>
+        (await log()).includes('Set notifications to only when something goes wrong'),
+      )
+
+      // The last post of the queue goes out: news, which only the other device hears.
+      const heard = (path: string) => up.find((x) => x.path === path).length
+      const lastPost = async () => {
+        up.clear()
+        const p = { channels: ['x'], text: 'The last one', action: 'schedule' }
+        await c.ok('posts.save', { ...p, scheduledAt: new Date(Date.now() + 1000) })
+        await until(async () => heard('/desk') === 1)
+        await Bun.sleep(300)
+        return heard('/this-browser')
+      }
+      expect(await lastPost()).toBe(0)
+      // Signed out from another device, and in again: still only problems.
+      const { id } = (await c.ok<any[]>('access.sessions')).find((x) => x.name === 'My phone')
+      await c.ok('access.revoke', { id })
+      await page.reload()
+      await enter()
+      await until(async () => (await only.getAttribute('aria-checked')) === 'true')
+      expect(await lastPost()).toBe(0)
+      up.fail['api.x.com/2/tweets'] = { status: 403, body: {}, method: 'POST', times: 1 }
+      up.clear()
+      await c.ok('posts.save', { channels: ['x'], text: 'Fails', action: 'now' })
+      await until(async () => heard('/desk') === 1 && heard('/this-browser') === 1)
+      // Everything again.
+      await only.click()
+      await see(page.locator('.card-h p'), 'This device gets a notification for new replies')
+      await until(async () => (await log()).includes('Set notifications to everything'))
+      expect(await lastPost()).toBe(1)
+    } finally {
+      await ctx.close()
+      await own.stop()
+    }
+  })
+
+  test('tapping a notification opens its post, also after the open window was hard-reloaded', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    const post = await c.ok('posts.save', { channels: [], text: 'Tapped open', action: 'draft' })
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } })
+    const page = await ctx.newPage()
+    await login(page, 'full', 'Tapped')
+    await page.goto(s.base + 'inbox')
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller)
+    const worker = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent('serviceworker'))
+    // Shift-reload: the window is open, but its worker no longer controls it.
+    const cdp = await ctx.newCDPSession(page)
+    await Promise.all([page.waitForEvent('load'), cdp.send('Page.reload', { ignoreCache: true })])
+    expect(await page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(false)
+    await worker.evaluate(async (url) => {
+      const e: any = new (self as any).ExtendableEvent('notificationclick')
+      let done: Promise<unknown> = Promise.resolve()
+      e.waitUntil = (p: Promise<unknown>) => (done = p)
+      e.notification = { data: { url }, close() {} }
+      self.dispatchEvent(e)
+      await done.catch(() => {}) // a test has no tap to bring the window to the front with
+    }, `${s.base}?post=${post.id}`)
+    await see(page.locator('#cm-text'))
+    expect(await page.locator('#cm-text').inputValue()).toBe('Tapped open')
+    await ctx.close()
+  })
+
+  test('a newer notification about the same thing takes the place of the older one on an iPhone too', async () => {
+    const ctx = await browser.newContext()
+    const page = await ctx.newPage()
+    await login(page, 'full', 'Notified phone')
+    const worker = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent('serviceworker'))
+    const shown = await worker.evaluate(async () => {
+      // As on an iPhone: a notification stays until it is closed, whatever its tag.
+      const list: any[] = []
+      const reg = (self as any).registration
+      reg.getNotifications = async ({ tag }: any) => list.filter((n) => n.tag === tag)
+      reg.showNotification = async (title: string, { tag }: any) => {
+        const n = { title, tag, close: () => list.splice(list.indexOf(n), 1) }
+        list.push(n)
+      }
+      for (const [title, tag] of [
+        ['1 new reply', 'inbox'],
+        ['A post failed', 'post-1'],
+        ['A test', undefined],
+        ['3 new replies', 'inbox'],
+      ]) {
+        const e = new (self as any).PushEvent('push', { data: JSON.stringify({ title, tag }) })
+        let done: Promise<unknown> = Promise.resolve()
+        e.waitUntil = (p: Promise<unknown>) => (done = p)
+        self.dispatchEvent(e)
+        await done
+      }
+      return list.map((n) => n.title)
+    })
+    expect(shown).toEqual(['A post failed', 'A test', '3 new replies'])
+    await ctx.close()
+  })
+
+  test('once every message is read, opening the app clears the notification about them', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    expect((await c.ok('state')).unread).toBe(0)
+    const ctx = await browser.newContext()
+    // The test browser shows no notifications: a list stands in for them.
+    await ctx.addInitScript(() => {
+      const w = window as any
+      w.shown = ['inbox', 'post-1']
+      ServiceWorkerRegistration.prototype.getNotifications = async (o) =>
+        w.shown
+          .filter((tag: string) => !o?.tag || o.tag === tag)
+          .map((tag: string) => ({
+            close: () => (w.shown = w.shown.filter((t: string) => t !== tag)),
+          }))
+    })
+    const page = await ctx.newPage()
+    await login(page, 'full', 'Read phone')
+    await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined))
+    await page.reload()
+    await until(async () => (await page.evaluate(() => (window as any).shown.join())) === 'post-1')
+    await ctx.close()
+  })
+
+  test('a device subscribed for an old server key (before a restore) is subscribed again, and a test that reaches nothing says so', async () => {
+    const { ctx } = await pushBrowser()
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    const page = track(await ctx.newPage())
+    await login(page, 'full', 'Restored laptop')
+    // This browser holds a subscription made for another key.
+    await page.evaluate(() => localStorage.setItem('fake-push', JSON.stringify([4, 1, 2, 3])))
+    await page.goto(s.base + 'settings/general')
+    await see(page.locator('.card-h p'), 'This device gets a notification')
+    const { key } = await c.ok('push.publicKey')
+    await until(
+      async () =>
+        (await page.evaluate(() => localStorage.getItem('fake-push'))) ===
+        JSON.stringify([...Buffer.from(key, 'base64url')]),
+    )
+    await page.getByRole('button', { name: 'Send a test' }).click()
+    await see(page.locator('.toast'), 'Test sent')
+    // The push service no longer knows this device: the test says it did not arrive.
+    up.fail['push.example/this-browser'] = { status: 410, body: {}, times: 1 }
+    await page.getByRole('button', { name: 'Send a test' }).click()
+    await see(page.locator('.toast'), 'The test did not reach this device.')
+    await ctx.close()
+  })
+
+  test('notifications on an iPad in Safari say to add the app to the Home Screen first', async () => {
+    await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')
+    // Safari on an iPad says it is a Mac (with a touch screen), and a tab has no Push API.
+    const ctx = await browser.newContext({
+      userAgent:
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15',
+      viewport: { width: 820, height: 1180 },
+      hasTouch: true,
+    })
+    await ctx.addInitScript(() => {
+      delete (window as any).PushManager
+      delete (window as any).Notification
+      Object.defineProperty(Navigator.prototype, 'maxTouchPoints', { get: () => 5 })
+    })
+    const page = track(await ctx.newPage())
+    await login(page, 'full', 'iPad')
+    await page.goto(s.base + 'settings/general')
+    await see(page.getByText('add Wingpost to your Home Screen', { exact: false }))
+    await ctx.close()
+    // At a plain-http address on the home network, notifications need https, whatever the browser.
+    const lan = await chromium.launch({
+      args: ['--host-resolver-rules=MAP wingpost.lan 127.0.0.1'],
+    })
+    try {
+      const at = track(await lan.newPage())
+      const base = `http://wingpost.lan:${s.port}/`
+      await at.goto(base)
+      await at.locator('#code-in').fill(await s.code('full', 'Home network'))
+      await at.getByRole('button', { name: 'Unlock workspace' }).click()
+      await gone(at.locator('#code-in'))
+      await at.goto(base + 'settings/general')
+      await see(at.getByText('Notifications need this server’s https address.'))
+    } finally {
+      await lan.close()
+    }
+  })
+
+  test('no errors in the browser console', () => {
+    expect(errors).toEqual([])
+  })
+})

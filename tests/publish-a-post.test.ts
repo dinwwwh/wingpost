@@ -4021,7 +4021,6 @@ describe('a see-through file on Bluesky', () => {
   let s: Server
   let up: ReturnType<typeof startUpstream>
   let c: Awaited<ReturnType<typeof signIn>>
-  let root: string
 
   beforeAll(async () => {
     up = startUpstream()
@@ -4029,8 +4028,7 @@ describe('a see-through file on Bluesky', () => {
     c = await signIn(s, 'full', 'Laptop')
     await connectAll(c)
     const p = await c.ok('posts.save', { channels: ['bluesky'], text: 'Launch day', action: 'now' })
-    const post = await waitForPost(c, p.id, 'published')
-    root = post.targets.find((t: any) => t.channelId === 'bluesky').remoteId
+    await waitForPost(c, p.id, 'published')
   })
   afterAll(async () => {
     await s.stop()

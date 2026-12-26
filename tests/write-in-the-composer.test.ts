@@ -18,7 +18,6 @@ import {
   signIn,
   startServer,
   until,
-  upload,
   uploadPng,
   waitForPost,
 } from './harness'
