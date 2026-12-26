@@ -167,7 +167,7 @@ export type Channel = Awaited<ReturnType<typeof api.channels.list>>[number]
 export const thumbOf = (m: { path?: string; cover?: number | null; coverPhoto?: Date | null }) => {
   // Kept with unsent words, the time is text.
   const v = m.coverPhoto ? +new Date(m.coverPhoto) : m.cover
-  return `${m.path}?thumb${v == null ? '' : `&v=${v}`}`
+  return `${m.path}${m.path?.includes('?') ? '&' : '?'}thumb${v == null ? '' : `&v=${v}`}`
 }
 export type MediaItem = Awaited<ReturnType<typeof api.media.list>>['items'][number]
 export { allows, type Scope, SCOPE_LABEL, SCOPES } from '../core/scopes'

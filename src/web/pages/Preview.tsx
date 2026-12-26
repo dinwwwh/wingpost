@@ -20,7 +20,7 @@ import {
 } from '../../app/platforms/count'
 import type { LinkCard as Card } from '../../app/platforms/link-card'
 import { type Music, pickMedia, type Poll, tagSpots } from '../../app/platforms/types'
-import { useApp } from '../ctx'
+import type { SHOWN } from '../../app/services/share'
 import {
   accountName,
   clock,
@@ -42,7 +42,8 @@ import { days } from './PollFields'
 /** Platforms that link an address typed without https:// ("wingpost.app/docs"). */
 const LINKS_BARE = ['x', 'bluesky', 'threads', 'facebook', 'telegram']
 
-type Chan = State['channels'][number]
+/** What the preview knows of a channel: no more, as people without a sign-in may see it (`Shared`). */
+type Chan = Pick<State['channels'][number], (typeof SHOWN)[number]>
 type PvMedia = {
   id: string
   kind: string
@@ -70,9 +71,14 @@ export function Preview({
   warning,
   poll,
   at,
+  tz,
+  cards,
   onCover,
 }: {
   c: Chan
+  tz: string
+  /** Shows what a link leads to: the server reads that for those who may write drafts. */
+  cards: boolean
   /** The post, then its thread posts (one joined part where the channel has no threads). */
   parts: string[]
   firstComment: string | null
@@ -96,7 +102,6 @@ export function Preview({
   /** The cover of a video was changed; not given where it cannot be. */
   onCover?: (id: string, now: { cover: number | null; coverPhoto: Date | null }) => void
 }) {
-  const { tz, canDraft } = useApp()
   // Each post of a thread shows its own files, where the platform has that.
   const filesOn = (part: number) =>
     pickMedia(
@@ -120,12 +125,12 @@ export function Preview({
   const link =
     story || poll || covers || (files.length && !own) || c.look === 'instagram' ? undefined : first
   // Link cards are read by the server, which needs a Draft session.
-  const read = useLinkCard(link, canDraft)
+  const read = useLinkCard(link, cards)
   // LinkedIn shows a link card only with a title.
   const card = c.look === 'linkedin' && read && !read.title ? null : read
   const p: Look = {
     bare,
-    cards: canDraft,
+    cards,
     id: c.look,
     name: accountName(c),
     handle: c.account?.handle ?? '',
@@ -521,7 +526,7 @@ function Pic({
           aria-label={m.alt || 'Video'}
         />
       ) : (
-        <img src={`${src}?thumb`} alt={m.alt} loading="lazy" />
+        <img src={url(thumbOf(m))} alt={m.alt} loading="lazy" />
       )}
       {m.kind === 'video' && (
         <span className="pvm-play">

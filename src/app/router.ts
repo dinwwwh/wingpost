@@ -10,7 +10,7 @@ import { dirSize } from '../core/files'
 import { longWork } from '../core/long'
 import { stageRestore } from '../core/restore'
 import { coreRouter } from '../core/router'
-import { authed } from '../core/rpc'
+import { authed, pub } from '../core/rpc'
 import { allows, SCOPES } from '../core/scopes'
 import { BOOT } from '../core/server'
 import { MAX_ALT } from './platforms/count'
@@ -34,6 +34,7 @@ import * as push from './services/push'
 import { cancelRepost } from './services/repost'
 import { reword, rewordInput } from './services/reword'
 import * as settings from './services/settings'
+import * as share from './services/share'
 import * as slots from './services/slots'
 import * as texts from './services/texts'
 import { votes } from './services/votes'
@@ -422,6 +423,15 @@ const appRouter = {
         await posts.findLost(context.inst, input.id)
         return posts.move(context.inst, context.actor, input.id, input.at)
       }),
+    share: write
+      .input(z.object({ id: z.string(), on: z.boolean() }))
+      .handler(({ input, context }) =>
+        share.share(context.inst, context.actor, input.id, input.on),
+      ),
+    /** Open to anyone with the link. */
+    shared: pub
+      .input(z.object({ key: z.string().max(200) }))
+      .handler(({ input, context }) => share.shared(context.inst, input.key)),
     swap: write
       .input(z.object({ id: z.string(), with: z.string() }))
       .handler(async ({ input, context }) => {

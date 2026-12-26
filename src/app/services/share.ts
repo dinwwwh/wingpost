@@ -1,0 +1,101 @@
+import { eq } from 'drizzle-orm'
+
+import type { Actor } from '../../core/auth/provider'
+import { UserError } from '../../core/errors'
+import type { Instance } from '../../core/instance'
+import { posts } from '../schema'
+import { auditPost } from './audit'
+import * as channels from './channels'
+import { isSignature, publicPath, signature } from './media'
+import { row } from './post-rules'
+import * as all from './posts'
+import { tz } from './settings'
+
+const words = (id: string, since: Date) => `post|${id}|${+since}`
+
+/**
+ * A link that shows how one post will look, without signing in, for as long as it is on. Off and
+ * on again, it is another link.
+ */
+export function share(inst: Instance, actor: Actor, id: string, on: boolean) {
+  const p = all.get(inst, id)
+  const since = on ? (p.sharedAt ?? inst.now()) : null
+  if (on === !p.sharedAt) {
+    // Not a change to the post: a composer that has it open can still save.
+    inst.db.update(posts).set({ sharedAt: since }).where(eq(posts.id, id)).run()
+    auditPost(inst, actor, on ? 'post.share' : 'post.unshare', p)
+  }
+  return { link: since && inst.url(`p/${id}.${signature(inst, words(id, since))}`) }
+}
+
+/** What the preview needs to know of a channel. */
+export const SHOWN = [
+  'id',
+  'platform',
+  'look',
+  'name',
+  'short',
+  'account',
+  'picture',
+  'media',
+  'threads',
+  'firstComment',
+  'poll',
+  'carousel',
+  'covers',
+  'collaborators',
+  'tags',
+  'music',
+  'topic',
+  'warning',
+] as const
+
+/** The post behind such a link: what its readers will see, and when. */
+export function shared(inst: Instance, key: string) {
+  const [id, sig = ''] = key.split('.')
+  const since = row(inst, id)?.sharedAt
+  if (!since || !isSignature(inst, words(id, since), sig))
+    throw new UserError('This link does not work any more.', 'NOT_FOUND')
+  const p = all.get(inst, id)
+  const { text, thread, noThread, overrides, firstComment, story, carousel, poll } = p
+  const { collaborators, tags, music, topic, warning } = p
+  return {
+    tz: tz(inst),
+    /** When it went out, or will. Null: not planned yet. */
+    at: p.publishedAt ?? (p.status === 'draft' ? null : p.scheduledAt),
+    out: p.status === 'published',
+    channels: channels
+      .summaries(inst)
+      .filter((c) => p.channels.includes(c.id))
+      .map((c) => {
+        const face = channels.picture(inst, c.id)
+        return {
+          ...(Object.fromEntries(SHOWN.map((k) => [k, c[k]])) as Pick<
+            typeof c,
+            (typeof SHOWN)[number]
+          >),
+          // Its own link needs a sign-in.
+          picture: face && `data:image/webp;base64,${Buffer.from(face).toString('base64')}`,
+        }
+      }),
+    post: {
+      text,
+      thread,
+      noThread,
+      overrides,
+      firstComment,
+      story,
+      carousel,
+      poll,
+      collaborators,
+      tags,
+      music,
+      topic,
+      warning,
+      media: p.media.map(({ path, ...m }) => ({
+        ...m,
+        path: publicPath(inst, path.slice('media/'.length)),
+      })),
+    },
+  }
+}

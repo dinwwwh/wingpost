@@ -67,6 +67,7 @@ import { optionsOf, PostOptions } from './PostOptions'
 import { Preview } from './Preview'
 import { canReword, Reword } from './Reword'
 import { SavedTexts } from './SavedTexts'
+import { SharePreview } from './Shared'
 import { TakedownBox } from './TakedownBox'
 
 const ring = (r: number | null) =>
@@ -1391,6 +1392,8 @@ function Editor({
           {pvC ? (
             <Preview
               c={pvC}
+              tz={tz}
+              cards={canDraft}
               parts={pvParts}
               firstComment={pvC.firstComment ? o.fc : null}
               story={story}
@@ -1429,6 +1432,7 @@ function Editor({
           ) : (
             <div className="pv-empty">Pick a channel to see a preview.</div>
           )}
+          {post && canWrite && post.status !== 'deleting' && <SharePreview post={post} />}
         </div>
       </div>
       <div className="cm-foot">

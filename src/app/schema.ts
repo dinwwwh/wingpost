@@ -86,6 +86,8 @@ export const posts = sqliteTable(
     topic: text(),
     /** Reposted this many hours after it is out, where the platform has reposts. */
     repost: integer().$type<Repost>(),
+    /** Since when anyone with its link may see how it will look. Null: nobody. */
+    sharedAt: integer({ mode: 'timestamp_ms' }),
     /** Goes out again: once it is out, a copy due at the next time takes this over. */
     repeat: text({ enum: REPEATS }),
     /** The time its repeats keep to, when it goes out at another: published at once, or tried again. */

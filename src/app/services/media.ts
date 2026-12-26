@@ -73,26 +73,32 @@ function linkKey(inst: Instance): string {
 }
 /** A link for the JPEG copy is signed for that copy only: never the original, with where it was taken. */
 const sign = (inst: Instance, key: string, exp: number, jpeg: boolean) =>
-  new Bun.CryptoHasher('sha256', linkKey(inst))
-    .update(`${key}|${exp}${jpeg ? '|jpeg' : ''}`)
-    .digest('hex')
+  signature(inst, `${key}|${exp}${jpeg ? '|jpeg' : ''}`)
+/** Only this server can make it, so what a link says cannot be changed. */
+export const signature = (inst: Instance, words: string) =>
+  new Bun.CryptoHasher('sha256', linkKey(inst)).update(words).digest('hex')
+/** Compared so that the time it takes tells nothing. */
+export function isSignature(inst: Instance, words: string, given: string) {
+  const [a, b] = [given, signature(inst, words)].map((x) => Buffer.from(x))
+  return a.length === b.length && timingSafeEqual(a, b)
+}
 
 /**
  * A link that downloads a file without signing in, for a day. For platforms that fetch media from
  * a URL instead of taking an upload (Threads).
  */
-export function publicLink(inst: Instance, key: string, jpeg = false): string {
+export const publicLink = (inst: Instance, key: string, jpeg = false) =>
+  inst.url(publicPath(inst, key, jpeg))
+export function publicPath(inst: Instance, key: string, jpeg = false): string {
   const exp = inst.now().getTime() + 24 * 3600_000
-  return inst.url(`media/${key}?exp=${exp}&sig=${sign(inst, key, exp, jpeg)}${jpeg ? '&jpeg' : ''}`)
+  return `media/${key}?exp=${exp}&sig=${sign(inst, key, exp, jpeg)}${jpeg ? '&jpeg' : ''}`
 }
 
 /** Whether a link from publicLink() is genuine and not out of date. */
 export function linkValid(inst: Instance, key: string, q: URLSearchParams): boolean {
   const exp = Number(q.get('exp'))
-  const sig = Buffer.from(q.get('sig') ?? '')
   if (!exp || exp < inst.now().getTime()) return false
-  const want = Buffer.from(sign(inst, key, exp, q.has('jpeg')))
-  return sig.length === want.length && timingSafeEqual(sig, want)
+  return isSignature(inst, `${key}|${exp}${q.has('jpeg') ? '|jpeg' : ''}`, q.get('sig') ?? '')
 }
 
 export function get(inst: Instance, id: string): MediaRow {
