@@ -16,7 +16,14 @@ test('pages with nothing to show say so in one line, and more comes with each ac
   const groups = page.getByRole('heading', { name: 'Groups' })
   const check = page.getByRole('button', { name: 'Check for replies' })
 
+  // What to do first, in one press.
+  const first = page.getByText('No account is on yet, so posts have nowhere to go.')
+  await see(first)
+  await shot(page, 'first-account')
+  await page.getByRole('button', { name: 'Add your first account' }).click()
+  await see(main, 'Pick a platform.')
   await page.goto(s.base + 'queue')
+  await see(first)
   await see(main, 'Nothing here yet.')
   expect(await picker.count()).toBe(0)
   await page.goto(s.base + 'inbox')
@@ -30,6 +37,9 @@ test('pages with nothing to show say so in one line, and more comes with each ac
   expect(await groups.count()).toBe(0)
 
   await connectMastodon(c)
+  await page.goto(s.base)
+  await see(page.getByText('Nothing planned'))
+  expect(await first.count()).toBe(0)
   await page.goto(s.base + 'inbox')
   await see(check)
   await page.goto(s.base + 'settings/channels')

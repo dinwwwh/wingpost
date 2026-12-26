@@ -295,6 +295,23 @@ export function NotifyBar() {
   )
 }
 
+/** With no account on: what to do first. */
+export function FirstBar() {
+  const { state, canFull } = useApp()
+  const { go } = useRoute()
+  if (state.channels.some((c) => c.enabled)) return null
+  return (
+    <div className="ask-bar">
+      <span className="grow">No account is on yet, so posts have nowhere to go.</span>
+      {canFull && (
+        <button type="button" className="btn sm primary" onClick={() => go('settings/channels')}>
+          {state.channels.length ? 'Turn one on' : 'Add your first account'}
+        </button>
+      )}
+    </div>
+  )
+}
+
 /** "Show posts for": every channel, a group, one channel, or a label. */
 export function ShowFor() {
   const { state, show, setShow } = useApp()
