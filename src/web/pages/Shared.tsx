@@ -3,7 +3,7 @@ import * as React from 'react'
 
 import { askFor, onChannel, textFor } from '../../app/platforms/count'
 import { accountName, api, orpc, whenInText } from '../lib'
-import { Brand, CopyButton, Icon, Tile, toast, toastError } from '../ui'
+import { Brand, CopyButton, Icon, Tile, toast, toastError, useMinute } from '../ui'
 import { Preview } from './Preview'
 import { Unreachable } from './Unlock'
 
@@ -60,6 +60,8 @@ export function SharePreview({ post }: { post: { id: string; sharedAt: Date | nu
 
 /** The page behind such a link: how the post looks on each channel, and when it goes out. */
 export function Shared({ link }: { link: string }) {
+  // Its time passes while the page is open.
+  useMinute()
   const q = useQuery({
     ...orpc.posts.shared.queryOptions({ input: { key: link } }),
     refetchInterval: (x) => (x.state.status === 'error' ? 5000 : false),

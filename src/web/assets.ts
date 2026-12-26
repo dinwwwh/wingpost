@@ -2,6 +2,7 @@ import { readdirSync } from 'node:fs'
 import { basename, join } from 'node:path'
 
 import type { BunFile } from 'bun'
+import { version } from 'pdfjs-dist/package.json'
 
 import type { WebAssets } from '../core/server'
 
@@ -47,6 +48,17 @@ export function fontFiles(): Map<string, BunFile> {
   return m
 }
 
+/** PDF.js, which the app loads when someone adds a PDF (see pdf.ts). */
+export function pdfFiles(): Map<string, BunFile> {
+  const from = join(import.meta.dir, '../../node_modules/pdfjs-dist/legacy/build')
+  return new Map(
+    ['pdf.min.mjs', 'pdf.worker.min.mjs'].map((f) => [
+      `assets/pdfjs-${version}/${f}`,
+      Bun.file(join(from, f)),
+    ]),
+  )
+}
+
 /** Where the build script writes the web app; the binary embeds it under this same path. */
 export const WEB_ASSETS = 'dist/web'
 
@@ -78,7 +90,7 @@ export async function loadWebAssets(): Promise<WebAssets> {
     }
   }
   const r = await buildWeb()
-  const files = new Map<string, Blob>([...publicFiles(), ...fontFiles()])
+  const files = new Map<string, Blob>([...publicFiles(), ...fontFiles(), ...pdfFiles()])
   let indexHtml = ''
   for (const o of r.outputs) {
     const rel = o.path.replace(/^\.?\//, '').replace(/^.*?(assets\/)/, '$1')

@@ -32,6 +32,7 @@
     "drizzle-orm": "0.45.4",
     "entities": "9.0.0",
     "papaparse": "5.7.2",
+    "pdfjs-dist": "6.5.438",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "tlds": "1.261.0",

@@ -9,6 +9,7 @@ import { TakedownBox } from './TakedownBox'
 /** Where a post stands: why it failed, where it is out, what is still to come, and what to do. */
 export function PostState({
   post,
+  tz,
   busy,
   run,
   retry,
@@ -16,6 +17,8 @@ export function PostState({
   onClose,
 }: {
   post: Post
+  /** The composer's, so that all its times agree. */
+  tz: string
   busy: boolean
   run: (does: Promise<unknown>, said: string) => Promise<void>
   retry: () => void
@@ -23,7 +26,7 @@ export function PostState({
   del: (byHand?: boolean) => Promise<void>
   onClose: () => void
 }) {
-  const { state, tz, canWrite, canFull } = useApp()
+  const { state, canWrite, canFull } = useApp()
   const { go } = useRoute()
   const it = { id: post.id }
   const leave = (to: string) => {

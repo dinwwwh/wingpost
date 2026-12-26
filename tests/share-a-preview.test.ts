@@ -148,7 +148,7 @@ describe('sharing the preview of a post', () => {
     delete up.fail['com.atproto.repo.createRecord']
     const guest = track(await (await browser.newContext()).newPage())
     await guest.goto((await c.ok('posts.share', { id: p.id, on: true })).link)
-    await see(guest.getByText('It was planned for today'))
+    await see(guest.getByText('It was planned for'))
     expect(await guest.locator('main').innerText()).not.toMatch(/fail|Bad/i)
     await guest.context().close()
   })

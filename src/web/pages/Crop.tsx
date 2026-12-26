@@ -63,7 +63,7 @@ export function Crop({
       )
       if (!pic) throw new Error('This photo cannot be cropped here. Try on another device.')
       const name = `${m.name.replace(/\.\w{1,5}$/, '')} cropped.${ext}`
-      return sendWhole(new File([pic], name), signal, () => {}, m)
+      return sendWhole(new File([pic], name), signal, () => {}, { of: m.id, alt: m.alt })
     }
     const made = cut().catch((e) => {
       if (!signal.aborted) throw e

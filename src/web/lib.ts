@@ -385,6 +385,8 @@ export const initial = (name: string) =>
 export const IMAGE_TYPES = 'image/jpeg,image/png,image/gif,image/webp'
 /** What the photo picker offers: an AVIF, as many web pages use, goes up as a JPEG. */
 export const PHOTO_TYPES = `${IMAGE_TYPES},image/avif`
+/** Beside photos and videos: each page of a PDF goes up as a photo. */
+export const PDF_TYPE = 'application/pdf'
 export const VIDEO_TYPES = 'video/mp4,video/quicktime,video/webm'
 
 /** Phone width, where a list's detail sits under the list instead of beside it. */
