@@ -1032,22 +1032,24 @@ describe('publishing a post', () => {
     expect(
       (await c.ok('posts.check', { ...check, media: [{ id: talk.id }], action: 'now' })).problems,
     ).toContain('talk.mp4 is 21:40 long; X takes videos up to 20:00.')
-    // 6 hours on a paid account.
+    // 125 minutes on a paid account.
     up.state.xSubscription = 'Premium'
     await c.ok('channels.test', { id: 'x' })
-    expect(
+    const film = await addFile(c, mp4(7560), 'film.mp4')
+    const onX = async (id: string) =>
       (
         await c.ok('posts.check', {
           channels: ['x'],
           text: 'Talk',
-          media: [{ id: talk.id }],
+          media: [{ id }],
           action: 'now',
         })
-      ).problems,
-    ).toEqual([])
+      ).problems
+    expect(await onX(talk.id)).toEqual([])
+    expect(await onX(film.id)).toEqual(['film.mp4 is 126:00 long; X takes videos up to 125:00.'])
     up.state.xSubscription = 'None'
     await c.ok('channels.test', { id: 'x' })
-    for (const m of [v, talk]) await c.ok('media.remove', { id: m.id })
+    for (const m of [v, talk, film]) await c.ok('media.remove', { id: m.id })
   })
 
   test('a large video goes to Facebook and Mastodon without the server holding it in memory', async () => {
@@ -1480,25 +1482,26 @@ describe('publishing a post', () => {
     await c.ok('posts.remove', { id: p.id })
   })
 
-  test('X out of credits while a photo goes up says to add credits', async () => {
+  test('X out of credits, or at your spending limit, while a photo goes up says what to do', async () => {
     const m = await upload('credits.png')
     // X takes the start of the upload, then refuses the file itself.
-    up.fail['/append'] = {
-      status: 402,
-      body: { title: 'CreditsDepleted' },
-      method: 'POST',
+    for (const no of [
+      { status: 402, body: { title: 'CreditsDepleted' } },
+      { status: 429, body: { type: 'https://api.x.com/2/problems/usage-capped', used: 9, cap: 9 } },
+    ]) {
+      up.fail['/append'] = { ...no, method: 'POST' }
+      const p = await c.ok('posts.save', {
+        channels: ['x'],
+        text: 'No credits',
+        media: [{ id: m.id }],
+        action: 'now',
+      })
+      const failed = await waitForPost(c, p.id, 'failed')
+      expect(failed.targets[0].error).toBe(
+        'X media upload failed: your X API credits are used up, or your spending limit is reached. Add credits or raise the limit at console.x.com.',
+      )
+      await c.ok('posts.remove', { id: p.id })
     }
-    const p = await c.ok('posts.save', {
-      channels: ['x'],
-      text: 'No credits',
-      media: [{ id: m.id }],
-      action: 'now',
-    })
-    const failed = await waitForPost(c, p.id, 'failed')
-    expect(failed.targets[0].error).toBe(
-      'X media upload failed: your X API credits are used up. Add credits at console.x.com.',
-    )
-    await c.ok('posts.remove', { id: p.id })
   })
 
   test('LinkedIn gets the post with its images and alt text, the thread and first comment as comments, and no character is lost', async () => {

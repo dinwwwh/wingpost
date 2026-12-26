@@ -388,12 +388,14 @@ export function instagramPosting(meta: MetaApi) {
           'Instagram post',
         )
         ids[0] = r.id
-        const bare = r.config_issue === 'CAPTION_NOT_ATTACHED'
-        progress.created(
-          0,
-          ids[0],
-          bare ? 'The caption was left off. Add it in the Instagram app.' : undefined,
-        )
+        // It can go out without a part of it, and says so only here.
+        const bare =
+          r.config_issue === 'CAPTION_NOT_ATTACHED'
+            ? 'The caption was left off. Add it in the Instagram app.'
+            : r.caption_add_on_attachment_status
+              ? 'The poll was left off, and cannot be added later. To have it, delete the post and post it again.'
+              : undefined
+        progress.created(0, ids[0], bare)
       }
       // The first comment, under the post.
       if (comment && !ids[1]) {

@@ -148,9 +148,13 @@ async function send(
         503,
       ),
     )
-  if (res.status === 402)
+  // Not a limit that passes in minutes, though it can come as a 429 too.
+  if (
+    res.status === 402 ||
+    (res.status === 429 && (await res.clone().text()).includes('usage-capped'))
+  )
     throw new ApiError(
-      `${what} failed: your X API credits are used up. Add credits at console.x.com.`,
+      `${what} failed: your X API credits are used up, or your spending limit is reached. Add credits or raise the limit at console.x.com.`,
       402,
     )
   // X's own words name a "Project", not the package to choose.
@@ -339,7 +343,7 @@ export const x: Platform = {
     maxSide: 8192,
     maxGifBytes: 15_000_000,
     videoTypes: ['video/mp4', 'video/quicktime'],
-    // 6 hours on a paid account (see test).
+    // 125 minutes on a paid account (see test).
     maxVideoSeconds: 1200,
   },
 
@@ -364,7 +368,7 @@ export const x: Platform = {
       // The link is to a 48 px copy; this size is 200 px.
       picture: r.data.profile_image_url?.replace('_normal.', '_200x200.'),
       limit: paid ? 25_000 : undefined,
-      media: paid ? { maxVideoSeconds: 6 * 3600 } : undefined,
+      media: paid ? { maxVideoSeconds: 125 * 60 } : undefined,
     }
   },
 
