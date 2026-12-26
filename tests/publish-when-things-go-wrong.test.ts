@@ -392,6 +392,71 @@ describe('a post is never sent twice', () => {
     },
   )
 
+  test('a post that may be out settles by itself: Wingpost looks again a while later', async () => {
+    up.clear()
+    const wall = { method: 'POST', times: 1 }
+    const lookNow = () => {
+      using db = serverDb(s)
+      db.run("UPDATE jobs SET run_at = 0 WHERE kind = 'post.look' AND status = 'pending'")
+    }
+    const looks = (id: string) => {
+      using db = serverDb(s)
+      return db
+        .query(
+          "SELECT count(*) n FROM jobs WHERE kind = 'post.look' AND payload LIKE ? AND status = 'pending'",
+        )
+        .get(`%${id}%`) as { n: number }
+    }
+    // Facebook made it, but its answer was lost and its list does not have it yet.
+    up.state.behind = true
+    up.fail['/555/feed'] = { ...wall, status: 0, body: null, lost: true }
+    const text = 'There all along'
+    const { id } = await c.ok('posts.save', { channels: ['facebook'], text, action: 'now' })
+    expect((await final(id, 'failed')).failReason).toContain('Not sure Facebook got the post')
+    // Still not listed: it looks once more later.
+    lookNow()
+    await until(
+      async () => up.find((r) => r.path.endsWith('/555/feed') && r.method === 'GET').length > 1,
+    )
+    await until(async () => looks(id).n === 1)
+    expect((await c.ok('posts.get', { id })).failReason).toContain('Not sure Facebook got the post')
+    up.state.behind = false
+    lookNow()
+    const out = await final(id, 'published')
+    expect(out.targets[0].remoteUrl).toContain('facebook.com')
+    const sent = (words: string) =>
+      up.find(
+        (r) =>
+          r.path.endsWith('/555/feed') &&
+          r.method === 'POST' &&
+          JSON.stringify(r.body).includes(words),
+      )
+    expect(sent(text)).toHaveLength(1)
+
+    // It never made this one: after an hour it says so, and leaves sending it to the person.
+    up.state.behind = true
+    up.fail['/555/feed'] = { ...wall, status: 200, body: '' }
+    const p = await c.ok('posts.save', {
+      channels: ['facebook'],
+      text: 'Lost for good',
+      action: 'now',
+    })
+    await final(p.id, 'failed')
+    using db = serverDb(s)
+    db.run('UPDATE post_targets SET sent_at = sent_at - 7200000 WHERE post_id = ?', [p.id])
+    lookNow()
+    await until(
+      async () =>
+        (await c.ok('posts.get', { id: p.id })).failReason ===
+        'Facebook never got the post. Use Retry to send it.',
+    )
+    expect(sent('Lost for good')).toHaveLength(1)
+    expect(looks(p.id).n).toBe(0)
+    await c.ok('posts.retry', { id: p.id })
+    await final(p.id, 'published')
+    expect(sent('Lost for good')).toHaveLength(2)
+  })
+
   test('a video Facebook never answered for stays "Not sure": its lists may leave out reels', async () => {
     const media = [{ id: (await uploadMp4(c)).id }]
     up.fail['/555/videos'] = { status: 200, body: '', method: 'POST', times: 1 }

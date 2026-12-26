@@ -767,7 +767,7 @@ export const ATTEMPTS = 8
  * post's own change: on a full disk or in a power cut it would else say Scheduled and never go out.
  * `atOnce`: not from the queue.
  */
-const queuePublish = (inst: Instance, id: string, at: Date, atOnce = false) =>
+export const queuePublish = (inst: Instance, id: string, at: Date, atOnce = false) =>
   inst.jobs.enqueue(
     'post.publish',
     { postId: id, atOnce },

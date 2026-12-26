@@ -20,6 +20,7 @@ import { channels as channelTable, posts, postTargets } from '../schema'
 import { zoned } from '../time'
 import { auditPost, snip } from './audit'
 import * as channels from './channels'
+import { lookLater } from './look-again'
 import {
   dueBeforeRestore,
   find as findLost,
@@ -610,18 +611,20 @@ export function markFailed(inst: Instance, postId: string, reason: string) {
       .set({ status: 'failed' })
       .where(and(eq(postTargets.postId, postId), eq(postTargets.status, 'pending')))
       .run()
+    const unsure = !!tx.select().from(postTargets).where(maybeOut).get()
     const r = tx
       .update(posts)
       .set({
         status: 'failed',
         failReason: reason,
         // One that may be out is looked at first, as above.
-        ...(tx.select().from(postTargets).where(maybeOut).get() && { updatedAt: inst.now() }),
+        ...(unsure && { updatedAt: inst.now() }),
       })
       .where(and(eq(posts.id, postId), ne(posts.status, 'published')))
       .returning({ id: posts.id })
       .get()
     if (!r) return
+    if (unsure) lookLater(inst, postId)
     auditPost(inst, null, 'post.failed', getPost(inst, postId), reason.split('\n')[0].slice(0, 200))
     repeatFailed(inst, postId)
   })
