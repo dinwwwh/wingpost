@@ -13,6 +13,7 @@ import { type TarSource, tarStream } from '../core/tar'
 import { PLATFORMS, said } from './platforms'
 import { cut } from './platforms/count'
 import { inbox, metrics } from './schema'
+import { calendar } from './services/calendar-link'
 import * as channels from './services/channels'
 import * as mcp from './services/mcp'
 import { signInAt, signInRoute } from './services/mcp-sign-in'
@@ -246,6 +247,20 @@ const routes: HttpRoute[] = [
       return deny(actor ? 403 : 401, 'Export needs full access')
     exported(inst, actor)
     return exportAll(inst)
+  },
+
+  // Calendar apps cannot sign in: the link itself is the key.
+  ({ inst, path }) => {
+    const sig = path.match(/^calendar\/(\w+)\.ics$/)?.[1]
+    if (!sig) return
+    const text = calendar(inst, sig)
+    if (!text) return deny(404, 'This link does not work any more.')
+    return new Response(text, {
+      headers: {
+        'content-type': 'text/calendar; charset=utf-8',
+        'cache-control': 'private, no-store',
+      },
+    })
   },
 
   ({ inst, path }) => {

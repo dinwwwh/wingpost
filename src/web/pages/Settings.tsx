@@ -8,6 +8,7 @@ import { act, CopyButton, toast } from '../ui'
 import { Access } from './Access'
 import { Activity } from './Activity'
 import { Backup } from './Backup'
+import { CalendarLink } from './CalendarLink'
 import { ChannelsPanel } from './Channels'
 import { Feeds } from './Feeds'
 import { Groups } from './Groups'
@@ -192,6 +193,7 @@ function General() {
       <Notifications />
       {canFull && <ProblemHook />}
       {canDraft && <AnyPage />}
+      {canFull && <CalendarLink />}
       {canFull && <Feeds />}
     </>
   )
