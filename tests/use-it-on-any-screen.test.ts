@@ -1,0 +1,689 @@
+// The web app on phones, tablets and big screens, in light and dark, and for people who see or type otherwise.
+import { describe, expect, test } from 'bun:test'
+
+import { devices, type Locator } from 'playwright'
+
+import { browser, errors, gone, login, openBrowser, s, see, shot, track, up } from './browser'
+import {
+  connectAll,
+  cutOff,
+  serverDb,
+  signIn,
+  startServer,
+  until,
+  uploadPng,
+  waitForPost,
+} from './harness'
+
+openBrowser()
+
+describe('the app on any screen', () => {
+  test('on an iPhone, text fields are big enough that Safari does not zoom in on them', async () => {
+    await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')
+    const ctx = await browser.newContext({ ...devices['iPhone 13'] })
+    const page = track(await ctx.newPage())
+    await login(page, 'full', 'iPhone')
+    const sizes = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll('input:not([type=checkbox]), select, textarea')].map((e) =>
+          parseFloat(getComputedStyle(e).fontSize),
+        ),
+      )
+    await page.goto(s.base + 'settings/general')
+    await see(page.locator('input.input'))
+    expect(Math.min(...(await sizes()))).toBe(16)
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    await see(page.locator('#cm-text'))
+    expect(Math.min(...(await sizes()))).toBe(16)
+    await ctx.close()
+  })
+
+  test('every screen fits the smallest phone, with nothing cut off at the side', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    // Every screen has something on it, with a long word (as in a link): a published post with a
+    // reply, a scheduled post, and a file with a long name.
+    const word = 'y'.repeat(80)
+    const p = await api.ok('posts.save', { channels: ['x'], text: `Long ${word}`, action: 'now' })
+    const got = await waitForPost(api, p.id, 'published')
+    up.state.xMentions = [
+      {
+        id: '990',
+        text: `Reply ${word}\nOn a second line`,
+        author_id: '7',
+        conversation_id: got.targets[0].remoteId,
+        created_at: new Date().toISOString(),
+      },
+    ]
+    await api.ok('inbox.sync')
+    await api.ok('posts.save', {
+      channels: ['x', 'bluesky'],
+      text: `Later ${word}`,
+      action: 'schedule',
+      scheduledAt: new Date(Date.now() + 3600_000),
+    })
+    await uploadPng(api, `${word}.png`, '')
+    // Names people type, as one long word: a group, a token and this session.
+    const group = await api.ok('groups.save', { name: 'g'.repeat(40), channels: ['x', 'bluesky'] })
+    await api.ok('tokens.create', { name: 't'.repeat(80), scope: 'draft' })
+    const phone = devices['iPhone SE']
+    const ctx = await browser.newContext({ ...phone })
+    const page = track(await ctx.newPage())
+    await login(page, 'full', 's'.repeat(80))
+    const cut = () => cutOff(page, phone.viewport.width)
+    const screens = ['queue', 'media', 'inbox', 'analytics']
+    screens.push(
+      ...['general', 'channels', 'mcp', 'access', 'activity', 'backup'].map((t) => `settings/${t}`),
+    )
+    for (const path of ['', ...screens]) {
+      await page.goto(new URL(path, s.base).toString())
+      await see(page.locator('h1'))
+      await page.waitForTimeout(300)
+      expect({ path, cut: await cut() }).toEqual({ path, cut: [] })
+    }
+    // Adding an account, and each step of a setup guide (with its long callback URL).
+    await page.goto(new URL('settings/channels', s.base).toString())
+    await page.getByRole('button', { name: 'Add account' }).click()
+    await page.waitForTimeout(300)
+    expect({ path: 'add account', cut: await cut() }).toEqual({ path: 'add account', cut: [] })
+    await page.keyboard.press('Escape')
+    await page.locator('.prow-main', { hasText: 'Facebook' }).click()
+    await page.getByRole('button', { name: 'Step-by-step guide' }).click()
+    const next = page.getByRole('dialog').getByRole('button', { name: /^(Next|Done)$/ })
+    for (let step = 1; await next.isVisible(); step++) {
+      await page.waitForTimeout(300)
+      expect({ path: `guide ${step}`, cut: await cut() }).toEqual({
+        path: `guide ${step}`,
+        cut: [],
+      })
+      await next.click()
+    }
+    // The composer, with a long post on many channels.
+    await page.goto(s.base)
+    await page.getByRole('button', { name: 'New post' }).first().click()
+    await page
+      .getByRole('dialog')
+      .locator('textarea')
+      .first()
+      .fill('A long word: ' + 'x'.repeat(80))
+    await page.waitForTimeout(300)
+    expect({ path: 'composer', cut: await cut() }).toEqual({ path: 'composer', cut: [] })
+    // A file's details, and a conversation.
+    await page.goto(new URL('media', s.base).toString())
+    await page.locator('.mtile').first().click()
+    await see(page.locator('.med-name'), word)
+    expect({ path: 'file', cut: await cut() }).toEqual({ path: 'file', cut: [] })
+    await page.goto(new URL('inbox', s.base).toString())
+    await page.locator('.th', { hasText: 'Reply' }).click()
+    await see(page.locator('.ib-thread'), 'Reply')
+    await page.waitForTimeout(300)
+    expect({ path: 'conversation', cut: await cut() }).toEqual({ path: 'conversation', cut: [] })
+    // A reply keeps its line breaks.
+    expect(await page.locator('.bubble').first().innerText()).toEndWith('\nOn a second line')
+    await ctx.close()
+    await api.ok('groups.remove', { id: group.id })
+  })
+
+  test('on a phone, many accounts with long names fit, and a post shows every channel it goes to', async () => {
+    const s = await startServer({ upstream: up.url })
+    const api = await signIn(s, 'full', 'API')
+    await api.ok('settings.finishSetup')
+    for (let i = 0; i < 15; i++) await api.ok('channels.add', { platform: 'bluesky' })
+    const db = serverDb(s)
+    db.run(
+      `UPDATE channels SET account_name = 'Me', account_handle = '@' || replace(hex(zeroblob(20)), '0', 'y')
+       WHERE platform = 'bluesky'`,
+    )
+    db.close()
+    const ids = (await api.ok('state')).channels.map((c: { id: string }) => c.id)
+    await api.ok('groups.save', { name: 'Everyone', channels: ids })
+    await api.ok('posts.save', { channels: ids, text: 'To everyone', action: 'draft' })
+    const phone = devices['iPhone SE']
+    const ctx = await browser.newContext({ ...phone })
+    const page = track(await ctx.newPage())
+    await page.goto(s.base)
+    await page.locator('#code-in').fill(await s.code('full', 'Phone'))
+    await page.getByRole('button', { name: 'Unlock workspace' }).click()
+    await gone(page.locator('#code-in'))
+    const cut = () => cutOff(page, phone.viewport.width)
+    await page.goto(new URL('queue', s.base).toString())
+    await page.getByRole('button', { name: /^Drafts/ }).click()
+    await see(page.locator('.qr-meta .tile'))
+    expect(await cut()).toEqual([])
+    // The composer, and why the post cannot go out yet.
+    await page.locator('.qrow').click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Schedule' }).click()
+    await see(page.getByRole('alert'), 'is not set up yet')
+    expect(await cut()).toEqual([])
+    await page.goto(new URL('settings/channels', s.base).toString())
+    await see(page.locator('.prow-name'))
+    expect(await cut()).toEqual([])
+    await ctx.close()
+    await s.stop()
+  })
+
+  test('with the page zoomed in four times, the buttons scroll away, so there is room to write', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    // What a window of 1280 by 1024 holds at 400%.
+    const ctx = await browser.newContext({ viewport: { width: 320, height: 256 } })
+    const page = track(await ctx.newPage())
+    await login(page, 'full', 'Zoomed in')
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const text = page.locator('#cm-text')
+    await text.fill('Hello')
+    await text.evaluate((e) => e.scrollIntoView({ block: 'center' }))
+    const seen = await text.evaluate((e) => {
+      const r = e.getBoundingClientRect()
+      return [r.top + 5, r.bottom - 5].map((y) => document.elementFromPoint(r.left + 20, y) === e)
+    })
+    expect(seen).toEqual([true, true])
+    await page.getByRole('button', { name: 'Save draft' }).click()
+    await see(page.locator('.toast'), 'Draft saved')
+    await ctx.close()
+  })
+
+  test('on a phone, a posting time being added shows whole, and a week of dates in Analytics never run together', async () => {
+    const api = await signIn(s, 'full', 'API')
+    await connectAll(api)
+    await api.ok('settings.finishSetup')
+    const ctx = await browser.newContext({ ...devices['iPhone SE'], locale: 'en-US' })
+    const page = track(await ctx.newPage())
+    await login(page, 'full', 'Small phone')
+    // 11:45 shows as 11:45 AM, not cut to "1:45 AM": the field is as wide as what it holds.
+    await page.goto(new URL('queue', s.base).toString())
+    await page.getByRole('button', { name: 'Posting times' }).click()
+    await page.getByRole('button', { name: 'Add time' }).first().click()
+    const field = page.getByLabel(/^New time for/)
+    await field.fill('11:45')
+    const short = await field.evaluate((e: HTMLInputElement) => {
+      const c = e.cloneNode() as HTMLInputElement
+      c.style.width = ''
+      c.value = e.value
+      e.after(c)
+      const need = c.offsetWidth - e.offsetWidth
+      c.remove()
+      return need
+    })
+    expect(short).toBeLessThanOrEqual(0)
+    await page.keyboard.press('Escape')
+    // Each date shown under the week's chart ends before the next one starts.
+    await page.goto(new URL('analytics', s.base).toString())
+    await page.getByRole('button', { name: '7 days' }).click()
+    await see(page.locator('.xax span'))
+    const overlaps = await page.evaluate(() => {
+      const r = document.createRange()
+      const boxes = [...document.querySelectorAll('.xax span')]
+        .filter((e) => e.textContent.trim() && getComputedStyle(e).visibility !== 'hidden')
+        .map((e) => {
+          r.selectNodeContents(e)
+          const b = r.getBoundingClientRect()
+          return { t: e.textContent, left: b.left, right: b.right }
+        })
+      return boxes.filter((b, i) => i && boxes[i - 1].right + 2 > b.left).map((b) => b.t)
+    })
+    expect(overlaps).toEqual([])
+    await ctx.close()
+  })
+
+  test('between a phone and a laptop, the top bar fits, with New post in view', async () => {
+    // A Draft session has the widest bar: its access label as well as New post.
+    const page = track(await browser.newPage({ viewport: { width: 1024, height: 700 } }))
+    // Just before the last hour the calendar shows ends: the line for now stays inside it.
+    await page.clock.setFixedTime(new Date(new Date().toISOString().slice(0, 10) + 'T21:54+07:00'))
+    await login(page, 'draft', 'Tablet')
+    await see(page.locator('.now'))
+    for (const width of [641, 700, 768, 834, 900, 1000]) {
+      await page.setViewportSize({ width, height: 700 })
+      await see(page.getByRole('button', { name: 'New post', exact: true }))
+      expect({ width, cut: await cutOff(page, width) }).toEqual({ width, cut: [] })
+    }
+    await page.close()
+  })
+
+  test('on a phone held sideways or a tablet, there is room to write and what you open comes into view', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    await connectAll(c)
+    const p = await c.ok('posts.save', { channels: ['x'], text: 'Hello', action: 'now' })
+    up.state.xMentions = [
+      {
+        id: '975',
+        text: 'Hello from the side',
+        author_id: '7',
+        conversation_id: (await waitForPost(c, p.id, 'published')).targets[0].remoteId,
+        created_at: new Date().toISOString(),
+      },
+    ]
+    await c.ok('inbox.sync')
+    await uploadPng(c, 'side.png', '')
+    const page = track(await browser.newPage({ viewport: { width: 740, height: 330 } }))
+    await login(page, 'full', 'Sideways')
+    // How much of it is on screen, not counting what a box that scrolls hides.
+    const inView = (l: Locator) =>
+      l.evaluate(
+        (el) =>
+          new Promise<number>((ok) =>
+            new IntersectionObserver(([x], o) => {
+              o.disconnect()
+              ok(x.intersectionRect.height)
+            }).observe(el),
+          ),
+      )
+    await page.getByRole('button', { name: 'New post' }).first().click()
+    await page.locator('#cm-text').click()
+    await until(async () => (await inView(page.locator('#cm-text'))) > 150)
+    const send = page.getByRole('dialog').getByRole('button', { name: 'Publish now' })
+    await send.scrollIntoViewIfNeeded()
+    expect(await inView(send)).toBeGreaterThan(20)
+    await page.keyboard.press('Escape')
+    // The newest conversation is open already, under the list: a tap on it brings it into view.
+    await page.getByRole('button', { name: /^Inbox/ }).click()
+    await page.locator('.th', { hasText: 'Hello from the side' }).click()
+    await until(async () => (await inView(page.locator('.ib-head'))) > 40)
+    await page.getByRole('button', { name: 'Media' }).click()
+    const file = page.locator('.mtile', { hasText: 'side.png' })
+    await file.click()
+    await until(async () => (await inView(page.locator('.med-prev'))) > 100)
+    await file.click()
+    await until(async () => (await inView(page.locator('.med-prev'))) > 100)
+    // On a tablet the Settings tabs sit in one row, not a column over the page.
+    await page.setViewportSize({ width: 768, height: 1024 })
+    await page.getByRole('button', { name: 'Settings' }).click()
+    await see(page.locator('.set-body .card'))
+    expect((await page.locator('.set-nav').boundingBox())!.height).toBeLessThan(60)
+    await page.close()
+  })
+
+  test('phone layout uses the bottom tab bar', async () => {
+    const ctx = await browser.newContext({ ...devices['iPhone 13'] })
+    const page = track(await ctx.newPage())
+    await login(page, 'draft', 'iPhone')
+    const nav = page.locator('.e-nav')
+    await see(nav)
+    const box = (await nav.boundingBox())!
+    expect(box.y + box.height).toBeGreaterThan(page.viewportSize()!.height - 2)
+    await shot(page, '10-phone-calendar')
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    await see(page.getByRole('dialog').getByRole('button', { name: 'Save draft' }))
+    expect(await page.getByRole('dialog').getByRole('button', { name: 'Schedule' }).count()).toBe(0)
+    await see(page.getByRole('dialog'), 'This session can save drafts only.')
+    await shot(page, '11-phone-composer')
+    // Settings: the open tab scrolls into view, and only one line sits under the tabs.
+    await page.goto(new URL('settings/backup', s.base).toString())
+    const tab = page.locator('.set-nav').getByRole('button', { name: 'Backup' })
+    await see(tab)
+    await until(async () => {
+      const b = (await tab.boundingBox())!
+      return b.x >= 0 && b.x + b.width <= page.viewportSize()!.width + 1
+    })
+    expect(
+      await page.locator('.set-nav').evaluate((el) => getComputedStyle(el).borderBottomWidth),
+    ).toBe('0px')
+    await ctx.close()
+  })
+
+  test('on an iPhone that stops at iOS 16, the app opens and every screen shows', async () => {
+    const page = await browser.newPage(devices['iPhone X'])
+    // What Safari got after 16.4, as far as an app may use it.
+    await page.addInitScript(() => {
+      const newer: [any, string[]][] = [
+        [URL, ['parse', 'canParse']],
+        [Map, ['groupBy']],
+        [Object, ['groupBy']],
+        [Promise, ['withResolvers', 'try']],
+        [AbortSignal, ['any']],
+        [RegExp, ['escape']],
+        [Set.prototype, ['union', 'intersection', 'difference', 'isSubsetOf']],
+        [Object.getPrototypeOf(Object.getPrototypeOf([].values())), ['map', 'filter', 'toArray']],
+        [Uint8Array.prototype, ['toHex', 'toBase64']],
+        [Uint8Array, ['fromHex', 'fromBase64']],
+        [Response.prototype, ['bytes']],
+        [Blob.prototype, ['bytes']],
+        [ReadableStream.prototype, ['values', Symbol.asyncIterator as any]],
+        [URLSearchParams.prototype, ['size']],
+        [Element.prototype, ['checkVisibility']],
+        [HTMLElement.prototype, ['showPopover', 'hidePopover', 'togglePopover', 'popover']],
+        [HTMLDialogElement.prototype, ['requestClose']],
+        [Document.prototype, ['startViewTransition']],
+        [window, ['Iterator', 'CloseWatcher', 'navigation', 'scheduler', 'requestIdleCallback']],
+      ]
+      for (const [on, names] of newer) for (const n of names) delete on[n]
+    })
+    const wrong: string[] = []
+    page.on('pageerror', (e) => wrong.push(String(e)))
+    try {
+      const c = await signIn(s)
+      await c.ok('settings.finishSetup')
+      const p = await c.ok('posts.save', { channels: [], text: 'From long ago', action: 'draft' })
+      await login(page, 'full', 'Old iPhone')
+      for (const [path, shows] of [
+        ['calendar', '.cal-agenda'],
+        ['queue', '.queue'],
+        ['inbox', '.ib'],
+        ['analytics', '.an'],
+        ['media', '.med'],
+        ['settings/general', '.set'],
+        ['settings/mcp', '.set'],
+      ]) {
+        await page.goto(s.base + path)
+        await see(page.locator(shows))
+      }
+      // A post's link opens it, and the rest of the address stays.
+      await page.goto(`${s.base}calendar?d=2030-06-16&post=${p.id}`)
+      await see(page.getByRole('dialog'), 'From long ago')
+      expect(new URL(page.url()).search).toBe('?d=2030-06-16')
+      expect(wrong).toEqual([])
+    } finally {
+      await page.close()
+    }
+  })
+
+  test('on a phone, toasts show their whole message one above the other, above the tab bar, and an error has no check mark', async () => {
+    await (await signIn(s, 'full', 'API')).ok('settings.finishSetup')
+    const ctx = await browser.newContext({
+      ...devices['iPhone 13'],
+      viewport: { width: 375, height: 812 },
+      deviceScaleFactor: 1,
+    })
+    const page = track(await ctx.newPage())
+    // An iPhone with a home bar.
+    const cdp = await ctx.newCDPSession(page)
+    await cdp.send('Emulation.setSafeAreaInsetsOverride' as any, { insets: { bottom: 34 } })
+    await login(page, 'full', 'Phone')
+    await page.goto(s.base + 'settings/general')
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    const ok = page.locator('.toast', { hasText: 'Settings saved' })
+    await see(ok)
+    await ctx.setOffline(true)
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    const err = page.locator('.toast', { hasText: "Can't reach Wingpost" })
+    await see(err)
+    await page.waitForTimeout(300)
+    const a = (await ok.boundingBox())!
+    const b = (await err.boundingBox())!
+    const bar = (await page.locator('.e-nav').boundingBox())!
+    // Wrapped, not cut off.
+    expect(await err.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true)
+    expect(b.x).toBeGreaterThanOrEqual(0)
+    expect(b.x + b.width).toBeLessThanOrEqual(375)
+    // One above the other.
+    expect(a.y + a.height <= b.y || b.y + b.height <= a.y).toBe(true)
+    // Above the tab bar.
+    expect(Math.max(a.y + a.height, b.y + b.height)).toBeLessThanOrEqual(bar.y)
+    // The error has its own mark.
+    expect(await err.locator('svg').innerHTML()).not.toBe(await ok.locator('svg').innerHTML())
+    await ctx.setOffline(false)
+    await ctx.close()
+  })
+
+  test('on a phone, Back closes an open post, toasts clear its buttons, and the week looked at and a reply being written are kept', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    await connectAll(c)
+    const p = await c.ok('posts.save', { channels: ['x'], text: 'Back reply', action: 'now' })
+    const conv = (await waitForPost(c, p.id, 'published')).targets[0].remoteId
+    up.state.xMentions = [
+      {
+        id: '980',
+        text: 'Back question',
+        author_id: '7',
+        conversation_id: conv,
+        created_at: new Date().toISOString(),
+      },
+    ]
+    await c.ok('inbox.sync')
+    const draft = await c.ok('posts.save', {
+      channels: ['bluesky'],
+      text: 'Back draft',
+      action: 'draft',
+    })
+    const ctx = await browser.newContext({ ...devices['iPhone 13'], deviceScaleFactor: 1 })
+    const page = track(await ctx.newPage())
+    // An iPhone with a home bar.
+    const cdp = await ctx.newCDPSession(page)
+    await cdp.send('Emulation.setSafeAreaInsetsOverride' as any, { insets: { bottom: 34 } })
+    try {
+      await login(page, 'full', 'Phone')
+      const range = page.locator('.cal-range')
+      await see(range)
+      const first = await range.textContent()
+      await page.getByRole('button', { name: 'Next week' }).click()
+      await until(async () => (await range.textContent()) !== first)
+      const later = await range.textContent()
+      // Back with a new post open closes it, and stays on the calendar.
+      await page.getByRole('button', { name: 'New post', exact: true }).click()
+      await page.getByLabel('Post text').fill('Half a thought')
+      await page.goBack()
+      await gone(page.getByRole('dialog'))
+      expect(await range.textContent()).toBe(later)
+      // Another tab and Back: the same week.
+      await page
+        .getByRole('button', { name: /^Queue/ })
+        .first()
+        .click()
+      await see(page.locator('.e-pt', { hasText: 'Queue' }))
+      await page.goBack()
+      await see(range)
+      expect(await range.textContent()).toBe(later)
+      // A draft opened again after closing it by accident says so in a toast at the top, clear of
+      // its buttons at the bottom.
+      await page.goto(s.base + 'queue?filter=draft')
+      const row = page.locator('.qrow', { hasText: 'Back draft' })
+      await row.click()
+      await page.getByLabel('Post text').fill('Changed words')
+      await page.keyboard.press('Escape')
+      await gone(page.getByRole('dialog'))
+      await row.click()
+      await see(page.locator('.toast'), 'Restored your unsaved changes')
+      await page.waitForTimeout(400)
+      const covered = await page.evaluate(
+        () =>
+          [...document.querySelectorAll('.cm-foot button')].filter((b) => {
+            const r = b.getBoundingClientRect()
+            return !b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+          }).length,
+      )
+      expect(covered).toBe(0)
+      await page.keyboard.press('Escape')
+      await gone(page.getByRole('dialog'))
+      // A reply being written survives a look at another tab.
+      await page
+        .getByRole('button', { name: /^Inbox/ })
+        .first()
+        .click()
+      await page.locator('.th', { hasText: 'Back question' }).click()
+      await page.locator('#reply-in').fill('A long answer')
+      await page
+        .getByRole('button', { name: /^Queue/ })
+        .first()
+        .click()
+      await see(page.locator('.e-pt', { hasText: 'Queue' }))
+      await page.goBack()
+      await page.locator('.th', { hasText: 'Back question' }).click()
+      expect(await page.locator('#reply-in').inputValue()).toBe('A long answer')
+    } finally {
+      await c.ok('posts.remove', { id: draft.id })
+      await ctx.close()
+    }
+  })
+
+  test('every screen passes an accessibility check, on a computer and on a phone', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    await connectAll(c)
+    const axe = await Bun.file(require.resolve('axe-core/axe.min.js')).text()
+    // A channel still waiting for its keys, picked: its chip sits on the picked row's colour.
+    const fresh = await c.ok('channels.add', { platform: 'discord' })
+    // A post X will not take down: its Delete stays open with Try again.
+    const stuck = await c.ok('posts.save', { channels: ['x'], text: 'Still up', action: 'now' })
+    await waitForPost(c, stuck.id, 'published')
+    up.fail['api.x.com/2/tweets/'] = { status: 403, body: { title: 'Forbidden' }, method: 'DELETE' }
+    await c.ok('posts.remove', { id: stuck.id })
+    await until(
+      async () => (await c.ok('posts.get', { id: stuck.id })).targets[0].takedown === 'failed',
+    )
+    const screens = [
+      '',
+      'queue',
+      'inbox',
+      'analytics',
+      'media',
+      `settings/channels?ch=${fresh.id}`,
+      `?post=${stuck.id}`,
+    ]
+    for (const tab of ['general', 'channels', 'mcp', 'access', 'activity', 'backup'])
+      screens.push(`settings/${tab}`)
+    const found: string[] = []
+    for (const viewport of [
+      { width: 1280, height: 800 },
+      { width: 390, height: 844 },
+    ]) {
+      // The app lets only its own scripts run, so the checker needs that lifted.
+      const page = track(await browser.newPage({ viewport, bypassCSP: true }))
+      await login(page, 'full', 'Checker')
+      for (const screen of [...screens, 'month', 'new post']) {
+        if (screen === 'month') {
+          await page.goto(s.base)
+          await page
+            .getByRole('group', { name: 'Calendar view' })
+            .getByRole('button', { name: 'Month' })
+            .click()
+          await see(page.locator('.mday-out'))
+        } else if (screen === 'new post') {
+          await page.goto(s.base + 'queue')
+          await page
+            .getByRole('button', { name: /New post/ })
+            .first()
+            .click()
+          await see(page.locator('.cm-prev'))
+        } else await page.goto(s.base + screen)
+        if (screen.startsWith('?post=')) await see(page.getByRole('button', { name: 'Try again' }))
+        await page.waitForLoadState('networkidle')
+        await page.addScriptTag({ content: axe })
+        // WCAG A and AA. Platform logos (.tile) are exempt from contrast, like any logo.
+        const problems: { id: string; nodes: { target: string[] }[] }[] = await page.evaluate(
+          async () =>
+            (
+              await (window as any).axe.run(
+                { exclude: [['.tile']] },
+                { runOnly: ['wcag2a', 'wcag2aa'] },
+              )
+            ).violations,
+        )
+        for (const v of problems)
+          found.push(
+            `${viewport.width}px /${screen}: ${v.id} at ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`,
+          )
+      }
+      await page.close()
+    }
+    await c.ok('channels.remove', { id: fresh.id })
+    delete up.fail['api.x.com/2/tweets/']
+    await c.ok('posts.remove', { id: stuck.id })
+    expect(found).toEqual([])
+  })
+
+  test('in Windows high contrast, the open tab, what is picked and what is on still stand out', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await c.ok('settings.finishSetup')
+    await connectAll(c)
+    const ctx = await browser.newContext({ forcedColors: 'active' })
+    const page = track(await ctx.newPage())
+    await login(page, 'full', 'High contrast')
+    const back = (l: Locator) => l.first().evaluate((e) => getComputedStyle(e).backgroundColor)
+    const tab = (name: RegExp) => page.locator('.nav').filter({ hasText: name })
+    await see(tab(/Calendar/))
+    expect(await back(tab(/Calendar/))).not.toBe(await back(tab(/Media/)))
+    const view = (name: string) => page.locator('.seg-btn', { hasText: name })
+    expect(await back(view('Week'))).not.toBe(await back(view('Month')))
+    await page.goto(s.base + 'settings/channels')
+    const on = page.getByRole('switch', { name: 'Use Bluesky' })
+    await see(on)
+    // The open account's letters stand out from their tile.
+    const tile = page.locator('.prow-main[aria-pressed=true] .tile')
+    expect(await tile.evaluate((e) => getComputedStyle(e.children[0]).color)).not.toBe(
+      await back(tile),
+    )
+    const lit = await back(on)
+    await on.click()
+    await until(async () => (await back(on)) !== lit)
+    // Off, it keeps an edge to be seen by.
+    expect(await on.evaluate((e) => getComputedStyle(e).borderTopWidth)).toBe('1px')
+    await on.click()
+    await until(async () => (await back(on)) === lit)
+    await ctx.close()
+  })
+
+  test('on a device set to dark the app is dark too, and every word stays readable', async () => {
+    const c = await signIn(s, 'full', 'Night')
+    await connectAll(c)
+    await c.ok('settings.finishSetup')
+    const post = { channels: ['x', 'bluesky'], text: 'Good night', thread: ['Sleep well'] }
+    await c.ok('posts.save', {
+      ...post,
+      action: 'schedule',
+      scheduledAt: new Date(Date.now() + 864e5),
+    })
+    const page = track(
+      await (
+        await browser.newContext({ colorScheme: 'dark', viewport: { width: 1280, height: 900 } })
+      ).newPage(),
+    )
+    await login(page, 'full', 'Night desk')
+    /** Words seen whose colour is too close to what is behind them (under 3:1), and how light the page is. */
+    const look = () =>
+      page.evaluate(() => {
+        const at = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
+        const light = (color: string) => {
+          at.clearRect(0, 0, 1, 1)
+          at.fillStyle = color
+          at.fillRect(0, 0, 1, 1)
+          const [r, g, b, a] = at.getImageData(0, 0, 1, 1).data
+          const lin = [r, g, b].map((x) => ((x / 255 + 0.055) / 1.055) ** 2.4)
+          return { a, l: 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2] }
+        }
+        const behind = (el: Element | null): number => {
+          if (!el) return 1
+          const { a, l } = light(getComputedStyle(el).backgroundColor)
+          return a > 200 ? l : behind(el.parentElement)
+        }
+        const faint = [...document.querySelectorAll('body *')].flatMap((el) => {
+          const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim())
+          if (!own || !el.checkVisibility() || el.closest('.tile, .sr')) return []
+          const [a, b] = [light(getComputedStyle(el).color).l, behind(el)].toSorted((x, y) => y - x)
+          return (a + 0.05) / (b + 0.05) < 3 ? [el.outerHTML.slice(0, 120)] : []
+        })
+        return { faint, page: light(getComputedStyle(document.body).backgroundColor).l }
+      })
+    for (const path of [
+      '',
+      'queue',
+      'media',
+      'inbox',
+      'analytics',
+      'settings/channels',
+      'settings/mcp',
+    ]) {
+      await page.goto(s.base + path)
+      await page.locator('#page-title').waitFor()
+      const { faint, page: paper } = await look()
+      expect({ path, faint, dark: paper < 0.05 }).toEqual({ path, faint: [], dark: true })
+    }
+    await page.goto(`${s.base}queue`)
+    await page.locator('.qrow', { hasText: 'Good night' }).first().click()
+    await see(page.getByRole('dialog'), 'Sleep well')
+    expect((await look()).faint).toEqual([])
+    await shot(page, 'dark')
+    // Set to light, it is light again.
+    await page.emulateMedia({ colorScheme: 'light' })
+    expect((await look()).page).toBeGreaterThan(0.8)
+    await page.context().close()
+  })
+
+  test('no errors in the browser console', () => {
+    expect(errors).toEqual([])
+  })
+})
