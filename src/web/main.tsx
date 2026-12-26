@@ -146,34 +146,39 @@ function Signed() {
   if (st.data && show !== 'all' && !channelsFor(st.data, show)) setShowState('all')
   const { path } = useRoute()
   const tab = path.split('/')[0]
-  // The first load failed (a bad connection, a restarting server): say so, not a blank page.
-  if (!st.data)
-    return unanswered(st) || st.isPaused ? <Unreachable retry={() => void st.refetch()} /> : null
   const s = st.data
-  const scope = s.actor.scope
-  const showChannels = channelsFor(s, show)
-  const ctx: AppCtx = {
-    state: s,
-    scope,
-    canDraft: allows(scope, 'draft'),
-    canWrite: allows(scope, 'write'),
-    canFull: scope === 'full',
-    tz: s.general.timezone,
-    // Calendar and Queue show a group or a channel: a new post made there goes there.
-    compose: (init = {}) =>
-      setComp(
-        showChannels && ['', 'queue'].includes(tab) ? { channels: showChannels, ...init } : init,
-      ),
-    // A deleted group or channel shows every channel again.
-    show: showChannels ? show : 'all',
-    showChannels,
-    setShow: setShowState,
-  }
+  // The same value while nothing in it changed: opening the composer does not draw the page
+  // behind it again, which takes seconds on a slow phone with a full calendar.
+  const ctx = React.useMemo((): AppCtx | null => {
+    if (!s) return null
+    const scope = s.actor.scope
+    const showChannels = channelsFor(s, show)
+    return {
+      state: s,
+      scope,
+      canDraft: allows(scope, 'draft'),
+      canWrite: allows(scope, 'write'),
+      canFull: scope === 'full',
+      tz: s.general.timezone,
+      // Calendar and Queue show a group or a channel: a new post made there goes there.
+      compose: (init = {}) =>
+        setComp(
+          showChannels && ['', 'queue'].includes(tab) ? { channels: showChannels, ...init } : init,
+        ),
+      // A deleted group or channel shows every channel again.
+      show: showChannels ? show : 'all',
+      showChannels,
+      setShow: setShowState,
+    }
+  }, [s, show, tab])
+  // The first load failed (a bad connection, a restarting server): say so, not a blank page.
+  if (!s || !ctx)
+    return unanswered(st) || st.isPaused ? <Unreachable retry={() => void st.refetch()} /> : null
   return (
     <Ctx.Provider value={ctx}>
       {path === 'oauth/authorize' ? (
         <Connect />
-      ) : !s.setupDone && scope === 'full' ? (
+      ) : !s.setupDone && ctx.canFull ? (
         <Setup />
       ) : (
         <>
@@ -194,7 +199,7 @@ const TABS = [
   ['settings', 'Settings', 'gear', Settings],
 ] as const
 
-function Shell() {
+const Shell = React.memo(() => {
   const { path, go } = useRoute()
   const { state, scope, canDraft, compose } = useApp()
   const tab = path.split('/')[0]
@@ -289,7 +294,7 @@ function Shell() {
       </main>
     </div>
   )
-}
+})
 
 // ---- PWA: service worker scoped to the base path ----
 // Where the browser allows one: https, or this computer (localhost, *.localhost, 127.x, [::1]).
