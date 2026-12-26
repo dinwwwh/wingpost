@@ -1825,6 +1825,7 @@ describe('the composer when an answer is lost or the post is deleted', () => {
     const { page, dialog } = await open('Enough', `?post=${p.id}`)
     try {
       await see(dialog.locator('.fail-acts'), 'Retry now')
+      await see(dialog, 'What is out on X stays as it is.')
       await shot(page, 'stop-trying')
       await dialog.getByRole('button', { name: 'Stop trying' }).click()
       await gone(dialog)
@@ -1920,6 +1921,32 @@ describe('the composer when an answer is lost or the post is deleted', () => {
       bluesky.resolve(null)
       await page.close()
     }
+  })
+
+  test('a post that may be out on one channel says which, and what stays as it is', async () => {
+    up10.fail['repo.createRecord'] = { status: 502, body: {}, done: true }
+    up10.fail['repo.getRecord'] = { status: 503, body: {}, times: 1000 }
+    const p = await api.ok('posts.save', {
+      channels: ['bluesky', 'x'],
+      text: 'We open at 9 tomorow',
+      action: 'now',
+    })
+    await until(async () => up10.find((r) => r.path.endsWith('getRecord')).length > 0)
+    await api.ok('settings.setQueuePaused', { paused: true })
+    await waitForPost(api, p.id, 'scheduled')
+    const { page, dialog } = await open('Baker', `?post=${p.id}`)
+    try {
+      await see(dialog, 'It may be out on Bluesky already')
+      await see(dialog, 'What is out on X stays as it is.')
+      await dialog.getByLabel('Post text').fill('We open at 9 tomorrow')
+      await dialog.getByRole('button', { name: 'Schedule', exact: true }).click()
+      await see(dialog, 'This post may already be on Bluesky. Wingpost is still checking')
+    } finally {
+      delete up10.fail['repo.getRecord']
+      await api.ok('settings.setQueuePaused', { paused: false })
+      await page.close()
+    }
+    await waitForPost(api, p.id, 'published')
   })
 
   test('words changed after Publish now lost its answer are not said saved when the post went out', async () => {

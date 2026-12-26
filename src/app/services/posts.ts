@@ -17,6 +17,7 @@ import {
   sql,
 } from 'drizzle-orm'
 
+import { BRAND } from '../../brand'
 import type { Actor } from '../../core/auth/provider'
 import { newId } from '../../core/auth/tokens'
 import { UserError } from '../../core/errors'
@@ -496,7 +497,7 @@ function keepLiveParts(inst: Instance, post: PostRow, input: SaveInput) {
     const refuse = (why: string) =>
       new UserError(
         unsure
-          ? `${on} may have this post already, and Wingpost cannot tell yet: change it once that is clear.`
+          ? `This post may already be on ${on}. ${BRAND.name} is still checking: try again in a few minutes.`
           : why,
         'CONFLICT',
       )
