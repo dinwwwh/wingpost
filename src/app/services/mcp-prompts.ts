@@ -1,0 +1,66 @@
+import { BRAND } from '../../brand'
+import type { Scope } from '../../core/scopes'
+
+/**
+ * Ready-made asks for an assistant. Clients with MCP prompts list them (Claude Code under "/");
+ * for the others, Settings › MCP has them to copy.
+ */
+export type Prompt = {
+  id: string
+  title: string
+  desc: string
+  /** What its tools need: a token with less does not get it. */
+  scope: Scope
+  text: string
+  /** What the person can add, put after `text`. */
+  arg?: { name: string; desc: string; required?: true; before: string }
+}
+
+const TELL = 'Before you write, read some of my published posts (list_posts), to sound like me.'
+
+export const PROMPTS: Prompt[] = [
+  {
+    id: 'plan_week',
+    title: 'Plan my week',
+    desc: 'Ideas for the days with no post yet, then drafts',
+    scope: 'draft',
+    text: `Plan my posts for the next 7 days in ${BRAND.name}. Look at my channels (list_channels), what is planned already (list_posts) and what did well lately (get_analytics). If I have not said what is new this week, ask me first. Then suggest one post for each day that has none. ${TELL} Once I agree, save each as a draft for its day (create_draft).`,
+    arg: { name: 'news', desc: 'What is new this week', before: 'New this week' },
+  },
+  {
+    id: 'turn_into_posts',
+    title: 'Turn this into a post',
+    desc: 'A draft for all your channels, from a link or a text',
+    scope: 'draft',
+    text: `Make a post for my channels in ${BRAND.name} from what I give you below. ${TELL} Look at what each channel takes (list_channels), and give one its own version where that helps. Save it as one draft (create_draft).`,
+    arg: { name: 'source', desc: 'A link or a text', required: true, before: 'Make it from this' },
+  },
+  {
+    id: 'answer_inbox',
+    title: 'Answer my inbox',
+    desc: 'A reply to look over for each conversation that needs one',
+    scope: 'draft',
+    text: `Go through my open conversations in ${BRAND.name} (read_inbox). For each that needs an answer, write a short one that sounds like me (draft_reply), for me to look over and send. Do not guess a fact: ask me. At the end, list the conversations that need no answer, and mark them as done (mark_done) only if I say so.`,
+  },
+  {
+    id: 'what_worked',
+    title: 'What worked?',
+    desc: 'The last 30 days in plain words, and what to try next',
+    scope: 'read',
+    text: `Look at how my posts of the last 30 days did in ${BRAND.name} (get_analytics, list_posts). Tell me in a few plain sentences what did well, what did not, and three things to try next. Say so where there are too few posts to tell.`,
+  },
+  {
+    id: 'describe_photos',
+    title: 'Describe my photos',
+    desc: 'Alt text for files that have none',
+    scope: 'draft',
+    text: `Find the photos and videos in my ${BRAND.name} library that have no alt text (list_media). Look at each (view_media) and describe what it shows in a sentence or two, for people who cannot see it (set_alt_text). Then tell me how many you did.`,
+  },
+]
+
+/** The words of a prompt, with what the person added. */
+export const asked = (p: Prompt, added = '') =>
+  p.arg && added.trim() ? `${p.text}\n\n${p.arg.before}:\n${added.trim()}` : p.text
+
+/** The same to copy, with a place for what is needed. */
+export const toCopy = (p: Prompt) => (p.arg?.required ? `${p.text}\n\n${p.arg.before}:\n` : p.text)

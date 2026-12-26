@@ -555,7 +555,16 @@ async function copy(text: string): Promise<boolean> {
   }
 }
 
-export function CopyButton({ text, className = 'ghost' }: { text: string; className?: string }) {
+export function CopyButton({
+  text,
+  what,
+  className = 'ghost',
+}: {
+  text: string
+  /** What is copied, for a screen reader, where several are in a list. */
+  what?: string
+  className?: string
+}) {
   const [said, setSaid] = React.useState('')
   return (
     <button
@@ -567,6 +576,7 @@ export function CopyButton({ text, className = 'ghost' }: { text: string; classN
       }}
     >
       <Icon n="copy" /> {said || 'Copy'}
+      {what && <span className="sr"> {what}</span>}
     </button>
   )
 }

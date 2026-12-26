@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
+import { PROMPTS, toCopy } from '../../app/services/mcp-prompts'
 import { BRAND } from '../../brand'
 import { useApp } from '../ctx'
 import {
@@ -346,6 +347,25 @@ export function Mcp() {
             <pre className="snip-code">{cl.code}</pre>
           </div>
           {cl.note && <p className="muted small">{cl.note}</p>}
+        </div>
+      </section>
+      <section className="card">
+        <div className="card-h">
+          <h3>What to ask</h3>
+          <p>
+            Copy one and paste it to your assistant. Claude Code also lists them when you type /.
+          </p>
+        </div>
+        <div className="card-b">
+          <div className="tools">
+            {PROMPTS.map((p) => (
+              <div key={p.id} className="tool">
+                <span className="tool-name">{p.title}</span>
+                <span className="grow muted small">{p.desc}</span>
+                <CopyButton text={toCopy(p)} what={p.title} />
+              </div>
+            ))}
+          </div>
         </div>
       </section>
       <section className="card">
