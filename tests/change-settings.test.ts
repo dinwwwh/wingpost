@@ -397,8 +397,25 @@ describe('settings and setup', () => {
       await see(page.locator('.fail-box'), 'Mastodon ended this sign-in. Reconnect the channel.')
       await page.locator('.fail-box').getByRole('button', { name: 'Reconnect Mastodon' }).click()
       await see(page.locator('.tnote-ok'), 'Connected as')
-      expect(await page.locator('.fail-box').count()).toBe(0)
+      // What failed meanwhile can go out from here.
+      const box = page.locator('.fail-box')
+      await see(box, '1 post failed here')
+      await shot(page, 'failed-here')
+      await box.getByRole('button', { name: 'Retry' }).click()
+      await box
+        .getByRole('button', { name: 'Click again to publish 1 post now' })
+        .click({ delay: 500 })
+      await see(page.locator('.toast'), 'Trying 1 post again.')
+      await waitForPost(c, p.id, 'published')
+      await gone(box)
 
+      const scheduledAt = new Date(Date.now() + 864e5)
+      await c.ok('posts.save', {
+        channels: ['mastodon'],
+        text: 'Later',
+        action: 'schedule',
+        scheduledAt,
+      })
       await page.getByRole('button', { name: 'Remove account' }).click()
       await page.getByRole('button', { name: 'Remove Mastodon' }).click()
       await see(

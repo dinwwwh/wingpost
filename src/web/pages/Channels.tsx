@@ -4,7 +4,7 @@ import * as React from 'react'
 
 import { type Feature, FEATURES } from '../../app/platforms/types'
 import { BRAND } from '../../brand'
-import { useApp } from '../ctx'
+import { useApp, useRetryAll, useRoute } from '../ctx'
 import { api, type Channel, orpc, plural, showDetail, whenInText } from '../lib'
 import {
   act,
@@ -439,6 +439,7 @@ function Detail({
           )}
         </div>
       )}
+      {c.enabled && c.status === 'ok' && <FailedHere id={c.id} />}
       {c.enabled && ends && (
         <div className="fail-box">
           <h3>
@@ -544,6 +545,41 @@ function Detail({
       {c.enabled && c.inbox && <InboxEvery c={c} />}
       {canWrite && c.enabled && c.status === 'ok' && <AddToPosts c={c} />}
       {canFull && <Remove c={c} />}
+    </div>
+  )
+}
+
+/** Connected again, say: the posts that failed there meanwhile can go out now. */
+function FailedHere({ id }: { id: string }) {
+  const { state, canWrite } = useApp()
+  const { go } = useRoute()
+  const retryAll = useRetryAll()
+  const { data = [] } = useQuery({
+    ...orpc.posts.list.queryOptions({ input: { status: ['failed'], channels: [id] } }),
+    enabled: canWrite && state.counts.failed > 0,
+  })
+  const ids = data
+    .filter((p) => p.targets.some((t) => t.channelId === id && t.status === 'failed'))
+    .map((p) => p.id)
+  if (!ids.length || !state.counts.failed) return null
+  return (
+    <div className="fail-box">
+      <h3>
+        <Icon n="warn" />
+        <span>{plural(ids.length, 'post')} failed here</span>
+      </h3>
+      <div className="fail-acts">
+        <ConfirmButton
+          className="btn sm"
+          again={`Click again to publish ${plural(ids.length, 'post')} now`}
+          onConfirm={() => void retryAll(ids)}
+        >
+          Retry
+        </ConfirmButton>
+        <button type="button" className="btn sm" onClick={() => go('queue?filter=failed')}>
+          See why
+        </button>
+      </div>
     </div>
   )
 }
