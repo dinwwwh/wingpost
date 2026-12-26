@@ -3,7 +3,7 @@ import * as React from 'react'
 
 import { MAX_ALT, names, orpc } from '../lib'
 import { isLink } from '../sheet'
-import { Icon } from '../ui'
+import { Icon, useUndo } from '../ui'
 import type { M } from '../unsent'
 import { canCrop, Crop } from './Crop'
 import { FindFiles, Thumb, withWords } from './Media'
@@ -28,6 +28,7 @@ export function PostFiles({
   story: boolean
   readOnly: boolean
 }) {
+  const undo = useUndo()
   const [cropping, setCropping] = React.useState<M | null>(null)
   const change = (m: M, to: (m: M) => M[]) =>
     setFiles((all) => all.flatMap((x) => (x.id === m.id ? to(x) : [x])))
@@ -96,13 +97,17 @@ export function PostFiles({
                           ? `Leave ${m.name} out on ${only.name}`
                           : `Remove ${m.name}`
                     }
-                    onClick={() =>
+                    onClick={() => {
                       change(m, (x) =>
                         isOff(x)
                           ? [{ ...x, skip: x.skip!.filter((id) => id !== only!.id) }]
                           : without(x),
                       )
-                    }
+                      if (!isOff(m) && !without(m).length)
+                        undo(`${m.name} removed`, () =>
+                          setFiles((all) => all.filter((x) => x.id !== m.id).toSpliced(i, 0, m)),
+                        )
+                    }}
                   >
                     <Icon n={isOff(m) ? 'plus' : 'x'} />
                   </button>

@@ -38,7 +38,7 @@ import {
   willNot,
   zoned,
 } from '../lib'
-import { act, Icon, Seg, toast, useMinute } from '../ui'
+import { act, Icon, Seg, toast, useMinute, useUndo } from '../ui'
 
 // The week shows 8 AM to 10 PM, and earlier or later hours when a post that week needs them.
 const HSTART = 8,
@@ -260,6 +260,7 @@ export function Calendar() {
     const p = q.data?.find((x) => x.id === dragId)
     if (!p || +postAt(p) !== dragFrom.current) endDrag()
   }, [dragId, q.data])
+  const undo = useUndo()
   async function drop(date: string, time?: string) {
     const id = dragId
     endDrag()
@@ -269,7 +270,14 @@ export function Calendar() {
     // Let go where it was (in the week, its own hour): nothing moved.
     if (date === old.date && (time ?? old.time).slice(0, 2) === old.time.slice(0, 2)) return
     const at = fromZoned(date, time ?? old.time, tz)
-    await act(api.posts.move({ id: p.id, at }), `Moved to ${whenInText(at, tz)}`)
+    const move = (at: Date) => api.posts.move({ id: p.id, at })
+    await act(move(at), () => {
+      const said = `Moved to ${whenInText(at, tz)}`
+      const was = p.scheduledAt
+      // A time gone by cannot be taken again.
+      if (!was || (p.status !== 'draft' && +was < Date.now())) toast(said)
+      else undo(said, () => void act(move(was), `Back to ${whenInText(was, tz)}`))
+    })
   }
   const dragProps = (p: (typeof posts)[number]) => ({
     draggable: !p.again && canChangePost(scope, p.status),

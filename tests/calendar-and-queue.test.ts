@@ -716,6 +716,13 @@ describe('the calendar and the queue', () => {
       }),
     )
     await movedTo(thu)
+    // Undo takes it back to the time it had. (The move before may still be said, with its own.)
+    await page
+      .locator('.toast', { hasText: `${mon} ${thu.getUTCDate()}` })
+      .getByRole('button', { name: 'Undo' })
+      .click()
+    await see(page.locator('.toast', { hasText: 'Back to' }))
+    await movedTo(tue)
     // Let go on its own day: nothing moves, and Activity says nothing.
     await page.mouse.move(0, 0)
     await gone(page.locator('.toast'))
@@ -727,7 +734,7 @@ describe('the calendar and the queue', () => {
     expect(await page.locator('.toast').count()).toBe(0)
     expect(await moves()).toBe(before)
     // Nor when asked for the time it has already.
-    await api.ok('posts.move', { id: p.id, at: thu })
+    await api.ok('posts.move', { id: p.id, at: tue })
     expect(await moves()).toBe(before)
 
     await page

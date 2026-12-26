@@ -1,6 +1,6 @@
 import { Dialog, DialogBackdrop, DialogContent } from '@ui-sdk/react/dialog'
 import { Switch as SdkSwitch, SwitchThumb } from '@ui-sdk/react/switch'
-import { createToaster, Toast, ToastRegion, ToastTitle } from '@ui-sdk/react/toast'
+import { createToaster, Toast, ToastAction, ToastRegion, ToastTitle } from '@ui-sdk/react/toast'
 import * as React from 'react'
 
 import { type Channel, errMsg, plural, refresh } from './lib'
@@ -395,6 +395,23 @@ export function useMinute() {
 
 export const toast = (msg: string) => toaster(msg)
 export const toastError = (e: unknown) => toaster.error(errMsg(e))
+/** Says what was removed, with a button that puts it back while this part of the page is there. */
+export function useUndo() {
+  const said = React.useRef<string[]>([])
+  React.useEffect(() => () => said.current.forEach((id) => toaster.dismiss(id)), [])
+  return (msg: string, undo: () => void) => {
+    const onAction = () => {
+      undo()
+      // Focus goes on to the next message, which then stays: not after a click.
+      setTimeout(() => {
+        const on = document.activeElement
+        if (on?.closest('[data-slot="toast-region"]') && !on.matches(':focus-visible'))
+          (on as HTMLElement).blur()
+      })
+    }
+    said.current.push(toaster(msg, { action: { label: 'Undo', onAction } }))
+  }
+}
 
 /** What was typed, once typing pauses: a search does not run on every key. */
 export function useSettled(typed: string) {
@@ -504,6 +521,7 @@ export function Toasts() {
       {(t) => (
         <Toast className="toast">
           <Icon n={t.type === 'error' ? 'warn' : 'check'} /> <ToastTitle />
+          {t.action && <ToastAction />}
         </Toast>
       )}
     </ToastRegion>

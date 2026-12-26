@@ -2285,6 +2285,16 @@ textarea,
   white-space: normal;
   animation-name: tup;
 }
+.toast button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
 @keyframes tup {
   from {
     opacity: 0;
