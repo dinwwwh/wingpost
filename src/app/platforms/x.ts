@@ -463,8 +463,8 @@ export const x: Platform = {
     // X makes links short and adds one for the files: each counts as the same mark.
     const plain = (t: string) =>
       t
-        .replace(/\S+\.\S+/g, '🔗')
         .split(/\s+/)
+        .map((word) => (/.\../.test(word) ? '🔗' : word))
         .join(' ')
         .trim()
     const words = plain(text)
